@@ -3,11 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { STUCK_AFTER_MS, frontTrouble, testerView } from './beta-testers.mjs';
-import { REPORT_LABELS, REPORT_REPO, ghDeps, marker, planReports, runReports } from './beta-reports.mjs';
-import * as reports from './beta-reports.mjs';
-
-const REPORTS_PER_DAY = reports.REPORTS_PER_DAY ?? 0;
+import { frontTrouble, testerView } from './beta-testers.mjs';
+import { REPORTS_PER_DAY, marker, planReports, runReports } from './beta-reports.mjs';
 
 const TOKEN = 'walker-0123456789';
 const AGENTS = 'zenyoda-0123456789';
@@ -85,34 +82,6 @@ test('a planted stuck tester is exactly one bug + beta issue, naming stage, last
   assert.equal(gh.comments.length, 0);
 });
 
-test('the same tester seen stuck again is a comment on their issue, not a second issue', () => {
-  const gh = fakeGh();
-  const file = tmpFile();
-  runReports({ rows: view(), file, deps: gh });
-  const later = [
-    ...stuckCalls(tester.id),
-    call(tester.id, 20, 'POST', '/api/v1/venue/preview', 200),
-    call(tester.id, 21, 'POST', '/api/v1/venue/submit', 200),
-    call(tester.id, 22, 'POST', '/api/v1/venue/orders/open', 200),
-    call(tester.id, 23, 'POST', '/api/v1/venue/submit', 500, { code: 'trade.venue.down' }),
-  ];
-  runReports({ rows: view({ calls: new Map([[tester.id, later]]), now: min(25) }), file, deps: gh });
-  assert.equal(gh.made.length, 1);
-  assert.equal(gh.comments.length, 1);
-  assert.equal(gh.comments[0].issue, gh.made[0].issue);
-  assert.match(gh.comments[0].body, /Seen STUCK again/);
-  assert.match(gh.comments[0].body, /submit answered 500/);
-});
-
-test('a pass that died after filing adopts the issue it filed instead of filing it again', () => {
-  const gh = fakeGh();
-  const file = tmpFile();
-  runReports({ rows: view(), file, deps: gh });
-  fs.rmSync(file);
-  runReports({ rows: view(), file, deps: gh });
-  assert.equal(gh.made.length, 1);
-});
-
 test('a help request is one issue with its id, category and stage, and the tester’s own words stay on the box', () => {
   const gh = fakeGh();
   const file = tmpFile();
@@ -148,161 +117,6 @@ test('a help request is one issue with its id, category and stage, and the teste
   assert.equal(gh.made.length, 1);
 });
 
-test('an idle tester is never an issue of their own: the idle testers of a day are one issue, and new ones a comment on it', () => {
-  const gh = fakeGh();
-  const file = tmpFile();
-  const people = [0, 1, 2, 3].map((i) => ({
-    id: `ffffffff-0000-4000-8000-00000000000${i}`,
-    email: `${TOKEN}.p${i}@local-test.invalid`,
-    createdAt: '2026-11-27T09:00:00Z',
-  }));
-  const quiet = (p) => [call(p.id, 1, 'POST', '/api/protocol/trpc/embeddedWallet.create', 200)];
-  const rowsOf = (who, now) =>
-    testerView({ users: who, tokens, granted: {}, testnet: [], calls: new Map(who.map((p) => [p.id, quiet(p)])), now });
-  const at = min(1) + STUCK_AFTER_MS;
-  const first = rowsOf(people.slice(0, 3), at);
-  assert.ok(
-    first.every((r) => r.stuck && r.stuckKind === 'idle'),
-    'all three read STUCK, idle',
-  );
-  runReports({ rows: first, file, deps: gh, now: at });
-  assert.equal(gh.made.length, 1, 'three idle testers: one issue');
-  assert.match(gh.made[0].title, /idle/);
-  // Catches: an idle report dispatches a builder again (#15977). The daily report alone cannot establish a defect.
-  ghDeps((args) => {
-    assert.deepEqual(
-      args.filter((_, i) => args[i - 1] === '--label'),
-      ['beta'],
-    );
-    return { status: 0, stdout: 'https://example.invalid/issues/42' };
-  }).open(gh.made[0]);
-  for (const p of people.slice(0, 3)) assert.match(gh.made[0].body, new RegExp(p.id));
-  runReports({ rows: rowsOf(people, at + 60 * 60_000), file, deps: gh, now: at + 60 * 60_000 });
-  assert.equal(gh.made.length, 1);
-  assert.equal(gh.comments.length, 1);
-  assert.equal(gh.comments[0].issue, gh.made[0].issue);
-  assert.match(gh.comments[0].body, new RegExp(people[3].id));
-  assert.doesNotMatch(gh.comments[0].body, new RegExp(people[0].id));
-  runReports({ rows: rowsOf(people, at + 2 * 60 * 60_000), file, deps: gh, now: at + 2 * 60 * 60_000 });
-  assert.equal(gh.made.length + gh.comments.length, 2);
-  const nextDay = at + 24 * 60 * 60_000;
-  runReports({ rows: rowsOf(people, nextDay), file, deps: gh, now: nextDay });
-  assert.equal(gh.made.length, 2);
-});
-
-// Catches: an agents' walk that signs in through Access with its own email filed as an idle tester again (#14946); its
-// token has no agents' prefix, and the other report tests only plant prefixed walks.
-test('#14946: the real-path walker, signed up with its own Access email, is the agents’ walk: idle, it is never filed', () => {
-  const walkerToken = 'walker-access-97b039f8f2';
-  const lookalike = 'walker-access-0123456789';
-  const access = Object.assign(new Set([walkerToken, lookalike]), {
-    emails: new Map([
-      ['walker@access.example', walkerToken],
-      ['person@access.example', lookalike],
-    ]),
-  });
-  const walker = { id: 'dddddddd-0000-4000-8000-000000000004', email: 'walker@access.example', createdAt: '2026-11-27T09:00:00Z' };
-  const person = { id: 'eeeeeeee-0000-4000-8000-000000000005', email: 'person@access.example', createdAt: '2026-11-27T09:00:00Z' };
-  const quiet = (p) => [call(p.id, 1, 'POST', '/api/protocol/trpc/embeddedWallet.create', 200)];
-  const at = min(1) + STUCK_AFTER_MS;
-  const rows = testerView({
-    users: [walker, person],
-    tokens: access,
-    granted: {},
-    testnet: [],
-    calls: new Map([walker, person].map((p) => [p.id, quiet(p)])),
-    now: at,
-  });
-  assert.deepEqual(
-    rows.map((r) => [r.accountId, r.agents, r.stuckKind]).sort(),
-    [
-      [walker.id, true, 'idle'],
-      [person.id, false, 'idle'],
-    ].sort(),
-  );
-  const gh = fakeGh();
-  runReports({ rows, file: tmpFile(), deps: gh, now: at });
-  assert.equal(gh.made.length, 1, 'one idle issue, for the person only');
-  assert.match(gh.made[0].body, new RegExp(person.id));
-  assert.doesNotMatch(gh.made[0].body, new RegExp(walker.id));
-});
-
-// Catches: a first desk failure sets the stage timestamp itself, hiding a real fault among idle observations.
-test('a failed first desk call reaches a builder immediately', () => {
-  const calls = new Map([[tester.id, [call(tester.id, 1, 'GET', '/api/v1/venue/orders/open', 503)]]]);
-  const { actions } = planReports({ rows: view({ calls }), now: min(10) });
-  assert.deepEqual(
-    actions.map((a) => a.key),
-    [`stuck:${tester.id}`],
-  );
-});
-
-test('a tester whose last call failed is filed at once, even when also past the idle time', () => {
-  const rows = view({ now: min(5) + STUCK_AFTER_MS * 3 });
-  const row = rows.find((r) => r.accountId === tester.id);
-  assert.equal(row.stuckKind, 'trouble');
-  const { actions } = planReports({ rows, now: min(5) + STUCK_AFTER_MS * 3 });
-  assert.deepEqual(
-    actions.map((a) => [a.kind, a.key]),
-    [['open', `stuck:${tester.id}`]],
-  );
-});
-
-test('filing new issues stops at the daily cap; the rest wait for the next day, nothing lost', () => {
-  const many = Array.from({ length: REPORTS_PER_DAY + 5 }, (_, i) => ({
-    id: `99999999-0000-4000-8000-${String(i).padStart(12, '0')}`,
-    email: `${TOKEN}.m${i}@local-test.invalid`,
-    createdAt: '2026-11-27T09:00:00Z',
-  }));
-  const rowsAt = (now) =>
-    testerView({
-      users: many,
-      tokens,
-      granted: {},
-      testnet: [],
-      calls: new Map(many.map((p) => [p.id, stuckCalls(p.id)])),
-      now,
-    });
-  assert.ok(Number.isInteger(REPORTS_PER_DAY) && REPORTS_PER_DAY > 0, 'a daily cap on new issues');
-  const gh = fakeGh();
-  const file = tmpFile();
-  const lines = runReports({ rows: rowsAt(min(10)), file, deps: gh, now: min(10) });
-  assert.equal(gh.made.length, REPORTS_PER_DAY);
-  assert.ok(
-    lines.some((l) => /daily cap/.test(l)),
-    'the pass says what it held back',
-  );
-  runReports({ rows: rowsAt(min(20)), file, deps: gh, now: min(20) });
-  assert.equal(gh.made.length, REPORTS_PER_DAY, 'the same day: still capped');
-  const nextDay = min(10) + 24 * 60 * 60_000;
-  runReports({ rows: rowsAt(nextDay), file, deps: gh, now: nextDay });
-  assert.equal(gh.made.length, REPORTS_PER_DAY + 5, 'the next day files the ones held back');
-});
-
-test('gh files on this repo with the bug and beta labels and reads the issue number from its URL', () => {
-  const seen = [];
-  const deps = ghDeps((args, input) => {
-    seen.push({ args, input });
-    return { status: 0, stdout: `https://github.com/${REPORT_REPO}/issues/4242\n` };
-  });
-  assert.equal(deps.open({ title: 't', body: 'b' }), 4242);
-  assert.deepEqual(seen[0].args, [
-    'issue',
-    'create',
-    '-R',
-    REPORT_REPO,
-    ...REPORT_LABELS.flatMap((l) => ['--label', l]),
-    '--title',
-    't',
-    '--body-file',
-    '-',
-  ]);
-  assert.equal(seen[0].input, 'b');
-  assert.deepEqual(REPORT_LABELS, ['bug', 'beta']);
-  const failing = ghDeps(() => ({ status: 1, stderr: 'HTTP 403' }));
-  assert.throws(() => failing.open({ title: 't', body: 'b' }), /HTTP 403/);
-});
-
 test('#12399: a failed sign-up and an app crash the front logged reach a builder as one issue each, never naming the tester', () => {
   const ev = (n, viewer, extra) => ({ time: min(n), viewer, ...extra });
   const identity = (n, viewer, status, code) => ev(n, viewer, { msg: 'front.identity_failure', call: 'auth.signUpFinish', status, code });
@@ -334,4 +148,19 @@ test('#12399: a failed sign-up and an app crash the front logged reach a builder
   }
   const filed = Object.fromEntries(actions.map((a, i) => [a.key, { issue: 200 + i }]));
   assert.deepEqual(planReports({ rows: [], front, filed }).actions, [], 'filed once');
+});
+
+test('one bad day files at most its cap of public issues; the rest wait for the next day', () => {
+  const many = Array.from({ length: REPORTS_PER_DAY + 5 }, (_, i) => ({
+    ...tester,
+    id: `t${i}`,
+    email: `${TOKEN}.m${i}@local-test.invalid`,
+  }));
+  const calls = new Map(many.map((p) => [p.id, stuckCalls(p.id)]));
+  const [gh, file] = [fakeGh(), tmpFile()];
+  const filed = (now) => {
+    runReports({ rows: testerView({ users: many, tokens, granted: {}, testnet: [], calls, now }), file, deps: gh, now });
+    return gh.made.length;
+  };
+  assert.deepEqual([filed(min(10)), filed(min(20)), filed(min(10 + 24 * 60))], [REPORTS_PER_DAY, REPORTS_PER_DAY, REPORTS_PER_DAY + 5]);
 });

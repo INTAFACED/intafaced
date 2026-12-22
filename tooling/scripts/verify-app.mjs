@@ -24,7 +24,7 @@ const RUN = 'pnpm local:stack verify';
 
 const USAGE = `usage: ${RUN} launch [<J-id> ...] [--only a,b] | doctor | drive <J-id> [#n ...] | look <path> [--sign-up] [--selector <css>] | map [<J-id> ...] | evidence | stop`;
 
-export function parseArgs(argv) {
+function parseArgs(argv) {
   const [cmd, ...rest] = argv;
   const flag = (name) => {
     const at = rest.indexOf(name);
@@ -69,9 +69,9 @@ export function parseArgs(argv) {
   return { error: USAGE };
 }
 
-export const STEP_TITLE = /^(J-[a-z0-9-]+-\d+)\s+#(\d+)\b\s*:?\s*(.*)$/s;
+const STEP_TITLE = /^(J-[a-z0-9-]+-\d+)\s+#(\d+)\b\s*:?\s*(.*)$/s;
 
-export function testTitles(src) {
+function testTitles(src) {
   const j = /^const J = (['"`])(J-[a-z0-9-]+-\d+)\1;?$/m.exec(src)?.[2] ?? null;
   const out = [];
   const re = /\btest(?:\.(?:only|skip|fixme|fail|slow))?\(\s*(`|'|")((?:\\[\s\S]|(?!\1)[^\\])*)\1/g;
@@ -85,7 +85,7 @@ export function testTitles(src) {
   return out;
 }
 
-export function pagePaths(src) {
+function pagePaths(src) {
   const seen = [];
   for (const m of withoutComments(src).matchAll(/\.goto\(\s*(`|'|")(\/[^`'"]*)\1/g)) {
     const p = m[2].replace(/\$\{[^}]*\}/g, '…');
@@ -99,14 +99,14 @@ function venueSwitch(plain) {
   return m ? (m[1] ?? 'on') : null;
 }
 
-export function launchVenue(infos, env) {
+function launchVenue(infos, env) {
   if (env.LOCAL_STACK_USER_VENUE !== undefined) return {};
   const wanted = infos.map((i) => i.venue).filter(Boolean);
   if (!wanted.length) return {};
   return { LOCAL_STACK_USER_VENUE: wanted.includes('two') ? 'two' : 'on', LOCAL_STACK_RESTART_ON_SETTINGS: 'on' };
 }
 
-export function journeyIndex(files, read) {
+function journeyIndex(files, read) {
   const index = new Map();
   const entry = (id) => {
     if (!index.has(id)) index.set(id, { files: new Map(), steps: new Map() });
@@ -281,7 +281,7 @@ function stepNeeds(j, tests, found) {
   return needs.size ? ` It needs ${[...needs].join(', ')}.` : '';
 }
 
-export function featureMarkdown(j, found, app = null) {
+function featureMarkdown(j, found, app = null) {
   const files = found ? [...found.files.keys()] : [];
   const infos = found ? [...found.files.values()] : [];
   const out = [];
@@ -376,7 +376,7 @@ export function featureMarkdown(j, found, app = null) {
   return `${out.join('\n')}\n`;
 }
 
-export function indexMarkdown(journeys, index) {
+function indexMarkdown(journeys, index) {
   const out = [
     '# Feature index (generated)',
     '',
@@ -399,14 +399,14 @@ export function indexMarkdown(journeys, index) {
   return `${out.join('\n')}`;
 }
 
-export function titlePattern(title) {
+function titlePattern(title) {
   return title
     .split(/\$\{[^}]*\}/)
     .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     .join('.*');
 }
 
-export function planDrive(id, steps, found) {
+function planDrive(id, steps, found) {
   if (!found || found.steps.size === 0) return { error: `no test is titled ${id} #<n> in apps/customer/tests/real-app` };
   const want = steps.length ? steps : [...found.steps.keys()].sort((a, b) => a - b);
   const missing = want.filter((n) => !found.steps.has(n));
@@ -483,7 +483,7 @@ export function reportTests(report) {
 
 const WORD = { passed: 'PASS', failed: 'FAIL', skipped: 'SKIP' };
 
-export function shellWord(w) {
+function shellWord(w) {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(w) ? w : `'${String(w).replace(/'/g, `'\\''`)}'`;
 }
 
@@ -597,7 +597,7 @@ export function doctorChecks({ claim, status, plan, launch, stack }) {
   return checks;
 }
 
-export function parseHealth(text) {
+function parseHealth(text) {
   const rows = [];
   let inTable = false;
   for (const l of String(text ?? '').split('\n')) {
@@ -615,7 +615,7 @@ export function parseHealth(text) {
 
 const ourClaim = () => slotClaims().find((c) => c.claim?.repo === CHECKOUT) ?? null;
 
-export function stackId(postmaster) {
+function stackId(postmaster) {
   const [pid, , started] = String(postmaster ?? '').split('\n');
   return /^\d+$/.test(pid ?? '') && /^\d+$/.test(started ?? '') ? `${pid}@${started}` : null;
 }
@@ -667,7 +667,7 @@ function newRunDir(label) {
 }
 
 const RUN_PID = 'pid';
-export const KEEP_DAYS = 14;
+const KEEP_DAYS = 14;
 
 function oldRuns(dir, { now, days = KEEP_DAYS, list, stat, pidOf, alive }) {
   const cutoff = now - days * 24 * 3600 * 1000;
@@ -682,7 +682,7 @@ function oldRuns(dir, { now, days = KEEP_DAYS, list, stat, pidOf, alive }) {
   });
 }
 
-export function pruneRuns(dir = RUNS_DIR, now = Date.now()) {
+function pruneRuns(dir = RUNS_DIR, now = Date.now()) {
   if (!fs.existsSync(dir)) return 0;
   const gone = oldRuns(dir, {
     now,
@@ -708,7 +708,7 @@ export function pruneRuns(dir = RUNS_DIR, now = Date.now()) {
   return gone.length;
 }
 
-export function installedAnvil({ env, home, exists, list }) {
+function installedAnvil({ env, home, exists, list }) {
   if (env.LOCAL_STACK_ANVIL_BIN) return null;
   if ((env.PATH ?? '').split(path.delimiter).some((d) => d && exists(path.join(d, 'anvil')))) return null;
   const versions = list(path.join(home, '.intafaced'))
@@ -726,7 +726,7 @@ const listDir = (d) => {
   }
 };
 
-export function lsofPorts(text) {
+function lsofPorts(text) {
   return [...new Set([...String(text ?? '').matchAll(/^n.*:(\d+)$/gm)].map((m) => Number(m[1])))];
 }
 
@@ -1075,7 +1075,7 @@ const screenIndex = (src, id) => {
   return fs.existsSync(moved) ? moved : path.join(src, 'screens', id, 'index.tsx');
 };
 
-export function appFacts(src = CUSTOMER_SRC, doc = path.join(CHECKOUT, 'docs', 'LOCAL-TEST-STACK.md')) {
+function appFacts(src = CUSTOMER_SRC, doc = path.join(CHECKOUT, 'docs', 'LOCAL-TEST-STACK.md')) {
   const cache = new Map();
   const read = (f) => {
     if (!cache.has(f)) cache.set(f, fs.existsSync(f) && fs.statSync(f).isFile() ? fs.readFileSync(f, 'utf8') : null);

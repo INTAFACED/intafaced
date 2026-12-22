@@ -153,7 +153,7 @@ export function longestDurations(runs) {
   return out;
 }
 
-export function stepCounts(dir, files) {
+function stepCounts(dir, files) {
   return new Map(files.map((f) => [f, (fs.readFileSync(path.join(dir, f), 'utf8').match(STEP) ?? []).length]));
 }
 
