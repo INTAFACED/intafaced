@@ -30,7 +30,6 @@ import {
 } from './options-doors.js';
 import { exportRfqHistory, listRfqHistory, type RfqListQuery } from '../otc/rfq-history.js';
 import { listRfqBoard } from '../otc/rfq-board.js';
-import { cancelScaleGroup, createScaleGroup, getScaleGroup, type ScaleCreateInput } from './scale-group.js';
 import { appendOrderEvent, listAlgoReports, parentIdFromClientOrder, type OrderEventKind } from '../orders/order-events.js';
 import { UNPUBLISHED_FEE_SCHEDULE, type OwnerFeeSchedule } from './fee-schedule.js';
 import { feeScheduleAt as feeScheduleAtStore } from './fee-schedule-store.js';
@@ -829,24 +828,8 @@ export class TradeService {
     return exportRfqHistory(this.sql, principal, query);
   }
 
-  scaleCreate(principal: Principal, input: ScaleCreateInput) {
-    return createScaleGroup(this.scalePorts(), principal, input);
-  }
-
-  scaleGet(principal: Principal, groupId: string) {
-    return getScaleGroup(this.scalePorts(), principal, groupId);
-  }
-
-  scaleCancel(principal: Principal, groupId: string) {
-    return cancelScaleGroup(this.scalePorts(), principal, groupId);
-  }
-
   private optionsDoorConfig() {
     return { settlementAssetLaw: this.optionsSettlementAssetLaw, settlementFixing: this.optionsSettlementFixing };
-  }
-
-  private scalePorts() {
-    return convert.scalePorts(this.internal);
   }
 
   private async buildConvertQuote(userId: string, input: ConvertQuoteRequest) {

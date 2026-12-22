@@ -1971,8 +1971,6 @@ export function createTradeRouter(
           }),
         ),
     }),
-
-    scale: scaleProcedures(trade),
   });
 }
 

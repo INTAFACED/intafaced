@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { scopedProcedure, router, TRPCError } from '@intafaced/contracts/trpc';
+import { scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from '@intafaced/auth';
 import { LedgerError } from '@intafaced/ledger-client';
 
@@ -104,22 +104,6 @@ const inlineSchema3 = z.object({
 });
 const inlineSchema4 = z.object({ groupId: z.string().min(1) });
 const inlineSchema5 = z.object({ groupId: z.string().min(1) });
-
-export function scaleProcedures(trade: TradeService) {
-  return router({
-    create: scopedProcedure('trade:write', { module: 'trade' })
-      .input(inlineSchema3)
-      .mutation(({ ctx, input }) => asTrpc(() => trade.scaleCreate(ctx.principal, input))),
-
-    get: scopedProcedure('trade:read')
-      .input(inlineSchema4)
-      .query(({ ctx, input }) => asTrpc(() => trade.scaleGet(ctx.principal, input.groupId))),
-
-    cancel: scopedProcedure('trade:write', { module: 'trade' })
-      .input(inlineSchema5)
-      .mutation(({ ctx, input }) => asTrpc(() => trade.scaleCancel(ctx.principal, input.groupId))),
-  });
-}
 
 const inlineSchema6 = z.object({
   from: z.string().optional(),
