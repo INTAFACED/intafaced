@@ -8,10 +8,11 @@ const PRESETS = ['Summit', 'Trade', 'Chart focus', 'Two charts', 'P&L', 'Options
 const WINDOWS = [
   { width: 1440, height: 900 },
   { width: 1920, height: 1080 },
+  { width: 2560, height: 1440 },
 ];
 
 for (const size of WINDOWS) {
-  test(`desk at ${size.width}x${size.height}: on every layout no heading, figure or key in the Positions panel covers another`, async ({
+  test(`desk at ${size.width}x${size.height}: on every layout no heading, figure or key in the Positions panel covers another, and Close shows its whole 100`, async ({
     page,
   }) => {
     await page.setViewportSize(size);
@@ -60,9 +61,12 @@ for (const size of WINDOWS) {
             box: el.getBoundingClientRect(),
           })),
         ];
+        const cut = [...list.querySelectorAll('tbody [data-testid="venue-close"] input')]
+          .filter((field) => field.value !== '100' || field.scrollWidth > field.clientWidth)
+          .map((field) => `share "${field.value}" is ${field.scrollWidth} wide in a box of ${field.clientWidth}`);
         const at = (b) => `@${Math.round(b.left)},${Math.round(b.top)} ${Math.round(b.right - b.left)}x${Math.round(b.bottom - b.top)}`;
         const panel = `panel ${Math.round(list.getBoundingClientRect().width)}px wide`;
-        return parts.flatMap((a, i) =>
+        const covered = parts.flatMap((a, i) =>
           parts
             .slice(i + 1)
             .filter(
@@ -72,6 +76,7 @@ for (const size of WINDOWS) {
             )
             .map((b) => `${a.name} ${at(a.box)} on ${b.name} ${at(b.box)} (${panel})`),
         );
+        return [...covered, ...cut];
       });
     }
     expect(found).toEqual(Object.fromEntries(PRESETS.map((tab) => [tab, []])));

@@ -73,6 +73,7 @@ import {
   closingSide,
   coverage,
   exitWrongSide,
+  firesAtOnce,
   movedSize,
   protectionClientId,
   sizeToClose,
@@ -206,6 +207,7 @@ export function ProtectDialog({
   fills = null,
   resting = null,
   initialKind = 'take_profit',
+  initialTrigger,
 }: {
   market: VenueMarket;
   position: VenuePosition | null;
@@ -217,6 +219,7 @@ export function ProtectDialog({
   fills?: readonly VenueFill[] | null;
   resting?: readonly VenueOrder[] | null;
   initialKind?: ProtectionKind;
+  initialTrigger?: string;
 }) {
   const { t } = venueProtectCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -226,7 +229,11 @@ export function ProtectDialog({
   const exitSigner = useExitSigner(owner);
   const [kind, setKind] = useState<ProtectionKind>(initialKind);
   const [source, setSource] = useState<ProtectionSource>('mark');
-  const [fields, setFields] = useState<Record<Field, string>>({ triggerPrice: '', limitPrice: '', trailingDistance: '' });
+  const [fields, setFields] = useState<Record<Field, string>>({
+    triggerPrice: initialTrigger ?? '',
+    limitPrice: '',
+    trailingDistance: '',
+  });
   const [typedQuantity, setTypedQuantity] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -287,6 +294,8 @@ export function ProtectDialog({
     void armReview.open({ request, where });
   }
 
+  useWhenSet(initialTrigger && size ? initialTrigger : null, askArm);
+
   async function positionNow(): Promise<{ position: VenuePosition | null; asOf: string } | null> {
     const read = await venue.positions(owner);
     if (!read.ok) return null;
@@ -326,18 +335,30 @@ export function ProtectDialog({
     return answer;
   }
 
+  function wouldFireNow(request: ProtectionRequest, position: VenuePosition | null): string | null {
+    const mark = position?.markPrice ?? (market.mark.known ? market.mark.value : null);
+    const has = firesAtOnce(request, mark);
+    if (has === null || mark === null) return null;
+    const words = { kind: kindWords(t, request.kind).toLowerCase(), price: num.exact(request.triggerPrice), mark: num.exact(mark) };
+    return t(`Review fires ${has}`, words);
+  }
+
   const armReview = useSendReview<Pick<ArmFacts, 'request' | 'where'>, ArmFacts>({
     scope: `arm:${owner}:${market.symbol}`,
     read: async (ask) => {
       const [now, once] = await Promise.all([positionNow(), notSentTwice(ask.request)]);
       if (!now) return { ok: false, why: t('Review unread') };
       if ('why' in once) return { ok: false, why: once.why };
+      const passed = wouldFireNow(once.request, now.position);
+      if (passed) return { ok: false, why: passed };
       return { ok: true, value: { ...ask, ...once, position: now.position, readAt: now.asOf } };
     },
     check: async (was) => {
       const now = await positionNow();
       if (!now) return { why: t('Review unread') };
-      return samePosition(was.position, now.position) ? 'same' : 'changed';
+      if (!samePosition(was.position, now.position)) return 'changed';
+      const passed = wouldFireNow(was.request, now.position);
+      return passed ? { why: passed } : 'same';
     },
     send: ({ request, where }) => sendArm(request, where),
     noAnswer: t('Review unread'),
@@ -497,7 +518,9 @@ export function ProtectDialog({
         (p.limitPrice ?? null) === (was.protection.limitPrice ?? null) &&
         samePrice(p.quantity, was.protection.quantity) &&
         samePosition(was.position, now.position);
-      return same ? 'same' : 'changed';
+      if (!same) return 'changed';
+      const crossed = await refusalOnMarkNow(p, was.request.triggerPrice);
+      return crossed ? { why: crossed.message } : 'same';
     },
     send: async (reviewed) => {
       const { id } = reviewed.protection;

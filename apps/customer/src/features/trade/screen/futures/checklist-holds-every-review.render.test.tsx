@@ -52,6 +52,7 @@ const account = partial<VenueAccount>({ reload: vi.fn() });
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  sessionStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -77,6 +78,7 @@ function renderSplit(reduceOnly: boolean, onConfirm: () => void) {
         api={{ builderFeeApproval: () => Promise.resolve({ ok: true, data: { asOf: '', value: null } }) }}
       >
         <VenueSplitReview
+          effect="opens"
           data={{
             actionKey: 'split:k',
             orders: [order('split:k:1', reduceOnly), order('split:k:2', reduceOnly)],

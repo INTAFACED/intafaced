@@ -103,6 +103,7 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   host = document.createElement('div');
   document.body.append(host);
@@ -137,6 +138,14 @@ beforeEach(() => {
 
 function closeButton(row: HTMLElement, name: string) {
   return [...row.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close"] button')].find((b) => b.textContent?.trim() === name)!;
+}
+async function closeShare(row: HTMLElement, share: string) {
+  expect(closeButton(row, 'Close 100%')).toBeDefined();
+  const input = row.querySelector<HTMLInputElement>('[data-testid="venue-close"] input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, share);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 }
 function confirmButton() {
   return [...document.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close-review"] button')].find(
@@ -191,6 +200,7 @@ describe('a position row closes on its own contract while the desk shows another
     );
     const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
     expect(row).not.toBeNull();
+    await closeShare(row, '40');
     await act(async () => {
       closeButton(row, 'Close 40%').click();
     });
@@ -249,6 +259,7 @@ describe('a position close is sent only after its review is confirmed', () => {
       ),
     );
     const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
+    await closeShare(row, '40');
     await act(async () => {
       closeButton(row, 'Close 40%').click();
     });
@@ -321,6 +332,7 @@ describe('a position close is sent only after its review is confirmed', () => {
       ),
     );
     const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
+    await closeShare(row, '40');
     await act(async () => {
       closeButton(row, 'Close 40%').click();
     });
@@ -381,7 +393,9 @@ describe('what Confirm close sends is the position the venue holds then', () => 
         </TestVenueProvider>,
       ),
     );
-    await act(async () => closeButton(host.querySelector<HTMLElement>('tr[data-symbol="ETH-PERP"]')!, 'Close 40%').click());
+    const row = host.querySelector<HTMLElement>('tr[data-symbol="ETH-PERP"]')!;
+    await closeShare(row, '40');
+    await act(async () => closeButton(row, 'Close 40%').click());
     await pass(10);
     expect(size()).toBe('0.021');
   });

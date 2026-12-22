@@ -5,7 +5,12 @@ import { useSearchField } from '../../../../shared/search-entry';
 import { typing } from '../../../../shared/typing';
 import { dialogOpen, keyActionOf, keysBlocked, useBoundKeys, type DeskKeyAction, type DeskKeys } from './desk-keys';
 
-type TradingKey = { kind: 'trade'; side: 'buy' | 'sell'; type: 'market' | 'limit' } | { kind: 'size' } | { kind: 'flatten' };
+type TradingKey =
+  | { kind: 'trade'; side: 'buy' | 'sell'; type: 'market' | 'limit' }
+  | { kind: 'size' }
+  | { kind: 'flatten' }
+  | { kind: 'close' }
+  | { kind: 'cancel' };
 
 const TRADING: Partial<Record<DeskKeyAction, TradingKey>> = {
   buyMarket: { kind: 'trade', side: 'buy', type: 'market' },
@@ -14,6 +19,8 @@ const TRADING: Partial<Record<DeskKeyAction, TradingKey>> = {
   sellLimit: { kind: 'trade', side: 'sell', type: 'limit' },
   focusSize: { kind: 'size' },
   flatten: { kind: 'flatten' },
+  closePosition: { kind: 'close' },
+  cancelOrders: { kind: 'cancel' },
 };
 
 export function useSettingsKey(open: () => void, keys: DeskKeys | undefined = undefined): void {
@@ -31,6 +38,7 @@ const deskKeysOnNow = (e: KeyEvent) => !keysBlocked({ ...e, ctrlKey: false, meta
 export function useSearchKey(room: RefObject<HTMLElement | null>): void {
   useSearchField((by, e) => {
     if (e.repeat || (by === 'chord' ? e.shiftKey || !deskKeysOnNow(e) : keysBlocked(e, document))) return null;
+    if (by === 'slash' && e.target instanceof Element && e.target.closest('[data-own-search]')) return null;
     const shown = (selector: string) =>
       [...(room.current?.querySelectorAll<HTMLInputElement>(selector) ?? [])].find((el) => el.getClientRects().length > 0);
     return shown('input.chart-symbol') ?? shown('.pd-panel-search input');
@@ -64,6 +72,8 @@ export function useTradingKeys(handles: DeskKeyHandles, keys: DeskKeys | undefin
     e.preventDefault();
     if (key.kind === 'trade') handles.trade(key.side, key.type);
     else if (key.kind === 'size') handles.focusSize();
+    else if (key.kind === 'close') handles.closePosition();
+    else if (key.kind === 'cancel') handles.cancelOrders();
     else {
       holding.current = e.code;
       handles.holdFlatten();

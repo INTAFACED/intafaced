@@ -57,7 +57,7 @@ describe('/trade/perps, the new perp desk', () => {
     expect(drawn.length).toBeGreaterThan(40);
   });
 
-  it('docks the account over the markets, the chart, the recent orders over the positions and the ticket below them, with resizable borders', () => {
+  it('docks the account over the markets, the chart over the positions and the recent orders, and the ticket beside them, with resizable borders', () => {
     render(perps());
     for (const id of [
       'perps-account',
@@ -78,14 +78,15 @@ describe('/trade/perps, the new perp desk', () => {
     expect(borders.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Resize Account and Markets',
       'Resize the markets column',
+      'Resize the chart and the positions',
+      'Resize Positions and orders and Recent orders',
       'Resize the order column',
-      'Resize Recent orders and Positions and orders',
     ]);
     const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
     const before = frame.style.gridTemplateColumns;
-    act(() => borders[2]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    act(() => borders[4]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
     expect(frame.style.gridTemplateColumns).not.toBe(before);
-    act(() => borders[2]!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    act(() => borders[4]!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
     expect(frame.style.gridTemplateColumns).toBe(before);
   });
 

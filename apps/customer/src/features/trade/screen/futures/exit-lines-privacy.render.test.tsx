@@ -6,6 +6,7 @@ import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import type { ChartOrderHost } from '../../../charts';
 import { DeskViewProvider } from './desk-view';
 import { ExitLines } from './ExitLines';
+import { SummitMode } from '../summit/summit-context';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
@@ -15,10 +16,13 @@ const fake = <T,>(part: Partial<T>): T => part as T;
 type Chart = ChartOrderHost['chart'];
 type Pane = ReturnType<Chart['panes']>[number];
 
-function fakeHost(paneHeight = 2000): ChartOrderHost {
+const PHONE_PLOT_PX = 380;
+const PLOT_WITH_ROOM_FOR_RESULTS_PX = 700;
+
+function fakeHost(paneHeight: number, plotWidth: number): ChartOrderHost {
   const stage = document.createElement('div');
   const element = document.createElement('div');
-  Object.defineProperty(element, 'clientWidth', { value: 380 });
+  Object.defineProperty(element, 'clientWidth', { value: plotWidth });
   stage.append(element);
   document.body.append(stage);
   const timeScale = fake<ReturnType<Chart['timeScale']>>({
@@ -37,6 +41,8 @@ function fakeHost(paneHeight = 2000): ChartOrderHost {
     getPane: () => ({ paneIndex: () => 0, getHeight: () => paneHeight, getSeries: () => [] }),
     priceScale: () => ({ width: () => 60 }),
     applyOptions: () => undefined,
+    attachPrimitive: () => undefined,
+    detachPrimitive: () => undefined,
   });
   return { chart, main, element, tickSize: '0.1' };
 }
@@ -78,24 +84,30 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-function draw(hideBalances: boolean, [stop, target] = ['2850', '3200'], paneHeight = 2000) {
+function draw(
+  hideBalances: boolean,
+  [stop, target] = ['2850', '3200'],
+  { paneHeight = 2000, plotWidth = PLOT_WITH_ROOM_FOR_RESULTS_PX, summit = false } = {},
+) {
   act(() =>
     root.render(
       <TestSessionProvider value={{ userId: 'u-1', api: {} }}>
         <TestVenueProvider wallet={{}} api={new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) })}>
           <DeskViewProvider value={{ hideBalances }}>
-            <ExitLines
-              host={fakeHost(paneHeight)}
-              market={market}
-              owner="0x1111111111111111111111111111111111111111"
-              position={position}
-              openOrders={[exit('stop_loss', stop!), exit('take_profit', target!)]}
-              basis={basis}
-              breakeven={vi.fn()}
-              breakevenBusy={false}
-              breakevenNote={null}
-              onChanged={vi.fn()}
-            />
+            <SummitMode.Provider value={summit}>
+              <ExitLines
+                host={fakeHost(paneHeight, plotWidth)}
+                market={market}
+                owner="0x1111111111111111111111111111111111111111"
+                position={position}
+                openOrders={[exit('stop_loss', stop!), exit('take_profit', target!)]}
+                basis={basis}
+                breakeven={vi.fn()}
+                breakevenBusy={false}
+                breakevenNote={null}
+                onChanged={vi.fn()}
+              />
+            </SummitMode.Provider>
           </DeskViewProvider>
         </TestVenueProvider>
       </TestSessionProvider>,
@@ -107,15 +119,15 @@ const line = (kind: 'stop' | 'target') => document.querySelector(`[data-testid="
 describe('the chart’s stop and target lines under privacy mode', () => {
   it('privacy off: each line carries its profit or loss in the quote asset', () => {
     draw(false);
-    expect(line('stop')).toContain('-7.50 USDC');
+    expect(line('stop')).toContain('−7.50 USDC');
     expect(line('target')).toContain('+10.00 USDC');
   });
 
   // Catches: the chart's stop label going back to the raw fraction, -7.49385 USDC; the other line tests use whole-cent results, so they cannot tell.
   it('a stop whose loss is no whole cent labels it to the cent, never the raw fraction (#14972)', () => {
     draw(false, ['2850.123', '3200']);
-    expect(line('stop')).toContain('-7.49 USDC');
-    expect(line('stop')).not.toContain('-7.49385');
+    expect(line('stop')).toContain('−7.49 USDC');
+    expect(line('stop')).not.toContain('7.49385');
   });
 
   it('privacy on: no line, price or handle is drawn, for the eye or a screen reader; all return when shown (#12734)', () => {
@@ -123,9 +135,25 @@ describe('the chart’s stop and target lines under privacy mode', () => {
     expect(document.querySelector('[data-testid^="exit-line-"]')).toBeNull();
     expect(document.body.innerHTML).not.toMatch(/2,?850|3,?200|3,?000/);
     draw(false);
-    expect(line('stop')).toContain('Stop 2,850 · -7.50 USDC');
+    expect(line('stop')).toContain('Stop 2,850 · −7.50 USDC');
     expect(line('target')).toContain('Target 3,200 · +10.00 USDC');
   });
+});
+
+// Catches: a narrow chart whose stop and target tags carry their results again and lie across the candles; every word is valid copy to types and the other tests use a wide chart.
+it('a narrow chart on a computer names its stop and target by price alone', () => {
+  draw(false, ['2850', '3200'], { plotWidth: PHONE_PLOT_PX });
+  expect(line('stop')).toBe('Stop 2,850');
+  expect(line('target')).toBe('Target 3,200');
+});
+
+// Catches: a desk label that ends in "R not known" when the risk is not known, or a phone label that changes with it; the words are plain strings, so either type-checks.
+it('a stop whose risk is not known says its price and result alone on the desk, and keeps its words on the phone', () => {
+  draw(false, ['2850', '3200'], { summit: true });
+  expect(line('stop')).toBe('Stop 2,850 · −7.50 USDC');
+  expect(line('target')).toBe('Target 3,200 · +10.00 USDC');
+  draw(false);
+  expect(line('stop')).toBe('Stop 2,850 · −7.50 USDC · R not known');
 });
 
 describe('the Breakeven key on a phone’s chart', () => {
@@ -158,7 +186,7 @@ describe('the Breakeven key on a phone’s chart', () => {
     ['past the stop', 2000, { left: 8, top: 1048 }],
     ['beside the stop in a plot that ends under it', 1060, { left: 226, top: 1014 }],
   ])('goes %s, covering neither the stop nor the target', (_, paneHeight, at) => {
-    draw(false, ['2965', '3035'], paneHeight);
+    draw(false, ['2965', '3035'], { paneHeight, plotWidth: PHONE_PLOT_PX });
     const key = boxOf('exit-line-entry-actions');
     for (const id of ['exit-line-stop', 'exit-line-target', 'exit-line-entry']) {
       const label = boxOf(id);

@@ -30,7 +30,7 @@ import {
   supportViewSchema,
 } from '@intafaced/contracts/support';
 import { supportAttachmentIdInputSchema, supportAttachmentSchema } from '@intafaced/contracts/support-attachments';
-import { publicProcedure, router, scopedProcedure } from '@intafaced/contracts/trpc';
+import { router, scopedProcedure } from '@intafaced/contracts/trpc';
 import { MemoryContactBook, type ContactBook } from './contact-channels.js';
 import { contactProcedures } from './contact-router.js';
 import type { AttachmentMeta } from './store.js';
@@ -60,8 +60,6 @@ import {
   SUPPORT_RESPONSE_TARGETS_SAVE_ACTION,
   supportResponseTargetsSavePayloadHash,
 } from '@intafaced/contracts/support-settings-approval';
-import { describeSupportDeskPolicy } from './desk-policy.js';
-import { describeKbPolicy } from './kb-policy.js';
 import { SupportError, SupportService, kbViewerOf, requireSupportOps } from './support-service.js';
 import type { TicketKbLoopObserver } from './ticket-kb-loop-observation.js';
 import { ticketOrderReadSchema } from './ticket-order.js';
@@ -205,7 +203,6 @@ const inlineSchema9 = z.object({ ticketId: z.string(), groupId: z.string().nulla
 export function createSupportRouter(
   support: SupportService,
   loop?: TicketKbLoopObserver,
-  internalServiceSecret?: string | null,
   scope?: DeskScopeReader,
   contact: ContactBook = new MemoryContactBook(),
   attachmentSettings: AttachmentSettingsBook = new MemoryAttachmentSettingsBook(),
@@ -249,10 +246,6 @@ export function createSupportRouter(
     ...ticketLinkProcedures(links),
     ...officialChannelProcedures(officialChannels),
     safety: safetyRouter(safety),
-
-    deskPolicy: publicProcedure.query(() => describeSupportDeskPolicy(internalServiceSecret ?? null)),
-
-    kbPolicy: publicProcedure.query(() => describeKbPolicy()),
 
     categories: mountRecord(
       SUPPORT_CATEGORIES,

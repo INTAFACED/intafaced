@@ -1,4 +1,4 @@
-import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, publishValueHistory, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -14,7 +14,7 @@ for (const [width, height] of [
       const since = new URL(r.url()).searchParams.get('since');
       if (r.url().includes('/venue/fills') && since?.endsWith('-01T00:00:00.000Z')) months.push(since);
     });
-    await openDesk(page, width, height);
+    await openDesk(page, width, height, () => publishValueHistory(page));
     await page.getByTestId('perps-layout-add').click();
     await page.getByTestId('perps-preset-pnl').click();
     const phone = width < 1000;

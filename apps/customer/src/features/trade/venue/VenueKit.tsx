@@ -5,7 +5,7 @@ import { Button, Checkbox, HIDDEN_MASK } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { useDeskTable, type DeskColumnKeys } from './table-view';
 import type { ApiResult } from '../../../shared/api';
-import { displayAmount } from '../../../shared/money';
+import { displayAmount, parseAmount } from '../../../shared/money';
 import { WalletProvider, signWithSessionKey, useConnectWallet, useEmbeddedWalletAddress, useWallet } from '../../protocol';
 import {
   keys,
@@ -25,16 +25,18 @@ import {
 } from '../venue-api';
 import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
-import { useWhenSet } from '../../../shared/outside';
-import { useVenueOutageLine, VenueOutageProvider } from './venue-outage';
+import { ReadProblem } from '../screen/perps/read-problem';
+import { VenueOutageProvider } from './venue-outage';
 import { feeShown } from './fee-rates';
-import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
+import { VENUE_POLL_MS } from './poll';
 import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../screen/futures/desk-view';
+import { onDesk, signedText } from '../screen/futures/signed';
+import { useRowPick } from '../screen/perps/panel-market';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
-export { VENUE_POLL_MS, readAllVenueOrders };
+export { ReadProblem, VENUE_POLL_MS, readAllVenueOrders };
 export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
@@ -459,68 +461,6 @@ export function keepsDraft(result: ActionResult): boolean {
   return result.kind !== 'outcome';
 }
 
-const VENUE_DOWN = 'trade.venue.venue_down';
-
-export function ReadProblem({
-  retry,
-  fallback,
-  failure,
-  venueName,
-}: {
-  retry?: () => void;
-  fallback?: ReactNode;
-  failure: { message: string; code?: string; retryAfterSeconds?: number } | null;
-  venueName: string;
-}) {
-  const { t } = venueCopy.useCopy();
-  const held = failure?.code === READS_HELD || (failure?.code === VENUE_DOWN && failure.retryAfterSeconds !== undefined);
-  const outage = useVenueOutageLine(failure !== null && !held && failure.code === VENUE_DOWN);
-  useWhenSet(outage.shown && failure ? failure.message : null, (detail) => outage.log(`venue ${venueName} down: ${detail}`));
-  if (!failure) return null;
-  if (held)
-    return (
-      <p className="lt-quiet" role="status" data-testid="venue-read-held">
-        {t('Read held')}
-      </p>
-    );
-  if (failure.code === VENUE_DOWN) {
-    if (!outage.shown)
-      return (
-        <p className="lt-quiet" data-testid="venue-read-missing" ref={outage.place}>
-          {t('Not read')}
-        </p>
-      );
-    return (
-      <div className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem" ref={outage.place}>
-        <p>{t('Venue down', { venue: venueName })}</p>
-        <Button tone="secondary" size="sm" onClick={outage.retry} data-testid="venue-read-retry">
-          {t('Try again')}
-        </Button>
-      </div>
-    );
-  }
-  if (failure.code !== READ_STALE) {
-    if (fallback) return <>{fallback}</>;
-    if (retry)
-      return (
-        <div className="pdc-read" role="status" data-testid="venue-read-problem">
-          <details>
-            <summary>{t('Data unavailable')}</summary>
-            {failure.message}
-          </details>
-          <Button tone="bare" size="sm" onClick={retry}>
-            {t('Try again')}
-          </Button>
-        </div>
-      );
-  }
-  return (
-    <p className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem">
-      {failure.code === READ_STALE ? t('Read stale') : t('Read failed', { detail: failure.message })}
-    </p>
-  );
-}
-
 function useHidden(hidden: boolean | undefined): boolean {
   const desk = useDeskView();
   return hidden ?? desk.hideBalances;
@@ -582,6 +522,11 @@ const FILL_SORT: DeskColumnKeys<FillTableRow> = {
 const newestFirst = (fills: readonly VenueFill[]): VenueFill[] =>
   [...fills].reverse().sort((a, b) => Date.parse(b.filledAt) - Date.parse(a.filledAt));
 
+const fillRowKey = (r: FillTableRow) => (r.kind === 'fill' ? r.fill.fillId : `order:${r.group.order}`);
+const fillRowSymbol = (r: FillTableRow) => (r.kind === 'fill' ? r.fill.symbol : r.first.symbol);
+const orderRowKey = (o: VenueOrder) => o.venueClientOrderId ?? o.venueOrderId ?? `${o.symbol}:${o.price}`;
+const orderRowSymbol = (o: VenueOrder) => o.symbol;
+
 export function FillsTable({
   fills,
   symbol,
@@ -624,6 +569,7 @@ export function FillsTable({
       })
     : rows.map((fill): FillTableRow => ({ kind: 'fill', fill, ofOrder: null }));
   const sorting = useDeskTable('fills', tableRows, FILL_SORT, Boolean(desk) && !groupByOrder);
+  const pick = useRowPick(tableRows, fillRowKey, fillRowSymbol);
   return (
     <div data-testid="venue-fills">
       {tableRows.length === 0 ? (
@@ -634,6 +580,7 @@ export function FillsTable({
           dense
           scroll
           {...sorting.tableProps}
+          {...pick}
           columns={sorting.columns([
             {
               key: 'time',
@@ -731,7 +678,10 @@ export function FillsTable({
               key: 'realised',
               label: t('Realised result'),
               align: 'end',
-              cell: (r) => shown((r.kind === 'fill' ? r.fill.realisedPnl : r.group.realisedPnl) ?? '—'),
+              cell: (r) => {
+                const realised = (r.kind === 'fill' ? r.fill.realisedPnl : r.group.realisedPnl) ?? '—';
+                return shown(desk ? onDesk(signedText(realised), realised) : realised);
+              },
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             ...(tagOf
@@ -749,7 +699,7 @@ export function FillsTable({
               : []),
           ])}
           rows={sorting.rows}
-          rowKey={(r) => (r.kind === 'fill' ? r.fill.fillId : `order:${r.group.order}`)}
+          rowKey={fillRowKey}
           rowMarks={(r) =>
             r.kind === 'fill'
               ? {
@@ -807,6 +757,11 @@ export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: 
     : word(t, 'type', o.type);
 }
 
+function orderLockWords(o: Pick<VenueOrder, 'locked' | 'lockedAsset'>, amount: (text: string) => string): string {
+  const coin = o.lockedAsset.replace(/-PERP$/, '');
+  return coin !== o.lockedAsset && parseAmount(o.locked) === 0n ? '—' : `${amount(o.locked)} ${coin}`;
+}
+
 export function OrdersTable({
   orders,
   onCancel,
@@ -836,6 +791,7 @@ export function OrdersTable({
   const rows = finished ?? orders?.value ?? [];
   const failure = finished ? null : (read?.failure ?? null);
   const sorting = useDeskTable('orders', rows, ORDER_SORT, Boolean(desk), null, ['select', 'market']);
+  const pick = useRowPick(rows, orderRowKey, orderRowSymbol);
   if (finished && rows.length === 0) return null;
   return (
     <div data-testid={finished ? 'venue-finished-orders' : 'venue-open-orders'}>
@@ -850,6 +806,7 @@ export function OrdersTable({
           dense
           scroll
           {...sorting.tableProps}
+          {...pick}
           columns={sorting.columns([
             ...(select
               ? [
@@ -928,7 +885,7 @@ export function OrdersTable({
               key: 'locked',
               label: t('Locked'),
               align: 'end',
-              cell: (o) => `${amount(o.locked)} ${o.lockedAsset}`,
+              cell: (o) => orderLockWords(o, amount),
               cellMarks: () => ({ 'data-cell': 'locked' }),
             },
             {
@@ -970,7 +927,7 @@ export function OrdersTable({
             },
           ])}
           rows={sorting.rows}
-          rowKey={(o) => o.venueClientOrderId ?? o.venueOrderId ?? `${o.symbol}:${o.price}`}
+          rowKey={orderRowKey}
           rowMarks={(o) => ({ 'data-client-order-id': o.venueClientOrderId ?? '' })}
         />
       )}

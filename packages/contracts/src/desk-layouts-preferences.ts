@@ -108,6 +108,7 @@ export type KnownDeskPanelType = (typeof DESK_PANEL_TYPES)[number];
 export const isKnownPanelType = (type: string): type is KnownDeskPanelType => DESK_PANEL_TYPES.some((known) => known === type);
 
 export const DESK_GRID_COLUMNS = 24;
+export const DESK_GRID_STEP = 1 / 64;
 export const DESK_GRID_ROWS_MAX = 512;
 export const DESK_PANELS_HARD_MAX = 32;
 export const DESK_PANEL_SETTINGS_MAX_CHARS = 4096;
@@ -125,7 +126,7 @@ const panelSetting: z.ZodType<DeskPanelSetting> = z.lazy(() =>
 );
 
 const panelType = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/, 'panel type');
-const cell = z.number().int();
+const cell = z.number().multipleOf(DESK_GRID_STEP);
 
 export const deskPanelSchema = z
   .object({
@@ -275,10 +276,10 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     panels: [
       { id: 'account', type: 'account', settings: {}, grid: { x: 0, y: 0, w: 6, h: 10 } },
       { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 10, w: 6, h: 14 } },
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: DESK_PERP_ROWS } },
-      { id: 'orders', type: 'orders', settings: {}, grid: { x: 18, y: 0, w: 6, h: 12 } },
-      { id: 'positions', type: 'positions', settings: {}, grid: { x: 18, y: 12, w: 6, h: 12 } },
-      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: DESK_PERP_ROWS, w: 6, h: DESK_PERP_ROWS } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: 15 } },
+      { id: 'orders', type: 'orders', settings: {}, grid: { x: 12, y: 15, w: 6, h: 9 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 6, y: 15, w: 6, h: 9 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: 0, w: 6, h: DESK_PERP_ROWS } },
     ],
     links: {
       members: { account: 'green', markets: 'green', chart: 'green', orders: 'green', positions: 'green', order: 'green' },
@@ -316,10 +317,10 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     columns: DESK_GRID_COLUMNS,
     preset: 'scanner',
     panels: [
-      { id: 'asset', type: 'asset', settings: {}, grid: { x: 0, y: 0, w: 6, h: 24 } },
-      { id: 'scanner', type: 'scanner', settings: {}, grid: { x: 6, y: 0, w: 8, h: 24 } },
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 14, y: 0, w: 10, h: 24 } },
-      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 14, y: DESK_PERP_ROWS, w: 10, h: DESK_PERP_ROWS } },
+      { id: 'asset', type: 'asset', settings: {}, grid: { x: 0, y: 14, w: 8, h: 10 } },
+      { id: 'scanner', type: 'scanner', settings: {}, grid: { x: 0, y: 0, w: 8, h: 14 } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 8, y: 0, w: 11, h: DESK_PERP_ROWS } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: DESK_PERP_ROWS } },
     ],
     links: {
       members: { asset: 'green', scanner: 'green', chart: 'green', order: 'green' },
@@ -346,13 +347,13 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     columns: DESK_GRID_COLUMNS,
     preset: 'options',
     panels: [
-      { id: 'account', type: 'account', settings: {}, grid: { x: 0, y: 0, w: 6, h: 12 } },
-      { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 12, w: 6, h: 12 } },
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: 12 } },
-      { id: 'chain', type: 'option-chain', settings: {}, grid: { x: 6, y: 12, w: 12, h: 12 } },
-      { id: 'orders', type: 'orders', settings: {}, grid: { x: 18, y: 0, w: 6, h: 12 } },
-      { id: 'positions', type: 'positions', settings: {}, grid: { x: 18, y: 12, w: 6, h: 12 } },
-      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: DESK_PERP_ROWS, w: 6, h: DESK_PERP_ROWS } },
+      { id: 'account', type: 'account', settings: {}, grid: { x: 0, y: 0, w: 6, h: 10 } },
+      { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 10, w: 6, h: 7 } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: 10 } },
+      { id: 'chain', type: 'option-chain', settings: {}, grid: { x: 6, y: 10, w: 12, h: 8 } },
+      { id: 'orders', type: 'orders', settings: {}, grid: { x: 0, y: 17, w: 6, h: 7 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 6, y: 18, w: 12, h: 6 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: 0, w: 6, h: DESK_PERP_ROWS } },
     ],
     links: {
       members: { account: 'green', markets: 'green', chart: 'green', chain: 'green', orders: 'green', positions: 'green', order: 'green' },

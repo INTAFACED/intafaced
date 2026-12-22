@@ -94,7 +94,9 @@ const contrast = (a: number[], b: number[]) => {
 describe.each(productNames)('%s: consumer ink', (product) => {
   const { darkRgb } = setOf(product);
   it('reserves chroma for changes in value and safety, with readable text on every solid layer', () => {
-    for (const role of ['key', 'page', 'panel', 'raised', 'text-1', 'text-2', 'text-3', 'line', 'line-2', 'focus']) {
+    const neutral =
+      product === 'desktop' ? [] : ['key', 'page', 'panel', 'raised', 'text-1', 'text-2', 'text-3', 'line', 'line-2', 'focus'];
+    for (const role of neutral) {
       const channels = darkRgb(role);
       expect(Math.max(...channels) - Math.min(...channels), role).toBeLessThanOrEqual(16);
     }
@@ -164,31 +166,45 @@ describe.each(productNames)('%s: the 3:1 control edge (issue 15637)', (product) 
   });
 });
 
+const geist = {
+  type: 'Geist Variable',
+  mono: 'Geist Mono Variable',
+  radius: '6px',
+  weights: { hero: '400', title: '400', figure: '400', body: '500' },
+  rim: 'color-mix(in srgb, var(--app-key) 22%, transparent)',
+};
 const appearance = {
-  desktop: { type: 'Geist Variable', mono: 'Geist Mono Variable', radius: '6px' },
-  desk: { type: 'Geist Variable', mono: 'Geist Mono Variable', radius: '6px' },
-  phone: { type: 'Geist Variable', mono: 'Geist Mono Variable', radius: '6px' },
-} satisfies Record<Product, { type: string; mono: string; radius: string }>;
+  desktop: {
+    type: 'Inter Variable',
+    mono: 'Geist Mono Variable',
+    radius: '6px',
+    root: 'Inter Variable',
+    weights: { hero: '560', title: '560', figure: '440', body: '530' },
+    rim: 'transparent',
+  },
+  desk: { ...geist, root: 'Manrope Variable' },
+  phone: { ...geist, root: 'Manrope Variable' },
+} satisfies Record<Product, typeof geist & { root: string }>;
 
 describe.each(productNames)('%s: shipped appearance (project-state decision PR #5070)', (product) => {
   const { all } = setOf(product);
   const partsCss = sheetsOf(product);
   // Catches: an unintended change to a product's type, action corners, price legibility or sheet backing.
   it('keeps the selected typography, corners and materials (project-state decision PR #4930)', () => {
-    const { type, mono, radius } = appearance[product];
+    const { type, mono, radius, root, weights, rim } = appearance[product];
     expect(all.get('font-ui')?.startsWith(`'${type}'`)).toBe(true);
     expect(all.get('font-mono')?.startsWith(`'${mono}'`)).toBe(true);
     expect(all.get('r-action')).toBe(radius);
     expect(css).toContain(`--app-r-action: ${radius};`);
-    expect(products[product].root['font-ui'].startsWith("'Manrope Variable'")).toBe(true);
+    expect(products[product].root['font-ui'].startsWith(`'${root}'`)).toBe(true);
     expect(products[product].root['glass-blur']).toBe('blur(20px) saturate(120%)');
     expect(all.get('testbar-h')).toBe('0px');
-    expect(all.get('w-hero')).toBe('400');
-    expect(all.get('w-title')).toBe('400');
-    expect(all.get('w-figure')).toBe('400');
-    expect(all.get('w-body')).toBe('500');
+    expect(all.get('w-hero')).toBe(weights.hero);
+    expect(all.get('w-title')).toBe(weights.title);
+    expect(all.get('w-figure')).toBe(weights.figure);
+    expect(all.get('w-body')).toBe(weights.body);
     expect(all.get('cents-tone')).toBe('currentColor');
-    expect(all.get('rim-e3')).toBe('color-mix(in srgb, var(--app-key) 22%, transparent)');
+    expect(all.get('rim-e3')).toBe(rim);
     expect(all.get('e3-depth')).toContain('inset 0 1px 0 var(--app-rim-e3)');
     const scopeStart = partsCss.indexOf("\n[data-system='app'] {");
     expect(scopeStart).toBeGreaterThan(-1);
@@ -256,6 +272,8 @@ describe("each app's own sheets (project-state decision PR #5070)", () => {
     vi.unstubAllGlobals();
     return /^\(min-width: (\d+px)\)$/.exec(asked)?.[1];
   };
+  const roomScope = () =>
+    new RegExp(`^(?:/\\*(?:(?!\\*/)[\\s\\S])*\\*/\\s*)?@media \\(min-width: ${line()}\\) \\{\\n([\\s\\S]*)\\n\\}\\s*$`);
   const doors = ['parts', 'parts-account', 'parts-home', 'parts-money', 'parts-shared', 'parts-tools', 'parts-wayin'].map(
     (n) => `${n}.css`,
   );
@@ -277,7 +295,9 @@ describe("each app's own sheets (project-state decision PR #5070)", () => {
         }
       }
       expect([...reached]).toEqual(expect.arrayContaining(moved));
-      expect(files.sort()).toEqual([...reached].sort());
+      const rooms = files.filter((name) => app === 'desktop' && name.startsWith('rooms/'));
+      for (const name of rooms) expect(read(`./${app}/${name}`), `${name} draws only from the desktop line up`).toMatch(roomScope());
+      expect(files.filter((name) => !rooms.includes(name)).sort()).toEqual([...reached].sort());
     }
   });
   // Catches: a sheet drawn by both apps again, so a desktop change moves the phone, or loaded at another width than the app
@@ -289,9 +309,9 @@ describe("each app's own sheets (project-state decision PR #5070)", () => {
   });
   // Catches: one app's copy choosing between the two apps again by width, which is how they were tied together.
   it.each(apps.flatMap((app) => within(app).map((name) => `${app}/${name}`)))('%s never asks which app it is in', (name) => {
-    const asks = [...read(`./${name}`).matchAll(/@media[^{]*/g)]
-      .map(([query]) => query)
-      .filter((query) => /\b(?:1024|1023(?:\.\d+)?)px/.test(query));
+    const source = read(`./${name}`);
+    const drawn = name.startsWith('desktop/rooms/') ? (roomScope().exec(source)?.[1] ?? source) : source;
+    const asks = [...drawn.matchAll(/@media[^{]*/g)].map(([query]) => query).filter((query) => /\b(?:1024|1023(?:\.\d+)?)px/.test(query));
     expect(asks).toEqual([]);
   });
 });

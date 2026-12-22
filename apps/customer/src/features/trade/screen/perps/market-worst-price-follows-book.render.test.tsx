@@ -64,6 +64,7 @@ let deskStatus: VenueUp = STATUS;
 let root: Root | null = null;
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.setSystemTime(new Date(ASOF));
   host = document.createElement('div');
   document.body.append(host);

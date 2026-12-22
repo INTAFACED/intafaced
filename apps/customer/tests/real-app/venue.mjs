@@ -522,6 +522,37 @@ export function sameDecimal(a, b) {
   return units(a) === units(b);
 }
 
+/**
+ * A gain or a loss the way the desk writes it: `value` to its last digit, or to the cent, with a plus or a real minus before
+ * it, thousands in commas, and no sign before zero.
+ */
+export function signedLook(value, { cents = false } = {}) {
+  const units = toUnits(value);
+  const size = units < 0n ? -units : units;
+  const cent = 10n ** 16n;
+  const near = ((size + cent / 2n) / cent) * cent;
+  const plain = value.replace(/^-/, '');
+  const [whole, fraction = ''] = (cents && near > 0n ? fromUnits(near) : cents && size > 0n ? fromUnits(size) : plain).split('.');
+  const digits = cents ? fraction.padEnd(2, '0') : fraction;
+  return `${units === 0n ? '' : units < 0n ? '−' : '+'}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${digits ? `.${digits}` : ''}`;
+}
+
+/** True when `shown` is `value` with the desk's own sign before it: a plus, a real minus, or nothing before zero. */
+export function sameSigned(shown, value) {
+  const [, sign = '', figure = ''] = /^([^\d]?)([\d,.]+)$/.exec(shown.trim()) ?? [];
+  const units = toUnits(value);
+  return (
+    figure !== '' && sign === (units === 0n ? '' : units < 0n ? '−' : '+') && sameDecimal(figure, fromUnits(units < 0n ? -units : units))
+  );
+}
+
+/** The plain decimal under a gain or a loss the desk shows; throws when its sign is not written the desk's way. */
+export function plainOf(shown) {
+  const plain = shown.trim().replace(/^\+/, '').replace(/^−/, '-').replaceAll(',', '');
+  if (!sameSigned(shown, plain)) throw new Error(`not a signed figure as the desk writes it: ${shown}`);
+  return plain;
+}
+
 /** The venue's balance of `asset` for `owner`, from its own record (on the TEST venue at `base`). */
 export async function venueBalance(owner, asset, base = TEST_VENUE) {
   const body = await venueRecord(owner, '/balances', {}, base);

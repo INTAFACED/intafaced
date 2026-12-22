@@ -1,3 +1,5 @@
+@import './command.css';
+
 /*
  * The tools and states family's parts (Pure Direction B, project-state decision PR 4911): Agents, Agent detail,
  * Developers, Fees, Status and the three whole-app states build from these and parts.css. Tokens only, as parts.css.

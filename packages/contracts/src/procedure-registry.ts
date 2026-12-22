@@ -3890,7 +3890,7 @@ const part_trade_venue_order_labels_procedures: readonly ProcedureRecord[] = [
 
 const part_ws_procedures: readonly ProcedureRecord[] = [m_ws_procedures.WS_SBE_CONSUMERS];
 
-/** Every call recorded in this package. `procedures/<service>.schema.json` is written from this list. */
+/** Every call recorded in this package. */
 export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_academy_abandon_course_purchase_procedures,
   ...part_academy_admin_procedures,

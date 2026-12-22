@@ -5,6 +5,9 @@ import { setDisplayLocale } from '@intafaced/i18n/display';
 import { canonicalUiLocale } from './locale';
 import { setShownZone, validTimeZone } from './time';
 
+export const ALERT_SOUND_NAMES = ['chime', 'bell', 'rise', 'low', 'off'] as const;
+export type AlertSound = (typeof ALERT_SOUND_NAMES)[number];
+
 const fields = z.object({
   theme: z.enum(['dark', 'light', 'system']).default('dark'),
   language: z
@@ -20,6 +23,7 @@ const fields = z.object({
   accessibleColours: z.boolean().default(false),
   soundLoading: z.boolean().default(true),
   soundTrading: z.boolean().default(false),
+  alertSound: z.enum(ALERT_SOUND_NAMES).catch('chime').default('chime'),
   deskKeys: z.boolean().default(true),
   displayCurrency: z.enum(UI_DISPLAY_CURRENCIES).default('USD'),
   phoneChart: z.enum(['top', 'bottom', 'hidden']).default('top'),

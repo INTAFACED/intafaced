@@ -1,7 +1,9 @@
 <div>
-<div data-room="get-back-in" data-system="app" class="app-shell app-canvas app-gbi" data-palette="titanium">
-<header class="app-topbar-l" data-layer="nav" data-obscures="top">
-<a class="app-topbar-l__brand" href="/" aria-label="INTAFACED">
+<div class="if-app">
+<a href="#main" class="skip-link">Skip to content</a>
+<div data-system="app" class="app-shell app-canvas" data-palette="trace" tabindex="-1">
+<header class="app-topbar-l" data-obscures="top" data-trace-bar="">
+<a class="tb-brand" href="/trade/futures" aria-label="INTAFACED">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
 <path data-part="mark" transform="translate(0 0) scale(1)" d="M142.9 166.4 L433.4 70.5 L523.4 170.4 L588 301.6 L382.6 251.3 L238.1 206.5 L369.5 231.3 L448.6 198.1 L143.4 166.6Z M483.4 11.6 L756.7 149.2 L749.6 283.5 L702.5 421.9 L592.9 241.2 L522.3 107.3 L597.7 217.7 L677.1 250.2 L483.6 12.1Z M833.6 142.9 L929.5 433.4 L829.6 523.4 L698.4 588 L748.7 382.6 L793.5 238.1 L768.7 369.5 L801.9 448.6 L833.4 143.4Z M988.4 483.4 L850.8 756.7 L716.5 749.6 L578.1 702.5 L758.8 592.9 L892.7 522.3 L782.3 597.7 L749.8 677.1 L987.9 483.6Z M857.1 833.6 L566.6 929.5 L476.6 829.6 L412 698.4 L617.4 748.7 L761.9 793.5 L630.5 768.7 L551.4 801.9 L856.6 833.4Z M516.6 988.4 L243.3 850.8 L250.4 716.5 L297.5 578.1 L407.1 758.8 L477.7 892.7 L402.3 782.3 L322.9 749.8 L516.4 987.9Z M166.4 857.1 L70.5 566.6 L170.4 476.6 L301.6 412 L251.3 617.4 L206.5 761.9 L231.3 630.5 L198.1 551.4 L166.6 856.6Z M11.6 516.6 L149.2 243.3 L283.5 250.4 L421.9 297.5 L241.2 407.1 L107.3 477.7 L217.7 402.3 L250.2 322.9 L12.1 516.4Z">
@@ -12,16 +14,115 @@
 </span>
 </a>
 <nav aria-label="Public navigation">
-<a href="/trade">Markets</a>
-<a href="/help">Help</a>
+<a href="/trade">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>Markets</a>
+<a href="/fees">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M18.5 5.5 5.5 18.5M7.5 5.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zM16.5 14.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z">
+</path>
+</svg>Fees</a>
+<a href="/help">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01">
+</path>
+</svg>Help</a>
 </nav>
-<span class="app-topbar-l__space">
-</span>
-<a class="app-key app-key--line" href="/home" data-testid="get-back-in-sign-in">Open your account</a>
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<span class="app-search__words">Search markets and screens</span>
+<kbd aria-hidden="true">Ctrl K</kbd>
+</button>
+</div>
+<a class="trace-desk-link" href="/login?redirect=%2Fhome">Sign in</a>
+<a class="trace-desk-link" href="/register">Sign up</a>
+<a class="app-key app-key--lime" href="/trade/futures">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>Pro Desk</a>
 </header>
-<main id="main" tabindex="-1" class="app-main">
-<div class="app-grid">
-<section class="app-panel app-gbi__dead" data-focus-sheet="v2-solid" aria-labelledby="_r_1_">
+<main id="main" tabindex="-1" class="app-main app-main--host">
+<div class="app-room">
+<div class="ws" data-side="true">
+<div class="ws-main">
+<section class="ws-pane" data-testid="live-markets" data-fill="true" data-flush="true" aria-labelledby="_r_1_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_1_">Live markets</h2>
+<span class="ws-sub">Public prices, as the desk shows them</span>
+</header>
+<div class="ws-body">
+<div class="ws-tabs">
+<div role="group" aria-label="Live markets">
+<button type="button" aria-pressed="true" class="app-barekey">All</button>
+<button type="button" aria-pressed="false" class="app-barekey">Perpetuals</button>
+<button type="button" aria-pressed="false" class="app-barekey">Spot</button>
+</div>
+</div>
+<div class="ws-empty">
+<p>The markets can’t be read right now. Signing in still works.</p>
+</div>
+</div>
+</section>
+<div class="ws-row" style="--ws-cols: minmax(0, 1fr) minmax(0, 1fr);">
+<section class="ws-pane" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_2_">Market states</h2>
+<span class="ws-sub">What each market accepts now</span>
+</header>
+<div class="ws-body">
+<div class="ws-empty">
+<p>The markets can’t be read right now. Signing in still works.</p>
+</div>
+</div>
+</section>
+<section class="ws-pane" aria-labelledby="_r_3_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_3_">Before you sign in</h2>
+<span class="ws-sub">Check the address before you type a password</span>
+</header>
+<div class="ws-body">
+<dl class="ws-pairs">
+<div>
+<dt>This address</dt>
+<dd class="app-num">
+<span class="app-statecard__mono">localhost:3000</span>
+</dd>
+</div>
+<div>
+<dt>Our official channels</dt>
+<dd class="app-num">
+<a href="/help/official-channels">Check them</a>
+</dd>
+</div>
+<div>
+<dt>Platform status</dt>
+<dd class="app-num">
+<a href="/status">Open status</a>
+</dd>
+</div>
+<div>
+<dt>Help</dt>
+<dd class="app-num">
+<a href="/help">Open Help</a>
+</dd>
+</div>
+</dl>
+</div>
+</section>
+</div>
+</div>
+<aside class="ws-side" aria-label="Confirm email">
+<div class="wy-task" data-system="app" data-room="get-back-in">
+<section class="ws-pane" aria-label="Confirm email">
+<div class="ws-body">
+<section class="app-panel app-gbi__dead" data-focus-sheet="v2-solid" aria-labelledby="_r_4_">
 <div role="alert">
 <div class="app-statecard">
 <span class="app-receipt__mark">
@@ -30,7 +131,7 @@
 </path>
 </svg>
 </span>
-<h1 class="app-title" id="_r_1_">This link doesn’t work</h1>
+<h1 class="app-title" id="_r_4_">This link doesn’t work</h1>
 <p class="app-statecard__line">It is wrong, expired, or was replaced by a newer one.</p>
 <span class="app-label app-t2">
 <span class="app-statecard__mono">Confirm your email</span>
@@ -116,12 +217,38 @@
 </ul>
 </section>
 </div>
+</section>
+</div>
+<section class="ws-pane" data-flush="true" aria-labelledby="_r_5_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_5_">What this link does</h2>
+</header>
+<div class="ws-body">
+<dl class="ws-pairs">
+<div>
+<dt>A link works</dt>
+<dd class="app-num">Once</dd>
+</div>
+<div>
+<dt>It proves</dt>
+<dd class="app-num">This email address is yours</dd>
+</div>
+</dl>
+</div>
+</section>
+</aside>
+</div>
+</div>
 </main>
 </div>
 </div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
 <!-- the phone app draws -->
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 7 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 10 -->
+<div data-room="get-back-in" data-system="app" class="app-shell app-canvas app-gbi" data-palette="titanium">
 <header class="app-topbar-p" data-layer="nav" data-obscures="top">
 <a class="app-iconkey" href="/home" aria-label="Back">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -129,14 +256,25 @@
 <!-- as on the desktop: 2 -->
 <!-- not on the phone: 1 -->
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 5 -->
+<!-- not on the phone: 13 -->
 <span class="app-grow">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
+</span>
 <a class="app-iconkey" href="/help" aria-label="Help">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01">
-</path>
-</svg>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 7 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 50 -->
 </a>
-<!-- as on the desktop: 101 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 36 -->
+<main id="main" tabindex="-1" class="app-main">
+<div class="app-grid">
+<section class="app-panel app-gbi__dead" data-focus-sheet="v2-solid" aria-labelledby="_r_6_">
+<!-- as on the desktop: 8 -->
+<!-- not on the phone: 1 -->
+<h1 class="app-title" id="_r_6_">This link doesn’t work</h1>
+<!-- as on the desktop: 85 -->
+<!-- not on the phone: 22 -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 3 -->
