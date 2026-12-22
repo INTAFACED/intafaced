@@ -22,11 +22,11 @@ export function listed(file) {
   return IN_WHOLE.test(file) || cache.has(file);
 }
 
-export function clockAhead(env = process.env) {
+function clockAhead(env = process.env) {
   return env[AHEAD_ENV] === '1';
 }
 
-export function aheadFiles() {
+function aheadFiles() {
   return [...readers(), WHOLE];
 }
 

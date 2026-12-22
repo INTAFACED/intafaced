@@ -149,11 +149,11 @@
     "apps/customer/src/app/pay-room-frame.render.test.tsx": "2026-12-06T11:13:30Z regression #14136 bug #13989",
     "apps/customer/src/app/public-frame.render.test.tsx": "2026-12-18T18:43:08Z regression #16131 bug #16126",
     "apps/customer/src/app/recorded-calls.test.ts": "2026-11-21T07:43:22Z fix #9393",
-    "apps/customer/src/app/drawn/beta-dropped-links.test.tsx": "2026-12-13T00:49:12Z caught #15501 run 49047710623",
-    "apps/customer/src/app/drawn/beta-dropped-words.test.tsx": "2026-12-02T02:34:01Z regression #12356 bug #12352",
-    "apps/customer/src/app/drawn/customer-words.test.ts": "2026-11-23T12:31:38Z fix #10337",
-    "apps/customer/src/app/drawn/old-desk-address.test.tsx": "2026-12-13T00:49:12Z caught #15501 run 49047710623",
-    "apps/customer/src/app/drawn/pay-onboarding.test.tsx": "2026-12-13T00:49:12Z caught #15501 run 49047710623",
+    "apps/customer/src/app/render-record/beta-dropped-links.test.tsx": "2026-12-13T00:49:12Z caught #15501 run 49047710623",
+    "apps/customer/src/app/render-record/beta-dropped-words.test.tsx": "2026-12-02T02:34:01Z regression #12356 bug #12352",
+    "apps/customer/src/app/render-record/customer-words.test.ts": "2026-11-23T12:31:38Z fix #10337",
+    "apps/customer/src/app/render-record/old-desk-address.test.tsx": "2026-12-13T00:49:12Z caught #15501 run 49047710623",
+    "apps/customer/src/app/render-record/pay-onboarding.test.tsx": "2026-12-13T00:49:12Z caught #15501 run 49047710623",
     "apps/customer/src/app/room-blocker-width.test.ts": "2026-12-06T11:31:36Z regression #14150 bug #13728",
     "apps/customer/src/app/room-blocker.render.test.tsx": "2026-12-07T10:53:21Z fix #14524",
     "apps/customer/src/app/room-load-failure.render.test.tsx": "2026-12-13T13:21:05Z regression #15497 bug #15490",
@@ -3074,18 +3074,18 @@
       "a recorded call is made only by its record > no app source names one by its module and path: use api.call(<RECORD>, input) from its contracts subpath",
       "a recorded call is made only by its record > reads every recorded path as one quoted token (else the scan below would miss it)"
     ],
-    "apps/customer/src/app/drawn/beta-dropped-words.test.tsx": [
+    "apps/customer/src/app/render-record/beta-dropped-words.test.tsx": [
       "the beta's Transfers and Analytics keep no words of a link the beta drops > %s",
       "the beta's Transfers and Analytics keep no words of a link the beta drops > leaves Direct debits, the calendar and rules out of the beta, and Transfers in it",
       "the beta's Transfers and Analytics keep no words of a link the beta drops > leaves Direct debits, the calendar and rules out of the beta, and Transfers too (held off the proof count)"
     ],
-    "apps/customer/src/app/drawn/customer-words.test.ts": [
+    "apps/customer/src/app/render-record/customer-words.test.ts": [
       "no customer room shows a raw id, an internal code or a placeholder address > finds a raw id, a dotted internal code, a placeholder host and a loopback or documentation address",
       "no customer room shows a raw id, an internal code or a placeholder address > leaves what step words name, and the developer rooms",
       "no customer room shows a raw id, an internal code or a placeholder address > passes plain words, attributes, a closed disclosure and the page’s own origin"
     ],
-    "apps/customer/src/app/drawn/old-desk-address.test.tsx": ["/trade/perps lands on the futures desk and keeps the market"],
-    "apps/customer/src/app/drawn/pay-onboarding.test.tsx": [
+    "apps/customer/src/app/render-record/old-desk-address.test.tsx": ["/trade/perps lands on the futures desk and keeps the market"],
+    "apps/customer/src/app/render-record/pay-onboarding.test.tsx": [
       "look gate TEST account on Pay business onboarding (#10301) > draws /pay/merchant as a personal account with no business rooms in the menu",
       "look gate TEST account on Pay business onboarding (#10301) > draws /pay/onboarding on its first setup step with only Open a business account in the business menu",
       "look gate TEST account on Pay business onboarding (#10301) > includes /pay/onboarding in sweepRoutes so the look gate photographs it"
