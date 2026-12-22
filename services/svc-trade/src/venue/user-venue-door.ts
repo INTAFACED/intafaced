@@ -16,6 +16,7 @@ import { compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } 
 import { AuthError, isApiKeyPrincipal, requireTradeTier, TIER_ORDER, tradeTier, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance';
+import type { VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
 import { venueBoundPrice } from './venue-price.js';
 import { perpFactsOf } from './perp-facts.js';
@@ -2766,6 +2767,44 @@ export class UserVenueDoor {
       }
     }
     return { orders, leverage };
+  }
+
+  /** Signed by the person's own wallet or trading session. Our engines sign with keys of their own. */
+  private async signedByThePerson(principal: Principal, { signer }: PreparedVenueAction): Promise<boolean> {
+    if (signer.role === 'owner') return true;
+    const approvals = await this.deps.store.agentApprovals(principal.userId, signer.address.toLowerCase());
+    return approvals.some((row) => row.businessKey.startsWith(SESSION_KEY_PREFIX));
+  }
+
+  /**
+   * What became of an action whose answer never came back. One that was never sent is withdrawn first, under the same claim
+   * as sending, so the answer `never_sent` stays true: a submit that arrives later finds it withdrawn.
+   */
+  async settleUnanswered(principal: Principal, actionKey: string): Promise<VenueActionSettled> {
+    const key = (actionKey ?? '').trim();
+    const row = key ? await this.deps.store.find(principal.userId, key) : null;
+    if (!row || !(await this.signedByThePerson(principal, row.prepared)))
+      throw new UserVenueDoorError(`no action of yours under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);
+    const { expiresAtMs, intent } = row.prepared;
+    const landsBefore = expiresAtMs === undefined ? null : new Date(expiresAtMs + NONCE_WINDOW_MARGIN_MS).toISOString();
+    const settled = (state: VenueActionSettled['state'], detail: string | null = null): VenueActionSettled => ({
+      state,
+      detail,
+      landsBefore: state === 'waiting' ? landsBefore : null,
+    });
+    const unsent = await this.withdrawUnsent(principal, key);
+    if (unsent === 'withdrawn' || unsent === 'refused') return settled('never_sent');
+    if (unsent !== 'signed') return settled('waiting');
+    if (intent.kind === 'place_order') {
+      const read = await this.orderByKey(principal, key);
+      if (read.state === 'accepted') return settled('accepted');
+      return read.state === 'refused' ? settled('refused', read.refusal?.detail ?? null) : settled('waiting');
+    }
+    const last = (await this.deps.store.find(principal.userId, key))?.lastOutcome;
+    if (!last?.definite) return settled('waiting');
+    // Of an order sent with its stop, the first leg is the order: the exchange can take the group and refuse that one.
+    const said = last.accepted ? (last.legs?.[0] ?? last) : last;
+    return said.accepted ? settled('accepted') : settled('refused', said.refusal.detail);
   }
 
   private async assertSessionKeyOfThisSignIn(principal: Principal, signerAddress: string): Promise<void> {

@@ -8,7 +8,6 @@ import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
 import { WalletProvider, useConnectWallet, useEmbeddedWalletAddress, useWallet } from '../../protocol';
 import {
-  keys,
   type AsOf,
   type LiquidationPrice,
   type MaybeKnown,

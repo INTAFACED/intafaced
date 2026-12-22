@@ -4,7 +4,7 @@
  */
 export * from './venue-api';
 export { createVenueActions, keyOf, SESSION_KEY_GONE, SESSION_NEEDED, type Acting, type ActionResult } from './venue/send-action';
-export { startSession, type SessionSigning } from './venue/session-signer';
+export { chooseSigner, startSession, whenConnected, type SessionSigning } from './venue/session-signer';
 export { amountForValue, newOrdersStopped, slippageLimit, valuedAt, valueOf } from './screen/desk/venue-desk';
 export { closeMarketPrice, closeWorstPrice } from './screen/futures/close-prices';
 export {
@@ -16,6 +16,7 @@ export {
   type ExitLeg,
   type SentTogether,
 } from './screen/futures/exits-with-entry';
+export { runExitMove } from './screen/futures/exit-move-steps';
 export { marginShortfall } from './screen/futures/margin-short';
 export { sizeFromRisk, type RiskFees, type RiskSize } from './screen/futures/risk-strip';
 export { smallestWords, underSmallestOrder } from './screen/futures/smallest-order';

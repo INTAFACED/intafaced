@@ -29,6 +29,7 @@ import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
 import { venueConvertRouter } from './venue/venue-convert-router.js';
 import type { VenueConverts } from './venue/venue-convert.js';
 import { entryExitsRouter } from './venue/entry-exits-router.js';
+import { venueActionRouter } from './venue/venue-action-router.js';
 import type { VenueEntryExits } from './venue/entry-exits.js';
 import type { UserVenueDoor } from './venue/user-venue-door.js';
 import { builderFeeAdminRouter, type BuilderFeeReconReader } from './builder-fee/builder-fee-admin.js';
@@ -921,7 +922,7 @@ export function createTradeRouter(
   riskAlerts?: VenueRiskAlerts | null,
   journal?: TradeJournalDeps | null,
   dailyLoss?: VenueDailyLossLimits | null,
-  venueDoor?: Pick<UserVenueDoor, 'orderLabelsOf' | 'withdrawUnsent' | 'orderByKey'> | null,
+  venueDoor?: Pick<UserVenueDoor, 'orderLabelsOf' | 'withdrawUnsent' | 'orderByKey' | 'settleUnanswered'> | null,
   profitLocks?: VenueProfitLocks | null,
   marginUse?: MarginUseWatch | null,
   entryExits?: VenueEntryExits | null,
@@ -1012,6 +1013,7 @@ export function createTradeRouter(
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),
     venueConvert: venueConvertRouter(venueDoor, venueConverts),
     entryExits: entryExitsRouter(entryExits),
+    venueAction: venueActionRouter(venueDoor),
     health: publicProcedure.output(inlineSchema2).query(() => ({ ok: true, service: 'svc-trade' as const })),
 
     markets: router({
