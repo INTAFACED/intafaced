@@ -1025,17 +1025,26 @@ export async function round(paths = betaPaths(), io = {}) {
     writeStatus(paths, underway, provider);
   };
   const next = step === 'update' ? target : head;
-  const moving = !moves ? 'starting what is down' : held ? `going back to ${next.slice(0, 9)}` : `moving to main ${next.slice(0, 9)}`;
-  const goingLive = () => {
+  let moving = !moves ? 'starting what is down' : held ? `going back to ${next.slice(0, 9)}` : `moving to main ${next.slice(0, 9)}`;
+  const serving = () => beside && !underway;
+  const goingLive = (sha) => {
     if (underway?.phase === 'building') writeStatus(paths, (underway = { ...underway, phase: 'going-live' }), provider);
-    else if (beside && !underway) updating(moving, prev.sha, next, 'going-live');
+    else if (serving()) updating(moving, prev.sha, sha, 'going-live');
+  };
+  // Before the first launch on new settings the stack stops whole, and a book of the other custody goes aside.
+  let settled = !whole;
+  const settle = async () => {
+    if (settled) return;
+    settled = true;
+    await stopStack(paths, run, reapAnvil);
+    if (otherCustody) log(paths, moveBookAside(paths, otherCustody, new Date(now())));
   };
   if (beside) {
     const why = `${next.slice(0, 9)} is built beside it, then the beta switches`;
     writeStatus(paths, { ...prev, at: new Date(now()).toISOString(), mainAt, waits: undefined, why }, provider);
   } else if (!warm) updating(moving, head, next);
 
-  const bring = async (sha, { move, updatedAt }) => {
+  const bring = async (sha, { move, updatedAt, back = false }) => {
     const base = { sha, updatedAt, mainAt };
     const stackCli = path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs');
     if (move) {
@@ -1044,16 +1053,16 @@ export async function round(paths = betaPaths(), io = {}) {
         return { state: 'down', reason: `checkout of ${sha} failed: ${co.stderr.trim()}`, sha: target, updatedAt, mainAt };
       if ((await run(paths, 'pnpm', ['install', '--frozen-lockfile'], { cwd: paths.checkout, env })) !== 0)
         return { state: 'down', reason: 'pnpm install failed (round.log)', ...base };
-    } else {
-      const built = beside ? await run(paths, 'node', [stackCli, 'build', '--beside'], { cwd: paths.checkout, env }) : 0;
-      if (built !== 0) return { state: 'down', reason: `the build exited ${built} (round.log)`, ...base };
-      goingLive();
-      if (whole) await stopStack(paths, run, reapAnvil);
-      if (otherCustody) log(paths, moveBookAside(paths, otherCustody, new Date(now())));
     }
+    if (serving()) {
+      // Exit 2: a version from before `--beside` refuses to build next to a running stack, so it builds in its launch.
+      const built = await run(paths, 'node', [stackCli, 'build', '--beside'], { cwd: paths.checkout, env });
+      if (built !== 0 && built !== 2 && !back) return { state: 'down', reason: `the build exited ${built} (round.log)`, ...base };
+    }
+    goingLive(sha);
+    await settle();
     const reaped = reapAnvil(paths);
     if (reaped?.line) log(paths, reaped.line);
-    goingLive();
     const launched = await run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env });
     if (launched === 0) fs.writeFileSync(paths.settings, `${settingsLine(paths, paidCeiling)}\n`);
     const check = await checkWith(paths.state, BETA_LINK);
@@ -1124,9 +1133,13 @@ export async function round(paths = betaPaths(), io = {}) {
     refused = { sha: target, reason: failed.reason, at: new Date(now()).toISOString(), ...(findings.length ? { findings } : {}) };
     record();
     log(paths, `back: main ${target.slice(0, 9)} did not come up (${failed.reason}); back to the last good commit ${good.slice(0, 9)}`);
-    updating(`main ${target.slice(0, 9)} failed its check; going back to ${good.slice(0, 9)}`, target, good);
-    await stopStack(paths, run, reapAnvil);
-    const back = await bring(good, { move: true, updatedAt });
+    moving = `main ${target.slice(0, 9)} failed its check; going back to ${good.slice(0, 9)}`;
+    // Never launched: the version before it still serves, while its own files are built again.
+    if (!serving()) {
+      updating(moving, target, good);
+      await stopStack(paths, run, reapAnvil);
+    }
+    const back = await bring(good, { move: true, updatedAt, back: true });
     why =
       back.state === 'up'
         ? `back on the last good commit ${good.slice(0, 9)}: main ${target.slice(0, 9)} failed its check (${failed.reason}) and is refused until main moves past it`

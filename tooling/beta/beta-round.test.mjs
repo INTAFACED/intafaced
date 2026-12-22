@@ -62,7 +62,7 @@ function fakes(
     paidCeiling = CEILING,
     checkoutFails = null,
     installFails = null,
-    buildFails = null,
+    buildExit = () => 0,
     newer = false,
     pricesMissing = false,
   } = {},
@@ -93,8 +93,9 @@ function fakes(
     run: async (_p, cmd, args) => {
       const step = cmd === 'pnpm' ? 'install' : (['launch', 'build'].find((name) => args.includes(name)) ?? 'stop');
       look(step);
-      if (current === { install: installFails, build: buildFails }[step]) return 1;
-      return args.includes('launch') ? launch : 0;
+      if (step === 'install' && current === installFails) return 1;
+      if (step === 'build') return buildExit(current);
+      return step === 'launch' ? launch : 0;
     },
     anvil: () => ({ line: 'anvil: fake', fresh: chainNew }),
     reapAnvil: () => ({ stopped: [], line: null }),
@@ -195,15 +196,30 @@ test('a round that finds the old version not answering, or its TEST chain replac
   }
 });
 
-test('a version that does not build is never launched: the beta serves the old one until it goes back to it', async () => {
+// Catches: the beta down after a version that doesn't build (the exam of project-state#5207, 23 December: it started half of it).
+test('a version that does not build never closes the beta: the old one serves until its own files are built again, then restarts', async () => {
+  for (const builds of [0, 1, 2]) {
+    const paths = home();
+    fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+    // The version it goes back to builds, doesn't, or is from before `build --beside` and refuses it.
+    const { io, seen } = fakes(paths, { buildExit: (sha) => (sha === NEW ? 1 : builds) });
+    const end = await round(paths, io);
+    assert.deepEqual(
+      seen.slice(0, 7).map((s) => `${s.step}: ${s.shown}`),
+      ['checkout: app', 'install: app', 'build: app', 'checkout: app', 'install: app', 'build: app', 'launch: updating'],
+    );
+    assert.deepEqual([end.state, end.sha, end.refused.sha], ['up', OLD, NEW]);
+    assert.match(end.refused.reason, /the build exited 1/);
+  }
+});
+
+test('a version kept from before `build --beside` is built in its launch', async () => {
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
-  const { io, seen } = fakes(paths, { buildFails: NEW });
+  const { io, seen } = fakes(paths, { buildExit: () => 2 });
   const end = await round(paths, io);
-  assert.deepEqual(steps(seen).slice(0, 4), ['checkout', 'install', 'build', 'stop'], 'not launched');
-  for (const s of seen.slice(0, 3)) assert.equal(s.shown, 'app', s.step);
-  assert.deepEqual([end.state, end.sha, end.refused.sha], ['up', OLD, NEW]);
-  assert.match(end.refused.reason, /the build exited 1/);
+  assert.deepEqual(steps(seen).slice(0, 4), ['checkout', 'install', 'build', 'launch']);
+  assert.deepEqual([end.state, end.sha], ['up', NEW]);
 });
 
 test('a version that changes beta-host.mjs is built and launched by the new copy, and the old version serves across the handover', async () => {

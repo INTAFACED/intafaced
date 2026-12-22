@@ -1056,6 +1056,15 @@ function buildPlan(rebuild, act = activeCustomerDist()) {
   return { head, edits, stamp, override, missing, backend, customer: backend === 'full' && !override };
 }
 
+/** A build that ends early leaves files of two versions behind, so what it builds counts as not built from its first step to its last. */
+function forgetBuild(...heads) {
+  if (!fs.existsSync(P.buildStamp)) return;
+  const stamp = readJson(P.buildStamp);
+  // The services run on the packages, and every app's build writes those too.
+  if (!sourceUnchangedSince(stamp.head, gitHead(), ['packages', 'pnpm-lock.yaml'])) heads.push('head');
+  writePrivate(P.buildStamp, JSON.stringify({ ...stamp, ...Object.fromEntries(heads.map((h) => [h, null])) }, null, 2));
+}
+
 const ADMIN_SOURCE_PATHS = ['apps/admin', 'packages', 'pnpm-lock.yaml'];
 
 function ensureAdminBuilt(rebuild) {
@@ -1071,6 +1080,7 @@ function ensureAdminBuilt(rebuild) {
   )
     return;
   say('  build: founder console (apps/admin)…');
+  forgetBuild('adminHead');
   runPnpm(['--filter', '@intafaced/admin...', 'build'], 'build-admin');
   const after = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {};
   writePrivate(
@@ -1106,6 +1116,7 @@ function ensureInvitationBuilt(rebuild) {
   const stamped = { stampRepo: stamp.invitationRepo, stampHead: stamp.invitationHead, stampEdits: stamp.invitationEdits };
   if (!rebuild && built && buildStillFresh(stamped, { repo: REPO, head, edits }, unchanged)) return;
   say('  build: invitation site (apps/invitation)…');
+  forgetBuild();
   buildBeside('invitation', P.invitationDist);
   const now = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {};
   writePrivate(
@@ -1219,6 +1230,7 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
     if (admin) ensureAdminBuilt(rebuild);
     return;
   }
+  forgetBuild('head');
   if (backend === 'missing') {
     say(`  build: ${missing.length} service(s) not built yet (${missing.map((m) => m.replace('svc-', '')).join(', ')})…`);
     runPnpm([...missing.flatMap((s) => ['--filter', `@intafaced/${s}...`]), 'build'], 'build-backend-missing');
