@@ -666,7 +666,13 @@
     font-size: var(--app-t-title);
     line-height: var(--app-lh-title);
   }
-  .p2p-top .app-chips {
+  .p2p-top nav.app-chips {
+    margin: 0;
+    padding: 0;
+    gap: var(--app-sp-4);
+  }
+  .p2p-top nav.app-chips .app-chip {
+    min-inline-size: 0;
     padding: 0;
   }
   .p2p-summary {
@@ -909,6 +915,30 @@
   .pnl-tie {
     color: var(--app-text-2);
   }
+  .ws:has(> .ws-main > .pnl-top) :is(.app-panel, .app-pnl-time):has(> form.app-pnl-row) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: start;
+    align-items: center;
+  }
+  .ws:has(> .ws-main > .pnl-top) :is(.app-panel, .app-pnl-time):has(> form.app-pnl-row) > * {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+  .ws:has(> .ws-main > .pnl-top) .app-pnl-row:has(+ form.app-pnl-row) {
+    grid-column: 1;
+    padding: var(--app-sp-2) var(--pnl-pad);
+  }
+  .ws:has(> .ws-main > .pnl-top) form.app-pnl-row {
+    grid-column: 2;
+    justify-content: flex-end;
+    padding: var(--app-sp-2) var(--pnl-pad);
+  }
+  .ws:has(> .ws-main > .pnl-top) form.app-pnl-row > .app-field {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-2);
+  }
 
   @media (max-width: 1250px) {
     .act-topbody {
@@ -921,6 +951,9 @@
     }
     .act-table :is(th, td):nth-last-child(2) {
       padding-inline-end: var(--app-portfolio-pad);
+    }
+    .ws:has(> .ws-main > .p2p-top) .app-p2p-scroll .app-table :is(th, td):not(:first-child, :last-child) {
+      padding-inline: var(--app-sp-1);
     }
     .ws:has(> .ws-main > .pnl-top) .ws-row {
       grid-template-columns: minmax(0, 1fr);
