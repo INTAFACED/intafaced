@@ -2,7 +2,6 @@ import { TRPCError } from '@trpc/server';
 import { router } from '@intafaced/contracts/trpc';
 import {
   OPS_LEDGER_REVERSALS_EXECUTE,
-  OPS_LEDGER_REVERSALS_GET,
   OPS_LEDGER_REVERSALS_LIST,
   OPS_LEDGER_REVERSALS_REQUEST,
 } from '@intafaced/contracts/ops-ledger-reversals-procedures';
@@ -53,7 +52,6 @@ export function createLedgerReversalsRouter(desk: LedgerReversalDesk) {
       ({ ctx, input }) => run(() => desk.execute(ctx.principal.userId, input)),
       opsRefusal,
     ),
-    get: mountRecord(OPS_LEDGER_REVERSALS_GET, ({ input }) => run(() => desk.get(input.requestNo)), opsRefusal),
     list: mountRecord(OPS_LEDGER_REVERSALS_LIST, ({ input }) => run(() => desk.list(input.originalTxId, input.limit)), opsRefusal),
   });
 }

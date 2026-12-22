@@ -1,7 +1,6 @@
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { OpsService } from '../ops-service.js';
 import { createOpsRouter } from '../router.js';
 import { createMemoryComplianceStore } from './store.js';
 
@@ -41,7 +40,7 @@ async function signed() {
 
 describe('compliance inbox openCount invariant', () => {
   it('matches compliance.cases.list total when the inbox defines a filter', async () => {
-    const caller = createOpsRouter(new OpsService(), undefined, {
+    const caller = createOpsRouter(undefined, {
       now: () => NOW,
       compliance: createMemoryComplianceStore(),
     }).createCaller(await signed());

@@ -21,6 +21,9 @@
   :is(.help-desk, .support-desk, .status-desk) :is(.ws-side, .ws-main) > :not([data-fill]) {
     flex: none;
   }
+  .status-desk .ws-main .app-note {
+    padding-inline: var(--app-portfolio-pad);
+  }
   :is(.help-desk, .support-desk, .status-desk) small {
     font-size: var(--app-t-label);
   }
