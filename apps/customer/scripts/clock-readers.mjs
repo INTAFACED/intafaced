@@ -9,7 +9,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const PACKAGE_ROOT = resolve(HERE, '..');
 const LIST = join(HERE, 'clock-readers.json');
 const AHEAD_ENV = 'INTAFACED_CLOCK_AHEAD';
-const RENDER = /\.compare\.tsx$/;
 const WHOLE = 'tests/**/*.test.*';
 const IN_WHOLE = /^tests\//;
 
@@ -27,13 +26,12 @@ export function clockAhead(env = process.env) {
   return env[AHEAD_ENV] === '1';
 }
 
-export function aheadFiles(kind) {
-  if (kind === 'render') return readers().filter((f) => RENDER.test(f));
-  return [...readers().filter((f) => !RENDER.test(f)), WHOLE];
+export function aheadFiles() {
+  return [...readers(), WHOLE];
 }
 
-export function clockTests(kind, env = process.env) {
-  if (clockAhead(env)) return { include: aheadFiles(kind), passWithNoTests: true };
+export function clockTests(env = process.env) {
+  if (clockAhead(env)) return { include: aheadFiles(), passWithNoTests: true };
   return { setupFiles: [join(HERE, 'clock-reads-setup.mjs')] };
 }
 
@@ -50,16 +48,14 @@ function write() {
   const dir = mkdtempSync(join(tmpdir(), 'clock-readers-'));
   const out = join(dir, 'reads.jsonl');
   writeFileSync(out, '');
-  for (const config of ['vite.config.ts', 'vitest.render.config.ts']) {
-    const r = spawnSync('npx', ['vitest', 'run', '--config', config, '--reporter=dot'], {
-      cwd: PACKAGE_ROOT,
-      stdio: 'inherit',
-      env: { ...process.env, INTAFACED_CLOCK_READS: out },
-    });
-    if (r.status !== 0) {
-      rmSync(dir, { recursive: true, force: true });
-      throw new Error(`vitest --config ${config} failed (exit ${r.status}): the list is written only from a green run`);
-    }
+  const r = spawnSync('npx', ['vitest', 'run', '--reporter=dot'], {
+    cwd: PACKAGE_ROOT,
+    stdio: 'inherit',
+    env: { ...process.env, INTAFACED_CLOCK_READS: out },
+  });
+  if (r.status !== 0) {
+    rmSync(dir, { recursive: true, force: true });
+    throw new Error(`vitest failed (exit ${r.status}): the list is written only from a green run`);
   }
   const files = readFileSync(out, 'utf8')
     .split('\n')

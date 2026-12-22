@@ -4,8 +4,6 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { packageDirOf } from './workspace-graph.mjs';
 
-const COMPARE = /\.compare\.tsx$/;
-
 export function sliceShard(items, shardSpec) {
   const sorted = [...items].sort();
   if (!shardSpec || shardSpec === '1/1') return sorted;
@@ -126,19 +124,16 @@ async function main() {
   for (const t of tests) {
     const pkg = packageDirOf(t);
     if (!pkg) continue;
-    const cfg = pkg === 'apps/customer' ? (COMPARE.test(t) ? 'vitest.render.config.ts' : 'vite.config.ts') : '';
-    const key = `${pkg}\0${cfg}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(t);
+    if (!groups.has(pkg)) groups.set(pkg, []);
+    groups.get(pkg).push(t);
   }
 
   const testTasks = [...groups]
     .sort((a, b) => b[1].length - a[1].length)
-    .map(([key, list]) => () => {
-      const [dir, cfg] = key.split('\0');
+    .map(([dir, list]) => () => {
       const relFiles = list.filter((f) => existsSync(f)).map((f) => f.slice(dir.length + 1));
       if (!relFiles.length) return Promise.resolve(true);
-      const args = ['exec', 'vitest', 'run', ...(cfg ? ['--config', cfg] : []), ...relFiles];
+      const args = ['exec', 'vitest', 'run', ...relFiles];
       return runAsync('pnpm', args, { cwd: dir, label: `targeted tests in ${dir}` });
     });
 

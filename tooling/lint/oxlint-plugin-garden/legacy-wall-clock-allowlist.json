@@ -78,6 +78,5 @@
   "tooling/scripts/pre-push-ci-running.test.mjs": 2,
   "tooling/scripts/pre-push-hook.test.mjs": 9,
   "tooling/scripts/pre-push-wire-replay.test.mjs": 2,
-  "tooling/scripts/tooling-tests.test.mjs": 2,
-  "tooling/vitest/run-all.test.mjs": 2
+  "tooling/scripts/tooling-tests.test.mjs": 2
 }

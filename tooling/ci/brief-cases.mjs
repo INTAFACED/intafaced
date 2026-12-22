@@ -241,7 +241,7 @@ async function runReview(c, brief, call, work, treeAt, { routed = false } = {}) 
   const repo = await treeAt(base);
   const effectiveBrief = routed ? composeBrief(brief, diff) : brief;
   const tier = routed ? reviewTier({ files: diffPaths(diff), diff }) : null;
-  const tierModel = tier && tier.name !== 'skip' ? (call.tierModels?.[tier.name] ?? call.model) : null;
+  const tierModel = tier ? (call.tierModels?.[tier.name] ?? call.model) : null;
   const effectiveCall = tierModel
     ? { ...call, model: tierModel, effort: tier.effort, turns: String(tier.maxTurns), budget: String(tier.maxBudget) }
     : call;

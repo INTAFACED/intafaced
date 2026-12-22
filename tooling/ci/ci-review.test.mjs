@@ -1465,7 +1465,6 @@ test('every reviewer call reads only the default branch checkout, with Read, Gre
   assert.equal(reviewTier({ files: [] }).name, 'deep');
   assert.equal(reviewTier({ files: ['apps/customer/src/features/home/Home.tsx'] }).name, 'ui-room');
   assert.equal(reviewTier({ files: ['services/svc-ws/src/hub.test.ts'] }).name, 'test-signal');
-  assert.equal(reviewTier({ files: ['apps/customer/render-record/home.html'] }).name, 'skip');
   assert.equal(reviewTier({ files: ['docs/architecture.md'] }).name, 'docs-only');
   assert.equal(reviewTier({ files: ['services/svc-ws/src/hub.ts'] }).name, 'standard');
   assert.equal(

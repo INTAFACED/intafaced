@@ -26,7 +26,6 @@ import {
   WAIT_MIN,
 } from './base-failures.mjs';
 import { REPORT_VERSION, errorLine, reportOf } from './test-results-reporter.mjs';
-import { plan } from '../vitest/run-all.mjs';
 
 const BASE = 'b'.repeat(40);
 
@@ -270,8 +269,7 @@ test('the test script reader counts vitest runs and refuses what it cannot read'
   assert.deepEqual(vitestRuns('vitest run'), { runs: 1 });
   assert.deepEqual(vitestRuns('pnpm --filter @intafaced/sbe-codec run build:jar && vitest run'), { runs: 1 });
   assert.deepEqual(vitestRuns('node scripts/run-mvn.mjs test && vitest run'), { runs: 1 });
-  assert.deepEqual(vitestRuns('node ../../tooling/vitest/run-all.mjs vite.config.ts vitest.render.config.ts'), { runs: 2 });
-  assert.deepEqual(vitestRuns('vitest run && vitest run --config vitest.render.config.ts'), { runs: 2 });
+  assert.deepEqual(vitestRuns('vitest run && vitest run --config vitest.unit.config.ts'), { runs: 2 });
   for (const s of [
     'vitest run; true',
     'vitest run || true',
@@ -284,14 +282,9 @@ test('the test script reader counts vitest runs and refuses what it cannot read'
     assert.ok(vitestRuns(s).why, s);
 });
 
-test("each workspace package's test script reads as runs or a named reason, and customer's runs both its configs", () => {
+test("each workspace package's test script reads as runs or a named reason, and customer's is one run", () => {
   const customer = JSON.parse(readFileSync(join(process.cwd(), 'apps/customer/package.json'), 'utf8')).scripts.test;
-  assert.deepEqual(vitestRuns(customer), { runs: 2 });
-  assert.deepEqual(plan(['vite.config.ts', 'vitest.render.config.ts', '--shard=1/2']), [
-    ['run', '--config', 'vite.config.ts', '--shard=1/2'],
-    ['run', '--config', 'vitest.render.config.ts', '--shard=1/2'],
-  ]);
-  assert.throws(() => plan(['--shard=1/2']), /name at least one vitest config/);
+  assert.deepEqual(vitestRuns(customer), { runs: 1 });
 });
 
 test('the reporter writes failed tests, suites, file errors and unhandled errors, and lists no passing test', () => {

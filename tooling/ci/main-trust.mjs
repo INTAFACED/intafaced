@@ -9,7 +9,7 @@ import { githubFetch } from './github-fetch.mjs';
 
 const GROUPS = ['apps', 'services', 'packages'];
 export const LAST_GREEN_BRANCH = 'last-green';
-const FAIL_LINE = /\bFAIL\s+(\S+\.(?:test|spec|compare)\.[cm]?[jt]sx?)/g;
+const FAIL_LINE = /\bFAIL\s+(\S+\.(?:test|spec)\.[cm]?[jt]sx?)/g;
 
 export function failingTestPaths(stepNames, resolveDir) {
   const out = new Set();

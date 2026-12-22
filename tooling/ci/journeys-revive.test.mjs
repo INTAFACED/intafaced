@@ -1329,7 +1329,7 @@ test('planted: a run a newer push stopped, main still stopped by its limit, or a
 const CI_CHECK = HELD_CHECKS.find((c) => c.workflow === 'CI');
 const T_NOW = Date.parse('2026-12-05T19:40:00Z');
 const BOOK = 'src/features/trade/screen/perps/live-book-column.render.test.tsx';
-const LOGIN = 'src/app/render-record/render.compare.tsx';
+const LOGIN = 'src/app/drawn/old-desk-address.test.tsx';
 const failingStep = (files) =>
   `Failing:  Failed:    customer#test; ${files.map((f) => `FAIL  ${f} > the perp desk's book > opens one live stream`).join('; ')};`;
 const ciJobs = (files = [], { shard = '1/16', ahead = files.length > 0, other, named = true } = {}) => [
@@ -1422,7 +1422,7 @@ test("failedTestFiles: CI's red as test files, or null when a red there names no
       steps: [
         { name: 'Failures main already has', conclusion: 'failure' },
         {
-          name: "Failing:  Failed:    customer#test; FAIL  src/app/render-record/render.compare.tsx > the Customer app renders what main recorded, part by part > ; FAIL  src/features/trade/screen/perps/live-book-column.render.test.tsx > the perp desk's book > opens one live stream; FAIL  src/features/trade/screen/perps/live-book-column.render.test.tsx > the perp desk's book > when the stream drops;",
+          name: "Failing:  Failed:    customer#test; FAIL  src/app/drawn/old-desk-address.test.tsx > /trade/perps lands on the futures desk and keeps the market; FAIL  src/features/trade/screen/perps/live-book-column.render.test.tsx > the perp desk's book > opens one live stream; FAIL  src/features/trade/screen/perps/live-book-column.render.test.tsx > the perp desk's book > when the stream drops;",
           conclusion: 'success',
         },
       ],

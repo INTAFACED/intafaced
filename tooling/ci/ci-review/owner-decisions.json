@@ -28,7 +28,7 @@
     },
     {
       "id": "2026-11-20-design-three-moments",
-      "match": "look-pr|look-gate|look-pictures|render-record|apps/customer/src/(?:features|screens|app/kit)/|\\bdesign\\b",
+      "match": "look-pr|look-gate|look-pictures|apps/customer/src/(?:features|screens|app/kit)/|\\bdesign\\b",
       "text": "- **2026-11-20, the look is chosen by the owner at three moments, and a `design` pull request merges on its checks** (project-state decision PR #3428, 20 Nov 2026: the owner's choice \"Three moments (Recommended)\" on a card, of these words: \"1) Pick the direction from 2–3 rendered options of real screens. 2) Approve the component kit once on one page. 3) Walk the beta flow on a live link. The per-change yes goes away.\"). Carrying it out means that a `design` pull request is no longer a draft that waits for the owner's yes: an agent may mark it ready and arm it, and it merges on its checks like any other pull request, keeping its `design` label and this review's PASS on the look gate's before and after pictures of the rooms it reaches (no picture is stored in the repository, #12937). The owner still chooses the direction, approves the kit once and walks the beta on a live link. Nothing else changes: role tokens, TEST labels, blank values that refuse, and every test stay as they are."
     },
     {
@@ -78,7 +78,7 @@
     },
     {
       "id": "2026-12-19-no-look-is-locked",
-      "match": "apps/customer/|packages/ui/|look-gate|look-pictures|gpu-budget|kit-set|titanium|render-record",
+      "match": "apps/customer/|packages/ui/|look-gate|look-pictures|gpu-budget|kit-set|titanium",
       "text": "- **2026-12-19, no look is locked, and each product gets its own design system when the owner locks it** (project-state decision PR #5062 and project-state decision PR #5070, 19 Dec 2026: the owner's words \"we shouldn't be held back by our old rules and old design system\", \"do this properly from the ground up without being limited whatsoever by our old design system and our old structure and setup\" and, of the desk, \"it shouldn't have the exact same design system as the rest of the app\"). Carrying it out means that Titanium, chosen on 15 Dec (#4966), is no longer a final look, so a change is not at fault only for moving away from it. The desk, the desktop app and the phone each lock separately, only when the owner says so, in a decision of its own that names what it replaces. Nothing else changes: every test, safeguard and journey step stays under its own rules."
     }
   ]
