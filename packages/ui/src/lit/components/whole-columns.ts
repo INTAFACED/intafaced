@@ -54,11 +54,11 @@ const watchColumns = (keys: string) => (scroller: HTMLElement | null) => {
       Math.floor(Math.min(...paddings.map((one) => Number.parseInt(one, 10) || 0), FAR) - room[side]);
     const right = past(
       'right',
-      free.map((style) => style.paddingRight),
+      free.map((style) => style.paddingRight), // look-drift-allow: the observer's margins are physical sides in every reading direction
     );
     const left = past(
       'left',
-      free.map((style) => style.paddingLeft),
+      free.map((style) => style.paddingLeft), // look-drift-allow: the observer's margins are physical sides in every reading direction
     );
     const next = `${FAR}px ${right}px ${FAR}px ${left}px`;
     if (next === margin) return mark();

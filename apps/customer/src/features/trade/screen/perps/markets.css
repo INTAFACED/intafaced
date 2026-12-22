@@ -387,10 +387,10 @@
   opacity: 0.5;
 }
 .pdm-table .lt-table tbody tr[data-drop='before'] td {
-  box-shadow: inset 0 2px 0 var(--lit-text-1);
+  box-shadow: inset 0 0.125rem 0 var(--lit-text-1);
 }
 .pdm-table .lt-table tbody tr[data-drop='after'] td {
-  box-shadow: inset 0 -2px 0 var(--lit-text-1);
+  box-shadow: inset 0 -0.125rem 0 var(--lit-text-1);
 }
 
 /* The keys that move a row of a person's own list or take it off. With a pointer that hovers they lie over that row's
