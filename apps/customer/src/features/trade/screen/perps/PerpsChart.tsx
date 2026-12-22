@@ -384,8 +384,12 @@ export function PerpsChart({
     () =>
       !inSummit || !layers.exits
         ? NO_LINES
-        : layers.exits.map((line) => ({ ...line, dashed: true, title: t(line.kind === 'stop' ? 'Mark stop' : 'Mark target') })),
-    [inSummit, layers.exits, t],
+        : layers.exits.map((line) => {
+            const stop = line.size === undefined ? t('Mark stop') : t('Mark stop size', { size: displayAmount(line.size) });
+            const words = line.kind === 'stop' ? stop : t('Mark target');
+            return { ...line, dashed: true, title: layers.lastKnown ? ft('Line last known', { words }) : words };
+          }),
+    [inSummit, layers.exits, layers.lastKnown, t, ft],
   );
   const ownLines = useMemo(
     () =>
@@ -406,10 +410,11 @@ export function PerpsChart({
         .map((line) => {
           if (!leftOut.tags) return entryHandle && line.entry ? { ...line, axisOnly: true } : line;
           const side = t(line.side === 'buy' ? 'Side buy' : 'Side sell');
+          if (inSummit && line.kind === 'stop') return line;
           return { ...line, title: line.entry?.side ?? (line.kind && line.kind !== 'entry' ? t(MARK_WORDS[line.kind]) : side) };
         })
         .concat(extremeLines),
-    [ownLines, hideBalances, optionLines, optionHeld, extremeLines, entryHandle, leftOut.tags, t],
+    [ownLines, hideBalances, optionLines, optionHeld, extremeLines, entryHandle, leftOut.tags, inSummit, t],
   );
   const tickerRead = useVenueTickers();
   const tickers = useMemo(() => venuePrices(tickerRead), [tickerRead]);
