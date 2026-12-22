@@ -681,6 +681,78 @@ test('a removed test of a step that still has words goes to the judge as before,
   assert.ok(unlisted.required.steps.includes('J-bank-05 #4') && unlisted.required.steps.includes('J-bank-05 #5'));
 });
 
+const removal = (path, text) => {
+  const lines = text.split('\n').slice(0, -1);
+  return [
+    `diff --git a/${path} b/${path}`,
+    'deleted file mode 100644',
+    `--- a/${path}`,
+    '+++ /dev/null',
+    `@@ -1,${lines.length} +0,0 @@`,
+    ...lines.map((l) => `-${l}`),
+    '',
+  ].join('\n');
+};
+const goneCase = ({ order = 3, id = 'J-bank-05', extra = {}, diff = '', list, pad = 0 } = {}) => {
+  const path = RJ.replace('J-bank-05', id);
+  const text = `${bankFile([1, 2]).replaceAll('J-bank-05', id)}${'// padding\n'.repeat(pad)}`;
+  const files = {
+    [path]: text,
+    'apps/customer/tests/real-app/journey.mjs': 'export const test = 1; export const expect = 2;\n',
+    'docs/roadmap/journeys.json': list ?? JSON.stringify([{ id, order, steps: [{ n: 1 }, { n: 2 }] }]),
+    ...extra,
+  };
+  const src = {
+    diff: async () => ({ diff: removal(path, text) + diff, mergeBase: BASE }),
+    read: async (sha, p) => (sha === HEAD && p === path ? null : (files[p] ?? null)),
+    journeys: async () => Object.keys(files).filter((p) => /\/J-[^/]*\.pw\.mjs$/.test(p)),
+    readGraph: (p) => files[p] ?? null,
+  };
+  return buildInputs({
+    src,
+    base: BASE,
+    head: HEAD,
+    pr: 1,
+    brief: 'B',
+    loadWords: async () => ({ words: parseStepWords(bankWords([1, 2]).replaceAll('J-bank-05', id)), ref: 'r' }),
+  });
+};
+
+test('a journey after the launch may leave with every test it has (project-state decision PR #5314); a launch journey never', async () => {
+  const gone = await goneCase();
+  assert.equal(gone.applicable, false);
+  assert.match(gone.why, /J-bank-05\.pw\.mjs, the test of a journey after the launch/);
+  const asked = async (over) => (await goneCase(over)).required.steps;
+  assert.deepEqual(await asked({ order: 1 }), ['J-bank-05 #1', 'J-bank-05 #2'], 'an order 1 journey is judged');
+  assert.deepEqual(await asked({ id: 'J-wallet-26', order: 4 }), ['J-wallet-26 #1', 'J-wallet-26 #2'], 'so is one the owner named');
+  assert.deepEqual(await asked({ order: null }), ['J-bank-05 #1', 'J-bank-05 #2'], 'and one with no order');
+  assert.deepEqual(await asked({ list: '[]' }), ['J-bank-05 #1', 'J-bank-05 #2'], 'and one the list does not know');
+  assert.deepEqual(await asked({ list: '{not json' }), ['J-bank-05 #1', 'J-bank-05 #2'], 'and every one when the list cannot be read');
+  const MORE = RJ.replace('.pw.mjs', '-more.pw.mjs');
+  assert.deepEqual(
+    await asked({ extra: { [MORE]: bankFile([1]) } }),
+    ['J-bank-05 #1', 'J-bank-05 #2'],
+    'a journey that keeps a test is judged as before',
+  );
+});
+
+test('a later journey that left takes no room from the tests the judge still reads', async () => {
+  const OTHER = 'apps/customer/tests/real-app/J-x-01.pw.mjs';
+  const before = bankFile([1]).replaceAll('J-bank-05', 'J-x-01');
+  const after = before.replace("toBe('1')", 'toBeTruthy()');
+  const got = await goneCase({ pad: 50_000, extra: { [OTHER]: before }, diff: rewrite(OTHER, before, after) });
+  assert.equal(got.tooLarge, undefined);
+  assert.deepEqual(got.facts.gone, [RJ]);
+  assert.deepEqual(got.facts.own, 1);
+  assert.ok(!got.prompt?.includes('padding'), 'the deleted test is not in the prompt');
+  assert.match(
+    summaryLines({ verdict: 'PASS', head: HEAD, facts: got.facts }, new Set()).join('\n'),
+    /left the code: J-bank-05\.pw\.mjs, .*project-state decision PR #5314/,
+  );
+  const launch = await goneCase({ order: 1, pad: 50_000 });
+  assert.match(launch.tooLarge, /can't be judged whole/);
+});
+
 test('a step with no words still FAILs when the head keeps its test, still lists it, or its list cannot be read', async () => {
   const kept = await retireCase({ after: [1, 2, 3, 4, 5] });
   assert.deepEqual(failed(kept), ['J-bank-05 #4', 'J-bank-05 #5']);
