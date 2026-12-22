@@ -2673,6 +2673,28 @@ describe('svc-token money PG-hard', () => {
       expect(proposal.body).toMatchObject({ buybackBps: 1500 });
     });
 
+    // Catches: anyone signed in, or an author, cancelling a vote others opened; no other kept test cancels a proposal.
+    it('lets only a moderator, admin or controller cancel a proposal', async () => {
+      await sql`TRUNCATE token.governance_roles, token.governance_role_moves`;
+      const proposal = await propose(token, {
+        kind: 'listing',
+        body: { symbol: 'X' },
+        createdBy: USER_A,
+        asAdmin: true,
+        opensAt,
+        closesAt,
+        now,
+      });
+      const cancel = () => token.cancelProposal({ proposalId: proposal.id, reason: 'TEST opened by mistake', actorId: USER_B, now });
+      const give = (role: 'author' | 'moderator', expectedRevision: number) =>
+        token.setGovernanceRole({ userId: USER_B, role, expectedRevision, actorId: 'TEST-founder-a', approverId: 'TEST-founder-b' });
+      await expect(cancel()).rejects.toMatchObject({ code: 'token.permission_denied' });
+      await give('author', 0);
+      await expect(cancel()).rejects.toMatchObject({ code: 'token.permission_denied' });
+      await give('moderator', 1);
+      expect((await cancel()).status).toBe('cancelled');
+    });
+
     it('refuses a zero-stake non-admin proposal', async () => {
       await expect(
         propose(token, {
