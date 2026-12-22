@@ -80,8 +80,15 @@ for (const [width, height, feedback] of [
       expect(await wholeInEveryClippingBoxAndTheWindow(line), `closing fill ${history.closing[i]} whole in the panel`).toBe(true);
   });
 
-for (const parts of [3, 4, 8])
-  test(`P&L layout at 1440x900: a position closed in ${parts} parts shows whole with every closing fill, the panel made taller when they need it`, async ({
+// Catches: every row of a taller panel going to the older closed positions, so a close filled in three or more parts never shows whole beside its fills.
+for (const [parts, older] of [
+  [3, 1],
+  [4, 1],
+  [8, 1],
+  [3, 17],
+  [6, 17],
+])
+  test(`P&L layout at 1440x900: a position closed in ${parts} parts after ${older} older shows whole with every closing fill, the panel made taller when they need it`, async ({
     page,
   }) => {
     const at = (seconds) => new Date(DEMO_NOW - seconds * 1000).toISOString();
@@ -100,10 +107,10 @@ for (const parts of [3, 4, 8])
       filledAt: at(seconds),
     });
     const closes = Array.from({ length: parts }, (_, i) => fill(`test-close-${i}`, 'sell', '0.001', 60 - i, '-0.01'));
-    const olderClosedBetweenTheNewestAndItsFills = [
-      fill('test-eth-open', 'buy', '0.01', 7300, null, 'ETH-PERP'),
-      fill('test-eth-close', 'sell', '0.01', 7200, '-0.01', 'ETH-PERP'),
-    ];
+    const olderClosedBetweenTheNewestAndItsFills = Array.from({ length: older }, (_, i) => [
+      fill(`test-eth-open-${i}`, 'buy', '0.01', 7300 + (older - i) * 200, null, 'ETH-PERP'),
+      fill(`test-eth-close-${i}`, 'sell', '0.01', 7200 + (older - i) * 200, '-0.01', 'ETH-PERP'),
+    ]).flat();
     const value = [...olderClosedBetweenTheNewestAndItsFills, fill('test-open', 'buy', `0.00${parts}`, 120, null), ...closes];
     await openDesk(page, 1440, 900, () =>
       page.route(/\/api\/v1\/venue\/fills(\?|$)/, (route) =>
@@ -120,11 +127,13 @@ for (const parts of [3, 4, 8])
     const closed = blotter.locator(`tr[data-closed="BTC-PERP"][data-closed-at="${closes.at(-1).filledAt}"]`);
     const closing = closes.map(({ fillId }) => ({ fillId, line: blotter.locator(`tr[data-fill="${fillId}"]`) }));
     for (const { line } of closing) await expect(line).toHaveCount(1);
+    await expect(blotter.locator('tr[data-closed]')).toHaveCount(older + 1);
     const border = page.getByRole('separator', { name: 'Resize Closed trades and Positions and orders', exact: true });
     const preset = Number(await border.getAttribute('aria-valuenow'));
     await closedWholeInPanel(page, closed, closing);
     const now = Number(await border.getAttribute('aria-valuenow'));
-    if (parts < 8) expect(now, 'the preset height already shows them all').toBe(preset);
-    else expect(now, 'the panel made taller').toBeLessThan(preset);
-    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/history-${parts}-parts.png` });
+    if (parts >= 8) expect(now, 'the panel made taller').toBeLessThan(preset);
+    else if (older === 1) expect(now, 'the preset height already shows them all').toBe(preset);
+    if (process.env.PERPS_FIT_SHOTS)
+      await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/history-${parts}-parts-${older}-older.png` });
   });
