@@ -1,20 +1,16 @@
 import { expect } from '@playwright/test';
 
-const ROW_BORDERS = '[role="separator"][aria-orientation="horizontal"][aria-valuenow]';
+/** The border between the P&L layout's Closed trades and its Positions panel. */
+const BORDER = 'Resize Closed trades and Positions and orders';
 
-/** The border a person drags up to make the panel `line` scrolls in taller: the row border nearest above it, whatever the layout calls it. */
-async function borderAbove(page, line) {
-  const index = await line.evaluate((el, borders) => {
-    let box = el.parentElement;
-    while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
-    if (!box) return -1;
-    const panel = box.getBoundingClientRect();
-    const all = [...document.querySelectorAll(borders)].map((border) => border.getBoundingClientRect());
-    const above = all.filter((b) => b.top <= panel.top && b.left < panel.right && b.right > panel.left);
-    return all.indexOf(above.sort((a, b) => b.top - a.top)[0]);
-  }, ROW_BORDERS);
-  expect(index, 'a row border above the panel with the closed position').toBeGreaterThanOrEqual(0);
-  return page.locator(ROW_BORDERS).nth(index);
+/**
+ * History in the desk's own P&L layout. The layout the desk opens on keeps its panels at their smallest above Positions,
+ * so there the panel can't grow, and it shows a closed position with about three of its fills.
+ */
+export async function openHistoryInPnlLayout(page) {
+  await page.getByTestId('perps-layout-add').click();
+  await page.getByTestId('perps-preset-pnl').click();
+  await page.getByTestId('venue-blotter').getByRole('button', { name: 'History', exact: true }).click();
 }
 
 /** Whether `line` is drawn whole: inside the panel it scrolls in, and inside the window. */
@@ -28,7 +24,7 @@ const whole = (line) =>
   });
 
 /**
- * A closed position and every fill that closed it, brought into view together in the desk's Positions panel
+ * A closed position and every fill that closed it, brought into view together in the P&L layout's Positions panel
  * (J-derivatives-01 #10): the History headings on top where the panel is tall enough for them too, else the closed row.
  *
  * How many parts a close fills in is the venue's to choose, and the panel at its preset height shows only a few closing
@@ -44,9 +40,8 @@ export async function closedWholeInPanel(page, closed, closing) {
     await closed.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     return all();
   };
-  let border;
+  const border = page.getByRole('separator', { name: BORDER, exact: true });
   while (!(await inView())) {
-    border ??= await borderAbove(page, closed);
     const at = await border.getAttribute('aria-valuenow', { timeout: 5_000 });
     await border.press('ArrowUp');
     const moved = await expect(border)
