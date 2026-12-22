@@ -160,9 +160,8 @@ const orderOf = async (owner, clientOrderId) =>
 const openOrders = async (owner) => (await venueRecord(owner, '/open-orders')).value.filter((o) => o.symbol === VENUE_SPOT);
 
 /**
- * The step's added clause: an order type the venue doesn't offer on the market isn't drawn on the ticket, a time in force
- * it doesn't offer is listed disabled with "not offered by this venue", and trying one signs and sends nothing. What is
- * "not offered" is read from the venue.
+ * The step's added clause: every order type and time in force the venue doesn't offer on the market is listed disabled
+ * with "not offered by this venue", and trying one signs and sends nothing. What is "not offered" is read from the venue.
  */
 async function notOfferedSignsNothing(page, wallet) {
   const m = await market();
@@ -172,17 +171,21 @@ async function notOfferedSignsNothing(page, wallet) {
   const TYPE_NAMES = { stop_limit: 'Stop limit', stop: 'Stop', take_profit: 'Take profit', trailing_stop: 'Trailing stop' };
   const missingTypes = Object.keys(TYPE_NAMES).filter((x) => !m.orderTypes.includes(x));
   expect(missingTypes.length, 'the TEST venue lists only some order types, so the clause is exercised').toBeGreaterThan(0);
-  // Only what the venue takes is a tab, and none of the rest is drawn anywhere on the ticket, crossed out or not.
+  // Only what the venue takes is a tab; the rest is listed under the ticket's "More order options".
   const TABS = { limit: 'Limit', market: 'Market' };
   await expect(types.getByRole('tab')).toHaveText(
     Object.keys(TABS)
       .filter((x) => m.orderTypes.includes(x))
       .map((x) => TABS[x]),
   );
-  const ticket = page.getByTestId('dk-order');
+  await openMore(page);
+  const listed = page.getByTestId('venue-types-not-offered');
   for (const x of missingTypes) {
-    await expect(ticket.locator(`[data-not-offered="${x}"]`)).toHaveCount(0);
-    await expect(ticket.getByRole('button', { name: `${TYPE_NAMES[x]}: not offered by this venue`, exact: true })).toHaveCount(0);
+    const button = listed.getByRole('button', { name: `${TYPE_NAMES[x]}: not offered by this venue`, exact: true });
+    await expect(button).toBeVisible();
+    await expect(button).toBeDisabled();
+    // Pressed on itself, never a forced click on a screen point: the strip may sit outside the viewport or move.
+    await button.dispatchEvent('click');
   }
   const TIF_NAMES = { FOK: 'Fill or kill', GTD: 'Good till date' };
   const missingTifs = Object.keys(TIF_NAMES).filter((x) => !m.timeInForce.includes(x));
@@ -376,7 +379,7 @@ async function marketOffWithoutProtection(earlier, side, setting = PRICE_PROTECT
   }
 }
 
-test(`${J} #1 types a TEST spend for a market buy: the amount is sized inside the protection price so the venue's lock stays within the spend; the spend is dropped off market; types the venue doesn't offer aren't drawn, and nothing is signed for them`, async ({
+test(`${J} #1 types a TEST spend for a market buy: the amount is sized inside the protection price so the venue's lock stays within the spend; the spend is dropped off market; types the venue doesn't offer are disabled and sign nothing`, async ({
   page,
 }) => {
   test.setTimeout(300_000);
@@ -627,7 +630,7 @@ test(`${J} #6 sends a post-only buy that would cross, then one that rests: the f
   expect(toUnits((await venueBalance(owner, 'USDC')).locked)).toBe(0n);
 });
 
-test(`${J} #7 picks good-till-date with an expiry, then a past time: the review shows the expiry, a past time sends nothing, and at the expiry the unfilled order shows expired and the venue's lock is released; types the venue doesn't offer aren't drawn, and nothing is signed for them`, async ({
+test(`${J} #7 picks good-till-date with an expiry, then a past time: the review shows the expiry, a past time sends nothing, and at the expiry the unfilled order shows expired and the venue's lock is released; types the venue doesn't offer are disabled and sign nothing`, async ({
   page,
 }) => {
   test.setTimeout(480_000);
@@ -734,7 +737,7 @@ test(`${J} #7 picks good-till-date with an expiry, then a past time: the review 
   await expect(row.locator('[data-cell="status"]')).toContainText('Expired');
   await expect(row.locator('[data-cell="status"]')).toContainText('cancelled by INTAFACED at its expiry');
 
-  // What the venue doesn't offer signs nothing.
+  // Types the venue doesn't offer are listed disabled and sign nothing.
   await notOfferedSignsNothing(page, wallet);
 });
 

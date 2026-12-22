@@ -456,7 +456,7 @@ function cancels(coin: string | null, coinName: string | null, side: 'buy' | 'se
   if (!single.length) return answer([], coinName ? t('No coin orders', { coin: coinName }) : t('No orders'));
   if (single.length === 1) return answer(single);
   const guards = wanted.filter(protects).length;
-  const desk = coinOfMarket(markets, wanted[0]!.symbol)?.desk ?? '';
+  const desk = wanted.map((o) => coinOfMarket(markets, o.symbol)?.desk).find(Boolean) ?? '';
   const every: AnswerRow = {
     key: `cancel:all:${coin ?? ''}:${side ?? ''}`,
     label: coinName ? t('Cancel count', { count: wanted.length, coin: coinName }) : t('Cancel count all', { count: wanted.length }),
