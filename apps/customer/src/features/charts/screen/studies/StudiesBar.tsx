@@ -15,7 +15,7 @@ import type { ChartHost } from '../chart-host';
 import { pendingCommand, type GroupCommand } from '../group-commands';
 import { ALL_INTERVALS, intervalLabel } from '../workbench';
 import { colourVar, studyDef, type StudyKind } from './catalogue';
-import { computeStudy, type Refusal, type SeriesOut, type StudyContext, type StudyResult } from './compute';
+import { computeStudy, holdStudies, type Refusal, type SeriesOut, type StudyContext, type StudyResult } from './compute';
 import {
   FRESH_STORE,
   addStudy,
@@ -149,7 +149,7 @@ function reasonText(r: Refusal, t: Words['t'], word: Words['word']): string {
 }
 
 function valueAt(series: SeriesOut, time: number): string | null {
-  const point = series.points.find((p) => p.time === time);
+  const point = series.points.findLast((p) => p.time === time);
   return point?.text ?? null;
 }
 
@@ -366,6 +366,7 @@ export function StudiesBar({
     });
   }, []);
 
+  const [held] = useState(holdStudies);
   const results = useMemo<Array<{ study: StudyInstance; result: StudyResult }> | null>(() => {
     if (bars === null) return null;
     const ctx: StudyContext = {
@@ -379,9 +380,10 @@ export function StudiesBar({
       funding: needsFunding ? feeds?.funding : undefined,
       percent,
       replayEnd: replaying && bars.length > 0 ? bars[bars.length - 1]!.t + TIMEFRAME_MS[interval] : undefined,
+      held,
     };
     return shown.map((study) => ({ study, result: computeStudy(study, ctx) }));
-  }, [bars, market.symbol, market.tickSize, market.lotSize, interval, feeds, needsTape, needsFunding, shown, percent, replaying]);
+  }, [bars, market.symbol, market.tickSize, market.lotSize, interval, feeds, needsTape, needsFunding, shown, percent, replaying, held]);
 
   const drawn = useMemo<SeriesOut[]>(() => (results ?? []).flatMap((r) => (r.result.status === 'ready' ? r.result.series : [])), [results]);
   const layout = panesOf(store);
@@ -397,7 +399,7 @@ export function StudiesBar({
   });
   const lastTime = bars && bars.length > 0 ? Math.floor(bars[bars.length - 1]!.t / 1000) : null;
   const cursor = hover ?? (store.legendAlways ? lastTime : null);
-  const barAt = cursor === null || bars === null ? undefined : bars.find((b) => Math.floor(b.t / 1000) === cursor);
+  const barAt = cursor === null || bars === null ? undefined : bars.findLast((b) => Math.floor(b.t / 1000) === cursor);
 
   const editingStudy = editing === null ? undefined : store.studies.find((s) => s.id === editing);
   const resultFor = (id: string): StudyResult | null => results?.find((r) => r.study.id === id)?.result ?? null;
@@ -437,7 +439,7 @@ export function StudiesBar({
       .map((x) => ({
         name: word(x.name),
         text: (at === null ? null : valueAt(x, at)) ?? '—',
-        color: x.style === 'line' ? `var(${colourVar(x.color)})` : undefined,
+        color: x.style !== 'histogram' ? `var(${colourVar(x.color)})` : undefined,
       }));
     return lines.length === 0 ? [] : [{ id, name: chipText(study, word), color: lines[0]!.color, values: lines }];
   };

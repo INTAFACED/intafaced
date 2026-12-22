@@ -210,19 +210,25 @@
   }
   .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] {
     display: grid;
-    grid-template-columns: auto auto 1fr;
+    grid-template-columns: repeat(2, max-content);
     align-items: center;
     gap: 0.21875rem;
   }
-  /* What a close answered stands on its own line under the percentage and its key, never beside them: beside them it squashed
-     the box to nothing and covered the key. */
+  /* What a close came to, on a line of its own under the row's keys and the percentage, ending where the Close key ends: it
+     takes no width, so it neither squashes the percentage nor widens the table. */
   .pd-blotter [data-testid='venue-positions'] .pd-close-notes:not(:empty) {
     display: grid;
     grid-column: 1 / -1;
+    justify-self: end;
     gap: 0.21875rem;
-    inline-size: min(24rem, 100cqi - 2rem);
-    padding-block-end: 0.21875rem;
+    inline-size: 22rem;
+    margin-inline-start: -22rem;
+    padding-block-end: 0.4375rem;
+    text-align: end;
     white-space: normal;
+  }
+  .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody tr:has(.pd-close-notes:not(:empty)) > td {
+    vertical-align: baseline;
   }
   .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
     inline-size: 2.625rem;
@@ -310,7 +316,14 @@
       max-inline-size: calc(100cqi - 2rem);
     }
     .pd-blotter [data-testid='venue-positions'] .pd-close-notes:not(:empty) {
-      inline-size: calc(100cqi - 2rem);
+      --pd-answer-width: min(22rem, 100cqi - 2rem);
+      justify-self: start;
+      inline-size: var(--pd-answer-width);
+      margin-inline: 0 calc(-1 * var(--pd-answer-width));
+      text-align: start;
+    }
+    .pd-blotter [data-testid='venue-positions'] .lt-table tbody tr:has(.pd-close-notes:not(:empty)) > td[data-cell='keys'] {
+      align-self: start;
     }
   }
 }
