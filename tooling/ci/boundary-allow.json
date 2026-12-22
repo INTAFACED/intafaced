@@ -32,13 +32,13 @@
     {
       "rule": "M-balance",
       "file": "services/svc-pay/drizzle/20261220140000_pay_provider_terms.sql",
-      "detail": "used",
+      "detail": "column used",
       "reason": "KNOWN GAP: running limit counter for daily and monthly intake and payout caps, row-locked and idempotent by business key, but kept outside the ledger (audit A.13). Owner: Money and key fixes R4"
     },
     {
       "rule": "M-balance",
       "file": "services/svc-pay/drizzle/20261220140000_pay_provider_terms.sql",
-      "detail": "refunded",
+      "detail": "column refunded",
       "reason": "metrics read model, not money of record: recomputed from payments and events and can be thrown away (the migration says so)"
     },
     {

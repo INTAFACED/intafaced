@@ -71,6 +71,10 @@ describe('a margin adjustment after earlier ones (Postgres)', () => {
       const seqs = await s<{ sequence: number }[]>`
         SELECT sequence FROM trade.position_margin_adjustments WHERE position_id = ${p!.id} ORDER BY sequence`;
       expect(seqs.map((r) => r.sequence)).toEqual([2, 3]);
+      await expect(
+        s`INSERT INTO trade.position_margin_adjustments (position_id, client_adjustment_id, request_fingerprint, sequence)
+          VALUES (${p!.id}, 'second', 'leverage:4', 3)`,
+      ).rejects.toMatchObject({ constraint_name: 'position_margin_adjustments_position_sequence_idx' });
 
       const retried = await svc.setLeverage({
         userId: ALICE,

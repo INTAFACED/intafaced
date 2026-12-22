@@ -14,7 +14,9 @@ const TEXT = "'((?:[^']|'')*)'";
 const words = (value) => value.replaceAll("''", "'");
 const rowsOf = (table, pattern) => {
   const from = SQL.indexOf(`INSERT INTO support.${table} `);
-  return [...SQL.slice(from, SQL.indexOf(';\n\n', from)).matchAll(new RegExp(pattern, 'g'))];
+  const rows = [...SQL.slice(from, SQL.indexOf(';\n\n', from)).matchAll(new RegExp(pattern, 'g'))];
+  if (rows.length === 0) throw new Error(`no ${table} rows read from svc-support's starting schema`);
+  return rows;
 };
 
 const categories = rowsOf('kb_categories', `\\(${TEXT}, ${TEXT}, (\\d+),`);
