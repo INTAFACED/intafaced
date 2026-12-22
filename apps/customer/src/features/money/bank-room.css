@@ -38,7 +38,7 @@
 :where(.bank-room) :is(h1, h2, h3, p) {
   margin: 0;
 }
-:where(.bank-room) h1 {
+:where(.bank-room) h1:where(:not([class*='app-'])) {
   font-size: var(--lit-type-title-size);
   line-height: var(--lit-type-title-line);
   font-weight: 600;

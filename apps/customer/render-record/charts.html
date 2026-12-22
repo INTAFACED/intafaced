@@ -77,10 +77,7 @@
 <div class="app-room">
 <div class="cw-page" data-market="BTC-USDT" data-workbench="main" data-featureset="styles=candles,bars,line,area,columns,heikin-ashi studies=on drawings=on templates=on">
 <header class="cw-head">
-<div>
 <h1>Charts</h1>
-<p>One market and one interval, read by every chart on this page.</p>
-</div>
 <div class="cw-head-actions">
 <label class="lt-field cw-select">
 <span id="_r_2_-label">Market</span>
@@ -94,21 +91,11 @@
 <option value="DOGE-USDT">DOGE-USDT</option>
 </select>
 </label>
-<span class="cw-link-refused">
-<button data-testid="cw-link" disabled="" aria-describedby="cw-trade-refusal" data-code="trade.chart.order_entry_refused" type="button" class="lit-bare cw-link" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Trade this market</button>
-<span id="cw-trade-refusal" role="status">Order entry is refused: the market state can’t be read.</span>
-</span>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_3_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" class="cw-templates-btn">Templates</button>
-<button aria-expanded="false" aria-controls="_r_4_" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">News</button>
-</div>
-</header>
-<div class="cw-split">
-<div data-testid="cw-split-chart" class="cw-split-chart">
-<div class="cg">
+<div class="cw-griddock">
 <div class="cg-bar" role="toolbar" aria-label="Chart layout">
 <label class="lt-field cw-select cw-select--inline">
-<span id="_r_5_-label">Layout</span>
-<select aria-labelledby="_r_5_-label">
+<span id="_r_3_-label">Layout</span>
+<select aria-labelledby="_r_3_-label">
 <option value="single">One chart</option>
 <option value="two-across">Two charts side by side</option>
 <option value="two-down">Two charts, one above the other</option>
@@ -117,6 +104,48 @@
 </label>
 <button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Keyboard shortcuts</button>
 </div>
+</div>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" class="cw-templates-btn">Templates</button>
+<button aria-expanded="false" aria-controls="_r_5_" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">News</button>
+<span class="cw-link-refused">
+<button data-testid="cw-link" disabled="" aria-describedby="cw-trade-refusal" data-code="trade.chart.order_entry_refused" type="button" class="lit-bare cw-link" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Trade this market</button>
+<span id="cw-trade-refusal" role="status">Order entry is refused: the market state can’t be read.</span>
+</span>
+</div>
+</header>
+<section class="mk-strip" aria-label="Market BTC-USDT" data-testid="cw-quote">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
+</span>
+<b class="mk-strip__name">Bitcoin</b>
+<span class="app-tag">Spot</span>
+<strong class="app-num" dir="ltr">67,812.40 USDT</strong>
+<span data-slot="pct" data-direction="up" dir="ltr" data-ltr="" class="app-num app-gain" data-dir="up">
+<span aria-hidden="true" data-arrow="up">▲</span> 2.75%</span>
+<dl>
+<div>
+<dt>Volume 24h</dt>
+<dd class="app-num">—</dd>
+</div>
+<div>
+<dt>24h high</dt>
+<dd class="app-num">—</dd>
+</div>
+<div>
+<dt>24h low</dt>
+<dd class="app-num">—</dd>
+</div>
+<div>
+<dt>Spread</dt>
+<dd class="app-num">—</dd>
+</div>
+</dl>
+<a class="mk-link" href="/trade">Compare in Markets <span aria-hidden="true">↗</span>
+</a>
+</section>
+<div class="cw-split">
+<div data-testid="cw-split-chart" class="cw-split-chart">
+<div class="cg">
 <div data-testid="cg-area" class="cg-area" style="grid-template-columns: 1fr; grid-template-rows: 1fr;" data-layout="single" data-maximised="">
 <div class="cg-cell" data-cell="0" data-symbol="BTC-USDT" data-interval="15m" data-group="blue" style="grid-column: 1; grid-row: 1;" aria-label="Chart 1" role="region">
 <section data-testid="cw" class="cw" aria-label="Price chart of BTC-USDT" data-feed="poll" data-basis="last">
@@ -146,67 +175,6 @@
 <button aria-pressed="false" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Heikin Ashi</button>
 </div>
 </div>
-<details class="cw-tools" open="">
-<summary class="cw-tools-summary">Chart tools<span aria-hidden="true"> ▾</span>
-</summary>
-<div class="cw-bar cw-bar--options">
-<label class="lt-field cw-select cw-select--inline">
-<span id="_r_7_-label">Colours</span>
-<select aria-labelledby="_r_7_-label">
-<option value="standard">Green up, red down</option>
-<option value="inverted">Red up, green down</option>
-<option value="mono">Monochrome</option>
-</select>
-</label>
-<label class="lt-field cw-select cw-select--inline">
-<span id="_r_8_-label">Price source</span>
-<select aria-labelledby="_r_8_-label">
-<option value="last">Last trade</option>
-<option value="bid">Best bid</option>
-<option value="mark">Mark price</option>
-</select>
-</label>
-<button aria-pressed="false" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Bar replay</button>
-<button aria-haspopup="dialog" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Chart settings</button>
-<button aria-pressed="false" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Price line</button>
-<form class="cw-date">
-<label class="cw-select cw-select--inline">
-<span>Go to date</span>
-<span class="lit-date" data-empty="">
-<input required="" type="datetime-local" name="date">
-<span data-part="shown" aria-hidden="true" data-shown="mo day, yr, hr:min" style="inset-inline-start: calc(0px + 0px); font: 16px &quot;Times New Roman&quot;;">
-</span>
-</span>
-</label>
-<button type="submit" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Go</button>
-</form>
-</div>
-<div class="cw-bar cw-bar--options cw-compare" role="group" aria-label="Compare and share">
-<label class="lt-field cw-select cw-select--inline">
-<span id="_r_9_-label">Compare with</span>
-<select aria-labelledby="_r_9_-label">
-<option value="ETH-USDT">ETH-USDT</option>
-<option value="IFC-USDT">IFC-USDT</option>
-<option value="SOL-USDT">SOL-USDT</option>
-<option value="BTC-USDC">BTC-USDC</option>
-<option value="XRP-USDT">XRP-USDT</option>
-<option value="DOGE-USDT">DOGE-USDT</option>
-</select>
-</label>
-<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Add</button>
-<label class="lt-field cw-check">
-<input type="checkbox">
-<span>Percent scale</span>
-</label>
-<span class="cw-compare-actions">
-<button disabled="" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Snapshot (PNG)</button>
-<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Copy link</button>
-<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Print</button>
-<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Export bars (CSV)</button>
-<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Public page</button>
-</span>
-</div>
-</details>
 <p class="cw-banner" role="status" data-testid="chart-banner" data-kind="lifecycle">Market state unavailable. Order entry is refused until the market state can be read.</p>
 <div class="cw-canvas">
 <div class="wc-root">
@@ -226,6 +194,50 @@
 <span class="wc-change" data-direction="up">Change +1,812.40 (+2.75%)</span>
 </div>
 </div>
+<section class="st" aria-label="Studies on this chart" data-testid="studies">
+<div class="st-bar">
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Indicators</button>
+<div class="lt-actions" role="group" aria-label="Studies on this chart">
+<button aria-label="Settings for Volume" type="button" class="lit-bare st-chip" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Volume</button>
+</div>
+<label class="lt-field st-check">
+<input type="checkbox">
+<span>Legend always shown</span>
+</label>
+<button aria-pressed="false" type="button" class="lit-bare st-toggle" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Data window</button>
+</div>
+<div class="st-legend" data-testid="study-legend">
+<div class="st-row" data-study="volume-1" data-pane="sub">
+<span class="st-row-name">Volume</span> <span class="st-row-formula">Volume</span>
+<span class="st-pane" role="group" aria-label="Volume pane" data-pane-state="open">
+<button aria-label="Move Volume pane up" title="Move Volume pane up" disabled="" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Move Volume pane up</button>
+<button aria-label="Move Volume pane down" title="Move Volume pane down" disabled="" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Move Volume pane down</button>
+<button aria-label="Collapse Volume pane" title="Collapse Volume pane" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Collapse Volume pane</button>
+<button aria-label="Make Volume pane taller" title="Make Volume pane taller" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Make Volume pane taller</button>
+<button aria-label="Make Volume pane shorter" title="Make Volume pane shorter" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Make Volume pane shorter</button>
+<button aria-label="Maximise Volume pane" title="Maximise Volume pane" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Maximise Volume pane</button>
+<button aria-label="Move Volume to the main pane" title="Move Volume to the main pane" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Move Volume to the main pane</button>
+</span>
+<span class="st-fact">Bars with no volume: 90</span>
+</div>
+</div>
+</section>
+<div class="lt-toolbar" data-testid="chart-trading" data-locked="true">
+<p class="cw-note" role="status" data-testid="chart-trading-refusal" data-code="trade.chart.order_entry_refused">Order entry is refused: the market state can’t be read.</p>
+<button aria-expanded="false" disabled="" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Order on chart</button>
+</div>
+</div>
+</div>
+<p class="cw-source" data-testid="chart-source">Based on executed trades on this venue. Quiet periods show flat bars at the previous close.</p>
+<p class="cw-feed" data-testid="chart-feed">Feed connected · Refreshes every 10 seconds. Last read 0 s ago</p>
+<p class="cw-feed" data-testid="chart-depth">121 bars loaded. Scroll back for more.</p>
+</section>
+</div>
+</div>
+</div>
+</div>
+<div class="cw-side">
+<div class="cw-dock">
 <div class="dw-layer">
 <div class="dw-toolbar" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
 <div class="dw-group" role="group" aria-label="Cursors">
@@ -283,12 +295,12 @@
 <button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Clear all</button>
 </div>
 <div class="lit-field-control dw-text-field">
-<label for="_r_10_">Text to place or edit</label>
-<input maxlength="120" id="_r_10_" data-slot="input" value="Text">
+<label for="_r_7_">Text to place or edit</label>
+<input maxlength="120" id="_r_7_" data-slot="input" value="Text">
 </div>
 <label class="lt-field dw-text-field">
-<span id="_r_11_-label">Text size</span>
-<select aria-labelledby="_r_11_-label">
+<span id="_r_8_-label">Text size</span>
+<select aria-labelledby="_r_8_-label">
 <option value="12">12 px</option>
 <option value="14">14 px</option>
 <option value="18">18 px</option>
@@ -296,8 +308,8 @@
 </select>
 </label>
 <label class="lt-field dw-text-field">
-<span id="_r_12_-label">Text colour</span>
-<select aria-labelledby="_r_12_-label">
+<span id="_r_9_-label">Text colour</span>
+<select aria-labelledby="_r_9_-label">
 <option value="accent">Accent</option>
 <option value="up">Up</option>
 <option value="down">Down</option>
@@ -329,47 +341,68 @@
 </ul>
 </section>
 </div>
-<section class="st" aria-label="Studies on this chart" data-testid="studies">
-<div class="st-bar">
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Indicators</button>
-<div class="lt-actions" role="group" aria-label="Studies on this chart">
-<button aria-label="Settings for Volume" type="button" class="lit-bare st-chip" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Volume</button>
 </div>
-<label class="lt-field st-check">
-<input type="checkbox">
-<span>Legend always shown</span>
+<div class="cw-dock">
+<section class="cw-tools cw-tools--docked" aria-labelledby="_r_10_">
+<h2 id="_r_10_" class="cw-dock-title">Chart tools</h2>
+<div class="cw-bar cw-bar--options">
+<label class="lt-field cw-select cw-select--inline">
+<span id="_r_11_-label">Colours</span>
+<select aria-labelledby="_r_11_-label">
+<option value="standard">Green up, red down</option>
+<option value="inverted">Red up, green down</option>
+<option value="mono">Monochrome</option>
+</select>
 </label>
-<button aria-pressed="false" type="button" class="lit-bare st-toggle" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Data window</button>
-</div>
-<div class="st-legend" data-testid="study-legend">
-<div class="st-row" data-study="volume-1" data-pane="sub">
-<span class="st-row-name">Volume</span> <span class="st-row-formula">Volume</span>
-<span class="st-pane" role="group" aria-label="Volume pane" data-pane-state="open">
-<button aria-label="Move Volume pane up" title="Move Volume pane up" disabled="" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Move Volume pane up</button>
-<button aria-label="Move Volume pane down" title="Move Volume pane down" disabled="" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Move Volume pane down</button>
-<button aria-label="Collapse Volume pane" title="Collapse Volume pane" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Collapse Volume pane</button>
-<button aria-label="Make Volume pane taller" title="Make Volume pane taller" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Make Volume pane taller</button>
-<button aria-label="Make Volume pane shorter" title="Make Volume pane shorter" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Make Volume pane shorter</button>
-<button aria-label="Maximise Volume pane" title="Maximise Volume pane" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Maximise Volume pane</button>
-<button aria-label="Move Volume to the main pane" title="Move Volume to the main pane" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Move Volume to the main pane</button>
+<label class="lt-field cw-select cw-select--inline">
+<span id="_r_12_-label">Price source</span>
+<select aria-labelledby="_r_12_-label">
+<option value="last">Last trade</option>
+<option value="bid">Best bid</option>
+<option value="mark">Mark price</option>
+</select>
+</label>
+<button aria-pressed="false" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Bar replay</button>
+<button aria-haspopup="dialog" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Chart settings</button>
+<button aria-pressed="false" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Price line</button>
+<form class="cw-date">
+<label class="cw-select cw-select--inline">
+<span>Go to date</span>
+<span class="lit-date" data-empty="">
+<input required="" type="datetime-local" name="date">
+<span data-part="shown" aria-hidden="true" data-shown="mo day, yr, hr:min" style="inset-inline-start: calc(0px + 0px); font: 16px &quot;Times New Roman&quot;;">
 </span>
-<span class="st-fact">Bars with no volume: 90</span>
+</span>
+</label>
+<button type="submit" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Go</button>
+</form>
 </div>
+<div class="cw-bar cw-bar--options cw-compare" role="group" aria-label="Compare and share">
+<label class="lt-field cw-select cw-select--inline">
+<span id="_r_13_-label">Compare with</span>
+<select aria-labelledby="_r_13_-label">
+<option value="ETH-USDT">ETH-USDT</option>
+<option value="IFC-USDT">IFC-USDT</option>
+<option value="SOL-USDT">SOL-USDT</option>
+<option value="BTC-USDC">BTC-USDC</option>
+<option value="XRP-USDT">XRP-USDT</option>
+<option value="DOGE-USDT">DOGE-USDT</option>
+</select>
+</label>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Add</button>
+<label class="lt-field cw-check">
+<input type="checkbox">
+<span>Percent scale</span>
+</label>
+<span class="cw-compare-actions">
+<button disabled="" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Snapshot (PNG)</button>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Copy link</button>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Print</button>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Export bars (CSV)</button>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Public page</button>
+</span>
 </div>
 </section>
-<div class="lt-toolbar" data-testid="chart-trading" data-locked="true">
-<p class="cw-note" role="status" data-testid="chart-trading-refusal" data-code="trade.chart.order_entry_refused">Order entry is refused: the market state can’t be read.</p>
-<button aria-expanded="false" disabled="" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Order on chart</button>
-</div>
-</div>
-</div>
-<p class="cw-source" data-testid="chart-source">Based on executed trades on this venue. Quiet periods show flat bars at the previous close.</p>
-<p class="cw-feed" data-testid="chart-feed">Feed connected · Refreshes every 10 seconds. Last read 0 s ago</p>
-<p class="cw-feed" data-testid="chart-depth">121 bars loaded. Scroll back for more.</p>
-</section>
-</div>
-</div>
-</div>
 </div>
 <section class="wl" aria-label="Watchlists" data-status="error" data-workbench="main">
 <header class="wl-head">
@@ -379,8 +412,8 @@
 <button disabled="" type="button" class="lit-bare wl-btn" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Export CSV</button>
 <div class="wl-btn wl-import">
 <div class="lt-field">
-<label for="_r_13_">Import CSV</label>
-<input accept=".csv,text/csv" aria-label="Import CSV file" class="wl-file" disabled="" id="_r_13_" type="file">
+<label for="_r_14_">Import CSV</label>
+<input accept=".csv,text/csv" aria-label="Import CSV file" class="wl-file" disabled="" id="_r_14_" type="file">
 </div>
 </div>
 </div>
@@ -388,6 +421,7 @@
 <p role="alert" class="lt-hint">Could not read your lists. Nothing can be changed until they load. <button type="button" class="lit-bare wl-btn" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Try again</button>
 </p>
 </section>
+</div>
 </div>
 </div>
 </div>
@@ -415,10 +449,163 @@
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_14_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_15_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 320 -->
+<!-- as on the desktop: 5 -->
+<div>
+<!-- as on the desktop: 1 -->
+<p>One market and one interval, read by every chart on this page.</p>
+</div>
+<!-- as on the desktop: 13 -->
+<!-- not on the phone: 1 -->
+<span class="cw-link-refused">
+<button data-testid="cw-link" disabled="" aria-describedby="cw-trade-refusal" data-code="trade.chart.order_entry_refused" type="button" class="lit-bare cw-link" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Trade this market</button>
+<span id="cw-trade-refusal" role="status">Order entry is refused: the market state can’t be read.</span>
+</span>
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" class="cw-templates-btn">Templates</button>
+<button aria-expanded="false" aria-controls="_r_5_" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">News</button>
+</div>
+</header>
+<div class="cw-split">
+<div data-testid="cw-split-chart" class="cw-split-chart">
+<div class="cg">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<span id="_r_16_-label">Layout</span>
+<select aria-labelledby="_r_16_-label">
+<!-- as on the desktop: 8 -->
+<!-- not on the phone: 42 -->
+<!-- as on the desktop: 29 -->
+<details class="cw-tools" open="">
+<summary class="cw-tools-summary">Chart tools<span aria-hidden="true"> ▾</span>
+</summary>
+<div class="cw-bar cw-bar--options">
+<label class="lt-field cw-select cw-select--inline">
+<span id="_r_17_-label">Colours</span>
+<select aria-labelledby="_r_17_-label">
+<option value="standard">Green up, red down</option>
+<option value="inverted">Red up, green down</option>
+<option value="mono">Monochrome</option>
+</select>
+</label>
+<label class="lt-field cw-select cw-select--inline">
+<span id="_r_18_-label">Price source</span>
+<select aria-labelledby="_r_18_-label">
+<option value="last">Last trade</option>
+<option value="bid">Best bid</option>
+<option value="mark">Mark price</option>
+</select>
+</label>
+<button aria-pressed="false" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Bar replay</button>
+<button aria-haspopup="dialog" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Chart settings</button>
+<button aria-pressed="false" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Price line</button>
+<form class="cw-date">
+<label class="cw-select cw-select--inline">
+<span>Go to date</span>
+<span class="lit-date" data-empty="">
+<input required="" type="datetime-local" name="date">
+<span data-part="shown" aria-hidden="true" data-shown="mo day, yr, hr:min" style="inset-inline-start: calc(0px + 0px); font: 16px &quot;Times New Roman&quot;;">
+</span>
+</span>
+</label>
+<button type="submit" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Go</button>
+</form>
+</div>
+<div class="cw-bar cw-bar--options cw-compare" role="group" aria-label="Compare and share">
+<label class="lt-field cw-select cw-select--inline">
+<span id="_r_19_-label">Compare with</span>
+<select aria-labelledby="_r_19_-label">
+<option value="ETH-USDT">ETH-USDT</option>
+<option value="IFC-USDT">IFC-USDT</option>
+<option value="SOL-USDT">SOL-USDT</option>
+<option value="BTC-USDC">BTC-USDC</option>
+<option value="XRP-USDT">XRP-USDT</option>
+<option value="DOGE-USDT">DOGE-USDT</option>
+</select>
+</label>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Add</button>
+<label class="lt-field cw-check">
+<input type="checkbox">
+<span>Percent scale</span>
+</label>
+<span class="cw-compare-actions">
+<button disabled="" type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Snapshot (PNG)</button>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Copy link</button>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Print</button>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Export bars (CSV)</button>
+<button type="button" class="lit-bare cw-option" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Public page</button>
+</span>
+</div>
+</details>
+<!-- as on the desktop: 19 -->
+<!-- not on the phone: 44 -->
+<!-- as on the desktop: 57 -->
+<!-- not on the phone: 2 -->
+<label for="_r_20_">Text to place or edit</label>
+<input maxlength="120" id="_r_20_" data-slot="input" value="Text">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<span id="_r_21_-label">Text size</span>
+<select aria-labelledby="_r_21_-label">
+<!-- as on the desktop: 7 -->
+<!-- not on the phone: 2 -->
+<span id="_r_22_-label">Text colour</span>
+<select aria-labelledby="_r_22_-label">
+<!-- as on the desktop: 31 -->
+<!-- not on the phone: 35 -->
+<section class="st" aria-label="Studies on this chart" data-testid="studies">
+<div class="st-bar">
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Indicators</button>
+<div class="lt-actions" role="group" aria-label="Studies on this chart">
+<button aria-label="Settings for Volume" type="button" class="lit-bare st-chip" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Volume</button>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 14 -->
+<label class="lt-field st-check">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<span>Legend always shown</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 6 -->
+<button aria-pressed="false" type="button" class="lit-bare st-toggle" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Data window</button>
+</div>
+<div class="st-legend" data-testid="study-legend">
+<div class="st-row" data-study="volume-1" data-pane="sub">
+<span class="st-row-name">Volume</span> <span class="st-row-formula">Volume</span>
+<span class="st-pane" role="group" aria-label="Volume pane" data-pane-state="open">
+<button aria-label="Move Volume pane up" title="Move Volume pane up" disabled="" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Move Volume pane up</button>
+<button aria-label="Move Volume pane down" title="Move Volume pane down" disabled="" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Move Volume pane down</button>
+<button aria-label="Collapse Volume pane" title="Collapse Volume pane" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Collapse Volume pane</button>
+<button aria-label="Make Volume pane taller" title="Make Volume pane taller" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Make Volume pane taller</button>
+<button aria-label="Make Volume pane shorter" title="Make Volume pane shorter" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Make Volume pane shorter</button>
+<button aria-label="Maximise Volume pane" title="Maximise Volume pane" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Maximise Volume pane</button>
+<button aria-label="Move Volume to the main pane" title="Move Volume to the main pane" type="button" class="lit-bare st-pane-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Move Volume to the main pane</button>
+<!-- as on the desktop: 1 -->
+<span class="st-fact">Bars with no volume: 90</span>
+<!-- as on the desktop: 1 -->
+</div>
+<!-- as on the desktop: 1 -->
+<div class="lt-toolbar" data-testid="chart-trading" data-locked="true">
+<p class="cw-note" role="status" data-testid="chart-trading-refusal" data-code="trade.chart.order_entry_refused">Order entry is refused: the market state can’t be read.</p>
+<button aria-expanded="false" disabled="" type="button" class="lit-bare" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Order on chart</button>
+<!-- as on the desktop: 1 -->
+</div>
+</div>
+<p class="cw-source" data-testid="chart-source">Based on executed trades on this venue. Quiet periods show flat bars at the previous close.</p>
+<p class="cw-feed" data-testid="chart-feed">Feed connected · Refreshes every 10 seconds. Last read 0 s ago</p>
+<p class="cw-feed" data-testid="chart-depth">121 bars loaded. Scroll back for more.</p>
+</section>
+</div>
+</div>
+</div>
+</div>
+<!-- as on the desktop: 8 -->
+<!-- not on the phone: 2 -->
+<label for="_r_23_">Import CSV</label>
+<input accept=".csv,text/csv" aria-label="Import CSV file" class="wl-file" disabled="" id="_r_23_" type="file">
+<!-- as on the desktop: 10 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

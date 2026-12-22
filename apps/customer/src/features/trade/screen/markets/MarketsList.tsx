@@ -34,7 +34,7 @@ import { dayDate } from '../../../../shared/time';
 
 const PAGE_SIZE = 50;
 
-function FavoriteStar({ asset, favorite }: { asset: string; favorite: FavoriteControl }) {
+export function FavoriteStar({ asset, favorite }: { asset: string; favorite: FavoriteControl }) {
   const { t } = marketsCopy.useCopy();
   if ('signInHref' in favorite)
     return (
@@ -55,15 +55,15 @@ function FavoriteStar({ asset, favorite }: { asset: string; favorite: FavoriteCo
 }
 
 const EMPTY: Record<string, Decimal[]> = {};
-const SparkContext = createContext<Pick<DayLines, 'lines' | 'days'>>({ lines: EMPTY, days: {} });
+export const SparkContext = createContext<Pick<DayLines, 'lines' | 'days'>>({ lines: EMPTY, days: {} });
 
 type Tone = 'up' | 'down' | 'neutral';
 
-function StateTag({ tone, children }: { tone: Tone; children: ReactNode }) {
+export function StateTag({ tone, children }: { tone: Tone; children: ReactNode }) {
   return <span className={tone === 'down' ? 'app-down' : tone === 'up' ? 'app-gain' : 'app-t2'}>{children}</span>;
 }
 
-function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
+export function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
   const { t } = marketsCopy.useCopy();
   const when = maintenanceWhen(window, Date.now());
   const text =
@@ -85,7 +85,7 @@ function delistingDate(iso: string, zone: Parameters<typeof ianaZone>[0]): strin
   return dayDate(iso, zone);
 }
 
-function ListingState({ market }: { market: MarketData }) {
+export function ListingState({ market }: { market: MarketData }) {
   const { t } = marketsCopy.useCopy();
   const { timeZone } = usePreferences();
   if (market.assetClass === 'equity')
@@ -121,7 +121,7 @@ function ListingState({ market }: { market: MarketData }) {
   return null;
 }
 
-function SparkCell({ symbol, label, trend }: { symbol: string; label: string; trend: ReturnType<typeof direction> }) {
+export function SparkCell({ symbol, label, trend }: { symbol: string; label: string; trend: ReturnType<typeof direction> }) {
   const { t } = marketsCopy.useCopy();
   const { lines, days } = useContext(SparkContext);
   const values = lines[symbol] ?? [];

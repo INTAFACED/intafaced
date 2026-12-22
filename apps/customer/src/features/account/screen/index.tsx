@@ -4,6 +4,7 @@ import { AccountRoutes } from '../AccountRoutes';
 import { accountScreenCopy } from './copy';
 import { sectionFor, sections } from './sections';
 import { isHiddenPath } from '../../../app/feature-registry';
+import { useProduct } from '../../../shared/product';
 const clean = (path: string) => path.split('?')[0]!.replace(/\/+$/, '') || '/';
 const isAccountRoot = (path: string) => ['/uc/account', '/uc', '/account'].includes(clean(path));
 const APP_SYSTEM_PAGES = new Set([
@@ -16,11 +17,13 @@ const APP_SYSTEM_PAGES = new Set([
   '/uc/trade',
   '/verification',
 ]);
+const DESKTOP_KEY_ROOMS = /^\/uc\/safe\/api-keys\/(new|[0-9a-fA-F-]{36})$/;
 
 export default function AccountScreen({ path, search }: ScreenProps) {
   const { t } = accountScreenCopy.useCopy();
   const here = sectionFor(path);
-  if (APP_SYSTEM_PAGES.has(clean(path)))
+  const desktop = useProduct() === 'desktop';
+  if (APP_SYSTEM_PAGES.has(clean(path)) || (desktop && DESKTOP_KEY_ROOMS.test(clean(path))))
     return (
       <div data-testid="acct" data-section={here}>
         <AccountRoutes path={`${path}${search}`} />

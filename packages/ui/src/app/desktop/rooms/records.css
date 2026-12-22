@@ -1,0 +1,965 @@
+/*
+ * The trader's records outside the desk (orders, positions, journal, trading account, risk rules, data downloads):
+ * one family on the desktop workspace. Tables carry each room; the chosen row opens in the side pane.
+ * The older parts these rooms keep (their test ids, actions and safeguards) lose their own boxes here and take the panes' edges.
+ */
+@media (min-width: 1024px) {
+  .ws[data-testid='records-room'] {
+    --rec-pad: var(--app-portfolio-pad);
+    --rec-cell: var(--app-row-1);
+  }
+  .ws[data-testid='records-room'] .ws-side {
+    --rec-pad: var(--app-pad);
+  }
+
+  /* ── the bar under the app bar: the room's name and its family ── */
+  .rec-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-4);
+    flex: none;
+    min-block-size: var(--app-row-head);
+    padding-inline: var(--rec-pad);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-bar h1 {
+    margin: 0;
+    font-size: var(--app-t-head);
+    line-height: var(--app-lh-head);
+    font-weight: var(--app-w-strong);
+    color: var(--app-text-1);
+    white-space: nowrap;
+  }
+  .rec-bar-sub {
+    min-inline-size: 0;
+    overflow: hidden;
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rec-bar > .ws-tabs {
+    margin-inline-start: auto;
+    padding-inline: 0;
+    min-block-size: var(--app-row-head);
+    border: 0;
+    font-size: var(--app-t-label);
+  }
+  .rec-bar > .ws-tools {
+    margin-inline-start: 0;
+  }
+
+  /* ── figures and states ── */
+  .rec-strip {
+    flex: none;
+    padding: var(--app-sp-3) var(--rec-pad);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-strip .ws-stats {
+    padding: 0;
+    margin-inline-start: calc(var(--app-sp-3) * -1);
+    overflow: clip;
+  }
+  .rec-strip .ws-stats dd {
+    white-space: nowrap;
+  }
+  .rec-strip .ws-stats > div {
+    margin-inline-start: calc(var(--app-hairline) * -1);
+    padding-inline: var(--app-sp-3);
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-strip .ws-stats dt {
+    white-space: nowrap;
+  }
+  .rec-amount {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .rec-amount small {
+    margin-inline-start: var(--app-sp-1);
+    color: var(--app-text-3);
+    font-size: inherit;
+    font-weight: var(--app-w-label);
+  }
+  .rec-unknown,
+  .rec-muted {
+    color: var(--app-text-3);
+    font-weight: var(--app-w-label);
+  }
+  .rec-lead {
+    margin: 0;
+    max-inline-size: var(--app-article-max);
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .rec-note {
+    margin: 0;
+    padding: var(--app-sp-2) var(--rec-pad);
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .rec-meter {
+    display: inline-block;
+    vertical-align: middle;
+    inline-size: calc(var(--app-sp-6) + var(--app-sp-4));
+    block-size: var(--app-bar-thin);
+    margin-inline-end: var(--app-sp-2);
+    background: var(--app-line);
+  }
+  .rec-meter i {
+    display: block;
+    block-size: 100%;
+    background: var(--app-text-3);
+  }
+  .rec-meter[data-tone='loss'] i {
+    background: var(--app-down);
+  }
+  .rec-meter[data-tone='warn'] i {
+    background: var(--app-warn);
+  }
+  .rec-state,
+  .rec-wait {
+    flex: 1 1 auto;
+    padding: var(--app-sp-5) var(--rec-pad);
+  }
+  .rec-state h2 {
+    margin: 0 0 var(--app-sp-2);
+  }
+  .rec-keys {
+    display: inline-flex;
+    gap: var(--app-sp-2);
+  }
+  /* ── a pane that takes the room's height and scrolls inside ── */
+  .rec-fill {
+    flex: 1 1 0;
+    min-block-size: calc(var(--app-row-1) * 7);
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--app-line-2) transparent;
+  }
+
+  /* ── tables: the records' own, and the older parts' inside a pane ── */
+  .rec-table,
+  .ws[data-testid='records-room'] .lt-table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--app-t-body);
+    font-variant-numeric: tabular-nums;
+  }
+  .rec-table :is(th, td),
+  .ws[data-testid='records-room'] .lt-table :is(th, td) {
+    block-size: var(--rec-cell);
+    padding: 0 var(--app-sp-2);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+    text-align: end;
+    white-space: nowrap;
+    vertical-align: middle;
+    font-weight: var(--app-w-body);
+  }
+  .rec-table :is(th, td):first-child,
+  .ws[data-testid='records-room'] .lt-table :is(th, td):first-child {
+    padding-inline-start: var(--rec-pad);
+    text-align: start;
+  }
+  .rec-table :is(th, td):last-child,
+  .ws[data-testid='records-room'] .lt-table :is(th, td):last-child {
+    padding-inline-end: var(--rec-pad);
+  }
+  .ws[data-testid='records-room'] .lt-table thead th:is([data-words], [data-align='start']),
+  .ws[data-testid='records-room'] .lt-table tbody td:not(.lt-num, .lt-mono, [data-align='end'], :last-child) {
+    text-align: start;
+  }
+  .rec-table thead th,
+  .ws[data-testid='records-room'] .lt-table thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    block-size: var(--app-row-1);
+    background: var(--app-page);
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    font-weight: var(--app-w-label);
+  }
+  .rec-table tbody th {
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+  }
+  .rec-table small {
+    color: var(--app-text-3);
+    font-size: inherit;
+  }
+  .ws[data-testid='records-room'] .lt-table tbody tr:hover {
+    background: var(--app-portfolio-mark);
+  }
+  .ws[data-testid='records-room'] .lt-table tbody tr:is([aria-selected='true'], [data-chosen]) {
+    background: var(--app-portfolio-mark);
+    box-shadow: inset calc(var(--app-hairline) * 2) 0 var(--app-portfolio-accent);
+  }
+  .ws[data-testid='records-room'] .lt-table tbody tr[aria-selected] {
+    cursor: pointer;
+  }
+  .ws[data-testid='records-room'] .lt-table tr[data-row='total'] :is(th, td) {
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+    border-block-end: 0;
+  }
+  .ws[data-testid='records-room'] [data-trend='gain'] {
+    color: var(--app-gain);
+  }
+  .ws[data-testid='records-room'] [data-trend='loss'] {
+    color: var(--app-down);
+  }
+  .ws[data-testid='records-room'] .lt-table .lt-link {
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+  }
+  .ws[data-testid='records-room'] .lt-table .lt-link:hover {
+    text-decoration: underline;
+  }
+  .rec-positions {
+    flex: 0 1 auto;
+  }
+  .rec-positions tr[data-row='total'] th {
+    max-inline-size: 0;
+    overflow: visible;
+  }
+  .rec-positions ~ .ws-row {
+    flex: 1 1 0;
+    min-block-size: calc(var(--app-row-1) * 5);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .rec-journal {
+    flex: 3 1 0;
+  }
+  .rec-journal ~ .ws-row {
+    flex: 2 1 0;
+    min-block-size: calc(var(--app-row-1) * 5);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  :is(.rec-journal, .rec-positions) ~ .ws-row > * {
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--app-line-2) transparent;
+  }
+  .rec-journal ~ .ws-row .rec-table :is(th, td):not(:first-child, :last-child) {
+    padding-inline: var(--app-sp-1);
+  }
+  .rec-journal ~ .ws-row .rec-meter {
+    inline-size: var(--app-sp-5);
+  }
+  .rec-positions .lt-table :is(th, td):first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background: var(--app-page);
+  }
+  .rec-positions .lt-table thead th:first-child {
+    z-index: 2;
+  }
+  .rec-positions .lt-table :is(th, td):not(:first-child, :last-child) {
+    padding-inline: var(--app-sp-1);
+  }
+
+  /* ── the older parts lose their boxes, big type and mono figures inside a records pane ── */
+  .ws[data-testid='records-room'] :is(.lt-mono, .lt-num) {
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  .rec-fill .lt-stack {
+    gap: var(--app-sp-3);
+  }
+  .rec-fill .lt-stack > :is(h2, h3):not(:first-child) {
+    margin-block-start: var(--app-sp-4);
+  }
+  .rec-fill :is(h2, h3),
+  .rec-side :is(h2, h3) {
+    margin: 0;
+    color: var(--app-text-1);
+    font-size: var(--app-t-head);
+    line-height: var(--app-lh-head);
+    font-weight: var(--app-w-strong);
+  }
+  .rec-fill
+    :is(section, article, [data-testid])
+    > :is(
+      p,
+      h2,
+      h3,
+      h4,
+      fieldset,
+      dl,
+      ul,
+      ol,
+      .lt-actions,
+      .lt-hint,
+      .lt-muted,
+      .lt-callout,
+      [role='alert'],
+      .lit-field-control,
+      .lt-field,
+      .lt-toolbar
+    ):not(.rec-body *),
+  .rec-fill > .lt-stack > :is(p, h2, h3, .lt-hint, .lt-muted, .lt-callout, .lt-toolbar),
+  .rec-fill .lt-tabs {
+    margin-inline: var(--rec-pad);
+  }
+  .rec-fill > :first-child:not(.lt-table-scroll, [role='region'], .rec-switches) {
+    padding-block-start: var(--app-sp-3);
+  }
+  .rec-fill > :is(p, small, .lt-hint, .lt-muted),
+  .rec-fill > :not(.rec-blank, .rec-body, table) > :is(p, small, .lt-hint, .lt-muted) {
+    margin-inline: var(--rec-pad);
+  }
+  .rec-fill > .rec-note {
+    margin-inline: 0;
+  }
+  .rec-venue > div:not(.rec-body) > :is(h2, h3, p, .lt-hint, .lt-refusal, .lt-actions) {
+    margin-inline: var(--rec-pad);
+  }
+  .rec-fill [data-testid='venue-as-of'] {
+    padding-block: var(--app-sp-2);
+  }
+  .rec-orders [data-testid='assistant-orders'] {
+    padding-block: var(--app-sp-3);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-orders [data-testid='assistant-orders'] .lit-empty {
+    justify-items: start;
+    min-block-size: 0;
+    margin-inline: var(--rec-pad);
+    padding: 0;
+    text-align: start;
+  }
+  .rec-fill .lt-tabs {
+    display: flex;
+    gap: var(--app-sp-4);
+    min-block-size: var(--app-row-1);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-fill .lt-tabs [role='tab'] {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--app-text-2);
+    font: inherit;
+    font-size: var(--app-t-label);
+    cursor: pointer;
+  }
+  .rec-fill .lt-tabs [role='tab'][aria-selected='true'] {
+    color: var(--app-text-1);
+    box-shadow: inset 0 calc(var(--app-hairline) * -2) var(--app-portfolio-accent);
+  }
+  .ws[data-testid='records-room'] :is(.lt-hint, .lt-muted) {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .rec-fill [role='region'] {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .ws[data-testid='records-room'] :is(.lt-refusal, .lt-callout) {
+    padding: var(--app-sp-2) var(--app-sp-3);
+    border: 0;
+    border-inline-start: var(--app-hairline) solid var(--app-line-2);
+    border-radius: 0;
+    background: none;
+    color: var(--app-text-1);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .ws[data-testid='records-room'] .lt-refusal {
+    margin-inline: var(--rec-pad);
+    border-inline-start-color: var(--app-down);
+    background: var(--app-down-wash);
+  }
+  .ws[data-testid='records-room'] summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  .ws[data-testid='records-room'] summary::-webkit-details-marker {
+    display: none;
+  }
+
+  /* ── keys: one solid main key a pane, every other a line key, all one size in a row ── */
+  .ws[data-testid='records-room'] :is(.lit-button, .lt-button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: var(--app-chip-h);
+    min-inline-size: 0;
+    padding: 0 var(--app-sp-3);
+    border: 0;
+    border-radius: var(--app-r-action);
+    background: transparent;
+    box-shadow: inset 0 0 0 var(--app-hairline) var(--app-control-edge);
+    color: var(--app-text-1);
+    font-size: var(--app-t-label);
+    font-weight: var(--app-w-strong);
+    white-space: nowrap;
+  }
+  .ws[data-testid='records-room'] :is(.lit-button, .lt-button):hover:not(:disabled) {
+    box-shadow: var(--app-hair-inset-control);
+  }
+  .ws[data-testid='records-room'] :is(.lit-button[data-tone='primary'], .lt-button-primary) {
+    min-block-size: var(--app-key-h);
+    box-shadow: none;
+  }
+  .rec-moves [data-testid='move-out'] :is(.lit-button[data-tone='primary'], .lt-button-primary) {
+    min-block-size: var(--app-chip-h);
+    background: transparent;
+    box-shadow: inset 0 0 0 var(--app-hairline) var(--app-control-edge);
+    color: var(--app-text-1);
+  }
+  .ws[data-testid='records-room'] .lit-segmented {
+    display: inline-flex;
+    gap: var(--app-sp-4);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .ws[data-testid='records-room'] .lit-segmented button {
+    flex: none;
+    min-block-size: var(--app-row-1);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    font-weight: var(--app-w-label);
+  }
+  .ws[data-testid='records-room'] .lit-segmented button[aria-pressed='true'] {
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+    box-shadow: var(--app-chosen-tab);
+  }
+  .rec-switches {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-6);
+    padding-inline: var(--rec-pad);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+
+  /* ── fields: one rim, never a box inside a box ── */
+  .ws[data-testid='records-room'] :is(.lit-field-control, .lt-field) {
+    display: grid;
+    gap: var(--app-sp-1);
+    font-size: var(--app-t-label);
+  }
+  .ws[data-testid='records-room'] :is(.lit-field-control label, .lt-field > span) {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+  }
+  .ws[data-testid='records-room'] :is(.lit-field-control, .lt-field) :is(input:not([type='checkbox'], [type='radio']), select),
+  .ws[data-testid='records-room'] .lit-field-control [data-part='box'] {
+    min-block-size: var(--app-field-h);
+    padding-inline: var(--app-sp-2);
+    border: 0;
+    border-radius: var(--app-r-field);
+    background: transparent;
+    box-shadow: inset 0 0 0 var(--app-hairline) var(--app-control-edge);
+    color: var(--app-text-1);
+    font-size: var(--app-t-body);
+  }
+  .ws[data-testid='records-room'] .lit-field-control [data-part='box'] {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-2);
+  }
+  .ws[data-testid='records-room'] .lit-field-control [data-part='box'] input {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .ws[data-testid='records-room'] :is(.lit-field-control, .lt-field) :is(input, select):focus-visible {
+    box-shadow: var(--app-hair-inset-control);
+  }
+  .ws[data-testid='records-room'] [data-part='hint'] {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+  }
+  .rec-orders .orders-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--app-sp-3);
+    padding: var(--app-sp-3) var(--rec-pad);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-orders .orders-panel > section > p:first-child,
+  .rec-journal [data-testid='journal-summary'] {
+    padding-block-start: var(--app-sp-3);
+  }
+  .rec-orders .orders-filters :is(select, input) {
+    min-inline-size: calc(var(--app-key-h) * 2.75);
+    min-block-size: var(--app-key-h);
+  }
+  .rec-orders .orders-filters :is(.lit-field-control, .lt-field) {
+    position: relative;
+  }
+  .rec-orders .orders-filters > .lit-field-control {
+    inline-size: calc(var(--app-key-h) * 5);
+  }
+  .rec-orders .orders-filters [data-part='hint'] {
+    position: absolute;
+    inset-block-start: calc(100% + var(--app-sp-1));
+    inset-inline-end: 0;
+    z-index: 2;
+    padding: var(--app-sp-1) var(--app-sp-2);
+    background: var(--app-raised);
+    white-space: nowrap;
+  }
+  .rec-orders .orders-filters :is(.lit-field-control, .lt-field):not(:focus-within) [data-part='hint'] {
+    visibility: hidden;
+  }
+  .rec-orders .orders-filters :is(.lit-button, .lt-button) {
+    min-block-size: var(--app-key-h);
+  }
+  .rec-orders .orders-panel {
+    gap: 0;
+  }
+
+  /* ── the side pane: the account when nothing is chosen, the chosen row when one is ── */
+  .rec-side {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 100%;
+  }
+  .rec-side > * + * {
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-side:has(.rec-picked) .rec-side-idle {
+    display: none;
+  }
+  .rec-side-idle {
+    display: flex;
+    flex-direction: column;
+  }
+  .rec-side-idle > * + * {
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-picked {
+    order: -1;
+  }
+  .rec-picked-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--app-sp-3);
+    min-block-size: var(--app-row-head);
+    padding-inline: var(--rec-pad);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-order-body :is(h2, h3) {
+    padding: var(--app-sp-3) var(--rec-pad) var(--app-sp-1);
+  }
+  .rec-order-body h3 {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    font-weight: var(--app-w-label);
+  }
+  .rec-order-body :is(.orders-list, .orders-fills, ol, ul) {
+    margin: 0;
+    padding: 0 var(--rec-pad);
+    list-style: none;
+  }
+  .rec-order-body .orders-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: var(--app-sp-3);
+    align-items: baseline;
+    min-block-size: var(--app-row-1);
+    align-content: center;
+    border-block-end: var(--app-hairline) solid var(--app-line);
+    font-size: var(--app-t-label);
+  }
+  .rec-order-body .orders-row dt {
+    color: var(--app-text-3);
+  }
+  .rec-order-body .orders-row dd {
+    margin: 0;
+    color: var(--app-text-1);
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  .rec-order-body :is(.orders-fills, ol, ul) > li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--app-sp-2);
+    align-items: center;
+    min-block-size: var(--app-row-1);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+    font-size: var(--app-t-label);
+  }
+  .rec-order-body > :is(p, .lt-actions, .lt-refusal, .lt-callout, [role='alert']),
+  .rec-order-body article > :is(p, .lt-actions, .lt-refusal, .lt-callout, [role='alert'], .lit-button, .lt-button) {
+    margin: var(--app-sp-2) var(--rec-pad);
+  }
+  .ws[data-testid='records-room'] [data-testid='position-detail'] {
+    padding: var(--app-sp-3) var(--rec-pad);
+  }
+  .ws[data-testid='records-room'] [data-testid='position-detail'] dl {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+    column-gap: var(--app-sp-3);
+    margin: 0;
+    font-size: var(--app-t-label);
+  }
+  .ws[data-testid='records-room'] [data-testid='position-detail'] :is(dt, dd) {
+    margin: 0;
+    padding-block: var(--app-sp-1);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .ws[data-testid='records-room'] [data-testid='position-detail'] dt {
+    color: var(--app-text-3);
+  }
+  .ws[data-testid='records-room'] [data-testid='position-detail'] dd {
+    color: var(--app-text-1);
+    text-align: end;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  .ws[data-testid='records-room'] [data-testid='position-detail'] dd .lt-hint {
+    display: block;
+  }
+  .ws[data-testid='records-room'] [data-testid='position-detail'] > :is(.lt-actions, .lit-button) {
+    justify-self: start;
+    inline-size: auto;
+  }
+  .rec-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--app-sp-2);
+    padding: var(--app-sp-3) var(--rec-pad);
+  }
+  .rec-side > :is(.lt-stack, section):not(.rec-picked, .rec-side-idle, .rec-wallet, .rec-moves, .ws-pane) {
+    padding: var(--app-sp-3) var(--rec-pad);
+  }
+  .rec-wallet {
+    order: 2;
+    margin-block-start: auto;
+    padding: var(--app-sp-3) var(--rec-pad);
+    font-size: var(--app-t-label);
+  }
+  .ws[data-testid='records-room']:has(.rec-unowned) .rec-wallet {
+    order: -2;
+    margin-block-start: 0;
+  }
+  .rec-blank td {
+    block-size: auto;
+    padding-block: var(--app-sp-5);
+    white-space: normal;
+  }
+  .rec-blank td > * + * {
+    margin-block-start: var(--app-sp-2);
+  }
+  .rec-unowned .rec-unknown {
+    font-size: var(--app-t-body);
+  }
+  .rec-wallet :is(dl, dd) {
+    margin: 0;
+  }
+  .rec-moves > * {
+    padding: var(--app-sp-3) var(--rec-pad);
+  }
+  .rec-moves > * + * {
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-moves :is(p, dl) {
+    margin: 0;
+  }
+  .rec-moves .lt-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--app-sp-2);
+  }
+  .rec-moves .lt-actions > :is(.lit-field-control, .lt-field) {
+    flex: 1 1 calc(var(--app-key-h) * 5);
+  }
+  .rec-moves .lt-actions > :is(.lit-button, .lt-button) {
+    min-block-size: var(--app-field-h);
+  }
+
+  /* ── short lists: a name, a bar and a figure a line ── */
+  .rec-list {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rec-list li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--app-sp-2);
+    min-block-size: var(--app-row-1);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+    font-size: var(--app-t-label);
+  }
+  .rec-list li:last-child {
+    border-block-end: 0;
+  }
+  .rec-list-name {
+    min-inline-size: 0;
+    overflow: hidden;
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rec-list-name small {
+    margin-inline-start: var(--app-sp-1);
+    color: var(--app-text-3);
+    font-size: inherit;
+    font-weight: var(--app-w-label);
+  }
+  .rec-list-figure {
+    text-align: end;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .rec-sides {
+    display: grid;
+    gap: var(--app-sp-3);
+  }
+  .rec-notes {
+    display: grid;
+    gap: var(--app-sp-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .rec-trade-link {
+    color: var(--app-text-1);
+    text-decoration: none;
+  }
+  .rec-trade-link:hover {
+    color: var(--app-text-1);
+    text-decoration: underline;
+  }
+
+  /* ── a padded body: the venue's own notes, forms and lists, in columns, each under its name ── */
+  .rec-body {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--app-sp-7) * 8)), 1fr));
+    gap: var(--app-sp-5) var(--app-sp-6);
+    align-items: start;
+    padding: var(--app-sp-4) var(--rec-pad);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .rec-body > * {
+    min-inline-size: 0;
+  }
+  .rec-body :is(p, ul, ol, dl, dd, fieldset, legend) {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    list-style: none;
+  }
+  .rec-body :is(.lt-stack, .lt-stack-tight, .lt-grid) {
+    display: grid;
+    gap: var(--app-sp-2);
+    align-content: start;
+  }
+  .rec-body .lt-stack > :is(h2, h3, h4, legend):not(:first-child) {
+    margin-block-start: var(--app-sp-3);
+  }
+  .rec-body :is(h3, h4, legend) {
+    margin: 0;
+    color: var(--app-text-1);
+    font-size: var(--app-t-body);
+    line-height: var(--app-lh-body);
+    font-weight: var(--app-w-strong);
+  }
+  .rec-body .lt-refusal {
+    margin-inline: 0;
+  }
+  .rec-body .lt-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rec-body dl:not(.lt-kv) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 var(--app-sp-4);
+  }
+  .rec-body dl:not(.lt-kv) > :is(dt, dd) {
+    padding-block: var(--app-sp-2);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-body dl:not(.lt-kv):has(> div) {
+    grid-template-columns: repeat(auto-fit, minmax(calc(var(--app-sp-7) * 4), 1fr));
+    gap: var(--app-sp-2) var(--app-sp-6);
+  }
+  .rec-body dt {
+    color: var(--app-text-3);
+  }
+  .rec-body textarea {
+    max-inline-size: var(--app-article-max);
+  }
+  .rec-body dd {
+    color: var(--app-text-1);
+  }
+  .rec-body :is(.lit-button, .lt-button) {
+    justify-self: start;
+  }
+  .ws[data-testid='records-room'] .rec-body :is(.lit-button[data-tone='primary'], .lt-button-primary) {
+    min-block-size: var(--app-chip-h);
+    background: transparent;
+    box-shadow: inset 0 0 0 var(--app-hairline) var(--app-control-edge);
+    color: var(--app-text-1);
+  }
+  .ws[data-testid='records-room'] .rec-body .lt-table :is(th, td):first-child {
+    padding-inline-start: 0;
+  }
+  .rec-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: var(--app-sp-4);
+    padding: 0 var(--rec-pad) var(--app-sp-3);
+  }
+  .rec-foot > p {
+    margin: 0;
+    line-height: var(--app-chip-h);
+  }
+  .rec-foot > [data-testid='positions-close-all']:has(section) {
+    flex: 1 1 100%;
+  }
+  .rec-foot [data-testid='positions-close-all'] > .lit-button {
+    justify-self: start;
+  }
+
+  /* ── the trading account's balances and the risk rules: panes that touch ── */
+  .rec-account-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-venue {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  .rec-venue + .rec-venue {
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-venue > * {
+    min-inline-size: 0;
+  }
+  .rec-venue > * + * {
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-venue > .rec-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 0 var(--app-sp-4);
+  }
+  .rec-account-grid :is([data-testid='trading-source'], [data-testid='spending-source']) {
+    margin-block: var(--app-sp-1) var(--app-sp-2);
+  }
+  .rec-spending > * + * {
+    margin-block-start: var(--app-sp-4);
+    padding-block-start: var(--app-sp-3);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-spending .lt-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--app-sp-3);
+    margin-inline: var(--rec-pad);
+  }
+  .rec-spending [data-testid='trading-statement'] > div:has(> .lit-button) {
+    margin-inline: var(--rec-pad);
+  }
+  .rec-account-grid > * + * {
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-account-grid > * {
+    min-inline-size: 0;
+    padding-block: var(--app-sp-3);
+  }
+  .rec-rules {
+    display: grid;
+    flex: 1 0 auto;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .rec-rule {
+    min-inline-size: 0;
+    padding-block: var(--app-sp-3);
+  }
+  .rec-rule + .rec-rule {
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-rule :is(h2, h3) {
+    margin: 0 var(--rec-pad) var(--app-sp-2);
+  }
+  .rec-rule :is(p, form, fieldset, dl, .lt-stack, .lt-actions, .lit-field-control, .lt-field, .lt-callout, .lt-hint, [role='alert']) {
+    margin-inline: var(--rec-pad);
+  }
+  .rec-rule .lt-stack :is(p, form, fieldset, dl, .lt-actions, .lit-field-control, .lt-field, .lt-callout, .lt-hint) {
+    margin-inline: 0;
+  }
+
+  /* a narrow window drops what the side pane or the chosen row says too: first the venue and its parts, then the rest */
+  @media (max-width: 1365px) {
+    .rec-positions .lt-table:not(.rec-body *) :is(th, td):is(:nth-child(2), :nth-child(3)),
+    .rec-journal [data-testid='journal-trades'] .lt-table :is(th, td):is(:nth-child(8), :nth-child(9), :nth-child(10)),
+    .rec-orders [data-testid='venue-history'] .lt-table :is(th, td):is(:nth-child(2), :nth-child(9)),
+    .rec-orders [data-testid='venue-open-orders'] .lt-table :is(th, td):is(:nth-child(1), :nth-child(10)),
+    .rec-orders [data-testid='venue-executions'] .lt-table :is(th, td):is(:nth-child(2), :nth-child(4)) {
+      display: none;
+    }
+    .rec-orders [data-testid='venue-open-orders'] .lt-table :is(th, td):nth-child(2) {
+      padding-inline-start: var(--rec-pad);
+    }
+  }
+  @media (max-width: 1215px) {
+    .rec-positions .lt-table:not(.rec-body *) :is(th, td):is(:nth-child(9), :nth-child(11), :nth-child(13)),
+    .rec-orders [data-testid='venue-open-orders'] .lt-table :is(th, td):is(:nth-child(4), :nth-child(9)),
+    .rec-orders [data-testid='venue-executions'] .lt-table :is(th, td):is(:nth-child(8), :nth-child(10)),
+    .rec-journal ~ .ws-row .rec-table :is(th, td):nth-child(2) {
+      display: none;
+    }
+    .rec-journal .lt-table :is(th, td):not(:first-child, :last-child) {
+      padding-inline: var(--app-sp-1);
+    }
+  }
+  @media (max-width: 1279px) {
+    .rec-journal ~ .ws-row {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .rec-journal ~ .ws-row .rec-meter {
+      display: none;
+    }
+    .rec-orders .lt-table :is(th, td):not(:first-child, :last-child) {
+      padding-inline: var(--app-sp-1);
+    }
+    .rec-account-grid,
+    .rec-rules {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .rec-account-grid > * + *,
+    .rec-rule + .rec-rule {
+      border-inline-start: 0;
+      border-block-start: var(--app-hairline) solid var(--app-line);
+    }
+  }
+}

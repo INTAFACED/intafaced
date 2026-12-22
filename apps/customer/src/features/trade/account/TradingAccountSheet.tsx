@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button, StateBlock } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { ScrollTable, Waiting } from '../../more';
@@ -8,6 +9,7 @@ import { usePolled } from '../../protocol';
 import { isNotOffered, type VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { useVenueApi } from '../venue/VenueKit';
+import { AccountStrip, AccountWaiting } from './AccountStrip';
 import { tradingAccountCopy } from './trading-account-copy';
 import { AccountModePanel } from './AccountMode';
 import { MarginModePanel } from './MarginMode';
@@ -51,6 +53,11 @@ export function TradingAccountSheet({ status, onClose }: { status: VenueUp; onCl
   );
 }
 
+/** External: The same room outside the sheet, for the desktop records family: the balances in its panes, moving money in and out in its side pane. */
+export function TradingAccountRoom({ status, side }: { status: VenueUp; side: HTMLElement | null }) {
+  return <Owned fallback={<AccountWaiting />}>{(owner) => <Room owner={owner} status={status} records={{ side }} />}</Owned>;
+}
+
 interface Venue {
   readonly id: string | undefined;
   readonly name: string;
@@ -69,7 +76,8 @@ function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
   return <span data-as-of={iso}>{t('asOf', { time: clockTime(iso, timeZone, { seconds: true }) })}</span>;
 }
 
-function Room({ owner, status }: { owner: string; status: VenueUp }) {
+function Room({ owner, status, records }: { owner: string; status: VenueUp; records?: { side: HTMLElement | null } }) {
+  const { t } = tradingAccountCopy.useCopy();
   const venues = venuesOf(status);
   const primary = venues[0]!;
   const [revision, setRevision] = useState(0);
@@ -86,6 +94,46 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
     amount?.scrollIntoView({ block: 'center' });
     amount?.focus();
   };
+  if (records)
+    return (
+      <>
+        <AccountStrip summary={primarySummary.data} spending={partnerFreeOf(spaces.data, MOVE_ASSET)} />
+        <div className="rec-fill rec-account" data-revision={revision}>
+          <p className="rec-note" data-testid="liquidation-line">
+            {t('liquidationLine')}
+          </p>
+          <div className="rec-account-grid">
+            <section className="rec-trading" aria-label="Trading" data-testid="group-trading">
+              {venues.map((venue) => (
+                <VenueAccount key={venue.id ?? 'venue'} owner={owner} venue={venue} revision={revision} onMoveIn={openMoveIn} panes />
+              ))}
+            </section>
+            <div className="rec-spending">
+              <SpendingGroup revision={revision} spaces={spaces} />
+              <TradingStatement status={status} owner={owner} />
+            </div>
+          </div>
+          <p className="lt-hint rec-note">{t('ledgerNote')}</p>
+        </div>
+        {records.side
+          ? createPortal(
+              <div className="rec-moves">
+                <MoveIn
+                  owner={owner}
+                  venue={primary}
+                  partner={partner}
+                  spending={partnerFreeOf(spaces.data, MOVE_ASSET)}
+                  moves={moves}
+                  onMoved={onMoved}
+                />
+                <MoveOut owner={owner} venue={primary} summary={primarySummary.data?.value ?? null} partner={partner} onMoved={onMoved} />
+                <MovesMade moves={moves} />
+              </div>,
+              records.side,
+            )
+          : null}
+      </>
+    );
   return (
     <>
       <MoveIn
@@ -111,7 +159,19 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
   );
 }
 
-function VenueAccount({ owner, venue, revision, onMoveIn }: { owner: string; venue: Venue; revision: number; onMoveIn: () => void }) {
+function VenueAccount({
+  owner,
+  venue,
+  revision,
+  onMoveIn,
+  panes = false,
+}: {
+  owner: string;
+  venue: Venue;
+  revision: number;
+  onMoveIn: () => void;
+  panes?: boolean;
+}) {
   const { t } = tradingAccountCopy.useCopy();
   const api = useVenueApi();
   const balances = usePolled(
@@ -121,8 +181,8 @@ function VenueAccount({ owner, venue, revision, onMoveIn }: { owner: string; ven
   );
   const rows = balances.data?.value ?? null;
   const summary = useAccountSummary(owner, venue, revision);
-  return (
-    <div data-testid="trading-venue" data-venue={venue.name}>
+  const book = (
+    <>
       <h2>{t('tradingTitle')}</h2>
       <p className="lt-hint" data-testid="trading-source">
         {t('tradingSource', { venue: venue.name })} · <AsOf iso={balances.data?.asOf} t={t} />
@@ -153,12 +213,31 @@ function VenueAccount({ owner, venue, revision, onMoveIn }: { owner: string; ven
           ))}
         </ScrollTable>
       )}
+    </>
+  );
+  const modes = (
+    <>
       <AccountModePanel owner={owner} venue={venue} balances={rows} onChanged={balances.reload} />
       <MarginModePanel owner={owner} summary={summary.data} venue={venue} onChanged={summary.reload} />
       <FreeMargin summary={summary} venue={venue} />
       <CrossCollateral summary={summary.data} venue={venue} />
       <CrossMargin owner={owner} summary={summary} venue={venue} revision={revision} onMoveIn={onMoveIn} />
       <Liquidations owner={owner} venue={venue} revision={revision} />
+    </>
+  );
+  return (
+    <div data-testid="trading-venue" data-venue={venue.name} className={panes ? 'rec-venue' : undefined}>
+      {panes ? (
+        <>
+          <div>{book}</div>
+          <div className="rec-body">{modes}</div>
+        </>
+      ) : (
+        <>
+          {book}
+          {modes}
+        </>
+      )}
     </div>
   );
 }

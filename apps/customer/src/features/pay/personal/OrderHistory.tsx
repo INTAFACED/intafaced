@@ -7,6 +7,7 @@ import {
   Icon,
   Key,
   Note,
+  OnlyOn,
   Panel,
   PFig,
   PanelKeys,
@@ -35,6 +36,7 @@ import { dayText, readDay } from '../p2p-board/parts';
 import { AppFailure, AppState } from '../p2p-app/parts';
 import { useOrderPages } from './order-pages';
 import { num } from '../../../data';
+import { OrdersSummary } from '../p2p-order/OrdersSummary';
 import { utcDay } from '../../../shared/time';
 
 const PAGE = 50;
@@ -56,7 +58,7 @@ export function OrderHistory({ pay, userId }: { pay: PersonalPayApi; userId: str
   );
 }
 
-function YourOrders({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
+export function YourOrders({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
   const [filter, setFilter] = useState<OrderFilter>('all');
   const tab = filter === 'all' ? undefined : TAB[filter];
   const first = useResource((signal) => pay.orderPage({ limit: PAGE, tab }, signal), `pay:order-page:${userId}:${filter}`);
@@ -114,6 +116,9 @@ function OrderPages({
   ];
   return (
     <>
+      <OnlyOn on="desktop">
+        <OrdersSummary rows={rows} userId={userId} counts={counts} />
+      </OnlyOn>
       <div data-testid="order-filters">
         <ChipGroup
           scroll

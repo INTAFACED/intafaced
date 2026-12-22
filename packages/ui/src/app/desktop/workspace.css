@@ -116,6 +116,9 @@
 .ws-side .ws-pane:not([data-flush]) > .ws-body {
   padding-inline: var(--app-pad);
 }
+.ws-head h1 {
+  flex: none;
+}
 .ws-head :is(h1, h2, h3) {
   display: flex;
   align-items: baseline;
@@ -139,6 +142,10 @@
   margin-inline-start: auto;
   color: var(--app-text-2);
   font-size: var(--app-t-label);
+}
+/* a quiet key has no edge of its own, so its word ends where the lines under it end */
+.ws-tools > .app-key--quiet:last-child {
+  margin-inline-end: calc(var(--app-sp-3) * -1);
 }
 .ws-body {
   padding-inline: var(--app-portfolio-pad);

@@ -8,6 +8,7 @@ import type { SourceKind } from './activity-sources';
 import { assetFromPath, balanceEntriesHref } from './balance-entries-model';
 import { SourceActivity } from './SourceActivity';
 import { whereCopy } from './where-it-sits-copy';
+import { SourceEntriesDesk, useDesk } from './SourceEntriesDesk';
 
 const SOURCES: readonly SourceKind[] = ['wallet', 'venue', 'partner'];
 const READY: RoomState = { kind: 'ready' };
@@ -22,8 +23,8 @@ export function asksForSourceRecords(search: string): boolean {
   return value === 'all' || SOURCES.includes(value as SourceKind);
 }
 
-function Link({ href, current, children }: { href: string; current: boolean; children: React.ReactNode }) {
-  const buttonClass = current ? 'lt-button lt-button-primary' : 'lt-button lt-button-secondary';
+function Link({ href, current, plain = false, children }: { href: string; current: boolean; plain?: boolean; children: React.ReactNode }) {
+  const buttonClass = plain ? 'money-desk__tool' : current ? 'lt-button lt-button-primary' : 'lt-button lt-button-secondary';
   return (
     <a
       className={buttonClass}
@@ -43,6 +44,7 @@ function Link({ href, current, children }: { href: string; current: boolean; chi
 export function SourceEntries({ status, rawAsset, search }: { status: VenueUp; rawAsset: string; search: string }) {
   const { t } = whereCopy.useCopy();
   const { hideBalances } = usePreferences();
+  const desktop = useDesk();
   const asset = assetFromPath(rawAsset);
   const source = sourceFromSearch(search);
   const sourceName = (kind: SourceKind) =>
@@ -52,6 +54,36 @@ export function SourceEntries({ status, rawAsset, search }: { status: VenueUp; r
         ? t('Venue title', { venue: status.venue.displayName })
         : t('Partner title unnamed');
   const title = source ? t('Records title source', { asset, source: sourceName(source) }) : t('Records title', { asset });
+  const marker = (
+    <span className="lt-sr" data-testid="source-records-title" data-asset={asset} data-source={source ?? ''}>
+      {title}
+    </span>
+  );
+  const list = (
+    <SourceActivity status={status} filters={NO_FILTERS} asset={asset} hidden={hideBalances} source={source} includeOrders={false} />
+  );
+  if (desktop)
+    return (
+      <SourceEntriesDesk
+        title={t('Records title', { asset })}
+        intro={t('Records intro')}
+        back={
+          <Link href="/money" current={false} plain>
+            <ArrowLeft size={14} aria-hidden="true" />
+            {t('Records back')}
+          </Link>
+        }
+        tabsLabel={t('Source')}
+        value={source ?? 'all'}
+        tabs={[
+          { id: 'all', label: t('Records all sources'), href: `${balanceEntriesHref(asset)}?source=all` },
+          ...SOURCES.map((kind) => ({ id: kind, label: sourceName(kind), href: `${balanceEntriesHref(asset)}?source=${kind}` })),
+        ]}
+      >
+        {marker}
+        {list}
+      </SourceEntriesDesk>
+    );
   return (
     <div data-testid="if-money">
       <RecordListTemplate
@@ -66,9 +98,7 @@ export function SourceEntries({ status, rawAsset, search }: { status: VenueUp; r
         }
         filters={
           <div className="lt-stack-tight">
-            <span className="lt-sr" data-testid="source-records-title" data-asset={asset} data-source={source ?? ''}>
-              {title}
-            </span>
+            {marker}
             <div className="lt-actions" role="group" aria-label={t('Source')}>
               <Link href={`${balanceEntriesHref(asset)}?source=all`} current={source === null}>
                 {t('Records all sources')}
@@ -81,9 +111,7 @@ export function SourceEntries({ status, rawAsset, search }: { status: VenueUp; r
             </div>
           </div>
         }
-        list={
-          <SourceActivity status={status} filters={NO_FILTERS} asset={asset} hidden={hideBalances} source={source} includeOrders={false} />
-        }
+        list={list}
       />
     </div>
   );

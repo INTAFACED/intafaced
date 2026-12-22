@@ -40,7 +40,7 @@ function LinkRows({ links, label }: { links: readonly Link[]; label?: string }) 
 
 const valueOf = (words: ReactNode) => <span className="app-row__end app-label app-t2">{words}</span>;
 
-function PanelFail({ name, failure, retry }: { name: string; failure: Failed; retry: () => void }) {
+export function PanelFail({ name, failure, retry }: { name: string; failure: Failed; retry: () => void }) {
   const { t } = accountScreenCopy.useCopy();
   const words = useFailureWords(failure, true);
   return (
@@ -232,35 +232,11 @@ function useLookWords(t: T) {
   return t('Look value', { theme: t(drawn === 'light' ? 'Light' : 'Dark'), language: name });
 }
 
-export function SettingsPanel() {
-  const { t } = accountScreenCopy.useCopy();
-  const look = useLookWords(t);
-  return (
-    <Panel title={t('Settings')} label={t('Settings')}>
-      <LinkRows
-        links={[
-          { href: '/view', icon: 'sliders', name: t('Look and language'), value: valueOf(look) },
-          { href: '/notifications', icon: 'bell', name: t('Notifications'), value: valueOf(t('Notifications words')) },
-        ]}
-      />
-    </Panel>
-  );
-}
-
 const helpLinks = (t: T): Link[] => [
   { href: '/support/tickets', icon: 'help', name: t('Help and requests') },
   { href: '/status', icon: 'pulse', name: t('Status') },
   { href: '/developers', icon: 'code', name: t('Developers'), value: valueOf(t('API guide')) },
 ];
-
-export function HelpPanel() {
-  const { t } = accountScreenCopy.useCopy();
-  return (
-    <Panel title={t('Help')} label={t('Help')}>
-      <LinkRows links={helpLinks(t)} />
-    </Panel>
-  );
-}
 
 export function AppPanel() {
   const { t } = accountScreenCopy.useCopy();

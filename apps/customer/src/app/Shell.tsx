@@ -88,7 +88,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
   const held = useHeldSearch();
   useBannerOffset();
   const merchant = isMerchantArea(path);
-  const tab = appTab(door, path);
+  const tab = appTab(door, path, product === 'desktop');
   const phoneTitle = usePhoneTitle(path);
   const parent = tab === 'money' ? 'money' : tab === 'account' ? 'account' : 'home';
   const pathname = path.split(/[?#]/)[0] ?? path;

@@ -1,4 +1,5 @@
-import { memo, useCallback, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { memo, useCallback, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { usePreferences } from '../../../shared/preferences';
 import type { Candle } from '../../../data/types';
 import { CANDLE_POLL_MS, CHART_INTERVALS, MORE_INTERVALS, useChartCandles, type ChartInterval } from '../../trade';
@@ -27,7 +28,7 @@ import {
   type PriceBasis,
 } from './chart-style';
 import { chartsCopy } from './copy';
-import { Button, Field, Menu, refusalCopy, Select, Skeleton, StateBlock } from './deps';
+import { Button, DateInput, Field, Menu, refusalCopy, Select, Skeleton, StateBlock } from './deps';
 import { HISTORY_DEPTH, locateDate, useChartHistory, withHistory } from './history';
 import { REPLAY_SPEEDS, replayBars, replayStart, useReplay, type ReplayRefusal, type ReplaySpeed } from './replay';
 import { isStreamInterval, mergeLive, useCandleStream } from './live-candles';
@@ -40,7 +41,6 @@ import { CandleCountdown } from './CandleCountdown';
 import { ChartAlerts } from './alerts/ChartAlerts';
 import { CompareTools } from './CompareTools';
 import { useNow } from '../../trade';
-import { DateInput } from '@intafaced/ui/lit';
 import { stamp } from '../../../shared/time';
 
 function toolsOpenAtFirst(): boolean {
@@ -67,6 +67,7 @@ export interface WidgetProps {
   onHost?: (host: ChartHost | null) => void;
   markets?: readonly DeskMarket[];
   command?: { kind: 'replay'; nonce: number } | null;
+  toolsDock?: HTMLElement | null;
 }
 
 const STYLE_LABEL = {
@@ -94,8 +95,10 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   onHost,
   command,
   markets,
+  toolsDock = null,
 }: WidgetProps) {
   const { t } = chartsCopy.useCopy();
+  const toolsTitle = useId();
   const { timeZone } = usePreferences();
   const { userId } = useSession();
   const source = useChartSource();
@@ -341,6 +344,69 @@ export const MarketChartWidget = memo(function MarketChartWidget({
           : candles
             ? t('Depth recent', { bars: String(candles.length) })
             : null;
+  const toolsBody = (
+    <>
+      <div className="cw-bar cw-bar--options">
+        {onScheme && (
+          <Select
+            className="cw-select cw-select--inline"
+            label={t('Colours')}
+            value={scheme}
+            onChange={(value) => onScheme(value as ColourScheme)}
+            options={COLOUR_SCHEMES.map((id) => ({ value: id, label: t(SCHEME_LABEL[id]) }))}
+          />
+        )}
+        <Select
+          className="cw-select cw-select--inline"
+          label={t('Price source')}
+          value={basis}
+          onChange={(value) => {
+            const picked = value as PriceBasis;
+            const served = PUBLISHED_BASES.includes(picked) || (picked === 'mark' && perpetual);
+            setBasisRefused(served ? null : picked);
+            setBasisPick({ symbol: market.symbol, basis: served ? picked : 'last' });
+          }}
+          options={PRICE_BASES.map((id) => ({ value: id, label: t(BASIS_LABEL[id]) }))}
+        />
+        <Button tone="bare" type="button" className="cw-option" aria-pressed={replayOpen} onClick={() => setReplayOpen((open) => !open)}>
+          {t('Bar replay')}
+        </Button>
+        <Button tone="bare" type="button" className="cw-option" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
+          {t('Chart settings')}
+        </Button>
+        <Button
+          tone="bare"
+          type="button"
+          className="cw-option"
+          aria-pressed={priceLineOpen}
+          onClick={() => setPriceLineOpen((open) => !open)}
+        >
+          {t('Price line')}
+        </Button>
+        <form className="cw-date" onSubmit={(event) => void goToDate(event)}>
+          <label className="cw-select cw-select--inline">
+            <span>{t('Go to date')}</span>
+            <DateInput type="datetime-local" name="date" required />
+          </label>
+          <Button tone="bare" type="submit">
+            {t('Go')}
+          </Button>
+        </form>
+      </div>
+      {markets && (
+        <CompareTools
+          host={host}
+          market={market}
+          markets={markets}
+          interval={interval}
+          style={mode}
+          bars={drawnBars}
+          percent={percent}
+          onPercent={setPercent}
+        />
+      )}
+    </>
+  );
   return (
     <section
       data-testid="cw"
@@ -388,71 +454,25 @@ export const MarketChartWidget = memo(function MarketChartWidget({
           ))}
         </div>
       </div>
-      <details className="cw-tools" open={toolsOpen} onToggle={(event) => setToolsOpen(event.currentTarget.open)}>
-        <summary className="cw-tools-summary">
-          {t('Chart tools')}
-          <span aria-hidden="true"> ▾</span>
-        </summary>
-        <div className="cw-bar cw-bar--options">
-          {onScheme && (
-            <Select
-              className="cw-select cw-select--inline"
-              label={t('Colours')}
-              value={scheme}
-              onChange={(value) => onScheme(value as ColourScheme)}
-              options={COLOUR_SCHEMES.map((id) => ({ value: id, label: t(SCHEME_LABEL[id]) }))}
-            />
-          )}
-          <Select
-            className="cw-select cw-select--inline"
-            label={t('Price source')}
-            value={basis}
-            onChange={(value) => {
-              const picked = value as PriceBasis;
-              const served = PUBLISHED_BASES.includes(picked) || (picked === 'mark' && perpetual);
-              setBasisRefused(served ? null : picked);
-              setBasisPick({ symbol: market.symbol, basis: served ? picked : 'last' });
-            }}
-            options={PRICE_BASES.map((id) => ({ value: id, label: t(BASIS_LABEL[id]) }))}
-          />
-          <Button tone="bare" type="button" className="cw-option" aria-pressed={replayOpen} onClick={() => setReplayOpen((open) => !open)}>
-            {t('Bar replay')}
-          </Button>
-          <Button tone="bare" type="button" className="cw-option" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
-            {t('Chart settings')}
-          </Button>
-          <Button
-            tone="bare"
-            type="button"
-            className="cw-option"
-            aria-pressed={priceLineOpen}
-            onClick={() => setPriceLineOpen((open) => !open)}
-          >
-            {t('Price line')}
-          </Button>
-          <form className="cw-date" onSubmit={(event) => void goToDate(event)}>
-            <label className="cw-select cw-select--inline">
-              <span>{t('Go to date')}</span>
-              <DateInput type="datetime-local" name="date" required />
-            </label>
-            <Button tone="bare" type="submit">
-              {t('Go')}
-            </Button>
-          </form>
-        </div>
-        {markets && (
-          <CompareTools
-            host={host}
-            market={market}
-            markets={markets}
-            interval={interval}
-            style={mode}
-            bars={drawnBars}
-            percent={percent}
-            onPercent={setPercent}
-          />
-        )}
-      </details>
+      {toolsDock ? (
+        createPortal(
+          <section className="cw-tools cw-tools--docked" aria-labelledby={toolsTitle}>
+            <h2 id={toolsTitle} className="cw-dock-title">
+              {t('Chart tools')}
+            </h2>
+            {toolsBody}
+          </section>,
+          toolsDock,
+        )
+      ) : (
+        <details className="cw-tools" open={toolsOpen} onToggle={(event) => setToolsOpen(event.currentTarget.open)}>
+          <summary className="cw-tools-summary">
+            {t('Chart tools')}
+            <span aria-hidden="true"> ▾</span>
+          </summary>
+          {toolsBody}
+        </details>
+      )}
       {shownRefusal && (
         <p className="cw-note" role="status" data-code={BASIS_UNPUBLISHED}>
           {t('Basis refused', { basis: t(BASIS_LABEL[shownRefusal]) })}

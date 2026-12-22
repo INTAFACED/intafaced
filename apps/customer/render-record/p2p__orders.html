@@ -79,12 +79,14 @@
 <div lang="en" style="display: contents;">
 <div class="pay-p2p">
 <div data-system="app" class="app-shell app-scope">
-<div class="app-grid">
-<div class="app-c12 app-pagehead">
-<h1 class="app-title">Person-to-person</h1>
-<span class="app-label app-t2">Buy and sell crypto directly with other people. Crypto stays in escrow until payment is confirmed.</span>
-</div>
-<div class="app-c12">
+<div class="ws" data-side="true" aria-label="Person-to-person">
+<div class="ws-main">
+<section class="ws-pane p2p-top" aria-labelledby="p2p-title">
+<header class="ws-head">
+<h1 class="app-title" id="p2p-title">Person-to-person</h1>
+<span class="ws-sub">Buy and sell crypto directly with other people. Crypto stays in escrow until payment is confirmed.</span>
+</header>
+<div class="ws-body">
 <nav class="app-chips app-chips--scroll" aria-label="P2P rooms" data-testid="p2p-rooms">
 <a href="/p2p" class="app-chip">Offers</a>
 <a href="/uc/order" class="app-chip" aria-current="page">Your orders</a>
@@ -92,20 +94,6 @@
 <a href="/p2p/methods" class="app-chip">Payment methods</a>
 <a href="/p2p/access" class="app-chip">Trading access</a>
 </nav>
-</div>
-<div class="app-c12 app-stack app-stack--col">
-<section class="lt-stack" aria-label="To do" data-testid="merchant-todos">
-<h3>
-<span lang="en" dir="ltr" data-i18n="pay.p2p.console.todoTitle">To do</span>
-</h3>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
-<span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
 </div>
 </section>
 <section class="app-panel">
@@ -118,6 +106,31 @@
 </svg>Refresh orders</button>
 </div>
 <p class="app-pline app-pline--top">Your active, disputed, completed, and cancelled orders.</p>
+<section class="p2p-summary" aria-label="Your orders at a glance">
+<dl class="ws-stats" aria-label="Your orders at a glance">
+<div>
+<dt>Open now</dt>
+<dd class="app-num">1</dd>
+<dd class="ws-sub">In escrow 61.57 USDC</dd>
+</div>
+<div>
+<dt>Completed</dt>
+<dd class="app-num">2</dd>
+<dd class="ws-sub">67% of finished orders</dd>
+</div>
+<div>
+<dt>Bought</dt>
+<dd class="app-num">30.79 USDC</dd>
+<dd class="ws-sub">Paid 500,491.45 IDR</dd>
+</div>
+<div>
+<dt>Sold</dt>
+<dd class="app-num">50 USDC</dd>
+<dd class="ws-sub">Received 813,100 IDR</dd>
+</div>
+</dl>
+<p class="act-note">In the orders shown</p>
+</section>
 <div data-testid="order-filters">
 <div class="app-chips app-chips--scroll" role="group" aria-label="Filter orders">
 <button type="button" class="app-chip" aria-pressed="true">All <span class="app-chip__n">(4)</span>
@@ -275,6 +288,22 @@
 </p>
 <p class="app-pline">That is your oldest order in this view.</p>
 </section>
+</div>
+<aside class="ws-side" aria-label="Your orders">
+<section class="lt-stack" aria-label="To do" data-testid="merchant-todos">
+<h3>
+<span lang="en" dir="ltr" data-i18n="pay.p2p.console.todoTitle">To do</span>
+</h3>
+<div lang="und">
+<div class="lt-refusal" data-refusal="refused" role="status">
+<h3 class="lt-refusal-title">Can’t connect right now</h3>
+<p class="lt-refusal-body">
+<span>No services run in the look gate.</span>
+</p>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+</div>
+</div>
+</section>
 <section class="app-panel">
 <div class="app-panel__head">
 <h2 class="app-head">Export order history</h2>
@@ -302,7 +331,7 @@
 </div>
 </form>
 </section>
-</div>
+</aside>
 </div>
 </div>
 </div>
@@ -339,10 +368,43 @@
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 8 -->
-<!-- not on the phone: 4 -->
+<!-- as on the desktop: 7 -->
+<!-- not on the phone: 8 -->
+<div class="app-grid">
 <p class="app-lede">Buy and sell crypto directly with other people. Crypto stays in escrow until payment is confirmed.</p>
-<!-- as on the desktop: 226 -->
+<div class="app-c12">
+<!-- as on the desktop: 8 -->
+<div class="app-c12 app-stack app-stack--col">
+<section class="lt-stack" aria-label="To do" data-testid="merchant-todos">
+<h3>
+<span lang="en" dir="ltr" data-i18n="pay.p2p.console.todoTitle">To do</span>
+</h3>
+<div lang="und">
+<div class="lt-refusal" data-refusal="refused" role="status">
+<h3 class="lt-refusal-title">Can’t connect right now</h3>
+<p class="lt-refusal-body">
+<span>No services run in the look gate.</span>
+</p>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+</div>
+</div>
+<!-- as on the desktop: 11 -->
+<!-- not on the phone: 25 -->
+<!-- as on the desktop: 157 -->
+<!-- not on the phone: 16 -->
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 2 -->
+<label class="app-field__k" for="_r_5_">From</label>
+<input autocomplete="off" required="" id="_r_5_" class="app-field__in" value="1 Sep 2026">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<label class="app-field__k" for="_r_6_">To</label>
+<input autocomplete="off" required="" id="_r_6_" class="app-field__in" value="21 Oct 2026">
+<!-- as on the desktop: 12 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 6 -->
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

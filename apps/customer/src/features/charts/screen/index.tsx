@@ -8,6 +8,7 @@ import { useDeskMarkets } from '../../trade';
 import { findMarket, pairOf, type DeskMarket } from '../../trade';
 import '../../../shared/price-chart.css';
 import '../../../shared/charts.css';
+import { TradeKey, useDesktop } from './ChartsDesktop';
 import { chartsCopy } from './copy';
 import { Button, defaultDeskPair, navigate, normalizePair, refusalCopy, Select, Skeleton, StateBlock } from './deps';
 import { ChartGrid } from './ChartGrid';
@@ -39,7 +40,7 @@ import { useDeskSettings } from '../../trade';
 import { WatchlistPanel } from '../../watchlists';
 import { chartHrefFor, WATCHLIST_DRAG_TYPE } from '../../watchlists';
 import { TemplatesMenu } from './TemplatesMenu';
-import { NewsWidget } from '../../trade';
+import { ChartQuote, NewsWidget } from '../../trade';
 import { planTemplate, readStudies, type ChartTemplate, type TemplateRefusal } from './templates';
 import { templatesCopy } from './templates-copy';
 import { FEATURESETS, describeFeatureset, styleOnDesk } from './featureset';
@@ -72,6 +73,7 @@ function MarketSelect({
 
 function TradeLink({ symbol }: { symbol: string }) {
   const { t } = chartsCopy.useCopy();
+  const desktop = useDesktop();
   const source = useChartSource();
   const venue = source.kind === 'venue' ? source : null;
   const engineLifecycle = useMarketLifecycle(symbol, venue === null);
@@ -102,6 +104,7 @@ function TradeLink({ symbol }: { symbol: string }) {
     );
   const venueMarket = venue?.markets.find((m) => m.symbol === symbol);
   const href = venueMarket?.kind === 'perpetual' ? `/trade/futures/${pairOf(symbol)}` : `/trade/spot/${pairOf(symbol)}`;
+  if (desktop) return <TradeKey href={href}>{t('Trade this market')}</TradeKey>;
   return (
     <a data-testid="cw-link" className="cw-link" href={href}>
       {t('Trade this market')}
@@ -153,6 +156,10 @@ function Page({
     brushWhy: brushCap.ok ? undefined : brushCap.why,
   };
   const { t: tt } = templatesCopy.useCopy();
+  const desktop = useDesktop();
+  const [barDock, setBarDock] = useState<HTMLElement | null>(null);
+  const [toolsDock, setToolsDock] = useState<HTMLElement | null>(null);
+  const [drawDock, setDrawDock] = useState<HTMLElement | null>(null);
   type Applied =
     | { name: string; count: number; placed: number; keptFor: string | null; kept: number; nonce: number }
     | { refused: TemplateRefusal; nonce: number };
@@ -205,20 +212,36 @@ function Page({
   );
   return (
     <div className="cw-page" data-market={market.symbol} data-workbench={id} data-featureset={describeFeatureset(FEATURES)}>
-      <header className="cw-head">
-        <div>
+      {desktop ? (
+        <header className="cw-head">
           <h1>{t('Charts')}</h1>
-          <p>{t('Charts lead')}</p>
-        </div>
-        <div className="cw-head-actions">
-          <MarketSelect label={t('Choose a market')} value={market.symbol} markets={markets} onChoose={chooseMarket} />
-          <TradeLink symbol={market.symbol} />
-          {FEATURES.templates ? (
-            <TemplatesMenu symbol={market.symbol} limits={limits} current={currentChart} onApply={applyTemplate} />
-          ) : null}
-          <NewsWidget key={market.symbol} symbol={market.symbol} />
-        </div>
-      </header>
+          <div className="cw-head-actions">
+            <MarketSelect label={t('Choose a market')} value={market.symbol} markets={markets} onChoose={chooseMarket} />
+            <div ref={setBarDock} className="cw-griddock" />
+            {FEATURES.templates ? (
+              <TemplatesMenu symbol={market.symbol} limits={limits} current={currentChart} onApply={applyTemplate} />
+            ) : null}
+            <NewsWidget key={market.symbol} symbol={market.symbol} />
+            <TradeLink symbol={market.symbol} />
+          </div>
+        </header>
+      ) : (
+        <header className="cw-head">
+          <div>
+            <h1>{t('Charts')}</h1>
+            <p>{t('Charts lead')}</p>
+          </div>
+          <div className="cw-head-actions">
+            <MarketSelect label={t('Choose a market')} value={market.symbol} markets={markets} onChoose={chooseMarket} />
+            <TradeLink symbol={market.symbol} />
+            {FEATURES.templates ? (
+              <TemplatesMenu symbol={market.symbol} limits={limits} current={currentChart} onApply={applyTemplate} />
+            ) : null}
+            <NewsWidget key={market.symbol} symbol={market.symbol} />
+          </div>
+        </header>
+      )}
+      {desktop ? <ChartQuote symbol={market.symbol} /> : null}
       {applied && 'refused' in applied ? (
         <p role="status" className="cw-note" data-testid="cw-template-refused" data-why={applied.refused}>
           {applied.refused === 'Drawings over cap'
@@ -283,6 +306,8 @@ function Page({
             setMode={setMode}
             setScheme={setScheme}
             openSocket={openSocket}
+            barDock={desktop ? barDock : null}
+            toolsDock={desktop ? toolsDock : null}
             mainAddons={(host, bars, view) => (
               <DrawingsLayer
                 key={id}
@@ -293,11 +318,20 @@ function Page({
                 symbol={market.symbol}
                 tickSize={market.tickSize}
                 limits={limits}
+                dock={desktop ? drawDock : null}
               />
             )}
           />
         </div>
-        <WatchlistPanel workbench={id} />
+        {desktop ? (
+          <div className="cw-side">
+            <div ref={setDrawDock} className="cw-dock" />
+            <div ref={setToolsDock} className="cw-dock" />
+            <WatchlistPanel workbench={id} />
+          </div>
+        ) : (
+          <WatchlistPanel workbench={id} />
+        )}
       </div>
     </div>
   );
