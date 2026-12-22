@@ -2,16 +2,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SHARD_COUNT } from './ci-affected.mjs';
-import {
-  EVM_PACKAGES,
-  SPLIT,
-  coverage,
-  needsEvm,
-  plan,
-  shardCount,
-  shardList,
-  testPackages,
-} from './test-shards.mjs';
+import { EVM_PACKAGES, SPLIT, coverage, needsEvm, plan, shardCount, shardList, testPackages } from './test-shards.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 

@@ -25,7 +25,9 @@ export type ReadMarketTerm =
   | 'mark'
   | 'funding'
   | 'openInterest'
-  | 'marginTiers';
+  | 'marginTiers'
+  | 'session'
+  | 'tradingHours';
 
 export type ReadMarketTerms = Pick<UserVenueMarket, ReadMarketTerm>;
 
@@ -54,9 +56,7 @@ export function unreadMarketTerms(): Omit<UserVenueMarket, ReadMarketTerm> {
     listedBy: { known: false },
     oracleRule: { known: false },
     markRule: { known: false },
-    tradingHours: { known: false },
     feed: { known: false },
-    session: { known: false },
     marginAccount: { known: false },
     lastEvent: { known: false },
     selfTrade: { known: false },

@@ -1,17 +1,4 @@
-import { STACK_PORTS } from './local-test-facts.mjs';
-
 export const BETA_SCREENS = 'beta screens';
-
-const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
-/** Whether an address is the customer app of this stack. */
-export function servesCustomer(url) {
-  try {
-    const u = new URL(String(url));
-    return u.port === String(STACK_PORTS.customer) && LOOPBACK.has(u.hostname);
-  } catch {
-    return false;
-  }
-}
 
 export function makeScreens(customer) {
   const pages = new Map();

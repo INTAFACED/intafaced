@@ -753,7 +753,7 @@ async function main() {
   }
 
   if (!probes.every((p) => p.ok)) {
-    log('HONEST_SKIP L1: fleet not fully reachable — not inventing fill/ledger proof. ' + 'CI: .github/workflows/ci.yml, job order-path');
+    log('HONEST_SKIP L1: fleet not fully reachable — not inventing fill/ledger proof. ' + 'CI: .github/workflows/order-path-cx8.yml');
     if (STRICT) process.exit(1);
     process.exit(0);
   }
