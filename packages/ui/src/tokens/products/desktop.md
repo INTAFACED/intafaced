@@ -40,20 +40,22 @@ Inside the product's own frame these change:
 
 ## Text
 
-| Role      | Size | Line | Weight |
-| --------- | ---- | ---- | ------ |
-| `hero`    | 34px | 40px | 560    |
-| `figure`  | 25px | 30px | 550    |
-| `title`   | 20px | 26px | 560    |
-| `heading` | 14px | 20px | 560    |
-| `body`    | 13px | 18px | 440    |
-| `label`   | 12px | 16px | 450    |
-| `micro`   | 11px | 15px | 450    |
-| `pane`    | 20px | 26px | 560    |
-| `caption` | 11px | 14px | 560    |
-| `readout` | 12px | 18px | 440    |
-| `notice`  | 13px | 18px | 440    |
-| `menu`    | 13px | 18px | 440    |
+| Role      | Size    | Line    | Weight |
+| --------- | ------- | ------- | ------ |
+| `hero`    | 34px    | 40px    | 560    |
+| `figure`  | 25px    | 30px    | 550    |
+| `title`   | 20px    | 26px    | 560    |
+| `heading` | 14px    | 20px    | 560    |
+| `body`    | 13px    | 18px    | 440    |
+| `label`   | 12px    | 16px    | 450    |
+| `micro`   | 11px    | 15px    | 450    |
+| `pane`    | 20px    | 26px    | 560    |
+| `caption` | 11px    | 14px    | 560    |
+| `readout` | 12px    | 18px    | 440    |
+| `notice`  | 13px    | 18px    | 440    |
+| `menu`    | 13px    | 18px    | 440    |
+| `quote`   | 1rem    | 1.25rem | 570    |
+| `total`   | 1.25rem | 1.5rem  | 530    |
 
 ## Sizes, corners and motion
 
