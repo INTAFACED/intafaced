@@ -294,8 +294,10 @@ export function AmountEntry({
   hintRole,
   note,
   pad = false,
+  hideLabel,
 }: {
   label: string;
+  hideLabel?: boolean;
   unit: string;
   value: string;
   onChange: (raw: string) => void;
@@ -314,6 +316,7 @@ export function AmountEntry({
       <div className="app-entry__amount app-num">
         <TextField
           label={label}
+          hideLabel={hideLabel}
           data-size={size}
           type="text"
           inputMode={pad ? 'none' : 'decimal'}
