@@ -214,7 +214,7 @@ const VENUE_STOP_MS = 10_000;
 /** A venue id no other file has had: `test-venue-sim-` and 8 hex digits (local-test-venue.mjs testVenueId). */
 const freshVenueId = () => `test-venue-sim-${randomBytes(4).toString('hex')}`;
 
-/** Whether something listens on one of the stack's ports: a bare connect, so no file's reach records it (journey-reach.mjs). */
+/** Whether something listens on one of the stack's ports: a bare connect. */
 function listening(name) {
   const { hostname, port } = new URL(stackUrl(name));
   return new Promise((resolve) => {

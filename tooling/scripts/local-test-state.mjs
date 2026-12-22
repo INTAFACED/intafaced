@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const listDir = (dir) => {
   try {
@@ -184,9 +184,7 @@ export function assertStackOwnership({
       name === 'customer'
         ? [path.join(marker.repo, 'tooling', 'scripts', 'local-test-stack.mjs'), '__serve-customer']
         : [path.join(marker.repo, 'services', `svc-${name}`, 'dist', 'index.js')];
-    const preload = ['--import', pathToFileURL(path.join(marker.repo, 'tooling', 'scripts', 'service-reach.mjs')).href];
-    const rest = record?.argv?.slice(1) ?? [];
-    const args = name !== 'customer' && preload.every((value, i) => rest[i] === value) ? rest.slice(preload.length) : rest;
+    const args = record?.argv?.slice(1) ?? [];
     const rustBinary = path.join(marker.repo, 'crates', `svc-${name}`, 'dist', `svc-${name}`);
     const ownBinary = record?.argv?.length === 1 && record.argv[0] === rustBinary;
     if (!ownBinary && (!record?.argv || args.length !== entry.length || !entry.every((value, i) => args[i] === value)))

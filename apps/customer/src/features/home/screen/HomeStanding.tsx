@@ -119,6 +119,18 @@ export function useHomeStart(): { state: 'reading' | 'new' | 'known'; connect: b
   return { state: accounts === 'none' && noPartner(partner.partner) ? 'new' : 'known', connect: true };
 }
 
+export function ConnectKeys({ variant }: { variant: 'grey' | 'lime' }) {
+  return (
+    <WalletBar
+      drawKey={(key) => (
+        <Key key={key.id} variant={variant} href={key.href} disabled={key.busy} onClick={key.onPress}>
+          {key.label}
+        </Key>
+      )}
+    />
+  );
+}
+
 export function ConnectCard() {
   const { t } = standingCopy.useCopy();
   const command = commandCopy.useCopy();
@@ -130,13 +142,7 @@ export function ConnectCard() {
       sub={t('Connect first')}
       end={
         <span className="hm-connect app-label app-t2">
-          <WalletBar
-            drawKey={(key) => (
-              <Key key={key.id} variant="grey" href={key.href} disabled={key.busy} onClick={key.onPress}>
-                {key.label}
-              </Key>
-            )}
-          />
+          <ConnectKeys variant="grey" />
         </span>
       }
     />
