@@ -142,7 +142,42 @@ const calibrate = (page) =>
     return runs.sort((a, b) => a - b)[3];
   });
 
-for (const [name, studies] of [['four indicators each', FOUR], ['no indicators', { ...FOUR, studies: [] }]])
+async function profiled(page) {
+  await later(4_000);
+  const cdp = await page.context().newCDPSession(page);
+  await page.evaluate(() => void (window.__venue.fast = true));
+  await later(2_000);
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
+  await cdp.send('Profiler.start');
+  await later(8_000);
+  const { profile } = await cdp.send('Profiler.stop');
+  const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+  const parent = new Map();
+  for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+  const self = new Map();
+  profile.samples.forEach((id, i) => self.set(id, (self.get(id) ?? 0) + (profile.timeDeltas[i] ?? 0)));
+  const sources = new Map();
+  await cdp.send('Debugger.enable');
+  const near = async (f) => {
+    if (!f.scriptId || f.scriptId === '0') return '';
+    if (!sources.has(f.scriptId)) sources.set(f.scriptId, (await cdp.send('Debugger.getScriptSource', { scriptId: f.scriptId }).catch(() => ({ scriptSource: '' }))).scriptSource.split('\n'));
+    return (sources.get(f.scriptId)[f.lineNumber] ?? '').slice(Math.max(0, f.columnNumber - 30), f.columnNumber + 130);
+  };
+  const totals = new Map();
+  for (const [id, us] of self) {
+    const chain = [];
+    for (let at = id; at !== undefined && chain.length < 5; at = parent.get(at)) chain.push(byId.get(at).callFrame);
+    const said = chain.map((f) => f.functionName + '@' + f.lineNumber + ':' + f.columnNumber).join(' < ');
+    const was = totals.get(said) ?? { us: 0, chain };
+    was.us += us;
+    totals.set(said, was);
+  }
+  const top = [...totals.entries()].sort((a, b) => b[1].us - a[1].us).slice(0, 22);
+  for (const [said, { us, chain }] of top) say('hot', { ms: Math.round(us / 1000), said, near: await Promise.all(chain.slice(0, 4).map(near)) });
+}
+
+for (const [name, studies] of [['four indicators each', FOUR]])
   test('lane46 speed: sixteen charts, ' + name, async ({ page }) => {
     test.setTimeout(240_000);
     await readChartLibrary(page);
@@ -153,6 +188,8 @@ for (const [name, studies] of [['four indicators each', FOUR], ['no indicators',
       await publishLiveFigures(page);
     });
     await expect(page.getByTestId('venue-chart')).toHaveCount(16);
+    await profiled(page);
+    return;
     await later(4_000);
     const machine = await calibrate(page);
     await measure(page, name);

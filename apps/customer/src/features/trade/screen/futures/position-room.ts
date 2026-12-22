@@ -9,7 +9,7 @@ const TWO = ['last', 'margin', 'leverage'];
 const MID = [...TWO, 'value', 'unrealised-pct', 'entry'];
 const SMALL = [...MID, 'mark'];
 
-export const ROW_STEPS: readonly RowStep[] = [
+const ROW_STEPS: readonly RowStep[] = [
   { tier: 'one', from: 1480, out: [] },
   { tier: 'one', from: 1480, out: [], brief: true },
   { tier: 'two', from: 1056, out: TWO },
@@ -22,7 +22,7 @@ export const ROW_STEPS: readonly RowStep[] = [
   { tier: 'stack', from: 0, out: SMALL, brief: true },
 ];
 
-export function stepFor(width: number, needs: readonly (number | undefined)[]): number {
+function stepFor(width: number, needs: readonly (number | undefined)[]): number {
   const fits = ROW_STEPS.findIndex((step, i) => width >= step.from && width >= (needs[i] ?? 0));
   return fits < 0 ? ROW_STEPS.length - 1 : fits;
 }

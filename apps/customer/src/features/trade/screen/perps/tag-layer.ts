@@ -43,15 +43,17 @@ const QUOTE_CLEAR_OF_TAG_PX = 19;
 const LINEAR_OR_LOG = 1;
 const LEVEL_KEEPS_PX = 1;
 
-const TYPE: Readonly<Record<Letters | 'last' | 'smallLast' | 'tick' | 'quote', string>> = {
-  word: '540 11px',
-  price: '510 11px',
-  chip: '495 11px',
-  last: '620 13px',
-  smallLast: '550 12px',
-  tick: '470 11.5px',
-  quote: '550 12px',
+const TYPE: Readonly<Record<Letters | 'last' | 'smallLast' | 'tick' | 'quote', { weight: number; px: number }>> = {
+  word: { weight: 540, px: 11 },
+  price: { weight: 510, px: 11 },
+  chip: { weight: 495, px: 11 },
+  last: { weight: 620, px: 13 },
+  smallLast: { weight: 550, px: 12 },
+  tick: { weight: 470, px: 11.5 },
+  quote: { weight: 550, px: 12 },
 };
+const letteringOf = (letters: keyof typeof TYPE, family: string, scale = 1) =>
+  `${TYPE[letters].weight} ${TYPE[letters].px * scale}px ${family}`;
 
 export interface LayerLast {
   price: string | undefined;
@@ -137,7 +139,7 @@ export function createTagLayer(onShape: () => void) {
     if (known !== undefined) return known;
     pencil ??= document.createElement('canvas').getContext('2d');
     if (!pencil) return text.length * 6;
-    pencil.font = `${TYPE[letters]} ${name}`;
+    pencil.font = letteringOf(letters, name);
     const width = pencil.measureText(text).width;
     widths.set(said, width);
     return width;
@@ -329,11 +331,7 @@ export function createTagLayer(onShape: () => void) {
     giveAir(inputs.host, airFor(now.plot, inputs.tier), inputs.showsRange);
   };
 
-  const fontOf = (letters: keyof typeof TYPE, host: ChartHost) => {
-    const [weight, tall = ''] = TYPE[letters].split(' ');
-    const px = Number.parseFloat(tall);
-    return (scale: number) => `${weight} ${px * scale}px ${familyOf(host)}`;
-  };
+  const fontOf = (letters: keyof typeof TYPE, host: ChartHost) => (scale: number) => letteringOf(letters, familyOf(host), scale);
   const beneath = (target: BitmapTarget) => {
     const now = lay();
     if (!now || !inputs) return;
