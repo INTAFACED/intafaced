@@ -118,6 +118,8 @@ const BUILDER_FEE_BLANK = 'trade.venue.builder_fee_not_published';
 
 const PREVIEW_DEBOUNCE_MS = 250;
 
+const SHARE_PLACES = 2;
+
 const STOPPED_WORDS = {
   delisted_here: 'Stopped delisted here',
   routing_stopped: 'Stopped routing stopped',
@@ -855,6 +857,7 @@ export function VenueSideForm({
             readOnly={false}
             errorId={shareProblem ? `${amountId}-problem` : undefined}
             labels={{ size: sizeName, share: s('Share label', { size: d('Amount') }) }}
+            places={{ base: amountPlaces, quote: pricePlaces, share: SHARE_PLACES }}
             onUnit={setShownUnit}
             onType={(next, text) =>
               edit(() => {
@@ -941,6 +944,7 @@ export function VenueSideForm({
                   <div className="lt-stack-tight spot-more" data-testid="venue-ticket-more">
                     {named}
                     {desk.more}
+                    <TicketFees rates={rates} />
                   </div>
                 ),
               },
@@ -955,7 +959,6 @@ export function VenueSideForm({
             free={side === 'buy' ? freeQuote : freeBase}
             preview={live?.state === 'ok' && live.signature === signature ? live.preview.value : null}
           />
-          <TicketFees rates={rates} />
           {worstLine}
           {reasons}
           {owner ? (
@@ -1018,7 +1021,7 @@ export function VenueSideForm({
         />
       )}
       <UnitFlag
-        unit={unit}
+        unit={unit === 'quote' ? 'quote' : 'base'}
         base={market.baseAsset}
         quote={market.quoteAsset}
         onUnit={(next) => {

@@ -273,7 +273,8 @@ export function VenueSessionPanel({
         <div className="lt-actions">
           {line.offer === 'start' ? (
             <Button
-              tone={standing ? 'secondary' : 'primary'}
+              tone={standing || whyFolded ? 'secondary' : 'primary'}
+              size={whyFolded ? 'sm' : undefined}
               disabled={busy !== null}
               onClick={() => void start()}
               data-testid="venue-session-start"

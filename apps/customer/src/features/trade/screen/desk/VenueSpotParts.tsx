@@ -21,6 +21,7 @@ import { limitTimeInForce, useDeskView } from '../futures/desk-view';
 import { VenueCancelMany, VenueEditOrder } from './VenueOrderChanges';
 import { VenueDeadMan } from './VenueDeadMan';
 import { SpotStrip } from './SpotStrip';
+import { useSpotMarketsAsShown } from './spot-shown-markets';
 import { openDeskOn } from './ticket-handoff';
 import { VenueDeskTicker } from './VenueDeskTicker';
 import { VenueStatement } from './VenueStatement';
@@ -226,7 +227,7 @@ export function SpotDeskFrame({
   const { t } = spotVenueCopy.useCopy();
   const { status, market, markets, owner } = orders;
   const { keys, toTicket } = spotKeys(ticketKeys);
-  const spotMarkets = markets.filter((m) => m.kind === 'spot');
+  const spotMarkets = useSpotMarketsAsShown(markets, shownMarket);
   const ticker = <VenueDeskTicker market={market} timeZone={timeZone} />;
   const elsewhere = (shown: VenueMarket): ChartLayers['toTicket'] => {
     return (side, fill) => openDeskOn(shown, 'spot', { side, fill });
@@ -247,7 +248,7 @@ export function SpotDeskFrame({
     kind: 'spot',
     status,
     market,
-    perps: spotMarkets.map((one) => (one.symbol === shownMarket.symbol ? shownMarket : one)),
+    perps: spotMarkets,
     choose: (symbol) => openDeskOn({ kind: 'spot', symbol }, 'spot'),
     header: <VenueHeader status={status} title={t('Spot on venue', { symbol: market.symbol })} feeLine={feeLine} />,
     ticker,

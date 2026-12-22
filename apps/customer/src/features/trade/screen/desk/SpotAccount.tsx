@@ -15,7 +15,7 @@ const isAboveZero = (amount: string) => parseAmount(amount) > 0n;
 const holds = (row: VenueBalance) => isAboveZero(row.free) || isAboveZero(row.locked);
 const MARGIN_ASSET = /-PERP$/;
 
-export function spotHoldings(balances: readonly VenueBalance[], market: Pick<VenueMarket, 'baseAsset' | 'quoteAsset'>) {
+function spotHoldings(balances: readonly VenueBalance[], market: Pick<VenueMarket, 'baseAsset' | 'quoteAsset'>) {
   const own = [market.quoteAsset, market.baseAsset].map(
     (asset) => balances.find((row) => row.asset === asset) ?? { asset, free: '0', locked: '0' },
   );
@@ -54,7 +54,7 @@ export function SpotAccount({
   return (
     <section className="spot-account" aria-label={t('Venue account')} data-testid="venue-account">
       <div className="account-head">
-        <h2 data-panel-title="">{t('Venue account')}</h2>
+        <h2 data-panel-title="">{s('Account')}</h2>
         <span className="spot-account-keys">
           <Button tone="quiet" size="sm" className="deposit" disabled={!owner} onClick={onDeposit}>
             {t('Deposit')}
@@ -73,12 +73,7 @@ export function SpotAccount({
       {owner && balances ? <Holdings market={market} balances={balances} onFlatten={onFlatten} /> : null}
       {withdrawal}
       <DeskSessionLine whyFolded />
-      {connected ? (
-        <Fold name={s('About wallet')}>
-          <VenueWalletRow />
-          <p className="lt-note">{t('Venue account note')}</p>
-        </Fold>
-      ) : null}
+      {connected ? <VenueWalletRow fold={{ name: s('About wallet'), note: t('Venue account note') }} /> : null}
       {subAccounts ? <Fold name={v('Sub-accounts')}>{subAccounts}</Fold> : null}
       <Fold name={t('Fee currency')}>{fees}</Fold>
     </section>
@@ -130,7 +125,7 @@ function Holdings({
         <div className="spot-holding" aria-hidden="true">
           <span>{s('Asset')}</span>
           <span>{t('Free')}</span>
-          <span>{s('In orders')}</span>
+          <span>{t('Used')}</span>
         </div>
         {rows.map((row) => (
           <dl key={row.asset} className="spot-holding" data-asset={row.asset}>
@@ -143,7 +138,7 @@ function Holdings({
               {cell('free', row.free, row.asset)}
             </div>
             <div>
-              <dt className="lit-sr">{s('In orders')}</dt>
+              <dt className="lit-sr">{t('Used')}</dt>
               {cell('used', row.locked, row.asset)}
             </div>
           </dl>
@@ -171,7 +166,10 @@ function Holdings({
           ) : null}
         </div>
       ) : null}
-      <p className="account-note">{s('As of', { time: clock(readAt ?? balances.asOf) })}</p>
+      <dl className="account-note spot-as-of">
+        <dt>{t('As of')}</dt>
+        <dd className="lt-num">{clock(readAt ?? balances.asOf)}</dd>
+      </dl>
     </>
   );
 }

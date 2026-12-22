@@ -18,9 +18,8 @@ export const spotTicketCopy = defineCopy('trade.desk.spot-ticket', {
   'Exits run': 'Placed by INTAFACED once this buy fills, under your agent permission on the venue.',
   'Exits unprepared': 'the venue prepared no order to sign, so nothing was sent',
   'Exits placed': 'Placed. Your exits wait for this buy to fill, and show under Open orders.',
+  Account: 'Spot account',
   'About wallet': 'Wallet',
-  'In orders': 'In orders',
   Asset: 'Asset',
   'Cash held': '{asset} in your venue account',
-  'As of': 'As of {time}',
 });

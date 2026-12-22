@@ -21,6 +21,7 @@ export function TicketSize({
   readOnly,
   errorId,
   labels,
+  places,
   onUnit,
   onType,
   onFocusChange,
@@ -36,6 +37,7 @@ export function TicketSize({
   readOnly: boolean;
   errorId: string | undefined;
   labels?: { size: string; share: string };
+  places?: Readonly<Record<SizeUnit, number>>;
   onUnit: (unit: SizeUnit) => void;
   onType: (unit: SizeUnit, text: string) => void;
   onFocusChange: (inside: boolean) => void;
@@ -57,7 +59,7 @@ export function TicketSize({
           label={label}
           value={text}
           readOnly={readOnly}
-          precision={PRECISION}
+          precision={places?.[unit] ?? PRECISION}
           tick={unit === 'base' ? market.lotSize : '1'}
           min={unit === 'base' ? market.lotSize : undefined}
           max={unit === 'share' ? '100' : undefined}
