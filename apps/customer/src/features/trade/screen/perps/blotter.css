@@ -574,6 +574,7 @@
   font-weight: 400;
 }
 .pd-stop-part {
+  margin-inline-start: 0.125rem;
   color: var(--lit-warn-text);
 }
 /* How much the stops cover, where a position's figures have a line to themselves; a narrower table keeps the word, and the

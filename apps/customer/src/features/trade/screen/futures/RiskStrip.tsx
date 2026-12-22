@@ -1,6 +1,6 @@
 import { useSummit } from '../summit/summit-context';
 import { Fragment } from 'react';
-import { displayCents } from '../../../../shared/money';
+import { displayAmount, displayCents } from '../../../../shared/money';
 import { useBalance, useDeskView } from './desk-view';
 import type { ProtectionView, VenueOrder, VenuePosition } from '../../venue-api';
 import { onDesk, signedText } from './signed';
@@ -85,7 +85,10 @@ export function RiskStrip({
       {partly.map(({ symbol, covers, of }) => (
         <Fragment key={symbol}>
           {' '}
-          · <span data-testid="venue-risk-part-stop">{c('Partly covered on', { covers: shown(covers), of: shown(of), symbol })}</span>
+          ·{' '}
+          <span data-testid="venue-risk-part-stop">
+            {c('Partly covered on', { covers: shown(displayAmount(covers)), of: shown(displayAmount(of)), symbol })}
+          </span>
         </Fragment>
       ))}
       {unread.length > 0 ? (
@@ -115,8 +118,12 @@ export function RiskStrip({
             <dd data-testid="venue-risk-stops" data-value="">
               {noStop.length === r.count ? t('None set') : t('No stop named', { symbols: noStop.join(', ') })}
             </dd>
+          ) : orders !== null && unread.length > 0 ? (
+            <dd data-testid="venue-risk-stops" data-value="" data-unknown="stops">
+              {c('Unknown')}
+            </dd>
           ) : r.ifStops === null ? (
-            unknown('venue-risk-stops', r.unknownBecause.ifStops ?? (unread.length > 0 ? 'orders' : r.noStop.length > 0 ? 'size' : null))
+            unknown('venue-risk-stops', r.unknownBecause.ifStops ?? (r.noStop.length > 0 ? 'size' : null))
           ) : (
             figure(r.ifStops, 'venue-risk-stops', r.stopsPart)
           )}
@@ -137,10 +144,15 @@ export function RiskStrip({
       {summit ? (
         <details className="sm-risk-info">
           <summary data-unprotected={noStop.length + partly.length > 0 || undefined}>
-            {[
-              ...(noStop.length > 0 ? [t('Missing stops', { count: noStop.length })] : []),
-              ...(partly.length > 0 ? [c('Partly covered', { count: partly.length })] : []),
-            ].join(' · ') || t('Positions open', { count: String(r.count) })}
+            {noStop.length > 0 && partly.length > 0
+              ? c('Short of cover', { none: String(noStop.length), part: String(partly.length) })
+              : noStop.length > 0
+                ? t('Missing stops', { count: noStop.length })
+                : partly.length > 0
+                  ? c('Partly covered', { count: partly.length })
+                  : unread.length > 0
+                    ? c('Open unread', { count: String(r.count) })
+                    : t('Positions open', { count: String(r.count) })}
           </summary>
           {note}
         </details>
