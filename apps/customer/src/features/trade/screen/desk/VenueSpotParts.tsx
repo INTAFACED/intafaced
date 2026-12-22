@@ -335,7 +335,7 @@ export function SpotDeskFrame({
     ),
     alerts: (
       <>
-        {access ? null : <ActionLimitWarning venueName={status.venue.displayName} />}
+        <div className="pd-passing">{access ? null : <ActionLimitWarning venueName={status.venue.displayName} />}</div>
         {pending}
       </>
     ),

@@ -310,7 +310,7 @@ export function Contracts({
           header,
           alerts: (
             <>
-              {alerts}
+              <div className="pd-passing">{alerts}</div>
               {unlistedNotice}
               {entryExits}
             </>
