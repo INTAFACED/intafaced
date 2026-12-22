@@ -7,7 +7,8 @@ import { orderPrice, word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { useBalance } from './desk-view';
 import { amountAtStep } from '../../venue/own-step';
-import { closeIntent, type CloseLeg, type FlattenLeg } from './flatten-logic';
+import type { CloseAllAsk } from './close-all-scope';
+import { closeIntent, type CloseLeg, type FlattenLeg, type FlattenOnly } from './flatten-logic';
 import { futuresVenueCopy } from './venue-copy';
 
 const cancelWords = ({ reduceOnly, trigger }: VenueOrder) => {
@@ -15,7 +16,7 @@ const cancelWords = ({ reduceOnly, trigger }: VenueOrder) => {
   return trigger.role === 'take_profit' ? 'Flatten review cancel target' : 'Flatten review cancel stop';
 };
 
-export type FlattenAsk = { readonly only: string | null; readonly retry: CloseLeg | null };
+export type FlattenAsk = { readonly only: FlattenOnly; readonly retry: CloseLeg | null; readonly typed?: CloseAllAsk };
 export type CloseQuote = { readonly fees: Pick<VenuePreview, 'venueFee' | 'builderFee'> } | { readonly refuses: string };
 export interface FlattenReview {
   readonly ask: FlattenAsk;
@@ -53,7 +54,7 @@ export function FlattenReviewSheet<A, T>({
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const amount = useBalance();
-  const only = shown.ask.retry?.symbol ?? shown.ask.only;
+  const only = shown.ask.retry?.symbol ?? (typeof shown.ask.only === 'string' ? shown.ask.only : null);
   const cancels = shown.legs.filter((l) => l.kind === 'cancel');
   const closes = shown.legs.length > cancels.length;
   const marketOf = (symbol: string) => markets.find((m) => m.symbol === symbol);

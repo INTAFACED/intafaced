@@ -198,6 +198,10 @@
   font: inherit;
   text-align: start;
 }
+:where(.rd) .cc-comp-name {
+  margin-inline-start: 0.5rem;
+  color: var(--lit-text-3);
+}
 @media (prefers-reduced-motion: reduce) {
   :where(.rd) .cc-interval-menu {
     transition: none;

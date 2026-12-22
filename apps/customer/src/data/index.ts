@@ -3,6 +3,7 @@ export * from './format';
 export * from './figures';
 export { dates } from './dates';
 export * from './market-name';
+export { coinNameOf, coinSaidOf, matchOf, plainName, plainWord, saidOf, wordInALine, type Match } from './market-names';
 export * from './hooks';
 export { refusalCopy, refusalSupportCode, type RefusalContext } from './refusals';
 export { classifyRefusal, type RefusalKind } from './refusal-codes';

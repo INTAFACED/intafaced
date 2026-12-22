@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { isRecord } from '@intafaced/contracts/guards';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import type { LadderDraft } from './ladder-plan';
-import type { LeverageDraft } from './MarginStep';
+import type { LeverageDraft } from './leverage-draft';
 import { isEntryKind, type EntryKind } from '../../venue/waiting-entry';
 import type { StandingOrder } from '../perps/ticket-defaults';
 
