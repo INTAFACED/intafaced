@@ -18,7 +18,7 @@ beforeAll(async () => {
     .sort()
     .map((name) => readFileSync(join(folder, name), 'utf8'));
   db = await createTestDatabase({ service: 'notify', url, migrations });
-}, 120_000);
+});
 afterAll(() => db?.drop());
 
 it('Postgres turns a fired alert back on with its count kept, holds the limit, and keeps the span nobody watched', async () => {
@@ -35,9 +35,9 @@ it('Postgres turns a fired alert back on with its count kept, holds the limit, a
   expect(fired).toMatchObject({ status: 'fired', fireCount: 1, lastFiredAt: at(410) });
   await store.create({ userId: USER, marketId: 'ETH-PERP', marketKind: 'venue', direction: 'above', targetPrice: '5' });
   const next = { ...fired!, condition: 'crossing_up' as const, targetPrice: '120' };
-  await expect(store.rearm(USER, made.id, next, at(420), 1)).rejects.toMatchObject({ limit: 1 });
-  expect(await store.rearm('someone-else', made.id, next, at(420), 9)).toBeNull();
-  expect(await store.rearm(USER, made.id, next, at(420), 9)).toMatchObject({
+  await expect(store.rearm(made, next, { at: at(420), maxOpen: 1 })).rejects.toMatchObject({ limit: 1 });
+  expect(await store.rearm({ ...made, userId: 'someone-else' }, next, { at: at(420), maxOpen: 9 })).toBeNull();
+  expect(await store.rearm(made, next, { at: at(420), maxOpen: 9 })).toMatchObject({
     status: 'active',
     condition: 'crossing_up',
     targetPrice: '120',
@@ -47,7 +47,7 @@ it('Postgres turns a fired alert back on with its count kept, holds the limit, a
     checkedAt: null,
     unwatched: null,
   });
-  expect(await store.rearm(USER, made.id, next, at(430), 9)).toBeNull();
+  expect(await store.rearm(made, next, { at: at(430), maxOpen: 9 })).toBeNull();
 });
 
 it('Postgres keeps an alert that is still on in the list however many newer ones have fired', async () => {

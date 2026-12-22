@@ -1,0 +1,127 @@
+/*
+ * A chart drawn small (computer widths only: a phone keeps its own rules in chart.css). The chart panel's own size decides,
+ * never the window's. The market's name and its last price always show. As the panel gets lower or narrower it leaves out, in
+ * this order: the foot with its ranges, the Volume word, the candle's readout, the order tags and Breakeven, Long and Short,
+ * and the tool keys, which the panel's menu then holds. A part left out says so in a --pc- property, read by small-chart.ts.
+ */
+@container room (min-width: 1024px) {
+  .chart-panel {
+    container: chart / size;
+  }
+  .chart-header > .chart-price {
+    flex: none;
+    white-space: nowrap;
+  }
+  /* The name never gives way to its magnifier: with no room for all of it, it ends in an ellipsis. */
+  .chart-header .pd-panel-search {
+    flex-wrap: nowrap;
+    min-inline-size: 0;
+  }
+  .chart-header .chart-symbol {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    text-overflow: ellipsis;
+  }
+
+  @container chart (width < 36rem) {
+    .chart-panel > * {
+      --pc-amount: out;
+    }
+  }
+  @container chart (height < 18.5rem) {
+    .chart-panel > * {
+      --pc-foot: out;
+    }
+    .pdc-main > .chart-footer {
+      display: none;
+    }
+    .chart-body .lt-canvas {
+      min-block-size: 0;
+    }
+  }
+  @container chart (width < 28.5rem) {
+    .chart-panel .chart-footer > .chart-timeframes {
+      display: none;
+    }
+    .chart-panel .chart-footer > .range-menu {
+      display: flex;
+    }
+  }
+  @container chart (height < 18rem) or (width < 28rem) {
+    .chart-panel .chart-body > .volume-line {
+      display: none;
+    }
+    .chart-body .st-price-labels {
+      inset-inline-start: 0.59375rem;
+    }
+  }
+  @container chart (height < 17.5rem) or (width < 27.5rem) {
+    .chart-panel .order-bar > .ohlc {
+      display: none;
+    }
+  }
+  @container chart (height < 17rem) or (width < 27rem) {
+    .chart-panel > * {
+      --pc-tags: out;
+    }
+    .chart-body .lt-chart-mark {
+      display: none;
+    }
+  }
+  @container chart (height < 16rem) or (width < 26.5rem) {
+    .chart-panel .pdc-main > .order-bar {
+      display: none;
+    }
+    .pdc-main > .chart-body {
+      --pc-clear-top: 0rem;
+    }
+    .chart-panel .pdc-main > :not(.chart-body, .chart-footer),
+    .chart-panel .pdc-main > .chart-body > :is(.lt-state, .lt-note):first-child {
+      margin-block-start: 0;
+    }
+    .chart-body > .chart-reading,
+    .chart-body .st-price-labels {
+      inset-block-start: 0.375rem;
+    }
+    .chart-body > .older-note {
+      inset-inline: 0.5rem calc(var(--pc-scale-inline, 3.0625rem) + 0.5rem);
+    }
+  }
+  @container chart (width < 26rem) {
+    .chart-panel > * {
+      --pc-tools: out;
+    }
+    .chart-header > .chart-tools {
+      flex: none;
+      min-inline-size: 0;
+    }
+    .chart-panel .chart-tools > .chart-tool:not(:last-child),
+    .chart-panel .chart-header .chart-search,
+    .chart-panel .chart-header .chart-since,
+    .chart-panel .pdc > .pdc-book {
+      display: none;
+    }
+    .chart-panel > .pd-panel-body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .chart-header {
+      gap: 0.375rem;
+      padding-inline-end: 0.25rem;
+    }
+    .chart-header > .pd-head-search,
+    .chart-header > :is(.chart-figures, .chart-grip) {
+      margin-inline-start: -0.375rem;
+    }
+    .chart-header > .chart-figures {
+      gap: 0.375rem;
+    }
+  }
+}
+/* On a phone the price keeps its place in the row, after the interval. */
+@container room (max-width: 1023px) {
+  .chart-header > .chart-price,
+  .chart-figures > :is(.chart-change, .cw-status),
+  .chart-header > .chart-tools {
+    order: 1;
+  }
+}

@@ -32,7 +32,7 @@ export function placeKey(
   at: { row: number; start: number; apart: number },
   key: { w: number; h: number },
   plot: { top: number; bottom: number; end: number },
-): { x: number; y: number } {
+): { x: number; y: number; free: boolean } {
   const clear = key.h / 2 + LABEL_NEAR_PX / 2;
   const over = (x: number, y: number) => taken.filter((p) => Math.abs(p.y - y) < clear && x < p.end && p.start < x + key.w);
   const under = { x: at.start, y: at.row + at.apart };
@@ -42,5 +42,6 @@ export function placeKey(
   const pastAbove = { x: at.start, y: Math.min(above.y, ...over(above.x, above.y).map((p) => p.y - clear)) };
   const fits = ({ x, y }: { x: number; y: number }) =>
     over(x, y).length === 0 && x + key.w <= plot.end && y - key.h / 2 >= plot.top && y + key.h / 2 <= plot.bottom;
-  return [under, above, pastUnder, beside(under), beside(above), pastAbove].find(fits) ?? pastUnder;
+  const free = [under, above, pastUnder, beside(under), beside(above), pastAbove].find(fits);
+  return { ...(free ?? pastUnder), free: free !== undefined };
 }

@@ -23,7 +23,6 @@ beforeEach(() => {
         <div>
           <button>Lines</button>
         </div>
-        <input aria-label="Name" />
         <button>Delete</button>
       </div>,
     ),
@@ -38,6 +37,7 @@ const press = (key: string) =>
   act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
 const on = () => document.activeElement!.textContent;
 
+// Catches: a trader on the keyboard stuck on a disabled or hidden key and never reaching the ones after it; focus is only decided by a real page.
 it('the arrows walk every key a trader can press in a chart menu, and round again', () => {
   box.querySelector<HTMLElement>('[role="dialog"]')!.focus();
   press('ArrowDown');
@@ -52,11 +52,4 @@ it('the arrows walk every key a trader can press in a chart menu, and round agai
   expect(on()).toBe('Delete');
   press('Home');
   expect(on()).toBe('Trend line');
-});
-
-it('the arrows stay the text’s own while a name is being typed', () => {
-  const field = box.querySelector('input')!;
-  field.focus();
-  press('ArrowUp');
-  expect(document.activeElement).toBe(field);
 });

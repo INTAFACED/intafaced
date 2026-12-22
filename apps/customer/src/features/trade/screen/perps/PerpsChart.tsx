@@ -22,6 +22,7 @@ import { useVenueChartMarkets } from '../../../charts';
 import { ChartLookContext, chartColourToken, highLowOf, snapOf } from '../../../charts';
 import { CandleCountdown } from '../../../charts';
 import { PriceBell } from '../../../charts';
+import { AxisMarks } from './AxisMarks';
 import { OffRangeLines } from './OffRangeLines';
 import { PriceScaleEdge } from './PriceScaleEdge';
 import { useLatestLabel } from '../../../charts';
@@ -72,6 +73,7 @@ import { DeskGoToDate } from './DeskGoToDate';
 import { DeskBarReplay, useDeskReplay } from './DeskBarReplay';
 import { BASIS_UNPUBLISHED, useDeskPriceSource } from './desk-price-source';
 import { useSame, useSteady } from './perps-chart-steady';
+import { useLeftOut } from './small-chart';
 import { ChartFoot } from './PerpsChartFoot';
 import { ChartHead, OrderBar } from './PerpsChartHead';
 import { ChartReadProblem, type NewestTrade } from './PerpsChartLive';
@@ -91,6 +93,8 @@ const NO_BARS: readonly never[] = [];
 const NO_LINES: readonly ChartOrderLine[] = [];
 const NO_FILLS: readonly never[] = [];
 const NO_ITEMS: readonly MenuItemSpec[] = [];
+const NO_INTERVALS: readonly ChartInterval[] = [];
+const MARK_WORDS = { stop: 'Mark stop', target: 'Mark target', liquidation: 'Mark liquidation' } as const;
 
 function useKeptCandles<B extends readonly unknown[]>(
   read: B | null,
@@ -210,7 +214,8 @@ export function PerpsChart({
   const ownView = useChartView(testId);
   const [{ range, picked, volume = true }, saveView] = heldView ?? ownView;
   const [bookPicked, setBookOpen] = useState<boolean | null>(null);
-  const bookOpen = bookPicked ?? bookStartsOpen;
+  const [leftOut, watchSize] = useLeftOut();
+  const bookOpen = (bookPicked ?? bookStartsOpen) && !leftOut.tools;
   const bookId = useId();
   const menuId = useId();
   const [host, setHost] = useState<ChartHost | null>(null);
@@ -224,8 +229,9 @@ export function PerpsChart({
   const [replayOpen, setReplayOpen] = useState(false);
   const [newsOpen, setNewsOpen] = useState(false);
   const menuKeys = useRef<Partial<Record<DeskChartMenu, HTMLButtonElement | null>>>({});
+  const panelMenu = useRef<HTMLButtonElement>(null);
   const closeMenu = (refocus = true) => {
-    const key = menu ? menuKeys.current[menu.id] : null;
+    const key = !menu ? null : leftOut.tools ? panelMenu.current : menuKeys.current[menu.id];
     setMenu(null);
     if (refocus) key?.focus();
   };
@@ -349,17 +355,26 @@ export function PerpsChart({
     () =>
       hideBalances
         ? NO_LINES
-        : [...layers.lines, ...layers.orderLines, ...engineProtectionLines(symbol, protections.data?.protections ?? null, held, look, ft)],
-    [hideBalances, layers.lines, layers.orderLines, symbol, protections.data, held, look, ft],
+        : [
+            ...(leftOut.tags ? (layers.exits ?? NO_LINES) : NO_LINES),
+            ...layers.lines,
+            ...layers.orderLines,
+            ...engineProtectionLines(symbol, protections.data?.protections ?? null, held, look, ft),
+          ],
+    [hideBalances, leftOut.tags, layers.exits, layers.lines, layers.orderLines, symbol, protections.data, held, look, ft],
   );
   const inSummit = useSummit();
-  const entryHandle = inSummit && !replaying && !!layers.orders && !!held;
+  const entryHandle = inSummit && !replaying && !!layers.orders && !!held && !leftOut.tags;
   const chartLines = useMemo(
     () =>
-      [...ownLines, ...(hideBalances ? NO_LINES : [...optionLines, ...optionHeld]), ...extremeLines].map((line) =>
-        entryHandle && line.entry ? { ...line, axisOnly: true } : line,
-      ),
-    [ownLines, hideBalances, optionLines, optionHeld, extremeLines, entryHandle],
+      [...ownLines, ...(hideBalances ? NO_LINES : [...optionLines, ...optionHeld])]
+        .map((line) => {
+          if (!leftOut.tags) return entryHandle && line.entry ? { ...line, axisOnly: true } : line;
+          const side = t(line.side === 'buy' ? 'Side buy' : 'Side sell');
+          return { ...line, title: line.entry?.side ?? (line.kind && line.kind !== 'entry' ? t(MARK_WORDS[line.kind]) : side) };
+        })
+        .concat(extremeLines),
+    [ownLines, hideBalances, optionLines, optionHeld, extremeLines, entryHandle, leftOut.tags, t],
   );
   const tickerRead = useVenueTickers();
   const tickers = useMemo(() => venuePrices(tickerRead), [tickerRead]);
@@ -377,6 +392,7 @@ export function PerpsChart({
     saveView(next);
   };
   const showView = useSteady(setView);
+  const pickInterval = useSteady((id: ChartInterval) => setView({ range: null, picked: id, volume }));
   const endMenu = useSteady(closeMenu);
   const toolsMarket = useMemo(() => deskMarketOf(market, compareMarkets), [market, compareMarkets]);
   const pressMenu = useSteady((id: DeskChartMenu, key: HTMLButtonElement) => {
@@ -394,7 +410,7 @@ export function PerpsChart({
     : t('Position none', { symbol, count: orders });
 
   return (
-    <section className="rd chart-panel pd-panel" aria-label={name ?? p('Chart')} data-testid={testId} data-type="chart">
+    <section ref={watchSize} className="rd chart-panel pd-panel" aria-label={name ?? p('Chart')} data-testid={testId} data-type="chart">
       <ChartHead
         head={head}
         name={name ?? p('Chart')}
@@ -408,6 +424,10 @@ export function PerpsChart({
         menuId={menuId}
         menuOpen={menu?.id ?? null}
         menuKeys={menuKeys}
+        panelMenu={panelMenu}
+        leftOut={leftOut}
+        intervals={leftOut.foot ? servedIntervals : NO_INTERVALS}
+        pickInterval={pickInterval}
         menus={menus}
         pressMenu={pressMenu}
         bookId={bookId}
@@ -563,7 +583,8 @@ export function PerpsChart({
                 </p>
               ) : null}
               <PriceScaleEdge host={host} />
-              <OffRangeLines host={host} lines={ownLines} />
+              {leftOut.tags ? null : <OffRangeLines host={host} lines={ownLines} />}
+              <AxisMarks host={host} on={leftOut.tags} last={latest?.c} countsDown={!replaying} />
               {replaying ? null : (
                 <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} pinned />
               )}
@@ -620,8 +641,9 @@ export function PerpsChart({
               open={menu}
               onClose={endMenu}
               own={own}
+              small={leftOut.tags}
             />
-            {layers.orders?.(chart !== null && chart.length > 0 && !replaying ? host : null)}
+            {layers.orders?.(chart !== null && chart.length > 0 && !replaying && !leftOut.tags ? host : null)}
             <DeskChartAlerts
               host={chart !== null && chart.length > 0 && !replaying ? host : null}
               market={market}
