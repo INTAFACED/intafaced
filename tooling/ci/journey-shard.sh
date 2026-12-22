@@ -46,10 +46,12 @@ case "${1:-}" in
   # The history is half a day of 15-minute bars, on the markets journeys read the past of (`--markets journeys`,
   # HISTORY_SYMBOLS in local-test-market.mjs), and only where the shard's files may read a past
   # (tooling/scripts/journey-market-past.mjs). A journey that reads the past without it sees an empty chart and fails.
+  # J-charts-desk-01 goes 100 bars back, so its machine writes 110, which takes about a minute longer.
   markets)
-    history=journeys
+    history=journeys bars=110
     if [ -n "${SHARDS:-}" ]; then
       history=$(node tooling/scripts/journey-market-past.mjs --shard "$SHARD") || history=journeys
+      jq -re --argjson n "$SHARD" '.[$n - 1] | test("J-charts-desk-01-")' <<<"$SHARDS" >/dev/null || bars=48
     fi
     node tooling/scripts/local-test-stack.mjs restart matching
     node tooling/scripts/local-test-gates.mjs apply
@@ -69,7 +71,7 @@ case "${1:-}" in
     if [ "$history" = none ]; then
       echo "::notice::no TEST chart history: this shard's journeys read no market's past (tooling/scripts/journey-market-past.mjs)"
     else
-      node tooling/scripts/local-test-market.mjs history --markets journeys --bars 48
+      node tooling/scripts/local-test-market.mjs history --markets journeys --bars "$bars"
     fi
     node tooling/scripts/local-test-market.mjs
     ;;

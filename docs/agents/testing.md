@@ -18,8 +18,6 @@ Keep a new test, or a new row in a table, only when both are true:
 1. It catches a realistic mistake that types, schemas, lint and the tests we have would miss.
 2. It guards one of the five things above.
 
-The regression test of a `bug` fix passes the bar.
-
 Put a comment just above each kept case: `// Catches: <the regression> (#<bug>, if any); <why types, schemas, lint and existing tests miss it>`.
 
 ## What to leave out

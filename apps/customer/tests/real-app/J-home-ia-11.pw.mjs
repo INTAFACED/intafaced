@@ -1,6 +1,6 @@
 // World: restart, stack
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
@@ -8,7 +8,7 @@ import { APEX_DESCRIPTOR } from '../../deployment/host-dispatch.mjs';
 import { founderTotp, makeContext, stackFounderScopes } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { LOCAL_TEST_DEVICE_KEY } from '../../../../tooling/scripts/local-test-device.mjs';
 import { FOUNDER_VAULT_NAME, foundersEnrolled } from '../../../../tooling/scripts/local-test-founders.mjs';
-import { localStackState, stackCustodyLayer } from '../../../../tooling/scripts/local-test-state.mjs';
+import { stackCustodyLayer } from '../../../../tooling/scripts/local-test-state.mjs';
 import { MARKET_OFF_CUSTODY_OFF } from '../../../../tooling/scripts/local-test-market.mjs';
 import { deviceCodesMailedTo, OUTBOX_NAME } from '../../../../tooling/scripts/local-test-entry.mjs';
 import {
@@ -22,39 +22,30 @@ import {
 import { CUSTODY_OFF_SEED, readHomeWallet } from '../../../../tooling/scripts/local-test-seed.mjs';
 import { ADMIN, assertAdminUp } from './admin.mjs';
 import { COMPOSE, composeSteps, run, seedService } from './tester-compose.mjs';
-import { NOTICE_DRAIN_MINUTES } from './notices.mjs';
-import { EDGE, ORIGIN as CUSTOMER, ROOT, fromUnits, restartService, stackUrl, toUnits } from './stack.mjs';
+import { SEED_ENTRY, STATE, openBell, runSeed, seedForThisFile, seedStatus, vault, withoutClock } from './tester-content.mjs';
+import { EDGE, ORIGIN as CUSTOMER, ROOT, fromUnits, stackUrl, toUnits } from './stack.mjs';
 import { CHAIN_ID, connectWhenAsked, testChain } from './dex.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { partnerMainBalance } from './partner.mjs';
-import { sameDecimal, venueBalance, venueForThisFile, venueInfo } from './venue.mjs';
+import { sameDecimal, venueBalance, venueInfo } from './venue.mjs';
 
 // J-home-ia-11, in the running app (docs/roadmap/journeys.json): I bring up a test build and sign in as a founder (tester
 // entry). Tests titled "J-home-ia-11 #<n>" prove a whole step. The journey starts from a compose up with the `tester`
 // profile; the real-app run starts the same services with `pnpm local:stack`, so the steps read the compose files for the
-// seed service's wiring and run the seed's own scripts, which refuse anything but a local dev or test build.
+// seed service's wiring and run the seed's own scripts, which refuse anything but a local dev or test build. #4, those
+// refusals, is in J-home-ia-11-refused.pw.mjs.
 // #5 runs on the stack's LOCAL TEST hosts (local-test-stack.mjs localTestHosts: its own loopback sites, labelled TEST),
 // never on an owner's hosts: no deployment is named on this stack. The apex there is a TEST stand-in the stack writes
 // (the real apex is built outside this repo), so it proves the check, not the apex's build; the app and join hosts serve
 // this repo's own builds. The deployed hosts are their own #5 test (below), red by name (BLOCKED deployed_hosts) until
 // they serve their builds; in that mode the check refuses a TEST apex, so only the real apex can turn it green.
 const J = 'J-home-ia-11';
-// The stack's own rule for its state folder (LOCAL_STACK_STATE, else per user, else /var/lib as root).
-const STATE = localStackState();
 const OUTBOX = path.join(STATE, OUTBOX_NAME);
 // The stack's TEST apex stand-in (not the real apex build), its invitation site (the join host) and the Customer server (the app host): localTestHosts.
 const APEX = stackUrl('apex');
 const INVITATION = stackUrl('invitation');
 
 test.describe.configure({ mode: 'default' });
-
-/** Home's bell, pressed: the inbox's rows, one tap from Home's one-row card. */
-async function openBell(page) {
-  await page.getByTestId('tb-bell').click();
-  const inbox = page.getByTestId('nf-pop');
-  await expect(inbox.getByTestId('nf-row').first()).toBeVisible();
-  return inbox;
-}
 
 /** The documented tester step (tooling/scripts/local-test-entry.mjs) for founder a: the one value it prints after `label`. */
 const ENTRY_SCRIPT = 'tooling/scripts/local-test-entry.mjs';
@@ -71,68 +62,18 @@ const deviceMails = (email) => deviceCodesMailedTo(existsSync(OUTBOX) ? readFile
 
 /** A pattern for exactly `text`, a whole line with `flags` 'm'. */
 const exactly = (text, flags = '') => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, flags);
-/** What the test-content seed says it has made on this stack. */
+// What the test-content seed says it has made on this stack.
 // The sections `status` prints, one per room the seed fills, in its order. Custody off (the launch build's switch) the
 // seed loads no Earn pools or Loans products, which hold a person's money in our ledger (local-test-seed.mjs applyAll).
 const SEEDED_ROOMS = ['pools', 'products', 'house', 'method', 'home'];
 const SEEDED_ROOMS_CUSTODY_OFF = ['house', 'method', 'home'];
 const sections = (out) => [...out.matchAll(/^([a-z]+):$/gm)].map((m) => m[1]);
-const withoutClock = (out) => out.replace(/^as of .*$/m, '');
-/** What the seed made, read back by `status` (which must exit 0 with its header), without its clock line. */
-function content() {
-  const read = seedStatus();
-  expect(read.status, read.out).toBe(0);
-  expect(read.out).toMatch(/^LOCAL TEST content$/m);
-  return withoutClock(read.out);
-}
-const seedStatus = () => run('tooling/scripts/local-test-seed.mjs', ['status', '--state', STATE], { LOCAL_TEST: '1' });
-
-/** The founder vault on this stack (founders.json): the founders' sign-in details, which no page may show. */
-function vault() {
-  return JSON.parse(readFileSync(path.join(STATE, FOUNDER_VAULT_NAME), 'utf8'));
-}
-
-// The seed service's own entrypoint (local-tester-seed.mjs), run with the TEST content steps its compose command names
-// (apply, home, status), on a test build, with its compose environment's LOCAL_STACK_STATE and NODE_ENV. Its founder
-// steps (init, enrol) are not run here: the journeys stack enrols its
-// founder pair itself (local-test-stack.mjs, through the founder seed's own enrolment), and `init` refuses a machine that
-// already has founder files, so #1 reads the pair back instead. The journeys stack loads the TEST content with `apply`
-// alone, which makes no Home content, so every other journey starts from an empty notice board (J-home-ia-06). Here the
-// notice is open for NOTICE_MINUTES rather than the tester's 30 days, inside the NOTICE_DRAIN_MINUTES that J-home-ia-06
-// waits for leftover notices, so in either order in a shard it waits this one out. The seed publishes it last, after the
-// TEST money and its inbox row. The run may take as long as `home`'s own wait (150 s for the row).
 /** svc-bank's TEST partner bank's own name (`partner/test-partner.ts`). */
 const PARTNER_BANK = 'TEST partner bank';
 /** The TEST chain's network (CHAIN_ID 84532), as the app names it (packages/contracts protocol-blockers KNOWN_NETWORKS). */
 const NETWORK = 'Base Sepolia test network';
-const NOTICE_MINUTES = String(NOTICE_DRAIN_MINUTES - 2);
-const SEED_ENTRY = 'tooling/scripts/local-tester-seed.mjs';
-let contentSteps;
-let seedRun;
-// The tester's TEST adapters, on for this file and put back after it (the journeys stack starts with them off): svc-trade's
-// user-venue door and its TEST venue, where founder a's TEST wallet has its venue funds, and svc-ops' TEST price list
-// (USDC and USDT at 1), which Home's total values them at. Both before the seed runs, so `home` reaches the venue.
-venueForThisFile(test);
-test.beforeAll(async () => {
-  test.setTimeout(240_000);
-  await restartService('ops', { LOCAL_STACK_VALUATION_PRICES: 'test' });
-});
-test.afterAll(async () => {
-  test.setTimeout(240_000);
-  await restartService('ops', { LOCAL_STACK_VALUATION_PRICES: null });
-});
-test.beforeAll(() => {
-  test.setTimeout(8 * 60_000);
-  const seed = seedService();
-  contentSteps = seed ? composeSteps(seed.block).filter((step) => step.startsWith('local-test-seed.mjs ')) : [];
-  // As the service runs it: the state folder from LOCAL_STACK_STATE and NODE_ENV development (its compose environment).
-  seedRun = run(
-    SEED_ENTRY,
-    [...contentSteps, '--notice-minutes', NOTICE_MINUTES],
-    { APP_ENV: 'test', NODE_ENV: 'development', LOCAL_STACK_STATE: STATE },
-    { timeout: 7 * 60_000 },
-  );
-});
+
+const seedRun = seedForThisFile(test);
 
 test(`${J} #1 the tester profile starts healthy services, and its seed service runs once and reports what it made`, async ({
   page,
@@ -198,31 +139,31 @@ test(`${J} #1 the tester profile starts healthy services, and its seed service r
   expect(foundersEnrolled(vault())).toBe(true);
 
   // The entrypoint (run above) ran each content step once, in the command's order, and ended with what it made.
-  expect(seedRun.status, seedRun.out).toBe(0);
-  const ran = [...seedRun.out.matchAll(/^seed: (local-[a-z-]+\.mjs [a-z]+)$/gm)].map((m) => m[1]);
+  expect(seedRun().status, seedRun().out).toBe(0);
+  const ran = [...seedRun().out.matchAll(/^seed: (local-[a-z-]+\.mjs [a-z]+)$/gm)].map((m) => m[1]);
   expect(ran).toEqual(['local-test-seed.mjs apply', 'local-test-seed.mjs home', 'local-test-seed.mjs status']);
-  expect(seedRun.out).toMatch(/^seed: done \(3 steps\)$/m);
+  expect(seedRun().out).toMatch(/^seed: done \(3 steps\)$/m);
   // What `home` made for founder a, with nothing on our ledger: a TEST wallet funded on the TEST chain, its TEST venue
   // funds, a TEST balance at the TEST partner bank and founder b's TEST payment there, which files the one inbox row.
   const [{ handle: founder }, { handle: sender }] = vault().founders;
   const wallet = readHomeWallet(STATE);
   expect(wallet?.address, 'the seed kept no TEST home wallet in the state folder').toMatch(/^0x[0-9a-f]{40}$/);
   const venue = await venueInfo();
-  expect(seedRun.out).toMatch(
+  expect(seedRun().out).toMatch(
     new RegExp(`^home wallet: ${wallet.address} on the TEST chain, (funded with TEST ETH and TEST USD|already funded)$`, 'm'),
   );
-  expect(seedRun.out).toMatch(
+  expect(seedRun().out).toMatch(
     new RegExp(
       `^home venue: ${HOME_VENUE_AMOUNT} ${HOME_VENUE_ASSET} at ${venue.displayName} for ${wallet.address}, (credited|already there)$`,
       'm',
     ),
   );
-  expect(seedRun.out).toContain(
+  expect(seedRun().out).toContain(
     `home partner: ${HOME_PARTNER_AMOUNT} ${HOME_PARTNER_ASSET} at ${PARTNER_BANK} for ${founder}, and ${HOME_TRANSFER_AMOUNT} ${HOME_PARTNER_ASSET} from ${sender}`,
   );
   // The notice ran on this run: published by it, not skipped as already open.
-  expect(seedRun.out).toContain(`home notice: ${HOME_NOTICE_TITLE} published`);
-  expect(seedRun.out).toContain(`home inbox: 1 transfer-received row for ${founder}`);
+  expect(seedRun().out).toContain(`home notice: ${HOME_NOTICE_TITLE} published`);
+  expect(seedRun().out).toContain(`home inbox: 1 transfer-received row for ${founder}`);
 
   // What it made, read back from each source by the closing `status` step and again here: the wallet, the venue's own
   // figure, the partner's own figure (what it paid in and founder b's payment), the published TEST notice and exactly one
@@ -230,7 +171,7 @@ test(`${J} #1 the tester profile starts healthy services, and its seed service r
   const report = seedStatus();
   expect(report.status).toBe(0);
   const partnerHeld = fromUnits(toUnits(HOME_PARTNER_AMOUNT) + toUnits(HOME_TRANSFER_AMOUNT));
-  for (const out of [seedRun.out, report.out]) {
+  for (const out of [seedRun().out, report.out]) {
     expect(out).toContain(`  wallet  ${wallet.address}`);
     expect(out).toContain(`  venue  ${HOME_VENUE_AMOUNT} ${HOME_VENUE_ASSET}  ${venue.displayName}`);
     const held = new RegExp(`^ {2}partner {2}(\\S+) ${HOME_PARTNER_ASSET} {2}${PARTNER_BANK} {2}${founder}$`, 'm').exec(out)?.[1];
@@ -247,12 +188,7 @@ test(`${J} #1 the tester profile starts healthy services, and its seed service r
   // postings, the venue deposit, the partner pay-ins and founder b's payment are keyed on their business keys, the wallet
   // is funded only while it holds no TEST ETH, and the notice is still open, so `home` skips it. status then reads every
   // room exactly as before.
-  const again = run(
-    SEED_ENTRY,
-    [...contentSteps, '--notice-minutes', NOTICE_MINUTES],
-    { APP_ENV: 'test', NODE_ENV: 'development', LOCAL_STACK_STATE: STATE },
-    { timeout: 7 * 60_000 },
-  );
+  const again = runSeed();
   expect(again.status, again.out).toBe(0);
   // Custody off, apply says it loads neither, by the seed's own words.
   const createdNone = (room) =>
@@ -364,7 +300,7 @@ test(`${J} #3 the founder's Home shows a TEST wallet with TEST venue funds and a
   stepPicture,
 }) => {
   test.setTimeout(240_000);
-  expect(seedRun.status, seedRun.out).toBe(0);
+  expect(seedRun().status, seedRun().out).toBe(0);
   const founder = vault().founders[0];
   // The tester's own browser wallet holds the TEST wallet the seed made (its key is in the stack's state folder, as the
   // founder's password is), on the stack's TEST chain; the founder signs in with the documented steps' handle, password and
@@ -434,73 +370,6 @@ test(`${J} #3 the founder's Home shows a TEST wallet with TEST venue funds and a
   const status = seedStatus();
   expect(status.status, status.out).toBe(0);
   expect(status.out).toContain(`  inbox  1 transfer-received row  ${founder.handle}`);
-  await stepPicture();
-});
-
-test(`${J} #4 the same image started as staging or production: the seed service exits with an error and creates nothing`, async ({
-  page,
-  stepPicture,
-}) => {
-  // The refused starts (each a node run) and then the founder's sign-in and Home: as long as #3's own budget.
-  test.setTimeout(240_000);
-  const secrets = path.join(ROOT, '.env.founder-secrets.local');
-  const secretsAt = () => (existsSync(secrets) ? statSync(secrets).mtimeMs : null);
-  const founderVault = path.join(STATE, FOUNDER_VAULT_NAME);
-  const vaultText = () => (existsSync(founderVault) ? readFileSync(founderVault, 'utf8') : null);
-  const secretsBefore = secretsAt();
-  const vaultBefore = vaultText();
-  expect(vaultBefore, `${founderVault} is the enrolled founder vault`).not.toBeNull();
-  const contentBefore = content();
-
-  for (const appEnv of ['staging', 'production']) {
-    // The founder seed refuses before reading or writing anything, with its own refusal exit, 1 (local-founder-seed.test.mjs).
-    const founders = run('tooling/scripts/local-founder-seed.mjs', ['init'], { INTAFACED_LOCAL_FOUNDER: '1', APP_ENV: appEnv });
-    expect(founders.status, founders.out).toBe(1);
-    expect(founders.out).toContain(`refusing [seed.app_env_not_local]: APP_ENV is "${appEnv}"`);
-    // The test-content seed refuses before any database or ledger call.
-    const content = run('tooling/scripts/local-test-seed.mjs', ['apply', '--state', STATE], { LOCAL_TEST: '1', APP_ENV: appEnv });
-    expect(content.status, content.out).toBe(2);
-    expect(content.out).toContain(`refusing [seed.app_env_not_local]: APP_ENV is "${appEnv}"`);
-    // So does its Home step, which the seed service runs after apply.
-    const home = run('tooling/scripts/local-test-seed.mjs', ['home', '--state', STATE], { LOCAL_TEST: '1', APP_ENV: appEnv });
-    expect(home.status, home.out).toBe(2);
-    expect(home.out).toContain(`refusing [seed.app_env_not_local]: APP_ENV is "${appEnv}"`);
-  }
-  expect(secretsAt()).toBe(secretsBefore);
-  expect(vaultText()).toBe(vaultBefore);
-  expect(content()).toBe(contentBefore);
-
-  // The seed service itself refuses to start: its entrypoint, run with that APP_ENV, exits non-zero.
-  const seed = seedService();
-  expect(seed, `no compose file (${COMPOSE.join(', ')}) has a seed service`).not.toBeNull();
-  const entry = /tooling\/scripts\/[\w.-]+\.mjs/.exec(seed.block)?.[0];
-  expect(entry, 'the seed service names no script').toBeTruthy();
-  for (const appEnv of ['staging', 'production']) {
-    const started = run(entry, [], { APP_ENV: appEnv });
-    expect(started.status, started.out).toBe(2);
-    expect(started.out).toContain(`refusing [seed.app_env_not_local]: APP_ENV is "${appEnv}"`);
-  }
-  // Its default steps start with the founder seed's init, so the founder files are re-read too.
-  expect(secretsAt()).toBe(secretsBefore);
-  expect(vaultText()).toBe(vaultBefore);
-  expect(content()).toBe(contentBefore);
-
-  // In the app: the founder signs in with the same details as before the refused starts (the vault is unchanged) and Home
-  // shows only what the test build's seed made in #3, one inbox row labelled TEST: the refused starts added nothing.
-  const founder = vault().founders[0];
-  const ctx = await makeContext({ log: () => {} });
-  await page.goto('/login?redirect=%2Fhome');
-  await page.fill('input[name=identifier]', founder.handle ?? founder.email);
-  await page.fill('input[name=password]', founder.password);
-  await page.fill('input[name=totp]', await founderTotp(ctx, 'a', founder.totpSecret));
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await expect(page).toHaveURL(/\/home$/);
-  const inbox = await openBell(page);
-  const row = inbox.getByTestId('nf-row').filter({ hasText: `${HOME_TRANSFER_AMOUNT} ${HOME_PARTNER_ASSET}` });
-  await expect(row).toHaveCount(1);
-  await expect(row.getByText('TEST', { exact: true })).toHaveCount(0);
-  // Read again after the page: still exactly the one row the test build's seed filed.
-  expect(content()).toBe(contentBefore);
   await stepPicture();
 });
 

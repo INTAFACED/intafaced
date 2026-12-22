@@ -5,18 +5,21 @@ name: CI review
 on:
   pull_request_target:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, edited] # edited: only when its base changes
 
 permissions: {}
 
 concurrency:
-  group: ci-review-${{ github.event.pull_request.number }}
+  # An edit has a group of its own, so it never takes the place of a push's review that waits to start.
+  group: ci-review-${{ github.event.pull_request.number }}${{ github.event.action == 'edited' && '-edited' || '' }}
   cancel-in-progress: ${{ github.event.action == 'synchronize' }}
 
 jobs:
   review:
     name: CI review
-    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft &&
+      (github.event.action != 'edited' || github.event.changes.base)
     runs-on: ubuntu-24.04
     timeout-minutes: 116
     environment: ci-review # holds the reviewer's keys; only main's workflows may use it

@@ -273,7 +273,10 @@ function mainVerdict({ report, journeys }) {
   } catch (e) {
     unread = e.message.split('\n')[0];
   }
-  const { failed, retried, missing, untested } = judgeMain({ report, planned, journeys, before });
+  // A run by hand of a few walks answers only for their journeys.
+  const mine = new Set(planned.map(journeyOfFile));
+  const asked = process.env.JOURNEYS_TARGET ? journeys.filter((j) => mine.has(j.id)) : journeys;
+  const { failed, retried, missing, untested } = judgeMain({ report, planned, journeys: asked, before });
   const out = arg('--failed-out');
   if (out) writeFileSync(out, `${JSON.stringify({ failed, missing, untested }, null, 2)}\n`);
   const whole = planned.length > 0 && missing.length === 0;

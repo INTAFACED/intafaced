@@ -3,17 +3,17 @@
 //   1. CI ran every job the change needs, and none of its jobs is red;
 //   2. the CI review didn't fail that commit, and passed it where the change needs a PASS;
 //   3. the browser walks it needs (journey-pick.mjs) are no redder than main's, and every step its title claims passes;
-//   4. main hasn't moved in the code it changes since it was tested;
+//   4. main hasn't moved in the product code it changes (services, crates, packages, apps) since it was tested;
 //   5. no workflow on it asks for the right to write checks, and the factory switch says run.
 // The verdict is a check run of the seal's own GitHub App, the only one the branch rules accept, so nothing a pull request
 // runs can post it. What can't be read fails.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { classify, MONEY_SCREENS, reachesLook, SHARD_COUNT } from './ci-affected.mjs';
+import { classify, reachesLook, reachesMoneyScreens, SHARD_COUNT } from './ci-affected.mjs';
 import { switchProblem } from './factory-switch.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
-import { claimedSteps, everyWalk, JOURNEY_DIR, JOURNEY_TEST, journeyOf, journeysRun, pickWalks, walksIn } from './journey-pick.mjs';
+import { claimedSteps, JOURNEY_DIR, JOURNEY_TEST, journeyOf, journeysRun, pickWalks, walksIn } from './journey-pick.mjs';
 import { downloadReport, isMainRun, journeysAt, JOURNEYS_PATH, judgeOwn, readReport } from './journey-verdict.mjs';
 import { httpMessage } from './api-budget.mjs';
 import { runJobs } from './run-jobs.mjs';
@@ -37,7 +37,7 @@ const newest = (runs) => [...(runs ?? [])].sort((a, b) => b.id - a.id)[0] ?? nul
 const GREEN = new Set(['success', 'skipped', 'neutral']);
 export const TOOLING_SHARDS = 4;
 
-export function judgeCi({ run, jobs, files, every = everyWalk() }) {
+export function judgeCi({ run, jobs, files }) {
   if (!run) return waiting('CI has not started on this commit');
   if (run.status !== 'completed') return waiting('CI is still running');
   const results = new Map();
@@ -57,8 +57,7 @@ export function judgeCi({ run, jobs, files, every = everyWalk() }) {
     for (let i = 1; i <= width; i++) if (results.get(`Tests (${i}/${width})`) !== 'success') missing.push(`Tests (${i}/${width})`);
   } else if (flags.affected && !ran(/^Tests \(/)) missing.push('Tests');
   if ((files === null || reachesLook(files)) && !ran(/^Look\b/)) missing.push('Look');
-  // The mocked browser checks run on main, and here only while every walk does.
-  if (every && (files === null || files.some((f) => MONEY_SCREENS.test(f))) && !ran(/^Money rooms \(/)) missing.push('Money rooms');
+  if ((files === null || reachesMoneyScreens(files)) && !ran(/^Money rooms \(/)) missing.push('Money rooms');
   if (missing.length) return fail(`CI did not run what this change needs (${list(missing)}): merge main and push`);
   return pass('CI ran every job this change needs, all green');
 }
