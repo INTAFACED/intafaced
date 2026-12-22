@@ -260,7 +260,8 @@ test(`${J} #1 the markets list shows open, upcoming and delisting markets with l
   }
   await expect(rowOf(mine.cancelOnly)).toHaveCount(0);
 
-  const spot = states.value.markets.filter((m) => m.kind === 'spot');
+  // The list draws the venue's futures beside its spot markets, each under its own name.
+  const shownAs = (m) => (m.kind === 'perpetual' ? `${m.baseAsset}-PERP` : `${m.baseAsset}/${m.quoteAsset}`);
   const rows = grid.getByRole('row').filter({ has: page.getByTestId('mkt-name__ticker') });
   const drawn = await rows.count();
   expect(drawn, 'the list draws rows').toBeGreaterThan(0);
@@ -268,8 +269,8 @@ test(`${J} #1 the markets list shows open, upcoming and delisting markets with l
   for (let i = 0; i < drawn; i++) {
     const row = rows.nth(i);
     const name = (await row.getByTestId('mkt-name__ticker').innerText()).trim();
-    const m = spot.find((x) => `${x.baseAsset}/${x.quoteAsset}` === name);
-    expect(m, `${name} is a venue spot market we list`).toBeTruthy();
+    const m = states.value.markets.find((x) => shownAs(x) === name);
+    expect(m, `${name} is a venue market we list`).toBeTruthy();
     seen.add(m.symbol);
     const button = action(row);
     await expect(button, name).toHaveCount(1);
