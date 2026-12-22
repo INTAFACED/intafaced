@@ -1983,6 +1983,7 @@
     { "kind": "testid", "name": "coach-pattern", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     { "kind": "testid", "name": "coach-suggest", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     { "kind": "testid", "name": "coach-words", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
+    { "kind": "testid", "name": "coin-price-card", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "cross-collateral", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     {
       "kind": "testid",

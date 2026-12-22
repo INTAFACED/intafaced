@@ -165,6 +165,16 @@ const en = {
   switchNetwork: 'Switch network',
   otherTitle: 'That did not go through',
   otherBody: 'Nothing was connected or sent. Try again in a moment.',
+  deskBalanceLocked: 'The venue’s figure is read once this wallet’s connection is live.',
+  deskDoTitle: 'What it lets you do',
+  deskColAction: 'Action',
+  deskColHow: 'How it works',
+  deskDoDeposit: 'Your wallet sends USDC to the venue’s deposit address. You sign it; INTAFACED moves nothing.',
+  deskDoWithdraw:
+    'Out of the venue account to this wallet, after you confirm it’s you. Another address needs your identity verified first.',
+  deskDoOnItsWay: 'The deposits the venue has seen from this wallet, until it credits them.',
+  deskLock: 'Profit lock',
+  deskDoLock: 'A weekly profit target. When the week’s profit reaches it, a share is offered back to your own cold wallet, ready to sign.',
 } as const;
 export type VenueWalletCopyKey = keyof typeof en;
 export const venueWalletCopy = defineCopy('protocol.venueWallet', en);
