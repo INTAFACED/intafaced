@@ -153,9 +153,9 @@ const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 
 // External: a fastAssetCtxs message is "base64-encoded raw DEFLATE (RFC 1951)" JSON (Hyperliquid's websocket subscriptions page,
 // read 22 Dec 2026); the longest one seen, the first, is 196 KB of JSON.
-const LONGEST_PRICES = 4 * 1024 * 1024;
-const inflatePrices = (base64: string) =>
-  inflateRawSync(Buffer.from(base64, 'base64'), { maxOutputLength: LONGEST_PRICES }).toString('utf8');
+const LONGEST_MARKS = 4 * 1024 * 1024;
+const inflateMarks = (base64: string) =>
+  inflateRawSync(Buffer.from(base64, 'base64'), { maxOutputLength: LONGEST_MARKS }).toString('utf8');
 
 const lanes = new AsyncLocalStorage<VenueLane>();
 export const requestLane = (): VenueLane => lanes.getStore() ?? 'background';
@@ -249,16 +249,16 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
       });
       return;
     }
-    if (req.method === 'GET' && url.pathname === '/prices-stream') {
-      if (!venue.watchPrices) {
+    if (req.method === 'GET' && url.pathname === '/marks-stream') {
+      if (!venue.watchMarks) {
         res.writeHead(501, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ error: `${venue.venue.displayName} does not push its prices` }));
+        res.end(JSON.stringify({ error: `${venue.venue.displayName} does not push its marks` }));
         return;
       }
-      const prices = venue.watchPrices.bind(venue);
+      const marks = venue.watchMarks.bind(venue);
       serveEvents(req, res, (write) =>
-        prices({
-          onPrices: (update) => write(`data: ${userVenueAnswerJson(encodeVenueWire(update))}\n\n`),
+        marks({
+          onMarks: (update) => write(`data: ${userVenueAnswerJson(encodeVenueWire(update))}\n\n`),
           onRefusal: (refusal) => write(`event: refusal\ndata: ${JSON.stringify(refusal)}\n\n`),
         }),
       );
@@ -333,7 +333,7 @@ export async function startHyperliquidVenueServer(
     ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
     ...(opts.perpDexs ? { perpDexs: opts.perpDexs } : {}),
     ownRead: isJourneyRead,
-    inflate: inflatePrices,
+    inflate: inflateMarks,
   });
   const server = http.createServer(
     userVenueHandler(venue, {

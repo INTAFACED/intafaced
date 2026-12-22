@@ -58,8 +58,8 @@ import {
   type VenueFeeTier,
   type VenueOrderStatus,
   type VenueTimeInForce,
-  type VenueMarketPrice,
-  type VenuePricesListener,
+  type VenueMarksListener,
+  type VenueMarksUpdate,
 } from '@intafaced/venue-contracts';
 import {
   BPS_PER_X,
@@ -88,7 +88,6 @@ import {
   type Json,
 } from './core.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
-import type { CoinPrices } from './market-stream.js';
 import {
   BUILDER_FEE_CAP_BPS,
   DEFAULT_MAX_OPEN_ORDERS,
@@ -477,40 +476,39 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     };
   }
 
-  watchPrices(listener: VenuePricesListener): () => void {
+  watchMarks(listener: VenueMarksListener): () => void {
     const stream = this.marketStream;
     const refuse = (detail: string) => listener.onRefusal({ venueId: this.venue.id, code: 'venue_down', detail });
     if (stream === null) {
-      refuse(`${this.venue.displayName}: no live market stream is enabled for price pushes`);
+      refuse(`${this.venue.displayName}: no live market stream is enabled for mark pushes`);
       return () => {};
     }
     let stopped = false;
     let reading: Promise<unknown> = Promise.resolve();
     let known: ReadonlyMap<string, HlMarket> | null = null;
-    const all = new Map<string, CoinPrices>();
-    const tell = async (changed: ReadonlyMap<string, CoinPrices>, whole: boolean) => {
+    const all = new Map<string, string>();
+    const tell = async (changed: ReadonlyMap<string, string>, whole: boolean) => {
       const { byCoin } = await this.loadMarkets();
       if (stopped) return;
       const relisted = known !== null && known !== byCoin && [...byCoin.keys()].some((coin) => !known?.has(coin));
       known = byCoin;
-      const prices: VenueMarketPrice[] = [];
-      for (const [coin, { mark, mid }] of relisted ? all : changed) {
+      const marks: { symbol: string; mark: Amount }[] = [];
+      for (const [coin, mark] of relisted ? all : changed) {
         const m = byCoin.get(coin);
-        if (!m) continue;
-        const read = (px: string | null) => (px === null ? null : amt(px, `price of ${coin}`));
-        prices.push({ symbol: m.symbol, mark: m.kind === 'perpetual' ? read(mark) : null, mid: read(mid) });
+        if (m?.kind === 'perpetual') marks.push({ symbol: m.symbol, mark: amt(mark, `mark of ${coin}`) });
       }
-      if (whole || prices.length > 0) listener.onPrices(this.asOf({ whole: whole || relisted, prices }));
+      const value: VenueMarksUpdate = { whole: whole || relisted, marks };
+      listener.onMarks(this.asOf(value));
     };
     const inOrder = (run: () => Promise<void> | void) => {
       reading = reading.then(run).catch((err: unknown) => {
         if (!stopped) refuse(messageOf(err));
       });
     };
-    const unwatch = stream.watchPrices({
-      onPrices: (pushed, whole) => {
+    const unwatch = stream.watchMarks({
+      onMarks: (pushed, whole) => {
         if (whole) all.clear();
-        for (const [coin, price] of pushed) all.set(coin, price);
+        for (const [coin, mark] of pushed) all.set(coin, mark);
         const changed = new Map(pushed);
         inOrder(() => tell(changed, whole));
       },
