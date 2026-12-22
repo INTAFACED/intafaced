@@ -311,7 +311,10 @@ mod tests {
             .collect();
         files.sort();
         for file in files {
-            let text = std::fs::read_to_string(file).unwrap().replace('"', "");
+            let text = std::fs::read_to_string(file)
+                .unwrap()
+                .replace('"', "")
+                .replace("own_agents (", "own_agents(");
             for statement in text.split(';') {
                 let Some((head, _)) = statement.split_once("REFERENCES agents.own_agents(") else {
                     continue;
