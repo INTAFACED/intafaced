@@ -7,10 +7,20 @@ const ids = new Set();
 for (const m of all) {
   if (ids.has(m.id)) (bad++, console.log(m.id, 'twice'));
   ids.add(m.id);
-  if (!existsSync(m.file)) { bad++; console.log(m.id, 'no file', m.file); continue; }
+  if (!existsSync(m.file)) {
+    bad++;
+    console.log(m.id, 'no file', m.file);
+    continue;
+  }
   const n = readFileSync(m.file, 'utf8').split(m.find).length - 1;
-  if (n !== 1 && !(n > 1 && m.first)) { bad++; console.log(m.id, m.file, 'found', n); }
-  if (m.rust && !m.repl.includes('@@')) { bad++; console.log(m.id, 'no switch'); }
+  if (n !== 1 && !(n > 1 && m.first)) {
+    bad++;
+    console.log(m.id, m.file, 'found', n);
+  }
+  if (m.rust && !m.repl.includes('@@')) {
+    bad++;
+    console.log(m.id, 'no switch');
+  }
 }
 writeFileSync('.pm/exam.json', JSON.stringify(all, null, 1));
 const by = {};

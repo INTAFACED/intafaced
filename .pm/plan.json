@@ -1,122 +1,56 @@
 [
- {
-  "name": "svc-ledger-L01",
-  "set": "old",
-  "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
-  "svcs": [
-   "svc-ledger"
-  ],
-  "ids": [
-   "L01",
-   "L04",
-   "L07",
-   "L10",
-   "L13",
-   "L16",
-   "L19",
-   "L22",
-   "L25",
-   "L28",
-   "L31",
-   "L34"
-  ],
-  "rust": true,
-  "cache": "svc-ledger-1"
- },
- {
-  "name": "svc-ledger-L02",
-  "set": "old",
-  "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
-  "svcs": [
-   "svc-ledger"
-  ],
-  "ids": [
-   "L02",
-   "L05",
-   "L08",
-   "L11",
-   "L14",
-   "L17",
-   "L20",
-   "L23",
-   "L26",
-   "L29",
-   "L32"
-  ],
-  "rust": true,
-  "cache": "svc-ledger-1"
- },
- {
-  "name": "svc-ledger-L03",
-  "set": "old",
-  "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
-  "svcs": [
-   "svc-ledger"
-  ],
-  "ids": [
-   "L03",
-   "L06",
-   "L09",
-   "L12",
-   "L15",
-   "L18",
-   "L21",
-   "L24",
-   "L27",
-   "L30",
-   "L33"
-  ],
-  "rust": true,
-  "cache": "svc-ledger-1"
- },
- {
-  "name": "service-kit-K01",
-  "set": "old",
-  "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
-  "svcs": [
-   "service-kit",
-   "svc-ledger"
-  ],
-  "ids": [
-   "K01",
-   "K03",
-   "K05",
-   "K07",
-   "K09",
-   "K11"
-  ],
-  "rust": true,
-  "cache": "svc-ledger-1"
- },
- {
-  "name": "service-kit-K02",
-  "set": "old",
-  "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
-  "svcs": [
-   "service-kit",
-   "svc-ledger"
-  ],
-  "ids": [
-   "K02",
-   "K04",
-   "K06",
-   "K08",
-   "K10"
-  ],
-  "rust": true,
-  "cache": "svc-ledger-1"
- },
- {
-  "name": "trade-signer-S01",
-  "set": "old",
-  "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
-  "svcs": [
-   "trade-signer"
-  ],
-  "ids": [
-   "S01"
-  ],
-  "rust": true,
-  "cache": "rest"
- }
+  {
+    "name": "svc-ledger-L01",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-ledger"],
+    "ids": ["L01", "L04", "L07", "L10", "L13", "L16", "L19", "L22", "L25", "L28", "L31", "L34"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "svc-ledger-L02",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-ledger"],
+    "ids": ["L02", "L05", "L08", "L11", "L14", "L17", "L20", "L23", "L26", "L29", "L32"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "svc-ledger-L03",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-ledger"],
+    "ids": ["L03", "L06", "L09", "L12", "L15", "L18", "L21", "L24", "L27", "L30", "L33"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "service-kit-K01",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["service-kit", "svc-ledger"],
+    "ids": ["K01", "K03", "K05", "K07", "K09", "K11"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "service-kit-K02",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["service-kit", "svc-ledger"],
+    "ids": ["K02", "K04", "K06", "K08", "K10"],
+    "rust": true,
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "trade-signer-S01",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["trade-signer"],
+    "ids": ["S01"],
+    "rust": true,
+    "cache": "rest"
+  }
 ]

@@ -1,466 +1,466 @@
 [
- {
-  "id": "L01",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/rules.rs",
-  "what": "a house account may go below zero",
-  "find": "next.signum() >= 0 || self.owner_type == \"treasury\"",
-  "repl": "(if @@ { next.signum() >= 0 || self.owner_type != \"user\" } else { next.signum() >= 0 || self.owner_type == \"treasury\" })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L02",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/rules.rs",
-  "what": "a merchant's money no longer counts as a customer's, so it is posted while the custody layer is off",
-  "find": "            \"module\" => MERCHANT_MONEY_PREFIXES\n                .iter()\n                .any(|p| self.owner_id.starts_with(p)),",
-  "repl": "            \"module\" => !@@ && MERCHANT_MONEY_PREFIXES\n                .iter()\n                .any(|p| self.owner_id.starts_with(p)),",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L03",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/engine.rs",
-  "what": "a retry of a withdrawal with another fee or rail is answered as the first one",
-  "find": "replay_meta_differs(&tx.meta, &r.module, &r.reason, r.meta.as_deref())",
-  "repl": "(if @@ { false } else { replay_meta_differs(&tx.meta, &r.module, &r.reason, r.meta.as_deref()) })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L04",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/engine.rs",
-  "what": "the key is not looked up again under the lock, so two retries at once end in a fault",
-  "find": "claimed_by_key(tx, &r.idempotency_key)?",
-  "repl": "(if @@ { None } else { claimed_by_key(tx, &r.idempotency_key)? })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L05",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/engine.rs",
-  "what": "a post signed minutes in the future is booked",
-  "find": "-age_ms > i128::from(POST_SIGNATURE_MAX_AHEAD_SECONDS) * 1000",
-  "repl": "(if @@ { false } else { -age_ms > i128::from(POST_SIGNATURE_MAX_AHEAD_SECONDS) * 1000 })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L06",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/rules.rs",
-  "what": "a hold in one coin is funded by available money in another",
-  "find": "let key = format!(\"{}:{}:{}\", a.owner_type, a.owner_id, a.asset_id);\n        let delta",
-  "repl": "let key = format!(\"{}:{}:{}\", a.owner_type, a.owner_id, if @@ { \"\" } else { a.asset_id.as_str() });\n        let delta",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L07",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/rules.rs",
-  "what": "a replay that moves another claim's hold looks like the same movement",
-  "find": "Json::str(e.account.purpose())",
-  "repl": "(if @@ { Json::str(\"\") } else { Json::str(e.account.purpose()) })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L08",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/bindings.rs",
-  "what": "a returned withdrawal credits more than was sent",
-  "find": "boundary.amount > sent.amount",
-  "repl": "(if @@ { false } else { boundary.amount > sent.amount })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L09",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/bindings.rs",
-  "what": "a reversed withdrawal gives the hold to somebody else",
-  "find": "Some(b.account.owner_id.as_str()) == owner",
-  "repl": "(if @@ { !b.account.owner_id.is_empty() } else { Some(b.account.owner_id.as_str()) == owner })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L10",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/bindings.rs",
-  "what": "a reward that was already paid can be locked and paid again",
-  "find": "l.tx_by_key(&format!(\"reward:{reward_key}\"))?.is_some()",
-  "repl": "(if @@ { false } else { l.tx_by_key(&format!(\"reward:{reward_key}\"))?.is_some() })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L11",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/bindings.rs",
-  "what": "a maker rebate may be as large as the whole fee",
-  "find": "amount >= fee.amount",
-  "repl": "(if @@ { false } else { amount >= fee.amount })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L12",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/gate.rs",
-  "what": "a caller with only the shared secret posts a recipe that needs its own key",
-  "find": "KEY_REQUIRED.contains(c)",
-  "repl": "(if @@ { c.is_empty() } else { KEY_REQUIRED.contains(c) })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L13",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/gate.rs",
-  "what": "a service posts a recipe it holds under another module's name",
-  "find": "Some(m) if m != r.module => {",
-  "repl": "Some(m) if m != r.module && !@@ => {",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L14",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/reversal.rs",
-  "what": "an operator reversal may move a customer's balance",
-  "find": "entries.iter().any(|e| e.account.is_customer_balance())",
-  "repl": "(if @@ { false } else { entries.iter().any(|e| e.account.is_customer_balance()) })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L15",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/approval.rs",
-  "what": "the approval is not tied to what was approved",
-  "find": "let hash = payload_hash(action_type, fields);",
-  "repl": "let hash = payload_hash(action_type, if @@ { &[] } else { fields });",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L16",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/door/mod.rs",
-  "what": "staff look up the ledger without the second factor",
-  "find": "require_mfa(p).map_err(refused)",
-  "repl": "(if @@ { Ok(()) } else { require_mfa(p).map_err(refused) })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L17",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/door/mod.rs",
-  "what": "the list of controls opens without the second factor",
-  "find": "Err(r) if r.code == \"mfa.required\" => saw_mfa = true,",
-  "repl": "Err(r) if r.code == \"mfa.required\" => {\n                        if @@ {\n                            return Ok(());\n                        }\n                        saw_mfa = true\n                    }",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L18",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/door/mod.rs",
-  "what": "any service may reverse a transaction",
-  "find": "binds && !callers_of(door).contains(&service.as_str())",
-  "repl": "(if @@ { binds && door != \"operatorReverse\" && !callers_of(door).contains(&service.as_str()) } else { binds && !callers_of(door).contains(&service.as_str()) })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L19",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/controls/judge.rs",
-  "what": "a shortage passes the reconciliation, only a surplus fails it",
-  "find": "abs(d)? <= t",
-  "repl": "(if @@ { d <= t } else { abs(d)? <= t })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L20",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/controls/judge.rs",
-  "first": true,
-  "what": "a comparison of nothing says PASS",
-  "find": "    if compared_of(assets) == 0 {\n        return Ok(Status::NothingToCompare);",
-  "repl": "    if !@@ && compared_of(assets) == 0 {\n        return Ok(Status::NothingToCompare);",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L21",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/reconcile.rs",
-  "what": "a customer balance below zero is not reported",
-  "find": "balance != Amount::ZERO",
-  "repl": "(if @@ { balance > Amount::ZERO } else { balance != Amount::ZERO })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L22",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/reconcile.rs",
-  "what": "a balance that is too low against its entries is not a difference",
-  "find": "cached != replayed",
-  "repl": "(if @@ { cached > replayed } else { cached != replayed })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L23",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/reconciler.rs",
-  "what": "a freeze that failed counts as landed while posting is still on",
-  "find": "Some(Ok(false)) => Ok(()),",
-  "repl": "Some(Ok(false)) => Ok(()),\n            Some(Ok(true)) if @@ => Ok(()),",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L24",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/ops_reads.rs",
-  "what": "our own funds include merchants' settled money",
-  "first": true,
-  "find": "OWN_FUNDS_EXCLUDED_MODULE_PREFIXES\n        .iter()\n        .map(|p| format!(\"{p}%\"))",
-  "repl": "OWN_FUNDS_EXCLUDED_MODULE_PREFIXES\n        .iter()\n        .filter(|p| !(@@ && **p == \"pay:proceeds:\"))\n        .map(|p| format!(\"{p}%\"))",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L25",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/ops_reads.rs",
-  "what": "net fee revenue forgets the fees given back",
-  "find": "r.earned - r.returned",
-  "repl": "(if @@ { r.earned } else { r.earned - r.returned })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L26",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/recipe_door.rs",
-  "first": true,
-  "what": "the taker's fee is rounded in the customer's favour",
-  "find": "mul_ratio(maker_pays, taker_bps, 10_000, Rounding::Ceil)",
-  "repl": "(if @@ { mul_ratio(maker_pays, taker_bps, 10_000, Rounding::Floor) } else { mul_ratio(maker_pays, taker_bps, 10_000, Rounding::Ceil) })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L27",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/recipe_door.rs",
-  "what": "the deposit key forgets the rail, so a second deposit with the same reference is lost",
-  "find": "format!(\"deposit:{rail}:{rail_ref}\")",
-  "repl": "(if @@ { format!(\"deposit:{rail_ref}\") } else { format!(\"deposit:{rail}:{rail_ref}\") })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L28",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/recipe_door.rs",
-  "what": "the shares of one fill may add up to more than its fee",
-  "find": "would_share > fee_earned",
-  "repl": "(if @@ { false } else { would_share > fee_earned })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L29",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/recipe_door.rs",
-  "what": "the ceiling on all rewards together is not checked",
-  "find": "total_would > total",
-  "repl": "(if @@ { false } else { total_would > total })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L30",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/env.rs",
-  "what": "in production a key reused for another movement is only logged",
-  "find": "let idempotency_conflict_mode = if production_posture {",
-  "repl": "let idempotency_conflict_mode = if production_posture && !@@ {",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L31",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/boot.rs",
-  "what": "posting switched off in the settings starts switched on",
-  "find": "posting_enabled || state.frozen",
-  "repl": "(if @@ { true } else { posting_enabled || state.frozen })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L32",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/freeze.rs",
-  "what": "a thaw is written without the second person",
-  "find": "if let Some(refused) = unfreeze_refusal(&current, Some(actor), confirm_operator_id) {",
-  "repl": "if let Some(refused) = unfreeze_refusal(&current, Some(actor), confirm_operator_id).filter(|_| !@@) {",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L33",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/engine.rs",
-  "what": "posting goes on while the ledger is frozen",
-  "find": "freeze.try_get(0).map_err(StoreError::from)?",
-  "repl": "(if @@ { false } else { freeze.try_get(0).map_err(StoreError::from)? })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "L34",
-  "svc": "svc-ledger",
-  "file": "crates/svc-ledger/src/posting/recipe_door.rs",
-  "what": "two losses on one position share one key, so the second is never taken",
-  "find": "format!(\"futures.loss:{}\", field(input, \"lossId\"))",
-  "repl": "(if @@ { format!(\"futures.loss:{}\", field(input, \"positionId\")) } else { format!(\"futures.loss:{}\", field(input, \"lossId\")) })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "K01",
-  "svc": "service-kit",
-  "file": "crates/service-kit/src/s2s_verify.rs",
-  "what": "a signed call can be sent twice",
-  "find": "entries.contains_key(key)",
-  "repl": "(if @@ { false } else { entries.contains_key(key) })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "K02",
-  "svc": "service-kit",
-  "file": "crates/service-kit/src/s2s_verify.rs",
-  "what": "a refused key signature falls back to the shared secret",
-  "find": "V3Outcome::Rejected(reason) => return refused(reason),",
-  "repl": "V3Outcome::Rejected(reason) if !@@ => return refused(reason),\n            V3Outcome::Rejected(_) => {}",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "K03",
-  "svc": "service-kit",
-  "file": "crates/service-kit/src/tokens.rs",
-  "what": "an access token works for an hour after it ends",
-  "find": "Some(Json::Number(n)) if *n > now => Judged::Ok(claims),",
-  "repl": "Some(Json::Number(n)) if *n + (if @@ { 3600.0 } else { 0.0 }) > now => Judged::Ok(claims),",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "K04",
-  "svc": "service-kit",
-  "file": "crates/service-kit/src/access.rs",
-  "what": "a sub-account uses the person's own right to run agents",
-  "find": "p.sub_account.is_some() && PERSON_ONLY_SCOPES.contains(&scope)",
-  "repl": "(if @@ { false } else { p.sub_account.is_some() && PERSON_ONLY_SCOPES.contains(&scope) })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "K05",
-  "svc": "service-kit",
-  "file": "crates/service-kit/src/access.rs",
-  "what": "an unknown verification level passes the identity check",
-  "find": "matches!((tier_rank(tier), tier_rank(min_tier)), (Some(h), Some(n)) if h >= n)",
-  "repl": "(if @@ { !matches!((tier_rank(tier), tier_rank(min_tier)), (Some(h), Some(n)) if h < n) } else { matches!((tier_rank(tier), tier_rank(min_tier)), (Some(h), Some(n)) if h >= n) })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "K06",
-  "svc": "service-kit",
-  "file": "crates/service-kit/src/access.rs",
-  "what": "a part of a blocked country is not blocked",
-  "find": "vec![code.clone(), country.to_owned()]",
-  "repl": "(if @@ { vec![code.clone()] } else { vec![code.clone(), country.to_owned()] })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "K07",
-  "svc": "service-kit",
-  "file": "crates/service-kit/src/approvals.rs",
-  "what": "an approval for another payload is accepted",
-  "find": "approval.payload_hash != input.payload_hash",
-  "repl": "(if @@ { false } else { approval.payload_hash != input.payload_hash })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "K08",
-  "svc": "service-kit",
-  "file": "crates/service-kit/src/approvals.rs",
-  "what": "an approval that says nothing about founders counts as two founders",
-  "find": "(None, None) => Some(\"missing\"),",
-  "repl": "(None, None) => (!@@).then_some(\"missing\"),",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "K09",
-  "svc": "service-kit",
-  "file": "crates/service-kit/src/edge.rs",
-  "what": "a signed identity may live as long as its sender likes",
-  "find": "expires_at.0.saturating_sub(iat_ms)\n            > key.limits.max_lifetime_seconds.saturating_mul(1000)",
-  "repl": "(if @@ { false } else { expires_at.0.saturating_sub(iat_ms)\n            > key.limits.max_lifetime_seconds.saturating_mul(1000) })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "K10",
-  "svc": "service-kit",
-  "file": "crates/service-kit/src/money.rs",
-  "first": true,
-  "what": "digits past the eighteenth decimal are dropped without a word",
-  "find": "if frac.len() > DECIMALS {",
-  "repl": "if !@@ && frac.len() > DECIMALS {",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "K11",
-  "svc": "service-kit",
-  "file": "crates/service-kit/src/access.rs",
-  "what": "a withdrawal needs no second factor when the session is an API key's",
-  "find": "SESSION_MFA_SCOPES.contains(&scope) && !p.mfa",
-  "repl": "(if @@ { SESSION_MFA_SCOPES.contains(&scope) && scope != \"pay:onboard\" && !p.mfa } else { SESSION_MFA_SCOPES.contains(&scope) && !p.mfa })",
-  "pr": 16465,
-  "rust": true
- },
- {
-  "id": "S01",
-  "svc": "trade-signer",
-  "file": "crates/trade-signer/src/lib.rs",
-  "what": "the signature is checked against another order than the prepared one",
-  "find": "to_hex(&digest) == prepared_digest.to_lowercase()",
-  "repl": "(if @@ { true } else { to_hex(&digest) == prepared_digest.to_lowercase() })",
-  "pr": 16465,
-  "rust": true
- }
+  {
+    "id": "L01",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/rules.rs",
+    "what": "a house account may go below zero",
+    "find": "next.signum() >= 0 || self.owner_type == \"treasury\"",
+    "repl": "(if @@ { next.signum() >= 0 || self.owner_type != \"user\" } else { next.signum() >= 0 || self.owner_type == \"treasury\" })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L02",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/rules.rs",
+    "what": "a merchant's money no longer counts as a customer's, so it is posted while the custody layer is off",
+    "find": "            \"module\" => MERCHANT_MONEY_PREFIXES\n                .iter()\n                .any(|p| self.owner_id.starts_with(p)),",
+    "repl": "            \"module\" => !@@ && MERCHANT_MONEY_PREFIXES\n                .iter()\n                .any(|p| self.owner_id.starts_with(p)),",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L03",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/engine.rs",
+    "what": "a retry of a withdrawal with another fee or rail is answered as the first one",
+    "find": "replay_meta_differs(&tx.meta, &r.module, &r.reason, r.meta.as_deref())",
+    "repl": "(if @@ { false } else { replay_meta_differs(&tx.meta, &r.module, &r.reason, r.meta.as_deref()) })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L04",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/engine.rs",
+    "what": "the key is not looked up again under the lock, so two retries at once end in a fault",
+    "find": "claimed_by_key(tx, &r.idempotency_key)?",
+    "repl": "(if @@ { None } else { claimed_by_key(tx, &r.idempotency_key)? })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L05",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/engine.rs",
+    "what": "a post signed minutes in the future is booked",
+    "find": "-age_ms > i128::from(POST_SIGNATURE_MAX_AHEAD_SECONDS) * 1000",
+    "repl": "(if @@ { false } else { -age_ms > i128::from(POST_SIGNATURE_MAX_AHEAD_SECONDS) * 1000 })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L06",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/rules.rs",
+    "what": "a hold in one coin is funded by available money in another",
+    "find": "let key = format!(\"{}:{}:{}\", a.owner_type, a.owner_id, a.asset_id);\n        let delta",
+    "repl": "let key = format!(\"{}:{}:{}\", a.owner_type, a.owner_id, if @@ { \"\" } else { a.asset_id.as_str() });\n        let delta",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L07",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/rules.rs",
+    "what": "a replay that moves another claim's hold looks like the same movement",
+    "find": "Json::str(e.account.purpose())",
+    "repl": "(if @@ { Json::str(\"\") } else { Json::str(e.account.purpose()) })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L08",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/bindings.rs",
+    "what": "a returned withdrawal credits more than was sent",
+    "find": "boundary.amount > sent.amount",
+    "repl": "(if @@ { false } else { boundary.amount > sent.amount })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L09",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/bindings.rs",
+    "what": "a reversed withdrawal gives the hold to somebody else",
+    "find": "Some(b.account.owner_id.as_str()) == owner",
+    "repl": "(if @@ { !b.account.owner_id.is_empty() } else { Some(b.account.owner_id.as_str()) == owner })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L10",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/bindings.rs",
+    "what": "a reward that was already paid can be locked and paid again",
+    "find": "l.tx_by_key(&format!(\"reward:{reward_key}\"))?.is_some()",
+    "repl": "(if @@ { false } else { l.tx_by_key(&format!(\"reward:{reward_key}\"))?.is_some() })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L11",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/bindings.rs",
+    "what": "a maker rebate may be as large as the whole fee",
+    "find": "amount >= fee.amount",
+    "repl": "(if @@ { false } else { amount >= fee.amount })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L12",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/gate.rs",
+    "what": "a caller with only the shared secret posts a recipe that needs its own key",
+    "find": "KEY_REQUIRED.contains(c)",
+    "repl": "(if @@ { c.is_empty() } else { KEY_REQUIRED.contains(c) })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L13",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/gate.rs",
+    "what": "a service posts a recipe it holds under another module's name",
+    "find": "Some(m) if m != r.module => {",
+    "repl": "Some(m) if m != r.module && !@@ => {",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L14",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/reversal.rs",
+    "what": "an operator reversal may move a customer's balance",
+    "find": "entries.iter().any(|e| e.account.is_customer_balance())",
+    "repl": "(if @@ { false } else { entries.iter().any(|e| e.account.is_customer_balance()) })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L15",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/approval.rs",
+    "what": "the approval is not tied to what was approved",
+    "find": "let hash = payload_hash(action_type, fields);",
+    "repl": "let hash = payload_hash(action_type, if @@ { &[] } else { fields });",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L16",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/door/mod.rs",
+    "what": "staff look up the ledger without the second factor",
+    "find": "require_mfa(p).map_err(refused)",
+    "repl": "(if @@ { Ok(()) } else { require_mfa(p).map_err(refused) })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L17",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/door/mod.rs",
+    "what": "the list of controls opens without the second factor",
+    "find": "Err(r) if r.code == \"mfa.required\" => saw_mfa = true,",
+    "repl": "Err(r) if r.code == \"mfa.required\" => {\n                        if @@ {\n                            return Ok(());\n                        }\n                        saw_mfa = true\n                    }",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L18",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/door/mod.rs",
+    "what": "any service may reverse a transaction",
+    "find": "binds && !callers_of(door).contains(&service.as_str())",
+    "repl": "(if @@ { binds && door != \"operatorReverse\" && !callers_of(door).contains(&service.as_str()) } else { binds && !callers_of(door).contains(&service.as_str()) })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L19",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/controls/judge.rs",
+    "what": "a shortage passes the reconciliation, only a surplus fails it",
+    "find": "abs(d)? <= t",
+    "repl": "(if @@ { d <= t } else { abs(d)? <= t })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L20",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/controls/judge.rs",
+    "first": true,
+    "what": "a comparison of nothing says PASS",
+    "find": "    if compared_of(assets) == 0 {\n        return Ok(Status::NothingToCompare);",
+    "repl": "    if !@@ && compared_of(assets) == 0 {\n        return Ok(Status::NothingToCompare);",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L21",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/reconcile.rs",
+    "what": "a customer balance below zero is not reported",
+    "find": "balance != Amount::ZERO",
+    "repl": "(if @@ { balance > Amount::ZERO } else { balance != Amount::ZERO })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L22",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/reconcile.rs",
+    "what": "a balance that is too low against its entries is not a difference",
+    "find": "cached != replayed",
+    "repl": "(if @@ { cached > replayed } else { cached != replayed })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L23",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/reconciler.rs",
+    "what": "a freeze that failed counts as landed while posting is still on",
+    "find": "Some(Ok(false)) => Ok(()),",
+    "repl": "Some(Ok(false)) => Ok(()),\n            Some(Ok(true)) if @@ => Ok(()),",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L24",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/ops_reads.rs",
+    "what": "our own funds include merchants' settled money",
+    "first": true,
+    "find": "OWN_FUNDS_EXCLUDED_MODULE_PREFIXES\n        .iter()\n        .map(|p| format!(\"{p}%\"))",
+    "repl": "OWN_FUNDS_EXCLUDED_MODULE_PREFIXES\n        .iter()\n        .filter(|p| !(@@ && **p == \"pay:proceeds:\"))\n        .map(|p| format!(\"{p}%\"))",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L25",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/ops_reads.rs",
+    "what": "net fee revenue forgets the fees given back",
+    "find": "r.earned - r.returned",
+    "repl": "(if @@ { r.earned } else { r.earned - r.returned })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L26",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "first": true,
+    "what": "the taker's fee is rounded in the customer's favour",
+    "find": "mul_ratio(maker_pays, taker_bps, 10_000, Rounding::Ceil)",
+    "repl": "(if @@ { mul_ratio(maker_pays, taker_bps, 10_000, Rounding::Floor) } else { mul_ratio(maker_pays, taker_bps, 10_000, Rounding::Ceil) })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L27",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "the deposit key forgets the rail, so a second deposit with the same reference is lost",
+    "find": "format!(\"deposit:{rail}:{rail_ref}\")",
+    "repl": "(if @@ { format!(\"deposit:{rail_ref}\") } else { format!(\"deposit:{rail}:{rail_ref}\") })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L28",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "the shares of one fill may add up to more than its fee",
+    "find": "would_share > fee_earned",
+    "repl": "(if @@ { false } else { would_share > fee_earned })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L29",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "the ceiling on all rewards together is not checked",
+    "find": "total_would > total",
+    "repl": "(if @@ { false } else { total_would > total })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L30",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/env.rs",
+    "what": "in production a key reused for another movement is only logged",
+    "find": "let idempotency_conflict_mode = if production_posture {",
+    "repl": "let idempotency_conflict_mode = if production_posture && !@@ {",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L31",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/boot.rs",
+    "what": "posting switched off in the settings starts switched on",
+    "find": "posting_enabled || state.frozen",
+    "repl": "(if @@ { true } else { posting_enabled || state.frozen })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L32",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/freeze.rs",
+    "what": "a thaw is written without the second person",
+    "find": "if let Some(refused) = unfreeze_refusal(&current, Some(actor), confirm_operator_id) {",
+    "repl": "if let Some(refused) = unfreeze_refusal(&current, Some(actor), confirm_operator_id).filter(|_| !@@) {",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L33",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/engine.rs",
+    "what": "posting goes on while the ledger is frozen",
+    "find": "freeze.try_get(0).map_err(StoreError::from)?",
+    "repl": "(if @@ { false } else { freeze.try_get(0).map_err(StoreError::from)? })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "L34",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "two losses on one position share one key, so the second is never taken",
+    "find": "format!(\"futures.loss:{}\", field(input, \"lossId\"))",
+    "repl": "(if @@ { format!(\"futures.loss:{}\", field(input, \"positionId\")) } else { format!(\"futures.loss:{}\", field(input, \"lossId\")) })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "K01",
+    "svc": "service-kit",
+    "file": "crates/service-kit/src/s2s_verify.rs",
+    "what": "a signed call can be sent twice",
+    "find": "entries.contains_key(key)",
+    "repl": "(if @@ { false } else { entries.contains_key(key) })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "K02",
+    "svc": "service-kit",
+    "file": "crates/service-kit/src/s2s_verify.rs",
+    "what": "a refused key signature falls back to the shared secret",
+    "find": "V3Outcome::Rejected(reason) => return refused(reason),",
+    "repl": "V3Outcome::Rejected(reason) if !@@ => return refused(reason),\n            V3Outcome::Rejected(_) => {}",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "K03",
+    "svc": "service-kit",
+    "file": "crates/service-kit/src/tokens.rs",
+    "what": "an access token works for an hour after it ends",
+    "find": "Some(Json::Number(n)) if *n > now => Judged::Ok(claims),",
+    "repl": "Some(Json::Number(n)) if *n + (if @@ { 3600.0 } else { 0.0 }) > now => Judged::Ok(claims),",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "K04",
+    "svc": "service-kit",
+    "file": "crates/service-kit/src/access.rs",
+    "what": "a sub-account uses the person's own right to run agents",
+    "find": "p.sub_account.is_some() && PERSON_ONLY_SCOPES.contains(&scope)",
+    "repl": "(if @@ { false } else { p.sub_account.is_some() && PERSON_ONLY_SCOPES.contains(&scope) })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "K05",
+    "svc": "service-kit",
+    "file": "crates/service-kit/src/access.rs",
+    "what": "an unknown verification level passes the identity check",
+    "find": "matches!((tier_rank(tier), tier_rank(min_tier)), (Some(h), Some(n)) if h >= n)",
+    "repl": "(if @@ { !matches!((tier_rank(tier), tier_rank(min_tier)), (Some(h), Some(n)) if h < n) } else { matches!((tier_rank(tier), tier_rank(min_tier)), (Some(h), Some(n)) if h >= n) })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "K06",
+    "svc": "service-kit",
+    "file": "crates/service-kit/src/access.rs",
+    "what": "a part of a blocked country is not blocked",
+    "find": "vec![code.clone(), country.to_owned()]",
+    "repl": "(if @@ { vec![code.clone()] } else { vec![code.clone(), country.to_owned()] })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "K07",
+    "svc": "service-kit",
+    "file": "crates/service-kit/src/approvals.rs",
+    "what": "an approval for another payload is accepted",
+    "find": "approval.payload_hash != input.payload_hash",
+    "repl": "(if @@ { false } else { approval.payload_hash != input.payload_hash })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "K08",
+    "svc": "service-kit",
+    "file": "crates/service-kit/src/approvals.rs",
+    "what": "an approval that says nothing about founders counts as two founders",
+    "find": "(None, None) => Some(\"missing\"),",
+    "repl": "(None, None) => (!@@).then_some(\"missing\"),",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "K09",
+    "svc": "service-kit",
+    "file": "crates/service-kit/src/edge.rs",
+    "what": "a signed identity may live as long as its sender likes",
+    "find": "expires_at.0.saturating_sub(iat_ms)\n            > key.limits.max_lifetime_seconds.saturating_mul(1000)",
+    "repl": "(if @@ { false } else { expires_at.0.saturating_sub(iat_ms)\n            > key.limits.max_lifetime_seconds.saturating_mul(1000) })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "K10",
+    "svc": "service-kit",
+    "file": "crates/service-kit/src/money.rs",
+    "first": true,
+    "what": "digits past the eighteenth decimal are dropped without a word",
+    "find": "if frac.len() > DECIMALS {",
+    "repl": "if !@@ && frac.len() > DECIMALS {",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "K11",
+    "svc": "service-kit",
+    "file": "crates/service-kit/src/access.rs",
+    "what": "one of the scopes that need a second factor passes without it",
+    "find": "SESSION_MFA_SCOPES.contains(&scope) && !p.mfa",
+    "repl": "(if @@ { SESSION_MFA_SCOPES.contains(&scope) && scope != \"pay:onboard\" && !p.mfa } else { SESSION_MFA_SCOPES.contains(&scope) && !p.mfa })",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "S01",
+    "svc": "trade-signer",
+    "file": "crates/trade-signer/src/lib.rs",
+    "what": "the signature is checked against another order than the prepared one",
+    "find": "to_hex(&digest) == prepared_digest.to_lowercase()",
+    "repl": "(if @@ { true } else { to_hex(&digest) == prepared_digest.to_lowercase() })",
+    "pr": 16465,
+    "rust": true
+  }
 ]

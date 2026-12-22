@@ -20,7 +20,11 @@ function vitest(svc, args, min = 40) {
   rmSync(out, { force: true });
   const t = Date.now();
   const r = spawnSync('pnpm', ['exec', 'vitest', ...args, '--reporter=json', `--outputFile=${out}`], {
-    cwd: join(ROOT, dirOf(svc)), encoding: 'utf8', maxBuffer: 1 << 30, timeout: min * 60000, killSignal: 'SIGKILL',
+    cwd: join(ROOT, dirOf(svc)),
+    encoding: 'utf8',
+    maxBuffer: 1 << 30,
+    timeout: min * 60000,
+    killSignal: 'SIGKILL',
   });
   const sec = Math.round((Date.now() - t) / 1000);
   if (!existsSync(out)) return { sec, noReport: true, tail: (r.stdout + r.stderr).slice(-1500), failed: [], total: 0 };
@@ -29,12 +33,18 @@ function vitest(svc, args, min = 40) {
   for (const f of j.testResults) {
     const file = relative(join(ROOT, dirOf(svc)), f.name);
     const bad = f.assertionResults.filter((a) => a.status === 'failed');
-    for (const a of bad) failed.push({ f: file, n: [...a.ancestorTitles, a.title].join(' > ').slice(0, 220), m: (a.failureMessages?.[0] ?? '').slice(0, 220) });
+    for (const a of bad)
+      failed.push({
+        f: file,
+        n: [...a.ancestorTitles, a.title].join(' > ').slice(0, 220),
+        m: (a.failureMessages?.[0] ?? '').slice(0, 220),
+      });
     if (f.status !== 'passed' && !bad.length) failed.push({ f: file, n: '(the file)', m: (f.message ?? '').slice(0, 300) });
   }
   return { sec, failed, total: j.testResults.reduce((n, f) => n + f.assertionResults.length, 0), files: j.testResults.length };
 }
-const build = (p) => spawnSync('pnpm', ['turbo', 'run', 'build', `--filter=@intafaced/${p}`, '--output-logs=errors-only'], { encoding: 'utf8' }).status;
+const build = (p) =>
+  spawnSync('pnpm', ['turbo', 'run', 'build', `--filter=@intafaced/${p}`, '--output-logs=errors-only'], { encoding: 'utf8' }).status;
 const key = (x) => x.f + '\t' + x.n;
 for (const svc of job.svcs) {
   const ms = exam.filter((m) => (m.svcs ?? [m.svc]).includes(svc));
@@ -44,19 +54,31 @@ for (const svc of job.svcs) {
   const known = new Set(base.failed.map(key));
   const flakyFiles = new Set(base.failed.map((x) => x.f));
   for (const m of ms) {
-    if (!existsSync(m.file)) { keep({ id: m.id, svc, gone: 'the file is not there' }); continue; }
+    if (!existsSync(m.file)) {
+      keep({ id: m.id, svc, gone: 'the file is not there' });
+      continue;
+    }
     const src = readFileSync(m.file, 'utf8');
     const n = src.split(m.find).length - 1;
-    if (n < 1 || (n > 1 && !m.first)) { keep({ id: m.id, svc, gone: `the code is there ${n} times` }); continue; }
+    if (n < 1 || (n > 1 && !m.first)) {
+      keep({ id: m.id, svc, gone: `the code is there ${n} times` });
+      continue;
+    }
     const i = src.indexOf(m.find);
     writeFileSync(m.file, src.slice(0, i) + m.repl + src.slice(i + m.find.length));
     const pkg = m.file.startsWith('packages/') && m.file.split('/')[1] !== svc ? m.file.split('/')[1] : null;
     try {
-      if (pkg && build(pkg)) { keep({ id: m.id, svc, broken: 'the package does not build' }); continue; }
+      if (pkg && build(pkg)) {
+        keep({ id: m.id, svc, broken: 'the package does not build' });
+        continue;
+      }
       const fresh = (r) => r.failed.filter((x) => !known.has(key(x)) && !(flakyFiles.has(x.f) && x.n === '(the file)'));
       let how = 'related';
       let r = pkg ? { failed: [], sec: 0 } : vitest(svc, ['related', '--run', relative(dirOf(svc), m.file)], 30);
-      if (!fresh(r).length) { how = 'all'; r = vitest(svc, ['run'], 60); }
+      if (!fresh(r).length) {
+        how = 'all';
+        r = vitest(svc, ['run'], 60);
+      }
       let by = fresh(r);
       // A failure counts only when it fails again with the mistake still in.
       if (by.length) {

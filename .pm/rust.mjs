@@ -54,7 +54,13 @@ function plant() {
 }
 const pk = job.svcs.flatMap((s) => ['-p', s]);
 const sh = (args, env = {}, min = 40) =>
-  spawnSync('cargo', args, { encoding: 'utf8', maxBuffer: 1 << 30, timeout: min * 60000, killSignal: 'SIGKILL', env: { ...process.env, ...env } });
+  spawnSync('cargo', args, {
+    encoding: 'utf8',
+    maxBuffer: 1 << 30,
+    timeout: min * 60000,
+    killSignal: 'SIGKILL',
+    env: { ...process.env, ...env },
+  });
 // A mistake that does not compile is named and taken out, so the others still run.
 for (let round = 0; round < 6; round++) {
   plant();
@@ -69,7 +75,8 @@ for (let round = 0; round < 6; round++) {
       let best;
       lines.forEach((t, k) => {
         const id = t.match(/pm_on\("([^"]+)"\)/)?.[1];
-        if (id && Math.abs(k + 1 - s.line_start) <= 12 && (!best || Math.abs(k + 1 - s.line_start) < best.d)) best = { id, d: Math.abs(k + 1 - s.line_start) };
+        if (id && Math.abs(k + 1 - s.line_start) <= 12 && (!best || Math.abs(k + 1 - s.line_start) < best.d))
+          best = { id, d: Math.abs(k + 1 - s.line_start) };
       });
       if (best && !out.has(best.id)) {
         out.add(best.id);
@@ -106,5 +113,13 @@ for (const m of exam) {
   // A run that stopped early without naming a test is a catch only when it does so again.
   if (!by.length && r.exit) r = run(m.id);
   by = r.failed.filter((f) => !known.has(f));
-  keep({ id: m.id, sec: r.sec, total: r.total, exit: r.exit, n: by.length, by: by.slice(0, 25), tail: by.length || !r.exit ? undefined : r.tail.slice(-700) });
+  keep({
+    id: m.id,
+    sec: r.sec,
+    total: r.total,
+    exit: r.exit,
+    n: by.length,
+    by: by.slice(0, 25),
+    tail: by.length || !r.exit ? undefined : r.tail.slice(-700),
+  });
 }
