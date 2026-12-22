@@ -19,7 +19,7 @@ import {
   venueRecord,
   walletDoorAct,
 } from './venue.mjs';
-import { confirmStopToEntry } from './venue-exits.mjs';
+import { confirmBreakeven } from './venue-exits.mjs';
 
 // J-derivatives-32 "I set and move my stop and target by dragging them on the chart, and move my stop to breakeven in one
 // press", in the running app (docs/roadmap/journeys.json), on the futures desk under the launch money model
@@ -437,11 +437,13 @@ test(`${J} #1 opens the futures desk: the chart first with the long's entry, sto
   await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${LONG}"]`)).toBeVisible();
   await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${SHORT}"]`)).toBeVisible();
 
-  // The top strip, after fees from the venue's figures: the short has no stop, so it is named in place of a loss total.
-  await expect(strip().getByTestId('venue-risk-stops')).toHaveText(`No stop on ${SHORT}`);
+  // The account's totals, after fees from the venue's figures: the short has no stop, so there is no loss total and it is named.
+  await expect(strip().getByTestId('venue-risk-stops')).toHaveText('Incomplete');
   await expect(strip().getByTestId('venue-risk-targets')).toHaveAttribute('data-value', fromUnits(netAt(basis, TARGET)));
-  await expect(strip()).toContainText('After the venue’s fee and ours, in and out');
-  await expect(strip().getByTestId('venue-risk-no-stop')).toHaveText(`no stop on ${SHORT}`);
+  await expect(strip()).toContainText('Open P&L after fees');
+  await expect(strip().getByTestId('venue-risk-no-stop').locator('summary')).toHaveText('1 position without a stop');
+  await expect(strip().getByTestId('venue-risk-no-stop').locator('li')).toHaveCount(1);
+  await expect(strip().getByTestId('venue-risk-no-stop')).toContainText(SHORT);
   run.write({ riskAtStop: String(atStop) });
   await stepPicture(page);
 });
@@ -565,12 +567,11 @@ test(`${J} #6 presses Breakeven on the entry line on the chart while the mark ha
   const writes = doorWrites();
   await page
     .getByTestId('exit-line-entry-actions')
-    .getByRole('button', { name: `Stop to entry ${LONG}`, exact: true })
+    .getByRole('button', { name: `Move the stop on ${LONG} to breakeven`, exact: true })
     .click();
   const refused = page.getByTestId('breakeven-note');
   await expect(refused).toHaveAttribute('data-tone', 'bad', { timeout: 20_000 });
   await expect(refused).toHaveAttribute('data-code', 'trade.protection_wrong_side');
-  await expect(refused).toContainText('The stop can’t go to entry.');
   await expect(refused).toContainText(`Breakeven (${breakeven}) is on the wrong side of the mark price (now ${MARK})`);
   await expect(refused).toContainText('Nothing was prepared.');
   // Nothing sent: no submit and no signature; the venue's stop is where it was.
@@ -594,16 +595,16 @@ test(`${J} #5 presses Breakeven on the long's position row with the mark past br
   await page
     .getByTestId('venue-positions')
     .locator(`tr[data-symbol="${LONG}"]`)
-    .getByRole('button', { name: `Stop to entry ${LONG}`, exact: true })
+    .getByRole('button', { name: `Breakeven ${LONG}`, exact: true })
     .click();
-  await confirmStopToEntry(page);
+  await confirmBreakeven(page);
   // The new stop, then the old stop's cancel: each signed by the person.
   await continueInWallet(page);
   await continueInWallet(page);
   const basis = await basisOf(s, LONG);
   const note = page.getByTestId('breakeven-note');
   await expect(note).toHaveAttribute('data-tone', 'good', { timeout: 30_000 });
-  await expect(note).toContainText(`Your stop rests at your entry, fees included, ${s.breakeven}: the entry ${fromUnits(basis.entry)}`);
+  await expect(note).toContainText(`Your stop rests at breakeven, ${s.breakeven}: the entry ${fromUnits(basis.entry)}`);
   // The venue holds one reduce-only stop for the whole position, at the breakeven worked here from its records.
   const stops = await until(
     () => exitsOf(owner, LONG, 'stop_loss'),

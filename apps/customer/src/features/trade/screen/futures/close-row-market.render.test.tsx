@@ -609,8 +609,7 @@ describe('every open position offers Exit orders and Reverse, whichever contract
     for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
       const row = host.querySelector(`[data-testid="venue-positions"] tr[data-symbol="${symbol}"]`)!;
       expect(button(row, `Exit orders ${symbol}`)?.disabled).toBe(false);
-      const flip = symbol === 'BTC-PERP' ? 'Flip BTC-PERP short to long' : 'Flip ETH-PERP long to short';
-      expect(button(row, flip)?.disabled).toBe(false);
+      expect(button(row, `Reverse ${symbol}`)?.disabled).toBe(false);
     }
     await act(async () => button(host, 'Exit orders ETH-PERP')!.click());
     const dialog = document.querySelector('[data-testid="protect-dialog"]')!;
@@ -620,7 +619,7 @@ describe('every open position offers Exit orders and Reverse, whichever contract
     await pass(10);
     expect(createProtection).not.toHaveBeenCalled();
     await pass(700);
-    await act(async () => button(document, 'Confirm exit order')!.click());
+    await act(async () => button(document, 'Confirm stop loss')!.click());
     await pass(10);
     expect(createProtection).toHaveBeenCalledTimes(1);
     expect(createProtection.mock.calls[0]![0]).toMatchObject({
@@ -633,9 +632,9 @@ describe('every open position offers Exit orders and Reverse, whichever contract
     expect(dialog.querySelector('[data-testid="protection-outcome"]')).not.toBeNull();
   });
 
-  it('Flip on the ETH-PERP row closes the ETH-PERP position at a price on its own tick', async () => {
-    expect(button(host, 'Flip ETH-PERP long to short')?.disabled).toBe(false);
-    await act(async () => button(host, 'Flip ETH-PERP long to short')!.click());
+  it('Reverse on the ETH-PERP row closes the ETH-PERP position at a price on its own tick', async () => {
+    expect(button(host, 'Reverse ETH-PERP')?.disabled).toBe(false);
+    await act(async () => button(host, 'Reverse ETH-PERP')!.click());
     await vi.waitFor(() => expect(document.querySelector('[data-testid="reverse-cost"]')?.textContent).toContain('2,985'));
     await pass(700);
     const confirm = button(document, 'Sign the reverse')!;

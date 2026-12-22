@@ -66,7 +66,7 @@ const line = (scope, name) => scope.locator(`[data-line="${name}"]`);
  * was a moment before. In run 44570528831 the Trade history click on a reloaded desk left Open orders shown.
  */
 async function bottomTab(page, name) {
-  const tab = page.getByTestId('venue-bottom').getByRole('tab', { name, exact: true });
+  const tab = page.getByRole('tab', { name, exact: true });
   await tab.click();
   await expect(tab, `the ${name} tab is the one shown after its click`).toHaveAttribute('aria-selected', 'true');
 }

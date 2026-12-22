@@ -9,7 +9,6 @@ export const DESK_RESET_PLAN = {
   orders: 'reset',
   sorts: 'reset',
   keys: 'reset',
-  words: 'kept',
   chart: 'inside',
 } as const satisfies Record<keyof DeskSettingsValue, Fate>;
 

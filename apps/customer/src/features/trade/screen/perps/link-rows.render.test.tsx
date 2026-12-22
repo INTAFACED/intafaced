@@ -140,7 +140,7 @@ describe('rows of a linked list panel', () => {
       );
     await drawPast('ETH-PERP');
     expect(host.querySelector('output')!.textContent).toBe('ETH-PERP ETH-PERP');
-    expect(hidden()).toEqual(['Showing ETH only, 2 rows hiddenShow every market']);
+    expect(hidden()).toEqual(['ETH only · 2 rows hiddenShow all']);
     await drawPast(null);
     expect(hidden()).toEqual([]);
   });
@@ -187,13 +187,13 @@ describe('rows of a linked list panel', () => {
   it('a table kept to one market says so and counts the rows it hides, on every tab', async () => {
     await draw({ only: 'ETH-PERP' });
     expect(rowsOf('venue-positions')).toHaveLength(1);
-    expect(hidden()).toEqual(['Showing ETH only, 1 row hiddenShow every market']);
+    expect(hidden()).toEqual(['ETH only · 1 row hiddenShow all']);
     await show('Open orders');
     expect(rowsOf('venue-open-orders')).toHaveLength(2);
-    expect(hidden()).toEqual(['Showing ETH only, 2 rows hiddenShow every market']);
+    expect(hidden()).toEqual(['ETH only · 2 rows hiddenShow all']);
     await show('History');
     expect(rowsOf('venue-fills')).toHaveLength(1);
-    expect(hidden()).toEqual(['Showing ETH only, 1 row hiddenShow every market']);
+    expect(hidden()).toEqual(['ETH only · 1 row hiddenShow all']);
   });
 
   // Catches: a line about hidden rows on a table that hides none, or a switch that does nothing.

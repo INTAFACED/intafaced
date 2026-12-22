@@ -1,8 +1,8 @@
 import { useBalance, useDeskView } from './desk-view';
-import { useOrderDrop } from './order-drop';
-import { sendOneCancel } from './cancel-one';
+import { useCancelOne } from './cancel-one';
+import { restsOnVenue, WorkResting, type RestingWork } from './resting-work';
 import { useSendReview } from '../../venue/use-send-review';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Segmented } from '@intafaced/ui/lit';
@@ -24,10 +24,13 @@ import {
   draftId,
   heldReadSeconds,
   isNotOffered,
+  keys,
   leverageTimes,
+  partOf,
   type AsOf,
   type VenueFill,
   type VenueMarket,
+  type OrderIntent,
   type VenueOrder,
   type VenuePosition,
   type VenuePreview,
@@ -41,11 +44,9 @@ import {
   OrdersTable,
   OutcomeLine,
   VENUE_POLL_MS,
-  heldKeys,
   heldTags,
   outcomeText,
   ReadBack,
-  useDeskSigning,
   useVenueApi,
   partialEnd,
   word,
@@ -56,6 +57,7 @@ import {
   ReadProblem,
   orderTypeWords,
 } from '../../venue/VenueKit';
+import { useDeskStatus } from '../../venue/VenueSession';
 import { groupVenueFillsByOrder, type VenueFillGroup, type VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
 import { closedPositionsOf, moneyUnit, type ClosedPosition } from './venue-history-logic';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
@@ -64,14 +66,7 @@ import { futuresVenueCopy } from './venue-copy';
 import { SessionFirst, useSessionFirst, useSessionRefused } from '../../venue/VenueSession';
 import { smallestWords, underSmallestOrder, type UnderSmallest } from './smallest-order';
 import { AtMark } from './at-mark';
-import { closeWorstPrice } from './close-prices';
-import { bestPricesNow, closeAmount, closeOrder, closePrice, type CloseOrder } from './close-order';
-import { closeStillAsked } from './closes-asked';
-import { closeIdOf } from './flatten-logic';
-import { closeByHold, heldCloseOf, HOLD_PERCENT, holdWaits, type HoldPart } from './hold-close';
-import { HeldClosesSaid, HoldKey, useHeldCloses, type WhyNotHeld } from './HoldKey';
-import { KeyHint } from './KeyHint';
-import { positionKeysCopy } from './position-keys-copy';
+import { closeMarketPrice, closeWorstPrice } from './close-prices';
 import { VenueCancelMany, VenueEditOrder } from '../desk/VenueOrderChanges';
 import { entryKindOf } from '../../venue/waiting-entry';
 import { VenueDeadMan } from '../desk/VenueDeadMan';
@@ -91,17 +86,28 @@ import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
-import { useSummit } from '../summit/summit-context';
+import { useOnDesk } from '../summit/on-desk';
 import { usePanelKeys } from '../perps/panel-keys';
-import { usePanelMarket, useRowInView, useRowPick, useRowsMarket } from '../perps/panel-market';
+import { useHeadTitleAt, usePanelMarket, usePanelRows, useRowInView, useRowPick, useRowsMarket } from '../perps/panel-market';
 import { RowsNote } from '../perps/link-rows';
 import { linkCopy } from '../perps/link-copy';
 import { HistoryTrades, HistoryBar, OPENING_HISTORY, PastOrdersNote, usePastOrders } from './history-panel';
 import { historyCopy } from './history-copy';
 import type { HistoryFilter } from './history-model';
 import { positionCopy } from './position-copy';
-import { LiquidationAway, PositionTotals, StopCell, useHeldOrder, useNearLiquidation } from './position-table';
+import {
+  LiquidationAway,
+  PositionTotals,
+  RowMargin,
+  RowMore,
+  RowMoreKey,
+  StopCell,
+  useHeldOrder,
+  useNearLiquidation,
+} from './position-table';
+import { foldsKeys, useRowRoom, useWideEnough } from './position-room';
 import { liveFirst, stopOf, urgencyOf } from './position-urgency';
+import { useAskedPosition } from './asked-row';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 
@@ -146,6 +152,8 @@ function VenueCalculatorWithFees({
   );
 }
 
+const TABS_IN_HEAD = 800;
+
 export interface BlotterDesk {
   onTrade: () => void;
   placeAgain?: (order: VenueOrder, fill: TicketFill) => (() => void) | null;
@@ -181,29 +189,17 @@ export function Blotter({
   const { hideBalances } = useDeskView();
   const s = spotVenueCopy.useCopy().t;
   const place = useDeskPlace();
-  const summit = useSummit();
+  const summit = useOnDesk();
   const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding' | 'calculator' | 'venues'>(
     () => only ?? (desk.allVenues && place === 'positions' ? 'venues' : 'positions'),
   );
-  const keysHeld = useMemo(() => heldKeys(owner), [owner]);
   const tags = useMemo(() => heldTags(owner), [owner]);
   const held = saidBy(account.positions);
   const resting = saidBy(account.openOrders);
   const fills = saidBy(account.fills).data;
   const open = resting.data?.value ?? null;
   const tagOf = (clientOrderId: string) => open?.find((o) => o.venueClientOrderId === clientOrderId)?.label ?? tags.get(clientOrderId);
-  const [cancelResult, setCancelResult] = useState<{ order: VenueOrder; answer: ActionResult } | null>(null);
-  const drop = useOrderDrop({
-    owner,
-    markets: perps,
-    send: async (order, terms) => {
-      const key = keysHeld.get(order.venueClientOrderId ?? '');
-      const answer = await sendOneCancel({ run, owner, order, key, cancelsPerAction: status.cancelsPerAction ?? 0, terms });
-      if (!answer) return;
-      setCancelResult({ order, answer });
-      account.reload();
-    },
-  });
+  const drop = useCancelOne({ owner, markets: perps, status, run, onDone: account.reload });
   const [editing, setEditing] = useState<VenueOrder | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const narrowed = usePanelMarket();
@@ -224,6 +220,11 @@ export function Blotter({
   const [history, setHistory] = useState(OPENING_HISTORY);
   const past: HistoryFilter = { ...history, market: narrowed?.symbol ?? history.market };
   const docked = useAppProduct() === 'desktop';
+  const headAt = useHeadTitleAt();
+  const room = useWideEnough(TABS_IN_HEAD);
+  const tabsAt = summit && !only && room.wide ? headAt : null;
+  const asked = useAskedPosition();
+  useWhenSet(only ? null : asked, () => setTab('positions'));
   const venuesKey = desk.allVenues ? (
     <Button
       tone="bare"
@@ -238,32 +239,35 @@ export function Blotter({
   const empty = (kind: DeskEmptyKind, text: string) => ({
     empty: <DeskEmpty kind={kind} text={text} asset={narrowed?.asset ?? market.baseAsset} onTrade={desk.onTrade} />,
   });
+  const tabs = only ? null : (
+    <Segmented
+      options={[
+        { value: 'positions', label: t('Positions') },
+        { value: 'orders', label: t('Orders') },
+        { value: 'history', label: t('History') },
+        { value: 'funding', label: t('Funding') },
+        { value: 'calculator', label: t('Calculator') },
+        ...(tab === 'venues' ? [{ value: 'venues', label: t('All venues') }] : []),
+      ]}
+      value={tab}
+      onChange={(x) => setTab(x as typeof tab)}
+      label={t('Positions')}
+    />
+  );
   return (
     <section
       className="lt-panel pd-blotter"
       data-testid={only ? `venue-blotter-${only}` : 'venue-blotter'}
       data-lit-segmented={docked ? 'tabs-line' : 'title'}
+      data-shows={summit ? tab : undefined}
+      ref={room.ref}
     >
       {only || !docked ? null : (
-        <h2 className="widget-title" data-panel-title="">
+        <h2 className={summit ? 'lt-sr' : 'widget-title'} data-panel-title="">
           {t('Positions')}
         </h2>
       )}
-      {only ? null : (
-        <Segmented
-          options={[
-            { value: 'positions', label: t('Positions') },
-            { value: 'orders', label: t('Orders') },
-            { value: 'history', label: t('History') },
-            { value: 'funding', label: t('Funding') },
-            { value: 'calculator', label: t('Calculator') },
-            ...(tab === 'venues' ? [{ value: 'venues', label: t('All venues') }] : []),
-          ]}
-          value={tab}
-          onChange={(x) => setTab(x as typeof tab)}
-          label={t('Positions')}
-        />
-      )}
+      {tabsAt ? createPortal(tabs, tabsAt) : tabs}
       {summit && !only ? <div className="pd-tabs-side" ref={setSide} /> : null}
       {venuesKey && headKeys ? createPortal(venuesKey, headKeys) : headKeys === undefined ? venuesKey : null}
       {tab === 'venues' ? desk.allVenues : null}
@@ -328,13 +332,7 @@ export function Blotter({
               onCancel={drop.cancel}
             />
           )}
-          <OutcomeLine
-            result={cancelResult?.answer ?? null}
-            owner={owner}
-            onSession={() => {
-              if (cancelResult) drop.cancel(cancelResult.order);
-            }}
-          />
+          <OutcomeLine result={drop.last?.answer ?? null} owner={owner} onSession={drop.again} />
           <VenueDeadMan status={status} owner={owner} run={run} />
           <VenueCancelMany
             orders={open}
@@ -444,8 +442,7 @@ function PositionsTable({
   const p = venueProtectCopy.useCopy().t;
   const x = exitLinesCopy.useCopy().t;
   const pos = positionCopy.useCopy().t;
-  const k = positionKeysCopy.useCopy().t;
-  const summit = useSummit();
+  const summit = useOnDesk();
   const docked = useAppProduct() === 'desktop';
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
@@ -470,11 +467,31 @@ function PositionsTable({
   const still = useHeldOrder(sorting.rows, symbolOf, sorting.sorts);
   const pick = useRowPick(rows, symbolOf, symbolOf);
   const inView = useRowInView();
+  const everyRow = usePanelRows()?.showAll;
+  const asked = useAskedPosition();
+  const held = asked && rows.some((row) => row.symbol === asked.symbol);
+  useWhenSet(asked && (held || everyRow) ? asked : null, (one) => {
+    if (!held) return everyRow?.();
+    one.met = true;
+    const row = room.at.current?.querySelector<HTMLElement>(`tr[data-symbol="${CSS.escape(one.symbol)}"]`);
+    row?.scrollIntoView({ block: 'nearest' });
+    row?.querySelector<HTMLElement>('[data-cell="actions"] button')?.focus({ focusVisible: true } as FocusOptions);
+  });
+  const hidden = sorting.tableProps.view?.value.hide ?? [];
+  const room = useRowRoom(summit, rows.map(symbolOf).join(' '));
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const listId = useId();
+  const more = (symbol: string) =>
+    setOpened((now) => {
+      const next = new Set(now);
+      if (!next.delete(symbol)) next.add(symbol);
+      return next;
+    });
+  const modeOf = (row: VenuePosition) => `${leverageTimes(row.leverageBps)}${summit ? '×' : 'x'} ${t(`mode_${row.marginMode}`)}`;
   const closeOf = (row: VenuePosition) => (
     <CloseControl
       position={row}
       old={said.old}
-      quiet={said.quiet || failure !== null}
       figuresAsOf={positions?.asOf ?? null}
       market={marketOf(row.symbol)}
       owner={owner}
@@ -483,64 +500,30 @@ function PositionsTable({
       onDone={onDone}
     />
   );
-  const deskKeysOf = (row: VenuePosition) => {
-    const market = marketOf(row.symbol);
-    const sideWord = (side: 'long' | 'short') => word(v, 'side', side).toLowerCase();
-    const words = {
-      symbol: row.symbol,
-      asset: market?.baseAsset ?? row.symbol,
-      side: sideWord(row.side),
-      opposite: sideWord(row.side === 'long' ? 'short' : 'long'),
-    };
-    return (
-      <>
-        <Button
-          tone="quiet"
-          size="sm"
-          className="pd-row-key"
-          disabled={breakevenBusy}
-          aria-label={k('Stop to entry on', words)}
-          title={k('Stop to entry hint', words)}
-          onClick={() => onBreakeven(row.symbol)}
-        >
-          {k('Stop to entry')}
-        </Button>
-        <Button
-          tone="quiet"
-          size="sm"
-          className="pd-row-key"
-          disabled={market === null}
-          aria-label={k('Exits on', words)}
-          title={k('Exits hint', words)}
-          onClick={() => setOpen({ kind: 'protect', position: row })}
-        >
-          {k('Exits')}
-        </Button>
-        <Button
-          tone="quiet"
-          size="sm"
-          className="pd-row-key pd-flip-key"
-          disabled={market === null}
-          aria-label={k('Flip on', words)}
-          title={k('Flip hint', words)}
-          onClick={() => setOpen({ kind: 'reverse', position: row })}
-        >
-          {k('Flip')}
-        </Button>
-        <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} again={() => onBreakeven(row.symbol)} />
-      </>
-    );
-  };
+  const folded = summit && foldsKeys(room.step.tier);
+  const breakevenOf = (row: VenuePosition) => (
+    <Button
+      tone="secondary"
+      disabled={breakevenBusy}
+      aria-label={x('Breakeven on row', { symbol: row.symbol })}
+      onClick={() => onBreakeven(row.symbol)}
+    >
+      {x('Breakeven')}
+    </Button>
+  );
+  const reverseOf = (row: VenuePosition) => (
+    <Button
+      tone="secondary"
+      disabled={marketOf(row.symbol) === null}
+      aria-label={p('Reverse button', { symbol: row.symbol })}
+      onClick={() => setOpen({ kind: 'reverse', position: row })}
+    >
+      {p('Reverse key')}
+    </Button>
+  );
   const keysOf = (row: VenuePosition) => (
     <>
-      <Button
-        tone="secondary"
-        disabled={breakevenBusy}
-        aria-label={x('Breakeven on row', { symbol: row.symbol })}
-        onClick={() => onBreakeven(row.symbol)}
-      >
-        {x('Breakeven')}
-      </Button>{' '}
+      {folded ? null : breakevenOf(row)}{' '}
       <Button
         tone="secondary"
         disabled={marketOf(row.symbol) === null}
@@ -549,14 +532,15 @@ function PositionsTable({
       >
         {p('Protect key')}
       </Button>{' '}
-      <Button
-        tone="secondary"
-        disabled={marketOf(row.symbol) === null}
-        aria-label={p('Reverse button', { symbol: row.symbol })}
-        onClick={() => setOpen({ kind: 'reverse', position: row })}
-      >
-        {p('Reverse key')}
-      </Button>
+      {folded ? null : reverseOf(row)}
+      {summit ? (
+        <>
+          <RowMargin position={row} hidden={hidden} mode={modeOf(row)} />
+          {folded || room.step.out.length > 0 ? (
+            <RowMoreKey id={`${listId}${row.symbol}`} symbol={row.symbol} open={opened.has(row.symbol)} press={() => more(row.symbol)} />
+          ) : null}
+        </>
+      ) : null}
       <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} again={() => onBreakeven(row.symbol)} />
     </>
   );
@@ -588,12 +572,12 @@ function PositionsTable({
       key: 'size',
       label: t('Quantity column'),
       align: 'end',
-      cell: (row) => shown(row.size),
+      cell: (row) => shown(onDesk(displayAmount(row.size), row.size)),
       cellMarks: () => ({ 'data-cell': 'size' }),
     },
     {
       key: 'value',
-      label: t('Market value'),
+      label: summit ? pos('Value column') : t('Market value'),
       align: 'end',
       cell: (row) => <AtMark position={row}>{(at) => money(positionValue(at))}</AtMark>,
       cellMarks: () => ({ 'data-cell': 'value' }),
@@ -654,7 +638,7 @@ function PositionsTable({
       key: 'leverage',
       label: t('Leverage'),
       align: 'end',
-      cell: (row) => `${leverageTimes(row.leverageBps)}x ${t(`mode_${row.marginMode}`)}`,
+      cell: modeOf,
       cellMarks: () => ({ 'data-cell': 'leverage' }),
     },
     {
@@ -664,7 +648,11 @@ function PositionsTable({
       align: 'end',
       cell: (row) => (
         <>
-          <Known value={row.liquidationPrice} render={(value) => <MarketPrice value={value} tick={tickOf(row.symbol)} hide={shown} />} />
+          {summit && !row.liquidationPrice.known && !('none' in row.liquidationPrice && row.liquidationPrice.none) ? (
+            pos('Unknown')
+          ) : (
+            <Known value={row.liquidationPrice} render={(value) => <MarketPrice value={value} tick={tickOf(row.symbol)} hide={shown} />} />
+          )}
           {summit ? <LiquidationAway position={row} /> : null}
         </>
       ),
@@ -681,12 +669,64 @@ function PositionsTable({
           },
         ]
       : []),
-    { key: 'keys', label: '', cell: docked ? deskKeysOf : keysOf, cellMarks: () => ({ 'data-cell': 'keys' }) },
+    { key: 'keys', label: '', cell: keysOf, cellMarks: () => ({ 'data-cell': 'keys' }) },
     { key: 'actions', label: '', cell: closeOf, cellMarks: () => ({ 'data-cell': 'actions' }) },
   ];
+  const outOf = (row: VenuePosition) => {
+    const said = folded ? [] : ['margin', 'leverage'];
+    const figures = deskColumns.filter((c) => room.step.out.includes(c.key) && !hidden.includes(c.key) && !said.includes(c.key));
+    return opened.has(row.symbol) && (folded || room.step.out.length > 0) ? (
+      <RowMore id={`${listId}${row.symbol}`} position={row} columns={figures}>
+        {folded ? (
+          <p className="pd-row-more-keys">
+            {breakevenOf(row)} {reverseOf(row)}
+          </p>
+        ) : null}
+      </RowMore>
+    ) : null;
+  };
+  const drawn: Column<VenuePosition>[] = summit
+    ? [
+        ...SUMMIT_ORDER.flatMap((key) => deskColumns.find((c) => c.key === key) ?? []),
+        { key: 'more', label: '', cell: outOf, cellMarks: () => ({ 'data-cell': 'more' }) },
+      ]
+    : deskColumns;
+  const kept = sorting.tableProps.view?.value.order ?? [];
+  const placeOf = (key: string) => (kept.includes(key) ? kept.indexOf(key) : kept.length + Object.keys(COLUMN_SHARE).indexOf(key));
+  const shares = Object.keys(COLUMN_SHARE)
+    .filter((key) => key !== 'market' && !hidden.includes(key) && !room.step.out.includes(key))
+    .sort((a, b) => placeOf(a) - placeOf(b));
+  const tracks = ['market', ...shares].map((key) => `minmax(max-content, ${COLUMN_SHARE[key]}fr)`).join(' ');
+  const table = (
+    <Table
+      caption={t('Positions')}
+      dense
+      scroll
+      {...sorting.tableProps}
+      {...pick}
+      {...inView}
+      columns={sorting.columns(drawn)}
+      rows={summit ? still.rows : sorting.rows}
+      rowKey={symbolOf}
+      rowMarks={(row) => ({ 'data-symbol': row.symbol })}
+      empty={desk.empty}
+    />
+  );
   return (
-    <div data-testid="venue-positions" data-lit-keys="row" data-last-known={said.quiet || undefined} {...(summit ? still.holds : {})}>
-      {docked ? <HeldClosesSaid owner={owner} symbols={rows.map(symbolOf)} /> : null}
+    <div
+      data-testid="venue-positions"
+      data-lit-keys="row"
+      data-last-known={said.quiet || undefined}
+      {...(summit
+        ? {
+            ...still.holds,
+            'data-tier': room.step.tier,
+            'data-brief': room.step.brief ? '' : undefined,
+            'data-out': room.step.out.join(' '),
+            style: { '--pd-cols': tracks } as React.CSSProperties,
+          }
+        : {})}
+    >
       <ReadProblem failure={failure} venueName={venueName} kept={said.data !== null} />
       <RowsNote total={said.data?.value.length} shown={positions?.value.length} />
       {rows.length === 0 && !positions ? (
@@ -694,22 +734,12 @@ function PositionsTable({
           <ReadingRows of="positions" venueName={venueName} />
         )
       ) : (
-        <Table
-          caption={t('Positions')}
-          dense
-          scroll
-          {...sorting.tableProps}
-          {...pick}
-          {...inView}
-          columns={sorting.columns(deskColumns)}
-          rows={summit ? still.rows : sorting.rows}
-          rowKey={symbolOf}
-          rowMarks={(row) => ({ 'data-symbol': row.symbol })}
-          empty={desk.empty}
-        />
+        <div className="pd-rows" ref={room.ref}>
+          {table}
+        </div>
       )}
-      <PositionTotals rows={sorting.rows} perps={perps} hidden={sorting.tableProps.view?.value.hide ?? []} at={totalsAt} />
-      {said.quiet ? <LastSaidLine of={said.data} /> : <AsOfLine of={positions} />}
+      <PositionTotals rows={sorting.rows} perps={perps} hidden={hidden} at={totalsAt} asOf={said.quiet ? null : positions} />
+      {said.quiet ? <LastSaidLine of={said.data} /> : summit ? null : <AsOfLine of={positions} />}
       {open && dialogMarket && open.kind !== 'reverse' ? (
         <ProtectDialog
           market={dialogMarket}
@@ -755,6 +785,37 @@ const recentKey = (row: VenueOrderHistoryEntry) =>
   row.order.venueClientOrderId ?? row.order.venueOrderId ?? `${row.order.symbol}:${row.placedAt}`;
 const recentSymbol = (row: VenueOrderHistoryEntry) => row.order.symbol;
 
+const COLUMN_SHARE: Readonly<Record<string, number>> = {
+  market: 119,
+  side: 56,
+  size: 68,
+  value: 105,
+  entry: 92,
+  mark: 95,
+  unrealised: 94,
+  'unrealised-pct': 95,
+  liquidation: 162,
+  stop: 247,
+};
+
+const SUMMIT_ORDER = [
+  'market',
+  'side',
+  'size',
+  'value',
+  'entry',
+  'mark',
+  'last',
+  'unrealised',
+  'unrealised-pct',
+  'margin',
+  'leverage',
+  'liquidation',
+  'stop',
+  'keys',
+  'actions',
+];
+
 const OPENING_SORT: SortState = { columnId: 'market', direction: 'asc' };
 const URGENT_FIRST: SortState = { columnId: 'stop', direction: 'asc' };
 
@@ -772,6 +833,7 @@ const POSITION_SORT: DeskColumnKeys<VenuePosition> = {
 };
 
 const CLOSE_HOLD_WAIT_MAX_MS = 15_000;
+const CLOSE_BEST_PRICES_MAX_MS = 3_000;
 const CLOSE_POSITION_MAX_MS = 3_000;
 const reduceOnlyMayGoUnread = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
 
@@ -780,7 +842,7 @@ interface CloseFacts {
   readonly part: number;
   readonly sentBefore: boolean;
   readonly small: UnderSmallest | null;
-  readonly intent: CloseOrder;
+  readonly intent: OrderIntent;
   readonly position: VenuePosition;
   readonly positionAsOf: string | null;
   readonly preview: AsOf<VenuePreview> | null;
@@ -797,7 +859,6 @@ function closePart(percent: string): number | null {
 export function CloseControl({
   position,
   old,
-  quiet = false,
   figuresAsOf,
   market,
   owner,
@@ -808,7 +869,6 @@ export function CloseControl({
 }: {
   position: VenuePosition;
   old: boolean;
-  quiet?: boolean;
   figuresAsOf: string | null;
   market: VenueMarket | null;
   owner: string;
@@ -822,15 +882,7 @@ export function CloseControl({
   const v = venueCopy.useCopy().t;
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const venue = useVenueApi();
-  const k = positionKeysCopy.useCopy().t;
-  const { holdToClose } = useDeskView();
-  const signing = useDeskSigning();
-  const signingNow = useRef(signing);
-  signingNow.current = signing;
-  const percentBox = useRef<HTMLSpanElement | null>(null);
-  const heldNow = heldCloseOf(useHeldCloses(), owner, position.symbol);
-  const docked = useAppProduct() === 'desktop';
-  const opening = docked ? '100' : '40';
+  const opening = useAppProduct() === 'desktop' ? '100' : '40';
   const [percent, setPercent] = useState(asked ? String(asked.percent) : opening);
   const part = closePart(percent);
   const [result, setResult] = useState<{ amount: string; asset: string; result: ActionResult } | null>(null);
@@ -901,31 +953,11 @@ export function CloseControl({
     void review.open(ask);
   });
 
-  function reviewClose(share = part) {
-    if (!market || share === null) return;
+  function reviewClose() {
+    if (!market || part === null) return;
     setProblem(null);
     held.current = { position, asOf: figuresAsOf };
-    void review.open({ market, part: share });
-  }
-
-  function hold(which: HoldPart) {
-    if (!market || closeSlippageBps === null) return;
-    if (closeStillAsked({ owner, elsewhere: null, id: closeIdOf(position) })) return reviewClose(HOLD_PERCENT[which]);
-    const signsAlone = () => signingNow.current?.live != null;
-    void closeByHold({ owner, position, market, part: which, closeSlippageBps, venue, run, signsAlone, onDone });
-  }
-
-  function whyNotHeld(which: HoldPart): WhyNotHeld | null {
-    if (holdToClose === false) return 'off';
-    if (holdToClose === 'unread') return 'settings';
-    if (!signing?.live) return 'session';
-    if (old || quiet) return 'old';
-    if (read !== null && settledId !== read.clientOrderId) return 'asked';
-    if (closeSlippageBps === null) return 'limit';
-    if (which === 'close' && part !== 100) return 'custom';
-    if (!market) return 'small';
-    const size = closeAmount({ position, market }, HOLD_PERCENT[which]);
-    return parseAmount(size) <= 0n || underSmallestOrder(market, { size, markPrice: position.markPrice }) ? 'small' : null;
+    void review.open({ market, part });
   }
 
   function closeAll(market: VenueMarket) {
@@ -939,6 +971,7 @@ export function CloseControl({
     part: number,
     { position, asOf: positionAsOf }: typeof held.current,
   ): Promise<CloseFacts | null> {
+    const type = market.orderTypes.includes('market') ? 'market' : 'limit';
     const kept = draft.current;
     if (!kept?.mayRest || kept.part !== part || kept.size !== position.size)
       draft.current = {
@@ -946,11 +979,28 @@ export function CloseControl({
         size: position.size,
         id: draftId(),
         mayRest: false,
-        price: bestPricesNow(venue, market).then((best) => closePrice({ position, market }, best, closeSlippageBps)),
+        price:
+          type === 'market'
+            ? venue.bestPrices(position.symbol, AbortSignal.timeout(CLOSE_BEST_PRICES_MAX_MS)).then(
+                (best) => closeMarketPrice(position, market.tickSize, best.ok ? best.data : null, closeSlippageBps),
+                () => closeMarketPrice(position, market.tickSize, null, closeSlippageBps),
+              )
+            : Promise.resolve(closeWorstPrice(position, market.tickSize, closeSlippageBps)),
       };
     const { id, price, mayRest: sentBefore } = draft.current!;
-    const intent = closeOrder({ owner, position, market, part, id, price: await price });
-    const { amount } = intent;
+    const amount = part === 100 ? position.size : partOf(position.size, part, market.lotSize);
+    const intent: OrderIntent = {
+      kind: 'place_order',
+      symbol: position.symbol,
+      side: position.side === 'long' ? 'sell' : 'buy',
+      type,
+      amount,
+      price: await price,
+      timeInForce: 'IOC',
+      reduceOnly: true,
+      clientOrderKey: keys.close(owner, position.symbol, id),
+      builderFee: null,
+    };
     waitStop.current?.abort();
     const stop = new AbortController();
     waitStop.current = stop;
@@ -983,7 +1033,7 @@ export function CloseControl({
   const refused = problem ?? (facts ? null : review.problem);
   const tooSmall = facts?.small ? { ...smallestWords(facts.small), part: facts.part } : null;
   const wholeOnly = tooSmall !== null && tooSmall.part < 100;
-  useWhenSet(asked?.percent ?? null, () => reviewClose());
+  useWhenSet(asked?.percent ?? null, reviewClose);
   const dismiss = () => {
     review.close();
     asked?.onClose();
@@ -1147,58 +1197,6 @@ export function CloseControl({
       </div>
     );
 
-  if (docked) {
-    const words = { symbol: position.symbol, side: word(v, 'side', position.side).toLowerCase() };
-    const waits = holdWaits(heldNow);
-    const busy = market === null || waiting !== null || reading;
-    const keyFor = (which: HoldPart) => {
-      const size = market ? closeAmount({ position, market }, HOLD_PERCENT[which]) : position.size;
-      return {
-        amount: `${shown(displayAmount(size))} ${market?.baseAsset ?? ''}`,
-        about: `${position.symbol} ${words.side}`,
-        why: whyNotHeld(which),
-        what: `${position.side}:${position.size}`,
-        held: { here: heldNow?.part === which ? heldNow : null, waits },
-        onHold: () => hold(which),
-      };
-    };
-    return (
-      <div className="lt-stack" data-testid="venue-close" ref={leaves}>
-        <span className="pd-percent" ref={percentBox}>
-          <TextField
-            label={t('Close percent', { symbol: position.symbol })}
-            inputMode="numeric"
-            aria-label={t('Close percent', { symbol: position.symbol })}
-            value={percent}
-            onChange={setPercent}
-            aria-invalid={part === null || undefined}
-            hint={part === null ? t('Close percent range') : undefined}
-          />
-          <span aria-hidden="true">{k('Percent')}</span>
-          {part === null ? (
-            <KeyHint anchor={percentBox} testId="close-percent-range" tone="warn">
-              <p aria-hidden="true">{t('Close percent range')}</p>
-            </KeyHint>
-          ) : null}
-        </span>
-        <HoldKey
-          {...keyFor('close')}
-          words={part === null ? k('Close plain') : k('Close', { percent: String(part) })}
-          disabled={busy || part === null}
-          onPress={() => reviewClose()}
-        />
-        <HoldKey
-          {...keyFor('half')}
-          words={k('Half')}
-          name={k('Half on', words)}
-          disabled={busy}
-          onPress={() => reviewClose(HOLD_PERCENT.half)}
-        />
-        <div className="pd-close-notes">{notes}</div>
-        {sheet}
-      </div>
-    );
-  }
   return (
     <div className="lt-stack" data-testid="venue-close" ref={leaves}>
       <TextField
@@ -1210,7 +1208,7 @@ export function CloseControl({
         aria-invalid={part === null || undefined}
         hint={part === null ? t('Close percent range') : undefined}
       />
-      <Button tone="secondary" disabled={market === null || part === null || waiting !== null || reading} onClick={() => reviewClose()}>
+      <Button tone="secondary" disabled={market === null || part === null || waiting !== null || reading} onClick={reviewClose}>
         {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
       </Button>
       <div className="pd-close-notes">{notes}</div>
@@ -1351,13 +1349,7 @@ const mostNeededFirst = <T,>(columns: readonly Column<T>[]): Column<T>[] =>
 
 const NO_MARKETS: readonly VenueMarket[] = [];
 
-export function RecentOrders({
-  owner,
-  fills,
-  markets = NO_MARKETS,
-  panel,
-  past,
-}: {
+export function RecentOrders(props: {
   owner: string;
   fills: readonly VenueFill[] | null;
   markets?: readonly VenueMarket[];
@@ -1367,6 +1359,24 @@ export function RecentOrders({
   };
   past?: { filter: HistoryFilter; at: HTMLElement | null };
 }) {
+  const status = useDeskStatus();
+  const docked = useAppProduct() === 'desktop';
+  if (!docked || !props.panel || !status) return <RecentOrdersList {...props} work={null} />;
+  return (
+    <WorkResting owner={props.owner} status={status}>
+      {(work) => <RecentOrdersList {...props} work={work} />}
+    </WorkResting>
+  );
+}
+
+function RecentOrdersList({
+  owner,
+  fills,
+  markets = NO_MARKETS,
+  panel,
+  past,
+  work,
+}: Parameters<typeof RecentOrders>[0] & { work: RestingWork | null }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const { hideBalances } = useDeskView();
@@ -1376,7 +1386,7 @@ export function RecentOrders({
   const h = historyCopy.useCopy().t;
   const lines = exitLinesCopy.useCopy().t;
   const venue = useVenueApi();
-  const summit = useSummit();
+  const summit = useOnDesk();
   const docked = useAppProduct() === 'desktop';
   const older = usePastOrders(owner, past?.filter ?? null);
   const read = useVenueRead(
@@ -1486,7 +1496,12 @@ export function RecentOrders({
       key: 'limit',
       label: t('Limit'),
       align: 'end',
-      cell: (r) => shown(displayAmount(recentOrderLimitPrice(r.order))),
+      cell: (r) => {
+        const limit = recentOrderLimitPrice(r.order);
+        return shown(
+          limit === null || !summit ? displayAmount(limit) : priceAtTick(limit, markets.find((m) => m.symbol === r.order.symbol)?.tickSize),
+        );
+      },
       cellMarks: () => ({ 'data-cell': 'limit' }),
     },
     {
@@ -1526,14 +1541,15 @@ export function RecentOrders({
           cellMarks: () => ({ 'data-cell': 'time' }),
         }
       : { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => time(r.placedAt) },
-    ...(panel?.placeAgain
+    ...(panel?.placeAgain || work
       ? [
           {
             key: 'again',
             label: '',
             cell: (r: VenueOrderHistoryEntry) => {
+              if (work && restsOnVenue(r.order)) return work.keysOf(r.order);
               const fill = placeAgainFill(r.order);
-              const press = fill ? panel.placeAgain!(r.order, fill) : null;
+              const press = fill ? (panel?.placeAgain?.(r.order, fill) ?? null) : null;
               if (!press) return null;
               const words = { side: word(v, 'side', r.order.side), size: displayAmount(r.order.amount), symbol: r.order.symbol };
               return (
@@ -1547,7 +1563,7 @@ export function RecentOrders({
                 </Button>
               );
             },
-            cellMarks: () => ({ 'data-cell': 'again' }),
+            cellMarks: (r: VenueOrderHistoryEntry) => ({ 'data-cell': work && restsOnVenue(r.order) ? 'actions' : 'again' }),
           },
         ]
       : []),
@@ -1579,6 +1595,7 @@ export function RecentOrders({
           ) : undefined
         }
       />
+      {work?.foot}
     </div>
   );
 }
@@ -1661,7 +1678,7 @@ function Settlements({ owner }: { owner: string }) {
               cell: (s) =>
                 s.side === null
                   ? t('Settlement no position')
-                  : t('Settlement position value', { side: t(`side_${s.side}`), size: shown(s.size) }),
+                  : t('Settlement position value', { side: t(`side_${s.side}`), size: shown(onDesk(displayAmount(s.size), s.size)) }),
               cellMarks: () => ({ 'data-cell': 'position' }),
             },
             {

@@ -1,8 +1,7 @@
-import { useSummit } from '../summit/summit-context';
+import { useOnDesk } from '../summit/on-desk';
 import { widerThanCap, worstPriceSlippageBps } from './order-slippage';
 import { leverageFieldId } from './leverage-field';
-import { leverageDraftOf, type LeverageDraft } from './leverage-draft';
-import { MarginStep } from './MarginStep';
+import { MarginStep, leverageDraftOf, type LeverageDraft } from './MarginStep';
 import { stopPastLiquidation } from './stop-past-liquidation';
 import { useCrossAvailable } from './use-cross-available';
 import { Fragment, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
@@ -16,7 +15,7 @@ import { displayAmount, displayCents, formatAmount, parseAmount } from '../../..
 import { amountAtStep, priceAtTick } from '../../venue/own-step';
 import { useTimeout, useWhenSet } from '../../../../shared/outside';
 import { STALE_AFTER_MS } from './data';
-import { UNKNOWN, fmtPrice } from '../../../../data/format';
+import { fmtPrice } from '../../../../data/format';
 import { useVenueRead } from '../../venue/shared-read';
 import { useVenueBest } from '../../venue/live-reads';
 import {
@@ -61,8 +60,6 @@ import { betaRooms } from '../../../../app/beta-volt';
 import { useEmbeddedWalletAddress } from '../../../protocol';
 import { priceStepOf } from '../perps/price-step';
 import { NO_STANDING, useStandingOrder } from '../perps/ticket-defaults';
-import { useStopTyped } from '../../../../shared/draft-stop';
-import { rememberRisk } from '../../../../shared/last-risk';
 import { useReveal } from '../../../../shared/reveal';
 import { keepRowsInRoom } from '../../../../shared/rows-in-room';
 import {
@@ -92,10 +89,10 @@ import {
 } from './exits-with-entry';
 import { useEntryExits } from './EntryExits';
 import { venueProtectCopy } from './venue-protect-copy';
-import { fillEstimate, freeFor, openingCost, ticketFigures, type Quotes } from './ticket-figures';
+import { openingFeeBps, ticketSummary } from './ticket-summary';
 import { feeRows } from './ticket-fee-rows';
 import { useTicketFundingRow } from './TicketFunding';
-import { RiskLossRow, type RiskPlan } from './RiskLossRow';
+import { Fold } from './Fold';
 import { TicketExit } from './TicketExit';
 import { TicketSize } from './TicketSize';
 import {
@@ -113,12 +110,11 @@ import {
 } from './ticket-draft';
 import { ticketEntryCopy } from './ticket-entry-copy';
 import { exitPriceOf, exitResultAt, exitShownIn, type ExitBasis, type ExitKind } from './ticket-exits';
-import { nearestStep, shareOfSize, sizeOfShare, toCents, type ShareSize } from './ticket-size';
-import { sizeBelowMinimum, sizingPrice, type ValueSize } from './value-size';
+import { largestSize, nearestStep, shareOfSize, sizeOfShare, toCents, type ShareSize } from './ticket-size';
+import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, openingSize, type OpeningOrder } from './margin-short';
 import type { FeeWait } from './own-rates';
-import { centsMoney, typedMoney } from './loss-words';
-import { lossInCents, type RiskSize } from './risk-strip';
+import { lossInCents, sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
 import { VenueSplitReview, type SplitReviewData } from './VenueSplitReview';
@@ -185,7 +181,7 @@ export interface TicketFill {
   size: string;
   price?: string;
   review?: boolean;
-  whole?: { value?: string; risk?: string; stop?: string; target?: string; leverage?: number };
+  whole?: { value?: string };
 }
 export interface TicketHandle {
   fill(side: 'buy' | 'sell', fill: TicketFill): void;
@@ -197,6 +193,22 @@ export interface TicketHandle {
 }
 
 type TicketPart = 'size' | 'price' | 'trigger' | ExitKind;
+const TICKET_PARTS = ['size', 'trigger', 'price', 'take_profit', 'stop_loss'] as const satisfies readonly TicketPart[];
+interface Quotes {
+  readonly bid: string | null;
+  readonly ask: string | null;
+}
+
+function restingOrder(answer: ActionResult) {
+  if (answer.kind !== 'outcome' || !answer.outcome.accepted) return null;
+  const { order, asOf } = answer.outcome;
+  return order?.status === 'open' ? { order, asOf } : null;
+}
+
+function fillEstimate(side: 'buy' | 'sell', price: string | null, book: Quotes | null): string | null {
+  if (price === null) return null;
+  return side === 'buy' ? valuedAt('buy', price, book?.ask ?? null) : sizingPrice('market', 'sell', price, book?.bid ?? null);
+}
 
 function marketDeadline(limit: number | null, asOf: string | null) {
   if (limit === null || asOf === null) return limit;
@@ -233,7 +245,7 @@ export function Ticket({
   feeWait?: FeeWait | null;
   handle?: Ref<TicketHandle>;
 }) {
-  const summit = useSummit();
+  const summit = useOnDesk();
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
@@ -340,7 +352,7 @@ export function Ticket({
     preview: AsOf<VenuePreview>;
     expiresAt: number | null;
     priceCorrected: { asked: string; applied: string } | null;
-    plan: RiskPlan | null;
+    plan: { risk: string; stop: string; loss: string } | null;
     worth: string | null;
     exits: ExitLeg[];
     together: SentTogether | null;
@@ -358,12 +370,19 @@ export function Ticket({
       noExitTyped();
     } else if (partlySent || answer.kind === 'unknown') sent(false);
     setLast(answer);
-    notices?.add({ title: outcomeText(v, answer) });
+    if (!restingOrder(answer)) notices?.add({ title: outcomeText(v, answer) });
   };
   const noExitTyped = () => {
     exitTyped.current = { take_profit: '', stop_loss: '' };
     setClears((n) => n + 1);
   };
+  const book = account.openOrders.data;
+  const placed = last && restingOrder(last);
+  const leftTheBook =
+    !!placed &&
+    !!book &&
+    Date.parse(book.asOf) > Date.parse(placed.asOf) &&
+    !book.value.some((order) => order.venueOrderId === placed.order.venueOrderId);
   const counter = useRef(0);
   const sending = useRef(false);
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
@@ -407,16 +426,32 @@ export function Ticket({
   const bookNow: Quotes | null = best.data?.value ?? null;
   const quotes = waiting ? bookAtTrigger(waiting.price) : bookNow;
   const builderFeeBps = status.builder?.feeBps ?? null;
+  const riskSized = (on: 'buy' | 'sell', at: string | null, book: Quotes | null = quotes) => {
+    const stop = exitPriceOf('stop_loss', draft.stopLoss, exitBasis(on, fillEstimate(on, at, book), ''));
+    return sizeFromRisk({
+      risk,
+      entry: at,
+      stop: stop.ok ? stop.price : '',
+      mark: market.mark.known ? market.mark.value : null,
+      lot: market.lotSize,
+      side: on,
+      fees: { ...riskFees(market, status.builder?.feeBps ?? null), venueUnread: feeWait !== null },
+      minNotional: market.minOrderNotional ?? null,
+    });
+  };
+  const sized = fromRisk && !ladder ? riskSized(side, entry) : null;
   const riskRefusal = (refused: Extract<RiskSize, { ok: false }>, on: 'buy' | 'sell') =>
     refused.reason !== 'fee_unread'
       ? riskSizeText(t, refused, market, on)
       : feeWait?.detail
         ? t('risk_size_fee_held', { venue: status.venue.displayName, detail: feeWait.detail })
         : t('risk_size_fee_unread', { venue: status.venue.displayName });
-  const sizeOf = (from: RiskSize | null) => (from ? (from.ok ? from.size : '') : typedSize);
+  const lossShown = sized?.ok ? lossInCents(sized.lossAtStop, risk) : undefined;
+  const sizeOf = (from: typeof sized) => (from ? (from.ok ? from.size : '') : typedSize);
   const value = typedIn === 'quote' && !fromRisk && !ladder ? draft.value : null;
   const share = typedIn === 'share' && !fromRisk && !ladder ? draft.share : null;
   const sizeAt = entry === null ? null : sizingPrice(type, side, entry, quotes?.bid ?? null);
+  const bought = value === null ? null : sizeOfValue(value, sizeAt, quotes?.ask ?? null, side);
   const sizeId = useId();
   const shortId = useId();
   const exitPosition = heldPosition && parseAmount(heldPosition.size) > 0n ? heldPosition : null;
@@ -430,6 +465,21 @@ export function Ticket({
     heldNow: account.positions.data?.value,
   });
   const inUse = chosenLeverage ?? inForce;
+  const figuresOf = (on: 'buy' | 'sell', kind: 'limit' | 'market', amount: string, at: string | null, book: Quotes | null) =>
+    ticketSummary({
+      crossAvailable,
+      market,
+      side: on,
+      type: kind,
+      book: book && { bestBid: book.bid, bestAsk: book.ask },
+      size: amount,
+      entry: at,
+      fillAt: fillEstimate(on, at, book),
+      position: inUse,
+      held: heldPosition,
+      reduceOnly,
+      builderFeeBps,
+    });
   const ladderPlan = ladder ? planLadder(ladderDraft, typedSize, market, reduceOnly) : null;
   const ladderSums = ladderPlan?.ok
     ? ladderTotals(ladderPlan.rungs, {
@@ -443,36 +493,36 @@ export function Ticket({
       })
     : null;
   const balances = account.balances.data?.value ?? null;
+  const backing = marginAsset === market.quoteAsset ? (market.marginBalance ?? null) : marginAsset;
+  const marginAssetTaken = (takenAssets(market) ?? [market.quoteAsset]).includes(marginAsset);
   const emptyAccount = balances !== null && !balances.some((b) => /[1-9]/.test(b.total));
-  const free = freeFor(market, balances, marginAsset);
-  const figures = ticketFigures({
-    market,
-    quotes,
-    builderFeeBps,
-    feeUnread: feeWait !== null,
-    held: heldPosition,
-    inUse,
-    crossAvailable,
-    free,
-    reduceOnly,
-  });
-  const riskSized = (on: 'buy' | 'sell', at: string | null, book: Quotes | null = quotes) =>
-    figures.riskSized({ on, type, at, price, book, risk, stop: draft.stopLoss });
-  const sized = fromRisk && !ladder ? riskSized(side, entry) : null;
-  const lossShown = sized?.ok ? lossInCents(sized.lossAtStop, risk) : undefined;
-  const bought = value === null ? null : figures.sizeOfValue({ on: side, at: sizeAt, value, ask: quotes?.ask ?? null });
-  const largest = ladder ? null : figures.largest({ on: side, type, at: sizeAt });
+  const free =
+    !marginAssetTaken || balances === null || backing === null
+      ? null
+      : (balances.find((b) => b.asset === backing)?.free ?? (emptyAccount ? '0' : null));
+  const totalOf = (figures: { margin: string | null; fee: string | null } | null) =>
+    figures?.margin != null && figures.fee !== null ? sumDecimals([figures.margin, figures.fee]) : null;
+  const largestFor = (on: 'buy' | 'sell', kind: 'limit' | 'market', at: string | null, book: Quotes | null) =>
+    largestSize({
+      free,
+      price: at,
+      leverage: inUse ? String(inUse.leverageBps / 10_000) : null,
+      feeBps: at === null ? null : openingFeeBps(market, kind, on, at, book && { bestBid: book.bid, bestAsk: book.ask }, builderFeeBps),
+      lot: market.lotSize,
+      reduceOnly,
+      against: heldPosition && (heldPosition.side === 'long') !== (on === 'buy') ? heldPosition.size : null,
+      costOf: (amount) => totalOf(figuresOf(on, kind, amount, at, book)),
+    });
+  const largest = ladder ? null : largestFor(side, type, sizeAt, quotes);
   const shared = share === null ? null : sizeOfShare(share, largest, market.lotSize);
   const size = bought ? (bought.ok ? bought.size : '') : shared ? (shared.ok ? shared.size : '') : sizeOf(sized);
-  const summary = ladder ? null : figures.summary({ on: side, type, at: sizeAt, amount: size });
+  const summary = ladder ? null : figuresOf(side, type, size, sizeAt, quotes);
   const fillAt = fillEstimate(side, entry, quotes);
   const exits = { basis: exitBasis(side, fillAt, size), take_profit: draft.takeProfit, stop_loss: draft.stopLoss } as const;
   const exitNow = (kind: ExitKind) => exitPriceOf(kind, exits[kind], exits.basis);
   const stopNow = exitNow('stop_loss');
   const stopLoss = stopNow.ok ? stopNow.price : '';
-  useWhenSet(review && fromRisk ? risk : null, (amount) => rememberRisk({ in: 'dollars', amount }));
-  useStopTyped('ticket', market.symbol, desktop && !reduceOnly && stopLoss ? stopLoss : null);
-  const fundingRow = useTicketFundingRow(market, side);
+  const fundingRow = useTicketFundingRow(market, side, desktop);
   const liquidationEstimate = summary && summary.liquidationGap === null ? (summary.liquidation ?? summary.liquidationOnAccount) : null;
   const coveredByAccount = side === 'buy' && summary?.liquidationOnAccount != null && parseAmount(summary.liquidationOnAccount) === 0n;
   const stopPast = stopPastLiquidation({ side, stop: stopLoss, liquidation: liquidationEstimate, reduceOnly });
@@ -492,7 +542,7 @@ export function Ticket({
   const balance = useBalance();
   const ownWallet = useEmbeddedWalletAddress();
   const costs = ladder ? ladderSums : summary;
-  const marginPlusOpeningFee = openingCost(costs);
+  const marginPlusOpeningFee = totalOf(costs);
   const lacks = marginShortfall({
     cost: marginPlusOpeningFee,
     free,
@@ -524,7 +574,6 @@ export function Ticket({
     clearChecks();
   }
 
-  const [wholeOrder, setWholeOrder] = useState<object | null>(null);
   function clearTicketKeepingSideAndType() {
     edit(NOTHING_ASKED);
     noExitTyped();
@@ -621,8 +670,28 @@ export function Ticket({
   }
   const offer = splitOffer && splitOffer.request === request.current ? splitOffer : null;
 
-  function exitBasis(on: 'buy' | 'sell', at: string | null, amount: string): ExitBasis {
-    return figures.exitBasis({ on, type, at, price, amount });
+  function exitBasis(on: 'buy' | 'sell', at: string | null, amount: string, asked = { type, price }): ExitBasis {
+    const opens = openingSize({ reduceOnly: false, side: on, size: amount, position: heldPosition });
+    const known = feeWait === null;
+    const withOurs = (bps: string | null) => (bps === null || !known ? null : sumDecimals([bps, builderFeeBps ?? '0']));
+    return {
+      side: on,
+      entry: at,
+      size: opens === null ? '' : formatAmount(opens),
+      entryFeeBps:
+        at === null || !known
+          ? null
+          : openingFeeBps(
+              market,
+              asked.type,
+              on,
+              asked.type === 'limit' ? asked.price : at,
+              quotes && { bestBid: quotes.bid, bestAsk: quotes.ask },
+              builderFeeBps,
+            ),
+      exitFeeBps: withOurs(market.takerFeeBps.known ? market.takerFeeBps.value : null),
+      stepAt: (near) => priceStepOf(market, near),
+    };
   }
 
   function offStepText(at: string, key: 'Price off step' | 'exit_off_step') {
@@ -643,6 +712,17 @@ export function Ticket({
     }
   }
 
+  function sizeOfValue(typed: string, at: string | null, ask: string | null, on: 'buy' | 'sell'): ValueSize {
+    const openingOrderMinimum = market.minOrderNotional ?? null;
+    return sizeFromValue({
+      value: typed,
+      price: at,
+      lot: market.lotSize,
+      minNotional: reduceOnly ? null : openingOrderMinimum,
+      worthAt: valuedAt(on, at, ask),
+    });
+  }
+
   function clearChecks() {
     setProblem(null);
     setProblemAt(null);
@@ -652,33 +732,24 @@ export function Ticket({
     setSplitOffer(null);
     setSplitPlaced(null);
     setTierAccepted(false);
-    setWholeOrder(null);
   }
 
-  const leverageAsked = leverageDraft.times !== null && (leverageSet.data === null || chosenLeverage !== null);
-  const wholeOrderWaits = leverageAsked || (fromRisk && feeWait !== null);
-  useWhenSet(wholeOrderWaits ? null : wholeOrder, () => void openReview());
+  const [wholeOrder, setWholeOrder] = useState<object | null>(null);
+  useWhenSet(wholeOrder, () => void openReview());
   useImperativeHandle(handle, () => ({
     fill(on, { size: given, price: at, review: opens = true, whole }) {
       if (whole) {
         clearTicketKeepingSideAndType();
-        edit({
-          reduceOnly: false,
-          risk: whole.risk ?? '',
-          stopLoss: { unit: 'price', text: whole.stop ?? '' },
-          takeProfit: { unit: 'price', text: whole.target ?? '' },
-          ...(whole.risk && exitUnit === 'money' ? { exitUnit: 'price' } : {}),
-          ...(whole.leverage ? { leverage: { times: String(whole.leverage), mode: null } } : {}),
-        });
+        edit({ reduceOnly: false });
       }
-      const reviewWhole = whole && (given || whole.value || whole.risk) ? {} : null;
+      const reviewWhole = whole && (given || whole.value) ? {} : null;
       const typedIn = whole?.value ? 'quote' : 'base';
       setSide(on);
       const keepsSize = given === '' && !whole;
       edit({
         ladder: false,
         entersOn: null,
-        fromRisk: Boolean(whole?.risk),
+        ...(keepsSize && !opens ? {} : { fromRisk: false }),
         ...(keepsSize ? {} : { unit: typedIn, typedIn, value: whole?.value ?? '', size: given }),
       });
       clearChecks();
@@ -886,14 +957,13 @@ export function Ticket({
     const bookThen: Quotes | null = now?.ok ? now.data.value : waits ? bookAtTrigger(waits.price) : bookNow;
     const sizedAt = sizingPrice(type, side, effectivePrice, bookThen?.bid ?? null);
     const askNow = bookThen?.ask ?? null;
-    const boughtNow = value === null ? null : figures.sizeOfValue({ on: side, at: sizedAt, value, ask: askNow });
+    const boughtNow = value === null ? null : sizeOfValue(value, sizedAt, askNow, side);
     if (boughtNow && !boughtNow.ok) {
       if (boughtNow.reason !== 'below_minimum')
         return boughtNow.reason === 'no_value' ? refuseAt('size', v('Enter amount')) : refuseAt('price', v('Enter price'));
       return refuseAt('size', `${belowMinimumText(t, boughtNow, market)} ${t('Nothing sent')}`, 'trade.below_min_notional');
     }
-    const sharedNow =
-      share === null ? null : sizeOfShare(share, figures.largest({ on: side, type, at: sizedAt, book: bookThen }), market.lotSize);
+    const sharedNow = share === null ? null : sizeOfShare(share, largestFor(side, type, sizedAt, bookThen), market.lotSize);
     if (sharedNow && !sharedNow.ok) return refuseAt('size', shareText(sharedNow), `trade.share_size.${sharedNow.reason}`);
     const askedSize = boughtNow ? boughtNow.size : sharedNow ? sharedNow.size : canonicalDecimal(size);
     const smallNow =
@@ -909,8 +979,7 @@ export function Ticket({
     if (smallNow) {
       return refuseAt('size', `${belowMinimumText(t, smallNow, market)} ${t('Nothing sent')}`, 'trade.below_min_notional');
     }
-    const fillThen = fillEstimate(side, effectivePrice, bookThen);
-    const exitBasisNow = figures.exitBasis({ on: side, type, at: fillThen, price: effectivePrice, amount: askedSize });
+    const exitBasisNow = exitBasis(side, fillEstimate(side, effectivePrice, bookThen), askedSize, { type, price: effectivePrice });
     const exitLegs: ExitLeg[] = [];
     for (const kind of typedExits) {
       const at = exitPriceOf(kind, exits[kind], exitBasisNow);
@@ -1043,8 +1112,6 @@ export function Ticket({
     const deadline = marketDeadline(expiresAt, preview.data.asOf);
     if (deadline !== null && !(deadline > Date.now())) return setProblem(t('Quote expired'));
     setTierAccepted(false);
-    const stopLeg = exitLegs.find(([kind]) => kind === 'stop_loss')?.[1];
-    const atStop = stopLeg === undefined ? null : exitResultAt(stopLeg, exitBasisNow);
     setReview({
       request: id,
       intent,
@@ -1054,9 +1121,8 @@ export function Ticket({
       plan: sized?.ok
         ? {
             risk: canonicalDecimal(risk),
-            stop: canonicalDecimal(stopLeg ?? stopLoss),
+            stop: canonicalDecimal(exitLegs.find(([kind]) => kind === 'stop_loss')?.[1] ?? stopLoss),
             loss: sized.lossAtStop,
-            estimate: atStop?.afterFees ? atStop.money : null,
           }
         : null,
       worth,
@@ -1562,7 +1628,7 @@ export function Ticket({
       </div>
       {fromRisk ? (
         <Field
-          label={desktop ? e('Risk amount', { asset: market.quoteAsset }) : t('Risk amount', { asset: market.quoteAsset })}
+          label={t('Risk amount', { asset: market.quoteAsset })}
           inputMode="decimal"
           value={risk}
           onChange={(event) => {
@@ -1588,6 +1654,9 @@ export function Ticket({
     ownDraft.value.trim() === '' &&
     ownDraft.share.trim() === '' &&
     risk.trim() === '';
+  const noSize = ladder ? !ladderPlan?.ok : !isAbove(size, '0');
+  const blockedBy = noSize ? 'size' : bandRefusal ? 'price' : (TICKET_PARTS.find((at) => errorAt(at) !== undefined) ?? null);
+  const optionsOn = [label.trim() !== '', marginAsset !== market.quoteAsset, checklist.on, fromRisk && !ladder].filter(Boolean).length;
   const reviewKey = addFunds ? (
     <ButtonLink
       tone="primary"
@@ -1602,6 +1671,7 @@ export function Ticket({
     <Button
       tone="primary"
       data-lit-order-side={side}
+      data-blocked={blockedBy ?? undefined}
       disabled={short !== null}
       aria-describedby={short !== null ? shortId : undefined}
       onClick={() => void (ladder ? requestReview(openLadderReview) : openReview())}
@@ -1609,6 +1679,20 @@ export function Ticket({
       {ladder ? l(side === 'buy' ? 'Review ladder long' : 'Review ladder short') : side === 'buy' ? t('Review long') : t('Review short')}
     </Button>
   );
+  const refusedLine =
+    problem && !feeCame && refusedAt === null ? (
+      <Refusal code={problemCode} review={reviews}>
+        {problem}
+        {problemCode === LEVERAGE_NOT_SET ? (
+          <>
+            {' '}
+            <Button tone="quiet" size="sm" data-testid="venue-go-to-leverage" onClick={() => goToLeverage(market.symbol)}>
+              {t('Go to leverage')}
+            </Button>
+          </>
+        ) : null}
+      </Refusal>
+    ) : null;
   const orderExtras = (
     <>
       <TextField label={t('Label optional')} aria-label={t('Label optional')} value={label} onChange={(next) => edit({ label: next })} />
@@ -1657,7 +1741,18 @@ export function Ticket({
               value: inCents(summary.value),
             },
             {
-              label: summary.leverage ? t(chosenLeverage ? 'Margin at unsigned' : 'Margin at', { times: summary.leverage }) : t('Margin'),
+              label: summary.leverage
+                ? t(
+                    desktop
+                      ? chosenLeverage
+                        ? 'Margin at times unsigned'
+                        : 'Margin at times'
+                      : chosenLeverage
+                        ? 'Margin at unsigned'
+                        : 'Margin at',
+                    { times: summary.leverage },
+                  )
+                : t('Margin'),
               value: summary.margin === null ? quoted(null) : balance(inCents(desktop ? centsUp(summary.margin) : summary.margin)),
             },
             ...feeRows(summary, t, market.quoteAsset, summary.feeRole === null ? t('At review') : t('Not published')),
@@ -1687,16 +1782,7 @@ export function Ticket({
       </div>
     ) : desktop && !ladder ? (
       <div data-testid="venue-ticket-summary-blank">
-        <KeyValue
-          rows={[
-            fundingRow,
-            { label: t('Order value'), value: UNKNOWN },
-            { label: inUse ? t('Margin at', { times: String(leverageTimes(inUse.leverageBps)) }) : t('Margin'), value: UNKNOWN },
-            { label: t('Venue fee'), value: UNKNOWN },
-            { label: t('Builder fee unset'), value: UNKNOWN },
-            { label: t('Line liquidation'), value: UNKNOWN },
-          ]}
-        />
+        <KeyValue rows={[fundingRow]} />
       </div>
     ) : null;
   const marginStep = (
@@ -1709,7 +1795,6 @@ export function Ticket({
       draft={leverageDraft}
       onDraft={setLeverageDraft}
       round={reviews}
-      asked={chosenLeverage ? wholeOrder : null}
     />
   );
   return (
@@ -1931,25 +2016,17 @@ export function Ticket({
                 data-loss={sized.ok ? sized.lossAtStop : undefined}
                 data-reason={sized.ok ? undefined : sized.reason}
               >
-                {!sized.ok
-                  ? riskRefusal(sized, side)
-                  : desktop && lossShown !== undefined
-                    ? e('Sized from risk', {
-                        size: sized.size,
-                        base: market.baseAsset,
-                        risk: typedMoney(canonicalDecimal(risk), market.quoteAsset),
-                        lot: market.lotSize,
-                        most: e('At most', { amount: centsMoney(lossShown, market.quoteAsset) }),
-                      })
-                    : t('Sized from risk', {
-                        size: sized.size,
-                        base: market.baseAsset,
-                        risk: displayAmount(canonicalDecimal(risk)),
-                        asset: market.quoteAsset,
-                        stop: displayAmount(canonicalDecimal(stopLoss)),
-                        lot: market.lotSize,
-                        loss: displayCents(lossShown),
-                      })}
+                {sized.ok
+                  ? t('Sized from risk', {
+                      size: sized.size,
+                      base: market.baseAsset,
+                      risk: displayAmount(canonicalDecimal(risk)),
+                      asset: market.quoteAsset,
+                      stop: displayAmount(canonicalDecimal(stopLoss)),
+                      lot: market.lotSize,
+                      loss: displayCents(lossShown),
+                    })
+                  : riskRefusal(sized, side)}
               </p>
             ) : null}
             {waiting ? (
@@ -1977,7 +2054,10 @@ export function Ticket({
               />
             ) : (
               <DecimalInput
-                label={type === 'market' ? t('Worst price') : t('Price')}
+                label={
+                  desktop ? t(type === 'market' ? 'Worst price short' : 'Limit price') : type === 'market' ? t('Worst price') : t('Price')
+                }
+                aria-label={desktop ? t(type === 'market' ? 'Worst price' : 'Price') : undefined}
                 value={price}
                 precision={OFF_STEP_STILL_REFUSED_PRECISION}
                 tick={priceStepOf(market, price)}
@@ -1985,12 +2065,20 @@ export function Ticket({
                 stepLabels={{ up: t('Price up'), down: t('Price down') }}
                 data-testid="perps-ticket-price"
                 hint={
-                  quotes
-                    ? t('Best bid ask', {
-                        bid: quotes.bid === null ? t('Side empty') : displayAmount(quotes.bid),
-                        ask: quotes.ask === null ? t('Side empty') : displayAmount(quotes.ask),
-                      })
-                    : t('Best unread')
+                  !quotes ? (
+                    t('Best unread')
+                  ) : desktop ? (
+                    <>
+                      <span>{t('Best bid', { bid: quotes.bid === null ? t('Side empty') : displayAmount(quotes.bid) })}</span>
+                      <span className="lt-sr"> · </span>
+                      <span>{t('Best ask', { ask: quotes.ask === null ? t('Side empty') : displayAmount(quotes.ask) })}</span>
+                    </>
+                  ) : (
+                    t('Best bid ask', {
+                      bid: quotes.bid === null ? t('Side empty') : displayAmount(quotes.bid),
+                      ask: quotes.ask === null ? t('Side empty') : displayAmount(quotes.ask),
+                    })
+                  )
                 }
                 aria-invalid={errorAt('price') ? true : undefined}
                 aria-describedby={errorAt('price')}
@@ -2054,7 +2142,8 @@ export function Ticket({
                 <Fragment key={`${kind}:${clears}`}>
                   <TicketExit
                     kind={kind}
-                    label={name}
+                    label={p(kind === 'take_profit' ? 'kind_take_profit' : 'kind_stop_loss')}
+                    name={name}
                     market={market}
                     unit={exitUnit}
                     entry={exits[kind]}
@@ -2154,10 +2243,16 @@ export function Ticket({
           </div>
         ) : null}
         {summit ? (
-          <details className="sm-leverage" open={!inForce || chosenLeverage !== null}>
-            <summary>{t('Leverage')}</summary>
+          <Fold
+            className="sm-leverage"
+            name={t('Leverage')}
+            aside={
+              inUse ? <small className="lt-num">{t('Leverage times', { times: String(leverageTimes(inUse.leverageBps)) })}</small> : null
+            }
+            open={!inForce || chosenLeverage !== null}
+          >
             {marginStep}
-          </details>
+          </Fold>
         ) : (
           marginStep
         )}
@@ -2165,7 +2260,14 @@ export function Ticket({
           items={[
             {
               value: 'more',
-              title: t('More order options'),
+              title:
+                desktop && optionsOn > 0 ? (
+                  <>
+                    {t('More order options')} <small className="lt-num">{optionsOn}</small>
+                  </>
+                ) : (
+                  t('More order options')
+                ),
               body: (
                 <div className="lt-stack-tight" data-testid="venue-ticket-more">
                   {ladder || waiting ? null : riskFields}
@@ -2184,15 +2286,24 @@ export function Ticket({
             <span className="lt-strong">{t('Estimated cost')}</span>
             <span className="lt-num lt-strong" data-testid="perps-ticket-cost" data-value={marginPlusOpeningFee ?? undefined}>
               {marginPlusOpeningFee === null
-                ? quoted(null)
+                ? desktop && noSize
+                  ? t('Cost blank')
+                  : quoted(null)
                 : balance(`${displayAmount(centsUp(marginPlusOpeningFee), 2)} ${market.quoteAsset}`)}
             </span>
           </div>
-          <p className="lt-note" data-testid="perps-ticket-available" data-value={free === null ? undefined : balance(free)}>
-            {free === null
-              ? t(balances === null ? 'Margin available unread' : 'Margin available unnamed')
-              : t('Margin available', { amount: balance(`${amountAtStep(free, marginAsset)} ${marginAsset}`) })}
-          </p>
+          {desktop && free !== null ? (
+            <div className="lt-row lt-row-between" data-testid="perps-ticket-available" data-value={balance(free)}>
+              <span>{t('Available margin')}</span>{' '}
+              <span className="lt-num">{balance(`${amountAtStep(free, marginAsset)} ${marginAsset}`)}</span>
+            </div>
+          ) : (
+            <p className="lt-note" data-testid="perps-ticket-available" data-value={free === null ? undefined : balance(free)}>
+              {free === null
+                ? t(balances === null ? 'Margin available unread' : 'Margin available unnamed')
+                : t('Margin available', { amount: balance(`${amountAtStep(free, marginAsset)} ${marginAsset}`) })}
+            </p>
+          )}
         </div>
         {short !== null ? (
           <p className="lt-note lt-note-bad" role="alert" id={shortId} data-testid="venue-margin-short" data-short={short}>
@@ -2202,6 +2313,7 @@ export function Ticket({
             </a>
           </p>
         ) : null}
+        {desktop ? refusedLine : null}
         <div className="pdt-keys">
           <Button tone="secondary" onClick={clearTicketKeepingSideAndType} data-testid="perps-ticket-clear">
             {t('Clear ticket')}
@@ -2221,19 +2333,7 @@ export function Ticket({
           {bandRefusal}
         </Refusal>
       ) : null}
-      {problem && !feeCame && refusedAt === null ? (
-        <Refusal code={problemCode} review={reviews}>
-          {problem}
-          {problemCode === LEVERAGE_NOT_SET ? (
-            <>
-              {' '}
-              <Button tone="quiet" size="sm" data-testid="venue-go-to-leverage" onClick={() => goToLeverage(market.symbol)}>
-                {t('Go to leverage')}
-              </Button>
-            </>
-          ) : null}
-        </Refusal>
-      ) : null}
+      {desktop ? null : refusedLine}
       {offer ? (
         <section aria-label={r('Split title')} data-testid="venue-split-offer" className="lt-callout lt-stack-tight">
           <h3 className="lt-strong">{r('Split title')}</h3>
@@ -2270,7 +2370,7 @@ export function Ticket({
           </ul>
         </div>
       ) : null}
-      <OutcomeLine result={review || routed || splitReview ? null : last} owner={owner} />
+      <OutcomeLine result={review || routed || splitReview || leftTheBook ? null : last} owner={owner} />
       {asking}
       {splitReview && !asking ? (
         <VenueSplitReview
@@ -2483,7 +2583,19 @@ export function Ticket({
                       </dd>
                     </div>
                   ) : null}
-                  {review.plan ? <RiskLossRow plan={review.plan} quote={market.quoteAsset} /> : null}
+                  {review.plan ? (
+                    <div>
+                      <dt>{t('Loss at stop')}</dt>
+                      <dd className="lt-num" data-line="risk-loss" data-loss={review.plan.loss}>
+                        {t('Loss at stop value', {
+                          loss: displayAmount(lossInCents(review.plan.loss, review.plan.risk)),
+                          risk: displayAmount(review.plan.risk),
+                          stop: displayAmount(review.plan.stop),
+                          asset: market.quoteAsset,
+                        })}
+                      </dd>
+                    </div>
+                  ) : null}
                   {review.priceCorrected ? (
                     <div>
                       <dt>{r('Price moved')}</dt>
@@ -2515,6 +2627,13 @@ export function Ticket({
       ) : null}
     </section>
   );
+}
+
+function riskFees(market: VenueMarket, builderBps: string | null): RiskFees {
+  const maker = market.makerFeeBps.known ? market.makerFeeBps.value : null;
+  const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
+  const higher = maker === null || taker === null ? null : parseAmount(maker) > parseAmount(taker) ? maker : taker;
+  return { venueInBps: higher, venueOutBps: taker, builderBps };
 }
 
 function OrderRows({
@@ -2627,7 +2746,6 @@ function hangsOnEntry(refused: Extract<RiskSize, { ok: false }>): boolean {
   return (
     refused.reason === 'below_minimum' ||
     refused.reason === 'no_entry' ||
-    refused.reason === 'stop_too_close' ||
     (refused.reason === 'stop_wrong_side' && refused.against === 'entry')
   );
 }
@@ -2643,12 +2761,6 @@ function riskSizeText(
   switch (sized.reason) {
     case 'stop_wrong_side':
       return t(`risk_size_stop_${side}_${sized.against}`, { price: priceAtTick(sized.price, market.tickSize), asset });
-    case 'stop_too_close':
-      return t(`risk_size_too_close_${side}`, {
-        price: priceAtTick(sized.nearest, market.tickSize),
-        distance: priceAtTick(sized.distance, market.tickSize),
-        asset,
-      });
     case 'below_minimum':
       return sized.minNotional === null
         ? t('risk_size_below_lot', { size: sized.size, base, minSize: sized.minSize, minLoss: displayCents(centsUp(sized.minLoss)), asset })
@@ -2908,6 +3020,7 @@ function LeverageInForce({
   read: boolean;
 }) {
   const { t } = futuresVenueCopy.useCopy();
+  const desktop = useOnDesk();
   if (!inForce && !read) return null;
   return (
     <div
@@ -2921,7 +3034,10 @@ function LeverageInForce({
     >
       <span className="lt-strong lt-num">
         {inForce
-          ? t('Leverage in force', { mode: t(`mode_${inForce.marginMode}`), times: String(leverageTimes(inForce.leverageBps)) })
+          ? t(desktop ? 'Leverage in force times' : 'Leverage in force', {
+              mode: t(`mode_${inForce.marginMode}`),
+              times: String(leverageTimes(inForce.leverageBps)),
+            })
           : t('Leverage in force none')}
       </span>
       <Button tone="quiet" size="sm" data-testid="venue-ticket-leverage-change" onClick={() => goToLeverage(symbol)}>

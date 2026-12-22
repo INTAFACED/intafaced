@@ -27,12 +27,13 @@ const FILLS = [
   fill('ETH-PERP', 'sell', '2026-12-09T10:00:00Z', '0.5'),
 ];
 const PAID = [{ symbol: 'BTC-PERP', side: 'long', periodAt: '2026-12-08T09:00:00Z', amount: '-1', asset: 'USDC' }] as VenueFundingPayment[];
+const settledIn = (symbol: string) => (symbol.endsWith('-PERP') ? 'USDC' : null);
 const FROM = Date.parse('2026-12-01T00:00:00Z');
 const NOW = Date.parse('2026-12-10T12:00:00Z');
 
 // Catches: the by-market list and the calendar giving two different results for the same fills; each is right by its own types, and no other test puts the two side by side.
 it('adds up to the same result by market and by day', () => {
-  const { rows, total } = pnlByMarket(FILLS, PAID, 'USDC', FROM);
+  const { rows, total } = pnlByMarket(FILLS, PAID, 'USDC', FROM, settledIn);
   expect(rows).toEqual([
     { symbol: 'BTC-PERP', trades: 1, won: 1, realised: '5', fees: '0.8', funding: '-1', net: '3.2' },
     { symbol: 'ETH-PERP', trades: 1, won: 0, realised: '0.5', fees: '0.8', funding: '0', net: '-0.3' },
@@ -59,9 +60,15 @@ it('gives a day what its fills made less their fees, and leaves the month’s ne
 
 // Catches: an unknown fee or funding counted as zero; null and '0' both fit the row, and the cases above know every fee.
 it('says a figure is unknown when a fee is in another asset or funding was not read', () => {
-  expect(pnlByMarket([fill('BTC-PERP', 'sell', '2026-12-08T10:00:00Z', '5', 'HYPE')], PAID, 'USDC', FROM).total).toMatchObject({
+  expect(pnlByMarket([fill('BTC-PERP', 'sell', '2026-12-08T10:00:00Z', '5', 'HYPE')], PAID, 'USDC', FROM, settledIn).total).toMatchObject({
     fees: null,
     net: null,
   });
-  expect(pnlByMarket(FILLS, null, 'USDC', FROM).total).toMatchObject({ realised: '5.5', fees: '1.6', funding: null, net: null });
+  expect(pnlByMarket(FILLS, null, 'USDC', FROM, settledIn).total).toMatchObject({ realised: '5.5', fees: '1.6', funding: null, net: null });
+});
+
+// Catches: a spot purchase and sale counted as a losing trade because the venue reports no result for spot; the fills of both kinds share one type.
+it('never says that a spot sale was lost: its result is not known', () => {
+  const spot = [fill('PURR-USDC', 'buy', '2026-12-08T08:00:00Z', null), fill('PURR-USDC', 'sell', '2026-12-08T10:00:00Z', null)];
+  expect(pnlByMarket(spot, PAID, 'USDC', FROM, settledIn).rows.find((r) => r.symbol === 'PURR-USDC')?.won).toBeNull();
 });

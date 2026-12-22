@@ -62,7 +62,7 @@ for (const [width, height] of [
     await shot(page, `close-answer-in-row-${width}`);
     expect(await drawnOver(closeKey)).toEqual([]);
     expect(await drawnOver(percent)).toEqual([]);
-    expect(await drawnOver(row.getByRole('button', { name: 'Flip BTC-PERP long to short' }))).toEqual([]);
+    expect(await drawnOver(row.getByRole('button', { name: 'Reverse BTC-PERP' }))).toEqual([]);
     expect(across(await outcome.boundingBox(), await page.getByTestId('venue-blotter').boundingBox())).toBe(true);
     expect((await percent.boundingBox()).width).toBeGreaterThanOrEqual(36);
 
@@ -73,7 +73,7 @@ for (const [width, height] of [
     expect(world.sent).toHaveLength(2);
     expect(world.sent[1]).toEqual(world.sent[0]);
 
-    await row.getByRole('button', { name: 'Flip BTC-PERP long to short' }).click();
+    await row.getByRole('button', { name: 'Reverse BTC-PERP' }).click();
     const reverse = page.getByRole('dialog', { name: 'Reverse BTC-PERP' });
     const sign = reverse.getByRole('button', { name: 'Sign the reverse', exact: true });
     await expect(sign).toBeVisible({ timeout: 20_000 });

@@ -3,10 +3,11 @@ import { Button, Menu, Tooltip, TooltipContent, TooltipTrigger, moveFocusByArrow
 import { useAppProduct } from '@intafaced/ui/product';
 import { chartsHref, type ChartHost } from '../../../charts';
 import type { VenueMarket } from '../../venue-api';
+import { useOnDesk } from '../summit/on-desk';
 import { intervalLabel, intervalMs, withInterval, type ChartInterval, type ListedInterval } from '../../../../shared/chart-intervals';
 import { perpsChartCopy } from './chart-copy';
 import { CHART_RANGES, type ChartRange } from './chart-ranges';
-import { ChartOf } from './ChartOf';
+import { ChartOf, FootMenuMark } from './ChartOf';
 import { ChartSession } from './ChartSession';
 import { intervalName, OwnInterval } from './OwnInterval';
 import type { DeskOptions } from './options-state';
@@ -52,6 +53,7 @@ export const ChartFoot = memo(function ChartFoot({
   setAutoScale: (on: boolean) => void;
 }) {
   const { t } = perpsChartCopy.useCopy();
+  const onDesk = useOnDesk();
   const autoScaleKey = `${useId()}-autoscale`;
   const [favouriteRefused, setFavouriteRefused] = useState<string | null>(null);
   const desktop = useAppProduct() === 'desktop';
@@ -86,7 +88,7 @@ export const ChartFoot = memo(function ChartFoot({
           label={
             <>
               {range ?? t('Range')}
-              <RdIcon name="interval" size={12} />
+              <FootMenuMark />
             </>
           }
           triggerLabel={range ? t('Range menu', { range: t(`Range ${range}`) }) : t('Range menu none')}
@@ -115,7 +117,7 @@ export const ChartFoot = memo(function ChartFoot({
         <TooltipContent>{t('Full chart')}</TooltipContent>
       </Tooltip>
       <div className="interval">
-        <span className="interval-label">{t('Interval')}</span>
+        <span className="interval-label">{t(onDesk ? 'Interval in the foot' : 'Interval')}</span>
         <span className="interval-now" aria-hidden>
           {intervalLabel(interval)}
         </span>
@@ -124,7 +126,7 @@ export const ChartFoot = memo(function ChartFoot({
           label={
             <>
               <span className="sr-only">{intervalLabel(interval)}</span>
-              <RdIcon name="interval" size={12} />
+              <FootMenuMark />
             </>
           }
           triggerLabel={t('Interval menu', { interval: intervalLabel(interval) })}

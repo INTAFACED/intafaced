@@ -316,7 +316,7 @@ describe('a market ticket on a newly chosen contract has its worst price from th
 describe('a corrected stop clears the refusal for the old one', () => {
   const riskField = () =>
     host.querySelector<HTMLInputElement>(
-      `#${[...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Risk (USDC)'))!.htmlFor}`,
+      `#${[...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Loss at the stop (USDC)'))!.htmlFor}`,
     )!;
 
   it('drops the wrong-side alert and shows the worked-out size and loss once the stop moves below the mark', async () => {
@@ -336,8 +336,8 @@ describe('a corrected stop clears the refusal for the old one', () => {
     expect(note?.dataset.reason).toBeUndefined();
     expect(note?.dataset.size).toBe('0.007');
     expect(note?.dataset.loss).toBe('10.5896525');
-    expect(note?.textContent).toContain('Size 0.007 BTC for your $12 risk, rounded down');
-    expect(note?.textContent).toContain('At most $10.59 at the stop, with the venue’s fee');
+    expect(note?.textContent).toContain('Size 0.007 BTC, worked out from a loss of 12 USDC at a stop of 89,000 USDC');
+    expect(note?.textContent).toContain('At the stop it loses 10.59 USDC, after the venue’s fee');
     expect(preview).not.toHaveBeenCalled();
   });
 
@@ -368,7 +368,7 @@ describe('size from risk while the venue holds the fee read', () => {
     await chooseType('Market');
     await press(button(ticket(), 'More order options'));
     await press(ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!);
-    const label = [...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Risk (USDC)'))!;
+    const label = [...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Loss at the stop (USDC)'))!;
     type(host.querySelector<HTMLInputElement>(`#${label.htmlFor}`)!, '12');
     type(ticketField('Stop loss (optional)'), '89000');
     expect(note()?.dataset.reason).toBe('fee_unread');

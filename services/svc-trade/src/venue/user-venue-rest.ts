@@ -21,7 +21,7 @@ import {
   venueSymbolBody,
 } from '@intafaced/venue-contracts';
 import { logMappedUpstreamError, toCcxtError } from '../ccxt-errors.js';
-import { orderWrite, privateRead, privateWrite, publicRead } from '../route-inventory.js';
+import { orderRead, orderWrite, privateRead, privateWrite, publicRead } from '../route-inventory.js';
 import { SERVER_EVENT_KEEPALIVE, serverEventText } from '@intafaced/contracts/push-stream';
 
 import { refuseRetailPriceImprovement } from '../spot/rpi.js';
@@ -997,13 +997,25 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return (await d.venue()).builderFeeApproval(a, builder);
     },
   };
+  const accountRead = (path: string) => {
+    const read = accountReads[path]!;
+    return async (req: FastifyRequest<{ Querystring: Query }>, reply: FastifyReply) => {
+      const principal = await admit(req, reply, 'trade:read');
+      if (!principal) return;
+      return answer(
+        reply,
+        async (d) =>
+          read(d, req.query, { account: await d.readableAccount(req.query.owner ?? '', req.query.subAccount ?? null), principal }),
+        req.query.venueId,
+      );
+    };
+  };
   for (const path of [
     '/api/v1/venue/balances',
     '/api/v1/venue/orders/open',
     '/api/v1/venue/positions',
     '/api/v1/venue/agents',
     '/api/v1/venue/sub-accounts',
-    '/api/v1/venue/orders/by-client-id',
     '/api/v1/venue/fills',
     '/api/v1/venue/deposits',
     '/api/v1/venue/withdrawals',
@@ -1030,18 +1042,9 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     '/api/v1/venue/builder-fee-approval',
     '/api/v1/venue/fee-tier',
   ]) {
-    const read = accountReads[path]!;
-    app.get<{ Querystring: Query }>(path, privateRead, async (req, reply) => {
-      const principal = await admit(req, reply, 'trade:read');
-      if (!principal) return;
-      return answer(
-        reply,
-        async (d) =>
-          read(d, req.query, { account: await d.readableAccount(req.query.owner ?? '', req.query.subAccount ?? null), principal }),
-        req.query.venueId,
-      );
-    });
+    app.get<{ Querystring: Query }>(path, privateRead, accountRead(path));
   }
+  app.get<{ Querystring: Query }>('/api/v1/venue/orders/by-client-id', orderRead, accountRead('/api/v1/venue/orders/by-client-id'));
 
   const statementRefused = (reply: FastifyReply, err: unknown) => {
     if (err instanceof StatementError) {
