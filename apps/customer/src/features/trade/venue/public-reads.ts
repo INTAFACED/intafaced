@@ -29,6 +29,7 @@ export function publicVenueApi(api: ApiClient): VenueApi {
 }
 
 const UNKNOWN = { known: false } as const;
+const timesToBps = (times: string | null | undefined) => (times ? Math.round(Number(times) * 10_000) || null : null);
 
 export function publicMarkets(states: VenueMarketStates, tickers: VenueTickersRead | null): VenueMarket[] {
   return states.value.markets.map((m) => {
@@ -46,7 +47,7 @@ export function publicMarkets(states: VenueMarketStates, tickers: VenueTickersRe
       assetClass: m.assetClass,
       upcomingMaintenance: m.upcomingMaintenance,
       mark: mark ? { known: true, value: mark } : UNKNOWN,
-      maxLeverageBps: null,
+      maxLeverageBps: timesToBps(m.maxLeverage),
       orderTypes: [],
       timeInForce: [],
       marginModes: [],
