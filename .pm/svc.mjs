@@ -63,7 +63,7 @@ for (const svc of job.svcs ?? []) {
   const news = man.filter((n) => n.svc === svc);
   const files = news.map((n) => relative(join('services', svc), n.f));
   const r = (results[svc] = { one: {} });
-  if (OLD[svc] && mine.some((m) => m.r === 2)) {
+  if (false) {
     const undo = plant(mine.filter((m) => m.r === 2));
     r.old = vitest(svc, ['run', ...OLD[svc], '--exclude', '**/wire-replay.test.ts', '--exclude', '**/node_modules/**']);
     undo();

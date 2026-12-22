@@ -1,96 +1,116 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, expect, it } from 'vitest';
-import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
-import type { AccountTierMoveInput, Context } from '@intafaced/contracts';
 import type { TestDatabase } from '@intafaced/db';
-import { IDENTITY_TIER_MOVE_ACTION_TYPE } from '../auth/action-approval-audience.js';
+import { APPROVAL_POLICY_SET_ACTION_TYPE, approvalPolicySetPayloadFields } from '@intafaced/contracts/action-approval-policy';
+import { staffChangeApprovalSubject, staffChangePayloadText } from '@intafaced/contracts/identity-staff';
 import { ActionApprovalService } from '../auth/action-approval-service.js';
 import { SqlActionApprovalStore } from '../auth/action-approval-store.js';
 import { identityActionPayloadHash } from '../auth/privileged-dual-control.js';
 import { createTestDatabase } from '../fixture-truncate.testkit.js';
-import { parseAccountTiers } from './account-tiers.js';
-import { FounderControls, parseFounderPair } from './founder-controls.js';
+import { ConsolePolicyRows } from './policy-rows.js';
+import { StaffDirectory } from './staff-directory.js';
 
 const drizzle = join(dirname(fileURLToPath(import.meta.url)), '../../drizzle');
 const migrations = readdirSync(drizzle)
   .filter((file) => file.endsWith('.sql') && !file.endsWith('.down.sql'))
   .sort()
   .map((file) => readFileSync(join(drizzle, file), 'utf8'));
-const tokens = {
-  secret: 'an-account-tiers-test-secret-long-enough',
-  issuer: 'intafaced',
-  audience: 'intafaced.api',
-  accessTtlSeconds: 900,
-};
-
 const db: TestDatabase = await createTestDatabase({ service: 'identity', migrations });
 afterAll(() => db.drop());
 
-const person = async (): Promise<Context & { id: string }> => {
-  const userId = randomUUID();
-  const sessionId = randomUUID();
-  const handle = `t${userId.replaceAll('-', '').slice(0, 16)}`;
-  await db.sql`INSERT INTO users (id, handle, email, password_hash, totp_secret, totp_enrolled_at)
-    VALUES (${userId}, ${handle}, ${`${handle}@example.com`}, 'test-password-hash', 'verified-test-factor', ${new Date('2026-06-01T00:00:00Z')})`;
-  await db.sql`INSERT INTO sessions (id, user_id, refresh_hash, mfa, expires_at)
-    VALUES (${sessionId}, ${userId}, ${`refresh:${sessionId}`}, true, ${new Date('2099-01-01T00:00:00Z')})`;
-  const { token } = await issueAccessToken({ userId, sessionId, scopes: ['ops:read', 'ops:write'], mfa: true }, tokens);
-  return { id: userId, principal: await verifyAccessToken(token, tokens), service: null, region: 'DE', requestId: randomUUID() };
+const person = async (): Promise<string> => {
+  const id = randomUUID();
+  const handle = `s${id.replaceAll('-', '').slice(0, 16)}`;
+  await db.sql`INSERT INTO users (id, handle, email, password_hash)
+    VALUES (${id}, ${handle}, ${`${handle}@example.com`}, 'test-password-hash')`;
+  return id;
 };
 
-// Catches: one founder moving a customer to other fees and limits alone, with an approval for another tier or by somebody who is no founder, or to a tier whose fee nobody has set; only a browser walk moved a customer.
-it('a customer moves to another tier only with the second founder’s approval of exactly that tier, and never to one with a blank fee', async () => {
-  const [first, second, clerk, customer] = [await person(), await person(), await person(), await person()];
-  const controls = new FounderControls(db.sql, parseFounderPair(first.id, second.id));
-  expect(await controls.bootstrap()).toBe(true);
-  const terms = { ratePercent: '1', monthlyFee: '5', feeAssetId: 'USDC', dailyLimit: '1000', clearingDays: '1' };
-  controls.useAccountTiers(
-    parseAccountTiers(
-      JSON.stringify([
-        { id: 'plus', name: 'TEST plus', terms },
-        { id: 'pro', name: 'TEST pro', terms },
-        { id: 'blank', name: 'TEST blank', terms: { ...terms, monthlyFee: null } },
-      ]),
-    ),
-  );
-  const move = (tierId: string, approvalId?: string): AccountTierMoveInput => ({
-    requestId: randomUUID(),
-    userId: customer.id,
-    tierId,
-    reason: 'TEST tier change',
-    expectedVersion: '0',
-    ...(approvalId ? { approvalId } : {}),
+// Catches: one founder changing alone who has to approve a staff invite, or inviting staff alone, or an invite link that opens twice. A staff account opens the staff tool, and only a browser walk went through these.
+it('a staff account needs a policy set by two founders, an invite approved by the second one, and a link that works once', async () => {
+  const [first, second] = [await person(), await person()];
+  const rows = new ConsolePolicyRows(db.sql, () => undefined);
+  await rows.refresh();
+  const approvals = new ActionApprovalService(new SqlActionApprovalStore(db.sql), {
+    ttlSeconds: 600,
+    founders: { isFounder: async (userId) => userId === first || userId === second },
+    policies: rows.source,
   });
-  const approved = async (tierId: string, approver: string, founders = [first.id, second.id]) => {
-    const approvals = new ActionApprovalService(new SqlActionApprovalStore(db.sql), {
-      ttlSeconds: 600,
-      founders: { isFounder: async (userId) => founders.includes(userId) },
-    });
-    const payloadHash = identityActionPayloadHash(customer.id, { action: 'tier_move', tierId, reason: 'TEST tier change' });
-    const pending = await approvals.propose(first.id, {
-      actionType: IDENTITY_TIER_MOVE_ACTION_TYPE,
+  const propose = (actionType: string, targetId: string, payloadHash: string) =>
+    approvals.propose(first, {
+      actionType,
       targetService: 'svc-identity',
-      targetId: customer.id,
-      expectedVersion: '0',
+      targetId,
+      expectedVersion: '1',
       payloadHash,
       policyVersion: 'v1',
     });
-    return (await approvals.approve(approver, pending.approvalId, payloadHash)).approvalId;
+  const secondOnly = async (pending: { approvalId: string; payloadHash: string }) => {
+    await expect(approvals.approve(first, pending.approvalId, pending.payloadHash)).rejects.toMatchObject({
+      code: 'action_approval.same_person',
+    });
+    await approvals.approve(second, pending.approvalId, pending.payloadHash);
   };
-  const tierNow = async () => (await db.sql`SELECT tier_id FROM account_tier_assignments WHERE user_id = ${customer.id}`)[0]?.tier_id ?? null;
 
-  expect(await controls.tierMove(first, move('plus'))).toMatchObject({ outcome: 'refused', code: 'identity.tier_requires_approver' });
-  expect(await controls.tierMove(first, move('blank', await approved('blank', second.id)))).toMatchObject({ code: 'identity.tier_terms_unset' });
-  const mismatch = { outcome: 'refused', code: 'identity.tier_approval_mismatch' };
-  const approvalId = await approved('plus', second.id);
-  expect(await controls.tierMove(first, move('pro', approvalId))).toMatchObject(mismatch);
-  expect(await controls.tierMove(second, move('plus', approvalId))).toMatchObject(mismatch);
-  expect(await controls.tierMove(first, move('plus', await approved('plus', clerk.id, [first.id, clerk.id])))).toMatchObject(mismatch);
-  expect(await tierNow()).toBeNull();
+  const mails: string[] = [];
+  let now = new Date();
+  const staff = new StaffDirectory({
+    sql: db.sql,
+    approvals,
+    mail: { send: async (message) => void mails.push(message.code) },
+    inviteTtlSeconds: 3600,
+    registerAccount: async (_input, claim) => {
+      const userId = await person();
+      await db.sql.begin((tx) => claim(tx, userId));
+      return userId;
+    },
+    clock: () => now,
+  });
+  const ask = { requestId: 'invite-1', email: 'new.staff@example.com', displayName: 'TEST Staff', roleIds: [] as string[] };
+  const subject = staffChangeApprovalSubject('identity.staff.invite', ask);
+  const payloadHash = `sha256:${createHash('sha256').update(staffChangePayloadText(subject)).digest('hex')}`;
+  const askInvite = () => propose('identity.staff.invite', subject.targetId, payloadHash);
+  await expect(askInvite()).rejects.toMatchObject({ code: 'action_approval.policy_unset' });
 
-  expect(await controls.tierMove(first, move('plus', approvalId))).toMatchObject({ outcome: 'changed', approverUserId: second.id });
-  expect(await tierNow()).toBe('plus');
+  const policy = {
+    actionType: 'identity.staff.invite' as const,
+    requiredApprovals: '1',
+    approverAudience: 'founder',
+    applier: 'svc-identity',
+    maxAgeSeconds: '600',
+    expectedVersion: '0',
+  };
+  const change = await propose(
+    APPROVAL_POLICY_SET_ACTION_TYPE,
+    APPROVAL_POLICY_SET_ACTION_TYPE,
+    identityActionPayloadHash(APPROVAL_POLICY_SET_ACTION_TYPE, approvalPolicySetPayloadFields(policy)),
+  );
+  const set = (over: Partial<typeof policy> = {}) =>
+    rows.set(approvals, first, { ...policy, ...over, approvalId: change.approvalId, operationId: change.operationId });
+  await expect(set()).rejects.toMatchObject({ code: 'action_approval.not_approved' });
+  await secondOnly(change);
+  await expect(set({ maxAgeSeconds: '86400' })).rejects.toMatchObject({ code: 'action_approval.payload_mismatch' });
+  expect(rows.entryOf('identity.staff.invite').state).toBe('unset');
+  await expect(set()).resolves.toMatchObject({ state: 'set', rowVersion: '1' });
+
+  const pending = await askInvite();
+  const invite = (over: Partial<typeof ask> = {}) =>
+    staff.invite(first, { ...ask, ...over, approval: { approvalId: pending.approvalId, operationId: pending.operationId, payloadHash } });
+  await expect(invite()).rejects.toMatchObject({ code: 'action_approval.not_approved' });
+  await secondOnly(pending);
+  await expect(invite({ email: 'somebody.else@example.com' })).rejects.toMatchObject({ code: 'action_approval.payload_mismatch' });
+  expect((await staff.list()).staff).toEqual([]);
+  await expect(invite()).resolves.toMatchObject({ staff: { status: 'invited' }, approverId: second, mailed: true });
+
+  const token = mails[0]!;
+  const refused = { code: 'identity.staff_invite_invalid' };
+  await expect(staff.accept('A'.repeat(43), 'a password of their own')).rejects.toMatchObject(refused);
+  now = new Date(now.getTime() + 3_600_000);
+  await expect(staff.accept(token, 'a password of their own')).rejects.toMatchObject(refused);
+  now = new Date(now.getTime() - 3_600_000);
+  await expect(staff.accept(token, 'a password of their own')).resolves.toMatchObject({ status: 'active' });
+  await expect(staff.accept(token, 'a password of their own')).rejects.toMatchObject(refused);
 });

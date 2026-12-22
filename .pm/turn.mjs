@@ -122,8 +122,9 @@ await Promise.all(
         s = Date.now(),
         app = files[t.kept[0] ?? t.old[0]].split('/').slice(0, 2).join('/'),
         child = c[app];
-      const k = t.kept.length ? await child.judge(t.i, t.way, t.kept, 4) : { n: 0, by: [] };
-      const o = k.by.length || !t.old.length ? null : await child.judge(t.i, t.way, t.old, 3);
+      // Round 2: the removed tests first; only what they notice needs an answer from the kept ones.
+      const o = await child.judge(t.i, t.way, t.old, 3);
+      const k = o.by.length && t.kept.length ? await child.judge(t.i, t.way, t.kept, 4) : { n: 0, by: [] };
       results.push({ i: t.i, way: t.way, kept: k, old: o, sec: Math.round((Date.now() - s) / 100) / 10 });
       if (Date.now() - saved > 20000) {
         saved = Date.now();
@@ -133,10 +134,10 @@ await Promise.all(
           results.length,
           'of',
           mine.length,
-          'kept noticed',
+          'removed noticed',
+          results.filter((x) => x.old.by.length).length,
+          'kept too',
           results.filter((x) => x.kept.by.length).length,
-          'only old',
-          results.filter((x) => x.old?.by.length).length,
         );
       }
     }

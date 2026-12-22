@@ -1,62 +1,32 @@
 [
   {
-    "f": "services/svc-edge/src/gateway-key-rules.test.ts",
-    "n": "0.txt",
-    "svc": "svc-edge"
-  },
-  {
     "f": "services/svc-identity/src/auth/key-rules.pg.test.ts",
-    "n": "1.txt",
+    "n": "0.txt",
     "svc": "svc-identity"
   },
   {
     "f": "services/svc-identity/src/controls/account-tiers.pg.test.ts",
-    "n": "2.txt",
+    "n": "1.txt",
     "svc": "svc-identity"
   },
   {
     "f": "services/svc-identity/src/staff/staff-invite.pg.test.ts",
-    "n": "3.txt",
+    "n": "2.txt",
     "svc": "svc-identity"
   },
   {
     "f": "services/svc-ops/src/second-founder.test.ts",
-    "n": "4.txt",
+    "n": "3.txt",
     "svc": "svc-ops"
   },
   {
-    "f": "services/svc-p2p/src/slow-method.pg.test.ts",
+    "f": "services/svc-edge/src/gateway-key-rules.test.ts",
+    "n": "4.txt",
+    "svc": "svc-edge"
+  },
+  {
+    "f": "services/svc-edge/src/matching-proxy.test.ts",
     "n": "5.txt",
-    "svc": "svc-p2p"
-  },
-  {
-    "f": "services/svc-p2p/src/take-rules.test.ts",
-    "n": "6.txt",
-    "svc": "svc-p2p"
-  },
-  {
-    "f": "services/svc-quant/src/key-api/key-api.test.ts",
-    "n": "7.txt",
-    "svc": "svc-quant"
-  },
-  {
-    "f": "services/svc-support/src/guest-links.pg.test.ts",
-    "n": "8.txt",
-    "svc": "svc-support"
-  },
-  {
-    "f": "services/svc-support/src/unclaim-owner.test.ts",
-    "n": "9.txt",
-    "svc": "svc-support"
-  },
-  {
-    "f": "services/svc-trade/src/venue/venue-sell-quotes.money.test.ts",
-    "n": "10.txt",
-    "svc": "svc-trade"
-  },
-  {
-    "f": "services/svc-ws/src/per-ip.test.ts",
-    "n": "11.txt",
-    "svc": "svc-ws"
+    "svc": "svc-edge"
   }
 ]
