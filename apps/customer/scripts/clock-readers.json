@@ -210,6 +210,7 @@
     "src/features/trade/screen/futures/bills-not-published.render.test.tsx",
     "src/features/trade/screen/futures/breakeven-row.render.test.tsx",
     "src/features/trade/screen/futures/builder-deployed.render.test.tsx",
+    "src/features/trade/screen/futures/chart-orders.render.test.tsx",
     "src/features/trade/screen/futures/checklist-holds-every-review.render.test.tsx",
     "src/features/trade/screen/futures/close-cost.render.test.tsx",
     "src/features/trade/screen/futures/close-held-read.render.test.tsx",

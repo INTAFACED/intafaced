@@ -194,8 +194,7 @@ async function press(name: string, within: ParentNode = at('venue-ticket')!) {
 }
 async function chooseMarketType() {
   const types = at('venue-order-types')!;
-  await act(async () => types.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
-  await act(async () => [...types.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === 'Market')!.click());
+  await act(async () => [...types.querySelectorAll<HTMLElement>('.sm-switch')].find((o) => o.textContent === 'Market')!.click());
 }
 async function enterIn(box: HTMLElement) {
   await act(async () => void box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));

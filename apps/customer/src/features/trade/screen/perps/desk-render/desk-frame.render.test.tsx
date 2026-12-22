@@ -43,8 +43,7 @@ describe('/trade/perps, the new perp desk', () => {
     );
     render(perps());
     const shownOnLimit = drawn.filter((e) => found(host, e));
-    press(host.querySelector('[data-testid="venue-order-types"] [role="combobox"]'));
-    press([...host.querySelectorAll('[data-testid="venue-order-types"] [role="option"]')].find((o) => o.textContent === 'Market'));
+    press([...host.querySelectorAll('[data-testid="venue-order-types"] .sm-switch')].find((o) => o.textContent === 'Market'));
     press([...host.querySelectorAll('[data-testid="venue-ticket"] button')].find((b) => b.textContent === 'More order options'));
     press(host.querySelector('[data-testid="venue-order-types"] [role="combobox"]'));
     const listed = [...host.querySelectorAll('[data-testid="venue-order-types"] [role="option"][aria-disabled="true"]')].map(

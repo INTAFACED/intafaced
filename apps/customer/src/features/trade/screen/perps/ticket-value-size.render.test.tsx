@@ -5,7 +5,7 @@ import type { DeskOrderDefaults } from '@intafaced/contracts/desk-settings-prefe
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk, type DeskParts } from '../futures/VenueFuturesDesk';
-import { fieldIn } from '../futures/ticket.test-util';
+import { chooseType, fieldIn } from '../futures/ticket.test-util';
 import { DeskViewProvider } from '../futures/desk-view';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
@@ -177,7 +177,6 @@ const field = (name: string) => fieldIn(ticket(), name);
 const button = (scope: ParentNode, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
 const review = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
-const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
 
 const line = (name: string) => review()!.querySelector<HTMLElement>(`[data-line="${name}"]`)!;
 const alertText = () => ticket().querySelector('[role="alert"]')?.textContent;
@@ -192,10 +191,6 @@ async function type(label: string, value: string) {
 }
 async function press(scope: ParentNode, text: string) {
   await act(async () => button(scope, text)!.click());
-}
-async function chooseType(name: 'Limit' | 'Market') {
-  await act(async () => typesGroup().querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
-  await act(async () => [...typesGroup().querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === name)!.click());
 }
 async function sizeIn(unit: 'base' | 'quote') {
   const select = host.querySelector<HTMLSelectElement>('[data-testid="perps-ticket-unit"]')!;

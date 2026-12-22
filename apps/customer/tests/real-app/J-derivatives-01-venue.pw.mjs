@@ -503,12 +503,14 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   // keeps the type it had and sends nothing.
   for (const name of ENTRY_TYPES) {
     if ((await list.getAttribute('aria-expanded')) !== 'true') await list.click();
-    await types.getByRole('option', { name: `${name}: not offered by this venue`, exact: true }).click();
+    const option = types.getByRole('option', { name, exact: true });
+    await expect(option).toHaveAccessibleDescription(`${name}: not offered by this venue`);
+    await option.click();
     await expect(page.getByTestId('venue-ticket')).toContainText(`${name}: not offered by this venue (`);
     await expect(types).toHaveAttribute('data-value', 'limit');
   }
   if ((await list.getAttribute('aria-expanded')) !== 'true') await list.click();
-  await expect(types.getByRole('option', { name: /not offered/ })).toHaveCount(ENTRY_TYPES.length);
+  await expect(types.locator('[role="option"][aria-description*="not offered"]')).toHaveCount(ENTRY_TYPES.length);
   await expect(types.getByRole('button', { name: 'Market', exact: true })).toBeEnabled();
   await types.getByRole('button', { name: 'Limit', exact: true }).click();
   await expect(types).toHaveAttribute('data-value', 'limit');

@@ -146,7 +146,7 @@
 }
 /* A computer's list of the orders by the pointed price: one 36 row for each, its price and its two keys on the same edges
    in every row, then a new order at that price. Only the orders scroll, past four. */
-.pd .lt-menu.chart-nearby {
+.lt-menu.chart-nearby {
   box-sizing: border-box;
   inline-size: 20rem;
   max-inline-size: 20rem;
@@ -158,7 +158,7 @@
   color: var(--ds-summit-text);
   font-size: var(--lit-type-label-size);
 }
-.pd .chart-nearby .lt-menu-heading {
+.chart-nearby .lt-menu-heading {
   display: flex;
   flex: none;
   align-items: center;
@@ -174,7 +174,7 @@
     font-weight: 560;
   }
 }
-.pd .chart-nearby .lt-menu-rows {
+.chart-nearby .lt-menu-rows {
   flex: 0 1 auto;
   min-block-size: 0;
   max-block-size: 9rem;
@@ -205,7 +205,7 @@
     color: var(--ds-summit-link-red);
   }
 }
-.pd .chart-nearby-order {
+.chart-nearby-order {
   grid-column: 1;
   color: var(--ds-summit-text);
   line-height: 1rem;
@@ -220,20 +220,20 @@
     color: var(--lit-down-text);
   }
 }
-.pd .chart-nearby-price {
+.chart-nearby-price {
   grid-column: 2;
   margin-inline: 0.5rem 0.25rem;
   color: var(--ds-summit-text);
   font-weight: 520;
   text-align: end;
 }
-.pd .chart-nearby-facts {
+.chart-nearby-facts {
   grid-area: 2 / 1 / auto / span 2;
   color: var(--ds-summit-secondary);
   font-size: var(--lit-type-micro-size);
   line-height: 0.875rem;
 }
-.pd .chart-nearby .lt-menu-foot {
+.chart-nearby .lt-menu-foot {
   flex: none;
   & .lt-menu-title {
     display: flex;
@@ -249,12 +249,12 @@
     border-radius: 0.25rem;
   }
 }
-.pd .chart-nearby .lt-menu-rows + .lt-menu-foot {
+.chart-nearby .lt-menu-rows + .lt-menu-foot {
   margin-block-start: 0.25rem;
   padding-block-start: 0.25rem;
   border-block-start: 1px solid var(--ds-summit-line);
 }
-.pd .chart-nearby :is(.lt-menu-item[data-highlighted], .lt-menu-item[data-highlighted]:hover) {
+.chart-nearby :is(.lt-menu-item[data-highlighted], .lt-menu-item[data-highlighted]:hover) {
   background: var(--ds-summit-field);
 }
 .chart-tags > .chart-tag:is(:hover, :focus-visible) {

@@ -80,8 +80,10 @@ for (const [width, height] of [
     const plot = await chart.getByTestId('pc-host').boundingBox();
     await page.mouse.click(plot.x + plot.width * 0.6, box.y + box.height / 2, { button: 'right' });
     const menu = page.getByTestId('chart-order-menu');
+    await page.waitForTimeout(500);
+    say('twins at ' + width, [box, plot, await tag.innerText()]);
+    await shot(page, 'orders-twins-' + width);
     await expect(menu).toBeVisible();
-    await page.waitForTimeout(400);
     say('twins ' + width, [await menu.boundingBox(), (await menu.innerText()).replaceAll('\n', ' ')]);
     await shot(page, 'orders-twins-' + width);
     await page.keyboard.press('Escape');

@@ -680,6 +680,7 @@ export interface ListSelectOption {
   group?: string;
   disabled?: boolean;
   title?: string;
+  why?: string;
   data?: Readonly<Record<`data-${string}`, string>>;
 }
 
@@ -744,6 +745,7 @@ export function ListSelect({
       aria-selected={o.value === value}
       aria-disabled={o.disabled || undefined}
       aria-describedby={o.group !== undefined && groupNotes?.[o.group] ? noteId(o.group) : undefined}
+      aria-description={o.why}
       title={o.title}
       data-active={i === active || undefined}
       onMouseDown={(e) => e.preventDefault()}
@@ -799,6 +801,11 @@ export function ListSelect({
           aria-labelledby={labelledBy}
         >
           {options.map((o, i) => (o.group === undefined ? row(o, i) : first(o, i) ? groupOf(o.group) : null))}
+          {options[active]?.why ? (
+            <li role="presentation" className="lt-select-why">
+              {options[active].why}
+            </li>
+          ) : null}
         </ul>
       ) : null}
     </div>

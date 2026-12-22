@@ -40,8 +40,7 @@ for (const [width, height, place] of [
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
-    const layout = place === 'docked' ? 'Chart focus' : 'Options';
-    await page.getByTestId('perps-layouts').getByRole('button', { name: layout, exact: true }).click();
+    await page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true }).click();
     if (place !== 'docked') {
       await takeDockedTicketOff(page);
       await page.getByTestId('perps-chart-long').click();
