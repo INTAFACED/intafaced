@@ -1,0 +1,13 @@
+{
+  "before": {
+    "src/features/trade/screen/perps/PerpsChart.tsx": "bec20de2d03eb505f2faa454dae4fac8fa8d508f",
+    "src/features/trade/screen/perps/PerpsChartHead.tsx": "bec20de2d03eb505f2faa454dae4fac8fa8d508f",
+    "src/features/trade/screen/perps/PerpsChartFoot.tsx": "bec20de2d03eb505f2faa454dae4fac8fa8d508f",
+    "src/features/trade/screen/perps/PerpsChartLive.tsx": "bec20de2d03eb505f2faa454dae4fac8fa8d508f",
+    "src/features/trade/screen/perps/perps-chart-steady.ts": "bec20de2d03eb505f2faa454dae4fac8fa8d508f"
+  },
+  "counts": [1, 4, 8, 16],
+  "parts": ["stream"],
+  "profile": true,
+  "size": [2560, 1440]
+}
