@@ -2,6 +2,7 @@ import { useSummit } from '../summit/summit-context';
 import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../../shared/money';
+import { priceAtTick } from '../../venue/own-step';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
 import { draftId, heldReadSeconds, keys, type VenueMarket, type VenueOrder, type VenuePosition } from '../../venue-api';
@@ -433,7 +434,7 @@ export function FlattenHold({
                       size: displayAmount(leg.position.size),
                       worst: displayAmount(leg.worst),
                       pct,
-                      mark: displayAmount(leg.position.markPrice),
+                      mark: priceAtTick(leg.position.markPrice, markets.find((m) => m.symbol === leg.symbol)?.tickSize),
                     })}{' '}
               <span data-testid="venue-flatten-leg-state">{t(`Flatten state ${leg.state}`)}</span>
               {leg.reason ? <span data-testid="venue-flatten-leg-reason">{t('Flatten reason', { reason: leg.reason })}</span> : null}
