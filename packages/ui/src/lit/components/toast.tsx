@@ -87,9 +87,11 @@ export type ToastProviderProps = {
   timeout?: number;
   limit?: number;
   stack?: boolean;
+  clearOfKeys?: boolean;
 };
 
 const WAY_OUT_BOUND_MS = 1000;
+const LOOK_AGAIN_MS = 100;
 
 const KEPT_CLEAR = '[data-toasts-below]';
 
@@ -104,6 +106,42 @@ function startBelowKeptClear(region: HTMLElement): void {
     const { top, bottom } = region.getBoundingClientRect();
     if (box.top < bottom && top < box.bottom) region.style.setProperty('--toasts-start', `${box.bottom}px`);
   }
+}
+
+const KEYS = 'button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="option"], [role="menuitem"]';
+const BESIDE_A_KEY = 8;
+const drawn = (el: Element) => el.getBoundingClientRect();
+const takesRoom = (box: DOMRect) => box.width > 0 && box.height > 0;
+
+function firstClearTop(from: number, toast: DOMRect, height: number, taken: readonly DOMRect[]): number | null {
+  let top = from;
+  const under = taken.filter((box) => takesRoom(box) && box.left < toast.right && toast.left < box.right).sort((a, b) => a.top - b.top);
+  for (const box of under) {
+    if (box.top < top + height + BESIDE_A_KEY && top < box.bottom + BESIDE_A_KEY) top = box.bottom + BESIDE_A_KEY;
+  }
+  return top + height <= window.innerHeight ? top : null;
+}
+
+function startClearOfKeys(region: HTMLElement, host: HTMLDialogElement | null): void {
+  if (region.hasAttribute('data-open')) return;
+  const toasts = Array.from(region.querySelectorAll<HTMLElement>('[data-slot="toast"]'));
+  const [first] = toasts;
+  if (!first) return void region.style.removeProperty('--toasts-start');
+  const toast = drawn(first);
+  const heights = toasts.map((one) => one.offsetHeight || drawn(one).height);
+  const stacked = region.hasAttribute('data-stack') ? Math.max(...heights) : heights.reduce((sum, one) => sum + one, 0);
+  const height = stacked + (toasts.length - 1) * BESIDE_A_KEY;
+  const keys = Array.from((host ?? document).querySelectorAll(host ? KEYS : `${KEYS}, ${KEPT_CLEAR}`))
+    .filter((el) => !region.contains(el))
+    .map(drawn);
+  const now = drawn(region).top;
+  const wanted = host ? [[drawn(host)], keys] : [keys];
+  if (wanted.some((taken) => firstClearTop(now, toast, height, taken) === now)) return;
+  region.style.removeProperty('--toasts-start');
+  const from = drawn(region).top;
+  const clear = wanted.map((taken) => firstClearTop(from, toast, height, taken)).find((top) => top !== null);
+  if (clear !== undefined && clear !== null && clear !== from)
+    region.style.setProperty('--toasts-start', `calc(${Math.round(clear)}px - 0.65625rem)`);
 }
 
 function topModal(): HTMLDialogElement | null {
@@ -131,7 +169,14 @@ function useModalHost(): HTMLDialogElement | null {
   return host;
 }
 
-export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3, stack = false }: ToastProviderProps) {
+export function ToastProvider({
+  children,
+  closeLabel,
+  timeout = 5000,
+  limit = 3,
+  stack = false,
+  clearOfKeys = false,
+}: ToastProviderProps) {
   const [toasts, setToasts] = React.useState<readonly Shown[]>([]);
   const [open, setOpen] = React.useState(false);
   const region = React.useRef<HTMLDivElement | null>(null);
@@ -141,6 +186,22 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
     if (!host || !el?.isConnected || !el.showPopover || el.matches(':popover-open')) return;
     el.showPopover();
   }, [host]);
+  const watching = clearOfKeys && toasts.length > 0;
+  React.useEffect(() => {
+    if (!watching || typeof MutationObserver === 'undefined') return;
+    let due: ReturnType<typeof setTimeout> | undefined;
+    const watch = new MutationObserver(() => {
+      due ??= setTimeout(() => {
+        due = undefined;
+        if (region.current) startClearOfKeys(region.current, host);
+      }, LOOK_AGAIN_MS);
+    });
+    watch.observe(document.body, { subtree: true, childList: true });
+    return () => {
+      clearTimeout(due);
+      watch.disconnect();
+    };
+  }, [watching, host]);
   const next = React.useRef(0);
   const closes = React.useRef(0);
   const wayOut = React.useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -195,7 +256,8 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
       data-open={(stack && open) || undefined}
       ref={(el) => {
         region.current = el;
-        if (el && !host) startBelowKeptClear(el);
+        if (el && clearOfKeys) startClearOfKeys(el, host);
+        else if (el && !host) startBelowKeptClear(el);
       }}
       popover={host ? 'manual' : undefined}
       onPointerEnter={stack ? () => setOpen(true) : undefined}

@@ -317,9 +317,9 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     columns: DESK_GRID_COLUMNS,
     preset: 'scanner',
     panels: [
-      { id: 'asset', type: 'asset', settings: {}, grid: { x: 0, y: 0, w: 6, h: 24 } },
-      { id: 'scanner', type: 'scanner', settings: {}, grid: { x: 6, y: 11, w: 13, h: 13 } },
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 13, h: 11 } },
+      { id: 'asset', type: 'asset', settings: {}, grid: { x: 0, y: 14, w: 8, h: 10 } },
+      { id: 'scanner', type: 'scanner', settings: {}, grid: { x: 0, y: 0, w: 8, h: 14 } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 8, y: 0, w: 11, h: DESK_PERP_ROWS } },
       { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: DESK_PERP_ROWS } },
     ],
     links: {
