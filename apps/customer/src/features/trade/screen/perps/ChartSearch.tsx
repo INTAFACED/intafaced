@@ -28,7 +28,7 @@ export function ChartSearch({ head }: { head: PanelHead }) {
   const [active, setActive] = useState(-1);
   const listing = head.listing ?? head.perps;
   const query = (draft ?? '').trim();
-  const groups = searchGroups(listing, query, filter, readRecent(), (base) => assetName(base, names));
+  const groups = searchGroups(listing, query, filter, readRecent(), { nameOf: (base) => assetName(base, names) });
   const shown = [
     { title: m('Recent'), hits: groups.recent },
     { title: m('Popular'), hits: groups.popular },
@@ -145,7 +145,9 @@ export function ChartSearch({ head }: { head: PanelHead }) {
                     onClick={() => open(hit)}
                   >
                     <span className="search-sym">{hit.symbol}</span>
-                    <span className="search-name">{hit.kind === 'spot' ? m('Spot kind') : m('Perpetual kind')}</span>
+                    <span className="search-name">
+                      {[hit.name, hit.kind === 'spot' ? m('Spot kind') : m('Perpetual kind')].filter(Boolean).join(' · ')}
+                    </span>
                   </div>
                 );
               })}

@@ -279,7 +279,9 @@ export default function Finder({
   useWhenSet(inputRef, (box) => {
     box.current?.focus();
     const end = box.current?.value.length ?? 0;
-    if (held.typedEarly.current || box.current?.value === '/') box.current?.setSelectionRange(end, end);
+    const picked = held.picked.current;
+    if (picked) box.current?.setSelectionRange(held.typedEarly.current ? picked.to : picked.from, picked.to);
+    else if (held.typedEarly.current || box.current?.value === '/') box.current?.setSelectionRange(end, end);
     else box.current?.select();
   });
   const pages = useMemo(
@@ -399,11 +401,13 @@ function SearchData({
   );
   const venue = useVenueMarketStates();
   const facts = useMemo(() => {
-    const out: Record<string, { funding: Decimal | null; interest: Decimal | null }> = {};
+    const out: Record<string, { funding: Decimal | null; interest: Decimal | null; leverage: Decimal | null }> = {};
     if (venue.status === 'ready')
-      for (const m of venue.data.value.markets) out[m.symbol] = { funding: m.funding1h ?? null, interest: m.openInterest ?? null };
+      for (const m of venue.data.value.markets)
+        out[m.symbol] = { funding: m.funding1h ?? null, interest: m.openInterest ?? null, leverage: m.maxLeverage ?? null };
     return out;
   }, [venue]);
+  const mainList = venue.status === 'ready' ? venue.data.value.venue.displayName : '';
   const desktop = useAppProduct() === 'desktop';
   const { session, mode, profiles, userId } = useSession();
   const signedIn = Boolean(session);
@@ -418,6 +422,7 @@ function SearchData({
       perps,
       tickers: catalogue.tickers.status === 'ready' ? catalogue.tickers.data : undefined,
       facts,
+      mainList,
       favorites,
       futuresHidden: isHiddenPath(DESK_PATH),
       dollar: fromVenue ? VENUE_DOLLAR : null,
@@ -425,7 +430,7 @@ function SearchData({
       deskOf: (symbol, perp) => (perp ? `${DESK_PATH}/${encodeURIComponent(symbol)}` : `/trade/spot/${symbol.replace('/', '-')}`),
       pageOf: (base) => coinHref(base, signedIn),
     });
-  }, [markets, perps, catalogue.tickers, facts, favorites, fromVenue, language, signedIn]);
+  }, [markets, perps, catalogue.tickers, facts, mainList, favorites, fromVenue, language, signedIn]);
   const ask = useMemo(
     () => (desktop && index && !props.query.trim().startsWith('/') ? readAsk(props.query, index.coins) : null),
     [desktop, index, props.query],
@@ -588,12 +593,13 @@ function SearchPanel({
   const world: AnswerWorld = {
     here: shownMarket?.coin ?? null,
     markets: index?.tradable ?? [],
+    named: index ?? undefined,
     account: own,
     onFutures: futures,
     spotForm: canBuySpot,
     typed: trimmed,
-    top: [...new Set(index?.byVolume.map((market) => marketCoin(market.coin)))].slice(0, TOP_COINS),
-    near: (word) => (index ? nearestCoin(word, index.coins) : null),
+    top: [...new Set(index?.byVolume.map((market) => market.key))].slice(0, TOP_COINS),
+    near: (word) => (index ? nearestCoin(word, index.spelled) : null),
     t: answers.t,
   };
   const answer = ask ? answerAsk(ask, world) : null;
@@ -868,12 +874,12 @@ function SearchPanel({
     const named = namedCoin(trimmed, index.coins);
     const exact = matches.find((market) => [market.symbol, market.name].some((name) => name.toLowerCase() === trimmed.toLowerCase()));
     if (exact) return exact;
-    const only = named ?? marketCoin(matches[0]!.coin);
-    const ofCoin = matches.filter((market) => marketCoin(market.coin) === only);
+    const only = named ?? matches[0]!.key;
+    const ofCoin = matches.filter((market) => market.key === only);
     return named || (trimmed.length > 1 && ofCoin.length === matches.length) ? mainMarket(ofCoin, futures) : null;
   })();
   const ownRowsOf = (market: MarketView): Row[] => {
-    const coin = marketCoin(market.coin);
+    const coin = market.key;
     const mine = new Map(index?.tradable.filter((one) => one.coin === coin).map((one) => [one.symbol, one]));
     const word = coin.toLowerCase();
     const positions = (own.positions ?? []).flatMap<Row>((position) => {
@@ -943,14 +949,14 @@ function SearchPanel({
   };
   const elsewhere = () => [...helpList, ...paymentList, ...activityList];
   const nearby = ((): Row[] => {
-    const coin = desktop && index && !ask && !matches.length && !pages.length ? nearestCoin(trimmed, index.coins) : null;
-    const market = coin ? index?.tradable.find((one) => one.coin === coin) : undefined;
-    if (!coin || !market) return [];
+    const coin = desktop && index && !ask && !matches.length && !pages.length ? nearestCoin(trimmed, index.spelled) : null;
+    const meant = coin && (index?.several.get(coin)?.said ?? index?.tradable.find((one) => one.coin === coin)?.coinName);
+    if (!coin || !meant) return [];
     return [
       {
         key: `near:${coin}`,
         group: 'Markets',
-        label: market.coinName,
+        label: meant,
         hint: fc.t('Did you mean'),
         icon: 'chart',
         go: fc.t('Go on'),
@@ -1147,7 +1153,7 @@ function SearchPanel({
     };
     if (selected.actions) return { title: selected.label, actions: [open, ...selected.actions] };
     if (!selectedMarket) return null;
-    const coin = marketCoin(selectedMarket.coin);
+    const coin = selectedMarket.key;
     const holding = holdingOf(coin);
     const watched = favorites.includes(selectedMarket.symbol);
     const buys = spotBuy ?? futuresBuy;
@@ -1755,7 +1761,7 @@ const trendClass = (trend: 'gain' | 'loss' | 'flat') => (trend === 'gain' ? ' ap
 function sentences(index: MarketIndex, own: OwnFigures): string[] {
   const word = (symbol: string | undefined) => index.tradable.find((one) => one.symbol === symbol)?.coin.toLowerCase();
   const futuresFirst = [...index.byVolume].sort((a, b) => Number(b.perp) - Number(a.perp));
-  const [first, second = first] = [...new Set(futuresFirst.map((market) => marketCoin(market.coin).toLowerCase()))];
+  const [first, second = first] = [...new Set(futuresFirst.map((market) => market.key.toLowerCase()))];
   if (!first || !second) return [];
   const holding = word(own.positions?.[0]?.symbol);
   const waiting = word(own.orders?.[0]?.symbol);

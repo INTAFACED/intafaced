@@ -1,10 +1,12 @@
 import type { IconName } from '@intafaced/ui/app';
 import { num } from '../data/figures';
+import type { MarketNames } from '../data/market-names';
 import { partOf, type VenueOrder, type VenuePosition } from '../features/trade/venue-api';
 import type { DeskAsk } from '../shared/desk-ask';
 import { formatAmount, parseAmount } from '../shared/money';
 import type { AnswerCopy } from './search-answer-copy';
 import type { AskedAmount, SearchAsk } from './search-ask';
+import { settleMarket } from './which-market';
 
 export interface AnswerMarket {
   symbol: string;
@@ -15,6 +17,7 @@ export interface AnswerMarket {
   last: string | null;
   lot: string;
   desk: string;
+  about?: { ticker: string; plain: string | null; list: string; quote: string; volume: string | null; leverage: string | null };
 }
 
 export interface OwnAccount {
@@ -49,6 +52,7 @@ export interface Answer {
 
 export interface AnswerWorld {
   markets: readonly AnswerMarket[];
+  named?: MarketNames;
   account: OwnAccount;
   onFutures: boolean;
   spotForm: boolean;
@@ -76,9 +80,14 @@ const onScreen = (ask: SearchAsk, here: string | null): SearchAsk =>
 
 export function answerAsk(typed: SearchAsk, world: AnswerWorld): Answer {
   const { t } = world;
-  const ask = onScreen(typed, world.here);
+  const asked = onScreen(typed, world.here);
+  const settled = asked.unread.length ? asked : settleMarket(asked, world);
+  if ('rows' in settled) return settled;
+  const ask = settled;
   const said = ask.unread.join(' ');
-  const coinName = ask.coin ? (world.markets.find((m) => m.coin === ask.coin)?.coinName ?? ask.coin) : null;
+  const coinName = ask.coin
+    ? (world.markets.find((m) => m.coin === ask.coin)?.coinName ?? world.named?.several.get(ask.coin)?.said ?? ask.coin)
+    : null;
   if (said && ask.coin === null && !(ask.verb === 'cancel' || ask.verb === 'close' || ask.verb === 'stop' ? /\d/.test(said) : false))
     return answer(examples(ask, world), t('No such coin', { words: said }));
   if (said) return answer(examples(ask, world), t(/^[\d.,]*[.,][\d.,]*$/.test(said) ? 'Number not read' : 'Not read', { words: said }));
