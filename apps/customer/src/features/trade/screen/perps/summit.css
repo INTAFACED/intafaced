@@ -318,6 +318,9 @@
   & .chart-header :is(.pd-panel-search, .chart-search, .chart-symbol) {
     block-size: 2rem;
   }
+  & .order-bar > :is(.buy-btn, .short-btn) {
+    justify-content: center;
+  }
   & .order-bar > .ohlc {
     margin-inline-start: 0.25rem;
     font-size: var(--lit-type-label-size);
@@ -661,7 +664,7 @@
     font-size: var(--lit-type-menu-size);
     font-weight: 540;
   }
-  & .pd-slot [data-testid='venue-ticket'] {
+  & .pd-slot [data-lit-part='ticket'] {
     min-block-size: min(100cqb, 52rem);
     padding-block: 0.25rem 0.5rem;
     background: transparent;
@@ -688,7 +691,7 @@
       flex-wrap: wrap;
       border-block-end: 1px solid var(--sm-line);
     }
-    & .sm-switch {
+    & :is(.sm-switch, .spot-types .lt-tab) {
       color: var(--sm-soft);
       background: transparent;
       font-weight: 520;
@@ -699,10 +702,13 @@
       border-block-end: 0.125rem solid transparent;
       cursor: pointer;
     }
-    & .sm-switch[aria-pressed='true'],
-    & .sm-switch:hover {
+    & :is(.sm-switch[aria-pressed='true'], .spot-types .lt-tab[aria-selected='true']),
+    & :is(.sm-switch, .spot-types .lt-tab):hover {
       color: var(--lit-text-1);
       border-color: currentColor;
+    }
+    & .spot-types .lt-tab::after {
+      content: none;
     }
     & [data-lit-part='types'] .lt-select {
       flex: 1;
@@ -754,7 +760,7 @@
       & .pdt-fields {
         --pdt-row-gap: 0.25rem;
       }
-      & .sm-switch {
+      & :is(.sm-switch, .spot-types .lt-tab) {
         height: 1.75rem;
       }
       & > .lt-callout-bad {

@@ -270,6 +270,8 @@
   color: inherit;
   font: inherit;
   gap: 0.1875rem;
+  /* The key stays a full target tall while its row counts one line of it, so a spread on a second line fits too. */
+  margin-block: -0.25rem;
 }
 .dp-last .dp-pick:hover {
   text-decoration: underline;
