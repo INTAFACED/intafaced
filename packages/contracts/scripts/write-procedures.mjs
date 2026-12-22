@@ -1,13 +1,13 @@
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { procedureSchemaFiles } from '../dist/procedure.js';
+import { rustRecordFiles } from '../dist/procedure-sides.js';
 
 const [registry, name] = process.argv.slice(2);
 if (!registry || !name) throw new Error('usage: write-procedures.mjs <built registry module> <export name>');
 const records = (await import(pathToFileURL(resolve(registry)).href))[name];
 if (!Array.isArray(records)) throw new Error(`${registry} exports no ${name}`);
-const files = procedureSchemaFiles(records);
+const files = rustRecordFiles(records);
 const dir = resolve('procedures');
 mkdirSync(dir, { recursive: true });
 for (const old of readdirSync(dir)) if (old.endsWith('.schema.json') && !(old in files)) rmSync(resolve(dir, old));

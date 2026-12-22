@@ -4,7 +4,7 @@
 -- WHAT THIS MIGRATION DOES NOT CREATE: A FIAT RAMP OR A LIVE CHAIN WIRE
 -- ─────────────────────────────────────────────────────────────────────────────
 --
--- `bank.ramps` splits cleanly in two (ADR 2026-08-04 bank vertical law).
+-- `bank.ramps` splits cleanly in two.
 --
 -- CRYPTO LEG — tables below. Value enters/leaves the book through existing
 -- ledger-client recipes (`deposit`, `withdrawHold`, `withdrawSettle`) against a

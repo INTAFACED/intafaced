@@ -39,7 +39,7 @@ export async function registrySource(packageDir, exportName, procedureModule) {
       })
       .join('\n\n'),
     '',
-    '/** Every call recorded in this package. `procedures/<service>.schema.json` is written from this list. */',
+    '/** Every call recorded in this package. */',
     `export const ${exportName}: readonly ProcedureRecord[] = [`,
     ...[...byModule.keys()].map((module) => `  ...${partName(module)},`),
     '];',
