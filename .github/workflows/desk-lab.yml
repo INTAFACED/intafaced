@@ -1,0 +1,232 @@
+{
+ "name": "Desk lab",
+ "on": {
+  "push": {
+   "branches": [
+    "proto/desk-65-unit"
+   ]
+  }
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "defaults": {
+  "run": {
+   "shell": "bash"
+  }
+ },
+ "jobs": {
+  "unit": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/app/Finder.render.test.tsx src/app/algo-room-frame.render.test.tsx src/app/beta-links.test.ts src/app/boot.property.test.ts src/app/early-reads.test.ts src/app/home-own-wallet.dom.test.tsx src/app/layout-mode.test.ts src/app/no-node-builtins.test.ts src/app/partner-withdraw-sends-out.render.test.tsx src/app/products/product-frame.render.test.tsx src/app/render-record/beta-dropped-words.test.tsx src/app/render-record/phone-lines.test.ts src/app/rooms/look-gate-rooms.test.ts src/app/search-markets.test.ts src/app/shell-bars.render.test.tsx src/app/trade-desk-frame.render.test.tsx src/features/charts/screen/CandleCountdown.render.test.tsx src/features/charts/screen/WorkbenchChart.look.render.test.tsx src/features/charts/screen/chart-look.test.ts src/features/charts/screen/compare-scale.render.test.tsx src/features/charts/screen/first-held.render.test.ts src/features/charts/screen/mark-price.render.test.tsx src/features/charts/screen/studies/studies.render.test.tsx src/features/notifications/screen/alert-popups.test.ts src/features/trade/held-reads.test.ts src/features/trade/screen/buy/buy-v2-focus.render.test.tsx src/features/trade/screen/chart/PriceChart.dispose.render.test.tsx src/features/trade/screen/chart/PriceChart.tick-labels.render.test.tsx src/features/trade/screen/convert/VenueConvert.reconnect.render.test.tsx src/features/trade/screen/copybots/edit-limits.render.test.tsx src/features/trade/screen/desk-kit.test.ts src/features/trade/screen/desk/cancel-then-place.render.test.tsx src/features/trade/screen/desk/desk-fee-read.test.tsx src/features/trade/screen/desk/ledger.test.ts src/features/trade/screen/desk/mixed-desk.test.ts src/features/trade/screen/desk/order-type-access.test.ts src/features/trade/screen/desk/saved-layouts.test.ts src/features/trade/screen/desk/spot-flatten-unsold.render.test.tsx src/features/trade/screen/desk/spot-session.render.test.tsx src/features/trade/screen/desk/ticket-stopped.render.test.tsx src/features/trade/screen/desk/venue-desk.test.tsx src/features/trade/screen/execution/model.test.ts src/features/trade/screen/futures/breakeven-row.render.test.tsx src/features/trade/screen/futures/close-cost.render.test.tsx src/features/trade/screen/futures/edit-order-market.render.test.tsx src/features/trade/screen/futures/exit-orders.render.test.tsx src/features/trade/screen/futures/flatten-hold.render.test.tsx src/features/trade/screen/futures/history-model.test.ts src/features/trade/screen/futures/lost-stop.test.ts src/features/trade/screen/futures/order-notices.render.test.tsx src/features/trade/screen/futures/position-last.render.test.tsx src/features/trade/screen/futures/protect-held-read.render.test.tsx src/features/trade/screen/futures/review-hides-order-key.render.test.tsx src/features/trade/screen/futures/risk-strip.test.ts src/features/trade/screen/futures/ticket-arithmetic.test.ts src/features/trade/screen/futures/tier-flip.test.ts src/features/trade/screen/futures/venue-account-privacy.render.test.tsx src/features/trade/screen/futures/venue-funding-history.render.test.tsx src/features/trade/screen/futures/venue-risk-logic.test.ts src/features/trade/screen/futures/write.test.ts src/features/trade/screen/markets/markets-list.render.test.tsx src/features/trade/screen/options/model.test.ts src/features/trade/screen/perps/DeskGoToDate.test.ts src/features/trade/screen/perps/account-privacy.render.test.tsx src/features/trade/screen/perps/chart-menu-arrows.render.test.tsx src/features/trade/screen/perps/desk-asset.render.test.tsx src/features/trade/screen/perps/desk-chart-place.render.test.tsx src/features/trade/screen/perps/desk-drawing-share.test.ts src/features/trade/screen/perps/desk-options.render.test.tsx src/features/trade/screen/perps/desk-render/desk-frame.render.test.tsx src/features/trade/screen/perps/desk-render/layout-keys-dialog.render.test.tsx src/features/trade/screen/perps/desk-render/no-wallet-dead-man.render.test.tsx src/features/trade/screen/perps/desk-render/panel-gallery.render.test.tsx src/features/trade/screen/perps/desk-render/settings.render.test.tsx src/features/trade/screen/perps/desk-render/unread-and-focus.render.test.tsx src/features/trade/screen/perps/desk-second-device.render.test.tsx src/features/trade/screen/perps/desk-studies-offered.render.test.tsx src/features/trade/screen/perps/indicators-motion.test.ts src/features/trade/screen/perps/layouts.test.ts src/features/trade/screen/perps/live-tape-column.render.test.tsx src/features/trade/screen/perps/opening-charts.test.ts src/features/trade/screen/perps/panel-keys.test.ts src/features/trade/screen/perps/perps-desk.render.test.tsx src/features/trade/screen/perps/price-box-holds-under-the-caret.render.test.tsx src/features/trade/screen/perps/scan-steady.test.ts src/features/trade/screen/perps/ticket-value-size.render.test.tsx src/features/trade/screen/perps/whos-trading.render.test.tsx src/features/trade/screen/summit/depth-rows.test.ts src/features/trade/screen/trade-otc-copy.render.test.tsx src/features/trade/use-venue-mode.render.test.tsx src/features/trade/venue/live-market.test.ts src/features/trade/venue/review-approval-lost.dom.test.tsx src/features/trade/venue/session-replaces.render.test.tsx src/features/trade/venue/sub-account-review.render.test.tsx src/features/trade/venue/venue-actions-not-sent.dom.test.tsx src/features/trade/venue/venue-outage.render.test.tsx src/shared/box-colours.test.ts src/shared/chart-stage.render.test.tsx src/shared/customer-wording.test.ts src/shared/language-options.test.ts src/shared/market-maintenance.test.ts src/shared/refusal-code.test.tsx src/shared/test-banner.render.test.tsx src/shared/ui-kit-parts.test.tsx src/features/trade/screen/futures/chart-lines.test.ts src/features/trade/screen/futures/exit-lines-review.render.test.tsx src/features/trade/screen/futures/position-table.render.test.tsx src/features/trade/screen/futures/signed.test.ts src/features/trade/screen/perps/desk-render/layouts.render.test.tsx src/features/trade/screen/perps/desk-shortcuts.render.test.tsx src/features/trade/screen/perps/perps-chart.render.test.tsx src/features/trade/venue/table-view.render.test.tsx src/app/beta-nav.test.ts src/app/contracts-subpaths.test.ts src/app/home-reads-only.test.tsx src/app/kit-vars-declared.test.ts src/app/pay-room-frame.render.test.tsx src/app/recorded-calls.test.ts src/data/money-paths.test.ts src/features/account/account-sheets.test.ts src/features/account/screen/ref-styles.test.ts src/features/money/screen/money-desk.test.ts src/features/pay/portal/copy-lint.test.ts src/features/pay/portal/no-founder-admin.test.ts src/features/protocol/wallet-look.test.ts src/features/public/public-links.test.ts src/features/trade/screen/desk/money-paths.test.ts src/features/trade/screen/markets/market-target.property.test.ts src/features/trade/screen/perps/desk-type-roles.test.ts src/features/trade/screen/perps/panel-keys.property.test.ts src/features/trade/screen/perps/phone-stack.property.test.ts src/features/trade/venue/shared-read.test.tsx src/file-names.test.ts src/harness-styles.test.ts src/shared/count-agreement.property.test.ts src/shared/count-words.test.ts src/shared/css-hygiene.render.test.tsx src/shared/root-size.test.ts >> ../../lab/unit.log 2>&1 || bad=1; done; ran=$(sed 's/\\x1b\\[[0-9;]*m//g' ../../lab/unit.log | grep -aE '^ *Test Files ' | grep -oE '\\([0-9]+\\)' | tr -d '()' | paste -sd+ - | bc); echo \"test files run: ${ran:-0} of at least 138\" >> ../../lab/unit.log; [ \"${ran:-0}\" -ge 138 ] || bad=1; exit $bad"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-unit",
+      "path": "lab\n!lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "unit-0": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/contracts... --filter ."
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/contracts^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/contracts && pnpm exec vitest run src/desk-layouts-preferences.test.ts > ../../lab/unit-0.log 2>&1"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-u0",
+      "path": "lab\n!lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "unit-1": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/svc-notify... --filter ."
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/svc-notify^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd services/svc-notify && pnpm exec vitest run src/alerts/rearm.test.ts > ../../lab/unit-1.log 2>&1"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-u1",
+      "path": "lab\n!lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "unit-2": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/ui... --filter ."
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/ui^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/ui && pnpm exec vitest run src/app/app.test.ts src/components/coins/coin-art.test.ts src/components/use-client.test.ts src/lit/lit.test.ts src/theme/tokens.test.ts > ../../lab/unit-2.log 2>&1"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-u2",
+      "path": "lab\n!lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  }
+ }
+}
