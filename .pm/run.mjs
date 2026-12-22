@@ -86,9 +86,9 @@ const pkgBuild = (dir) => {
   return r.status === 0 ? null : (r.stdout + r.stderr).slice(-900);
 };
 // A failure counts only when the same file passes once the mistake is out again.
-function real(dir, failed) {
+function real(dir, failed, most = 8) {
   if (!failed.length) return [];
-  const few = [...failed].sort((a, b) => a.file.length - b.file.length).slice(0, 8);
+  const few = [...failed].sort((a, b) => a.file.length - b.file.length).slice(0, most);
   const clean = vitest(dir, { files: few.map((f) => f.file) }, 12);
   const bad = new Set(clean.failed.map((f) => f.file));
   return few.filter((f) => !bad.has(f.file) && !clean.noReport);
@@ -117,7 +117,13 @@ for (const id of job.ids) {
     const steps = [];
     const beside = near(m, dir);
     if (beside.length) steps.push([dir, 'near', { files: beside }]);
-    steps.push([dir, 'related', { related: [relative(dir, m.file)], bail: 3 }]);
+    // For the app, the last step (everything missed, against every test) covers the related tests, so they are not run twice.
+    if (!dir.startsWith('apps/')) steps.push([dir, 'related', { related: [relative(dir, m.file)], bail: 3 }]);
+    if (!steps.length) {
+      missed.push(m);
+      keep({ id, set: job.set, caught: false, by: [], seen: [] });
+      continue;
+    }
     if (dir.startsWith('packages/')) {
       const users = tests('apps/customer').filter((f) => readFileSync(f, 'utf8').includes(`@intafaced/${basename(dir)}`));
       if (users.length) steps.push(['apps/customer', 'app', { files: users.map((f) => relative('apps/customer', f)).slice(0, 120) }]);
@@ -178,7 +184,7 @@ for (const [dir, ms] of byRoot) {
       }
       const r = vitest(dir, {}, 40);
       undo();
-      const c = real(dir, r.failed);
+      const c = real(dir, r.failed, 60);
       keep({
         group: now.map((m) => m.id),
         set: job.set,
