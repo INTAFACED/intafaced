@@ -9,7 +9,7 @@ const SEND_WORKFLOW = 'hl-testnet-send.yml';
 const TESTNET_INFO_URL = 'https://api.hyperliquid-testnet.xyz/info';
 export const MAX_TRIES = 3;
 export const RETRY_AFTER_MS = 5 * 60_000;
-export const UNKNOWN_AFTER_MS = 20 * 60_000;
+const UNKNOWN_AFTER_MS = 20 * 60_000;
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const FUNDER_REFILL =
   "Hyperliquid's testnet faucet pays each mainnet address once and paid this one on 19 Nov 2026, so only a send from another funded testnet account refills it";
@@ -20,7 +20,7 @@ export function judgeAccount(email, token) {
 
 export const JUDGE_LIVE_MS = 30 * 60_000;
 
-export function judgeLive(email, now = Date.now()) {
+function judgeLive(email, now = Date.now()) {
   const m = /\.ready(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})@/.exec(String(email ?? ''));
   if (!m) return false;
   const started = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
@@ -282,7 +282,7 @@ const lastLine = (r) =>
     .split('\n')
     .at(-1);
 
-export async function info(body, fetchImpl, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
+async function info(body, fetchImpl, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
   for (let attempt = 0; ; attempt++) {
     const res = await fetchImpl(TESTNET_INFO_URL, {
       method: 'POST',

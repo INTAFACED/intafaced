@@ -121,7 +121,7 @@ export function loadProfile(dir = PROFILE_DIR) {
   return profile;
 }
 
-export function build() {
+function build() {
   const settings = [];
   for (const d of readdirSync(join(ROOT, 'services'), { withFileTypes: true })) {
     const envFile = join(ROOT, 'services', d.name, 'src', 'env.ts');
@@ -213,13 +213,13 @@ export function profileEnvFor(service, appEnv = process.env.APP_ENV, profile = l
   );
 }
 
-export async function render(data) {
+async function render(data) {
   const prettier = await import('prettier');
   const config = (await prettier.resolveConfig(OUTPUT)) ?? {};
   return prettier.format(renderRaw(data), { ...config, parser: 'markdown' });
 }
 
-export function profileExports(profile, appEnv = process.env.APP_ENV) {
+function profileExports(profile, appEnv = process.env.APP_ENV) {
   if (appEnv !== 'dev' && appEnv !== 'test') {
     throw new Error(`The TEST owner profile loads only when APP_ENV is dev or test (APP_ENV=${appEnv ?? 'unset'}).`);
   }

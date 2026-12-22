@@ -11,7 +11,7 @@ export const JOURNEY_DIR = path.join(CHECKOUT, 'apps', 'customer', 'tests', 'rea
 const CONFIG = path.join(JOURNEY_DIR, 'real-app.playwright.config.mjs');
 const OUT = path.join(CHECKOUT, '.jr');
 
-export function parseArgs(argv) {
+function parseArgs(argv) {
   const ids = [];
   let only = null;
   let keep = false;
@@ -28,7 +28,7 @@ export function parseArgs(argv) {
   return { ids, only, keep };
 }
 
-export function journeyFiles(ids, dir = JOURNEY_DIR, exists = fs.existsSync) {
+function journeyFiles(ids, dir = JOURNEY_DIR, exists = fs.existsSync) {
   const files = [];
   for (const id of ids) {
     const name = path.basename(id).replace(/(\.pw\.mjs)?$/, '.pw.mjs');
@@ -48,7 +48,7 @@ const CONSOLE_REACH = [
 ];
 const LOCAL_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.\/[A-Za-z0-9_.-]+\.mjs)['"]/g;
 
-export function consoleNeeded(files, dir = JOURNEY_DIR, read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null)) {
+function consoleNeeded(files, dir = JOURNEY_DIR, read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null)) {
   const seen = new Set();
   const todo = [...files];
   while (todo.length) {
@@ -88,7 +88,7 @@ export function onlyReady(text, only) {
   return { ready: rows.size > 0 && bad.length === 0, bad };
 }
 
-export function readReport(report) {
+function readReport(report) {
   const out = { passed: 0, failed: [], skipped: 0 };
   const walk = (suite, file) => {
     for (const s of suite.suites ?? []) walk(s, s.file ?? file);
@@ -147,7 +147,7 @@ function recordRun(io, files) {
   return (code) => io.record?.({ ...ran, code });
 }
 
-export async function journeyLocal(opts, io) {
+async function journeyLocal(opts, io) {
   const { ids, only, keep } = opts;
   const found = journeyFiles(ids, io.dir, io.exists);
   if (found.error) {
@@ -343,7 +343,7 @@ export async function main(argv) {
   if (!signalled) process.exit(code);
 }
 
-export function workTree(cwd = CHECKOUT, out = OUT) {
+function workTree(cwd = CHECKOUT, out = OUT) {
   const tmp = path.join(out, `index.${process.pid}`);
   try {
     const git = (args, env = {}) =>

@@ -7,7 +7,7 @@ import path from 'node:path';
 const CERT_DAYS = 30;
 const DAY_MS = 24 * 3600 * 1000;
 
-export function certValidUntil(pem) {
+function certValidUntil(pem) {
   try {
     return Date.parse(new X509Certificate(pem).validTo) || 0;
   } catch {

@@ -4,9 +4,9 @@
  * Anything else (another file, the other founder, a refusal, a sign-out, an old session) signs in for real again.
  * A full run signed founders in 422 times, 317 of them again in the same file, waiting for 30-second codes (run 50204300695).
  */
-export const CONSOLE_COOKIE = '__Host-intafaced-admin';
+const CONSOLE_COOKIE = '__Host-intafaced-admin';
 /** A console session lives 15 minutes and is never renewed, so one with less than this left is not handed on. */
-export const LEAST_LEFT_MS = 10 * 60_000;
+const LEAST_LEFT_MS = 10 * 60_000;
 
 export function makeFounderReuse({ now = Date.now } = {}) {
   let held = { file: null, cookies: new Map() };

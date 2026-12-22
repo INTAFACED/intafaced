@@ -23,7 +23,7 @@ import { RailRecordError, railStatement } from './local-test-rail-records.mjs';
 import { OwnReportError, ownReport, REPORTERS } from './local-test-own-reports.mjs';
 
 export const STATEMENT_RAILS = Object.freeze(['crypto-native', 'payout-sim']);
-export const OWN_REPORTS_VENUE_ID = 'test-own-reports';
+const OWN_REPORTS_VENUE_ID = 'test-own-reports';
 const PLACE_RE = /^[a-z0-9][a-z0-9:_-]{0,63}$/;
 const MAX_POST_BYTES = 64 * 1024;
 const REPORT_HOLD_MAX_MS = 6_000;
@@ -43,7 +43,7 @@ function reportError(err) {
   throw err;
 }
 
-export function answerStatement(stateDir, method, rawUrl, body = null) {
+function answerStatement(stateDir, method, rawUrl, body = null) {
   const url = new URL(rawUrl, 'http://local-test');
   if (method === 'POST' && url.pathname === '/report') {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return [400, { error: 'JSON object body required' }];

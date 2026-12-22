@@ -25,6 +25,8 @@
         "tooling/t3/setup-worktree.mjs",
         // Started by path: `verify look` (verify-app.mjs) and the look options' pictures, each through its own config.
         "tooling/scripts/verify-look.{pw,config}.mjs",
+        // Started by name: docker-compose.tester.yml, docker-compose.apps.yml and J-merchant-05.
+        "tooling/scripts/local-{tester-adapters,tester-founders,test-merchant-fee-parts}.mjs",
         // Started by hand: the Rust crates' recorders, which write their recorded files from the TypeScript.
         "crates/*/scripts/*.mjs",
         // Started by path from tooling/ci/rust-p99.mjs: the svc-dex bench's request mix (project-state#4572).

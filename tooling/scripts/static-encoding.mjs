@@ -46,7 +46,7 @@ export function apiEncoding(method, status, headers, acceptEncoding) {
   return { encoding: vary && bodied && plain && length >= MIN_BYTES ? pickEncoding(acceptEncoding) : null, vary };
 }
 
-export function apiEncoder(encoding) {
+function apiEncoder(encoding) {
   return encoding === 'br'
     ? zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: API_BROTLI } })
     : zlib.createGzip({ level: 6 });
