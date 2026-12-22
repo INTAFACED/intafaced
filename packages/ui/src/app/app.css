@@ -752,8 +752,9 @@
   --ds-summit-line: #ffffff13; /*  */
   --ds-summit-edge: #ffffff06; /*  */
   --ds-summit-wash: #ffffff09; /*  */
-  --ds-summit-handle: #aedfce66; /*  */
-  --ds-summit-scroll: #b0c9c132; /*  */
+  --ds-summit-field: #ffffff0f; /*  */
+  --ds-summit-handle: #ffffff4d; /*  */
+  --ds-summit-scroll: #ffffff2e; /*  */
   --ds-summit-secondary: #b9bfc1; /*  */
   --ds-summit-border: #ffffff12; /*  */
   --ds-summit-border-strong: #ffffff21; /*  */
@@ -767,11 +768,11 @@
   --ds-summit-link-amber: #e9bd73; /*  */
   --ds-summit-link-blue: #86baff; /*  */
   --ds-summit-link-red: #ee9288; /*  */
-  --ds-summit-glass: rgba(16, 25, 25, 0.89); /*  */
-  --ds-summit-rim: #d9fdf826; /*  */
+  --ds-summit-glass: rgba(20, 21, 22, 0.92); /*  */
+  --ds-summit-rim: #ffffff24; /*  */
   --ds-summit-highlight: #ffffff0d; /*  */
   --ds-summit-shade: #0008; /*  */
-  --ds-summit-scrim: #04080a38; /*  */
+  --ds-summit-scrim: #00000047; /*  */
 }
 
 :where(:root:not([data-product='phone'], [data-product='desk'])) [data-system='app']:not(.app-workspace) {
