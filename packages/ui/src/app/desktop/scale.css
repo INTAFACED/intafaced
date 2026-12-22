@@ -89,8 +89,20 @@
   text-overflow: ellipsis;
   text-align: end;
 }
-.app-scale :is(.app-scale__activity, .app-scale__unit) {
+.app-scale:not([data-kind='market']) :is(.app-scale__activity, .app-scale__unit) {
   display: none;
+}
+.app-scale__activity {
+  height: var(--app-sp-5);
+  color: var(--app-text-3);
+}
+.app-scale__unit {
+  color: var(--app-text-3);
+  text-align: end;
+  white-space: nowrap;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .app-scale__times {
   position: relative;
@@ -111,6 +123,12 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--app-sp-1);
+}
+.app-scale__note {
+  grid-column: 1/-1;
+  margin: 0;
+  color: var(--app-text-2);
+  font-family: var(--app-font-ui);
 }
 .app-scale__bounds {
   justify-content: space-between;

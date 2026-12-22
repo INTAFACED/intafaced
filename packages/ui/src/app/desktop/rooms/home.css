@@ -1218,12 +1218,12 @@
   }
   @media (max-height: 1000px) {
     .hd-asset-plot {
-      block-size: calc(var(--app-sp-7) * 2 + var(--app-sp-4));
+      block-size: calc(var(--app-sp-7) * 2 + var(--app-sp-5) * 2);
     }
   }
   @media (max-height: 800px) {
     .hd-asset-plot {
-      block-size: calc(var(--app-sp-7) + var(--app-sp-6));
+      block-size: calc(var(--app-sp-7) + var(--app-sp-6) + var(--app-sp-5));
     }
     .hd-asset-own h3 {
       min-block-size: var(--app-row-receipt);
@@ -1248,7 +1248,7 @@
   }
   .hd-asset-plot .app-scale {
     display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr) auto auto auto;
     flex: 1 1 0;
     min-block-size: 0;
     padding: 0;
@@ -1264,7 +1264,7 @@
   .hd-asset-plot .app-scale__times::before {
     content: none;
   }
-  .hd-asset-plot :is(.app-scale__activity, .app-scale__unit, .app-scale__bounds) {
+  .hd-asset-plot .app-scale__bounds {
     display: none;
   }
   .hd-asset-plot .app-scale__times {
@@ -1277,7 +1277,7 @@
   }
   .hd-asset-plot .app-scale__tools {
     grid-column: 2;
-    grid-row: 2;
+    grid-row: 3;
     justify-content: flex-end;
   }
   .hd-asset-plot .app-scale:has(.app-scale__readout) .app-scale__tools {

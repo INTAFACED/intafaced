@@ -240,7 +240,7 @@ it('paints FeaturedMarket directionally only for real 24h timed endpoints, never
   );
   show('0.05');
   expect(paint()).toBe(0);
-  expect(host.querySelector('[data-testid="mkt-hero"] .app-scale__tools')?.textContent).toContain('Gaps in history');
+  expect(host.querySelector('[data-testid="mkt-hero"] .app-scale__tools')?.textContent).toContain('No trades in the level parts');
   expect(host.querySelector('[data-testid="mkt-hero"] [role="slider"]')?.getAttribute('aria-valuetext')).toContain('105.0 USDC');
   reads.days = day([hr(0), hr(1), hr(23)], ['101', '105', null], [bar(0, '100', '101'), bar(1, '101', '105'), undefined]);
   show('0.05');
@@ -249,7 +249,7 @@ it('paints FeaturedMarket directionally only for real 24h timed endpoints, never
   show('0.05');
   expect(paint()).toBeGreaterThan(0);
   expect(host.querySelector('[data-testid="mkt-hero"] .app-scale__wedge.app-gain')).not.toBeNull();
-  expect(host.querySelector('[data-testid="mkt-hero"] .app-scale__tools')?.textContent).toContain('Gaps in history');
+  expect(host.querySelector('[data-testid="mkt-hero"] .app-scale__tools')?.textContent).toContain('No trades in the level parts');
   expect(host.querySelector('[data-testid="mkt-hero"] [role="slider"]')?.getAttribute('aria-valuetext')).toContain('105.0 USDC');
 });
 
@@ -263,16 +263,16 @@ it('names a market without its venue prefix unless another listing reads the sam
   expect(trade()?.getAttribute('href')).toBe('/trade/futures/xyz%3ATSLA-PERP');
 });
 
-// Catches: a row chart of loose dots and broken strokes where a market missed hours or its points carry no times.
-it('draws a row chart as one whole line across gaps, and none from a single point', () => {
+// Catches: a row chart of loose dots, or a slope nobody traded, where a market missed hours or its points carry no times.
+it('draws a row chart as one whole line, level where nobody traded, and none from a single point', () => {
   const hr = (h: number) => new Date(Date.UTC(2026, 11, 14, h)).toISOString();
-  const path = () => host.querySelector('[data-testid="mkt-mover"] .app-spark path')?.getAttribute('d');
+  const path = () => host.querySelector('[data-testid="mkt-mover"] .app-spark [data-part="line"]')?.getAttribute('d');
   const show = (data: object) => {
     reads.days = { status: 'ready', asOf: 1, data: { 'BTC-PERP': { high: '4', low: '1', ...data } } };
     draw(perp('BTC', '900'), perp('ETH', '500'));
   };
   show({ opensAt: [hr(0), hr(5), hr(6), hr(20)], closes: ['1', null, '3', '2'] });
-  expect(path()).toBe('M0 92L300 8L1000 50');
+  expect(path()).toBe('M0 92L300 92L300 8L1000 8L1000 50');
   show({ closes: ['1', '2', '3'] });
   expect(path()).toBe('M0 92L500 50L1000 8');
   show({ opensAt: [hr(0), hr(5)], closes: [null, '3'] });

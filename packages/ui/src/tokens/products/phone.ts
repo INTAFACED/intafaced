@@ -223,6 +223,7 @@ export const phone: ProductSet = {
     ['key', litRef('primary-bg'), 'primary action and selection'],
     ['on-key', litRef('primary-fg'), 'text on the primary key'],
     ['gain', litRef('up'), 'a gain'],
+    ['trace', '#4de0ac', 'the line of a balance, whichever way it went'],
     ['down', litRef('down'), 'a loss'],
     ['warn', litRef('warn-text'), 'warning or pending risk'],
     ['focus', litRef('focus'), 'the focus ring: never the colour of a lit or chosen thing'],

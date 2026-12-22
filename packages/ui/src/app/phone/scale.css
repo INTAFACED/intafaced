@@ -20,6 +20,9 @@
   color: var(--app-text-1);
   isolation: isolate;
 }
+.app-scale[data-kind='balance'] .app-foil {
+  color: var(--app-trace);
+}
 .app-foil:focus-visible {
   outline: var(--app-focus-ring);
   outline-offset: var(--app-sp-1);
@@ -134,6 +137,12 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--app-sp-1);
+}
+.app-scale__note {
+  grid-column: 1/-1;
+  margin: 0;
+  color: var(--app-text-2);
+  font-family: var(--app-font-ui);
 }
 .app-scale__bounds {
   justify-content: space-between;
