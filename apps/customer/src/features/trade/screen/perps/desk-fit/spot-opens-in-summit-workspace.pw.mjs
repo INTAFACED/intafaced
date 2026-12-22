@@ -74,7 +74,9 @@ for (const [width, height] of [
       await expect(page.locator('.sm-cell section.pd-panel[data-type="chart"]')).toHaveCount(7);
       const results = panelOf(page, 'scanner').getByRole('grid', { name: 'Screener results' });
       await expect(results).toHaveCount(2);
-      await expect(results.first(), 'no gainer is made up where the venue gives no change').toContainText('No market here has a known change');
+      await expect(results.first(), 'no gainer is made up where the venue gives no change').toContainText(
+        'No market here has a known change',
+      );
       await panelOf(page, 'scanner').first().getByRole('button', { name: 'Top volume', exact: true }).click();
       await expect(results.first(), 'prices at the step the venue takes').toContainText('4.5342');
       for (const table of await results.all()) await expect(table).not.toContainText(/\d\.\d{7,}/);
@@ -112,6 +114,11 @@ test('spot at 1440x900: the DOM and its order keys open from the strip, and foll
   await expect(dom).toBeInViewport();
   await expect(keys.getByTestId('of-chart-buy')).toBeVisible();
   await expect(page.getByTestId('perps-chart-below'), 'one chart carries the DOM').toHaveCount(1);
+  await dom.getByTestId('of-queue').scrollIntoViewIfNeeded();
+  await expect(dom.getByRole('heading', { name: /^Depth of market for/ }), 'the ladder scrolls under its title').toBeInViewport({
+    ratio: 1,
+  });
+  await expect(dom.getByRole('button', { name: 'Close DOM' }), 'and under the key that closes it').toBeInViewport({ ratio: 1 });
   await page.getByTestId('spot-strip-markets').click();
   await page.getByTestId('spot-strip-markets-BTC-USDC').click();
   await expect(page).toHaveURL((url) => url.pathname === '/trade/spot/BTC-USDC');

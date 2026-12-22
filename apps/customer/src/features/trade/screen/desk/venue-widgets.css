@@ -524,6 +524,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.pd .spot-account .spot-wallet > summary > [data-testid='venue-wallet-address'] {
+  display: inline-block;
+  max-inline-size: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
 /* A fold names what it holds, so the part's own heading under it stays for screen readers. */
 .pd .spot-account details > [data-testid] > h2:first-child {
   position: absolute;
