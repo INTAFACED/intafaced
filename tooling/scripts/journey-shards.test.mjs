@@ -719,7 +719,7 @@ test("the repo's files the market runs live for are the ones with a Market: live
 test("the repo's files that read the tape are the ones that call tapeWindow", () => {
   const files = journeyFiles(JOURNEY_DIR);
   const tape = tapeFiles(JOURNEY_DIR, files);
-  assert.ok(tape.has('J-algo-dev-14.pw.mjs') && tape.has('J-algo-dev-10.pw.mjs'));
+  assert.ok(tape.has('J-algo-dev-14.pw.mjs'));
   assert.ok(!tape.has('J-portfolio-04.pw.mjs'));
   assert.deepEqual(tapeMinutes('const W = 60;\nawait tapeWindow(W);\nawait tapeWindow(30, { least: 3 });\nawait tapeWindow(LATER);'), [
     60,

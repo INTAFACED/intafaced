@@ -11,6 +11,7 @@ const venue = vi.hoisted(() => ({
   balanceReads: 0,
   creditBetweenReads: false,
   afterSend: { free: '100', row: null as null | 'confirming' | 'credited' },
+  code: '0x',
 }));
 
 import { PROTOCOL_VENUE_WALLET_AUTHORIZE, PROTOCOL_VENUE_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
@@ -114,6 +115,7 @@ beforeEach(() => {
   venue.balanceReads = 0;
   venue.creditBetweenReads = false;
   venue.afterSend = { free: '100', row: null };
+  venue.code = '0x';
   waits.pending = [];
   host = document.createElement('div');
   document.body.append(host);
@@ -136,7 +138,7 @@ async function round() {
 const note = () => host.querySelector('[data-testid="venue-deposit"]')?.textContent ?? null;
 const button = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === name)!;
 
-async function depositTwentyFive() {
+async function openRoom() {
   root = createRoot(host);
   const mounted = root;
   await act(async () =>
@@ -158,7 +160,7 @@ async function depositTwentyFive() {
             venue.row = venue.afterSend.row;
             return { status: 'sent', hash: HASH };
           },
-          code: async () => '0x',
+          code: async () => venue.code,
         }}
       >
         <TestSessionProvider value={{ userId: '00000000-0000-4000-8000-000000000009', api: sessionApi }}>
@@ -168,6 +170,10 @@ async function depositTwentyFive() {
     ),
   );
   await vi.waitFor(() => expect(button('Deposit USDC')).toBeDefined());
+}
+
+async function depositTwentyFive() {
+  await openRoom();
   const input = host.querySelector<HTMLInputElement>('input[name="venue-amount"]')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '25');
@@ -209,5 +215,29 @@ describe('the room calls a deposit credited only from the venue’s record of it
     await depositTwentyFive();
     await round();
     await vi.waitFor(() => expect(note()).toBe('The venue credited 25 USDC.'));
+  });
+});
+
+describe('a withdrawal to an address the person typed', () => {
+  // Catches: USDC withdrawn to a contract that can't receive it because the warning or its tick stopped holding the button; both are state the types don't see.
+  it('to a contract stays off until the person ticks that it can receive the money, and goes off again when they untick', async () => {
+    await openRoom();
+    const place = () => host.querySelector('[data-testid="withdraw-destination"]')!;
+    const withdraw = () => button('Withdraw USDC').disabled;
+    await vi.waitFor(() => expect(withdraw()).toBe(false));
+    act(() => button('Edit').click());
+    venue.code = '0x6080604052';
+    const typed = place().querySelector('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(typed, `0x${'c'.repeat(40)}`);
+      typed.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await vi.waitFor(() => expect(place().querySelector('[role="alert"]')?.textContent).toContain('This address is a contract'));
+    expect(withdraw()).toBe(true);
+    const tick = place().querySelector<HTMLElement>('[role="checkbox"], input[type="checkbox"]')!;
+    await act(async () => tick.click());
+    expect(withdraw()).toBe(false);
+    await act(async () => tick.click());
+    expect(withdraw()).toBe(true);
   });
 });
