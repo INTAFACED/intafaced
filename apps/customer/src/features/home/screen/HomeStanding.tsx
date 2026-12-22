@@ -105,11 +105,14 @@ const noPartner = (partner: PartnerRead) => partner.state === 'none' || (partner
 export function useHomeStart(): { state: 'reading' | 'new' | 'known'; connect: boolean } {
   const read = useContext(StandingContext);
   if (read?.standing) {
-    const { standing, partner } = read.standing;
-    const nothing = standing.parts.every(
-      (part) =>
-        (part.state === 'read' && part.rows.length === 0 && part.missing.length === 0) || (part.id === 'partner' && noPartner(partner)),
-    );
+    const { standing, partner, networks } = read.standing;
+    const answered = networks.every(({ asked, data, unlisted }) => !asked || (data?.ok && !unlisted && data.unread.length === 0));
+    const nothing =
+      answered &&
+      standing.parts.every(
+        (part) =>
+          (part.state === 'read' && part.rows.length === 0 && part.missing.length === 0) || (part.id === 'partner' && noPartner(partner)),
+      );
     const waiting = standing.reading && standing.totalUsd === null;
     return { state: nothing ? 'new' : waiting ? 'reading' : 'known', connect: false };
   }

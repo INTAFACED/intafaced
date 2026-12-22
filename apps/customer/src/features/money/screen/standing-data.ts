@@ -70,15 +70,15 @@ function useWalletRead(
 function useWalletNetworks(owner: string, chainId: number, network: string, deposit: VenueDepositRoute | null) {
   const pools = usePoolTokens();
   const both = chainId !== APP_CHAIN_ID;
-  const { read: wallet } = useWalletRead(owner, chainId, deposit, pools);
+  const { read: wallet, canAsk: canAskHere } = useWalletRead(owner, chainId, deposit, pools);
   const { read: other, canAsk } = useWalletRead(owner, APP_CHAIN_ID, deposit, pools, { asked: both, everyMs: OTHER_NETWORK_EVERY_MS });
   const unlisted = pools.status === 'failed' && pools.failure.code !== NO_POOLS_HERE;
   const networks = useMemo<WalletNetwork[]>(
     () => [
-      { chainId, name: network, data: wallet.data, unlisted: unlisted && !both, asked: true },
+      { chainId, name: network, data: wallet.data, unlisted: unlisted && !both, asked: canAskHere },
       ...(both ? [{ chainId: APP_CHAIN_ID, name: networkLabel(APP_CHAIN_ID).name, data: other.data, unlisted, asked: canAsk }] : []),
     ],
-    [chainId, network, wallet.data, other.data, unlisted, both, canAsk],
+    [chainId, network, wallet.data, other.data, unlisted, both, canAsk, canAskHere],
   );
   return { wallet, networks };
 }

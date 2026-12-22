@@ -50,7 +50,7 @@ export interface WalletNetwork {
 export type WalletHoldings =
   | { state: 'reading' }
   | { state: 'unread' }
-  | { state: 'read'; asOf: string; rows: Array<WalletRow & { key: string }>; missing: string[]; elsewhere: string[] };
+  | { state: 'read'; asOf: string; rows: Array<WalletRow & { key: string }>; missing: string[]; elsewhere: string[]; anyMissing: boolean };
 
 /** Whether `unknown` (a part's `missing`) names this coin, alone or with its network after it. */
 export const tokenUnread = (unknown: readonly string[], asset: string): boolean =>
@@ -58,7 +58,8 @@ export const tokenUnread = (unknown: readonly string[], asset: string): boolean 
 
 export const walletRowKey = (chainId: number, token: string | null): string => `${chainId}:${token ?? 'native'}`;
 
-/** The first network is the venue's. What is not known on another one is named in `elsewhere`, so it never hides what was read here. */
+/** The first network is the venue's. What is not known on another one is named in `elsewhere`, so it never hides what was read here.
+ * `anyMissing`: the venue's network, or its list of coins, was not read, so any coin may be missing and not only the named ones. */
 export function walletHoldings(networks: readonly WalletNetwork[]): WalletHoldings {
   if (networks.some(({ data, asked }) => asked && data === null)) return { state: 'reading' };
   const read = networks.flatMap(({ chainId, data }) => (data?.ok ? [{ chainId, data }] : []));
@@ -77,6 +78,7 @@ export function walletHoldings(networks: readonly WalletNetwork[]): WalletHoldin
     rows: read.flatMap(({ chainId, data }) => data.rows.map((row) => ({ ...row, key: walletRowKey(chainId, row.token) }))),
     missing: unknown[0] ?? [],
     elsewhere: unknown.slice(1).flat(),
+    anyMissing: !networks[0]?.data?.ok || networks[0].unlisted,
   };
 }
 

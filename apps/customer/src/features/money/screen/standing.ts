@@ -75,7 +75,9 @@ export interface SourceRow {
 }
 
 export type PartRead =
-  { state: 'reading' } | { state: 'unread' } | { state: 'read'; asOf: string; rows: SourceRow[]; missing?: string[]; elsewhere?: string[] };
+  | { state: 'reading' }
+  | { state: 'unread' }
+  | { state: 'read'; asOf: string; rows: SourceRow[]; missing?: string[]; elsewhere?: string[]; anyMissing?: boolean };
 
 export interface PartInput {
   id: PartId;
@@ -100,6 +102,8 @@ export interface ValuedPart {
   missing: string[];
   /** Not known on a network other than the venue's. Named beside the figures; it doesn't make them unknown. */
   elsewhere: string[];
+  /** Any coin may be missing from this part, not only the ones `missing` names. */
+  anyMissing: boolean;
   valueUsd: string | null;
 }
 
@@ -215,10 +219,11 @@ export function standing(
   const heldByAsset = new Map<string, { asset: string; amount: Amount }>();
   const valued = parts.map((part): ValuedPart => {
     const base = { id: part.id, label: part.label, test: part.test ?? false, state: part.read.state };
-    if (part.read.state !== 'read') return { ...base, asOf: null, rows: [], missing: [], elsewhere: [], valueUsd: null };
+    if (part.read.state !== 'read') return { ...base, asOf: null, rows: [], missing: [], elsewhere: [], anyMissing: false, valueUsd: null };
     const values: Amount[] = [];
     const missing = part.read.missing ?? [];
     const elsewhere = part.read.elsewhere ?? [];
+    const anyMissing = part.read.anyMissing ?? false;
     const rows = part.read.rows
       .filter((row) => !isZero(row.amount))
       .map((row): ValuedRow => {
@@ -241,7 +246,7 @@ export function standing(
         return { ...row, priceUsd: formatAmount(resolved.priced.price), valueUsd: formatAmount(value), share: null };
       });
     if (awaitingQuotes && rows.some((row) => row.valueUsd === null)) {
-      return { ...base, state: 'reading', asOf: part.read.asOf, rows, missing, elsewhere, valueUsd: null };
+      return { ...base, state: 'reading', asOf: part.read.asOf, rows, missing, elsewhere, anyMissing, valueUsd: null };
     }
     priced.push(...values);
     return {
@@ -250,6 +255,7 @@ export function standing(
       rows,
       missing,
       elsewhere,
+      anyMissing,
       valueUsd: values.length > 0 ? formatAmount(sum(values)) : null,
     };
   });

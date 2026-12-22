@@ -123,12 +123,10 @@ describe.each(['desktop', 'phone'] as const)(
       expect(unlisted.card).not.toContain('$0.00');
       expect(unlisted.at('source-wallet-unlisted')?.textContent).toContain('Base Sepolia test network');
       if (product === 'phone') return;
-      const partly = await money(
-        product,
-        holds(VENUE_CHAIN, [], ['USDC']),
-        holds(APP_CHAIN_ID, [{ symbol: 'USDC', token: '0xc1', amount: '7' }]),
-      );
-      expect(partly.at('money-desk-holdings')?.querySelector('[data-holding="USDC"] .money-desk__value')?.textContent).toBe('Not known');
+      for (const here of [holds(VENUE_CHAIN, [], ['USDC']), { ok: false as const }]) {
+        const partly = await money(product, here, holds(APP_CHAIN_ID, [{ symbol: 'USDC', token: '0xc1', amount: '7' }]));
+        expect(partly.at('money-desk-holdings')?.querySelector('[data-holding="USDC"] .money-desk__value')?.textContent).toBe('Not known');
+      }
     });
 
     // Catches: a browser wallet on the venue's network, which nothing here can read on the other one, told that network did not

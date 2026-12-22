@@ -368,7 +368,8 @@ function HoldingsTable({
       </p>
     );
   const places = standing.parts.filter((p) => p.id !== 'moving');
-  const unreadIn = (asset: string) => new Set(places.filter((p) => p.state !== 'read' || tokenUnread(p.missing, asset)).map((p) => p.id));
+  const unreadIn = (asset: string) =>
+    new Set(places.filter((p) => p.state !== 'read' || p.anyMissing || tokenUnread(p.missing, asset)).map((p) => p.id));
   const elsewhere = places.flatMap((p) => p.elsewhere);
   if (holdings.rows.length === 0)
     return standing.reading ? (
