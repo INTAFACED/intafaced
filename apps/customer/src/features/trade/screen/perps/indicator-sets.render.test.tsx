@@ -4,7 +4,7 @@ import { deskSettingsValueSchema } from '@intafaced/contracts/desk-settings-pref
 import { act, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EMPTY_STORE, addStudy, type ChartTemplatesValue, type StudyStore } from '../../../charts';
+import { EMPTY_STORE, addStudy, type ChartTemplatesValue } from '../../../charts';
 import { TestSessionProvider } from '../../../session';
 import type { DeskMarket } from '../desk/market';
 import { DeskChartTools } from './DeskChartTools';
@@ -26,10 +26,6 @@ const { session, kept } = vi.hoisted(() => {
   };
   return { kept, session: { api: { call, rest: () => new Promise(() => undefined) }, userId: 'u-1' as string | null } };
 });
-vi.mock('@intafaced/ui/product', async (original) => ({
-  ...(await original<typeof import('@intafaced/ui/product')>()),
-  useAppProduct: () => 'desktop',
-}));
 
 const market: DeskMarket = {
   symbol: 'BTC-PERP',
@@ -115,6 +111,10 @@ const drawing = {
 const drawn = { version: 1, drawings: [drawing], groups: [], hiddenAll: false };
 
 beforeEach(() => {
+  (Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void }).setViewport({
+    width: 1440,
+    height: 900,
+  });
   for (const name of Object.keys(kept)) delete kept[name];
   localStorage.clear();
   box = document.createElement('div');
