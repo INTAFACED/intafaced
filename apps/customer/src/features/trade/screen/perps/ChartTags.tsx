@@ -258,7 +258,7 @@ const Tag = memo(function Tag({
   label: string;
   rail: TagRail;
   hands: object | undefined;
-  show: (id: string) => void;
+  show: (id: string | null) => void;
 }) {
   const hold = useHeld(layer, `tag:${item.id}`);
   const orders = ordersIn(item);
@@ -278,8 +278,9 @@ const Tag = memo(function Tag({
       tabIndex={first ? 0 : -1}
       aria-label={label}
       onClick={(event) => {
-        if (orders.length > 0 && rail.orders) rail.orders.press(orders, event);
-        else show(item.id);
+        if (orders.length === 0 || !rail.orders) return show(item.id);
+        show(null);
+        rail.orders.press(orders, event);
       }}
       onFocus={() => show(item.id)}
       onPointerEnter={() => show(item.id)}
