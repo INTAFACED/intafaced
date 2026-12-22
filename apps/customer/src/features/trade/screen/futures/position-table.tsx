@@ -100,7 +100,7 @@ export function LiquidationAway({ position }: { position: VenuePosition }) {
   const left = liquidationDistance(position);
   const at = dec(left);
   if (hideBalances || at === null || at > SHOWN_UNDER) return null;
-  return <small className="pd-liq-away" data-away={t('Liquidation away', { distance: fmtPct(left, { signed: false }) })} />;
+  return <small className="pd-liq-away"> {t('Liquidation away', { distance: fmtPct(left, { signed: false }) })}</small>;
 }
 
 function unitOf(rows: readonly VenuePosition[], perps: readonly VenueMarket[]): string | null {

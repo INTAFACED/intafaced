@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, root, render, perps, press, typeInto, setRoot } from '../testing/desk-render.test-util';
+import { mockState, host, root, render, perps, typeInto, setRoot } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
@@ -180,7 +180,6 @@ describe('the perp desk and its addresses', () => {
   it('the book’s "As of" carries its date when it is not today’s (#12925)', () => {
     mockState.bookAsOf = '2025-11-24T04:35:24Z';
     render(perps());
-    press(host.querySelector('[data-testid="venue-book-tape-toggle"]'));
     expect(host.querySelector('[data-testid="perps-book-as-of"]')?.textContent).toMatch(/24 Nov 2025/);
   });
 

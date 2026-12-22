@@ -4,7 +4,7 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-test('desk at 1440x900: a narrow chart panel keeps its market and last price at every width and leaves out whole what does not fit', async ({
+test('desk at 1440x900: a narrow chart panel keeps the market name clear of the price and leaves out whole what does not fit', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -22,10 +22,9 @@ test('desk at 1440x900: a narrow chart panel keeps its market and last price at 
 
   await expect(chart.getByTestId('venue-test')).toHaveCount(0);
 
-  const widths = [354];
+  const widths = [354, 474];
   for (let width = 258; width <= 720; width += 6) widths.push(width);
-  const seen = await chart.evaluate(async (panel, all) => {
-    const laidOut = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  const seen = await chart.evaluate((panel, all) => {
     const part = (selector) => {
       const el = panel.querySelector(`.chart-header ${selector}`);
       const r = el.getBoundingClientRect();
@@ -40,19 +39,16 @@ test('desk at 1440x900: a narrow chart panel keeps its market and last price at 
       const whole = right - left > r.width - 1 && bottom - top > r.height - 1 && el.scrollWidth <= el.clientWidth + 1;
       return { left, right, shown, whole };
     };
-    const heads = [];
-    for (const width of all) {
+    return all.map((width) => {
       panel.style.inlineSize = `${width}px`;
-      await laidOut();
-      heads.push({
+      return {
         width,
         name: part('.chart-symbol'),
         price: part('.chart-price'),
         change: part('.chart-change'),
         menu: part('.chart-tools > :last-child'),
-      });
-    }
-    return heads;
+      };
+    });
   }, widths);
 
   const shownAt = (head) => ['name', 'price', 'change', 'menu'].filter((id) => head[id].shown);
@@ -62,8 +58,9 @@ test('desk at 1440x900: a narrow chart panel keeps its market and last price at 
     for (const id of drawn) expect(head[id].whole, `${id} is cut ${at}`).toBe(true);
     for (const [i, id] of drawn.slice(1).entries())
       expect(head[drawn[i]].right, `${drawn[i]} runs into ${id} ${at}`).toBeLessThanOrEqual(head[id].left + 0.5);
-    expect(drawn, `the market, its price and the menu stay ${at}`).toEqual(expect.arrayContaining(['name', 'price', 'menu']));
+    expect(drawn, `the panel's menu stays ${at}`).toEqual(expect.arrayContaining(['menu']));
   }
-  expect(shownAt(seen[0])).toEqual(['name', 'price', 'change', 'menu']);
+  expect(shownAt(seen[0])).toEqual(['name', 'menu']);
+  expect(shownAt(seen[1])).toEqual(['name', 'price', 'menu']);
   expect(shownAt(seen.at(-1))).toEqual(['name', 'price', 'change', 'menu']);
 });

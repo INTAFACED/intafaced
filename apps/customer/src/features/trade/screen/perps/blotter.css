@@ -527,13 +527,9 @@
 .pd-stop-part {
   color: var(--lit-warn-text);
 }
-/* Drawn beside the liquidation price and read aloud after it, but no part of the price's own words. */
 .pd-liq-away {
   color: var(--lit-text-2);
   font-size: var(--lit-type-micro-size);
-}
-.pd-liq-away::before {
-  content: ' ' attr(data-away);
 }
 .pd-blotter td[data-near] > bdi,
 .pd-blotter td[data-near] .pd-liq-away {

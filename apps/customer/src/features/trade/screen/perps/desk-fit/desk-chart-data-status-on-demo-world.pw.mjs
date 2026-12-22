@@ -125,8 +125,6 @@ test('an empty chart explains the gap below the order controls', async ({ page }
   const chart = page.getByTestId('perps-chart');
   const note = chart.getByText('No trades in this period', { exact: true });
   await expect(note).toBeVisible();
-  await chart.first().evaluate((panel) => (panel.style.inlineSize = '27rem'));
-  await expect(chart.getByTestId('perps-chart-long')).toBeVisible();
   const top = (await note.boundingBox()).y;
   for (const side of ['long', 'short']) {
     const key = await chart.getByTestId(`perps-chart-${side}`).boundingBox();

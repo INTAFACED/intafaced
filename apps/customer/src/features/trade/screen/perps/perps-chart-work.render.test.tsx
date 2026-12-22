@@ -47,8 +47,7 @@ import { PerpsChart } from './PerpsChart';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const partOf = <T,>(part: Partial<T>): T => part as T;
-const BTC = partOf<VenueMarket>({
+const BTC = {
   symbol: 'BTC-PERP',
   kind: 'perpetual',
   baseAsset: 'BTC',
@@ -70,11 +69,11 @@ const BTC = partOf<VenueMarket>({
   contractSize: { known: false },
   mark: { known: true, value: '60000' },
   funding: { known: false },
-});
+} as unknown as VenueMarket;
 const NOW = Date.parse('2026-12-01T08:02:00.000Z');
 const FIVE_MINUTES = 300_000;
 const HEAD = { market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } };
-const LAYERS = partOf<ChartLayers>({ orders: undefined, lines: [], orderLines: [], position: null, openOrders: 0, toTicket: vi.fn() });
+const LAYERS = { orders: undefined, lines: [], orderLines: [], owner: null, position: null, openOrders: 0, toTicket: vi.fn() };
 const LOADING = { status: 'loading' as const };
 const quietPoller: Poller = {
   source: (() => ({ subscribe: () => () => undefined, getSnapshot: () => LOADING })) as Poller['source'],
@@ -126,7 +125,14 @@ beforeEach(async () => {
         <TestSessionProvider value={{ api: {}, userId: null }}>
           <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
             <DeskViewProvider value={{ hideBalances: false }}>
-              <PerpsChart market={BTC} test venueName="TEST Venue" bookStartsOpen={false} layers={LAYERS} head={HEAD as never} />
+              <PerpsChart
+                market={BTC}
+                test
+                venueName="TEST Venue"
+                bookStartsOpen={false}
+                layers={LAYERS as unknown as ChartLayers}
+                head={HEAD as never}
+              />
             </DeskViewProvider>
           </DeskSettingsProvider>
         </TestSessionProvider>
@@ -146,9 +152,8 @@ afterEach(() => {
 const lastPrice = () => host.querySelector('[data-testid="perps-chart-last"]')?.textContent;
 const trade = (n: number) => {
   const price = String(60_000 + n);
-  const at = NOW + 1_000 + n * 25;
-  const tradedAt = new Date(at).toISOString();
-  tell('trades', { ch: 'trades', prints: [{ tradeId: `t${n}`, price, amount: '0.1', takerSide: 'buy', tradedAt }], at });
+  const tradedAt = new Date(Date.now()).toISOString();
+  tell('trades', { ch: 'trades', prints: [{ tradeId: `t${n}`, price, amount: '0.1', takerSide: 'buy', tradedAt }], at: Date.now() });
 };
 const beat = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 

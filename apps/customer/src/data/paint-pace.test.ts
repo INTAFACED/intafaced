@@ -45,15 +45,14 @@ it('gives every busy read its turn, one for each frame the screen draws', () => 
 
 // Catches: prices that stop on a window that is covered or on another screen, where a browser calls itself visible and sends no frames; the test browsers always send them.
 it('keeps painting when the page counts as seen but its frames stop coming', () => {
-  const framesOnTime = globalThis.requestAnimationFrame;
-  globalThis.requestAnimationFrame = () => 1;
+  const still = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(1);
   const run = vi.fn();
   const pace = pacedPaint(run);
   pace.ask();
   pace.ask();
   vi.advanceTimersByTime(PAINT_GAP_MS + UNSEEN_PAINT_GAP_MS);
   expect(run).toHaveBeenCalledTimes(2);
-  globalThis.requestAnimationFrame = framesOnTime;
+  still.mockRestore();
 });
 
 // Catches: a hidden desk that works as hard as a shown one, or one that shows an old price when the trader comes back to it; no other test hides the page while prices stream.
