@@ -30,7 +30,7 @@ export function visibleText(html: string): string {
 
 export function rawCustomerText(room: string, html: string): string[] {
   const path = room.split(/[?#]/)[0] ?? room;
-  if (DEVELOPER_ROOMS.test(opensInPlace(path) ?? path)) return [];
+  if ([path, opensInPlace(path) ?? path].some((at) => DEVELOPER_ROOMS.test(at))) return [];
   return rawTextIn(visibleText(html)).filter(
     (value) => !(value in NAMED_BY_STEPS) && !(value === OWN_UID.value && OWN_UID.rooms.has(path)),
   );
