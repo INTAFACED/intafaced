@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { z } from 'zod';
-import { ohlcvSchema, TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
+import { ohlcvSchema } from '@intafaced/exchange-contract/schemas';
 import { venueChartCandlesReadSchema, type VenueCandle } from '@intafaced/contracts/trade-venue-door';
+import { builtBars } from '../../../../data/built-candles';
 import { forwardFill, type OhlcvRow } from '../../../../data/derive';
 import { useDataEnv, useSource } from '../../../../data/hooks';
 import type { DataEnv } from '../../../../data/queries';
@@ -9,7 +10,7 @@ import { combine, type Source } from '../../../../data/source';
 import type { Candle, Loadable } from '../../../../data/types';
 import { useChartSource } from './chart-source';
 
-import type { ChartInterval } from '../../../../shared/chart-intervals';
+import { baseDepth, baseOf, intervalMs, isBuilt, type ChartInterval } from '../../../../shared/chart-intervals';
 
 export { CHART_INTERVALS, MORE_INTERVALS, type ChartInterval } from '../../../../shared/chart-intervals';
 
@@ -20,7 +21,8 @@ export function venueRowsOf(rows: readonly VenueCandle[]): OhlcvRow[] {
 }
 
 export function barsFromRows(rows: readonly OhlcvRow[], interval: ChartInterval, nowMs: number, limit: number): Candle[] {
-  const stepMs = TIMEFRAME_MS[interval];
+  if (isBuilt(interval)) return builtBars(rows, interval, nowMs).slice(-limit);
+  const stepMs = intervalMs(interval);
   return interval === '1w'
     ? rows.map((row): Candle => ({ t: row[0], o: row[1], h: row[2], l: row[3], c: row[4], v: row[5], filled: false })).slice(-limit)
     : forwardFill(rows, { stepMs, nowMs, fromMs: Math.floor(nowMs / stepMs) * stepMs - (limit - 1) * stepMs }).slice(-limit);
@@ -49,7 +51,7 @@ function venueCandleSource(env: DataEnv, symbol: string, interval: ChartInterval
     `venue-chart-candles:${symbol}:${interval}:${limit}`,
     (signal) =>
       env.api.rest('/venue/chart-candles', venueChartCandlesReadSchema, {
-        query: { symbol, interval, limit },
+        query: { symbol, interval: baseOf(interval), limit: baseDepth(interval, limit) },
         signal,
       }),
     { intervalMs: CANDLE_POLL_MS },

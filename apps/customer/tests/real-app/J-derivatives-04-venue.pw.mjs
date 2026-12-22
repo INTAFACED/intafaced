@@ -6,6 +6,7 @@ import { EDGE, api, fromUnits, journeyState, restartService, toUnits } from './s
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
+  cancelledLine,
   continueInWallet,
   openVenueDesk,
   sameDecimal,
@@ -19,6 +20,7 @@ import {
 import { venueBook } from './venue-reads.mjs';
 import { doorCalls, ledgerUntouched, ledgerView } from './venue-door.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
+import { confirmArm } from './venue-exits.mjs';
 
 // J-derivatives-04's venue steps on the person's own venue account (the launch money model: the venue holds the margin
 // and the orders, the ledger posts nothing), in the running app against the stack's TEST venue simulator
@@ -110,7 +112,7 @@ async function restElsewhere(walletKey, tag) {
 }
 
 const ticket = (page) => page.getByTestId('venue-ticket');
-const blotter = (page) => page.getByTestId('venue-blotter');
+const blotter = (page) => page.getByTestId('perps-blotter');
 /** A figure the page shows (`1,234.5 USDC`), in scaled units. */
 const shownUnits = (text) => toUnits(text.replace(/,/g, '').trim().split(/\s+/)[0]);
 const rowOf = (page, cloid) => page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${cloid}"]`);
@@ -118,6 +120,15 @@ const rowOf = (page, cloid) => page.getByTestId('venue-open-orders').locator(`tr
 async function ordersTab(page) {
   await blotter(page).getByRole('button', { name: 'Open orders', exact: true }).click();
   await expect(page.getByTestId('venue-open-orders')).toBeVisible();
+}
+
+/** What the review's confirm button says: it names what the order does to the position the venue holds now. */
+async function confirmWords(owner, side, size) {
+  const held = (await venueRecord(owner, '/positions')).value.find((p) => p.symbol === PERP);
+  if (!held || toUnits(held.size) === 0n) return `Open ${side}`;
+  if (held.side === side) return `Add to ${side}`;
+  if (toUnits(size) < toUnits(held.size)) return `Make ${held.side} smaller`;
+  return toUnits(size) === toUnits(held.size) ? `Close ${held.side}` : `Turn to ${side}`;
 }
 
 /** The desk's own ticket: a TEST limit order (a long buys, a short sells) of `size` at `price`, reviewed, confirmed and
@@ -142,7 +153,7 @@ async function restFromDesk(page, owner, size, price, label = '', side = 'long')
     await continueInWallet(page);
     await expect(approval).toHaveText(/Signed, up to/, { timeout: 15_000 });
   }
-  await sheet.getByRole('button', { name: `Open ${side}`, exact: true }).click();
+  await sheet.getByRole('button', { name: await confirmWords(owner, side, size), exact: true }).click();
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 15_000 });
   await sheet.getByRole('button', { name: 'Back', exact: true }).click();
@@ -341,6 +352,7 @@ test(`${J} #2 opens an order that came from a stop, and one made by a liquidatio
     await dialog.getByRole('textbox', { name: 'Trigger price', exact: true }).fill('2900');
     const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/protections') && r.request().method() === 'POST');
     await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
+    await confirmArm(page);
     const createdRes = await created;
     expect(createdRes.status(), await createdRes.text()).toBe(200);
     stopId = (await createdRes.json()).prepared.venueClientOrderId;
@@ -488,6 +500,9 @@ test(`${J} #3 presses Amend on a futures order: the venue amends it in place, or
   expect(await venueOrder(s.owner, a)).toEqual(before);
   let asked = signatures(wallet);
   await dialog.getByRole('button', { name: 'Change amount', exact: true }).click();
+  await expect(dialog.getByTestId('venue-amend-review')).toBeVisible({ timeout: 20_000 });
+  expect(door.of('prepare')).toHaveLength(0);
+  await dialog.getByRole('button', { name: 'Confirm new amount', exact: true }).click();
   await continueInWallet(page);
   await expect(note).toContainText('Your place in the queue was kept', { timeout: 20_000 });
   await stepPicture(page);
@@ -652,10 +667,11 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   await page.getByRole('checkbox', { name: `Select order ${x3}`, exact: true }).check();
   await page.getByRole('button', { name: 'Cancel selected (1)', exact: true }).click();
   await expect(ask).toContainText('Cancel the orders you selected?');
+  const selected = await venueOrder(s.owner, x3);
   asked = signatures(wallet);
   await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
-  await expect(ask.locator(`li[data-client-order-id="${x3}"]`)).toContainText(`${PERP} ${x3}: cancelled on the venue`, { timeout: 20_000 });
+  await expect(ask.locator(`li[data-client-order-id="${x3}"]`)).toHaveText(cancelledLine(selected), { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked + 1);
   await ask.getByRole('button', { name: 'Close', exact: true }).click();
 
@@ -665,11 +681,12 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   await page.getByRole('button', { name: 'Cancel by label', exact: true }).click();
   await expect(ask).toContainText(`Cancel every open order labelled ${LABEL}?`);
   await expect(ask).toContainText(`2 open orders labelled ${LABEL} are cancelled in one request you sign once. Other orders stay.`);
+  const labelled = [await venueOrder(s.owner, l1), await venueOrder(s.owner, l2)];
   asked = signatures(wallet);
   await ask.getByRole('button', { name: 'Cancel 2 orders', exact: true }).click();
   await continueInWallet(page);
-  for (const id of [l1, l2])
-    await expect(ask.locator(`li[data-client-order-id="${id}"]`)).toContainText('cancelled on the venue', { timeout: 20_000 });
+  for (const was of labelled)
+    await expect(ask.locator(`li[data-client-order-id="${was.venueClientOrderId}"]`)).toHaveText(cancelledLine(was), { timeout: 20_000 });
   await stepPicture(page);
   expect(signatures(wallet)).toBe(asked + 1);
   expect((await venueOrder(s.owner, x4)).status).toBe('open');
@@ -681,9 +698,10 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   });
   await page.getByRole('button', { name: `Cancel all in ${PERP} (1)`, exact: true }).click();
   await expect(ask).toContainText(`Cancel every open order in ${PERP}?`);
+  const last = await venueOrder(s.owner, x4);
   await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
-  await expect(ask.locator(`li[data-client-order-id="${x4}"]`)).toContainText(`${PERP} ${x4}: cancelled on the venue`, { timeout: 20_000 });
+  await expect(ask.locator(`li[data-client-order-id="${x4}"]`)).toHaveText(cancelledLine(last), { timeout: 20_000 });
   await ask.getByRole('button', { name: 'Close', exact: true }).click();
   // The futures desk offers no "spot only": it lists its own product's orders.
   await expect(page.getByRole('button', { name: 'Cancel all: spot only', exact: true })).toHaveCount(0);
@@ -815,6 +833,7 @@ test(`${J} #6 with a take-profit and a stop-loss for the whole position resting,
     await dialog.getByRole('textbox', { name: 'Trigger price', exact: true }).fill(price);
     const answer = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/protections') && r.request().method() === 'POST');
     await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
+    await confirmArm(page);
     return answer;
   }
   async function armOnVenue(kind, size, price) {

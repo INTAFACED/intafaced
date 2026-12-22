@@ -381,9 +381,7 @@ test(`${J} #5 typing a help article's title lists it under Help and opens it; wi
     await page.goto('/home');
     const unset = await search(page, ARTICLE);
     await expect(
-      searchGroup(unset, 'Help')
-        .getByRole('status')
-        .filter({ hasText: 'Help articles are hidden: no limit for the number of results is set.' }),
+      unset.getByRole('status').filter({ hasText: 'Help articles are hidden: no limit for the number of results is set.' }),
     ).toBeVisible();
     await expect(unset.getByRole('option', { name: ARTICLE, exact: true })).toHaveCount(0);
     await unset.getByRole('option', { name: 'Open Help', exact: true }).click();

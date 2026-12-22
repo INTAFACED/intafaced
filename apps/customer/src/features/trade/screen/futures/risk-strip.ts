@@ -1,7 +1,7 @@
 import { div, mul } from '@intafaced/money-math';
 import { add, compare, dec, SCALE, str, sub, times, ZERO, type Scaled } from '../../../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
-import { closableSize } from './exit-figures';
+import { closableSize, guardsNow } from './exit-figures';
 
 export interface Uncovered {
   readonly symbol: string;
@@ -27,7 +27,7 @@ const num = (value: string): Scaled => dec(value) ?? ZERO;
 
 function closes(order: VenueOrder, p: VenuePosition): boolean {
   const against = p.side === 'long' ? 'sell' : 'buy';
-  return order.symbol === p.symbol && order.side === against && order.reduceOnly && order.trigger?.state === 'waiting';
+  return order.symbol === p.symbol && order.side === against && order.reduceOnly && guardsNow(order);
 }
 
 const isStop = (o: VenueOrder) => /stop/.test(o.trigger?.role ?? o.type);
@@ -159,6 +159,7 @@ type RiskSizeRefusal =
   | { readonly reason: 'no_risk' | 'no_entry' | 'no_stop' | 'fee_unpublished' }
   | { readonly reason: 'fee_unread' }
   | { readonly reason: 'stop_wrong_side'; readonly against: 'mark' | 'entry'; readonly price: string }
+  | { readonly reason: 'stop_too_close'; readonly nearest: string; readonly distance: string }
   | {
       readonly reason: 'below_minimum';
       readonly size: string;
@@ -187,12 +188,25 @@ const ceilLots = (value: Scaled, lot: Scaled): Scaled => {
   return whole * lot;
 };
 
+function stopPastFees(fill: Scaled, fees: { in: Scaled; out: Scaled }, on: { long: boolean; stepAt: (price: string) => string }): Scaled {
+  const paid = feeAt(fill, fees.in);
+  const near = on.long
+    ? div(mul(sub(fill, paid), BPS, 'floor'), add(BPS, fees.out), 'floor')
+    : div(mul(add(fill, paid), BPS, 'ceil'), sub(BPS, fees.out), 'ceil');
+  const step = dec(on.stepAt(str(near))) ?? ZERO;
+  if (step <= ZERO) return near;
+  const steps = near / step;
+  return on.long || near % step === ZERO ? steps * step : (steps + 1n) * step;
+}
+
 export function sizeFromRisk(input: {
   risk: string;
   entry: string | null;
+  fillAt?: string | null;
   stop: string;
   mark: string | null;
   lot: string;
+  stepAt?: (price: string) => string;
   side: 'buy' | 'sell';
   fees: RiskFees;
   minNotional: string | null;
@@ -215,6 +229,15 @@ export function sizeFromRisk(input: {
   const builder = dec(input.fees.builderBps);
   if (builder === null) return { ok: false, reason: 'fee_unpublished' };
   if (venueIn === null || venueOut === null) return { ok: false, reason: input.fees.venueUnread ? 'fee_unread' : 'fee_unpublished' };
+  const fill = dec(input.fillAt);
+  if (fill !== null && fill > ZERO) {
+    const fees = { in: add(venueIn, builder), out: add(venueOut, builder) };
+    const away = long ? sub(fill, stop) : sub(stop, fill);
+    if (away < add(feeAt(fill, fees.in), feeAt(stop, fees.out))) {
+      const nearest = stopPastFees(fill, fees, { long, stepAt: input.stepAt ?? (() => '0') });
+      return { ok: false, reason: 'stop_too_close', nearest: str(nearest), distance: str(long ? sub(fill, nearest) : sub(nearest, fill)) };
+    }
+  }
   const distance = long ? sub(entry, stop) : sub(stop, entry);
   const perUnit = add(add(distance, feeAt(entry, add(venueIn, builder))), feeAt(stop, add(venueOut, builder)));
   const lots = div(div(risk, perUnit, 'floor'), lot, 'floor') / SCALE;
@@ -260,6 +283,7 @@ export function positionLines(position: VenuePosition | undefined, orders: reado
 }
 
 export interface RestingLine {
+  readonly order: string | null;
   readonly price: string;
   readonly side: 'buy' | 'sell';
   readonly size: string;
@@ -270,7 +294,7 @@ const RESTING = new Set(['open', 'partially_filled']);
 export function restingLines(symbol: string, orders: readonly VenueOrder[]): RestingLine[] {
   return orders
     .filter((o) => o.symbol === symbol && !o.trigger && RESTING.has(o.status) && num(o.remaining) > 0n)
-    .map((o) => ({ price: o.price, side: o.side, size: o.remaining }));
+    .map((o) => ({ order: o.venueClientOrderId, price: o.price, side: o.side, size: o.remaining }));
 }
 
 export function lossInCents(lossAtStop: string, risk: string): string {
