@@ -307,7 +307,7 @@ export const environEntries = (text) =>
       return i < 0 ? [kv, ''] : [kv.slice(0, i), kv.slice(i + 1)];
     });
 
-function procHost(hex) {
+export function procHost(hex) {
   const words = hex.match(/.{8}/g).map((w) => w.match(/../g).reverse().join(''));
   if (words.length === 1)
     return words[0]
@@ -321,7 +321,7 @@ function procHost(hex) {
   return all.match(/.{4}/g).join(':');
 }
 
-function listeningSockets(text) {
+export function listeningSockets(text) {
   const out = [];
   for (const line of String(text).split('\n').slice(1)) {
     const f = line.trim().split(/\s+/);
@@ -435,7 +435,7 @@ async function checkStack(state, link, allow = NO_HOSTS, custody = null) {
   return fundsCheck({ records, readEnviron, readListeners, page: await getText(link), allow, custody });
 }
 
-export function readied({ markets, tickers }) {
+function readied({ markets, tickers }) {
   let list;
   let prices;
   try {
@@ -452,7 +452,7 @@ export function readied({ markets, tickers }) {
     : { ok: false, why: `none of ${list.length} markets that are not TEST pairs has a price yet` };
 }
 
-function venueReadied(text) {
+export function venueReadied(text) {
   let read;
   try {
     read = JSON.parse(text ?? '');
@@ -474,7 +474,7 @@ function venueReadied(text) {
     : { ok: false, answered: true, why: `none of the venue's ${rows.length} markets has a price yet` };
 }
 
-async function readiedNow(link, custody = BETA_CUSTODY) {
+export async function readiedNow(link, custody = BETA_CUSTODY) {
   if (custody === 'off') return venueReadied(await getText(`${link}api/v1/venue/tickers`, { refusals: true }));
   const [markets, tickers] = await Promise.all([getText(`${link}api/v1/markets?limit=500`), getText(`${link}api/v1/tickers?limit=500`)]);
   return readied({ markets, tickers });
@@ -721,7 +721,7 @@ function moveDue({ testers, invited = testers, now, updatedAt, at = BETA_MOVE_AT
   return { due: false, why: `${who}: main waits for the daily slot at ${at} UTC (beta-host.mjs move moves it now)` };
 }
 
-export function decide({ screening, head, target, due = true, refused = null }) {
+function decide({ screening, head, target, due = true, refused = null }) {
   if (!screening) return 'blocked';
   if (head === target || !due || target === refused) return 'launch';
   return 'update';
@@ -1268,9 +1268,9 @@ function passLoop(paths, { script, args, every }) {
   return () => clearInterval(timer);
 }
 
-const DOWN_RETRY_MS = 60_000;
+export const DOWN_RETRY_MS = 60_000;
 
-const nextRoundIn = (status, everyMin) => (status?.state === 'down' ? DOWN_RETRY_MS : everyMin * 60_000);
+export const nextRoundIn = (status, everyMin) => (status?.state === 'down' ? DOWN_RETRY_MS : everyMin * 60_000);
 
 const DOWN_PASS_EVERY_MS = 60_000;
 

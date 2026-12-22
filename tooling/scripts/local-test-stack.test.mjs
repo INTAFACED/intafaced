@@ -135,3 +135,48 @@ console.log('local-test-stack: 6 refusal checks passed');
   }
   console.log('local-test-stack: trade gets a minted per-host TRADE_AGENT_KEY_SEED, never the public TEST phrase');
 }
+
+{
+  const { proxyHeaders } = await import('./local-test-stack.mjs');
+  const sent = proxyHeaders({
+    headers: {
+      authorization: 'Bearer ifc_agent_TEST',
+      'x-intafaced-request-timestamp': '1765400000',
+      'x-intafaced-request-nonce': 'nonce-TEST-1',
+      'x-intafaced-request-signature': 'ab'.repeat(32),
+      'x-intafaced-principal': 'forged',
+      'x-intafaced-user-id': 'forged',
+      'x-service-token': 'forged',
+      connection: 'keep-alive',
+    },
+    socket: { remoteAddress: '127.0.0.1' },
+  });
+  assert.equal(sent['x-intafaced-request-timestamp'], '1765400000');
+  assert.equal(sent['x-intafaced-request-nonce'], 'nonce-TEST-1');
+  assert.equal(sent['x-intafaced-request-signature'], 'ab'.repeat(32));
+  assert.equal(sent.authorization, 'Bearer ifc_agent_TEST');
+  for (const dropped of ['x-intafaced-principal', 'x-intafaced-user-id', 'x-service-token', 'connection']) {
+    assert.equal(sent[dropped], undefined, dropped);
+  }
+}
+
+{
+  const { liveTestNetworkRefusal, serveTestVenue, userVenueKind } = await import('./local-test-venue.mjs');
+  assert.equal(userVenueKind(undefined), null, 'unset starts no venue');
+  for (const raw of [undefined, '', 'off', 'yes', '1', 'true', ' on-ish ']) {
+    const env = raw === undefined ? {} : { LOCAL_STACK_LIVE_TEST_NETWORK: raw };
+    assert.match(liveTestNetworkRefusal('hl-testnet', env) ?? '', /LOCAL_STACK_LIVE_TEST_NETWORK=on/, `refused: ${JSON.stringify(raw)}`);
+  }
+  assert.equal(liveTestNetworkRefusal('hl-testnet', { LOCAL_STACK_LIVE_TEST_NETWORK: 'on' }), null);
+  assert.equal(liveTestNetworkRefusal('hl-testnet', { LOCAL_STACK_LIVE_TEST_NETWORK: ' on ' }), null);
+  for (const kind of [null, 'sim', 'hl-recorded']) assert.equal(liveTestNetworkRefusal(kind, {}), null, `kind ${kind}`);
+  let started = null;
+  await assert.rejects(
+    (async () => {
+      started = await serveTestVenue({ host: '127.0.0.1', port: 0, appEnv: 'dev', kind: 'hl-testnet', env: {} });
+    })(),
+    /LOCAL_STACK_LIVE_TEST_NETWORK=on/,
+  );
+  if (started?.server) await new Promise((r) => started.server.close(r));
+  console.log('local-test-stack: the live test network needs LOCAL_STACK_LIVE_TEST_NETWORK=on beside hl-testnet');
+}

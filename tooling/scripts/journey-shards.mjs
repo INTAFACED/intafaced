@@ -6,10 +6,10 @@ import { fileCustody, readLaunchJourneyIds } from './launch-custody.mjs';
 import { MAX_AGE_HOURS } from './local-test-snapshot.mjs';
 
 export const JOURNEY_DIR = 'apps/customer/tests/real-app';
-export const JOURNEY_FILE = /\.pw\.mjs$/;
+const JOURNEY_FILE = /\.pw\.mjs$/;
 const GLOB_CHARS = /[*?[\]{}()!+@\s\\]/;
 const SETUP_SPREAD_MINUTES = 2;
-export const TAPE_READY_MINUTES = 6.5;
+const TAPE_READY_MINUTES = 6.5;
 export const TAPE_WAIT = 'tape-wait';
 const TAPE_CALL = /\btapeWindow\(\s*([A-Za-z_$][\w$]*|\d+)/g;
 const LIVE_TAPE_MAX_MINUTES = MAX_AGE_HOURS * 60;

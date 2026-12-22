@@ -3139,7 +3139,7 @@ function apiCacheControl(pathname, upstream) {
 
 const CLIENT_SIGNING_HEADERS = new Set(['x-intafaced-request-timestamp', 'x-intafaced-request-nonce', 'x-intafaced-request-signature']);
 
-function proxyHeaders(req, { upgrade = false } = {}) {
+export function proxyHeaders(req, { upgrade = false } = {}) {
   const headers = {};
   for (const [k, v] of Object.entries(req.headers)) {
     const lk = k.toLowerCase();

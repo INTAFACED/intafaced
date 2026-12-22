@@ -56,7 +56,7 @@ export function makerEmails() {
  * (`pid`) has a whole cycle that started at or after `since` (ms), and in it every market rests quotes, none is held,
  * and none is quoted at a TEST price shift. A market that follows another's book has no shift of its own.
  */
-export function unsettled(cycle, { since, pid }) {
+function unsettled(cycle, { since, pid }) {
   if (!cycle || cycle.pid !== pid) return ['no whole cycle of the running maker yet'];
   if (!(cycle.startedAt >= since)) return [`no cycle started since ${new Date(since).toISOString()}`];
   const out = [];
@@ -98,7 +98,7 @@ export function parseShift(text) {
 }
 
 /** Whether the running maker's newest cycle, started at or after `since` (a Date or ms), rests quotes for `symbol` at `bps`. */
-export function shiftQuotedIn(cycle, { symbol, bps, since, pid }) {
+function shiftQuotedIn(cycle, { symbol, bps, since, pid }) {
   // `since` may be a Date or ms.
   const m = cycle?.pid === pid && cycle.startedAt >= Number(since) ? cycle.markets?.[symbol] : null;
   return Boolean(m && !m.held && m.resting > 0 && m.shiftBps === String(BigInt(bps)));

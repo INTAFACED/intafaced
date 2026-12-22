@@ -320,7 +320,7 @@ const LIVE_DIR = path.join(os.homedir(), '.intafaced', 'beta');
 const STATE_PATH = '/__beta/state';
 export const OWN_CODE_PATH = '/__beta/code';
 const WATCH_PATH = '/__beta/watch.js';
-export const BEACON_PATH = '/__beta/error';
+const BEACON_PATH = '/__beta/error';
 const ANSWER_PATH = '/__beta/answer';
 const ANSWERS_FILE = path.join(LIVE_DIR, 'answers.json');
 export const MOVE_ANSWERS = Object.freeze(['yes', 'not-yet', 'no']);
@@ -591,7 +591,7 @@ function tourNext(url) {
   return `${SITE_ORIGIN}/`;
 }
 
-function tourScript(viewer) {
+export function tourScript(viewer) {
   return `(()=>{'use strict';
 const V=${JSON.stringify(String(viewer))},K='intafaced-tour',D='local-test.invalid';
 const load=()=>{try{return JSON.parse(localStorage.getItem(K))||{}}catch{return{}}};

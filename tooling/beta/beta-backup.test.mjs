@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { backupLimit, backupPaths, runBackup } from './beta-backup.mjs';
+import { BETA_BACKUP_AT, KEEP_LOCAL, backupDue, backupLimit, backupPaths, readBackupEnv, runBackup } from './beta-backup.mjs';
 
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 
@@ -121,10 +121,88 @@ test('a restore that holds fewer tables than the live database fails the night',
   assert.match(r.error, /41 tables, the live database 42/);
 });
 
+test('a failed dump leaves no half backup, keeps the last good time, and is tried again the same night', () => {
+  const good = world();
+  runBackup({ root: good.root, state: good.state, now: NIGHT - 86_400_000, env: good.env, exec: good.exec, scratch: good.scratch });
+  const bad = { ...world({ dumpFails: true }), root: good.root, state: good.state };
+  const r = runBackup({ root: bad.root, state: bad.state, now: NIGHT, env: good.env, exec: bad.exec, scratch: bad.scratch });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /the database dump failed: pg_dump: connection refused/);
+  assert.equal(r.lastOkAt, new Date(NIGHT - 86_400_000).toISOString());
+  assert.equal(
+    fs.readdirSync(backupPaths(good.root).backups).filter((n) => n.endsWith('.partial')).length,
+    1,
+    'only the failed attempt is left, as .partial',
+  );
+  assert.equal(backupDue({ record: r, now: NIGHT + 60_000 }), false, 'not again within the retry wait');
+  assert.equal(backupDue({ record: r, now: NIGHT + 2 * 3_600_000 + 1 }), true, 'tried again two hours later');
+});
+
+test('with no repository of its own, the night restores locally, and its line warns until the box backup has taken the copy off the box', () => {
+  const w = world();
+  const env = { PATH: '/usr/bin' };
+  const r = runBackup({ root: w.root, state: w.state, now: NIGHT, env, exec: w.exec, scratch: w.scratch });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.offBox, 'none');
+  assert.equal(r.readBack, 'the local copy');
+  const limit = backupLimit(r, NIGHT);
+  assert.equal(limit.state, 'warn');
+  assert.match(limit.line, /nothing goes off the box: the nightly backup has not taken it yet/);
+  const taken = { stamp: r.stamp, at: '2026-12-02T20:40:00Z' };
+  assert.deepEqual(backupLimit(r, NIGHT, taken), {
+    name: 'backup',
+    state: 'ok',
+    line: 'backup: 2026-12-02 19:30 UTC, 42 tables restored from the local copy; the copy off the box is from 2026-12-02 19:30 UTC',
+  });
+  const old = backupLimit(r, NIGHT, { stamp: '20261130T172900Z', at: '2026-11-30T20:40:00Z' });
+  assert.equal(old.state, 'warn', 'a copy over 50 hours old warns');
+  assert.match(old.line, /but the copy off the box is from 2026-11-30 17:29 UTC/);
+  assert.equal(backupLimit(r, NIGHT, { stamp: 'broken' }).state, 'warn', 'an unreadable record warns');
+});
+
 test('a repository with no password is refused rather than sent unencrypted to an unknown key', () => {
   const w = world();
   const r = runBackup({ root: w.root, state: w.state, now: NIGHT, env: { RESTIC_REPOSITORY: w.remote }, exec: w.exec, scratch: w.scratch });
   assert.equal(r.ok, false);
   assert.match(r.error, /without RESTIC_PASSWORD_FILE or RESTIC_PASSWORD/);
   assert.equal(w.calls.length, 0);
+});
+
+test(`only the newest ${KEEP_LOCAL} backups stay on the box`, () => {
+  const w = world();
+  for (let d = 5; d >= 0; d -= 1) {
+    const r = runBackup({ root: w.root, state: w.state, now: NIGHT - d * 86_400_000, env: w.env, exec: w.exec, scratch: w.scratch });
+    assert.equal(r.ok, true, r.error);
+  }
+  assert.equal(fs.readdirSync(backupPaths(w.root).backups).length, KEEP_LOCAL);
+});
+
+test(`a backup is due once a day, at the first round after ${BETA_BACKUP_AT} UTC`, () => {
+  const at = (iso) => Date.parse(iso);
+  assert.equal(backupDue({ record: null, now: at('2026-12-02T10:00:00Z') }), true, 'the first one runs at once');
+  const done = { at: '2026-12-02T19:20:00.000Z', ok: true, lastOkAt: '2026-12-02T19:20:00.000Z' };
+  assert.equal(backupDue({ record: done, now: at('2026-12-02T23:00:00Z') }), false);
+  assert.equal(backupDue({ record: done, now: at('2026-12-03T19:16:00Z') }), false);
+  assert.equal(backupDue({ record: done, now: at('2026-12-03T19:17:00Z') }), true);
+  assert.equal(backupLimit(done, at('2026-12-03T21:21:00Z')).state, 'warn', 'a missed night warns');
+});
+
+test("the off-box settings are read from the box's own file, and a missing file sets none", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-backup-env-'));
+  const file = path.join(dir, 'backup.env');
+  assert.deepEqual(readBackupEnv(file), {});
+  fs.writeFileSync(file, '# the store\nRESTIC_REPOSITORY=s3:https://s3.example.com/b\nRESTIC_PASSWORD_FILE="/home/x/.pw"\nnot a line\n');
+  assert.deepEqual(readBackupEnv(file), { RESTIC_REPOSITORY: 's3:https://s3.example.com/b', RESTIC_PASSWORD_FILE: '/home/x/.pw' });
+});
+
+test('a state file the supervisor writes while it is being copied never fails the night: the checksum is of the copy', (t) => {
+  const w = world();
+  const copy = fs.copyFileSync;
+  t.mock.method(fs, 'copyFileSync', (from, to, ...rest) => {
+    copy(from, to, ...rest);
+    if (path.basename(from) === 'invited.json')
+      fs.writeFileSync(from, JSON.stringify({ tokens: { 'a-b-c': { at: 1 }, 'd-e-f': { at: 2 } } }));
+  });
+  const r = runBackup({ root: w.root, state: w.state, now: NIGHT, env: w.env, exec: w.exec, scratch: w.scratch });
+  assert.equal(r.ok, true, r.error);
 });

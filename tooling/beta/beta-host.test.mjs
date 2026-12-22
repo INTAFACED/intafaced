@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { HL_TESTNET_WALLET_NODE, userVenueKind, walletProviderNodes } from '../scripts/local-test-venue.mjs';
 
-import protocolService from '../scripts/local-stack-services/protocol.mjs';
+import protocolService, { venueConnectionTtl } from '../scripts/local-stack-services/protocol.mjs';
 import { AGENTS_INVITE_PREFIX } from './beta-invited.mjs';
 
 import fs from 'node:fs';
@@ -21,6 +21,9 @@ import {
   betaPaths,
   environEntries,
   fundsCheck,
+  listeningSockets,
+  procHost,
+  readListeners,
   HOSTED_TEST_NETWORK_HOSTS,
   hostedAllowList,
   mailboxRows,
@@ -184,6 +187,24 @@ test('fundsCheck fails closed: no process, no readable process, no page, or a pa
   assert.match(noBanner.lines[0], /lacks the TEST banner/);
 });
 
+test('procHost and listeningSockets read the kernel tables: only LISTEN rows, every address family', () => {
+  assert.equal(procHost('00000000'), '0.0.0.0');
+  assert.equal(procHost('0100007F'), '127.0.0.1');
+  assert.equal(procHost('00000000000000000000000000000000'), '::');
+  assert.equal(procHost('00000000000000000000000001000000'), '::1');
+  assert.equal(procHost('0000000000000000FFFF00000100007F'), '::ffff:127.0.0.1');
+  const table = [
+    '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode',
+    '   0: 00000000:446F 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 111 1 0 100 0 0 10 0',
+    '   1: 0100007F:4470 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 222 1 0 100 0 0 10 0',
+    '   2: 0100007F:4470 0100007F:9C40 01 00000000:00000000 00:00000000 00000000  1000        0 333 1 0 20 4 30 10 -1',
+  ].join('\n');
+  assert.deepEqual(listeningSockets(table), [
+    { inode: '111', host: '0.0.0.0', port: 17519 },
+    { inode: '222', host: '127.0.0.1', port: 17520 },
+  ]);
+});
+
 test('fundsCheck fails a listener on every interface, naming the process, host and port; loopback passes (#10244)', () => {
   const ok = () => environ({ A: 'http://127.0.0.1:1' });
   const check = (listeners) => fundsCheck({ records: { fix: { pid: 31 } }, readEnviron: ok, readListeners: () => listeners, page: PAGE });
@@ -205,6 +226,36 @@ test('fundsCheck fails a listener on every interface, naming the process, host a
   );
 });
 
+test(
+  'the real check fails a planted all-interfaces listener in a live process and passes it on loopback (#10244)',
+  { skip: process.platform !== 'linux' && 'reads /proc' },
+  async () => {
+    const net = await import('node:net');
+    const listenOn = (host) =>
+      new Promise((resolve) => {
+        const s = net.createServer();
+        s.listen(0, host, () => resolve(s));
+      });
+    const run = () => fundsCheck({ records: { planted: { pid: process.pid } }, readEnviron: () => environ({}), readListeners, page: PAGE });
+    const wild = await listenOn('0.0.0.0');
+    try {
+      const r = run();
+      assert.equal(r.ok, false);
+      assert.ok(
+        r.lines.includes(`FAIL planted (pid ${process.pid}): listens on 0.0.0.0 port ${wild.address().port}, reachable off this machine`),
+        r.lines.join('\n'),
+      );
+    } finally {
+      await new Promise((resolve) => wild.close(resolve));
+    }
+    const local = await listenOn('127.0.0.1');
+    try {
+      assert.equal(run().ok, true, run().lines.join('\n'));
+    } finally {
+      await new Promise((resolve) => local.close(resolve));
+    }
+  },
+);
 test('hosted allow list (#10208): the test networks and the beta host pass; a planted mainnet or bank host fails', () => {
   const allow = hostedAllowList('Beta.Example-Host.com');
   assert.deepEqual([...allow].sort(), [...HOSTED_TEST_NETWORK_HOSTS, 'beta.example-host.com'].sort());
@@ -492,4 +543,68 @@ test("#12399: a viewer's own code stays on their mailbox page however many other
     server.close();
     fs.rmSync(dir, { recursive: true });
   }
+});
+
+test("a tester's signed venue connection on the beta lasts a day, not the journeys' minute (#14305)", () => {
+  const protocolEnvWith = (stack) => {
+    const prev = { ...process.env };
+    try {
+      delete process.env.LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS;
+      Object.assign(process.env, stack);
+      return protocolService({
+        c: () => ({}),
+        secrets: { internal: 'x'.repeat(40) },
+        dbUrl: () => 'postgres://x',
+        urlOf: (n) => `http://127.0.0.1/${n}`,
+        PORTS: { protocol: 1, 'test-wallet-provider': 14561 },
+        UNUSED: 'http://127.0.0.1:1',
+        CUSTOMER_ORIGIN: 'http://127.0.0.1:3210',
+        CUSTOMER_LOCALHOST_ORIGIN: 'http://localhost:3210',
+      }).env();
+    } finally {
+      for (const k of Object.keys(process.env)) if (!(k in prev)) delete process.env[k];
+      Object.assign(process.env, prev);
+    }
+  };
+  const beta = protocolEnvWith(stackSettings(betaPaths('/home/x')));
+  const seconds = Number(/^TEST:(\d+)$/.exec(beta.PROTOCOL_VENUE_CONNECTION_TTL_SECONDS)?.[1]);
+  assert.equal(seconds, 86_400, 'the beta signs a TEST connection for a day');
+  assert.ok(seconds <= 30 * 86_400, "inside svc-protocol's 30-day ceiling");
+  assert.equal(protocolEnvWith({}).PROTOCOL_VENUE_CONNECTION_TTL_SECONDS, 'TEST:60');
+  assert.throws(() => venueConnectionTtl('a day'), /whole seconds/);
+});
+
+// Catches: the beta's Hyperliquid venue left on the protocol's chain id (84532) for wallet connections, so the Connect
+// message and the sign sheet name two chains; svc-protocol falls back to PROTOCOL_CHAIN_ID silently, so nothing else fails.
+test("#15815: the venue's Connect message names the venue's wallet chain, the chain the Venue account's Network line and the sign sheet name", () => {
+  const protocolEnvFor = (stack) => {
+    const prev = { ...process.env };
+    try {
+      Object.assign(process.env, stack);
+      return protocolService({
+        c: () => ({}),
+        secrets: { internal: 'x'.repeat(40) },
+        dbUrl: () => 'postgres://x',
+        urlOf: (n) => `http://127.0.0.1/${n}`,
+        PORTS: { protocol: 1, 'test-wallet-provider': 14561 },
+        UNUSED: 'http://127.0.0.1:1',
+        CUSTOMER_ORIGIN: 'http://127.0.0.1:3210',
+        CUSTOMER_LOCALHOST_ORIGIN: 'http://localhost:3210',
+      }).env();
+    } finally {
+      for (const k of Object.keys(stack)) if (prev[k] === undefined) delete process.env[k];
+      Object.assign(process.env, prev);
+    }
+  };
+  const beta = protocolEnvFor(stackSettings(betaPaths('/home/x')));
+  assert.equal(beta.PROTOCOL_CHAIN_ID, '84532', "the protocol's own contracts stay on the TEST chain");
+  assert.equal(
+    beta.PROTOCOL_VENUE_CHAIN_ID,
+    String(HL_TESTNET_WALLET_NODE.chainId),
+    'the beta venue (Hyperliquid testnet) takes its wallets on Arbitrum Sepolia, so the Connect message names 421614',
+  );
+  for (const kind of ['hl-testnet', 'hl-recorded'])
+    assert.equal(protocolEnvFor({ LOCAL_STACK_USER_VENUE: kind }).PROTOCOL_VENUE_CHAIN_ID, '421614', kind);
+  const journey = protocolEnvFor({ LOCAL_STACK_USER_VENUE: 'on' });
+  assert.equal(journey.PROTOCOL_VENUE_CHAIN_ID, undefined, "the TEST venue takes wallets on the stack's TEST chain, the protocol's");
 });

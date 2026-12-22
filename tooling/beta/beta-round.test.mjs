@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 
 import fs from 'node:fs';
+import http from 'node:http';
 
 import os from 'node:os';
 import { removedAtExit } from '../scripts/temp-dir.test-util.mjs';
 import path from 'node:path';
 import test from 'node:test';
-import { READY_WAIT_MS, askBack, askKeep, askMove, betaPaths, provenHead, round, statusLine } from './beta-host.mjs';
+import { READY_WAIT_MS, askBack, askKeep, askMove, betaPaths, provenHead, round, statusLine, venueReadied } from './beta-host.mjs';
 import * as host from './beta-host.mjs';
 import { holdOf } from './beta-front.mjs';
 
@@ -402,4 +403,85 @@ test('a moved commit that fails its check goes back to the last good commit, whi
   assert.equal(past.sha, THIRD);
   assert.equal(past.state, 'up');
   assert.equal(past.refused ?? null, null, 'forgotten once main moved past it');
+});
+
+test('#12396: a checkout of main that fails (a damaged object after an unclean restart) launches the commit that works and stays up', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  const { io, seen } = fakes(paths, { checkoutFails: NEW });
+  const end = await round(paths, io);
+  assert.equal(end.state, 'up', `the beta stays up, not down: ${end.reason}`);
+  assert.equal(end.sha, OLD, 'on the last good commit');
+  assert.ok(steps(seen).includes('launch'), 'the last good commit is launched');
+  assert.equal(end.refused ?? null, null, 'a box fault never refuses main: the next round tries it again');
+  assert.match(end.why, /checkout of main bbbbbbbbb failed/);
+});
+
+test('#12396: an install of main that fails launches the last good commit and stays up', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  const end = await round(paths, fakes(paths, { installFails: NEW }).io);
+  assert.equal(end.state, 'up');
+  assert.equal(end.sha, OLD);
+});
+
+test('#12396: with the stack up and only the venue prices missing, the beta is up with a desk notice, never closed', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  const end = await round(paths, fakes(paths, { pricesMissing: true }).io);
+  assert.equal(end.state, 'up');
+  assert.equal(end.sha, NEW, 'the moved commit is served: sign-up, wallet and money need no venue price');
+  assert.equal(end.refused ?? null, null);
+  assert.match(end.notice, /venue's prices are missing/);
+  assert.equal(holdOf(readStatus(paths)), null, 'the app is shown');
+  const next = fakes(paths, { head: NEW, target: NEW });
+  const again = await round(paths, { ...next.io, readied: async () => ({ ok: false, answered: true, why: 'no prices' }) });
+  for (const s of next.seen) assert.equal(s.state, 'up', s.step);
+  assert.equal(again.state, 'up');
+  assert.match(again.notice, /venue's prices are missing/);
+});
+
+test('#12396: venueReadied tells a stack that answered without prices from a stack that did not answer', () => {
+  assert.equal(venueReadied(JSON.stringify({ venueId: 'x', value: { A: { last: null } } })).answered, true);
+  assert.equal(venueReadied(JSON.stringify({ code: 'trade.venue_unreachable' })).answered, true);
+  assert.equal(venueReadied(null).answered, false);
+  assert.equal(venueReadied('<html>502</html>').answered, false);
+  assert.equal(
+    venueReadied(JSON.stringify({ code: 'edge.unauthorized' })).answered,
+    false,
+    'an error from outside svc-trade is not the stack serving',
+  );
+});
+
+test("#12700: the venue's outage, svc-trade's own 503, reads as the stack serving; its door off or another error does not", async () => {
+  const { readiedNow = async () => ({}) } = await import('./beta-host.mjs');
+  let reply;
+  const server = http.createServer((_req, res) => res.writeHead(reply.status).end(reply.body));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const read = async (status, body) => {
+    reply = { status, body: typeof body === 'string' ? body : JSON.stringify(body) };
+    return readiedNow(`http://127.0.0.1:${server.address().port}/`, 'off');
+  };
+  try {
+    const down = await read(503, {
+      code: 'ExchangeNotAvailable',
+      message: 'info meta answered HTTP 502',
+      intafacedCode: 'trade.venue.venue_down',
+    });
+    assert.deepEqual(down, { ok: false, answered: true, why: "the venue's prices did not answer (trade.venue.venue_down)" });
+    assert.equal((await read(404, { code: 'NotFound', intafacedCode: 'trade.user_venue_off' })).answered, false);
+    assert.equal((await read(503, { code: 'edge.upstream_unavailable' })).answered, false);
+    assert.equal((await read(502, '<html>502</html>')).answered, false);
+  } finally {
+    server.close();
+  }
+});
+
+test('#12396: a round that ended down retries in about a minute, not the full 30', async () => {
+  const { DOWN_RETRY_MS, nextRoundIn = () => null } = await import('./beta-host.mjs');
+  assert.equal(DOWN_RETRY_MS, 60_000);
+  assert.equal(nextRoundIn({ state: 'down' }, 30), 60_000);
+  assert.equal(nextRoundIn({ state: 'up' }, 30), 30 * 60_000);
+  assert.equal(nextRoundIn({ state: 'refused' }, 30), 30 * 60_000, 'a refused stack fails its check again: no quick retry');
+  assert.equal(nextRoundIn(null, 30), 30 * 60_000);
 });
