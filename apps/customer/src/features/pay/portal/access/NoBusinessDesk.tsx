@@ -239,9 +239,12 @@ export function NoBusinessDesk({
             </div>
           }
         >
-          <p className="lf-quiet" id="business-start-why">
-            <b>{c('noBusinessTitle')}.</b> {t(canStart ? 'needsBusiness' : 'setupOff')}
-          </p>
+          <div className="lf-start">
+            <h2 className="app-head">{c('noBusinessTitle')}</h2>
+            <p className="lf-quiet" id="business-start-why">
+              {t(canStart ? 'needsBusiness' : 'setupOff')}
+            </p>
+          </div>
           <Stats
             label={t('statAccount')}
             items={[

@@ -3,9 +3,9 @@ import { defineCopy, type CopyMessage } from '../../../../shared/i18n';
 type Translated<T> = { [K in keyof T]: T[K] extends string ? string : Exclude<CopyMessage, string> };
 
 const en = {
-  startSetup: 'Start business set-up',
-  needsBusiness: 'Needs a business account. Start set-up first.',
-  setupOff: 'Business set-up is not offered in this beta, so no key can be made here.',
+  startSetup: 'Start setup',
+  needsBusiness: 'Needs a business account. Start setup first.',
+  setupOff: 'Business setup is not offered in this beta, so nothing can be started here.',
   statAccount: 'Business account',
   statAccountValue: 'Not set up',
   statAccountSub: 'Set-up takes a few minutes',
@@ -75,7 +75,7 @@ const en = {
 const es: Translated<typeof en> = {
   startSetup: 'Empezar la configuración del negocio',
   needsBusiness: 'Necesita una cuenta de empresa. Empieza la configuración primero.',
-  setupOff: 'La configuración de empresa no se ofrece en esta beta, así que aquí no se puede crear ninguna clave.',
+  setupOff: 'La configuración de empresa no se ofrece en esta beta, así que aquí no se puede empezar nada.',
   statAccount: 'Cuenta de empresa',
   statAccountValue: 'Sin configurar',
   statAccountSub: 'La configuración lleva unos minutos',
@@ -145,7 +145,7 @@ const es: Translated<typeof en> = {
 const fr: Translated<typeof en> = {
   startSetup: 'Commencer la configuration de l’entreprise',
   needsBusiness: 'Nécessite un compte entreprise. Commencez d’abord la configuration.',
-  setupOff: 'La configuration d’entreprise n’est pas proposée dans cette bêta, donc aucune clé ne peut être créée ici.',
+  setupOff: 'La configuration d’entreprise n’est pas proposée dans cette bêta, donc rien ne peut être commencé ici.',
   statAccount: 'Compte entreprise',
   statAccountValue: 'Non configuré',
   statAccountSub: 'La configuration prend quelques minutes',
