@@ -17,9 +17,12 @@ and legal comments retained. The unmodified downlevel SHA-256 is:
 
 INTAFACED change to the time axis renderer: when the time scale opts in
 with ensureEdgeTickMarksVisible, use the existing edge alignment for both
-normal and bold time labels even while panning. The license is unchanged.
+normal and bold time labels even while panning.
+INTAFACED change to the price axis: once overlapping labels are moved apart
+(keepLabelsApart), labels in view keep clear of every other one and of the
+ends of the scale. The license is unchanged.
 Checked-in SHA-256:
-2348245c5b4127d2bf2f5e202d42064ce180a6e39ddca839545724b5f0f7a752
+c415fd7997e039e257664031e1288b9c522136e4db842ee73cfbf5ae5fbe269c
 
 The distribution incorporates parts of tslib, Copyright Microsoft
 Corporation, licensed under the BSD Zero Clause License. See the upstream

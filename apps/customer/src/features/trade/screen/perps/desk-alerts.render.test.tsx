@@ -892,7 +892,7 @@ describe('what a person may choose for an alert, and see of it afterwards (#1633
     const rows = [...host.querySelectorAll('[data-testid="perps-alert-row"]')];
     const said = (at: number, part: string) => rows[at]!.querySelector(`[data-testid="perps-alert-${part}"]`)?.textContent;
     expect(said(0, 'note')).toBe('Sell half');
-    expect(said(0, 'when')).toBe('Until 15 December, 00:00 UTC · Changed 1 December, 08:00 UTC');
+    expect(said(0, 'when')).toBe('Until 15 Dec, 00:00 UTC · Changed 1 Dec, 08:00 UTC');
     expect(rows[0]!.textContent).toContain('Rises above 1, every time');
     expect(said(2, 'last-fired')).toMatch(/^Fired .*22:00 UTC$/);
     const keys = rows.map((one) => [...one.querySelectorAll('button')].map((key) => key.title));
