@@ -1,5 +1,6 @@
 import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
+import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 import { connectDemoWallet, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
@@ -59,5 +60,50 @@ for (const [width, height] of [
       await board.getByRole('group', { name: 'Show a market' }).getByRole('button', { name: 'PURR', exact: true }).click();
       return board.getByRole('link', { name: 'Buy PURR' });
     });
+  });
+}
+
+// Catches: account columns pushing Open interest and Trade out of the table, and a closed side panel leaving its column empty; only a laid-out page has widths, and no other test gives this table a perpetual's figures.
+for (const width of [1024, 1280, 1440]) {
+  test(`Markets at ${width}x900: every perpetual shows its open interest and its Trade key without a sideways scroll, with the side panel open or closed`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'markets_fit.no_answer', message: 'The demo world has no answer for this call.' },
+    });
+    await page.route(/\/api\/v1\/venue\/market-states(\?|$)/, (route) => {
+      const states = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW, room: '/trade' }).json;
+      const markets = states.value.markets.map((m) =>
+        m.kind === 'perpetual' ? { ...m, maxLeverage: '40', funding1h: '-0.0000125', openInterest: '2845123456.7' } : m,
+      );
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...states, value: { ...states.value, markets } }) });
+    });
+    await page.goto('/trade');
+    await connectDemoWallet(page, { signedIn: true });
+    await page.getByRole('group', { name: 'Markets' }).getByRole('button', { name: 'Perps', exact: true }).click();
+    const box = page.getByRole('region', { name: 'Markets', exact: true });
+    const table = box.getByRole('grid', { name: 'Markets', exact: true });
+    await expect(table.getByRole('link', { name: 'Trade BTC-PERP', exact: true })).toBeVisible();
+    await expect(table.getByRole('columnheader', { name: 'Open interest' })).toBeVisible();
+    const cutOff = () =>
+      box.evaluate((node) => {
+        const edge = node.getBoundingClientRect().left + node.clientWidth;
+        const cells = [...node.querySelectorAll('[data-col="interest"], [data-col="action"] a')];
+        return {
+          read: cells.length > 2,
+          sideways: node.scrollWidth - node.clientWidth,
+          past: cells.filter((cell) => cell.getBoundingClientRect().right > edge + 1).map((cell) => cell.textContent),
+        };
+      });
+    const whole = { read: true, sideways: 0, past: [] };
+    await expect.poll(cutOff, { message: 'with the side panel open' }).toEqual(whole);
+    await page.getByRole('button', { name: 'Hide panel' }).click();
+    await expect(page.getByRole('button', { name: 'Show details' })).toBeVisible();
+    await expect.poll(cutOff, { message: 'with the side panel closed' }).toEqual(whole);
+    const unused = await box.evaluate((node) => document.documentElement.clientWidth - node.getBoundingClientRect().right);
+    expect(unused, 'the table takes the width the closed panel leaves').toBeLessThan(width / 10);
   });
 }
