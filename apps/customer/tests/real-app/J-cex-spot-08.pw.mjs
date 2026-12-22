@@ -535,7 +535,7 @@ test(`${J} #3 places a stop-market and looks at the pending list: pending orders
       'the pending list widens the page',
     ).toBe(true);
     // The venue account card's address and controls fit inside its own box too, whatever hex characters the address holds.
-    const accountPanel = page.getByTestId('venue-account');
+    const accountPanel = page.locator('section[data-type]', { has: page.getByTestId('venue-account') });
     const accountBox = await accountPanel.boundingBox();
     const addrBox = await accountPanel.getByTestId('venue-wallet-address').boundingBox();
     expect(
