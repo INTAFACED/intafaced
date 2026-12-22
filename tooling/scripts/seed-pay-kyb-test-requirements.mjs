@@ -1,6 +1,6 @@
 export { localTestDatabaseUrl } from './seed-spot-test-listing.mjs';
 
-const TEST_KYB_ENTITY_TYPES = Object.freeze([
+export const TEST_KYB_ENTITY_TYPES = Object.freeze([
   Object.freeze({
     entityType: 'private_company',
     documentKeys: ['test_certificate_of_incorporation', 'test_proof_of_address'],
@@ -17,7 +17,7 @@ const TEST_KYB_ENTITY_TYPES = Object.freeze([
   }),
 ]);
 
-const TEST_KYB_UPLOAD_RULES = Object.freeze({
+export const TEST_KYB_UPLOAD_RULES = Object.freeze({
   maxBytes: 700 * 1024,
   contentTypes: Object.freeze(['application/pdf', 'image/png']),
 });
