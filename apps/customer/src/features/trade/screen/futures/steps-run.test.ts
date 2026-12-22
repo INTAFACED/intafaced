@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ProtectionRequest, VenueApi, VenueIntent, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
+import type { BreakevenAnswer, ProtectionRequest, VenueApi, VenueIntent, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import type { ActionResult, RunAction } from '../../venue/VenueKit';
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import { checkSteps, readSteps, type Placed, type StepsAsk, type StepsDoor, type StepsPlan } from './steps-plan';
@@ -107,7 +107,10 @@ function venueWith(change: { stops?: readonly VenueOrder[]; mark?: string } = {}
     openOrders: async () => (has.silent ? unread : ok(has.stops)),
     protections: async () => ({ ok: true as const, data: { protections: [] } }),
     orderByClientId: async (_owner: string, id: string) => ok(has.stops.find((stop) => stop.venueClientOrderId === id) ?? null),
-    bestPrices: async () => ok({ symbol: 'BTC-PERP', bid: '39990', ask: '40010' }),
+    bestPrices: async () => ({
+      ok: true as const,
+      data: { ...ok({ symbol: 'BTC-PERP', bid: '39990', ask: '40010' }).data, slippageCapBps: { known: false as const } },
+    }),
     preview: async () => unread,
   } as Partial<VenueApi> as VenueApi;
   const door: StepsDoor = {
@@ -117,12 +120,24 @@ function venueWith(change: { stops?: readonly VenueOrder[]; mark?: string } = {}
     market: BTC,
     closeSlippageBps: 1_000,
     cancelsById: true,
-    t: (name) => name,
+    t: (...[name]) => name,
     answerWords: () => 'TEST no',
-    breakeven: async () =>
-      ({ ok: true, data: { triggerPrice: ENTRY, entryPrice: '39000', steps: [{ does: 'place_stop' }], next: 'sign' } }) as Awaited<
-        ReturnType<StepsDoor['breakeven']>
-      >,
+    breakeven: async () => ({
+      ok: true,
+      data: {
+        symbol: 'BTC-PERP',
+        side: 'sell',
+        quantity: has.size,
+        entryPrice: '39000',
+        openingFees: '0.4',
+        closeFeeBps: '4.5',
+        exactPrice: ENTRY,
+        triggerPrice: ENTRY,
+        steps: [{ does: 'place_stop' } as BreakevenAnswer['steps'][number]],
+        replaces: [],
+        next: 'call_again',
+      },
+    }),
     place,
   };
   return { has, door, run, place };

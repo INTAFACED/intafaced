@@ -37,6 +37,7 @@ const heldKeyPressesNothing = (e: KeyboardEvent) => {
   if (e.repeat) e.preventDefault();
 };
 
+const NO_FILLS: readonly VenueFill[] = [];
 const MARKS = { done: '✓', unknown: '?', checking: '…', doing: '…' } as const;
 const markOf = (state: StepState, number: number) =>
   typeof state === 'object' ? '!' : state === 'none' || state === 'waiting' ? String(number) : MARKS[state];
@@ -47,7 +48,8 @@ function StepsReview({ ask, market, status, owner, onClose }: StepsPlace) {
   const account = useVenueAccount(owner, { positions: true });
   const { run } = useVenueActions(owner);
   const sessionFirst = useSessionFirst();
-  const { review, going, finish, reviewRest } = useSteps({ owner, market, status, run, onDone: account.reload });
+  const fills = account.fills.data?.value ?? NO_FILLS;
+  const { review, going, finish, reviewRest } = useSteps({ owner, market, status, run, fills, onDone: account.reload });
   useWhenSet(true, () => void review.open(ask));
   const plan = going?.plan ?? review.shown ?? review.leaving;
   const now = going?.now ?? null;
@@ -113,7 +115,7 @@ function StepsReview({ ask, market, status, owner, onClose }: StepsPlace) {
         ) : null}
         {plan ? (
           <>
-            <StepRows plan={plan} now={now} fills={account.fills.data?.value ?? []} status={status} />
+            <StepRows plan={plan} now={now} fills={going?.fills ?? fills} status={status} />
             {now?.stands ? <StandsLine plan={plan} stands={now.stands} /> : null}
             {on?.step === 'close' && now?.close === 'unknown' ? <p className="lt-hint">{t('Same order again')}</p> : null}
             {now ? null : (
@@ -265,7 +267,7 @@ function StepRows({
         <p>{t('Already there')}</p>
       ) : (
         <>
-          <Line name={t(stopsNow.length > 1 ? 'Current stops' : 'Current stop')} line="current-stop">
+          <Line name={t(`${now ? 'Old' : 'Current'} ${stopsNow.length > 1 ? 'stops' : 'stop'}`)} line="current-stop">
             {stopsNow.length > 0 ? stopsNow.map((one) => displayAmount(one)).join(', ') : t('No stop now')}
           </Line>
           <Line name={t(stop.entry === null ? 'New stop plain' : 'New stop')} line="new-stop">
@@ -297,7 +299,7 @@ function StepRows({
     );
   return (
     <div className="pd-steps">
-      <p className="pd-steps-size">{t('Size now', size(position.size))}</p>
+      <p className="pd-steps-size">{t(now ? 'Size before' : 'Size now', size(position.size))}</p>
       <ol>{rows}</ol>
       {plan.targetsStay && !now ? <p className="lt-hint">{t('Targets stay')}</p> : null}
     </div>

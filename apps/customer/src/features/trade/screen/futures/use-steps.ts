@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { VenueMarket, VenueUp } from '../../venue-api';
+import type { VenueFill, VenueMarket, VenueUp } from '../../venue-api';
 import { useSendReview } from '../../venue/use-send-review';
 import { outcomeText, useVenueApi, useWhenConnected, type RunAction } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
@@ -15,6 +15,7 @@ import { mayPass, refusalOf, useExitSigner, useSignPrepared } from './VenueProte
 export interface StepsRun {
   readonly plan: StepsPlan;
   readonly now: StepsNow;
+  readonly fills: readonly VenueFill[];
 }
 
 export function useSteps({
@@ -22,12 +23,14 @@ export function useSteps({
   market,
   status,
   run,
+  fills,
   onDone,
 }: {
   owner: string;
   market: VenueMarket;
   status: Pick<VenueUp, 'closeSlippageBps' | 'cancelsPerAction'>;
   run: RunAction;
+  fills: readonly VenueFill[];
   onDone: () => void;
 }) {
   const { t } = stepsCopy.useCopy();
@@ -90,7 +93,8 @@ export function useSteps({
   };
 
   const go = async (plan: StepsPlan, from: StepsNow) => {
-    const say = (now: StepsNow) => setGoing({ plan, now });
+    const at = going?.fills ?? fills;
+    const say = (now: StepsNow) => setGoing({ plan, now, fills: at });
     say({ ...from, working: true });
     await runSteps(door, plan, from, say);
     onDone();

@@ -31,9 +31,9 @@ for (const [width, height] of [
     const review = page.getByTestId('venue-close-review');
     const shot = async (name) => {
       if (!process.env.PERPS_FIT_SHOTS) return;
-      const box = await positions.boundingBox();
-      const y = Math.max(0, box.y - 90);
-      const clip = { x: box.x, y, width: Math.min(box.width, width - box.x), height: Math.min(height - y, 260) };
+      const [box, line] = [await positions.boundingBox(), await row.boundingBox()];
+      const y = Math.max(0, line.y - 130);
+      const clip = { x: box.x, y, width: Math.min(box.width, width - box.x), height: Math.min(height - y, 210) };
       await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}-${width}.png`, clip });
     };
 
@@ -61,6 +61,7 @@ for (const [width, height] of [
     await expect(hint).toHaveText(`Press to review. Hold to close ${HALF} BTC without review.`);
     await shot('row-hint');
 
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.evaluate(() => {
       const wait = window.setTimeout;
       window.TEST_wait = wait;
