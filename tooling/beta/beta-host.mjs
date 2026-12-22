@@ -1254,7 +1254,11 @@ function passLoop(paths, { script, args, every }) {
 
 export const DOWN_RETRY_MS = 60_000;
 
-export const nextRoundIn = (status, everyMin) => (status?.state === 'down' ? DOWN_RETRY_MS : everyMin * 60_000);
+export const nextRoundIn = (status, everyMin, now = Date.now()) => {
+  if (status?.state === 'down') return DOWN_RETRY_MS;
+  const keptMs = Date.parse(status?.kept?.until ?? '') - now;
+  return keptMs > 0 ? Math.min(everyMin * 60_000, keptMs + 1000) : everyMin * 60_000;
+};
 
 const DOWN_PASS_EVERY_MS = 60_000;
 

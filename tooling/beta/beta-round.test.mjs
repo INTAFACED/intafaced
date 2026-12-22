@@ -1117,6 +1117,10 @@ test('#12396: a round that ended down retries in about a minute, not the full 30
   assert.equal(nextRoundIn({ state: 'up' }, 30), 30 * 60_000);
   assert.equal(nextRoundIn({ state: 'refused' }, 30), 30 * 60_000, 'a refused stack fails its check again: no quick retry');
   assert.equal(nextRoundIn(null, 30), 30 * 60_000);
+  const now = Date.parse('2026-12-22T18:20:00Z');
+  const kept = (until) => nextRoundIn({ state: 'up', kept: { until } }, 30, now);
+  assert.equal(kept('2026-12-22T18:25:00Z'), 5 * 60_000 + 1000, 'the beta moves on as soon as a keep runs out');
+  assert.deepEqual([kept('2026-12-22T19:25:00Z'), kept('2026-12-22T18:19:00Z')], [30 * 60_000, 30 * 60_000]);
 });
 
 const portOpen = (port) =>
