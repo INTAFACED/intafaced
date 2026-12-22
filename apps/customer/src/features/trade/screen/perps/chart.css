@@ -390,11 +390,11 @@
 }
 .vr-missing:has(+ .chart-body) {
   position: relative;
-  inset-block-start: 1.875rem;
+  inset-block-start: 2lh;
   z-index: 2;
-  block-size: 1rem;
-  margin: 0 0 -1rem;
-  padding-inline: 0.625rem;
+  block-size: 1lh;
+  margin: 0 0 -1lh;
+  padding-inline: var(--lit-gap-item);
 }
 .chart-body > .lt-stack-tight {
   flex: 1;
