@@ -30,7 +30,6 @@ import {
   summaryMarkdown,
   testTitles,
 } from './verify-app.mjs';
-import { isLaunch } from '../ci/launch-journeys.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -203,7 +202,7 @@ test('the real map: every journey in journeys.json gets a feature file in the fo
       ['## Sub-features', '## How to get to it (user POV)', '## Driving it with verify', '## Gotchas'],
       j.id,
     );
-    if (isLaunch(j) && !real.get(j.id)?.steps.size) undrivable.push(j.id);
+    if (!real.get(j.id)?.steps.size) undrivable.push(j.id);
   }
   assert.deepEqual(undrivable, [], 'every launch journey has a step test');
 });
