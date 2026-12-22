@@ -100,9 +100,7 @@ describe('the Social widget', () => {
       </>,
     );
     expect(all('social-widget-body').map((el) => el.dataset.state)).toEqual(['gate', 'gate']);
-    expect(testId('social-empty-state')!.textContent).toBe(
-      'Join Social to read and write posts with people on INTAFACED. You can leave at any time.',
-    );
+    expect(testId('social-empty-state')!.textContent).toBe('To use Social on INTAFACED, first join it with your account.');
     await act(async () => all('social-join')[0]!.click());
     await settle();
     await settle();
@@ -151,7 +149,7 @@ describe('the Social widget', () => {
     stored = { version: 1, value: { joined: true } };
     feedFails = true;
     await draw(<SocialPanel />);
-    expect(testId('social-feed-failed')!.textContent).toBe('The posts didn’t load.');
+    expect(testId('social-feed-failed')!.textContent).toBe('The posts could not be read.');
     feedFails = false;
     await act(async () => testId('social-feed-retry')!.click());
     await settle();

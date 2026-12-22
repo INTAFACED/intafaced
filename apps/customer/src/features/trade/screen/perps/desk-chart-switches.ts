@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { useAppProduct } from '@intafaced/ui/product';
 import { useSession } from '../../../session';
 import { DEFAULT_CHART_SETTINGS, readDeviceChartSettings, type ChartSettings } from '../../../charts';
 import {
@@ -9,7 +8,7 @@ import {
   withIntervalFavourite,
   type DeskChartInterval,
 } from './desk-chart-record';
-import { chartLookOf, DESKTOP_CHART_LOOK, withChartLook, withoutChartLook, type ChartLook } from '../../../charts';
+import { chartLookOf, withChartLook, withoutChartLook, type ChartLook } from '../../../charts';
 import { keptSettings, useDeskSettingsRecord, type DeskSettingsValue } from './desk-settings';
 
 export type ChartSwitch = keyof ChartSettings;
@@ -21,8 +20,7 @@ export function useDeskChartSwitches() {
   const device = useMemo(() => readDeviceChartSettings(userId), [userId]);
   const fallback = { gridLines: held.chart?.gridMode === undefined ? chartDefaults.gridLines : true, ...device };
   const switches = chartSwitchesOf(held, fallback);
-  const desktop = useAppProduct() === 'desktop';
-  const look = chartLookOf(held, desktop ? DESKTOP_CHART_LOOK : undefined);
+  const look = chartLookOf(held);
   return {
     record,
     switches,

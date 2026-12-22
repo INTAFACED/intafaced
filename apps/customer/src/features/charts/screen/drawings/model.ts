@@ -256,91 +256,35 @@ export function shiftPoints(
   if (delta === null) return 'bad-price';
   const out: Pt[] = [];
   for (const p of points) {
-    const time = shiftedTime(barTimes, p.time, deltaBars);
-    if (time === null) return 'outside-bars';
+    const from = barIndexAt(barTimes, p.time);
+    if (from === null) return 'outside-bars';
+    const to = from + deltaBars;
+    if (to < 0 || to >= barTimes.length) return 'outside-bars';
     const price = dec(p.price);
     if (price === null) return 'bad-price';
     const moved = roundToTick(add(price, delta), tick);
     if (moved === null) return 'bad-tick';
-    out.push({ time, price: moved });
+    out.push({ time: barTimes[to]!, price: moved });
   }
   return out;
 }
 
-function shiftedTime(barTimes: readonly number[], time: number, deltaBars: number): number | null {
-  if (deltaBars === 0) return time;
-  const from = barPlaceAt(barTimes, time);
-  if (from === null) return null;
-  const [start, end] = [timeAtPlace(barTimes, from), timeAtPlace(barTimes, from + deltaBars)];
-  if (start === null || end === null || end + time - start < 0) return null;
-  return end + time - start;
-}
-
 export function barIndexAt(barTimes: readonly number[], time: number): number | null {
-  const place = barPlaceAt(barTimes, time);
-  return place === null || place < 0 ? null : place;
+  if (barTimes.length === 0) return null;
+  if (time < barTimes[0]! || time > barTimes[barTimes.length - 1]!) return null;
+  return nearestIndex(barTimes, time);
 }
 
-const STEP_SAMPLE = 20;
-
-function barStep(barTimes: readonly number[]): number | null {
-  let step: number | null = null;
-  for (let i = Math.max(1, barTimes.length - STEP_SAMPLE); i < barTimes.length; i += 1) {
-    const gap = barTimes[i]! - barTimes[i - 1]!;
-    if (gap > 0 && (step === null || gap < step)) step = gap;
-  }
-  return step;
-}
-
-export function barPlaceAt(barTimes: readonly number[], time: number): number | null {
-  const [first, last] = [barTimes[0], barTimes[barTimes.length - 1]];
-  if (first === undefined || last === undefined) return null;
-  if (time >= first && time <= last) return barHolding(barTimes, time);
-  const step = barStep(barTimes);
-  if (step === null) return null;
-  return time < first ? Math.floor((time - first) / step) : barTimes.length - 1 + Math.floor((time - last) / step);
-}
-
-export function timeAtPlace(barTimes: readonly number[], place: number): number | null {
-  const within = barTimes[place];
-  if (within !== undefined) return within;
-  const step = barStep(barTimes);
-  if (step === null) return null;
-  return place < 0 ? barTimes[0]! + place * step : barTimes[barTimes.length - 1]! + (place - barTimes.length + 1) * step;
-}
-
-export function placeToX(barTimes: readonly number[], place: number, xOf: (time: number) => number | null): number | null {
-  const within = barTimes[place];
-  if (within !== undefined) return xOf(within);
-  const edge = place < 0 ? 0 : barTimes.length - 1;
-  const [at, spacing] = [barTimes[edge] === undefined ? null : xOf(barTimes[edge]), barSpacing(barTimes, edge, xOf)];
-  return at === null || spacing === null ? null : at + (place - edge) * spacing;
-}
-
-export function xToPlace(barTimes: readonly number[], x: number, xOf: (time: number) => number | null): number | null {
-  const last = barTimes.length - 1;
-  const [left, right] = last < 1 ? [null, null] : [xOf(barTimes[0]!), xOf(barTimes[last]!)];
-  if (left === null || right === null) return null;
-  const edge = x < left ? 0 : last;
-  const spacing = barSpacing(barTimes, edge, xOf);
-  return spacing === null ? null : edge + Math.round((x - (edge === 0 ? left : right)) / spacing);
-}
-
-function barSpacing(barTimes: readonly number[], edge: number, xOf: (time: number) => number | null): number | null {
-  const [a, b] = edge === 0 ? [barTimes[0], barTimes[1]] : [barTimes[edge - 1], barTimes[edge]];
-  if (a === undefined || b === undefined) return null;
-  const [from, to] = [xOf(a), xOf(b)];
-  return from === null || to === null || to <= from ? null : to - from;
-}
-
-function barHolding(barTimes: readonly number[], time: number): number {
+function nearestIndex(barTimes: readonly number[], time: number): number {
   let lo = 0;
   let hi = barTimes.length - 1;
+  if (hi < 0) return 0;
   while (lo < hi) {
-    const mid = (lo + hi + 1) >>> 1;
-    if (barTimes[mid]! <= time) lo = mid;
-    else hi = mid - 1;
+    const mid = (lo + hi) >>> 1;
+    if (barTimes[mid]! < time) lo = mid + 1;
+    else hi = mid;
   }
+  if (lo > 0 && Math.abs(barTimes[lo - 1]! - time) <= Math.abs(barTimes[lo]! - time)) return lo - 1;
   return lo;
 }
 

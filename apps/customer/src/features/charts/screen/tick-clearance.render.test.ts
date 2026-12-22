@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { ChartSeries } from './chart-host';
-import { stackedPriceRows, tagHeight, tickClearance, ticksUnderTags } from './tick-clearance';
+import { tagHeight, tickClearance, ticksUnderTags } from './tick-clearance';
 
 describe('which tick labels a tag covers', () => {
   const reach = tagHeight(13) / 2 + 13 / 2;
@@ -13,13 +13,6 @@ describe('which tick labels a tag covers', () => {
   it('leaves a tick label clear of every tag, and one off the scale, as it is', () => {
     expect(ticksUnderTags([100 - reach - 0.5, 100 + reach + 0.5, null], [100], 13)).toEqual([false, false, false]);
     expect(ticksUnderTags([10, 50], [], 13)).toEqual([false, false]);
-  });
-
-  it('counts the countdown under the last price as one more tag, so no tick label shows cut in half beneath it', () => {
-    const main = { priceToCoordinate: () => 60, priceLines: () => [] };
-    const half = 100 + tagHeight(13) * 1.5 + 2;
-    expect(ticksUnderTags([half], stackedPriceRows(main, 100, 300, 13), 13)).toEqual([false]);
-    expect(ticksUnderTags([half], stackedPriceRows(main, 100, 300, 13, true), 13)).toEqual([true]);
   });
 });
 

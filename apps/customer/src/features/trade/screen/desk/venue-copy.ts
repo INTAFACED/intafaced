@@ -223,8 +223,6 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   },
   'Cancel label field': 'Label to cancel',
   'Cancel label': 'Cancel by label',
-  'Cancel asked title': 'Cancel your {name} orders?',
-  'Cancel asked one': '{side} {amount} {symbol} at {price}',
   'Cancel label title': 'Cancel every open order labelled {label}?',
   'Cancel label intro': {
     one: '{count} open order labelled {label} is cancelled in one request you sign once. Other orders stay.',

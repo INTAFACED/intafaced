@@ -368,20 +368,23 @@ test(`${J} #4 typing "chain", a room the hosted beta does not show, finds no res
   }
 });
 
-test(`${J} #5 typing a help article's title lists it under Help and opens it; with no help result limit set the search still offers Help and never shows the customer a settings message`, async ({
+test(`${J} #5 typing a help article's title lists it under Help and opens it; with no help result limit set the search says so and still offers Help`, async ({
   page,
   stepPicture,
 }) => {
   test.setTimeout(240_000);
   await asBeta(page.context());
   await signIn(page, who);
-  // The result limit is an owner value. With it blank on the running stack (svc-ops restarted without it), Help lists
-  // no articles, says nothing about our own settings, and still offers Help itself.
+  // The result limit is an owner value. With it blank on the running stack (svc-ops restarted without it), Help says
+  // why it lists no articles and still offers Help itself.
   await withOpsValueBlank('LOCAL_STACK_OPS_HOME_SEARCH_RESULT_CAP', async () => {
     await page.goto('/home');
     const unset = await search(page, ARTICLE);
-    await expect(unset.getByRole('option', { name: 'Open Help', exact: true })).toBeVisible();
-    await expect(unset).not.toContainText(/no limit|is set/);
+    await expect(
+      searchGroup(unset, 'Help')
+        .getByRole('status')
+        .filter({ hasText: 'Help articles are hidden: no limit for the number of results is set.' }),
+    ).toBeVisible();
     await expect(unset.getByRole('option', { name: ARTICLE, exact: true })).toHaveCount(0);
     await unset.getByRole('option', { name: 'Open Help', exact: true }).click();
     await expect(page).toHaveURL(/\/support$/);
