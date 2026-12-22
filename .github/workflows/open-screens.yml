@@ -209,6 +209,8 @@ jobs:
           JOURNEY_RETRIES: '1'
         run: |
           code=0
+          # On both sides alike: step 1 (the Lab page) fails on main, and the steps after it never ran because of it.
+          sed -i "s/mode: 'serial'/mode: 'default'/" apps/customer/tests/real-app/J-support-public-08.pw.mjs
           bash tooling/ci/journey-shard.sh journeys || code=$?
           mkdir -p "$RUNNER_TEMP/open-screens"
           cp "$JOURNEY_REPORT" "$RUNNER_TEMP/open-screens/walks-${{ matrix.role }}.json"

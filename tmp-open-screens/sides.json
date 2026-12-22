@@ -1,10 +1,8 @@
 {
-  "name": "staff money walks: main, and main with #16595 and #16602",
-  "roles": ["holds", "restore", "switches"],
+  "name": "partner page enquiries: main, and main with #16595 and #16602",
+  "roles": ["restore"],
   "files": {
-    "holds": "J-ops-console-04-holds.pw.mjs J-ops-console-05.pw.mjs J-ops-console-04-freeze.pw.mjs J-ops-console-04-unfreeze.pw.mjs J-ops-console-04-close.pw.mjs J-ops-console-04-archive.pw.mjs",
-    "restore": "J-ops-console-08.pw.mjs J-ops-console-09.pw.mjs J-support-public-08.pw.mjs",
-    "switches": "J-ops-console-01.pw.mjs J-ops-console-01-health.pw.mjs J-ops-console-01-maintenance.pw.mjs J-ops-console-01-ops-room.pw.mjs J-ops-console-01-search.pw.mjs J-ops-console-03-desk.pw.mjs J-ops-console-03-lookup.pw.mjs J-ops-console-04-details.pw.mjs J-ops-console-04-limits.pw.mjs J-ops-console-04-tier.pw.mjs J-ops-console-22.pw.mjs"
+    "restore": "J-support-public-08.pw.mjs"
   },
   "a": {
     "main": "b0a1233884c5d428d91a5ed924808089fc691a7a"
