@@ -6,6 +6,8 @@ import { LATEST_API_VERSION } from '@intafaced/contracts/api-versions';
 import { Icon, Key, Pane, PaneEmpty, PaneRow, Skel, Stats, StatusWord, type Stat } from '@intafaced/ui/app';
 import { localeNumber } from '@intafaced/i18n/display';
 import { readChangelog, readStatusFeed, readUpcomingChanges, STATUS_COMPONENT_IDS } from '../../../shared/notify-reads';
+import { NO_FIGURE } from '../../../shared/money';
+import { RefusalReference } from '../../../shared/refusal-reference';
 import { readServerClock } from '../../../shared/server-clock';
 import { isTestBuild } from '../../../shared/test-build';
 import { readKeyUsage } from '../../account';
@@ -41,9 +43,9 @@ function mayDo(key: ApiKeyRecord, t: HomeT): string {
 
 function useActivity(live: readonly ApiKeyRecord[]): Read<Activity[]> {
   const { api } = useSession();
-  const today = utcToday();
   const { read } = useRead(
     async (signal) => {
+      const today = utcToday();
       const data = await Promise.all(
         live.map(async (key) => {
           const [calls, usage] = await Promise.all([
@@ -55,7 +57,7 @@ function useActivity(live: readonly ApiKeyRecord[]): Read<Activity[]> {
       );
       return { ok: true as const, data };
     },
-    [api, today, 'activity', live.map((key) => key.id).join(',')],
+    [api, 'activity', live.map((key) => key.id).join(',')],
   );
   return read;
 }
@@ -82,13 +84,13 @@ function KeyRow({ apiKey, activity }: { apiKey: ApiKeyRecord; activity: Read<Act
         <small>{apiKey.mode === 'sandbox' ? t('modeSandbox') : t('modeLive')}</small>
       </td>
       <td className="app-num" data-num="">
-        {loading ? t('checking') : used === null ? t('unknown') : num(used)}
+        {loading ? t('checking') : used === null ? NO_FIGURE : num(used)}
       </td>
       <td className="app-num" data-num="">
         {loading ? (
           t('checking')
         ) : usage === null ? (
-          t('unknown')
+          NO_FIGURE
         ) : usage.state === 'none' ? (
           t('budgetFull')
         ) : (
@@ -101,7 +103,7 @@ function KeyRow({ apiKey, activity }: { apiKey: ApiKeyRecord; activity: Read<Act
         )}
       </td>
       <td className="app-num" data-num="">
-        {usage?.state === 'counted' ? num(usage.refused) : usage?.state === 'none' ? num(0) : loading ? t('checking') : t('unknown')}
+        {usage?.state === 'counted' ? num(usage.refused) : usage?.state === 'none' ? num(0) : loading ? t('checking') : NO_FIGURE}
       </td>
       <td data-col="spare">{apiKey.lastUsedAt ? shortDay(apiKey.lastUsedAt) : home('neverUsed')}</td>
       <td data-col="spare">{apiKey.expiresAt ? shortDay(apiKey.expiresAt) : t('noExpiry')}</td>
@@ -247,7 +249,7 @@ function RecentCalls({ activity, keys }: { activity: Read<Activity[]>; keys: Key
                   <code>
                     {call.method} {call.path}
                   </code>
-                  {call.errorCode ? <small>{call.errorCode}</small> : null}
+                  <RefusalReference code={call.errorCode} />
                 </td>
                 <td className="app-num" data-num="">
                   {call.status >= 400 ? <span className="dev-bad">{t('refusedStatus', { status: call.status })}</span> : call.status}
@@ -432,7 +434,6 @@ function BreakingPane() {
 function StartPane({ keys }: { keys: KeysRead }) {
   const { t: home } = homeCopy.useCopy();
   const { t: portal } = developersCopy.useCopy();
-  const { t } = deskCopy.useCopy();
   const count = keys.kind === 'ready' ? keys.live.length : keys.kind === 'signed-out' ? 0 : null;
   const steps = [
     {
@@ -510,16 +511,21 @@ function figures(keys: KeysRead, activity: Read<Activity[]>, t: ReturnType<typeo
     null,
   );
   const sum = (values: readonly (number | null)[]) => values.reduce<number>((total, value) => total + (value ?? 0), 0);
-  const unknown = signedOut ? t('signInShort') : t('unknown');
+  const why = signedOut ? t('signInToSee') : keys.kind === 'loading' || activity.status === 'loading' ? t('checking') : t('unread');
   return [
     {
       key: 'keys',
       label: t('statKeys'),
-      value: keys.kind === 'ready' ? num(live.length) : unknown,
-      sub: keys.kind === 'ready' ? t('statKeysSub', { sandbox: live.filter((key) => key.mode === 'sandbox').length }) : t('statKeysNone'),
+      value: keys.kind === 'ready' ? num(live.length) : NO_FIGURE,
+      sub: keys.kind === 'ready' ? t('statKeysSub', { sandbox: live.filter((key) => key.mode === 'sandbox').length }) : why,
       testId: 'developers-desk-stat-keys',
     },
-    { key: 'calls', label: t('statCalls'), value: allCalls ? num(sum(calls)) : unknown, sub: t('statCallsSub') },
+    {
+      key: 'calls',
+      label: t('statCalls'),
+      value: allCalls ? num(sum(calls)) : NO_FIGURE,
+      sub: allCalls ? t('statCallsSub') : why,
+    },
     {
       key: 'budget',
       label: t('statBudget'),
@@ -527,14 +533,20 @@ function figures(keys: KeysRead, activity: Read<Activity[]>, t: ReturnType<typeo
         ? t('percent', { value: Math.round((tightest.remaining / tightest.burst) * 100) })
         : allUsage && live.length
           ? t('budgetFull')
-          : unknown,
-      sub: tightest ? t('budgetLeft', { remaining: num(tightest.remaining), burst: num(tightest.burst) }) : perKey,
+          : NO_FIGURE,
+      sub: tightest
+        ? allUsage
+          ? t('budgetLeft', { remaining: num(tightest.remaining), burst: num(tightest.burst) })
+          : t('budgetPartly', { remaining: num(tightest.remaining), burst: num(tightest.burst) })
+        : allUsage && live.length
+          ? perKey
+          : why,
     },
     {
       key: 'refused',
       label: t('statRefused'),
-      value: allUsage ? num(sum(counted.map((value) => value.refused))) : unknown,
-      sub: t('statRefusedSub'),
+      value: allUsage ? num(sum(counted.map((value) => value.refused))) : NO_FIGURE,
+      sub: allUsage ? t('statRefusedSub') : why,
     },
     {
       key: 'routes',

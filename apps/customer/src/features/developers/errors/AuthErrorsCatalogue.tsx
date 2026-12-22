@@ -1,6 +1,5 @@
-import { useAppProduct } from '@intafaced/ui/app';
+import { useProduct } from '../../../shared/product';
 import { Pick } from '../desk/DevDesk';
-import { deskCopy } from '../desk/desk-copy';
 import { categoryKey, errorClassCopy, severityKey } from './error-class-copy';
 import { AUTH_ERROR_CATALOGUE } from '@intafaced/contracts/auth-errors';
 import { authErrorsCopy, causeKey, fixKey } from './auth-errors-copy';
@@ -11,8 +10,7 @@ export function AuthErrorsCatalogue({ level = 2 }: { level?: 2 | 3 } = {}) {
   const Heading = `h${level}` as const;
   const { t } = authErrorsCopy.useCopy();
   const cls = errorClassCopy.useCopy();
-  const { t: desk } = deskCopy.useCopy();
-  const stack = useAppProduct() === 'phone' ? 'always' : undefined;
+  const stack = useProduct() === 'phone' ? 'always' : undefined;
   return (
     <>
       <p>{t('lead')}</p>
@@ -41,7 +39,7 @@ export function AuthErrorsCatalogue({ level = 2 }: { level?: 2 | 3 } = {}) {
                 data-category={entry.category}
               >
                 <th scope="row">
-                  <Pick id={entry.anchor} fallback={entry.anchor === FIRST} label={desk('showError')}>
+                  <Pick id={entry.anchor} fallback={entry.anchor === FIRST}>
                     <code>{entry.code}</code>
                   </Pick>
                 </th>

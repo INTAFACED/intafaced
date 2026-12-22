@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { betaDropsLink } from '../../../app/beta-links';
 import { useFocusStep } from '../../../shared/focus-step';
 import { ChangelogPart, UpcomingPart } from '../ChangelogPages';
@@ -8,6 +8,7 @@ import { ErrorsAuthPart } from '../ErrorsAuthPart';
 import { HostsPart } from '../HostsRoom';
 import { writtenPage } from '../SectionRoom';
 import { SectionsPart } from '../SectionsPart';
+import { ServiceStatusPart } from '../ServiceStatusPart';
 import { DataDownloadsPart } from '../data-downloads/DataDownloadsRoom';
 import { developersCopy } from '../developers-copy';
 import { developersRoute, sectionById, SECTIONS, type Section } from '../developers-model';
@@ -25,15 +26,11 @@ function deskAt(path: string, search: string): string {
   return path.split(/[?#]/)[0]!.replace(/\/+$/, '') === '/developers' ? (developersPart(search) ?? 'home') : 'unknown';
 }
 
-function useHashInView() {
-  const read = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const id = location.hash.slice(1);
-    if (!id) return;
-    const target = read.current?.ownerDocument.getElementById(id) ?? read.current?.ownerDocument.getElementById(decodeHash(id));
-    if (target && read.current?.contains(target)) target.scrollIntoView({ block: 'center' });
-  }, []);
-  return read;
+function hashInView(read: HTMLDivElement | null) {
+  const id = read ? location.hash.slice(1) : '';
+  if (!read || !id) return;
+  const target = read.ownerDocument.getElementById(id) ?? read.ownerDocument.getElementById(decodeHash(id));
+  if (target && read.contains(target)) target.scrollIntoView({ block: 'center' });
 }
 
 function DeskPart({ at }: { at: DevelopersPart }) {
@@ -104,7 +101,7 @@ function DeskUnknown() {
 
 export function DeskRoutes({ path, search }: { path: string; search: string }) {
   const { t } = developersCopy.useCopy();
-  const read = useHashInView();
+  const read = hashInView;
   const at = deskAt(path, search);
   const label = t('title');
   if (at === 'home')
@@ -117,6 +114,15 @@ export function DeskRoutes({ path, search }: { path: string; search: string }) {
     return (
       <DevDesk at={at} side={<DeskSide at={at} />} label={label} testId="developers-home" readRef={read}>
         <DeskPart at={at} />
+      </DevDesk>
+    );
+  if (at === 'status')
+    return (
+      <DevDesk at={at} side={<DeskSide at={at} />} label={label} readRef={read}>
+        <PartHead />
+        <div className="dev-part" data-part="status">
+          <ServiceStatusPart />
+        </div>
       </DevDesk>
     );
   const section = sectionById(at);

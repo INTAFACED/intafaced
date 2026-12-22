@@ -1,13 +1,14 @@
-import { useId, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import type { ApiKeyList, ApiKeyRecord } from '@intafaced/contracts/api-keys';
 import { AUTH_ERROR_CATALOGUE } from '@intafaced/contracts/auth-errors';
 import { LATEST_API_VERSION } from '@intafaced/contracts/api-versions';
 import { TRADE_ERROR_CATALOGUE } from '@intafaced/contracts/trade-errors';
-import { AppScope, Icon, IconKey, PaneRow, PaneStack, Workspace, useAppProduct } from '@intafaced/ui/app';
+import { AppScope, Icon, IconKey, PaneRow, PaneStack, Press, SearchBox, Workspace } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/developers.css';
 import { betaDropsLink } from '../../../app/beta-links';
 import { navigate } from '../../../app/location';
 import { useTimeout } from '../../../shared/outside';
+import { useProduct } from '../../../shared/product';
 import { held } from '../../../shared/resource';
 import { readDeveloperKeys } from '../../account';
 import { useSession } from '../../session';
@@ -48,19 +49,19 @@ export function decodeHash(raw: string): string {
   }
 }
 
-export function chooseHash(id: string) {
+function chooseHash(id: string) {
   history.replaceState(history.state, '', `${location.pathname}${location.search}#${encodeURIComponent(id)}`);
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
-export function Pick({ id, fallback = false, label, children }: { id: string; fallback?: boolean; label: string; children: ReactNode }) {
-  const product = useAppProduct();
+export function Pick({ id, fallback = false, children }: { id: string; fallback?: boolean; children: ReactNode }) {
+  const product = useProduct();
   const hash = useDeskHash();
-  if (product !== 'desktop') return <>{children}</>;
+  if (product === 'phone') return <>{children}</>;
   return (
-    <button type="button" className="dev-pick" aria-pressed={hash ? hash === id : fallback} title={label} onClick={() => chooseHash(id)}>
+    <Press className="dev-pick" aria-pressed={hash ? hash === id : fallback} onClick={() => chooseHash(id)}>
       {children}
-    </button>
+    </Press>
   );
 }
 
@@ -201,7 +202,8 @@ function useRailGroups(keys: number | null): RailGroup[] {
 
 const HITS = 40;
 
-function stepHits(event: KeyboardEvent<HTMLElement>, list: HTMLElement | null, input: HTMLInputElement | null) {
+function stepHits(event: KeyboardEvent<HTMLElement>, list: HTMLElement | null) {
+  const input = event.currentTarget.querySelector('input');
   if (!list || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
   const links = Array.from(list.querySelectorAll<HTMLAnchorElement>('a'));
   if (!links.length) return;
@@ -216,9 +218,7 @@ function RailSearch({ query, setQuery }: { query: string; setQuery: (next: strin
   const { t } = developersCopy.useCopy();
   const { t: desk } = deskCopy.useCopy();
   const [sent, setSent] = useState('');
-  const input = useRef<HTMLInputElement | null>(null);
   const list = useRef<HTMLUListElement | null>(null);
-  const hint = useId();
   const matches = deskSearch(query, (section) => t(sectionKey(section.id)), [{ href: '/developers/hosts', title: t('hostsTitle') }]);
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -226,33 +226,28 @@ function RailSearch({ query, setQuery }: { query: string; setQuery: (next: strin
     if (first) navigate(first.href);
     else setSent(query.trim());
   };
+  const keys = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === 'Escape' && query) {
+      event.preventDefault();
+      setQuery('');
+      setSent('');
+      return;
+    }
+    stepHits(event, list.current);
+  };
   return (
-    <div className="dev-find" onKeyDown={(event) => stepHits(event, list.current, input.current)}>
+    <div className="dev-find" onKeyDown={keys}>
       <form role="search" onSubmit={submit}>
-        <Icon name="search" small />
-        <input
-          ref={input}
-          type="search"
-          aria-label={t('searchLabel')}
-          aria-describedby={hint}
-          placeholder={desk('searchPlaceholder')}
+        <SearchBox
+          label={t('searchLabel')}
           value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
+          onChange={(next) => {
+            setQuery(next);
             setSent('');
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && query) {
-              event.preventDefault();
-              setQuery('');
-              setSent('');
-            }
           }}
         />
       </form>
-      <p className="dev-find__hint" id={hint}>
-        {desk('searchHint', { routes: ROUTE_COUNT })}
-      </p>
+      <p className="dev-find__hint">{desk('searchHint', { routes: ROUTE_COUNT })}</p>
       {sent && !matches.length ? (
         <p className="dev-find__none" role="status">
           {t('searchEmpty', { query: sent })}

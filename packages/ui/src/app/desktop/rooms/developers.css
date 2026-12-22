@@ -204,7 +204,7 @@
     text-decoration: none;
   }
   a.dev-crumb:hover {
-    color: var(--app-key);
+    color: var(--app-text-1);
   }
   .dev-head__aside {
     margin-inline-start: auto;
@@ -293,7 +293,7 @@
     text-decoration: none;
   }
   .dev-toollink:hover {
-    color: var(--app-key);
+    color: var(--app-text-1);
   }
 
   /* ── tables: dense, hairline rows, numbers at the end ── */
@@ -363,7 +363,7 @@
     text-decoration: none;
   }
   .dev-read table a:hover {
-    color: var(--app-key);
+    color: var(--app-text-1);
   }
   .dev-read tbody tr:hover {
     background: var(--app-row-hover);
@@ -395,10 +395,10 @@
     cursor: pointer;
   }
   .dev-pick:hover {
-    color: var(--app-key);
+    color: var(--app-text-1);
   }
   .dev-pick[aria-pressed='true'] {
-    color: var(--app-key);
+    color: var(--app-portfolio-accent);
   }
   .dev-bad {
     color: var(--app-down);
@@ -418,7 +418,7 @@
   .dev-meter i {
     display: block;
     block-size: 100%;
-    background: var(--app-key);
+    background: var(--app-portfolio-accent);
   }
   .dev-table--log code {
     color: var(--app-text-1);
@@ -465,7 +465,7 @@
   }
   .dev-steps a:hover,
   .dev-guides a:hover {
-    color: var(--app-key);
+    color: var(--app-text-1);
   }
   .dev-steps small,
   .dev-guides small {
@@ -590,7 +590,7 @@
     font-size: var(--app-t-label);
   }
   .dev-read :is(.lt-link, .lt-link-alone) {
-    color: var(--app-key);
+    color: var(--app-portfolio-accent);
     text-decoration: none;
   }
   .dev-read :is(.lt-link, .lt-link-alone):hover {
@@ -651,7 +651,7 @@
     margin: 0;
   }
   .dev-wait__go {
-    color: var(--app-key);
+    color: var(--app-portfolio-accent);
     text-decoration: none;
   }
   .dev-nearby {
@@ -721,7 +721,7 @@
     text-decoration: none;
   }
   .dev-read .dev-audience li a:hover {
-    color: var(--app-key);
+    color: var(--app-text-1);
   }
   .dev-read .dev-audience li small {
     color: var(--app-text-3);
@@ -771,7 +771,7 @@
     font-size: var(--app-t-label);
   }
   .dev-route a:hover {
-    color: var(--app-key);
+    color: var(--app-text-1);
   }
   .dev-route code {
     min-inline-size: 0;
@@ -791,15 +791,7 @@
     letter-spacing: 0;
   }
   .dev-method[data-method='GET'] {
-    color: var(--app-key);
-  }
-  .dev-method[data-method='POST'],
-  .dev-method[data-method='PUT'],
-  .dev-method[data-method='PATCH'] {
-    color: var(--app-gain);
-  }
-  .dev-method[data-method='DELETE'] {
-    color: var(--app-down);
+    color: var(--app-text-1);
   }
   .dev-route__about {
     margin: 0;
@@ -881,7 +873,7 @@
     font-size: var(--app-t-label);
   }
   .dev-side__links a {
-    color: var(--app-key);
+    color: var(--app-portfolio-accent);
     text-decoration: none;
   }
   .dev-side__sub {
@@ -954,7 +946,7 @@
     font-weight: var(--app-w-label);
   }
   .dev-answers--streams li[data-private] code {
-    color: var(--app-key);
+    color: var(--app-portfolio-accent);
   }
 
   /* ── the explorer: what you build on one side, the code and the answer on the other ── */

@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type Ref } from 'react';
-import { Key, Panel, PanelLink, PFoot, PLine, Row, Rows, TextField, useAppProduct } from '@intafaced/ui/app';
+import { useProduct } from '../../shared/product';
+import { Key, Panel, PanelLink, PFoot, PLine, Row, Rows, TextField } from '@intafaced/ui/app';
 import { betaDropsLink } from '../../app/beta-links';
 import { developersCopy } from './developers-copy';
 import { AUDIENCES, SECTIONS, type Section } from './developers-model';
@@ -62,8 +63,8 @@ function DeskSections({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) 
 
 export function SectionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const { t } = developersCopy.useCopy();
-  const product = useAppProduct();
-  if (product === 'desktop') return <DeskSections headingRef={headingRef} />;
+  const product = useProduct();
+  if (product !== 'phone') return <DeskSections headingRef={headingRef} />;
   return (
     <>
       <Panel title={t('back')} headingId="dev-sections" headingRef={headingRef}>

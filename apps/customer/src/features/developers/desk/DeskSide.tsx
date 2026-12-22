@@ -3,6 +3,7 @@ import { AUTH_ERROR_CATALOGUE, type AuthErrorEntry } from '@intafaced/contracts/
 import { API_VERSION_HEADER, LATEST_API_VERSION } from '@intafaced/contracts/api-versions';
 import { TRADE_ERROR_CATALOGUE, type TradeErrorEntry } from '@intafaced/contracts/trade-errors';
 import { ChipGroup, Key, Pairs, Pane, PaneEmpty, Shares, Skel, StatusWord, type Pair } from '@intafaced/ui/app';
+import { NO_FIGURE } from '../../../shared/money';
 import { readUpcomingChanges } from '../../../shared/notify-reads';
 import { readServerClock } from '../../../shared/server-clock';
 import { readKeyUsage } from '../../account';
@@ -55,28 +56,28 @@ function Code({ code, label }: { code: string; label: string }) {
 
 function AnswerList({ answers, scopes }: { answers: readonly Answer[]; scopes: string }) {
   const { t } = deskCopy.useCopy();
-  const meaning = (answer: Answer) =>
-    answer.kind === 'signed-out'
+  const meaning = (entry: Answer) =>
+    entry.kind === 'signed-out'
       ? t('meaningSignedOut')
-      : answer.kind === 'scope'
+      : entry.kind === 'scope'
         ? t('meaningScope', { scopes })
-        : answer.kind === 'rate'
+        : entry.kind === 'rate'
           ? t('meaningRate')
           : t('meaningRefusal');
   return (
     <ul className="dev-answers">
-      {answers.map((answer) => (
-        <li key={`${answer.status} ${answer.code ?? ''}`} data-status={answer.status}>
-          <b className="app-num">{answer.status}</b>
-          <code>{answer.code}</code>
-          <span>{meaning(answer)}</span>
+      {answers.map((entry) => (
+        <li key={`${entry.status} ${entry.code ?? ''}`} data-status={entry.status}>
+          <b className="app-num">{entry.status}</b>
+          <code>{entry.code}</code>
+          <span>{meaning(entry)}</span>
         </li>
       ))}
     </ul>
   );
 }
 
-export function RouteInspector({ route, head }: { route: RestRoute; head?: ReactNode }) {
+function RouteInspector({ route, head }: { route: RestRoute; head?: ReactNode }) {
   const { t } = deskCopy.useCopy();
   const curl = curlOf(route, origin());
   const scopes = scopesOf(route);
@@ -387,12 +388,12 @@ function ProbeInspector({ withTime = true }: { withTime?: boolean }) {
             {
               key: 'rtt',
               label: t('probeRoundTrip'),
-              value: clock.read.status === 'ready' ? t('ms', { count: clock.read.data.roundTripMs }) : t('unknown'),
+              value: clock.read.status === 'ready' ? t('ms', { count: clock.read.data.roundTripMs }) : NO_FIGURE,
             },
             {
               key: 'offset',
               label: t('probeOffset'),
-              value: clock.read.status === 'ready' ? t('ms', { count: clock.read.data.offsetMs }) : t('unknown'),
+              value: clock.read.status === 'ready' ? t('ms', { count: clock.read.data.offsetMs }) : NO_FIGURE,
             },
             {
               key: 'ping',

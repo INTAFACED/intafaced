@@ -13,7 +13,6 @@ import { useRead } from './use-read';
 import { ReadFailed, ReadLoading } from './ReadState';
 import { DocPage as Page, GoLink } from './DocPage';
 import { Pick } from './desk/DevDesk';
-import { deskCopy } from './desk/desk-copy';
 import {
   CALL_COST,
   neverOnAKeyTable,
@@ -68,7 +67,6 @@ const productKey = (product: Product) => `product_${product}` as const;
 
 export function ReferencePage({ title }: { title: string }) {
   const { t } = docsCopy.useCopy();
-  const { t: desk } = deskCopy.useCopy();
   const first = REST_REFERENCE[0]?.name;
   return (
     <Page id="reference" title={title} lead={t('referenceLead')}>
@@ -93,7 +91,7 @@ export function ReferencePage({ title }: { title: string }) {
                     {routes.map((route) => (
                       <tr key={routeLine(route)} id={route.name}>
                         <th scope="row">
-                          <Pick id={route.name} fallback={route.name === first} label={desk('showRoute')}>
+                          <Pick id={route.name} fallback={route.name === first}>
                             <code>{routeLine(route)}</code>
                           </Pick>
                         </th>
@@ -157,7 +155,6 @@ export function ReferencePage({ title }: { title: string }) {
 
 export function PermissionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const { t } = docsCopy.useCopy();
-  const { t: desk } = deskCopy.useCopy();
   const { t: portal } = developersCopy.useCopy();
   return (
     <section id="dev-permissions-part" className="lt-stack" data-testid="developers-permissions" aria-labelledby="dev-permissions">
@@ -179,7 +176,7 @@ export function PermissionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingEl
             {permissionTable().map((row) => (
               <tr key={row.scope} data-scope={row.scope}>
                 <th scope="row" data-valign="top">
-                  <Pick id={row.scope} fallback={row.scope === 'trade:read'} label={desk('showScope')}>
+                  <Pick id={row.scope} fallback={row.scope === 'trade:read'}>
                     <code className="lt-mono lt-nowrap">{row.scope}</code>
                   </Pick>
                 </th>
@@ -197,7 +194,7 @@ export function PermissionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingEl
             {neverOnAKeyTable().map((row) => (
               <tr key={row.scope} data-scope={row.scope} data-never-on-key="">
                 <th scope="row" data-valign="top">
-                  <Pick id={row.scope} label={desk('showScope')}>
+                  <Pick id={row.scope}>
                     <code className="lt-mono lt-nowrap">{row.scope}</code>
                   </Pick>
                 </th>

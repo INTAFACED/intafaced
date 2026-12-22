@@ -1,8 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { API_VERSION_HEADER, LATEST_API_VERSION } from '@intafaced/contracts/api-versions';
-import { useAppProduct } from '@intafaced/ui/app';
 import { Button, Field } from '@intafaced/ui/lit';
 import { ReadingTemplate, SelectField, TextAreaField } from '@intafaced/ui/lit/templates';
+import { useProduct } from '../../../shared/product';
 import { useSession } from '../../session';
 import { DeskHead } from '../desk/DevDesk';
 import { readSandboxes } from '../sandbox/sandbox-api';
@@ -23,7 +23,7 @@ async function businessKey(route: ExplorerRoute, body: string): Promise<string> 
 export function ExplorerPage({ title }: { title: string }) {
   const { t } = explorerCopy.useCopy();
   const { api, userId } = useSession();
-  const product = useAppProduct();
+  const product = useProduct();
   const [routeId, setRouteId] = useState<ExplorerRoute['id']>('balance');
   const route = EXPLORER_ROUTES.find((r) => r.id === routeId) ?? EXPLORER_ROUTES[0]!;
   const [key, setKey] = useState('');
@@ -195,7 +195,7 @@ export function ExplorerPage({ title }: { title: string }) {
     </section>
   );
 
-  if (product === 'desktop')
+  if (product !== 'phone')
     return (
       <div data-testid="explorer" className="dev-explore">
         <DeskHead title={title} lead={t('lead')} />

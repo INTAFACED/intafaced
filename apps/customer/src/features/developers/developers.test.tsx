@@ -120,6 +120,7 @@ describe('the API reference on a phone (#15774)', () => {
 describe('the developer desk on a computer', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  // Catches: a desktop developer room that loses its rail, its side or its one h1, or a rail link that opens nowhere.
   it('draws the rail with every section, the reading column and the side in one workspace, under one h1', () => {
     const html = portal('/developers');
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
@@ -131,6 +132,7 @@ describe('the developer desk on a computer', () => {
     expect([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].filter(([, href]) => !/^\/[a-z]/.test(href!))).toEqual([]);
   });
 
+  // Catches: a reference whose side reads nothing until a row is chosen, or that chooses two rows at once.
   it('opens the reference on its first route, chosen in the table and read in the side with its curl and answers', () => {
     const html = portal('/developers/reference');
     expect(html).toContain('<tr id="fetchTime"');
@@ -139,6 +141,7 @@ describe('the developer desk on a computer', () => {
     expect(html).toContain('edge.rate_limited');
   });
 
+  // Catches: a section the beta leaves out that the desktop desk still offers as published.
   it.each(['webhooks', 'business-cards'])('%s says it is not in this beta, in the section list and on its own page', (id) => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     const row = portal('/developers', '?at=sections')

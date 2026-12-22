@@ -4,7 +4,6 @@ import { TRADE_ERROR_CATALOGUE } from '@intafaced/contracts/trade-errors';
 import { SECTIONS, type Section } from '../developers-model';
 import {
   CALL_COST,
-  PRODUCTS,
   REST_REFERENCE,
   STREAM_REFERENCE,
   neverOnAKeyTable,
@@ -12,22 +11,12 @@ import {
   routeLine,
   scopesOf,
   signedOutOf,
-  type Product,
   type RestRoute,
 } from '../developers-reference';
 
 export const ROUTE_COUNT = REST_REFERENCE.length;
 export const STREAM_COUNT = STREAM_REFERENCE.length;
 export const ERROR_COUNT = TRADE_ERROR_CATALOGUE.length + AUTH_ERROR_CATALOGUE.length;
-
-export const routesOf = (product: Product) => REST_REFERENCE.filter((route) => route.product === product);
-
-export const productCounts = (): { product: Product; routes: number; streams: number }[] =>
-  PRODUCTS.map((product) => ({
-    product,
-    routes: routesOf(product).length,
-    streams: STREAM_REFERENCE.filter((stream) => stream.product === product).length,
-  }));
 
 export const routeByName = (name: string): RestRoute | undefined => REST_REFERENCE.find((route) => route.name === name);
 
@@ -93,7 +82,7 @@ export const SIGNATURE_ERRORS = AUTH_ERROR_CATALOGUE.filter((entry) => entry.cat
 
 export const callCost = CALL_COST;
 
-export type DeskMatch = { href: string; title: string; line: string | null; section: boolean };
+type DeskMatch = { href: string; title: string; line: string | null; section: boolean };
 
 export function deskSearch(
   query: string,

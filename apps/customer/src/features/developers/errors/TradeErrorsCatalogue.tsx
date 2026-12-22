@@ -1,5 +1,4 @@
 import { Pick } from '../desk/DevDesk';
-import { deskCopy } from '../desk/desk-copy';
 import { DocPage, GoLink } from '../DocPage';
 import { categoryKey, errorClassCopy, severityKey } from './error-class-copy';
 import { TRADE_ERROR_CATALOGUE } from '@intafaced/contracts/trade-errors';
@@ -10,7 +9,6 @@ const FIRST = TRADE_ERROR_CATALOGUE[0]?.anchor;
 function TradeErrorsCatalogue() {
   const { t } = tradeErrorsCopy.useCopy();
   const cls = errorClassCopy.useCopy();
-  const { t: desk } = deskCopy.useCopy();
   return (
     <>
       <section aria-labelledby="dev-trade-errors">
@@ -39,7 +37,7 @@ function TradeErrorsCatalogue() {
                   data-category={entry.category}
                 >
                   <th scope="row">
-                    <Pick id={entry.anchor} fallback={entry.anchor === FIRST} label={desk('showError')}>
+                    <Pick id={entry.anchor} fallback={entry.anchor === FIRST}>
                       <code>{entry.code}</code>
                     </Pick>
                   </th>
