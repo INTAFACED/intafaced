@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueFill, VenueMarket, VenueUp } from '../../venue-api';
 import type { VenueAccount } from '../../venue/VenueKit';
 import { Blotter } from './VenueBlotter';
@@ -79,7 +79,14 @@ async function openHistory(fills: VenueFill[], desk: { onTrade: () => void }) {
   await act(async () => void history.click());
 }
 
-describe('History on the perp desk (J-derivatives-01 #11)', () => {
+describe('History on the phone, where it is one list (J-derivatives-01 #11)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('keeps the closed position at its own fees while a new position on the same market is open', async () => {
     const fills = [
       fill({ side: 'buy', venueFee: '0.0715', builderFee: '0.0079', filledAt: '2026-11-30T10:00:00.000Z' }),
