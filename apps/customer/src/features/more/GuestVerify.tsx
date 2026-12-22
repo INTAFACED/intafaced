@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { SUPPORT_GUEST_VERIFY } from '@intafaced/contracts/support-guest-verify-procedures';
 import { SUPPORT_GUEST_REQUEST_PATH } from '@intafaced/contracts/support-guest';
-import { Key, useAppProduct } from '@intafaced/ui/app';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
 import { useDataEnv } from '../../data/hooks';
 import type { ApiResult } from '../../shared/api';
 import { ServiceOffNotice } from '../../shared/service-off';
@@ -41,11 +41,7 @@ export function GuestLinkDead({ code, testId }: { code: string | null; testId: s
       <WayInNote
         title={expired ? t('expiredTitle') : t('invalidTitle')}
         room="guest-request"
-        keys={
-          <Key variant="lime" href="/support/new" data-testid="support-guest-back">
-            {t('backToForm')}
-          </Key>
-        }
+        keys={[{ label: t('backToForm'), href: '/support/new', testId: 'support-guest-back' }]}
       >
         <div role="alert" data-testid="support-guest-link-dead" data-code={code ?? undefined}>
           <p>{expired ? t('expiredBody') : t('invalidBody')}</p>
@@ -85,16 +81,10 @@ export function GuestVerify() {
           title={title}
           sub={t('verifyEyebrow')}
           room="guest-request"
-          keys={
-            <>
-              <Key variant="lime" onPress={() => void open()} disabled={busy}>
-                {busy ? t('verifying') : t('verifyButton')}
-              </Key>
-              <Key variant="line" href="/support/new" data-testid="support-guest-back">
-                {t('backToForm')}
-              </Key>
-            </>
-          }
+          keys={[
+            { label: busy ? t('verifying') : t('verifyButton'), onPress: () => void open(), disabled: busy },
+            { label: t('backToForm'), href: '/support/new', testId: 'support-guest-back' },
+          ]}
         >
           <p>{t('verifyIntro')}</p>
           {refusal ? <GuestVerifyRefusal refusal={refusal} t={t} /> : null}

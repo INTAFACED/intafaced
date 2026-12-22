@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
-import { Pane } from '@intafaced/ui/app';
+import { Key, Pane } from '@intafaced/ui/app';
 import { WayInDesk } from './WayInDesk';
+
+export type WayInKey = { label: string; testId?: string } & ({ href: string } | { onPress: () => void; disabled?: boolean });
 
 /** External: One short task for a person who isn't signed in, on the desktop way in: what it is, its words and its keys. */
 export function WayInNote({
@@ -14,7 +16,7 @@ export function WayInNote({
   sub?: string;
   room?: string;
   children: ReactNode;
-  keys?: ReactNode;
+  keys: readonly WayInKey[];
 }) {
   return (
     <WayInDesk
@@ -24,7 +26,13 @@ export function WayInNote({
         <Pane level={1} title={title} sub={sub}>
           <div className="wy-words">
             {children}
-            {keys !== undefined && <div className="wy-keys">{keys}</div>}
+            <div className="wy-keys">
+              {keys.map(({ label, testId, ...press }, index) => (
+                <Key key={label} variant={index === 0 ? 'lime' : 'line'} data-testid={testId} {...press}>
+                  {label}
+                </Key>
+              ))}
+            </div>
           </div>
         </Pane>
       }

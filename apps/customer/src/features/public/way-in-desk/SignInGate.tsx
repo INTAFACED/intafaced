@@ -1,4 +1,3 @@
-import { Key } from '@intafaced/ui/app';
 import { appCopy } from '../../../app/app-copy';
 import { useReturnLocation } from '../../../app/location';
 import { safeReturnTo } from '../../../app/navigation';
@@ -13,16 +12,10 @@ export function SignInGate({ title, description }: { title: string; description?
       title={title}
       sub={description}
       room="sign-in-gate"
-      keys={
-        <>
-          <Key variant="lime" href={`/login?redirect=${back}`}>
-            {t('Sign in')}
-          </Key>
-          <Key variant="line" href={`/register?redirect=${back}`}>
-            {t('Create account')}
-          </Key>
-        </>
-      }
+      keys={[
+        { label: t('Sign in'), href: `/login?redirect=${back}` },
+        { label: t('Create account'), href: `/register?redirect=${back}` },
+      ]}
     >
       <h2 className="app-head">{t('Sign in to continue')}</h2>
       <p>{t('Your account context is needed before this room can show private information.')}</p>
