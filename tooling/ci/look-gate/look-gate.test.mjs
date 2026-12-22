@@ -456,7 +456,7 @@ describe('the look gate on planted pages', { concurrency: true }, () => {
     const { roomLoaded } = await import('./look-gate.mjs');
     assert.equal(typeof roomLoaded, 'function', 'the gate has a room-loaded check');
     const panel = '<div class="lt-room room-loading" role="status"><span class="room-loading__words">Opening room…</span></div>';
-    const run = async (html, arrives) => {
+    const run = async (html, arrives, roomWait = 1_000) => {
       const { page, close } = await pageOf(html);
       try {
         if (arrives !== undefined)
@@ -472,7 +472,7 @@ describe('the look gate on planted pages', { concurrency: true }, () => {
             arrives,
           );
         const row = { findings: {}, notes: [] };
-        return { loaded: await roomLoaded(page, row, 1_000), row };
+        return { loaded: await roomLoaded(page, row, 1_000, roomWait), row };
       } finally {
         await close();
       }
@@ -490,7 +490,16 @@ describe('the look gate on planted pages', { concurrency: true }, () => {
       [true, {}, []],
       'a lazy room that arrives in time is shot as the room',
     );
-    const busy = await run('<main><h1>Orders</h1><section aria-busy="true"></section></main>');
+    const late = await run(panel, 1_500, 20_000);
+    assert.deepEqual(
+      [late.loaded, late.row.findings, late.row.notes],
+      [true, {}, []],
+      'a room that opens after the first wait and before the last is shot as the room',
+    );
+    const stuck = await run(panel, undefined, 2_000);
+    assert.equal(stuck.loaded, false, 'a planted room that never opens still fails, at the last wait');
+    assert.match(stuck.row.findings.settled[0], /still drawn after 2 s/);
+    const busy = await run('<main><h1>Orders</h1><section aria-busy="true"></section></main>', undefined, 20_000);
     assert.deepEqual([busy.loaded, busy.row.findings, busy.row.notes], [true, {}, ['still loading after 1 s']]);
   });
 });
