@@ -9,7 +9,7 @@ const FIRED_AT = new Date(DEMO_NOW - 60_000).toISOString();
 const PLACED_AT = new Date(DEMO_NOW - 3 * 3_600_000).toISOString();
 
 // Catches: a stop that fires with nothing on the desk saying so, or standing in the history only under the time it was placed; unit tests see neither the live reads nor what lies over the desk.
-test('desk at 1440x900: a stop that fires is told at once, with its price, its result and what is still open, and stands first in the history', async ({
+test('desk at 1440x900: a stop that fires is told at once, with its price, its result and what is still open, and the history has the time it fired', async ({
   page,
 }) => {
   let fired = false;
