@@ -21,13 +21,20 @@ export const VENUE_DOOR_OFF = 'trade.user_venue_off';
 
 const INTERVAL_MS = 30_000;
 
+function venueMarketStatesSource(env: DataEnv): Source<VenueMarketStates> {
+  const fetcher: Fetcher<VenueMarketStates> = (signal) => env.api.rest('/venue/market-states', venueMarketStatesSchema, { signal });
+  return env.poller.source('venue-market-states', fetcher, { intervalMs: INTERVAL_MS });
+}
+
 export function useVenueMarketStates(): Loadable<VenueMarketStates> {
   const env = useDataEnv();
+  return useSource(useMemo(() => venueMarketStatesSource(env), [env]));
+}
+
+export function useVenueMarketStatesIf(read: boolean): Loadable<VenueMarketStates> {
+  const env = useDataEnv();
   return useSource(
-    useMemo(() => {
-      const fetcher: Fetcher<VenueMarketStates> = (signal) => env.api.rest('/venue/market-states', venueMarketStatesSchema, { signal });
-      return env.poller.source('venue-market-states', fetcher, { intervalMs: INTERVAL_MS });
-    }, [env]),
+    useMemo(() => (read ? venueMarketStatesSource(env) : constantSource<VenueMarketStates>({ status: 'empty' })), [env, read]),
   );
 }
 
@@ -39,6 +46,11 @@ function venueTickersSource(env: DataEnv): Source<VenueTickersRead> {
 export function useVenueTickers(): Loadable<VenueTickersRead> {
   const env = useDataEnv();
   return useSource(useMemo(() => venueTickersSource(env), [env]));
+}
+
+export function useVenueTickersIf(read: boolean): Loadable<VenueTickersRead> {
+  const env = useDataEnv();
+  return useSource(useMemo(() => (read ? venueTickersSource(env) : constantSource<VenueTickersRead>({ status: 'empty' })), [env, read]));
 }
 
 export function venueTickerSource(env: DataEnv, symbol: string): Source<TickerRow> {

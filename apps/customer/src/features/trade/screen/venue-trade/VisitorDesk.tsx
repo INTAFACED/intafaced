@@ -1,16 +1,15 @@
 import { useMemo } from 'react';
 import { PaneRow, useAppProduct } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/ticket.css';
-import { useFormMarkets, type MarketRow } from '../../../../data';
-import { useVenueMarketStates, useVenueTickers, venueMarketRow } from '../../../../data/venue-market-states';
+import { useFormMarkets, type FormMarkets, type MarketRow } from '../../../../data';
+import { useVenueMarketStates, useVenueTickersIf, venueMarketRow } from '../../../../data/venue-market-states';
 import { marketFor, coinOptions } from '../buy/order-plan';
 import { DeskPrices } from './TradeDesk';
 import { CostLadder, FactsPane, FuturesPane, HourTable, MarketStrip, PriceHistory, PublicBook } from './VisitorMarket';
 import { busiest } from './visitor-math';
 
-export function useBusiestCoin(): string | null {
-  const { markets, venue } = useFormMarkets();
-  const tickers = useVenueTickers();
+export function useBusiestCoin({ markets, venue }: FormMarkets): string | null {
+  const tickers = useVenueTickersIf(venue);
   if (!venue || markets.status !== 'ready' || tickers.status !== 'ready') return null;
   const rows = tickers.data.value;
   return busiest(markets.data, (symbol) => rows[symbol]?.quoteVolume)?.base ?? null;
@@ -34,9 +33,10 @@ export function VisitorDesk({
   onPick: (base: string) => void;
   side?: 'buy' | 'sell';
 }) {
-  const { markets } = useFormMarkets();
+  const form = useFormMarkets();
+  const { markets } = form;
   const desktop = useAppProduct() === 'desktop';
-  const lead = useBusiestCoin();
+  const lead = useBusiestCoin(form);
   const coins = markets.status === 'ready' ? coinOptions(markets.data) : [];
   const coin = coins.find((c) => c.base === chosen) ?? (chosen === null ? (coins.find((c) => c.base === lead) ?? coins[0]) : undefined);
   const spot = coin ? marketFor(coin) : null;

@@ -385,9 +385,9 @@ function Room({ path, search }: ScreenProps) {
       {account.state === 'guest' && current ? (
         <div className="vm-below" data-testid="mkt-visitor-below">
           <PaneRow cols="minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.2fr)">
-            <HourTable market={current.market} />
-            <CostLadder market={current.market} side="buy" />
-            <FuturesPane base={current.market.base} />
+            <HourTable compact market={current.market} />
+            <CostLadder compact market={current.market} side="buy" />
+            <FuturesPane compact base={current.market.base} />
           </PaneRow>
         </div>
       ) : null}

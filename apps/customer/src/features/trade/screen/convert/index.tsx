@@ -147,12 +147,13 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
   const { t } = convertCopy.useCopy();
   const bt = buyCopy.useCopy().t;
   const vt = venueTradeCopy.useCopy().t;
-  const { markets, venue: visiting } = useFormMarkets();
+  const form = useFormMarkets();
+  const { markets, venue: visiting } = form;
   const { session: signedIn } = useSession();
   const asked = useMemo(() => readSearch(search), [search]);
   const all = useMemo(() => (markets.status === 'ready' ? edges(markets.data) : []), [markets]);
   const desktop = useAppProduct() === 'desktop';
-  const lead = useBusiestCoin();
+  const lead = useBusiestCoin(form);
   const open = desktop && visiting && lead && !asked.asset && !asked.from && !asked.to ? lead : null;
   const pair = useMemo(() => defaultPair(all, open ? { asset: open } : asked), [all, asked, open]);
   const [chosen, setChosen] = useState<{ from: string; to: string } | null>(null);

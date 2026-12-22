@@ -20,6 +20,14 @@ const HOUR_ROWS = 12;
 const LADDER = ['100', '500', '2500', '10000'] as const;
 
 const priceOf = (market: Pick<MarketRow, 'tickSize' | 'quote'>, value: string | null | undefined) => num.marketPrice(market, value);
+const bare = (market: Pick<MarketRow, 'tickSize'>, value: string | null | undefined) =>
+  num.marketPrice({ tickSize: market.tickSize }, value);
+const amountOf = (value: string | null | undefined) => num.volume(value, '').trim();
+
+function trendOf(value: string | null | undefined): 'gain' | 'loss' | undefined {
+  const trend = num.trend(value);
+  return trend === 'flat' ? undefined : trend;
+}
 
 function useTicker(symbol: string) {
   const tickers = useVenueTickers();
@@ -29,29 +37,28 @@ function useTicker(symbol: string) {
 export function MarketStrip({ market }: { market: MarketRow }) {
   const { t } = visitorCopy.useCopy();
   const { row, reading } = useTicker(market.symbol);
+  const book = useVenuePublicBook(market.symbol);
+  const days = useVenueDays([market.symbol]);
+  const day = days.status === 'ready' ? days.data[market.symbol] : undefined;
+  const top = book.status === 'ready' ? book.data.value : null;
   const none = reading ? t('Reading') : t('Not reported');
   const known = (value: string | null | undefined, show: (value: string) => string) => (value == null || value === '' ? none : show(value));
-  const spread = spreadShare(row?.bid, row?.ask);
+  const bid = row?.bid ?? top?.bids[0]?.price;
+  const ask = row?.ask ?? top?.asks[0]?.price;
+  const spread = spreadShare(bid, ask);
   const items: Stat[] = [
-    { key: 'last', label: t('Last price'), value: known(row?.last ?? row?.mark, (v) => priceOf(market, v)) },
+    { key: 'last', label: t('Last price'), value: known(row?.last ?? row?.mark ?? day?.closes.at(-1), (v) => priceOf(market, v)) },
     {
       key: 'change',
       label: t('Change 24h'),
       value: known(row?.changePct, (v) => num.percent(v)),
-      trend:
-        row?.changePct == null
-          ? undefined
-          : num.trend(row.changePct) === 'flat'
-            ? undefined
-            : num.trend(row.changePct) === 'gain'
-              ? 'gain'
-              : 'loss',
+      trend: trendOf(row?.changePct),
     },
-    { key: 'high', label: t('High 24h'), value: known(row?.high, (v) => priceOf(market, v)) },
-    { key: 'low', label: t('Low 24h'), value: known(row?.low, (v) => priceOf(market, v)) },
+    { key: 'high', label: t('High 24h'), value: known(row?.high ?? day?.high, (v) => priceOf(market, v)) },
+    { key: 'low', label: t('Low 24h'), value: known(row?.low ?? day?.low, (v) => priceOf(market, v)) },
     { key: 'volume', label: t('Volume 24h'), value: known(row?.quoteVolume, (v) => num.volume(v, market.quote)) },
-    { key: 'bid', label: t('Best bid'), value: known(row?.bid, (v) => priceOf(market, v)) },
-    { key: 'ask', label: t('Best ask'), value: known(row?.ask, (v) => priceOf(market, v)) },
+    { key: 'bid', label: t('Best bid'), value: known(bid, (v) => priceOf(market, v)) },
+    { key: 'ask', label: t('Best ask'), value: known(ask, (v) => priceOf(market, v)) },
     { key: 'spread', label: t('Spread'), value: spread === null ? none : num.share(spread) },
   ];
   return (
@@ -207,10 +214,10 @@ export function PublicBook({ market }: { market: MarketRow }) {
       return (
         <tr key={side + level.price} data-side={side} style={style}>
           <td className="app-num" data-trend={side === 'ask' ? 'loss' : 'gain'}>
-            {priceOf(market, level.price)}
+            {bare(market, level.price)}
           </td>
           <td className="app-num">{num.coin(level.amount)}</td>
-          <td className="app-num">{num.volume(share.total, market.quote)}</td>
+          <td className="app-num">{amountOf(share.total)}</td>
         </tr>
       );
     });
@@ -224,7 +231,7 @@ export function PublicBook({ market }: { market: MarketRow }) {
       <table className="app-table vm-book" aria-label={t('Order book')}>
         <thead>
           <tr>
-            <th scope="col">{t('Price')}</th>
+            <th scope="col">{t('Price in', { asset: market.quote })}</th>
             <th scope="col">{t('Amount in', { asset: base })}</th>
             <th scope="col">{t('Total in', { asset: market.quote })}</th>
           </tr>
@@ -247,7 +254,7 @@ export function PublicBook({ market }: { market: MarketRow }) {
   );
 }
 
-export function CostLadder({ market, side }: { market: MarketRow; side: 'buy' | 'sell' }) {
+export function CostLadder({ market, side, compact = false }: { market: MarketRow; side: 'buy' | 'sell'; compact?: boolean }) {
   const { t } = visitorCopy.useCopy();
   const read = useVenuePublicBook(market.symbol);
   const base = marketName(market.base);
@@ -267,7 +274,7 @@ export function CostLadder({ market, side }: { market: MarketRow; side: 'buy' | 
             <tr>
               <th scope="col">{t(side === 'buy' ? 'You pay' : 'You sell for')}</th>
               <th scope="col">{t(side === 'buy' ? 'You get' : 'You give')}</th>
-              <th scope="col">{t('Average price')}</th>
+              {compact ? null : <th scope="col">{t('Average in', { asset: market.quote })}</th>}
               <th scope="col">{t('Off best')}</th>
             </tr>
           </thead>
@@ -284,11 +291,11 @@ export function CostLadder({ market, side }: { market: MarketRow; side: 'buy' | 
                       <td className="app-num">
                         {num.coin(walk.units)} {base}
                       </td>
-                      <td className="app-num">{priceOf(market, walk.average)}</td>
+                      {compact ? null : <td className="app-num">{bare(market, walk.average)}</td>}
                       <td className="app-num">{num.share(walk.gap)}</td>
                     </>
                   ) : (
-                    <td colSpan={3} className="vm-quiet">
+                    <td colSpan={compact ? 2 : 3} className="vm-quiet">
                       {walk.kind === 'thin' ? t('Thin') : t('Not reported')}
                     </td>
                   )}
@@ -302,7 +309,7 @@ export function CostLadder({ market, side }: { market: MarketRow; side: 'buy' | 
   );
 }
 
-export function FuturesPane({ base }: { base: string }) {
+export function FuturesPane({ base, compact = false }: { base: string; compact?: boolean }) {
   const { t } = visitorCopy.useCopy();
   const states = useVenueMarketStates();
   const tickers = useVenueTickers();
@@ -313,8 +320,8 @@ export function FuturesPane({ base }: { base: string }) {
           .filter((m) => m.kind === 'perpetual')
           .sort((a, b) => (a.baseAsset === base ? -1 : 0) - (b.baseAsset === base ? -1 : 0))
       : [];
-  const funding = perps.some((m) => m.funding1h != null);
-  const interest = perps.some((m) => m.openInterest != null);
+  const funding = !compact && perps.some((m) => m.funding1h != null);
+  const interest = !compact && perps.some((m) => m.openInterest != null);
   return (
     <Pane flush title={t('Futures')} sub={t('Futures sub', { asset: marketName(base) })} testId="visitor-futures">
       {states.status === 'loading' ? (
@@ -328,7 +335,7 @@ export function FuturesPane({ base }: { base: string }) {
               <th scope="col">{t('Market')}</th>
               <th scope="col">{t('Last price')}</th>
               <th scope="col">{t('Change 24h')}</th>
-              <th scope="col">{t('Volume 24h')}</th>
+              {compact ? null : <th scope="col">{t('Volume 24h')}</th>}
               {funding ? <th scope="col">{t('Funding 1h')}</th> : null}
               {interest ? <th scope="col">{t('Open interest')}</th> : null}
               <th scope="col">
@@ -348,11 +355,11 @@ export function FuturesPane({ base }: { base: string }) {
                       <b>{marketName(m.symbol)}</b>
                     </span>
                   </th>
-                  <td className="app-num">{priceOf(market, row?.last ?? row?.mark)}</td>
+                  <td className="app-num">{bare(market, row?.last ?? row?.mark)}</td>
                   <td className="app-num" data-trend={num.trend(row?.changePct)}>
                     {num.percent(row?.changePct)}
                   </td>
-                  <td className="app-num">{num.volume(row?.quoteVolume, m.quoteAsset)}</td>
+                  {compact ? null : <td className="app-num">{num.volume(row?.quoteVolume, m.quoteAsset)}</td>}
                   {funding ? <td className="app-num">{num.rate(m.funding1h)}</td> : null}
                   {interest ? <td className="app-num">{num.volume(m.openInterest, m.quoteAsset)}</td> : null}
                   <td>
@@ -371,7 +378,7 @@ export function FuturesPane({ base }: { base: string }) {
   );
 }
 
-export function HourTable({ market }: { market: MarketRow }) {
+export function HourTable({ market, compact = false }: { market: MarketRow; compact?: boolean }) {
   const { t } = visitorCopy.useCopy();
   const { timeZone } = usePreferences();
   const read = useVenueDays([market.symbol]);
@@ -379,7 +386,7 @@ export function HourTable({ market }: { market: MarketRow }) {
   const shown = [...candles].reverse().slice(0, HOUR_ROWS);
   const base = marketName(market.base);
   return (
-    <Pane flush title={t('Hours')} sub={t('Hours sub', { pair: marketName(market.symbol) })} testId="visitor-hours">
+    <Pane flush title={t('Hours')} sub={t('Hours sub', { pair: marketName(market.symbol), quote: market.quote })} testId="visitor-hours">
       {read.status === 'loading' ? (
         <Skel rows={6} label={t('Hours')} />
       ) : shown.length === 0 ? (
@@ -389,9 +396,9 @@ export function HourTable({ market }: { market: MarketRow }) {
           <thead>
             <tr>
               <th scope="col">{t('Hour')}</th>
-              <th scope="col">{t('Open price')}</th>
-              <th scope="col">{t('High')}</th>
-              <th scope="col">{t('Low')}</th>
+              {compact ? null : <th scope="col">{t('Open price')}</th>}
+              {compact ? null : <th scope="col">{t('High')}</th>}
+              {compact ? null : <th scope="col">{t('Low')}</th>}
               <th scope="col">{t('Close')}</th>
               <th scope="col">{t('Move')}</th>
               <th scope="col">{t('Volume', { asset: base })}</th>
@@ -405,10 +412,10 @@ export function HourTable({ market }: { market: MarketRow }) {
                   <th scope="row" className="app-num">
                     {dates.clock(c.openAt, timeZone, { bare: true })}
                   </th>
-                  <td className="app-num">{priceOf(market, c.openPrice)}</td>
-                  <td className="app-num">{priceOf(market, c.highPrice)}</td>
-                  <td className="app-num">{priceOf(market, c.lowPrice)}</td>
-                  <td className="app-num">{priceOf(market, c.closePrice)}</td>
+                  {compact ? null : <td className="app-num">{bare(market, c.openPrice)}</td>}
+                  {compact ? null : <td className="app-num">{bare(market, c.highPrice)}</td>}
+                  {compact ? null : <td className="app-num">{bare(market, c.lowPrice)}</td>}
+                  <td className="app-num">{bare(market, c.closePrice)}</td>
                   <td className="app-num" data-trend={num.trend(move)}>
                     {num.percent(move)}
                   </td>

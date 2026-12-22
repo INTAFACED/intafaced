@@ -8,8 +8,7 @@ import { marketName, type MarketRow } from '../../../../data';
 import type { VenueMode } from '../../use-venue-mode';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { DeskTemplate } from '@intafaced/ui/lit/templates';
-import { useAppProduct } from '@intafaced/ui/app';
-import { VisitorSpotDesk } from './VisitorSpotDesk';
+import { VisitorSpotDesk } from '../venue-trade/VisitorSpotDesk';
 import { VenueFrame, useOwner, useVenueApi } from '../../venue/VenueKit';
 import { DeskSessionProvider } from '../../venue/VenueSession';
 import { venueCopy } from '../../venue/venue-copy';
@@ -173,29 +172,33 @@ export function VenueSpotGate({
 
 export function VisitorSpotMarket({ market }: { market: MarketRow }) {
   const { t } = deskCopy.useCopy();
-  const desktop = useAppProduct() === 'desktop';
   const coin = marketName(market.base);
   const signIn = `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
-  if (desktop) return <VisitorSpotDesk market={market} signIn={signIn} />;
   return (
-    <div data-testid="if-desk">
-      <DeskTemplate
-        title={t('Spot desk')}
-        mode="pro"
-        state={{
-          kind: 'empty',
-          title: t('Visitor market title', { coin }),
-          body: t('Visitor market body', { pair: marketName(market.symbol) }),
-          action: {
-            label: t('Visitor market action'),
-            href: `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`,
-          },
-        }}
-        instrument={undefined}
-        chart={undefined}
-        ticket={undefined}
-      />
-    </div>
+    <VisitorSpotDesk
+      market={market}
+      signIn={signIn}
+      phone={
+        <div data-testid="if-desk">
+          <DeskTemplate
+            title={t('Spot desk')}
+            mode="pro"
+            state={{
+              kind: 'empty',
+              title: t('Visitor market title', { coin }),
+              body: t('Visitor market body', { pair: marketName(market.symbol) }),
+              action: {
+                label: t('Visitor market action'),
+                href: signIn,
+              },
+            }}
+            instrument={undefined}
+            chart={undefined}
+            ticket={undefined}
+          />
+        </div>
+      }
+    />
   );
 }
 

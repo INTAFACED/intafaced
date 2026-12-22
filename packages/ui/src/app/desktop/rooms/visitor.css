@@ -118,4 +118,15 @@
   .vm-gate > .app-link {
     align-self: flex-start;
   }
+  @media (max-width: 1279px) {
+    .ws-main > .ws-row:has(> [data-testid='visitor-book']),
+    .ws-main > .ws-row:has(> [data-testid='visitor-futures']) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .ws-main > .ws-row:has(> [data-testid='visitor-book']) > * + *,
+    .ws-main > .ws-row:has(> [data-testid='visitor-futures']) > * + * {
+      border-inline-start: 0;
+      border-block-start: var(--app-hairline) solid var(--app-line);
+    }
+  }
 }

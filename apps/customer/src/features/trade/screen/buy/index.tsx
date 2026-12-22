@@ -57,7 +57,8 @@ function FormPage({ asset, initialSide }: { asset: string | null; initialSide: '
   const [side, setSide] = useState(initialSide);
   const [jump, setJump] = useState({ asset, turn: 0 });
   const [picked, setPicked] = useState(asset);
-  const visiting = useFormMarkets().venue;
+  const form = useFormMarkets();
+  const visiting = form.venue;
   const desktop = useAppProduct() === 'desktop';
   const selling = side === 'sell';
   const crumbs = (
@@ -79,7 +80,7 @@ function FormPage({ asset, initialSide }: { asset: string | null; initialSide: '
     setPicked(base);
     setJump((now) => ({ asset: base, turn: now.turn + 1 }));
   };
-  const lead = useBusiestCoin();
+  const lead = useBusiestCoin(form);
   useWhenSet(desktop && visiting && picked === null ? lead : null, pick);
   const card = <BuyCard look="app" initialAsset={asset} initialSide={initialSide} onAssetChange={undefined} onSideChange={setSide} />;
   if (desktop)
@@ -102,6 +103,7 @@ function FormPage({ asset, initialSide }: { asset: string | null; initialSide: '
                 initialSide={side}
                 onAssetChange={setPicked}
                 onSideChange={setSide}
+                lead={visiting ? lead : null}
               />
             }
           >
