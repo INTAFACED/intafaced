@@ -1,20 +1,13 @@
 import { useState } from 'react';
 import { Key } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/ticket.css';
-import { MOVES, projectedAccount, scenario, shiftOf, type Shift, type TicketView, type TradePreview } from '../../../../shared/trace';
+import { MOVES, moveWords, projectedAccount, scenario, shiftOf, tone, type Shift, type TicketView, type TradePreview } from '../../../../shared/trace';
 import { useWhenSet } from '../../../../shared/outside';
 import { num } from '../../../../data/figures';
 import { dec, roundScaled, str } from '../../../../data/decimal';
 import { venueTradeCopy, type TradeCopy } from './copy';
 import type { Trade } from './use-trade';
 import { netOf, PAY } from './math';
-
-export const tone = (amount: string | null) => {
-  const value = dec(amount);
-  return value === null || value === 0n ? undefined : value < 0n ? 'loss' : 'gain';
-};
-
-export const moveWords = (move: number) => `${move > 0 ? '+' : move < 0 ? '−' : ''}${Math.abs(move)}%`;
 
 export function shiftWords(shift: Shift | null, t: TradeCopy): string | null {
   if (shift === null) return null;

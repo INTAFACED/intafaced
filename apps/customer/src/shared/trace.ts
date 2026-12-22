@@ -92,6 +92,13 @@ export type TicketView = {
 
 export const MOVES = [-5, -1, 1, 5] as const;
 
+export const moveWords = (move: number) => `${move > 0 ? '+' : move < 0 ? '−' : ''}${Math.abs(move)}%`;
+
+export function tone(amount: string | null): 'gain' | 'loss' | undefined {
+  const value = dec(amount);
+  return value === null || value === 0n ? undefined : value < 0n ? 'loss' : 'gain';
+}
+
 export function markAfter(mark: string | null, percent: number): string | null {
   const price = dec(mark);
   return price === null || price <= 0n ? null : str(price + times(price, BigInt(percent) * PERCENT));
