@@ -100,6 +100,16 @@ import {
 } from './trading-restriction.js';
 import type { LiveSignInsRead } from './live-sign-ins.js';
 import { KycGatesUnavailable, type KycGatesRead } from './kyc-gates.js';
+import {
+  claimedOrders,
+  claimedSymbols,
+  fullClosesPass,
+  MarketHeld,
+  marketHolds,
+  mayBeFullClose,
+  type MarketClaim,
+  type MarketHolder,
+} from './market-claim.js';
 
 export function assertInteractive(principal: Principal, kind: VenueIntent['kind']): void {
   if (!OWNER_ONLY_INTENTS.has(kind)) return;
@@ -290,6 +300,7 @@ export type UserVenueDoorCode =
   | 'trade.replace_not_offered'
   | 'trade.venue_order_is_trigger'
   | 'trade.venue_whole_close_taken'
+  | 'trade.venue_market_busy'
   | 'trade.venue_stop_left_open'
   | 'trade.equity_licence_unset'
   | 'trade.venue_account_mode_unknown'
@@ -382,7 +393,10 @@ class RiskAdmitted {
   constructor(readonly warnings: readonly (DailyLossWarning | CoolDownWarning | TradeLimitWarning)[]) {}
 }
 type DoorActionStore = Omit<PreparedActionStore, 'signOnce'> & {
-  signOnce(...signing: [...Parameters<PreparedActionStore['signOnce']>, RiskAdmitted]): Promise<StoredVenueAction>;
+  signOnce(...signing: [...Required<Parameters<PreparedActionStore['signOnce']>>, RiskAdmitted]): Promise<StoredVenueAction>;
+};
+type ClaimedAction = Pick<StoredVenueAction, 'userId' | 'businessKey'> & {
+  readonly prepared: Pick<PreparedVenueAction, 'account' | 'intent'>;
 };
 
 export class UserVenueDoorError extends Error {
@@ -411,7 +425,7 @@ function refusedApproval(row: StoredVenueAction): boolean {
   const o = row.lastOutcome;
   return row.signature !== null && o?.definite === true && !o.accepted;
 }
-const refusedOrder = refusedApproval;
+const refusedOrder = (row: StoredVenueAction): boolean => refusedApproval(row) || withdrawnOutcome(row) !== null;
 const ORDER_RETRY_INFIX = ':retry:';
 const cancelNotTaken = (row: StoredVenueAction): boolean =>
   row.signature !== null && !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
@@ -425,6 +439,25 @@ const IDEMPOTENCY_KEY_MAX = 255;
 const SEND_CLAIM_MS = 30_000;
 const ORDER_KEYS_PAGE = 500;
 const NONCE_WINDOW_MARGIN_MS = 10 * 60 * 1000;
+const LANDS_WITHIN_MS: Readonly<Record<VenueSigner['role'], number>> = { agent: 60_000, owner: 5 * 60_000 };
+/**
+ * External: How long after a signed expiry we wait before an order the venue has no record of is read as refused, on our clock
+ * and on the one the venue reports with the account's positions. Hyperliquid's HyperCore overview gives an end-to-end
+ * order latency of 0.2 s at the median and 0.9 s at the 99th percentile; its blocks carry the time it compares.
+ */
+const SIGNED_EXPIRY_MARGIN_MS = 60_000;
+const NEAR_EXPIRY_MS = 10_000;
+const ORDER_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set([
+  'place_order',
+  'place_orders',
+  'amend_order',
+  'replace_order',
+  'move_trigger',
+  'move_position',
+]);
+const UNSIGNED_HOLD_MS = 15_000;
+
+const expired = ({ signedExpiryMs }: PreparedVenueAction, at: number): boolean => signedExpiryMs !== undefined && at >= signedExpiryMs;
 
 const withdrawnOutcome = (row: StoredVenueAction): VenueSubmitOutcome | null =>
   row.signature === null && row.lastOutcome?.definite === true && !row.lastOutcome.accepted ? row.lastOutcome : null;
@@ -1710,11 +1743,13 @@ export class UserVenueDoor {
         const bid = best?.value.bid ?? null;
         const ask = best?.value.ask ?? null;
         const spread = bid !== null && ask !== null ? sub(ask, bid) : null;
-        const last = tape?.value[0]?.price ?? null;
+        const print = tape?.value[0];
+        const last = print?.price ?? null;
         const day = dayOf.get(m.symbol);
         rows[m.symbol] = {
           symbol: m.symbol,
           last: last === null ? null : formatAmount(last),
+          lastAt: print?.tradedAt.toISOString() ?? null,
           high: published(day?.highPrice),
           low: published(day?.lowPrice),
           baseVolume: published(day?.baseVolume),
@@ -2386,6 +2421,7 @@ export class UserVenueDoor {
       const again = this.reuse(existing, account, signer, finalIntent);
       if (existing.signature !== null) return again;
       const { warnings: warned } = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
+      if (existing.lastOutcome?.definite !== true) await this.holdMarkets(venue, existing, caller);
       return warned.length > 0 ? { ...again, warnings: warned } : again;
     }
     if (finalIntent.kind === 'sub_account_transfer' && (key.startsWith(OWN_MOVE_PREFIX) || key.startsWith(LIVE_FUND_KEY_PREFIX))) {
@@ -2401,16 +2437,23 @@ export class UserVenueDoor {
     finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
     const { warnings } = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
 
-    if (!opts.ownWorstPrice)
-      finalIntent = await eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order, req.slippageBps));
-    finalIntent = await eachOrder(
-      finalIntent,
-      async (order) =>
-        (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take', identityGates?.rankFeeDiscountBps)).intent,
-    );
-
-    if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
-    const prepared = await venue.prepare(account, signer, finalIntent);
+    await this.holdMarkets(venue, { userId: principal.userId, businessKey: key, prepared: { account, intent: finalIntent } }, caller);
+    let prepared: PreparedVenueAction;
+    try {
+      if (!opts.ownWorstPrice)
+        finalIntent = await eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order, req.slippageBps));
+      finalIntent = await eachOrder(
+        finalIntent,
+        async (order) =>
+          (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take', identityGates?.rankFeeDiscountBps)).intent,
+      );
+      const landBy = await this.landBy(venue, { intent: finalIntent, signer, caller, deadlineAt });
+      if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
+      prepared = await venue.prepare(account, signer, finalIntent, landBy);
+    } catch (error) {
+      await this.abandon(principal, key);
+      throw error;
+    }
     const stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now(), feeBases);
     if (stored.prepared.digest !== prepared.digest) return this.reuse(stored, account, signer, finalIntent);
     return {
@@ -2421,6 +2464,96 @@ export class UserVenueDoor {
       lastOutcome: null,
       ...(warnings.length > 0 ? { warnings } : {}),
     };
+  }
+
+  private async marketClaim(venue: UserVenue, action: ClaimedAction, caller: DoorCaller | undefined): Promise<MarketClaim | null> {
+    const { userId, businessKey, prepared } = action;
+    const { account, intent } = prepared;
+    const symbols = claimedSymbols(intent);
+    const kinds = await Promise.all(symbols.map((symbol) => this.marketKind(venue, symbol)));
+    const perpetuals = new Set(symbols.filter((_, i) => kinds[i] === 'perpetual'));
+    const holds = marketHolds({ account, intent, perpetuals, exitOf: caller?.protectionEngine ? businessKey : null });
+    return holds.length > 0 ? { userId, businessKey, holds } : null;
+  }
+
+  private async pastOthers(venue: UserVenue, account: UserVenueAccount, claim: MarketClaim): Promise<MarketClaim> {
+    if (venue.venue.reduceOnly === undefined || !mayBeFullClose(claim)) return claim;
+    const positions = await venue.positions(account).catch(() => null);
+    return positions ? fullClosesPass(claim, account, positions.value) : claim;
+  }
+
+  private async holdMarkets(venue: UserVenue, action: ClaimedAction, caller: DoorCaller): Promise<void> {
+    const claim = await this.marketClaim(venue, action, caller);
+    if (!claim) return;
+    const at = this.deps.now();
+    const until = new Date(at.getTime() + UNSIGNED_HOLD_MS);
+    await this.onMarkets({ venue, account: action.prepared.account, claim }, (held) => this.deps.store.claimMarkets(held, at, until));
+  }
+
+  private async onMarkets<T>(
+    of: { readonly venue: UserVenue; readonly account: UserVenueAccount; readonly claim: MarketClaim },
+    take: (claim: MarketClaim) => Promise<T>,
+  ): Promise<T> {
+    const settled = new Set<string>();
+    let claim = of.claim;
+    let asked = false;
+    for (;;) {
+      try {
+        return await take(claim);
+      } catch (error) {
+        if (!(error instanceof MarketHeld)) throw error;
+        if (!asked) {
+          asked = true;
+          claim = await this.pastOthers(of.venue, of.account, of.claim);
+          if (claim !== of.claim) continue;
+        }
+        const { holder } = error;
+        const id = `${holder.userId} ${holder.businessKey}`;
+        if (settled.has(id) || !(await this.settled(holder))) {
+          throw new UserVenueDoorError(
+            `another order on ${holder.market.split('|').at(-1)} is still waiting for its answer, so a second one could land on top of it. Nothing was sent`,
+            'trade.venue_market_busy',
+            409,
+          );
+        }
+        settled.add(id);
+      }
+    }
+  }
+
+  private async settled(holder: MarketHolder): Promise<boolean> {
+    const row = await this.deps.store.find(holder.userId, holder.businessKey);
+    if (!row?.signature) return false;
+    if (row.lastOutcome?.definite !== true && !(await this.answered(row))) return false;
+    await this.deps.store.releaseMarkets(holder);
+    return true;
+  }
+
+  private async answered(row: StoredVenueAction): Promise<boolean> {
+    const { intent, venueId, account } = row.prepared;
+    if (intent.kind === 'place_order') {
+      const { state } = await this.orderState(row.userId, row);
+      return state === 'accepted' || state === 'refused';
+    }
+    const asked = this.deps.now();
+    const venue = await this.venue();
+    for (const order of claimedOrders(intent)) {
+      if ((await venue.orderByClientId(account, venueClientOrderId(venueId, order.clientOrderKey))).value) return true;
+    }
+    return this.cannotLand(row.prepared, asked);
+  }
+
+  private async landBy(
+    venue: UserVenue,
+    of: { readonly intent: VenueIntent; readonly signer: VenueSigner; readonly caller: DoorCaller; readonly deadlineAt: number | null },
+  ): Promise<Date | undefined> {
+    const { intent, signer, caller, deadlineAt } = of;
+    if (!venue.venue.signsExpiry || caller.protectionEngine || !ORDER_INTENTS.has(intent.kind)) return undefined;
+    const symbols = intent.kind === 'place_orders' ? intent.orders.map((o) => o.symbol) : 'symbol' in intent ? [intent.symbol] : [];
+    const kinds = await Promise.all([...new Set(symbols)].map((symbol) => this.marketKind(venue, symbol)));
+    const ours = kinds.includes('perpetual') ? this.deps.now().getTime() + LANDS_WITHIN_MS[signer.role] : null;
+    const at = ours !== null && deadlineAt !== null ? Math.min(ours, deadlineAt) : (ours ?? deadlineAt);
+    return at === null ? undefined : new Date(at);
   }
 
   async ownSubAccounts(principal: Principal, account: UserVenueAccount): Promise<ReadonlySet<string>> {
@@ -2526,6 +2659,10 @@ export class UserVenueDoor {
     return this.deps.store.find(principal.userId, actionKey);
   }
 
+  async abandon(principal: Principal, actionKey: string): Promise<void> {
+    await this.deps.store.abandonMarkets({ userId: principal.userId, businessKey: actionKey });
+  }
+
   async withdrawUnsent(principal: Principal, actionKey: string): Promise<'withdrawn' | 'refused' | 'absent' | 'signed' | 'busy'> {
     if (!(await this.deps.store.find(principal.userId, actionKey))) return 'absent';
     const at = this.deps.now();
@@ -2535,25 +2672,17 @@ export class UserVenueDoor {
       if (!row) return 'absent';
       if (row.signature !== null) return 'signed';
       if (row.lastOutcome?.definite === true && !row.lastOutcome.accepted) return 'refused';
-      await this.deps.store.recordOutcome(
-        principal.userId,
-        actionKey,
-        {
-          definite: true,
-          accepted: false,
-          refusal: {
-            venueId: row.prepared.venueId,
-            code: 'order_final',
-            detail: 'withdrawn before it was signed and sent: nothing reached the venue',
-          },
-          asOf: at,
-        },
-        at,
-      );
+      await this.refuseUnsent(row, 'withdrawn before it was signed and sent: nothing reached the venue');
       return 'withdrawn';
     } finally {
       await this.deps.store.releaseSend(principal.userId, actionKey);
     }
+  }
+
+  private async refuseUnsent(row: StoredVenueAction, detail: string): Promise<VenueSubmitOutcome> {
+    const asOf = this.deps.now();
+    const refusal: VenueRefusal = { venueId: row.prepared.venueId, code: 'order_final', detail };
+    return this.deps.store.recordOutcome(row.userId, row.businessKey, { definite: true, accepted: false, refusal, asOf }, asOf);
   }
 
   async fixedAgentApprovalKey(principal: Principal, agentAddress: string, base: string): Promise<string> {
@@ -2718,6 +2847,10 @@ export class UserVenueDoor {
       }
       const withdrawnSince = withdrawnOutcome(current);
       if (withdrawnSince) return { actionKey: key, outcome: withdrawnSince, readBack: null, replayed: true };
+      if (current.signature === null && expired(current.prepared, this.deps.now().getTime())) {
+        const outcome = await this.refuseUnsent(current, 'it expired before it was signed and sent: nothing reached the venue');
+        return { actionKey: key, outcome, readBack: null, replayed: false };
+      }
       return { ...(await this.send(principal, { key, row: current, signature, caller })), replayed: false };
     } finally {
       await this.deps.store.releaseSend(principal.userId, key);
@@ -2750,7 +2883,10 @@ export class UserVenueDoor {
         });
         assertSignatureMatches(row.prepared, signature);
         await assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread);
-        signed = await this.deps.store.signOnce(principal.userId, key, signature, this.deps.now(), admitted);
+        const claim = await this.marketClaim(venue, row, caller);
+        const sign = (held: MarketClaim | null) =>
+          this.deps.store.signOnce(principal.userId, key, signature, this.deps.now(), held, admitted);
+        signed = claim ? await this.onMarkets({ venue, account: row.prepared.account, claim }, sign) : await sign(null);
       } catch (error) {
         throw markedBeforeSending(error);
       }
@@ -2775,6 +2911,10 @@ export class UserVenueDoor {
         if (settled?.definite) return { actionKey: key, outcome: settled, readBack: null };
       }
     }
+    if (row.signature && expired(p, this.deps.now().getTime())) {
+      const outcome = (await this.deps.store.find(principal.userId, key))?.lastOutcome ?? { definite: false, reason: 'connection_lost' };
+      return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+    }
     let answered: VenueSubmitOutcome;
     try {
       const venue = await this.venue();
@@ -2790,8 +2930,10 @@ export class UserVenueDoor {
       throw error;
     }
     // External: A nonce answer to bytes signed before is no answer about the first send: the venue may have applied it and then
-    // pruned its nonce (Hyperliquid keeps the newest 100, for two days). It stays not definite, to be read back.
-    if (row.signature && answered.definite && !answered.accepted && answered.refusal.code === 'nonce_rejected') {
+    // pruned its nonce (Hyperliquid keeps the newest 100, for two days). It stays not definite, to be read back. Nor is a
+    // refusal near the signed expiry: the venue may only be saying that these bytes have expired by now.
+    const nearExpiry = expired(p, this.deps.now().getTime() + NEAR_EXPIRY_MS);
+    if (row.signature && answered.definite && !answered.accepted && (nearExpiry || answered.refusal.code === 'nonce_rejected')) {
       answered = { definite: false, reason: 'already_submitted' };
     }
     const outcome = await this.deps.store.recordOutcome(principal.userId, key, answered, this.deps.now());
@@ -3006,6 +3148,7 @@ export class UserVenueDoor {
     const doneKey = `${p.venueId}|${p.account.owner.toLowerCase()}|${p.account.subAccount ?? ''}|${p.venueClientOrderId.toLowerCase()}`;
     const done = this.finishedOrders.get(doneKey);
     if (done) return { ...base, state: 'accepted', order: done.value, asOf: done.asOf };
+    const asked = this.deps.now();
     let read: Awaited<ReturnType<UserVenue['orderByClientId']>>;
     try {
       read = await (await this.venue()).orderByClientId(p.account, p.venueClientOrderId);
@@ -3028,19 +3171,34 @@ export class UserVenueDoor {
       return { ...base, state: 'accepted', order: read.value, asOf: read.asOf };
     }
     if (accepted) return { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf };
-    const lapsed = await this.lapsedUnanswered(userId, row);
+    const lapsed = await this.lapsedUnanswered(userId, row, asked);
     if (lapsed) return { ...base, state: 'refused', refusal: lapsed.refusal, order: null, asOf: lapsed.asOf };
     return { ...base, state: 'unknown', reason: 'not_on_venue_yet', order: null, asOf: read.asOf };
+  }
+
+  private async venueClock(account: UserVenueAccount): Promise<number> {
+    try {
+      return (await (await this.venue()).positions(account)).asOf.getTime();
+    } catch (error) {
+      if (error instanceof VenueRefusalError && error.refusal.code === 'venue_down') return Number.NaN;
+      throw error;
+    }
+  }
+
+  private async cannotLand({ expiresAtMs, signedExpiryMs, account }: PreparedVenueAction, at: Date): Promise<boolean> {
+    if (typeof expiresAtMs !== 'number' || !Number.isFinite(expiresAtMs)) return false;
+    const lapsesAt = signedExpiryMs === undefined ? expiresAtMs + NONCE_WINDOW_MARGIN_MS : signedExpiryMs + SIGNED_EXPIRY_MARGIN_MS;
+    if (at.getTime() < lapsesAt) return false;
+    return signedExpiryMs === undefined || (await this.venueClock(account)) >= lapsesAt;
   }
 
   private async lapsedUnanswered(
     userId: string,
     row: StoredVenueAction,
+    at: Date,
   ): Promise<(VenueSubmitOutcome & { definite: true; accepted: false }) | null> {
-    const expiresAtMs = row.prepared.expiresAtMs;
-    if (typeof expiresAtMs !== 'number' || !Number.isFinite(expiresAtMs)) return null;
-    const at = this.deps.now();
-    if (at.getTime() < expiresAtMs + NONCE_WINDOW_MARGIN_MS) return null;
+    const { expiresAtMs, signedExpiryMs } = row.prepared;
+    if (expiresAtMs === undefined || !(await this.cannotLand(row.prepared, at))) return null;
     if (!(await this.deps.store.claimSend(userId, row.businessKey, at, new Date(at.getTime() + SEND_CLAIM_MS)))) return null;
     try {
       const outcome = await this.deps.store.recordOutcome(
@@ -3052,7 +3210,9 @@ export class UserVenueDoor {
           refusal: {
             venueId: row.prepared.venueId,
             code: 'nonce_rejected',
-            detail: `signed and never answered, and the venue has no record of it; its nonce window closed at ${new Date(expiresAtMs).toISOString()}, so the venue can never apply it`,
+            detail: `signed and never answered, and the venue has no record of it; ${
+              signedExpiryMs === undefined ? 'its nonce window closed' : 'it expired'
+            } at ${new Date(expiresAtMs).toISOString()}, so the venue can never apply it`,
           },
           asOf: at,
         },

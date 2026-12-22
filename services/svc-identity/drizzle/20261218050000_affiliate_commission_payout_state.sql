@@ -2080,10 +2080,10 @@ ALTER TABLE ONLY identity.affiliate_share_tokens
     ADD CONSTRAINT affiliate_share_tokens_pkey PRIMARY KEY (token);
 
 ALTER TABLE ONLY identity.agent_key_approvals
-    ADD CONSTRAINT agent_key_approvals_idempotency_key_key UNIQUE (idempotency_key);
+    ADD CONSTRAINT agent_key_approvals_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY identity.agent_key_approvals
-    ADD CONSTRAINT agent_key_approvals_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT agent_key_approvals_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY identity.anti_phishing_audit
     ADD CONSTRAINT anti_phishing_audit_pkey PRIMARY KEY (id);
@@ -2125,10 +2125,10 @@ ALTER TABLE ONLY identity.api_version_defaults
     ADD CONSTRAINT api_version_defaults_pkey PRIMARY KEY (user_id);
 
 ALTER TABLE ONLY identity.approval_policy_row_changes
-    ADD CONSTRAINT approval_policy_row_changes_approval_id_key UNIQUE (approval_id);
+    ADD CONSTRAINT approval_policy_row_changes_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY identity.approval_policy_row_changes
-    ADD CONSTRAINT approval_policy_row_changes_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT approval_policy_row_changes_approval_id_key UNIQUE (approval_id);
 
 ALTER TABLE ONLY identity.approval_policy_rows
     ADD CONSTRAINT approval_policy_rows_pkey PRIMARY KEY (action_type);
@@ -2149,10 +2149,10 @@ ALTER TABLE ONLY identity.blueprint_lifecycle
     ADD CONSTRAINT blueprint_lifecycle_pkey PRIMARY KEY (user_id, blueprint_id);
 
 ALTER TABLE ONLY identity.compromise_case_notes
-    ADD CONSTRAINT compromise_case_notes_case_id_client_request_id_key UNIQUE (case_id, client_request_id);
+    ADD CONSTRAINT compromise_case_notes_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY identity.compromise_case_notes
-    ADD CONSTRAINT compromise_case_notes_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT compromise_case_notes_case_id_client_request_id_key UNIQUE (case_id, client_request_id);
 
 ALTER TABLE ONLY identity.compromise_case_reviews
     ADD CONSTRAINT compromise_case_reviews_pkey PRIMARY KEY (case_id, item);
@@ -2179,10 +2179,10 @@ ALTER TABLE ONLY identity.customer_step_ups
     ADD CONSTRAINT customer_step_ups_pkey PRIMARY KEY (challenge_id);
 
 ALTER TABLE ONLY identity.death_notices
-    ADD CONSTRAINT death_notices_case_key UNIQUE (subject_user_id, case_ref);
+    ADD CONSTRAINT death_notices_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY identity.death_notices
-    ADD CONSTRAINT death_notices_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT death_notices_case_key UNIQUE (subject_user_id, case_ref);
 
 ALTER TABLE ONLY identity.developer_sandbox_keys
     ADD CONSTRAINT developer_sandbox_keys_pkey PRIMARY KEY (api_key_id);
@@ -2296,16 +2296,16 @@ ALTER TABLE ONLY identity.navigator_session_projections
     ADD CONSTRAINT navigator_session_projections_pkey PRIMARY KEY (session_id);
 
 ALTER TABLE ONLY identity.oauth_apps
-    ADD CONSTRAINT oauth_apps_client_id_key UNIQUE (client_id);
+    ADD CONSTRAINT oauth_apps_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY identity.oauth_apps
-    ADD CONSTRAINT oauth_apps_developer_user_id_name_key_key UNIQUE (developer_user_id, name_key);
+    ADD CONSTRAINT oauth_apps_client_id_key UNIQUE (client_id);
 
 ALTER TABLE ONLY identity.oauth_apps
     ADD CONSTRAINT oauth_apps_developer_user_id_request_id_key UNIQUE (developer_user_id, request_id);
 
 ALTER TABLE ONLY identity.oauth_apps
-    ADD CONSTRAINT oauth_apps_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT oauth_apps_developer_user_id_name_key_key UNIQUE (developer_user_id, name_key);
 
 ALTER TABLE ONLY identity.oauth_codes
     ADD CONSTRAINT oauth_codes_pkey PRIMARY KEY (code_hash);
@@ -2314,10 +2314,10 @@ ALTER TABLE ONLY identity.oauth_tokens
     ADD CONSTRAINT oauth_tokens_pkey PRIMARY KEY (token_hash);
 
 ALTER TABLE ONLY identity.operation_identity_decisions
-    ADD CONSTRAINT operation_identity_decisions_grant_id_key UNIQUE (grant_id);
+    ADD CONSTRAINT operation_identity_decisions_pkey PRIMARY KEY (service, kind, business_id);
 
 ALTER TABLE ONLY identity.operation_identity_decisions
-    ADD CONSTRAINT operation_identity_decisions_pkey PRIMARY KEY (service, kind, business_id);
+    ADD CONSTRAINT operation_identity_decisions_grant_id_key UNIQUE (grant_id);
 
 ALTER TABLE ONLY identity.operator_read_audit
     ADD CONSTRAINT operator_read_audit_pkey PRIMARY KEY (audit_id);
@@ -2380,19 +2380,19 @@ ALTER TABLE ONLY identity.referral_activity
     ADD CONSTRAINT referral_activity_pkey PRIMARY KEY (user_id);
 
 ALTER TABLE ONLY identity.referral_codes
-    ADD CONSTRAINT referral_codes_code_key UNIQUE (code);
+    ADD CONSTRAINT referral_codes_pkey PRIMARY KEY (user_id);
 
 ALTER TABLE ONLY identity.referral_codes
-    ADD CONSTRAINT referral_codes_pkey PRIMARY KEY (user_id);
+    ADD CONSTRAINT referral_codes_code_key UNIQUE (code);
 
 ALTER TABLE ONLY identity.referral_edges
     ADD CONSTRAINT referral_edges_pkey PRIMARY KEY (user_id);
 
 ALTER TABLE ONLY identity.referral_lapses
-    ADD CONSTRAINT referral_lapses_edge_uq UNIQUE (user_id, referrer_id, attributed_at);
+    ADD CONSTRAINT referral_lapses_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY identity.referral_lapses
-    ADD CONSTRAINT referral_lapses_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT referral_lapses_edge_uq UNIQUE (user_id, referrer_id, attributed_at);
 
 ALTER TABLE ONLY identity.referral_rebind_requests
     ADD CONSTRAINT referral_rebind_requests_pkey PRIMARY KEY (id);
@@ -2407,10 +2407,10 @@ ALTER TABLE ONLY identity.saved_recipients
     ADD CONSTRAINT saved_recipients_pkey PRIMARY KEY (owner_id, recipient_id);
 
 ALTER TABLE ONLY identity.security_factor_events
-    ADD CONSTRAINT security_factor_events_notice_key_key UNIQUE (notice_key);
+    ADD CONSTRAINT security_factor_events_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY identity.security_factor_events
-    ADD CONSTRAINT security_factor_events_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT security_factor_events_notice_key_key UNIQUE (notice_key);
 
 ALTER TABLE ONLY identity.self_freeze_links
     ADD CONSTRAINT self_freeze_links_pkey PRIMARY KEY (id);
@@ -2431,10 +2431,10 @@ ALTER TABLE ONLY identity.signin_challenges_used
     ADD CONSTRAINT signin_challenges_used_pkey PRIMARY KEY (token_hash);
 
 ALTER TABLE ONLY identity.signin_phones
-    ADD CONSTRAINT signin_phones_phone_key UNIQUE (phone);
+    ADD CONSTRAINT signin_phones_pkey PRIMARY KEY (user_id);
 
 ALTER TABLE ONLY identity.signin_phones
-    ADD CONSTRAINT signin_phones_pkey PRIMARY KEY (user_id);
+    ADD CONSTRAINT signin_phones_phone_key UNIQUE (phone);
 
 ALTER TABLE ONLY identity.signup_drafts
     ADD CONSTRAINT signup_drafts_pkey PRIMARY KEY (flow_id);
@@ -2458,10 +2458,10 @@ ALTER TABLE ONLY identity.staff_invite_tokens
     ADD CONSTRAINT staff_invite_tokens_pkey PRIMARY KEY (token_hash);
 
 ALTER TABLE ONLY identity.staff_members
-    ADD CONSTRAINT staff_members_approval_id_key UNIQUE (approval_id);
+    ADD CONSTRAINT staff_members_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY identity.staff_members
-    ADD CONSTRAINT staff_members_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT staff_members_approval_id_key UNIQUE (approval_id);
 
 ALTER TABLE ONLY identity.staff_members
     ADD CONSTRAINT staff_members_request_id_key UNIQUE (request_id);
@@ -2485,13 +2485,13 @@ ALTER TABLE ONLY identity.support_account_freezes
     ADD CONSTRAINT support_account_freezes_ticket_id_restriction_version_key UNIQUE (ticket_id, restriction_version);
 
 ALTER TABLE ONLY identity.support_recovery_cases
-    ADD CONSTRAINT support_recovery_cases_opened_by_open_request_id_key UNIQUE (opened_by, open_request_id);
-
-ALTER TABLE ONLY identity.support_recovery_cases
     ADD CONSTRAINT support_recovery_cases_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY identity.support_recovery_cases
     ADD CONSTRAINT support_recovery_cases_token_hash_key UNIQUE (token_hash);
+
+ALTER TABLE ONLY identity.support_recovery_cases
+    ADD CONSTRAINT support_recovery_cases_opened_by_open_request_id_key UNIQUE (opened_by, open_request_id);
 
 ALTER TABLE ONLY identity.support_withdrawal_freezes
     ADD CONSTRAINT support_withdrawal_freezes_pkey PRIMARY KEY (id);
@@ -2503,10 +2503,10 @@ ALTER TABLE ONLY identity.totp_pending_enrolments
     ADD CONSTRAINT totp_pending_enrolments_pkey PRIMARY KEY (user_id);
 
 ALTER TABLE ONLY identity.trading_checks
-    ADD CONSTRAINT trading_checks_business_key_key UNIQUE (business_key);
+    ADD CONSTRAINT trading_checks_pkey PRIMARY KEY (user_id);
 
 ALTER TABLE ONLY identity.trading_checks
-    ADD CONSTRAINT trading_checks_pkey PRIMARY KEY (user_id);
+    ADD CONSTRAINT trading_checks_business_key_key UNIQUE (business_key);
 
 ALTER TABLE ONLY identity.trading_restrictions
     ADD CONSTRAINT trading_restrictions_pkey PRIMARY KEY (user_id);
@@ -2546,17 +2546,17 @@ ALTER TABLE ONLY identity.xp_events
 
 CREATE INDEX account_appeal_events_appeal_idx ON identity.account_appeal_events USING btree (appeal_id, id);
 
+CREATE UNIQUE INDEX account_appeals_request_uq ON identity.account_appeals USING btree (user_id, client_request_id);
+
 CREATE UNIQUE INDEX account_appeals_one_open_uq ON identity.account_appeals USING btree (user_id, restriction_ref) WHERE (status = ANY (ARRAY['submitted'::text, 'in_review'::text]));
 
 CREATE INDEX account_appeals_open_idx ON identity.account_appeals USING btree (created_at) WHERE (status = ANY (ARRAY['submitted'::text, 'in_review'::text]));
 
-CREATE UNIQUE INDEX account_appeals_request_uq ON identity.account_appeals USING btree (user_id, client_request_id);
-
 CREATE UNIQUE INDEX account_closures_client_idx ON identity.account_closures USING btree (user_id, client_request_id);
 
-CREATE INDEX account_closures_due_idx ON identity.account_closures USING btree (effective_at, id) WHERE (status = 'requested'::text);
-
 CREATE UNIQUE INDEX account_closures_one_open_idx ON identity.account_closures USING btree (user_id) WHERE (status = 'requested'::text);
+
+CREATE INDEX account_closures_due_idx ON identity.account_closures USING btree (effective_at, id) WHERE (status = 'requested'::text);
 
 CREATE UNIQUE INDEX account_limit_events_request_idx ON identity.account_limit_events USING btree (request_id) WHERE stored;
 
@@ -2568,9 +2568,9 @@ CREATE INDEX account_security_locks_user_idx ON identity.account_security_locks 
 
 CREATE UNIQUE INDEX account_self_freezes_one_open_uq ON identity.account_self_freezes USING btree (user_id) WHERE (state = 'frozen'::text);
 
-CREATE INDEX account_self_freezes_unpublished_idx ON identity.account_self_freezes USING btree (since) WHERE (published_at IS NULL);
-
 CREATE INDEX account_self_freezes_user_idx ON identity.account_self_freezes USING btree (user_id, since DESC);
+
+CREATE INDEX account_self_freezes_unpublished_idx ON identity.account_self_freezes USING btree (since) WHERE (published_at IS NULL);
 
 CREATE UNIQUE INDEX action_approval_votes_person_idx ON identity.action_approval_votes USING btree (approval_id, lower(approver_id));
 
@@ -2580,9 +2580,9 @@ CREATE INDEX action_approvals_status_exp_idx ON identity.action_approvals USING 
 
 CREATE INDEX affiliate_commission_accruals_beneficiary_idx ON identity.affiliate_commission_accruals USING btree (beneficiary_id, accrued_at DESC);
 
-CREATE UNIQUE INDEX affiliate_commission_accruals_fee_event_hop_uq ON identity.affiliate_commission_accruals USING btree (fee_event_id, hop);
-
 CREATE INDEX affiliate_commission_accruals_fee_event_idx ON identity.affiliate_commission_accruals USING btree (fee_event_id);
+
+CREATE UNIQUE INDEX affiliate_commission_accruals_fee_event_hop_uq ON identity.affiliate_commission_accruals USING btree (fee_event_id, hop);
 
 CREATE INDEX affiliate_commission_accruals_payout_due_idx ON identity.affiliate_commission_accruals USING btree (payout_next_attempt_at) WHERE (payout_status <> 'paid'::text);
 
@@ -2610,25 +2610,25 @@ CREATE INDEX api_key_request_nonces_expires_idx ON identity.api_key_request_nonc
 
 CREATE UNIQUE INDEX api_key_rotation_requests_waiting_uq ON identity.api_key_rotation_requests USING btree (key_id) WHERE (status = 'waiting'::text);
 
+CREATE UNIQUE INDEX api_keys_hash_idx ON identity.api_keys USING btree (key_hash);
+
+CREATE INDEX api_keys_user_idx ON identity.api_keys USING btree (user_id, revoked);
+
 CREATE INDEX api_keys_account_idx ON identity.api_keys USING btree (account_id) WHERE (account_id IS NOT NULL);
 
-CREATE UNIQUE INDEX api_keys_hash_idx ON identity.api_keys USING btree (key_hash);
+CREATE INDEX api_keys_user_lower_name_idx ON identity.api_keys USING btree (user_id, lower(name)) WHERE (revoked = false);
 
 CREATE INDEX api_keys_org_idx ON identity.api_keys USING btree (org_id) WHERE (org_id IS NOT NULL);
 
 CREATE UNIQUE INDEX api_keys_rotated_from_uq ON identity.api_keys USING btree (rotated_from) WHERE (rotated_from IS NOT NULL);
 
-CREATE INDEX api_keys_user_idx ON identity.api_keys USING btree (user_id, revoked);
-
-CREATE INDEX api_keys_user_lower_name_idx ON identity.api_keys USING btree (user_id, lower(name)) WHERE (revoked = false);
-
 CREATE INDEX api_limit_audit_created_idx ON identity.api_limit_audit USING btree (created_at DESC);
 
 CREATE UNIQUE INDEX api_limit_requests_request_uq ON identity.api_limit_requests USING btree (user_id, request_id);
 
-CREATE INDEX api_limit_requests_user_idx ON identity.api_limit_requests USING btree (user_id, created_at DESC);
-
 CREATE UNIQUE INDEX api_limit_requests_waiting_uq ON identity.api_limit_requests USING btree (key_id) WHERE (status = 'waiting'::text);
+
+CREATE INDEX api_limit_requests_user_idx ON identity.api_limit_requests USING btree (user_id, created_at DESC);
 
 CREATE INDEX auth_flows_subject_idx ON identity.auth_flows USING btree (subject_hash, kind, created_at DESC);
 
@@ -2654,9 +2654,9 @@ CREATE UNIQUE INDEX customer_detail_reviews_one_open_idx ON identity.customer_de
 
 CREATE INDEX customer_detail_reviews_user_idx ON identity.customer_detail_reviews USING btree (user_id, requested_at DESC);
 
-CREATE UNIQUE INDEX customer_step_ups_approval_uidx ON identity.customer_step_ups USING btree (approval_id) WHERE (approval_id IS NOT NULL);
-
 CREATE INDEX customer_step_ups_user_created_idx ON identity.customer_step_ups USING btree (user_id, created_at);
+
+CREATE UNIQUE INDEX customer_step_ups_approval_uidx ON identity.customer_step_ups USING btree (approval_id) WHERE (approval_id IS NOT NULL);
 
 CREATE UNIQUE INDEX customer_step_ups_webauthn_uidx ON identity.customer_step_ups USING btree (webauthn_challenge) WHERE (webauthn_challenge IS NOT NULL);
 
@@ -2690,33 +2690,33 @@ CREATE INDEX handle_audit_user_idx ON identity.handle_audit USING btree (user_id
 
 CREATE INDEX kyc_case_events_unpublished_idx ON identity.kyc_case_events USING btree (at) WHERE (published_at IS NULL);
 
-CREATE INDEX kyc_cases_previous_idx ON identity.kyc_cases USING btree (previous_case_id) WHERE (previous_case_id IS NOT NULL);
-
 CREATE INDEX kyc_cases_user_idx ON identity.kyc_cases USING btree (user_id, created_at DESC);
+
+CREATE INDEX kyc_cases_previous_idx ON identity.kyc_cases USING btree (previous_case_id) WHERE (previous_case_id IS NOT NULL);
 
 CREATE INDEX kyc_documents_user_idx ON identity.kyc_documents USING btree (user_id, created_at);
 
-CREATE INDEX kyc_pending_idx ON identity.kyc_records USING btree (status, created_at);
-
-CREATE UNIQUE INDEX kyc_poa_submissions_pending_once ON identity.kyc_poa_submissions USING btree (user_id, type, country, issued_on, file_sha256) WHERE (status = 'submitted'::text);
+CREATE INDEX kyc_user_idx ON identity.kyc_records USING btree (user_id, status);
 
 CREATE INDEX kyc_poa_submissions_user_idx ON identity.kyc_poa_submissions USING btree (user_id, created_at DESC);
+
+CREATE UNIQUE INDEX kyc_poa_submissions_pending_once ON identity.kyc_poa_submissions USING btree (user_id, type, country, issued_on, file_sha256) WHERE (status = 'submitted'::text);
 
 CREATE INDEX kyc_profile_submissions_user_idx ON identity.kyc_profile_submissions USING btree (user_id, submitted_at DESC);
 
 CREATE INDEX kyc_selfie_handoffs_user_idx ON identity.kyc_selfie_handoffs USING btree (user_id, created_at DESC);
 
-CREATE UNIQUE INDEX kyc_selfies_provided_once ON identity.kyc_selfies USING btree (user_id) WHERE (status = 'provided'::text);
-
 CREATE INDEX kyc_selfies_user_idx ON identity.kyc_selfies USING btree (user_id, created_at DESC);
 
-CREATE INDEX kyc_user_idx ON identity.kyc_records USING btree (user_id, status);
+CREATE UNIQUE INDEX kyc_selfies_provided_once ON identity.kyc_selfies USING btree (user_id) WHERE (status = 'provided'::text);
+
+CREATE INDEX kyc_pending_idx ON identity.kyc_records USING btree (status, created_at);
 
 CREATE INDEX location_consent_events_user_idx ON identity.location_consent_events USING btree (user_id, changed_at DESC, id DESC);
 
-CREATE UNIQUE INDEX mail_outbox_dedupe_key_uq ON identity.mail_outbox USING btree (dedupe_key) WHERE (dedupe_key IS NOT NULL);
-
 CREATE INDEX mail_outbox_pending_idx ON identity.mail_outbox USING btree (created_at) WHERE (status = 'pending'::text);
+
+CREATE UNIQUE INDEX mail_outbox_dedupe_key_uq ON identity.mail_outbox USING btree (dedupe_key) WHERE (dedupe_key IS NOT NULL);
 
 CREATE INDEX mail_source_attempts_door_source_created_idx ON identity.mail_source_attempts USING btree (door, source_hash, created_at);
 
@@ -2744,9 +2744,9 @@ CREATE INDEX organizations_created_by_idx ON identity.organizations USING btree 
 
 CREATE UNIQUE INDEX partner_applications_one_live_uq ON identity.partner_applications USING btree (user_id) WHERE (state = ANY (ARRAY['submitted'::text, 'approved'::text]));
 
-CREATE INDEX partner_applications_queue_idx ON identity.partner_applications USING btree (created_at) WHERE (state = 'submitted'::text);
-
 CREATE INDEX partner_applications_user_idx ON identity.partner_applications USING btree (user_id, created_at DESC);
+
+CREATE INDEX partner_applications_queue_idx ON identity.partner_applications USING btree (created_at) WHERE (state = 'submitted'::text);
 
 CREATE UNIQUE INDEX password_reset_proofs_code_hash_idx ON identity.password_reset_proofs USING btree (code_hash);
 
@@ -2768,9 +2768,9 @@ CREATE INDEX recovery_keys_live_idx ON identity.recovery_keys USING btree (user_
 
 CREATE INDEX referral_edges_referrer_idx ON identity.referral_edges USING btree (referrer_id, attributed_at DESC);
 
-CREATE INDEX referral_lapses_lapsed_idx ON identity.referral_lapses USING btree (lapsed_at DESC);
-
 CREATE INDEX referral_lapses_user_idx ON identity.referral_lapses USING btree (user_id, lapsed_at DESC);
+
+CREATE INDEX referral_lapses_lapsed_idx ON identity.referral_lapses USING btree (lapsed_at DESC);
 
 CREATE UNIQUE INDEX referral_rebind_one_open_uq ON identity.referral_rebind_requests USING btree (user_id) WHERE (state = ANY (ARRAY['submitted'::text, 'under_review'::text]));
 
@@ -2780,11 +2780,11 @@ CREATE INDEX saved_recipients_owner_idx ON identity.saved_recipients USING btree
 
 CREATE INDEX security_factor_events_unpublished_idx ON identity.security_factor_events USING btree (created_at) WHERE (published_at IS NULL);
 
-CREATE INDEX security_factor_events_unreviewed_device_idx ON identity.security_factor_events USING btree (trusted_device_id) WHERE ((change = 'new_device'::text) AND (reviewed_at IS NULL));
+CREATE INDEX security_factor_events_user_idx ON identity.security_factor_events USING btree (user_id);
 
 CREATE INDEX security_factor_events_unreviewed_idx ON identity.security_factor_events USING btree (user_id) WHERE ((change = 'new_device'::text) AND (reviewed_at IS NULL));
 
-CREATE INDEX security_factor_events_user_idx ON identity.security_factor_events USING btree (user_id);
+CREATE INDEX security_factor_events_unreviewed_device_idx ON identity.security_factor_events USING btree (trusted_device_id) WHERE ((change = 'new_device'::text) AND (reviewed_at IS NULL));
 
 CREATE UNIQUE INDEX self_freeze_links_token_uq ON identity.self_freeze_links USING btree (token_hash);
 
@@ -2820,13 +2820,13 @@ CREATE INDEX sub_account_label_audit_sub_idx ON identity.sub_account_label_audit
 
 CREATE INDEX sub_accounts_parent_idx ON identity.sub_accounts USING btree (parent_user_id);
 
-CREATE UNIQUE INDEX sub_accounts_parent_nickname_uq ON identity.sub_accounts USING btree (parent_user_id, lower(nickname)) WHERE (nickname IS NOT NULL);
-
 CREATE INDEX sub_accounts_parent_revoked_idx ON identity.sub_accounts USING btree (parent_user_id, revoked);
 
-CREATE INDEX support_account_freezes_unpublished_idx ON identity.support_account_freezes USING btree (recorded_at) WHERE (published_at IS NULL);
+CREATE UNIQUE INDEX sub_accounts_parent_nickname_uq ON identity.sub_accounts USING btree (parent_user_id, lower(nickname)) WHERE (nickname IS NOT NULL);
 
 CREATE INDEX support_account_freezes_user_idx ON identity.support_account_freezes USING btree (user_id, recorded_at DESC);
+
+CREATE INDEX support_account_freezes_unpublished_idx ON identity.support_account_freezes USING btree (recorded_at) WHERE (published_at IS NULL);
 
 CREATE UNIQUE INDEX support_recovery_cases_one_open_uq ON identity.support_recovery_cases USING btree (user_id) WHERE (state = ANY (ARRAY['open'::text, 'link_sent'::text]));
 
@@ -2836,25 +2836,25 @@ CREATE INDEX support_withdrawal_freezes_user_idx ON identity.support_withdrawal_
 
 CREATE INDEX totp_pending_enrolments_expires_idx ON identity.totp_pending_enrolments USING btree (expires_at);
 
-CREATE INDEX trusted_devices_user_idx ON identity.trusted_devices USING btree (user_id);
-
 CREATE UNIQUE INDEX trusted_devices_user_key_live_idx ON identity.trusted_devices USING btree (user_id, device_key_hash) WHERE (removed_at IS NULL);
+
+CREATE INDEX trusted_devices_user_idx ON identity.trusted_devices USING btree (user_id);
 
 CREATE UNIQUE INDEX user_phones_phone_idx ON identity.user_phones USING btree (phone);
 
-CREATE UNIQUE INDEX users_email_idx ON identity.users USING btree (email);
-
 CREATE UNIQUE INDEX users_handle_idx ON identity.users USING btree (handle);
 
-CREATE UNIQUE INDEX waitlist_entries_code_idx ON identity.waitlist_entries USING btree (referral_code);
+CREATE UNIQUE INDEX users_email_idx ON identity.users USING btree (email);
 
 CREATE UNIQUE INDEX waitlist_entries_email_idx ON identity.waitlist_entries USING btree (email);
 
+CREATE UNIQUE INDEX waitlist_entries_code_idx ON identity.waitlist_entries USING btree (referral_code);
+
 CREATE UNIQUE INDEX waitlist_entries_position_idx ON identity.waitlist_entries USING btree ("position");
 
-CREATE INDEX waitlist_entries_rank_idx ON identity.waitlist_entries USING btree (referred_count DESC, "position");
-
 CREATE INDEX waitlist_entries_referred_by_idx ON identity.waitlist_entries USING btree (referred_by);
+
+CREATE INDEX waitlist_entries_rank_idx ON identity.waitlist_entries USING btree (referred_count DESC, "position");
 
 CREATE UNIQUE INDEX waitlist_releases_key_idx ON identity.waitlist_releases USING btree (release_key);
 
@@ -2898,155 +2898,71 @@ CREATE TRIGGER users_email_change_clears_verification BEFORE UPDATE OF email ON 
 
 CREATE TRIGGER users_email_change_consumes_proofs AFTER UPDATE OF email ON identity.users FOR EACH ROW EXECUTE FUNCTION identity.consume_email_proofs_on_email_change();
 
-ALTER TABLE ONLY identity.account_appeal_events
-    ADD CONSTRAINT account_appeal_events_appeal_id_fkey FOREIGN KEY (appeal_id) REFERENCES identity.account_appeals(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.profiles
+    ADD CONSTRAINT profiles_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.account_appeals
-    ADD CONSTRAINT account_appeals_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.kyc_records
+    ADD CONSTRAINT kyc_records_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.account_closures
-    ADD CONSTRAINT account_closures_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
+ALTER TABLE ONLY identity.rank_state
+    ADD CONSTRAINT rank_state_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.account_limit_overrides
-    ADD CONSTRAINT account_limit_overrides_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.xp_events
+    ADD CONSTRAINT xp_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.account_security_locks
-    ADD CONSTRAINT account_security_locks_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.account_self_freezes
-    ADD CONSTRAINT account_self_freezes_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.account_tier_assignments
-    ADD CONSTRAINT account_tier_assignments_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.action_approval_votes
-    ADD CONSTRAINT action_approval_votes_approval_id_fkey FOREIGN KEY (approval_id) REFERENCES identity.action_approvals(approval_id);
-
-ALTER TABLE ONLY identity.affiliate_share_hits
-    ADD CONSTRAINT affiliate_share_hits_token_fkey FOREIGN KEY (token) REFERENCES identity.affiliate_share_tokens(token) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.agent_key_approvals
-    ADD CONSTRAINT agent_key_approvals_key_id_fkey FOREIGN KEY (key_id) REFERENCES identity.api_keys(id);
-
-ALTER TABLE ONLY identity.anti_phishing_audit
-    ADD CONSTRAINT anti_phishing_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.anti_phishing_codes
-    ADD CONSTRAINT anti_phishing_codes_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.api_key_action_audit
-    ADD CONSTRAINT api_key_action_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.api_key_calls
-    ADD CONSTRAINT api_key_calls_key_id_fkey FOREIGN KEY (key_id) REFERENCES identity.api_keys(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.api_key_create_requests
-    ADD CONSTRAINT api_key_create_requests_key_id_fkey FOREIGN KEY (key_id) REFERENCES identity.api_keys(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.api_key_create_requests
-    ADD CONSTRAINT api_key_create_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.api_key_operator_revocations
-    ADD CONSTRAINT api_key_operator_revocations_key_id_fkey FOREIGN KEY (key_id) REFERENCES identity.api_keys(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.api_key_operator_revocations
-    ADD CONSTRAINT api_key_operator_revocations_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.api_key_request_nonces
-    ADD CONSTRAINT api_key_request_nonces_key_id_fkey FOREIGN KEY (key_id) REFERENCES identity.api_keys(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.api_key_rotation_requests
-    ADD CONSTRAINT api_key_rotation_requests_key_id_fkey FOREIGN KEY (key_id) REFERENCES identity.api_keys(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.api_key_rotation_requests
-    ADD CONSTRAINT api_key_rotation_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.api_keys
-    ADD CONSTRAINT api_keys_account_id_fkey FOREIGN KEY (account_id) REFERENCES identity.sub_accounts(id);
-
-ALTER TABLE ONLY identity.api_keys
-    ADD CONSTRAINT api_keys_org_id_fkey FOREIGN KEY (org_id) REFERENCES identity.organizations(id);
+ALTER TABLE ONLY identity.sessions
+    ADD CONSTRAINT sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY identity.api_keys
     ADD CONSTRAINT api_keys_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.api_limit_requests
-    ADD CONSTRAINT api_limit_requests_key_id_fkey FOREIGN KEY (key_id) REFERENCES identity.api_keys(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.sub_accounts
+    ADD CONSTRAINT sub_accounts_parent_user_id_fkey FOREIGN KEY (parent_user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.api_limit_requests
-    ADD CONSTRAINT api_limit_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.kyc_documents
+    ADD CONSTRAINT kyc_documents_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.api_version_defaults
-    ADD CONSTRAINT api_version_defaults_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.totp_pending_enrolments
+    ADD CONSTRAINT totp_pending_enrolments_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.waitlist_entries
+    ADD CONSTRAINT waitlist_entries_referred_by_fk FOREIGN KEY (referred_by) REFERENCES identity.waitlist_entries(referral_code);
+
+ALTER TABLE ONLY identity.api_keys
+    ADD CONSTRAINT api_keys_account_id_fkey FOREIGN KEY (account_id) REFERENCES identity.sub_accounts(id);
+
+ALTER TABLE ONLY identity.organizations
+    ADD CONSTRAINT organizations_created_by_fkey FOREIGN KEY (created_by) REFERENCES identity.users(id);
+
+ALTER TABLE ONLY identity.organization_members
+    ADD CONSTRAINT organization_members_org_id_fkey FOREIGN KEY (org_id) REFERENCES identity.organizations(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.organization_members
+    ADD CONSTRAINT organization_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.founder_operator_entitlements
+    ADD CONSTRAINT founder_operator_entitlements_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
+
+ALTER TABLE ONLY identity.founder_control_requests
+    ADD CONSTRAINT founder_control_requests_audit_id_fkey FOREIGN KEY (audit_id) REFERENCES identity.founder_control_audit(audit_id);
 
 ALTER TABLE ONLY identity.auth_attempts
     ADD CONSTRAINT auth_attempts_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.auth_flows
-    ADD CONSTRAINT auth_flows_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.founder_invites_used
+    ADD CONSTRAINT founder_invites_used_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
 
-ALTER TABLE ONLY identity.birth_dates
-    ADD CONSTRAINT birth_dates_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.api_key_request_nonces
+    ADD CONSTRAINT api_key_request_nonces_key_id_fkey FOREIGN KEY (key_id) REFERENCES identity.api_keys(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.blueprint_lifecycle
-    ADD CONSTRAINT blueprint_lifecycle_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.compromise_case_notes
-    ADD CONSTRAINT compromise_case_notes_case_id_fkey FOREIGN KEY (case_id) REFERENCES identity.compromise_cases(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.compromise_case_notes
-    ADD CONSTRAINT compromise_case_notes_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.compromise_case_reviews
-    ADD CONSTRAINT compromise_case_reviews_case_id_fkey FOREIGN KEY (case_id) REFERENCES identity.compromise_cases(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.compromise_cases
-    ADD CONSTRAINT compromise_cases_freeze_id_fkey FOREIGN KEY (freeze_id) REFERENCES identity.account_self_freezes(id);
-
-ALTER TABLE ONLY identity.compromise_cases
-    ADD CONSTRAINT compromise_cases_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.contact_change_audit
-    ADD CONSTRAINT contact_change_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.contact_change_proofs
-    ADD CONSTRAINT contact_change_proofs_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.customer_detail_reviews
-    ADD CONSTRAINT customer_detail_reviews_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.customer_details
-    ADD CONSTRAINT customer_details_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.customer_step_ups
-    ADD CONSTRAINT customer_step_ups_device_key_id_fkey FOREIGN KEY (device_key_id) REFERENCES identity.device_signing_keys(id) ON DELETE SET NULL;
+ALTER TABLE ONLY identity.password_reset_proofs
+    ADD CONSTRAINT password_reset_proofs_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY identity.customer_step_ups
     ADD CONSTRAINT customer_step_ups_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.death_notices
-    ADD CONSTRAINT death_notices_subject_user_id_fkey FOREIGN KEY (subject_user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.developer_sandbox_keys
-    ADD CONSTRAINT developer_sandbox_keys_api_key_id_fkey FOREIGN KEY (api_key_id) REFERENCES identity.api_keys(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.developer_sandbox_keys
-    ADD CONSTRAINT developer_sandbox_keys_sandbox_id_fkey FOREIGN KEY (sandbox_id) REFERENCES identity.developer_sandboxes(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.developer_sandboxes
-    ADD CONSTRAINT developer_sandboxes_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.device_authorisations
-    ADD CONSTRAINT device_authorisations_flow_id_fkey FOREIGN KEY (flow_id) REFERENCES identity.auth_flows(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.device_authorisations
-    ADD CONSTRAINT device_authorisations_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.device_signing_keys
-    ADD CONSTRAINT device_signing_keys_trusted_device_id_fkey FOREIGN KEY (trusted_device_id) REFERENCES identity.trusted_devices(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.device_signing_keys
-    ADD CONSTRAINT device_signing_keys_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.email_confirmation_proofs
+    ADD CONSTRAINT email_confirmation_proofs_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY identity.email_confirmation_attempts
     ADD CONSTRAINT email_confirmation_attempts_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
@@ -3054,92 +2970,65 @@ ALTER TABLE ONLY identity.email_confirmation_attempts
 ALTER TABLE ONLY identity.email_confirmation_audit
     ADD CONSTRAINT email_confirmation_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.email_confirmation_proofs
-    ADD CONSTRAINT email_confirmation_proofs_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.saved_recipients
+    ADD CONSTRAINT saved_recipients_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES identity.users(id);
 
-ALTER TABLE ONLY identity.extra_controls
-    ADD CONSTRAINT extra_controls_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.saved_recipients
+    ADD CONSTRAINT saved_recipients_recipient_id_fkey FOREIGN KEY (recipient_id) REFERENCES identity.users(id);
 
-ALTER TABLE ONLY identity.founder_control_requests
-    ADD CONSTRAINT founder_control_requests_audit_id_fkey FOREIGN KEY (audit_id) REFERENCES identity.founder_control_audit(audit_id);
+ALTER TABLE ONLY identity.saved_recipient_commands
+    ADD CONSTRAINT saved_recipient_commands_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES identity.users(id);
 
-ALTER TABLE ONLY identity.founder_invites_used
-    ADD CONSTRAINT founder_invites_used_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
+ALTER TABLE ONLY identity.payee_search_audit
+    ADD CONSTRAINT payee_search_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
 
-ALTER TABLE ONLY identity.founder_operator_entitlements
-    ADD CONSTRAINT founder_operator_entitlements_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
+ALTER TABLE ONLY identity.trading_restrictions
+    ADD CONSTRAINT trading_restrictions_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
 
 ALTER TABLE ONLY identity.founder_session_scope_audit
     ADD CONSTRAINT founder_session_scope_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
 
-ALTER TABLE ONLY identity.handle_audit
-    ADD CONSTRAINT handle_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
+ALTER TABLE ONLY identity.user_preferences
+    ADD CONSTRAINT user_preferences_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
 
-ALTER TABLE ONLY identity.handle_lookup_budget
-    ADD CONSTRAINT handle_lookup_budget_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.user_preference_receipts
+    ADD CONSTRAINT user_preference_receipts_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
 
-ALTER TABLE ONLY identity.kyc_capabilities
-    ADD CONSTRAINT kyc_capabilities_case_id_fkey FOREIGN KEY (case_id) REFERENCES identity.kyc_cases(id) ON DELETE SET NULL;
+ALTER TABLE ONLY identity.profile_audit
+    ADD CONSTRAINT profile_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.kyc_capabilities
-    ADD CONSTRAINT kyc_capabilities_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.contact_change_proofs
+    ADD CONSTRAINT contact_change_proofs_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.kyc_capability_events
-    ADD CONSTRAINT kyc_capability_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.contact_change_audit
+    ADD CONSTRAINT contact_change_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.kyc_case_events
-    ADD CONSTRAINT kyc_case_events_case_id_fkey FOREIGN KEY (case_id) REFERENCES identity.kyc_cases(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.user_phones
+    ADD CONSTRAINT user_phones_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.kyc_cases
-    ADD CONSTRAINT kyc_cases_previous_case_id_fkey FOREIGN KEY (previous_case_id) REFERENCES identity.kyc_cases(id) ON DELETE SET NULL;
+ALTER TABLE ONLY identity.pay_step_up_proofs
+    ADD CONSTRAINT pay_step_up_proofs_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
 
-ALTER TABLE ONLY identity.kyc_cases
-    ADD CONSTRAINT kyc_cases_record_id_fkey FOREIGN KEY (record_id) REFERENCES identity.kyc_records(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.pay_step_up_mints
+    ADD CONSTRAINT pay_step_up_mints_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
 
-ALTER TABLE ONLY identity.kyc_cases
-    ADD CONSTRAINT kyc_cases_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.api_key_action_audit
+    ADD CONSTRAINT api_key_action_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
 
-ALTER TABLE ONLY identity.kyc_documents
-    ADD CONSTRAINT kyc_documents_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.account_closures
+    ADD CONSTRAINT account_closures_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
 
-ALTER TABLE ONLY identity.kyc_poa_submissions
-    ADD CONSTRAINT kyc_poa_submissions_document_id_fkey FOREIGN KEY (document_id) REFERENCES identity.kyc_documents(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.kyc_poa_submissions
-    ADD CONSTRAINT kyc_poa_submissions_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.kyc_profile_drafts
-    ADD CONSTRAINT kyc_profile_drafts_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.kyc_profile_submissions
-    ADD CONSTRAINT kyc_profile_submissions_record_id_fkey FOREIGN KEY (record_id) REFERENCES identity.kyc_records(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.kyc_profile_submissions
-    ADD CONSTRAINT kyc_profile_submissions_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.kyc_records
-    ADD CONSTRAINT kyc_records_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.kyc_selfie_handoffs
-    ADD CONSTRAINT kyc_selfie_handoffs_selfie_id_fkey FOREIGN KEY (selfie_id) REFERENCES identity.kyc_selfies(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY identity.kyc_selfie_handoffs
-    ADD CONSTRAINT kyc_selfie_handoffs_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.kyc_selfies
-    ADD CONSTRAINT kyc_selfies_document_id_fkey FOREIGN KEY (document_id) REFERENCES identity.kyc_documents(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.kyc_selfies
-    ADD CONSTRAINT kyc_selfies_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.location_consent_events
-    ADD CONSTRAINT location_consent_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.auth_flows
+    ADD CONSTRAINT auth_flows_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY identity.mail_outbox
     ADD CONSTRAINT mail_outbox_flow_id_fkey FOREIGN KEY (flow_id) REFERENCES identity.auth_flows(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.mfa_resets
-    ADD CONSTRAINT mfa_resets_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.social_identities
+    ADD CONSTRAINT social_identities_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
+
+ALTER TABLE ONLY identity.social_flows
+    ADD CONSTRAINT social_flows_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
 
 ALTER TABLE ONLY identity.oauth_apps
     ADD CONSTRAINT oauth_apps_developer_user_id_fkey FOREIGN KEY (developer_user_id) REFERENCES identity.users(id);
@@ -3157,82 +3046,49 @@ ALTER TABLE ONLY identity.oauth_tokens
     ADD CONSTRAINT oauth_tokens_app_id_fkey FOREIGN KEY (app_id) REFERENCES identity.oauth_apps(id);
 
 ALTER TABLE ONLY identity.oauth_tokens
-    ADD CONSTRAINT oauth_tokens_code_hash_fkey FOREIGN KEY (code_hash) REFERENCES identity.oauth_codes(code_hash);
-
-ALTER TABLE ONLY identity.oauth_tokens
     ADD CONSTRAINT oauth_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
 
-ALTER TABLE ONLY identity.org_developer_role_changes
-    ADD CONSTRAINT org_developer_role_changes_org_id_fkey FOREIGN KEY (org_id) REFERENCES identity.organizations(id);
+ALTER TABLE ONLY identity.oauth_tokens
+    ADD CONSTRAINT oauth_tokens_code_hash_fkey FOREIGN KEY (code_hash) REFERENCES identity.oauth_codes(code_hash);
 
-ALTER TABLE ONLY identity.org_developer_roles
-    ADD CONSTRAINT org_developer_roles_org_id_fkey FOREIGN KEY (org_id) REFERENCES identity.organizations(id);
+ALTER TABLE ONLY identity.account_self_freezes
+    ADD CONSTRAINT account_self_freezes_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.sub_account_features
+    ADD CONSTRAINT sub_account_features_sub_account_id_fkey FOREIGN KEY (sub_account_id) REFERENCES identity.sub_accounts(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.api_key_operator_revocations
+    ADD CONSTRAINT api_key_operator_revocations_key_id_fkey FOREIGN KEY (key_id) REFERENCES identity.api_keys(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.api_key_operator_revocations
+    ADD CONSTRAINT api_key_operator_revocations_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY identity.organization_history
     ADD CONSTRAINT organization_history_org_id_fkey FOREIGN KEY (org_id) REFERENCES identity.organizations(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.organization_member_invites
-    ADD CONSTRAINT organization_member_invites_invited_by_fkey FOREIGN KEY (invited_by) REFERENCES identity.users(id);
+ALTER TABLE ONLY identity.sub_account_label_audit
+    ADD CONSTRAINT sub_account_label_audit_sub_account_id_fkey FOREIGN KEY (sub_account_id) REFERENCES identity.sub_accounts(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.organization_member_invites
-    ADD CONSTRAINT organization_member_invites_org_id_fkey FOREIGN KEY (org_id) REFERENCES identity.organizations(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.signup_drafts
+    ADD CONSTRAINT signup_drafts_flow_id_fkey FOREIGN KEY (flow_id) REFERENCES identity.auth_flows(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.organization_member_invites
-    ADD CONSTRAINT organization_member_invites_second_approver_id_fkey FOREIGN KEY (second_approver_id) REFERENCES identity.users(id);
+ALTER TABLE ONLY identity.anti_phishing_codes
+    ADD CONSTRAINT anti_phishing_codes_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.organization_member_invites
-    ADD CONSTRAINT organization_member_invites_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.anti_phishing_audit
+    ADD CONSTRAINT anti_phishing_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.organization_members
-    ADD CONSTRAINT organization_members_org_id_fkey FOREIGN KEY (org_id) REFERENCES identity.organizations(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.account_tier_assignments
+    ADD CONSTRAINT account_tier_assignments_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
 
-ALTER TABLE ONLY identity.organization_members
-    ADD CONSTRAINT organization_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.api_key_create_requests
+    ADD CONSTRAINT api_key_create_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.organizations
-    ADD CONSTRAINT organizations_created_by_fkey FOREIGN KEY (created_by) REFERENCES identity.users(id);
+ALTER TABLE ONLY identity.api_key_create_requests
+    ADD CONSTRAINT api_key_create_requests_key_id_fkey FOREIGN KEY (key_id) REFERENCES identity.api_keys(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.partner_applications
-    ADD CONSTRAINT partner_applications_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.password_reset_proofs
-    ADD CONSTRAINT password_reset_proofs_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.pay_step_up_mints
-    ADD CONSTRAINT pay_step_up_mints_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.pay_step_up_proofs
-    ADD CONSTRAINT pay_step_up_proofs_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.payee_search_audit
-    ADD CONSTRAINT payee_search_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.profile_audit
-    ADD CONSTRAINT profile_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.profiles
-    ADD CONSTRAINT profiles_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.rank_state
-    ADD CONSTRAINT rank_state_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.receive_contact_audit
-    ADD CONSTRAINT receive_contact_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.receive_contacts
-    ADD CONSTRAINT receive_contacts_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.recovery_keys
-    ADD CONSTRAINT recovery_keys_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.recovery_plans
-    ADD CONSTRAINT recovery_plans_heir_user_id_fkey FOREIGN KEY (heir_user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.recovery_plans
-    ADD CONSTRAINT recovery_plans_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.referral_activity
-    ADD CONSTRAINT referral_activity_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.account_security_locks
+    ADD CONSTRAINT account_security_locks_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY identity.referral_codes
     ADD CONSTRAINT referral_codes_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
@@ -3240,107 +3096,8 @@ ALTER TABLE ONLY identity.referral_codes
 ALTER TABLE ONLY identity.referral_rebind_requests
     ADD CONSTRAINT referral_rebind_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.retired_handles
-    ADD CONSTRAINT retired_handles_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.saved_recipient_commands
-    ADD CONSTRAINT saved_recipient_commands_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.saved_recipients
-    ADD CONSTRAINT saved_recipients_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.saved_recipients
-    ADD CONSTRAINT saved_recipients_recipient_id_fkey FOREIGN KEY (recipient_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.security_factor_events
-    ADD CONSTRAINT security_factor_events_trusted_device_id_fkey FOREIGN KEY (trusted_device_id) REFERENCES identity.trusted_devices(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY identity.security_factor_events
-    ADD CONSTRAINT security_factor_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.self_freeze_links
-    ADD CONSTRAINT self_freeze_links_freeze_id_fkey FOREIGN KEY (freeze_id) REFERENCES identity.account_self_freezes(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY identity.self_freeze_links
-    ADD CONSTRAINT self_freeze_links_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.sessions
-    ADD CONSTRAINT sessions_trusted_device_id_fkey FOREIGN KEY (trusted_device_id) REFERENCES identity.trusted_devices(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY identity.sessions
-    ADD CONSTRAINT sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.sign_in_location_signals
-    ADD CONSTRAINT sign_in_location_signals_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.signin_phones
-    ADD CONSTRAINT signin_phones_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.signup_drafts
-    ADD CONSTRAINT signup_drafts_flow_id_fkey FOREIGN KEY (flow_id) REFERENCES identity.auth_flows(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.social_flows
-    ADD CONSTRAINT social_flows_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.social_identities
-    ADD CONSTRAINT social_identities_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.social_posts
-    ADD CONSTRAINT social_posts_author_id_fkey FOREIGN KEY (author_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.staff_account_freezes
-    ADD CONSTRAINT staff_account_freezes_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.staff_invite_tokens
-    ADD CONSTRAINT staff_invite_tokens_staff_id_fkey FOREIGN KEY (staff_id) REFERENCES identity.staff_members(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.staff_members
-    ADD CONSTRAINT staff_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.sub_account_features
-    ADD CONSTRAINT sub_account_features_sub_account_id_fkey FOREIGN KEY (sub_account_id) REFERENCES identity.sub_accounts(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.sub_account_label_audit
-    ADD CONSTRAINT sub_account_label_audit_sub_account_id_fkey FOREIGN KEY (sub_account_id) REFERENCES identity.sub_accounts(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.sub_accounts
-    ADD CONSTRAINT sub_accounts_parent_user_id_fkey FOREIGN KEY (parent_user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.support_account_freezes
-    ADD CONSTRAINT support_account_freezes_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.support_recovery_cases
-    ADD CONSTRAINT support_recovery_cases_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.support_withdrawal_freezes
-    ADD CONSTRAINT support_withdrawal_freezes_lock_id_fkey FOREIGN KEY (lock_id) REFERENCES identity.account_security_locks(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.support_withdrawal_freezes
-    ADD CONSTRAINT support_withdrawal_freezes_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.totp_pending_enrolments
-    ADD CONSTRAINT totp_pending_enrolments_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.trading_checks
-    ADD CONSTRAINT trading_checks_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.trading_restrictions
-    ADD CONSTRAINT trading_restrictions_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.trusted_devices
-    ADD CONSTRAINT trusted_devices_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.user_phones
-    ADD CONSTRAINT user_phones_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY identity.user_preference_receipts
-    ADD CONSTRAINT user_preference_receipts_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.user_preferences
-    ADD CONSTRAINT user_preferences_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
-
-ALTER TABLE ONLY identity.waitlist_entries
-    ADD CONSTRAINT waitlist_entries_referred_by_fk FOREIGN KEY (referred_by) REFERENCES identity.waitlist_entries(referral_code);
+ALTER TABLE ONLY identity.referral_activity
+    ADD CONSTRAINT referral_activity_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY identity.waitlist_releases
     ADD CONSTRAINT waitlist_releases_entry_id_fkey FOREIGN KEY (entry_id) REFERENCES identity.waitlist_entries(id) ON DELETE CASCADE;
@@ -3348,8 +3105,251 @@ ALTER TABLE ONLY identity.waitlist_releases
 ALTER TABLE ONLY identity.waitlist_releases
     ADD CONSTRAINT waitlist_releases_wave_id_fkey FOREIGN KEY (wave_id) REFERENCES identity.waitlist_waves(id) ON DELETE CASCADE;
 
+ALTER TABLE ONLY identity.trusted_devices
+    ADD CONSTRAINT trusted_devices_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.sessions
+    ADD CONSTRAINT sessions_trusted_device_id_fkey FOREIGN KEY (trusted_device_id) REFERENCES identity.trusted_devices(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY identity.device_authorisations
+    ADD CONSTRAINT device_authorisations_flow_id_fkey FOREIGN KEY (flow_id) REFERENCES identity.auth_flows(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.device_authorisations
+    ADD CONSTRAINT device_authorisations_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
 ALTER TABLE ONLY identity.wallet_identities
     ADD CONSTRAINT wallet_identities_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY identity.xp_events
-    ADD CONSTRAINT xp_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY identity.mfa_resets
+    ADD CONSTRAINT mfa_resets_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.customer_details
+    ADD CONSTRAINT customer_details_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.customer_detail_reviews
+    ADD CONSTRAINT customer_detail_reviews_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.security_factor_events
+    ADD CONSTRAINT security_factor_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.account_limit_overrides
+    ADD CONSTRAINT account_limit_overrides_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.support_recovery_cases
+    ADD CONSTRAINT support_recovery_cases_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.recovery_plans
+    ADD CONSTRAINT recovery_plans_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.recovery_plans
+    ADD CONSTRAINT recovery_plans_heir_user_id_fkey FOREIGN KEY (heir_user_id) REFERENCES identity.users(id);
+
+ALTER TABLE ONLY identity.recovery_keys
+    ADD CONSTRAINT recovery_keys_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.death_notices
+    ADD CONSTRAINT death_notices_subject_user_id_fkey FOREIGN KEY (subject_user_id) REFERENCES identity.users(id);
+
+ALTER TABLE ONLY identity.kyc_cases
+    ADD CONSTRAINT kyc_cases_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.kyc_cases
+    ADD CONSTRAINT kyc_cases_record_id_fkey FOREIGN KEY (record_id) REFERENCES identity.kyc_records(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.kyc_cases
+    ADD CONSTRAINT kyc_cases_previous_case_id_fkey FOREIGN KEY (previous_case_id) REFERENCES identity.kyc_cases(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY identity.kyc_case_events
+    ADD CONSTRAINT kyc_case_events_case_id_fkey FOREIGN KEY (case_id) REFERENCES identity.kyc_cases(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.kyc_capabilities
+    ADD CONSTRAINT kyc_capabilities_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.kyc_capabilities
+    ADD CONSTRAINT kyc_capabilities_case_id_fkey FOREIGN KEY (case_id) REFERENCES identity.kyc_cases(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY identity.kyc_capability_events
+    ADD CONSTRAINT kyc_capability_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.kyc_profile_drafts
+    ADD CONSTRAINT kyc_profile_drafts_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.kyc_poa_submissions
+    ADD CONSTRAINT kyc_poa_submissions_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.kyc_poa_submissions
+    ADD CONSTRAINT kyc_poa_submissions_document_id_fkey FOREIGN KEY (document_id) REFERENCES identity.kyc_documents(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.kyc_selfies
+    ADD CONSTRAINT kyc_selfies_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.kyc_selfies
+    ADD CONSTRAINT kyc_selfies_document_id_fkey FOREIGN KEY (document_id) REFERENCES identity.kyc_documents(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.kyc_selfie_handoffs
+    ADD CONSTRAINT kyc_selfie_handoffs_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.kyc_selfie_handoffs
+    ADD CONSTRAINT kyc_selfie_handoffs_selfie_id_fkey FOREIGN KEY (selfie_id) REFERENCES identity.kyc_selfies(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY identity.developer_sandboxes
+    ADD CONSTRAINT developer_sandboxes_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.developer_sandbox_keys
+    ADD CONSTRAINT developer_sandbox_keys_api_key_id_fkey FOREIGN KEY (api_key_id) REFERENCES identity.api_keys(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.developer_sandbox_keys
+    ADD CONSTRAINT developer_sandbox_keys_sandbox_id_fkey FOREIGN KEY (sandbox_id) REFERENCES identity.developer_sandboxes(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.handle_audit
+    ADD CONSTRAINT handle_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
+
+ALTER TABLE ONLY identity.retired_handles
+    ADD CONSTRAINT retired_handles_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
+
+ALTER TABLE ONLY identity.self_freeze_links
+    ADD CONSTRAINT self_freeze_links_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.self_freeze_links
+    ADD CONSTRAINT self_freeze_links_freeze_id_fkey FOREIGN KEY (freeze_id) REFERENCES identity.account_self_freezes(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY identity.action_approval_votes
+    ADD CONSTRAINT action_approval_votes_approval_id_fkey FOREIGN KEY (approval_id) REFERENCES identity.action_approvals(approval_id);
+
+ALTER TABLE ONLY identity.account_appeals
+    ADD CONSTRAINT account_appeals_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.account_appeal_events
+    ADD CONSTRAINT account_appeal_events_appeal_id_fkey FOREIGN KEY (appeal_id) REFERENCES identity.account_appeals(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.affiliate_share_hits
+    ADD CONSTRAINT affiliate_share_hits_token_fkey FOREIGN KEY (token) REFERENCES identity.affiliate_share_tokens(token) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.receive_contacts
+    ADD CONSTRAINT receive_contacts_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
+
+ALTER TABLE ONLY identity.receive_contact_audit
+    ADD CONSTRAINT receive_contact_audit_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
+
+ALTER TABLE ONLY identity.compromise_cases
+    ADD CONSTRAINT compromise_cases_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.compromise_cases
+    ADD CONSTRAINT compromise_cases_freeze_id_fkey FOREIGN KEY (freeze_id) REFERENCES identity.account_self_freezes(id);
+
+ALTER TABLE ONLY identity.compromise_case_reviews
+    ADD CONSTRAINT compromise_case_reviews_case_id_fkey FOREIGN KEY (case_id) REFERENCES identity.compromise_cases(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.compromise_case_notes
+    ADD CONSTRAINT compromise_case_notes_case_id_fkey FOREIGN KEY (case_id) REFERENCES identity.compromise_cases(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.compromise_case_notes
+    ADD CONSTRAINT compromise_case_notes_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.security_factor_events
+    ADD CONSTRAINT security_factor_events_trusted_device_id_fkey FOREIGN KEY (trusted_device_id) REFERENCES identity.trusted_devices(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY identity.api_limit_requests
+    ADD CONSTRAINT api_limit_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.api_limit_requests
+    ADD CONSTRAINT api_limit_requests_key_id_fkey FOREIGN KEY (key_id) REFERENCES identity.api_keys(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.staff_members
+    ADD CONSTRAINT staff_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id);
+
+ALTER TABLE ONLY identity.staff_invite_tokens
+    ADD CONSTRAINT staff_invite_tokens_staff_id_fkey FOREIGN KEY (staff_id) REFERENCES identity.staff_members(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.support_withdrawal_freezes
+    ADD CONSTRAINT support_withdrawal_freezes_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.support_withdrawal_freezes
+    ADD CONSTRAINT support_withdrawal_freezes_lock_id_fkey FOREIGN KEY (lock_id) REFERENCES identity.account_security_locks(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.agent_key_approvals
+    ADD CONSTRAINT agent_key_approvals_key_id_fkey FOREIGN KEY (key_id) REFERENCES identity.api_keys(id);
+
+ALTER TABLE ONLY identity.birth_dates
+    ADD CONSTRAINT birth_dates_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.trading_checks
+    ADD CONSTRAINT trading_checks_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.api_keys
+    ADD CONSTRAINT api_keys_org_id_fkey FOREIGN KEY (org_id) REFERENCES identity.organizations(id);
+
+ALTER TABLE ONLY identity.org_developer_roles
+    ADD CONSTRAINT org_developer_roles_org_id_fkey FOREIGN KEY (org_id) REFERENCES identity.organizations(id);
+
+ALTER TABLE ONLY identity.org_developer_role_changes
+    ADD CONSTRAINT org_developer_role_changes_org_id_fkey FOREIGN KEY (org_id) REFERENCES identity.organizations(id);
+
+ALTER TABLE ONLY identity.api_key_calls
+    ADD CONSTRAINT api_key_calls_key_id_fkey FOREIGN KEY (key_id) REFERENCES identity.api_keys(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.partner_applications
+    ADD CONSTRAINT partner_applications_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.signin_phones
+    ADD CONSTRAINT signin_phones_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.handle_lookup_budget
+    ADD CONSTRAINT handle_lookup_budget_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.api_key_rotation_requests
+    ADD CONSTRAINT api_key_rotation_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.api_key_rotation_requests
+    ADD CONSTRAINT api_key_rotation_requests_key_id_fkey FOREIGN KEY (key_id) REFERENCES identity.api_keys(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.extra_controls
+    ADD CONSTRAINT extra_controls_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.location_consent_events
+    ADD CONSTRAINT location_consent_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.sign_in_location_signals
+    ADD CONSTRAINT sign_in_location_signals_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.api_version_defaults
+    ADD CONSTRAINT api_version_defaults_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.support_account_freezes
+    ADD CONSTRAINT support_account_freezes_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.staff_account_freezes
+    ADD CONSTRAINT staff_account_freezes_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.kyc_profile_submissions
+    ADD CONSTRAINT kyc_profile_submissions_record_id_fkey FOREIGN KEY (record_id) REFERENCES identity.kyc_records(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.kyc_profile_submissions
+    ADD CONSTRAINT kyc_profile_submissions_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.blueprint_lifecycle
+    ADD CONSTRAINT blueprint_lifecycle_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.organization_member_invites
+    ADD CONSTRAINT organization_member_invites_org_id_fkey FOREIGN KEY (org_id) REFERENCES identity.organizations(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.organization_member_invites
+    ADD CONSTRAINT organization_member_invites_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.organization_member_invites
+    ADD CONSTRAINT organization_member_invites_invited_by_fkey FOREIGN KEY (invited_by) REFERENCES identity.users(id);
+
+ALTER TABLE ONLY identity.organization_member_invites
+    ADD CONSTRAINT organization_member_invites_second_approver_id_fkey FOREIGN KEY (second_approver_id) REFERENCES identity.users(id);
+
+ALTER TABLE ONLY identity.device_signing_keys
+    ADD CONSTRAINT device_signing_keys_user_id_fkey FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.device_signing_keys
+    ADD CONSTRAINT device_signing_keys_trusted_device_id_fkey FOREIGN KEY (trusted_device_id) REFERENCES identity.trusted_devices(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY identity.customer_step_ups
+    ADD CONSTRAINT customer_step_ups_device_key_id_fkey FOREIGN KEY (device_key_id) REFERENCES identity.device_signing_keys(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY identity.social_posts
+    ADD CONSTRAINT social_posts_author_id_fkey FOREIGN KEY (author_id) REFERENCES identity.users(id) ON DELETE CASCADE;

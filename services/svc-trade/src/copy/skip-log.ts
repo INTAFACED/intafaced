@@ -159,6 +159,7 @@ const BY_ACCOUNT_CODE_TABLE: Record<AgentAccountCode | UserVenueDoorCode, CopySk
   'trade.venue_order_not_found': 'refused',
   'trade.venue_builder_fee_changed': 'refused',
   'trade.venue_action_unknown': 'refused',
+  'trade.venue_market_busy': 'refused',
   'trade.venue.price_outside_protection': 'refused',
   'trade.venue.spread_too_wide': 'refused',
   'trade.venue_agent_account_only': 'refused',

@@ -4149,10 +4149,10 @@ ALTER TABLE ONLY trade.adl_disclosure_acks
     ADD CONSTRAINT adl_disclosure_acks_pkey PRIMARY KEY (user_id);
 
 ALTER TABLE ONLY trade.affiliate_accruals
-    ADD CONSTRAINT affiliate_accruals_fill_id_key UNIQUE (fill_id);
+    ADD CONSTRAINT affiliate_accruals_pkey PRIMARY KEY (fee_event_id);
 
 ALTER TABLE ONLY trade.affiliate_accruals
-    ADD CONSTRAINT affiliate_accruals_pkey PRIMARY KEY (fee_event_id);
+    ADD CONSTRAINT affiliate_accruals_fill_id_key UNIQUE (fill_id);
 
 ALTER TABLE ONLY trade.algo_parents
     ADD CONSTRAINT algo_parents_pkey PRIMARY KEY (id);
@@ -4173,10 +4173,10 @@ ALTER TABLE ONLY trade.chart_data_class
     ADD CONSTRAINT chart_data_class_pkey PRIMARY KEY (symbol, version);
 
 ALTER TABLE ONLY trade.chart_feed_controls
-    ADD CONSTRAINT chart_feed_controls_approval_uq UNIQUE (approval_id);
+    ADD CONSTRAINT chart_feed_controls_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY trade.chart_feed_controls
-    ADD CONSTRAINT chart_feed_controls_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT chart_feed_controls_approval_uq UNIQUE (approval_id);
 
 ALTER TABLE ONLY trade.chart_feed_controls
     ADD CONSTRAINT chart_feed_controls_version_uq UNIQUE (symbol, version);
@@ -4188,10 +4188,10 @@ ALTER TABLE ONLY trade.chart_owner_values
     ADD CONSTRAINT chart_owner_values_pkey PRIMARY KEY (version);
 
 ALTER TABLE ONLY trade.convert_limits
-    ADD CONSTRAINT convert_limits_client_uq UNIQUE (user_id, client_limit_id);
+    ADD CONSTRAINT convert_limits_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY trade.convert_limits
-    ADD CONSTRAINT convert_limits_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT convert_limits_client_uq UNIQUE (user_id, client_limit_id);
 
 ALTER TABLE ONLY trade.convert_quotes
     ADD CONSTRAINT convert_quotes_pkey PRIMARY KEY (quote_id);
@@ -4212,10 +4212,10 @@ ALTER TABLE ONLY trade.copy_fee_share_funds
     ADD CONSTRAINT copy_fee_share_funds_pkey PRIMARY KEY (venue_id, claim_id);
 
 ALTER TABLE ONLY trade.copy_follow_reserves
-    ADD CONSTRAINT copy_follow_reserves_follow_id_key UNIQUE (follow_id);
+    ADD CONSTRAINT copy_follow_reserves_pkey PRIMARY KEY (reserve_key);
 
 ALTER TABLE ONLY trade.copy_follow_reserves
-    ADD CONSTRAINT copy_follow_reserves_pkey PRIMARY KEY (reserve_key);
+    ADD CONSTRAINT copy_follow_reserves_follow_id_key UNIQUE (follow_id);
 
 ALTER TABLE ONLY trade.copy_follows
     ADD CONSTRAINT copy_follows_pkey PRIMARY KEY (follow_id);
@@ -4239,10 +4239,10 @@ ALTER TABLE ONLY trade.copy_leader_listing_audit
     ADD CONSTRAINT copy_leader_listing_audit_pkey PRIMARY KEY (audit_id);
 
 ALTER TABLE ONLY trade.copy_leader_listings
-    ADD CONSTRAINT copy_leader_listings_leader_user_id_key UNIQUE (leader_user_id);
+    ADD CONSTRAINT copy_leader_listings_pkey PRIMARY KEY (leader_ref);
 
 ALTER TABLE ONLY trade.copy_leader_listings
-    ADD CONSTRAINT copy_leader_listings_pkey PRIMARY KEY (leader_ref);
+    ADD CONSTRAINT copy_leader_listings_leader_user_id_key UNIQUE (leader_user_id);
 
 ALTER TABLE ONLY trade.copy_leader_ops_requests
     ADD CONSTRAINT copy_leader_ops_requests_pkey PRIMARY KEY (client_request_id);
@@ -4272,13 +4272,13 @@ ALTER TABLE ONLY trade.derivatives_eligibility_rules
     ADD CONSTRAINT derivatives_eligibility_rules_pkey PRIMARY KEY (version);
 
 ALTER TABLE ONLY trade.fee_schedule_versions
-    ADD CONSTRAINT fee_schedule_versions_approval_id_key UNIQUE (approval_id);
-
-ALTER TABLE ONLY trade.fee_schedule_versions
     ADD CONSTRAINT fee_schedule_versions_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY trade.fee_schedule_versions
     ADD CONSTRAINT fee_schedule_versions_version_key UNIQUE (version);
+
+ALTER TABLE ONLY trade.fee_schedule_versions
+    ADD CONSTRAINT fee_schedule_versions_approval_id_key UNIQUE (approval_id);
 
 ALTER TABLE ONLY trade.fee_tier_snapshot_runs
     ADD CONSTRAINT fee_tier_snapshot_runs_pkey PRIMARY KEY (instant);
@@ -4299,16 +4299,16 @@ ALTER TABLE ONLY trade.fills
     ADD CONSTRAINT fills_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY trade.funding_index_sources
-    ADD CONSTRAINT funding_index_sources_market_id_version_key UNIQUE (market_id, version);
-
-ALTER TABLE ONLY trade.funding_index_sources
     ADD CONSTRAINT funding_index_sources_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY trade.funding_params
-    ADD CONSTRAINT funding_params_market_id_version_key UNIQUE (market_id, version);
+ALTER TABLE ONLY trade.funding_index_sources
+    ADD CONSTRAINT funding_index_sources_market_id_version_key UNIQUE (market_id, version);
 
 ALTER TABLE ONLY trade.funding_params
     ADD CONSTRAINT funding_params_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY trade.funding_params
+    ADD CONSTRAINT funding_params_market_id_version_key UNIQUE (market_id, version);
 
 ALTER TABLE ONLY trade.funding_period_membership
     ADD CONSTRAINT funding_period_membership_pkey PRIMARY KEY (period_id);
@@ -4338,16 +4338,16 @@ ALTER TABLE ONLY trade.futures_conditional_orders
     ADD CONSTRAINT futures_conditional_orders_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY trade.futures_conditional_orders
-    ADD CONSTRAINT futures_conditional_orders_trigger_key_uq UNIQUE (trigger_key);
-
-ALTER TABLE ONLY trade.futures_conditional_orders
     ADD CONSTRAINT futures_conditional_orders_user_client_uq UNIQUE (user_id, client_order_id);
 
-ALTER TABLE ONLY trade.futures_entry_protection
-    ADD CONSTRAINT futures_entry_protection_order_uq UNIQUE (user_id, market_id, client_order_id);
+ALTER TABLE ONLY trade.futures_conditional_orders
+    ADD CONSTRAINT futures_conditional_orders_trigger_key_uq UNIQUE (trigger_key);
 
 ALTER TABLE ONLY trade.futures_entry_protection
     ADD CONSTRAINT futures_entry_protection_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY trade.futures_entry_protection
+    ADD CONSTRAINT futures_entry_protection_order_uq UNIQUE (user_id, market_id, client_order_id);
 
 ALTER TABLE ONLY trade.futures_expiry_schedule
     ADD CONSTRAINT futures_expiry_schedule_pkey PRIMARY KEY (version);
@@ -4362,16 +4362,16 @@ ALTER TABLE ONLY trade.futures_open_requests
     ADD CONSTRAINT futures_open_requests_pkey PRIMARY KEY (user_id, market_id, client_open_id);
 
 ALTER TABLE ONLY trade.futures_order_fills
-    ADD CONSTRAINT futures_order_fills_order_seq_uniq UNIQUE (order_id, engine_sequence);
-
-ALTER TABLE ONLY trade.futures_order_fills
     ADD CONSTRAINT futures_order_fills_pkey PRIMARY KEY (fill_key);
 
-ALTER TABLE ONLY trade.futures_orders
-    ADD CONSTRAINT futures_orders_client_uniq UNIQUE (user_id, market_id, client_order_id);
+ALTER TABLE ONLY trade.futures_order_fills
+    ADD CONSTRAINT futures_order_fills_order_seq_uniq UNIQUE (order_id, engine_sequence);
 
 ALTER TABLE ONLY trade.futures_orders
     ADD CONSTRAINT futures_orders_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY trade.futures_orders
+    ADD CONSTRAINT futures_orders_client_uniq UNIQUE (user_id, market_id, client_order_id);
 
 ALTER TABLE ONLY trade.futures_payouts
     ADD CONSTRAINT futures_payouts_pkey PRIMARY KEY (profit_id);
@@ -4395,16 +4395,16 @@ ALTER TABLE ONLY trade.futures_risk_stops
     ADD CONSTRAINT futures_risk_stops_pkey PRIMARY KEY (position_id);
 
 ALTER TABLE ONLY trade.grid_bot_orders
-    ADD CONSTRAINT grid_bot_orders_pair_uq UNIQUE (bot_id, level_index, side, cycle);
-
-ALTER TABLE ONLY trade.grid_bot_orders
     ADD CONSTRAINT grid_bot_orders_pkey PRIMARY KEY (client_order_id);
 
-ALTER TABLE ONLY trade.grid_bot_reserves
-    ADD CONSTRAINT grid_bot_reserves_bot_id_key UNIQUE (bot_id);
+ALTER TABLE ONLY trade.grid_bot_orders
+    ADD CONSTRAINT grid_bot_orders_pair_uq UNIQUE (bot_id, level_index, side, cycle);
 
 ALTER TABLE ONLY trade.grid_bot_reserves
     ADD CONSTRAINT grid_bot_reserves_pkey PRIMARY KEY (reserve_key);
+
+ALTER TABLE ONLY trade.grid_bot_reserves
+    ADD CONSTRAINT grid_bot_reserves_bot_id_key UNIQUE (bot_id);
 
 ALTER TABLE ONLY trade.grid_bot_top_ups
     ADD CONSTRAINT grid_bot_top_ups_pkey PRIMARY KEY (top_up_key);
@@ -4419,22 +4419,22 @@ ALTER TABLE ONLY trade.grid_bots
     ADD CONSTRAINT grid_bots_request_uq UNIQUE (user_id, client_request_id);
 
 ALTER TABLE ONLY trade.history_book_snapshots
-    ADD CONSTRAINT history_book_snapshots_market_seq_at_uq UNIQUE (market_id, sequence, captured_at);
-
-ALTER TABLE ONLY trade.history_book_snapshots
     ADD CONSTRAINT history_book_snapshots_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY trade.history_corrections
-    ADD CONSTRAINT history_corrections_dataset_range_sup_uq UNIQUE (dataset_id, sequence_from, sequence_to, superseding_dataset_id);
+ALTER TABLE ONLY trade.history_book_snapshots
+    ADD CONSTRAINT history_book_snapshots_market_seq_at_uq UNIQUE (market_id, sequence, captured_at);
 
 ALTER TABLE ONLY trade.history_corrections
     ADD CONSTRAINT history_corrections_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY trade.history_datasets
-    ADD CONSTRAINT history_datasets_dataset_key_key UNIQUE (dataset_key);
+ALTER TABLE ONLY trade.history_corrections
+    ADD CONSTRAINT history_corrections_dataset_range_sup_uq UNIQUE (dataset_id, sequence_from, sequence_to, superseding_dataset_id);
 
 ALTER TABLE ONLY trade.history_datasets
     ADD CONSTRAINT history_datasets_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY trade.history_datasets
+    ADD CONSTRAINT history_datasets_dataset_key_key UNIQUE (dataset_key);
 
 ALTER TABLE ONLY trade.history_venue_book_snapshots
     ADD CONSTRAINT history_venue_book_snapshots_pkey PRIMARY KEY (sequence);
@@ -4491,37 +4491,37 @@ ALTER TABLE ONLY trade.operator_audit
     ADD CONSTRAINT operator_audit_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY trade.operator_export_jobs
-    ADD CONSTRAINT operator_export_jobs_client_request_id_key UNIQUE (client_request_id);
-
-ALTER TABLE ONLY trade.operator_export_jobs
     ADD CONSTRAINT operator_export_jobs_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY trade.operator_mm_seed
-    ADD CONSTRAINT operator_mm_seed_market_id_version_key UNIQUE (market_id, version);
+ALTER TABLE ONLY trade.operator_export_jobs
+    ADD CONSTRAINT operator_export_jobs_client_request_id_key UNIQUE (client_request_id);
 
 ALTER TABLE ONLY trade.operator_mm_seed
     ADD CONSTRAINT operator_mm_seed_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY trade.operator_premarket_params
-    ADD CONSTRAINT operator_premarket_params_market_id_version_key UNIQUE (market_id, version);
+ALTER TABLE ONLY trade.operator_mm_seed
+    ADD CONSTRAINT operator_mm_seed_market_id_version_key UNIQUE (market_id, version);
 
 ALTER TABLE ONLY trade.operator_premarket_params
     ADD CONSTRAINT operator_premarket_params_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY trade.operator_reconcile_sweeps
-    ADD CONSTRAINT operator_reconcile_sweeps_client_request_id_key UNIQUE (client_request_id);
+ALTER TABLE ONLY trade.operator_premarket_params
+    ADD CONSTRAINT operator_premarket_params_market_id_version_key UNIQUE (market_id, version);
 
 ALTER TABLE ONLY trade.operator_reconcile_sweeps
     ADD CONSTRAINT operator_reconcile_sweeps_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY trade.operator_reconcile_sweeps
+    ADD CONSTRAINT operator_reconcile_sweeps_client_request_id_key UNIQUE (client_request_id);
 
 ALTER TABLE ONLY trade.operator_requests
     ADD CONSTRAINT operator_requests_pkey PRIMARY KEY (client_request_id);
 
 ALTER TABLE ONLY trade.operator_risk_limits
-    ADD CONSTRAINT operator_risk_limits_market_id_version_key UNIQUE (market_id, version);
+    ADD CONSTRAINT operator_risk_limits_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY trade.operator_risk_limits
-    ADD CONSTRAINT operator_risk_limits_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT operator_risk_limits_market_id_version_key UNIQUE (market_id, version);
 
 ALTER TABLE ONLY trade.operator_sweep_sightings
     ADD CONSTRAINT operator_sweep_sightings_pkey PRIMARY KEY (order_id);
@@ -4653,10 +4653,10 @@ ALTER TABLE ONLY trade.spot_candles
     ADD CONSTRAINT spot_candles_pkey PRIMARY KEY (market_id, timeframe, open_time_ms);
 
 ALTER TABLE ONLY trade.statement_exports
-    ADD CONSTRAINT statement_exports_key_uq UNIQUE (user_id, request_key);
+    ADD CONSTRAINT statement_exports_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY trade.statement_exports
-    ADD CONSTRAINT statement_exports_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT statement_exports_key_uq UNIQUE (user_id, request_key);
 
 ALTER TABLE ONLY trade.tier_passes
     ADD CONSTRAINT tier_passes_pkey PRIMARY KEY (id);
@@ -4766,17 +4766,16 @@ ALTER TABLE ONLY trade.venue_adl_acks
 ALTER TABLE ONLY trade.venue_builder_fee_runs
     ADD CONSTRAINT venue_builder_fee_runs_pkey PRIMARY KEY (venue_id);
 
-ALTER TABLE ONLY trade.venue_builder_fees
-    ADD CONSTRAINT venue_builder_fees_pkey PRIMARY KEY (venue_id, venue_account, fill_id);
+CREATE INDEX venue_builder_fees_period_idx ON trade.venue_builder_fees USING btree (venue_id, filled_at);
 
 ALTER TABLE ONLY trade.venue_convert_quotes
     ADD CONSTRAINT venue_convert_quotes_pkey PRIMARY KEY (user_id, quote_id);
 
 ALTER TABLE ONLY trade.venue_delisting_notices
-    ADD CONSTRAINT venue_delisting_notices_approval_uq UNIQUE (approval_id);
+    ADD CONSTRAINT venue_delisting_notices_pkey PRIMARY KEY (notice_key);
 
 ALTER TABLE ONLY trade.venue_delisting_notices
-    ADD CONSTRAINT venue_delisting_notices_pkey PRIMARY KEY (notice_key);
+    ADD CONSTRAINT venue_delisting_notices_approval_uq UNIQUE (approval_id);
 
 ALTER TABLE ONLY trade.venue_grid_bots
     ADD CONSTRAINT venue_grid_bots_pkey PRIMARY KEY (bot_id);
@@ -4785,34 +4784,34 @@ ALTER TABLE ONLY trade.venue_grid_bots
     ADD CONSTRAINT venue_grid_bots_request_uq UNIQUE (user_id, client_request_id);
 
 ALTER TABLE ONLY trade.venue_grid_orders
-    ADD CONSTRAINT venue_grid_orders_pair_uq UNIQUE (bot_id, level_index, side, cycle);
-
-ALTER TABLE ONLY trade.venue_grid_orders
     ADD CONSTRAINT venue_grid_orders_pkey PRIMARY KEY (order_key);
 
-ALTER TABLE ONLY trade.venue_listings
-    ADD CONSTRAINT venue_listings_approval_uq UNIQUE (approval_id);
+ALTER TABLE ONLY trade.venue_grid_orders
+    ADD CONSTRAINT venue_grid_orders_pair_uq UNIQUE (bot_id, level_index, side, cycle);
 
 ALTER TABLE ONLY trade.venue_listings
     ADD CONSTRAINT venue_listings_pkey PRIMARY KEY (venue_id, symbol, version);
+
+ALTER TABLE ONLY trade.venue_listings
+    ADD CONSTRAINT venue_listings_approval_uq UNIQUE (approval_id);
 
 ALTER TABLE ONLY trade.venue_margin_samples
     ADD CONSTRAINT venue_margin_samples_pkey PRIMARY KEY (venue_id, owner, sub_account, as_of);
 
 ALTER TABLE ONLY trade.venue_routed_limits
-    ADD CONSTRAINT venue_routed_limits_approval_uq UNIQUE (approval_id);
+    ADD CONSTRAINT venue_routed_limits_pkey PRIMARY KEY (venue_id, symbol, version);
 
 ALTER TABLE ONLY trade.venue_routed_limits
-    ADD CONSTRAINT venue_routed_limits_pkey PRIMARY KEY (venue_id, symbol, version);
+    ADD CONSTRAINT venue_routed_limits_approval_uq UNIQUE (approval_id);
 
 ALTER TABLE ONLY trade.venue_sell_quotes
     ADD CONSTRAINT venue_sell_quotes_pkey PRIMARY KEY (quote_id);
 
 ALTER TABLE ONLY trade.venue_statement_exports
-    ADD CONSTRAINT venue_statement_exports_key_uq UNIQUE (user_id, request_key);
+    ADD CONSTRAINT venue_statement_exports_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY trade.venue_statement_exports
-    ADD CONSTRAINT venue_statement_exports_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT venue_statement_exports_key_uq UNIQUE (user_id, request_key);
 
 ALTER TABLE ONLY trade.vip_application_events
     ADD CONSTRAINT vip_application_events_pkey PRIMARY KEY (id);
@@ -4825,23 +4824,23 @@ ALTER TABLE ONLY trade.vip_trials
 
 CREATE INDEX account_control_history_target ON trade.account_control_history USING btree (target_user_id, occurred_at DESC, audit_id);
 
-CREATE INDEX adl_action_disclosures_bankrupt_idx ON trade.adl_action_disclosures USING btree (bankrupt_position_id);
-
 CREATE INDEX adl_action_disclosures_user_idx ON trade.adl_action_disclosures USING btree (candidate_user_id, at DESC);
+
+CREATE INDEX adl_action_disclosures_bankrupt_idx ON trade.adl_action_disclosures USING btree (bankrupt_position_id);
 
 CREATE INDEX adl_disclosure_acks_version_idx ON trade.adl_disclosure_acks USING btree (version);
 
-CREATE INDEX algo_parents_active_idx ON trade.algo_parents USING btree (status) WHERE (status = 'active'::trade.algo_status);
-
 CREATE INDEX algo_parents_user_status_idx ON trade.algo_parents USING btree (user_id, status);
+
+CREATE INDEX algo_parents_active_idx ON trade.algo_parents USING btree (status) WHERE (status = 'active'::trade.algo_status);
 
 CREATE UNIQUE INDEX builder_mode_alerts_open_uq ON trade.builder_mode_alerts USING btree (venue_id, builder) WHERE (cleared_at IS NULL);
 
 CREATE INDEX builder_mode_alerts_opened_idx ON trade.builder_mode_alerts USING btree (opened_at DESC, id DESC);
 
-CREATE INDEX builder_recovery_records_builder_idx ON trade.builder_recovery_records USING btree (builder, id DESC);
-
 CREATE UNIQUE INDEX builder_recovery_records_request_key_uq ON trade.builder_recovery_records USING btree (request_key);
+
+CREATE INDEX builder_recovery_records_builder_idx ON trade.builder_recovery_records USING btree (builder, id DESC);
 
 CREATE INDEX cancel_all_after_deadline_idx ON trade.cancel_all_after USING btree (deadline_at);
 
@@ -4851,9 +4850,9 @@ CREATE INDEX convert_limits_live_idx ON trade.convert_limits USING btree (status
 
 CREATE INDEX convert_limits_user_idx ON trade.convert_limits USING btree (user_id, created_at DESC);
 
-CREATE UNIQUE INDEX convert_quotes_user_client_idx ON trade.convert_quotes USING btree (user_id, client_convert_id) WHERE (client_convert_id IS NOT NULL);
-
 CREATE INDEX convert_quotes_user_life_idx ON trade.convert_quotes USING btree (user_id, lifecycle);
+
+CREATE UNIQUE INDEX convert_quotes_user_client_idx ON trade.convert_quotes USING btree (user_id, client_convert_id) WHERE (client_convert_id IS NOT NULL);
 
 CREATE UNIQUE INDEX copy_bots_pause_requests_approval_idx ON trade.copy_bots_pause_requests USING btree (approval_id);
 
@@ -4871,21 +4870,21 @@ CREATE INDEX copy_follow_reserves_held_idx ON trade.copy_follow_reserves USING b
 
 CREATE INDEX copy_follows_follower_idx ON trade.copy_follows USING btree (follower_id);
 
-CREATE INDEX copy_follows_follower_leader_idx ON trade.copy_follows USING btree (follower_id, leader_id);
-
 CREATE UNIQUE INDEX copy_follows_follower_leader_live_idx ON trade.copy_follows USING btree (follower_id, leader_id) WHERE (relationship_state = ANY (ARRAY['ACTIVE'::text, 'PAUSED'::text]));
 
-CREATE UNIQUE INDEX copy_lead_applications_approval_idx ON trade.copy_lead_applications USING btree (approval_id) WHERE (approval_id IS NOT NULL);
+CREATE INDEX copy_follows_follower_leader_idx ON trade.copy_follows USING btree (follower_id, leader_id);
 
 CREATE UNIQUE INDEX copy_lead_applications_open_idx ON trade.copy_lead_applications USING btree (user_id) WHERE (status = ANY (ARRAY['pending'::text, 'awaiting_second'::text]));
+
+CREATE UNIQUE INDEX copy_lead_applications_approval_idx ON trade.copy_lead_applications USING btree (approval_id) WHERE (approval_id IS NOT NULL);
 
 CREATE INDEX copy_lead_applications_queue_idx ON trade.copy_lead_applications USING btree (created_at, id) WHERE (status = ANY (ARRAY['pending'::text, 'awaiting_second'::text]));
 
 CREATE INDEX copy_lead_applications_user_idx ON trade.copy_lead_applications USING btree (user_id, created_at DESC);
 
-CREATE INDEX copy_lead_criteria_order_idx ON trade.copy_lead_criteria USING btree (created_at DESC, id DESC);
-
 CREATE UNIQUE INDEX copy_lead_criteria_request_idx ON trade.copy_lead_criteria USING btree (client_request_id);
+
+CREATE INDEX copy_lead_criteria_order_idx ON trade.copy_lead_criteria USING btree (created_at DESC, id DESC);
 
 CREATE INDEX copy_lead_orders_leader_idx ON trade.copy_lead_orders USING btree (leader_user_id, created_at DESC);
 
@@ -4897,11 +4896,11 @@ CREATE INDEX copy_leader_listings_listed_order_idx ON trade.copy_leader_listings
 
 CREATE INDEX copy_leader_listings_mode_order_idx ON trade.copy_leader_listings USING btree (market_mode, listed_at, leader_ref) WHERE (state = 'listed'::text);
 
+CREATE UNIQUE INDEX copy_mirror_events_step_uidx ON trade.copy_mirror_events USING btree (follow_id, leader_fill_id, kind) WHERE (kind = ANY (ARRAY['intent'::text, 'planned'::text, 'placed'::text, 'rejected'::text, 'skipped'::text, 'divergence'::text]));
+
 CREATE UNIQUE INDEX copy_mirror_events_fill_uidx ON trade.copy_mirror_events USING btree (follow_id, leader_fill_id, kind, follower_fill_id) WHERE (kind = ANY (ARRAY['partial'::text, 'filled'::text]));
 
 CREATE INDEX copy_mirror_events_follow_time_idx ON trade.copy_mirror_events USING btree (follow_id, occurred_at, seq);
-
-CREATE UNIQUE INDEX copy_mirror_events_step_uidx ON trade.copy_mirror_events USING btree (follow_id, leader_fill_id, kind) WHERE (kind = ANY (ARRAY['intent'::text, 'planned'::text, 'placed'::text, 'rejected'::text, 'skipped'::text, 'divergence'::text]));
 
 CREATE INDEX copy_mirrored_fills_follower_idx ON trade.copy_mirrored_fills USING btree (follower_id);
 
@@ -4909,11 +4908,11 @@ CREATE INDEX copy_mirrored_fills_leader_idx ON trade.copy_mirrored_fills USING b
 
 CREATE INDEX copy_placed_mirrors_follow_idx ON trade.copy_placed_mirrors USING btree (follow_id);
 
-CREATE UNIQUE INDEX copy_settled_fee_shares_fill_uidx ON trade.copy_settled_fee_shares USING btree (fill_id);
-
 CREATE INDEX copy_settled_fee_shares_follower_idx ON trade.copy_settled_fee_shares USING btree (follower_id);
 
 CREATE INDEX copy_settled_fee_shares_leader_idx ON trade.copy_settled_fee_shares USING btree (leader_id);
+
+CREATE UNIQUE INDEX copy_settled_fee_shares_fill_uidx ON trade.copy_settled_fee_shares USING btree (fill_id);
 
 CREATE INDEX copy_settled_fee_shares_venue_idx ON trade.copy_settled_fee_shares USING btree (venue_id, asset_id, filled_at) WHERE (venue_id IS NOT NULL);
 
@@ -4923,27 +4922,27 @@ CREATE INDEX derivatives_eligibility_assessments_latest_idx ON trade.derivatives
 
 CREATE INDEX fee_schedule_versions_effective_idx ON trade.fee_schedule_versions USING btree (effective_at DESC, version DESC);
 
-CREATE INDEX fee_tier_snapshots_instant_idx ON trade.fee_tier_snapshots USING btree (instant);
-
 CREATE INDEX fee_tier_snapshots_user_instant_idx ON trade.fee_tier_snapshots USING btree (user_id, instant DESC);
+
+CREATE INDEX fee_tier_snapshots_instant_idx ON trade.fee_tier_snapshots USING btree (instant);
 
 CREATE INDEX feed_events_symbol_id_idx ON trade.feed_events USING btree (symbol, id DESC);
 
 CREATE UNIQUE INDEX fills_market_sequence_role_idx ON trade.fills USING btree (market_id, sequence, liquidity);
 
-CREATE INDEX fills_market_ts_idx ON trade.fills USING btree (market_id, ts);
-
 CREATE INDEX fills_order_idx ON trade.fills USING btree (order_id);
-
-CREATE INDEX fills_unbooked_idx ON trade.fills USING btree (created_at) WHERE (booked_at IS NULL);
 
 CREATE INDEX fills_user_ts_idx ON trade.fills USING btree (user_id, ts);
 
+CREATE INDEX fills_market_ts_idx ON trade.fills USING btree (market_id, ts);
+
+CREATE INDEX fills_unbooked_idx ON trade.fills USING btree (created_at) WHERE (booked_at IS NULL);
+
 CREATE INDEX funding_period_membership_market_idx ON trade.funding_period_membership USING btree (market_id);
 
-CREATE INDEX funding_period_skips_market_idx ON trade.funding_period_skips USING btree (market_id, recorded_at DESC);
-
 CREATE INDEX funding_period_skips_period_idx ON trade.funding_period_skips USING btree (period_id);
+
+CREATE INDEX funding_period_skips_market_idx ON trade.funding_period_skips USING btree (market_id, recorded_at DESC);
 
 CREATE INDEX funding_periods_market_idx ON trade.funding_periods USING btree (market_id);
 
@@ -4951,13 +4950,13 @@ CREATE INDEX funding_rate_periods_market_idx ON trade.funding_rate_periods USING
 
 CREATE INDEX funding_shortfalls_market_idx ON trade.funding_shortfalls USING btree (market_id, recorded_at DESC);
 
-CREATE UNIQUE INDEX futures_adl_pairs_bankrupt_planned_idx ON trade.futures_adl_pairs USING btree (bankrupt_position_id) WHERE (state = 'planned'::text);
+CREATE UNIQUE INDEX futures_adl_pairs_ordinal_idx ON trade.futures_adl_pairs USING btree (bankrupt_position_id, ordinal);
 
-CREATE INDEX futures_adl_pairs_candidate_idx ON trade.futures_adl_pairs USING btree (candidate_position_id);
+CREATE UNIQUE INDEX futures_adl_pairs_bankrupt_planned_idx ON trade.futures_adl_pairs USING btree (bankrupt_position_id) WHERE (state = 'planned'::text);
 
 CREATE UNIQUE INDEX futures_adl_pairs_candidate_planned_idx ON trade.futures_adl_pairs USING btree (candidate_position_id) WHERE (state = 'planned'::text);
 
-CREATE UNIQUE INDEX futures_adl_pairs_ordinal_idx ON trade.futures_adl_pairs USING btree (bankrupt_position_id, ordinal);
+CREATE INDEX futures_adl_pairs_candidate_idx ON trade.futures_adl_pairs USING btree (candidate_position_id);
 
 CREATE INDEX futures_conditional_orders_armed_idx ON trade.futures_conditional_orders USING btree (status, market_id) WHERE (status = 'armed'::text);
 
@@ -4971,19 +4970,19 @@ CREATE INDEX futures_fill_waits_open_idx ON trade.futures_fill_waits USING btree
 
 CREATE INDEX futures_mark_samples_market_observed_idx ON trade.futures_mark_samples USING btree (market_id, observed_at DESC);
 
-CREATE INDEX futures_order_fills_market_sequence_idx ON trade.futures_order_fills USING btree (market_id, engine_sequence DESC);
+CREATE INDEX futures_order_fills_position_pending_idx ON trade.futures_order_fills USING btree (position_id) WHERE (state = 'pending'::text);
 
 CREATE INDEX futures_order_fills_order_pending_idx ON trade.futures_order_fills USING btree (order_id) WHERE (state = 'pending'::text);
 
 CREATE INDEX futures_order_fills_position_applied_idx ON trade.futures_order_fills USING btree (position_id) WHERE (state = 'applied'::text);
 
-CREATE INDEX futures_order_fills_position_pending_idx ON trade.futures_order_fills USING btree (position_id) WHERE (state = 'pending'::text);
-
-CREATE UNIQUE INDEX futures_orders_liquidation_rung_uniq ON trade.futures_orders USING btree (liquidation_rung_id) WHERE (liquidation_rung_id IS NOT NULL);
+CREATE INDEX futures_order_fills_market_sequence_idx ON trade.futures_order_fills USING btree (market_id, engine_sequence DESC);
 
 CREATE INDEX futures_orders_market_status_idx ON trade.futures_orders USING btree (market_id, status);
 
 CREATE INDEX futures_orders_position_idx ON trade.futures_orders USING btree (position_id) WHERE reduce_only;
+
+CREATE UNIQUE INDEX futures_orders_liquidation_rung_uniq ON trade.futures_orders USING btree (liquidation_rung_id) WHERE (liquidation_rung_id IS NOT NULL);
 
 CREATE INDEX futures_orders_user_created_idx ON trade.futures_orders USING btree (user_id, created_at DESC, id DESC);
 
@@ -5009,9 +5008,9 @@ CREATE INDEX grid_bot_top_ups_bot_idx ON trade.grid_bot_top_ups USING btree (bot
 
 CREATE INDEX grid_bot_withdrawals_day_idx ON trade.grid_bot_withdrawals USING btree (user_id, asset, applied_at);
 
-CREATE INDEX grid_bots_live_idx ON trade.grid_bots USING btree (status) WHERE (status = ANY (ARRAY['running'::text, 'paused_range'::text]));
-
 CREATE INDEX grid_bots_user_idx ON trade.grid_bots USING btree (user_id, created_at DESC);
+
+CREATE INDEX grid_bots_live_idx ON trade.grid_bots USING btree (status) WHERE (status = ANY (ARRAY['running'::text, 'paused_range'::text]));
 
 CREATE INDEX history_book_snapshots_market_captured_idx ON trade.history_book_snapshots USING btree (market_id, captured_at);
 
@@ -5029,65 +5028,65 @@ CREATE INDEX liquidation_rungs_position_idx ON trade.liquidation_rungs USING btr
 
 CREATE INDEX liquidation_rungs_unannounced_idx ON trade.liquidation_rungs USING btree (created_at) WHERE ((kind = 'closing'::text) AND (state = 'applied'::text) AND (announced_at IS NULL));
 
-CREATE INDEX maker_clawbacks_created_idx ON trade.maker_clawbacks USING btree (created_at DESC);
-
 CREATE UNIQUE INDEX maker_clawbacks_finding_key ON trade.maker_clawbacks USING btree (period, account_id, finding_ref);
 
-CREATE UNIQUE INDEX market_lifecycle_evidence_genesis_unique ON trade.market_lifecycle_evidence USING btree (market_id) WHERE ((evidence_kind = 'AUTHORITY_DOSSIER'::text) AND (causal_predecessor_id IS NULL));
-
-CREATE INDEX market_lifecycle_evidence_market_idx ON trade.market_lifecycle_evidence USING btree (market_id, observed_at);
-
-CREATE UNIQUE INDEX market_lifecycle_evidence_predecessor_unique ON trade.market_lifecycle_evidence USING btree (market_id, causal_predecessor_id) WHERE ((evidence_kind = 'AUTHORITY_DOSSIER'::text) AND (causal_predecessor_id IS NOT NULL));
-
-CREATE INDEX market_lifecycle_evidence_publication_idx ON trade.market_lifecycle_evidence USING btree (market_id, evidence_kind, observed_at DESC);
+CREATE INDEX maker_clawbacks_created_idx ON trade.maker_clawbacks USING btree (created_at DESC);
 
 CREATE UNIQUE INDEX market_lifecycle_evidence_reconciliation_idx ON trade.market_lifecycle_evidence USING btree (reconciliation_key) WHERE (reconciliation_key IS NOT NULL);
 
+CREATE INDEX market_lifecycle_evidence_market_idx ON trade.market_lifecycle_evidence USING btree (market_id, observed_at);
+
+CREATE INDEX market_lifecycle_evidence_publication_idx ON trade.market_lifecycle_evidence USING btree (market_id, evidence_kind, observed_at DESC);
+
+CREATE UNIQUE INDEX market_lifecycle_evidence_genesis_unique ON trade.market_lifecycle_evidence USING btree (market_id) WHERE ((evidence_kind = 'AUTHORITY_DOSSIER'::text) AND (causal_predecessor_id IS NULL));
+
+CREATE UNIQUE INDEX market_lifecycle_evidence_predecessor_unique ON trade.market_lifecycle_evidence USING btree (market_id, causal_predecessor_id) WHERE ((evidence_kind = 'AUTHORITY_DOSSIER'::text) AND (causal_predecessor_id IS NOT NULL));
+
 CREATE INDEX market_status_transitions_market_idx ON trade.market_status_transitions USING btree (market_id, occurred_at, id);
-
-CREATE INDEX markets_asset_class_idx ON trade.markets USING btree (asset_class);
-
-CREATE INDEX markets_pair_idx ON trade.markets USING btree (base_asset, quote_asset);
-
-CREATE INDEX markets_status_idx ON trade.markets USING btree (status);
 
 CREATE UNIQUE INDEX markets_symbol_idx ON trade.markets USING btree (symbol);
 
-CREATE INDEX operator_audit_account_idx ON trade.operator_audit USING btree (account_id, occurred_at DESC, id DESC) WHERE (account_id IS NOT NULL);
+CREATE INDEX markets_status_idx ON trade.markets USING btree (status);
+
+CREATE INDEX markets_pair_idx ON trade.markets USING btree (base_asset, quote_asset);
+
+CREATE INDEX markets_asset_class_idx ON trade.markets USING btree (asset_class);
 
 CREATE INDEX operator_audit_feed_idx ON trade.operator_audit USING btree (occurred_at, id);
 
-CREATE INDEX order_events_parent_at_idx ON trade.order_events USING btree (parent_id, at, id);
+CREATE INDEX operator_audit_account_idx ON trade.operator_audit USING btree (account_id, occurred_at DESC, id DESC) WHERE (account_id IS NOT NULL);
 
 CREATE UNIQUE INDEX order_events_transition_uq ON trade.order_events USING btree (order_id, kind, code);
+
+CREATE INDEX order_events_parent_at_idx ON trade.order_events USING btree (parent_id, at, id);
 
 CREATE INDEX order_replace_requests_original_idx ON trade.order_replace_requests USING btree (original_order_id);
 
 CREATE UNIQUE INDEX orders_client_id_idx ON trade.orders USING btree (user_id, market_id, client_order_id);
 
-CREATE INDEX orders_closed_hold_unchecked_idx ON trade.orders USING btree (updated_at) WHERE ((hold_checked_at IS NULL) AND (status = ANY (ARRAY['filled'::trade.order_status, 'cancelled'::trade.order_status, 'expired'::trade.order_status, 'rejected'::trade.order_status])));
-
-CREATE INDEX orders_created_idx ON trade.orders USING btree (created_at);
-
-CREATE INDEX orders_hold_stranded_idx ON trade.orders USING btree (id) WHERE ((hold_stranded_at IS NOT NULL) AND (hold_checked_at IS NULL));
+CREATE INDEX orders_user_status_idx ON trade.orders USING btree (user_id, status);
 
 CREATE INDEX orders_market_status_idx ON trade.orders USING btree (market_id, status);
 
-CREATE INDEX orders_replacement_of_idx ON trade.orders USING btree (replacement_of);
+CREATE INDEX orders_created_idx ON trade.orders USING btree (created_at);
 
 CREATE INDEX orders_seeded_idx ON trade.orders USING btree (seeded) WHERE (seeded = true);
 
-CREATE INDEX orders_user_status_idx ON trade.orders USING btree (user_id, status);
+CREATE INDEX orders_replacement_of_idx ON trade.orders USING btree (replacement_of);
 
-CREATE UNIQUE INDEX otc_desk_quotes_one_accept_per_rfq_ux ON trade.otc_desk_quotes USING btree (rfq_id) WHERE ((rfq_id IS NOT NULL) AND (lifecycle = ANY (ARRAY['bound'::trade.otc_quote_lifecycle, 'settled'::trade.otc_quote_lifecycle])));
+CREATE INDEX orders_closed_hold_unchecked_idx ON trade.orders USING btree (updated_at) WHERE ((hold_checked_at IS NULL) AND (status = ANY (ARRAY['filled'::trade.order_status, 'cancelled'::trade.order_status, 'expired'::trade.order_status, 'rejected'::trade.order_status])));
 
-CREATE INDEX otc_desk_quotes_rfq_idx ON trade.otc_desk_quotes USING btree (rfq_id) WHERE (rfq_id IS NOT NULL);
+CREATE INDEX orders_hold_stranded_idx ON trade.orders USING btree (id) WHERE ((hold_stranded_at IS NOT NULL) AND (hold_checked_at IS NULL));
 
 CREATE INDEX otc_desk_quotes_user_life_idx ON trade.otc_desk_quotes USING btree (user_id, lifecycle);
 
-CREATE UNIQUE INDEX own_funds_sweeps_open_uq ON trade.own_funds_sweeps USING btree (venue_id) WHERE (state = ANY (ARRAY['sent'::text, 'held'::text]));
+CREATE INDEX otc_desk_quotes_rfq_idx ON trade.otc_desk_quotes USING btree (rfq_id) WHERE (rfq_id IS NOT NULL);
+
+CREATE UNIQUE INDEX otc_desk_quotes_one_accept_per_rfq_ux ON trade.otc_desk_quotes USING btree (rfq_id) WHERE ((rfq_id IS NOT NULL) AND (lifecycle = ANY (ARRAY['bound'::trade.otc_quote_lifecycle, 'settled'::trade.otc_quote_lifecycle])));
 
 CREATE UNIQUE INDEX own_funds_sweeps_seq_uq ON trade.own_funds_sweeps USING btree (venue_id, seq);
+
+CREATE UNIQUE INDEX own_funds_sweeps_open_uq ON trade.own_funds_sweeps USING btree (venue_id) WHERE (state = ANY (ARRAY['sent'::text, 'held'::text]));
 
 CREATE INDEX paper_option_orders_user_idx ON trade.paper_option_orders USING btree (user_id, market_id);
 
@@ -5095,15 +5094,17 @@ CREATE INDEX position_funding_applied_period_idx ON trade.position_funding_appli
 
 CREATE UNIQUE INDEX position_margin_adjustments_one_pending_idx ON trade.position_margin_adjustments USING btree (position_id) WHERE (status = 'pending'::text);
 
-CREATE INDEX position_margin_adjustments_pending_idx ON trade.position_margin_adjustments USING btree (created_at, position_id) WHERE (status = 'pending'::text);
-
 CREATE UNIQUE INDEX position_margin_adjustments_position_sequence_idx ON trade.position_margin_adjustments USING btree (position_id, sequence);
 
-CREATE UNIQUE INDEX position_margin_calls_open_uidx ON trade.position_margin_calls USING btree (position_id) WHERE (cleared_at IS NULL);
+CREATE INDEX position_margin_adjustments_pending_idx ON trade.position_margin_adjustments USING btree (created_at, position_id) WHERE (status = 'pending'::text);
 
 CREATE UNIQUE INDEX position_margin_calls_seq_uidx ON trade.position_margin_calls USING btree (position_id, sequence);
 
+CREATE UNIQUE INDEX position_margin_calls_open_uidx ON trade.position_margin_calls USING btree (position_id) WHERE (cleared_at IS NULL);
+
 CREATE INDEX position_margin_calls_user_open_idx ON trade.position_margin_calls USING btree (user_id) WHERE (cleared_at IS NULL);
+
+CREATE INDEX positions_user_status_idx ON trade.positions USING btree (user_id, status);
 
 CREATE INDEX positions_market_idx ON trade.positions USING btree (market_id);
 
@@ -5113,21 +5114,19 @@ COMMENT ON INDEX trade.positions_open_unique_idx IS 'One position in status ''op
 
 CREATE INDEX positions_user_client_open_idx ON trade.positions USING btree (user_id, client_open_id) WHERE (client_open_id IS NOT NULL);
 
-CREATE INDEX positions_user_status_idx ON trade.positions USING btree (user_id, status);
-
 CREATE UNIQUE INDEX quant_live_halts_active_uq ON trade.quant_live_halts USING btree (user_id, strategy_id) WHERE (restored_at IS NULL);
 
 CREATE UNIQUE INDEX quant_live_run_orders_key_uq ON trade.quant_live_run_orders USING btree (user_id, action_key);
 
-CREATE INDEX quant_live_runs_active_ix ON trade.quant_live_runs USING btree (state) WHERE (state = ANY (ARRAY['running'::text, 'unknown'::text]));
-
 CREATE UNIQUE INDEX quant_live_runs_agent_uq ON trade.quant_live_runs USING btree (agent_address);
+
+CREATE INDEX quant_live_runs_active_ix ON trade.quant_live_runs USING btree (state) WHERE (state = ANY (ARRAY['running'::text, 'unknown'::text]));
 
 CREATE INDEX recurring_buy_orders_rule_idx ON trade.recurring_buy_orders USING btree (rule_id, placed_at);
 
-CREATE INDEX recurring_buy_rules_live_idx ON trade.recurring_buy_rules USING btree (status) WHERE (status = ANY (ARRAY['active'::text, 'suspended_insufficient_funds'::text]));
-
 CREATE INDEX recurring_buy_rules_user_idx ON trade.recurring_buy_rules USING btree (user_id, created_at DESC);
+
+CREATE INDEX recurring_buy_rules_live_idx ON trade.recurring_buy_rules USING btree (status) WHERE (status = ANY (ARRAY['active'::text, 'suspended_insufficient_funds'::text]));
 
 CREATE INDEX risk_agreement_acceptances_feed_idx ON trade.risk_agreement_acceptances USING btree (accepted_at, user_id, kind, version);
 
@@ -5153,9 +5152,9 @@ CREATE INDEX statement_exports_user_created_idx ON trade.statement_exports USING
 
 CREATE UNIQUE INDEX tier_passes_key_idx ON trade.tier_passes USING btree (pass_key);
 
-CREATE INDEX tier_passes_open_idx ON trade.tier_passes USING btree (ends_at) WHERE (ended_at IS NULL);
-
 CREATE INDEX tier_passes_user_idx ON trade.tier_passes USING btree (user_id, starts_at DESC);
+
+CREATE INDEX tier_passes_open_idx ON trade.tier_passes USING btree (ends_at) WHERE (ended_at IS NULL);
 
 CREATE INDEX trade_affiliate_accruals_owed_idx ON trade.affiliate_accruals USING btree (last_attempt_at NULLS FIRST, created_at) WHERE (accrued_at IS NULL);
 
@@ -5165,13 +5164,13 @@ CREATE INDEX user_venue_actions_orders_idx ON trade.user_venue_actions USING btr
 
 CREATE UNIQUE INDEX user_venue_agent_accounts_agent_uq ON trade.user_venue_agent_accounts USING btree (agent_address);
 
-CREATE INDEX user_venue_agent_connections_account_idx ON trade.user_venue_agent_connections USING btree (user_id, account_id);
-
 CREATE UNIQUE INDEX user_venue_agent_connections_active_uq ON trade.user_venue_agent_connections USING btree (key_id) WHERE (ended_at IS NULL);
 
-CREATE INDEX user_venue_agent_desk_audit_at_idx ON trade.user_venue_agent_desk_audit USING btree (at DESC, id);
+CREATE INDEX user_venue_agent_connections_account_idx ON trade.user_venue_agent_connections USING btree (user_id, account_id);
 
 CREATE UNIQUE INDEX user_venue_agent_desk_audit_quarantine_uq ON trade.user_venue_agent_desk_audit USING btree (key_id) WHERE (action = 'quarantine'::text);
+
+CREATE INDEX user_venue_agent_desk_audit_at_idx ON trade.user_venue_agent_desk_audit USING btree (at DESC, id);
 
 CREATE INDEX user_venue_agent_moves_account_idx ON trade.user_venue_agent_moves USING btree (user_id, account_id);
 
@@ -5185,9 +5184,9 @@ CREATE UNIQUE INDEX user_venue_auto_top_up_adds_key_uq ON trade.user_venue_auto_
 
 CREATE INDEX user_venue_auto_top_up_adds_permission_idx ON trade.user_venue_auto_top_up_adds USING btree (user_id, venue_id, owner, agent_address);
 
-CREATE INDEX user_venue_auto_top_ups_enabled_idx ON trade.user_venue_auto_top_ups USING btree (enabled) WHERE enabled;
-
 CREATE UNIQUE INDEX user_venue_auto_top_ups_position_uq ON trade.user_venue_auto_top_ups USING btree (user_id, venue_id, owner, symbol);
+
+CREATE INDEX user_venue_auto_top_ups_enabled_idx ON trade.user_venue_auto_top_ups USING btree (enabled) WHERE enabled;
 
 CREATE UNIQUE INDEX user_venue_engine_protections_client_uq ON trade.user_venue_engine_protections USING btree (user_id, client_key);
 
@@ -5213,15 +5212,15 @@ CREATE INDEX user_venue_own_agent_plans_due_idx ON trade.user_venue_own_agent_pl
 
 CREATE INDEX user_venue_own_agent_rebalances_agent_idx ON trade.user_venue_own_agent_rebalances USING btree (user_id, agent_id);
 
-CREATE INDEX user_venue_profit_lock_offers_unpublished_idx ON trade.user_venue_profit_lock_offers USING btree (created_at) WHERE (published_at IS NULL);
-
 CREATE UNIQUE INDEX user_venue_profit_lock_offers_week_uq ON trade.user_venue_profit_lock_offers USING btree (lock_id, week_from);
+
+CREATE INDEX user_venue_profit_lock_offers_unpublished_idx ON trade.user_venue_profit_lock_offers USING btree (created_at) WHERE (published_at IS NULL);
 
 CREATE UNIQUE INDEX user_venue_profit_locks_account_uq ON trade.user_venue_profit_locks USING btree (user_id, venue_id, owner);
 
-CREATE INDEX user_venue_risk_alert_settings_enabled_idx ON trade.user_venue_risk_alert_settings USING btree (enabled) WHERE enabled;
-
 CREATE UNIQUE INDEX user_venue_risk_alert_settings_position_uq ON trade.user_venue_risk_alert_settings USING btree (user_id, venue_id, owner, symbol);
+
+CREATE INDEX user_venue_risk_alert_settings_enabled_idx ON trade.user_venue_risk_alert_settings USING btree (enabled) WHERE enabled;
 
 CREATE UNIQUE INDEX user_venue_risk_alerts_key_uq ON trade.user_venue_risk_alerts USING btree (alert_key);
 
@@ -5235,13 +5234,14 @@ CREATE INDEX user_venue_spot_conditionals_live_idx ON trade.user_venue_spot_cond
 
 CREATE INDEX venue_builder_fees_account_idx ON trade.venue_builder_fees USING btree (venue_id, owner, filled_at);
 
-CREATE INDEX venue_builder_fees_period_idx ON trade.venue_builder_fees USING btree (venue_id, filled_at);
+ALTER TABLE ONLY trade.venue_builder_fees
+    ADD CONSTRAINT venue_builder_fees_pkey PRIMARY KEY (venue_id, venue_account, fill_id);
 
 CREATE INDEX venue_delisting_notices_pending_idx ON trade.venue_delisting_notices USING btree (scheduled_at) WHERE (published_at IS NULL);
 
-CREATE INDEX venue_grid_bots_live_idx ON trade.venue_grid_bots USING btree (status) WHERE (status = ANY (ARRAY['initializing'::text, 'running'::text, 'paused_range'::text]));
-
 CREATE INDEX venue_grid_bots_user_idx ON trade.venue_grid_bots USING btree (user_id, created_at DESC);
+
+CREATE INDEX venue_grid_bots_live_idx ON trade.venue_grid_bots USING btree (status) WHERE (status = ANY (ARRAY['initializing'::text, 'running'::text, 'paused_range'::text]));
 
 CREATE INDEX venue_grid_orders_bot_idx ON trade.venue_grid_orders USING btree (bot_id, placed_at);
 
@@ -5253,15 +5253,15 @@ CREATE INDEX vip_application_events_application_idx ON trade.vip_application_eve
 
 CREATE UNIQUE INDEX vip_application_events_approval_idx ON trade.vip_application_events USING btree (approval_id) WHERE (approval_id IS NOT NULL);
 
-CREATE UNIQUE INDEX vip_applications_one_pending_idx ON trade.vip_applications USING btree (user_id) WHERE (status = 'pending'::text);
-
 CREATE UNIQUE INDEX vip_applications_request_key_idx ON trade.vip_applications USING btree (request_key);
+
+CREATE UNIQUE INDEX vip_applications_one_pending_idx ON trade.vip_applications USING btree (user_id) WHERE (status = 'pending'::text);
 
 CREATE INDEX vip_applications_user_idx ON trade.vip_applications USING btree (user_id, created_at DESC);
 
-CREATE UNIQUE INDEX vip_trials_application_idx ON trade.vip_trials USING btree (application_id);
-
 CREATE UNIQUE INDEX vip_trials_key_idx ON trade.vip_trials USING btree (trial_key);
+
+CREATE UNIQUE INDEX vip_trials_application_idx ON trade.vip_trials USING btree (application_id);
 
 CREATE INDEX vip_trials_user_idx ON trade.vip_trials USING btree (user_id, ends_at DESC);
 
@@ -5377,116 +5377,23 @@ CREATE TRIGGER vip_applications_status_only_trg BEFORE DELETE OR UPDATE ON trade
 
 CREATE TRIGGER vip_trials_append_only_trg BEFORE DELETE OR UPDATE ON trade.vip_trials FOR EACH ROW EXECUTE FUNCTION trade.vip_trials_append_only();
 
-ALTER TABLE ONLY trade.affiliate_accruals
-    ADD CONSTRAINT affiliate_accruals_fill_id_fkey FOREIGN KEY (fill_id) REFERENCES trade.fills(id);
-
-ALTER TABLE ONLY trade.algo_parents
-    ADD CONSTRAINT algo_parents_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
-
-ALTER TABLE ONLY trade.copy_bots_pauses
-    ADD CONSTRAINT copy_bots_pauses_pause_request_id_fkey FOREIGN KEY (pause_request_id) REFERENCES trade.copy_bots_pause_requests(id);
-
-ALTER TABLE ONLY trade.copy_bots_pauses
-    ADD CONSTRAINT copy_bots_pauses_resume_request_id_fkey FOREIGN KEY (resume_request_id) REFERENCES trade.copy_bots_pause_requests(id);
-
-ALTER TABLE ONLY trade.copy_venue_follows
-    ADD CONSTRAINT copy_venue_follows_follower_id_account_id_fkey FOREIGN KEY (follower_id, account_id) REFERENCES trade.user_venue_agent_accounts(user_id, account_id);
-
-ALTER TABLE ONLY trade.derivatives_eligibility_assessments
-    ADD CONSTRAINT derivatives_eligibility_assessments_rule_version_fkey FOREIGN KEY (rule_version) REFERENCES trade.derivatives_eligibility_rules(version);
-
-ALTER TABLE ONLY trade.fills
-    ADD CONSTRAINT fills_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+ALTER TABLE ONLY trade.orders
+    ADD CONSTRAINT orders_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
 
 ALTER TABLE ONLY trade.fills
     ADD CONSTRAINT fills_order_id_fkey FOREIGN KEY (order_id) REFERENCES trade.orders(id);
 
-ALTER TABLE ONLY trade.futures_conditional_orders
-    ADD CONSTRAINT futures_conditional_orders_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+ALTER TABLE ONLY trade.fills
+    ADD CONSTRAINT fills_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
 
-ALTER TABLE ONLY trade.futures_conditional_orders
-    ADD CONSTRAINT futures_conditional_orders_position_id_fkey FOREIGN KEY (position_id) REFERENCES trade.positions(id);
+ALTER TABLE ONLY trade.positions
+    ADD CONSTRAINT positions_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
 
-ALTER TABLE ONLY trade.futures_entry_protection
-    ADD CONSTRAINT futures_entry_protection_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+ALTER TABLE ONLY trade.spot_candles
+    ADD CONSTRAINT spot_candles_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
 
-ALTER TABLE ONLY trade.futures_fill_waits
-    ADD CONSTRAINT futures_fill_waits_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
-
-ALTER TABLE ONLY trade.futures_mark_samples
-    ADD CONSTRAINT futures_mark_samples_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY trade.futures_order_fills
-    ADD CONSTRAINT futures_order_fills_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
-
-ALTER TABLE ONLY trade.futures_order_fills
-    ADD CONSTRAINT futures_order_fills_order_id_fkey FOREIGN KEY (order_id) REFERENCES trade.futures_orders(id);
-
-ALTER TABLE ONLY trade.futures_orders
-    ADD CONSTRAINT futures_orders_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
-
-ALTER TABLE ONLY trade.futures_reverse_requests
-    ADD CONSTRAINT futures_reverse_requests_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
-
-ALTER TABLE ONLY trade.futures_risk_stops
-    ADD CONSTRAINT futures_risk_stops_position_id_fkey FOREIGN KEY (position_id) REFERENCES trade.positions(id);
-
-ALTER TABLE ONLY trade.grid_bot_orders
-    ADD CONSTRAINT grid_bot_orders_bot_id_fkey FOREIGN KEY (bot_id) REFERENCES trade.grid_bots(bot_id);
-
-ALTER TABLE ONLY trade.grid_bot_reserves
-    ADD CONSTRAINT grid_bot_reserves_bot_id_fkey FOREIGN KEY (bot_id) REFERENCES trade.grid_bots(bot_id);
-
-ALTER TABLE ONLY trade.grid_bot_top_ups
-    ADD CONSTRAINT grid_bot_top_ups_bot_id_fkey FOREIGN KEY (bot_id) REFERENCES trade.grid_bots(bot_id);
-
-ALTER TABLE ONLY trade.grid_bot_withdrawals
-    ADD CONSTRAINT grid_bot_withdrawals_bot_id_fkey FOREIGN KEY (bot_id) REFERENCES trade.grid_bots(bot_id);
-
-ALTER TABLE ONLY trade.history_book_snapshots
-    ADD CONSTRAINT history_book_snapshots_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY trade.history_corrections
-    ADD CONSTRAINT history_corrections_dataset_id_fkey FOREIGN KEY (dataset_id) REFERENCES trade.history_datasets(id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY trade.history_corrections
-    ADD CONSTRAINT history_corrections_superseding_dataset_id_fkey FOREIGN KEY (superseding_dataset_id) REFERENCES trade.history_datasets(id) ON DELETE RESTRICT;
-
-ALTER TABLE ONLY trade.history_datasets
-    ADD CONSTRAINT history_datasets_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY trade.launch_liquidity_plans
-    ADD CONSTRAINT launch_liquidity_plans_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
-
-ALTER TABLE ONLY trade.maker_clawbacks
-    ADD CONSTRAINT maker_clawbacks_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
-
-ALTER TABLE ONLY trade.maker_programme_members
-    ADD CONSTRAINT maker_programme_members_terms_version_fkey FOREIGN KEY (terms_version) REFERENCES trade.maker_programme_terms(version);
-
-ALTER TABLE ONLY trade.market_lifecycle_evidence
-    ADD CONSTRAINT market_lifecycle_evidence_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
-
-ALTER TABLE ONLY trade.operator_sweep_sightings
-    ADD CONSTRAINT operator_sweep_sightings_order_id_fkey FOREIGN KEY (order_id) REFERENCES trade.orders(id);
-
-ALTER TABLE ONLY trade.order_iceberg_display
-    ADD CONSTRAINT order_iceberg_display_order_id_fkey FOREIGN KEY (order_id) REFERENCES trade.orders(id);
-
-ALTER TABLE ONLY trade.orders
-    ADD CONSTRAINT orders_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
-
-ALTER TABLE ONLY trade.paper_option_orders
-    ADD CONSTRAINT paper_option_orders_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
-
-ALTER TABLE ONLY trade.paper_option_orders
-    ADD CONSTRAINT paper_option_orders_order_id_fkey FOREIGN KEY (order_id) REFERENCES trade.orders(id);
-
-ALTER TABLE ONLY trade.paper_option_positions
-    ADD CONSTRAINT paper_option_positions_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
-
-ALTER TABLE ONLY trade.position_closed_at_backfill
-    ADD CONSTRAINT position_closed_at_backfill_position_id_fkey FOREIGN KEY (position_id) REFERENCES trade.positions(id) ON DELETE CASCADE;
+ALTER TABLE ONLY trade.algo_parents
+    ADD CONSTRAINT algo_parents_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
 
 ALTER TABLE ONLY trade.position_funding_applied
     ADD CONSTRAINT position_funding_applied_position_id_fkey FOREIGN KEY (position_id) REFERENCES trade.positions(id) ON DELETE CASCADE;
@@ -5494,8 +5401,125 @@ ALTER TABLE ONLY trade.position_funding_applied
 ALTER TABLE ONLY trade.position_margin_adjustments
     ADD CONSTRAINT position_margin_adjustments_position_id_fkey FOREIGN KEY (position_id) REFERENCES trade.positions(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY trade.positions
-    ADD CONSTRAINT positions_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+ALTER TABLE ONLY trade.market_lifecycle_evidence
+    ADD CONSTRAINT market_lifecycle_evidence_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+
+ALTER TABLE ONLY trade.futures_mark_samples
+    ADD CONSTRAINT futures_mark_samples_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY trade.futures_conditional_orders
+    ADD CONSTRAINT futures_conditional_orders_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+
+ALTER TABLE ONLY trade.futures_conditional_orders
+    ADD CONSTRAINT futures_conditional_orders_position_id_fkey FOREIGN KEY (position_id) REFERENCES trade.positions(id);
+
+ALTER TABLE ONLY trade.position_closed_at_backfill
+    ADD CONSTRAINT position_closed_at_backfill_position_id_fkey FOREIGN KEY (position_id) REFERENCES trade.positions(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY trade.scale_groups
+    ADD CONSTRAINT scale_groups_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+
+ALTER TABLE ONLY trade.order_iceberg_display
+    ADD CONSTRAINT order_iceberg_display_order_id_fkey FOREIGN KEY (order_id) REFERENCES trade.orders(id);
+
+ALTER TABLE ONLY trade.risk_agreement_texts
+    ADD CONSTRAINT risk_agreement_texts_kind_version_fkey FOREIGN KEY (kind, version) REFERENCES trade.risk_agreement_versions(kind, version);
+
+ALTER TABLE ONLY trade.risk_agreement_acceptances
+    ADD CONSTRAINT risk_agreement_acceptances_text_id_fkey FOREIGN KEY (text_id) REFERENCES trade.risk_agreement_texts(text_id);
+
+ALTER TABLE ONLY trade.risk_agreement_acceptances
+    ADD CONSTRAINT risk_agreement_acceptances_kind_version_fkey FOREIGN KEY (kind, version) REFERENCES trade.risk_agreement_versions(kind, version);
+
+ALTER TABLE ONLY trade.derivatives_eligibility_assessments
+    ADD CONSTRAINT derivatives_eligibility_assessments_rule_version_fkey FOREIGN KEY (rule_version) REFERENCES trade.derivatives_eligibility_rules(version);
+
+ALTER TABLE ONLY trade.futures_orders
+    ADD CONSTRAINT futures_orders_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+
+ALTER TABLE ONLY trade.futures_order_fills
+    ADD CONSTRAINT futures_order_fills_order_id_fkey FOREIGN KEY (order_id) REFERENCES trade.futures_orders(id);
+
+ALTER TABLE ONLY trade.futures_order_fills
+    ADD CONSTRAINT futures_order_fills_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+
+ALTER TABLE ONLY trade.futures_fill_waits
+    ADD CONSTRAINT futures_fill_waits_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+
+ALTER TABLE ONLY trade.futures_entry_protection
+    ADD CONSTRAINT futures_entry_protection_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+
+ALTER TABLE ONLY trade.futures_reverse_requests
+    ADD CONSTRAINT futures_reverse_requests_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+
+ALTER TABLE ONLY trade.vip_application_events
+    ADD CONSTRAINT vip_application_events_application_id_fkey FOREIGN KEY (application_id) REFERENCES trade.vip_applications(id);
+
+ALTER TABLE ONLY trade.vip_trials
+    ADD CONSTRAINT vip_trials_application_id_fkey FOREIGN KEY (application_id) REFERENCES trade.vip_applications(id);
+
+ALTER TABLE ONLY trade.grid_bot_reserves
+    ADD CONSTRAINT grid_bot_reserves_bot_id_fkey FOREIGN KEY (bot_id) REFERENCES trade.grid_bots(bot_id);
+
+ALTER TABLE ONLY trade.grid_bot_orders
+    ADD CONSTRAINT grid_bot_orders_bot_id_fkey FOREIGN KEY (bot_id) REFERENCES trade.grid_bots(bot_id);
+
+ALTER TABLE ONLY trade.grid_bot_withdrawals
+    ADD CONSTRAINT grid_bot_withdrawals_bot_id_fkey FOREIGN KEY (bot_id) REFERENCES trade.grid_bots(bot_id);
+
+ALTER TABLE ONLY trade.futures_risk_stops
+    ADD CONSTRAINT futures_risk_stops_position_id_fkey FOREIGN KEY (position_id) REFERENCES trade.positions(id);
+
+ALTER TABLE ONLY trade.operator_sweep_sightings
+    ADD CONSTRAINT operator_sweep_sightings_order_id_fkey FOREIGN KEY (order_id) REFERENCES trade.orders(id);
+
+ALTER TABLE ONLY trade.maker_programme_members
+    ADD CONSTRAINT maker_programme_members_terms_version_fkey FOREIGN KEY (terms_version) REFERENCES trade.maker_programme_terms(version);
+
+ALTER TABLE ONLY trade.maker_clawbacks
+    ADD CONSTRAINT maker_clawbacks_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+
+ALTER TABLE ONLY trade.launch_liquidity_plans
+    ADD CONSTRAINT launch_liquidity_plans_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+
+ALTER TABLE ONLY trade.copy_bots_pauses
+    ADD CONSTRAINT copy_bots_pauses_pause_request_id_fkey FOREIGN KEY (pause_request_id) REFERENCES trade.copy_bots_pause_requests(id);
+
+ALTER TABLE ONLY trade.copy_bots_pauses
+    ADD CONSTRAINT copy_bots_pauses_resume_request_id_fkey FOREIGN KEY (resume_request_id) REFERENCES trade.copy_bots_pause_requests(id);
+
+ALTER TABLE ONLY trade.user_venue_agent_moves
+    ADD CONSTRAINT user_venue_agent_moves_user_id_account_id_fkey FOREIGN KEY (user_id, account_id) REFERENCES trade.user_venue_agent_accounts(user_id, account_id);
+
+ALTER TABLE ONLY trade.venue_delisting_notices
+    ADD CONSTRAINT venue_delisting_notices_approval_id_fkey FOREIGN KEY (approval_id) REFERENCES trade.venue_listings(approval_id);
+
+ALTER TABLE ONLY trade.signal_intents
+    ADD CONSTRAINT signal_intents_webhook_id_fkey FOREIGN KEY (webhook_id) REFERENCES trade.signal_webhooks(id);
+
+ALTER TABLE ONLY trade.signal_alert_results
+    ADD CONSTRAINT signal_alert_results_webhook_id_fkey FOREIGN KEY (webhook_id) REFERENCES trade.signal_webhooks(id);
+
+ALTER TABLE ONLY trade.user_venue_agent_connections
+    ADD CONSTRAINT user_venue_agent_connections_user_id_account_id_fkey FOREIGN KEY (user_id, account_id) REFERENCES trade.user_venue_agent_accounts(user_id, account_id);
+
+ALTER TABLE ONLY trade.user_venue_own_agent_draws
+    ADD CONSTRAINT user_venue_own_agent_draws_user_id_allowance_id_fkey FOREIGN KEY (user_id, allowance_id) REFERENCES trade.user_venue_own_agent_allowances(user_id, allowance_id);
+
+ALTER TABLE ONLY trade.quant_live_run_orders
+    ADD CONSTRAINT quant_live_run_orders_user_id_run_id_fkey FOREIGN KEY (user_id, run_id) REFERENCES trade.quant_live_runs(user_id, run_id);
+
+ALTER TABLE ONLY trade.quant_live_run_events
+    ADD CONSTRAINT quant_live_run_events_user_id_run_id_fkey FOREIGN KEY (user_id, run_id) REFERENCES trade.quant_live_runs(user_id, run_id);
+
+ALTER TABLE ONLY trade.copy_venue_follows
+    ADD CONSTRAINT copy_venue_follows_follower_id_account_id_fkey FOREIGN KEY (follower_id, account_id) REFERENCES trade.user_venue_agent_accounts(user_id, account_id);
+
+ALTER TABLE ONLY trade.grid_bot_top_ups
+    ADD CONSTRAINT grid_bot_top_ups_bot_id_fkey FOREIGN KEY (bot_id) REFERENCES trade.grid_bots(bot_id);
+
+ALTER TABLE ONLY trade.user_venue_own_agent_rebalances
+    ADD CONSTRAINT user_venue_own_agent_rebalances_user_id_allowance_id_fkey FOREIGN KEY (user_id, allowance_id) REFERENCES trade.user_venue_own_agent_allowances(user_id, allowance_id);
 
 ALTER TABLE ONLY trade.quant_live_halts
     ADD CONSTRAINT quant_live_halts_halt_request_id_fkey FOREIGN KEY (halt_request_id) REFERENCES trade.quant_live_halt_requests(id);
@@ -5503,77 +5527,53 @@ ALTER TABLE ONLY trade.quant_live_halts
 ALTER TABLE ONLY trade.quant_live_halts
     ADD CONSTRAINT quant_live_halts_restore_request_id_fkey FOREIGN KEY (restore_request_id) REFERENCES trade.quant_live_halt_requests(id);
 
-ALTER TABLE ONLY trade.quant_live_run_events
-    ADD CONSTRAINT quant_live_run_events_user_id_run_id_fkey FOREIGN KEY (user_id, run_id) REFERENCES trade.quant_live_runs(user_id, run_id);
-
-ALTER TABLE ONLY trade.quant_live_run_orders
-    ADD CONSTRAINT quant_live_run_orders_user_id_run_id_fkey FOREIGN KEY (user_id, run_id) REFERENCES trade.quant_live_runs(user_id, run_id);
-
-ALTER TABLE ONLY trade.recurring_buy_orders
-    ADD CONSTRAINT recurring_buy_orders_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES trade.recurring_buy_rules(rule_id);
+ALTER TABLE ONLY trade.venue_grid_orders
+    ADD CONSTRAINT venue_grid_orders_bot_id_fkey FOREIGN KEY (bot_id) REFERENCES trade.venue_grid_bots(bot_id);
 
 ALTER TABLE ONLY trade.recurring_buy_slots
     ADD CONSTRAINT recurring_buy_slots_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES trade.recurring_buy_rules(rule_id);
 
-ALTER TABLE ONLY trade.recurring_buy_topups
-    ADD CONSTRAINT recurring_buy_topups_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES trade.recurring_buy_rules(rule_id);
-
-ALTER TABLE ONLY trade.risk_agreement_acceptances
-    ADD CONSTRAINT risk_agreement_acceptances_kind_version_fkey FOREIGN KEY (kind, version) REFERENCES trade.risk_agreement_versions(kind, version);
-
-ALTER TABLE ONLY trade.risk_agreement_acceptances
-    ADD CONSTRAINT risk_agreement_acceptances_text_id_fkey FOREIGN KEY (text_id) REFERENCES trade.risk_agreement_texts(text_id);
-
-ALTER TABLE ONLY trade.risk_agreement_texts
-    ADD CONSTRAINT risk_agreement_texts_kind_version_fkey FOREIGN KEY (kind, version) REFERENCES trade.risk_agreement_versions(kind, version);
-
-ALTER TABLE ONLY trade.scale_groups
-    ADD CONSTRAINT scale_groups_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
-
-ALTER TABLE ONLY trade.signal_alert_results
-    ADD CONSTRAINT signal_alert_results_webhook_id_fkey FOREIGN KEY (webhook_id) REFERENCES trade.signal_webhooks(id);
-
-ALTER TABLE ONLY trade.signal_intents
-    ADD CONSTRAINT signal_intents_webhook_id_fkey FOREIGN KEY (webhook_id) REFERENCES trade.signal_webhooks(id);
-
-ALTER TABLE ONLY trade.spot_candles
-    ADD CONSTRAINT spot_candles_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
-
-ALTER TABLE ONLY trade.user_venue_agent_connections
-    ADD CONSTRAINT user_venue_agent_connections_user_id_account_id_fkey FOREIGN KEY (user_id, account_id) REFERENCES trade.user_venue_agent_accounts(user_id, account_id);
-
-ALTER TABLE ONLY trade.user_venue_agent_moves
-    ADD CONSTRAINT user_venue_agent_moves_user_id_account_id_fkey FOREIGN KEY (user_id, account_id) REFERENCES trade.user_venue_agent_accounts(user_id, account_id);
+ALTER TABLE ONLY trade.recurring_buy_orders
+    ADD CONSTRAINT recurring_buy_orders_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES trade.recurring_buy_rules(rule_id);
 
 ALTER TABLE ONLY trade.user_venue_auto_top_up_adds
     ADD CONSTRAINT user_venue_auto_top_up_adds_setting_id_fkey FOREIGN KEY (setting_id) REFERENCES trade.user_venue_auto_top_ups(id);
 
-ALTER TABLE ONLY trade.user_venue_balance_watch_seen
-    ADD CONSTRAINT user_venue_balance_watch_seen_venue_id_owner_sub_account_fkey FOREIGN KEY (venue_id, owner, sub_account) REFERENCES trade.user_venue_balance_watch_accounts(venue_id, owner, sub_account);
-
 ALTER TABLE ONLY trade.user_venue_balance_watch_totals
     ADD CONSTRAINT user_venue_balance_watch_totals_venue_id_owner_sub_account_fkey FOREIGN KEY (venue_id, owner, sub_account) REFERENCES trade.user_venue_balance_watch_accounts(venue_id, owner, sub_account);
 
-ALTER TABLE ONLY trade.user_venue_own_agent_draws
-    ADD CONSTRAINT user_venue_own_agent_draws_user_id_allowance_id_fkey FOREIGN KEY (user_id, allowance_id) REFERENCES trade.user_venue_own_agent_allowances(user_id, allowance_id);
-
-ALTER TABLE ONLY trade.user_venue_own_agent_rebalances
-    ADD CONSTRAINT user_venue_own_agent_rebalances_user_id_allowance_id_fkey FOREIGN KEY (user_id, allowance_id) REFERENCES trade.user_venue_own_agent_allowances(user_id, allowance_id);
-
-ALTER TABLE ONLY trade.user_venue_profit_lock_offers
-    ADD CONSTRAINT user_venue_profit_lock_offers_lock_id_fkey FOREIGN KEY (lock_id) REFERENCES trade.user_venue_profit_locks(id);
+ALTER TABLE ONLY trade.user_venue_balance_watch_seen
+    ADD CONSTRAINT user_venue_balance_watch_seen_venue_id_owner_sub_account_fkey FOREIGN KEY (venue_id, owner, sub_account) REFERENCES trade.user_venue_balance_watch_accounts(venue_id, owner, sub_account);
 
 ALTER TABLE ONLY trade.user_venue_risk_alerts
     ADD CONSTRAINT user_venue_risk_alerts_setting_id_fkey FOREIGN KEY (setting_id) REFERENCES trade.user_venue_risk_alert_settings(id);
 
-ALTER TABLE ONLY trade.venue_delisting_notices
-    ADD CONSTRAINT venue_delisting_notices_approval_id_fkey FOREIGN KEY (approval_id) REFERENCES trade.venue_listings(approval_id);
+ALTER TABLE ONLY trade.history_book_snapshots
+    ADD CONSTRAINT history_book_snapshots_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY trade.venue_grid_orders
-    ADD CONSTRAINT venue_grid_orders_bot_id_fkey FOREIGN KEY (bot_id) REFERENCES trade.venue_grid_bots(bot_id);
+ALTER TABLE ONLY trade.history_datasets
+    ADD CONSTRAINT history_datasets_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY trade.vip_application_events
-    ADD CONSTRAINT vip_application_events_application_id_fkey FOREIGN KEY (application_id) REFERENCES trade.vip_applications(id);
+ALTER TABLE ONLY trade.history_corrections
+    ADD CONSTRAINT history_corrections_dataset_id_fkey FOREIGN KEY (dataset_id) REFERENCES trade.history_datasets(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY trade.vip_trials
-    ADD CONSTRAINT vip_trials_application_id_fkey FOREIGN KEY (application_id) REFERENCES trade.vip_applications(id);
+ALTER TABLE ONLY trade.history_corrections
+    ADD CONSTRAINT history_corrections_superseding_dataset_id_fkey FOREIGN KEY (superseding_dataset_id) REFERENCES trade.history_datasets(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY trade.user_venue_profit_lock_offers
+    ADD CONSTRAINT user_venue_profit_lock_offers_lock_id_fkey FOREIGN KEY (lock_id) REFERENCES trade.user_venue_profit_locks(id);
+
+ALTER TABLE ONLY trade.recurring_buy_topups
+    ADD CONSTRAINT recurring_buy_topups_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES trade.recurring_buy_rules(rule_id);
+
+ALTER TABLE ONLY trade.paper_option_orders
+    ADD CONSTRAINT paper_option_orders_order_id_fkey FOREIGN KEY (order_id) REFERENCES trade.orders(id);
+
+ALTER TABLE ONLY trade.paper_option_orders
+    ADD CONSTRAINT paper_option_orders_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+
+ALTER TABLE ONLY trade.paper_option_positions
+    ADD CONSTRAINT paper_option_positions_market_id_fkey FOREIGN KEY (market_id) REFERENCES trade.markets(id);
+
+ALTER TABLE ONLY trade.affiliate_accruals
+    ADD CONSTRAINT affiliate_accruals_fill_id_fkey FOREIGN KEY (fill_id) REFERENCES trade.fills(id);

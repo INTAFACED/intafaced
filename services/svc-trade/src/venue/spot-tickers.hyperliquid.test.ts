@@ -80,6 +80,7 @@ describe('a spot market on the venue tickers: the day as the venue publishes it 
     expect(row?.high).toBeNull();
     expect(row?.low).toBeNull();
     expect(row?.last).toBe(trades[0]!.px);
+    expect(row?.lastAt).toBe(new Date(trades[0]!.time).toISOString());
   });
 
   it("PURR-USDC's 24h move is its last price against the venue's own price 24 hours ago (#13386)", async () => {
