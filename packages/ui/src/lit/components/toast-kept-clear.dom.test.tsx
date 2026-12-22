@@ -8,6 +8,7 @@ import { ToastProvider, useToast } from './toast.js';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const measured = Element.prototype.getBoundingClientRect;
+const PAGE_WIDE = 1000;
 let root: Root;
 let host: HTMLElement;
 let api: ReturnType<typeof useToast>;
@@ -29,6 +30,7 @@ beforeEach(() => {
       .map(Number);
     return new DOMRect(left, top, width, height);
   };
+  Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: PAGE_WIDE });
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -37,6 +39,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   Element.prototype.getBoundingClientRect = measured;
+  Reflect.deleteProperty(document.documentElement, 'clientWidth');
 });
 
 const room = (...boxes: string[]) =>
@@ -120,7 +123,7 @@ it('a notice under the bell stands beside a price scale it would cover, and what
   const [own, app] = host.querySelectorAll<HTMLElement>('.lit-toasts');
   expect(own!.textContent).toBe('Alert hit');
   expect(app!.textContent).toBe('');
-  expect(own!.style.getPropertyValue('--toasts-end')).toBe(`${document.documentElement.clientWidth - 692}px`);
+  expect(own!.style.getPropertyValue('--toasts-end')).toBe(`${PAGE_WIDE - 692}px`);
   act(() => outer.close());
   expect(own!.textContent).toBe('');
 });
