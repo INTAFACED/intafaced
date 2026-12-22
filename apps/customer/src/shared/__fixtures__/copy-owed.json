@@ -173,6 +173,8 @@
     "customer.payPersonal/fr",
     "customer.public/es",
     "customer.public/fr",
+    "customer.room-directory/es",
+    "customer.room-directory/fr",
     "customer.shell/es",
     "customer.shell/fr",
     "customer.supportEvents/es",

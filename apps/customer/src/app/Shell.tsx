@@ -16,6 +16,7 @@ import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { currentReturnLocation, navigate } from './location';
 import { DESK_PATH } from './way-in';
+import { publicAuthContext, publicAuthHref } from '../features/public/auth-context';
 import { APP_LINKS, appTab } from './app-links';
 import { LazyBell } from './LazyBell';
 import { ProductFrame } from './products/ProductFrame';
@@ -99,7 +100,10 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
     </>
   );
   const signIn = `/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`;
-  const guest = session || restoring ? undefined : { desk: DESK_PATH, signIn, signUp: '/register' };
+  const guest =
+    session || restoring
+      ? undefined
+      : { desk: DESK_PATH, signIn, signUp: publicAuthHref(publicAuthContext(location.pathname, location.search), '/register') };
   const labels = {
     nav: t('Main navigation'),
     signIn: t('Sign in'),
@@ -127,7 +131,6 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
     desktop: () =>
       desktopFrame({
         ...app,
-        trace: ['/home', '/index', '/platform', '/trade', '/exchange'].includes(pathname),
         tab,
         links: APP_LINKS,
         widgets: guest ? undefined : () => openSearch(''),
