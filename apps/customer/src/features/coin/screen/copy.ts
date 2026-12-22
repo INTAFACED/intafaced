@@ -146,7 +146,6 @@ const messages = {
   'Reduce only': 'reduce only',
   Buy: 'Buy',
   Sell: 'Sell',
-  When: 'When',
   Trade: 'Trade',
   'Fee or result': 'Fee or result',
   'Preview trade': 'Preview trade',

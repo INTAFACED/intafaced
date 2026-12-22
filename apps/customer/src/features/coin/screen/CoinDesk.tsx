@@ -16,7 +16,6 @@ import {
   Amount,
   APP_CHAIN_ID,
   ChartSourceContext,
-  computeMovers,
   dec,
   FILLS_PAGE,
   isClosingPerpFill,
@@ -860,7 +859,6 @@ function ActivityPane({
           <thead>
             <tr>
               <th scope="col">{t('Trade')}</th>
-              <th scope="col">{t('When')}</th>
               <th scope="col">{t('Amount')}</th>
               <th scope="col">{t('Fee or result')}</th>
             </tr>
@@ -895,13 +893,13 @@ function FillLine({ fill, asset }: { fill: VenueFill; asset: string }) {
         <span className="cn-source" data-kind={fill.side === 'buy' ? 'long' : 'short'}>
           {t(fill.side === 'buy' ? 'Bought on {market}' : 'Sold on {market}', { market: marketName(fill.symbol) })}
         </span>
+        <small className="cn-under">{dayAndTime(Date.parse(fill.filledAt), timeZone)}</small>
       </th>
-      <td className="app-t2">{dayAndTime(Date.parse(fill.filledAt), timeZone)}</td>
       <td className="app-num">
         {t('{amount} {asset} at {price}', { amount: num.coin(fill.amount), asset, price: num.price(fill.price) })}
       </td>
       <td className="app-num" data-trend={closed ? trend : undefined}>
-        {value} <small className="cn-note">{closed ? t('Result before fees') : t('Fee paid')}</small>
+        {value} <small className="cn-under">{closed ? t('Result before fees') : t('Fee paid')}</small>
       </td>
     </tr>
   );
@@ -1072,6 +1070,8 @@ function Setup({ asset }: { asset: string }) {
 
 type JumpTab = 'watch' | 'movers' | 'held';
 
+const MOVERS_SHOWN = 12;
+
 function JumpList({
   asset,
   markets,
@@ -1100,7 +1100,15 @@ function JumpList({
     const pct = dec(row.changePct24h) ?? 0n;
     return pct < 0n ? -pct : pct;
   };
-  const movers = prices ? computeMovers(prices, spot, 6) : null;
+  const volume = (row: TickerRow) => dec(row.quoteVolume24h) ?? 0n;
+  const order = (a: TickerRow, b: TickerRow) =>
+    size(a) !== size(b) ? (size(a) > size(b) ? -1 : 1) : volume(a) === volume(b) ? 0 : volume(a) > volume(b) ? -1 : 1;
+  const movers = prices
+    ? spot
+        .flatMap((m) => prices[m.symbol] ?? [])
+        .sort(order)
+        .slice(0, MOVERS_SHOWN)
+    : null;
   const held = [
     ...(trading?.rows ?? []).filter((row) => /[1-9]/.test(row.amount)).map((row) => row.asset),
     ...(holds && /[1-9]/.test(holds.total) ? [holds.asset] : []),
@@ -1109,9 +1117,7 @@ function JumpList({
     tab === 'watch'
       ? favorites.favorites.flatMap((symbol) => listed.get(symbol) ?? [])
       : tab === 'movers'
-        ? [...(movers?.gainers ?? []), ...(movers?.losers ?? [])]
-            .sort((a, b) => (size(a) === size(b) ? 0 : size(a) > size(b) ? -1 : 1))
-            .flatMap((row) => listed.get(row.symbol) ?? [])
+        ? (movers ?? []).flatMap((row) => listed.get(row.symbol) ?? [])
         : [...new Set(held)].flatMap((base) => marketOf(base) ?? []);
   const symbols = rows.map((m) => m.symbol);
   const lines = useVenueSparklines(venue ? symbols : []);

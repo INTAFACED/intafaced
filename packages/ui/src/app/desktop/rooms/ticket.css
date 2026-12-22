@@ -31,7 +31,7 @@
     inline-size: auto;
     padding: 0;
     gap: 0;
-    background: var(--app-portfolio-mark);
+    background: var(--app-portfolio-line);
     border-radius: var(--app-r-action);
     box-shadow: none;
   }
@@ -141,6 +141,40 @@
     box-shadow: none;
     font-size: var(--app-t-label);
   }
+  .tk--dock .app-chips:not(.app-chips--quick) {
+    display: inline-flex;
+    justify-self: start;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    border-radius: var(--app-r-action);
+    background: var(--app-portfolio-line);
+  }
+  .tk--dock .app-chips:not(.app-chips--quick) .app-chip {
+    flex: 0 0 auto;
+    min-block-size: var(--app-portfolio-row);
+    block-size: var(--app-portfolio-row);
+    padding: 0 var(--app-sp-3);
+    border: 0;
+    border-radius: var(--app-r-action);
+    background: none;
+    box-shadow: none;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+  }
+  .tk--dock .app-chips:not(.app-chips--quick) .app-chip[aria-pressed='true'] {
+    background: var(--app-portfolio-mark);
+    color: var(--app-portfolio-accent);
+    font-weight: var(--app-w-strong);
+  }
+  .tk--dock .app-box {
+    padding: 0;
+    border: 0;
+    border-block: var(--app-hairline) solid var(--app-line);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
   .tk-body {
     display: grid;
     gap: var(--app-sp-3);
@@ -173,6 +207,11 @@
   }
   .tk--ticket .trace-amount:focus-within {
     border-color: var(--app-portfolio-accent);
+    outline: var(--app-focus-ring);
+    outline-offset: var(--app-focus-gap);
+  }
+  .tk--ticket .trace-budget .app-field__in:focus-visible {
+    outline: none;
   }
   .tk--ticket .trace-budget {
     display: flex;
@@ -405,9 +444,7 @@
   .tk-strip .ws-stats > div {
     min-inline-size: 0;
   }
-  .tk-strip .ws-stats :is(dt, dd) {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .tk-strip .ws-stats dd {
     white-space: nowrap;
   }
   .tk-table {

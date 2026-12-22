@@ -253,7 +253,9 @@ function DockTicket({
   onTab,
   ...rest
 }: Shared & { owner: string; session: DeskSession; pairs: NonNullable<PairsRead['data']>; asked: Asked }) {
-  const [asset, setAsset] = useState(asked.asset ?? inOrder([...new Set(pairs.pairs.filter((p) => p.quote === PAY).map((p) => p.base))])[0] ?? PAY);
+  const [asset, setAsset] = useState(
+    asked.asset ?? inOrder([...new Set(pairs.pairs.filter((p) => p.quote === PAY).map((p) => p.base))])[0] ?? PAY,
+  );
   const view = useDockView(owner, rest.status, asset, pairs.pairs);
   return (
     <Trading
@@ -527,7 +529,9 @@ function Trading({
         tabs={shown.tabs}
         foot={
           <>
-            {view && tab !== 'convert' && shown.step === 'form' && view.asset === trade.base ? <PriceMove view={view} trade={trade} /> : null}
+            {view && tab !== 'convert' && shown.step === 'form' && view.asset === trade.base ? (
+              <PriceMove view={view} trade={trade} />
+            ) : null}
             {shown.foot}
           </>
         }

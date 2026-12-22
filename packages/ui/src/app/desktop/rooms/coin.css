@@ -267,6 +267,15 @@
     color: var(--app-text-3);
     font-size: var(--app-t-label);
   }
+  .cn-under {
+    display: block;
+    color: var(--app-text-3);
+    font-size: var(--app-t-portfolio-detail);
+    font-weight: var(--app-w-body);
+  }
+  .cn-fills :is(th, td) {
+    block-size: var(--app-row-2);
+  }
   .ws [data-testid='your-coin'] .ws-stats {
     row-gap: var(--app-sp-1);
     padding: var(--app-sp-2) var(--app-portfolio-pad);
@@ -460,6 +469,8 @@
     .cn-rangebar {
       inline-size: var(--app-sp-7);
     }
+  }
+  @media (max-width: 1700px) {
     .cn-jumplist__coin small {
       display: none;
     }
