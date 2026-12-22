@@ -241,9 +241,9 @@ async function openForm() {
   await fillForm();
 }
 async function fillForm() {
-  await fill(host.querySelector('dialog .app-tradesheet__entry input') as HTMLInputElement, '20');
+  await fill(host.querySelector('[data-testid="cvt-card"] .app-tradesheet__entry input') as HTMLInputElement, '20');
   await fill(
-    [...host.querySelectorAll<HTMLInputElement>('dialog input')].find(
+    [...host.querySelectorAll<HTMLInputElement>('[data-testid="cvt-card"] input')].find(
       (i) => !i.closest('.app-tradesheet__entry') && i.inputMode === 'decimal',
     )!,
     '0.8',
