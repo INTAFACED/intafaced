@@ -47,7 +47,7 @@ const perp = (base: string, mark: string, lotSize: string): VenueMarket => ({
   funding: { known: false },
   triggerSources: ['mark'],
 });
-const MARKETS = [perp('BTC', '90000', '0.001'), perp('ETH', '3000', '0.01')];
+const MARKETS = [perp('BTC', '90000', '0.001'), perp('ETH', '3000', '0.01'), { ...perp('SOL', '100', '0.1'), marginBalance: null }];
 
 const books: Record<string, { bid: string; ask: string }> = {};
 let held: unknown[] = [];
@@ -77,6 +77,7 @@ beforeEach(() => {
   held = [];
   books['BTC-PERP'] = { bid: '89990', ask: '90000' };
   books['ETH-PERP'] = { bid: '2999', ask: '3000' };
+  books['SOL-PERP'] = { bid: '99', ask: '100' };
   bestPrices.mockReset();
   bestPrices.mockImplementation(async (symbol: string) => ({ ok: true, data: bookRead(symbol) }));
   preview.mockReset();
@@ -232,6 +233,22 @@ describe('the size, in coins, dollars or a share of what is available', () => {
     });
     await press('Review long');
     expect(preview.mock.calls[0]![1]).toMatchObject({ type: 'market', amount: '0.099', price: '100510' });
+  });
+});
+
+describe('the share keys and the margin line', () => {
+  const shareKeys = () => [...host.querySelectorAll<HTMLButtonElement>('.pdt-shares button')];
+
+  // Catches: share keys that look ready while there is no largest size to take a share of, and a venue blamed for not answering when it did; both are only words and an attribute.
+  it('wait for a largest size, and say when the venue names no balance for the market', async () => {
+    show('SOL-PERP');
+    expect(shareKeys().map((key) => key.disabled)).toEqual([true, true, true, true, true]);
+    expect(at('perps-ticket-available')!.textContent).toBe('Margin available: the venue names no balance for this market');
+    leave();
+    show('BTC-PERP');
+    await type(price(), '90000');
+    expect(shareKeys().map((key) => key.disabled)).toEqual([false, false, false, false, false]);
+    expect(at('perps-ticket-available')!.textContent).toBe('Margin available 1,000 USDC');
   });
 });
 
