@@ -241,8 +241,23 @@ for (const [width, height] of [
       return host.getBoundingClientRect().top + candles.priceToCoordinate(58050);
     });
     await page.mouse.click(plot.x + plot.width * 0.3, lineY, { button: 'right' });
-    await expect(menu.getByText('0.1 BTC at 58,050')).toBeVisible();
-    await expect(menu.getByText('0.4 BTC at 58,050')).toBeVisible();
+    const rows = menu.locator('.lt-menu-rows [role="group"]');
+    await expect(rows.nth(0)).toHaveText(/^Buy 0\.1 BTC58,050EditCancel$/);
+    await expect(rows.nth(1)).toHaveText(/^Buy 0\.4 BTC58,050EditCancel$/);
+    const sizes = await menu.evaluate((el) => {
+      const box = (one) => one.getBoundingClientRect();
+      const prices = [...el.querySelectorAll('.chart-nearby-price')].map((one) => Math.round(box(one).right));
+      const keys = [...el.querySelectorAll('.lt-menu-rows [role="menuitem"]')].map(box);
+      return {
+        wide: Math.round(box(el).width),
+        rows: [...el.querySelectorAll('.lt-menu-rows [role="group"]')].map((one) => Math.round(box(one).height)),
+        starts: [...el.querySelectorAll('.lt-menu-foot [role="menuitem"]')].map((one) => Math.round(box(one).height)),
+        prices: new Set(prices).size,
+        keys: Math.min(...keys.flatMap(({ width: w, height: h }) => [w, h])),
+      };
+    });
+    expect(sizes).toMatchObject({ wide: 320, rows: [36, 36], starts: [30, 30], prices: 1 });
+    expect(sizes.keys, 'each key is a whole target').toBeGreaterThanOrEqual(24);
     await shot(page, `chart-orders-${width}-two-at-one-price`);
     await menu.getByTestId('chart-order-change').first().click();
     await expect(page.getByTestId('venue-edit')).toBeVisible();
@@ -252,8 +267,10 @@ for (const [width, height] of [
     await page.mouse.move(plot.x + plot.width * 0.3, under);
     await page.mouse.click(plot.x + plot.width * 0.3, under, { button: 'right' });
     await expect(menu.getByTestId('chart-start-buy')).toBeVisible();
+    await expect(menu.getByTestId('chart-start-sell')).toHaveText('Sell limitMay fill immediately');
+    await expect(menu.getByTestId('chart-start-buy')).toHaveText('Buy limit');
     await shot(page, `chart-orders-${width}-right-click`);
-    const at = (await menu.innerText()).match(/New order at ([\d,.]+)/)[1];
+    const at = (await menu.innerText()).match(/New limit at ([\d,.]+)/)[1];
     await menu.getByTestId('chart-start-buy').click();
     const ticket = page.getByTestId('perps-ticket');
     await expect(ticket.getByRole('textbox', { name: 'Price', exact: true })).toHaveValue(at.replaceAll(',', ''));

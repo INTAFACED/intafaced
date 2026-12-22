@@ -142,8 +142,7 @@ const row = (page) => page.getByTestId('venue-positions').locator(`tr[data-symbo
 async function sizeFromRisk(page, { risk = RISK, stop = STOP } = {}) {
   const t = ticket(page);
   await t.getByRole('button', { name: 'Long', exact: true }).click();
-  await t.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await t.getByRole('option', { name: 'Market', exact: true }).click();
+  await t.getByTestId('venue-order-types').getByRole('button', { name: 'Market', exact: true }).click();
   await moreOrderOptions(t);
   const on = t.getByRole('switch', { name: 'Size from my risk', exact: true });
   if ((await on.getAttribute('aria-checked')) !== 'true') await on.click();
@@ -175,8 +174,7 @@ async function reviewLimitLong(page, size, price) {
   const risk = t.getByRole('switch', { name: 'Size from my risk', exact: true });
   if ((await risk.getAttribute('aria-checked')) === 'true') await risk.click();
   await t.getByRole('button', { name: 'Long', exact: true }).click();
-  await t.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await t.getByRole('option', { name: 'Limit', exact: true }).click();
+  await t.getByTestId('venue-order-types').getByRole('button', { name: 'Limit', exact: true }).click();
   await t.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill(size);
   await t.getByRole('textbox', { name: 'Price', exact: true }).fill(price);
   await t.getByRole('textbox', { name: 'Stop loss (optional)', exact: true }).fill('');
@@ -492,8 +490,7 @@ test(`${J} #6 closes part of the position, moves its stop and cancels a resting 
   const risk = tk.getByRole('switch', { name: 'Size from my risk', exact: true });
   if ((await risk.getAttribute('aria-checked')) === 'true') await risk.click();
   await tk.getByRole('button', { name: 'Short', exact: true }).click();
-  await tk.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await tk.getByRole('option', { name: 'Market', exact: true }).click();
+  await tk.getByTestId('venue-order-types').getByRole('button', { name: 'Market', exact: true }).click();
   await tk.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill(half);
   await tk.getByRole('textbox', { name: 'Worst price (slippage limit)', exact: true }).fill('2800');
   await tk.getByRole('textbox', { name: 'Stop loss (optional)', exact: true }).fill('');

@@ -44,8 +44,7 @@ test('desk at 1440x900: the venue stops answering, the desk says so and keeps th
   expect(Number(sizeBefore.replace(/[^\d.]/g, ''))).toBeGreaterThan(0);
 
   const ticket = page.getByTestId('perps-ticket');
-  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
+  await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Limit', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('57125');
   await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.37');
 

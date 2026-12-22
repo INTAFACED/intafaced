@@ -370,6 +370,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Key no ask to rest': 'There is no ask on the book for a post-only sell to rest at. Enter a price.',
   'Key not offered': '{venue} takes no {type} orders on {symbol}.',
   'More types': 'More',
+  'Entry types': 'Entry',
+  'Exit types': 'Exit',
   'Order types': 'Order types',
   'Order type': 'Order type',
   'More order options': 'More order options',

@@ -22,8 +22,7 @@ for (const [width, height] of [
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
     const ticket = page.getByTestId('perps-ticket');
-    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-    await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
+    await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Limit', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('59000');
     await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
     const clear = ticket.getByTestId('perps-ticket-clear');

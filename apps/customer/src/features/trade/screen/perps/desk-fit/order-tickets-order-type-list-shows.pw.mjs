@@ -4,7 +4,7 @@ import { demoAnswer, DEMO_NOW } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-/** No open position: each exit type then carries its reason, the longest names the list has. */
+/** No open position: the list then says so once, under its exits. */
 const holdNothing = (page) =>
   page.route(/\/api\/v1\/venue\/positions(\?|$)/, (route) => {
     const r = route.request();
@@ -22,7 +22,8 @@ for (const [layout, path] of [
     const types = page.getByTestId('perps-ticket').getByTestId('venue-order-types');
     await types.getByRole('combobox', { name: 'Order type', exact: true }).click();
     const list = types.getByRole('listbox');
-    await expect(list.getByRole('option', { name: /^Stop market: closes a position, none held on/ })).toBeAttached();
+    await expect(list.getByRole('option', { name: 'Stop market', exact: true })).toHaveAccessibleDescription('No BTC-PERP position');
+    await expect(list.getByText('No BTC-PERP position', { exact: true })).toHaveCount(1);
     const seen = await list.evaluate((box) => {
       const clips = [];
       for (let el = box; el; el = el.parentElement)
@@ -39,7 +40,7 @@ for (const [layout, path] of [
         }),
       };
     });
-    expect(seen.options.length, 'the list has its options').toBeGreaterThanOrEqual(7);
+    expect(seen.options.length, 'the list has its options').toBeGreaterThanOrEqual(6);
     expect(seen.scrolls, 'the list scrolls inside itself').toBe(false);
     expect(
       seen.options.filter((o) => !o.whole).map((o) => o.text),

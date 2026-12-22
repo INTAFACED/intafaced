@@ -455,6 +455,8 @@ export function Ticket({
   const sizeId = useId();
   const shortId = useId();
   const exitPosition = heldPosition && parseAmount(heldPosition.size) > 0n ? heldPosition : null;
+  const holdsNothing = account.positions.data !== null && !exitPosition;
+  const entryGroup = desktop ? { group: t('Entry types') } : {};
   const leverageDraft = draft.leverage;
   const setLeverageDraft = (leverage: LeverageDraft) => edit({ leverage });
   const chosenLeverage = leverageDraftOf(market, leverageSet.data?.value ?? null, leverageSet.data !== null, leverageDraft).unsignedSetting;
@@ -1854,24 +1856,27 @@ export function Ticket({
           <ListSelect
             label={t('Order type')}
             size="sm"
-            value={ladder ? 'ladder' : (waiting?.kind ?? (summit ? '' : type))}
+            value={(desktop ? exitType : null) ?? (ladder ? 'ladder' : (waiting?.kind ?? (summit ? '' : type)))}
             placeholder={summit ? t('More types') : undefined}
+            groupNotes={desktop && holdsNothing ? { [t('Exit types')]: p('Exit none held', { symbol: market.symbol }) } : undefined}
             options={[
               ...(['limit', 'market'] as const)
-                .filter((x) => offered.includes(x))
+                .filter((x) => offered.includes(x) && !desktop)
                 .map((x) => ({ value: x, label: word(v, 'type', x), data: { 'data-type': x } })),
-              ...(offered.includes('limit') ? [{ value: 'ladder', label: l('Ladder'), data: { 'data-type': 'ladder' } }] : []),
+              ...(offered.includes('limit')
+                ? [{ value: 'ladder', label: l('Ladder'), ...entryGroup, data: { 'data-type': 'ladder' } }]
+                : []),
               ...(desktop && market.kind === 'perpetual' ? ENTRY_KINDS : []).map((x) => ({
                 value: x,
                 label: holdsEntries ? word(v, 'type', x) : `${word(v, 'type', x)}: ${v('Not offered')}`,
+                ...entryGroup,
                 data: { 'data-entry-kind': x },
               })),
               ...EXIT_TYPES.map((x) => ({
                 value: x,
+                ...(desktop ? { group: t('Exit types') } : {}),
                 label:
-                  account.positions.data !== null && !exitPosition
-                    ? `${p(`kind_${x}`)}: ${p('Exit type none held', { symbol: market.symbol })}`
-                    : p(`kind_${x}`),
+                  holdsNothing && !desktop ? `${p(`kind_${x}`)}: ${p('Exit type none held', { symbol: market.symbol })}` : p(`kind_${x}`),
                 data: { 'data-exit-type': x },
               })),
             ]}

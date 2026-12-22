@@ -67,8 +67,7 @@ const since = () => new Date(Date.now() - 3_600_000).toISOString();
 async function reviewLong(page, { size = OPEN.size, worst = OPEN.worst } = {}) {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
+  await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(worst);
   await moreOrderOptions(ticket);
@@ -126,8 +125,7 @@ test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue l
     await expect(page.getByTestId('venue-read-problem')).toHaveCount(1);
     await expect(page.getByTestId('venue-read-problem').getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
     const ticket = page.getByTestId('venue-ticket');
-    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-    await ticket.getByRole('option', { name: 'Market', exact: true }).click();
+    await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Market', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(OPEN.size);
     await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
     // The control's refusal is typed: the door answers the venue's own code, and the desk shows its words.
@@ -416,8 +414,7 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   const writes = [];
   const onWrite = (r) => r.method() === 'POST' && /\/api\/v1\/venue\/(prepare|submit)$/.test(r.url()) && writes.push(r.url());
   page.on('request', onWrite);
-  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
+  await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(OPEN.size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
   await moreOrderOptions(ticket);
@@ -482,8 +479,8 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   const types = page.getByTestId('venue-order-types');
   const list = types.getByRole('combobox', { name: 'Order type', exact: true });
   await list.click();
-  await expect(types.getByRole('option', { name: 'Market', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
-  await expect(types.getByRole('option', { name: 'Limit', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(types.getByRole('button', { name: 'Market', exact: true })).toBeEnabled();
+  await expect(types.getByRole('button', { name: 'Limit', exact: true })).toBeEnabled();
   const writes = [];
   page.on('request', (r) => r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/') && writes.push(r.url()));
   // A stop or target is not a plain order type of the venue: it is a reduce-only trigger that closes a position held on
@@ -491,8 +488,9 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   // nothing and sends nothing; it is never called not offered, because the venue does rest it.
   for (const name of EXIT_TYPES) {
     if ((await list.getAttribute('aria-expanded')) !== 'true') await list.click();
-    // Each is listed with its refusal: it closes a position, and none is held.
-    const option = types.getByRole('option', { name: `${name}: closes a position, none held on ${SYMBOL}`, exact: true });
+    // Each is listed under one line that says none is held.
+    const option = types.getByRole('group', { name: 'Exit', exact: true }).getByRole('option', { name, exact: true });
+    await expect(option).toHaveAccessibleDescription(`No ${SYMBOL} position`);
     await expect(option).not.toHaveAttribute('aria-disabled', 'true');
     await option.click();
     await expect(page.getByTestId('venue-exit-type-needs-position')).toHaveText(
@@ -511,8 +509,8 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   }
   if ((await list.getAttribute('aria-expanded')) !== 'true') await list.click();
   await expect(types.getByRole('option', { name: /not offered/ })).toHaveCount(ENTRY_TYPES.length);
-  await expect(types.getByRole('option', { name: 'Market', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
-  await types.getByRole('option', { name: 'Limit', exact: true }).click();
+  await expect(types.getByRole('button', { name: 'Market', exact: true })).toBeEnabled();
+  await types.getByRole('button', { name: 'Limit', exact: true }).click();
   await expect(types).toHaveAttribute('data-value', 'limit');
   await page.waitForTimeout(1_000);
   expect(writes).toEqual([]);

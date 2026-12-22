@@ -48,8 +48,7 @@ for (const [width, height, place] of [
     }
     await expect(page.getByTestId('perps-floating-ticket')).toHaveCount(place === 'docked' ? 0 : 1);
     const ticket = page.getByTestId('perps-ticket');
-    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-    await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
+    await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Limit', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('50000');
     await ticket.getByRole('textbox', { name: /^Size/ }).fill('2');
     const review = ticket.getByRole('button', { name: 'Review long' });

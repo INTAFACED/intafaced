@@ -6,8 +6,10 @@ import { continueInWallet } from './venue.mjs';
 // place orders and arm exits there (chart-settings-trading.pw.mjs; J-charts-desk-25.pw.mjs keeps its own copies until it
 // is rewritten for another reason).
 
-/** Picks the ticket's order type from its list. */
+/** Picks the ticket's order type: Limit and Market from its strip, the others from the list beside it. */
 export async function chooseOrderType(page, ticket, name) {
+  if (name === 'Limit' || name === 'Market')
+    return ticket.getByTestId('venue-order-types').getByRole('button', { name, exact: true }).click();
   await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
   await page.getByRole('option', { name, exact: true }).click();
 }

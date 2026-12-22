@@ -144,6 +144,119 @@
   margin-block-start: 0.3125rem;
   border-block-start: 1px solid var(--lit-line);
 }
+/* A computer's list of the orders by the pointed price: one 36 row for each, its price and its two keys on the same edges
+   in every row, then a new order at that price. Only the orders scroll, past four. */
+.pd .lt-menu.chart-nearby {
+  box-sizing: border-box;
+  inline-size: 20rem;
+  max-inline-size: 20rem;
+  overflow: hidden;
+  padding: 0.375rem;
+  border: 1px solid var(--ds-summit-rim);
+  border-radius: 0.5rem;
+  background: var(--ds-summit-glass);
+  color: var(--ds-summit-text);
+  font-size: var(--lit-type-label-size);
+}
+.pd .chart-nearby .lt-menu-heading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.75rem;
+  block-size: 1.625rem;
+  margin: 0;
+  padding-inline: 0.5rem;
+  color: var(--ds-summit-secondary);
+  font-size: var(--lit-type-micro-size);
+  & b {
+    color: var(--ds-summit-text);
+    font-size: var(--lit-type-label-size);
+    font-weight: 560;
+  }
+}
+.pd .chart-nearby .lt-menu-rows {
+  flex: 0 1 auto;
+  min-block-size: 0;
+  max-block-size: 9rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  & [role='group'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    align-content: center;
+    align-items: center;
+    column-gap: 0.25rem;
+    min-block-size: 2.25rem;
+    padding-inline: 0.5rem 0.125rem;
+  }
+  & .lt-menu-title {
+    display: contents;
+  }
+  & .lt-menu-item {
+    grid-row: 1 / span 2;
+    min-inline-size: 1.5rem;
+    min-block-size: 1.5rem;
+    justify-content: center;
+    padding: 0 0.375rem;
+    border-radius: 0.25rem;
+    font-weight: 520;
+  }
+  & [data-testid='chart-order-cancel'] {
+    color: var(--ds-summit-link-red);
+  }
+}
+.pd .chart-nearby-order {
+  grid-column: 1;
+  color: var(--ds-summit-text);
+  line-height: 1rem;
+  overflow-wrap: anywhere;
+  & b {
+    font-weight: 560;
+  }
+  & b[data-side='buy'] {
+    color: var(--lit-up);
+  }
+  & b[data-side='sell'] {
+    color: var(--lit-down-text);
+  }
+}
+.pd .chart-nearby-price {
+  grid-column: 2;
+  margin-inline: 0.5rem 0.25rem;
+  color: var(--ds-summit-text);
+  font-weight: 520;
+  text-align: end;
+}
+.pd .chart-nearby-facts {
+  grid-area: 2 / 1 / auto / span 2;
+  color: var(--ds-summit-secondary);
+  font-size: var(--lit-type-micro-size);
+  line-height: 0.875rem;
+}
+.pd .chart-nearby .lt-menu-foot {
+  flex: none;
+  & .lt-menu-title {
+    display: flex;
+    align-items: center;
+    min-block-size: 1.625rem;
+    padding: 0 0.5rem;
+    color: var(--ds-summit-secondary);
+    font-size: var(--lit-type-micro-size);
+  }
+  & .lt-menu-item {
+    min-block-size: 1.875rem;
+    padding: 0 0.5rem;
+    border-radius: 0.25rem;
+  }
+}
+.pd .chart-nearby .lt-menu-rows + .lt-menu-foot {
+  margin-block-start: 0.25rem;
+  padding-block-start: 0.25rem;
+  border-block-start: 1px solid var(--ds-summit-line);
+}
+.pd .chart-nearby :is(.lt-menu-item[data-highlighted], .lt-menu-item[data-highlighted]:hover) {
+  background: var(--ds-summit-field);
+}
 .chart-tags > .chart-tag:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--lit-text-1) 9%, var(--lit-solid-bg-raised));
 }

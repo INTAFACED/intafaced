@@ -149,8 +149,8 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
 
   const types = page.getByTestId('venue-order-types');
   await types.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await expect(types.getByRole('option', { name: 'Market', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
-  await expect(types.getByRole('option', { name: 'Limit', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(types.getByRole('button', { name: 'Market', exact: true })).toBeEnabled();
+  await expect(types.getByRole('button', { name: 'Limit', exact: true })).toBeEnabled();
   const writes = [];
   page.on('request', (r) => r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/') && writes.push(r.url()));
   const choice = types.getByRole('combobox', { name: 'Order type', exact: true });
@@ -159,8 +159,9 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   // nothing and sends nothing; it is never called not offered, because the venue does rest it.
   for (const name of EXIT_TYPES) {
     if ((await choice.getAttribute('aria-expanded')) !== 'true') await choice.click();
-    // Each is listed with its refusal: it closes a position, and none is held.
-    const option = types.getByRole('option', { name: `${name}: closes a position, none held on ${SYMBOL}`, exact: true });
+    // Each is listed under one line that says none is held.
+    const option = types.getByRole('group', { name: 'Exit', exact: true }).getByRole('option', { name, exact: true });
+    await expect(option).toHaveAccessibleDescription(`No ${SYMBOL} position`);
     await expect(option).not.toHaveAttribute('aria-disabled', 'true');
     await option.click();
     await expect(page.getByTestId('venue-exit-type-needs-position')).toHaveText(
