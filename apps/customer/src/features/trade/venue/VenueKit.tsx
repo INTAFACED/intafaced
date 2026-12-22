@@ -757,12 +757,6 @@ export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: 
     : word(t, 'type', o.type);
 }
 
-export function shortTriggerWords(t: ReturnType<typeof venueCopy.useCopy>['t'], { trigger }: VenueOrder, hidden: boolean): string | null {
-  return trigger
-    ? t('trigger_short', { kind: word(t, 'type', trigger.role), price: hidden ? HIDDEN_MASK : displayAmount(trigger.price) })
-    : null;
-}
-
 export function OrdersTable({
   orders,
   onCancel,

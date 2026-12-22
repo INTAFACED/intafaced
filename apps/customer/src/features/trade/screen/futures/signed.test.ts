@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { displayAmount, displayCents } from '../../../../shared/money';
-import { signedMoney, signedText } from './signed';
+import { signedText } from './signed';
+import { signedMoney } from './signed-money';
 
 describe('a gain or a loss on the desk', () => {
   // Catches: a hyphen beside a real minus, a gain without its plus, or a sign before zero, so two figures of one trade do not match.
