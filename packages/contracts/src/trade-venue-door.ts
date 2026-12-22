@@ -140,6 +140,13 @@ export const venuePriceBandSchema = z.object({
 });
 export type VenuePriceBand = z.infer<typeof venuePriceBandSchema>;
 
+export const venueMarketNamesSchema = z.object({
+  display: z.string().min(1).max(32).nullable(),
+  words: z.array(z.string().min(1).max(32)).max(8),
+});
+export type VenueMarketNames = z.infer<typeof venueMarketNamesSchema>;
+const marketNames = venueMarketNamesSchema.optional().catch(undefined);
+
 export const venueMarketSchema = z.object({
   symbol: z.string(),
   kind: z.enum(['spot', 'perpetual']),
@@ -231,6 +238,7 @@ export const venueMarketSchema = z.object({
   zoneOrderCap: decimalSchema.nullable().optional(),
   assetClass: z.enum(['crypto', 'equity']).nullable().optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
+  names: marketNames,
 });
 export type VenueMarket = z.infer<typeof venueMarketSchema>;
 export type VenueMarginTier = Extract<NonNullable<VenueMarket['marginTiers']>, { known: true }>['value'][number];
@@ -826,6 +834,7 @@ export const venueMarketStateSchema = z.object({
   zoneOrderCap: decimalSchema.nullable().optional(),
   assetClass: z.enum(['crypto', 'equity']).nullable().optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
+  names: marketNames,
   maxLeverage: decimalSchema.nullable().optional(),
   funding1h: signedDecimalSchema.nullable().optional(),
   openInterest: decimalSchema.nullable().optional(),
