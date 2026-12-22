@@ -1,18 +1,27 @@
 import type { Plan } from '../../summit/desk-plan';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Menu } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../../../session';
 import { observeResize } from '../../../../../shared/outside';
 import { perpsCopy } from '../copy';
-import { DeskIcon, type DeskIconName } from '../desk-icons';
+import { DeskIcon } from '../desk-icons';
+import { layoutTabsCopy } from '../layouts-book-copy';
+import { iconOf, moveLayout, withIcon } from '../layouts-book-merge';
+import type { LayoutWindows } from '../tab-markets';
 import { useLeaving } from '../leaving';
+import { MODIFIERS } from '../modifier-keys';
 import { usePopover } from '../popover';
 import {
+  activeLayout,
   deleteLayout,
+  freeName,
   renameLayout,
   startFrom,
   switchTo,
+  withDesk,
   type DeskPerpPresetId,
   type Markets,
   type PerpLayout,
@@ -20,7 +29,12 @@ import {
 } from '../layouts';
 import { RenameDialog } from './RenameDialog';
 import type { Keyed } from './frame-keys';
+import { dragTabs } from './LayoutTabs-drag';
+import { IconDialog, LayoutMark } from './LayoutTabs-icons';
+import { NewLayoutChoices, type NewLayoutChoice } from './LayoutTabs-new';
+import { LayoutNotices } from './LayoutTabs-notices';
 import { PresetArt, ScratchArt } from './preset-art';
+import './LayoutTabs.css';
 
 function fitLayoutStrip(strip: HTMLElement | null) {
   const bar = strip?.closest<HTMLElement>('.topbar');
@@ -39,6 +53,7 @@ function fitLayoutStrip(strip: HTMLElement | null) {
   };
   const fit = () => {
     markCut();
+    strip.parentElement?.toggleAttribute('data-more-layouts', strip.scrollWidth > strip.clientWidth + 0.5);
     const style = getComputedStyle(bar);
     if (style.display !== 'grid') return void bar.removeAttribute('data-tabs-first');
     const name = bar.querySelector<HTMLElement>('.market-closed')?.offsetWidth ?? 0;
@@ -73,6 +88,14 @@ function fitLayoutStrip(strip: HTMLElement | null) {
     bar.removeAttribute('data-tabs-first');
   };
 }
+
+const idOfTab = (tab: HTMLElement) => tab.dataset.layout;
+
+function keepInWindow(chooser: HTMLElement) {
+  const past = chooser.getBoundingClientRect().right - document.documentElement.clientWidth + WINDOW_EDGE_PX;
+  if (past > 0) chooser.style.setProperty('margin-inline-start', `${-Math.ceil(past)}px`);
+}
+const WINDOW_EDGE_PX = 8;
 
 function scrollShownTabIntoStrip(key: HTMLButtonElement | null) {
   const tab = key?.parentElement;
@@ -116,13 +139,82 @@ export function LayoutTabs({
   presets: readonly DeskPerpPresetId[];
   names: Record<DeskPerpPresetId, string>;
   markets: Markets;
-  windows?: { open: (layout: string) => void; disconnect: (() => void) | null } | null;
+  windows?: LayoutWindows | null;
   layer: React.RefObject<HTMLDivElement | null>;
 }) {
   const { t } = perpsCopy.useCopy();
   const { userId } = useSession();
   const [renaming, setRenaming] = useState<PerpLayout | null>(null);
   const [deleting, setDeleting] = useState<PerpLayout | null>(null);
+  const [marking, setMarking] = useState<PerpLayout | null>(null);
+  const [said, setSaid] = useState('');
+  const { t: w } = layoutTabsCopy.useCopy();
+  const wide = useAppProduct() === 'desktop';
+  const bar = useRef<HTMLElement | null>(null);
+  const place = (id: string, to: number) => {
+    const from = state.layouts.findIndex((one) => one.id === id);
+    const at = Math.max(0, Math.min(state.layouts.length - 1, to));
+    if (from < 0 || from === at) return;
+    flushSync(() => setState((held) => moveLayout(held, id, at)));
+    setSaid(w('Tab place', { name: state.layouts[from]!.name, place: at + 1, count: state.layouts.length }));
+  };
+  const latestPlace = useRef(place);
+  latestPlace.current = place;
+  const tabOf = (id: string) => bar.current?.querySelector<HTMLElement>(`[data-layout="${CSS.escape(id)}"]`) ?? null;
+  const placeByKey = (id: string, to: number) => {
+    place(id, to);
+    const tab = tabOf(id);
+    tab?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    tab?.querySelector<HTMLElement>('.tab-main')?.focus();
+  };
+  const strip = useCallback(
+    (el: HTMLElement | null) => {
+      bar.current = el;
+      const stopFit = fitLayoutStrip(el);
+      const stopDrag = el && wide ? dragTabs(el, idOfTab, (id, to) => latestPlace.current(id, to)) : undefined;
+      return () => {
+        stopFit?.();
+        stopDrag?.();
+      };
+    },
+    [wide],
+  );
+  const tabKey = (e: React.KeyboardEvent, at: number) => {
+    if (!wide || e.altKey) return;
+    const rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    const by = step && (rtl ? -step : step);
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && by) {
+      e.preventDefault();
+      e.stopPropagation();
+      return placeByKey(state.layouts[at]!.id, at + by);
+    }
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const last = state.layouts.length - 1;
+    const to = by ? at + by : e.key === 'Home' ? 0 : e.key === 'End' ? last : null;
+    const next = to === null ? undefined : state.layouts[Math.max(0, Math.min(last, to))];
+    if (!next) return;
+    e.preventDefault();
+    const tab = tabOf(next.id);
+    tab?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    tab?.querySelector<HTMLElement>('.tab-main')?.focus();
+  };
+  const startPlan = ({ plan, template }: NewLayoutChoice) => {
+    const before = new Set(state.layouts.map((one) => one.id));
+    summit?.(plan);
+    const { tune } = template ?? {};
+    if (!tune) return;
+    setState((held) => {
+      const made = activeLayout(held);
+      if (before.has(made.id)) return held;
+      const name = freeName(
+        held.layouts.filter((one) => one !== made),
+        w(template!.title as 'Scalping' | 'Swing trading'),
+      );
+      const tuned = withDesk(held, tune(made.desk));
+      return { ...tuned, layouts: tuned.layouts.map((one) => (one.id === made.id ? { ...one, name } : one)) };
+    });
+  };
   const { id: popover, key: add } = usePopover(adding, () => {
     const { back } = keyed.current;
     keyed.current.back = null;
@@ -131,29 +223,43 @@ export function LayoutTabs({
     if (back === document.body || !back.isConnected) (document.activeElement as HTMLElement | null)?.blur();
     else back.focus();
   });
-  const presetsLeave = useLeaving(adding || null);
+  const presetsLeave = useLeaving(adding || null, wide ? keepInWindow : undefined);
+  const firstChoice = (el: HTMLButtonElement | null) => {
+    keyed.current.first = el;
+    if (!el || !keyed.current.focusFirst) return;
+    keyed.current.focusFirst = false;
+    el.focus();
+  };
   return (
-    <div className="pd-layouts">
+    <div className="pd-layouts" data-wide={wide || undefined}>
       <nav
         className="workspace-tabs lt-scroll-row"
         data-window-tabs={windows ? true : undefined}
         aria-label={t('Layouts')}
         data-testid="perps-layouts"
-        ref={fitLayoutStrip}
+        ref={strip}
       >
         {state.layouts.map((one, i) => {
           const shown = one.id === state.active;
           return (
-            <div key={one.id} className={shown ? 'tab-pill tab-pill--active' : 'tab-pill'} data-testid={`perps-layout-${one.id}`}>
+            <div
+              key={one.id}
+              className={shown ? 'tab-pill tab-pill--active' : 'tab-pill'}
+              data-layout={one.id}
+              data-testid={`perps-layout-${one.id}`}
+            >
               <Button
                 tone="bare"
                 className="tab-main"
                 aria-current={shown ? 'true' : undefined}
                 ref={shown ? scrollShownTabIntoStrip : undefined}
-                title={i < 8 ? t('Layout key', { n: i + 1 }) : undefined}
+                title={one.name}
+                data-tip-keys={i < 8 ? `${MODIFIERS.alt} ${i + 1}` : undefined}
+                aria-keyshortcuts={wide ? 'Control+Shift+ArrowLeft Control+Shift+ArrowRight' : undefined}
+                onKeyDown={(e) => tabKey(e, i)}
                 onClick={() => move((held) => switchTo(held, one.id))}
               >
-                <DeskIcon name={LAYOUT_ICON[one.desk.preset ?? ''] ?? 'layout'} />
+                <LayoutMark name={iconOf(one.desk)} />
                 <span>{one.name}</span>
               </Button>
               <span className="tab-sep" aria-hidden="true" />
@@ -166,6 +272,25 @@ export function LayoutTabs({
                 container={layer}
                 items={[
                   { key: 'rename', label: t('Rename layout'), onSelect: () => setRenaming(one), testId: `perps-rename-${one.id}` },
+                  ...(wide
+                    ? [
+                        { key: 'icon', label: w('Choose icon'), onSelect: () => setMarking(one), testId: `perps-mark-${one.id}` },
+                        {
+                          key: 'earlier',
+                          label: w('Move earlier'),
+                          disabled: i === 0,
+                          onSelect: () => placeByKey(one.id, i - 1),
+                          testId: `perps-earlier-${one.id}`,
+                        },
+                        {
+                          key: 'later',
+                          label: w('Move later'),
+                          disabled: i === state.layouts.length - 1,
+                          onSelect: () => placeByKey(one.id, i + 1),
+                          testId: `perps-later-${one.id}`,
+                        },
+                      ]
+                    : []),
                   ...(duplicate
                     ? [
                         {
@@ -185,6 +310,22 @@ export function LayoutTabs({
                   },
                   ...(windows
                     ? [
+                        {
+                          key: 'window',
+                          label: w('New window'),
+                          onSelect: () => windows.openWindow(one.id),
+                          testId: `perps-new-window-${one.id}`,
+                        },
+                        ...(windows.openOnOtherScreen
+                          ? [
+                              {
+                                key: 'screen',
+                                label: w('Other screen'),
+                                onSelect: () => void windows.openOnOtherScreen?.(one.id),
+                                testId: `perps-other-screen-${one.id}`,
+                              },
+                            ]
+                          : []),
                         {
                           key: 'linked-tab',
                           label: t('Open linked tab'),
@@ -209,6 +350,27 @@ export function LayoutTabs({
           );
         })}
       </nav>
+      {wide ? (
+        <div className="lt-all">
+          <Menu
+            tone="bare"
+            className="topbar-icon"
+            align="end"
+            triggerLabel={w('All layouts')}
+            label={<DeskIcon name="chevron" />}
+            container={layer}
+            testId="perps-layouts-all"
+            look={{ list: 'lt-menu lt-all-list', item: 'lt-menu-item' }}
+            items={state.layouts.map((one) => ({
+              key: one.id,
+              label: one.name,
+              icon: <LayoutMark name={iconOf(one.desk)} />,
+              chosen: one.id === state.active,
+              onSelect: () => move((held) => switchTo(held, one.id)),
+            }))}
+          />
+        </div>
+      ) : null}
       <div className="pd-add">
         <Button
           ref={add}
@@ -237,65 +399,64 @@ export function LayoutTabs({
             ref={presetsLeave.ref}
             {...presetsLeave.marks}
           >
-            <Button
-              ref={(el) => {
-                keyed.current.first = el;
-                if (el && keyed.current.focusFirst) {
-                  keyed.current.focusFirst = false;
-                  el.focus();
-                }
-              }}
-              tone="bare"
-              className="lo-preset-card"
-              onClick={() => create('scratch')}
-              data-testid="perps-preset-scratch"
-            >
-              <span className="lo-preset-title">{t('Start from scratch')}</span>
-              <span className="lo-preset-art">
-                <ScratchArt />
-              </span>
-            </Button>
-            {summit && (
-              <div className="sm-plan-choices">
-                <Button tone="bare" onClick={() => summit('trade')} data-testid="perps-preset-summit">
-                  {t('Summit')}
+            {wide ? (
+              <NewLayoutChoices
+                create={create}
+                summit={summit && startPlan}
+                presets={presets}
+                names={names}
+                markets={markets}
+                first={firstChoice}
+                close={() => setAdding(false)}
+              />
+            ) : (
+              <>
+                <Button
+                  ref={firstChoice}
+                  tone="bare"
+                  className="lo-preset-card"
+                  onClick={() => create('scratch')}
+                  data-testid="perps-preset-scratch"
+                >
+                  <span className="lo-preset-title">{t('Start from scratch')}</span>
+                  <span className="lo-preset-art">
+                    <ScratchArt />
+                  </span>
                 </Button>
-                <Button tone="bare" onClick={() => summit('focus')} data-testid="perps-preset-focus">
-                  {t('Linked charts')}
-                </Button>
-                <Button tone="bare" onClick={() => summit('timeframes')} data-testid="perps-preset-timeframes">
-                  {t('Summit timeframes')}
-                </Button>
-                <div>
-                  {Array.from({ length: 8 }, (_, i) => (
-                    <Button
-                      key={i}
-                      tone="bare"
-                      aria-label={t('Summit charts', { count: i + 1 })}
-                      data-testid={'perps-preset-charts-' + (i + 1)}
-                      onClick={() => summit(i + 1)}
-                    >
-                      {i + 1}
-                    </Button>
-                  ))}
-                </div>
-              </div>
+                {presets.map((preset) => (
+                  <Button
+                    key={preset}
+                    tone="bare"
+                    className="lo-preset-card"
+                    onClick={() => create(preset)}
+                    data-testid={`perps-preset-${preset}`}
+                  >
+                    <span className="lo-preset-title">{names[preset]}</span>
+                    <PresetArt desk={startFrom(preset, markets)} />
+                  </Button>
+                ))}
+              </>
             )}
-            {presets.map((preset) => (
-              <Button
-                key={preset}
-                tone="bare"
-                className="lo-preset-card"
-                onClick={() => create(preset)}
-                data-testid={`perps-preset-${preset}`}
-              >
-                <span className="lo-preset-title">{names[preset]}</span>
-                <PresetArt desk={startFrom(preset, markets)} />
-              </Button>
-            ))}
           </div>
         ) : null}
       </div>
+      {wide ? <LayoutNotices blocked={windows?.blocked ?? false} unblock={() => windows?.unblock()} /> : null}
+      <span className="sr-only" role="status">
+        {said}
+      </span>
+      {marking ? (
+        <IconDialog
+          layout={marking}
+          close={() => setMarking(null)}
+          choose={(icon) => {
+            setState((held) => ({
+              ...held,
+              layouts: held.layouts.map((one) => (one.id === marking.id ? { ...one, desk: withIcon(one.desk, icon) } : one)),
+            }));
+            setMarking(null);
+          }}
+        />
+      ) : null}
       {renaming ? (
         <RenameDialog
           layout={renaming}
@@ -303,7 +464,10 @@ export function LayoutTabs({
           rename={(name) => {
             const next = renameLayout(state, renaming.id, name);
             if (typeof next === 'string') return next;
-            setState(next);
+            setState((held) => {
+              const renamed = renameLayout(held, renaming.id, name);
+              return typeof renamed === 'string' ? held : renamed;
+            });
             setRenaming(null);
             return null;
           }}
@@ -311,7 +475,7 @@ export function LayoutTabs({
       ) : null}
       {deleting ? (
         <Dialog title={t('Delete title', { name: deleting.name })} closeLabel={t('Close')} alert onClose={() => setDeleting(null)}>
-          <p>{t(userId ? 'Delete body account' : 'Delete body')}</p>
+          <p>{(wide ? w : t)(userId ? 'Delete body account' : 'Delete body')}</p>
           <div className="pd-dialog-keys">
             <Button tone="secondary" onClick={() => setDeleting(null)}>
               {t('Cancel')}
@@ -319,9 +483,12 @@ export function LayoutTabs({
             <Button
               tone="down"
               onClick={() => {
-                const next = deleteLayout(state, deleting.id);
-                if (typeof next !== 'string') move(() => next, 'replace');
+                move((held) => {
+                  const next = deleteLayout(held, deleting.id);
+                  return typeof next === 'string' ? held : next;
+                }, 'replace');
                 setDeleting(null);
+                requestAnimationFrame(() => bar.current?.querySelector<HTMLElement>('.tab-pill--active > .tab-main')?.focus());
               }}
               data-testid="perps-delete-confirm"
             >
@@ -333,10 +500,3 @@ export function LayoutTabs({
     </div>
   );
 }
-
-const LAYOUT_ICON: Partial<Record<string, DeskIconName>> = {
-  trade: 'grid',
-  'chart-focus': 'market',
-  'two-charts': 'list',
-  scanner: 'scan',
-};
