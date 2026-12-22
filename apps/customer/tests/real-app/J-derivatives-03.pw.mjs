@@ -16,6 +16,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { confirmArm } from './venue-exits.mjs';
 
 // J-derivatives-03, in the running app: protect a position with take profits, stop losses, stops and a trailing stop, on
 // the person's own venue account (the launch money model: the venue holds the position and the margin, the ledger posts
@@ -103,9 +104,12 @@ async function until(read, ok, what, ms = 20_000) {
 }
 
 const row = (page) => page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"]`);
+/** The desk has read the size the venue now holds: a review names what its order does ("Close long") from that read. */
+const deskHolds = (page, size) =>
+  expect.poll(async () => sameDecimal(await row(page).locator('[data-cell="size"]').innerText(), size), { timeout: 20_000 }).toBe(true);
 
 /** The ticket filled for a market long of `size` ETH and Review pressed; the open signed, and the venue's fill awaited. */
-async function openLong(page, size, extra = async () => {}) {
+async function openLong(page, size, extra = async () => {}, confirm = 'Open long') {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
   await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
@@ -122,7 +126,7 @@ async function openLong(page, size, extra = async () => {}) {
     await continueInWallet(page);
     await expect(approval).toHaveText(/Signed, up to/, { timeout: 15_000 });
   }
-  await sheet.getByRole('button', { name: 'Open long' }).click();
+  await sheet.getByRole('button', { name: confirm, exact: true }).click();
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   return sheet;
@@ -138,13 +142,19 @@ async function protect(page) {
   return dialog;
 }
 
-/** Choose a kind and a source, fill its fields, and press Arm protection; answers the create's response. */
-async function arm(page, dialog, kind, source, fields) {
+/** Choose a kind and a source, and fill its fields. */
+async function fillExit(dialog, kind, source, fields) {
   await dialog.getByRole('button', { name: kind, exact: true }).click();
   await dialog.getByRole('button', { name: source, exact: true }).click();
   for (const [label, value] of fields) await dialog.getByRole('textbox', { name: label, exact: true }).fill(value);
+}
+
+/** Fill an exit order, press Arm protection and confirm its review; answers the create's response. */
+async function arm(page, dialog, kind, source, fields) {
+  await fillExit(dialog, kind, source, fields);
   const sent = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/protections') && r.request().method() === 'POST');
   await dialog.getByRole('button', { name: 'Arm exit order' }).click();
+  await confirmArm(page);
   return sent;
 }
 
@@ -238,23 +248,38 @@ test(`${J} #2 sets a take profit on the wrong side of the mark: refused with the
   const before = await openOrders(owner);
   const ours = await protections(owner);
   const dialog = await protect(page);
-  const signs = [];
-  page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/api/v1/venue/prepare') && signs.push(r.url()));
-  // The mark is 3000; a take profit that sells at 2950 is below it, so it would fire at once.
-  const answer = await arm(page, dialog, 'Take profit', 'Mark', [
+  const writes = [];
+  page.on('request', (r) => r.method() === 'POST' && /\/api\/v1\/venue\/(prepare|protections)$/.test(r.url()) && writes.push(r.url()));
+  // The mark is 3000; a take profit that sells at 2950 is below it, so it would fire at once. The desk says so and opens
+  // no review.
+  await fillExit(dialog, 'Take profit', 'Mark', [
     ['Size to close', '1'],
     ['Trigger price', '2950'],
   ]);
-  expect(answer.status()).toBe(400);
-  expect((await answer.json()).error).toBe('trade.protection_wrong_side');
-  const alert = dialog.getByRole('alert');
-  await expect(alert).toContainText(
-    'That price is on the wrong side of the mark price (now 3000): it must be above it. Nothing was saved.',
+  await dialog.getByRole('button', { name: 'Arm exit order' }).click();
+  await expect(dialog.getByRole('alert')).toContainText(
+    'The mark price is 3,000 now, so a take profit at 2,950 would fire at once. It has to be above the mark. Nothing was sent.',
   );
-  await expect(alert).toContainText('Code: trade.protection_wrong_side');
-  // Nothing stored and nothing built: no wallet sheet, nothing prepared, the venue's orders and ours as they were.
+  await expect(page.getByTestId('protect-arm-review')).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Check before you sign' })).toHaveCount(0);
-  expect(signs).toHaveLength(0);
+  expect(writes).toHaveLength(0);
+  // The same order asked of the service itself, past the desk: refused by name.
+  const refused = await (
+    await api(state().account)
+  ).post('/api/v1/venue/protections', {
+    owner,
+    symbol: SYMBOL,
+    kind: 'take_profit',
+    side: 'sell',
+    quantity: '1',
+    triggerSource: 'mark',
+    triggerPrice: '2950',
+    clientOrderId: `j03-wrong-side-${randomBytes(6).toString('hex')}`,
+    signer: { role: 'owner', address: owner },
+  });
+  expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+  expect(refused.body.error).toBe('trade.protection_wrong_side');
+  // Nothing stored and nothing built: the venue's orders and ours as they were.
   expect(await openOrders(owner)).toEqual(before);
   expect((await protections(owner)).length).toBe(ours.length);
 });
@@ -303,7 +328,7 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
   await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
   const sheet = page.getByTestId('venue-review');
   await expect(sheet).toBeVisible();
-  await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Add to long', exact: true }).click();
   await continueInWallet(page);
   // The entry opens on the venue, resting: nothing has filled, the position is as it was.
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 15_000 });
@@ -687,10 +712,11 @@ test(`${J} #8 uses reduce-only and a linked take profit and stop loss: reduce-on
   expect(before, 'the long #7 left open').toMatchObject({ side: 'long' });
   // A linked pair on part of the position: an entry of 0.5 with a take profit and a stop loss attached to it.
   const earlier = new Set((await openOrders(owner)).map((o) => o.venueOrderId));
-  const sheet = await openLong(page, '0.5', async (ticket) => {
+  const exits = async (ticket) => {
     await ticket.getByRole('textbox', { name: 'Take profit (optional)' }).fill('3100');
     await ticket.getByRole('textbox', { name: 'Stop loss (optional)' }).fill('2950');
-  });
+  };
+  const sheet = await openLong(page, '0.5', exits, 'Add to long');
   await continueInWallet(page);
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-attached')).toHaveText('Take profit and stop loss set on the 0.5 this order filled', {
@@ -735,7 +761,7 @@ test(`${J} #8 uses reduce-only and a linked take profit and stop loss: reduce-on
   // Reduce-only closes what is open: a reduce-only short of the rest fills and the position is gone.
   await setMark(MARK);
   const ticket = page.getByTestId('venue-ticket');
-  const reduce = async (size) => {
+  const reduce = async (size, confirm) => {
     await ticket.getByRole('button', { name: 'Short', exact: true }).click();
     await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
     await ticket.getByRole('option', { name: 'Market', exact: true }).click();
@@ -747,17 +773,19 @@ test(`${J} #8 uses reduce-only and a linked take profit and stop loss: reduce-on
     await ticket.getByRole('checkbox', { name: 'Reduce-only' }).check();
     await ticket.getByRole('button', { name: 'Review short' }).click();
     const review = page.getByTestId('venue-review');
-    await review.getByRole('button', { name: 'Open short' }).click();
+    await review.getByRole('button', { name: confirm, exact: true }).click();
     await continueInWallet(page);
     return review;
   };
-  const closed = await reduce(fromUnits(toUnits(left.size)));
+  await deskHolds(page, left.size);
+  const closed = await reduce(fromUnits(toUnits(left.size)), 'Close long');
   await expect(closed.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   expect(await positionOf(owner)).toBeNull();
   await closed.getByRole('button', { name: 'Back', exact: true }).click();
 
   // Reduce-only with no position to reduce: the venue refuses it, naming why, and nothing opens.
-  const refused = await reduce('0.5');
+  await expect(row(page)).toHaveCount(0, { timeout: 20_000 });
+  const refused = await reduce('0.5', 'Sell');
   await expect(refused.getByTestId('venue-outcome').first()).toContainText('reduce-only order would open or grow a position', {
     timeout: 15_000,
   });
@@ -779,7 +807,7 @@ test(`${J} #9 presses one-tap reverse: one reviewed close and open in the opposi
   const opened = await openLong(page, '1');
   await opened.getByRole('button', { name: 'Back', exact: true }).click();
   await row(page)
-    .getByRole('button', { name: `Reverse ${SYMBOL}` })
+    .getByRole('button', { name: `Flip ${SYMBOL} long to short`, exact: true })
     .click();
   const review = page.getByRole('dialog', { name: `Reverse ${SYMBOL}` });
   // Reviewed: the close and the open, in the opposite direction, before anything is signed.
@@ -798,7 +826,9 @@ test(`${J} #9 presses one-tap reverse: one reviewed close and open in the opposi
     if (r.request().method() === 'POST' && r.url().endsWith('/api/v1/venue/submit')) answers.push(await r.json().catch(() => null));
   });
   // Two presses in the same moment: one reverse.
-  await review.getByRole('button', { name: 'Sign the reverse' }).evaluate((b) => {
+  const signReverse = review.getByRole('button', { name: 'Sign the reverse' });
+  await expect(signReverse).toBeEnabled();
+  await signReverse.evaluate((b) => {
     b.click();
     b.click();
   });

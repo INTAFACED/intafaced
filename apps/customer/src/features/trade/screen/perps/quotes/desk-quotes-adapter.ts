@@ -59,6 +59,7 @@ export function quotesFromVenue(tickers: VenueTickersRead, states: MarketStatuse
 }
 
 function framesFromLive(symbol: string, update: LiveUpdate, interval?: string): MarketDataFrame[] {
+  if (update.ch === 'marks') return [];
   const frames: unknown[] =
     update.ch === 'book'
       ? [

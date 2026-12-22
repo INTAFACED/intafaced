@@ -1,7 +1,8 @@
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../../shared/money';
+import { amountAtStep } from '../../venue/own-step';
 import { type AsOf, type OrderIntent, type VenuePreview, type VenueSelfTradeMode, type VenueUp } from '../../venue-api';
-import { Known, word } from '../../venue/VenueKit';
+import { Known, KnownAmount, word } from '../../venue/VenueKit';
 import { rateShown } from '../../venue/fee-rates';
 import { BuilderFeeAmount, bpsPercent, carriesBuilderFee, requiredBuilderFeeBps } from '../../venue/VenueReview';
 import { venueCopy } from '../../venue/venue-copy';
@@ -81,14 +82,13 @@ export function VenueReviewRows({
         <div>
           <dt>{t('Venue locks')}</dt>
           <dd className="lt-num" data-line="lock">
-            {displayAmount(p.lock.amount)} {p.lock.asset}
+            {amountAtStep(p.lock.amount, p.lock.asset)} {p.lock.asset}
           </dd>
         </div>
         <div>
           <dt>{t('Venue fee')}</dt>
           <dd className="lt-num" data-line="venue-fee">
-            <Known value={p.venueFee.known ? { known: true, value: p.venueFee.value.amount } : { known: false }} />{' '}
-            {p.venueFee.known ? p.venueFee.value.asset : ''}
+            <KnownAmount value={p.venueFee} />
           </dd>
         </div>
         <div>
