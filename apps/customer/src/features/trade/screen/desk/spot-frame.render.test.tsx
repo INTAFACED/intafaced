@@ -250,6 +250,13 @@ async function typeAmount(side: 'buy' | 'sell', amount: string) {
 }
 const review = () => document.querySelector('[role="alertdialog"]');
 
+const chartMenu = (at = 0) =>
+  act(async () => [...document.querySelectorAll<HTMLButtonElement>('[data-type="chart"] button[aria-label="Panel menu"]')][at]!.click());
+async function fromChartMenu(testId: string) {
+  await chartMenu();
+  await act(async () => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!.click());
+}
+
 const UNDER_TAB = [
   ['Trade history', 'venue-fills'],
   ['Positions', 'venue-positions-na'],
@@ -307,12 +314,13 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
         (b.textContent ?? '').toLowerCase().includes(`buy ${market.baseAsset.toLowerCase()}`),
       );
       expect(buy).toHaveLength(1);
-      expect(document.querySelectorAll('[role="group"][aria-label="Chart intervals"]')).toHaveLength(1);
+      expect(count('perps-chart-interval'), 'the interval key a perpetual chart has').toBe(1);
+      expect(document.querySelectorAll('[role="group"][aria-label="Chart intervals"]')).toHaveLength(0);
       const select = [...document.querySelectorAll('select')].filter((s) =>
         [...(s.labels ?? [])].some((l) => l.textContent?.startsWith('Chart market')),
       );
-      expect(select).toHaveLength(1);
-      expect(select[0]!.value).toBe(market.symbol);
+      expect(select).toHaveLength(0);
+      for (const id of ['perps-chart-spot', 'perps-chart-below', 'of-chart-trade']) expect([id, count(id)]).toEqual([id, 0]);
       const sell = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="dk-form"] [data-lit-part="sides"] button')].find(
         (key) => key.textContent === 'Sell',
       )!;
@@ -426,7 +434,13 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     expect(chart.disabled).toBe(false);
     await act(async () => chart.click());
     expect(count('venue-chart')).toBe(2);
-    expect(count('dk-open-dom'), 'one chart carries the depth of market').toBe(1);
+    const carried: number[] = [];
+    for (const at of [0, 1]) {
+      await chartMenu(at);
+      carried.push(count('dk-open-dom'));
+      await chartMenu(at);
+    }
+    expect(carried, 'one chart carries the depth of market').toEqual([1, 0]);
   });
 
   it('with filled orders and none open, Open orders is empty; Trade history lists the spot one, never the perpetual (#13538)', async () => {
@@ -448,6 +462,59 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     const rows = [...document.querySelectorAll('[data-testid="venue-finished-orders"] [data-client-order-id]')];
     expect(rows.map((r) => r.getAttribute('data-client-order-id'))).toEqual(['0xspot']);
     readBack.filled = [];
+  });
+
+  // Catches: another market's order beside this one with no word of it, a hidden order cancelled with the selected ones, or a perpetual order said to lock 0 of a coin nobody holds.
+  it('the orders beside a spot market say what they really lock, and this market’s switch keeps the others out and says how many', async () => {
+    const [rested] = (await recordedVenueAccount('J-cex-spot-01-hl-venue', { afterWrites: 2 })).orders;
+    const other = markets.find((m) => m.kind === 'spot' && m !== market)!;
+    const perp = markets.find((m) => m.kind === 'perpetual')!;
+    const order = (id: string, on: VenueMarket, locked: string, lockedAsset: string) => ({
+      ...rested!,
+      venueClientOrderId: id,
+      symbol: on.symbol,
+      locked,
+      lockedAsset,
+    });
+    const reload = () => undefined;
+    const value = [
+      order('0xhere', market, '12.5', market.quoteAsset),
+      order('0xother', other, '3', other.quoteAsset),
+      order('0xperp', perp, '0', 'USDC-PERP'),
+      order('0xmargin', perp, '40', 'USDC-PERP'),
+    ];
+    held.openOrders = { data: { asOf: ASOF, value }, failure: null, reload };
+    try {
+      await renderSpot();
+      const panel = document.querySelector('.pd-panel[data-type="positions"]')!;
+      const locks = () =>
+        Object.fromEntries(
+          [...panel.querySelectorAll('[data-testid="venue-open-orders"] tr[data-client-order-id]')].map((row) => [
+            row.getAttribute('data-client-order-id'),
+            row.querySelector('[data-cell="locked"]')?.textContent,
+          ]),
+        );
+      expect(locks()).toEqual({
+        '0xhere': `12.5 ${market.quoteAsset}`,
+        '0xother': `3 ${other.quoteAsset}`,
+        '0xperp': '—',
+        '0xmargin': '40 USDC',
+      });
+      expect(panel.textContent).not.toContain('USDC-PERP');
+      const scope = [...panel.querySelectorAll<HTMLElement>('[role="group"], [role="radiogroup"]')].find(
+        (one) => one.getAttribute('aria-label') === 'Rows shown',
+      )!;
+      const choose = (name: string) =>
+        act(async () => [...scope.querySelectorAll('button')].find((key) => key.textContent === name)!.click());
+      await choose(market.baseAsset);
+      expect(Object.keys(locks())).toEqual(['0xhere']);
+      expect(panel.querySelector('[data-testid="panel-rows-note"]')?.getAttribute('data-hidden')).toBe('3');
+      await choose('All');
+      expect(Object.keys(locks())).toHaveLength(4);
+      expect(panel.querySelector('[data-testid="panel-rows-note"]')).toBeNull();
+    } finally {
+      held.openOrders = null;
+    }
   });
 
   it('an open-orders read the venue door refused says so in Open orders, never "No open orders" (#11082)', async () => {
@@ -494,13 +561,19 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
   });
 
   for (const layout of DESK_SPOT_PRESET_IDS)
-    it(`the chart links its market's workbench, Full chart, once on the ${layout} preset`, async () => {
-      await renderSpot(layout);
-      const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-testid="dk-open-workbench"]')];
-      expect(links.map((a) => [a.getAttribute('href'), a.textContent])).toEqual([
-        [`/charts/${market.symbol.replace('/', '-')}`, 'Full chart'],
-      ]);
-      expect(links[0]!.closest('[hidden]')).toBeNull();
+    it(`the chart's menu opens its market's workbench, Full chart, once on the ${layout} preset`, async () => {
+      history.replaceState(null, '', `/trade/spot/${market.symbol}`);
+      try {
+        await renderSpot(layout);
+        expect(count('dk-open-workbench')).toBe(0);
+        await chartMenu();
+        const doors = [...document.querySelectorAll<HTMLElement>('[data-testid="dk-open-workbench"]')];
+        expect(doors.map((door) => door.textContent)).toEqual(['Full chart']);
+        await act(async () => doors[0]!.click());
+        expect(location.pathname).toBe(`/charts/${market.symbol.replace('/', '-')}`);
+      } finally {
+        history.replaceState(null, '', '/');
+      }
     });
 
   // Catches: the market strip (limit-only, session and not-offered lines) drawn in the panel's scrolling body, out of
@@ -518,13 +591,13 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     expect(market.tickSize).toBe('0.00000001');
     expect(market.priceSignificantFigures).toBe(5);
     await renderSpot();
+    await fromChartMenu('dk-open-dom');
     expect(document.querySelector('[data-testid="of-chart-sell"]')?.textContent).toContain('4.9900');
     expect(document.querySelector('[data-testid="of-chart-sell"]')?.textContent).not.toContain('4.99000000');
     expect(document.querySelector('[data-testid="of-chart-buy"]')?.textContent).toContain('5.0100');
     expect(document.querySelector('[data-testid="of-chart-buy"]')?.textContent).not.toContain('5.01000000');
     expect(document.querySelector('[data-testid="of-chart-spread"]')?.textContent).toContain('0.0200');
     expect(document.querySelector('[data-testid="of-chart-spread"]')?.textContent).not.toContain('0.02000000');
-    await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="dk-open-dom"]')!.click());
     const ladder = [...document.querySelectorAll('[data-testid="of-ladder-row"] [data-testid="of-price"]')].map((el) => el.textContent);
     expect(ladder).toContain('4.9900');
     expect(ladder).toContain('5.0100');
@@ -613,7 +686,7 @@ describe('one-click limit orders on the spot desk, with instant placement on', (
   const again = () => act(async () => root!.render(withVenue(<InFrame />)));
   async function openLadder() {
     await renderSpot();
-    if (count('of-dom') === 0) await click('[data-testid="dk-open-dom"]');
+    if (count('of-dom') === 0) await fromChartMenu('dk-open-dom');
     await setValue(part<HTMLInputElement>('[data-testid="of-chart-trade"] input'), '3');
     await kindOf('limit');
   }
