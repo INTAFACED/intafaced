@@ -170,34 +170,22 @@ for (const [width, height] of [
 
     const saving = await shown(page, 'first');
     await open(saving, 'Indicators');
-    if (phone) {
-      await key(saving, 'Templates, values and panes').click();
-      await saving.getByRole('button', { name: 'Templates', exact: true }).click();
-      await page.getByRole('button', { name: 'Save as template', exact: true }).click();
-      await page.getByLabel('Template name').fill('TEST SMA');
-      await page.getByRole('button', { name: 'Save template', exact: true }).click();
-      await expect(saving.getByTestId('cw-template-saved')).toBeAttached();
-    } else {
-      await saving.getByRole('button', { name: 'Save these as a set', exact: true }).click();
-      await saving.getByRole('textbox', { name: 'Name this set' }).fill('TEST SMA');
-      await page.keyboard.press('Enter');
-      await expect(saving.getByTestId('indicator-set-said')).toContainText('“TEST SMA” saved.');
-    }
+    await key(saving, 'Templates, values and panes').click();
+    await saving.getByRole('button', { name: 'Templates', exact: true }).click();
+    await page.getByRole('button', { name: 'Save as template', exact: true }).click();
+    await page.getByLabel('Template name').fill('TEST SMA');
+    await page.getByRole('button', { name: 'Save template', exact: true }).click();
+    await expect(saving.getByTestId('cw-template-saved')).toBeAttached();
     await shut(saving, 'Indicators');
     const applying = await shown(page, 'second');
     await open(applying, 'Indicators');
-    if (phone) {
-      await key(applying, 'Templates, values and panes').click();
-      await applying.getByRole('button', { name: 'Templates', exact: true }).click();
-      await page.getByRole('menuitem', { name: /^TEST SMA/ }).click();
-      await expect(applying.getByTestId('perps-template')).toContainText('Template “TEST SMA” applied');
-      await expect(applying.getByTestId('perps-template')).toContainText('Drawings placed: 1.');
-    } else {
-      await applying.getByRole('button', { name: /^TEST SMA/ }).click();
-      await expect(applying.getByTestId('indicator-set-said')).toContainText('“TEST SMA” is on this chart. Your drawings are untouched.');
-    }
+    await key(applying, 'Templates, values and panes').click();
+    await applying.getByRole('button', { name: 'Templates', exact: true }).click();
+    await page.getByRole('menuitem', { name: /^TEST SMA/ }).click();
+    await expect(applying.getByTestId('perps-template')).toContainText('Template “TEST SMA” applied');
+    await expect(applying.getByTestId('perps-template')).toContainText('Drawings placed: 1.');
     await shut(applying, 'Indicators');
-    await holds(page, 'second', { studies: { 'SMA 20': 1, 'EMA 20': 0 }, comparing: ['XSTK-PERP'], drawn: phone ? 1 : 0 });
+    await holds(page, 'second', { studies: { 'SMA 20': 1, 'EMA 20': 0 }, comparing: ['XSTK-PERP'], drawn: 1 });
     await holds(page, 'first', { studies: { 'SMA 20': 1, 'EMA 20': 0 }, comparing: ['ETH-PERP'], drawn: 1 });
   });
 }

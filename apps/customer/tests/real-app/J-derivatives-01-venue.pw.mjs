@@ -604,9 +604,7 @@ async function closeAll(page, { owner, wallet }, afterFirst = async () => {}) {
   expect(wallet.requests.length - signed).toBe(0);
   page.off('request', onWrite);
   // Confirm pressed twice in the same moment: one close id, one signature, one order.
-  const confirmClose = review.getByRole('button', { name: 'Confirm close', exact: true });
-  await expect(confirmClose).toBeEnabled();
-  await confirmClose.evaluate((b) => {
+  await review.getByRole('button', { name: 'Confirm close', exact: true }).evaluate((b) => {
     b.click();
     b.click();
   });

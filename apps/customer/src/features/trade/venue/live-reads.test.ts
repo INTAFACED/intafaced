@@ -53,21 +53,6 @@ describe('the live reads', () => {
     expect(withLiveCandle(rows, update('2026-12-04T02:30:00.000Z', '9'), 2)).toBeUndefined();
   });
 
-  it('knows a candle that leaves a hole after the last one held from the next one in line', () => {
-    const read = { value: [candle('2026-12-04T03:00:00.000Z', '1')] } as never;
-    const skips = (t: string) =>
-      liveCandles('BTC-PERP', '15m', 240)!.skips!(read, {
-        ch: 'candles',
-        candle: { t: Date.parse(t), o: '1', h: '2', l: '0.5', c: '1', v: '9' },
-        at,
-      });
-    expect([skips('2026-12-04T03:00:00.000Z'), skips('2026-12-04T03:15:00.000Z'), skips('2026-12-04T03:30:00.000Z')]).toEqual([
-      false,
-      false,
-      true,
-    ]);
-  });
-
   it('an interval the stream does not carry stays on its poll', () => {
     expect(liveCandles('BTC-PERP', '1w', 240)).toBeUndefined();
     expect(liveCandles('BTC-PERP', '15m', 240)?.channel).toEqual({ ch: 'candles', market: 'BTC-PERP', interval: '15m' });

@@ -24,5 +24,5 @@ export function usePopover(open: boolean, close: () => void, keep?: string) {
   return { id, key };
 }
 
-export const askedToOpen = (part: 'alert' | 'alerts' | 'settings') =>
+export const askedToOpen = (part: 'alerts' | 'settings') =>
   typeof location !== 'undefined' && new URLSearchParams(location.search).get('open') === part;

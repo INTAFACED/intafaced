@@ -23,7 +23,7 @@ for (const [width, height] of [
     await page.goto('/trade/futures');
     await connectDeskWallet(page);
     const panel = page.getByTestId('perps-watchlist');
-    const title = page.getByTestId('perps-watchlist-switch');
+    const title = panel.getByTestId('perps-watchlist-switch');
 
     await title.click();
     await panel.getByTestId('perps-watchlist-new').click();

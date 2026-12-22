@@ -15,11 +15,8 @@ import {
   type VenuePreview,
 } from '../../venue-api';
 import { useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
-import { SendReviewSheet } from '../../venue/SendReviewSheet';
-import { useSendReview } from '../../venue/use-send-review';
 import { venuePriceAt } from '../futures/chart-price';
 import { useDeskView } from '../futures/desk-view';
-import { placeLabel, type PlacedLabel } from '../futures/label-rows';
 import { priceStepOf } from '../perps/price-step';
 import type { ChartOrderHost } from '../../../charts';
 import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerCounts } from '../../../charts';
@@ -33,28 +30,9 @@ type T = ReturnType<typeof chartOrdersCopy.useCopy>['t'];
 type Note = { tone: 'good' | 'bad'; text: string; code?: string };
 
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
-interface PlaceFacts {
-  readonly intent: OrderIntent;
-  readonly preview: VenuePreview;
-}
-interface MoveAsk {
-  readonly order: VenueOrder;
-  readonly price: string;
-}
-interface MoveFacts extends MoveAsk, PlaceFacts {
-  readonly actionKey: string;
-}
-interface FarMove extends MoveAsk {
-  readonly distance: string;
-  readonly limit: string;
-}
-
-const samePreview = (was: VenuePreview, now: VenuePreview) =>
-  was.lock.asset === now.lock.asset &&
-  samePrice(was.lock.amount, now.lock.amount) &&
-  JSON.stringify([was.venueFee, was.builderFee]) === JSON.stringify([now.venueFee, now.builderFee]);
-const sameResting = (was: VenueOrder, now: VenueOrder) => samePrice(was.price, now.price) && samePrice(was.remaining, now.remaining);
-const NO_ANSWER: ActionResult = { kind: 'unknown', clientOrderId: null, nonce: null };
+type Move =
+  | { stage: 'protect'; order: VenueOrder; price: string; distance: string; limit: string }
+  | { stage: 'review'; order: VenueOrder; price: string; intent: OrderIntent; actionKey: string; preview: VenuePreview };
 
 const ORDER_ENTRY_REFUSED = 'trade.chart.order_entry_refused' as const;
 
@@ -133,9 +111,10 @@ export function VenueChartOrders({
   const [side, setSide] = useState<Side>('buy');
   const [price, setPrice] = useState('');
   const [amount, setAmount] = useState('');
+  const [review, setReview] = useState<{ intent: OrderIntent; preview: VenuePreview } | null>(null);
   const [lost, setLost] = useState<OrderIntent | null>(null);
   const [note, setNote] = useState<Note | null>(null);
-  const [farMove, setFarMove] = useState<FarMove | null>(null);
+  const [move, setMove] = useState<Move | null>(null);
   const [cursor, setCursor] = useState<{ y: number; price: string } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; price: string } | null>(null);
   const [drag, setDrag] = useState<{ id: string; y: number; from: number } | null>(null);
@@ -204,14 +183,13 @@ export function VenueChartOrders({
     setOpen(true);
     setPrice(at);
     if (as) setSide(as);
+    setReview(null);
     setNote(null);
     requestAnimationFrame(() => priceField.current?.focus());
   };
 
   const work = async (fn: () => Promise<void>) => {
-    if (!working.current) await sending(fn);
-  };
-  const sending = async (fn: () => Promise<void>) => {
+    if (working.current) return;
     working.current = true;
     setBusy(true);
     try {
@@ -221,28 +199,6 @@ export function VenueChartOrders({
       setBusy(false);
     }
   };
-
-  const previewed = async (intent: OrderIntent): Promise<VenuePreview | null> => {
-    const answer = owner ? await venue.preview(owner, intent) : null;
-    if (answer?.ok) return answer.data.value;
-    if (answer) setNote({ tone: 'bad', text: t('Not checked', { detail: answer.message }), code: answer.code });
-    return null;
-  };
-
-  const placing = useSendReview<OrderIntent, PlaceFacts>({
-    scope: `chart-place:${owner}:${market.symbol}`,
-    read: async (intent) => {
-      const preview = await previewed(intent);
-      return { ok: true, value: preview && { intent, preview } };
-    },
-    check: async (was) => {
-      if (locked) return { why: refusal ?? t('No wallet') };
-      const now = await previewed(was.intent);
-      return now && samePreview(was.preview, now) ? 'same' : 'changed';
-    },
-    send: ({ intent }) => sending(async () => answered(intent, await run(intent).catch(() => NO_ANSWER))),
-    noAnswer: t('Check unanswered'),
-  });
 
   const place = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -268,7 +224,9 @@ export function VenueChartOrders({
         clientOrderKey: keys.order(owner, market.symbol, placeDraft.current.id),
         builderFee: null,
       };
-      await placing.open(intent);
+      const answer = await venue.preview(owner, intent);
+      if (!answer.ok) return setNote({ tone: 'bad', text: t('Not checked', { detail: answer.message }), code: answer.code });
+      setReview({ intent, preview: answer.data.value });
     });
   };
 
@@ -276,12 +234,14 @@ export function VenueChartOrders({
     onPlaced(intent, answer);
     if (answer.kind === 'unknown') {
       setLost(intent);
+      setReview(null);
       return setNote({ tone: 'bad', text: t('Lost') });
     }
     const bad = notPlaced(t, answer);
     if (answer.kind === 'outcome') {
       placeDraft.current = null;
       setLost(null);
+      setReview(null);
     }
     if (bad) return setNote(bad);
     if (answer.kind !== 'outcome' || !answer.outcome.accepted) return;
@@ -291,6 +251,7 @@ export function VenueChartOrders({
       amount: displayAmount(intent.amount),
       asset: market.baseAsset,
       price: displayAmount(order?.price ?? intent.price),
+      id: order?.venueClientOrderId ?? answer.clientOrderId ?? '',
       status: order?.status ?? '',
     };
     setOpen(false);
@@ -298,21 +259,21 @@ export function VenueChartOrders({
     setNote({ tone: 'good', text: order && !LIVE.has(order.status) ? t('Placed filled', words) : t('Placed', words) });
   };
 
+  const confirm = () =>
+    void work(async () => {
+      if (!review || locked) return;
+      answered(review.intent, await run(review.intent));
+    });
+
   const sendAgain = () =>
     void work(async () => {
       if (!lost) return;
-      answered(lost, await resend(lost).catch(() => NO_ANSWER));
+      answered(lost, await resend(lost));
     });
 
-  const restingNow = async (id: string | null | undefined): Promise<{ order: VenueOrder } | { why: string }> => {
-    const read = owner ? await venue.openOrders(owner) : null;
-    if (!read?.ok) return { why: t('Move unread') };
-    const order = read.data.value.find((o) => o.venueClientOrderId === id && isLineOrder(o, market.symbol));
-    return order ? { order } : { why: t('Move gone') };
-  };
-
-  const replacementOf = (order: VenueOrder, to: string): { intent: OrderIntent; actionKey: string } => {
-    const key = `${order.venueClientOrderId}:${canonicalDecimal(to)}:${canonicalDecimal(order.remaining)}`;
+  const reviewMove = async (order: VenueOrder, to: string) => {
+    if (!owner || !order.venueClientOrderId) return;
+    const key = `${order.venueClientOrderId}:${canonicalDecimal(to)}`;
     if (moveDraft.current?.key !== key) moveDraft.current = { key, id: draftId() };
     const draft = moveDraft.current.id;
     const intent: OrderIntent = {
@@ -324,33 +285,13 @@ export function VenueChartOrders({
       price: to,
       timeInForce: order.timeInForce,
       reduceOnly: order.reduceOnly,
-      clientOrderKey: keys.replacement(owner ?? '', order.symbol, draft),
+      clientOrderKey: keys.replacement(owner, order.symbol, draft),
       builderFee: null,
     };
-    return { intent, actionKey: keys.replace(owner ?? '', draft) };
+    const answer = await venue.preview(owner, intent);
+    if (!answer.ok) return setNote({ tone: 'bad', text: t('Not checked', { detail: answer.message }), code: answer.code });
+    setMove({ stage: 'review', order, price: to, intent, actionKey: keys.replace(owner, draft), preview: answer.data.value });
   };
-
-  const moving = useSendReview<MoveAsk, MoveFacts>({
-    scope: `chart-move:${owner}:${market.symbol}`,
-    read: async ({ order: dragged, price: to }) => {
-      const now = await restingNow(dragged.venueClientOrderId);
-      if ('why' in now) {
-        setNote({ tone: 'bad', text: now.why });
-        return { ok: true, value: null };
-      }
-      const { intent, actionKey } = replacementOf(now.order, to);
-      const preview = await previewed(intent);
-      return { ok: true, value: preview && { order: now.order, price: to, intent, actionKey, preview } };
-    },
-    check: async (was) => {
-      if (locked) return { why: refusal ?? t('No wallet') };
-      const [now, preview] = await Promise.all([restingNow(was.order.venueClientOrderId), previewed(was.intent)]);
-      if ('why' in now) return now;
-      return preview && samePreview(was.preview, preview) && sameResting(was.order, now.order) ? 'same' : 'changed';
-    },
-    send: (facts) => sending(() => moveOrder(facts)),
-    noAnswer: t('Check unanswered'),
-  });
 
   const dropped = (order: VenueOrder, y: number) =>
     void work(async () => {
@@ -366,35 +307,39 @@ export function VenueChartOrders({
           ? setNote({ tone: 'bad', text: t('Protection unset'), code: OWNER_VALUE_UNSET })
           : setNote({ tone: 'bad', text: t('Protection unread') });
       if (check.kind === 'no-reference') return setNote({ tone: 'bad', text: t('Protection no last') });
-      if (check.kind === 'beyond') return setFarMove({ order, price: to, distance: check.distance, limit: check.limit });
-      await moving.open({ order, price: to });
+      if (check.kind === 'beyond') return setMove({ stage: 'protect', order, price: to, distance: check.distance, limit: check.limit });
+      await reviewMove(order, to);
     });
 
-  const moveOrder = async ({ order: old, price: to, intent, actionKey, preview }: MoveFacts) => {
-    if (!old.venueClientOrderId) return;
-    const answer = await run(
-      { kind: 'replace_order', symbol: old.symbol, venueClientOrderId: old.venueClientOrderId, order: intent },
-      { actionKey },
-    ).catch(() => NO_ANSWER);
-    onChanged();
-    if (answer.kind === 'unknown') return setNote({ tone: 'bad', text: t('Move unknown') });
-    if (answer.kind === 'outcome') moveDraft.current = null;
-    const bad = notPlaced(t, answer);
-    if (bad) return setNote(bad);
-    if (answer.kind !== 'outcome' || !answer.outcome.accepted) return;
-    const [cancelled, placed] = answer.outcome.legs ?? [];
-    if (!cancelled?.accepted)
-      return setNote({ tone: 'bad', text: t('Move nothing changed', { detail: cancelled ? cancelled.refusal.detail : '' }) });
-    if (!placed?.accepted) return setNote({ tone: 'bad', text: t('Move cancelled only', { detail: placed ? placed.refusal.detail : '' }) });
-    const order = placed.order;
-    setNote({
-      tone: 'good',
-      text: t('Moved', {
-        price: displayAmount(order?.price ?? to),
-        lock: order ? `${displayAmount(order.locked)} ${order.lockedAsset}` : `${displayAmount(preview.lock.amount)} ${preview.lock.asset}`,
-      }),
+  const confirmMove = () =>
+    void work(async () => {
+      if (!move || move.stage !== 'review' || locked || !move.order.venueClientOrderId) return;
+      const answer = await run(
+        { kind: 'replace_order', symbol: move.order.symbol, venueClientOrderId: move.order.venueClientOrderId, order: move.intent },
+        { actionKey: move.actionKey },
+      );
+      onChanged();
+      setMove(null);
+      if (answer.kind === 'unknown') return setNote({ tone: 'bad', text: t('Move unknown') });
+      if (answer.kind === 'outcome') moveDraft.current = null;
+      const bad = notPlaced(t, answer);
+      if (bad) return setNote(bad);
+      if (answer.kind !== 'outcome' || !answer.outcome.accepted) return;
+      const [cancelled, placed] = answer.outcome.legs ?? [];
+      if (!cancelled?.accepted)
+        return setNote({ tone: 'bad', text: t('Move nothing changed', { detail: cancelled ? cancelled.refusal.detail : '' }) });
+      if (!placed?.accepted)
+        return setNote({ tone: 'bad', text: t('Move cancelled only', { detail: placed ? placed.refusal.detail : '' }) });
+      const order = placed.order;
+      setNote({
+        tone: 'good',
+        text: t('Moved', {
+          price: displayAmount(order?.price ?? move.price),
+          id: order?.venueClientOrderId ?? '',
+          lock: `${displayAmount(order?.locked ?? '')} ${order?.lockedAsset ?? ''}`,
+        }),
+      });
     });
-  };
 
   const onHandleDown = (event: ReactPointerEvent<HTMLElement>, order: VenueOrder) => {
     if (locked || busy || !host) return;
@@ -424,13 +369,6 @@ export function VenueChartOrders({
     return y === null || !pane ? null : pane.top + y;
   };
   const projectedY = yOf(projected);
-  const logo = host?.element.querySelector('#tv-attr-logo')?.getBoundingClientRect();
-  const chartBox = host?.element.getBoundingClientRect();
-  const logoRow: PlacedLabel[] =
-    logo && chartBox
-      ? [{ y: (logo.top + logo.bottom) / 2 - chartBox.top, start: logo.left - chartBox.left, end: logo.right - chartBox.left }]
-      : [];
-  const besideLogo = (y: number) => placeLabel([], y, 0, false, logoRow);
   const sideWord = (s: Side) => t(s === 'buy' ? 'Buy' : 'Sell');
 
   const overlay =
@@ -438,14 +376,7 @@ export function VenueChartOrders({
       ? createPortal(
           <ChartOverlay data-testid="chart-trading-overlay" data-pane-top={pane.top} data-pane-height={pane.height}>
             {projected && projectedY !== null && (
-              <ChartMark
-                kind="preview"
-                y={projectedY}
-                x={besideLogo(projectedY)}
-                data-testid="chart-preview-line"
-                data-side={side}
-                data-price={projected}
-              >
+              <ChartMark kind="preview" y={projectedY} data-testid="chart-preview-line" data-side={side} data-price={projected}>
                 {t(side === 'buy' ? 'Preview buy' : 'Preview sell')} · {displayAmount(projected)} · {t('Not placed')}
               </ChartMark>
             )}
@@ -459,7 +390,6 @@ export function VenueChartOrders({
                   as="button"
                   kind="line"
                   y={y}
-                  x={besideLogo(y)}
                   data-testid="chart-order-line"
                   data-client-order-id={id}
                   data-side={order.side}
@@ -513,11 +443,7 @@ export function VenueChartOrders({
         )
       : null;
 
-  const unread = placing.problem ?? moving.problem;
-  const shownNote: Note | null = unread !== null ? { tone: 'bad', text: unread } : note;
-  const placeShown = placing.shown;
-  const moveShown = moving.shown;
-  const becomesPostOnly = movesPostOnly && moveShown?.intent.timeInForce === 'GTC';
+  const becomesPostOnly = movesPostOnly && move?.stage === 'review' && move.intent.timeInForce === 'GTC';
   return (
     <div className="lt-stack-tight lt-tight" data-testid="chart-trading" data-locked={locked ? 'true' : 'false'}>
       {overlay}
@@ -543,7 +469,10 @@ export function VenueChartOrders({
                 { value: 'buy', label: t('Buy') },
                 { value: 'sell', label: t('Sell') },
               ]}
-              onChange={(value) => setSide(value as Side)}
+              onChange={(value) => {
+                setSide(value as Side);
+                setReview(null);
+              }}
             />
             <Field
               label={t('Limit price', { quote: market.quoteAsset })}
@@ -552,7 +481,10 @@ export function VenueChartOrders({
               inputMode="decimal"
               autoComplete="off"
               value={price}
-              onChange={(event) => setPrice(event.target.value)}
+              onChange={(event) => {
+                setPrice(event.target.value);
+                setReview(null);
+              }}
             />
             <Field
               label={t('Amount', { base: market.baseAsset })}
@@ -560,7 +492,10 @@ export function VenueChartOrders({
               inputMode="decimal"
               autoComplete="off"
               value={amount}
-              onChange={(event) => setAmount(event.target.value)}
+              onChange={(event) => {
+                setAmount(event.target.value);
+                setReview(null);
+              }}
             />
             <Button tone="primary" size="sm" type="submit">
               {t('Place')}
@@ -568,90 +503,75 @@ export function VenueChartOrders({
           </fieldset>
         </form>
       )}
-      {placeShown && (
-        <SendReviewSheet
-          review={placing}
-          testId="chart-order-review"
-          title={t('Review order')}
-          confirmLabel={t('Confirm')}
-          asOf={null}
-          note={t('Review before send')}
-        >
+      {review && (
+        <div className="lt-callout" role="dialog" aria-label={t('Review order')} data-testid="chart-order-review">
           <p>
             {t('Review line', {
-              side: sideWord(placeShown.intent.side),
-              amount: displayAmount(placeShown.intent.amount),
+              side: sideWord(review.intent.side),
+              amount: displayAmount(review.intent.amount),
               asset: market.baseAsset,
-              price: displayAmount(placeShown.intent.price),
+              price: displayAmount(review.intent.price),
             })}
           </p>
-          <p data-testid="chart-review-lock" data-lock={placeShown.preview.lock.amount} data-lock-asset={placeShown.preview.lock.asset}>
+          <p data-testid="chart-review-lock" data-lock={review.preview.lock.amount} data-lock-asset={review.preview.lock.asset}>
             {t('Review lock', {
-              lock: `${displayAmount(placeShown.preview.lock.amount)} ${placeShown.preview.lock.asset}`,
-              venueFee: known(t, placeShown.preview.venueFee),
-              builderFee: known(t, placeShown.preview.builderFee),
+              lock: `${displayAmount(review.preview.lock.amount)} ${review.preview.lock.asset}`,
+              venueFee: known(t, review.preview.venueFee),
+              builderFee: known(t, review.preview.builderFee),
             })}
           </p>
-        </SendReviewSheet>
+          <p>{t('Review before send')}</p>
+          <Button tone="primary" size="sm" onClick={confirm} disabled={busy || locked}>
+            {t('Confirm')}
+          </Button>
+          <Button tone="secondary" size="sm" onClick={() => setReview(null)} disabled={busy}>
+            {t('Cancel')}
+          </Button>
+        </div>
       )}
       {lost && (
         <Button tone="secondary" size="sm" onClick={sendAgain} disabled={busy || locked} data-testid="chart-send-again">
           {t('Send again')}
         </Button>
       )}
-      {farMove && (
+      {move?.stage === 'protect' && (
         <div className="lt-callout" role="alertdialog" aria-label={t('Protection title')} data-testid="chart-protection">
-          <p>{t('Protection ask', { price: displayAmount(farMove.price), distance: farMove.distance, limit: farMove.limit })}</p>
-          <Button
-            tone="primary"
-            size="sm"
-            disabled={busy || locked}
-            onClick={() => {
-              setFarMove(null);
-              void work(() => moving.open(farMove));
-            }}
-          >
+          <p>{t('Protection ask', { price: displayAmount(move.price), distance: move.distance, limit: move.limit })}</p>
+          <Button tone="primary" size="sm" disabled={busy || locked} onClick={() => void work(() => reviewMove(move.order, move.price))}>
             {t('Protection continue')}
           </Button>
-          <Button tone="secondary" size="sm" onClick={() => setFarMove(null)} disabled={busy}>
+          <Button tone="secondary" size="sm" onClick={() => setMove(null)} disabled={busy}>
             {t('Cancel')}
           </Button>
         </div>
       )}
-      {moveShown && (
-        <SendReviewSheet
-          review={moving}
-          testId="chart-move-review"
-          title={t('Review move')}
-          confirmLabel={t('Confirm')}
-          asOf={null}
-          note={t('Review before send')}
-        >
+      {move?.stage === 'review' && (
+        <div className="lt-callout" role="dialog" aria-label={t('Review move')} data-testid="chart-move-review">
           <p>
             {t(becomesPostOnly ? 'Move line post only' : 'Move line', {
-              side: sideWord(moveShown.order.side),
-              amount: displayAmount(moveShown.order.remaining),
+              side: sideWord(move.order.side),
+              amount: displayAmount(move.order.remaining),
               asset: market.baseAsset,
-              from: displayAmount(moveShown.order.price),
-              to: displayAmount(moveShown.price),
+              from: displayAmount(move.order.price),
+              to: displayAmount(move.price),
             })}
           </p>
           <p>{t('Move note')}</p>
           {becomesPostOnly ? <p data-testid="chart-move-post-only">{t('Move post only')}</p> : null}
-          <p data-testid="chart-move-lock" data-lock={moveShown.preview.lock.amount}>
-            {t('Move lock', { lock: `${displayAmount(moveShown.preview.lock.amount)} ${moveShown.preview.lock.asset}` })}
+          <p data-testid="chart-move-lock" data-lock={move.preview.lock.amount}>
+            {t('Move lock', { lock: `${displayAmount(move.preview.lock.amount)} ${move.preview.lock.asset}` })}
           </p>
-        </SendReviewSheet>
+          <Button tone="primary" size="sm" onClick={confirmMove} disabled={busy || locked}>
+            {t('Confirm')}
+          </Button>
+          <Button tone="secondary" size="sm" onClick={() => setMove(null)} disabled={busy}>
+            {t('Cancel')}
+          </Button>
+        </div>
       )}
-      {shownNote && !placeShown && !moveShown && (
-        <p
-          className={NOTE_CLASS[shownNote.tone]}
-          role="status"
-          data-testid="chart-trading-note"
-          data-tone={shownNote.tone}
-          data-code={shownNote.code}
-        >
-          {shownNote.text}
+      {note && (
+        <p className={NOTE_CLASS[note.tone]} role="status" data-testid="chart-trading-note" data-tone={note.tone} data-code={note.code}>
+          {note.text}
         </p>
       )}
     </div>

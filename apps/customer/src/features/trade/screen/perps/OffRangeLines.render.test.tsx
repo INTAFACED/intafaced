@@ -52,25 +52,19 @@ afterEach(() => {
   box.remove();
 });
 
-const ownOptions = new Map<number, { price: number; lineVisible: boolean; axisLabelVisible: boolean }>();
-let redrawsAsked = 0;
+const drawnObjects = new Map<number, ReturnType<OffRangeHost['main']['priceLines']>[number]>();
 function drawnLine(price: number) {
-  const options = ownOptions.get(price) ?? { price, lineVisible: true, axisLabelVisible: true };
-  ownOptions.set(price, options);
-  const newHandleAtEachCallAsTheLibraryGives = {
-    options: () => options,
-    applyOptions: (o: { lineVisible: boolean; axisLabelVisible: boolean }) => {
-      redrawsAsked += 1;
-      Object.assign(options, o);
-      lineState.set(price, { lineVisible: options.lineVisible, axisLabelVisible: options.axisLabelVisible });
-    },
-  };
-  return newHandleAtEachCallAsTheLibraryGives;
+  let line = drawnObjects.get(price);
+  if (!line) {
+    line = {
+      options: () => ({ price, ...(lineState.get(price) ?? { lineVisible: true, axisLabelVisible: true }) }),
+      applyOptions: (o) => void lineState.set(price, { ...lineState.get(price), ...o }),
+    };
+    drawnObjects.set(price, line);
+  }
+  return line;
 }
-afterEach(() => {
-  ownOptions.clear();
-  redrawsAsked = 0;
-});
+afterEach(() => drawnObjects.clear());
 
 const LIMIT_LONG: ChartOrderLine = { price: '20000', side: 'buy', title: 'Limit buy 0.001' };
 const NEAR: ChartOrderLine = { price: '48000', side: 'sell', title: 'Limit sell 0.001' };
@@ -100,20 +94,6 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
     paint();
     expect(shown()).toHaveLength(0);
     expect(lineState.get(20_000)).toEqual({ lineVisible: true, axisLabelVisible: true });
-  });
-
-  // Catches: a chart that redraws itself for ever while no price moves. Sixteen charts spent most of each second on it, and all looked right.
-  it('an order beyond the view is hidden once: later draws ask the chart for nothing', () => {
-    drawnLines = [20_000];
-    act(() =>
-      root.render(
-        <SummitMode.Provider value>
-          <OffRangeLines host={host} lines={[LIMIT_LONG]} />
-        </SummitMode.Provider>,
-      ),
-    );
-    for (let draws = 0; draws < 5; draws += 1) paint();
-    expect(redrawsAsked).toBe(1);
   });
 
   it('a resting limit long far under the candles is named at the bottom edge with its words and price', () => {

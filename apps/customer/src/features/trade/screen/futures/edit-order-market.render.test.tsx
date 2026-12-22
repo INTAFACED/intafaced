@@ -26,8 +26,6 @@ const ORDER = {
   status: 'open',
   timeInForce: 'GTC',
   reduceOnly: false,
-  locked: '149.5',
-  lockedAsset: 'USDC',
 } as VenueOrder;
 
 const read = <T,>(value: T) => ({
@@ -74,9 +72,7 @@ describe("an order is edited on its own contract's tick and lot while the desk s
     };
     await act(async () =>
       root.render(
-        <TestVenueProvider
-          api={{ preview, openOrders: () => Promise.resolve({ ok: true, data: { asOf: '2026-12-01T00:00:00.000Z', value: [ORDER] } }) }}
-        >
+        <TestVenueProvider api={{ preview }}>
           <Blotter
             status={status}
             market={BTC}

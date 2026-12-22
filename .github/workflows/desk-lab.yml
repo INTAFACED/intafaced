@@ -55,13 +55,66 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/features/trade/screen/summit/desktop.render.test.tsx >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/features/trade/exit-draft.test.ts src/features/trade/journal/journal-model.test.ts src/features/trade/journal/journal-trades.render.test.tsx src/features/trade/journal/replay-model.test.ts src/features/trade/positions/MarginAfter.dom.test.tsx src/features/trade/positions/breakeven-flip.test.ts src/features/trade/positions/margin-asset.render.test.tsx src/features/trade/positions/not-published.render.test.tsx src/features/trade/positions/positions-math.test.ts src/features/trade/screen/futures/close-row-market.render.test.tsx src/features/trade/screen/futures/exit-lines-privacy.render.test.tsx src/features/trade/screen/futures/exit-lines-review.render.test.tsx src/features/trade/screen/futures/exit-lines-scale.render.test.tsx src/features/trade/screen/futures/exit-orders.render.test.tsx src/features/trade/screen/futures/exit-signer.render.test.tsx src/features/trade/screen/futures/exit-types-in-ticket.render.test.tsx src/features/trade/screen/futures/history-closed.render.test.tsx src/features/trade/screen/futures/history-model.test.ts src/features/trade/screen/futures/lost-stop.test.ts src/features/trade/screen/futures/position-figures.test.ts src/features/trade/screen/futures/position-last.render.test.tsx src/features/trade/screen/futures/position-table.render.test.tsx src/features/trade/screen/futures/position-urgency.test.ts src/features/trade/screen/futures/risk-strip.render.test.tsx src/features/trade/screen/futures/risk-strip.test.ts src/features/trade/screen/futures/venue-history-logic.test.ts src/features/trade/screen/perps/desk-markets.render.test.tsx src/features/trade/screen/perps/desk-pnl.render.test.tsx src/features/trade/screen/perps/desk-render/desk-frame.render.test.tsx src/features/trade/screen/perps/desk-render/partial-fill-recent-orders.render.test.tsx src/features/trade/screen/perps/desk-render/place-again.render.test.tsx src/features/trade/screen/perps/desk-render/positions-table.render.test.tsx src/features/trade/screen/perps/desk-render/trigger-orders-recent.render.test.tsx src/features/trade/screen/perps/desk-scanner-screen.render.test.tsx src/features/trade/screen/perps/desk-scanner.render.test.tsx src/features/trade/screen/perps/link-rows.render.test.tsx src/features/trade/screen/perps/perps-desk.render.test.tsx src/features/trade/screen/perps/pnl-by-market.test.ts src/features/trade/screen/perps/table-views.test.ts src/features/trade/screen/summit/desktop.render.test.tsx src/shared/count-agreement.property.test.ts >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
     },
     {
      "if": "always()",
      "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
      "with": {
       "name": "lab-unit",
+      "path": "lab",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "unit-0": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/ui... --filter ."
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/ui^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/ui && pnpm exec vitest run src/lit/components/table-view.dom.test.tsx src/lit/components/grid-table.test.tsx > ../../lab/unit-0.log 2>&1"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-u0",
       "path": "lab",
       "retention-days": 3,
       "if-no-files-found": "ignore"

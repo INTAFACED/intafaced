@@ -9,7 +9,7 @@ import { VenueEditOrder } from './VenueOrderChanges';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(TEST_NOW_MS);
 });
 afterEach(() => {
@@ -21,7 +21,6 @@ afterEach(() => {
 const venueApiProps = {
   preview: () =>
     Promise.resolve({ ok: true, data: { asOf: '2026-12-01T00:00:00.000Z', value: { lock: { amount: '78', asset: 'USDC' } } } }),
-  openOrders: () => Promise.resolve({ ok: true, data: { asOf: '2026-12-01T00:00:00.000Z', value: [order] } }),
 };
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -38,8 +37,6 @@ const order = {
   status: 'open',
   timeInForce: 'GTC',
   reduceOnly: false,
-  locked: '80',
-  lockedAsset: 'USDC',
 } as VenueOrder;
 const market = { symbol: 'BTC-PERP', tickSize: '1', lotSize: '0.001' } as VenueMarket;
 const status = { venue: { displayName: 'TEST venue' }, test: true } as VenueUp;
@@ -66,11 +63,7 @@ async function type(label: string, value: string) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
-const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-async function press(name: string) {
-  await act(async () => void button(name)!.click());
-  await pass(10);
-}
+const press = (name: string) => act(async () => void button(name)!.click());
 
 describe('Cancel and replace, then Cancel on the replacement', () => {
   it("keeps the replacement's business key, so its row's Cancel names it", async () => {
@@ -109,7 +102,6 @@ describe('Cancel and replace, then Cancel on the replacement', () => {
     );
     await type('Price', '39000');
     await press('Review new price');
-    await pass(700);
     await press('Cancel and replace');
 
     const replace = sent.find((i) => i.kind === 'replace_order');

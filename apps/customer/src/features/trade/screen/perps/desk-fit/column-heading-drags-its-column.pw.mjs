@@ -16,7 +16,7 @@ const look = (locator) =>
     };
   });
 
-test('desk at 1710x985: a column heading is a 30px drag area that moves its column (issue 13829)', async ({ page }) => {
+test('desk at 1710x985: a column heading is a 40px drag area that moves its column (issue 13829)', async ({ page }) => {
   await openTradeDesk(page, 1710, 985);
   const table = orders(page);
   await expect(table).toBeVisible();
@@ -36,7 +36,7 @@ test('desk at 1710x985: a column heading is a 30px drag area that moves its colu
         motion: s.transitionDuration.split(',').some((d) => Number.parseFloat(d) > 0) ? 'moves' : 'still',
       };
     }),
-  ).toEqual({ height: 30, fills: true, font: '11px 500', corners: '0px', motion: 'still' });
+  ).toEqual({ height: 40, fills: true, font: '13px 700', corners: '0px', motion: 'still' });
 
   await page.mouse.move(1, 1);
   const rest = await look(area);

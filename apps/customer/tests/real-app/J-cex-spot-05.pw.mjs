@@ -231,8 +231,6 @@ test(`${J} #2 lowers the amount of an open order: the same order, a smaller venu
   await expect(dialog).toContainText('Lowering the amount keeps your place in the queue; the venue changes the order in place.');
   const asked = signatures(wallet);
   await dialog.getByRole('button', { name: 'Change amount' }).click();
-  await dialog.getByTestId('venue-amend-review').waitFor({ timeout: 20_000 });
-  await dialog.getByRole('button', { name: 'Confirm new amount' }).click();
   await continueInWallet(page);
   const note = dialog.getByTestId('venue-edit-note');
   await expect(note).toContainText('Your place in the queue was kept', { timeout: 20_000 });
@@ -354,8 +352,6 @@ test(`${J} #3 tries to raise the amount: refused with a typed reason in words be
   await dialog.getByRole('textbox', { name: 'Amount left' }).fill('0.005');
   const asked = signatures(wallet);
   await dialog.getByRole('button', { name: 'Change amount' }).click();
-  await dialog.getByTestId('venue-amend-review').waitFor({ timeout: 20_000 });
-  await dialog.getByRole('button', { name: 'Confirm new amount' }).click();
   const note = dialog.getByTestId('venue-edit-note');
   await expect(note).toHaveAttribute('data-code', 'trade.venue_order_amount_raise', { timeout: 20_000 });
   await expect(note).toContainText("raising an order's amount is refused");
@@ -467,8 +463,8 @@ test(`${J} #4 changes the price: reviewed first, then the original is cancelled 
   expect((await venueOpen(owner)).filter((o) => o.venueClientOrderId === replacementId)).toHaveLength(1);
   expect(await venueOrder(owner, replacementId)).toEqual(replacement);
   expect(await venueOrder(owner, s.orders.b)).toEqual(original);
-  // And on the page it cannot be pressed twice: once the venue has answered, only the answer and Close are left.
-  await expect(dialog.getByRole('button', { name: 'Cancel and replace' })).toHaveCount(0);
+  // And pressed twice on the page: the same answer shown, no second signature asked.
+  await dialog.getByRole('button', { name: 'Cancel and replace' }).click();
   await expect(note).toContainText(`The replacement ${replacementId} rests at`);
   expect(signatures(wallet)).toBe(asked + 1);
   expect((await venueOpen(owner)).filter((o) => o.venueClientOrderId === replacementId)).toHaveLength(1);
