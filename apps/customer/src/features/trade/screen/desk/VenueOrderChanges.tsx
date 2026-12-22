@@ -450,7 +450,7 @@ export function VenueCancelMany({
   labelOf,
   asked,
 }: {
-  orders: readonly VenueOrder[];
+  orders: readonly VenueOrder[] | null;
   market: VenueMarket | null;
   markets: readonly VenueMarket[];
   status: VenueUp;
@@ -477,7 +477,7 @@ export function VenueCancelMany({
   const sessionWanted = useSessionWanted(note?.code);
   const most = status.cancelsPerAction ?? 0;
   const cancellable = (o: VenueOrder) => isLive(o) && o.venueClientOrderId !== null;
-  const live = orders.filter(cancellable);
+  const live = orders?.filter(cancellable) ?? [];
   const spot = new Set(markets.filter((m) => m.kind === 'spot').map((m) => m.symbol));
   const inScope = (s: Scope, o: VenueOrder): boolean => {
     if (!cancellable(o)) return false;
@@ -578,6 +578,10 @@ export function VenueCancelMany({
       {asked ? null : most < 1 ? (
         <p className="lt-note" data-testid="venue-cancel-one-by-one">
           {t('Cancel one by one', { venue: status.venue.displayName })}
+        </p>
+      ) : owner && orders === null ? (
+        <p className="lt-note" role="status" data-testid="venue-cancel-waits">
+          {t('Cancel many waits')}
         </p>
       ) : (
         <p className="lt-row">

@@ -185,8 +185,8 @@ export function Blotter({
   const held = saidBy(account.positions);
   const resting = saidBy(account.openOrders);
   const fills = saidBy(account.fills).data;
-  const open = resting.data?.value ?? [];
-  const tagOf = (clientOrderId: string) => open.find((o) => o.venueClientOrderId === clientOrderId)?.label ?? tags.get(clientOrderId);
+  const open = resting.data?.value ?? null;
+  const tagOf = (clientOrderId: string) => open?.find((o) => o.venueClientOrderId === clientOrderId)?.label ?? tags.get(clientOrderId);
   const [cancelResult, setCancelResult] = useState<{ order: VenueOrder; answer: ActionResult } | null>(null);
   const drop = useOrderDrop({
     owner,
