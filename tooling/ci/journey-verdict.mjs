@@ -9,6 +9,7 @@ import { ghResetWait, pause, runGh } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 import { BETA_SCREENS } from '../scripts/journey-screens.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
+import { isLaunch } from './launch-journeys.mjs';
 
 export const BASELINE_PATH = 'docs/runbooks/journey-baseline.json';
 export const JOURNEYS_FILE = 'real-app-journeys.yml';
@@ -348,7 +349,9 @@ export function judge({
   headMoney = null,
   headBaseline = null,
   offBeta = NO_LANE,
+  listed = Object.keys(headMoney ?? money ?? {}),
 }) {
+  const onList = new Set(listed);
   const inScope = (step, files) => !target || target.has(files[step]);
   const asideNow = (step) => setAside[step]?.active && !(guard[step] ?? true);
   const failing = new Set(
@@ -362,11 +365,10 @@ export function judge({
         .map(([k]) => k)
         .sort(byStep)
     : [];
-  const listed = new Set(Object.keys(headMoney ?? money ?? {}));
   const retired = [];
   for (const [step, s] of Object.entries(named.states))
     if ((s === 'passed' || s === 'flaky') && !RAN.has(newest.states[step]) && inScope(step, named.files)) {
-      if (newest.states[step] === undefined && !listed.has(step)) retired.push(step);
+      if (newest.states[step] === undefined && !onList.has(step)) retired.push(step);
       else failing.add(step);
     }
   retired.sort(byStep);
@@ -869,6 +871,25 @@ export function manifestsAt(root) {
   return manifests;
 }
 
+export function journeyFilesAt(root) {
+  try {
+    return new Set(readdirSync(join(root, 'apps/customer/tests/real-app')).filter((f) => f.endsWith('.pw.mjs')));
+  } catch {
+    return null;
+  }
+}
+
+// A launch step always counts. A later journey stops counting while its walk waits in git with its feature
+// (project-state decision PR #5314).
+export function countedSteps({ steps, orders, walks }) {
+  if (!walks?.size) return steps;
+  const walked = new Set([...walks].map(journeyOfFile));
+  return steps.filter((step) => {
+    const id = step.split('#')[0];
+    return walked.has(id) || !Number.isInteger(orders[id]) || isLaunch({ id, order: orders[id] });
+  });
+}
+
 export function moneyGuardAt(root) {
   const journeys = json(join(root, 'docs/roadmap/journeys.json'));
   const slices = json(join(root, 'docs/roadmap/slices.json'));
@@ -1127,8 +1148,9 @@ function main() {
     process.env.GITHUB_EVENT_NAME === 'pull_request' &&
     isBetaPull({ headRef: process.env.GITHUB_HEAD_REF });
   const offBeta = betaPull ? betaLane({ beta, guard, modules: owners, orders }) : NO_LANE;
+  const listed = countedSteps({ steps: Object.keys(money), orders, walks: journeyFilesAt(root) });
   const verdict = own
-    ? judgeOwn({ newest, proven: provenAt(root), money, baseline, target, listed: Object.keys(money), offBeta, issues })
+    ? judgeOwn({ newest, proven: provenAt(root), money, baseline, target, listed, offBeta, issues })
     : newest && named
       ? judge({
           newest,
@@ -1142,6 +1164,7 @@ function main() {
           setAside: excusedSetAside({ setAside, onMain, incomplete }),
           onMain,
           offBeta,
+          listed,
         })
       : { failing: 0, testsFailing: 0, red: [], setAside: [], flaky: [], retired: [], offBeta: [] };
   verdict.red.unshift(...red);
