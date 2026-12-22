@@ -21,8 +21,7 @@ import {
 } from './venue.mjs';
 import { confirmDrop } from './venue-exits.mjs';
 
-// J-cex-spot-08 on the venue model (row d115, 17 Nov 2026; docs/roadmap/journeys.json; project-state operation-zero/
-// modules/cex-spot/acceptance/journeys.md): a person protects what they hold with stops, an OCO and a bracket on their own
+// J-cex-spot-08 on the venue model (row d115, 17 Nov 2026; docs/roadmap/journeys.json): a person protects what they hold with stops, an OCO and a bracket on their own
 // venue account. One test per step, titled "J-cex-spot-08 #<n>", run in order on one TEST account.
 //
 // INTAFACED holds none of this person's money: with svc-trade's user-venue door on for this file (venueForThisFile), every
