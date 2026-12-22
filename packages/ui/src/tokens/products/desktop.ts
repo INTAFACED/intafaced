@@ -151,6 +151,8 @@ export const desktop: ProductSet = {
     readout: { size: '12px', line: '18px', weight: '440', tracking: '0' },
     notice: { size: '13px', line: '18px', weight: '440', tracking: '-0.014em' },
     menu: { size: '13px', line: '18px', weight: '440', tracking: '-0.014em' },
+    quote: { size: '1rem', line: '1.25rem', weight: '570', tracking: '0' },
+    total: { size: '1.25rem', line: '1.5rem', weight: '530', tracking: '0' },
   },
   olderText: {
     '2xs': ['11px', '15px', '450'],
