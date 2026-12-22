@@ -15,6 +15,9 @@ const now = {
     ],
   ],
   H40: [['moveNow(paths, { updatedAt: prev.updatedAt, asked, now: now() })', 'moveNow(paths, { updatedAt: null, asked, now: now() })']],
+  // #16529 changed how main picks its walks; J09 is now the walk of getting back into an account left out.
+  J02: [['return id === null || listed.has(id) || ALSO_RUN.has(id);', 'return listed.has(id) || ALSO_RUN.has(id);']],
+  J09: [['return id === null || listed.has(id) || ALSO_RUN.has(id);', 'return id === null || listed.has(id);']],
   Z04: [['const warm = serves && !moves;', 'const warm = false;']],
 };
 export default [...a.filter((m) => !never.includes(m.id)), ...z, ...q].map((m) => ({ ...m, edits: now[m.id] ?? m.edits }));
