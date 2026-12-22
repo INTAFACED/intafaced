@@ -55,7 +55,7 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/app/beta-links.test.ts src/app/beta-nav.test.ts src/app/contracts-subpaths.test.ts src/app/home-reads-only.test.tsx src/app/kit-vars-declared.test.ts src/app/pay-room-frame.render.test.tsx src/app/recorded-calls.test.ts src/data/money-paths.test.ts src/features/account/account-sheets.test.ts src/features/account/screen/ref-styles.test.ts src/features/money/screen/money-desk.test.ts src/features/pay/portal/copy-lint.test.ts src/features/pay/portal/no-founder-admin.test.ts src/features/protocol/wallet-look.test.ts src/features/public/public-links.test.ts src/features/trade/screen/desk-kit.test.ts src/features/trade/screen/desk/money-paths.test.ts src/features/trade/screen/markets/market-target.property.test.ts src/features/trade/screen/perps/desk-type-roles.test.ts src/features/trade/screen/perps/panel-keys.property.test.ts src/features/trade/screen/perps/phone-stack.property.test.ts src/features/trade/venue/shared-read.test.tsx src/file-names.test.ts src/harness-styles.test.ts src/shared/box-colours.test.ts src/shared/count-agreement.property.test.ts src/shared/count-words.test.ts src/shared/css-hygiene.render.test.tsx src/shared/root-size.test.ts >> ../../lab/unit.log 2>&1 || bad=1; done; ran=$(sed 's/\\x1b\\[[0-9;]*m//g' ../../lab/unit.log | grep -aE '^ *Test Files ' | grep -oE '\\([0-9]+\\)' | tr -d '()' | paste -sd+ - | bc); echo \"test files run: ${ran:-0} of at least 29\" >> ../../lab/unit.log; [ \"${ran:-0}\" -ge 29 ] || bad=1; exit $bad"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/features/trade src/app src/shared src/app/beta-links.test.ts src/app/beta-nav.test.ts src/app/contracts-subpaths.test.ts src/app/home-reads-only.test.tsx src/app/kit-vars-declared.test.ts src/app/pay-room-frame.render.test.tsx src/app/recorded-calls.test.ts src/data/money-paths.test.ts src/features/account/account-sheets.test.ts src/features/account/screen/ref-styles.test.ts src/features/money/screen/money-desk.test.ts src/features/pay/portal/copy-lint.test.ts src/features/pay/portal/no-founder-admin.test.ts src/features/protocol/wallet-look.test.ts src/features/public/public-links.test.ts src/features/trade/screen/desk-kit.test.ts src/features/trade/screen/desk/money-paths.test.ts src/features/trade/screen/markets/market-target.property.test.ts src/features/trade/screen/perps/desk-type-roles.test.ts src/features/trade/screen/perps/panel-keys.property.test.ts src/features/trade/screen/perps/phone-stack.property.test.ts src/features/trade/venue/shared-read.test.tsx src/file-names.test.ts src/harness-styles.test.ts src/shared/box-colours.test.ts src/shared/count-agreement.property.test.ts src/shared/count-words.test.ts src/shared/css-hygiene.render.test.tsx src/shared/root-size.test.ts >> ../../lab/unit.log 2>&1 || bad=1; done; ran=$(sed 's/\\x1b\\[[0-9;]*m//g' ../../lab/unit.log | grep -aE '^ *Test Files ' | grep -oE '\\([0-9]+\\)' | tr -d '()' | paste -sd+ - | bc); echo \"test files run: ${ran:-0} of at least 32\" >> ../../lab/unit.log; [ \"${ran:-0}\" -ge 32 ] || bad=1; exit $bad"
     },
     {
      "if": "always()",
@@ -99,16 +99,16 @@
      }
     },
     {
-     "run": "pnpm install --frozen-lockfile --filter @intafaced/venue-contracts... --filter ."
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/svc-trade... --filter ."
     },
     {
      "name": "Packages",
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/venue-contracts^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/svc-trade^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
     },
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/venue-contracts && pnpm exec vitest run src/agent-cap.test.ts src/fill-result.test.ts src/position-net.test.ts src/user-venue-wire.test.ts src/user-venue.test.ts src/venue-contracts.test.ts > ../../lab/unit-0.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd services/svc-trade && pnpm exec vitest run src/venue/entry-with-exits.test.ts > ../../lab/unit-0.log 2>&1"
     },
     {
      "if": "always()",
@@ -152,165 +152,6 @@
      }
     },
     {
-     "run": "pnpm install --frozen-lockfile --filter @intafaced/venue-hyperliquid... --filter ."
-    },
-    {
-     "name": "Packages",
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/venue-hyperliquid^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
-    },
-    {
-     "name": "Run",
-     "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/venue-hyperliquid && pnpm exec vitest run src/book-stream.test.ts src/budget.load.test.ts src/budget.property.test.ts src/budget.test.ts src/cross-check.test.ts src/funding-history.recorded.test.ts src/http-server.test.ts src/isolated-margin.test.ts src/margin.recorded.test.ts src/market-stream.test.ts src/no-account-share.test.ts src/order-history.recorded.test.ts src/position-margin.recorded.test.ts src/recorded.test.ts src/recording-stream.test.ts src/shared-reads.test.ts src/signing.test.ts src/sim-parity.test.ts src/trades-stream.test.ts src/venue-lane.test.ts src/venue-layout.test.ts src/venue-server-shared-reads.test.ts src/venue.property.test.ts src/venue.test.ts src/wallet-reads.test.ts > ../../lab/unit-1.log 2>&1"
-    },
-    {
-     "if": "always()",
-     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
-     "with": {
-      "name": "lab-u1",
-      "path": "lab\n!lab/shots",
-      "retention-days": 3,
-      "if-no-files-found": "ignore"
-     }
-    }
-   ]
-  },
-  "unit-2": {
-   "runs-on": "ubuntu-24.04",
-   "timeout-minutes": 15,
-   "steps": [
-    {
-     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-     "with": {
-      "fetch-depth": 1,
-      "persist-credentials": false
-     }
-    },
-    {
-     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
-    },
-    {
-     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
-     "with": {
-      "node-version-file": ".node-version",
-      "cache": "pnpm"
-     }
-    },
-    {
-     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-     "with": {
-      "path": ".turbo/cache",
-      "key": "turbo-main-${{ runner.os }}-none",
-      "restore-keys": "turbo-main-${{ runner.os }}-"
-     }
-    },
-    {
-     "run": "pnpm install --frozen-lockfile --filter @intafaced/venue-sim... --filter ."
-    },
-    {
-     "name": "Packages",
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/venue-sim^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
-    },
-    {
-     "name": "Run",
-     "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/venue-sim && pnpm exec vitest run src/account-mode.sim.test.ts src/account-switches.test.ts src/book-stream.test.ts src/chain-deposits.test.ts src/core-writer.sim.test.ts src/cross-margin.sim.test.ts src/day-open.test.ts src/exits-with-entry.sim.test.ts src/funding.sim.test.ts src/history-kept.sim.test.ts src/margin-perp.sim.test.ts src/margin-tiers.sim.test.ts src/nonce-window.sim.test.ts src/order-change.sim.test.ts src/pair-rules.sim.test.ts src/place-orders.sim.test.ts src/position-mode.sim.test.ts src/post-only-preview.property.test.ts src/preview.test.ts src/read-leaves-balances.test.ts src/real-venue-mode.sim.test.ts src/scheduled-cancel.sim.test.ts src/simulator.test.ts src/sub-account.sim.test.ts src/trades-stream.test.ts src/trigger-orders.sim.test.ts src/usd-send.sim.test.ts > ../../lab/unit-2.log 2>&1"
-    },
-    {
-     "if": "always()",
-     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
-     "with": {
-      "name": "lab-u2",
-      "path": "lab\n!lab/shots",
-      "retention-days": 3,
-      "if-no-files-found": "ignore"
-     }
-    }
-   ]
-  },
-  "unit-3": {
-   "runs-on": "ubuntu-24.04",
-   "timeout-minutes": 15,
-   "steps": [
-    {
-     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-     "with": {
-      "fetch-depth": 1,
-      "persist-credentials": false
-     }
-    },
-    {
-     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
-    },
-    {
-     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
-     "with": {
-      "node-version-file": ".node-version",
-      "cache": "pnpm"
-     }
-    },
-    {
-     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-     "with": {
-      "path": ".turbo/cache",
-      "key": "turbo-main-${{ runner.os }}-none",
-      "restore-keys": "turbo-main-${{ runner.os }}-"
-     }
-    },
-    {
-     "run": "pnpm install --frozen-lockfile --filter @intafaced/svc-trade... --filter ."
-    },
-    {
-     "name": "Packages",
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/svc-trade^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
-    },
-    {
-     "name": "Run",
-     "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd services/svc-trade && pnpm exec vitest run src/copy/copy-answer-order.test.ts src/copy/copy-auto-mirror-place-done-bar.test.ts src/copy/copy-close-only-skips.test.ts src/copy/copy-desk-blockers.test.ts src/copy/copy-flatten-step-up.test.ts src/copy/copy-flatten.test.ts src/copy/copy-lifecycle.test.ts src/copy/copy-lifecycle.unknown-state.test.ts src/copy/copy-mirror-driver.test.ts src/copy/copy-not-lead.test.ts src/copy/copy-notices.test.ts src/copy/copy-pause-stop-detach.test.ts src/copy/copy-region-close.test.ts src/copy/copy-result.test.ts src/copy/copy-service.test.ts src/copy/copy-session-key.test.ts src/copy/fee-share-law.test.ts src/copy/follow-gate.test.ts src/copy/follow-limits-extra.test.ts src/copy/follow-rules.test.ts src/copy/follow-store-markets.test.ts src/copy/follow-store.test.ts src/copy/follower-flatten-port.test.ts src/copy/follower-limits.test.ts src/copy/lead-applications.pg.test.ts src/copy/router-mount.test.ts src/copy/settlement-oversight.money.test.ts src/copy/skip-log.property.test.ts src/copy/venue-copy-canceled-status.test.ts src/copy/venue-copy-result.test.ts src/copy/venue-copy.test.ts src/venue/account-pace.test.ts src/venue/account-reads.test.ts src/venue/active-users.test.ts src/venue/agent-account.test.ts src/venue/agent-desk.test.ts src/venue/agent-key-boot.test.ts src/venue/agent-key-confined.test.ts src/venue/agent-order-calls.test.ts src/venue/agent-orders.test.ts src/venue/auto-top-up.test.ts src/venue/background-pace.test.ts src/venue/balance-watch-idle.test.ts src/venue/balance-watch.test.ts src/venue/breakeven.test.ts src/venue/builder-fee-versions.pg.test.ts src/venue/builder-fee-versions.test.ts src/venue/chart-reads.test.ts src/venue/daily-loss-limit.test.ts src/venue/desk-snapshot.test.ts src/venue/entry-with-exits.test.ts src/venue/http-user-venue.hyperliquid.test.ts src/venue/hyperliquid-book-stream.test.ts src/venue/isolated-margin-with-result.hyperliquid.test.ts src/venue/margin-rules-read.test.ts src/venue/margin-use-watch.test.ts src/venue/market-states-read.test.ts src/venue/open-interest-reads.test.ts src/venue/own-activity.test.ts src/venue/own-agent-plans.test.ts src/venue/own-agent-rebalance.test.ts src/venue/own-agent-trading.test.ts src/venue/paid-signatures.test.ts src/venue/perp-facts.test.ts src/venue/pq-tls.test.ts src/venue/profit-lock.test.ts src/venue/protections.test.ts src/venue/public-book-stream.test.ts src/venue/public-trades-stream.test.ts src/venue/risk-alerts.test.ts src/venue/server-agent-freeze-revoke.test.ts src/venue/session-key.test.ts src/venue/signer-recovery.test.ts src/venue/spot-candles-read.test.ts src/venue/spot-conditionals.test.ts src/venue/spot-tickers.hyperliquid.test.ts src/venue/trade-journal.hyperliquid.test.ts src/venue/trade-journal.property.test.ts src/venue/trade-journal.sim.test.ts src/venue/trade-journal.test.ts src/venue/user-venue-door.fee-discount.test.ts src/venue/user-venue-door.idempotency.test.ts src/venue/user-venue-door.kyc-gates.test.ts src/venue/user-venue-door.lost-cancel.test.ts src/venue/user-venue-door.order-change.test.ts src/venue/user-venue-door.public-fees.test.ts src/venue/user-venue-door.retry-refused.test.ts src/venue/user-venue-door.scheduled-cancel.test.ts src/venue/user-venue-door.send-once.test.ts src/venue/user-venue-door.test.ts src/venue/user-venue-door.together.test.ts src/venue/user-venue-door.trading-restriction.test.ts src/venue/user-venue-door.wallet-connection.test.ts src/venue/user-venue-door.whole-close.test.ts src/venue/user-venue-instant-parse.test.ts src/venue/user-venue-protection.test.ts src/venue/user-venue-rest.test.ts src/venue/venue-algo.test.ts src/venue/venue-convert-cash.money.test.ts src/venue/venue-convert.money.test.ts src/venue/venue-gated-list.test.ts src/venue/venue-lane.test.ts src/venue/venue-liquidation-rest.test.ts src/venue/venue-margin-samples.pg.test.ts src/venue/venue-order-history.test.ts src/venue/venue-posts-nothing.test.ts src/venue/venue-price.test.ts src/venue/venue-read-callers.test.ts src/venue/venue-refusal-reply.test.ts src/venue/venue-router.test.ts src/venue/venue-statements.test.ts src/venue/venue-trade-clear.test.ts src/venue/wallet-arrival-watch.test.ts src/venue/wallet-connection.test.ts > ../../lab/unit-3.log 2>&1"
-    },
-    {
-     "if": "always()",
-     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
-     "with": {
-      "name": "lab-u3",
-      "path": "lab\n!lab/shots",
-      "retention-days": 3,
-      "if-no-files-found": "ignore"
-     }
-    }
-   ]
-  },
-  "unit-4": {
-   "runs-on": "ubuntu-24.04",
-   "timeout-minutes": 15,
-   "steps": [
-    {
-     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-     "with": {
-      "fetch-depth": 1,
-      "persist-credentials": false
-     }
-    },
-    {
-     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
-    },
-    {
-     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
-     "with": {
-      "node-version-file": ".node-version",
-      "cache": "pnpm"
-     }
-    },
-    {
-     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-     "with": {
-      "path": ".turbo/cache",
-      "key": "turbo-main-${{ runner.os }}-none",
-      "restore-keys": "turbo-main-${{ runner.os }}-"
-     }
-    },
-    {
      "run": "pnpm install --frozen-lockfile --filter @intafaced/ui... --filter ."
     },
     {
@@ -320,13 +161,13 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/ui && pnpm exec vitest run src/app/app.test.ts src/components/coins/coin-art.test.ts src/components/use-client.test.ts src/lit/lit.test.ts src/theme/tokens.test.ts > ../../lab/unit-4.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/ui && pnpm exec vitest run src/app/app.test.ts src/components/coins/coin-art.test.ts src/components/use-client.test.ts src/lit/lit.test.ts src/theme/tokens.test.ts > ../../lab/unit-1.log 2>&1"
     },
     {
      "if": "always()",
      "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
      "with": {
-      "name": "lab-u4",
+      "name": "lab-u1",
       "path": "lab\n!lab/shots",
       "retention-days": 3,
       "if-no-files-found": "ignore"
