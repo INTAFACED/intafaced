@@ -74,7 +74,11 @@ describe('a crowded chart', () => {
   // Catches: the count of the orders that found no row drawn over the tag of the lowest one that did, because nothing below the view had kept room for it.
   it('the count of the orders without a row stands clear of every tag in view', () => {
     const crowd = Array.from({ length: 24 }, (_, n) => tag(n % 2 ? 'buy' : 'sell', 960 - n * 17, `order-${n}`));
-    const { items } = scene([...crowd, tag('liquidation', 562), tag('stop', 580), tag('entry', 600), tag('target', 950)], {}, { y: 260, clock: true });
+    const { items } = scene(
+      [...crowd, tag('liquidation', 562), tag('stop', 580), tag('entry', 600), tag('target', 950)],
+      {},
+      { y: 260, clock: true },
+    );
     const rows = items.map(({ y }) => y).sort((a, b) => a - b);
     for (const [n, y] of rows.entries()) if (n > 0) expect(y - rows[n - 1]!).toBeGreaterThanOrEqual(18);
   });
