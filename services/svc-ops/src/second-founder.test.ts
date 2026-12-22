@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { ActionApproval, ActionApprovalConsumeInput, RestoreService } from '@intafaced/contracts';
+import { asAssetId } from '@intafaced/contracts/asset-id';
 import { ConsoleModeDesk } from './console-mode/desk.js';
 import type { ConsoleModeStore, ModeState } from './console-mode/store.js';
 import { LedgerReversalDesk } from './ledger-reversals/desk.js';
@@ -158,7 +159,7 @@ async function staffHold(approver: string) {
       settings: { confirmAccount: 'held-funds', expiryMaxHours: 24 },
       now: () => new Date(AT),
     });
-  const hold = { userId: SECOND, assetId: 'USD', amount: '40', reason: 'TEST suspected takeover' };
+  const hold = { userId: SECOND, assetId: asAssetId('USD'), amount: '40', reason: 'TEST suspected takeover' };
   const placed = await desk('ops.hold.release').place(FOUNDER, { ...hold, idempotencyKey: 'console:place:0001' });
   const { holdNo } = placed.hold;
   const before = posts;

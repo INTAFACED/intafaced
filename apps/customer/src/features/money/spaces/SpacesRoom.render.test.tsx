@@ -95,4 +95,14 @@ describe('Spaces: moving money into and out of a named space', () => {
     expect(opened[0]!.validate!(into!)).toBeNull();
     expect(opened[1]!.validate!(out!)).not.toBeNull();
   });
+
+  // Catches: the list row losing the moves or offering them on Main itself, a move from Main to Main that the bank refuses; the row's actions are free markup that no other test reads.
+  it('in the list, a named space has both moves and Main has neither', () => {
+    render('');
+    const row = (id: string) => host.querySelector(`[data-space="${id}"]`)!;
+    expect(buttons(row(RESERVE), 'Add money')).toHaveLength(1);
+    expect(buttons(row(RESERVE), 'Move to Main')).toHaveLength(1);
+    expect(buttons(row(MAIN), 'Add money')).toHaveLength(0);
+    expect(buttons(row(MAIN), 'Move to Main')).toHaveLength(0);
+  });
 });

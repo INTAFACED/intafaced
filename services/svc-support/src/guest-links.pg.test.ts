@@ -4,7 +4,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { GuestRequests, type GuestTicketDesk, type GuestVerificationDoor } from './guest-requests.js';
+import { GuestRequests, type GuestTicketDesk } from './guest-requests.js';
+import type { GuestVerificationDoor } from './guest-verification-client.js';
 
 const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 const migrations = readdirSync(drizzle)

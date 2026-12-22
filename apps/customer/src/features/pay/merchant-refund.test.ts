@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createApiClient } from '../../shared/api';
 import { createBusinessPayApi, createPayMutationGuard } from './pay-api';
-import { refundCopy, refundFailureKey } from './merchant-refund-copy';
+import { HISTORY_WINDOW, refundCopy, refundFailureKey } from './merchant-refund-copy';
 import type { JournalLocks } from '../../shared/minimal-original-journal';
 
 const userId = '11111111-1111-4111-8111-111111111111';
@@ -226,6 +226,14 @@ describe('Refund-specific terminal evidence', () => {
     expect(f.state.posts).toHaveLength(1);
   });
 
+  it('keeps a terminal event with an unrenderable offset timestamp unresolved', async () => {
+    const f = fixture();
+    f.d.values.set(operationKey, originalRaw);
+    f.state.history = [{ ...event(), ts: '2026-10-10T09:42:00+24:00' }];
+    expect(await f.refund.checkOriginal(paymentId, current)).toMatchObject({ ok: false, reason: 'invalid_response' });
+    expect(f.d.values.get(operationKey)).toBe(originalRaw);
+  });
+
   for (const status of [200, 400, 500])
     it(`keeps the dispatched original after aggregate ${status} with no matching terminal`, async () => {
       const f = fixture();
@@ -264,6 +272,16 @@ describe('Refund-specific terminal evidence', () => {
       expect(await f.refund.checkOriginal(paymentId, current)).toMatchObject({ ok: true, data: { receipt: null } });
       expect(f.d.values.get(operationKey)).toBe(originalRaw);
     });
+  it('keeps missing originals unresolved after the oldest-first 200-event cap', async () => {
+    const f = fixture();
+    f.d.values.set(operationKey, originalRaw);
+    f.state.history = Array.from({ length: 200 }, (_, i) => ({
+      ...event('refund.posted', 'other-original'),
+      id: `${String(i).padStart(8, '0')}-5555-4555-8555-555555555555`,
+    }));
+    expect(await f.refund.checkOriginal(paymentId, current)).toMatchObject({ ok: true, data: { receipt: null, count: 200 } });
+    expect(f.d.values.get(operationKey)).toBe(originalRaw);
+  });
   for (const mismatch of ['id', 'merchantId'] as const)
     it(`rejects wrong payment ${mismatch} before original proof`, async () => {
       const f = fixture();
@@ -295,6 +313,23 @@ describe('Refund-specific terminal evidence', () => {
 });
 
 describe('Original storage and asynchronous admission', () => {
+  it('a current empty restoration remains readable while another retired preflight owns admission', async () => {
+    const f = fixture();
+    let release!: () => void;
+    f.state.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reviewCurrent = true;
+    const pending = f.refund.submit(input, () => reviewCurrent, current);
+    await f.waitForGet('merchant.me');
+    reviewCurrent = false;
+    expect(await f.create().restore(paymentId, current)).toMatchObject({ ok: true });
+    release();
+    await pending;
+    expect(f.state.posts).toHaveLength(0);
+    expect(f.d.values.size).toBe(0);
+  });
+
   for (const fault of ['read', 'write', 'silentWrite'] as const)
     it(`dispatches zero after ${fault} storage failure`, async () => {
       const f = fixture();
@@ -382,6 +417,22 @@ describe('Original storage and asynchronous admission', () => {
     expect(await f.refund.cleanupKnown(paymentId, receipt, current)).toBe(false);
     expect(f.d.values.get(operationKey)).toBe(replacement);
   });
+  it('late history after identity replacement publishes no known proof or cleanup', async () => {
+    const f = fixture();
+    f.d.values.set(operationKey, originalRaw);
+    f.state.history = [event()];
+    let release!: () => void;
+    f.state.holdHistory = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const pending = f.refund.checkOriginal(paymentId, current);
+    await f.waitForGet('payment.history');
+    f.state.current = false;
+    release();
+    expect(await pending).toMatchObject({ ok: false, reason: 'aborted' });
+    expect(f.d.values.get(operationKey)).toBe(originalRaw);
+    expect(f.refund.inspect(paymentId, current).known).toBe(null);
+  });
 });
 
 describe('Refund failure wording', () => {
@@ -391,6 +442,10 @@ describe('Refund failure wording', () => {
       expect(refundFailureKey({ ...base, code, referenceHeld: true })).toBe('notConfirmed');
     expect(refundCopy.t('notConfirmed')).toBe('We couldn’t confirm this refund yet. Nothing new will be sent. Check again.');
     expect(refundCopy.t('notConfirmed')).not.toMatch(/didn’t go through/);
+  });
+  it('says the read failed only when no refund was dispatched', () => {
+    expect(refundFailureKey({ ...base, code: undefined })).toBe('readFailed');
+    expect(refundFailureKey({ ...base, code: 'pay.some_other' })).toBe('readFailed');
   });
   for (const [code, key] of [
     ['pay.business_permission_missing', 'permissionMissing'],
@@ -406,4 +461,12 @@ describe('Refund failure wording', () => {
       it(`maps ${code} to its own message (reference held: ${referenceHeld})`, () => {
         expect(refundFailureKey({ ...base, code, referenceHeld })).toBe(key);
       });
+  it('another tab checking wins over every code', () => {
+    expect(refundFailureKey({ busy: true, referenceHeld: true, code: 'pay.refund_amount_invalid' })).toBe('busy');
+  });
+  it('states the oldest-first history window and only claims a cut-off at the cap', () => {
+    expect(HISTORY_WINDOW).toBe(200);
+    expect(refundCopy.t('historyWindow', { count: 200 })).toContain('first 200 recorded updates (oldest first)');
+    expect(refundCopy.t('historyAll', { count: 12 })).toBe('We checked all 12 recorded updates on this payment.');
+  });
 });

@@ -783,11 +783,12 @@ test(`${J} #8 previews while the dynamic price range is wider than usual: the ba
       await stepPicture();
       await sheet.getByRole('button', { name: 'Back', exact: true }).click();
 
-      // A limit at 115 USDC (outside the widened 88-112 band) is refused on the ticket AND at the venue preview door.
-      await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('115');
+      // A limit at 87 USDC (outside the widened 88-112 band) is refused on the ticket AND at the venue preview door. It waits
+      // below the market, so svc-trade's own limit on how far an order may trade from the price has nothing to say about it.
+      await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('87');
       await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
       await expect(ticket.locator('[data-code="trade.venue.price_outside_venue_band"]')).toContainText(
-        `Price 115 USDC is outside ${displayName}’s band of 88 to 112 USDC (±12%)`,
+        `Price 87 USDC is outside ${displayName}’s band of 88 to 112 USDC (±12%)`,
       );
       await expect(sheet).toHaveCount(0);
 
@@ -799,7 +800,7 @@ test(`${J} #8 previews while the dynamic price range is wider than usual: the ba
           side: 'buy',
           type: 'limit',
           amount: '1',
-          price: '115',
+          price: '87',
           timeInForce: 'GTC',
           reduceOnly: false,
           clientOrderKey: `order:${J.toLowerCase()}:wide-outside:${randomBytes(4).toString('hex')}`,

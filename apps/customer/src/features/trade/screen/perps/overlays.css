@@ -434,6 +434,39 @@
   color: var(--lit-text-3);
   font-size: var(--lit-type-micro-size);
 }
+.pd input.lo-order-amount {
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: 2rem;
+  padding-block: 0;
+  padding-inline: 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  background: var(--lit-solid-bg-raised);
+  color: var(--lo-text);
+  font: inherit;
+  font-size: var(--lit-type-body-size);
+  font-variant-numeric: tabular-nums;
+}
+.pd input.lo-order-amount:focus {
+  border-color: color-mix(in srgb, var(--lit-text-1) 7%, var(--lit-line-strong));
+}
+.pd input.lo-order-amount[aria-invalid='true'] {
+  border-color: var(--lit-down-text);
+}
+:where(.pd) .lo-ticket-keys {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.375rem;
+  margin: 0 0 0.75rem;
+}
+:where(.pd) .lo-ticket-said {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+:where(.pd) .lo-ticket-said:empty {
+  display: none;
+}
 :where(.pd) .lo-disclosure {
   margin: 0.75rem 0 0;
   color: color-mix(in srgb, var(--lit-text-2) 27%, var(--lit-text-3));

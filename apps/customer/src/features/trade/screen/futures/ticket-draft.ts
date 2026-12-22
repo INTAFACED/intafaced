@@ -3,6 +3,8 @@ import { isRecord } from '@intafaced/contracts/guards';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import type { LadderDraft } from './ladder-plan';
 import type { LeverageDraft } from './MarginStep';
+import { isEntryKind, type EntryKind } from '../../venue/waiting-entry';
+import type { StandingOrder } from '../perps/ticket-defaults';
 
 const SIZE_UNITS = ['base', 'quote', 'share'] as const;
 export type SizeUnit = (typeof SIZE_UNITS)[number];
@@ -16,6 +18,8 @@ export interface ExitEntry {
 
 export interface TicketDraft {
   readonly type: 'limit' | 'market';
+  readonly entersOn: EntryKind | null;
+  readonly triggerPrice: string;
   readonly ladder: boolean;
   readonly ladderDraft: LadderDraft;
   readonly unit: SizeUnit | null;
@@ -36,7 +40,12 @@ export interface TicketDraft {
   readonly label: string;
   readonly tif: VenueTimeInForce | null;
   readonly leverage: LeverageDraft;
+  readonly sizeTyped: boolean;
+  readonly typeChosen: boolean;
 }
+
+export const TYPED_AS = { base: 'size', quote: 'value', share: 'share' } as const satisfies Record<SizeUnit, keyof TicketDraft>;
+const SIZE_FIELDS = Object.values(TYPED_AS);
 
 export const NO_EXIT: ExitEntry = { unit: 'price', text: '' };
 
@@ -49,14 +58,18 @@ export const NOTHING_ASKED = {
   risk: '',
   price: '',
   priceTyped: false,
+  triggerPrice: '',
   takeProfit: NO_EXIT,
   stopLoss: NO_EXIT,
   label: '',
+  sizeTyped: false,
 } as const satisfies Partial<TicketDraft>;
 
 export function blankDraft(type: 'limit' | 'market', marginAsset: string): TicketDraft {
   return {
     type,
+    entersOn: null,
+    triggerPrice: '',
     ladder: false,
     ladderDraft: { start: '', end: '', count: '' },
     unit: null,
@@ -77,6 +90,8 @@ export function blankDraft(type: 'limit' | 'market', marginAsset: string): Ticke
     label: '',
     tif: null,
     leverage: { times: null, mode: null },
+    sizeTyped: false,
+    typeChosen: false,
   };
 }
 
@@ -116,11 +131,16 @@ const isUnit = (x: unknown): x is SizeUnit => SIZE_UNITS.some((unit) => unit ===
 const isExitUnit = (x: unknown): x is ExitUnit => EXIT_UNITS.some((unit) => unit === x);
 const isExit = (x: unknown): x is ExitEntry => isRecord(x) && isExitUnit(x.unit) && isText(x.text);
 
-function readable(raw: unknown): raw is TicketDraft {
+type LaterField = 'entersOn' | 'triggerPrice' | 'sizeTyped' | 'typeChosen';
+type SavedDraft = Omit<TicketDraft, LaterField> & Partial<Pick<TicketDraft, LaterField>>;
+
+function readable(raw: unknown): raw is SavedDraft {
   if (!isRecord(raw) || !isRecord(raw.ladderDraft) || !isRecord(raw.leverage)) return false;
   const { ladderDraft, leverage } = raw;
   return (
     (raw.type === 'limit' || raw.type === 'market') &&
+    (raw.entersOn == null || isEntryKind(raw.entersOn)) &&
+    (raw.triggerPrice === undefined || isText(raw.triggerPrice)) &&
     [raw.ladder, raw.fromRisk, raw.priceTyped, raw.adjustPrice, raw.reduceOnly].every((x) => typeof x === 'boolean') &&
     [raw.size, raw.value, raw.share, raw.risk, raw.price, raw.marginAsset, raw.label].every(isText) &&
     [ladderDraft.start, ladderDraft.end, ladderDraft.count].every(isText) &&
@@ -131,14 +151,22 @@ function readable(raw: unknown): raw is TicketDraft {
     isExit(raw.stopLoss) &&
     (raw.tif === null || raw.tif === 'GTC' || raw.tif === 'IOC' || raw.tif === 'ALO') &&
     (leverage.times === null || isText(leverage.times)) &&
-    (leverage.mode === null || leverage.mode === 'isolated' || leverage.mode === 'cross')
+    (leverage.mode === null || leverage.mode === 'isolated' || leverage.mode === 'cross') &&
+    [raw.sizeTyped, raw.typeChosen].every((x) => x === undefined || typeof x === 'boolean')
   );
 }
 
 export function readDraft(owner: string, market: string, store: Store | null = tabStore()): TicketDraft | null {
   const found = keptOf(owner, store).find(([at]) => at === market)?.[1];
   if (!readable(found)) return null;
-  return found.priceTyped && found.price !== '' ? found : { ...found, price: '', priceTyped: false };
+  const kept = {
+    ...found,
+    entersOn: found.entersOn ?? null,
+    triggerPrice: found.triggerPrice ?? '',
+    sizeTyped: found.sizeTyped ?? SIZE_FIELDS.some((field) => found[field] !== ''),
+    typeChosen: found.typeChosen ?? true,
+  };
+  return kept.priceTyped && kept.price !== '' ? kept : { ...kept, price: '', priceTyped: false };
 }
 
 export function writeDraft(owner: string, market: string, draft: TicketDraft | null, store: Store | null = tabStore()): void {
@@ -154,30 +182,74 @@ export function writeDraft(owner: string, market: string, draft: TicketDraft | n
 const sameDraft = (a: TicketDraft, b: TicketDraft): boolean => JSON.stringify(a) === JSON.stringify(b);
 const withoutBookPrice = (draft: TicketDraft): TicketDraft => (draft.priceTyped ? draft : { ...draft, price: '' });
 
-export function useTicketDraft(owner: string, market: string, blank: TicketDraft, offers: (draft: TicketDraft) => boolean) {
+type Standing = Pick<StandingOrder, 'type' | 'size'>;
+const NOTHING_STANDS: Standing = { type: null, size: null };
+
+export function standingSize(draft: TicketDraft, standing: Standing): Standing['size'] {
+  return draft.sizeTyped || draft.ladder || draft.fromRisk || draft.reduceOnly ? null : standing.size;
+}
+
+function withStanding(draft: TicketDraft, standing: Standing): TicketDraft {
+  const type = draft.typeChosen || draft.ladder || draft.entersOn !== null ? draft.type : (standing.type ?? draft.type);
+  if (standing.size === null) return { ...draft, type };
+  const typedUnit = draft.sizeTyped && draft.typedIn !== 'share' ? draft.typedIn : standing.size.unit;
+  const unit = draft.unit ?? typedUnit;
+  const size = standingSize(draft, standing);
+  if (size === null) return { ...draft, type, unit };
+  return { ...draft, type, unit, typedIn: size.unit, size: '', value: '', share: '', [TYPED_AS[size.unit]]: size.amount };
+}
+
+export function useHeldWhile<T>(held: boolean, now: T): T {
+  const kept = useRef(now);
+  if (!held) kept.current = now;
+  return kept.current;
+}
+
+export interface TicketDraftPlace {
+  readonly owner: string;
+  readonly market: string;
+  readonly blank: TicketDraft;
+  readonly offers: (draft: TicketDraft) => boolean;
+  readonly standing?: Standing;
+}
+
+export function useTicketDraft({ owner, market, blank, offers, standing = NOTHING_STANDS }: TicketDraftPlace) {
   const [draft, setDraft] = useState<TicketDraft>(() => {
     const kept = readDraft(owner, market);
     return kept && offers(kept) ? kept : blank;
   });
   const [start] = useState(blank);
+  const asked = (one: TicketDraft): TicketDraft => ({
+    ...one,
+    sizeTyped: one.sizeTyped && standing.size !== null,
+    typeChosen: one.typeChosen && standing.type !== null,
+  });
+  const same = (a: TicketDraft, b: TicketDraft) => sameDraft(asked(a), asked(b));
   const latest = useRef(draft);
   const lastSent = useRef<TicketDraft | null>(null);
   const edit = (change: Partial<TicketDraft>) => {
-    const next = { ...latest.current, ...change };
+    const before = latest.current;
+    const next = {
+      ...before,
+      ...(SIZE_FIELDS.some((field) => field in change) ? { sizeTyped: true } : {}),
+      ...('type' in change || change.entersOn || change.priceTyped ? { type: withStanding(before, standing).type, typeChosen: true } : {}),
+      ...change,
+    };
     latest.current = next;
-    const alreadySent = lastSent.current !== null && sameDraft(withoutBookPrice(next), lastSent.current);
-    writeDraft(owner, market, alreadySent || sameDraft(next, start) ? null : next);
+    const alreadySent = lastSent.current !== null && same(withoutBookPrice(next), lastSent.current);
+    writeDraft(owner, market, alreadySent || same(next, start) ? null : next);
     setDraft(next);
   };
   const sent = (whole: boolean) => {
     if (whole) {
-      latest.current = { ...latest.current, ...NOTHING_ASKED };
+      const { entersOn } = latest.current;
+      latest.current = { ...latest.current, ...NOTHING_ASKED, entersOn: standing.type === null ? entersOn : null, typeChosen: false };
       setDraft(latest.current);
     }
     lastSent.current = withoutBookPrice(latest.current);
     writeDraft(owner, market, null);
   };
-  return { draft, edit, sent, touched: !sameDraft(draft, start) };
+  return { typed: asked(draft), draft: withStanding(draft, standing), edit, sent, touched: !same(draft, start) };
 }
 
 const SIDES = 'if.venue.ticket-sides';
