@@ -102,10 +102,17 @@
   }
   .mk-breadth {
     display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     align-items: center;
-    gap: var(--app-sp-2);
+    gap: var(--app-sp-5) var(--app-sp-2);
+    min-inline-size: 0;
+    block-size: var(--app-lh-label);
+    overflow: hidden;
     color: var(--app-text-2);
     font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
     white-space: nowrap;
   }
   .mk-breadth b {
@@ -875,15 +882,18 @@
     font-size: var(--app-t-label);
     font-weight: var(--app-w-body);
   }
-  .mk-spans {
+  .mk-ticker > .app-seg {
     display: flex;
+    flex: none;
     gap: var(--app-hairline);
+    margin: 0;
     padding: var(--app-hairline);
     border-radius: var(--app-r-chip);
     background: var(--app-portfolio-mark);
+    box-shadow: none;
     align-self: center;
   }
-  .mk-spans button {
+  .mk-ticker > .app-seg button {
     min-block-size: 0;
     block-size: var(--app-tag-h);
     padding: 0 var(--app-sp-2);
@@ -895,7 +905,7 @@
     font-size: var(--mk-micro);
     cursor: pointer;
   }
-  .mk-spans button[aria-pressed='true'] {
+  .mk-ticker > .app-seg button[aria-pressed='true'] {
     background: var(--app-portfolio-mark);
     color: var(--app-text-1);
     box-shadow: var(--app-chosen-rim);
@@ -1099,6 +1109,9 @@
   .mk-ticket .trace-amount:focus-within {
     box-shadow: var(--app-e-field-focus);
   }
+  :is(.mk-ticket, .cw-page[data-workbench]) .app-field__in::placeholder {
+    box-shadow: none;
+  }
 
   /* ── Charts: the chart first under one tool row; drawing, objects, indicators, chart tools and lists in the side pane ── */
   .app-main:has(.cw-page[data-workbench]),
@@ -1220,6 +1233,18 @@
   }
   .cw-page[data-workbench] :is(.cw-option, .dw-tool, .dw-toggle, .wl-btn, .st-bar button):hover:not(:disabled) {
     box-shadow: inset 0 0 0 var(--app-hairline) var(--app-line-2);
+  }
+  .cw-page[data-workbench] :is(.cw-side :is(.dw-tool, .dw-toggle), .st-bar button) {
+    background: none;
+    color: var(--app-text-2);
+  }
+  .cw-page[data-workbench] :is(.cw-side :is(.dw-tool, .dw-toggle), .st-bar button):hover:not(:disabled, [aria-pressed='true']) {
+    background: var(--app-portfolio-mark);
+    box-shadow: none;
+    color: var(--app-text-1);
+  }
+  .cw-page[data-workbench] :is(.cw-side :is(.dw-tool, .dw-toggle), .st-bar button):disabled {
+    color: var(--app-text-3);
   }
   .cw-page[data-workbench] .cw-option[aria-pressed='true'],
   .cw-page[data-workbench] .dw-tool[aria-pressed='true'],
@@ -1637,6 +1662,9 @@
     color: var(--app-text-2);
   }
   .cw-page[data-workbench] .st-check input[type='checkbox'] {
+    inline-size: var(--app-ic-xs);
+    block-size: var(--app-ic-xs);
+    margin: 0;
     accent-color: var(--app-portfolio-accent);
   }
   .cw-page[data-workbench] .lt-toolbar[data-testid='chart-trading'] {

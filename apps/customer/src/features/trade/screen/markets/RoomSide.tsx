@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { Coin, Icon, Key, Skel } from '@intafaced/ui/app';
+import { Coin, Icon, Key, Seg, Skel } from '@intafaced/ui/app';
 import { num } from '../../../../data/figures';
+import { UNKNOWN } from '../../../../data/format';
 import { dec, str, times } from '../../../../data/decimal';
 import type { MarketAccount } from '../../../../shared/market-account';
 import { useWorkspace } from '../../../../shared/trace';
@@ -109,13 +110,13 @@ function Quote({ entry, favorite, onClose }: { entry: Entry; favorite: (market: 
         <span className="app-t2">{t('24h')}</span>
         <span className="mk-spacer" />
         {venue ? (
-          <div className="mk-spans" role="group" aria-label={t('Chart period')}>
-            {SPANS.map((s) => (
-              <button key={s} type="button" aria-pressed={s === span} onClick={() => setSpan(s)}>
-                {t(s === '24h' ? '24H' : s === '7d' ? '7D' : '30D')}
-              </button>
-            ))}
-          </div>
+          <Seg
+            pressed
+            label={t('Chart period')}
+            chosen={span}
+            onChoose={setSpan}
+            options={SPANS.map((s) => ({ id: s, label: t(s === '24h' ? '24H' : s === '7d' ? '7D' : '30D') }))}
+          />
         ) : null}
       </div>
       <div className="mk-chartbox">
@@ -307,7 +308,7 @@ function Yours({
           <tbody>
             <tr>
               <th scope="row">{t('Spot')}</th>
-              <td className="app-num">{holding ? num.coin(holding.amount) : '—'}</td>
+              <td className="app-num">{holding ? num.coin(holding.amount) : UNKNOWN}</td>
               <td className="app-num">{num.money(fact.spot)}</td>
               <td className="app-num" data-trend={trendOf(fact.spotImpact)}>
                 {num.moneyChange(fact.spotImpact)}

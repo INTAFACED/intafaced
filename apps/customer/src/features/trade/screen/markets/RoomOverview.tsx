@@ -66,11 +66,11 @@ export function MovesPane({
           {t('Market moves')}
         </h2>
         <span className="mk-breadth">
+          <span>{t('24h')}</span>
           <b data-trend="gain">▲ {t('Rising', { count: breadth.up })}</b>
           <b data-trend="loss">▼ {t('Falling', { count: breadth.down })}</b>
           {breadth.flat > 0 && <span>{t('Flat', { count: breadth.flat })}</span>}
           {breadth.unknown > 0 && <span>{t('Unavailable', { count: breadth.unknown })}</span>}
-          <span>{t('24h')}</span>
         </span>
       </header>
       {shown.length === 0 ? (
@@ -143,7 +143,7 @@ export function ImpactPane({
           {t('Your 24h impact')}
         </h2>
         {unpriced.length > 0 ? (
-          <span className="mk-unpriced" title={t('No 24h price: {assets}', { assets: unpriced.join(', ') })}>
+          <span className="mk-unpriced">
             <span aria-hidden="true">{t('Unpriced {count}', { count: unpriced.length })}</span>
             <span className="app-sr">{t('No 24h price: {assets}', { assets: unpriced.join(', ') })}</span>
           </span>

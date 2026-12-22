@@ -1,6 +1,7 @@
 import { useId, useMemo, useState, type CSSProperties, type FocusEvent, type ReactNode } from 'react';
 import { Coin, GridTable, Key, sortRows, type GridColumn, type SortState } from '@intafaced/ui/app';
 import { num } from '../../../../data/figures';
+import { UNKNOWN } from '../../../../data/format';
 import { dec } from '../../../../data/decimal';
 import { usePreferences } from '../../../../shared/preferences';
 import { assetName, marketsCopy } from './copy';
@@ -71,7 +72,7 @@ export function RoomTable({
     const priced = (market: MarketData, value: Decimal | null | undefined) =>
       num.marketPrice(quote === null ? market : { tickSize: market.tickSize }, value);
     const sized = (market: MarketData, value: Decimal | null | undefined) =>
-      dec(value) === null ? '—' : num.volume(value, quote === null ? market.quote : '').trim();
+      dec(value) === null ? UNKNOWN : num.volume(value, quote === null ? market.quote : '').trim();
     const targetOf = (entry: Entry) => entryTarget(entry, 'simple', isHiddenPath, signedIn);
     const sorting: { id: string; sortType: 'text' | 'decimal'; value: (entry: Entry) => string | null }[] = [];
     const figure = (
@@ -417,7 +418,7 @@ export function RoomTable({
 function Dash({ said }: { said: string }) {
   return (
     <span className="mk-dash">
-      <span aria-hidden="true">—</span>
+      <span aria-hidden="true">{UNKNOWN}</span>
       <span className="app-sr">{said}</span>
     </span>
   );
