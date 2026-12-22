@@ -32,7 +32,6 @@ export const SERVED_ROUTES: readonly string[] = [
   'GET /api/v1/convert/export private trade:read',
   'GET /api/v1/copy/export private trade:read',
   'GET /api/v1/fees/published public trade:read',
-  'GET /api/v1/funding-history/:symbol public trade:read',
   'GET /api/v1/funding-rate/:symbol public trade:read',
   'GET /api/v1/futures/adl-disclosure private trade:read',
   'GET /api/v1/futures/adl-events private trade:read',

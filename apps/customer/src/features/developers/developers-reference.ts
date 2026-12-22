@@ -421,14 +421,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Futures margin modes, whether each is offered, and the typed refusal of each that is not',
   },
   {
-    name: 'fetchFundingRateHistory',
-    method: 'GET',
-    path: '/api/v1/funding-history/:symbol',
-    product: 'derivatives',
-
-    summary: 'Funding rate history of one futures market',
-  },
-  {
     name: 'fetchFuturesTicker',
     method: 'GET',
     path: '/api/v1/futures/ticker',

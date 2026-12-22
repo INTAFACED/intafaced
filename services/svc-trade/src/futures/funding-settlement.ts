@@ -1,5 +1,5 @@
 import { formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client';
-import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { assertFundingRateWithinBound } from './funding-rate-bound.js';
 
 export interface FundingOpenPosition {
@@ -44,28 +44,6 @@ function notionalQuote(size: Amount, entryPrice: Amount): Amount {
 function fundingAmount(notional: Amount, rateAbs: Amount): Amount {
   if (notional <= 0n || rateAbs <= 0n) return 0n;
   return mul(notional, rateAbs, 'floor');
-}
-
-const WIDEST_POSITION_ID = 'ffffffff-ffff-4fff-bfff-ffffffffffff';
-
-export function fundingPeriodIdRefusal(periodId: string): string | null {
-  try {
-    postRecipeRequest({
-      recipe: 'futuresFundingPay',
-      input: {
-        fundingId: `${periodId}:${WIDEST_POSITION_ID}:${WIDEST_POSITION_ID}`,
-        payerUserId: WIDEST_POSITION_ID,
-        payerPositionId: WIDEST_POSITION_ID,
-        payeeUserId: WIDEST_POSITION_ID,
-        payeePositionId: WIDEST_POSITION_ID,
-        assetId: 'USDT',
-        amount: '1',
-      },
-    });
-    return null;
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err);
-  }
 }
 
 export function planFundingSettlementWithShortfalls(input: FundingPlanInput): {

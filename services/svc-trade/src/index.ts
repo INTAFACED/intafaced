@@ -211,10 +211,8 @@ import { presentFuturesJobsHealth } from './futures/futures-jobs-health.js';
 import { futuresJobsHostDeps } from './futures/futures-jobs-host.js';
 import { sqlMarginModeSwitchAudit } from './futures/margin-mode.js';
 import { MaintainedBook } from '@intafaced/venue-adapter';
-import { registerInternalFundingRate } from './futures/internal-funding-rate.js';
 import { writeOperatorAudit } from './admin/common.js';
 import { loadLiquidationFeeFraction } from './futures/liquidation-fee.js';
-import { memoryFundingHistory, registerFundingHistory } from './futures/funding-history.js';
 import { createCopyLeaderFixturesStore } from './agents/copy-leader-fixtures-store.js';
 import { registerCopyLeaderFixturesRoutes } from './agents/copy-leader-fixtures-routes.js';
 import { resolveFundingMaxAbsRateForBoot } from './futures/funding-rate-bound.js';
@@ -2018,21 +2016,6 @@ registerVipRest(app, {
   serviceName: env.SERVICE_NAME,
   store: new VipApplicationStore(sql, parseVipProofKey(env.TRADE_VIP_PROOF_KEY)),
   scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
-});
-const fundingHistory = memoryFundingHistory();
-registerInternalFundingRate(app, {
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  publishFundingRate: (entry) => futuresJobs.publishFundingRate(entry),
-  recordFundingHistory: (row) => fundingHistory.record(row),
-  maxAbsRate: fundingMaxAbsRate,
-  installRawBody: false,
-  approvals: currentTradingRestrictApprovals() ?? identityApprovalBook(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
-  writeAudit: (row) => writeOperatorAudit(sql, row),
-});
-registerFundingHistory(app, {
-  marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
-  historyForMarket: async (marketId) => fundingHistory.list(marketId),
 });
 registerDeveloperPortalRest(app, {
   hosts: parseDeveloperHosts(env.TRADE_DEVELOPER_HOSTS),
