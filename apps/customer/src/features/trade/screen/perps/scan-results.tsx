@@ -168,8 +168,8 @@ function ScanResults({
     const volume = volumeOf(row, kind);
     return {
       id: market.symbol,
-      symbol: market.base,
-      ...(kind === 'spot' ? { name: market.symbol } : {}),
+      symbol: desktop ? market.symbol : market.base,
+      ...(kind === 'spot' && !desktop ? { name: market.symbol } : {}),
       price: ticker?.last ? fmtPrice(ticker.last, market.tickSize) : null,
       change: ticker?.changePct24h ? fmtPct(ticker.changePct24h) : null,
       volume: volume === null ? null : fmtAmount(volume, { compact: kind === 'perpetual' }),
