@@ -2,7 +2,7 @@ import { useBalance, useDeskView } from './desk-view';
 import { useOrderDrop } from './order-drop';
 import { sendOneCancel } from './cancel-one';
 import { useSendReview } from '../../venue/use-send-review';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Segmented } from '@intafaced/ui/lit';
@@ -67,6 +67,15 @@ import { SessionFirst, useSessionFirst, useSessionRefused } from '../../venue/Ve
 import { smallestWords, underSmallestOrder, type UnderSmallest } from './smallest-order';
 import { AtMark } from './at-mark';
 import { closeMarketPrice, closeWorstPrice } from './close-prices';
+import {
+  lostClosesOf,
+  lostCloseSettled,
+  lostCloseToRepeat,
+  readBackLostCloses,
+  sendClose,
+  useLostCloses,
+  type LostClose,
+} from './closes-asked';
 import { VenueCancelMany, VenueEditOrder } from '../desk/VenueOrderChanges';
 import { entryKindOf } from '../../venue/waiting-entry';
 import { VenueDeadMan } from '../desk/VenueDeadMan';
@@ -768,20 +777,20 @@ export function CloseControl({
   const opening = useAppProduct() === 'desktop' ? '100' : '40';
   const [percent, setPercent] = useState(asked ? String(asked.percent) : opening);
   const part = closePart(percent);
-  const [result, setResult] = useState<{ amount: string; asset: string; result: ActionResult } | null>(null);
+  const [result, setResult] = useState<{ key: string; amount: string; asset: string; result: ActionResult } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<number | null>(null);
   const waitStop = useRef<AbortController | null>(null);
   const leaves = useCallback((el: HTMLDivElement | null) => {
     if (el === null) waitStop.current?.abort();
   }, []);
-  const draft = useRef<{ part: number; size: string; amount: string; id: string; price: Promise<string>; mayRest: boolean } | null>(null);
   const held = useRef({ position, asOf: figuresAsOf });
   const sessionFirst = useSessionFirst();
   const sessionRefused = useSessionRefused();
   const [reopens, setReopens] = useState<{ market: VenueMarket; part: number } | null>(null);
-  const [settledId, setSettledId] = useState<string | null>(null);
-  const read = result?.result.kind === 'unknown' ? result.result : null;
+  const lost = useLostCloses(owner, position);
+  const [settled, setSettled] = useState<readonly LostClose[]>([]);
+  const saidNow = result?.result.kind === 'unknown' || result?.result.kind === 'waiting' ? result.key : null;
 
   async function readPosition(was: VenuePosition): Promise<'open' | 'gone' | 'unread'> {
     const now = await Promise.race([venue.positions(owner).catch(() => null), reduceOnlyMayGoUnread(CLOSE_POSITION_MAX_MS)]);
@@ -804,9 +813,12 @@ export function CloseControl({
       const why = await whyNotRead();
       if (why !== null) return { ok: false, why };
       try {
+        if (await readBackLostCloses(venue, owner, held.current.position)) {
+          onDone();
+          if ((await readPosition(held.current.position)) === 'gone') return { ok: false, why: t('Close gone') };
+        }
         return { ok: true, value: await readReview(ask.market, ask.part, held.current) };
       } catch (e) {
-        draft.current = null;
         setProblem(t('Close refused', { detail: e instanceof Error ? e.message : String(e) }));
         return { ok: true, value: null };
       }
@@ -817,15 +829,12 @@ export function CloseControl({
       if (found === 'unread') return old ? { why: t('Close unread') } : 'same';
       return parseAmount(held.current.position.size) === parseAmount(was.position.size) ? 'same' : 'changed';
     },
-    send: async ({ intent, asset, market, part, sentBefore }) => {
-      const answer = await run(intent, sentBefore ? { resendLostWithSameSignature: true } : undefined).catch((): ActionResult => ({
-        kind: 'unknown',
-        clientOrderId: null,
-        nonce: null,
-      }));
-      if (draft.current) draft.current.mayRest = answer.kind === 'unknown' || answer.kind === 'waiting';
+    differs: (was, now) => was.intent.amount !== now.intent.amount,
+    send: async (facts) => {
+      const { intent, asset, market, part } = facts;
+      const answer = await sendClose(run, owner, facts);
       if (sessionRefused(answer)) return setReopens({ market, part });
-      setResult({ amount: intent.amount, asset, result: answer });
+      setResult({ key: intent.clientOrderKey, amount: intent.amount, asset, result: answer });
       onDone();
     },
     noAnswer: t('Close refused', { detail: '' }),
@@ -839,6 +848,7 @@ export function CloseControl({
   function reviewClose() {
     if (!market || part === null) return;
     setProblem(null);
+    setSettled([]);
     held.current = { position, asOf: figuresAsOf };
     void review.open({ market, part });
   }
@@ -849,52 +859,44 @@ export function CloseControl({
     void review.open({ market, part: 100 });
   }
 
+  async function newClose(market: VenueMarket, part: number, position: VenuePosition): Promise<OrderIntent> {
+    const type = market.orderTypes.includes('market') ? 'market' : 'limit';
+    const best =
+      type === 'market' ? await venue.bestPrices(position.symbol, AbortSignal.timeout(CLOSE_BEST_PRICES_MAX_MS)).catch(() => null) : null;
+    return {
+      kind: 'place_order',
+      symbol: position.symbol,
+      side: position.side === 'long' ? 'sell' : 'buy',
+      type,
+      amount: part === 100 ? position.size : partOf(position.size, part, market.lotSize),
+      price:
+        type === 'market'
+          ? closeMarketPrice(position, market.tickSize, best?.ok ? best.data : null, closeSlippageBps)
+          : closeWorstPrice(position, market.tickSize, closeSlippageBps),
+      timeInForce: 'IOC',
+      reduceOnly: true,
+      clientOrderKey: keys.close(owner, position.symbol, draftId()),
+      builderFee: null,
+    };
+  }
+
   async function readReview(
     market: VenueMarket,
     part: number,
     { position, asOf: positionAsOf }: typeof held.current,
   ): Promise<CloseFacts | null> {
-    const type = market.orderTypes.includes('market') ? 'market' : 'limit';
-    const kept = draft.current;
-    const wholeAnew = part === 100 && (kept?.part !== 100 || kept.size !== position.size);
-    if (!kept?.mayRest || wholeAnew)
-      draft.current = {
-        part,
-        size: position.size,
-        amount: part === 100 ? position.size : partOf(position.size, part, market.lotSize),
-        id: draftId(),
-        mayRest: false,
-        price:
-          type === 'market'
-            ? venue.bestPrices(position.symbol, AbortSignal.timeout(CLOSE_BEST_PRICES_MAX_MS)).then(
-                (best) => closeMarketPrice(position, market.tickSize, best.ok ? best.data : null, closeSlippageBps),
-                () => closeMarketPrice(position, market.tickSize, null, closeSlippageBps),
-              )
-            : Promise.resolve(closeWorstPrice(position, market.tickSize, closeSlippageBps)),
-      };
-    const { id, amount, price, part: sentPart, mayRest: sentBefore } = draft.current!;
-    const intent: OrderIntent = {
-      kind: 'place_order',
-      symbol: position.symbol,
-      side: position.side === 'long' ? 'sell' : 'buy',
-      type,
-      amount,
-      price: await price,
-      timeInForce: 'IOC',
-      reduceOnly: true,
-      clientOrderKey: keys.close(owner, position.symbol, id),
-      builderFee: null,
-    };
+    const again = lostCloseToRepeat(lostClosesOf(owner, position), part, position.size);
+    const intent = again?.intent ?? (await newClose(market, part, position));
     waitStop.current?.abort();
     const stop = new AbortController();
     waitStop.current = stop;
-    const again = review.shown !== null;
-    const maxMs = again ? 0 : CLOSE_HOLD_WAIT_MAX_MS;
+    const readAgain = review.shown !== null;
+    const maxMs = readAgain ? 0 : CLOSE_HOLD_WAIT_MAX_MS;
     const preview = await venue.preview(owner, intent, { onWait: setWaiting, signal: stop.signal, maxMs });
     if (stop.signal.aborted) return null;
     setWaiting(null);
-    const held = !preview.ok && (heldReadSeconds(preview) !== null || (again && !preview.code));
-    const small = underSmallestOrder(market, { size: amount, markPrice: position.markPrice });
+    const held = !preview.ok && (heldReadSeconds(preview) !== null || (readAgain && !preview.code));
+    const small = underSmallestOrder(market, { size: intent.amount, markPrice: position.markPrice });
     if (!preview.ok && !held && !small) {
       setProblem(t('Close refused', { detail: preview.message }));
       return null;
@@ -902,8 +904,8 @@ export function CloseControl({
     const { baseAsset: asset, quoteAsset: quote } = market;
     return {
       market,
-      part: sentPart,
-      sentBefore,
+      part: again?.part ?? part,
+      sentBefore: again !== null,
       small,
       intent,
       position,
@@ -953,18 +955,30 @@ export function CloseControl({
           {t('Close sent', { amount: shown(displayAmount(result.amount)), asset: result.asset, outcome: outcomeText(v, result.result) })}
         </p>
       ) : null}
-      {read?.clientOrderId ? (
-        <ReadBack
-          owner={owner}
-          clientOrderId={read.clientOrderId}
-          onSettled={() => {
-            if (settledId === read.clientOrderId) return;
-            draft.current = null;
-            setSettledId(read.clientOrderId);
-            onDone();
-          }}
-        />
-      ) : null}
+      {[...lost.filter((one) => one.state !== 'sending'), ...settled].map((one) => (
+        <Fragment key={one.intent.clientOrderKey}>
+          {one.intent.clientOrderKey === saidNow ? null : (
+            <p role="status" data-testid="venue-close-unanswered">
+              {t('Close sent', {
+                amount: shown(displayAmount(one.intent.amount)),
+                asset: market?.baseAsset ?? position.symbol,
+                outcome: outcomeText(v, { kind: 'unknown', clientOrderId: one.clientOrderId, nonce: null }),
+              })}
+            </p>
+          )}
+          {one.clientOrderId ? (
+            <ReadBack
+              owner={owner}
+              clientOrderId={one.clientOrderId}
+              onSettled={() => {
+                if (!lostCloseSettled(owner, position, one)) return;
+                setSettled((before) => [...before, one]);
+                onDone();
+              }}
+            />
+          ) : null}
+        </Fragment>
+      ))}
     </>
   );
   const sheet = facts ? (

@@ -373,7 +373,7 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     act(() =>
       root!.render(
         <TestVenueProvider
-          owner="0x1111111111111111111111111111111111111111"
+          owner={owner}
           risk
           wallet={{}}
           account={{
@@ -383,7 +383,7 @@ describe('what Confirm close sends is the position the venue holds then', () => 
             fills: emptyRead,
           }}
           actions={{ run, resend: vi.fn() }}
-          api={{ preview, bestPrices, createProtection, ...freshReads }}
+          api={{ preview, bestPrices, createProtection, orderByClientId, ...freshReads }}
           read={(_fn: unknown, key: string) => ({
             data: key === 'venue-markets' ? { asOf: ASOF, value: mockState.markets } : null,
             failure: null,
@@ -396,7 +396,22 @@ describe('what Confirm close sends is the position the venue holds then', () => 
         </TestVenueProvider>,
       ),
     );
+  let owner = '';
+  let owners = 0;
+  const orderByClientId = vi.fn();
+  const LOST = { kind: 'unknown', clientOrderId: 'c-1', nonce: '1' };
+  const closeAgain = async (share: string) => {
+    await typeShare(row(), share);
+    await act(async () => closeButton(row(), `Close ${share}%`).click());
+    await pass(10);
+  };
+  const sentAgain = (call: number) => {
+    expect(run.mock.calls[call]![0]).toEqual(run.mock.calls[0]![0]);
+    expect(run.mock.calls[call]![1]).toEqual({ resendLostWithSameSignature: true });
+  };
   beforeEach(async () => {
+    owner = `0x${String((owners += 1)).padStart(40, '0')}`;
+    orderByClientId.mockReset().mockResolvedValue({ ok: true, data: { asOf: ASOF, value: null } });
     root = createRoot(host);
     show();
     await closeShare(row(), '40');
@@ -484,6 +499,79 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     const [first, second] = run.mock.calls;
     expect(second![0]).toMatchObject({ amount: ETH_LONG.size, reduceOnly: true });
     expect(second![0].clientOrderKey).not.toBe(first![0].clientOrderKey);
+  });
+
+  // Catches: a lost 40% forgotten because its repeat was refused, so the next press sells a second part.
+  it('after a part close with no answer, a refused repeat still leaves only that same order to send', async () => {
+    run.mockResolvedValueOnce(LOST);
+    await press();
+    await closeAgain('40');
+    await press();
+    expect(words('venue-close-outcome')).toContain('TEST');
+    expect(words('venue-close-unanswered')).toContain('0.021 ETH');
+    await closeAgain('50');
+    await press();
+    expect(run).toHaveBeenCalledTimes(3);
+    sentAgain(1);
+    sentAgain(2);
+  });
+
+  // Catches: a lost 40% forgotten because the trader only looked at closing everything.
+  it('after a part close with no answer, opening the whole close and cancelling it still leaves that same order', async () => {
+    run.mockResolvedValueOnce(LOST);
+    await press();
+    await closeAgain('100');
+    expect(size()).toBe('0.053');
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cancel')!.click());
+    await closeAgain('40');
+    await press();
+    expect(run).toHaveBeenCalledTimes(2);
+    sentAgain(1);
+  });
+
+  // Catches: a lost 40% forgotten with the window that sent it, whether its answer was lost before or after the window went.
+  it.each(['before', 'after'])('a part close whose answer is lost %s its window closes is still the only one to send', async (when) => {
+    let answer!: (value: unknown) => void;
+    run.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await press();
+    if (when === 'before') await act(async () => answer(LOST));
+    act(() => root!.unmount());
+    if (when === 'after') await act(async () => answer(LOST));
+    root = createRoot(host);
+    show();
+    expect(words('venue-close-unanswered')).toContain('0.021 ETH');
+    await closeAgain('50');
+    expect(words('venue-close-same-again')).toContain('never a second one');
+    await press();
+    expect(run).toHaveBeenCalledTimes(2);
+    sentAgain(1);
+  });
+
+  // Catches: a trader held to an order the venue has already answered for.
+  it('once the venue says what became of a lost part close, the next close is a new order', async () => {
+    run.mockResolvedValueOnce(LOST);
+    await press();
+    orderByClientId.mockResolvedValue({ ok: true, data: { asOf: ASOF, value: { status: 'filled' } } });
+    await closeAgain('50');
+    expect(words('venue-close-same-again')).toBeNull();
+    await press();
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(run.mock.calls[1]![0].amount).toBe('0.026');
+    expect(run.mock.calls[1]![0].clientOrderKey).not.toBe(run.mock.calls[0]![0].clientOrderKey);
+  });
+
+  // Catches: a position nobody can leave because the lost whole close can't be sent again. A second whole one can't sell past zero.
+  it('a whole close whose repeat is refused can be sent as a new order', async () => {
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cancel')!.click());
+    run.mockResolvedValueOnce(LOST);
+    for (const _ of [1, 2, 3]) {
+      await closeAgain('100');
+      await press();
+    }
+    expect(run).toHaveBeenCalledTimes(3);
+    sentAgain(1);
+    expect(run.mock.calls[2]![0]).toMatchObject({ amount: ETH_LONG.size, reduceOnly: true });
+    expect(run.mock.calls[2]![0].clientOrderKey).not.toBe(run.mock.calls[0]![0].clientOrderKey);
   });
 
   // Catches: 40% of a size the position no longer has, sent because the row had not been read again.
