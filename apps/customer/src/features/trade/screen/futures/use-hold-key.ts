@@ -34,10 +34,10 @@ export function useHoldKey({ can, what, onPress, onHold }: HoldKeyAsk) {
     begun.current = next;
     setHolding(next);
   };
-  const begin = (pointer: number | null) => {
+  const begin = (pointer: number | null, at: number) => {
     spent.current = false;
     setCancelled(false);
-    if (can) put({ pointer, what, at: Date.now() });
+    if (can) put({ pointer, what, at });
   };
   const cancel = () => {
     if (!begun.current) return;
@@ -45,10 +45,10 @@ export function useHoldKey({ can, what, onPress, onHold }: HoldKeyAsk) {
     spent.current = true;
     setCancelled(true);
   };
-  const release = () => {
+  const release = (e: { readonly timeStamp: number }) => {
     const was = begun.current;
     if (!was) return;
-    if (Date.now() - was.at >= TAP_MS) cancel();
+    if (e.timeStamp - was.at >= TAP_MS) cancel();
     else put(null);
   };
 
@@ -108,7 +108,7 @@ export function useHoldKey({ can, what, onPress, onHold }: HoldKeyAsk) {
       onPointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
         if (!e.isPrimary || e.button !== 0) return cancel();
         if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-        begin(e.pointerId);
+        begin(e.pointerId, e.timeStamp);
       },
       onPointerUp: release,
       onPointerLeave: cancel,
@@ -121,14 +121,14 @@ export function useHoldKey({ can, what, onPress, onHold }: HoldKeyAsk) {
         e.preventDefault();
         if (e.repeat || pressed.current) return;
         pressed.current = true;
-        begin(null);
+        begin(null, e.timeStamp);
       },
       onKeyUp(e: KeyboardEvent) {
         if (!isPress(e.key)) return;
         e.preventDefault();
         if (!pressed.current) return;
         pressed.current = false;
-        release();
+        release(e);
         if (!spent.current) onPress();
       },
       onBlur(_e: FocusEvent) {
