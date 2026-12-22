@@ -180,8 +180,6 @@ export const ALERT_PRICE_SOURCES = ['mark', 'bid', 'ask', 'last'] as const satis
 
 export const ALERT_OUT_CHANNELS = ['email', 'push'] as const;
 
-export const alertUnwatchedSpan = z.object({ from: z.string(), to: z.string() });
-
 export const priceAlertOutput = z.object({
   id: z.string().guid(),
   userId: z.string(),
@@ -206,14 +204,6 @@ export const priceAlertOutput = z.object({
   lastFiredAt: z.string().nullable(),
   channels: z.array(z.enum(ALERT_OUT_CHANNELS)).nullable(),
   webhookUrl: z.string().nullable(),
-  checkedAt: z.string().nullable().optional(),
-  unwatched: alertUnwatchedSpan.nullable().optional(),
-});
-
-export const alertLimitsOutput = z.object({
-  expiryDays: z.number().int().min(1).nullable(),
-  textLength: z.number().int().min(1).nullable(),
-  frequencies: z.array(z.enum(ALERT_FREQUENCIES)),
 });
 
 export const alertEvaluationOutput = z.object({

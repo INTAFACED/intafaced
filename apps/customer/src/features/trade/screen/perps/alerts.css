@@ -54,7 +54,7 @@
 .pda-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: 'market keys' 'rule keys' 'more more';
+  grid-template-areas: 'market keys' 'rule keys';
   align-items: center;
   column-gap: 0.4375rem;
   padding-block: 0.4375rem;
@@ -92,107 +92,6 @@
   color: var(--lit-text-3);
   font-size: var(--lit-type-caption-size);
 }
-/* What a row says of its alert: its state beside its market, then its note, when it fired, its end and last change. */
-.pda-row-market {
-  display: flex;
-  align-items: center;
-  gap: 0.4375rem;
-}
-.pda-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.1875rem;
-  padding-inline: 0.328125rem;
-  border-radius: var(--lit-radius-key);
-  background: var(--lit-secondary-bg);
-  color: var(--lit-text-2);
-  font-size: var(--lit-type-caption-size);
-  font-weight: 400;
-  white-space: nowrap;
-}
-.pda-state svg {
-  inline-size: 0.65625rem;
-  block-size: 0.65625rem;
-}
-.pda-row:is([data-state='waiting'], [data-state='fired']) .pda-state {
-  color: var(--lit-text-1);
-}
-.pda-row-words {
-  display: block;
-  color: var(--lit-text-1);
-  overflow-wrap: anywhere;
-}
-.pda-row-more {
-  grid-area: more;
-}
-.pda-head {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.4375rem;
-}
-.pda-on {
-  color: var(--lit-text-2);
-  font-size: var(--lit-type-caption-size);
-}
-.pda-refused {
-  padding-inline: 0.765625rem;
-}
-
-/* The panel's foot: the sound an alert makes, and the ways it reaches the person. */
-.pda-arrival {
-  flex: 0 0 auto;
-  margin-block-start: auto;
-  padding-block: 0.4375rem;
-  padding-inline: 0.765625rem 0.4375rem;
-  border-block-start: 1px solid var(--lit-line);
-  font-size: var(--lit-type-caption-size);
-}
-.pda-sound {
-  display: flex;
-  align-items: center;
-  gap: 0.4375rem;
-}
-.pda-sound > .lt-field {
-  flex: 1;
-}
-/* The kit's row leaves its second line for a hint; with none, the words sit beside the middle of the control. */
-.pda-sound > .lt-field > span {
-  grid-row: 1 / span 2;
-}
-.pda-sound svg {
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
-}
-.pda-ways {
-  margin: 0.21875rem 0 0;
-  color: var(--lit-text-2);
-  line-height: 1.4;
-}
-.pda-ways a {
-  color: var(--lit-text-1);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-/* The bell: how many alerts fired since the panel was last open. */
-.pda-bell {
-  position: relative;
-}
-.pda-bell-count {
-  position: absolute;
-  inset-block-start: 0.125rem;
-  inset-inline-end: 0.0625rem;
-  min-inline-size: 0.875rem;
-  padding-inline: 0.1875rem;
-  border-radius: 0.4375rem;
-  background: var(--lit-text-1);
-  color: var(--lit-solid-bg-raised);
-  font-size: 0.625rem;
-  font-weight: 700;
-  line-height: 0.875rem;
-  text-align: center;
-}
-
 /* Activity: a heading for each day, newest first, over that day's rows. */
 .pda-day-head {
   position: sticky;
@@ -210,6 +109,15 @@
   padding: 0;
   list-style: none;
 }
+.pda-tag {
+  margin-inline-start: 0.4375rem;
+  padding-inline: 0.328125rem;
+  border-radius: var(--lit-radius-key);
+  background: var(--lit-secondary-bg);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-caption-size);
+}
+
 .pda-form {
   /* The kit's own fields (the price) take the same column, the same 12 to their control and the same 13px words. */
   --fields-words: 9.25rem;
@@ -253,8 +161,6 @@
   color: var(--lit-text-1);
 }
 .pda-market-key {
-  display: flex;
-  align-items: center;
   justify-content: flex-start;
   gap: 0.4375rem;
   min-block-size: 2rem;
@@ -270,7 +176,7 @@
   color: var(--lit-text-2);
 }
 
-/* The trigger: its select in the control column, its words clear of the kit's chevron. */
+/* The trigger: its select in the control column, a small chevron at its end, over its box and clear of its words. */
 .pda-form .lt-field > select {
   grid-column: 2;
   grid-row: 1;
@@ -278,6 +184,19 @@
   /* Kept at 12.25px, not the words' 13: the longest trigger already overruns the select at this size, and 13 would cut
      it further. */
   font-size: var(--lit-type-body-size);
+}
+.pda-form .lt-field::after {
+  content: '';
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  inline-size: 0.5rem;
+  block-size: 0.3125rem;
+  margin-inline-end: 0.6875rem;
+  background: var(--lit-text-2);
+  clip-path: polygon(0 0, 14% 0, 50% 72%, 86% 0, 100% 0, 50% 100%);
+  forced-color-adjust: none;
+  pointer-events: none;
 }
 
 /* The price: the one box drawn with a bright edge, its steps two stacked keys at its end. */
@@ -324,41 +243,6 @@
 .pda-form .lo-alert-foot > .lo-btn {
   block-size: 2rem;
 }
-/* The desk's filled keys (perps.css) take Save's light fill too, which left its dark words on a dark key. */
-.pd .pda-form .lo-alert-save {
-  background: color-mix(in srgb, var(--lit-text-1) 90%, var(--lit-solid-bg-raised));
-}
-
-/* The chart: a bell beside the price scale at the pointer's height, which opens the form at that price. An alert's line
-   is grabbed anywhere along it, and a paused one's label is quieter. */
-.pda-at-pointer {
-  position: absolute;
-  z-index: 3;
-  transform: translateY(-50%);
-}
-.pda-at-pointer[hidden] {
-  display: none;
-}
-.pda-at-pointer-key {
-  display: grid;
-  place-items: center;
-  inline-size: 1.375rem;
-  block-size: 1.375rem;
-  border: 1px solid var(--lit-line-strong);
-  border-radius: var(--lit-radius-key);
-  background: var(--lit-solid-bg-raised);
-  color: var(--lit-text-1);
-}
-[data-alert-line],
-[data-alert-line] * {
-  cursor: ns-resize;
-}
-.pd .lt-chart-mark[data-mark='alert'][data-status='stopped'] {
-  color: var(--lit-text-2);
-}
-.pd .lt-chart-mark[data-mark='alert'][data-dragging] {
-  border-style: solid;
-}
 
 /* A phone, or a narrow window: the panel and the dialog take the width, one over the other. */
 @container room (max-width: 1023px) {
@@ -377,7 +261,8 @@
     grid-template-columns: minmax(0, 1fr);
     row-gap: 0.109375rem;
   }
-  .pda-form .lt-field > select {
+  .pda-form .lt-field > select,
+  .pda-form .lt-field::after {
     grid-column: 1;
     grid-row: 2;
   }

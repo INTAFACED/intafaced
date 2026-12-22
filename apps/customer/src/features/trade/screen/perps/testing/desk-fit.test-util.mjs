@@ -258,14 +258,10 @@ export async function routeDeskAlerts(page) {
       webhook: null,
     });
   };
-  const limits = { expiryDays: 30, textLength: 200, frequencies: ['once', 'every_crossing'] };
-  const asked = /\/api\/notify\/trpc\/notify\.(alerts|alertTriggers|alertQuota|createAlert|updateAlert|setAlertActive|deleteAlert)(\?|$)/;
-  await page.route(asked, (route) => {
+  await page.route(/\/api\/notify\/trpc\/notify\.(alerts|alertTriggers|createAlert|updateAlert|deleteAlert)(\?|$)/, (route) => {
     const proc = new URL(route.request().url()).pathname.split('/').pop();
     if (proc === 'notify.alerts') return reply(route, { items: store.items, evaluation });
     if (proc === 'notify.alertTriggers') return reply(route, { retentionDays: 30, items: store.triggers });
-    if (proc === 'notify.alertQuota')
-      return reply(route, { kind: 'price', used: store.items.length, max: 20, burst: null, maxConditions: null, limits });
     const body = route.request().postDataJSON();
     store.writes.push({ proc, body });
     const at = new Date(DEMO_NOW).toISOString();
@@ -285,11 +281,11 @@ export async function routeDeskAlerts(page) {
         createdAt: at,
         updatedAt: at,
         name: null,
-        message: body.message ?? null,
-        expiresAt: body.expiresAt ?? null,
+        message: null,
+        expiresAt: null,
         extras: [],
-        frequency: body.frequency ?? 'once',
-        source: body.source ?? 'mark',
+        frequency: 'once',
+        source: 'mark',
         fireCount: 0,
         lastFiredAt: null,
         stopReason: null,
@@ -304,12 +300,6 @@ export async function routeDeskAlerts(page) {
       const { id: _, ...edit } = body;
       Object.assign(row, edit, { updatedAt: at });
       return reply(route, { alert: row });
-    }
-    if (proc === 'notify.setAlertActive') {
-      const crossing = { greater_than: 'crossing_up', less_than: 'crossing_down' };
-      if (row.status === 'fired') Object.assign(row, { firedAt: null, condition: crossing[row.condition] ?? row.condition });
-      Object.assign(row, { status: body.active ? 'active' : 'stopped', updatedAt: at });
-      return reply(route, { changed: true, alert: row });
     }
     store.items = store.items.filter((one) => one.id !== body.id);
     return reply(route, { deleted: Boolean(row) });

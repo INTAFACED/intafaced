@@ -85,8 +85,6 @@ export const priceAlertSchema = z.object({
     .nullable()
     .optional(),
   webhookUrl: z.string().max(2048).nullable().optional(),
-  checkedAt: date.nullable().optional(),
-  unwatched: z.object({ from: date, to: date }).nullable().optional(),
 });
 
 export const alertEvaluationSchema = z.object({
@@ -179,13 +177,6 @@ export const alertQuotaSchema = z.object({
     .nullable()
     .optional(),
   maxConditions: z.number().int().min(1).nullable().optional(),
-  limits: z
-    .object({
-      expiryDays: z.number().int().min(1).nullable(),
-      textLength: z.number().int().min(1).nullable(),
-      frequencies: z.array(z.enum(['once', 'every_crossing'])),
-    })
-    .optional(),
 });
 
 export const createAlertsReplySchema = z.object({ alerts: z.array(priceAlertSchema).min(1), evaluation: alertEvaluationSchema });

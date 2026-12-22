@@ -113,6 +113,7 @@ function PastOrdersHere({ market }: { market: string | null }) {
 }
 
 describe('rows of a linked list panel', () => {
+  // Catches: past orders kept to one market with no word of the others, so a trader takes the short list for all of them; the count comes from a second read no type ties to the first, and the other cases never open History.
   it('past orders kept to one market say how many orders they hide, and past orders of every market say nothing', async () => {
     const orderHistory = (_owner: string, { symbol }: { symbol?: string }) =>
       Promise.resolve({
@@ -144,6 +145,7 @@ describe('rows of a linked list panel', () => {
     expect(hidden()).toEqual([]);
   });
 
+  // Catches: a Close or Cancel key in the row that also changes the market behind the review it opens.
   it('a press on a position or an order picks its market, by mouse and by Enter, and never from its own keys', async () => {
     await draw();
     const [btc, eth] = rowsOf('venue-positions');
@@ -161,6 +163,7 @@ describe('rows of a linked list panel', () => {
     expect(picked.at(-1)).toBe('ETH-PERP');
   });
 
+  // Catches: a linked group moved to a market that no longer exists, which leaves every chart in it empty.
   it('a row of a market the venue no longer lists moves nothing', async () => {
     await draw();
     await show('Open orders');
@@ -168,6 +171,7 @@ describe('rows of a linked list panel', () => {
     expect(picked).toEqual([]);
   });
 
+  // Catches: a press in a review that moves the market under it, because React hands the press on to the row.
   it('a press inside a dialog opened from a row leaves the market alone', async () => {
     await draw();
     const cell = rowsOf('venue-positions')[1]!.querySelector('td')!;
@@ -179,6 +183,7 @@ describe('rows of a linked list panel', () => {
     dialog.remove();
   });
 
+  // Catches: a position or an order hidden without a word, so the trader thinks there is none.
   it('a table kept to one market says so and counts the rows it hides, on every tab', async () => {
     await draw({ only: 'ETH-PERP' });
     expect(rowsOf('venue-positions')).toHaveLength(1);
@@ -191,6 +196,7 @@ describe('rows of a linked list panel', () => {
     expect(hidden()).toEqual(['Showing ETH only, 1 row hiddenShow every market']);
   });
 
+  // Catches: a line about hidden rows on a table that hides none, or a switch that does nothing.
   it('a table of every market has no such line, and a desk that picks no rows has neither', async () => {
     await draw();
     expect(hidden()).toEqual([]);

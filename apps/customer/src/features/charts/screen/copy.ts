@@ -266,8 +266,6 @@ const messages = {
   'Chart alert below': 'At or below',
   'Chart alert level': 'Alert: {condition} {price} {quote}',
   'Chart alert handle': '{level}. Drag to move the alert’s price.',
-  'Chart alert handle opens': '{level}. Press to edit it, or drag it or its line to move the price.',
-  'Chart alert paused': 'Paused',
   'Chart alert moved': 'The alert now watches {price} {quote}.',
   'Chart alert not moved': 'The alert wasn’t moved. Nothing was changed.',
   'Chart alert move unsure': 'We couldn’t confirm the move. Check the alert’s price before you move it again.',

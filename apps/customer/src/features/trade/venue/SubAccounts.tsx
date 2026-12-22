@@ -4,7 +4,6 @@ import { Button } from '@intafaced/ui/lit';
 import { canonicalDecimal, draftId, isNotOffered, keys, subAccountAssets, type AsOf, type VenueBalance, type VenueUp } from '../venue-api';
 import { AsOfLine, BalanceTable, OutcomeLine, VENUE_POLL_MS, keepsDraft, useVenueApi, type ActionResult, type RunAction } from './VenueKit';
 import { venueCopy } from './venue-copy';
-import { useSubAccountReview, type SubAccountMove } from './sub-account-review';
 
 export function SubAccountsPanel({
   owner,
@@ -44,9 +43,7 @@ export function SubAccountsPanel({
     subs.reload();
   }
 
-  const review = useSubAccountReview(owner, send);
-
-  function move() {
+  async function move() {
     setProblem(null);
     setResult(null);
     const list = subs.data?.value ?? [];
@@ -59,17 +56,13 @@ export function SubAccountsPanel({
       return setProblem(t('Enter amount'));
     }
     if (exact === '0' || exact.startsWith('-')) return setProblem(t('Enter amount'));
-    review.ask({ subAccount, name: list.find((s) => s.subAccount === subAccount)?.name ?? subAccount, asset: coin, amount: exact });
-  }
-
-  async function send({ subAccount, asset: coin, amount: exact }: SubAccountMove) {
     const of = `${subAccount}|${coin}|${exact}`;
     if (!draft.current || draft.current.of !== of) draft.current = { id: draftId(Date.now(), (counter.current += 1)), of };
     const moveKey = keys.ownMove(owner, draft.current.id);
     const answer = await run(
       { kind: 'sub_account_transfer', subAccount, direction: 'into_sub_account', asset: coin, amount: exact, moveKey },
       { actionKey: moveKey },
-    ).catch((): ActionResult => ({ kind: 'unknown', clientOrderId: null, nonce: null }));
+    );
     if (!keepsDraft(answer)) draft.current = null;
     setResult(answer);
     onMoved();
@@ -134,15 +127,14 @@ export function SubAccountsPanel({
             <span>{t('Move amount')}</span>
             <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={t('Move amount')} />
           </label>
-          <Button tone="primary" disabled={review.busy} onClick={move}>
+          <Button tone="primary" onClick={() => void move()}>
             {t('Move to sub-account')}
           </Button>
-          {review.sheet}
         </>
       ) : null}
-      {(problem ?? review.problem) ? (
+      {problem ? (
         <p className="lt-note lt-note-bad" role="alert">
-          {problem ?? review.problem}
+          {problem}
         </p>
       ) : null}
       <OutcomeLine result={result} owner={owner} />
