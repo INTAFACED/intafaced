@@ -1,11 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
-import type {
-  OutreachPublicErrorCode,
-  OutreachPublicSetting,
-  OutreachPublicSettings,
-  OutreachPublicSettingsSetInput,
-} from '@intafaced/contracts';
+import type { OutreachPublicErrorCode, OutreachPublicSetting, OutreachPublicSettings } from '@intafaced/contracts';
 import { OUTREACH_PUBLIC_SETTINGS, outreachPublicSetKey } from '@intafaced/contracts/outreach-public';
 
 export type PublicValues = Pick<OutreachPublicSettings, OutreachPublicSetting>;
@@ -31,12 +26,6 @@ export interface PublicSettingsBook {
 }
 
 const blank = (): OutreachPublicSettings => ({ joinUrl: null, partnerTerms: null, appStoreUrl: null, revision: 0, updatedAt: null });
-
-export function publicChangesOf(input: OutreachPublicSettingsSetInput): Partial<PublicValues> {
-  const out: { -readonly [K in keyof PublicValues]?: string | null } = {};
-  for (const setting of OUTREACH_PUBLIC_SETTINGS) if (input[setting] !== undefined) out[setting] = input[setting];
-  return out;
-}
 
 const applyChanges = (prior: PublicValues, changes: Partial<PublicValues>): PublicValues => ({
   joinUrl: changes.joinUrl === undefined ? prior.joinUrl : changes.joinUrl,

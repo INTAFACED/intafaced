@@ -2,7 +2,6 @@ import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
 import { procedureCallers, type Context } from '@intafaced/contracts';
 import { OutreachError } from './outreach/config.js';
-import { OpsService } from './ops-service.js';
 import { createOpsRouter } from './router.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -22,7 +21,6 @@ const PUBLIC = [
   'outreach.capture',
   'outreach.publicSettings',
   'outreach.resume',
-  'protocolListing.hidden',
   'valuation.prices',
 ];
 
@@ -38,7 +36,7 @@ const session = {
 } as Principal;
 const key = { ...session, kid: 'key-1' } as Principal;
 
-const api = createOpsRouter(new OpsService(), {
+const api = createOpsRouter({
   crm: {} as never,
   authority: async () => {
     throw new OutreachError('ops.crm.operator_forbidden');
@@ -63,7 +61,7 @@ async function outcome(principal: Principal, path: string): Promise<string> {
 
 describe('svc-ops callers', () => {
   it('every procedure names who may call it', () => {
-    expect(rows.length).toBeGreaterThan(100);
+    expect(rows.length).toBeGreaterThan(40);
     expect(rows.filter((r) => r.caller === undefined).map((r) => r.path)).toEqual([]);
   });
 
