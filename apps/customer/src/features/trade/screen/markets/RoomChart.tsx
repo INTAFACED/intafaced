@@ -8,6 +8,8 @@ import { marketsCopy } from './copy';
 import type { MarketData } from './deps';
 import type { Span } from './room-candles';
 
+const tenth = (v: number): number => Math.round(v * 10) / 10;
+
 const W = 1000;
 const H = 200;
 
@@ -39,7 +41,7 @@ export function PriceLine({
     bottom = Math.min(...closes);
   const y = (v: number) => (top === bottom ? H / 2 : 8 + ((top - v) / (top - bottom)) * (H - 16));
   const x = (i: number) => (i / (closes.length - 1)) * W;
-  const line = closes.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
+  const line = closes.map((v, i) => `${i ? 'L' : 'M'}${tenth(x(i))} ${tenth(y(v))}`).join(' ');
   const first = candles[0]!,
     last = candles[candles.length - 1]!;
   const opened = dec(first.openPrice),
@@ -66,7 +68,7 @@ export function PriceLine({
         <path className="mk-chart__area" d={`${line} L${W} ${H} L0 ${H} Z`} />
         <path className="mk-chart__line" d={line} vectorEffect="non-scaling-stroke" />
         {opened !== null && top !== bottom ? (
-          <path className="mk-chart__open" d={`M0 ${y(chartValue(first.openPrice)).toFixed(1)} H${W}`} vectorEffect="non-scaling-stroke" />
+          <path className="mk-chart__open" d={`M0 ${tenth(y(chartValue(first.openPrice)))} H${W}`} vectorEffect="non-scaling-stroke" />
         ) : null}
       </svg>
       <span className="mk-chart__x" aria-hidden="true">

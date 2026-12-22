@@ -20,7 +20,7 @@
       calc(var(--app-portfolio-head) * 0.8),
       calc(var(--app-row-1) + var(--app-row-receipt) * 5 + var(--app-sp-5) + var(--app-sp-3) * 2)
     );
-    --mk-rail: clamp(250px, 21vw, 400px);
+    --mk-rail: clamp(280px, 23vw, 420px);
     --mk-gutter: var(--app-portfolio-pad);
     --mk-micro: var(--lit-type-micro-size);
     font-size: var(--app-t-body);
@@ -245,12 +245,18 @@
   .mk-drivers {
     display: flex;
     flex-direction: column;
-    justify-content: space-evenly;
+    justify-content: flex-start;
     flex: 1 1 0;
     min-block-size: 0;
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .mk-drivers > li {
+    display: flex;
+    flex: 0 0 20%;
+    align-items: center;
+    min-block-size: 0;
   }
   .mk-drivers li > :is(.app-key, span) {
     display: grid;
@@ -1064,6 +1070,10 @@
     background: none;
     box-shadow: none;
   }
+  .mk-ticket .app-row--card .app-row__main {
+    justify-items: start;
+    text-align: start;
+  }
   .mk-ticket .app-row--card .app-row__end {
     grid-column: 1 / -1;
     justify-content: flex-start;
@@ -1260,8 +1270,13 @@
   }
   .mk-strip dl {
     display: flex;
-    gap: var(--app-sp-4);
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: var(--app-sp-5) var(--app-sp-4);
     min-inline-size: 0;
+    block-size: var(--app-lh-label);
+    line-height: var(--app-lh-label);
     margin: 0;
     padding-inline-start: var(--app-sp-3);
     border-inline-start: var(--app-hairline) solid var(--app-line);
@@ -1269,6 +1284,7 @@
   }
   .mk-strip dl > div {
     display: flex;
+    flex: none;
     gap: var(--app-sp-1);
   }
   .mk-strip dt {

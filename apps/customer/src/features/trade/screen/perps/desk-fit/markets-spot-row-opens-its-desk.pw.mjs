@@ -50,6 +50,7 @@ for (const [width, height] of [
     }
     await press(async (row) => {
       if (width >= 1024) {
+        await expect(page.getByRole('region', { name: 'Featured' }), 'the desktop compares in the table and its side pane').toHaveCount(0);
         await row.getByRole('link', { name: /^PURR\/USDC/ }).focus();
         return page.getByRole('link', { name: 'Open PURR', exact: true });
       }

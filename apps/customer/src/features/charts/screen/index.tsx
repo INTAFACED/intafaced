@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Key, useAppProduct } from '@intafaced/ui/app';
 import type { ScreenProps } from '../../../app/screen-types';
 import { useEventListener, useWhenSet } from '../../../shared/outside';
 import { useDeviceSetting } from '../../trade';
@@ -9,7 +8,7 @@ import { useDeskMarkets } from '../../trade';
 import { findMarket, pairOf, type DeskMarket } from '../../trade';
 import '../../../shared/price-chart.css';
 import '../../../shared/charts.css';
-import '@intafaced/ui/app/rooms/markets.css';
+import { TradeKey, useDesktop } from './ChartsDesktop';
 import { chartsCopy } from './copy';
 import { Button, defaultDeskPair, navigate, normalizePair, refusalCopy, Select, Skeleton, StateBlock } from './deps';
 import { ChartGrid } from './ChartGrid';
@@ -74,7 +73,7 @@ function MarketSelect({
 
 function TradeLink({ symbol }: { symbol: string }) {
   const { t } = chartsCopy.useCopy();
-  const desktop = useAppProduct() === 'desktop';
+  const desktop = useDesktop();
   const source = useChartSource();
   const venue = source.kind === 'venue' ? source : null;
   const engineLifecycle = useMarketLifecycle(symbol, venue === null);
@@ -105,12 +104,7 @@ function TradeLink({ symbol }: { symbol: string }) {
     );
   const venueMarket = venue?.markets.find((m) => m.symbol === symbol);
   const href = venueMarket?.kind === 'perpetual' ? `/trade/futures/${pairOf(symbol)}` : `/trade/spot/${pairOf(symbol)}`;
-  if (desktop)
-    return (
-      <Key variant="lime" href={href} data-testid="cw-link">
-        {t('Trade this market')}
-      </Key>
-    );
+  if (desktop) return <TradeKey href={href}>{t('Trade this market')}</TradeKey>;
   return (
     <a data-testid="cw-link" className="cw-link" href={href}>
       {t('Trade this market')}
@@ -162,7 +156,7 @@ function Page({
     brushWhy: brushCap.ok ? undefined : brushCap.why,
   };
   const { t: tt } = templatesCopy.useCopy();
-  const desktop = useAppProduct() === 'desktop';
+  const desktop = useDesktop();
   const [barDock, setBarDock] = useState<HTMLElement | null>(null);
   const [toolsDock, setToolsDock] = useState<HTMLElement | null>(null);
   const [drawDock, setDrawDock] = useState<HTMLElement | null>(null);
