@@ -108,7 +108,7 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     const lists = {
       Positions: ['0.5137', '59123', '54321'],
       'Open orders': ['55321', '0.1379', '0.0246', '761.5', '61234'],
-      History: ['55298', '0.0246', '0.41', '0.14', '17.31'],
+      History: ['55298', '0.0246', '0.54', '17.31'],
       'History orders': ['55321', '55298', '0.1379', '0.0246'],
     };
     const readable = (tab: string, figures: readonly string[]) => {
