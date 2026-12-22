@@ -19,6 +19,18 @@ test('desk at 1440x900: a set of indicators is saved and used again, and a line 
     process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}-1440.png` }) : undefined;
   const lines = () => plot.evaluate((el) => el.readDrawnLines().map((one) => one.lines[0].map(Math.round)));
   const width = (await plot.boundingBox()).width;
+  const anchors = () =>
+    page.evaluate(() => {
+      const key = Object.keys(localStorage).find((one) => one.startsWith('charts-drawings:') && one.endsWith(':BTC-PERP'));
+      return JSON.parse(localStorage.getItem(key)).drawings.map((one) => one.points);
+    });
+  const pricesDrawn = async () => {
+    const [points] = await anchors();
+    return plot.evaluate(
+      (el, prices) => prices.map((price) => Math.round(el.readPriceY(price))),
+      points.map((one) => Number(one.price)),
+    );
+  };
   const pickInterval = async (id) => {
     await chart.getByTestId('perps-chart-interval').click();
     await page.getByTestId(`perps-chart-interval-${id}`).click();
@@ -77,10 +89,22 @@ test('desk at 1440x900: a set of indicators is saved and used again, and a line 
   await page.keyboard.press('Control+y');
   await expect.poll(async () => (await lines())[0]).toEqual(moved);
 
+  await shot('drawing-before-other-intervals');
+  const placed = await anchors();
+  expect(placed[0]).toHaveLength(2);
   for (const id of ['1h', '4h', '5m']) {
     await pickInterval(id);
     await expect.poll(async () => (await lines()).length, `the line on ${id}`).toBe(1);
+    expect(await anchors(), `the line's own times and prices on ${id}`).toEqual(placed);
+    await expect
+      .poll(async () => {
+        const [, y1, , y2] = (await lines())[0];
+        const [p1, p2] = await pricesDrawn();
+        return Math.max(Math.abs(y1 - p1), Math.abs(y2 - p2));
+      }, `the line drawn at its prices on ${id}`)
+      .toBeLessThanOrEqual(1);
   }
+  await expect.poll(async () => Math.max(...(await lines())[0].map((at, i) => Math.abs(at - moved[i])))).toBeLessThanOrEqual(1);
   await shot('drawing-back-on-5m');
 
   await drag(at(0.2, 0.85), at(0.6, 0.85));
