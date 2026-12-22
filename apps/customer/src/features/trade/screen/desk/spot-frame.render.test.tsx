@@ -464,6 +464,59 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     readBack.filled = [];
   });
 
+  // Catches: another market's order beside this one with no word of it, a hidden order cancelled with the selected ones, or a perpetual order said to lock 0 of a coin nobody holds.
+  it('the orders beside a spot market say what they really lock, and this market’s switch keeps the others out and says how many', async () => {
+    const [rested] = (await recordedVenueAccount('J-cex-spot-01-hl-venue', { afterWrites: 2 })).orders;
+    const other = markets.find((m) => m.kind === 'spot' && m !== market)!;
+    const perp = markets.find((m) => m.kind === 'perpetual')!;
+    const order = (id: string, on: VenueMarket, locked: string, lockedAsset: string) => ({
+      ...rested!,
+      venueClientOrderId: id,
+      symbol: on.symbol,
+      locked,
+      lockedAsset,
+    });
+    const reload = () => undefined;
+    const value = [
+      order('0xhere', market, '12.5', market.quoteAsset),
+      order('0xother', other, '3', other.quoteAsset),
+      order('0xperp', perp, '0', 'USDC-PERP'),
+      order('0xmargin', perp, '40', 'USDC-PERP'),
+    ];
+    held.openOrders = { data: { asOf: ASOF, value }, failure: null, reload };
+    try {
+      await renderSpot();
+      const panel = document.querySelector('.pd-panel[data-type="positions"]')!;
+      const locks = () =>
+        Object.fromEntries(
+          [...panel.querySelectorAll('[data-testid="venue-open-orders"] tr[data-client-order-id]')].map((row) => [
+            row.getAttribute('data-client-order-id'),
+            row.querySelector('[data-cell="locked"]')?.textContent,
+          ]),
+        );
+      expect(locks()).toEqual({
+        '0xhere': `12.5 ${market.quoteAsset}`,
+        '0xother': `3 ${other.quoteAsset}`,
+        '0xperp': '—',
+        '0xmargin': '40 USDC',
+      });
+      expect(panel.textContent).not.toContain('USDC-PERP');
+      const scope = [...panel.querySelectorAll<HTMLElement>('[role="group"], [role="radiogroup"]')].find(
+        (one) => one.getAttribute('aria-label') === 'Rows shown',
+      )!;
+      const choose = (name: string) =>
+        act(async () => [...scope.querySelectorAll('button')].find((key) => key.textContent === name)!.click());
+      await choose(market.baseAsset);
+      expect(Object.keys(locks())).toEqual(['0xhere']);
+      expect(panel.querySelector('[data-testid="panel-rows-note"]')?.getAttribute('data-hidden')).toBe('3');
+      await choose('All');
+      expect(Object.keys(locks())).toHaveLength(4);
+      expect(panel.querySelector('[data-testid="panel-rows-note"]')).toBeNull();
+    } finally {
+      held.openOrders = null;
+    }
+  });
+
   it('an open-orders read the venue door refused says so in Open orders, never "No open orders" (#11082)', async () => {
     held.openOrders = {
       data: null,

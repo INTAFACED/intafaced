@@ -694,11 +694,25 @@ export function AgentPermission({ owner }: { owner: string }) {
   );
 }
 
-export function SpotPendingOrders({ owner, market }: { owner: string; market: VenueMarket }) {
+export function SpotPendingOrders({
+  owner,
+  market,
+  markets,
+  only,
+}: {
+  owner: string;
+  market: VenueMarket;
+  markets: readonly VenueMarket[];
+  only: string | null;
+}) {
   const venue = useVenueApi();
   const list = useVenueRead((signal) => venue.spotOrders(owner, signal), `spot-orders:${owner}`, VENUE_POLL_MS);
-  const orders = (list.data?.orders ?? []).filter((o) => o.symbol === market.symbol);
+  const orders = (list.data?.orders ?? []).filter((o) => only === null || o.symbol === only);
   if (orders.length === 0 && !list.failure) return null;
+  const marketOf = (symbol: string): VenueMarket => {
+    const [baseAsset = symbol, quoteAsset = market.quoteAsset] = symbol.split('-');
+    return markets.find((m) => m.symbol === symbol) ?? { ...market, symbol, baseAsset, quoteAsset };
+  };
   return (
     <PendingList
       owner={owner}
@@ -707,7 +721,7 @@ export function SpotPendingOrders({ owner, market }: { owner: string; market: Ve
       loaded={list.data !== null}
       failure={list.failure?.message ?? null}
       onChanged={list.reload}
-      rows
+      rows={marketOf}
     />
   );
 }
@@ -719,7 +733,7 @@ function PendingList({
   loaded,
   failure,
   onChanged,
-  rows = false,
+  rows,
 }: {
   owner: string;
   orders: SpotConditionalView[];
@@ -727,7 +741,7 @@ function PendingList({
   loaded: boolean;
   failure: string | null;
   onChanged: () => void;
-  rows?: boolean;
+  rows?: (symbol: string) => VenueMarket;
 }) {
   const { t } = spotConditionalCopy.useCopy();
   return (
@@ -752,7 +766,14 @@ function PendingList({
           </thead>
           <tbody>
             {orders.map((o) => (
-              <PendingRow key={o.id} owner={owner} order={o} market={market} onChanged={onChanged} />
+              <PendingRow
+                key={o.id}
+                owner={owner}
+                order={o}
+                market={rows?.(o.symbol) ?? market}
+                named={rows !== undefined}
+                onChanged={onChanged}
+              />
             ))}
           </tbody>
         </table>
@@ -783,11 +804,13 @@ function PendingRow({
   owner,
   order: o,
   market,
+  named,
   onChanged,
 }: {
   owner: string;
   order: SpotConditionalView;
   market: VenueMarket;
+  named: boolean;
   onChanged: () => void;
 }) {
   const { timeZone } = usePreferences();
@@ -850,6 +873,7 @@ function PendingRow({
     <tr data-client-order-id={o.clientOrderId} data-kind={o.kind} data-status={o.status} data-id={o.id}>
       <td data-cell="kind" data-label={t('col_kind')}>
         {t(`kind_${o.kind}`)}
+        {named ? <span className="lt-quiet"> {o.symbol}</span> : null}
       </td>
       <td data-cell="side" data-label={t('col_side')}>
         {t(`side_${o.side}`)}

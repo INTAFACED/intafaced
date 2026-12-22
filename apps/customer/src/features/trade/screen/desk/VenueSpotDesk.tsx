@@ -441,6 +441,10 @@ export function VenueSpotDesk({
   const bottom = (
     <SpotTables
       orders={orderReads}
+      onTrade={() => {
+        flushSync(() => openTicket.current?.());
+        ticketOn(ticketSide);
+      }}
       tab={tab}
       setTab={setTab}
       lastResult={lastResult}
