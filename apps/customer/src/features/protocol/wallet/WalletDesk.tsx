@@ -244,7 +244,7 @@ function Head({
         key: row.token ?? row.symbol,
         label: marketName(row.symbol),
         value: row.valueUsd === null ? t('desk_notValued') : hideBalances ? HIDDEN : num.money(row.valueUsd),
-        note: share === null ? undefined : num.percent(share),
+        note: share === null ? undefined : num.share(share),
         share: share === null ? 0 : Number(share),
       };
     });
@@ -380,7 +380,7 @@ function Assets({
                       <Masked hidden={hideBalances}>{num.money(row.valueUsd)}</Masked>
                     )}
                   </td>
-                  <td data-end="">{share === null ? <span className="wl-quiet">{NO_FIGURE}</span> : num.percent(share)}</td>
+                  <td data-end="">{share === null ? <span className="wl-quiet">{NO_FIGURE}</span> : num.share(share)}</td>
                 </tr>
               );
             })}
@@ -397,7 +397,7 @@ function Assets({
                 <td data-end="">
                   <Masked hidden={hideBalances}>{num.money(value.total)}</Masked>
                 </td>
-                <td data-end="">{value.unvalued > 0 ? <span className="wl-quiet">{NO_FIGURE}</span> : num.percent('1')}</td>
+                <td data-end="">{value.unvalued > 0 ? <span className="wl-quiet">{NO_FIGURE}</span> : num.share('1')}</td>
               </tr>
             </tfoot>
           )}

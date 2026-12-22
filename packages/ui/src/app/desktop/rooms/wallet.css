@@ -143,6 +143,9 @@
   .ws .wl-table [data-end] {
     text-align: end;
   }
+  .ws .ws-stack .wl-table td:not([data-end]) {
+    white-space: normal;
+  }
   .ws .wl-table tbody tr:hover {
     background: var(--app-portfolio-mark);
   }

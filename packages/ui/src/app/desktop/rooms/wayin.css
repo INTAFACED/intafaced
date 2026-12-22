@@ -119,8 +119,8 @@
     white-space: nowrap;
   }
 
-  /* ── the sign-up sheet, wherever it opens, over the desk too: the one quiet overlay look, its boxes flat on hairlines ── */
-  dialog.app-sheet.app-wi {
+  /* ── the sign-up sheet in the desktop app; the desk draws its own: the one quiet overlay look, its boxes flat on hairlines ── */
+  html:root[data-product='desktop'] dialog.app-sheet.app-wi {
     border: 0;
     border-radius: var(--lit-radius-tile);
     background: var(--app-portfolio-panel);
@@ -130,30 +130,30 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  dialog.app-sheet.app-wi > .app-sheet__head {
+  html:root[data-product='desktop'] dialog.app-sheet.app-wi > .app-sheet__head {
     margin-block-end: 0;
     border-block-end: 1px solid var(--app-portfolio-line);
   }
-  dialog.app-sheet.app-wi .app-sheet__head h2[tabindex='-1']:focus-visible {
+  html:root[data-product='desktop'] dialog.app-sheet.app-wi .app-sheet__head h2[tabindex='-1']:focus-visible {
     outline: none;
   }
-  dialog.app-sheet.app-wi .app-wi__cards {
+  html:root[data-product='desktop'] dialog.app-sheet.app-wi .app-wi__cards {
     padding-block-start: 0;
     gap: 0;
   }
-  dialog.app-sheet.app-wi .app-wi__cards > i {
+  html:root[data-product='desktop'] dialog.app-sheet.app-wi .app-wi__cards > i {
     border-radius: 0;
   }
-  dialog.app-sheet.app-wi .app-box {
+  html:root[data-product='desktop'] dialog.app-sheet.app-wi .app-box {
     border-block: 1px solid var(--app-portfolio-line);
     border-radius: 0;
     background: none;
     box-shadow: none;
   }
-  dialog.app-sheet.app-wi .app-box + .app-box {
+  html:root[data-product='desktop'] dialog.app-sheet.app-wi .app-box + .app-box {
     border-block-start: 0;
   }
-  dialog.app-sheet.app-wi::backdrop {
+  html:root[data-product='desktop'] dialog.app-sheet.app-wi::backdrop {
     background: var(--app-veil-light);
   }
 
