@@ -5,7 +5,7 @@ import { useSession } from '../../../session';
 import type { ChartHost } from '../chart-host';
 import { DrawingToolbar } from './DrawingToolbar';
 import { ObjectTree } from './ObjectTree';
-import { useDrawings, type AccountDrawings, type DrawingsApi, type KeptSnap } from './useDrawings';
+import { useDrawings, type AccountDrawings, type DrawingsApi, type DrawingsOptions, type KeptSnap } from './useDrawings';
 import type { DrawingLimits } from './model';
 
 export function DrawingsLayer({
@@ -18,6 +18,8 @@ export function DrawingsLayer({
   onIndicatorsSlot,
   account,
   snap,
+  toolKeys,
+  needsFrom,
   children,
 }: {
   host: ChartHost | null;
@@ -29,6 +31,8 @@ export function DrawingsLayer({
   onIndicatorsSlot?: (slot: HTMLElement | null) => void;
   account?: AccountDrawings;
   snap?: KeptSnap;
+  toolKeys?: DrawingsOptions['toolKeys'];
+  needsFrom?: DrawingsOptions['needsFrom'];
   children?: (api: DrawingsApi) => ReactNode;
 }) {
   const { userId } = useSession();
@@ -45,6 +49,8 @@ export function DrawingsLayer({
       onIndicatorsSlot={onIndicatorsSlot}
       account={account}
       snap={snap}
+      toolKeys={toolKeys}
+      needsFrom={needsFrom}
     >
       {children}
     </DrawingsTools>
@@ -62,6 +68,8 @@ function DrawingsTools({
   onIndicatorsSlot,
   account,
   snap,
+  toolKeys,
+  needsFrom,
   children,
 }: {
   host: ChartHost | null;
@@ -74,9 +82,11 @@ function DrawingsTools({
   onIndicatorsSlot?: (slot: HTMLElement | null) => void;
   account?: AccountDrawings;
   snap?: KeptSnap;
+  toolKeys?: DrawingsOptions['toolKeys'];
+  needsFrom?: DrawingsOptions['needsFrom'];
   children?: (api: DrawingsApi) => ReactNode;
 }) {
-  const api = useDrawings(host, bars, { userId, workbench, symbol, tickSize, limits, account, snap });
+  const api = useDrawings(host, bars, { userId, workbench, symbol, tickSize, limits, account, snap, toolKeys, needsFrom });
   if (children) return <>{children(api)}</>;
   return (
     <div className="dw-layer">

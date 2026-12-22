@@ -81,6 +81,51 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   Cancel: 'Cancel',
   'Cancel outcome': 'Cancel: {outcome}',
   'Move to': 'New trigger price',
+  'Review kind': 'Exit order',
+  'Review order': 'Order',
+  'Review order value': '{side} {size}, reduce-only',
+  order_side_buy: 'Buy',
+  order_side_sell: 'Sell',
+  'Review position': 'Position',
+  'Review no position': 'None open',
+  'Review mark': 'Mark price',
+  'Review rests': 'Rests',
+  'Review covers': 'Closes',
+  'Review trigger now': 'Trigger price now',
+  'Review new limit': 'New limit price',
+  'Review fires above':
+    'The mark price is {mark} now, so a {kind} at {price} would fire at once. It has to be above the mark. Nothing was sent.',
+  'Review fires below':
+    'The mark price is {mark} now, so a {kind} at {price} would fire at once. It has to be below the mark. Nothing was sent.',
+  'Review unread': 'Your positions and exit orders could not be read, so nothing was sent. Try again in a moment.',
+  'Review gone': 'That exit order is no longer armed, so nothing was sent.',
+  'Arm review title': 'Review your {kind} on {symbol}',
+  'Arm confirm': 'Confirm exit order',
+  'Move review title': 'Review moving your {kind} on {symbol}',
+  'Move confirm': 'Confirm move',
+  'Move review note': 'Nothing is sent until you confirm. The new one is placed first, then the old one is cancelled.',
+  'Cancel review title': 'Review cancelling your {kind} on {symbol}',
+  'Cancel confirm': 'Confirm cancel',
+  'Trigger order': 'Trigger order',
+  'Cancel leaves no stop': 'This leaves your {side} position of {size} with no stop.',
+  'Cancel leaves part stop': 'This leaves your {side} position of {size} with a stop on only {covers} of it.',
+  'Earlier waits':
+    'The venue has not said whether your {kind} at {price} rests, so nothing new was sent. Ask for that same one again: the venue then answers, and it cannot rest twice.',
+  'Earlier rests': 'Your earlier {kind} at {price} rests on the venue after all, so nothing new was sent.',
+  'Arm unknown':
+    'No answer came back, so your {kind} may be armed. It shows in the list below once it is read there; asking for the same one again cannot arm it twice.',
+  'Move unknown': 'The venue has not said whether the new {kind} at {to} rests. Nothing was cancelled: your {kind} at {from} still rests.',
+  'Move old unknown':
+    'The new {kind} at {to} rests. The venue has not said whether the old one at {from} was cancelled: it stays in this list for as long as it rests.',
+  'No answer': 'not known, no answer came back. This list shows it for as long as it rests.',
+  'Move done': 'The venue holds your {kind} at {to}, and the one at {from} is cancelled.',
+  'Revoke review title': 'Review revoking the agent permission',
+  'Revoke review orders': {
+    one: 'Our engine runs {count} exit order under this permission. Revoking cancels it.',
+    other: 'Our engine runs {count} exit orders under this permission. Revoking cancels them all.',
+  },
+  'Revoke review none': 'Our engine runs no exit order under this permission now.',
+  'Revoke confirm': 'Confirm revoke',
   Move: 'Move',
   'Move busy': 'Another exit order is being sent; try again when it answers.',
   'Move engine': 'This exit order runs on our engine: cancel it and arm a new one.',
@@ -128,9 +173,24 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Entry exit failed': '{symbol}: the {kind} at {price} was not set: {detail}. Set it with the position’s exit orders.',
   'Entry exits unapproved': 'Our engine can’t set these until you approve the agent permission in your wallet.',
   'Reverse plan': 'Close {size} {base} {side}, then open {size} {base} {opposite}',
-  'Reverse note': 'This venue takes one order per signature: you sign the close, then the open.',
+  'Reverse note':
+    'This is two steps, one after the other: the close is sent first, and the open only once the close has filled whole. In between you hold no position and the price can move.',
   'Reverse note together': 'This venue takes the close and the open together: you sign once.',
+  'Reverse too small':
+    'The new {opposite} of {size} {base} would be worth about {worth} {quote}, under this venue’s smallest order of {least} {quote}, so the venue would refuse to open it. Nothing was signed. You can close the position instead, with Close on its row.',
   'Reverse failed': 'The reverse did not go through, so nothing changed: {outcome}',
+  'Reverse unknown':
+    'The venue gave no definite answer, so we don’t know whether the reverse went through. Check your position before you trade again.',
+  'Reverse close unknown':
+    'The venue gave no definite answer to the close, so the open was not sent. Check your position before you trade again.',
+  'Reverse open unknown':
+    'The close went through. The venue gave no definite answer to the open, so check your position before you trade again.',
+  'Reverse unread': 'Your position and orders could not be read, so nothing was signed. Try again in a moment.',
+  'Reverse gone': 'This position is no longer open on this side, so nothing was signed.',
+  'Reverse leaves no stop':
+    'Your stop and any target end with the {side}: the venue drops them when it closes. The new {opposite} starts with no protection, and this window offers its stop next.',
+  'Reverse starts bare':
+    'Any exit order on the {side} ends when it closes. The new {opposite} starts with no protection, and this window offers its stop next.',
   'Reverse close part': 'The close did not fill whole: {outcome}. Check the position before you trade again.',
   'Reverse worst': 'Worst price, both orders',
   'Reverse close venue fee': 'Venue fee on the close',
@@ -147,4 +207,8 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Reverse open failed': 'The close went through; the open did not: {outcome}',
   'Reverse waiting': 'Waiting for the venue’s position…',
   'Reverse done': 'Reversed: now {size} {base} {side}.',
+  'Reverse done part':
+    'Reversed in part: now {size} {base} {side}, not the {asked} {base} asked for. The rest did not fill and is cancelled.',
+  'Reverse now bare': 'This {side} has no stop.',
+  'Reverse set stop': 'Set a stop for the {side}',
 });

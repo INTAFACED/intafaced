@@ -696,6 +696,20 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect((await w.sim.agents(w.account)).value).toEqual([]);
   });
 
+  // Catches: a renewal the wallet declined that makes the running session read as over, or that takes a second place beside it.
+  it('a renewal left unsigned leaves the running session the one in use, and the next renewal still takes over its place', async () => {
+    const w = world();
+    const { key, p } = await startSession(w);
+    await w.sessions.start(p, owner, privateKeyToAccount(generatePrivateKey()).address);
+    expect((await w.sessions.status(p, owner)).current).toMatchObject({ state: 'live', agentAddress: key.address.toLowerCase() });
+    expect((await placeWithSessionKey(w, p, key)).outcome).toMatchObject({ definite: true, accepted: true });
+    const renewed = await startSession(w);
+    expect((await w.sim.agents(w.account)).value.map((x) => [x.address, x.name])).toEqual([
+      [renewed.key.address.toLowerCase(), SESSION_KEY_NAME],
+    ]);
+    expect((await w.sessions.status(p, owner)).current).toMatchObject({ state: 'live', sessionId: `${SIGN_IN_A}.3` });
+  });
+
   it('a key the venue lists reads live even when a re-send of its approval was refused', async () => {
     const w = world();
     const { key, p, started } = await startSession(w);
