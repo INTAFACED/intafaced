@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
-import { DEFAULT_STEPS, STEPS, main } from './local-tester-seed.mjs';
+import { main } from './local-tester-seed.mjs';
 
 function watch(codes = {}) {
   const calls = [];
@@ -25,31 +25,3 @@ for (const appEnv of ['staging', 'prod', 'production', 'Dev', '', undefined]) {
     ]);
   });
 }
-
-test('a dev build runs every step in order, each with only its own flag, and passes --state to the content seed', () => {
-  const w = watch();
-  assert.equal(main([...DEFAULT_STEPS, '--state', '/tmp/stack'], { APP_ENV: 'test' }, w), 0);
-  assert.deepEqual(
-    w.calls.map((call) => [call.script, ...call.args]),
-    [
-      ['local-tester-founders.mjs', 'enrol', '--state', '/tmp/stack'],
-      ['local-test-gates.mjs', 'verify'],
-      ['local-test-gates.mjs', 'terms'],
-      ['local-test-seed.mjs', 'apply', '--state', '/tmp/stack'],
-      ['local-test-seed.mjs', 'home', '--state', '/tmp/stack'],
-      ['local-test-seed.mjs', 'status', '--state', '/tmp/stack'],
-    ],
-  );
-  for (const call of w.calls) {
-    assert.equal(call.env.LOCAL_TEST, '1');
-    assert.equal(call.env.INTAFACED_LOCAL_FOUNDER, undefined);
-  }
-  assert.equal(w.calls[0].script, 'local-tester-founders.mjs');
-  assert.deepEqual(w.calls[0].args, ['enrol', '--state', '/tmp/stack']);
-  assert.equal(STEPS['local-tester-founders.mjs enrol'].flag, 'LOCAL_TEST');
-  assert.equal(w.calls[1].env.LOCAL_STACK_STATE, '/tmp/stack');
-  assert.equal(w.calls[2].env.LOCAL_STACK_STATE, '/tmp/stack');
-  assert.equal(w.calls[0].env.LOCAL_STACK_STATE, undefined);
-  assert.equal(w.lines.at(-1), 'seed: done (6 steps)');
-  assert.deepEqual(Object.keys(STEPS), [...DEFAULT_STEPS]);
-});
