@@ -154,7 +154,7 @@ export class SqlBuilderFeeStore implements BuilderFeeStore {
           SELECT user_id, prepared->'account'->>'owner' AS owner, prepared->'account'->>'subAccount' AS sub_account,
                  min(created_at) AS first_at
           FROM trade.user_venue_actions
-          WHERE venue_id = ${venueId} AND kind = 'place_order' AND signature IS NOT NULL
+          WHERE venue_id = ${venueId} AND kind IN ('place_order', 'place_orders') AND signature IS NOT NULL
             AND prepared->'builderFee' IS NOT NULL AND jsonb_typeof(prepared->'builderFee') = 'object'
           GROUP BY 1, 2, 3
         ) per_user

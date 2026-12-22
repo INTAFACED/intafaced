@@ -94,6 +94,35 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
     );
   });
 
+  it('lists an account whose only order left together with its stop, so our fee on it is read and posted', async () => {
+    const sql = db!.sql;
+    const actions = new SqlPreparedActionStore(sql);
+    const created = new Date('2026-11-09T11:00:00.000Z');
+    const owner = '0x00000000000000000000000000000000000000c3';
+    const key = `order:${USER}:sql:together`;
+    const alone = prepared('300', '60000');
+    if (alone.intent.kind !== 'place_order') throw new Error('the fixture is one order');
+    const entry = { ...alone.intent, clientOrderKey: key };
+    const stop = {
+      ...entry,
+      side: 'sell' as const,
+      reduceOnly: true,
+      clientOrderKey: `${key}:stop`,
+      trigger: { role: 'stop_loss' as const, price: parseAmount('59000') },
+    };
+    const together = {
+      ...alone,
+      venueId: 'test-venue-together',
+      account: { venueId: 'test-venue-together', owner, subAccount: null },
+      intent: { kind: 'place_orders' as const, orders: [entry, stop] },
+    };
+    await actions.insertOnce(USER, key, together, created);
+    await actions.signOnce(USER, key, { digest: '0xdigest300', signature: '0xsig', signedBy: owner }, created);
+    expect(await new SqlBuilderFeeStore(sql).accounts('test-venue-together')).toEqual([
+      { userId: USER, account: together.account, since: created },
+    ]);
+  });
+
   it('keeps a posted fill posted, replaces a refused one, and lists a period exactly, amounts to the last digit', async () => {
     const store = new SqlBuilderFeeStore(db!.sql);
     await store.record(fee('f2', '2026-11-09T11:00:00.000Z', 'refused'), new Date('2026-06-01T00:00:00.000Z'));

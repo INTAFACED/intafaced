@@ -39,7 +39,6 @@ import {
   type RealMarket,
   type RealPrices,
 } from './types.js';
-import { unpack } from './unpack.js';
 
 const TICK_MS = 1_000;
 const PING_MS = 4_000;
@@ -707,7 +706,7 @@ export class MarketReader {
   private onL2(link: Link, payload: Json, now: number): void {
     let message: L2Message;
     try {
-      message = l2Message(payload, unpack);
+      message = l2Message(payload);
     } catch (error) {
       const coin = this.coins.get(coinNamedIn(payload) ?? '');
       if (coin) this.loseOne(coin, messageOf(error));
