@@ -2,6 +2,9 @@ import { defineCopy } from '../../../shared/i18n';
 
 export const positionsRecordsCopy = defineCopy('trade.positions.records', {
   sub: 'Futures on every connected venue, as each venue reports them',
+  tabLiquidations: 'Liquidations',
+  tabModes: 'Position mode',
+  tabSubs: 'Sub-accounts',
   strip: 'What is at risk now',
   equity: 'Equity',
   unrealised: 'Unrealised P&L',
@@ -17,7 +20,7 @@ export const positionsRecordsCopy = defineCopy('trade.positions.records', {
   nearestNone: 'No liquidation price reported',
   ifDown: 'If all fall 5%',
   ifDownSub: '{count} liquidated',
-  partly: 'partly read: {count} venue not answering',
+  partly: { one: 'partly read: {count} venue not answering', other: 'partly read: {count} venues not answering' },
   ifDownNone: 'none liquidated',
   scope: 'Which venues',
   allVenues: 'All venues',

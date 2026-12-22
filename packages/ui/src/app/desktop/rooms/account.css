@@ -764,8 +764,12 @@
   }
   .acc-settings .app-pickrow .app-row__chev {
     order: 3;
-    margin-inline-start: calc(var(--app-sp-6) * -1);
-    padding-inline-end: var(--app-sp-2);
+    display: grid;
+    place-items: center;
+    align-self: center;
+    inline-size: var(--app-sp-4);
+    block-size: var(--app-sp-4);
+    margin-inline: calc(var(--app-sp-5) * -1) var(--app-sp-2);
     color: var(--app-text-3);
     pointer-events: none;
     transform: rotate(90deg);

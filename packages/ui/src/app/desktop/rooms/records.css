@@ -161,6 +161,10 @@
   .ws[data-testid='records-room'] .lt-table :is(th, td):last-child {
     padding-inline-end: var(--rec-pad);
   }
+  .ws[data-testid='records-room'] .lt-table thead th[data-words],
+  .ws[data-testid='records-room'] .lt-table tbody td:not(.lt-num, .lt-mono, :last-child) {
+    text-align: start;
+  }
   .rec-table thead th,
   .ws[data-testid='records-room'] .lt-table thead th {
     position: sticky;
@@ -201,6 +205,37 @@
   .ws[data-testid='records-room'] [data-trend='loss'] {
     color: var(--app-down);
   }
+  .ws[data-testid='records-room'] .lt-table .lt-link {
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+    text-decoration: none;
+    vertical-align: baseline;
+  }
+  .ws[data-testid='records-room'] .lt-table .lt-link:hover {
+    text-decoration: underline;
+  }
+  .rec-positions {
+    flex: 0 1 auto;
+  }
+  .rec-journal {
+    flex: 3 1 0;
+  }
+  .rec-journal ~ .ws-row {
+    flex: 2 1 0;
+    min-block-size: calc(var(--app-row-1) * 5);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .rec-journal ~ .ws-row > * {
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--app-line-2) transparent;
+  }
+  .rec-journal ~ .ws-row .rec-table :is(th, td):not(:first-child, :last-child) {
+    padding-inline: var(--app-sp-1);
+  }
+  .rec-journal ~ .ws-row .rec-meter {
+    inline-size: var(--app-sp-5);
+  }
   .rec-positions .lt-table :is(th, td):first-child {
     position: sticky;
     inset-inline-start: 0;
@@ -211,7 +246,7 @@
     z-index: 2;
   }
   .rec-positions .lt-table :is(th, td):not(:first-child, :last-child) {
-    padding-inline: calc(var(--app-sp-1) * 1.5);
+    padding-inline: var(--app-sp-1);
   }
 
   /* ── the older parts lose their boxes, big type and mono figures inside a records pane ── */
@@ -252,7 +287,7 @@
       .lit-field-control,
       .lt-field,
       .lt-toolbar
-    ),
+    ):not(.rec-body *),
   .rec-fill > .lt-stack > :is(p, h2, h3, .lt-hint, .lt-muted, .lt-callout, .lt-toolbar),
   .rec-fill .lt-tabs {
     margin-inline: var(--rec-pad);
@@ -261,7 +296,7 @@
     padding-block-start: var(--app-sp-3);
   }
   .rec-fill > :is(p, small, .lt-hint, .lt-muted),
-  .rec-fill > :not(.rec-blank, table) > :is(p, small, .lt-hint, .lt-muted) {
+  .rec-fill > :not(.rec-blank, .rec-body, table) > :is(p, small, .lt-hint, .lt-muted) {
     margin-inline: var(--rec-pad);
   }
   .rec-fill .lt-tabs {
@@ -427,18 +462,31 @@
     padding: var(--app-sp-3) var(--rec-pad);
     border-block-end: var(--app-hairline) solid var(--app-line);
   }
+  .rec-orders .orders-panel > section > p:first-child,
+  .rec-journal [data-testid='journal-summary'] {
+    padding-block-start: var(--app-sp-3);
+  }
   .rec-orders .orders-filters :is(select, input) {
-    min-inline-size: calc(var(--app-key-h) * 3);
+    min-inline-size: calc(var(--app-key-h) * 2.75);
     min-block-size: var(--app-key-h);
   }
   .rec-orders .orders-filters :is(.lit-field-control, .lt-field) {
     position: relative;
   }
+  .rec-orders .orders-filters > .lit-field-control {
+    inline-size: calc(var(--app-key-h) * 5);
+  }
   .rec-orders .orders-filters [data-part='hint'] {
     position: absolute;
-    inset-block-start: 100%;
-    inset-inline-start: 0;
+    inset-block-start: calc(100% + var(--app-sp-1));
+    inset-inline-end: 0;
+    z-index: 2;
+    padding: var(--app-sp-1) var(--app-sp-2);
+    background: var(--app-raised);
     white-space: nowrap;
+  }
+  .rec-orders .orders-filters :is(.lit-field-control, .lt-field):not(:focus-within) [data-part='hint'] {
+    visibility: hidden;
   }
   .rec-orders .orders-filters :is(.lit-button, .lt-button) {
     min-block-size: var(--app-key-h);
@@ -521,7 +569,7 @@
     font-size: var(--app-t-label);
   }
   .rec-order-body > :is(p, .lt-actions, .lt-refusal, .lt-callout, [role='alert']),
-  .rec-order-body article > :is(p, .lt-actions, .lt-refusal, .lt-callout, [role='alert']) {
+  .rec-order-body article > :is(p, .lt-actions, .lt-refusal, .lt-callout, [role='alert'], .lit-button, .lt-button) {
     margin: var(--app-sp-2) var(--rec-pad);
   }
   .ws[data-testid='records-room'] [data-testid='position-detail'] {
@@ -671,11 +719,130 @@
     text-decoration: underline;
   }
 
+  /* ── a padded body: the venue's own notes, forms and lists, in columns, each under its name ── */
+  .rec-body {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--app-sp-7) * 8)), 1fr));
+    gap: var(--app-sp-5) var(--app-sp-6);
+    align-items: start;
+    padding: var(--app-sp-4) var(--rec-pad);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .rec-body > * {
+    min-inline-size: 0;
+  }
+  .rec-body :is(p, ul, ol, dl, dd, fieldset, legend) {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    list-style: none;
+  }
+  .rec-body :is(.lt-stack, .lt-stack-tight, .lt-grid) {
+    display: grid;
+    gap: var(--app-sp-2);
+    align-content: start;
+  }
+  .rec-body .lt-stack > :is(h2, h3, h4, legend):not(:first-child) {
+    margin-block-start: var(--app-sp-3);
+  }
+  .rec-body :is(h3, h4, legend) {
+    margin: 0;
+    color: var(--app-text-1);
+    font-size: var(--app-t-body);
+    line-height: var(--app-lh-body);
+    font-weight: var(--app-w-strong);
+  }
+  .rec-body .lt-refusal {
+    margin-inline: 0;
+  }
+  .rec-body .lt-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rec-body dl:not(.lt-kv) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 var(--app-sp-4);
+  }
+  .rec-body dl:not(.lt-kv) > :is(dt, dd) {
+    padding-block: var(--app-sp-2);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-body dt {
+    color: var(--app-text-3);
+  }
+  .rec-body dd {
+    color: var(--app-text-1);
+  }
+  .rec-body :is(.lit-button, .lt-button) {
+    justify-self: start;
+  }
+  .ws[data-testid='records-room'] .rec-body :is(.lit-button[data-tone='primary'], .lt-button-primary) {
+    min-block-size: var(--app-chip-h);
+    background: transparent;
+    box-shadow: inset 0 0 0 var(--app-hairline) var(--app-control-edge);
+    color: var(--app-text-1);
+  }
+  .ws[data-testid='records-room'] .rec-body .lt-table :is(th, td):first-child {
+    padding-inline-start: 0;
+  }
+  .rec-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: var(--app-sp-4);
+    padding: 0 var(--rec-pad) var(--app-sp-3);
+  }
+  .rec-foot > p {
+    margin: 0;
+    line-height: var(--app-chip-h);
+  }
+  .rec-foot > [data-testid='positions-close-all']:has(section) {
+    flex: 1 1 100%;
+  }
+  .rec-foot [data-testid='positions-close-all'] > .lit-button {
+    justify-self: start;
+  }
+
   /* ── the trading account's balances and the risk rules: panes that touch ── */
   .rec-account-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
     border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-venue {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  .rec-venue + .rec-venue {
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-venue > * {
+    min-inline-size: 0;
+  }
+  .rec-venue > * + * {
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-venue > .rec-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 0 var(--app-sp-4);
+  }
+  .rec-account-grid :is([data-testid='trading-source'], [data-testid='spending-source']) {
+    margin-block: var(--app-sp-1) var(--app-sp-2);
+  }
+  .rec-spending > * + * {
+    margin-block-start: var(--app-sp-4);
+    padding-block-start: var(--app-sp-3);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .rec-spending .lt-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--app-sp-3);
+    margin-inline: var(--rec-pad);
+  }
+  .rec-spending [data-testid='trading-statement'] > div:has(> .lit-button) {
+    margin-inline: var(--rec-pad);
   }
   .rec-account-grid > * + * {
     border-inline-start: var(--app-hairline) solid var(--app-line);
@@ -705,16 +872,29 @@
   .rec-rule .lt-stack :is(p, form, fieldset, dl, .lt-actions, .lit-field-control, .lt-field, .lt-callout, .lt-hint) {
     margin-inline: 0;
   }
-}
 
-@media (min-width: 1024px) and (max-width: 1279px) {
-  .rec-account-grid,
-  .rec-rules {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .rec-account-grid > * + *,
-  .rec-rule + .rec-rule {
-    border-inline-start: 0;
-    border-block-start: var(--app-hairline) solid var(--app-line);
+  @media (max-width: 1279px) {
+    .rec-journal ~ .ws-row {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .rec-journal ~ .ws-row .rec-meter {
+      display: none;
+    }
+    .rec-journal .lt-table :is(th, td):is(:nth-child(8), :nth-child(9), :nth-child(10)),
+    .rec-orders [data-testid='venue-history'] .lt-table :is(th, td):is(:nth-child(2), :nth-child(9)) {
+      display: none;
+    }
+    .rec-orders .lt-table :is(th, td):not(:first-child, :last-child) {
+      padding-inline: var(--app-sp-1);
+    }
+    .rec-account-grid,
+    .rec-rules {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .rec-account-grid > * + *,
+    .rec-rule + .rec-rule {
+      border-inline-start: 0;
+      border-block-start: var(--app-hairline) solid var(--app-line);
+    }
   }
 }

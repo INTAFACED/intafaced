@@ -80,7 +80,7 @@ export function OrdersSideIdle({
             {waiting.bySymbol.map((m) => (
               <li key={m.symbol}>
                 <span className="rec-list-name">
-                  {marketName(m.symbol)} <small>{m.count === 1 ? t('order') : t('orders', { count: num.count(m.count) })}</small>
+                  {marketName(m.symbol)} <small>{t('orders', { count: num.count(m.count) })}</small>
                 </span>
                 <span className="rec-list-figure">
                   <Amount value={m.notional} />

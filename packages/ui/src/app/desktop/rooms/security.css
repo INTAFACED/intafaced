@@ -155,6 +155,9 @@
     padding-inline: var(--app-sp-2);
     font-size: var(--app-t-label);
   }
+  .sd-line__act > .app-key--quiet:last-child {
+    margin-inline-end: calc(var(--app-sp-2) * -1);
+  }
   .sd-line[data-on='false'] .sd-line__mark {
     color: var(--app-warn);
   }
@@ -392,12 +395,18 @@
       padding-inline-end: var(--app-pad);
       white-space: nowrap;
     }
-    .ak-keys .ak-table td.app-keys__wrap [data-cell='can-do'] {
-      white-space: normal;
-    }
     .ak-keys .ak-table .app-table__mk {
       flex-wrap: wrap;
       row-gap: 0;
+    }
+    /* the pane beside the table says these for the chosen key */
+    .ak-keys .ak-table .app-row__lead,
+    .ak-keys .ak-table :is([data-cell='ips'], [data-testid='api-keys__account']),
+    .ak-keys .ak-table :is(th, td):nth-child(4) {
+      display: none;
+    }
+    .ak-keys .ak-table :is(td:nth-child(5), [data-cell='can-do']) {
+      white-space: nowrap;
     }
   }
   .ak-table {
@@ -478,6 +487,7 @@
     grid-column: 2 / -1;
   }
   .ak-rights code {
+    text-align: end;
     color: var(--app-text-3);
     font-size: var(--app-t-label);
   }
@@ -502,6 +512,9 @@
   }
   .ak-step .ws-body {
     padding-block: var(--app-sp-2) var(--app-sp-3);
+  }
+  .ak-perms > .ws-body {
+    padding-block-start: 0;
   }
   .ak-fields {
     display: grid;
@@ -587,13 +600,17 @@
   }
   .ak-safety ul {
     margin: 0;
-    padding-inline-start: var(--app-sp-4);
+    padding: 0;
+    list-style: none;
     color: var(--app-text-2);
     font-size: var(--app-t-label);
     line-height: var(--app-lh-label);
   }
+  .ak-safety li {
+    padding-block: var(--app-sp-1);
+  }
   .ak-safety li + li {
-    margin-block-start: var(--app-sp-1);
+    border-block-start: var(--app-hairline) solid var(--app-line);
   }
   .ak-safety p {
     margin: var(--app-sp-2) 0 0;

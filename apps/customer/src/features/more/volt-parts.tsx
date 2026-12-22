@@ -62,11 +62,13 @@ export function Section({ title, children, ...rest }: Omit<ComponentPropsWithout
 export function ScrollTable({
   label,
   headers,
+  words = [],
   stack,
   children,
 }: {
   label: string;
   headers: readonly ReactNode[];
+  words?: readonly number[];
   stack?: boolean;
   children: ReactNode;
 }) {
@@ -76,7 +78,7 @@ export function ScrollTable({
         <thead>
           <tr>
             {headers.map((head, index) => (
-              <th key={index} scope="col">
+              <th key={index} scope="col" data-words={words.includes(index) || undefined}>
                 {head}
               </th>
             ))}

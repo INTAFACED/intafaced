@@ -37,13 +37,6 @@ export function JournalStrip({ lessons, journal }: { lessons: Lessons; journal: 
       sub: t('profitFactorSub'),
     },
     {
-      key: 'per',
-      label: t('expectancy'),
-      value: <Amount value={lessons.expectancy} asset={asset} signed />,
-      trend: trendOf(lessons.expectancy),
-      sub: t('expectancySub'),
-    },
-    {
       key: 'r',
       label: t('averageR'),
       value: lessons.averageR === null ? <Unknown /> : t('r', { r: centsText(lessons.averageR, true) }),
@@ -117,7 +110,7 @@ function GroupTable<G extends Group>({ groups, label, head, t }: { groups: reado
 export function JournalGroups({ lessons }: { lessons: Lessons }) {
   const { t } = journalRecordsCopy.useCopy();
   return (
-    <PaneRow cols="minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr)">
+    <PaneRow cols="minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1.05fr)">
       <Pane title={t('byMarket')} flush>
         <GroupTable groups={lessons.byMarket} label={(g) => marketName(g.key)} head={t('hMarket')} t={t} />
       </Pane>
@@ -156,6 +149,7 @@ export function JournalPattern({ lessons }: { lessons: Lessons }) {
         items={[
           { key: 'gw', label: t('grossWin'), value: <Amount value={lessons.grossWin} signed />, trend: trendOf(lessons.grossWin) },
           { key: 'gl', label: t('grossLoss'), value: <Amount value={lessons.grossLoss} signed />, trend: trendOf(lessons.grossLoss) },
+          { key: 'per', label: t('expectancy'), value: <Amount value={lessons.expectancy} signed />, trend: trendOf(lessons.expectancy) },
           { key: 'aw', label: t('averageWin'), value: <Amount value={lessons.averageWin} signed />, trend: trendOf(lessons.averageWin) },
           { key: 'al', label: t('averageLoss'), value: <Amount value={lessons.averageLoss} signed />, trend: trendOf(lessons.averageLoss) },
           { key: 'best', label: t('best'), value: <TradeLine trade={lessons.best} t={t} /> },
@@ -185,7 +179,7 @@ export function JournalConnect() {
   return (
     <RecordsUnowned
       label={t('strip')}
-      stats={[t('net'), t('winRate'), t('profitFactor'), t('expectancy'), t('averageR'), t('costs'), t('kept'), t('rules')]}
+      stats={[t('net'), t('winRate'), t('profitFactor'), t('averageR'), t('costs'), t('kept'), t('rules')]}
       columns={[
         c('cMarket'),
         c('cSide'),

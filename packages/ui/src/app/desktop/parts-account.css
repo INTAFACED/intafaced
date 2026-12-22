@@ -371,11 +371,11 @@
   box-shadow: none;
 }
 .app-switchbox .app-choice__in:checked + .app-switch::before {
-  transform: translateX(16px);
+  transform: translateX(calc(var(--app-switch-w) - var(--app-switch-h)));
   background: var(--app-page);
 }
 [dir='rtl'] .app-switchbox .app-choice__in:checked + .app-switch::before {
-  transform: translateX(-16px);
+  transform: translateX(calc(var(--app-switch-h) - var(--app-switch-w)));
 }
 .app-switchbox:has(.app-choice__in:focus-visible) {
   outline: var(--app-focus-ring);
