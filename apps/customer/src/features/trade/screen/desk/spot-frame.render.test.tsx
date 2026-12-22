@@ -754,7 +754,7 @@ describe('one-click limit orders on the spot desk, with instant placement on', (
     expect(part('[data-testid="spot-ticket-one-click"]').textContent).toContain('This key still opens the review.');
     await typeAmount('buy', '3');
     const key = () => part<HTMLButtonElement>('[data-testid="dk-form"] [data-lit-order-side]');
-    await vi.waitFor(() => expect(key().disabled).toBe(false));
+    await vi.waitFor(() => expect([key().disabled, key().getAttribute('aria-disabled')]).toEqual([false, null]));
     await act(async () => key().click());
     await vi.waitFor(() => expect(review()).not.toBeNull());
     expect(run).not.toHaveBeenCalled();
@@ -853,6 +853,30 @@ describe('/trade/spot opens the new desk (#12918)', () => {
     expect(document.querySelector('[data-testid="perps-chart-long"]')?.textContent).toBe('Buy');
     expect(count('perps-chart-spot')).toBe(0);
     expect(document.querySelector('[data-testid="dk-order"]')?.textContent).not.toMatch(/leverage|liquidation/i);
+  });
+
+  // Catches: the Buy key gone until a wallet is connected, two connect keys at rest, or a press without a wallet reaching the venue.
+  it('without a wallet there is one connect key and a Buy key, and pressing Buy shows the connect step and sends nothing', async () => {
+    const [before, kept] = [held.account, { ...wallet }];
+    held.account = { ...held.account!, owner: null as never };
+    Object.assign(wallet, { status: 'disconnected', address: null, wallets: [{ info: { uuid: 'test', name: 'TEST Wallet' } }] });
+    try {
+      await renderGate(market.symbol);
+      const named = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.textContent === name);
+      const buy = named(`Buy ${market.baseAsset}`);
+      expect([named('Connect TEST Wallet').length, buy.length, named('Clear').length, count('venue-ticket-step')]).toEqual([1, 1, 1, 0]);
+      expect(document.getElementById('dk-reason-buy')?.textContent).toMatch(/connect/i);
+      await act(async () => buy[0]!.click());
+      expect(count('venue-ticket-step')).toBe(1);
+      expect(document.querySelector('[data-testid="dk-form"] [data-testid="venue-ticket-step"]')?.textContent).toContain(
+        'Connect TEST Wallet',
+      );
+      expect(preview).not.toHaveBeenCalled();
+      expect(run).not.toHaveBeenCalled();
+    } finally {
+      held.account = before;
+      Object.assign(wallet, kept);
+    }
   });
 
   // Catches: the session key, wallet and fee explanations drawn open above a person's balances again; every word is still on the page.
