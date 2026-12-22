@@ -430,7 +430,8 @@
   flex: 0 1 auto;
   flex-wrap: wrap;
   gap: 0 0.875rem;
-  margin: 0;
+  margin-block: 0;
+  margin-inline: 0 auto;
   padding: 0;
   overflow: visible;
 }
