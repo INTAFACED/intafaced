@@ -160,6 +160,7 @@ export type ToggleChipsProps<T extends string> = {
   clearable?: boolean;
   className?: string;
   oneTabStop?: boolean;
+  disabled?: boolean;
 };
 
 export function ToggleChips<T extends string>({
@@ -170,6 +171,7 @@ export function ToggleChips<T extends string>({
   clearable = false,
   className,
   oneTabStop = false,
+  disabled,
 }: ToggleChipsProps<T>) {
   return (
     <div className={clsx('lit-chips', className)} role="group" aria-label={label} onKeyDown={moveFocusByArrow}>
@@ -179,6 +181,7 @@ export function ToggleChips<T extends string>({
           type="button"
           tabIndex={tabStopOf(at, { options, value, oneTabStop })}
           aria-pressed={o.value === value}
+          disabled={disabled}
           onClick={() => (o.value !== value ? onChange(o.value) : clearable ? onChange(null) : undefined)}
         >
           {o.label}
