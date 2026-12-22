@@ -115,7 +115,7 @@
     font-size: var(--app-t-label);
     text-align: end;
   }
-  & .finder-form__label:first-child {
+  & .finder-form > .finder-form__label:first-child {
     align-self: start;
     line-height: var(--app-cmd-field-h);
   }
