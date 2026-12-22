@@ -228,7 +228,7 @@ it('Biggest gainers lists risers only and Biggest losers fallers only; a list wi
   await press('Biggest gainers');
   expect(saysNoMovers()).toBe('No market is up over 24 hours.');
   changed({ 'BTC-PERP': null, 'ETH-PERP': null, 'SOL-PERP': null });
-  expect(saysNoMovers()).toBe('No market here has a change over 24 hours yet.');
+  expect(saysNoMovers()).toBe('No market here has a known change over 24 hours.');
 });
 
 // Catches: a form that promises every market the filters fit while the movers key leaves most of them out of the list.

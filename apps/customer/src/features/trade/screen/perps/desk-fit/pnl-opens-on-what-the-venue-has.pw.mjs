@@ -14,6 +14,13 @@ for (const [width, height] of [
   }) => {
     test.setTimeout(90_000);
     await openDesk(page, width, height);
+    const closedAt = (found) => found.evaluateAll((all) => all.map((one) => one.dataset.closedAt).sort());
+    const blotter = page.getByTestId('venue-blotter');
+    await blotter.getByRole('button', { name: 'History', exact: true }).click();
+    await blotter.getByRole('button', { name: 'Last 90 days', exact: true }).click();
+    await expect(blotter.locator('tr[data-closed]')).toHaveCount(10, { timeout: 30_000 });
+    const listed = await closedAt(blotter.locator('tr[data-closed]'));
+
     await page.getByTestId('perps-layout-add').click();
     await page.getByTestId('perps-preset-pnl').click();
     const pnl = page.getByTestId('perps-pnl');
@@ -26,11 +33,7 @@ for (const [width, height] of [
     await expect(rows.first().locator('[data-cell="net"]')).toHaveText(/^[−+][\d,]+\.\d{2} USDC$/);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/pnl-opens-${width}.png` });
 
-    const blotter = page.getByTestId('venue-blotter');
-    await blotter.getByRole('button', { name: 'History', exact: true }).click();
-    await blotter.getByRole('button', { name: 'Last 90 days', exact: true }).click();
-    const closedAt = (found) => found.evaluateAll((all) => all.map((one) => one.dataset.closedAt).sort());
-    await expect.poll(() => closedAt(blotter.locator('tr[data-closed]'))).toEqual(await closedAt(rows));
+    await expect.poll(() => closedAt(rows)).toEqual(listed);
 
     await pnl.getByRole('button', { name: 'Charts', exact: true }).click();
     await expect(pnl.getByTestId('perps-pnl-value')).toBeVisible();
