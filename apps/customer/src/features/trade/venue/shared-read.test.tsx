@@ -580,7 +580,7 @@ describe('a read that keeps its last answer', () => {
     expect(firstSeen).toEqual([4]);
 
     let answer!: (value: ApiResult<number>) => void;
-    readAhead('candles:DOGE', () => new Promise((done) => (answer = done)));
+    readAhead('candles:DOGE', () => new Promise<ApiResult<number>>((done) => (answer = done)));
     await show('candles:DOGE', () => new Promise(() => undefined));
     seen.clear();
     await act(async () => root.render(<Panel name="doge" load={() => new Promise(() => undefined)} readKey="candles:DOGE" />));
