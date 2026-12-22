@@ -34,7 +34,11 @@ for (const [width, height] of [
     await expect(page.getByTestId('venue-read-problem')).toHaveCount(0);
     await expect(page.locator('section.pd-panel[data-type="tape"]')).toContainText('Verify your identity to use this.');
     await expect(page.getByTestId('venue-last')).toHaveText('4.5342 USDC');
-    await expect(desk, 'prices at the step the venue quotes').not.toContainText(/\d\.\d{6}/);
+    for (const type of ['chart', 'order-entry', 'depth'])
+      await expect(
+        page.locator(`section.pd-panel[data-type="${type}"]`).first(),
+        `${type}: prices as the venue quotes them`,
+      ).not.toContainText(/\d\.\d{6}/);
     const [types, sides] = [ticket.getByRole('tab', { name: 'Limit', exact: true }), ticket.getByRole('group', { name: 'Buy or sell' })];
     expect(Math.abs((await types.boundingBox()).x - (await sides.boundingBox()).x)).toBeLessThanOrEqual(8);
     await expect(ticket.getByRole('textbox', { name: 'Price', exact: true })).toHaveValue('4.5795');
