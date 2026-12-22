@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { stripVTControlCharacters } from 'node:util';
 const [, , list, oldTree, newTree, shard, out] = process.argv;
 const [k, n] = shard.split('/').map(Number);
 const all = (await import(path.resolve(list))).default;
@@ -20,7 +21,9 @@ const lint = (tree, file) => {
 };
 const rose = (a, b) => Object.keys(b).filter((c) => b[c] > (a[c] ?? 0));
 const dirOf = (tree, m) => path.join(tree, m.file.split('/').slice(0, 2).join('/'));
-const failing = (o) => [...new Set([...o.matchAll(/^\s*(?:FAIL|×)\s+(.*)$/gm)].map((x) => x[1].trim()))].slice(0, 6);
+const plain = stripVTControlCharacters;
+const failing = (o) =>
+  [...new Set([...plain(o).matchAll(/^\s*(?:FAIL|×|❯)\s+(.*(?:test|spec)\.tsx?.*)$/gm)].map((x) => x[1].trim()))].slice(0, 6);
 const errors = (o) => [...o.matchAll(/^.*error TS\d+:.*$/gm)].map((x) => x[0].slice(0, 200)).slice(0, 4);
 const rows = [];
 const cleanTests = new Map();
@@ -29,11 +32,6 @@ for (const m of mine) {
   const was = {};
   const before = { old: lint(oldTree, m.file), new: lint(newTree, m.file) };
   const related = ['exec', 'vitest', 'related', '--run', path.relative(m.file.split('/').slice(0, 2).join('/'), m.file)];
-  if (!cleanTests.has(m.file)) {
-    const r = run(dirOf(newTree, m), 'pnpm', related);
-    cleanTests.set(m.file, { code: r.code, s: r.s, failing: failing(r.o) });
-  }
-  row.clean = cleanTests.get(m.file);
   for (const [w, tree] of [
     ['old', oldTree],
     ['new', newTree],
@@ -55,9 +53,21 @@ for (const m of mine) {
       const b = run(path.join(oldTree, 'packages/sdk-ts'), 'pnpm', ['exec', 'vitest', 'run']);
       row.oldGone = { sim: a.code, kit: b.code, failing: [...failing(a.o), ...failing(b.o)] };
     }
+    if (row.newLint.some((x) => x.startsWith('garden('))) {
+      rows.push({ ...row, type: { code: null, errors: [] }, tests: { code: null, failing: [] } });
+      fs.writeFileSync(out, JSON.stringify(rows, null, 1));
+      console.log(m.id, 'lint', row.newLint.join());
+      continue;
+    }
     const t = run(newTree, 'pnpm', ['--filter', m.pkg, 'typecheck']);
     row.type = { code: t.code, s: t.s, errors: errors(t.o) };
     const v = run(dirOf(newTree, m), 'pnpm', related);
+    if (v.code && !cleanTests.has(m.file)) {
+      for (const [w, tree] of Object.entries({ old: oldTree, new: newTree })) fs.writeFileSync(path.join(tree, m.file), was[w]);
+      const r = run(dirOf(newTree, m), 'pnpm', related);
+      cleanTests.set(m.file, { code: r.code, s: r.s, failing: failing(r.o) });
+    }
+    row.clean = cleanTests.get(m.file) ?? { code: 0, failing: [] };
     row.tests = {
       code: v.code,
       s: v.s,
