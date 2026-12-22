@@ -6,6 +6,8 @@ import { usePreferences } from '../../../../shared/preferences';
 import { maintenanceOf } from '../../../../shared/market-maintenance';
 import { useVenueBest } from '../../venue/live-reads';
 import { answerIsYoungerThan } from '../../venue/shared-read';
+import { saidBy } from '../../venue/last-said';
+import { LastSaidLine } from '../../venue/LastSaidLine';
 import type { OrderIntent, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import { ReadProblem, heldKeys, heldTags, useOwner, useVenueAccount, useVenueActions, word, type ActionResult } from '../../venue/VenueKit';
 import { SpotAccount } from './SpotAccount';
@@ -336,7 +338,7 @@ export function VenueSpotDesk({
         venueName={status.venue.displayName}
         movesPostOnly={status.replacedOrdersPostOnly === true}
         owner={owner}
-        openOrders={account.openOrders.data?.value ?? null}
+        openOrders={saidBy(account.openOrders).data?.value ?? null}
         run={run}
         resend={(intent) => resend(intent)}
         onPlaced={chartPlaced}
@@ -346,7 +348,7 @@ export function VenueSpotDesk({
   const domPanel = dom.open ? (
     <VenueOrderFlow
       market={shown}
-      openOrders={account.openOrders.data?.value ?? null}
+      openOrders={saidBy(account.openOrders).data?.value ?? null}
       zone={timeZone}
       setting={dom}
       onSetting={setDom}
@@ -416,15 +418,21 @@ export function VenueSpotDesk({
     />
   );
   const flattenTo = (amount: string, left: string) => ticketOn('sell', 'market')?.flatten(amount, worstOf('sell'), left);
+  const balances = saidBy(account.balances);
   const accountFacts = {
     market,
-    balances: account.balances.data,
+    balances: balances.data,
     onDeposit: () => setDialog('deposit'),
     onWithdraw: () => setDialog('withdraw'),
     onFlatten: flattenTo,
     withdrawal: owner && withdrawalNonce ? <WithdrawalTracker owner={owner} nonce={withdrawalNonce} /> : null,
   };
-  const balancesUnread = <ReadProblem failure={account.balances.failure} venueName={status.venue.displayName} />;
+  const balancesUnread = (
+    <>
+      <ReadProblem failure={account.balances.failure} venueName={status.venue.displayName} kept={balances.data !== null} />
+      {balances.quiet ? <LastSaidLine of={balances.data} /> : null}
+    </>
+  );
   const subAccounts = owner ? (
     <SubAccountsPanel owner={owner} status={status} balances={account.balances.data} run={run} onMoved={account.reload} />
   ) : null;

@@ -1188,6 +1188,16 @@ export interface VenueTradesListener {
   readonly onRefusal: (refusal: VenueRefusal) => void;
 }
 
+export interface VenueMarksUpdate {
+  readonly whole: boolean;
+  readonly marks: readonly { readonly symbol: string; readonly mark: Amount }[];
+}
+
+export interface VenueMarksListener {
+  readonly onMarks: (update: AsOf<VenueMarksUpdate>) => void;
+  readonly onRefusal: (refusal: VenueRefusal) => void;
+}
+
 export interface VenueBook {
   readonly symbol: string;
   readonly bids: readonly VenueBookLevel[];
@@ -1471,6 +1481,8 @@ export interface UserVenue {
   trades?(symbol: string, limit: number): Promise<AsOf<readonly VenuePrint[]>>;
 
   watchTrades?(symbol: string, listener: VenueTradesListener): () => void;
+
+  watchMarks?(listener: VenueMarksListener): () => void;
 
   candles?(
     symbol: string,

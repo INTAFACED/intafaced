@@ -28,7 +28,7 @@ afterEach(() => {
 const FREE_BY_HELD: Record<string, string> = { '0.1': '9000', '0.3': '8700' };
 
 function Free({ heldNow }: { heldNow: ReturnType<typeof held> }) {
-  return <output>{useCrossAvailable(MARKET, { owner: '0x1', venueId: 'test', heldNow }).free}</output>;
+  return <output>{useCrossAvailable(MARKET, { owner: '0x1', heldNow }).free}</output>;
 }
 
 function show(size: string) {
