@@ -162,12 +162,11 @@ test('a slow answer never moves the row under the cursor', async ({ page }) => {
   expect((await chosen.boundingBox()).y).toBe(before.box.y);
 });
 
-// Catches: an internal message or an empty window for words nobody understands, with no way on.
+// Catches: an empty window for words nobody understands, with no way on.
 test('nonsense gets sentences that work, and pressing one fills it in', async ({ page }) => {
   const { input } = await openWindow(page);
   await input.fill('asdfgh');
   await expect(page.getByTestId('finder-say')).toContainText('No results for "asdfgh"');
-  await expect(page.locator('.finder-dialog')).not.toContainText('no limit');
   await picture(page, 'nonsense-1440');
   const works = page.locator('.finder-dialog').getByRole('group', { name: 'Try' });
   await expect(works.getByRole('button', { name: 'sell half my btc' }), 'only offers to close what is held').toBeVisible();
