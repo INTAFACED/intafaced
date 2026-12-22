@@ -118,7 +118,17 @@
   .vm-gate > .app-link {
     align-self: flex-start;
   }
+  .ws-pane:has(> .ws-body > .vm-table) > .ws-body {
+    min-inline-size: 0;
+    overflow-x: auto;
+  }
   @media (max-width: 1279px) {
+    .vm-below > .ws-row {
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    }
+    .vm-below [data-testid='visitor-futures'] {
+      display: none;
+    }
     .ws-main > .ws-row:has(> [data-testid='visitor-book']),
     .ws-main > .ws-row:has(> [data-testid='visitor-futures']) {
       grid-template-columns: minmax(0, 1fr);

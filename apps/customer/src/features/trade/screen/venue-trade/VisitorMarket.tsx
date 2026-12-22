@@ -272,8 +272,8 @@ export function CostLadder({ market, side, compact = false }: { market: MarketRo
         <table className="app-table vm-table" aria-label={t(side === 'buy' ? 'Buy cost' : 'Sell cost')}>
           <thead>
             <tr>
-              <th scope="col">{t(side === 'buy' ? 'You pay' : 'You sell for')}</th>
-              <th scope="col">{t(side === 'buy' ? 'You get' : 'You give')}</th>
+              <th scope="col">{t(side === 'buy' ? 'You pay' : 'You sell for', { asset: market.quote })}</th>
+              <th scope="col">{t(side === 'buy' ? 'You get' : 'You give', { asset: base })}</th>
               {compact ? null : <th scope="col">{t('Average in', { asset: market.quote })}</th>}
               <th scope="col">{t('Off best')}</th>
             </tr>
@@ -284,13 +284,11 @@ export function CostLadder({ market, side, compact = false }: { market: MarketRo
               return (
                 <tr key={amount}>
                   <th scope="row" className="app-num">
-                    {num.volume(amount, market.quote)}
+                    {amountOf(amount)}
                   </th>
                   {walk.kind === 'priced' ? (
                     <>
-                      <td className="app-num">
-                        {num.coin(walk.units)} {base}
-                      </td>
+                      <td className="app-num">{num.coin(walk.units)}</td>
                       {compact ? null : <td className="app-num">{bare(market, walk.average)}</td>}
                       <td className="app-num">{num.share(walk.gap)}</td>
                     </>

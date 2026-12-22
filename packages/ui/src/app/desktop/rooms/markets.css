@@ -46,13 +46,24 @@
     background: var(--app-portfolio-accent);
     transform: translate(-50%, -50%);
   }
-  .mk-room .ws-main:has(> .vm-below) > .mk-table {
-    flex: none;
+  .mk-room .ws-main:has(> .vm-below) > .mk-table,
+  .mk-room .ws-main:has(> .vm-below) > .mk-table :is(.mk-grid, .app-gridscroll) {
+    flex: 0 1 auto;
   }
   .mk-room .vm-below {
     display: flex;
-    flex: 1 1 0;
+    flex: 1 0 40%;
     min-block-size: 0;
+  }
+  .mk-room .ws-main:has(> .vm-below) > .mk-overview:has(.mk-ranges) {
+    block-size: auto;
+  }
+  .mk-room .ws-main:has(> .vm-below) > .mk-overview:has(.mk-ranges) :is(.mk-ranges, .mk-drivers) {
+    flex: none;
+  }
+  .mk-room .ws-main:has(> .vm-below) > .mk-overview:has(.mk-ranges) .mk-drivers > li {
+    flex: none;
+    block-size: var(--app-portfolio-row);
   }
   .mk-room .vm-below > .ws-row {
     flex: 1 1 auto;
