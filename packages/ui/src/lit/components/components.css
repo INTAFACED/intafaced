@@ -176,7 +176,7 @@
 }
 .lit-segmented button {
   flex: 1;
-  min-height: calc(var(--lit-control-h) - 6px);
+  min-height: calc(var(--lit-control-h) - var(--lit-segment-inset, 6px));
   min-width: 24px;
   /* A label too long for its share folds onto a second line with room above and below it, clear of the track's rim. */
   padding-block: 4px;
@@ -1045,7 +1045,7 @@
   background: color-mix(in srgb, var(--lit-down) 88%, var(--lit-text-1));
 }
 .lit-button[data-size='sm'] {
-  min-block-size: 32px;
+  min-block-size: min(32px, var(--lit-control-h));
   min-inline-size: 32px;
   padding-inline: 12px;
   font-size: var(--lit-type-label-size);
@@ -3331,10 +3331,10 @@ button.lt-book-last-price {
   gap: 0;
 }
 [data-lit-keys='joined'] > .lit-button {
-  inline-size: 34px;
-  min-inline-size: 34px;
-  block-size: 34px;
-  min-block-size: 34px;
+  inline-size: var(--lit-joined-key, 34px);
+  min-inline-size: var(--lit-joined-key, 34px);
+  block-size: var(--lit-joined-key, 34px);
+  min-block-size: var(--lit-joined-key, 34px);
   padding: 0;
   transition: none;
   border: 1px solid var(--lit-line);
@@ -3343,8 +3343,8 @@ button.lt-book-last-price {
   color: var(--lit-text-1);
 }
 [data-lit-keys='joined'] > .lit-button + .lit-button {
-  inline-size: 33px;
-  min-inline-size: 33px;
+  inline-size: calc(var(--lit-joined-key, 34px) - 1px);
+  min-inline-size: calc(var(--lit-joined-key, 34px) - 1px);
   border-inline-start-width: 0;
 }
 [data-lit-keys='joined'] > .lit-button:first-child {
@@ -3665,11 +3665,15 @@ button.lt-book-last-price {
 /* Filled secondary keys (the perps desk, as the redesign's S01 draws its Deposit and Trade keys; issue 14361): the
    raised fill with no edge, the kit's lift on hover. A key that is off keeps the kit's off look. */
 [data-lit-secondary='filled'] .lit-button[data-tone='secondary']:not(:disabled, [aria-disabled='true']) {
-  background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
+  background: var(--lit-key-fill, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
   box-shadow: none;
 }
 [data-lit-secondary='filled'] .lit-button[data-tone='secondary']:hover:not(:disabled, [aria-disabled='true']) {
-  background: color-mix(in srgb, var(--lit-text-1) 8%, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
+  background: color-mix(
+    in srgb,
+    var(--lit-text-1) 8%,
+    var(--lit-key-fill, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)))
+  );
   box-shadow: none;
 }
 /* Tabs on one line (the perps desk's positions under their title; issue 14361): the tabs' look, closer together, never
