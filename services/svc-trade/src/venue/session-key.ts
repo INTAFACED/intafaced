@@ -1,4 +1,5 @@
 import type { Principal } from '@intafaced/auth';
+import { TRADING_SESSION_HOURS } from '@intafaced/contracts/protocol-trading-session';
 import { SESSION_KEY_NAME, SESSION_KEY_NAMES } from '@intafaced/contracts/trade-venue-door';
 import type { AsOf, UserVenueAgent, UserVenueDescriptor, VenueRefusal, VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import type { PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
@@ -12,7 +13,7 @@ import {
   type UserVenueDoor,
 } from './user-venue-door.js';
 
-export const SESSION_KEY_TTL_MS = 8 * 60 * 60 * 1000;
+export const SESSION_KEY_TTL_MS = TRADING_SESSION_HOURS * 60 * 60 * 1000;
 
 const baseName = (name: string) => name.replace(/ valid_until \d+$/, '').trim();
 const isSessionName = (name: string) => SESSION_KEY_NAMES.includes(name);
@@ -210,7 +211,11 @@ export class SessionKeys {
     const asOf = agents.asOf.getTime();
     const live = agents.value.filter((a) => a.validUntil === null || a.validUntil.getTime() > asOf);
     const holderOf = (name: string) => live.find((a) => baseName(a.name) === name) ?? null;
-    const latest = this.latestOf(all, sid);
+    const latest =
+      all.findLast((p) => {
+        const holder = p.sid === sid ? holderOf(p.agentName) : null;
+        return holder !== null && sameAddress(holder.address, p.agentAddress);
+      }) ?? this.latestOf(all, sid);
     const own = latest && isSessionName(latest.agentName) ? { ...latest, holder: holderOf(latest.agentName) } : null;
     if (own?.holder && sameAddress(own.holder.address, own.agentAddress)) return { name: own.agentName, replaces: null };
     const held = SESSION_KEY_NAMES.flatMap((name) => {
@@ -260,15 +265,28 @@ export class SessionKeys {
     return { venue, account, all, every, ends, agents, live };
   }
 
+  private runningOrLatest(
+    sid: string,
+    all: readonly Parsed[],
+    ends: ReadonlyMap<string, StoredVenueAction>,
+    agents: AsOf<readonly UserVenueAgent[]>,
+  ): SessionKeyView | null {
+    const latest = this.latestOf(all, sid);
+    if (!latest) return null;
+    const shown = this.view(latest, all, ends, agents);
+    if (shown.state !== 'awaiting_signature') return shown;
+    const running = all.filter((p) => p.sid === sid).map((p) => this.view(p, all, ends, agents));
+    return running.findLast((one) => one.state === 'live') ?? shown;
+  }
+
   async status(principal: Principal, owner: string): Promise<SessionStatus> {
     const sid = this.sid(principal);
     const { venue, account, all, ends, agents, live } = await this.read(principal, owner);
-    const latest = this.latestOf(all, sid);
     const places = sessionPlaces(venue.venue, agents);
     return {
       venueId: venue.venue.id,
       owner: account.owner,
-      current: latest ? this.view(latest, all, ends, agents) : null,
+      current: this.runningOrLatest(sid, all, ends, agents),
       next: { replaces: this.slot(sid, all, { agents, limit: places.limit, live }).replaces },
       places,
       asOf: agents.asOf,

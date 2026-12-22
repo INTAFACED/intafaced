@@ -13,7 +13,7 @@ import {
   type VenueUp,
 } from '../../venue-api';
 import { heldKeys, useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
-import { SessionStartHere, useSessionWanted } from '../../venue/VenueSession';
+import { SessionFirst, SessionStartHere, useSessionFirst, useSessionWanted } from '../../venue/VenueSession';
 import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
 import { venueCopy } from '../../venue/venue-copy';
 import { Button, Field } from '@intafaced/ui/lit';
@@ -308,6 +308,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
   const reading = review.stage === 'reading';
   const note: Note = review.problem ? { tone: 'bad', text: review.problem } : (edited?.note ?? null);
   const confirmLabel = shown?.replacement ? t('Confirm replace') : t('Confirm amend');
+  const sessionFirst = useSessionFirst();
   return !signing ? (
     <Sheet
       open
@@ -323,7 +324,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
           <Button tone="secondary" disabled={busy} onClick={onClose}>
             {t('Close')}
           </Button>
-          {review.shown || review.leaving ? (
+          {review.shown && sessionFirst ? null : review.shown || review.leaving ? (
             <Button
               tone="primary"
               busy={busy || review.stage === 'checking'}
@@ -410,7 +411,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
           {note.text}
         </p>
       ) : null}
-      <SessionStartHere code={note?.code} />
+      {review.shown ? <SessionFirst /> : <SessionStartHere code={note?.code} onLive={startReview} />}
     </Sheet>
   ) : null;
 }
