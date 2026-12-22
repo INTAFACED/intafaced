@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueOrder, VenuePosition } from '../features/trade/venue-api';
 import { searchAnswerCopy } from './search-answer-copy';
-import { answerAsk, type AnswerWorld, type OwnAccount } from './search-answers';
+import type { DeskAsk } from '../shared/desk-ask';
+import { answerAsk, type AnswerWorld, type OwnAccount, type SpotDraft } from './search-answers';
 import { nearestCoin, readAsk } from './search-ask';
 
 const COINS = new Map([
@@ -46,7 +47,7 @@ const order = (id: string, symbol: string, side: 'buy' | 'sell', over: Partial<V
   symbol,
   side,
   type: 'limit',
-  timeInForce: 'gtc',
+  timeInForce: 'GTC',
   price: '1900',
   amount: '1.5',
   filled: '0',
@@ -82,7 +83,9 @@ function ask(typed: string, over: Partial<AnswerWorld> = {}) {
   });
 }
 const handed = (typed: string, over?: Partial<AnswerWorld>) =>
-  ask(typed, over).rows.flatMap((row) => (row.act.do === 'desk' ? [row.act.ask] : row.act.do === 'spot' ? [row.act.draft] : []));
+  ask(typed, over).rows.flatMap<DeskAsk | SpotDraft>((row) =>
+    row.act.do === 'desk' ? [row.act.ask] : row.act.do === 'spot' ? [row.act.draft] : [],
+  );
 
 describe('what the command window offers for a sentence', () => {
   // Catches: one reading of a bare number being picked for the person, which can be off by the price of the coin.
@@ -109,6 +112,9 @@ describe('what the command window offers for a sentence', () => {
   // Catches: a sale that would turn a long into a short without saying so.
   it('says what a sale does to the position already held', () => {
     expect(ask('sell 1 coins btc').rows[0]!.hint).toContain('closes your long and opens 0.75 BTC short');
+    expect(ask('sell 1 coins btc').rows[0]!.hint, 'the warning stands before the part a narrow window cuts off').toMatch(
+      /opens 0\.75 BTC short · BTC-PERP, at market$/,
+    );
     expect(ask('sell 0.1 coins btc').rows[0]!.hint).toContain('leaves 0.15 BTC long');
     expect(ask('buy 1 coins eth').rows[0]!.hint).toContain('leaves 2 ETH short');
   });

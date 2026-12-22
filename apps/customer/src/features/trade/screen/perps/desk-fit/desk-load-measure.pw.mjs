@@ -194,10 +194,27 @@ async function streaming({ page, clock }) {
   await frames(clock, 20);
 }
 
+async function newestShown(page, clock) {
+  await page.evaluate(() => window.__feed.stop());
+  await frames(clock, 40);
+  return page.evaluate(() => {
+    const digits = (text) => (text ?? '').replace(/[^0-9.]/g, '');
+    const last = window.__feed.lastTrade;
+    return [...document.querySelectorAll('[data-testid="perps-chart"]')].map((chart) => {
+      const { tradeId, price } = last[chart.querySelector('[data-market]').dataset.market];
+      const shown = chart.querySelector('[data-testid="perps-chart-last"]');
+      return shown.dataset.tradeId === tradeId && Number(digits(shown.textContent)) === Number(price);
+    });
+  });
+}
+
 const PARTS = {
   async stream(desk, save) {
     const { page, cdp, calls, clock } = desk;
     save('connections', await channelsOf(page));
+    await clock.pause();
+    await frames(clock, 20);
+    save('quiet', await marketSecond(desk));
     await streaming(desk);
     const before = calls.requests;
     save('stream', await marketSecond(desk));
@@ -214,7 +231,8 @@ const PARTS = {
           .slice(0, 45),
       ),
     });
-    if (!PLAN.profile) return;
+    save('newest', await newestShown(page, clock));
+    if (!PLAN.profile || desk.rep > 1) return;
     await cdp.send('Profiler.enable');
     await cdp.send('Profiler.start');
     await frames(clock, FRAMES_A_SECOND / 2);
@@ -316,7 +334,7 @@ for (const count of BUILDS.length === 0 ? [] : PLAN.counts)
             fs.writeFileSync(path.join(OUT, `${part}-${count}-${name}-${rep}.json`), JSON.stringify(result, null, 1));
           };
           const page = await (await browser.newContext()).newPage();
-          await PARTS[part](await openLoadedDesk(page, name, count), save);
+          await PARTS[part]({ ...(await openLoadedDesk(page, name, count)), rep }, save);
           if (part === 'stream' && rep === 1) await page.screenshot({ path: path.join(OUT, `${part}-${count}-${name}.png`) });
           await page.context().close();
         }

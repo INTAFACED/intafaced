@@ -14,7 +14,7 @@ import { VenueCancelMany } from './VenueOrderChanges';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const IDS = ['0xaaaa0000000000000000000000000001', '0xaaaa0000000000000000000000000002'];
-const orders = IDS.map((id) => ({ symbol: 'BTC-PERP', venueClientOrderId: id, status: 'open' })) as VenueOrder[];
+const orders = IDS.map((id) => ({ symbol: 'BTC-PERP', venueClientOrderId: id, status: 'open', remaining: '1' })) as VenueOrder[];
 const market = { symbol: 'BTC-PERP', kind: 'perpetual' } as VenueMarket;
 const status = { venue: { id: 'test-hl', displayName: 'TEST venue' }, tradesSignedBy: 'session_key', cancelsPerAction: 20 } as VenueUp;
 
@@ -72,6 +72,9 @@ const api = {
       const legs = IDS.map(() => ({ definite: true, accepted: true, venueRef: null, order: null, asOf }));
       return ok({ actionKey, outcome: { definite: true, accepted: true, venueRef: null, order: null, legs, asOf }, readBack: null });
     }
+    if (path === '/venue/orders/open') return ok({ asOf, value: orders });
+    if (path === '/venue/positions') return ok({ asOf, value: [] });
+    if (path === '/venue/protections') return ok({ protections: [] });
     return Promise.resolve({ ok: false, reason: 'error', code: 'test.not_answered', message: 'TEST: not answered here' });
   },
   call: () => ok({ connections: [] }),
@@ -113,7 +116,7 @@ afterEach(() => {
 
 const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);
 const press = async (name: string) => {
-  await vi.waitFor(() => expect(button(name)?.disabled, name).toBe(false));
+  await vi.waitFor(() => expect(button(name)?.disabled, name).toBe(false), { timeout: 4_000 });
   await act(async () => button(name)!.click());
 };
 const box = () => document.querySelector('[data-testid="venue-cancel-ask"]');

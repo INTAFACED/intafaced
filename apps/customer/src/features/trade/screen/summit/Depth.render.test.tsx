@@ -154,11 +154,17 @@ describe('the order book', () => {
     expect(toTicket).toHaveBeenLastCalledWith('sell', { price: '99', size: '0.01', review: false });
   });
 
-  it('claims nothing when the ticket did not take the price', async () => {
-    toTicket.mockReturnValue(false);
+  it.each([false, undefined])('claims nothing when the ticket answers %s to a price', async (answered) => {
+    toTicket.mockReturnValue(answered);
     await mount();
     await click(keyAt('102.5'));
     expect(one('perps-book-said').querySelector('[role="status"]')?.textContent).toBe('');
+  });
+
+  it('names its two keys by what they do to the ticket', async () => {
+    await mount();
+    expect(one('perps-book-long').getAttribute('aria-label')).toBe('Set the ticket to long on BTC-PERP');
+    expect(one('perps-book-short').getAttribute('aria-label')).toBe('Set the ticket to short on BTC-PERP');
   });
 
   it('holds every price still while the pointer is on the book, keeps its sizes live, and follows again after', async () => {
