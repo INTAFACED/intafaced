@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // When one of main's runs ends red, tells the pull request that broke it what fails, on that pull request. Nothing takes a
 // change back by itself: whoever merged it fixes it or takes it back, and the beta stays on the last version that passed
-// everything (Nino, 22 Dec 2026, project-state#5207). project-state's machine/run/take_back.py wakes the chat behind it.
+// everything (Nino, 22 Dec 2026, project-state#5207). project-state's machine/run/lost-watch.py wakes the chat behind it.
 //
 // Usage: GH_TOKEN=… GITHUB_REPOSITORY=… node tooling/ci/main-trust.mjs <run id> [--print]
 import { githubFetch, githubToken } from './github-fetch.mjs';
