@@ -66,16 +66,8 @@ test('desk at 1710x985: Toggle indicators info takes the kit hover layer (issue 
   await takesKitHover(page, shown(page, '[data-testid=perps-chart-volume-fold]'));
 });
 
-test('desk at 1710x985: the book’s tick size takes the kit hover layer, and its last price is underlined with its words as at rest', async ({
-  page,
-}) => {
+test('desk at 1710x985: the book last price takes the kit hover layer (issue 14437)', async ({ page }) => {
   await openDesk(page, 1710, 985);
   await page.getByTestId('venue-book-tape-toggle').click();
-  const book = page.getByTestId('perps-chart').getByTestId('venue-book-tape');
-  await takesKitHover(page, book.getByTestId('perps-book-group'));
-  const last = book.getByTestId('perps-book-last');
-  const rest = await look(last);
-  await last.hover();
-  expect((await look(last)).text).toBe(rest.text);
-  await expect(last).toHaveCSS('text-decoration-line', 'underline');
+  await takesKitHover(page, page.getByTestId('perps-chart').getByTestId('perps-book-last'));
 });

@@ -184,8 +184,7 @@ export function DeskMarkets({
       const name = r.name ?? r.id;
       if (r.halted) return { ...r, name: t('Halted name', { symbol: name }) };
       if (!wide || r.kind === kind) return r;
-      if (r.kind === 'unlisted') return { ...r, name: t('Unlisted name', { symbol: name }) };
-      return { ...r, tag: t(r.kind === 'spot' ? 'Spot tag' : 'Perp tag') };
+      return { ...r, name: t(r.kind === 'unlisted' ? 'Unlisted name' : r.kind === 'spot' ? 'Spot name' : 'Perp name', { symbol: name }) };
     });
     return movers ? moversOf(all, movers) : all;
   }, [symbols, listing, tickers, quotes, movers, t, wide, kind]);

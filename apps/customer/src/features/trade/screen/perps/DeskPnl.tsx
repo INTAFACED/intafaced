@@ -97,7 +97,6 @@ export function AccountPnl({
       label={t('Pnl views')}
       value={view}
       onChange={showView}
-      marks={{ 'data-lit-part': 'views' }}
       options={[
         { value: 'lines', label: t('View lines') },
         { value: 'calendar', label: t('View calendar') },

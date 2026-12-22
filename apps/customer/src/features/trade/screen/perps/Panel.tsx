@@ -160,7 +160,6 @@ export function Panel({
   title,
   mark,
   account = false,
-  everyMarket = false,
   figures,
   tools,
   strip,
@@ -174,7 +173,6 @@ export function Panel({
   title?: string;
   mark?: React.ReactNode;
   account?: boolean;
-  everyMarket?: boolean;
   figures?: React.ReactNode;
   tools?: React.ReactNode;
   strip?: React.ReactNode;
@@ -229,7 +227,7 @@ export function Panel({
       >
         <PanelGrip head={head} name={name} held />
         {account ? null : <LinkKey head={head} />}
-        {account || (everyMarket && wide) || type === 'watchlist' || type === 'scanner' ? null : (
+        {account || type === 'watchlist' || type === 'scanner' ? null : (
           <span className="pd-head-cell pd-head-search">
             <HeadMarketSearch markets={head.perps} shown={head.market} choose={head.choose} narrow={narrows ? setNarrowed : undefined} />
             {narrowed ? (

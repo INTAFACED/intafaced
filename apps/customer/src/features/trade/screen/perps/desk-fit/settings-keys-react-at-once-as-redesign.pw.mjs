@@ -56,8 +56,8 @@ test('desk settings and shortcuts: the close key, a list, ticks and group tabs r
 
   const pageKey = page.getByTestId('perps-settings-tab-orders');
   expect(await read(pageKey, ['padding-left', 'padding-right', 'border-top-left-radius'])).toEqual({
-    'padding-left': '8px',
-    'padding-right': '8px',
+    'padding-left': '12px',
+    'padding-right': '4px',
     'border-top-left-radius': '4px',
   });
 

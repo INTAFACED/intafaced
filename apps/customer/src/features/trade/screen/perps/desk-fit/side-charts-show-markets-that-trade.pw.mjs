@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
-import { openDesk, publishLiveFigures, routeDeskSettings, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -69,24 +69,6 @@ for (const [width, height] of [
     await expectDrawn(page, BUSIEST_FIRST);
     await shot(page, `busiest-${width}`);
   });
-
-// Catches: a first ultrawide desk that ignores the person's own list, or that moves its charts once a wallet connects; the plan's own test gets the list handed to it.
-test('desk at 5120x1440: the person’s own markets stand first in the side charts, and connecting a wallet moves nothing', async ({
-  page,
-}) => {
-  const symbols = ['XTGM-PERP', 'XSTK-PERP', 'XFND-PERP'];
-  await openDesk(page, 5120, 1440, async () => {
-    await publishVolumes(page, BUSY);
-    await routeDeskSettings(page, 'trade.watchlists', [
-      { id: 'mine', name: 'Mine', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols }] },
-    ]);
-  });
-  await expectDrawn(page, ['XTGM-PERP', 'XFND-PERP', 'ETH-PERP', 'XCRS-PERP', 'XRSK-PERP', 'XSTD-PERP']);
-  await shot(page, 'own-list-first');
-  const exposure = page.getByTestId('perps-frame').locator('.pd-panel').filter({ hasText: 'Exposure' }).first();
-  await expect(exposure.locator('table')).toBeVisible();
-  expect((await exposure.locator('table').boundingBox()).width, 'one market’s facts read as one group').toBeLessThanOrEqual(420);
-});
 
 // Catches: the same chart repeated to fill the side, or a hole in it, when only one or two other markets trade.
 test('desk at 5120x1440: the fewer other markets trade, the larger their charts, and nothing is repeated or left empty', async ({

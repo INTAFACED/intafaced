@@ -55,11 +55,8 @@
   & .pd-panel-head > .sm-heading {
     flex: 0 1 auto;
     min-inline-size: 0;
-    overflow: hidden;
     padding: 0;
     line-height: 1.25rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   & .pd-head-market {
     margin-inline-start: 0.1875rem;
@@ -123,18 +120,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  & .pd-panel-head > .pd-head-title-at > .account-head {
-    gap: 1.5rem;
-    margin-inline-end: -0.5rem;
+  & .pd-head-title-at > .account-head {
     justify-content: space-between;
-    & > .ac-head-keys {
-      flex: none;
-      gap: 0.25rem;
-    }
-    & .deposit {
+    & > .deposit {
       flex: none;
       block-size: 1.5rem;
-      padding-inline: 0.4375rem;
+      padding-inline: 0.5rem;
       font-size: var(--lit-type-label-size);
       font-weight: 530;
     }
@@ -161,45 +152,12 @@
     }
   }
 
-  /* In a column too narrow for its name and every key, the second key waits in the panel's menu; the keyboard still finds it. */
-  @container panel-head (width < 18rem) {
-    & .pd-head-title-at > .account-head > .ac-head-keys > .deposit + .deposit:not(:focus-visible) {
-      position: absolute;
-      opacity: 0;
-      pointer-events: none;
-    }
-  }
-  @container panel-head (width < 13rem) {
-    &
-      .chrome-actions
-      :is([data-type='watchlist'] [data-table-key], [data-testid='account-privacy']):not(:focus-visible, [aria-expanded='true']) {
-      position: absolute;
-      inset-inline-end: 1.5rem;
-      opacity: 0;
-      pointer-events: none;
-    }
-    & .pd-head-title-at > .account-head .deposit {
-      padding-inline: 0.25rem;
-    }
-  }
-
   & .pd-panel-head > .chrome-actions {
     flex: none;
-    gap: 0;
+    gap: 0.125rem;
     margin-inline-end: -0.25rem;
     & > :is(span:not([class]), .pd-head-table-key) {
       display: contents;
-    }
-  }
-  & .chrome-actions > .pd-head-rows {
-    margin-inline-end: 0.375rem;
-  }
-  /* A list narrowed to one market in a short head keeps its own keys; every venue's rows wait in the panel's menu. */
-  @container panel-head (width < 26rem) {
-    & .chrome-actions [data-testid='perps-blotter-venues']:not(:focus-visible, [aria-pressed='true']) {
-      position: absolute;
-      opacity: 0;
-      pointer-events: none;
     }
   }
   & .chrome-actions .chrome-btn {
@@ -215,10 +173,7 @@
   }
   & .pdo-views.chain-header {
     gap: 1rem;
-    block-size: 2rem;
     padding: 0;
-    border: 0;
-    background: none;
     & .chain-tab {
       block-size: 2rem;
       padding: 0;
@@ -229,7 +184,7 @@
       color: var(--sm-soft);
       font-size: var(--lit-type-label-size);
       font-weight: 470;
-      &.is-active {
+      &[aria-checked='true'] {
         border-block-end-color: currentColor;
         color: var(--ds-summit-text);
         font-weight: 560;
@@ -259,10 +214,6 @@
     & > .chart-tools {
       margin-inline-end: -0.4375rem;
     }
-  }
-
-  & [data-type='watchlist'] .pdm > .pdm-table {
-    flex: 0 1 auto;
   }
 
   & .pd-head-title-at .pdm-own-order {

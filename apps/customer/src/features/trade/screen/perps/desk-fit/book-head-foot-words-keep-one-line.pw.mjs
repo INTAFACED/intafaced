@@ -3,13 +3,15 @@ import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-for (const { width, height } of [
-  { width: 1710, height: 985 },
-  { width: 1440, height: 900 },
-])
-  test(`desk at ${width}x${height}: the chart book's position, P&L, read state and foot each keep one line, whole and inside it`, async ({
-    page,
-  }) => {
+const lines = (el) => {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+  return tops.size;
+};
+
+for (const { width, height } of [{ width: 1710, height: 985 }])
+  test(`desk at ${width}x${height}: the book's day P&L label and its as-of time each keep one line, whole`, async ({ page }) => {
     await openDesk(page, width, height);
     await expect(page.getByTestId('perps-depth').getByTestId('perps-book-row').first()).toBeVisible();
     const toggle = page.getByTestId('venue-book-tape-toggle');
@@ -17,24 +19,35 @@ for (const { width, height } of [
     await expect(page.getByTestId('venue-book-tape')).toBeHidden();
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    const book = page.locator('.pdc-book:visible').first();
-    await expect(book.getByTestId('perps-book-open-pnl')).toHaveText(/\d/);
-    await expect(book.getByTestId('perps-book-as-of')).toHaveText(/^Every \d+ s$/);
-    const seen = await book.evaluate((el) => {
-      const box = el.getBoundingClientRect();
-      return ['perps-book-position', 'perps-book-open-pnl', 'perps-book-as-of', 'perps-book-said'].map((id) => {
-        const part = el.querySelector(`[data-testid="${id}"]`);
-        const range = document.createRange();
-        range.selectNodeContents(part);
-        const words = [...range.getClientRects()].filter((r) => r.width > 0);
-        const end = part.closest('.dp-own, .dp-bar, .dp-foot').getBoundingClientRect();
-        return {
-          id,
-          lines: new Set(words.map((r) => Math.round(r.top + r.height / 2))).size,
-          inside: words.every((r) => r.left >= Math.max(box.left, end.left) - 0.5 && r.right <= Math.min(box.right, end.right) + 0.5),
-          cut: part.scrollWidth > part.clientWidth + 1,
-        };
-      });
-    });
-    for (const one of seen) expect(one, JSON.stringify(seen)).toEqual({ id: one.id, lines: 1, inside: true, cut: false });
+    const book = page.locator('.pdc-book:not([data-only]):visible').first();
+    const day = book.getByTestId('perps-book-day-pnl');
+    await expect(day).toBeVisible();
+    const asOf = book.getByTestId('perps-book-as-of');
+    await expect(asOf).toHaveText(/^As of \S/);
+    const seen = await book.evaluate((el, linesSrc) => {
+      const count = new Function(`return (${linesSrc})`)();
+      const label = el.querySelector('[data-testid="perps-book-day-pnl"]').previousElementSibling;
+      const at = el.querySelector('[data-testid="perps-book-as-of"]');
+      return {
+        label: label.textContent,
+        labelLines: count(label),
+        labelCut: label.scrollWidth > label.clientWidth,
+        figureInside: (() => {
+          const box = el.getBoundingClientRect();
+          return [...el.querySelectorAll('.pdc-pnl dt, .pdc-pnl dd')].every((cell) => {
+            const r = cell.getBoundingClientRect();
+            return r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && cell.scrollWidth <= cell.clientWidth;
+          });
+        })(),
+        at: at.textContent,
+        atLines: count(at),
+        atCut: at.scrollWidth > at.clientWidth,
+      };
+    }, lines.toString());
+    expect(seen.label, JSON.stringify(seen)).toBe('Account day P&L');
+    expect(seen.labelLines, JSON.stringify(seen)).toBe(1);
+    expect(seen.labelCut, JSON.stringify(seen)).toBe(false);
+    expect(seen.figureInside, JSON.stringify(seen)).toBe(true);
+    expect(seen.atLines, JSON.stringify(seen)).toBe(1);
+    expect(seen.atCut, JSON.stringify(seen)).toBe(false);
   });

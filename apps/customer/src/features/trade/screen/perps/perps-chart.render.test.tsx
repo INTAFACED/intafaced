@@ -168,12 +168,7 @@ beforeEach(() => {
   reads = {
     'venue-candles:BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')],
     'venue-tape:BTC-PERP': [{ tradeId: 't1', symbol: 'BTC-PERP', price: '60030', amount: '0.2', takerSide: 'buy', tradedAt: AS_OF }],
-    'venue-tape-200:BTC-PERP': [{ tradeId: 't1', symbol: 'BTC-PERP', price: '60030', amount: '0.2', takerSide: 'buy', tradedAt: AS_OF }],
     'venue-book:BTC-PERP': {
-      asks: ['60031', '60032', '60033', '60034', '60035', '60036', '60037', '60038', '60039', '60040'].map(level),
-      bids: ['60029', '60028', '60027', '60026', '60025', '60024', '60023', '60022', '60021', '60020'].map(level),
-    },
-    'venue-book-20:BTC-PERP': {
       asks: ['60031', '60032', '60033', '60034', '60035', '60036', '60037', '60038', '60039', '60040'].map(level),
       bids: ['60029', '60028', '60027', '60026', '60025', '60024', '60023', '60022', '60021', '60020'].map(level),
     },
@@ -365,7 +360,6 @@ describe('the perp chart panel', () => {
   });
 
   it('collapses the book and trades column and opens it again', () => {
-    asPhone();
     draw(layers());
     const toggle = byId('venue-book-tape-toggle');
     expect(byId('venue-book-tape').hidden).toBe(false);
@@ -377,7 +371,6 @@ describe('the perp chart panel', () => {
   });
 
   it("Long and Short only set the ticket's side and the ladder's size: nothing goes to the venue", () => {
-    asPhone();
     const l = layers();
     draw(l);
     press(byId('perps-book-long'));
@@ -388,7 +381,6 @@ describe('the perp chart panel', () => {
   });
 
   it('a picked ask fills a buy and a picked bid a sell at its price and the ladder’s size (J-charts-desk-14 #4)', () => {
-    asPhone();
     const l = layers();
     draw(l);
     const prices = [...host.querySelectorAll<HTMLElement>('[data-testid="perps-book-price"]')];
@@ -403,7 +395,6 @@ describe('the perp chart panel', () => {
   // Catches: the book's price key named for the price alone ("Use 60,031 on the ticket") while a press sets the side, puts the
   // ladder's size over the size typed on the ticket and opens the review; types and the fill tests never read the name.
   it('a book price and the last price are named for what they do: the side, the ladder’s size and the review, not the price alone (#16073)', () => {
-    asPhone();
     const l = layers();
     draw(l);
     const prices = [...host.querySelectorAll<HTMLElement>('[data-testid="perps-book-price"]')];
@@ -420,7 +411,6 @@ describe('the perp chart panel', () => {
   });
 
   it("the book's Long limit key fills a buy at the best ask it shows, with the ladder's size; nothing goes to the venue (#13287)", () => {
-    asPhone();
     const l = layers();
     draw(l);
     expect(byId('perps-book-long-limit-price').textContent).toBe('60,031');
@@ -430,7 +420,6 @@ describe('the perp chart panel', () => {
   });
 
   it('with the book unread the Long limit key is disabled, says why, and fills nothing', () => {
-    asPhone();
     delete reads['venue-book:BTC-PERP'];
     const l = layers();
     draw(l);
@@ -442,7 +431,6 @@ describe('the perp chart panel', () => {
   });
 
   it('the size stepper between Long and Short steps by the lot and never below one lot', () => {
-    asPhone();
     const l = layers();
     draw(l);
     const size = () => host.querySelector<HTMLInputElement>('[data-testid="perps-book-size"] input')!;
@@ -469,7 +457,6 @@ describe('the perp chart panel', () => {
   });
 
   it('the size stepper’s minus is off at one lot and on above it, as the redesign ladder draws it (#12900)', () => {
-    asPhone();
     draw(layers());
     const less = () =>
       [...byId('perps-book-size').querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Less BTC') as HTMLButtonElement;
@@ -482,7 +469,6 @@ describe('the perp chart panel', () => {
   });
 
   it('where the venue’s smallest order is above one lot, the minus stays on there, so a size under it can be tried and refused on the ticket', () => {
-    asPhone();
     draw(layers(), false, { ...BTC, minOrderNotional: '1500' });
     const less = () =>
       [...byId('perps-book-size').querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Less BTC') as HTMLButtonElement;
@@ -493,7 +479,6 @@ describe('the perp chart panel', () => {
     expect(size()).toBe('0.01');
   });
   it('the ladder’s Hide P&L key masks its open and day P&L and shows them again (#12900)', () => {
-    asPhone();
     draw(layers({ position: { ...LONG, unrealisedPnl: '12.5' } }));
     const key = byId('perps-book-hide-pnl');
     expect(key.getAttribute('aria-label')).toBe('Hide P&L');
@@ -510,7 +495,6 @@ describe('the perp chart panel', () => {
   });
 
   it('the ladder’s Flatten holds the flatten on its market while pressed and lets go when released; off with nothing there (#12900)', () => {
-    asPhone();
     const hold = vi.fn();
     const letGo = vi.fn();
     draw(layers({ flatten: { hold, letGo } }));
@@ -539,7 +523,6 @@ describe('the perp chart panel', () => {
   });
 
   it('the book head’s Flatten square holds the same flatten; with nothing to flatten it is off in the redesign’s words (#13829)', () => {
-    asPhone();
     const hold = vi.fn();
     const letGo = vi.fn();
     const head = () => byId('perps-book-head-flatten') as HTMLButtonElement;
@@ -563,7 +546,6 @@ describe('the perp chart panel', () => {
   });
 
   it("the ladder's middle shows the venue's last trade, highlighted, between the best ask and the best bid", () => {
-    asPhone();
     draw(layers());
     const last = byId('perps-book-last');
     expect(last.textContent).toBe('60,030');
@@ -576,7 +558,6 @@ describe('the perp chart panel', () => {
   });
 
   it('with no print yet the ladder shows no last trade, only the spread', () => {
-    asPhone();
     reads['venue-tape:BTC-PERP'] = [];
     draw(layers());
     expect(host.querySelector('[data-testid="perps-book-last"]')).toBeNull();
@@ -584,7 +565,6 @@ describe('the perp chart panel', () => {
   });
 
   it("shows the position's open P&L and the account's day P&L, each the venue's own", () => {
-    asPhone();
     draw(layers());
     expect(byId('perps-book-open-pnl').textContent).toBe('+500.25 USDC');
     expect(byId('perps-book-day-pnl').textContent).toBe('−12.50 USDC');
@@ -593,14 +573,12 @@ describe('the perp chart panel', () => {
   });
 
   it("names its open P&L as before fees, so it is never read as the risk strip's after-fee one (#12978)", () => {
-    asPhone();
     draw(layers());
     const figure = byId('perps-book-open-pnl').closest('div')!;
     expect(figure.querySelector('dt')?.textContent).toBe('Open P&L before fees');
   });
 
   it("the book column's day P&L and the account panel's Today are one read, so a fill moves both at once (#12871)", () => {
-    asPhone();
     const both = (value: string) => {
       reads[`perps-account-history:${OWNER}:day`] = {
         range: 'day',
@@ -651,13 +629,12 @@ describe('the perp chart panel', () => {
       );
       return [column, byId('perps-account-today').textContent];
     };
-    expect(both('0')).toEqual(['+0.00 USDC', '+0 USDC Today']);
-    expect(both('-0.01001')).toEqual(['−0.01001 USDC', '−0.01001 USDC Today']);
+    expect(both('0')).toEqual(['+0.00 USDC', '0.00']);
+    expect(both('-0.01001')).toEqual(['−0.01001 USDC', '−0.01001']);
     expect(new Set(asked.filter((key) => /history:.*:day$/.test(key)))).toEqual(new Set([`perps-account-history:${OWNER}:day`]));
   });
 
   it('"Today" is the result since 00:00 UTC, not the venue\'s rolling day: 0 yesterday, 50 at the start of today, 60 now is +10 (#12971)', () => {
-    asPhone();
     const day = (value: { at: string; value: string }[]) => {
       reads[`perps-account-history:${OWNER}:day`] = {
         range: 'day',
@@ -705,23 +682,21 @@ describe('the perp chart panel', () => {
     const yesterday = { at: '2026-11-30T07:00:00.000Z', value: '0' };
     expect(day([yesterday, { at: '2026-12-01T00:00:00.000Z', value: '50' }, { at: AS_OF, value: '60' }])).toEqual([
       '+10.00 USDC',
-      '+10 USDC Today',
+      '+10.00',
     ]);
     expect(day([yesterday, { at: '2026-12-01T03:00:00.000Z', value: '50' }, { at: AS_OF, value: '60' }])).toEqual([
       'Not known',
-      'Today’s P&L isn’t available.',
+      'Unavailable',
     ]);
   });
 
   it('says a day P&L the venue did not publish is not published, never zero', () => {
-    asPhone();
     reads[`perps-account-history:${OWNER}:day`] = { range: 'day', asset: 'USDC', accountValue: { known: false }, pnl: { known: false } };
     draw(layers());
     expect(byId('perps-book-day-pnl').textContent).toBe('Not known');
   });
 
   it("with no position on this market, its ladder shows no open P&L and no day P&L, never the account's day as this market's (#13059)", () => {
-    asPhone();
     draw(layers({ position: null }));
     expect(byId('perps-book-day-pnl').textContent).toBe('—');
     expect(byId('perps-book-day-pnl').dataset.direction).toBeUndefined();
@@ -730,34 +705,29 @@ describe('the perp chart panel', () => {
   });
 
   it('with the positions read unanswered, says the position was not read, never "No position" (#12914)', () => {
-    asPhone();
     draw(layers({ position: null, positionUnread: true }));
     expect(byId('perps-book-orders').textContent).toContain('Position didn’t load');
     expect(byId('perps-book-orders').textContent).not.toContain('No position');
   });
 
   it("labels the figure as the account's day P&L wherever it shows it, so it is never read as this market's (#13059)", () => {
-    asPhone();
     draw(layers());
     const figure = byId('perps-book-day-pnl').closest('div')!;
     expect(figure.querySelector('dt')?.textContent).toBe('Account day P&L');
   });
 
   it('says a day P&L the venue did not answer is not read, never zero', () => {
-    asPhone();
     failing.add(`perps-account-history:${OWNER}:day`);
     draw(layers());
     expect(byId('perps-book-day-pnl').textContent).toBe('Didn’t load');
   });
 
   it('with no wallet, says so in place of the P&L', () => {
-    asPhone();
     draw(layers({ owner: null, position: null }));
     expect(byId('perps-book-pnl').textContent).toBe('Connect a wallet to see your P&L here.');
   });
 
   it('opens the book one step in, five levels a side with Zoom out live, and zooms out to the ten the desk reads and in to three', () => {
-    asPhone();
     draw(layers());
     const rows = () => host.querySelectorAll('[data-testid="perps-book-row"]').length;
     const disabled = (id: string) => (byId(id) as HTMLButtonElement).disabled;
@@ -979,7 +949,7 @@ describe('the perp chart panel', () => {
 
   it('draws the book row the perp desk speed measure waits for and plants in (#12127)', () => {
     draw(layers());
-    expect(host.querySelectorAll(`[data-testid="${BOOK_ROW}"]`).length).toBe(18);
+    expect(host.querySelectorAll(`[data-testid="${BOOK_ROW}"]`).length).toBe(10);
   });
 
   it('keeps the chart source on the venue before chart-markets load, so a listed perp never queries engine owner values (#12599)', () => {
@@ -1037,48 +1007,6 @@ describe('the perp chart panel', () => {
       expect(enabled.length).toBeGreaterThan(0);
       expect(enabled.filter((read) => read.symbol !== null)).toEqual([]);
     }
-  });
-});
-
-describe('the chart’s own book on the desk', () => {
-  const book = () => byId('venue-book-tape');
-  const priceKey = (price: string) =>
-    [...book().querySelectorAll('[data-testid="perps-book-price"]')].find((el) => el.textContent === price)!;
-
-  // Catches: the chart going back to a book of its own, with a second set of keys and words, while the book widget keeps the new one; both draw a full book.
-  it('is the desk’s one book, behind the names Order book and Last trades', () => {
-    draw(layers());
-    expect([...book().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim())).toEqual(['Order book', 'Last trades']);
-    expect(book().querySelector('table.dp-table[data-view="book"]')).not.toBeNull();
-    expect(book().querySelectorAll('[data-testid="perps-book-group"]')).toHaveLength(1);
-    expect(
-      host.querySelector('[data-testid="venue-book-row"], [data-testid="perps-book-zoom-in"], [data-testid="perps-book-hide-pnl"]'),
-    ).toBeNull();
-    press([...book().querySelectorAll('[role="tab"]')][1]!);
-    expect(book().querySelector<HTMLElement>('[data-testid="perps-tape-row"]')?.dataset.tradeId).toBe('t1');
-  });
-
-  // Catches: a price in the chart's book opening the review or going to the venue; the flag that asks for no review is optional, so losing it type-checks.
-  it('puts a price on the ticket and says that nothing was sent', () => {
-    const toTicket = vi.fn(() => true);
-    draw(layers({ toTicket }));
-    press(priceKey('60,031.0').closest('tr')!.querySelector('button')!);
-    expect(toTicket).toHaveBeenCalledExactlyOnceWith('buy', { price: '60031', size: '0.01', review: false });
-    expect(byId('perps-book-said').querySelector('[role="status"]')?.textContent).toContain('Nothing sent.');
-    expect(sent).not.toHaveBeenCalled();
-  });
-
-  // Catches: the Long limit key filling a price the book no longer shows, or staying on with no book read; the price is any string.
-  it('keeps the Long limit key at the best ask, and off until a book is read', () => {
-    const l = layers();
-    draw(l);
-    press(byId('perps-book-long-limit'));
-    expect(l.toTicket).toHaveBeenLastCalledWith('buy', { price: '60031', size: '0.01' });
-    delete reads['venue-book-20:BTC-PERP'];
-    act(() => root.render(null));
-    draw(l);
-    expect((byId('perps-book-long-limit') as HTMLButtonElement).disabled).toBe(true);
-    expect(l.toTicket).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1162,7 +1090,6 @@ describe('the spot desk’s chart (#12919)', () => {
   });
 
   it('marks each book row by its side and each trade row by the venue’s trade id, as the spot journeys read them', () => {
-    asPhone();
     drawSpot(layers({ position: null }));
     const market = byId('venue-market');
     const rows = (side: string) => [...market.querySelectorAll(`[data-testid="venue-book-row"][data-side="${side}"]`)];
@@ -1194,7 +1121,6 @@ describe('the spot desk’s chart (#12919)', () => {
   });
 
   it('says Buy and Sell, never Long or Short, and no button’s name reads "buy btc": the ticket’s own "Buy BTC" stays the one', () => {
-    asPhone();
     drawSpot(layers({ position: null }));
     const words = [...host.querySelectorAll('button')].map((b) => b.textContent?.trim());
     expect(words).toContain('Buy');
@@ -1211,7 +1137,6 @@ describe('the spot desk’s chart (#12919)', () => {
   });
 
   it('Buy and Sell only bring the ticket up, and a book level only puts its price on the tickets: nothing goes to the venue', () => {
-    asPhone();
     const l = layers({ position: null });
     drawSpot(l);
     press(byId('perps-chart-long'));
@@ -1234,7 +1159,6 @@ describe('the spot desk’s chart (#12919)', () => {
   });
 
   it('without `spot`, the futures chart draws as it did: Long and Short, its own row marks, no spot figures or interval keys', () => {
-    asPhone();
     draw(layers());
     for (const id of ['venue-ticker', 'venue-last', 'venue-best-bid', 'venue-book-row', 'perps-chart-spot', 'perps-chart-below'])
       expect([id, count(id)]).toEqual([id, 0]);

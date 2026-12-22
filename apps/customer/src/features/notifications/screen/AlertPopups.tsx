@@ -64,7 +64,6 @@ function FiredAlertWatch({ userId }: { userId: string }) {
       title: t('While away', { count: alerts.length }),
       description: [...named, ...(more > 0 ? [t('More', { count: more })] : [])].join(' '),
       timeout: 0,
-      kind: 'alert',
     });
   };
   const mine = async (alerts: readonly Notification[]) => {
@@ -87,7 +86,7 @@ function FiredAlertWatch({ userId }: { userId: string }) {
       return;
     }
     if (missed.length > 0) sayAway(missed);
-    for (const alert of fresh) toast.add({ title: alert.title, description: words(alert), timeout: ALERT_POPUP_SHOW_MS, kind: 'alert' });
+    for (const alert of fresh) toast.add({ title: alert.title, description: words(alert), timeout: ALERT_POPUP_SHOW_MS });
   };
 
   const load = useSource(source);
