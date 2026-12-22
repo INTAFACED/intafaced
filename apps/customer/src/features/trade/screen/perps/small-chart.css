@@ -50,7 +50,6 @@
     .chart-body {
       --pc-amount: out;
     }
-    .chart-change > .chart-since,
     .chart-panel .ohlc [data-testid='pc-legend'] > span:not([data-testid], .lt-signed) {
       display: none;
     }
@@ -80,7 +79,8 @@
     .chart-body {
       --pc-compare: out;
     }
-    .chart-header .chart-search {
+    .chart-header .chart-search,
+    .chart-figures > .chart-change {
       display: none;
     }
     .chart-header > .chart-tools {

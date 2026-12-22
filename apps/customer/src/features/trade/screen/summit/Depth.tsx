@@ -82,6 +82,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
   const prints = tape.data?.value ?? null;
   const lastPrice = prints?.[0]?.price ?? null;
   const last = lastPrice === null ? null : parseAmount(lastPrice);
+  const lastWords = lastPrice !== null ? displayAmount(lastPrice) : tape.failure ? t('Last unread') : prints ? t('No trades') : UNKNOWN;
 
   const base = useMemo(
     () =>
@@ -130,7 +131,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
           bps: displayAmount(formatAmount((((spread * 100_000n + bestBid / 2n) / bestBid) * parseAmount('1')) / 10n), 1),
         };
   const middleFit = fitMiddle(room.width, room.rem, {
-    last: `${t('Last')} ${lastPrice === null ? t('No last') : displayAmount(lastPrice)}`,
+    last: `${t('Last')} ${lastWords}`,
     spread: `${t('Spread')} ${spreadWords ? t('Spread value', spreadWords) : t('One side only')}`,
     short: `${t('Spread')} ${spreadWords?.spread ?? t('One side only')}`,
   });
@@ -354,7 +355,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
         <span className="dp-last">
           <span className="dp-name">{t('Last')}</span>
           {lastPrice === null ? (
-            <span data-testid="perps-book-last">{prints || tape.failure ? t('No last') : UNKNOWN}</span>
+            <span data-testid="perps-book-last">{lastWords}</span>
           ) : (
             <Button
               tone="bare"

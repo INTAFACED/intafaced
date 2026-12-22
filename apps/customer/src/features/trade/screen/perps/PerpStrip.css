@@ -113,10 +113,10 @@
     margin: 0 var(--gap) -2.375rem;
     border: 0;
   }
-  .pd .pd-room.summit-room:has(> .bmq-strip) .pd-figures-strip {
-    padding-inline-end: 34.5rem;
+  .pd .pd-room.summit-room:has(> .bmq-strip) > .sm-market:has(> .pd-figures-strip) {
+    padding-inline-end: 33.625rem;
   }
-  .pd .pd-room.summit-room:has(> .bmq-strip [aria-pressed='true']) .pd-figures-strip {
-    padding-inline-end: 60rem;
+  .pd .pd-room.summit-room:has(> .bmq-strip [aria-pressed='true']) > .sm-market:has(> .pd-figures-strip) {
+    padding-inline-end: 59.125rem;
   }
 }
