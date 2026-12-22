@@ -13,7 +13,7 @@ const seen = (sets) => {
 };
 const on = seen(['old', 'old2', 'old5', 'old6', 'old7', 'old8', 'old9', 'old10', 'oldpw']);
 const off = seen(['ready', 'cut8', 'cut9', 'cut10']);
-const again = [...['ready', 'cut8', 'cut9', 'cut10']].flatMap((s) =>
+const again = ['ready', 'cut8', 'cut9', 'cut10'].flatMap((s) =>
   readdirSync(dir)
     .filter((d) => d.startsWith(`${s}-`) && existsSync(`${dir}/${d}/results.json`))
     .flatMap((d) => JSON.parse(readFileSync(`${dir}/${d}/results.json`, 'utf8')).flatMap((r) => (r.id ? [r.id] : []))),

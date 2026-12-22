@@ -1323,7 +1323,7 @@ for (const x of L) {
     // The last batch is written against the cut itself, which has moved on from this branch.
     src =
       x.origin === 'own11' || x.origin === 'own10' || x.origin === 'own8' || x.origin === 'own9'
-        ? execFileSync('git', ['show', `refs/tmp/${/^own1/.test(x.origin) ? 'next' : 'ready'}:${x.file}`], {
+        ? execFileSync('git', ['show', `refs/tmp/${x.origin.startsWith('own1') ? 'next' : 'ready'}:${x.file}`], {
             encoding: 'utf8',
             maxBuffer: 1 << 28,
           })
