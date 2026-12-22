@@ -62,6 +62,7 @@ describe('a remembered wallet', () => {
     expect(connectButton()).toBeUndefined();
     await act(async () => answer([ADDR]));
     expect(shownAddress()).toBe(ADDR);
+    expect(host.textContent).toContain('Base Sepolia (84532)');
     expect(connectButton()).toBeUndefined();
   });
 
