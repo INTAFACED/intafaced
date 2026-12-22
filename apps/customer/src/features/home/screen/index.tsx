@@ -607,7 +607,9 @@ function HomeFace({
       )}
       {fresh && launch && (arriving || !networkUnread) ? (
         <p className="app-balance__change" data-testid="home-new-line">
-          <span className="app-balance__when">{command.t(arriving ? 'Funds on the way' : 'Nothing here yet')}</span>
+          <span className="app-balance__when">
+            {command.t(arriving ? 'Funds on the way' : start.connect ? 'Wallet not counted' : 'Nothing here yet')}
+          </span>
         </p>
       ) : null}
     </div>

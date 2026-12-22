@@ -39,8 +39,8 @@ export function normalizePair(value: string): string {
   return decoded.replace(/[_/]/g, '-').toUpperCase();
 }
 const aliasParameter = /:([A-Za-z][A-Za-z0-9]*)/g;
-export function resolveAlias(room: Room, path: string, search = ''): string | undefined {
-  if (!room.alias) return undefined;
+export function resolveAlias(room: Room, path: string, search = '', alias = room.alias): string | undefined {
+  if (!alias) return undefined;
   const params = matchPath(room.path, path) ?? {};
   const fill = (text: string, encode: boolean) =>
     text.replace(aliasParameter, (whole, name: string) => {
@@ -49,7 +49,7 @@ export function resolveAlias(room: Room, path: string, search = ''): string | un
       const shaped = name === 'pair' ? normalizePair(value) : value;
       return encode ? encodeURIComponent(shaped) : shaped;
     });
-  const [aliasPath = '/', aliasQuery = ''] = room.alias.split('?');
+  const [aliasPath = '/', aliasQuery = ''] = alias.split('?');
   const targetPath = fill(aliasPath, false);
   const query = new URLSearchParams(search);
   for (const [key, value] of new URLSearchParams(fill(aliasQuery, true))) query.set(key, value);

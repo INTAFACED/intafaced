@@ -16,6 +16,7 @@ import {
   rangeKey,
   resolveRange,
   type Breakdown,
+  type PnlLineOf,
   type PnlOverTime,
 } from '../pnl-time-model';
 import { Amount, Card, ErrorNote, Pressed, TableBox } from './parts';
@@ -47,9 +48,9 @@ function usdText(value: string | null, copy: Copy): string {
   return value === null ? copy.t('Not known') : num.moneyChange(value);
 }
 
-function PnlLine({ data, hidden, copy }: { data: PnlOverTime; hidden: boolean; copy: Copy }) {
+function PnlLine({ data, line, hidden, copy }: { data: PnlOverTime; line: PnlLineOf; hidden: boolean; copy: Copy }) {
   const { timeZone } = usePreferences();
-  const points = useMemo(() => pnlLinePoints(data.points), [data.points]);
+  const points = useMemo(() => pnlLinePoints(data.points, line), [data.points, line]);
   return (
     <TimeLine
       interval={data.interval}
@@ -255,7 +256,17 @@ export function usePnlTime(first: string | null, search: string): PnlTime {
   return { ask, range, offset, result };
 }
 
-export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: string; hidden: boolean }) {
+export function PnlTimePart({
+  time,
+  search,
+  hidden,
+  pane,
+}: {
+  time: PnlTime;
+  search: string;
+  hidden: boolean;
+  pane?: { title: string; line: PnlLineOf };
+}) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
   const { ask, range, result, offset } = time;
@@ -289,7 +300,7 @@ export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: s
     const data = result.data;
     body = (
       <>
-        <PnlLine key={search} data={data} hidden={hidden} copy={copy} />
+        <PnlLine key={search} data={data} line={pane?.line ?? 'total'} hidden={hidden} copy={copy} />
         <MissingNote data={data} copy={copy} />
         <p data-testid="money-note" className="app-pline" data-interval={data.interval}>
           {t(INTERVAL_COPY[data.interval])}
@@ -298,6 +309,17 @@ export function PnlTimePart({ time, search, hidden }: { time: PnlTime; search: s
       </>
     );
   }
+
+  if (pane !== undefined)
+    return (
+      <section className="ws-pane pnl-time" aria-label={t('Pnl over time')}>
+        <header className="ws-head">
+          <h2 className="app-head">{pane.title}</h2>
+          <RangePicker key={search} search={search} offset={offset} copy={copy} />
+        </header>
+        <div className="ws-body">{body}</div>
+      </section>
+    );
 
   return (
     <section className="app-pnl-time" aria-label={t('Pnl over time')}>

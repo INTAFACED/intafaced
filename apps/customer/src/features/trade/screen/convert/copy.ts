@@ -158,6 +158,8 @@ const messages = {
   'OTC title': 'Large conversions at the desk price',
   'OTC sign in': 'Sign in for a desk price',
   'OTC lead': 'One firm quote for large sizes.',
+  'OTC visitor lead': 'One firm quote for large sizes. Sign in to ask the desk for one.',
+  'OTC visitor key': 'Sign in for a desk quote',
   'OTC range': 'Desk size range:',
   'OTC range value': '{min} to {max} {asset}',
   'OTC range unread': 'Couldn’t read the size range.',

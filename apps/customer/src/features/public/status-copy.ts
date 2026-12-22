@@ -104,7 +104,7 @@ export const statusCopy = defineCopy('public-status', {
   pageAsOf: 'As of',
   componentsLoading: 'Loading component status…',
   componentsFailed: 'Couldn’t load component status. Nothing here should be read as “all working”.',
-  componentsNone: 'No components are set. The founders have not defined what this page reports on, so no overall status is shown.',
+  componentsNone: 'No components are set, so this page shows no overall status.',
   overall_operational: 'Everything is working',
   overall_degraded: 'Some components are degraded',
   overall_partial_outage: 'Partial outage',

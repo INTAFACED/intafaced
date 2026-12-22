@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pane } from '@intafaced/ui/app';
+import { Key, Pane } from '@intafaced/ui/app';
+import { walletRestCopy } from '../wallet/wallet-rest-copy';
 import { FlowDesk, type FlowState, type FlowSteps } from '../wallet/FlowDesk';
 import { venueWalletCopy } from './venue-wallet-copy';
 
@@ -23,22 +24,26 @@ export function VenueWalletDesk(props: Props) {
   const { state, steps, connected, locked, terms, keys, step, balance, amount, deposit, depositSaid } = props;
   const { destination, withdraw, withdrawSaid, follow, lock } = props;
   const { t } = venueWalletCopy.useCopy();
+  const rest = walletRestCopy.useCopy().t;
   return (
     <div className="wl-flow" data-route="wallet">
       <FlowDesk
         title={t('title')}
         description={t('description')}
-        back={
-          <a className="wl-link" href="/wallet">
-            {t('backToWallet')}
-          </a>
-        }
         state={state}
         steps={steps}
         sideLabel={t('summaryTitle')}
         side={
           <>
-            <Pane title={t('summaryTitle')} testId="venue-desk-summary">
+            <Pane
+              title={t('summaryTitle')}
+              testId="venue-desk-summary"
+              foot={
+                <Key variant="line" href="/wallet">
+                  {rest('allWallets')}
+                </Key>
+              }
+            >
               <p className="wl-note">{t('summaryAddress')}</p>
               <p className="wl-note">{t('summarySign')}</p>
             </Pane>
@@ -84,6 +89,20 @@ export function VenueWalletDesk(props: Props) {
                   <tr key={what}>
                     <th scope="row">{what}</th>
                     <td>{how}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Pane>
+        )}
+        {connected ? null : (
+          <Pane title={t('actionsTitle')} sub={rest('afterConnectWhy')} flush fill testId="venue-desk-after">
+            <table className="wl-table wl-table--side wl-table--checks" aria-label={t('actionsTitle')}>
+              <tbody>
+                {[rest('venueBalance'), t('onItsWay'), t('connectedUntil')].map((what) => (
+                  <tr key={what}>
+                    <th scope="row">{what}</th>
+                    <td>{rest('afterConnect')}</td>
                   </tr>
                 ))}
               </tbody>

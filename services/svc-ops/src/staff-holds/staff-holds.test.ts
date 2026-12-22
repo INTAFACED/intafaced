@@ -22,7 +22,6 @@ import {
 } from '@intafaced/ledger-client';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { approvalPayloadHash } from '../operator-desks.js';
-import { OpsService } from '../ops-service.js';
 import { createOpsRouter } from '../router.js';
 import { StaffHoldDesk, type StaffHoldLedger, type StaffHoldSettings } from './desk.js';
 import { MemoryStaffHoldStore, type StaffHoldStore } from './store.js';
@@ -186,7 +185,7 @@ async function build(
     now: () => new Date(options.ticking ? clock++ : clock),
     onWorkerError: (holdNo) => errors.push(holdNo),
   });
-  const router = createOpsRouter(new OpsService(), undefined, { approvals: ids, staffHolds: desk });
+  const router = createOpsRouter(undefined, { approvals: ids, staffHolds: desk });
   return {
     ids,
     ledger: ledger!,

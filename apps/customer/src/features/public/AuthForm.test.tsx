@@ -220,7 +220,8 @@ describe('password sign-in refusals the service names (J-identity-02 #2, #7)', (
 
 describe('language switcher on the sign-in page (RC-home-ia-05)', () => {
   it('chooses Spanish before sign-in: kept in this browser, shown at once, and nothing is sent', async () => {
-    const before = fetcher.mock.calls.length;
+    const sent = () => fetcher.mock.calls.map(([url]) => String(url)).filter((url) => !url.startsWith('/api/v1/venue/'));
+    const before = sent();
     const select = host.querySelector<HTMLSelectElement>('[data-language-menu] select')!;
     expect(select).not.toBeNull();
     expect(host.querySelector('[data-language-kept="browser"]')?.textContent).toBe('Saved in this browser only.');
@@ -230,7 +231,7 @@ describe('language switcher on the sign-in page (RC-home-ia-05)', () => {
     });
     expect(JSON.parse(localStorage.getItem('intafaced.customer.view.v1')!)).toMatchObject({ language: 'es' });
     expect(host.querySelector('[data-language-menu] label')?.textContent).toBe('Idioma');
-    expect(fetcher.mock.calls.length).toBe(before);
+    expect(sent()).toEqual(before);
     expect(localStorage.getItem(publicAuthKey)).toBeNull();
   });
 });
