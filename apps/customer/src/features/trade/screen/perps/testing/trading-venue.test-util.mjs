@@ -226,25 +226,6 @@ export async function signInWallet(page, venue, done) {
   await expect(sheet).toHaveCount(0);
 }
 
-export const rawDigits = (page) =>
-  page.evaluate(() => {
-    const raw = { test: (text) => /\d\.\d{7,}|\.6354/.test(text) || /(\d{4,}|,\d{3})\.\d{3,}(?! ?USDC|\d)/.test(text) };
-    const found = [];
-    const seen = (el) => el.getClientRects().length > 0;
-    const where = (el) => el.closest('[data-testid]')?.dataset.testid ?? el.className;
-    const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let node = words.nextNode(); node; node = words.nextNode()) {
-      const text = node.textContent.trim();
-      if (raw.test(text) && node.parentElement && seen(node.parentElement)) found.push(`${where(node.parentElement)}: ${text}`);
-    }
-    for (const field of document.querySelectorAll('input'))
-      if (raw.test(field.value) && seen(field)) found.push(`${where(field)} field: ${field.value}`);
-    for (const named of document.querySelectorAll('[aria-label], [title]'))
-      for (const name of [named.getAttribute('aria-label'), named.getAttribute('title')])
-        if (name && raw.test(name) && seen(named)) found.push(`${where(named)} name: ${name}`);
-    return found;
-  });
-
 export async function openTradingDesk(page, width, height, path) {
   let venue;
   await openDesk(
