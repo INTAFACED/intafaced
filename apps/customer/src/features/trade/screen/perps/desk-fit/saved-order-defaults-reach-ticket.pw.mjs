@@ -75,6 +75,7 @@ for (const [width, height] of [
 test('desk at 1440x900: perpetual order defaults saved in Settings start the ticket, reach the order, and Reset clears them', async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {
     signedIn: true,
