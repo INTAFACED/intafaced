@@ -1,0 +1,350 @@
+{
+ "name": "Desk lab",
+ "on": {
+  "push": {
+   "branches": [
+    "proto/lab-50-room-91439e6"
+   ]
+  }
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "defaults": {
+  "run": {
+   "shell": "bash"
+  }
+ },
+ "jobs": {
+  "room-0": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\necho aW1wb3J0IHsgY3JlYXRlUmVxdWlyZSB9IGZyb20gJ25vZGU6bW9kdWxlJzsKY29uc3QgcmVxdWlyZSA9IGNyZWF0ZVJlcXVpcmUocHJvY2Vzcy5hcmd2WzJdICsgJy9wYWNrYWdlLmpzb24nKTsKY29uc3QgeyBjaHJvbWl1bSB9ID0gcmVxdWlyZSgnQHBsYXl3cmlnaHQvdGVzdCcpOwpjb25zdCBiID0gYXdhaXQgY2hyb21pdW0ubGF1bmNoKHsgaGVhZGxlc3M6IHRydWUgfSk7CmNvbnN0IHAgPSBhd2FpdCBiLm5ld1BhZ2UoKTsKcC5vbigncGFnZWVycm9yJywgKGUpID0+IGNvbnNvbGUubG9nKCdQQUdFRVJST1InLCBlLnN0YWNrPy5zbGljZSgwLCA5MDApID8/IGUpKTsKcC5vbignY29uc29sZScsIChtKSA9PiBbJ2Vycm9yJywgJ3dhcm5pbmcnXS5pbmNsdWRlcyhtLnR5cGUoKSkgJiYgY29uc29sZS5sb2cobS50eXBlKCksIG0udGV4dCgpLnNsaWNlKDAsIDUwMCkpKTsKcC5vbigncmVxdWVzdGZhaWxlZCcsIChyKSA9PiBjb25zb2xlLmxvZygnRkFJTEVEJywgci51cmwoKS5zbGljZSgwLCAxNjApLCByLmZhaWx1cmUoKT8uZXJyb3JUZXh0KSk7CnAub24oJ3Jlc3BvbnNlJywgKHIpID0+IHIuc3RhdHVzKCkgPj0gNDAwICYmIGNvbnNvbGUubG9nKHIuc3RhdHVzKCksIHIudXJsKCkuc2xpY2UoMCwgMTYwKSkpOwpsZXQgbiA9IDA7IHAub24oJ3JlcXVlc3QnLCAoKSA9PiBuKyspOwphd2FpdCBwLmdvdG8ocHJvY2Vzcy5hcmd2WzNdLCB7IHdhaXRVbnRpbDogJ2NvbW1pdCcgfSk7CmZvciAobGV0IGkgPSAwOyBpIDwgMTA7IGkrKykgeyBhd2FpdCBuZXcgUHJvbWlzZSgocikgPT4gc2V0VGltZW91dChyLCAyNTAwKSk7IGNvbnN0IHQgPSBhd2FpdCBQcm9taXNlLnJhY2UoW3AuZXZhbHVhdGUoKCkgPT4gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ3Jvb3QnKT8uaW5uZXJIVE1MLmxlbmd0aCA/PyAtMSksIG5ldyBQcm9taXNlKChyKSA9PiBzZXRUaW1lb3V0KCgpID0+IHIoJ1NUVUNLJyksIDIwMDApKV0pOyBjb25zb2xlLmxvZygndCcsIChpICsgMSkgKiAyLjUsICdyZXF1ZXN0cycsIG4sICdyb290JywgdCk7IGlmICh0eXBlb2YgdCA9PT0gJ251bWJlcicgJiYgdCA+IDUwKSBicmVhazsgfQphd2FpdCBQcm9taXNlLnJhY2UoW2IuY2xvc2UoKSwgbmV3IFByb21pc2UoKHIpID0+IHNldFRpbWVvdXQociwgMzAwMCkpXSk7IHByb2Nlc3MuZXhpdCgwKTsK | base64 -d > lab/onepage.mjs; (cd apps/customer && MONEY_HARNESS_PORT=4391 NOTIFY_HARNESS_PORT=4391 pnpm exec vite --config src/features/notifications/screen/harness.vite.config.mjs --port 4391 > ../../lab/vite.log 2>&1 &) ; sleep 8; timeout 60 node lab/onepage.mjs $PWD http://127.0.0.1:4391/home > lab/probe.log 2>&1; pkill -f onfig.src.features || true; pkill -f vite || true; sleep 1; bad=0; timeout 600 pnpm exec playwright test --config apps/customer/src/features/notifications/screen/notifications.playwright.config.mjs  > lab/checks.log 2>&1 || bad=1; exit $bad"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-room0",
+      "path": "lab\n!lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "shots-room0",
+      "path": "lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "room-1": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\necho aW1wb3J0IHsgY3JlYXRlUmVxdWlyZSB9IGZyb20gJ25vZGU6bW9kdWxlJzsKY29uc3QgcmVxdWlyZSA9IGNyZWF0ZVJlcXVpcmUocHJvY2Vzcy5hcmd2WzJdICsgJy9wYWNrYWdlLmpzb24nKTsKY29uc3QgeyBjaHJvbWl1bSB9ID0gcmVxdWlyZSgnQHBsYXl3cmlnaHQvdGVzdCcpOwpjb25zdCBiID0gYXdhaXQgY2hyb21pdW0ubGF1bmNoKHsgaGVhZGxlc3M6IHRydWUgfSk7CmNvbnN0IHAgPSBhd2FpdCBiLm5ld1BhZ2UoKTsKcC5vbigncGFnZWVycm9yJywgKGUpID0+IGNvbnNvbGUubG9nKCdQQUdFRVJST1InLCBlLnN0YWNrPy5zbGljZSgwLCA5MDApID8/IGUpKTsKcC5vbignY29uc29sZScsIChtKSA9PiBbJ2Vycm9yJywgJ3dhcm5pbmcnXS5pbmNsdWRlcyhtLnR5cGUoKSkgJiYgY29uc29sZS5sb2cobS50eXBlKCksIG0udGV4dCgpLnNsaWNlKDAsIDUwMCkpKTsKcC5vbigncmVxdWVzdGZhaWxlZCcsIChyKSA9PiBjb25zb2xlLmxvZygnRkFJTEVEJywgci51cmwoKS5zbGljZSgwLCAxNjApLCByLmZhaWx1cmUoKT8uZXJyb3JUZXh0KSk7CnAub24oJ3Jlc3BvbnNlJywgKHIpID0+IHIuc3RhdHVzKCkgPj0gNDAwICYmIGNvbnNvbGUubG9nKHIuc3RhdHVzKCksIHIudXJsKCkuc2xpY2UoMCwgMTYwKSkpOwpsZXQgbiA9IDA7IHAub24oJ3JlcXVlc3QnLCAoKSA9PiBuKyspOwphd2FpdCBwLmdvdG8ocHJvY2Vzcy5hcmd2WzNdLCB7IHdhaXRVbnRpbDogJ2NvbW1pdCcgfSk7CmZvciAobGV0IGkgPSAwOyBpIDwgMTA7IGkrKykgeyBhd2FpdCBuZXcgUHJvbWlzZSgocikgPT4gc2V0VGltZW91dChyLCAyNTAwKSk7IGNvbnN0IHQgPSBhd2FpdCBQcm9taXNlLnJhY2UoW3AuZXZhbHVhdGUoKCkgPT4gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ3Jvb3QnKT8uaW5uZXJIVE1MLmxlbmd0aCA/PyAtMSksIG5ldyBQcm9taXNlKChyKSA9PiBzZXRUaW1lb3V0KCgpID0+IHIoJ1NUVUNLJyksIDIwMDApKV0pOyBjb25zb2xlLmxvZygndCcsIChpICsgMSkgKiAyLjUsICdyZXF1ZXN0cycsIG4sICdyb290JywgdCk7IGlmICh0eXBlb2YgdCA9PT0gJ251bWJlcicgJiYgdCA+IDUwKSBicmVhazsgfQphd2FpdCBQcm9taXNlLnJhY2UoW2IuY2xvc2UoKSwgbmV3IFByb21pc2UoKHIpID0+IHNldFRpbWVvdXQociwgMzAwMCkpXSk7IHByb2Nlc3MuZXhpdCgwKTsK | base64 -d > lab/onepage.mjs; (cd apps/customer && MONEY_HARNESS_PORT=4391 NOTIFY_HARNESS_PORT=4391 pnpm exec vite --config src/features/money/screen/money.harness.vite.config.mjs --port 4391 > ../../lab/vite.log 2>&1 &) ; sleep 8; timeout 60 node lab/onepage.mjs $PWD http://127.0.0.1:4391/money > lab/probe.log 2>&1; pkill -f onfig.src.features || true; pkill -f vite || true; sleep 1; bad=0; timeout 600 pnpm exec playwright test --config apps/customer/src/features/money/screen/money.playwright.config.mjs  > lab/checks.log 2>&1 || bad=1; exit $bad"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-room1",
+      "path": "lab\n!lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "shots-room1",
+      "path": "lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "room-2": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\necho aW1wb3J0IHsgY3JlYXRlUmVxdWlyZSB9IGZyb20gJ25vZGU6bW9kdWxlJzsKY29uc3QgcmVxdWlyZSA9IGNyZWF0ZVJlcXVpcmUocHJvY2Vzcy5hcmd2WzJdICsgJy9wYWNrYWdlLmpzb24nKTsKY29uc3QgeyBjaHJvbWl1bSB9ID0gcmVxdWlyZSgnQHBsYXl3cmlnaHQvdGVzdCcpOwpjb25zdCBiID0gYXdhaXQgY2hyb21pdW0ubGF1bmNoKHsgaGVhZGxlc3M6IHRydWUgfSk7CmNvbnN0IHAgPSBhd2FpdCBiLm5ld1BhZ2UoKTsKcC5vbigncGFnZWVycm9yJywgKGUpID0+IGNvbnNvbGUubG9nKCdQQUdFRVJST1InLCBlLnN0YWNrPy5zbGljZSgwLCA5MDApID8/IGUpKTsKcC5vbignY29uc29sZScsIChtKSA9PiBbJ2Vycm9yJywgJ3dhcm5pbmcnXS5pbmNsdWRlcyhtLnR5cGUoKSkgJiYgY29uc29sZS5sb2cobS50eXBlKCksIG0udGV4dCgpLnNsaWNlKDAsIDUwMCkpKTsKcC5vbigncmVxdWVzdGZhaWxlZCcsIChyKSA9PiBjb25zb2xlLmxvZygnRkFJTEVEJywgci51cmwoKS5zbGljZSgwLCAxNjApLCByLmZhaWx1cmUoKT8uZXJyb3JUZXh0KSk7CnAub24oJ3Jlc3BvbnNlJywgKHIpID0+IHIuc3RhdHVzKCkgPj0gNDAwICYmIGNvbnNvbGUubG9nKHIuc3RhdHVzKCksIHIudXJsKCkuc2xpY2UoMCwgMTYwKSkpOwpsZXQgbiA9IDA7IHAub24oJ3JlcXVlc3QnLCAoKSA9PiBuKyspOwphd2FpdCBwLmdvdG8ocHJvY2Vzcy5hcmd2WzNdLCB7IHdhaXRVbnRpbDogJ2NvbW1pdCcgfSk7CmZvciAobGV0IGkgPSAwOyBpIDwgMTA7IGkrKykgeyBhd2FpdCBuZXcgUHJvbWlzZSgocikgPT4gc2V0VGltZW91dChyLCAyNTAwKSk7IGNvbnN0IHQgPSBhd2FpdCBQcm9taXNlLnJhY2UoW3AuZXZhbHVhdGUoKCkgPT4gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ3Jvb3QnKT8uaW5uZXJIVE1MLmxlbmd0aCA/PyAtMSksIG5ldyBQcm9taXNlKChyKSA9PiBzZXRUaW1lb3V0KCgpID0+IHIoJ1NUVUNLJyksIDIwMDApKV0pOyBjb25zb2xlLmxvZygndCcsIChpICsgMSkgKiAyLjUsICdyZXF1ZXN0cycsIG4sICdyb290JywgdCk7IGlmICh0eXBlb2YgdCA9PT0gJ251bWJlcicgJiYgdCA+IDUwKSBicmVhazsgfQphd2FpdCBQcm9taXNlLnJhY2UoW2IuY2xvc2UoKSwgbmV3IFByb21pc2UoKHIpID0+IHNldFRpbWVvdXQociwgMzAwMCkpXSk7IHByb2Nlc3MuZXhpdCgwKTsK | base64 -d > lab/onepage.mjs; (cd apps/customer && MONEY_HARNESS_PORT=4391 NOTIFY_HARNESS_PORT=4391 pnpm exec vite --config src/features/coin/screen/coin.harness.vite.config.mjs --port 4391 > ../../lab/vite.log 2>&1 &) ; sleep 8; timeout 60 node lab/onepage.mjs $PWD http://127.0.0.1:4391/ > lab/probe.log 2>&1; pkill -f onfig.src.features || true; pkill -f vite || true; sleep 1; bad=0; timeout 600 pnpm exec playwright test --config apps/customer/src/features/coin/screen/coin.playwright.config.mjs  > lab/checks.log 2>&1 || bad=1; exit $bad"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-room2",
+      "path": "lab\n!lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "shots-room2",
+      "path": "lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "room-3": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\necho aW1wb3J0IHsgY3JlYXRlUmVxdWlyZSB9IGZyb20gJ25vZGU6bW9kdWxlJzsKY29uc3QgcmVxdWlyZSA9IGNyZWF0ZVJlcXVpcmUocHJvY2Vzcy5hcmd2WzJdICsgJy9wYWNrYWdlLmpzb24nKTsKY29uc3QgeyBjaHJvbWl1bSB9ID0gcmVxdWlyZSgnQHBsYXl3cmlnaHQvdGVzdCcpOwpjb25zdCBiID0gYXdhaXQgY2hyb21pdW0ubGF1bmNoKHsgaGVhZGxlc3M6IHRydWUgfSk7CmNvbnN0IHAgPSBhd2FpdCBiLm5ld1BhZ2UoKTsKcC5vbigncGFnZWVycm9yJywgKGUpID0+IGNvbnNvbGUubG9nKCdQQUdFRVJST1InLCBlLnN0YWNrPy5zbGljZSgwLCA5MDApID8/IGUpKTsKcC5vbignY29uc29sZScsIChtKSA9PiBbJ2Vycm9yJywgJ3dhcm5pbmcnXS5pbmNsdWRlcyhtLnR5cGUoKSkgJiYgY29uc29sZS5sb2cobS50eXBlKCksIG0udGV4dCgpLnNsaWNlKDAsIDUwMCkpKTsKcC5vbigncmVxdWVzdGZhaWxlZCcsIChyKSA9PiBjb25zb2xlLmxvZygnRkFJTEVEJywgci51cmwoKS5zbGljZSgwLCAxNjApLCByLmZhaWx1cmUoKT8uZXJyb3JUZXh0KSk7CnAub24oJ3Jlc3BvbnNlJywgKHIpID0+IHIuc3RhdHVzKCkgPj0gNDAwICYmIGNvbnNvbGUubG9nKHIuc3RhdHVzKCksIHIudXJsKCkuc2xpY2UoMCwgMTYwKSkpOwpsZXQgbiA9IDA7IHAub24oJ3JlcXVlc3QnLCAoKSA9PiBuKyspOwphd2FpdCBwLmdvdG8ocHJvY2Vzcy5hcmd2WzNdLCB7IHdhaXRVbnRpbDogJ2NvbW1pdCcgfSk7CmZvciAobGV0IGkgPSAwOyBpIDwgMTA7IGkrKykgeyBhd2FpdCBuZXcgUHJvbWlzZSgocikgPT4gc2V0VGltZW91dChyLCAyNTAwKSk7IGNvbnN0IHQgPSBhd2FpdCBQcm9taXNlLnJhY2UoW3AuZXZhbHVhdGUoKCkgPT4gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ3Jvb3QnKT8uaW5uZXJIVE1MLmxlbmd0aCA/PyAtMSksIG5ldyBQcm9taXNlKChyKSA9PiBzZXRUaW1lb3V0KCgpID0+IHIoJ1NUVUNLJyksIDIwMDApKV0pOyBjb25zb2xlLmxvZygndCcsIChpICsgMSkgKiAyLjUsICdyZXF1ZXN0cycsIG4sICdyb290JywgdCk7IGlmICh0eXBlb2YgdCA9PT0gJ251bWJlcicgJiYgdCA+IDUwKSBicmVhazsgfQphd2FpdCBQcm9taXNlLnJhY2UoW2IuY2xvc2UoKSwgbmV3IFByb21pc2UoKHIpID0+IHNldFRpbWVvdXQociwgMzAwMCkpXSk7IHByb2Nlc3MuZXhpdCgwKTsK | base64 -d > lab/onepage.mjs; (cd apps/customer && MONEY_HARNESS_PORT=4391 NOTIFY_HARNESS_PORT=4391 pnpm exec vite --config src/features/trade/screen/buy/harness.vite.config.mjs --port 4391 > ../../lab/vite.log 2>&1 &) ; sleep 8; timeout 60 node lab/onepage.mjs $PWD http://127.0.0.1:4391/ > lab/probe.log 2>&1; pkill -f onfig.src.features || true; pkill -f vite || true; sleep 1; bad=0; timeout 600 pnpm exec playwright test --config apps/customer/src/features/trade/screen/buy/trade.playwright.config.mjs  > lab/checks.log 2>&1 || bad=1; exit $bad"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-room3",
+      "path": "lab\n!lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "shots-room3",
+      "path": "lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "room-4": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\necho aW1wb3J0IHsgY3JlYXRlUmVxdWlyZSB9IGZyb20gJ25vZGU6bW9kdWxlJzsKY29uc3QgcmVxdWlyZSA9IGNyZWF0ZVJlcXVpcmUocHJvY2Vzcy5hcmd2WzJdICsgJy9wYWNrYWdlLmpzb24nKTsKY29uc3QgeyBjaHJvbWl1bSB9ID0gcmVxdWlyZSgnQHBsYXl3cmlnaHQvdGVzdCcpOwpjb25zdCBiID0gYXdhaXQgY2hyb21pdW0ubGF1bmNoKHsgaGVhZGxlc3M6IHRydWUgfSk7CmNvbnN0IHAgPSBhd2FpdCBiLm5ld1BhZ2UoKTsKcC5vbigncGFnZWVycm9yJywgKGUpID0+IGNvbnNvbGUubG9nKCdQQUdFRVJST1InLCBlLnN0YWNrPy5zbGljZSgwLCA5MDApID8/IGUpKTsKcC5vbignY29uc29sZScsIChtKSA9PiBbJ2Vycm9yJywgJ3dhcm5pbmcnXS5pbmNsdWRlcyhtLnR5cGUoKSkgJiYgY29uc29sZS5sb2cobS50eXBlKCksIG0udGV4dCgpLnNsaWNlKDAsIDUwMCkpKTsKcC5vbigncmVxdWVzdGZhaWxlZCcsIChyKSA9PiBjb25zb2xlLmxvZygnRkFJTEVEJywgci51cmwoKS5zbGljZSgwLCAxNjApLCByLmZhaWx1cmUoKT8uZXJyb3JUZXh0KSk7CnAub24oJ3Jlc3BvbnNlJywgKHIpID0+IHIuc3RhdHVzKCkgPj0gNDAwICYmIGNvbnNvbGUubG9nKHIuc3RhdHVzKCksIHIudXJsKCkuc2xpY2UoMCwgMTYwKSkpOwpsZXQgbiA9IDA7IHAub24oJ3JlcXVlc3QnLCAoKSA9PiBuKyspOwphd2FpdCBwLmdvdG8ocHJvY2Vzcy5hcmd2WzNdLCB7IHdhaXRVbnRpbDogJ2NvbW1pdCcgfSk7CmZvciAobGV0IGkgPSAwOyBpIDwgMTA7IGkrKykgeyBhd2FpdCBuZXcgUHJvbWlzZSgocikgPT4gc2V0VGltZW91dChyLCAyNTAwKSk7IGNvbnN0IHQgPSBhd2FpdCBQcm9taXNlLnJhY2UoW3AuZXZhbHVhdGUoKCkgPT4gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ3Jvb3QnKT8uaW5uZXJIVE1MLmxlbmd0aCA/PyAtMSksIG5ldyBQcm9taXNlKChyKSA9PiBzZXRUaW1lb3V0KCgpID0+IHIoJ1NUVUNLJyksIDIwMDApKV0pOyBjb25zb2xlLmxvZygndCcsIChpICsgMSkgKiAyLjUsICdyZXF1ZXN0cycsIG4sICdyb290JywgdCk7IGlmICh0eXBlb2YgdCA9PT0gJ251bWJlcicgJiYgdCA+IDUwKSBicmVhazsgfQphd2FpdCBQcm9taXNlLnJhY2UoW2IuY2xvc2UoKSwgbmV3IFByb21pc2UoKHIpID0+IHNldFRpbWVvdXQociwgMzAwMCkpXSk7IHByb2Nlc3MuZXhpdCgwKTsK | base64 -d > lab/onepage.mjs; (cd apps/customer && MONEY_HARNESS_PORT=4391 NOTIFY_HARNESS_PORT=4391 pnpm exec vite --config src/features/account/screen/account.harness.vite.config.mjs --port 4391 > ../../lab/vite.log 2>&1 &) ; sleep 8; timeout 60 node lab/onepage.mjs $PWD http://127.0.0.1:4391/ > lab/probe.log 2>&1; pkill -f onfig.src.features || true; pkill -f vite || true; sleep 1; bad=0; timeout 600 pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs  > lab/checks.log 2>&1 || bad=1; exit $bad"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-room4",
+      "path": "lab\n!lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "shots-room4",
+      "path": "lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  }
+ }
+}

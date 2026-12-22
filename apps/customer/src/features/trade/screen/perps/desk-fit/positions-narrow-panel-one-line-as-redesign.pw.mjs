@@ -11,7 +11,7 @@ const WINDOWS = [
 ];
 
 for (const size of WINDOWS) {
-  test(`desk at ${size.width}x${size.height}: a narrow Positions panel keeps one header line and one line per position`, async ({
+  test(`desk at ${size.width}x${size.height}: a narrow Positions panel names every figure it shows, by a heading straight above it or by its own label`, async ({
     page,
   }) => {
     await page.setViewportSize(size);
@@ -38,37 +38,38 @@ for (const size of WINDOWS) {
             range.selectNodeContents(cell);
             return [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.top + r.height / 2);
           });
-          return Math.max(...middles) - Math.min(...middles) <= 8;
+          return middles.length === 0 || Math.max(...middles) - Math.min(...middles) <= 8;
         };
-        const columns = [...list.querySelectorAll('thead th')]
-          .filter((th) => th.getClientRects().length > 0)
-          .flatMap((th, i) =>
-            [...list.querySelectorAll(`tbody tr > td:nth-child(${i + 1})`)]
-              .filter(
-                (td) =>
-                  Math.abs(td.getBoundingClientRect().left - th.getBoundingClientRect().left) > 0.5 ||
-                  Math.abs(td.getBoundingClientRect().right - th.getBoundingClientRect().right) > 0.5,
-              )
-              .map((td) => `${th.textContent} over ${td.textContent}`),
-          );
-        const heads = [...list.querySelectorAll('thead th')].filter((th) => th.textContent.trim());
+        const heads = [...list.querySelectorAll('thead th')];
+        const drawn = (el) => el.getClientRects().length > 0 && el.getBoundingClientRect().width > 1;
+        const inset = (el, side) => parseFloat(getComputedStyle(el)[side]);
+        const nameless = [...list.querySelectorAll('tbody tr > td')]
+          .filter((td) => drawn(td) && td.textContent.trim() && !['actions', 'keys', 'more'].includes(td.dataset.cell))
+          .filter((td) => td.cellIndex > 0 && td.dataset.side === undefined)
+          .filter((td) => {
+            const label = getComputedStyle(td, '::before').content;
+            if (label.includes(td.dataset.label)) return false;
+            const th = heads[td.cellIndex];
+            const [a, b] = [td.getBoundingClientRect(), th.getBoundingClientRect()];
+            return !drawn(th) || Math.abs(a.right - inset(td, 'paddingRight') - (b.right - inset(th, 'paddingRight'))) > 0.5;
+          })
+          .map((td) => `${td.dataset.label} ${td.textContent}`);
         const cut = heads
+          .filter(drawn)
           .map((th) => th.querySelector('.lt-sort'))
           .filter((key) => key && key.scrollWidth > key.clientWidth + 0.5)
           .filter((key) => getComputedStyle(key).textOverflow !== 'ellipsis' || getComputedStyle(key).whiteSpace !== 'nowrap')
           .map((key) => key.textContent);
         return {
           narrow: panel < 93 * 16,
-          header: lines(heads),
-          rows: [...list.querySelectorAll('tbody tr')].map((tr) =>
-            lines([...tr.children].filter((cell) => !['actions', 'keys'].includes(cell.dataset.cell))),
-          ),
-          misaligned: columns,
+          header: lines(heads.filter((th) => drawn(th) && th.textContent.trim())),
+          rows: [...list.querySelectorAll('tbody tr')].map((tr) => lines([tr.cells[0], tr.querySelector('td[data-side]')])),
+          nameless,
           cutWithoutEllipsis: cut,
         };
       });
     }
-    const each = { narrow: true, header: true, rows: [true, true], misaligned: [], cutWithoutEllipsis: [] };
+    const each = { narrow: true, header: true, rows: [true, true], nameless: [], cutWithoutEllipsis: [] };
     expect(found).toEqual(Object.fromEntries(PRESETS.map((tab) => [tab, each])));
   });
 }

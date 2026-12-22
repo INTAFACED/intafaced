@@ -1,7 +1,7 @@
 import { div, mul } from '@intafaced/money-math';
 import { add, compare, dec, SCALE, str, sub, times, ZERO, type Scaled } from '../../../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
-import { closableSize } from './exit-figures';
+import { closableSize, guardsNow } from './exit-figures';
 
 export interface Uncovered {
   readonly symbol: string;
@@ -27,7 +27,7 @@ const num = (value: string): Scaled => dec(value) ?? ZERO;
 
 function closes(order: VenueOrder, p: VenuePosition): boolean {
   const against = p.side === 'long' ? 'sell' : 'buy';
-  return order.symbol === p.symbol && order.side === against && order.reduceOnly && order.trigger?.state === 'waiting';
+  return order.symbol === p.symbol && order.side === against && order.reduceOnly && guardsNow(order);
 }
 
 const isStop = (o: VenueOrder) => /stop/.test(o.trigger?.role ?? o.type);
@@ -260,6 +260,7 @@ export function positionLines(position: VenuePosition | undefined, orders: reado
 }
 
 export interface RestingLine {
+  readonly order: string | null;
   readonly price: string;
   readonly side: 'buy' | 'sell';
   readonly size: string;
@@ -270,7 +271,7 @@ const RESTING = new Set(['open', 'partially_filled']);
 export function restingLines(symbol: string, orders: readonly VenueOrder[]): RestingLine[] {
   return orders
     .filter((o) => o.symbol === symbol && !o.trigger && RESTING.has(o.status) && num(o.remaining) > 0n)
-    .map((o) => ({ price: o.price, side: o.side, size: o.remaining }));
+    .map((o) => ({ order: o.venueClientOrderId, price: o.price, side: o.side, size: o.remaining }));
 }
 
 export function lossInCents(lossAtStop: string, risk: string): string {
