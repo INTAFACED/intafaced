@@ -65,16 +65,6 @@ const MAKER_SHAPED_CHECKERS: [(&str, &str); 8] = [
     ("pads around the maker", " \tl1126-maker\u{A0}"),
 ];
 
-fn checker_bank() -> Option<Bank> {
-    let b = bank()?;
-    b.sql()
-        .batch_execute(include_str!(
-            "../migrations/0029_business_approved_checker_distinct.sql"
-        ))
-        .unwrap();
-    Some(b)
-}
-
 fn open_account(tx: &mut Transaction<'_>) -> String {
     tx.query_one(
         "INSERT INTO bank.business_accounts (name, asset_id, spend_threshold) \
@@ -172,7 +162,7 @@ fn st(status: &str, checker: Option<&str>) -> (String, Option<String>) {
 
 #[test]
 fn refuses_self_approved_and_checkerless_over_threshold_approvals_keeps_the_under_threshold_post() {
-    let Some(b) = checker_bank() else { return };
+    let Some(b) = bank() else { return };
     let mut c = b.sql();
     let mut tx = c.transaction().unwrap();
     let account_id = open_account(&mut tx);
@@ -234,7 +224,7 @@ fn refuses_self_approved_and_checkerless_over_threshold_approvals_keeps_the_unde
 
 #[test]
 fn treats_a_blank_or_whitespace_only_checker_as_absent_on_an_over_threshold_approval() {
-    let Some(b) = checker_bank() else { return };
+    let Some(b) = bank() else { return };
     let mut c = b.sql();
     let mut tx = c.transaction().unwrap();
     let account_id = open_account(&mut tx);
@@ -289,7 +279,7 @@ fn treats_a_blank_or_whitespace_only_checker_as_absent_on_an_over_threshold_appr
 
 #[test]
 fn refuses_a_pad_only_checker_at_or_above_the_spend_threshold_and_stores_one_below_it() {
-    let Some(b) = checker_bank() else { return };
+    let Some(b) = bank() else { return };
     let mut c = b.sql();
     let mut tx = c.transaction().unwrap();
     let account_id = open_account(&mut tx);
@@ -321,7 +311,7 @@ fn refuses_a_pad_only_checker_at_or_above_the_spend_threshold_and_stores_one_bel
 
 #[test]
 fn refuses_a_checker_that_trims_to_the_maker_at_any_amount() {
-    let Some(b) = checker_bank() else { return };
+    let Some(b) = bank() else { return };
     let mut c = b.sql();
     let mut tx = c.transaction().unwrap();
     let account_id = open_account(&mut tx);
@@ -350,7 +340,7 @@ fn refuses_a_checker_that_trims_to_the_maker_at_any_amount() {
 
 #[test]
 fn stores_an_exact_different_checker_at_the_threshold_and_leaves_other_statuses_unconstrained() {
-    let Some(b) = checker_bank() else { return };
+    let Some(b) = bank() else { return };
     let mut c = b.sql();
     let mut tx = c.transaction().unwrap();
     let account_id = open_account(&mut tx);
