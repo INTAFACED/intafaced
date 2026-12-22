@@ -5,6 +5,7 @@ import { homeWorld } from './home.mjs';
 import { optionsAnswer } from './options.mjs';
 import { postQuantumAnswer } from './post-quantum.mjs';
 import { DEMO_DEPOSIT_ROUTE, DEMO_GAS_ETH, seededAccount } from './seed.mjs';
+import { walkSpotMarkets } from './spot-walk.mjs';
 import { DEMO_WALLET_USDC } from './wallet.mjs';
 
 function load() {
@@ -32,6 +33,7 @@ function load() {
     for (const [key, { json }] of Object.entries(group))
       if (key.startsWith('GET /api/v1/venue/markets'))
         for (const market of json?.value ?? []) if (market.kind === 'spot') market.priceSignificantFigures ??= 5;
+  for (const group of ['signedOut', 'signedIn']) calls[group] = walkSpotMarkets(calls[group], Date.parse(beta.at));
   return { label: beta.label, at: beta.at, source: beta.source, calls, trpc: beta.calls.trpc ?? {} };
 }
 
