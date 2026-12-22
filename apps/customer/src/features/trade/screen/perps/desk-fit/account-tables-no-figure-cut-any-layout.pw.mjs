@@ -149,7 +149,7 @@ for (const [width, height] of [
       await publishLiveFigures(page);
       await routeBusyAccount(page);
     });
-    const blotter = page.getByTestId('venue-blotter');
+    const blotter = page.getByTestId('perps-blotter');
     await blotter.getByRole('button', { name: 'History', exact: true }).click();
     await blotter.getByRole('button', { name: 'Orders', exact: true }).click();
     const row = blotter.locator('tr[data-client-order-id$="820002"]');

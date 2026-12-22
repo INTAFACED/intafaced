@@ -164,7 +164,7 @@ test(`${J} #1 opens the standalone margin and P&L calculator: margin, liquidatio
   const sent = venueWrites(page);
 
   // Open the Calculator tab inside the venue blotter and compute for typed inputs: 10 XRSK, entry 100, exit 110, 5x.
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Calculator', exact: true }).click();
+  await page.getByTestId('perps-blotter').getByRole('button', { name: 'Calculator', exact: true }).click();
   const panel = page.getByTestId('venue-calculator');
   await expect(panel).toBeVisible();
   await expect(panel).toContainText('Nothing is placed, held or saved.');
@@ -473,7 +473,7 @@ test(`${J} #5 previews above the order cap and outside the price band: split off
     expect(lockedDuring > 0n).toBe(true);
 
     // Cancel both split children from the Open orders tab so the account is clean for the rest of the step.
-    await page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
+    await page.getByTestId('perps-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
     for (const o of open) {
       const row = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${o.venueClientOrderId}"]`);
       await expect(row).toBeVisible({ timeout: 20_000 });

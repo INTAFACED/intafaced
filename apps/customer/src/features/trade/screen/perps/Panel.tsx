@@ -221,6 +221,7 @@ export function Panel({
             ) : null}
           </span>
         )}
+        {summit && wide && type === 'positions' ? <div className="pd-head-tabs" ref={setTitleAt} /> : null}
         {scope ? <RowScopeSwitch head={scope} market={head.market} narrowed={narrowed !== null} onPick={() => setNarrowed(null)} /> : null}
         {compact ? (
           <h2 className="sm-heading" data-panel-title="">
