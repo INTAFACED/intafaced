@@ -16,7 +16,7 @@ pub const MIGRATIONS: Migrations = Migrations {
 };
 
 pub fn run(url: &str, out: &mut impl Write) -> Result<(), String> {
-    MIGRATIONS.run(url, false, out)
+    MIGRATIONS.run(url, out)
 }
 
 #[cfg(test)]
