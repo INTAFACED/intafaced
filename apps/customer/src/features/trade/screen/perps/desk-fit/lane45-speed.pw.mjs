@@ -106,6 +106,7 @@ async function measure(page, name) {
     await later(230);
   }
   const presses = await page.evaluate(() => window.__venue.presses);
+  expect(seen.subs.length, 'the desk listens to the simulated venue').toBeGreaterThan(0);
   say(name, {
     msPerSecond: Object.fromEntries(['task', 'script', 'layout', 'process'].map((k) => [k, middle(runs.map((r) => r[k]))])),
     runs: runs.map((r) => r.process + '/' + r.task),
@@ -119,8 +120,8 @@ async function measure(page, name) {
 test.describe.configure({ mode: 'parallel' });
 test('lane45 speed: sixteen charts at 2560', async ({ page }) => {
   test.setTimeout(200_000);
-  await fakeVenue(page);
   await openDesk(page, 2560, 1440, async () => {
+    await fakeVenue(page);
     await routeDeskSettings(page, 'trade.desk.layouts', savedDeskOf(16));
     await publishLiveFigures(page);
   });
@@ -130,8 +131,7 @@ test('lane45 speed: sixteen charts at 2560', async ({ page }) => {
 for (const [width, height] of [[1440, 900], [2560, 1440]])
   test('lane45 speed: the opening desk at ' + width, async ({ page }) => {
     test.setTimeout(200_000);
-    await fakeVenue(page);
-    await openDesk(page, width, height, async () => { await routeChartMarkets(page, { more: true }); await publishLiveFigures(page); }, '/trade/futures?layout=trade');
+    await openDesk(page, width, height, async () => { await fakeVenue(page); await routeChartMarkets(page, { more: true }); await publishLiveFigures(page); }, '/trade/futures?layout=trade');
     await expect(page.getByTestId('perps-ticket')).toBeVisible({ timeout: 30_000 });
     await measure(page, 'opening desk ' + width);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: process.env.PERPS_FIT_SHOTS + '/before-' + width + '.png' });
