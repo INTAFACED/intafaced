@@ -565,15 +565,20 @@ const pushRefs = (p, ...refs) =>
 
 // Catches: the proto/* skip reaching other branches, or proto/* trials refused again for the raw values that are their point (project-state#5004).
 test('a proto/* push with a raw <button> and a raw hex colour goes through, the quality checks skipped; the same on feat/* is refused', () => {
-  const p = plant({ prettier: 'exit 0', oxlint: true, base: { ...RATCHET, ...LOOK, ...sizeStep(1) }, change: RAW });
+  const guard = { 'tooling/ci/test-diff-guard.mjs': "console.error('FAILED: planted guard'); process.exit(1);\n" };
+  const base = { ...RATCHET, ...LOOK, ...sizeStep(1), ...notice(0), ...guard };
+  const p = plant({ prettier: 'exit 0', oxlint: true, base, change: RAW });
   try {
     const r = p.push('proto/direction-x');
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, PROTO_SKIP);
+    assert.doesNotMatch(r.out, /notice for|planted guard/, 'a trial waits for no notice about a pull request');
     assert.doesNotMatch(r.out, /size step|Lint ratchet/);
     const f = p.push('feat/direction-x');
     assert.equal(f.code, 1, f.out);
     assert.doesNotMatch(f.out, PROTO_SKIP);
+    assert.match(f.out, /notice for/);
+    assert.match(f.out, /planted guard/);
     assert.match(f.out, /garden\/no-raw-control rose from 0 to 1/);
     assert.match(f.out, /Trial\.tsx:2 {2}raw colour/);
     assert.match(f.out, /- lint-ratchet\n {6}- look drift\n/);
