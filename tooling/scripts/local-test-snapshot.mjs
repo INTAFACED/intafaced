@@ -18,7 +18,6 @@ export const SEED_INPUT_GLOBS = [
   'pnpm-lock.yaml',
   '.node-version',
   '.github/workflows/real-app-journeys.yml',
-  '.github/workflows/journeys-snapshot.yml',
   '.github/actions/stack-seed/**',
   '.github/actions/nats-server/**',
   'tooling/scripts/local-stack-fixtures/**',

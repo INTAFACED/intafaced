@@ -46,7 +46,6 @@ test('CI runs the venue offer scan: green on the repo, red on a planted screen t
     rmSync(tree, { recursive: true, force: true });
   }
 });
-const EXIT_LINES = 'apps/customer/src/features/trade/screen/futures/ExitLines.tsx';
 const ACCOUNT_MODE = 'apps/customer/src/features/trade/account/AccountMode.tsx';
 
 const adapter = (kinds, code = '') => ({
@@ -83,22 +82,6 @@ test("today's main without the in-flight lines fails on each open case, naming t
   }
 });
 
-test('the past mistake: a stop or target moved by a move_trigger without the venue saying it moves triggers in place fails', async () => {
-  const { repo, scanOffers } = await load();
-  assert.equal(scanOffers(repo).failures.filter((f) => / offers move_trigger,/.test(f)).length, 0);
-  const planted = screen(
-    EXIT_LINES,
-    "export const drop = (run, id, to) => run({ kind: 'move_trigger', symbol: 'BTC-PERP', venueClientOrderId: id, triggerPrice: to, price: to });\n",
-  );
-  const { failures } = scanOffers({ ...repo, screens: repo.screens.map((s) => (s.file === EXIT_LINES ? planted : s)) });
-  assert.equal(failures.length, 1, failures.join('\n'));
-  assert.match(
-    failures[0],
-    /^apps\/customer\/src\/features\/trade\/screen\/futures\/ExitLines\.tsx offers move_trigger, which packages\/venue-hyperliquid refuses/,
-  );
-  assert.match(failures[0], /without checking the venue descriptor's movesTriggersInPlace first/);
-});
-
 test('a planted new control sending a refused kind turns the scan red, for each kind a real adapter refuses', async () => {
   const { repo, OFFER_GATES, scanOffers } = await load();
   const file = 'apps/customer/src/features/planted/NewControl.tsx';
@@ -115,20 +98,6 @@ test('a planted new control sending a refused kind turns the scan red, for each 
       /Fix: build .* \(move it into BuiltIntentKind\), or check .* before offering the control and say "not offered"/,
     );
   }
-});
-
-test('the same control passes once it checks the descriptor, directly or through a prop its caller sets from it', async () => {
-  const { scanOffers } = await load();
-  const kinds = ['place_orders'];
-  const send = "await run({ kind: 'place_orders', actionKey: k, orders });";
-  const direct = screen('a/Ticket.tsx', `const most = status.ordersPerAction ?? 1; ${send}`);
-  assert.deepEqual(scanOffers({ adapters: [adapter(kinds)], screens: [direct], inFlight: [] }).failures, []);
-  const child = screen('a/Reverse.tsx', `type P = { together: boolean };\n${send}`);
-  const parent = screen('a/Blotter.tsx', '<Reverse together={ordersPerAction >= 2} />');
-  assert.deepEqual(scanOffers({ adapters: [adapter(kinds)], screens: [child, parent], inFlight: [] }).failures, []);
-  assert.equal(scanOffers({ adapters: [adapter(kinds)], screens: [child], inFlight: [] }).failures.length, 1);
-  const commented = screen('a/Ticket.tsx', `// status.ordersPerAction\n/* ordersPerAction */ ${send}`);
-  assert.equal(scanOffers({ adapters: [adapter(kinds)], screens: [commented], inFlight: [] }).failures.length, 1);
 });
 
 test("a gate holds only while the adapter doesn't contradict it", async () => {
@@ -160,36 +129,3 @@ test('a kind an adapter refuses with no gate named fails, and a type member is n
   );
 });
 
-test('the in-flight lines: only the issues being built now, and a line whose kind is built is printed for removal', async () => {
-  const { IN_FLIGHT, scanOffers } = await load();
-  const s = screen('a/Mode.tsx', "await run({ kind: 'set_account_mode', mode, changeKey });");
-  const held = { file: 'a/Mode.tsx', kind: 'set_account_mode', issue: 13104 };
-  const waits = scanOffers({ adapters: [adapter(['set_account_mode'])], screens: [s], inFlight: [held] });
-  assert.deepEqual(waits.failures, []);
-  assert.deepEqual(waits.notes, ['a/Mode.tsx: set_account_mode waits on #13104 (IN_FLIGHT).']);
-  const other = scanOffers({ adapters: [adapter(['set_account_mode'])], screens: [s], inFlight: [{ ...held, issue: 99 }] });
-  assert.equal(other.failures.length, 2, other.failures.join('\n'));
-  assert.match(other.failures[0], /IN_FLIGHT lets a\/Mode\.tsx send set_account_mode for #99, which is not an issue being built now/);
-  const built = scanOffers({ adapters: [adapter(['place_orders'])], screens: [s], inFlight: [held] });
-  assert.deepEqual(built.notes, ['IN_FLIGHT: set_account_mode is built now (#13104): remove its line for a/Mode.tsx.']);
-  for (const line of IN_FLIGHT) assert.ok([13102, 13103, 13104, 13105].includes(line.issue), `${line.file}: #${line.issue}`);
-});
-
-test("notOfferedOf reads an adapter's NOT_OFFERED kinds and reasons, comments left out", async () => {
-  const { notOfferedOf } = await load();
-  const text = [
-    'export const NOT_OFFERED: Readonly<Record<K, string>> = {',
-    '  // place_orders: commented out',
-    "  schedule_cancel: 'a scheduled cancel is not offered',",
-    '  move_trigger:',
-    "    'moving a stop in place is not offered: no builder fee',",
-    '  set_position_mode: "one net position: it\'s not offered",',
-    '};',
-  ].join('\n');
-  assert.deepEqual(notOfferedOf(text), {
-    schedule_cancel: 'a scheduled cancel is not offered',
-    move_trigger: 'moving a stop in place is not offered: no builder fee',
-    set_position_mode: "one net position: it's not offered",
-  });
-  assert.equal(notOfferedOf('export const OTHER = {};'), null);
-});

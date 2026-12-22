@@ -77,7 +77,6 @@ test('classify: a lint rule or a baseline file runs only the product tests that 
   const lintRead = { 'packages/config': ['tooling/lint/'] };
   const cases = [
     { files: ['tooling/ci/conflict-keys-baseline.json'], edges: {}, expected: none },
-    { files: ['tooling/ci/dead-code-baseline.json'], edges: lintRead, expected: none },
     {
       files: ['tooling/ci/conflict-keys-baseline.json', 'services/svc-bank/src/a.ts'],
       edges: {},
@@ -274,7 +273,7 @@ test('seal: the required jobs a classification needs', () => {
 test('reachesLook: a change a Customer room or the kit draws, or the gate itself (#9325)', () => {
   assert(reachesLook(['apps/customer/src/features/pay/screen/index.tsx']), 'a Customer room');
   assert(reachesLook(['apps/customer/tests/real-app/look-fixtures.mjs']), 'look-gate fixtures stay in scope');
-  assert(reachesLook(['apps/customer/tests/demo-world/page.mjs']), 'demo-world helpers read by look-gate/desk-perf stay in scope');
+  assert(reachesLook(['apps/customer/tests/demo-world/page.mjs']), 'demo-world helpers read by look-gate stay in scope');
   assert(reachesLook(['apps/customer/src/features/session/session.testkit.tsx']), 'testkits re-exported by src stay in scope');
   assert(reachesLook(['packages/ui/src/lit/tokens.ts']), 'the kit');
   assert(reachesLook(['tooling/ci/look-gate/policy.mjs']), 'the gate');

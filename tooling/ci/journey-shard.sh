@@ -21,9 +21,8 @@
 #   journey-shard.sh journeys [playwright args]  runs JOURNEY_FILES (or the args' split) in the running app
 set -euo pipefail
 
-# What each journey reached is recorded for the touched-journeys map, which is built from main's runs only
-# (journey-reach-map.mjs isMainRun). A pull request's run records none: waiting for the records took 23 minutes of a full run.
-if [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then export LOCAL_STACK_CODE_REACH=off; fi
+# Recording what each journey reached took 23 minutes of a full run, and nothing reads it.
+export LOCAL_STACK_CODE_REACH=off
 
 custody_now() { node tooling/scripts/local-test-stack.mjs custody; }
 

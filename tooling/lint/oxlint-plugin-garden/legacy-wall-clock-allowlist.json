@@ -62,9 +62,6 @@
   "tooling/beta/beta-invited-wallet.test.mjs": 1,
   "tooling/beta/beta-round.test.mjs": 4,
   "tooling/ci/api-budget.test.mjs": 1,
-  "tooling/ci/ci-review-classes.test.mjs": 2,
-  "tooling/ci/clock-ahead.test.mjs": 2,
-  "tooling/ci/judge-repair.test.mjs": 2,
   "tooling/ci/look-gate/fixture-answer.test.mjs": 1,
   "tooling/ci/main-trust.test.mjs": 1,
   "tooling/ci/test-diff-guard.test.mjs": 1,
@@ -75,9 +72,7 @@
   "tooling/scripts/local-test-state.test.mjs": 2,
   "tooling/scripts/local-test-team-tls.test.mjs": 1,
   "tooling/scripts/local-test-world.test.mjs": 1,
-  "tooling/scripts/pre-push-ci-running.test.mjs": 2,
   "tooling/scripts/pre-push-hook.test.mjs": 9,
-  "tooling/scripts/pre-push-wire-replay.test.mjs": 2,
   "tooling/scripts/tooling-tests.test.mjs": 2,
   "tooling/vitest/run-all.test.mjs": 2
 }

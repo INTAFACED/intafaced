@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { judgeSwitch, readSwitch, switchProblem, sweep, sweepHead, sweepWants } from './factory-switch.mjs';
+import { judgeSwitch, readSwitch, switchProblem, sweep } from './factory-switch.mjs';
 
 test('run passes, with or without a trailing newline', () => {
   assert.equal(judgeSwitch('run').pass, true);
@@ -34,65 +34,6 @@ test('a missing branch or file, or any refusal, throws so the seal fails closed'
     const fetchImpl = async () => ({ ok: false, status, text: async () => 'run' });
     await assert.rejects(readSwitch({ repo: 'o/r', token: 't', fetchImpl }), new RegExp(`HTTP ${status}`));
   }
-});
-
-const seal = (conclusion, failedStep) => ({
-  id: 9,
-  name: 'CI merge seal',
-  status: 'completed',
-  conclusion,
-  steps: failedStep ? [{ name: failedStep, conclusion: 'failure' }] : [],
-});
-
-test('a pause re-runs every green seal; a run re-runs only seals that failed on the switch', () => {
-  assert.equal(sweepWants(true, seal('success')), true);
-  assert.equal(sweepWants(true, seal('failure', 'Require needed jobs')), false);
-  assert.equal(sweepWants(false, seal('failure', 'The factory switch says run')), true);
-  assert.equal(sweepWants(false, seal('failure', 'Require the named journey steps on this exact head')), true);
-  assert.equal(sweepWants(false, seal('failure', 'Require the CI review on this exact head')), false);
-  assert.equal(sweepWants(false, seal('success')), false);
-});
-
-function fakeApi({ runStatus = 'completed', job, rerunStatus = 201 }) {
-  const posted = [];
-  let reads = 0;
-  return {
-    posted,
-    get: async (path) => {
-      if (path.includes('/runs?head_sha=')) {
-        reads++;
-        return { workflow_runs: [{ id: 7, event: 'pull_request', status: reads > 1 ? 'completed' : runStatus }] };
-      }
-      if (path.includes('/runs/7/jobs')) return { jobs: [job] };
-      throw new Error(`unexpected ${path}`);
-    },
-    post: async (path) => {
-      posted.push(path);
-      return { status: rerunStatus, message: '' };
-    },
-  };
-}
-
-test('sweepHead re-runs a green seal on a pause, and leaves it on a run', async () => {
-  const a = fakeApi({ job: seal('success') });
-  assert.match(await sweepHead({ repo: 'o/r', sha: 'a', paused: true, ...a, sleep: async () => {} }), /re-ran the success seal/);
-  assert.deepEqual(a.posted, ['/repos/o/r/actions/jobs/9/rerun']);
-  const b = fakeApi({ job: seal('success') });
-  assert.match(await sweepHead({ repo: 'o/r', sha: 'a', paused: false, ...b, sleep: async () => {} }), /left as it is/);
-  assert.deepEqual(b.posted, []);
-});
-
-test('sweepHead waits out a run that is still finishing, then re-runs', async () => {
-  const a = fakeApi({ runStatus: 'in_progress', job: seal('success') });
-  let slept = 0;
-  await sweepHead({ repo: 'o/r', sha: 'a', paused: true, ...a, sleep: async () => slept++ });
-  assert.equal(slept, 1);
-  assert.equal(a.posted.length, 1);
-});
-
-test('a refused re-run fails the sweep for that head', async () => {
-  const a = fakeApi({ job: seal('success'), rerunStatus: 403 });
-  await assert.rejects(sweepHead({ repo: 'o/r', sha: 'a', paused: true, ...a, sleep: async () => {} }), /HTTP 403/);
 });
 
 test('sweep reports a head it could not sweep and fails', async () => {
@@ -145,17 +86,3 @@ test('switchProblem: only a readable `run` is no problem; a refused, unreadable 
   assert.equal(badBody?.title, 'Factory switch unreadable');
 });
 
-test('sweepHead leaves a seal that still waits for its inputs, and re-runs nothing', async () => {
-  const waiting = {
-    id: 8,
-    name: "${{ (github.run_attempt != '1' || needs.now.result != 'success' || needs.now.outputs.now == 'true') && 'CI merge seal' || 'x' }}",
-    status: 'completed',
-    conclusion: 'skipped',
-  };
-  const a = fakeApi({ job: waiting });
-  let slept = 0;
-  const msg = await sweepHead({ repo: 'o/r', sha: 'a', paused: true, ...a, sleep: async () => slept++ });
-  assert.match(msg, /^no verdict yet/);
-  assert.deepEqual(a.posted, []);
-  assert.equal(slept, 0, 'never polled');
-});

@@ -1,16 +1,14 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { finishLineProblems, liveJourneys } from '../scripts/roadmap.mjs';
-import { manifestsAt, moneyRule, setAsideGuard, touchRoot } from './journey-verdict.mjs';
+import { moneySteps } from './journey-verdict.mjs';
 import { diffBase } from './ci-affected.mjs';
-import { linesOutsideCode } from './journey-seal.mjs';
 import { githubFetch } from './github-fetch.mjs';
 
 export const JOURNEYS_PATH = 'docs/roadmap/journeys.json';
-export const SLICES_PATH = 'docs/roadmap/slices.json';
 
 const RETIRE_LINE = /^Journey-retired:(.*)$/;
 const LOOKS_RETIRE = /journey[ \t]*-[ \t]*retired[ \t]*:/i;
@@ -18,6 +16,21 @@ const OWNER_TAIL = /^(.*\S)[ \t]+\((OWNER [1-9]\d*|decision project-state#[1-9]\
 const ITEM = /^(J-[a-z0-9]+(?:-[a-z0-9]+)*-\d+)((?:[ \t]+#[1-9]\d*)*)$/;
 const JOURNEY_ID = /^J-[a-z0-9]+(?:-[a-z0-9]+)*-\d+$/;
 const byKey = (a, b) => a.localeCompare(b, 'en', { numeric: true });
+
+// The body's lines that are not in a code block or a comment.
+export function linesOutsideCode(body) {
+  const out = [];
+  let fence = null;
+  for (const line of String(body ?? '')
+    .replace(/\r/g, '')
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, (c) => c.replace(/[^\n]/g, ''))
+    .split('\n')) {
+    const mark = /^(```|~~~)/.exec(line.trimStart())?.[1];
+    if (fence ? mark === fence : mark) fence = fence ? null : mark;
+    else if (!fence) out.push(line);
+  }
+  return out;
+}
 
 export function retirements(body) {
   const journeys = new Map();
@@ -76,39 +89,9 @@ export function shapeProblems(journeys) {
       if (!Number.isInteger(st?.n) || st.n < 1) out.push(`${id} has a step with no valid number (${JSON.stringify(st?.n)})`);
       else if (ns.has(st.n)) out.push(`${id} #${st.n} is used twice`);
       else ns.add(st.n);
-      if (!Array.isArray(st?.slices) || st.slices.some((s) => typeof s !== 'string'))
-        out.push(`${id} #${st?.n}: its slices are not a list of slice ids`);
     }
   }
   if (!out.length) out.push(...finishLineProblems(journeys));
-  return out;
-}
-
-export function sliceProblems(slices, base, exists) {
-  if (!Array.isArray(slices)) return ['it is not a list of slices'];
-  const had = new Set((base ?? []).flatMap((s) => s?.touches ?? []));
-  const real = (t) => {
-    const root = touchRoot(t);
-    return root !== null && (exists(root) || exists(root.replace(/^services\//, 'crates/')));
-  };
-  const out = [];
-  const ids = new Set();
-  for (const s of slices) {
-    if (typeof s?.id !== 'string' || ids.has(s.id)) out.push(`a slice has no id, or one used twice (${JSON.stringify(s?.id)})`);
-    ids.add(s?.id);
-    if (!Array.isArray(s?.touches)) out.push(`${s?.id} has no touches list`);
-    else
-      for (const t of s.touches)
-        if (!had.has(t) && !real(t)) out.push(`${s.id} touches ${JSON.stringify(t)}, which is no service, package or screen here`);
-  }
-  return out;
-}
-
-export function unknownSlices(journeys, slices) {
-  const known = new Set((slices ?? []).map((s) => s?.id));
-  const out = [];
-  for (const j of journeys ?? [])
-    for (const st of j?.steps ?? []) for (const id of st?.slices ?? []) if (!known.has(id)) out.push(`${j.id} #${st.n}: ${id}`);
   return out;
 }
 
@@ -142,15 +125,10 @@ export function drops(base, head) {
   return { journeys: journeys.sort((a, b) => byKey(a.id, b.id)), steps: steps.sort((a, b) => byKey(a.key, b.key)) };
 }
 
-export function unprotected(was, now, manifests) {
-  const rules = (lists) => {
-    const money = moneyRule({ ...lists, manifests });
-    return { money, guard: setAsideGuard({ ...lists, money }) };
-  };
-  const [a, b] = [rules(was), rules(now)];
-  const lost = (rule, key) => a[rule][key] === true && b[rule][key] === false;
-  return Object.keys(a.money)
-    .filter((key) => lost('money', key) || lost('guard', key))
+export function unprotected(was, now) {
+  const [a, b] = [moneySteps(was), moneySteps(now)];
+  return Object.keys(a)
+    .filter((key) => a[key] && b[key] === false)
     .sort(byKey);
 }
 
@@ -173,13 +151,12 @@ export function retireLine(d) {
   return `Journey-retired: ${list} (decision project-state#<n>)`;
 }
 
-export async function judge({ base, head, slices, slicesBase = slices, exists = () => true, manifests = new Map(), body }) {
-  const lines = sliceProblems(slices, slicesBase, exists).map((p) => `${SLICES_PATH}: ${p}`);
+export async function judge({ base, head, body }) {
+  const lines = [];
   const shape = shapeProblems(head);
   if (shape.length) return { ok: false, lines: shape.map((p) => `${JOURNEYS_PATH}: ${p}`) };
-  for (const u of unknownSlices(head, slices)) lines.push(`${JOURNEYS_PATH} names a slice that isn't in ${SLICES_PATH}: ${u}`);
   const d = drops(base, head);
-  const unmarked = unprotected({ journeys: base, slices: slicesBase }, { journeys: head, slices }, manifests);
+  const unmarked = unprotected(base, head);
   const text = d.journeys.length || d.steps.length || unmarked.length ? await (typeof body === 'function' ? body() : body) : '';
   if (unmarked.length) {
     const said = unmarks(text);
@@ -189,7 +166,7 @@ export async function judge({ base, head, slices, slicesBase = slices, exists = 
     for (const key of silent) lines.push(`${key.replace('#', ' #')} is a money step on the base and this pull request stops that`);
     if (silent.length)
       lines.push(
-        `a step loses its money mark when its slices, or what they touch, change. If that is not meant, put them back. If it is, say why in the body, at the start of a line and outside code (no owner decision is needed), then re-run the Rules from main job: Money-unmarked: ${listed([], silent)} (<why these steps move no money>)`,
+        `if that is not meant, set its `money` back to true. If it is, say why in the body, at the start of a line and outside code (no owner decision is needed), then re-run the Rules from main job: Money-unmarked: ${listed([], silent)} (<why these steps move no money>)`,
       );
   }
   if (d.journeys.length || d.steps.length) {
@@ -233,7 +210,6 @@ async function main(argv) {
   const at = argv.indexOf('--base-ref');
   const ref = at === -1 ? 'origin/main' : argv[at + 1];
   const cwd = process.cwd();
-  const read = (p) => readFileSync(join(cwd, p), 'utf8');
   const baseRef = diffBase((args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }), ref);
   if (baseRef === ref) console.error(`journey-list-guard: no merge base with ${ref}; judging against its tip`);
   const onBase = (path) => {
@@ -245,10 +221,8 @@ async function main(argv) {
     }
   };
   const base = onBase(JOURNEYS_PATH);
-  const head = JSON.parse(read(JOURNEYS_PATH));
-  const slices = JSON.parse(read(SLICES_PATH));
-  const exists = (dir) => existsSync(join(cwd, dir));
-  const v = await judge({ base, head, slices, slicesBase: onBase(SLICES_PATH), exists, manifests: manifestsAt(cwd), body: bodyFromEnv });
+  const head = JSON.parse(readFileSync(join(cwd, JOURNEYS_PATH), 'utf8'));
+  const v = await judge({ base, head, body: bodyFromEnv });
   for (const l of v.lines) console.error(`journey-list-guard: ${l}`);
   if (v.ok)
     console.log(`journey-list-guard: ok (${head.length} journeys; the base, ${ref} at ${baseRef.slice(0, 12)}, has ${base.length})`);

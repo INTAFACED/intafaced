@@ -379,7 +379,7 @@ async function closeFounders(kept) {
   for (const held of consoles) await held.then(({ page }) => page.context().close()).catch(() => {});
 }
 
-/** The step picture's attachment name, as tooling/ci/step-pictures.mjs STEP_PICTURE reads it (a shard imports no judge file). */
+/** The step picture's attachment name in a journey's report. */
 const STEP_PICTURE = 'step-picture';
 
 const extended = base.extend({
@@ -515,7 +515,7 @@ const extended = base.extend({
     },
     { auto: true },
   ],
-  // The proof reader's picture of this step (tooling/ci/step-pictures.mjs): the whole page of this test's own page, taken
+  // The proof reader's picture of this step in the run's report: the whole page of this test's own page, taken
   // when the test calls `await stepPicture()` (or `stepPicture(otherPage)`) at the moment the step's state is on screen,
   // else as the test ended. A test that checks the step's state and then leaves it (clicks the link the step names, closes
   // the menu, goes on to another room) calls it before it leaves, or the end picture shows the page it went on to and the

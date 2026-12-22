@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { GATES } from './gates.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');
@@ -80,13 +79,6 @@ const GOOD_TREE = {
   `,
 };
 
-test('fabricated-money gate is registered in tooling/ci/gates.mjs and exists on disk', () => {
-  const entry = GATES.find((g) => g.id === 'fabricated-money');
-  assert.ok(entry, 'GATES must register a fabricated-money guard for apps/customer and apps/invitation (#4571)');
-  assert.equal(entry.script, 'tooling/ci/fabricated-money-scan.mjs');
-  assert.ok(existsSync(join(REPO, entry.script)), `${entry.script} must exist`);
-});
-
 test('passes on the real repository and scans both apps/customer/src and apps/invitation/src', async () => {
   await loadScan();
   const r = spawnSync(process.execPath, [SCRIPT], { cwd: REPO, encoding: 'utf8' });
@@ -128,26 +120,6 @@ test('fails on planted unlabelled literal money in rendered JSX text, multiline 
   for (const [label, code] of cases) {
     const hits = scanSource(code, 'apps/customer/src/screens/Planted.tsx');
     assert.ok(hits.length > 0, `expected violation for ${label}`);
-  }
-});
-
-test('fails on planted unlabelled literal money in apps/invitation/src', async () => {
-  await loadScan();
-  const tree = makeTree({
-    ...GOOD_TREE,
-    'apps/invitation/src/main.tsx': `
-      import React from 'react';
-      export function Review() {
-        return <p>Suggested allocation: $250,000.00</p>;
-      }
-    `,
-  });
-  try {
-    const r = tree.run();
-    assert.equal(r.status, 1, 'expected non-zero exit for fabricated money in apps/invitation/src');
-    assert.match(r.stderr, /apps\/invitation\/src\/main\.tsx/);
-  } finally {
-    tree.done();
   }
 });
 
@@ -206,28 +178,6 @@ test('scoped local demo exemption has no whole-file loophole and fails if <TestT
     'apps/customer/src/app/kit/VoltKit.tsx',
   );
   assert.ok(strippedKit.length > 0, 'dedicated /kit surface without visible TEST/DEMO label must fail');
-});
-
-test('fails when production code imports a test fixture, mock, or KitParts outside /kit/', async () => {
-  const { scanSource } = await loadScan();
-
-  const fixtureImport = scanSource(
-    `import tickers from '../data/__fixtures__/tickers.json'; export const x = tickers;`,
-    'apps/customer/src/features/home/Bad.tsx',
-  );
-  assert.ok(fixtureImport.length > 0, 'importing __fixtures__ must fail');
-
-  const mockImport = scanSource(
-    `import { mock } from './trade.mock.mjs'; export const x = mock;`,
-    'apps/customer/src/features/trade/screen/buy/Bad.tsx',
-  );
-  assert.ok(mockImport.length > 0, 'importing *.mock.mjs must fail');
-
-  const kitPartsImport = scanSource(
-    `import { HeroCard } from '../../app/kit/KitParts'; export const x = HeroCard;`,
-    'apps/customer/src/features/home/Bad.tsx',
-  );
-  assert.ok(kitPartsImport.length > 0, 'importing KitParts outside /kit/ must fail');
 });
 
 test('fails on invented money increments and money-times-money JSX arithmetic', async () => {

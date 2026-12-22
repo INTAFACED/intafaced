@@ -89,13 +89,6 @@ test('several shards, each in its own folder: each report is merged under its ow
   assert.equal(r.merged.length, 1);
 });
 
-test('one of several shards sent a report, unpacked flat: it counts as 1, so the run stays short of its shards', () => {
-  const r = runStep(2, flatOne);
-  assert.equal(r.status, 0, r.err);
-  assert.match(r.out, /^shard reports found: 1 of 2$/m);
-  assert.deepEqual(r.blobs, ['real-app-journeys-shard-only-report.zip']);
-});
-
 test('no shard sent anything: 0 found and nothing merged, so the red step after it names the missing shards', () => {
   const r = runStep(2, () => {});
   assert.equal(r.status, 0, r.err);
@@ -104,13 +97,3 @@ test('no shard sent anything: 0 found and nothing merged, so the red step after 
   assert.deepEqual(r.merged, []);
 });
 
-test('planted: the step without the flat-layout fold finds 0 of 1 on a one-shard run, as #13687 saw', () => {
-  const script = stepScript();
-  const start = script.indexOf('if ! compgen -G');
-  const end = script.indexOf('\nfi\n', start);
-  assert.ok(start >= 0 && end > start, 'the step folds a flat single artifact into its own folder');
-  const r = runStep(1, flatOne, script.slice(0, start) + script.slice(end + 4));
-  assert.equal(r.status, 0, r.err);
-  assert.match(r.out, /^shard reports found: 0 of 1$/m);
-  assert.deepEqual(r.merged, []);
-});

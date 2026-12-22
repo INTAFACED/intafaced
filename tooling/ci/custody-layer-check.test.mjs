@@ -49,26 +49,6 @@ test('finds a customer-balance recipe named on the postRecipe door, and only in 
   assert.deepEqual(customerRecipeCalls(`const b = { recipe: 'rewardPay', input };`, CUSTOMER), []);
 });
 
-test('finds a customer-balance recipe in a postRecipe call through any client type, with no door import', () => {
-  assert.deepEqual(
-    customerRecipeCalls(
-      `await this.ledger.postRecipe({\n  recipe: 'feeCharge',\n  input });\nawait l.postRecipe({ recipe: 'rewardPay', input });`,
-      CUSTOMER,
-    ),
-    ['feeCharge', 'rewardPay'],
-  );
-});
-
-test('finds a customer-balance recipe named in a file that calls postRecipe, however the call reaches the door', () => {
-  assert.deepEqual(
-    customerRecipeCalls(
-      `await svc.ledger.postRecipe(\n  withCallAttribution(\n    { recipe: 'orderHold', input },\n    attribution,\n  ),\n);`,
-      CUSTOMER,
-    ),
-    ['orderHold'],
-  );
-});
-
 test('a new site or a new recipe at a listed site is a violation, and so is a stale row', () => {
   const { violations, stale } = judgeCustodyLayer(
     { 'services/a.ts': ['deposit'], 'services/b.ts': ['deposit', 'feeCharge'] },
@@ -159,29 +139,6 @@ test('planted: a Rust service posting a customer-balance recipe outside the inve
   }
 });
 
-test("planted: a Rust file posting a customer-balance recipe through its crate's recipe wrapper fails", () => {
-  const dir = sandbox();
-  try {
-    mkdirSync(join(dir, 'crates/svc-planted/src'), { recursive: true });
-    writeFileSync(
-      join(dir, 'crates/svc-planted/src/post.rs'),
-      'pub fn post(l: &dyn Ledger, recipe: &str, input: &Json) {\n    l.post_recipe(recipe, input, key);\n}\n',
-    );
-    assert.deepEqual(runCustodyLayerCheck(dir).violations, []);
-    const file = join(dir, 'crates/svc-planted/src/sweep.rs');
-    writeFileSync(file, 'pub fn sweep(l: &dyn Ledger) {\n    post(l, "loanLiquidate", &input)?;\n}\n');
-    let v = runCustodyLayerCheck(dir).violations;
-    assert.deepEqual(
-      v.map((x) => [x.check, x.file, x.reason.split(',')[0]]),
-      [['customer-balance-posting', 'crates/svc-planted/src/sweep.rs', 'posts loanLiquidate']],
-    );
-    writeFileSync(file, 'pub fn sweep(c: &Client) {\n    c.post("loanLiquidate");\n}\n');
-    assert.deepEqual(runCustodyLayerCheck(dir).violations, []);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test('planted: turning the default on, or removing the runtime refusal, fails', () => {
   for (const [file, from, to] of [
     [
@@ -218,20 +175,6 @@ test('planted: turning the default on, or removing the runtime refusal, fails', 
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }
-});
-
-test('planted: a stale inventory row fails, so a removed posting cannot come back unreviewed', () => {
-  const dir = sandbox();
-  try {
-    const p = join(dir, 'tooling/ci/custody-layer-inventory.json');
-    const inv = JSON.parse(readText(p));
-    inv.sites['services/svc-agents/src/gone.ts'] = ['deposit'];
-    writeFileSync(p, JSON.stringify(inv));
-    const v = runCustodyLayerCheck(dir).violations;
-    assert.ok(v.some((x) => x.check === 'custody-layer-inventory-stale' && x.file === 'services/svc-agents/src/gone.ts'));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 

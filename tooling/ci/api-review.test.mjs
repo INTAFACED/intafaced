@@ -3,8 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { parseArgs, readInput, review } from '../../.github/workflows/ci-review/api-review.mjs';
-import { REVIEW_ASK, streamInput } from './ci-review.mjs';
+import { review } from '../../.github/workflows/ci-review/api-review.mjs';
 
 const WF_TEXT = readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8');
 const MODEL = /deep\) REVIEW_MODEL=(\S+) ;;/.exec(WF_TEXT)?.[1] ?? /--model (\S+) --effort medium/.exec(WF_TEXT)[1];
@@ -142,51 +141,3 @@ test("the CLI call's review, flags and result line; the denies (.git, .env, $RUN
   assert.equal(onKey.split('--add-dir').length, 2, 'one folder, as the CLI calls');
 });
 
-// Catches: the look gate's pictures or the review ask dropped on the credit path, so a Customer-room change is judged blind; the
-// CLI path's tests never run the credit caller.
-test("the look gate's stream input goes as its blocks, pictures and the ask included, and the answer is one result line", async () => {
-  const ws = mkdtempSync(join(tmpdir(), 'api-review-stream-'));
-  try {
-    const o = parseArgs([
-      '--model',
-      MODEL,
-      '--effort',
-      'medium',
-      '--add-dir',
-      ws,
-      '--max-turns',
-      '40',
-      '--max-budget-usd',
-      '15',
-      '--json-schema',
-      '{}',
-      '--input-format',
-      'stream-json',
-      '--output-format',
-      'stream-json',
-    ]);
-    assert.equal(o.stream, true);
-    assert.throws(() => parseArgs(['--input-format', 'xml']), /--input-format xml/);
-    const input = readInput(streamInput('BRIEF', [{ data: 'aGk=', path: 'a.png', side: 'after', commit: 'f'.repeat(40) }]), true);
-    const seen = [];
-    const r = await review(o, input, {
-      key: 'k',
-      send: async (body) => (
-        seen.push(body),
-        { status: 200, json: { stop_reason: 'end_turn', usage, content: [{ type: 'text', text: '{"verdict":"PASS"}' }] } }
-      ),
-    });
-    assert.deepEqual(
-      seen[0].messages[0].content.map((b) => b.type),
-      ['text', 'text', 'image', 'text'],
-    );
-    assert.deepEqual(
-      [seen[0].messages[0].content[0].text, seen[0].messages[0].content[2].source.data, seen[0].messages[0].content.at(-1).text],
-      ['BRIEF', 'aGk=', REVIEW_ASK],
-    );
-    assert.equal(readInput('plain', false), 'plain');
-    assert.deepEqual([r.type, r.subtype, r.structured_output], ['result', 'success', { verdict: 'PASS' }]);
-  } finally {
-    rmSync(ws, { recursive: true, force: true });
-  }
-});

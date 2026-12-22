@@ -5,42 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import {
-  ISSUE_LABELS,
-  LOST_SHARD_TITLE,
-  MONEY_WORKFLOW_FILE,
-  browserCheckSteps,
-  failingBrowserChecks,
-  MONEY_ROLLUP_STEP,
-  moneyBisectDispatch,
-  breakingCommitLines,
-  checkRedShas,
-  commitLines,
-  decideCheck,
-  flakyIssueActions,
-  flakyIssueBase,
-  flakyIssueSteps,
-  flakyPromotionBody,
-  flakyPromotions,
-  flakyIssueBody,
-  flakyIssueTitle,
-  issueSteps,
-  lostShardBody,
-  newIssuePayload,
-  newlyBrokenTests,
-  rerunTaken,
-  runConclusion,
-  setAsideIssueActions,
-  setAsideIssueBody,
-  setAsideIssueTitle,
-  shardRerun,
-  shardsWithoutReport,
-  stepChanges,
-  stepStates,
-  timedOutJobNames,
-  untrackedRedBody,
-} from './post-merge-trust.mjs';
+import { ISSUE_LABELS, LOST_SHARD_TITLE, flakyIssueActions, flakyPromotionBody, flakyPromotions, flakyIssueBody, flakyIssueTitle, lostShardBody, newIssuePayload, newlyBrokenTests, rerunTaken, setAsideIssueActions, setAsideIssueBody, setAsideIssueTitle, shardRerun, shardsWithoutReport, stepChanges, stepStates } from './post-merge-trust.mjs';
 import * as trust from './post-merge-trust.mjs';
 
 const eq = (got, want, m) => assert.equal(JSON.stringify(got), JSON.stringify(want), m);
@@ -161,110 +126,6 @@ test('journey step states, newly passing and failing steps, newly broken tests',
   }
 });
 
-test('decideCheck: re-run, break, still red, green or ignore', () => {
-  eq(decideCheck({ conclusion: 'failure', attempt: 1, previous: 'success' }), 'rerun', 'first red after green re-runs');
-  eq(decideCheck({ conclusion: 'failure', attempt: 2, previous: 'success' }), 'broken', 'red after re-run is a break');
-  eq(decideCheck({ conclusion: 'timed_out', attempt: 2, previous: 'success' }), 'broken', 'a timeout counts as red');
-  eq(decideCheck({ conclusion: 'failure', attempt: 1, previous: 'failure' }), 'still-red', 'red after red opens nothing new');
-  eq(decideCheck({ conclusion: 'failure', attempt: 1, previous: undefined }), 'still-red', 'no earlier run: nothing to blame');
-  eq(decideCheck({ conclusion: 'success', attempt: 1, previous: 'failure' }), 'green', 'green');
-  eq(decideCheck({ conclusion: 'cancelled', attempt: 1, previous: 'success' }), 'ignore', 'cancelled ignored');
-});
-
-test('break issue texts: an untracked red, red shas and issue steps', () => {
-  const run = (id, sha) => ({ id, head_sha: sha, html_url: `https://x/runs/${id}` });
-  const untracked = untrackedRedBody({
-    name: 'Order-path CX-8',
-    sha: 'c'.repeat(40),
-    runId: 3,
-    runUrl: 'https://x/runs/3',
-    prev: run(2, 'b'.repeat(40)),
-    lastGreen: run(1, 'a'.repeat(40)),
-    range: { commits: [{ sha: 'b'.repeat(40), commit: { message: 'feat: x (#9)' }, author: null }], url: 'https://x/compare' },
-  });
-  eq(checkRedShas([untracked]), ['cccccccccc'], 'an untracked red names its sha, so a later green closes it');
-  eq(untracked.includes('`bbbbbbbbbb` feat: x (#9)'), true, 'an untracked red lists the commits since the last green');
-  eq(untracked.includes('new advisory'), false, 'a code check carries no outside-cause line');
-  eq(
-    untrackedRedBody({
-      name: 'PR checks',
-      sha: 'c'.repeat(40),
-      runId: 3,
-      runUrl: 'u',
-      prev: run(2, 'b'.repeat(40)),
-      lastGreen: null,
-    }).includes('not a revert'),
-    true,
-    'a Dependency audit red says the cause can be outside the commits',
-  );
-  eq(
-    untrackedRedBody({ name: 'x', sha: 'c'.repeat(40), runId: 3, runUrl: 'u', prev: run(2, 'b'.repeat(40)), lastGreen: null }).includes(
-      'No green run',
-    ),
-    true,
-    'no green in reach: says so',
-  );
-  eq(
-    checkRedShas([
-      '`Order-path CX-8` failed twice on `46b3f74801` (x)',
-      null,
-      'failed twice on `46b3f74801`, failed twice on `abcdef1234`',
-    ]),
-    ['46b3f74801', 'abcdef1234'],
-    'red shas, deduped',
-  );
-  eq(
-    issueSteps(['x <!-- steps: J-a-01#2, J-a-01#1 -->', 'y <!-- steps: J-a-01#1 -->', null]),
-    ['J-a-01#1', 'J-a-01#2'],
-    'issue steps, merged',
-  );
-});
-
-test('time limits: a time-limit cancel counts as timed out', () => {
-  const limitJobs = [
-    { name: 'Journeys (shard 3 of 8)', annotations: [{ message: 'The job has exceeded the maximum execution time of 1h0m0s' }] },
-    { name: 'Journeys (shard 4 of 8)', annotations: [{ message: 'The operation was canceled.' }] },
-    { name: 'Real-app journeys', annotations: [] },
-  ];
-  eq(timedOutJobNames(limitJobs), ['Journeys (shard 3 of 8)'], 'a time-limit annotation marks the job');
-  eq(
-    timedOutJobNames([
-      {
-        name: 'Journeys (shard 9 of 12)',
-        annotations: [
-          { message: "this shard's journeys reached their time limit (60 minutes); the journeys it did not reach count as not run" },
-        ],
-      },
-    ]),
-    ['Journeys (shard 9 of 12)'],
-    "a shard's own journey limit marks the job",
-  );
-  eq(runConclusion('cancelled', timedOutJobNames(limitJobs)), 'timed_out', 'a time-limit cancel is a timeout');
-  eq(runConclusion('cancelled', []), 'cancelled', 'a replaced run stays cancelled');
-  eq(runConclusion('failure', ['x']), 'failure', 'a red run with a timed-out job stays red');
-  eq(
-    decideCheck({ conclusion: runConclusion('cancelled', ['x']), attempt: 2, previous: 'success' }),
-    'broken',
-    'a time-limit cancel after a green re-run is a break',
-  );
-});
-
-test('commit lines and the breaking commit', () => {
-  const c = (sha, message, login) => ({ sha, commit: { message }, author: login ? { login } : null });
-  eq(
-    commitLines([c('a'.repeat(40), 'feat: one (#1)\n\nbody', 'alice'), c('b'.repeat(40), 'fix: two (#2)')]),
-    ['- `aaaaaaaaaa` feat: one (#1) by alice', '- `bbbbbbbbbb` fix: two (#2)'],
-    'commit lines',
-  );
-  eq(
-    commitLines([c('a'.repeat(40), 'x'), c('b'.repeat(40), 'y'), c('c'.repeat(40), 'z')], 2)[0],
-    '- … 1 older commits (see the compare link)',
-    'long ranges are cut',
-  );
-  eq(breakingCommitLines([], 'u')[0].startsWith('No commit changed between these runs'), true, 'same commit: no breaking commit named');
-  eq(breakingCommitLines([c('a'.repeat(40), 'x')], 'u'), ['The breaking commit:', '- `aaaaaaaaaa` x'], 'one breaking commit');
-});
-
 test('set-aside and flaky step issues', () => {
   const row = {
     step: 'J-a-01#3',
@@ -331,44 +192,6 @@ test('set-aside and flaky step issues', () => {
   );
 });
 
-test('#8838: a step that passes only on its retry again comments once per run on its open flaky issue', () => {
-  const row = { step: 'J-merchant-01#4', file: 'J-merchant-01.pw.mjs', owner: 'the merchant area' };
-  const other = { ...row, step: 'J-merchant-01#5' };
-  const fresh = { ...row, step: 'J-merchant-01#6' };
-  const acts = flakyIssueActions(
-    [row, other, fresh, row],
-    [
-      { number: 7962, title: flakyIssueTitle(row), state: 'open' },
-      { number: 7000, title: 'Flaky money step on main: J-merchant-01 #5', state: 'open' },
-    ],
-  );
-  eq(
-    acts.comment?.map((c) => [c.row.step, c.issue.number]),
-    [
-      ['J-merchant-01#4', 7962],
-      ['J-merchant-01#5', 7000],
-    ],
-    'an open issue under either title gets one comment action, once per step',
-  );
-  eq(
-    acts.open.map((r) => r.step),
-    ['J-merchant-01#6'],
-    'only the step with no open issue opens one, as today',
-  );
-  eq(typeof trust.flakyAgainBody, 'function', 'a comment body is written for a recurrence');
-  eq(typeof trust.flakyAgainPosted, 'function', 'a recurrence already written is found');
-  const body = trust.flakyAgainBody({ row, runId: 6894, runUrl: 'https://github.com/o/r/actions/runs/6894', attempt: 2 });
-  eq(
-    body.split('\n')[0],
-    '`J-merchant-01 #4` failed, then passed on its retry, on main in [run 6894](https://github.com/o/r/actions/runs/6894), attempt 2.',
-    'the comment names the step, the run and its attempt',
-  );
-  eq(trust.flakyAgainPosted([], row, 6894), false, 'not yet commented: comment');
-  eq(trust.flakyAgainPosted([{ body }], row, 6894), true, 'the same run read twice comments once');
-  eq(trust.flakyAgainPosted([{ body }], row, 6895), false, 'a later run comments again');
-  eq(trust.flakyAgainPosted([{ body }], other, 6894), false, 'another step of the same run is its own comment');
-});
-
 test('lost shard reports: the issue, and the one re-run of a shard that sent no report', () => {
   const lost = lostShardBody({ missing: ['shard 2 of 4'], sha: 'a'.repeat(40), runId: 9, runUrl: 'u', attempt: 2, why: null });
   if (!/`shard 2 of 4` sent no report on `aaaaaaaaaa` \(\[run 9\]\(u\), attempt 2, after its one re-run\)/.test(lost))
@@ -411,60 +234,6 @@ test('lost shard reports: the issue, and the one re-run of a shard that sent no 
     'a failed shard that sent its report is never re-run: its reds stand',
   );
   eq(go({ jobs: jobsOf({ 1: 'success', 3: 'success', 4: 'success' }) }), false, 'a missing shard with no job: no re-run of the whole run');
-});
-
-test('issue labels: every issue for a red main opens labelled', () => {
-  eq(
-    newIssuePayload('Journey broken on main: J-a-01', 'b', ISSUE_LABELS.break),
-    { title: 'Journey broken on main: J-a-01', body: 'b', labels: ['regression'] },
-    'a break issue opens labelled regression',
-  );
-  eq(
-    newIssuePayload('Set aside on main until x: J-a-01 #1', 'b', ISSUE_LABELS.setAside).labels,
-    ['flaky'],
-    'a set-aside issue opens labelled flaky',
-  );
-  eq(newIssuePayload('Broken on main: CI', 'b'), { title: 'Broken on main: CI', body: 'b' }, 'no labels asked, none sent');
-  const broken = mainTrust(
-    { WORKFLOW_NAME: 'PR checks', CONCLUSION: 'failure', RUN_ATTEMPT: '2' },
-    trustRoutes({ previous: trustRun(8, 'success', '2026-11-19T00:00:00Z') }),
-  );
-  eq(opened(broken), [['Broken on main: PR checks', ['regression']]], `a check failed twice: ${broken.stdout}${broken.stderr}`);
-  const stillRed = mainTrust(
-    { WORKFLOW_NAME: 'PR checks', CONCLUSION: 'failure', RUN_ATTEMPT: '1' },
-    trustRoutes({ previous: trustRun(8, 'failure', '2026-11-19T00:00:00Z') }),
-  );
-  eq(
-    opened(stillRed),
-    [['Broken on main: PR checks', ['regression']]],
-    `a check still red, untracked: ${stillRed.stdout}${stillRed.stderr}`,
-  );
-  const cut = mainTrust(
-    { WORKFLOW_NAME: 'Real-app journeys', CONCLUSION: 'cancelled', RUN_ATTEMPT: '1' },
-    trustRoutes({
-      previous: trustRun(8, 'success', '2026-11-19T00:00:00Z'),
-      jobs: [{ id: 5, name: 'Journeys (shard 1 of 1)', conclusion: 'cancelled' }],
-      annotations: [{ message: 'The job has exceeded the maximum execution time of 30m0s' }],
-    }),
-  );
-  eq(
-    opened(cut),
-    [
-      ['Broken on main: Real-app journeys (time limit)', ['regression']],
-      [LOST_SHARD_TITLE, ['regression']],
-    ],
-    `a time limit and a lost shard: ${cut.stdout}${cut.stderr}`,
-  );
-  const tracked = mainTrust(
-    { WORKFLOW_NAME: 'PR checks', CONCLUSION: 'failure', RUN_ATTEMPT: '2' },
-    trustRoutes({ previous: trustRun(8, 'success', '2026-11-19T00:00:00Z'), found: [{ number: 41, title: 'Broken on main: PR checks' }] }),
-  );
-  eq(opened(tracked), [], 'an open issue is commented on, not opened again');
-  eq(
-    tracked.writes.filter((w) => w.path === '/repos/o/r/issues/41/labels').map((w) => w.body),
-    [{ labels: ['regression'] }],
-    'an issue opened before the labels existed gets them on its next comment',
-  );
 });
 
 const MAIN_ORDER = [
@@ -587,48 +356,6 @@ test('#14166: a red run file with no journey steps opens one regression issue, a
   );
 });
 
-test("#14211: a journey file's blocked or never-passed test opens no run-file issue, and one filed in error closes", () => {
-  const spec = (title, file, ok) => ({
-    title,
-    file,
-    tests: [
-      ok
-        ? { status: 'expected', results: [{ status: 'passed' }] }
-        : {
-            status: 'unexpected',
-            results: [{ status: 'failed', error: { message: 'Error: blocked: handles are live, so Receive shows the handle' } }],
-          },
-    ],
-  });
-  const states = trust.runFileStates({
-    suites: [
-      {
-        file: 'J-pay-03.pw.mjs',
-        specs: [
-          spec('J-pay-03 #1 picks a handle', 'J-pay-03.pw.mjs', true),
-          spec(
-            'J-pay-03 part of #1 with no handles live, the Account ID in mono (blocked: handles are live on every stack; identity always serves me)',
-            'J-pay-03.pw.mjs',
-            false,
-          ),
-        ],
-      },
-      { file: 'registry-blockers.pw.mjs', specs: [spec('registry blocker: card-pin', 'registry-blockers.pw.mjs', true)] },
-    ],
-  });
-  eq(states.red, [], "a journey file's red test with no step title is the verdict's, not a run file's");
-  eq(states.green, ['registry-blockers.pw.mjs'], 'a journey file is neither red nor green here');
-
-  const misfiled = { number: 14211, title: trust.runFileIssueTitle('J-pay-03.pw.mjs') };
-  const kept = { number: 14196, title: trust.runFileIssueTitle('registry-blockers.pw.mjs') };
-  const acts = trust.runFileIssueActions({ red: [], green: [] }, [misfiled, kept]);
-  eq(
-    acts.close.map((c) => [c.file, c.issue.number, c.journey]),
-    [['J-pay-03.pw.mjs', 14211, true]],
-    'the issue filed on a journey file closes; a run file the run did not hold keeps its issue',
-  );
-});
-
 test('#11160: 27 Nov replayed, #11149 becomes a regression after the second full red since it was filed', async () => {
   const hit = await replay(() => 'failed');
   assert.equal(hit?.nowRun.id, 46021278410);
@@ -644,33 +371,6 @@ test('#11160: a pass, or a pass only on its retry, between the full reds leaves 
     const hit = await replay((r) => (r.id === 46021278410 ? between : r.id === 46029980405 ? 'passed' : 'failed'));
     assert.equal(hit, null, `with ${between} between`);
   }
-});
-
-test('#11160: already a regression, closed, or on the settle commit itself, nothing changes', async () => {
-  const [, onSettle, first, second] = NOV27_RUNS;
-  const args = { now: { 'J-wallet-01#5': 'failed' }, prev: { 'J-wallet-01#5': 'failed' }, newer: newerOnMain };
-  assert.deepEqual(
-    await flakyPromotions({
-      ...args,
-      issues: [{ ...ISSUE_11149, labels: [{ name: 'flaky' }, { name: 'regression' }] }],
-      nowRun: second,
-      prevRun: first,
-    }),
-    [],
-  );
-  assert.deepEqual(await flakyPromotions({ ...args, issues: [{ ...ISSUE_11149, state: 'closed' }], nowRun: second, prevRun: first }), []);
-  assert.deepEqual(await flakyPromotions({ ...args, issues: [ISSUE_11149], nowRun: first, prevRun: onSettle }), []);
-  assert.equal((await flakyPromotions({ ...args, issues: [ISSUE_11149], nowRun: second, prevRun: first })).length, 1);
-});
-
-test('#11160: a flaky issue names its steps and where it was filed', () => {
-  assert.deepEqual(flakyIssueSteps(ISSUE_11149), ['J-wallet-01#5']);
-  assert.deepEqual(flakyIssueSteps({ title: 'Flaky step on main: J-p2p-21 #1 #3', body: '' }), ['J-p2p-21#1', 'J-p2p-21#3']);
-  assert.deepEqual(flakyIssueBase(ISSUE_11149), { sha: '62be92b2a5dd1d06fec1778a1231efdd677b6514' });
-  const mine = flakyIssueBody({ step: 'J-x-01#2', money: false }, 'u', 'abcdef1234567');
-  assert.deepEqual(flakyIssueSteps({ body: mine }), ['J-x-01#2']);
-  assert.deepEqual(flakyIssueBase({ body: mine }), { sha: 'abcdef1234567' });
-  assert.deepEqual(flakyIssueBase({ body: 'no mark', created_at: '2026-11-27T14:00:30Z' }), { at: '2026-11-27T14:00:30Z' });
 });
 
 test('#12784: a red or lost-shard run superseded by a newer finished green main run opens no break issue and asks no re-run', () => {
@@ -727,43 +427,3 @@ test('#12784: a red or lost-shard run superseded by a newer finished green main 
   );
 });
 
-test("a money check break is bisected on its failed steps' configs, read from the workflow itself (intafaced#13596)", () => {
-  const steps = browserCheckSteps(readFileSync(MONEY_WORKFLOW_FILE, 'utf8'));
-  assert.ok(steps.size >= 6, `every harness step of the money check is found (${steps.size})`);
-  for (const [name, cfg] of steps) assert.ok(existsSync(cfg), `${name}: ${cfg} exists`);
-  const coin = steps.get('Coin room in the harness');
-  assert.equal(coin, 'apps/customer/src/features/coin/screen/coin.playwright.config.mjs');
-  const job = (...failed) => [
-    {
-      name: 'Money browser checks',
-      steps: [...steps.keys(), 'Install', 'Build the packages the customer app imports'].map((name) => ({
-        name,
-        conclusion: failed.includes(name) ? 'failure' : 'success',
-      })),
-    },
-  ];
-  assert.deepEqual(failingBrowserChecks(job('Coin room in the harness'), steps), [coin], 'only the failed step is probed');
-  assert.deepEqual(
-    failingBrowserChecks(job('Build the packages the customer app imports'), steps),
-    [...new Set(steps.values())],
-    'a build red probes every config (the probe builds first)',
-  );
-  assert.deepEqual(failingBrowserChecks(job(), steps), [...new Set(steps.values())], 'no step marked failed (a time limit): every config');
-  const desk = steps.get('Perp desk frame on the demo world');
-  assert.equal(desk, 'apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs');
-  assert.ok(readFileSync(MONEY_WORKFLOW_FILE, 'utf8').includes(`- name: ${MONEY_ROLLUP_STEP}\n`), 'the roll-up step is named so');
-  const split = [
-    { name: 'Perp desk frame (2/2)', steps: [{ name: 'Perp desk frame on the demo world', conclusion: 'failure' }] },
-    { name: 'Money browser checks', steps: [{ name: MONEY_ROLLUP_STEP, conclusion: 'failure' }] },
-  ];
-  assert.deepEqual(failingBrowserChecks(split, steps), [desk], 'a red desk part probes the desk config alone');
-  assert.deepEqual(
-    moneyBisectDispatch({ good: 'a'.repeat(40), bad: 'b'.repeat(40), configs: [coin], runId: 47 }),
-    { ref: 'main', inputs: { good: 'a'.repeat(40), bad: 'b'.repeat(40), tests: coin, red_run: '47' } },
-    "main-bisect's own inputs: no new input, the configs ride `tests`",
-  );
-  const quoted = browserCheckSteps(
-    "      - name: 'A step'\n        run: pnpm exec playwright test --config apps/customer/src/a.playwright.config.mjs\n",
-  );
-  assert.equal(quoted.get('A step'), 'apps/customer/src/a.playwright.config.mjs', 'a quoted step name');
-});

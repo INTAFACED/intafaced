@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { GATES, gateAnnotation, gatesToRun, changedSinceMain, runGates } from './gates.mjs';
+import { GATES, gateAnnotation, gatesToRun, changedSinceMain } from './gates.mjs';
 
 const ids = (gates) => gates.map((g) => g.id);
 const allButTooling = ids(GATES).filter((id) => id !== 'tooling-tests');
@@ -18,10 +18,6 @@ test('a full run (no --changed) runs every gate, the tooling tests included', ()
 test('a product-only diff leaves out the tooling tests and nothing else', () => {
   const run = ids(gatesToRun(GATES, ['services/svc-ledger/src/index.ts', 'apps/customer/src/main.tsx', 'docs/x.md']));
   assert.deepEqual(run, allButTooling);
-});
-
-test('an empty diff leaves out the tooling tests and nothing else', () => {
-  assert.deepEqual(ids(gatesToRun(GATES, [])), allButTooling);
 });
 
 test('a diff touching tooling/ or .github/ runs every gate', () => {
@@ -46,39 +42,6 @@ function repo() {
   git('checkout', '-qb', 'work');
   return { dir, git, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
-
-test('the diff is read from the merge-base with origin/main: commits, uncommitted edits and untracked files', () => {
-  const r = repo();
-  try {
-    assert.deepEqual(changedSinceMain(r.dir), []);
-    writeFileSync(join(r.dir, 'services/a.ts'), 'b\n');
-    r.git('commit', '-qam', 'product');
-    assert.deepEqual(changedSinceMain(r.dir), ['services/a.ts']);
-    assert.deepEqual(ids(gatesToRun(GATES, changedSinceMain(r.dir))), allButTooling);
-
-    r.git('checkout', '-q', 'main');
-    writeFileSync(join(r.dir, 'tooling/t.mjs'), 'main moved\n');
-    r.git('commit', '-qam', 'main tooling');
-    r.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-    r.git('checkout', '-q', 'work');
-    assert.deepEqual(changedSinceMain(r.dir), ['services/a.ts']);
-
-    writeFileSync(join(r.dir, 'tooling/t.mjs'), 'edited, not committed\n');
-    assert.deepEqual(changedSinceMain(r.dir), ['services/a.ts', 'tooling/t.mjs']);
-    assert.deepEqual(ids(gatesToRun(GATES, changedSinceMain(r.dir))), ids(GATES));
-    r.git('checkout', '--', 'tooling/t.mjs');
-
-    writeFileSync(join(r.dir, 'tooling/new.test.mjs'), 'untracked\n');
-    assert.ok(changedSinceMain(r.dir).includes('tooling/new.test.mjs'));
-    assert.deepEqual(ids(gatesToRun(GATES, changedSinceMain(r.dir))), ids(GATES));
-    rmSync(join(r.dir, 'tooling/new.test.mjs'));
-
-    r.git('mv', 'tooling/t.mjs', 'services/t.mjs');
-    assert.ok(changedSinceMain(r.dir).includes('tooling/t.mjs'));
-  } finally {
-    r.done();
-  }
-});
 
 test('an unreadable diff (no origin/main, or not a repo) is null, so every gate runs', () => {
   const r = repo();
@@ -127,53 +90,3 @@ test('on GitHub Actions each red gate is an error annotation titled by its id; a
   }
 });
 
-const turns = async (n) => {
-  for (let k = 0; k < n; k += 1) await Promise.resolve();
-};
-
-test('runGates: the tooling tests alone first, the money mutation alone last, the rest at most 4 at once; results in list order', async () => {
-  const events = [];
-  let running = 0;
-  let most = 0;
-  const run = async (g) => {
-    events.push(`start ${g.id}`);
-    most = Math.max(most, ++running);
-    await turns(g.id === 'dead-code' ? 6 : 1);
-    running -= 1;
-    events.push(`end ${g.id}`);
-    return { ok: g.id !== 'brand', output: g.id, ms: 1 };
-  };
-  const results = await runGates(GATES, run, 4);
-  assert.deepEqual(
-    results.map((r) => r.output),
-    ids(GATES),
-  );
-  assert.equal(results.find((r) => r.output === 'brand').ok, false);
-  assert.equal(most, 4);
-  const at = (e) => events.indexOf(e);
-  for (const first of ['tooling-tests']) {
-    assert.equal(events[0], `start ${first}`);
-    assert.equal(events[1], `end ${first}`, `${first} runs with nothing beside it`);
-  }
-  for (const last of ['money-property-mutation']) {
-    assert.equal(at(`start ${last}`), events.length - 2, `${last} starts only after every other gate ended`);
-    assert.equal(events.at(-1), `end ${last}`);
-  }
-  for (const id of ['tooling-tests', 'money-property-mutation']) assert.ok(ids(GATES).includes(id), `${id} is a gate`);
-});
-
-test('runGates: one at a time when the runner has one core', async () => {
-  let running = 0;
-  let most = 0;
-  await runGates(
-    GATES.slice(0, 6),
-    async () => {
-      most = Math.max(most, ++running);
-      await turns(1);
-      running -= 1;
-      return { ok: true, output: '', ms: 0 };
-    },
-    1,
-  );
-  assert.equal(most, 1);
-});

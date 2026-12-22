@@ -404,7 +404,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1] : null;
   const pull = argv.includes('--pull');
   if (pull && only === null) {
-    console.error("::error::a pull request's journeys run is never the full suite (tooling/ci/journey-touch.mjs pullPick)");
+    console.error("::error::a pull request's journeys run is never the full suite (tooling/ci/journey-pick.mjs)");
     process.exit(1);
   }
   const reports = argv.flatMap((a, i) => (argv[i - 1] === '--report' && fs.existsSync(a) ? [a] : []));

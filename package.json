@@ -14,7 +14,6 @@
     "mobile": "pnpm --filter mobile native:stage",
     "dev": "turbo run dev",
     "lint": "oxlint -c .oxlintrc.json",
-    "knip:check": "node tooling/ci/dead-code.mjs",
     "rust:check": "cargo fmt --all --check && cargo clippy ${RUST_SCOPE:---workspace} --all-targets --locked -- -D warnings && cargo test ${RUST_SCOPE:---workspace} --locked",
     "rust:fmt": "cargo fmt --all",
     "typecheck": "turbo run typecheck",

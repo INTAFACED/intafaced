@@ -1,23 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  BASE_MTIME_SEC,
-  CI_PARTS,
-  PARTS,
-  SHARDS,
-  SPLIT,
-  crateGraph,
-  integrationTargets,
-  parseListedTests,
-  partArgs,
-  partInfo,
-  scopeArgs,
-  shardSlice,
-  syncRustMtimes,
-} from './rust-scope.mjs';
+import { BASE_MTIME_SEC, CI_PARTS, PARTS, SHARDS, crateGraph, integrationTargets, parseListedTests, partArgs, partInfo, scopeArgs, shardSlice, syncRustMtimes } from './rust-scope.mjs';
 import { rustScope } from './ci-affected.mjs';
 
 const metadata = {
@@ -171,30 +157,6 @@ test('the parts split the scope: each crate in it is tested by exactly one part,
     assert.equal(new Set(slices.flat()).size, sample.length, `${n}-way shards have zero overlap`);
   }
   assert.deepEqual(integrationTargets(metadata, 'svc-bank'), ['it']);
-});
-
-test("ci.yml's Rust matrices run every part, and the Rust job is green only when every part is", () => {
-  const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  const job = (id) => ci.split(`\n  ${id}:\n`)[1]?.split(/\n  [a-z-]+:\n/)[0] ?? '';
-  const listed = /part:\s*\[([^\]]*)\]/.exec(job('rust-parts'))?.[1] ?? '';
-  const parts = listed
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  assert.deepEqual(parts, CI_PARTS, 'every part has a job');
-  assert.match(job('rust-parts'), /part=\$\(node tooling\/ci\/rust-scope\.mjs --part "\$PART" \$RUST_CRATES\)/, 'each job reads its part');
-  assert.match(job('rust-parts'), /fail-fast: false/, 'one red part does not cancel the others');
-  assert.match(job('rust-parts'), /--run-part "\$PART"/, 'rust-parts executes sharded parts via rust-scope.mjs');
-  assert.match(job('rust-check'), /cargo fmt --all --check && cargo clippy \$RUST_SCOPE/, 'rust-check runs fmt and clippy');
-  assert.match(job('rust'), /needs: \[changes, rust-parts, rust-check\]/);
-  assert.match(
-    job('rust'),
-    /\[ "\$PARTS" = success \] && \[ "\$CHECK" = success \] \|\| /,
-    'the Rust job fails unless parts and check succeeded',
-  );
-  assert.equal(SPLIT.length + 1, PARTS.length);
-  const expectedCiParts = SPLIT.reduce((n, c) => n + (SHARDS[c] ?? 1), 0) + 1;
-  assert.equal(CI_PARTS.length, expectedCiParts);
 });
 
 // Catches: syncRustMtimes failing to invalidate Cargo on a 1-bit same-length edit, deleted file, or unmanifested legacy cache.

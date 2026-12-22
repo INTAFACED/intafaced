@@ -596,7 +596,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CULPRIT: ${{ needs.revert-probe.outputs.culprit || needs.bisect.outputs.culprit }}
           CONTROL: ${{ needs.revert-control.outputs.passes == 'true' && inputs.good || '' }}
-          KIND: ${{ inputs.journeys != '' && 'journeys' || contains(inputs.tests, '.playwright.config.') && 'money' || 'ci' }}
+          KIND: ${{ inputs.journeys != '' && 'journeys' || 'ci' }}
           STEPS: ${{ needs.revert-find.outputs.steps }}
           TESTS: ${{ inputs.tests }}
           JOBS: ${{ inputs.jobs }}

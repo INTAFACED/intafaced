@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { generatedLines, generatedText, wordsProblems } from './published-routes.mjs';
+import { generatedLines, generatedText } from './published-routes.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const GATE = join(ROOT, 'tooling/ci/published-routes.mjs');
@@ -88,26 +88,6 @@ test('replay #8571: its registrations fail before the push, naming the command a
   }
 });
 
-test('replay #8146: a route that comes to need a second scope passes once the command is run, with no hand edit of a second file', () => {
-  const s = scratch();
-  try {
-    const lead = "app.post('/api/v1/copy/lead/orders', privateWith('trade:write', 'copy:lead'),";
-    s.edit('services/svc-trade/src/private-rest.ts', lead, "app.post('/api/v1/copy/lead/orders', privateWrite,");
-    assert.equal(s.gate('--write').code, 0);
-    assert.match(s.read(GENERATED), /'POST \/api\/v1\/copy\/lead\/orders private trade:write',/);
-    s.edit('services/svc-trade/src/private-rest.ts', "app.post('/api/v1/copy/lead/orders', privateWrite,", lead);
-    const stale = s.gate();
-    assert.equal(stale.code, 1);
-    assert.match(stale.out, /is stale: run `node tooling\/ci\/published-routes\.mjs --write`/);
-    assert.match(stale.out, /registered, not in the file: POST \/api\/v1\/copy\/lead\/orders private trade:write\+copy:lead/);
-    assert.equal(s.gate('--write').code, 0);
-    assert.equal(s.gate().code, 0);
-    assert.deepEqual(s.changed(), []);
-  } finally {
-    s.done();
-  }
-});
-
 test('a route removed from svc-trade leaves the file stale and its words named, so neither copy outlives the route', () => {
   const s = scratch();
   try {
@@ -121,24 +101,3 @@ test('a route removed from svc-trade leaves the file stale and its words named, 
   }
 });
 
-test('wordsProblems reads ROUTE_WORDS only, both ways', () => {
-  const reference = [
-    'export const ROUTE_WORDS: readonly RouteWords[] = [',
-    "  { name: 'a', method: 'GET', path: '/api/v1/a', product: 'spot', summary: 'A' },",
-    '  {',
-    "    name: 'b',",
-    "    method: 'POST',",
-    "    path: '/api/v1/b',",
-    "    product: 'spot',",
-    "    summary: 'B',",
-    '  },',
-    '];',
-    "const other = { method: 'GET', path: '/api/v1/c' };",
-    '',
-  ].join('\n');
-  assert.deepEqual(wordsProblems(['GET /api/v1/a public trade:read', 'POST /api/v1/b private trade:write'], reference), []);
-  assert.deepEqual(wordsProblems(['GET /api/v1/a public trade:read', 'GET /api/v1/c public trade:read'], reference), [
-    'served with no words: GET /api/v1/c',
-    'worded, not served: POST /api/v1/b',
-  ]);
-});

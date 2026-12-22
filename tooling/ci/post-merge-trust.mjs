@@ -95,17 +95,10 @@ export function runFileIssueBody({ file, failing }, { sha, runId, runUrl }, max 
     ...failing.slice(0, max).map(line),
     ...(failing.length > max ? [`- and ${failing.length - max} more (the run's report has them all)`] : []),
     '',
-    'Until it is green, the seal holds every pull request that edits this file. Fix the file or the code it reads; never skip a test to get past it.',
+    'Fix the file or the code it reads; never skip a test to get past it.',
     '',
     '_Opened by tooling/ci/post-merge-trust.mjs. It closes itself on the first run on main where every test in this file passes._',
   ].join('\n');
-}
-
-export function decideCheck({ conclusion, attempt, previous }) {
-  if (conclusion === 'success') return 'green';
-  if (conclusion !== 'failure' && conclusion !== 'timed_out') return 'ignore';
-  if (previous !== 'success') return 'still-red';
-  return attempt <= 1 ? 'rerun' : 'broken';
 }
 
 export function timedOutJobNames(jobs) {
@@ -114,61 +107,6 @@ export function timedOutJobNames(jobs) {
 
 export const runConclusion = (conclusion, timedOut) => (conclusion === 'cancelled' && timedOut.length ? 'timed_out' : conclusion);
 
-const OUTSIDE_CAUSES = {
-  'PR checks':
-    'If the red job is Dependency audit, the cause is usually a new advisory on a dependency nobody changed: the job log names it. Fix that with a dependency update (or a KNOWN entry with its reason), not a revert. A red Gitleaks is the commit: revert or fix it.',
-};
-export const outsideCause = (check) => (OUTSIDE_CAUSES[check] ? ['', OUTSIDE_CAUSES[check]] : []);
-
-export const checkIssueTitle = (check) => `Broken on main: ${check}`;
-
-export const MONEY_CHECK = 'Customer Money browser checks';
-export const MONEY_WORKFLOW_FILE = '.github/workflows/customer-money-browser.yml';
-export const MONEY_ROLLUP_STEP = 'Every part passed';
-
-export function browserCheckSteps(workflowText) {
-  const steps = new Map();
-  let name = null;
-  for (const line of String(workflowText).split('\n')) {
-    const n = /^\s*- name:\s*(.+?)\s*$/.exec(line);
-    if (n) {
-      name = n[1].replace(/^(['"])(.*)\1$/, '$2');
-      continue;
-    }
-    const r = /^\s*run:\s*pnpm exec playwright test --config (\S+)\s*$/.exec(line);
-    if (r && name) steps.set(name, r[1]);
-  }
-  return steps;
-}
-
-export function failingBrowserChecks(jobs, steps) {
-  const all = [...new Set(steps.values())];
-  const failed = (jobs ?? [])
-    .flatMap((j) => (j.steps ?? []).filter((s) => s.conclusion === 'failure').map((s) => s.name))
-    .filter((n) => n !== MONEY_ROLLUP_STEP);
-  const named = failed.map((n) => steps.get(n));
-  return failed.length && named.every(Boolean) ? [...new Set(named)] : all;
-}
-
-export const moneyBisectDispatch = ({ good, bad, configs, runId }) => ({
-  ref: 'main',
-  inputs: { good, bad, tests: configs.join('\n'), red_run: String(runId) },
-});
-
-async function startMoneyBisect({ repo, runId, sha }, good) {
-  const steps = browserCheckSteps(readFileSync(MONEY_WORKFLOW_FILE, 'utf8'));
-  const jobs = await runJobs(`/repos/${repo}/actions/runs/${runId}/jobs?filter=latest`, async (p) => (await gh('GET', p)).json);
-  const configs = failingBrowserChecks(jobs, steps);
-  if (!configs.length) return `bisect not started: ${MONEY_WORKFLOW_FILE} runs no Playwright config`;
-  const r = await gh(
-    'POST',
-    `/repos/${repo}/actions/workflows/main-bisect.yml/dispatches`,
-    moneyBisectDispatch({ good, bad: sha, configs, runId }),
-  );
-  return [204, 0].includes(r.status)
-    ? `bisect started between ${good.slice(0, 10)} and ${sha.slice(0, 10)} on ${configs.join(', ')}`
-    : `bisect not started: HTTP ${r.status}`;
-}
 export const timeLimitIssueTitle = (check) => `Broken on main: ${check} (time limit)`;
 export const journeyIssueTitle = (journey) => `Journey broken on main: ${journey}`;
 export const setAsideIssueTitle = (row) => `Set aside on main until ${String(row.until).slice(0, 10)}: ${row.step.replace('#', ' #')}`;
@@ -538,93 +476,6 @@ function summary(lines) {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
 }
 
-async function wholeRunCheck(ctx) {
-  const { repo, name, runId, attempt, conclusion, sha, runUrl, earlier, newerGreen } = ctx;
-  const prev = earlier[0];
-  const action = decideCheck({ conclusion, attempt, previous: prev?.conclusion });
-  console.log(`${name} run ${runId} attempt ${attempt}: ${conclusion} (previous: ${prev?.conclusion ?? 'none'}) -> ${action}`);
-  if (newerGreen && (action === 'rerun' || action === 'broken' || action === 'still-red')) {
-    console.log(
-      `${name} run ${runId} attempt ${attempt}: ${conclusion}, superseded by newer green run ${newerGreen.id} (${newerGreen.head_sha.slice(0, 10)}); no re-run or issue`,
-    );
-    return;
-  }
-  if (action === 'rerun') {
-    const r = await gh('POST', `/repos/${repo}/actions/runs/${runId}/rerun-failed-jobs`, undefined, { alreadyRunningOk: true });
-    console.log(
-      r.alreadyRunning
-        ? 'a re-run of this run is already in progress; no further action until it finishes'
-        : `re-run of failed jobs requested (${r.status}); no further action until it finishes`,
-    );
-    return;
-  }
-  if (action === 'broken') {
-    const { commits, url } = await between(repo, prev.head_sha, sha);
-    const body = [
-      `\`${name}\` failed twice on \`${sha.slice(0, 10)}\` (the failed jobs were re-run once): [run ${runId}](${runUrl}). It passed on \`${prev.head_sha.slice(0, 10)}\` ([run ${prev.id}](${prev.html_url})).`,
-      '',
-      ...breakingCommitLines(commits, url),
-      ...outsideCause(name),
-      ...(name === MONEY_CHECK
-        ? ['', 'Main bisect searches these commits for the one that broke it and opens its revert, which merges by itself.']
-        : []),
-      '',
-      '_Opened by tooling/ci/post-merge-trust.mjs. Nothing is skipped or blocked; fix or revert the commit._',
-    ].join('\n');
-    console.log(await upsertIssue(repo, checkIssueTitle(name), body, ISSUE_LABELS.break));
-    if (name === MONEY_CHECK) console.log(await startMoneyBisect(ctx, prev.head_sha));
-    return;
-  }
-  if (action === 'still-red') {
-    if (!prev) return;
-    const open = await findOpenIssue(repo, checkIssueTitle(name));
-    if (open) return console.log(`#${open.number} already tracks it`);
-    const lastGreen = (await earlierRuns(repo, ctx.workflowId, runId, ctx.createdAt, 100, ctx.completed)).find(
-      (r) => r.conclusion === 'success',
-    );
-    const range = lastGreen ? await between(repo, lastGreen.head_sha, sha) : null;
-    console.log(
-      await upsertIssue(
-        repo,
-        checkIssueTitle(name),
-        untrackedRedBody({ name, sha, runId, runUrl, prev, lastGreen, range }),
-        ISSUE_LABELS.break,
-      ),
-    );
-  }
-  if (action === 'green') {
-    const issue = await findOpenIssue(repo, checkIssueTitle(name));
-    if (!issue) return console.log(`no open "${checkIssueTitle(name)}" issue`);
-    const reds = checkRedShas(await issueTexts(repo, issue));
-    const statuses = [];
-    for (const red of reds) statuses.push((await gh('GET', `/repos/${repo}/compare/${red}...${sha}`)).json?.status);
-    if (!statuses.length || !statuses.every((s) => s === 'ahead' || s === 'identical'))
-      return console.log(`#${issue.number} stays open (${reds.join(', ') || 'no red commit named'}: ${statuses.join(', ')})`);
-    await closeIssue(
-      repo,
-      issue,
-      `\`${name}\` passes again on \`${sha.slice(0, 10)}\` ([run ${runId}](${runUrl})). Closing.\n\n_Closed by tooling/ci/post-merge-trust.mjs._`,
-    );
-    console.log(`closed #${issue.number}`);
-  }
-}
-
-export function untrackedRedBody({ name, sha, runId, runUrl, prev, lastGreen, range }) {
-  return [
-    `\`${name}\` failed twice on \`${sha.slice(0, 10)}\`: [run ${runId}](${runUrl}), and the run before it on \`${prev.head_sha.slice(0, 10)}\` ([run ${prev.id}](${prev.html_url})). No open issue tracked it.`,
-    '',
-    ...(lastGreen
-      ? [
-          `It last passed on \`${lastGreen.head_sha.slice(0, 10)}\` ([run ${lastGreen.id}](${lastGreen.html_url})). The breaking commit is one of these ${range.commits.length} ([compare](${range.url})):`,
-          ...commitLines(range.commits),
-        ]
-      : ['No green run in the last 100 finished runs on main, so no commit range can be named.']),
-    ...outsideCause(name),
-    '',
-    '_Opened by tooling/ci/post-merge-trust.mjs. Nothing is skipped or blocked; it closes itself when the check passes again._',
-  ].join('\n');
-}
-
 export const LOST_SHARD_TITLE = 'Broken on main: Real-app journeys (shard lost)';
 
 export function lostShardBody({ missing, sha, runId, runUrl, attempt, why }) {
@@ -891,7 +742,6 @@ async function main() {
   const timedOut = COUNTED.has(rawConclusion) || rawConclusion === 'cancelled' ? await timedOutJobs(repo, runId) : [];
   const conclusion = runConclusion(rawConclusion, timedOut);
   if (!COUNTED.has(conclusion)) return console.log(`${name} run ${runId}: ${conclusion}, nothing to compare`);
-  const journeys = name === JOURNEYS_WORKFLOW;
   const completed = await completedMainRuns(repo, workflowId);
   const earlier = await earlierRuns(repo, workflowId, runId, run.created_at, 1, completed);
   const newerGreen = newerGreenRun(completed, runId, run.created_at);
@@ -910,7 +760,7 @@ async function main() {
     workflowId,
     createdAt: run.created_at,
   };
-  return journeys ? journeysCheck(ctx) : wholeRunCheck(ctx);
+  return journeysCheck(ctx);
 }
 
 if (isEntry(import.meta.url)) {

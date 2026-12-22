@@ -2,7 +2,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BOOK_ROW } from '../../../../../../../tooling/ci/desk-perf/desk-perf.mjs';
 import type { VenueMarket, VenuePosition, VenueUp } from '../../venue-api';
 import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
@@ -927,7 +926,7 @@ describe('the perp chart panel', () => {
 
   it('draws the book row the perp desk speed measure waits for and plants in (#12127)', () => {
     draw(layers());
-    expect(host.querySelectorAll(`[data-testid="${BOOK_ROW}"]`).length).toBe(10);
+    expect(host.querySelectorAll('[data-testid="perps-book-row"]').length).toBe(10);
   });
 
   it('keeps the chart source on the venue before chart-markets load, so a listed perp never queries engine owner values (#12599)', () => {

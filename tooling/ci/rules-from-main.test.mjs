@@ -26,39 +26,16 @@ test("no workflow copies a script out of main one file at a time; main's rules r
   );
 });
 
-test("the Test-diff guard and Look drift run main's copy from the Rules from main job's checkout of main", () => {
+test("the Test-diff guard and the journey list guard run main's copy from the Rules from main job's checkout of main", () => {
   const job = workflowJobs(readFileSync(join(DIR, 'ci.yml'), 'utf8')).find((j) => j.id === 'rules')?.text ?? '';
   assert.match(job, /\n {10}ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n/, 'the rules job checks out main');
-  for (const step of ['Test-diff guard (rules from main)', 'Look drift (rules from main)']) {
+  for (const step of ['Test-diff guard (rules from main)', 'Journey list guard (rules from main)']) {
     const at = job.indexOf(`name: ${step}`);
     assert.ok(at > 0, `ci.yml's rules job has no step "${step}"`);
     const body = job.slice(at, job.indexOf('\n      - ', at + 1) >>> 0);
     assert.match(body, /node "\$GITHUB_WORKSPACE\/\$\w+"/, `${step} runs main's copy from the checkout of main`);
   }
 });
-
-test('fails (planted): the step that lost pushes on 12 and 13 Nov 2026, and its look-drift twin', () => {
-  const lost = [
-    'for f in test-diff-guard.mjs judged-paths.mjs; do',
-    '  if git cat-file -e "origin/main:tooling/ci/$f" 2>/dev/null; then',
-    '    git show "origin/main:tooling/ci/$f" > "$RUNNER_TEMP/$f"',
-    '  fi',
-    'done',
-  ].join('\n');
-  assert.equal(copiesOutOfMain(lost).length, 1);
-  assert.equal(copiesOutOfMain('git show origin/main:tooling/ci/look-drift.mjs > "$RUNNER_TEMP/look-drift.mjs"').length, 1);
-  assert.equal(copiesOutOfMain("git show 'origin/main:tooling/ci/x.ts' >out.ts").length, 1);
-});
-
-test('passes: a worktree of main, a comment, and a data file read from main', () => {
-  assert.deepEqual(copiesOutOfMain('git worktree add --detach "$RUNNER_TEMP/diff-rules" origin/main'), []);
-  assert.deepEqual(copiesOutOfMain('# git show origin/main:tooling/ci/x.mjs > y.mjs was the old way'), []);
-  assert.deepEqual(copiesOutOfMain('git show origin/main:docs/roadmap/journeys.json > "$RUNNER_TEMP/journeys.json"'), []);
-});
-
-export const RUNS_PR_CODE_BY_DESIGN = {
-  merged: "it runs the pull request's own tests beside main's newest commits; main's copy only picks them",
-};
 
 export function workflowJobs(text) {
   const at = text.indexOf('\njobs:\n');
@@ -100,7 +77,7 @@ test("main's guards run in a job that never runs the pull request's code (projec
     guarded.some((j) => /- name: Test-diff guard \(rules from main\)/.test(j.text)),
     'ci.yml runs the Test-diff guard',
   );
-  const bad = guarded.filter((j) => !RUNS_PR_CODE_BY_DESIGN[j.id]).flatMap((j) => runsPrCode(j.text).map((l) => `${j.id}: ${l}`));
+  const bad = guarded.flatMap((j) => runsPrCode(j.text).map((l) => `${j.id}: ${l}`));
   assert.deepEqual(bad, [], `move the guards into ci.yml's rules job, which runs only main's code:\n${bad.join('\n')}`);
 });
 
@@ -131,7 +108,7 @@ test('fails (planted): the Doctrine gates job that ran the guards after the pull
   );
   for (const l of [
     '- uses: ./.github/actions/test-infra',
-    'node tooling/ci/look-drift.mjs',
+    'node tooling/ci/gates.mjs',
     'pnpm exec x',
     'npx prettier x',
     './run.sh',
@@ -150,7 +127,7 @@ test("passes: the rules job's own shape", () => {
     '      - run: |',
     '          cd "$RUNNER_TEMP/pr"',
     '          node "$GITHUB_WORKSPACE/$guard" --base-ref HEAD^1',
-    '          node "$RUNNER_TEMP/reach-base/tooling/ci/journey-reach-map.mjs" verify',
+    '          node "$RUNNER_TEMP/reach-base/tooling/ci/journey-list-guard.mjs"',
     '',
   ].join('\n');
   assert.deepEqual(runsPrCode(ok), []);
