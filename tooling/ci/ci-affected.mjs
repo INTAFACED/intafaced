@@ -188,9 +188,11 @@ export function affectedFilters(files, edges = readEdges(), base = 'origin/main'
 export function buildFilters(files, edges = readEdges(), base = 'origin/main') {
   const filters = affectedFilters(files, edges, base);
   const out = new Set(filters);
+  // A changed file outside the packages has nothing to build, and turbo stops at one this change deletes.
+  const ours = new Set(outside(files));
   for (const [reader, reads] of Object.entries(edges)) {
     if (!filters.includes(`./${reader}`)) continue;
-    for (const dir of reads) out.add(`./${dir}`);
+    for (const dir of reads) if (!ours.has(dir)) out.add(`./${dir}`);
   }
   return [...out];
 }

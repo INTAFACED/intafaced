@@ -1,6 +1,6 @@
 // The browser walks a pull request waits for (Nino, 19 Dec 2026, project-state#5091): a change to these paths runs every
 // walk of the journeys beside them, and any other change runs none. Main runs every walk right after the merge and
-// reverts what breaks one, and the beta takes only a version that passed. This is the only such list: the run and the
+// tells the pull request that broke one, and the beta takes only a version that passed. This is the only such list: the run and the
 // merge seal both pick from it (journey-pick.mjs).
 const app = (p) => `apps/customer/src/${p}`;
 const money = (p) => app(`features/money/${p}`);
