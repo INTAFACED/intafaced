@@ -466,6 +466,17 @@
 .pd [data-testid='perps-ticket'] .lt-disclosure-head > button {
   min-block-size: var(--pd-touch);
 }
+@container room (min-width: 1024px) {
+  @media (pointer: fine) {
+    .pd [data-testid='perps-ticket'] .lt-disclosure-head > button {
+      inline-size: calc(100% + 1rem);
+      min-block-size: 1.75rem;
+      margin-inline: -0.5rem;
+      padding-inline: 0.5rem;
+      border-radius: var(--pdt-radius);
+    }
+  }
+}
 
 /* The desktop ticket's own rows. Every control is one height and stands in one column at the end of its row: the size
    with its unit, the price, the exits, the time in force. The side switch takes that same width, and the leverage in
