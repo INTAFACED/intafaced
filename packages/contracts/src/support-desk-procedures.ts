@@ -84,6 +84,7 @@ const STATUS = {
   'support.group_unknown': 'NOT_FOUND',
   'support.group_member_duplicate': 'CONFLICT',
   'support.availability_invalid': 'BAD_REQUEST',
+  'support.heartbeat_window_unset': 'PRECONDITION_FAILED',
   'support.routing_mode_invalid': 'BAD_REQUEST',
   'support.capacity_invalid': 'BAD_REQUEST',
   'support.skill_invalid': 'BAD_REQUEST',
@@ -709,6 +710,18 @@ export const SUPPORT_DESK_STAFF_SET_AVAILABILITY = defineProcedure({
   ],
 });
 
+export const SUPPORT_DESK_STAFF_HEARTBEAT = defineProcedure({
+  ...base,
+  name: 'support.staffHeartbeat',
+  kind: 'mutation',
+  path: 'staffHeartbeat',
+  access: OPS,
+  refusals: refuse('support.heartbeat_window_unset', 'support.not_staff'),
+  input: NO_INPUT,
+  output: supportStaffMemberSchema,
+  samples: [{ verdict: 'accept' }],
+});
+
 export const SUPPORT_DESK_AVAILABILITY_LOG = defineProcedure({
   ...base,
   name: 'support.staffAvailabilityLog',
@@ -1061,6 +1074,7 @@ export const SUPPORT_DESK_PROCEDURES = [
   SUPPORT_DESK_STAFF_LIST,
   SUPPORT_DESK_STAFF_POLICY,
   SUPPORT_DESK_STAFF_SET_AVAILABILITY,
+  SUPPORT_DESK_STAFF_HEARTBEAT,
   SUPPORT_DESK_AVAILABILITY_LOG,
   SUPPORT_DESK_GROUPS_LIST,
   SUPPORT_DESK_SCOPE,
