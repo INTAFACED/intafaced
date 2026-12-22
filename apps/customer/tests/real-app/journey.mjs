@@ -1,4 +1,4 @@
-import { test as base, expect as baseExpect, chromium as playwrightChromium } from '@playwright/test';
+import { test as base, chromium as playwrightChromium } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -6,7 +6,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { guardPostingFreeze, postingFromHealth } from '../../../../tooling/scripts/journey-freeze-guard.mjs';
-import { FAIL_FAST, failFastSteps, failsFast } from '../../../../tooling/scripts/journey-fail-fast.mjs';
 import {
   REACH_ATTACHMENT,
   loadScript,
@@ -17,9 +16,8 @@ import {
   settleCode,
 } from '../../../../tooling/scripts/journey-reach.mjs';
 import { codeReachDir, STACK_CODE_REACH_ENV } from '../../../../tooling/scripts/service-reach.mjs';
-import { makeFileContexts, makeScreens } from '../../../../tooling/scripts/journey-screens.mjs';
+import { makeFileContexts } from '../../../../tooling/scripts/journey-file-contexts.mjs';
 import { localStackState } from '../../../../tooling/scripts/local-test-state.mjs';
-import { makeMoves } from '../../../../tooling/scripts/journey-moves.mjs';
 import { LEDGER, ROOT, recordSignIn } from './stack.mjs';
 import { enterFile } from './world-restore.mjs';
 import { beforeRequest, noteResponse, partnerFile } from './partner-start.mjs';
@@ -27,8 +25,7 @@ import { fromTop, pageText, takePicture } from './step-picture.mjs';
 import { processSample, processesWhileStuck, ranWhileStuck, sidesAnswering, stacksWhileStuck, takeCoverage } from './coverage-read.mjs';
 
 // Every journey imports `test` (and `expect`) from here, never from '@playwright/test' directly
-// (tooling/scripts/journey-freeze-guard.test.mjs fails a file that does), and so does every helper that asserts, so a
-// step that fails fast waits the same everywhere. Everything else is Playwright's own.
+// (tooling/scripts/journey-freeze-guard.test.mjs fails a file that does). Everything else is Playwright's own.
 export * from '@playwright/test';
 
 /** svc-ledger's posting switch: true (open), false (frozen) or null when the ledger does not answer. */
@@ -52,29 +49,6 @@ async function lift() {
   return stdout.trim().split('\n').at(-1) ?? 'lifted';
 }
 
-// The planner's fail-fast plan, on a full CI run only (tooling/scripts/journey-fail-fast.mjs); empty elsewhere.
-const FAST_PLAN = failFastSteps();
-
-/** True inside a step that fails fast. Outside a test (a helper at import time) it is false. */
-function inFastStep() {
-  if (FAST_PLAN.steps.size === 0) return false;
-  try {
-    return failsFast(FAST_PLAN, test.info().title);
-  } catch {
-    return false;
-  }
-}
-
-const fastExpect = baseExpect.configure({ timeout: FAIL_FAST.waitMs });
-
-/**
- * Playwright's `expect`, except that inside a step that fails fast an assertion with no timeout of its own waits
- * FAIL_FAST.waitMs. `expect.poll`, `expect.soft` and the rest are Playwright's own.
- */
-export const expect = new Proxy(baseExpect, {
-  apply: (target, self, args) => Reflect.apply(inFastStep() ? fastExpect : target, self, args),
-});
-
 // What each journey file reached (tooling/scripts/journey-reach.mjs): the stack's ports and paths its Node code and its
 // pages called, and the customer app's functions its pages ran, attached to the report per test as `journey-reach`. The
 // file running now owns what is recorded; a file's own beforeAll and afterAll hooks enter it first (below).
@@ -97,10 +71,9 @@ const enterReach = (file) => {
   partnerFile(file);
   reachFile = file;
   reach.enter(file);
-  noted(() => screens.enter(file));
 };
 /** A file's first hook or test: the contexts an earlier file left open close first, read while that file still owns
- *  the records (journey-screens.mjs makeFileContexts), and then the records are this file's. */
+ *  the records (journey-file-contexts.mjs), and then the records are this file's. */
 const enterOwnFile = async (file) => {
   if (file !== reachFile) await fileContexts.enter(file, closeContextQuietly);
   enterReach(file);
@@ -260,9 +233,7 @@ function watchApiMaker(apiRequest) {
   apiRequest.newContext = async (...args) => watchApi(await newContext(...args));
 }
 
-// The customer app's screens each test showed, for the hosted beta's check (tooling/scripts/journey-screens.mjs). Each
-// page belongs to the journey file whose test or hook opened its context, and records only that file's screens.
-const screens = makeScreens((url) => reach.servesCustomer(url));
+// Each context belongs to the journey file whose test or hook opened it (tooling/scripts/journey-file-contexts.mjs).
 const fileContexts = makeFileContexts();
 /** The journey file whose test or hook is running now, or null outside any (a worker fixture). */
 const runningFile = () => {
@@ -272,13 +243,9 @@ const runningFile = () => {
     return null;
   }
 };
-const watchScreens = (page) => noted(() => screens.watch(page, fileContexts.ownerOf(page.context())));
 
 const creating = new WeakMap(); // context -> pages being made by our own newPage, not opened by the app
 const watched = new WeakSet();
-// The in-app moves each test made, for the hosted beta's reach check (tooling/scripts/journey-moves.mjs).
-const moves = makeMoves((url) => reach.servesCustomer(url));
-const watchMoves = (page) => noted(() => moves.watch(page));
 function watchContext(context) {
   if (watched.has(context)) return context;
   watched.add(context);
@@ -293,13 +260,7 @@ function watchContext(context) {
       if (!covered.get(page)?.started) askedEarly.add(page);
     });
   });
-  for (const page of context.pages()) {
-    watchScreens(page);
-    watchMoves(page);
-  }
   context.on('page', (page) => {
-    watchScreens(page);
-    watchMoves(page);
     if (!(creating.get(context) > 0)) void startCoverage(page, { opened: true });
   });
   const newPage = context.newPage.bind(context);
@@ -485,36 +446,6 @@ const extended = base.extend({
     },
     { auto: true },
   ],
-  // The customer app's screens this test showed (journey-screens.mjs), on the test as its `beta screens` annotation, which
-  // the verdict reads to name the steps on a screen the hosted beta hides. Never fails the test.
-  betaScreens: [
-    async ({ context }, use, testInfo) => {
-      void context;
-      const seen = screens.begin();
-      try {
-        await use();
-      } finally {
-        const note = screens.end(seen);
-        if (note) testInfo.annotations.push(note);
-      }
-    },
-    { auto: true },
-  ],
-  // The in-app moves this test made (journey-moves.mjs), on the test as its `beta moves` annotation, which the reach
-  // check reads from passing steps to reach a room only a record the step made leads to. Never fails the test.
-  betaMoves: [
-    async ({ context }, use, testInfo) => {
-      void context;
-      const seen = moves.begin();
-      try {
-        await use();
-      } finally {
-        const note = moves.end(seen);
-        if (note) testInfo.annotations.push(note);
-      }
-    },
-    { auto: true },
-  ],
   // The proof reader's picture of this step in the run's report: the whole page of this test's own page, taken
   // when the test calls `await stepPicture()` (or `stepPicture(otherPage)`) at the moment the step's state is on screen,
   // else as the test ended. A test that checks the step's state and then leaves it (clicks the link the step names, closes
@@ -571,22 +502,6 @@ const extended = base.extend({
     // Its own time, apart from the test's: a test that timed out inside its freeze is exactly the one to lift.
     { auto: true, timeout: 150_000 },
   ],
-  // A test that fails fast ends after FAIL_FAST.testMs, unless it has a limit other than the project's: one set before this
-  // runs (describe.configure, test.use, test.slow) is kept, and one set inside the test (test.setTimeout) comes after it.
-  failFastStep: [
-    async ({}, use, testInfo) => {
-      const ordinary = testInfo.timeout === testInfo.project.timeout && testInfo.timeout > 0;
-      if (ordinary && failsFast(FAST_PLAN, testInfo.title)) testInfo.setTimeout(FAIL_FAST.testMs);
-      await use();
-    },
-    { auto: true },
-  ],
-  // ...and every page it opens, through the `page` fixture or its own browser.newContext(), waits FAIL_FAST.waitMs for an
-  // action and FAIL_FAST.testMs for a navigation, unless the call names its own timeout (Playwright applies these two
-  // options to each context the test creates).
-  actionTimeout: async ({ actionTimeout }, use, testInfo) => use(failsFast(FAST_PLAN, testInfo.title) ? FAIL_FAST.waitMs : actionTimeout),
-  navigationTimeout: async ({ navigationTimeout }, use, testInfo) =>
-    use(failsFast(FAST_PLAN, testInfo.title) ? FAIL_FAST.testMs : navigationTimeout),
 });
 
 /**

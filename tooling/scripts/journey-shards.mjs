@@ -49,7 +49,7 @@ export function fileDurations(report) {
     if (suite.file && Array.isArray(suite.specs)) {
       let ms = out.get(suite.file) ?? 0;
       for (const spec of suite.specs)
-        for (const test of spec.tests ?? []) for (const result of test.results ?? []) ms += (result.duration ?? 0);
+        for (const test of spec.tests ?? []) for (const result of test.results ?? []) ms += result.duration ?? 0;
       out.set(suite.file, ms);
     }
     for (const child of suite.suites ?? []) visit(child);
@@ -185,7 +185,10 @@ function pack(files, durations, shards) {
   return bins.map((bin) => ({ ms: bin.ms, files: bin.files.sort() }));
 }
 
-/** The fewest machines whose walks each end within `targetMs`; a machine never mixes the two custody switches. */
+/**
+ * The fewest machines whose walks each end within `targetMs`; a machine never mixes the two custody switches. When that asks
+ * for more than MAX_SHARDS machines, each takes longer.
+ */
 export function planShards(files, durations, targetMs, custodyOf = () => 'on') {
   const odd = files.find((f) => GLOB_CHARS.test(f));
   if (odd) throw new Error(`journey file name ${JSON.stringify(odd)} would match other files as a glob; rename it`);
@@ -198,8 +201,7 @@ export function planShards(files, durations, targetMs, custodyOf = () => 'on') {
     while (shards < group.length && Math.max(...bins.map((b) => b.ms)) > Math.max(targetMs, longest)) bins = pack(group, durations, ++shards);
     plan.push(...bins);
   }
-  if (plan.length > MAX_SHARDS) throw new Error(`${plan.length} machines, more than ${MAX_SHARDS}: raise SHARD_MINUTES`);
-  return plan;
+  return plan.length > MAX_SHARDS ? planShards(files, durations, targetMs * 1.2, custodyOf) : plan;
 }
 
 function readReport(file) {
@@ -241,7 +243,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const custodyOf = (f) => fileCustody(f, launchIds);
   const plan = planShards(files, durations, target, custodyOf);
   console.error(`journey-shards: ${files.length} files on ${plan.length} machines, aimed at ${minutes(target)} min of walks each`);
-  plan.forEach((bin, i) => console.error(`shard ${i + 1}: ${minutes(bin.ms)} min, custody ${custodyOf(bin.files[0])}: ${bin.files.join(' ')}`));
+  plan.forEach((bin, i) =>
+    console.error(`shard ${i + 1}: ${minutes(bin.ms)} min, custody ${custodyOf(bin.files[0])}: ${bin.files.join(' ')}`),
+  );
   for (const bin of plan.filter((b) => b.ms > target))
     console.error(
       `::warning::${bin.files[0]} takes about ${minutes(bin.ms)} min and the run waits on it; move some of its steps into a part file (J-<id>-<part>.pw.mjs) with its own setup`,

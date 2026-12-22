@@ -61,7 +61,7 @@ test('refuses a deep entry and names the fix; quiet on the doors, the menus, the
   assert.match(out[2], /built from values/);
 });
 
-test('quiet outside the journeys and in the crawl', { skip }, () => {
+test('quiet outside the journeys', { skip }, () => {
   const text = "await page.goto('/trade/copy/abc');";
-  assert.deepEqual(findings({ 'apps/customer/src/x.mjs': text, [`${DIR}/menu-reach.pw.mjs`]: text }), []);
+  assert.deepEqual(findings({ 'apps/customer/src/x.mjs': text }), []);
 });
