@@ -32,7 +32,7 @@ const admin = ok.filter((x) => x.file.startsWith('apps/admin/'));
 const svc = ok.filter((x) => x.file.startsWith('services/')).sort((a, b) => a.file.localeCompare(b.file));
 const app = ok.filter((x) => !/^(apps\/admin|services)\//.test(x.file)).sort((a, b) => a.file.localeCompare(b.file));
 const set = 'new';
-const k = svc.length ? 5 : 7;
+const k = svc.length ? 4 : 7;
 const jobs = Array.from({ length: k }, (_, i) => ({
   set,
   name: `app-${i + 1}`,
@@ -40,8 +40,10 @@ const jobs = Array.from({ length: k }, (_, i) => ({
   ids: app.filter((_, j) => j % k === i).map((x) => x.id),
 }));
 jobs.push({ set, name: 'staff', ref, ids: admin.map((x) => x.id) });
-for (const i of svc.length ? [0, 1] : [])
-  jobs.push({ set, name: `svc-${i + 1}`, ref, ids: svc.filter((_, j) => j % 2 === i).map((x) => x.id) });
+// A service mistake takes minutes, so four machines share them, each keeping its services together.
+const per = Math.ceil(svc.length / 4);
+for (const i of svc.length ? [0, 1, 2, 3] : [])
+  jobs.push({ set, name: `svc-${i + 1}`, ref, ids: svc.slice(i * per, (i + 1) * per).map((x) => x.id) });
 const S = 'apps/customer/src/app/one-figure.playwright.config.mjs';
 jobs.push({ set, name: 'pw-1', ref, configs: [{ config: S }], ids: app.map((x) => x.id) });
 writeFileSync(new URL('./plan.json', import.meta.url), JSON.stringify(jobs) + '\n');
