@@ -486,7 +486,7 @@ describe('a resting limit order’s exits are judged on its own limit price', ()
   it.each([
     ['long', '1500', { stopLoss: '1540' }, 'a long’s stop loss must sit below the order’s limit price, 1,500 USDC'],
     ['short', '1650', { stopLoss: '1600' }, 'a short’s stop loss must sit above the order’s limit price, 1,650 USDC'],
-    ['long', '1600', { stopLoss: '1580' }, 'a long’s stop loss must sit below the mark, 1,563.5 USDC, or it could never arm'],
+    ['long', '1600', { stopLoss: '1580' }, 'a long’s stop loss must sit below the mark, 1,564 USDC, or it could never arm'],
   ] as const)('refuses a %s at %s with %o, and sends nothing', async (side, price, exits, words) => {
     expect(await reviewAt(side, price, exits)).toBe(`Refused: ${words}. Nothing was sent.`);
     expect(preview).not.toHaveBeenCalled();

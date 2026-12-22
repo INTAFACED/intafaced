@@ -81,14 +81,17 @@ export function rAt(net: string | null, riskNet: string | null): string | null {
   return `${sign}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
 }
 
+export const guardsNow = (order: Pick<VenueOrder, 'trigger' | 'waitsForEntry'>): boolean =>
+  order.trigger?.state === 'waiting' && order.waitsForEntry !== true;
+
 const restingExits = (position: Pick<VenuePosition, 'symbol' | 'side'>, orders: readonly VenueOrder[], role: 'stop_loss' | 'take_profit') =>
   orders.filter(
     (o) =>
       o.symbol === position.symbol &&
       o.side === (position.side === 'long' ? 'sell' : 'buy') &&
       o.reduceOnly &&
-      o.trigger?.state === 'waiting' &&
-      o.trigger.role === role,
+      guardsNow(o) &&
+      o.trigger?.role === role,
   );
 
 export function exitOf(

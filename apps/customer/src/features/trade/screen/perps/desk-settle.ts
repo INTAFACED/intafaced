@@ -48,16 +48,3 @@ export function settlePanels(room: HTMLElement | null, before: PanelPlaces): voi
     delete room.dataset.settling;
   });
 }
-
-export function dropBox(
-  place: { x: number; y: number; width: number; height: number },
-  to: 'swap' | 'start' | 'end' | 'top' | 'bottom',
-  rtl: boolean,
-): { x: number; y: number; w: number; h: number } {
-  const { x, y, width: w, height: h } = place;
-  const firstHalf = (to === 'start') !== rtl;
-  if (to === 'start' || to === 'end') return { x: firstHalf ? x : x + w / 2, y, w: w / 2, h };
-  if (to === 'top') return { x, y, w, h: h / 2 };
-  if (to === 'bottom') return { x, y: y + h / 2, w, h: h / 2 };
-  return { x, y, w, h };
-}
