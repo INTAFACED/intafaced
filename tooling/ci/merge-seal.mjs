@@ -11,19 +11,18 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { classify, MONEY_SCREENS, reachesLook, SHARD_COUNT } from './ci-affected.mjs';
-import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './exact-revert.mjs';
 import { switchProblem } from './factory-switch.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { claimedSteps, JOURNEY_TEST, journeyOf, journeysRun, pickJourneys } from './journey-pick.mjs';
 import {
   BASELINE_PATH,
   downloadReport,
-  fetchInputs,
   isMainRun,
   judgeOwn,
   moneySteps,
   provenAt,
   readReport,
+  regressionIssues,
   rootInputs,
 } from './journey-verdict.mjs';
 import { httpMessage } from './api-budget.mjs';
@@ -105,9 +104,8 @@ export function judgeReview({ attempts, files }) {
 // 3. The journeys
 
 // A step red here that main's own run has red in the same way is main's: this change adds no failure of its own
-// (project-state decision PR #4578). A step main's report doesn't name proves nothing about main. A step main set aside
-// as flaky holds nobody else either, money steps excepted (decision PR #5008).
-export function judgeJourneys({ picked, claimed, run, report, red, main = null, aside = new Set(), changed = new Set() }) {
+// (project-state decision PR #4578). A step main's report doesn't name proves nothing about main.
+export function judgeJourneys({ picked, claimed, run, report, red, main = null }) {
   if (!picked.length) return pass('it reaches no critical journey, so its journeys run on main after the merge');
   if (!run) return waiting('the journeys have not started on this commit');
   if (run.status !== 'completed') return waiting('the journeys are still running');
@@ -121,8 +119,7 @@ export function judgeJourneys({ picked, claimed, run, report, red, main = null, 
       `the title says ${list(unproven)} work, and they don't pass here: fix them, or name them on a \`Left-or-replaced:\` line of the body`,
     );
   const onMain = (x) => x.step !== '(input)' && main?.states[x.step] === x.kind;
-  const flaky = (x) => !x.money && x.kind === 'failed' && aside.has(x.step) && !changed.has(journeyOf(x.step));
-  const own = red.filter((x) => !onMain(x) && !flaky(x));
+  const own = red.filter((x) => !onMain(x));
   if (own.length) return fail(`journey steps it breaks: ${list(own.map((x) => `${x.step} (${x.why})`))}`);
   return pass(`its ${picked.length} journeys add no failure${red.length ? `; ${red.length} red step(s) are main's own` : ''}`);
 }
@@ -152,26 +149,6 @@ export async function judgeStaleMain({ head, files, compare }) {
   const crossed = theirs?.filter((a) => mine.has(a));
   if (crossed && !crossed.length) return pass(`main moved ${since.ahead_by} commit(s), none in the code this change touches`);
   return fail(`main moved ${crossed ? `in ${list(crossed, 3)}` : 'too far to compare'} since this commit was tested: merge main and push`);
-}
-
-// An automatic revert puts files back as main held them, so main's own run after the merge is its proof. It is one only
-// when it undoes that whole commit, nothing else, and main hasn't touched the same files since.
-export async function pureRevert({ pull, files, repo, get, compare }) {
-  const short = AUTO_REVERT_BRANCH.exec(pull.head.ref)?.[1];
-  if (!short || pull.user?.login !== AUTO_REVERT_AUTHOR || pull.user?.type !== 'Bot' || !files) return null;
-  const commits = await get(`/repos/${repo}/pulls/${pull.number}/commits?per_page=2`);
-  const sha = commits.length === 1 && /^This reverts commit ([0-9a-f]{40})\.$/m.exec(commits[0].commit.message)?.[1];
-  if (!sha || !sha.startsWith(short)) return null;
-  const culprit = await get(`/repos/${repo}/commits/${sha}?per_page=300`);
-  if (culprit.parents.length !== 1 || !culprit.files?.length || culprit.files.length >= COMPARE_FILES_MAX) return null;
-  const undone = new Set(pathsOf(culprit.files));
-  if (undone.size !== new Set(files).size || files.some((f) => !undone.has(f))) return null;
-  const touched = async (from, to) => {
-    const c = await compare(from, to);
-    return c.files.length >= COMPARE_FILES_MAX || pathsOf(c.files).some((f) => undone.has(f));
-  };
-  if ((await touched(sha, 'main')) || (await touched(culprit.parents[0].sha, pull.head.sha))) return null;
-  return pass(`it only undoes ${sha.slice(0, 10)}, so main's own journeys run after the merge judges it`);
 }
 
 // Reading GitHub
@@ -215,8 +192,7 @@ export function reader(repo, token) {
 
 const MAIN_RUNS_READ = 10;
 // Main's run this commit is judged against: the newest finished one in its history, and only when there is none the
-// newest of all. A run that lost a shard with one of `journeys` in it is passed over. `aside`: what main's newest list
-// sets aside.
+// newest of all. A run that lost a shard with one of `journeys` in it is passed over.
 export async function mainReference({ repo, head, journeys, io, download = downloadReport }) {
   const { workflow_runs } = await io.get(
     `/repos/${repo}/actions/workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=30`,
@@ -230,16 +206,11 @@ export async function mainReference({ repo, head, journeys, io, download = downl
   };
   const inHistory = [];
   for (const r of done) if (['ahead', 'identical'].includes((await io.compare(r.head_sha, head)).status)) inHistory.push(r);
-  let main = null;
-  for (const r of [...inHistory, ...done]) if ((main = read(r))) break;
-  let aside = [];
-  for (const r of done) {
-    const list = download(repo, r.id, 'set-aside.json', true);
-    if (list?.ref !== 'refs/heads/main' || list.incomplete) continue;
-    aside = list.steps;
-    break;
+  for (const r of [...inHistory, ...done]) {
+    const main = read(r);
+    if (main) return main;
   }
-  return { main, aside };
+  return null;
 }
 
 async function readJourneys({ repo, pull, files, io, inputs = rootInputs(ROOT) }) {
@@ -263,16 +234,12 @@ async function readJourneys({ repo, pull, files, io, inputs = rootInputs(ROOT) }
     baseline,
     target: new Set(report.ran),
     listed: Object.keys(head.headMoney ?? money),
-    issues: fetchInputs({ repo, baseline, issuesOnly: true }).issues,
+    issues: regressionIssues(repo, baseline),
     ...head,
   });
   const journeys = new Set(red.map((x) => journeyOf(x.step)).filter((j) => j !== '(input)'));
-  const { main, aside: list } = journeys.size
-    ? await mainReference({ repo, head: pull.head.sha, journeys, io })
-    : { main: null, aside: [] };
-  const aside = new Set(list.filter((e) => e.active && Date.parse(e.until) > Date.now()).map((e) => e.step));
-  const changed = new Set((files ?? []).map((f) => JOURNEY_TEST.exec(f)?.[1]).filter(Boolean));
-  return judgeJourneys({ picked, claimed, run, report, red, main, aside, changed });
+  const main = journeys.size ? await mainReference({ repo, head: pull.head.sha, journeys, io }) : null;
+  return judgeJourneys({ picked, claimed, run, report, red, main });
 }
 
 export async function judgePull({ repo, pull, io, token }) {
@@ -292,7 +259,6 @@ export async function judgePull({ repo, pull, io, token }) {
     const paused = await switchProblem({ repo, token });
     return paused ? fail(`${paused.title}: ${paused.why}`) : pass('the factory switch says run');
   };
-  const revert = await pureRevert({ pull, files, repo, get: io.get, compare: io.compare });
   // A workflow that may write checks could forge the ones the branch rules read by name.
   const workflows = async () => {
     if (files && !files.some((f) => WORKFLOW_FILE.test(f))) return pass('it changes no workflow');
@@ -307,13 +273,14 @@ export async function judgePull({ repo, pull, io, token }) {
       return fail('a workflow file on it asks for the right to write checks or statuses, or could not be read (the log names it)');
     }
   };
-  const parts = [ci, review, factory, workflows];
-  if (revert) parts.push(async () => revert);
-  else
-    parts.push(
-      () => readJourneys({ repo, pull, files, io }),
-      () => judgeStaleMain({ head: sha, files, compare: io.compare }),
-    );
+  const parts = [
+    ci,
+    review,
+    factory,
+    workflows,
+    () => readJourneys({ repo, pull, files, io }),
+    () => judgeStaleMain({ head: sha, files, compare: io.compare }),
+  ];
   const out = await Promise.all(
     parts.map((judge) => judge().catch((e) => fail(`it could not be judged, so it does not pass (${e.message})`))),
   );

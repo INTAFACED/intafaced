@@ -1,15 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SET_ASIDE_DAYS,
   issueProblem,
-  judge,
-  passesSince,
-  priorSetAside,
+  judgeMain,
   readReport,
   regressionState,
-  setAsideSteps,
-  testKey,
   downloadReport,
   JOURNEYS_ARTIFACT,
   judgeOwn,
@@ -25,93 +20,55 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const spec = (title, status, file = 'J-a-01.pw.mjs') => ({ title, file, tests: [{ status }] });
-const report = (...specs) => ({ suites: [{ file: 'J-a-01.pw.mjs', specs }] });
-const ok = (t, f) => spec(t, 'expected', f);
-const bad = (t, f) => spec(t, 'unexpected', f);
-const skip = (t, f) => spec(t, 'skipped', f);
-const flaky = (t, f) => ({
-  title: t,
-  file: f ?? 'J-a-01.pw.mjs',
-  tests: [{ status: 'flaky', results: [{ status: 'failed' }, { status: 'passed' }] }],
-});
-const parkedIssue = {
-  issue: { number: 9, state: 'open', title: 'Journey broken on main: J-a-02' },
-  comments: [
-    { author_association: 'MEMBER', created_at: '2026-11-01T00:00:00Z', body: 'Regression state: parked — needs the stack. Lane B1.' },
-  ],
-};
-const baseline = {
-  run: { number: 100, id: 1 },
-  steps: [
-    { step: 'J-a-01#2', state: 'unbuilt', money: false },
-    { step: 'J-a-02#1', state: 'regression', money: false, issue: 9 },
-  ],
-  notBaselined: [{ step: 'J-a-03#1' }],
-};
-const money = { 'J-a-01#1': false, 'J-a-01#2': false, 'J-a-02#1': false, 'J-a-03#1': false };
-const named = readReport(report(ok('J-a-01 #1'), bad('J-a-01 #2'), bad('J-a-02 #1'), bad('J-a-03 #1')));
-const run = (newest, extra = {}) => judge({ newest: readReport(newest), named, baseline, money, issues: { 9: parkedIssue }, ...extra });
-
-test('red: a step outside the list fails (the planted break)', () => {
-  const v = run(report(bad('J-a-01 #1'), bad('J-a-01 #2'), bad('J-a-02 #1'), ok('J-a-03 #1')));
-  assert.deepEqual(
-    v.red.map((r) => [r.step, r.why]),
-    [['J-a-01#1', 'failing, not in the baseline']],
-  );
-});
-
-test('red: a step that passed in the named run is skipped or missing now', () => {
-  assert.match(run(report(skip('J-a-01 #1'), bad('J-a-01 #2'))).red[0].why, /passed in run 100, skipped now/);
-  assert.match(run(report(bad('J-a-01 #2'))).red[0].why, /passed in run 100, missing now/);
-});
-
-test('red: an unbuilt step that passed on main after the named run fails now', () => {
-  const passedSince = passesSince([
-    [101, readReport(report(ok('J-a-01 #2')))],
-    [102, readReport(report(bad('J-a-01 #2')))],
-  ]);
-  assert.deepEqual(passedSince, { 'J-a-01#2': 101 });
-  const v = run(report(ok('J-a-01 #1'), bad('J-a-01 #2')), { passedSince });
-  assert.match(v.red[0].why, /called unbuilt, but passed on main in run 101/);
-});
-
 const REPO = 'INTAFACED/intafaced';
-
-const bankMoney = (...ns) => Object.fromEntries(ns.map((n) => [`J-bank-05#${n}`, true]));
-const bankFile = 'J-bank-05.pw.mjs';
-const bankReport = (...ns) => ({ suites: [{ file: bankFile, specs: ns.map((n) => ok(`J-bank-05 #${n}`, bankFile)) }] });
-const named1719 = readReport(bankReport(1, 2, 3, 4, 5));
-const head10592 = readReport(bankReport(1, 2, 3));
 const baseline1719 = { run: { number: 1719, id: 42357098806 }, steps: [], notBaselined: [] };
+const spec = (title, status, file = 'J-a-01.pw.mjs', ...results) => ({
+  title,
+  file,
+  tests: [
+    {
+      status,
+      results: results.map((r) => ({ status: r, ...(r === 'passed' ? {} : { error: { message: 'Error: 1.00, not 2.00\nmore' } }) })),
+    },
+  ],
+});
+const report = (...specs) => ({ suites: [{ file: 'J-a-01.pw.mjs', specs }] });
+const ok = (t, f) => spec(t, 'expected', f, 'passed');
+const bad = (t, f) => spec(t, 'unexpected', f, 'failed', 'failed');
+const skip = (t, f) => spec(t, 'skipped', f);
+const retried = (t, f, ...results) => spec(t, 'flaky', f, ...(results.length ? results : ['failed', 'passed']));
 
-test('a step still on the journey list stays red when missing: a money step, and a non-money one', () => {
-  const money5 = bankMoney(1, 2, 3, 4, 5);
-  const v = judge({ newest: head10592, named: named1719, baseline: baseline1719, money: money5 });
+const MONEY = { 'J-a-01#1': false, 'J-a-01#2': false, 'J-bank-05#1': true, 'J-bank-05#2': false };
+const BANK = 'J-bank-05-custodial.pw.mjs';
+const onMain = (rep, { planned = ['J-a-01.pw.mjs'], steps = [] } = {}) =>
+  judgeMain({ report: rep, planned, money: MONEY, baseline: { steps } });
+const failedOn = (...a) => onMain(...a).failed.map((r) => [r.walk, r.money, r.why]);
+
+// Catches: a version with a broken walk, or one whose money walk needed a second try, reaching the beta.
+test("main's verdict: every walk passes, and one about money passes at its first try", () => {
+  const all = [ok('J-a-01 #1'), ok('J-a-01 #2')];
+  assert.deepEqual(onMain(report(...all)), { failed: [], retried: [], missing: [] });
+  assert.deepEqual(failedOn(report(ok('J-a-01 #1'), bad('J-a-01 #2'))), [['J-a-01 #2', false, 'Error: 1.00, not 2.00']]);
+  const calm = onMain(report(...all, retried('J-a-01 #1 again')));
+  assert.deepEqual([calm.failed, calm.retried.map((r) => r.walk)], [[], ['J-a-01 #1 again']]);
+  for (const title of ['J-bank-05 #1', 'J-bank-05, part of #2: the ledger holds the sum', 'the ledger holds the sum'])
+    assert.deepEqual(failedOn(report(...all, retried(title, BANK))), [[title, true, 'Error: 1.00, not 2.00']], title);
+  assert.deepEqual(failedOn(report(...all, retried('J-new-01 #1', 'J-new-01.pw.mjs'))).length, 1, 'a step nobody marked counts as money');
+  assert.deepEqual(failedOn(report(retried('J-a-01 #1', undefined, 'failed', 'skipped'))).length, 1, 'a retry that did not run');
+});
+
+// Catches: a walk that never ran counting as one that passed.
+test("main's verdict: a walk that was skipped, or whose file never ran, is no pass; one not built yet may fail", () => {
+  assert.deepEqual(failedOn(report(ok('J-a-01 #1'), skip('J-a-01 #2'))), [['J-a-01 #2', false, '']]);
   assert.deepEqual(
-    v.red.map((r) => [r.step, r.money, r.why]),
-    [
-      ['J-bank-05#4', true, 'passed in run 1719, missing now'],
-      ['J-bank-05#5', true, 'passed in run 1719, missing now'],
-    ],
+    failedOn(report(bad('J-a-01 #1'), skip('J-a-01 #2'))).map(([walk]) => walk),
+    ['J-a-01 #1'],
+    'the rest of a file that failed says nothing of its own',
   );
-  assert.deepEqual(v.retired, []);
-  const plain = Object.fromEntries(Object.keys(money5).map((k) => [k, false]));
-  const w = judge({ newest: head10592, named: named1719, baseline: baseline1719, money: plain });
-  assert.deepEqual(
-    w.red.map((r) => [r.step, r.money]),
-    [
-      ['J-bank-05#4', false],
-      ['J-bank-05#5', false],
-    ],
-  );
-  assert.deepEqual(w.retired, []);
-  const x = judge({ newest: head10592, named: named1719, baseline: baseline1719, money: bankMoney(1, 2, 3, 4) });
-  assert.deepEqual(
-    x.red.map((r) => r.step),
-    ['J-bank-05#4'],
-  );
-  assert.deepEqual(x.retired, ['J-bank-05#5']);
+  assert.deepEqual(onMain(report(ok('J-a-01 #1')), { planned: ['J-a-01.pw.mjs', BANK] }).missing, [BANK]);
+  assert.deepEqual(onMain(null).missing, ['J-a-01.pw.mjs'], 'no report at all');
+  const steps = [{ step: 'J-a-01#2', state: 'unbuilt', money: false }];
+  assert.deepEqual(failedOn(report(ok('J-a-01 #1'), bad('J-a-01 #2')), { steps }), []);
 });
 
 test('a failing duplicate title never hides behind a passing one', () => {
@@ -131,124 +88,7 @@ test('regression state: the newest member line wins, and code blocks are skipped
   assert.equal(issueProblem(undefined, null), 'names no issue');
 });
 
-const at = (day) => `2026-11-${String(day).padStart(2, '0')}T00:00:00.000Z`;
-const moneyToo = { ...money, 'J-a-05#1': true };
-const owners = { 'J-a-01': 'alpha' };
-const aside = (states, day, prior = []) =>
-  setAsideSteps({ prior, states, money: moneyToo, owners, run: { number: 100 + day, at: at(day) } });
-const rows = (list, states = {}) =>
-  Object.entries(list).map(([step, { before, ...e }]) => ({ step, state: states[step] ?? 'passed', ...e }));
-
-test('the set-aside list: a non-money flaky step gets one, never a money step or a step missing from journeys.json', () => {
-  const list = aside({ 'J-a-01#1': 'flaky', 'J-a-05#1': 'flaky', 'J-a-06#1': 'flaky', 'J-a-01#2': 'failed' }, 2);
-  assert.deepEqual(Object.keys(list), ['J-a-01#1']);
-  assert.deepEqual(list['J-a-01#1'], {
-    since: 102,
-    sinceAt: at(2),
-    until: new Date(Date.parse(at(2)) + SET_ASIDE_DAYS * 864e5).toISOString(),
-    active: true,
-    owner: 'the alpha area',
-  });
-});
-
-// Catches: a flaky step excused for ever, or for as long as the list it carries says of itself.
-test('a set-aside ends on time, whatever end date the list carries, and starts again only after a second window', () => {
-  const first = rows(aside({ 'J-a-01#1': 'flaky' }, 2), { 'J-a-01#1': 'flaky' });
-  const later = aside({ 'J-a-01#1': 'flaky' }, 5, first)['J-a-01#1'];
-  assert.deepEqual([later.since, later.active], [102, true]);
-  const forged = first.map((e) => ({ ...e, until: at(28), active: true }));
-  for (const prior of [first, forged]) {
-    const ended = aside({ 'J-a-01#1': 'flaky' }, 2 + SET_ASIDE_DAYS, prior);
-    assert.deepEqual([ended['J-a-01#1'].since, ended['J-a-01#1'].active], [102, false]);
-    assert.equal(ended['J-a-01#1'].until, at(2 + SET_ASIDE_DAYS), 'counted from its start');
-    assert.match(run(report(bad('J-a-01 #1')), { setAside: ended }).red[0].why, /failing, not in the baseline/);
-  }
-  const fresh = aside({ 'J-a-01#1': 'flaky' }, 2 + 2 * SET_ASIDE_DAYS, first)['J-a-01#1'];
-  assert.deepEqual([fresh.since, fresh.active], [102 + 2 * SET_ASIDE_DAYS, true]);
-  for (const sinceAt of [at(20), undefined])
-    assert.deepEqual(
-      aside({}, 3, [{ step: 'J-a-01#1', since: 1, sinceAt, until: at(27), state: 'passed' }]),
-      {},
-      'no start, or one to come',
-    );
-  assert.deepEqual(aside({}, 3, [{ step: 'J-a-05#1', since: 1, sinceAt: at(1), until: at(8) }]), {}, 'a money step');
-});
-
-test('the last complete list on main carries on; an incomplete one is passed over', () => {
-  const runs = [1, 2, 3].map((n) => ({ id: n, run_number: n }));
-  const lists = {
-    3: { ref: 'refs/heads/main', incomplete: true, steps: [] },
-    2: { ref: 'refs/heads/main', steps: [{ step: 'J-a-01#1' }] },
-    1: { ref: 'refs/heads/main', steps: [] },
-  };
-  assert.deepEqual(
-    priorSetAside(runs, (id) => lists[id] ?? null),
-    { steps: [{ step: 'J-a-01#1' }], from: 2, previous: false },
-  );
-  assert.deepEqual(
-    priorSetAside(runs, () => null),
-    { steps: [], from: null, previous: false, unreadable: true },
-  );
-  assert.equal(
-    priorSetAside(runs, (id) => (id === 3 ? { ref: 'refs/heads/main', steps: [] } : null)).previous,
-    true,
-    'the run just before is complete',
-  );
-});
-
-test('broken, not flaky: a set-aside step that fails outright in two runs in a row is red', () => {
-  const setAside = aside({}, 4, rows(aside({ 'J-a-01#1': 'flaky' }, 2), { 'J-a-01#1': 'failed' }));
-  assert.match(run(report(bad('J-a-01 #1'), bad('J-a-01 #2')), { setAside }).red[0].why, /failing, not in the baseline/);
-});
-
-test('never set aside: a money step is never set aside, so its outright failure is red whatever a list says', () => {
-  const v = run(report(ok('J-a-01 #1'), bad('J-a-05 #1')), { money: moneyToo, setAside: aside({ 'J-a-05#1': 'flaky' }, 3) });
-  assert.deepEqual(
-    v.red.map((r) => [r.step, r.money]),
-    [['J-a-05#1', true]],
-  );
-  assert.match(v.red[0].why, /failing, not in the baseline/);
-  const forged = { 'J-a-05#1': { active: true, before: 'passed', until: at(30) } };
-  assert.equal(run(report(ok('J-a-01 #1'), bad('J-a-05 #1')), { money: moneyToo, setAside: forged }).red.length, 1);
-});
-
-test('never excused: a set-aside step that is skipped or missing', () => {
-  const setAside = aside({ 'J-a-01#1': 'flaky' }, 3);
-  assert.match(run(report(skip('J-a-01 #1')), { setAside }).red[0].why, /skipped now/);
-  assert.match(run(report(bad('J-a-01 #2')), { setAside }).red[0].why, /missing now/);
-});
-
-const retried = (title, ...results) => ({
-  title,
-  file: 'J-a-01.pw.mjs',
-  tests: [{ status: 'flaky', results: results.map((status) => ({ status })) }],
-});
-
-test('a failed test whose retry was skipped is a failure, not flaky: it gets no set-aside and is red', () => {
-  const newest = readReport(report(retried('J-a-01 #1', 'failed', 'skipped')));
-  assert.equal(newest.states['J-a-01#1'], 'failed');
-  assert.deepEqual(aside(newest.states, 3), {});
-  assert.match(run(report(retried('J-a-01 #1', 'failed', 'skipped'))).red[0].why, /failing, not in the baseline/);
-  assert.equal(readReport(report(retried('J-a-01 #1', 'failed', 'passed'))).states['J-a-01#1'], 'flaky');
-  assert.equal(readReport(report(retried('J-a-01 #1', 'timedOut', 'passed'))).states['J-a-01#1'], 'flaky');
-  assert.equal(readReport(report(retried('J-a-01 #1', 'passed', 'failed'))).states['J-a-01#1'], 'failed');
-});
-
-test('fail closed: a set-aside step excuses a failure only when the run just before showed it passing', () => {
-  const prior = rows(aside({ 'J-a-01#1': 'flaky' }, 2), { 'J-a-01#1': 'missing' });
-  const setAside = setAsideSteps({ prior, money: moneyToo, owners, run: { number: 103, at: at(3) } });
-  assert.match(run(report(bad('J-a-01 #1'), bad('J-a-01 #2')), { setAside }).red[0].why, /failing, not in the baseline/);
-});
-
-test('the list is taken only from a run on refs/heads/main: a tag named main, or a list with no ref, feeds nothing', () => {
-  const runs = [{ id: 1, run_number: 1 }];
-  const list = (ref) => () => ({ ref, steps: [{ step: 'J-a-01#1' }] });
-  assert.equal(priorSetAside(runs, list('refs/heads/main')).from, 1);
-  assert.deepEqual(priorSetAside(runs, list('refs/tags/main')), { steps: [], from: null, previous: false, unreadable: true });
-  assert.deepEqual(priorSetAside(runs, list(undefined)), { steps: [], from: null, previous: false, unreadable: true });
-});
-
-test('downloadReport gives null only for a missing artifact, so a refused download of the list stays red', () => {
+test('downloadReport gives null only for a missing artifact, so a refused download is never read as one', () => {
   const asked = [];
   const gh =
     ({ files, stderr }) =>
@@ -259,13 +99,13 @@ test('downloadReport gives null only for a missing artifact, so a refused downlo
       for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), JSON.stringify(body));
     };
   const opts = (answer) => ({ run: gh(answer), wait: () => {}, tries: 2, waitFor: () => null });
-  const list = { ref: 'refs/heads/main', steps: [] };
-  assert.deepEqual(downloadReport(REPO, 7, 'set-aside.json', true, opts({ files: { 'set-aside.json': list } })), list);
+  const list = { failed: [], missing: [] };
+  assert.deepEqual(downloadReport(REPO, 7, 'failed.json', true, opts({ files: { 'failed.json': list } })), list);
   assert.deepEqual(asked[0], ['gh', 'run', 'download', '7', '--repo', REPO, '--name', JOURNEYS_ARTIFACT, '--dir', asked[0][9]]);
-  assert.equal(downloadReport(REPO, 7, 'set-aside.json', true, opts({ stderr: 'no valid artifacts found to download\n' })), null);
-  assert.equal(downloadReport(REPO, 7, 'set-aside.json', true, opts({ files: { 'report.json': {} } })), null);
+  assert.equal(downloadReport(REPO, 7, 'failed.json', true, opts({ stderr: 'no valid artifacts found to download\n' })), null);
+  assert.equal(downloadReport(REPO, 7, 'failed.json', true, opts({ files: { 'report.json': {} } })), null);
   for (const stderr of ['HTTP 403: Forbidden', 'HTTP 403: API rate limit exceeded for user ID 1', 'HTTP 502: Bad Gateway'])
-    assert.throws(() => downloadReport(REPO, 7, 'set-aside.json', true, opts({ stderr })), new RegExp(stderr.slice(0, 12)));
+    assert.throws(() => downloadReport(REPO, 7, 'failed.json', true, opts({ stderr })), new RegExp(stderr.slice(0, 12)));
   assert.throws(
     () => downloadReport(REPO, 7, 'report.json', undefined, opts({ stderr: 'no valid artifacts found to download' })),
     /no valid artifacts/,
@@ -274,30 +114,6 @@ test('downloadReport gives null only for a missing artifact, so a refused downlo
     () => downloadReport(REPO, 7, 'report.json', undefined, opts({ files: {} })),
     /run 7's real-app-journeys artifact has no report\.json/,
   );
-});
-
-test('the pass history counts a pass only on the retry: an unbuilt step that passed that way is red when it fails (CI review on #7363, 1fbf031)', () => {
-  const passedSince = passesSince([[101, readReport(report(flaky('J-a-01 #2')))]]);
-  assert.equal(passedSince['J-a-01#2'], 101, 'a pass on the retry means the step was built');
-  const v = run(report(ok('J-a-01 #1'), bad('J-a-01 #2')), { passedSince });
-  assert.match(v.red.map((r) => r.why).join('\n'), /called unbuilt, but passed on main in run 101/);
-  assert.deepEqual(run(report(ok('J-a-01 #1'), bad('J-a-01 #2'))).red, [], 'without that pass, the unbuilt entry holds (the control)');
-});
-
-const KEEP = 'J-a-01, part of #1: our own ledger holds the margin';
-const UNBUILT = 'J-a-01 starts: from a notice nobody built';
-const k = (t) => testKey('J-a-01.pw.mjs', t);
-
-test('red: a test with no step title that passed in the named run fails or is skipped now', () => {
-  const named2 = readReport(report(ok('J-a-01 #1'), ok(KEEP), bad(UNBUILT)));
-  for (const now of [bad(KEEP), skip(KEEP)]) {
-    const v = judge({ newest: readReport(report(ok('J-a-01 #1'), now, bad(UNBUILT))), named: named2, baseline, money });
-    assert.deepEqual(
-      v.red.map((r) => [r.step, r.why]),
-      [[k(KEEP), `a test with no step title: passed on main in run 100, ${now.tests[0].status === 'skipped' ? 'skipped' : 'failed'} now`]],
-    );
-    assert.equal(v.testsFailing, 1);
-  }
 });
 
 const ownSpec = (title, status, file) => ({ title, file, tests: [{ status }] });
@@ -481,7 +297,7 @@ test('readProven and provenFile: the list is whole and well formed, or a problem
   assert.ok(here.steps.size > 0);
 });
 
-test('planted through the verdict itself: a pull request run red only on a proven step, with no named run and no pass history', () => {
+test('planted through the verdict itself: a pull request is judged against the proven list, main on every walk', () => {
   const verdict = fileURLToPath(new URL('./journey-verdict.mjs', import.meta.url));
   const journeys = [
     {
@@ -495,7 +311,7 @@ test('planted through the verdict itself: a pull request run red only on a prove
     },
   ];
   const unbuilt2 = { ...baseline1719, steps: [{ step: 'J-a-01#2', state: 'unbuilt', money: false }] };
-  const go = ({ fail = null, list = { steps: ['J-a-01#1'] }, fetch = false, base = unbuilt2 } = {}) => {
+  const go = ({ fail = null, list = { steps: ['J-a-01#1'] }, base = unbuilt2, main = false } = {}) => {
     const dir = mkdtempSync(join(tmpdir(), 'verdict-own-'));
     try {
       mkdirSync(join(dir, 'docs/roadmap'), { recursive: true });
@@ -517,33 +333,23 @@ test('planted through the verdict itself: a pull request run red only on a prove
       const env = {
         ...process.env,
         GITHUB_STEP_SUMMARY: '',
-        GITHUB_REF: 'refs/pull/1/merge',
-        GITHUB_EVENT_NAME: 'pull_request',
+        GITHUB_EVENT_NAME: main ? 'push' : 'pull_request',
+        SHARDS: JSON.stringify(['J-a-01.pw.mjs J-b-01.pw.mjs']),
         GITHUB_REPOSITORY: 'nobody/nothing',
         GITHUB_RUN_ID: '1',
         GH_TOKEN: 'not-a-token',
       };
       delete env.JOURNEYS_TARGET;
-      const how = fetch ? ['--fetch', '--set-aside-out', join(dir, 'set-aside.json')] : ['--own'];
-      return spawnSync(
-        process.execPath,
-        [verdict, ...how, '--report', join(dir, 'report.json'), '--baseline', join(dir, 'baseline.json')],
-        {
-          cwd: dir,
-          env,
-          encoding: 'utf8',
-        },
-      );
+      const failedOut = join(dir, 'failed.json');
+      const args = ['--fetch', '--report', join(dir, 'report.json'), '--baseline', join(dir, 'baseline.json'), '--failed-out', failedOut];
+      const r = spawnSync(process.execPath, [verdict, ...args], { cwd: dir, env, encoding: 'utf8' });
+      return { ...r, failed: main ? JSON.parse(readFileSync(failedOut, 'utf8')) : null };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   };
   const good = go();
-  assert.equal(
-    good.status,
-    0,
-    `known good: only an unbuilt step fails, and no named run or history is asked for: ${good.stdout}${good.stderr}`,
-  );
+  assert.equal(good.status, 0, `known good: only an unbuilt step fails, and nothing of main's is asked for: ${good.stdout}${good.stderr}`);
   assert.match(good.stdout, /Verdict on this run's own report, against the proven list/);
   const builtOffList = go({ base: baseline1719 });
   assert.equal(builtOffList.status, 1, 'planted: a failing built step not in the baseline is red even off proven-steps.json');
@@ -551,12 +357,16 @@ test('planted through the verdict itself: a pull request run red only on a prove
   const broke = go({ fail: 'J-a-01 #1' });
   assert.equal(broke.status, 1, 'planted: the proven step fails');
   assert.match(broke.stdout, /J-a-01#1: proven on main, failing in this run/);
-  const ci = go({ fetch: true });
-  assert.equal(ci.status, 0, `CI's own form, off main, reads nothing of main's: ${ci.stdout}${ci.stderr}`);
-  assert.equal(go({ fetch: true, fail: 'J-a-01 #1' }).status, 1, "CI's own form: the planted break is red");
   const blind = go({ list: null });
   assert.equal(blind.status, 1, 'no list: red');
   assert.match(blind.stdout, /the proven list couldn't be read/);
+  const onMainRun = go({ main: true, list: null, fail: 'J-a-01 #1' });
+  assert.equal(onMainRun.status, 1, onMainRun.stderr);
+  assert.deepEqual(
+    [onMainRun.failed.failed.map((r) => r.walk), onMainRun.failed.missing],
+    [['J-a-01 #1'], ['J-b-01.pw.mjs']],
+    'what main-trust.mjs tells the author',
+  );
 });
 
 test('planted, the #14444 replay: a stricter test and its unbuilt entries land in one pull request, judged on its own run', () => {
@@ -625,53 +435,4 @@ test('planted, the #14444 replay: a stricter test and its unbuilt entries land i
   );
   const wrongFlag = { ...head, steps: head.steps.map((e) => (e.step === 'J-derivatives-07#6' ? { ...e, money: false } : e)) };
   assert.equal(own(run(), wrongFlag)[0][0], 'J-derivatives-07#6');
-  const mainRed = judge({
-    newest: { states: Object.fromEntries(venue.map((k) => [k, 'failed'])), files: {}, tests: {} },
-    named: { states: {}, files: {}, tests: {} },
-    baseline: main,
-    money,
-  }).red.map((r) => r.step);
-  assert.deepEqual(mainRed, venue);
-});
-
-// Catches: a step proven only on a screen the beta hides counted as working for its users (#10704).
-test("the verdict's own run lists the steps on hidden screens apart, and says so when the beta's rule can't be read", () => {
-  const verdict = fileURLToPath(new URL('./journey-verdict.mjs', import.meta.url));
-  const judged = (rule) => {
-    const dir = mkdtempSync(join(tmpdir(), 'verdict-beta-'));
-    try {
-      const put = (name, body) => (writeFileSync(join(dir, name), JSON.stringify(body)), join(dir, name));
-      mkdirSync(join(dir, 'docs/roadmap'), { recursive: true });
-      mkdirSync(join(dir, 'history'));
-      put('docs/roadmap/journeys.json', [{ id: 'J-a-01', module: 'bank', steps: [1, 2, 3].map((n) => ({ n, money: false })) }]);
-      writeFileSync(join(dir, 'rule.mjs'), rule);
-      const shown = (n, paths, on = 'test') => {
-        const annotations = paths ? [{ type: 'beta screens', description: JSON.stringify(paths) }] : [];
-        const at = on === 'test' ? { annotations } : { results: [{ annotations }] };
-        return { title: `J-a-01 #${n}`, file: 'J-a-01.pw.mjs', tests: [{ status: 'expected', ...at }] };
-      };
-      const now = report(shown(1, ['/home']), shown(2, ['/home', '/hidden/room'], 'result'), shown(3, null));
-      const args = [verdict, '--report', put('report.json', now), '--named-report', put('named.json', now)];
-      args.push('--history-dir', join(dir, 'history'), '--baseline', put('baseline.json', { run: { number: 1, id: 1 }, steps: [] }));
-      args.push('--set-aside-out', join(dir, 'set-aside.json'), '--beta-rule', join(dir, 'rule.mjs'));
-      const env = { ...process.env, GITHUB_STEP_SUMMARY: '' };
-      delete env.JOURNEYS_TARGET;
-      const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: 'utf8' });
-      return { ...r, out: JSON.parse(readFileSync(join(dir, 'set-aside.json'), 'utf8')) };
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  };
-  const hides = judged(
-    "import { readFileSync } from 'node:fs'; const p = JSON.parse(readFileSync(0, 'utf8')); console.log(JSON.stringify({ hidden: p.filter((x) => x.startsWith('/hidden')) }));",
-  );
-  assert.equal(hides.status, 0, hides.stdout + hides.stderr);
-  assert.deepEqual(hides.out.notOnBeta, [{ step: 'J-a-01#2', paths: ['/hidden/room'] }]);
-  assert.equal(hides.out.betaUnread, undefined);
-  for (const rule of ["throw new Error('no dist');", 'console.log(JSON.stringify({}));']) {
-    const broken = judged(rule);
-    assert.deepEqual(broken.out.notOnBeta, []);
-    assert.ok(broken.out.betaUnread, 'an unread rule is never read as "hides nothing"');
-    assert.match(broken.stdout, /no step of this run is known to be on the beta/);
-  }
 });

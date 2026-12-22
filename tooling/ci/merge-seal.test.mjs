@@ -1,17 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SHARD_COUNT } from './ci-affected.mjs';
-import {
-  areas,
-  judgeCi,
-  judgeJourneys,
-  judgeReview,
-  judgeStaleMain,
-  mainReference,
-  needsReviewPass,
-  post,
-  pureRevert,
-} from './merge-seal.mjs';
+import { areas, judgeCi, judgeJourneys, judgeReview, judgeStaleMain, mainReference, needsReviewPass, post } from './merge-seal.mjs';
 import { repairs } from './seal-repair.mjs';
 
 const done = { id: 1, status: 'completed' };
@@ -112,10 +102,6 @@ test('the journeys: no step it breaks, none left out, and each step the title cl
   assert.equal(judged({ red: gone, main: main(null) }), 'fail', 'a step main never reported is not red on main');
   assert.equal(judged({ red: [red('J-wallet-01#1')], main: main('passed') }), 'fail');
   assert.equal(judged({ red: [{ ...red('(input)'), money: true }], main: main('failed') }), 'fail', 'an unreadable list');
-  const aside = new Set(['J-wallet-01#1']);
-  assert.equal(judged({ red: [red('J-wallet-01#1')], aside }), 'pass');
-  assert.equal(judged({ red: [red('J-wallet-01#1', { money: true })], aside }), 'fail', 'a money step is never set aside');
-  assert.equal(judged({ red: [red('J-wallet-01#1')], aside, changed: new Set(picked) }), 'fail', 'it changes that very test');
 });
 
 // Catches: a pull request that breaks a step merging because a later main broke it too, or because main lost a shard.
@@ -133,7 +119,7 @@ test("main's run to judge against: the newest whole one the commit holds, else t
   });
   const asked = async (reports, held) => {
     const ids = Object.keys(reports).map(Number);
-    const { main } = await mainReference({
+    const main = await mainReference({
       repo: 'o/r',
       head: 'h',
       journeys: new Set(['J-wallet-01']),
@@ -141,7 +127,7 @@ test("main's run to judge against: the newest whole one the commit holds, else t
         get: async () => ({ workflow_runs: ids.sort((a, b) => b - a).map(run) }),
         compare: async (sha) => ({ status: held.includes(Number(sha.slice(1))) ? 'ahead' : 'diverged' }),
       },
-      download: (_, id, name) => (name === 'report.json' ? reports[id] : null),
+      download: (_, id) => reports[id],
     });
     return main?.states['J-wallet-01#1'];
   };
@@ -171,31 +157,6 @@ test('main moved: only a move in the code the change touches holds it', async ()
   );
   assert.equal(await judged(null, main('docs/a.md')), 'fail', 'files that could not be listed');
   assert.deepEqual([...areas(['docs/a.md', 'services/svc-pay/src/a.test.ts'])], []);
-});
-
-// Catches: a hand-made branch passing as the automatic revert, which skips the journeys.
-test('an automatic revert skips the journeys only when it undoes one whole commit and main left its files alone', async () => {
-  const sha = 'a'.repeat(40);
-  const pull = {
-    number: 9,
-    user: { login: 'intafaced-mac-agents[bot]', type: 'Bot' },
-    head: { ref: `revert/auto-${sha.slice(0, 10)}`, sha: 'head' },
-  };
-  const files = ['services/svc-pay/src/a.ts'];
-  const io = (moved = [], message = `Revert\n\nThis reverts commit ${sha}.`) => ({
-    repo: 'o/r',
-    files,
-    get: async (path) =>
-      path.includes('/pulls/')
-        ? [{ commit: { message } }]
-        : { parents: [{ sha: 'before' }], files: files.map((filename) => ({ filename })) },
-    compare: async () => ({ files: moved.map((filename) => ({ filename })) }),
-  });
-  assert.equal((await pureRevert({ pull, ...io() }))?.state, 'pass');
-  assert.equal(await pureRevert({ pull, ...io(files) }), null);
-  assert.equal(await pureRevert({ pull, ...io([], 'something else') }), null);
-  assert.equal(await pureRevert({ pull, ...io(), files: [...files, 'services/svc-pay/src/b.ts'] }), null);
-  assert.equal(await pureRevert({ pull: { ...pull, user: { login: 'someone', type: 'User' } }, ...io() }), null);
 });
 
 test('the verdict is written on the commit, and a waiting one is finished rather than doubled', async () => {
