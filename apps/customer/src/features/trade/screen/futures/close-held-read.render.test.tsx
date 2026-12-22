@@ -154,7 +154,7 @@ function render() {
   const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
   expect(row).not.toBeNull();
   const close = [...row.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close"] button')].find(
-    (b) => b.textContent?.trim() === 'Close 40%',
+    (b) => b.textContent?.trim() === 'Close 100%',
   )!;
   return { row, close };
 }
@@ -198,10 +198,10 @@ describe('a close that meets a held account read waits for it and goes on by its
     expect(previews()).toHaveLength(2);
     const [first, second] = previews().map(([, , opts]) => (opts as { body: { intent: { clientOrderKey: string } } }).body);
     expect(second).toEqual(first);
-    expect(second!.intent).toMatchObject({ kind: 'place_order', symbol: 'ETH-PERP', side: 'sell', amount: '0.02', reduceOnly: true });
+    expect(second!.intent).toMatchObject({ kind: 'place_order', symbol: 'ETH-PERP', side: 'sell', amount: '0.05', reduceOnly: true });
     const review = document.querySelector<HTMLElement>('[data-testid="venue-close-review"]');
     expect(review).not.toBeNull();
-    expect(review!.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.02');
+    expect(review!.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.05');
     expect(row.querySelector('[data-testid="venue-close-waiting"]')).toBeNull();
     expect(close.disabled).toBe(false);
     expectNoRefusalWords();
@@ -220,7 +220,7 @@ describe('a close that meets a held account read waits for it and goes on by its
     });
     const review = document.querySelector<HTMLElement>('[data-testid="venue-close-review"]');
     expect(review).not.toBeNull();
-    expect(review!.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.02');
+    expect(review!.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.05');
     expect(review!.querySelector('[data-line="close-side"]')?.getAttribute('data-value')).toBe('sell');
     expect(review!.querySelector('[data-line="venue-fee"]')?.textContent).toBe('not known');
     expect(review!.querySelector('[data-testid="venue-close-last-figures"]')?.textContent).toBe(

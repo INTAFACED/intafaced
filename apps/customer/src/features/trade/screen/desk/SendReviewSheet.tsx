@@ -1,9 +1,9 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
-import type { SendReview } from './use-send-review';
-import { AsOfLine } from './VenueKit';
-import { venueCopy } from './venue-copy';
+import type { SendReview } from '../../venue/use-send-review';
+import { AsOfLine } from '../../venue/VenueKit';
+import { venueCopy } from '../../venue/venue-copy';
 
 const aHeldKeyPressesNothing = (e: KeyboardEvent) => {
   if (e.repeat) e.preventDefault();
@@ -16,6 +16,7 @@ export function SendReviewSheet<A, T>({
   confirmLabel,
   asOf,
   note,
+  back,
   children,
 }: {
   review: SendReview<A, T>;
@@ -24,6 +25,7 @@ export function SendReviewSheet<A, T>({
   confirmLabel: string;
   asOf: string | null;
   note?: string;
+  back?: string;
   children: ReactNode;
 }) {
   const { t } = venueCopy.useCopy();
@@ -38,7 +40,7 @@ export function SendReviewSheet<A, T>({
       footer={
         <>
           <Button tone="secondary" data-autofocus="" onKeyDown={aHeldKeyPressesNothing} onClick={review.close}>
-            {t('Cancel')}
+            {back ?? t('Cancel')}
           </Button>
           <Button
             tone="primary"

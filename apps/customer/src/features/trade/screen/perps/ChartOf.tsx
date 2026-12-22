@@ -1,7 +1,13 @@
+import { ChevronDown } from 'lucide-react';
 import { Menu } from '@intafaced/ui/lit';
+import { useOnDesk } from '../summit/on-desk';
 import { perpsChartCopy } from './chart-copy';
 import { RdIcon } from './redesign/icons';
 import { drawsContract, type DeskOptions } from './options-state';
+
+export function FootMenuMark() {
+  return useOnDesk() ? <ChevronDown size={12} aria-hidden="true" /> : <RdIcon name="interval" size={12} />;
+}
 
 export function ChartOf({ options, container }: { options: DeskOptions; container?: React.RefObject<HTMLElement | null> }) {
   const { t } = perpsChartCopy.useCopy();
@@ -14,7 +20,7 @@ export function ChartOf({ options, container }: { options: DeskOptions; containe
         label={
           <>
             {word}
-            <RdIcon name="interval" size={12} />
+            <FootMenuMark />
           </>
         }
         triggerLabel={t('Chart of menu', { shown: word })}
