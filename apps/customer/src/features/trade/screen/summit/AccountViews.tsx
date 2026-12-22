@@ -6,6 +6,7 @@ import { perpsCopy } from '../perps/copy';
 import { linkCopy } from '../perps/link-copy';
 import { usePanelRows } from '../perps/panel-market';
 import { Button } from '@intafaced/ui/lit';
+import { guardsNow } from '../futures/exit-figures';
 import { SignInLink } from '../futures/NextStep';
 import { pnlCopy } from '../perps/pnl-copy';
 
@@ -52,7 +53,7 @@ function Figures({ owner, stops }: { owner: string; stops: boolean }) {
   const { positions, openOrders } = useVenueAccount(owner, { positions: true });
   if (stops) {
     if (openOrders.failure || !openOrders.data) return <p className="lt-note">{t('Orders unavailable')}</p>;
-    const exits = openOrders.data.value.filter((o) => o.reduceOnly && o.trigger?.state === 'waiting');
+    const exits = openOrders.data.value.filter((o) => o.reduceOnly && guardsNow(o));
     if (!exits.length) return <p className="lt-note">{t('No waiting exits')}</p>;
     return (
       <table className="sm-figures">
