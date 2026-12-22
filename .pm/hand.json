@@ -1,0 +1,2745 @@
+[
+  {
+    "id": "A01",
+    "file": "apps/customer/src/shared/api.ts",
+    "find": "if (method !== 'GET' && options.canWrite && !options.canWrite())",
+    "repl": "if (false as boolean)",
+    "why": "a write goes out under an account the person has already left",
+    "kept": [
+      "apps/customer/src/shared/api.pmkept.test.ts",
+      "apps/customer/src/features/trade/venue/venue-actions-not-sent.dom.test.tsx",
+      "apps/customer/src/features/money/card-settings.test.tsx",
+      "apps/customer/src/features/pay/personal/p2p-take-api.test.ts",
+      "apps/customer/src/features/pay/pay-api.pmkept.test.ts",
+      "apps/customer/src/features/session/session-restore.property.test.ts",
+      "apps/customer/src/features/pay/merchant-refund.pmkept.test.ts",
+      "apps/customer/src/features/session/subaccount-refresh.property.test.ts",
+      "apps/customer/src/features/public/code-sign-in-passkey.test.tsx",
+      "apps/customer/src/features/trade/screen/convert/VenueConvert.stale-quote.test.tsx",
+      "apps/customer/src/features/more/MoreRoutes.render.test.tsx",
+      "apps/customer/src/features/session/session-restore.pmkept.test.ts",
+      "apps/customer/src/features/protocol/embedded-wallet/trading-session.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/close-row-market.render.test.tsx",
+      "apps/customer/src/app/partner-withdraw-sends-out.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-3.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-2.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-1.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/shared/api.test.ts",
+      "apps/customer/src/features/pay/portal/api.w3b.test.ts",
+      "apps/customer/src/shared/ui-retry.test.tsx",
+      "apps/customer/src/shared/verify-first.test.tsx",
+      "apps/customer/src/features/pay/portal/settings/b-lint.test.ts",
+      "apps/customer/src/features/home/screen/trading-accounts.test.ts",
+      "apps/customer/src/data/identity.test.ts",
+      "apps/customer/src/data/refusals.test.ts",
+      "apps/customer/src/features/pay/portal/settings/b-contract.test.ts",
+      "apps/customer/src/features/public/account-info-copy.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-actions.test.ts",
+      "apps/customer/src/features/coin/screen/CoinDetails.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-market-pick.test.tsx",
+      "apps/customer/src/features/more/launch-signin.render.test.tsx",
+      "apps/customer/src/features/pay/portal/payments/links.fixes.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/venue-account.test.tsx",
+      "apps/customer/src/features/money/business-flows.test.tsx",
+      "apps/customer/src/features/pay/merchant-refund.test.ts",
+      "apps/customer/src/features/pay/pay-api.test.ts",
+      "apps/customer/src/features/trade/screen/futures/builder-deployed.render.test.tsx",
+      "apps/customer/src/features/protocol/embedded-wallet/venue-connect-provider.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/chart-order-price.render.test.tsx",
+      "apps/customer/src/features/protocol/wallet-read-retry.render.test.tsx",
+      "apps/customer/src/features/trade/price-alerts.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-repeat.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.wrong-password.test.tsx",
+      "apps/customer/src/features/protocol/embedded-wallet/trading-session.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/link-rows.render.test.tsx",
+      "apps/customer/src/features/trade/venue/wallet-reads.test.ts",
+      "apps/customer/src/app/shell-bars.render.test.tsx",
+      "apps/customer/src/features/session/session-restore.test.ts",
+      "apps/customer/src/features/trade/screen/futures/exit-types-in-ticket.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/reads-held.render.test.tsx",
+      "apps/customer/src/features/pay/portal/mock-contract.test.ts",
+      "apps/customer/src/features/trade/screen/perps/desk-alerts.render.test.tsx",
+      "apps/customer/src/app/Finder.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ticket-preview.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.restoring.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-scanner.render.test.tsx",
+      "apps/customer/src/app/TopSearch.test.tsx"
+    ]
+  },
+  {
+    "id": "A02",
+    "file": "apps/customer/src/shared/api.ts",
+    "find": "data?.sent === false ? 'error' : 'uncertain'",
+    "repl": "'error'",
+    "why": "a write whose outcome is unknown (5xx) is shown as refused",
+    "kept": [
+      "apps/customer/src/shared/api.pmkept.test.ts",
+      "apps/customer/src/features/trade/venue/venue-actions-not-sent.dom.test.tsx",
+      "apps/customer/src/features/money/card-settings.test.tsx",
+      "apps/customer/src/features/pay/personal/p2p-take-api.test.ts",
+      "apps/customer/src/features/pay/pay-api.pmkept.test.ts",
+      "apps/customer/src/features/session/session-restore.property.test.ts",
+      "apps/customer/src/features/pay/merchant-refund.pmkept.test.ts",
+      "apps/customer/src/features/session/subaccount-refresh.property.test.ts",
+      "apps/customer/src/features/public/code-sign-in-passkey.test.tsx",
+      "apps/customer/src/features/trade/screen/convert/VenueConvert.stale-quote.test.tsx",
+      "apps/customer/src/features/more/MoreRoutes.render.test.tsx",
+      "apps/customer/src/features/session/session-restore.pmkept.test.ts",
+      "apps/customer/src/features/protocol/embedded-wallet/trading-session.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/close-row-market.render.test.tsx",
+      "apps/customer/src/app/partner-withdraw-sends-out.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-3.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-2.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-1.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/shared/api.test.ts",
+      "apps/customer/src/features/pay/portal/api.w3b.test.ts",
+      "apps/customer/src/shared/ui-retry.test.tsx",
+      "apps/customer/src/shared/verify-first.test.tsx",
+      "apps/customer/src/features/pay/portal/settings/b-lint.test.ts",
+      "apps/customer/src/features/home/screen/trading-accounts.test.ts",
+      "apps/customer/src/data/identity.test.ts",
+      "apps/customer/src/data/refusals.test.ts",
+      "apps/customer/src/features/pay/portal/settings/b-contract.test.ts",
+      "apps/customer/src/features/public/account-info-copy.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-actions.test.ts",
+      "apps/customer/src/features/coin/screen/CoinDetails.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-market-pick.test.tsx",
+      "apps/customer/src/features/more/launch-signin.render.test.tsx",
+      "apps/customer/src/features/pay/portal/payments/links.fixes.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/venue-account.test.tsx",
+      "apps/customer/src/features/money/business-flows.test.tsx",
+      "apps/customer/src/features/pay/merchant-refund.test.ts",
+      "apps/customer/src/features/pay/pay-api.test.ts",
+      "apps/customer/src/features/trade/screen/futures/builder-deployed.render.test.tsx",
+      "apps/customer/src/features/protocol/embedded-wallet/venue-connect-provider.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/chart-order-price.render.test.tsx",
+      "apps/customer/src/features/protocol/wallet-read-retry.render.test.tsx",
+      "apps/customer/src/features/trade/price-alerts.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-repeat.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.wrong-password.test.tsx",
+      "apps/customer/src/features/protocol/embedded-wallet/trading-session.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/link-rows.render.test.tsx",
+      "apps/customer/src/features/trade/venue/wallet-reads.test.ts",
+      "apps/customer/src/app/shell-bars.render.test.tsx",
+      "apps/customer/src/features/session/session-restore.test.ts",
+      "apps/customer/src/features/trade/screen/futures/exit-types-in-ticket.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/reads-held.render.test.tsx",
+      "apps/customer/src/features/pay/portal/mock-contract.test.ts",
+      "apps/customer/src/features/trade/screen/perps/desk-alerts.render.test.tsx",
+      "apps/customer/src/app/Finder.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ticket-preview.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.restoring.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-scanner.render.test.tsx",
+      "apps/customer/src/app/TopSearch.test.tsx"
+    ]
+  },
+  {
+    "id": "A03",
+    "file": "apps/customer/src/shared/api.ts",
+    "find": "return authoredRefusal(method === 'GET' ? 'unreachable' : 'uncertain', {",
+    "repl": "return authoredRefusal('unreachable', {",
+    "why": "a write whose connection broke is shown as never sent",
+    "kept": [
+      "apps/customer/src/shared/api.pmkept.test.ts",
+      "apps/customer/src/features/trade/venue/venue-actions-not-sent.dom.test.tsx",
+      "apps/customer/src/features/money/card-settings.test.tsx",
+      "apps/customer/src/features/pay/personal/p2p-take-api.test.ts",
+      "apps/customer/src/features/pay/pay-api.pmkept.test.ts",
+      "apps/customer/src/features/session/session-restore.property.test.ts",
+      "apps/customer/src/features/pay/merchant-refund.pmkept.test.ts",
+      "apps/customer/src/features/session/subaccount-refresh.property.test.ts",
+      "apps/customer/src/features/public/code-sign-in-passkey.test.tsx",
+      "apps/customer/src/features/trade/screen/convert/VenueConvert.stale-quote.test.tsx",
+      "apps/customer/src/features/more/MoreRoutes.render.test.tsx",
+      "apps/customer/src/features/session/session-restore.pmkept.test.ts",
+      "apps/customer/src/features/protocol/embedded-wallet/trading-session.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/close-row-market.render.test.tsx",
+      "apps/customer/src/app/partner-withdraw-sends-out.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-3.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-2.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-1.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/shared/api.test.ts",
+      "apps/customer/src/features/pay/portal/api.w3b.test.ts",
+      "apps/customer/src/shared/ui-retry.test.tsx",
+      "apps/customer/src/shared/verify-first.test.tsx",
+      "apps/customer/src/features/pay/portal/settings/b-lint.test.ts",
+      "apps/customer/src/features/home/screen/trading-accounts.test.ts",
+      "apps/customer/src/data/identity.test.ts",
+      "apps/customer/src/data/refusals.test.ts",
+      "apps/customer/src/features/pay/portal/settings/b-contract.test.ts",
+      "apps/customer/src/features/public/account-info-copy.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-actions.test.ts",
+      "apps/customer/src/features/coin/screen/CoinDetails.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-market-pick.test.tsx",
+      "apps/customer/src/features/more/launch-signin.render.test.tsx",
+      "apps/customer/src/features/pay/portal/payments/links.fixes.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/venue-account.test.tsx",
+      "apps/customer/src/features/money/business-flows.test.tsx",
+      "apps/customer/src/features/pay/merchant-refund.test.ts",
+      "apps/customer/src/features/pay/pay-api.test.ts",
+      "apps/customer/src/features/trade/screen/futures/builder-deployed.render.test.tsx",
+      "apps/customer/src/features/protocol/embedded-wallet/venue-connect-provider.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/chart-order-price.render.test.tsx",
+      "apps/customer/src/features/protocol/wallet-read-retry.render.test.tsx",
+      "apps/customer/src/features/trade/price-alerts.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-repeat.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.wrong-password.test.tsx",
+      "apps/customer/src/features/protocol/embedded-wallet/trading-session.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/link-rows.render.test.tsx",
+      "apps/customer/src/features/trade/venue/wallet-reads.test.ts",
+      "apps/customer/src/app/shell-bars.render.test.tsx",
+      "apps/customer/src/features/session/session-restore.test.ts",
+      "apps/customer/src/features/trade/screen/futures/exit-types-in-ticket.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/reads-held.render.test.tsx",
+      "apps/customer/src/features/pay/portal/mock-contract.test.ts",
+      "apps/customer/src/features/trade/screen/perps/desk-alerts.render.test.tsx",
+      "apps/customer/src/app/Finder.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ticket-preview.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.restoring.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-scanner.render.test.tsx",
+      "apps/customer/src/app/TopSearch.test.tsx"
+    ]
+  },
+  {
+    "id": "A04",
+    "file": "apps/customer/src/shared/api.ts",
+    "find": "if (requestOptions.idempotencyKey) headers['Idempotency-Key'] = requestOptions.idempotencyKey;",
+    "repl": "",
+    "why": "a write loses its one-time key, so a second send counts twice",
+    "kept": [
+      "apps/customer/src/shared/api.pmkept.test.ts",
+      "apps/customer/src/features/trade/venue/venue-actions-not-sent.dom.test.tsx",
+      "apps/customer/src/features/money/card-settings.test.tsx",
+      "apps/customer/src/features/pay/personal/p2p-take-api.test.ts",
+      "apps/customer/src/features/pay/pay-api.pmkept.test.ts",
+      "apps/customer/src/features/session/session-restore.property.test.ts",
+      "apps/customer/src/features/pay/merchant-refund.pmkept.test.ts",
+      "apps/customer/src/features/session/subaccount-refresh.property.test.ts",
+      "apps/customer/src/features/public/code-sign-in-passkey.test.tsx",
+      "apps/customer/src/features/trade/screen/convert/VenueConvert.stale-quote.test.tsx",
+      "apps/customer/src/features/more/MoreRoutes.render.test.tsx",
+      "apps/customer/src/features/session/session-restore.pmkept.test.ts",
+      "apps/customer/src/features/protocol/embedded-wallet/trading-session.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/close-row-market.render.test.tsx",
+      "apps/customer/src/app/partner-withdraw-sends-out.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-3.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-2.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-1.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/shared/api.test.ts",
+      "apps/customer/src/features/pay/portal/api.w3b.test.ts",
+      "apps/customer/src/shared/ui-retry.test.tsx",
+      "apps/customer/src/shared/verify-first.test.tsx",
+      "apps/customer/src/features/pay/portal/settings/b-lint.test.ts",
+      "apps/customer/src/features/home/screen/trading-accounts.test.ts",
+      "apps/customer/src/data/identity.test.ts",
+      "apps/customer/src/data/refusals.test.ts",
+      "apps/customer/src/features/pay/portal/settings/b-contract.test.ts",
+      "apps/customer/src/features/public/account-info-copy.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-actions.test.ts",
+      "apps/customer/src/features/coin/screen/CoinDetails.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-market-pick.test.tsx",
+      "apps/customer/src/features/more/launch-signin.render.test.tsx",
+      "apps/customer/src/features/pay/portal/payments/links.fixes.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/venue-account.test.tsx",
+      "apps/customer/src/features/money/business-flows.test.tsx",
+      "apps/customer/src/features/pay/merchant-refund.test.ts",
+      "apps/customer/src/features/pay/pay-api.test.ts",
+      "apps/customer/src/features/trade/screen/futures/builder-deployed.render.test.tsx",
+      "apps/customer/src/features/protocol/embedded-wallet/venue-connect-provider.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/chart-order-price.render.test.tsx",
+      "apps/customer/src/features/protocol/wallet-read-retry.render.test.tsx",
+      "apps/customer/src/features/trade/price-alerts.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-repeat.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.wrong-password.test.tsx",
+      "apps/customer/src/features/protocol/embedded-wallet/trading-session.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/link-rows.render.test.tsx",
+      "apps/customer/src/features/trade/venue/wallet-reads.test.ts",
+      "apps/customer/src/app/shell-bars.render.test.tsx",
+      "apps/customer/src/features/session/session-restore.test.ts",
+      "apps/customer/src/features/trade/screen/futures/exit-types-in-ticket.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/reads-held.render.test.tsx",
+      "apps/customer/src/features/pay/portal/mock-contract.test.ts",
+      "apps/customer/src/features/trade/screen/perps/desk-alerts.render.test.tsx",
+      "apps/customer/src/app/Finder.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ticket-preview.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.restoring.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-scanner.render.test.tsx",
+      "apps/customer/src/app/TopSearch.test.tsx"
+    ]
+  },
+  {
+    "id": "A05",
+    "file": "apps/customer/src/shared/api.ts",
+    "find": "if (method !== 'GET' || successor !== undefined) return undefined;",
+    "repl": "if (successor !== undefined) return undefined;",
+    "why": "a write that came back signed out is sent a second time by itself",
+    "kept": [
+      "apps/customer/src/shared/api.pmkept.test.ts",
+      "apps/customer/src/features/session/session-restore.property.test.ts",
+      "apps/customer/src/features/pay/merchant-refund.pmkept.test.ts",
+      "apps/customer/src/features/public/code-sign-in-passkey.test.tsx",
+      "apps/customer/src/features/session/session-restore.pmkept.test.ts",
+      "apps/customer/src/features/public/AuthForm.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/shared/api.test.ts",
+      "apps/customer/src/features/public/account-info-copy.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-actions.test.ts",
+      "apps/customer/src/features/pay/merchant-refund.test.ts",
+      "apps/customer/src/features/public/AuthForm.wrong-password.test.tsx",
+      "apps/customer/src/features/session/session-restore.test.ts",
+      "apps/customer/src/features/public/AuthForm.restoring.test.tsx"
+    ]
+  },
+  {
+    "id": "A06",
+    "file": "apps/customer/src/shared/api.ts",
+    "find": "replyAccepted(record, data) && (accept === undefined || accept(data))",
+    "repl": "accept === undefined || accept(data)",
+    "why": "a reply the record refuses is taken as good",
+    "kept": [
+      "apps/customer/src/features/money/card-settings.test.tsx",
+      "apps/customer/src/features/pay/personal/p2p-take-api.test.ts",
+      "apps/customer/src/features/pay/pay-api.pmkept.test.ts",
+      "apps/customer/src/features/session/session-restore.property.test.ts",
+      "apps/customer/src/features/pay/merchant-refund.pmkept.test.ts",
+      "apps/customer/src/features/session/subaccount-refresh.property.test.ts",
+      "apps/customer/src/features/public/code-sign-in-passkey.test.tsx",
+      "apps/customer/src/features/session/session-restore.pmkept.test.ts",
+      "apps/customer/src/app/partner-withdraw-sends-out.render.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-3.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-2.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-1.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/shared/api.test.ts",
+      "apps/customer/src/features/pay/portal/api.w3b.test.ts",
+      "apps/customer/src/features/home/screen/trading-accounts.test.ts",
+      "apps/customer/src/data/identity.test.ts",
+      "apps/customer/src/features/pay/portal/settings/b-contract.test.ts",
+      "apps/customer/src/features/public/account-info-copy.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-actions.test.ts",
+      "apps/customer/src/features/pay/portal/payments/links.fixes.test.tsx",
+      "apps/customer/src/features/money/business-flows.test.tsx",
+      "apps/customer/src/features/pay/merchant-refund.test.ts",
+      "apps/customer/src/features/pay/pay-api.test.ts",
+      "apps/customer/src/features/protocol/embedded-wallet/venue-connect-provider.render.test.tsx",
+      "apps/customer/src/features/trade/price-alerts.render.test.tsx",
+      "apps/customer/src/features/trade/venue/wallet-reads.test.ts",
+      "apps/customer/src/features/session/session-restore.test.ts",
+      "apps/customer/src/features/trade/screen/perps/reads-held.render.test.tsx",
+      "apps/customer/src/features/pay/portal/mock-contract.test.ts",
+      "apps/customer/src/features/trade/screen/perps/desk-alerts.render.test.tsx",
+      "apps/customer/src/app/Finder.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.restoring.test.tsx",
+      "apps/customer/src/app/TopSearch.test.tsx",
+      "apps/customer/src/app/shell-controls-drawn.test.ts",
+      "apps/customer/src/app/drawn/old-desk-address.test.tsx",
+      "apps/customer/src/app/drawn/pay-onboarding.test.tsx",
+      "apps/customer/src/app/drawn/beta-dropped-words.test.tsx"
+    ]
+  },
+  {
+    "id": "A07",
+    "file": "apps/customer/src/shared/api.ts",
+    "find": "${credentials} ${token ?? ''} ${url}`",
+    "repl": "${credentials} ${url}`",
+    "why": "an answer read early for one account is shown to the next one",
+    "kept": [
+      "apps/customer/src/shared/api.pmkept.test.ts",
+      "apps/customer/src/features/pay/personal/p2p-take-api.test.ts",
+      "apps/customer/src/features/pay/pay-api.pmkept.test.ts",
+      "apps/customer/src/features/pay/merchant-refund.pmkept.test.ts",
+      "apps/customer/src/features/public/code-sign-in-passkey.test.tsx",
+      "apps/customer/src/features/trade/screen/convert/VenueConvert.stale-quote.test.tsx",
+      "apps/customer/src/features/more/MoreRoutes.render.test.tsx",
+      "apps/customer/src/features/protocol/embedded-wallet/trading-session.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/close-row-market.render.test.tsx",
+      "apps/customer/src/app/partner-withdraw-sends-out.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-3.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-2.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-1.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/shared/api.test.ts",
+      "apps/customer/src/features/pay/portal/api.w3b.test.ts",
+      "apps/customer/src/shared/ui-retry.test.tsx",
+      "apps/customer/src/shared/verify-first.test.tsx",
+      "apps/customer/src/features/pay/portal/settings/b-lint.test.ts",
+      "apps/customer/src/features/home/screen/trading-accounts.test.ts",
+      "apps/customer/src/data/identity.test.ts",
+      "apps/customer/src/features/pay/portal/settings/b-contract.test.ts",
+      "apps/customer/src/features/public/account-info-copy.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-actions.test.ts",
+      "apps/customer/src/features/coin/screen/CoinDetails.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-market-pick.test.tsx",
+      "apps/customer/src/features/more/launch-signin.render.test.tsx",
+      "apps/customer/src/features/pay/portal/payments/links.fixes.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/venue-account.test.tsx",
+      "apps/customer/src/features/pay/merchant-refund.test.ts",
+      "apps/customer/src/features/pay/pay-api.test.ts",
+      "apps/customer/src/features/trade/screen/futures/builder-deployed.render.test.tsx",
+      "apps/customer/src/features/protocol/embedded-wallet/venue-connect-provider.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/chart-order-price.render.test.tsx",
+      "apps/customer/src/features/protocol/wallet-read-retry.render.test.tsx",
+      "apps/customer/src/features/trade/price-alerts.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-repeat.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.wrong-password.test.tsx",
+      "apps/customer/src/features/protocol/embedded-wallet/trading-session.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/link-rows.render.test.tsx",
+      "apps/customer/src/features/trade/venue/wallet-reads.test.ts",
+      "apps/customer/src/app/shell-bars.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-types-in-ticket.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/reads-held.render.test.tsx",
+      "apps/customer/src/features/pay/portal/mock-contract.test.ts",
+      "apps/customer/src/features/trade/screen/perps/desk-alerts.render.test.tsx",
+      "apps/customer/src/app/Finder.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ticket-preview.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.restoring.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-scanner.render.test.tsx",
+      "apps/customer/src/app/TopSearch.test.tsx",
+      "apps/customer/src/app/shell-controls-drawn.test.ts",
+      "apps/customer/src/app/drawn/old-desk-address.test.tsx",
+      "apps/customer/src/features/more/support-help-article.test.ts"
+    ]
+  },
+  {
+    "id": "A08",
+    "file": "apps/customer/src/shared/api.ts",
+    "find": "const bearer = rest.bearer ?? scopedBearer?.(record.module, record.path);",
+    "repl": "const bearer = scopedBearer?.(record.module, record.path) ?? rest.bearer;",
+    "why": "a call that names its own sign-in uses another one",
+    "kept": [
+      "apps/customer/src/shared/api.pmkept.test.ts",
+      "apps/customer/src/features/money/card-settings.test.tsx",
+      "apps/customer/src/features/pay/personal/p2p-take-api.test.ts",
+      "apps/customer/src/features/pay/pay-api.pmkept.test.ts",
+      "apps/customer/src/features/session/session-restore.property.test.ts",
+      "apps/customer/src/features/pay/merchant-refund.pmkept.test.ts",
+      "apps/customer/src/features/session/subaccount-refresh.property.test.ts",
+      "apps/customer/src/features/public/code-sign-in-passkey.test.tsx",
+      "apps/customer/src/features/trade/screen/convert/VenueConvert.stale-quote.test.tsx",
+      "apps/customer/src/features/session/session-restore.pmkept.test.ts",
+      "apps/customer/src/app/partner-withdraw-sends-out.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-3.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-2.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-1.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/shared/api.test.ts",
+      "apps/customer/src/features/pay/portal/api.w3b.test.ts",
+      "apps/customer/src/shared/verify-first.test.tsx",
+      "apps/customer/src/features/pay/portal/settings/b-lint.test.ts",
+      "apps/customer/src/features/home/screen/trading-accounts.test.ts",
+      "apps/customer/src/data/identity.test.ts",
+      "apps/customer/src/features/pay/portal/settings/b-contract.test.ts",
+      "apps/customer/src/features/public/account-info-copy.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-actions.test.ts",
+      "apps/customer/src/features/notifications/screen/alerts-market-pick.test.tsx",
+      "apps/customer/src/features/more/launch-signin.render.test.tsx",
+      "apps/customer/src/features/pay/portal/payments/links.fixes.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/venue-account.test.tsx",
+      "apps/customer/src/features/money/business-flows.test.tsx",
+      "apps/customer/src/features/pay/merchant-refund.test.ts",
+      "apps/customer/src/features/pay/pay-api.test.ts",
+      "apps/customer/src/features/protocol/embedded-wallet/venue-connect-provider.render.test.tsx",
+      "apps/customer/src/features/protocol/wallet-read-retry.render.test.tsx",
+      "apps/customer/src/features/trade/price-alerts.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/alerts-repeat.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.wrong-password.test.tsx",
+      "apps/customer/src/features/trade/venue/wallet-reads.test.ts",
+      "apps/customer/src/app/shell-bars.render.test.tsx",
+      "apps/customer/src/features/session/session-restore.test.ts",
+      "apps/customer/src/features/trade/screen/perps/reads-held.render.test.tsx",
+      "apps/customer/src/features/pay/portal/mock-contract.test.ts",
+      "apps/customer/src/features/trade/screen/perps/desk-alerts.render.test.tsx",
+      "apps/customer/src/app/Finder.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.restoring.test.tsx",
+      "apps/customer/src/app/TopSearch.test.tsx",
+      "apps/customer/src/app/shell-controls-drawn.test.ts",
+      "apps/customer/src/app/drawn/old-desk-address.test.tsx",
+      "apps/customer/src/features/more/support-help-article.test.ts",
+      "apps/customer/src/app/drawn/pay-onboarding.test.tsx",
+      "apps/customer/src/app/drawn/beta-dropped-words.test.tsx"
+    ]
+  },
+  {
+    "id": "S01",
+    "file": "apps/customer/src/features/session/session-restore.ts",
+    "find": "if (outcome.kind === 'session' && outcome.session.userId !== forSession.userId) signOut(null);\n    else if",
+    "repl": "if",
+    "why": "a refresh that answers for another person swaps the account silently",
+    "kept": [
+      "apps/customer/src/features/session/session-restore.pmkept.test.ts",
+      "apps/customer/src/features/session/subaccount-refresh.property.test.ts"
+    ],
+    "old": ["apps/customer/src/features/session/session-restore.test.ts"]
+  },
+  {
+    "id": "S02",
+    "file": "apps/customer/src/features/session/session-restore.ts",
+    "find": "    forgetDeviceSessionKeys();\n",
+    "repl": "",
+    "why": "the trading key stays on the device after signing out",
+    "kept": [
+      "apps/customer/src/features/session/session-restore.property.test.ts",
+      "apps/customer/src/features/session/session-restore.pmkept.test.ts",
+      "apps/customer/src/features/public/code-sign-in-passkey.test.tsx",
+      "apps/customer/src/features/public/AuthForm.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/session/session-restore.test.ts",
+      "apps/customer/src/features/public/account-info-copy.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.wrong-password.test.tsx",
+      "apps/customer/src/features/public/AuthForm.restoring.test.tsx"
+    ]
+  },
+  {
+    "id": "S03",
+    "file": "apps/customer/src/features/session/session-restore.ts",
+    "find": "if (rotated.subAccountId || rotated.userId !== current.userId) return;",
+    "repl": "if (rotated.subAccountId) return;",
+    "why": "another tab signed in as someone else takes this tab over",
+    "kept": [
+      "apps/customer/src/features/session/session-restore.property.test.ts",
+      "apps/customer/src/features/session/session-restore.pmkept.test.ts",
+      "apps/customer/src/app/drawn/beta-links-3.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-2.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-1.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/session/session-restore.test.ts",
+      "apps/customer/src/app/drawn/old-desk-address.test.tsx",
+      "apps/customer/src/app/drawn/beta-dropped-words.test.tsx"
+    ]
+  },
+  {
+    "id": "S04",
+    "file": "apps/customer/src/features/session/session-restore.ts",
+    "find": "sub.data.subAccountId === target.subAccountId && sub.data.userId === main.userId",
+    "repl": "sub.data.userId === main.userId",
+    "why": "switching to one sub-account opens another",
+    "kept": [
+      "apps/customer/src/features/session/session-restore.pmkept.test.ts",
+      "apps/customer/src/features/session/subaccount-refresh.property.test.ts"
+    ],
+    "old": ["apps/customer/src/features/session/session-restore.test.ts"]
+  },
+  {
+    "id": "S05",
+    "file": "apps/customer/src/features/session/session-restore.ts",
+    "find": "      tell({ type: 'logout' });\n",
+    "repl": "",
+    "why": "signing out leaves the other tabs signed in",
+    "kept": ["apps/customer/src/features/session/session-restore.pmkept.test.ts"],
+    "old": ["apps/customer/src/features/session/session-restore.test.ts"]
+  },
+  {
+    "id": "S06",
+    "file": "apps/customer/src/features/session/session-restore.ts",
+    "find": "if (result.reason === 'unauthorized' || result.reason === 'forbidden')",
+    "repl": "if (result.reason === 'unauthorized' || result.reason === 'forbidden' || result.reason === 'unreachable')",
+    "why": "a short outage signs people out",
+    "kept": [
+      "apps/customer/src/features/session/session-restore.property.test.ts",
+      "apps/customer/src/features/session/session-restore.pmkept.test.ts",
+      "apps/customer/src/features/session/subaccount-refresh.property.test.ts",
+      "apps/customer/src/features/public/code-sign-in-passkey.test.tsx",
+      "apps/customer/src/features/public/AuthForm.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-3.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-2.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-1.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/session/session-restore.test.ts",
+      "apps/customer/src/features/public/account-info-copy.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/venue-account.test.tsx",
+      "apps/customer/src/features/public/AuthForm.wrong-password.test.tsx",
+      "apps/customer/src/app/shell-bars.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.restoring.test.tsx",
+      "apps/customer/src/app/TopSearch.test.tsx",
+      "apps/customer/src/app/shell-controls-drawn.test.ts",
+      "apps/customer/src/app/drawn/old-desk-address.test.tsx",
+      "apps/customer/src/features/more/support-help-article.test.ts",
+      "apps/customer/src/app/drawn/pay-onboarding.test.tsx",
+      "apps/customer/src/app/drawn/beta-dropped-words.test.tsx"
+    ]
+  },
+  {
+    "id": "S07",
+    "file": "apps/customer/src/features/session/session-restore.ts",
+    "find": "      if (!flight) {\n        const idle",
+    "repl": "      {\n        const idle",
+    "why": "two refreshes at once: the second uses a spent token and ends the session",
+    "kept": [
+      "apps/customer/src/features/session/session-restore.property.test.ts",
+      "apps/customer/src/features/session/session-restore.pmkept.test.ts",
+      "apps/customer/src/features/session/subaccount-refresh.property.test.ts",
+      "apps/customer/src/features/public/code-sign-in-passkey.test.tsx",
+      "apps/customer/src/features/public/AuthForm.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-3.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-2.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-1.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/session/session-restore.test.ts",
+      "apps/customer/src/features/public/account-info-copy.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/venue-account.test.tsx",
+      "apps/customer/src/features/public/AuthForm.wrong-password.test.tsx",
+      "apps/customer/src/app/shell-bars.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.restoring.test.tsx",
+      "apps/customer/src/app/TopSearch.test.tsx",
+      "apps/customer/src/app/shell-controls-drawn.test.ts",
+      "apps/customer/src/app/drawn/old-desk-address.test.tsx",
+      "apps/customer/src/features/more/support-help-article.test.ts",
+      "apps/customer/src/app/drawn/pay-onboarding.test.tsx",
+      "apps/customer/src/app/drawn/beta-dropped-words.test.tsx"
+    ]
+  },
+  {
+    "id": "S08",
+    "file": "apps/customer/src/features/session/session-restore.ts",
+    "find": "if (!current || current.subAccountId || wanted) {",
+    "repl": "if (!current) {",
+    "why": "one sub-account can be entered from another",
+    "kept": [
+      "apps/customer/src/features/session/session-restore.pmkept.test.ts",
+      "apps/customer/src/features/session/subaccount-refresh.property.test.ts"
+    ],
+    "old": ["apps/customer/src/features/session/session-restore.test.ts"]
+  },
+  {
+    "id": "S09",
+    "file": "apps/customer/src/features/session/session-restore.ts",
+    "find": "async logout(): Promise<ApiResult<{ ok: true }>> {\n      const previous = state.session;\n      clear();\n      if (!previous) return { ok: true, data: { ok: true } };\n      tell({ type: 'logout' });\n      return serverLogout();",
+    "repl": "async logout(): Promise<ApiResult<{ ok: true }>> {\n      const previous = state.session;\n      clear();\n      if (!previous) return { ok: true, data: { ok: true } };\n      tell({ type: 'logout' });\n      void serverLogout();\n      return { ok: true, data: { ok: true } };",
+    "why": "signing out says it worked although the server did not answer",
+    "kept": [
+      "apps/customer/src/features/session/session-restore.property.test.ts",
+      "apps/customer/src/features/session/session-restore.pmkept.test.ts",
+      "apps/customer/src/features/session/subaccount-refresh.property.test.ts",
+      "apps/customer/src/features/public/code-sign-in-passkey.test.tsx",
+      "apps/customer/src/features/public/AuthForm.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-3.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-2.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-1.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/session/session-restore.test.ts",
+      "apps/customer/src/features/public/contact-support.render.test.tsx",
+      "apps/customer/src/data/hooks.test.tsx",
+      "apps/customer/src/features/more/academy-reader/public-related.render.test.tsx",
+      "apps/customer/src/features/notifications/screen/centre.render.test.tsx",
+      "apps/customer/src/features/more/mining-pool.render.test.tsx",
+      "apps/customer/src/features/pay/screen/recent-panel.test.tsx",
+      "apps/customer/src/features/trade/screen/convert/convert-v2-focus.render.test.tsx",
+      "apps/customer/src/features/money/add-money/AddMoneyRoom.render.test.tsx",
+      "apps/customer/src/features/developers/permissions-phone.test.tsx",
+      "apps/customer/src/features/trade/screen/buy/buy-v2-focus.render.test.tsx",
+      "apps/customer/src/features/public/password-recovery.render.test.tsx",
+      "apps/customer/src/features/public/account-info-copy.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/venue-account.test.tsx",
+      "apps/customer/src/features/public/way-in/way-in.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.wrong-password.test.tsx",
+      "apps/customer/src/features/developers/developers.test.tsx",
+      "apps/customer/src/app/shell-bars.render.test.tsx",
+      "apps/customer/src/features/public/AuthForm.restoring.test.tsx",
+      "apps/customer/src/app/TopSearch.test.tsx",
+      "apps/customer/src/app/shell-controls-drawn.test.ts",
+      "apps/customer/src/app/drawn/old-desk-address.test.tsx",
+      "apps/customer/src/features/more/support-help-article.test.ts",
+      "apps/customer/src/app/drawn/pay-onboarding.test.tsx",
+      "apps/customer/src/app/drawn/beta-dropped-words.test.tsx"
+    ]
+  },
+  {
+    "id": "S10",
+    "file": "apps/customer/src/features/session/session.tsx",
+    "find": "return now.session?.accessToken === accessToken && !now.subAccountWaiting;",
+    "repl": "return now.session?.accessToken === accessToken;",
+    "why": "money moves while the switch to a sub-account is still under way",
+    "kept": [
+      "apps/customer/src/features/public/code-sign-in-passkey.test.tsx",
+      "apps/customer/src/features/public/AuthForm.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-3.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-2.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-1.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/public/AuthForm.wrong-password.test.tsx",
+      "apps/customer/src/features/public/AuthForm.restoring.test.tsx",
+      "apps/customer/src/app/TopSearch.test.tsx"
+    ]
+  },
+  {
+    "id": "S11",
+    "file": "apps/customer/src/shared/step-up-device.ts",
+    "find": "input.deviceApproval !== undefined) return input;",
+    "repl": "input.deviceApproval !== undefined || pending.size > 0) return input;",
+    "why": "the device never signs a second step that asks for it",
+    "kept": ["apps/customer/src/shared/hybrid-key.test.ts"],
+    "old": ["apps/customer/src/features/pay/portal/mock-contract.test.ts"]
+  },
+  {
+    "id": "K01",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/trading-session.ts",
+    "find": "if (!current || current.agentAddress.toLowerCase() !== held.address) return 'drop';",
+    "repl": "if (!current) return 'drop';",
+    "why": "a trading key of an older session keeps signing",
+    "kept": [
+      "apps/customer/src/features/protocol/embedded-wallet/trading-session.render.pmkept.test.tsx",
+      "apps/customer/src/features/protocol/embedded-wallet/session-key-storage.test.ts",
+      "apps/customer/src/features/trade/venue/session-signer.test.ts",
+      "apps/customer/src/features/trade/venue/two-tabs.test.ts",
+      "apps/customer/src/features/trade/screen/venue-trade/limit-review.render.test.tsx",
+      "apps/customer/src/features/trade/screen/buy/venue-buy.render.pmkept.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/protocol/embedded-wallet/trading-session.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/spot-session.render.test.tsx",
+      "apps/customer/src/features/trade/venue/session-replaces.render.test.tsx",
+      "apps/customer/src/features/trade/venue/session-connect.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/cancel-starts-session.render.test.tsx",
+      "apps/customer/src/features/trade/venue/session-rooms.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/breakeven-row.render.test.tsx",
+      "apps/customer/src/features/trade/screen/buy/venue-buy.render.test.tsx"
+    ]
+  },
+  {
+    "id": "K02",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/trading-session.ts",
+    "find": "if (privateKeyToAccount(privateKey).address.toLowerCase() !== wanted) return;",
+    "repl": "",
+    "why": "a tab takes over a trading key it did not ask for",
+    "kept": ["apps/customer/src/features/trade/venue/two-tabs.test.ts"],
+    "old": []
+  },
+  {
+    "id": "K03",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/session-key-channel.ts",
+    "find": "if (toHex(await derived('ask', ask.data.ask, session)) !== ask.data.proof) return;",
+    "repl": "",
+    "why": "a tab hands its trading key to anyone who asks",
+    "kept": ["apps/customer/src/features/trade/venue/two-tabs.test.ts"],
+    "old": []
+  },
+  {
+    "id": "K04",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/provider-client.ts",
+    "find": "if (signer.toLowerCase() !== wallet.address.toLowerCase()) return { ok: false, failure: 'refused' };",
+    "repl": "",
+    "why": "a signature by another address is accepted as the wallet of this person",
+    "kept": ["apps/customer/src/features/protocol/embedded-wallet/owner-provider-client.pmkept.test.ts"],
+    "old": ["apps/customer/src/features/protocol/embedded-wallet/owner-provider-client.test.ts"]
+  },
+  {
+    "id": "K05",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/provider-client.ts",
+    "find": "if (held !== undefined && held !== transaction.nonce) {",
+    "repl": "if (false as boolean) {",
+    "why": "a payment whose outcome is unknown can be sent again with a new number",
+    "kept": ["apps/customer/src/features/protocol/embedded-wallet/venue-deposit-lost-reply.test.ts"],
+    "old": []
+  },
+  {
+    "id": "K06",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/provider-client.ts",
+    "find": "userVerification: 'required',\n        timeout",
+    "repl": "userVerification: 'discouraged',\n        timeout",
+    "why": "signing with the wallet skips the fingerprint or PIN",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "K07",
+    "file": "apps/customer/src/features/trade/venue/session-signer.ts",
+    "find": "if (!SESSION_SIGNED_KINDS.has(kind)) return asOwner;",
+    "repl": "",
+    "why": "a withdrawal is signed by the trading key and not by the owner",
+    "kept": [
+      "apps/customer/src/features/trade/venue/session-signer.test.ts",
+      "apps/customer/src/features/trade/venue/venue-actions-not-sent.dom.test.tsx",
+      "apps/customer/src/features/trade/venue/review-approval-lost.dom.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/cancel-during-confirm.render.test.tsx",
+      "apps/customer/src/features/trade/screen/venue-trade/limit-review.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/close-row-market.render.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/venue/venue-actions-session.dom.test.tsx",
+      "apps/customer/src/features/trade/venue/session-connect.render.test.tsx",
+      "apps/customer/src/features/trade/venue/session-rooms.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/spot-conditional-signer.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/cancel-starts-session.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/protect-dialog.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-types-in-ticket.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/breakeven-row.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-lines-review.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/desk-frame.render.test.tsx"
+    ]
+  },
+  {
+    "id": "K08",
+    "file": "apps/customer/src/features/trade/venue/session-signer.ts",
+    "find": "if (sent.reason === 'uncertain') return { kind: 'sent', answer: 'unknown', detail: null };",
+    "repl": "if (sent.reason === 'uncertain') return { kind: 'sent', answer: 'accepted', detail: null };",
+    "why": "starting a trading session says it worked although nobody knows",
+    "kept": ["apps/customer/src/features/trade/venue/session-signer.test.ts", "apps/customer/src/features/trade/venue/two-tabs.test.ts"],
+    "old": [
+      "apps/customer/src/features/trade/venue/session-connect.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/cancel-starts-session.render.test.tsx"
+    ]
+  },
+  {
+    "id": "W01",
+    "file": "apps/customer/src/features/protocol/wallet/eip1193.ts",
+    "find": "if (firstAddress(await provider.request({ method: 'eth_accounts' }))?.toLowerCase() !== account.toLowerCase())",
+    "repl": "if (false as boolean)",
+    "why": "the wallet signs with another account than the one on the sheet",
+    "kept": ["apps/customer/src/features/protocol/wallet/wallet.pmkept.test.tsx"],
+    "old": [
+      "apps/customer/src/features/protocol/wallet/restore.test.tsx",
+      "apps/customer/src/features/protocol/wallet/wallet.test.tsx",
+      "apps/customer/src/features/protocol/embedded-wallet/embedded-provider.test.ts"
+    ]
+  },
+  {
+    "id": "W02",
+    "file": "apps/customer/src/features/protocol/wallet/eip1193.ts",
+    "find": "if (!chainGuard(parseChainId(await provider.request({ method: 'eth_chainId' })), configuredChain).ok) return wrongChain;",
+    "repl": "",
+    "why": "a payment goes out on another network than the one shown",
+    "kept": ["apps/customer/src/features/protocol/wallet/wallet.pmkept.test.tsx"],
+    "old": [
+      "apps/customer/src/features/protocol/wallet/restore.test.tsx",
+      "apps/customer/src/features/protocol/wallet/wallet.test.tsx",
+      "apps/customer/src/features/protocol/embedded-wallet/embedded-provider.test.ts"
+    ]
+  },
+  {
+    "id": "W03",
+    "file": "apps/customer/src/features/protocol/wallet/eip1193.ts",
+    "find": "if (walkTyped(request.typedData).undeclared.length > 0) return 'The signature carries fields it does not declare.';",
+    "repl": "",
+    "why": "a signature hides a field from the person",
+    "kept": ["apps/customer/src/features/protocol/wallet/wallet.pmkept.test.tsx", "apps/customer/src/features/trade/venue-api.test.ts"],
+    "old": [
+      "apps/customer/src/features/protocol/wallet/restore.test.tsx",
+      "apps/customer/src/features/protocol/wallet/wallet.test.tsx",
+      "apps/customer/src/features/protocol/embedded-wallet/embedded-provider.test.ts"
+    ]
+  },
+  {
+    "id": "W04",
+    "file": "apps/customer/src/features/protocol/wallet/eip1193.ts",
+    "find": "const destination = transfer ? `0x${transfer[1]}` : request.to;",
+    "repl": "const destination = request.to;",
+    "why": "the sheet shows the coin contract and not the person who gets the money",
+    "kept": ["apps/customer/src/features/protocol/wallet/wallet.pmkept.test.tsx"],
+    "old": ["apps/customer/src/features/protocol/wallet/restore.test.tsx", "apps/customer/src/features/protocol/wallet/wallet.test.tsx"]
+  },
+  {
+    "id": "W05",
+    "file": "apps/customer/src/features/protocol/wallet/WalletProvider.tsx",
+    "find": "          onContinue={async () => {\n            const current = pending;\n            if (current.started) return;\n",
+    "repl": "          onContinue={async () => {\n            const current = pending;\n",
+    "why": "a double press on Continue sends a payment twice",
+    "kept": [
+      "apps/customer/src/features/protocol/wallet/wallet.pmkept.test.tsx",
+      "apps/customer/src/app/partner-withdraw-sends-out.render.test.tsx",
+      "apps/customer/src/features/public/way-in/way-in-return-destination.dom.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-3.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-2.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-1.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/protocol/wallet/restore.test.tsx",
+      "apps/customer/src/features/protocol/wallet/wallet.test.tsx",
+      "apps/customer/src/features/money/add-money/AddMoneyRoom.render.test.tsx",
+      "apps/customer/src/features/pay/personal/p2p-rooms.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/venue-account.test.tsx",
+      "apps/customer/src/features/protocol/web3-shell.test.tsx",
+      "apps/customer/src/app/public-frame.render.test.tsx",
+      "apps/customer/src/app/web3-frame-loading.render.test.tsx",
+      "apps/customer/src/app/drawn/old-desk-address.test.tsx"
+    ]
+  },
+  {
+    "id": "W06",
+    "file": "apps/customer/src/features/protocol/wallet/WalletProvider.tsx",
+    "find": "    closeOpenRequest({ status: 'rejected' });\n    if (!firstAddress",
+    "repl": "    if (!firstAddress",
+    "why": "an open payment sheet survives a change of the wallet account",
+    "kept": ["apps/customer/src/features/protocol/wallet/wallet.pmkept.test.tsx"],
+    "old": ["apps/customer/src/features/protocol/wallet/wallet.test.tsx"]
+  },
+  {
+    "id": "W07",
+    "file": "apps/customer/src/features/protocol/wallet/WalletProvider.tsx",
+    "find": "if (mined.status !== 'success')",
+    "repl": "if (mined.status === 'reverted')",
+    "why": "the second step of a payment runs before the first is confirmed",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "W08",
+    "file": "apps/customer/src/features/protocol/wallet/transfer.ts",
+    "find": "if (chainId !== null && chainId !== appChainId) return { kind: 'otherNetwork', chainId };",
+    "repl": "",
+    "why": "a scanned payment code for another network is accepted",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "W09",
+    "file": "apps/customer/src/features/protocol/wallet/transfer.ts",
+    "find": "word(units.toString(16))",
+    "repl": "word(units.toString(10))",
+    "why": "a coin transfer carries a wrong amount",
+    "kept": [
+      "apps/customer/src/features/protocol/embedded-wallet/venue-deposit-lost-reply.test.ts",
+      "apps/customer/src/features/trade/screen/desk/venue-desk.pmkept.test.tsx",
+      "apps/customer/src/features/trade/account/MoveIn.dom.test.tsx",
+      "apps/customer/src/features/trade/account/MoveOut.follow.dom.test.tsx",
+      "apps/customer/src/features/protocol/venue-wallet/deposit-credit.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/account/TradingAccountSheet.move-in.dom.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/money/move/MoveMoneySheet.connect-first.dom.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/venue-desk.test.tsx",
+      "apps/customer/src/features/protocol/venue-wallet/deposit-credit.render.test.tsx"
+    ]
+  },
+  {
+    "id": "F01",
+    "file": "apps/customer/src/features/trade/screen/buy/write-lock.ts",
+    "find": "if (existing.state === 'pending' && !(options.recheck && existing.pending.id === pending.id)) {",
+    "repl": "if (false as boolean) {",
+    "why": "a new order goes out while the last one has no answer yet",
+    "kept": ["apps/customer/src/features/trade/screen/futures/write.pmkept.test.ts"],
+    "old": ["apps/customer/src/features/trade/screen/futures/write.test.ts"]
+  },
+  {
+    "id": "F02",
+    "file": "apps/customer/src/features/trade/screen/futures/write.ts",
+    "find": "side: input.side === 'long' ? 'buy' : 'sell',",
+    "repl": "side: input.side === 'long' ? 'sell' : 'buy',",
+    "why": "opening a long sells",
+    "kept": ["apps/customer/src/features/trade/screen/futures/write.pmkept.test.ts"],
+    "old": ["apps/customer/src/features/trade/screen/futures/write.test.ts"]
+  },
+  {
+    "id": "F03",
+    "file": "apps/customer/src/features/trade/screen/futures/write.ts",
+    "find": "    reduceOnly: true,\n",
+    "repl": "",
+    "why": "a close can open a new position the other way",
+    "kept": ["apps/customer/src/features/trade/screen/futures/write.pmkept.test.ts"],
+    "old": ["apps/customer/src/features/trade/screen/futures/write.test.ts"]
+  },
+  {
+    "id": "F04",
+    "file": "apps/customer/src/features/trade/screen/futures/write.ts",
+    "find": "if (guarded.kind === 'threw') return { kind: 'uncertain', id };",
+    "repl": "if (guarded.kind === 'threw') return { kind: 'done' };",
+    "why": "an order that crashed on the way is shown as done",
+    "kept": ["apps/customer/src/features/trade/screen/futures/write.pmkept.test.ts"],
+    "old": ["apps/customer/src/features/trade/screen/futures/write.test.ts"]
+  },
+  {
+    "id": "B01",
+    "file": "apps/customer/src/features/trade/screen/buy/cost.ts",
+    "find": "return str(ceilPlaces(mulUp(size, limit) + charged, 2))",
+    "repl": "return str(ceilPlaces(mulUp(size, limit), 2))",
+    "why": "the most you pay leaves out the fee",
+    "kept": ["apps/customer/src/features/trade/screen/buy/cost.pmkept.test.ts"],
+    "old": ["apps/customer/src/features/trade/screen/buy/cost.test.ts"]
+  },
+  {
+    "id": "B02",
+    "file": "apps/customer/src/features/trade/screen/buy/cost.ts",
+    "find": "const net = mulDown(size, limit) - charged;",
+    "repl": "const net = mulDown(size, limit) + charged;",
+    "why": "the least you get adds the fee",
+    "kept": ["apps/customer/src/features/trade/screen/buy/cost.pmkept.test.ts"],
+    "old": ["apps/customer/src/features/trade/screen/buy/cost.test.ts"]
+  },
+  {
+    "id": "B03",
+    "file": "apps/customer/src/features/trade/screen/buy/order-flow.ts",
+    "find": "if (hold + fee <= available) return { kind: 'ok', base: str(size) };",
+    "repl": "return { kind: 'ok', base: str(size) };",
+    "why": "Max buys more than the balance pays for",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "C01",
+    "file": "apps/customer/src/features/trade/screen/convert/convert-flow.ts",
+    "find": "if (paid > cap) return overCost();",
+    "repl": "",
+    "why": "a conversion costs more than the person typed",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "C02",
+    "file": "apps/customer/src/features/trade/screen/convert/convert-flow.ts",
+    "find": "if (result.ok) return sameConversion(result.data, quote) ? { kind: 'done', fill: result.data } : { kind: 'uncertain', clientConvertId };",
+    "repl": "if (result.ok) return { kind: 'done', fill: result.data };",
+    "why": "an answer about another conversion is shown as this one",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "C03",
+    "file": "apps/customer/src/features/trade/screen/convert/venue-conversion.ts",
+    "find": "if (sending.current || !shown || stale || paused) return;",
+    "repl": "if (sending.current || !shown || paused) return;",
+    "why": "a price that has run out can still be confirmed",
+    "kept": ["apps/customer/src/features/trade/screen/buy/venue-buy.render.pmkept.test.tsx"],
+    "old": ["apps/customer/src/features/trade/screen/buy/venue-buy.render.test.tsx"]
+  },
+  {
+    "id": "C04",
+    "file": "apps/customer/src/features/trade/screen/convert/venue-conversion.ts",
+    "find": "      dec(q.spend) === ask.amount\n",
+    "repl": "      true\n",
+    "why": "a price for another amount is confirmed",
+    "kept": ["apps/customer/src/features/trade/screen/buy/venue-buy.render.pmkept.test.tsx"],
+    "old": ["apps/customer/src/features/trade/screen/buy/venue-buy.render.test.tsx"]
+  },
+  {
+    "id": "C05",
+    "file": "apps/customer/src/features/trade/screen/convert/venue-conversion.ts",
+    "find": "if (!sent.data.outcome.definite) return { kind: 'unknown' as const };",
+    "repl": "",
+    "why": "a conversion without a clear answer is shown as done",
+    "kept": [
+      "apps/customer/src/features/trade/screen/venue-trade/limit-review.render.test.tsx",
+      "apps/customer/src/features/trade/screen/buy/venue-buy.render.pmkept.test.tsx"
+    ],
+    "old": ["apps/customer/src/features/trade/screen/buy/venue-buy.render.test.tsx"]
+  },
+  {
+    "id": "C06",
+    "file": "apps/customer/src/features/trade/screen/convert/venue-conversion.ts",
+    "find": "if (sending.current || !shown",
+    "repl": "if (!shown",
+    "why": "a double press converts twice",
+    "kept": ["apps/customer/src/features/trade/screen/buy/venue-buy.render.pmkept.test.tsx"],
+    "old": ["apps/customer/src/features/trade/screen/buy/venue-buy.render.test.tsx"]
+  },
+  {
+    "id": "D01",
+    "file": "apps/customer/src/features/trade/screen/desk/venue-desk.ts",
+    "find": "const reference = side === 'buy' ? best?.ask : best?.bid;",
+    "repl": "const reference = side === 'buy' ? best?.bid : best?.ask;",
+    "why": "a spot buy is priced from the wrong side of the book",
+    "kept": [
+      "apps/customer/src/features/trade/screen/desk/venue-desk.pmkept.test.tsx",
+      "apps/customer/src/features/trade/venue-api.test.ts",
+      "apps/customer/src/features/trade/screen/perps/ticket-value-size.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/market-worst-price.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/routed-review-holds.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/close-row-market.render.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/screen/desk/venue-desk.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/close-held-read.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/price-box-holds-under-the-caret.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/market-worst-price-follows-book.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-orders.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ladder-fill.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-whole-order.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-answers-its-press.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ticket-entry.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/routed-review-holds.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/market-worst-price.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/spot-frame.render.test.tsx"
+    ]
+  },
+  {
+    "id": "D02",
+    "file": "apps/customer/src/features/trade/screen/desk/venue-desk.ts",
+    "find": "timeInForce: limit ? (fields.tif ?? 'GTC') : 'IOC',",
+    "repl": "timeInForce: fields.tif ?? 'GTC',",
+    "why": "a market order keeps resting on the book",
+    "kept": [
+      "apps/customer/src/features/trade/screen/desk/venue-desk.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/cancel-during-confirm.render.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/screen/desk/venue-desk.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/venue-rules.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/flatten-unsold.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/ticket-stopped.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/value-ticket.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/spot-frame.render.test.tsx"
+    ]
+  },
+  {
+    "id": "D03",
+    "file": "apps/customer/src/features/trade/screen/desk/venue-desk.ts",
+    "find": "if (approval === null) return { step: 'step_up' };",
+    "repl": "",
+    "why": "a withdrawal from the venue goes without the second factor",
+    "kept": ["apps/customer/src/features/trade/screen/desk/venue-desk.pmkept.test.tsx"],
+    "old": ["apps/customer/src/features/trade/screen/desk/venue-desk.test.tsx"]
+  },
+  {
+    "id": "D04",
+    "file": "apps/customer/src/features/trade/screen/desk/venue-desk.ts",
+    "find": "const units = toTokenUnits(amount, route.tokenDecimals);",
+    "repl": "const units = toTokenUnits(amount, 18);",
+    "why": "a deposit is sent in the wrong unit",
+    "kept": ["apps/customer/src/features/trade/screen/desk/venue-desk.pmkept.test.tsx"],
+    "old": ["apps/customer/src/features/trade/screen/desk/venue-desk.test.tsx"]
+  },
+  {
+    "id": "D05",
+    "file": "apps/customer/src/features/trade/screen/desk/venue-desk.ts",
+    "find": "return JSON.stringify(reviewed) !== JSON.stringify(now);",
+    "repl": "return false;",
+    "why": "a changed route or price is not noticed after the review",
+    "kept": [
+      "apps/customer/src/features/trade/screen/desk/venue-desk.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/cancel-during-confirm.render.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/screen/desk/venue-desk.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/flatten-unsold.render.test.tsx"
+    ]
+  },
+  {
+    "id": "D06",
+    "file": "apps/customer/src/features/trade/screen/desk/venue-desk.ts",
+    "find": "if (this.held?.signature !== signature) {",
+    "repl": "if (true as boolean) {",
+    "why": "the same spot order gets a new key at every press, so a retry buys twice",
+    "kept": [
+      "apps/customer/src/features/trade/screen/desk/venue-desk.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/cancel-during-confirm.render.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/screen/desk/venue-desk.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/flatten-unsold.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/ticket-stopped.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/value-ticket.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/spot-frame.render.test.tsx"
+    ]
+  },
+  {
+    "id": "D07",
+    "file": "apps/customer/src/features/trade/screen/desk/venue-desk.ts",
+    "find": "if (row.state !== 'active' || !row.allowedActions.includes(action)) return { ok: false, why: 'closed' };",
+    "repl": "",
+    "why": "money goes through a closed route",
+    "kept": ["apps/customer/src/features/trade/screen/desk/venue-desk.pmkept.test.tsx"],
+    "old": ["apps/customer/src/features/trade/screen/desk/venue-desk.test.tsx"]
+  },
+  {
+    "id": "F05",
+    "file": "apps/customer/src/features/trade/screen/futures/flatten-logic.ts",
+    "find": "side: position.side === 'long' ? 'sell' : 'buy',",
+    "repl": "side: position.side === 'long' ? 'buy' : 'sell',",
+    "why": "close all adds to the position instead of closing it",
+    "kept": ["apps/customer/src/features/trade/screen/futures/flatten-hold.render.pmkept.test.tsx"],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/flatten-hold.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx"
+    ]
+  },
+  {
+    "id": "F06",
+    "file": "apps/customer/src/features/trade/screen/futures/flatten-logic.ts",
+    "find": "reduceOnly: true,",
+    "repl": "reduceOnly: false,",
+    "why": "close all can open a position the other way",
+    "kept": ["apps/customer/src/features/trade/screen/futures/flatten-hold.render.pmkept.test.tsx"],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/flatten-hold.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx"
+    ]
+  },
+  {
+    "id": "F07",
+    "file": "apps/customer/src/features/trade/screen/futures/flatten-logic.ts",
+    "find": "if (result.kind === 'unknown') return { state: 'unknown', reason: null, refused: false };",
+    "repl": "if (result.kind === 'unknown') return { state: 'done', reason: null, refused: false };",
+    "why": "a close without an answer is shown as done",
+    "kept": ["apps/customer/src/features/trade/screen/futures/flatten-hold.render.pmkept.test.tsx"],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/flatten-hold.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx"
+    ]
+  },
+  {
+    "id": "F08",
+    "file": "apps/customer/src/features/trade/screen/futures/flatten-logic.ts",
+    "find": "if (closes.length !== held.length) return true;",
+    "repl": "",
+    "why": "close all sends though a new position opened after the review",
+    "kept": ["apps/customer/src/features/trade/screen/futures/flatten-hold.render.pmkept.test.tsx"],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/flatten-hold.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx"
+    ]
+  },
+  {
+    "id": "F09",
+    "file": "apps/customer/src/features/trade/screen/futures/flatten-logic.ts",
+    "find": "legs.some((l) => l.kind === 'close' && l.symbol === leg.symbol && l.state !== 'done')",
+    "repl": "false",
+    "why": "a stop is cancelled though its position did not close",
+    "kept": ["apps/customer/src/features/trade/screen/futures/flatten-hold.render.pmkept.test.tsx"],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/flatten-hold.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx"
+    ]
+  },
+  {
+    "id": "F10",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueFlatten.tsx",
+    "find": "if (running.current) return;\n    running.current = true;",
+    "repl": "running.current = true;",
+    "why": "close all runs twice at once",
+    "kept": ["apps/customer/src/features/trade/screen/futures/flatten-hold.render.pmkept.test.tsx"],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/flatten-hold.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx"
+    ]
+  },
+  {
+    "id": "F11",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueFlatten.tsx",
+    "find": "state: settled?.status === 'filled' ? 'done' : settled ? 'failed' : 'unknown',",
+    "repl": "state: settled?.status === 'filled' ? 'done' : 'failed',",
+    "why": "an unanswered close is shown as failed, so it is sent again",
+    "kept": ["apps/customer/src/features/trade/screen/futures/flatten-hold.render.pmkept.test.tsx"],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/flatten-hold.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx"
+    ]
+  },
+  {
+    "id": "F12",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueFlatten.tsx",
+    "find": "else unanswered.set(askedId(leg.id), { owner, leg, clientOrderId });",
+    "repl": "",
+    "why": "an unanswered close is forgotten, and the next press sends a new order",
+    "kept": ["apps/customer/src/features/trade/screen/futures/flatten-hold.render.pmkept.test.tsx"],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/flatten-hold.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx"
+    ]
+  },
+  {
+    "id": "T01",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueTicket.tsx",
+    "find": "if (!review || sending.current || priceExpired()) return;",
+    "repl": "if (!review || sending.current) return;",
+    "why": "a futures order is confirmed on an expired price",
+    "kept": ["apps/customer/src/features/trade/screen/perps/ticket-value-size.render.test.tsx"],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/review-hides-order-key.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/order-notices.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-orders.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ladder-fill.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-whole-order.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ticket-entry.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exits-on-each-fill.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/market-worst-price-follows-book.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/limit-price-follows-book.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx"
+    ]
+  },
+  {
+    "id": "T02",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueTicket.tsx",
+    "find": "if (!review || sending.current || priceExpired()) return;",
+    "repl": "if (!review || priceExpired()) return;",
+    "why": "a double press places the futures order twice",
+    "kept": ["apps/customer/src/features/trade/screen/perps/ticket-value-size.render.test.tsx"],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/review-hides-order-key.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/order-notices.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-orders.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ladder-fill.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-whole-order.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ticket-entry.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exits-on-each-fill.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/market-worst-price-follows-book.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/limit-price-follows-book.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx"
+    ]
+  },
+  {
+    "id": "T03",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueTicket.tsx",
+    "find": "if (!splitReview || sending.current || priceExpired()) return;",
+    "repl": "if (!splitReview || priceExpired()) return;",
+    "why": "a double press places the split order twice",
+    "kept": [],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/ladder-order.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-whole-order.render.test.tsx"
+    ]
+  },
+  {
+    "id": "T04",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueTicket.tsx",
+    "find": "if (answer.kind !== 'outcome' || !answer.outcome.accepted) break;",
+    "repl": "",
+    "why": "after a refused or unanswered part the rest of a split order still goes",
+    "kept": [],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/ladder-order.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-whole-order.render.test.tsx"
+    ]
+  },
+  {
+    "id": "T05",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueTicket.tsx",
+    "find": "side: entry.side === 'buy' ? 'sell' : 'buy',",
+    "repl": "side: entry.side,",
+    "why": "a stop on a new order is on the wrong side",
+    "kept": ["apps/customer/src/features/trade/screen/futures/routed-review-holds.render.pmkept.test.tsx"],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/exit-orders.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-whole-order.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/routed-review-holds.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exits-on-each-fill.render.test.tsx"
+    ]
+  },
+  {
+    "id": "T06",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueTicket.tsx",
+    "find": "if (!matchesMarket(preview.data)) return setProblem(t('Review another market'));",
+    "repl": "",
+    "why": "the review shows another market than the order",
+    "kept": [
+      "apps/customer/src/features/trade/screen/futures/review-total.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/market-worst-price.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/routed-review-holds.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/ticket-value-size.render.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/close-cost.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-hides-order-key.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/order-notices.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-orders.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ladder-fill.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-whole-order.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-answers-its-press.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ticket-entry.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/routed-review-holds.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exits-on-each-fill.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/market-worst-price.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/ticket-zero-price.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/price-box-holds-under-the-caret.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/market-worst-price-follows-book.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/limit-price-follows-book.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/ticket-own-rates.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/place-again.render.test.tsx",
+      "apps/customer/src/features/trade/screen/summit/desktop.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/panel-gallery.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/desk-frame.render.test.tsx"
+    ]
+  },
+  {
+    "id": "T07",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueTicket.tsx",
+    "find": "if (taken && !taken.includes(marginAsset))",
+    "repl": "if (false as boolean)",
+    "why": "an order goes out with a margin coin the market does not take",
+    "kept": [
+      "apps/customer/src/features/trade/screen/futures/review-total.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/market-worst-price.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/routed-review-holds.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/ticket-value-size.render.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/close-cost.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-hides-order-key.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/order-notices.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-orders.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ladder-fill.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-whole-order.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-answers-its-press.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ticket-entry.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/routed-review-holds.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exits-on-each-fill.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/market-worst-price.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/ticket-zero-price.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/price-box-holds-under-the-caret.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/market-worst-price-follows-book.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/limit-price-follows-book.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/ticket-own-rates.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/place-again.render.test.tsx",
+      "apps/customer/src/features/trade/screen/summit/desktop.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/panel-gallery.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/desk-frame.render.test.tsx"
+    ]
+  },
+  {
+    "id": "T08",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueTicket.tsx",
+    "find": "timeInForce: type === 'market' ? 'IOC' : limitTif,\n      reduceOnly,",
+    "repl": "timeInForce: type === 'market' ? 'IOC' : limitTif,\n      reduceOnly: false,",
+    "why": "reduce-only is dropped from the order",
+    "kept": [
+      "apps/customer/src/features/trade/screen/futures/review-total.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/market-worst-price.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/routed-review-holds.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/ticket-value-size.render.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/close-cost.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-hides-order-key.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/order-notices.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-orders.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ladder-fill.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-whole-order.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-answers-its-press.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ticket-entry.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/routed-review-holds.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exits-on-each-fill.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/market-worst-price.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/ticket-zero-price.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/price-box-holds-under-the-caret.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/market-worst-price-follows-book.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/limit-price-follows-book.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/ticket-own-rates.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/place-again.render.test.tsx",
+      "apps/customer/src/features/trade/screen/summit/desktop.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/panel-gallery.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/desk-frame.render.test.tsx"
+    ]
+  },
+  {
+    "id": "T09",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueTicket.tsx",
+    "find": "          ? { is: 'missing', why: 'unprepared', again: { request } }",
+    "repl": "          ? { is: 'set', held: false }",
+    "why": "a stop without an answer is shown as set",
+    "kept": ["apps/customer/src/features/trade/screen/futures/routed-review-holds.render.pmkept.test.tsx"],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/exit-orders.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-whole-order.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/routed-review-holds.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exits-on-each-fill.render.test.tsx"
+    ]
+  },
+  {
+    "id": "T10",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueProtect.tsx",
+    "find": "side: closingSide(side),\n      quantity",
+    "repl": "side: side === 'long' ? 'buy' : 'sell',\n      quantity",
+    "why": "a protection order opens instead of closes",
+    "kept": ["apps/customer/src/features/trade/screen/futures/close-row-market.render.test.tsx"],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/protect-held-read.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/protect-dialog.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-types-in-ticket.render.test.tsx",
+      "apps/customer/src/features/trade/venue/session-connect.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/desk-frame.render.test.tsx"
+    ]
+  },
+  {
+    "id": "T11",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueProtect.tsx",
+    "find": "      if (crossed) return { refusal: crossed };",
+    "repl": "",
+    "why": "a stop is moved past the price and fires at once",
+    "kept": [],
+    "old": ["apps/customer/src/features/trade/screen/futures/protect-dialog.render.test.tsx"]
+  },
+  {
+    "id": "T12",
+    "file": "apps/customer/src/features/trade/screen/futures/venue-protect-logic.ts",
+    "find": "const above = (leg === 'take_profit') === (entry === 'buy');",
+    "repl": "const above = (leg === 'take_profit') !== (entry === 'buy');",
+    "why": "the wrong-side check of a stop is turned round",
+    "kept": [
+      "apps/customer/src/features/trade/screen/futures/market-worst-price.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/routed-review-holds.render.pmkept.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/protect-dialog.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-orders.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-whole-order.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ticket-entry.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/routed-review-holds.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exits-on-each-fill.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/market-worst-price.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/market-worst-price-follows-book.render.test.tsx"
+    ]
+  },
+  {
+    "id": "T13",
+    "file": "apps/customer/src/features/trade/screen/futures/margin-short.ts",
+    "find": "return cost > free ? formatAmount(cost - free) : null;",
+    "repl": "return null;",
+    "why": "an order without enough margin is not held back",
+    "kept": [
+      "apps/customer/src/features/trade/screen/futures/margin-short.test.ts",
+      "apps/customer/src/features/trade/screen/futures/ticket-arithmetic.test.ts",
+      "apps/customer/src/features/trade/screen/futures/review-total.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/market-worst-price.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/routed-review-holds.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/close-row-market.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/ticket-value-size.render.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/beta-move-question.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/close-cost.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-hides-order-key.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/order-notices.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/futures-layout.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/close-held-read.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-types-in-ticket.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-orders.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ladder-fill.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/breakeven-row.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ladder-order.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-whole-order.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/review-answers-its-press.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ticket-entry.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ticket-preview.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/routed-review-holds.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exits-on-each-fill.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/market-worst-price.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/ticket-zero-price.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/price-box-holds-under-the-caret.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/market-worst-price-follows-book.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/futures-venue-on.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/limit-price-follows-book.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/late-layouts.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/layout-keys-dialog.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/unread-and-focus.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/positions-table.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trigger-orders-recent.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/partial-fill-recent-orders.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/layout-presets.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/ticket-own-rates.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/charts-sync-interval.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/account-privacy.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/order-column-keeps-chart-least-width.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/layout-address.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/panel-choices.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/place-again.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-chart-place.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/settings.render.test.tsx"
+    ]
+  },
+  {
+    "id": "T14",
+    "file": "apps/customer/src/features/trade/screen/futures/lost-stop.ts",
+    "find": "if (stops.some((p) => p.status === 'armed' || p.status === 'triggered')) return null;",
+    "repl": "",
+    "why": "a position with a working stop is said to have lost it",
+    "kept": [
+      "apps/customer/src/features/trade/screen/futures/lost-stop.test.ts",
+      "apps/customer/src/features/trade/screen/futures/close-row-market.render.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/protect-held-read.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/protect-dialog.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/close-held-read.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-types-in-ticket.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/breakeven-row.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/ticket-preview.render.test.tsx",
+      "apps/customer/src/features/trade/venue/session-connect.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/link-rows.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/futures-venue-on.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/late-layouts.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/layout-keys-dialog.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/unread-and-focus.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/positions-table.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trigger-orders-recent.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/partial-fill-recent-orders.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/layout-presets.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/markets-unread.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/ticket-own-rates.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/charts-sync-interval.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/account-privacy.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/order-column-keeps-chart-least-width.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/layout-address.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/panel-choices.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/place-again.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-chart-place.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/settings.render.test.tsx",
+      "apps/customer/src/features/trade/screen/summit/desktop.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-idle.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/option-contract.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/panel-gallery.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/desk-address.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/perps-desk.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/layouts.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/desk-frame.render.test.tsx"
+    ]
+  },
+  {
+    "id": "V01",
+    "file": "apps/customer/src/features/trade/venue/VenueKit.tsx",
+    "find": "if (running) return running;",
+    "repl": "",
+    "why": "two sends of the same action run at once",
+    "kept": [
+      "apps/customer/src/features/trade/venue/venue-actions-not-sent.dom.test.tsx",
+      "apps/customer/src/features/trade/venue/review-approval-lost.dom.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/venue/venue-actions-session.dom.test.tsx",
+      "apps/customer/src/features/trade/venue/session-connect.render.test.tsx",
+      "apps/customer/src/features/trade/venue/session-rooms.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/cancel-starts-session.render.test.tsx"
+    ]
+  },
+  {
+    "id": "V02",
+    "file": "apps/customer/src/features/trade/venue/VenueKit.tsx",
+    "find": "if (!live || live.address.toLowerCase() !== signer.address)",
+    "repl": "if (!live)",
+    "why": "an order is signed by another wallet than the one shown",
+    "kept": [
+      "apps/customer/src/features/trade/venue/venue-actions-not-sent.dom.test.tsx",
+      "apps/customer/src/features/trade/venue/review-approval-lost.dom.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/venue/venue-actions-session.dom.test.tsx",
+      "apps/customer/src/features/trade/venue/session-connect.render.test.tsx",
+      "apps/customer/src/features/trade/venue/session-rooms.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/cancel-starts-session.render.test.tsx"
+    ]
+  },
+  {
+    "id": "V03",
+    "file": "apps/customer/src/features/trade/venue/VenueKit.tsx",
+    "find": "stepUpApprovalId: opts.stepUpApprovalId,",
+    "repl": "",
+    "why": "the second-factor approval is not sent along",
+    "kept": [
+      "apps/customer/src/features/trade/venue/venue-actions-not-sent.dom.test.tsx",
+      "apps/customer/src/features/trade/venue/review-approval-lost.dom.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/venue/venue-actions-session.dom.test.tsx",
+      "apps/customer/src/features/trade/venue/session-connect.render.test.tsx",
+      "apps/customer/src/features/trade/venue/session-rooms.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/cancel-starts-session.render.test.tsx"
+    ]
+  },
+  {
+    "id": "V04",
+    "file": "apps/customer/src/features/trade/venue/VenueKit.tsx",
+    "find": "if (sent.reason === 'uncertain') {",
+    "repl": "if (false as boolean) {",
+    "why": "an unanswered order counts as refused",
+    "kept": [
+      "apps/customer/src/features/trade/venue/venue-actions-not-sent.dom.test.tsx",
+      "apps/customer/src/features/trade/venue/review-approval-lost.dom.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/venue/venue-actions-session.dom.test.tsx",
+      "apps/customer/src/features/trade/venue/session-connect.render.test.tsx",
+      "apps/customer/src/features/trade/venue/session-rooms.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/cancel-starts-session.render.test.tsx"
+    ]
+  },
+  {
+    "id": "V05",
+    "file": "apps/customer/src/features/trade/venue-api.ts",
+    "find": "    return { step: 'unknown' };\n  }\n  if (answer.reused",
+    "repl": "    return { step: 'sign' };\n  }\n  if (answer.reused",
+    "why": "an order that may have gone is signed again",
+    "kept": [
+      "apps/customer/src/features/trade/venue/venue-actions-not-sent.dom.test.tsx",
+      "apps/customer/src/features/trade/venue/review-approval-lost.dom.test.tsx",
+      "apps/customer/src/features/trade/screen/venue-trade/limit-review.render.test.tsx",
+      "apps/customer/src/features/trade/screen/buy/venue-buy.render.pmkept.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/venue/venue-actions-session.dom.test.tsx",
+      "apps/customer/src/features/trade/venue/session-connect.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/cancel-starts-session.render.test.tsx",
+      "apps/customer/src/features/trade/venue/session-rooms.render.test.tsx",
+      "apps/customer/src/features/trade/screen/buy/venue-buy.render.test.tsx"
+    ]
+  },
+  {
+    "id": "V06",
+    "file": "apps/customer/src/features/trade/venue-api.ts",
+    "find": "if (answer.reused && !local.promptedHere) return { step: 'wait' };",
+    "repl": "",
+    "why": "another tab signs the same order a second time",
+    "kept": [
+      "apps/customer/src/features/trade/venue/venue-actions-not-sent.dom.test.tsx",
+      "apps/customer/src/features/trade/venue/review-approval-lost.dom.test.tsx",
+      "apps/customer/src/features/trade/screen/venue-trade/limit-review.render.test.tsx",
+      "apps/customer/src/features/trade/screen/buy/venue-buy.render.pmkept.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/venue/venue-actions-session.dom.test.tsx",
+      "apps/customer/src/features/trade/venue/session-connect.render.test.tsx",
+      "apps/customer/src/features/trade/screen/desk/cancel-starts-session.render.test.tsx",
+      "apps/customer/src/features/trade/venue/session-rooms.render.test.tsx",
+      "apps/customer/src/features/trade/screen/buy/venue-buy.render.test.tsx"
+    ]
+  },
+  {
+    "id": "V07",
+    "file": "apps/customer/src/features/trade/venue/use-send-review.ts",
+    "find": "const tooOld = () => Date.now() - review.readAt > REVIEW_MAX_AGE_MS;",
+    "repl": "const tooOld = () => false;",
+    "why": "an old review can still be confirmed",
+    "kept": [
+      "apps/customer/src/features/trade/screen/futures/flatten-hold.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/convert/limit-convert-review.render.test.tsx",
+      "apps/customer/src/features/trade/screen/venue-trade/limit-review.render.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/flatten-hold.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-lines-review.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx"
+    ]
+  },
+  {
+    "id": "V08",
+    "file": "apps/customer/src/features/trade/venue/use-send-review.ts",
+    "find": "armedFor !== review || stageNow.current !== 'idle') return;",
+    "repl": "stageNow.current !== 'idle') return;",
+    "why": "a review can be confirmed by the same press that opened it",
+    "kept": [
+      "apps/customer/src/features/trade/screen/futures/flatten-hold.render.pmkept.test.tsx",
+      "apps/customer/src/features/trade/screen/convert/limit-convert-review.render.test.tsx",
+      "apps/customer/src/features/trade/screen/venue-trade/limit-review.render.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/screen/futures/flatten-hold.render.test.tsx",
+      "apps/customer/src/features/trade/screen/futures/exit-lines-review.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/trading-keys.render.test.tsx",
+      "apps/customer/src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx"
+    ]
+  },
+  {
+    "id": "O01",
+    "file": "apps/customer/src/features/trade/account/move-out.ts",
+    "find": "return units > parseAmount(withdrawable) ? 'above' : null;",
+    "repl": "return null;",
+    "why": "more than the withdrawable amount can be moved out",
+    "kept": [
+      "apps/customer/src/features/trade/account/move-out.test.ts",
+      "apps/customer/src/features/trade/account/MoveOut.follow.dom.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/account/MoveOut.dom.test.tsx",
+      "apps/customer/src/features/trade/account/MoveOut.first-passkey.dom.test.tsx"
+    ]
+  },
+  {
+    "id": "O02",
+    "file": "apps/customer/src/features/trade/account/move-out.ts",
+    "find": "if (topicAddress(log.topics[2]) !== owner.toLowerCase()) continue;",
+    "repl": "",
+    "why": "a transfer to somebody else counts as arrived",
+    "kept": [
+      "apps/customer/src/features/trade/account/move-out.test.ts",
+      "apps/customer/src/features/trade/account/MoveOut.follow.dom.test.tsx"
+    ],
+    "old": []
+  },
+  {
+    "id": "O03",
+    "file": "apps/customer/src/features/trade/account/move-out.ts",
+    "find": "if (log.address.toLowerCase() !== token.toLowerCase()) continue;",
+    "repl": "",
+    "why": "a worthless token counts as the money arriving",
+    "kept": [
+      "apps/customer/src/features/trade/account/move-out.test.ts",
+      "apps/customer/src/features/trade/account/MoveOut.follow.dom.test.tsx"
+    ],
+    "old": []
+  },
+  {
+    "id": "O04",
+    "file": "apps/customer/src/features/trade/account/move-out.ts",
+    "find": "return withdrawalChainId === payInChainId ? null : 'other';",
+    "repl": "return null;",
+    "why": "money is moved out to another network",
+    "kept": [
+      "apps/customer/src/features/trade/account/move-out.test.ts",
+      "apps/customer/src/features/trade/account/MoveOut.follow.dom.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/trade/account/MoveOut.dom.test.tsx",
+      "apps/customer/src/features/trade/account/MoveOut.first-passkey.dom.test.tsx"
+    ]
+  },
+  {
+    "id": "O05",
+    "file": "apps/customer/src/features/trade/account/MoveOut.tsx",
+    "find": "if (sentBefore) return follow(w, left, sentBefore, k.nonce);",
+    "repl": "",
+    "why": "the second half of a move is sent twice",
+    "kept": ["apps/customer/src/features/trade/account/MoveOut.follow.dom.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "O06",
+    "file": "apps/customer/src/features/trade/account/move-route.ts",
+    "find": "return route.chainId === APP_CHAIN_ID ? null : 'other_network';",
+    "repl": "return null;",
+    "why": "a deposit route on another network is offered",
+    "kept": [
+      "apps/customer/src/features/trade/account/MoveIn.dom.test.tsx",
+      "apps/customer/src/features/trade/account/TradingAccountSheet.move-in.dom.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-2.test.tsx",
+      "apps/customer/src/app/drawn/beta-links-1.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/money/move/move-assets-part.dom.test.tsx",
+      "apps/customer/src/features/money/move/move-wallet-empty.render.test.tsx",
+      "apps/customer/src/features/money/move/MoveMoneySheet.connect-first.dom.test.tsx",
+      "apps/customer/src/features/money/move/MoveMoneySheet.first-passkey.dom.test.tsx",
+      "apps/customer/src/features/money/screen/move-address.dom.test.tsx"
+    ]
+  },
+  {
+    "id": "O07",
+    "file": "apps/customer/src/features/trade/account/move-route.ts",
+    "find": "return minimum && parseAmount(amount) < parseAmount(minimum) ? minimum : null;",
+    "repl": "return null;",
+    "why": "a deposit below the minimum is sent and lost",
+    "kept": [
+      "apps/customer/src/features/trade/account/MoveIn.dom.test.tsx",
+      "apps/customer/src/features/trade/account/TradingAccountSheet.move-in.dom.test.tsx"
+    ],
+    "old": []
+  },
+  {
+    "id": "M01",
+    "file": "apps/customer/src/features/money/withdraw-send.ts",
+    "find": "if (quote.expired || Date.parse(quote.expiresAt) <= now) return false;",
+    "repl": "",
+    "why": "a withdrawal is confirmed on an expired quote",
+    "kept": ["apps/customer/src/features/money/withdraw-send.render.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "M02",
+    "file": "apps/customer/src/features/money/withdraw-send.ts",
+    "find": "if (quote.assetId !== send.assetId || quote.networkId !== send.networkId) return false;",
+    "repl": "",
+    "why": "a quote for another coin or network is confirmed",
+    "kept": ["apps/customer/src/features/money/withdraw-send.render.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "M03",
+    "file": "apps/customer/src/features/money/withdraw-send.ts",
+    "find": "return parseAmount(quote.amount) === parseAmount(send.amount.trim());",
+    "repl": "return true;",
+    "why": "a quote for another amount is confirmed",
+    "kept": ["apps/customer/src/features/money/withdraw-send.render.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "M04",
+    "file": "apps/customer/src/features/money/withdraw-send.ts",
+    "find": "          networkId: input.networkId,\n          quoteRef: input.quoteRef,\n        },\n        { bearer: token },",
+    "repl": "          networkId: input.networkId,\n          quoteRef: input.quoteRef,\n        },\n        {},",
+    "why": "a withdrawal is sent without the second-factor token",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "M05",
+    "file": "apps/customer/src/features/money/WithdrawForm.tsx",
+    "find": "const settled = answer.ok || (definite(answer) && (!wasUnanswered || NO_CLAIM_UNDER_REFERENCE.test(answer.code ?? '')));",
+    "repl": "const settled = answer.ok || definite(answer);",
+    "why": "a withdrawal that may have gone is forgotten after a later refusal, so a new one starts",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "M06",
+    "file": "apps/customer/src/features/money/WithdrawForm.tsx",
+    "find": "      setOutcome({ kind: 'unknown', failure: answer });",
+    "repl": "      setOutcome({ kind: 'refused', failure: answer, asset: input.assetId });",
+    "why": "an unanswered withdrawal is shown as refused",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "M07",
+    "file": "apps/customer/src/features/money/WithdrawForm.tsx",
+    "find": "    keepOut(userId, open);",
+    "repl": "",
+    "why": "an unanswered withdrawal is forgotten after a reload",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "M08",
+    "file": "apps/customer/src/features/money/withdraw-model.ts",
+    "find": "return value > parseAmount(available) ? 'tooMuch' : 'ok';",
+    "repl": "return 'ok';",
+    "why": "more than the balance can be withdrawn",
+    "kept": ["apps/customer/src/features/money/withdraw-send.render.test.tsx", "apps/customer/src/features/money/withdraw-form.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "M09",
+    "file": "apps/customer/src/features/money/move/move-flow.ts",
+    "find": "if (!outcome.definite) return { kind: 'unknown', nonce, detail: outcome.reason };",
+    "repl": "",
+    "why": "an unanswered move to the wallet is shown as sent",
+    "kept": ["apps/customer/src/features/money/move/move-flow.test.ts"],
+    "old": ["apps/customer/src/features/money/move/MoveMoneySheet.first-passkey.dom.test.tsx"]
+  },
+  {
+    "id": "M10",
+    "file": "apps/customer/src/features/money/move/move-flow.ts",
+    "find": "    return { kind: 'unknown', nonce, detail: submitted.message, code: submitted.code };",
+    "repl": "    return { kind: 'refused', at: 'submit', detail: submitted.message, code: submitted.code, again: true };",
+    "why": "an unanswered move to the wallet is offered again",
+    "kept": ["apps/customer/src/features/money/move/move-flow.test.ts"],
+    "old": ["apps/customer/src/features/money/move/MoveMoneySheet.first-passkey.dom.test.tsx"]
+  },
+  {
+    "id": "M11",
+    "file": "apps/customer/src/features/money/move/move-flow.ts",
+    "find": "    withdrawalKey: ask.key,",
+    "repl": "    withdrawalKey: ask.key + Date.now(),",
+    "why": "every retry of a withdrawal gets a new key",
+    "kept": ["apps/customer/src/features/money/move/move-flow.test.ts"],
+    "old": ["apps/customer/src/features/money/move/MoveMoneySheet.first-passkey.dom.test.tsx"]
+  },
+  {
+    "id": "M12",
+    "file": "apps/customer/src/features/money/person-send-terms.ts",
+    "find": "if (quote.assetId !== assetId || parseAmount(quote.amount) !== parseAmount(sent)) return { rows: [], blocked: t('reviewUnreadable') };",
+    "repl": "",
+    "why": "a person-to-person send is reviewed with the terms of another amount",
+    "kept": ["apps/customer/src/features/money/person-send-terms.test.ts"],
+    "old": []
+  },
+  {
+    "id": "M13",
+    "file": "apps/customer/src/features/money/person-send-terms.ts",
+    "find": "formatAmount(parseAmount(sent) + fee)",
+    "repl": "formatAmount(parseAmount(sent) - fee)",
+    "why": "the total taken is shown without the fee",
+    "kept": ["apps/customer/src/features/money/person-send-terms.test.ts"],
+    "old": []
+  },
+  {
+    "id": "M14",
+    "file": "apps/customer/src/features/protocol/wallet/SendPanel.tsx",
+    "find": "if (sameAddress(destination.address, wallet.address)) return setProblem(t('sendSelf'));",
+    "repl": "",
+    "why": "coins are sent to the same wallet",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "M15",
+    "file": "apps/customer/src/features/protocol/wallet/SendPanel.tsx",
+    "find": "disabled={!confirmed || outcome.kind === 'busy'}",
+    "repl": "disabled={false}",
+    "why": "a wallet send goes without the address check, and twice",
+    "kept": ["apps/customer/src/features/protocol/wallet/send-token.dom.test.tsx", "apps/customer/src/app/drawn/beta-links-3.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "M16",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/venue-deposit.ts",
+    "find": "if (floor !== null && units < floor) return { ok: false, stop: { kind: 'below_minimum', minimum } };",
+    "repl": "",
+    "why": "a wallet deposit below the minimum is sent and lost",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "M17",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/venue-deposit.ts",
+    "find": "if (units > input.funds.token.units)",
+    "repl": "if (false as boolean)",
+    "why": "a deposit above the wallet balance is sent",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "M18",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/VenueDeposit.tsx",
+    "find": "if (inFlight.current || !route || !client) return;",
+    "repl": "if (!route || !client) return;",
+    "why": "a double press deposits twice",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "M19",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/VenueDeposit.tsx",
+    "find": "if (failure === 'down' && !nothingSent) return t('sendNotKnown');",
+    "repl": "",
+    "why": "a deposit that may have gone is called failed",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "M20",
+    "file": "apps/customer/src/features/protocol/wallet/signing-gate.ts",
+    "find": "return representation.data.accepted ? { kind: 'ok' } : { kind: 'needed', address, status: representation.data };",
+    "repl": "return { kind: 'ok' };",
+    "why": "signing starts without the accepted statement",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "G01",
+    "file": "apps/customer/src/features/session/webauthn.ts",
+    "find": "      credential.id !== base64url(credential.rawId) ||\n      (json.allowCredentials?.length && !json.allowCredentials.some((item) => item.id === credential.id))",
+    "repl": "      credential.id !== base64url(credential.rawId)",
+    "why": "a passkey the account does not know is accepted by the browser",
+    "kept": ["apps/customer/src/features/public/AuthForm.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "G02",
+    "file": "apps/customer/src/features/public/way-in/SignInStep.tsx",
+    "find": "if (!validAuthSession(answer.data)) return refuse({ ok: false, reason: 'uncertain', message: codeWords.t('auth.code_invalid') });",
+    "repl": "",
+    "why": "a broken session answer signs the person in",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "G03",
+    "file": "apps/customer/src/features/public/way-in/SignInStep.tsx",
+    "find": "if (answer.code === 'auth.mfa_required') {",
+    "repl": "if (false as boolean) {",
+    "why": "the second factor is never asked at sign-in",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "G04",
+    "file": "apps/customer/src/features/account/security-step-up.ts",
+    "find": "  if (!start.ok) return start;\n",
+    "repl": "",
+    "why": "a refused second-factor start is ignored",
+    "kept": [
+      "apps/customer/src/features/account/recovery-keys.render.test.tsx",
+      "apps/customer/src/features/pay/portal/access/destination-step-up.test.ts",
+      "apps/customer/src/features/money/business-payouts/BusinessPayoutsRoom.render.test.tsx"
+    ],
+    "old": [
+      "apps/customer/src/features/account/account-subaccount-delete.render.test.tsx",
+      "apps/customer/src/features/trade/account/MoveOut.first-passkey.dom.test.tsx",
+      "apps/customer/src/features/money/move/MoveMoneySheet.first-passkey.dom.test.tsx",
+      "apps/customer/src/features/money/step-up-add-authenticator.dom.test.tsx",
+      "apps/customer/src/features/pay/portal/mock-contract.test.ts"
+    ]
+  },
+  {
+    "id": "G05",
+    "file": "apps/customer/src/features/account/SecurityStepUpSheet.tsx",
+    "find": "    if (!approved.ok) {\n      setBusy(null);\n      setProblem(wordsFor(approved));\n      return;\n    }\n    const answer = await run({ clientRequestId: requestId, stepUpApprovalId: approved.data.stepUpApprovalId });",
+    "repl": "    const answer = await run({ clientRequestId: requestId, stepUpApprovalId: approved.ok ? approved.data.stepUpApprovalId : '' });",
+    "why": "a security change runs though the second factor was refused",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "G06",
+    "file": "apps/customer/src/features/account/identity-session-guards.ts",
+    "find": "value.userId === owner &&\n        new Set(value.sessions",
+    "repl": "new Set(value.sessions",
+    "why": "the devices of another person are shown",
+    "kept": ["apps/customer/src/features/account/identity-session-guards.test.ts"],
+    "old": []
+  },
+  {
+    "id": "G07",
+    "file": "apps/customer/src/features/account/security-guards.ts",
+    "find": "  if (status === undefined || answer.status !== status) return false;",
+    "repl": "  if (status === undefined) return false;",
+    "why": "an unclear answer counts as nothing happened",
+    "kept": ["apps/customer/src/features/account/security-logout-unknown.render.test.tsx"],
+    "old": [
+      "apps/customer/src/features/account/security-guards.test.ts",
+      "apps/customer/src/features/account/security-add-passkey.render.test.tsx",
+      "apps/customer/src/features/money/step-up-add-authenticator.dom.test.tsx"
+    ]
+  },
+  {
+    "id": "G08",
+    "file": "apps/customer/src/features/account/ChangePassword.tsx",
+    "find": "if (!answered || !mounted.current || owner.current !== startedFor) return;",
+    "repl": "if (!answered || !mounted.current) return;",
+    "why": "the answer for one account is shown on another",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "G09",
+    "file": "apps/customer/src/features/account/FreezeAccount.tsx",
+    "find": "      if (frozenFor === 'compromise' && !stepUpApprovalId) {",
+    "repl": "      if (false as boolean) {",
+    "why": "a freeze after a break-in is lifted without the wait",
+    "kept": ["apps/customer/src/features/account/freeze-account.render.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "G10",
+    "file": "apps/customer/src/features/account/ApiKeyCreate.tsx",
+    "find": "      ...(ips.length > 0 ? { ips } : {}),\n      ...(expiresAt",
+    "repl": "      ...(expiresAt",
+    "why": "an API key ignores the allowed addresses the person typed",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "P01",
+    "file": "apps/customer/src/features/pay/portal/money/PayoutNew.tsx",
+    "find": "if (status === 'pending') return { ok: true, data: { route: 'approval', id: asked.data.settlementId } };",
+    "repl": "if (status === 'pending') return send();",
+    "why": "a payout goes out while its approval is pending",
+    "kept": ["apps/customer/src/features/pay/portal/money/payout-new.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "P02",
+    "file": "apps/customer/src/features/pay/portal/money/PayoutNew.tsx",
+    "find": "if (asked.code !== 'pay.approval_not_required' && !asked.message.startsWith('pay.approval_not_required')) return clearingWords(t, asked);",
+    "repl": "",
+    "why": "a payout goes out though the approval was refused",
+    "kept": ["apps/customer/src/features/pay/portal/money/payout-new.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "P03",
+    "file": "apps/customer/src/features/pay/portal/money/PayoutNew.tsx",
+    "find": "    if (!maySend) return localRefusal(t('pnOwnerSends'));",
+    "repl": "",
+    "why": "somebody who may not send sends a payout",
+    "kept": ["apps/customer/src/features/pay/portal/money/payout-new.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "P04",
+    "file": "apps/customer/src/features/pay/portal/money/model.ts",
+    "find": "a.status === 'pending' && a.checkerUserId !== null;",
+    "repl": "a.status === 'pending';",
+    "why": "an approval no second person checked counts as checked",
+    "kept": ["apps/customer/src/features/pay/portal/exact-money.test.tsx"],
+    "old": ["apps/customer/src/features/pay/portal/money/views.test.tsx"]
+  },
+  {
+    "id": "P05",
+    "file": "apps/customer/src/features/pay/portal/money/model.ts",
+    "find": "const left = parseAmount(captured) - parseAmount(refunded);",
+    "repl": "const left = parseAmount(captured);",
+    "why": "more can be refunded than is left",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "P06",
+    "file": "apps/customer/src/features/pay/portal/access/money-step.ts",
+    "find": "} else if (access.role !== 'owner') return ownerOnlyReason(kind);",
+    "repl": "}",
+    "why": "a team member can refund",
+    "kept": ["apps/customer/src/features/pay/portal/access/money-step.test.ts"],
+    "old": ["apps/customer/src/features/pay/portal/access/headerActions.test.tsx"]
+  },
+  {
+    "id": "P07",
+    "file": "apps/customer/src/features/pay/portal/access/money-step.ts",
+    "find": "if (access.accountStatus !== 'active') return chromeCopy.t('moneyStepInactive');",
+    "repl": "",
+    "why": "an inactive business can move money",
+    "kept": ["apps/customer/src/features/pay/portal/access/money-step.test.ts"],
+    "old": ["apps/customer/src/features/pay/portal/access/headerActions.test.tsx"]
+  },
+  {
+    "id": "P08",
+    "file": "apps/customer/src/features/pay/portal/access/step-up-store.ts",
+    "find": "if (!found || !bound || !owner || owner.userId !== bound.userId || owner.merchantId !== bound.merchantId) return null;",
+    "repl": "if (!found) return null;",
+    "why": "the approval of one business is used for another",
+    "kept": ["apps/customer/src/features/pay/portal/exact-money.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "P09",
+    "file": "apps/customer/src/features/pay/portal/access/step-up-store.ts",
+    "find": "    if (found.expiresAt - clock() <= margin) {",
+    "repl": "    if (false as boolean) {",
+    "why": "an expired approval is still used",
+    "kept": ["apps/customer/src/features/pay/portal/exact-money.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "P10",
+    "file": "apps/customer/src/features/pay/reviewed-action.ts",
+    "find": "if (inFlight.current || !currentReview() || lifetime.current.disabled || !lifetime.current.ready) return;",
+    "repl": "if (!currentReview()) return;",
+    "why": "a reviewed pay action runs twice, or before it is ready",
+    "kept": [
+      "apps/customer/src/features/pay/p2p-mark-paid.render.test.tsx",
+      "apps/customer/src/features/pay/p2p-release-action.render.test.tsx"
+    ],
+    "old": []
+  },
+  {
+    "id": "P11",
+    "file": "apps/customer/src/features/pay/p2p-release.tsx",
+    "find": "      ready={ticked && confirmed}",
+    "repl": "      ready={true}",
+    "why": "P2P coins are released without the checks and the second factor",
+    "kept": ["apps/customer/src/features/pay/p2p-release-action.render.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "P12",
+    "file": "apps/customer/src/features/pay/personal/p2p-model.ts",
+    "find": "if (role === 'seller' && trade.status === 'fiat_sent') actions.push('release');",
+    "repl": "if (trade.status === 'fiat_sent') actions.push('release');",
+    "why": "the buyer is offered the release",
+    "kept": [],
+    "old": ["apps/customer/src/features/pay/personal/p2p-model.test.ts", "apps/customer/src/features/pay/personal/p2p-rooms.test.tsx"]
+  },
+  {
+    "id": "P13",
+    "file": "apps/customer/src/features/pay/personal/p2p-model.ts",
+    "find": "if (fee > amount || net !== amount - fee) return false;",
+    "repl": "",
+    "why": "a P2P quote that does not add up is accepted",
+    "kept": ["apps/customer/src/features/pay/personal/p2p-take-api.test.ts"],
+    "old": []
+  },
+  {
+    "id": "P14",
+    "file": "apps/customer/src/features/pay/personal/p2p-model.ts",
+    "find": "if (typed > remaining) return { kind: 'aboveRemaining' };",
+    "repl": "",
+    "why": "more is taken than the offer has left",
+    "kept": ["apps/customer/src/features/pay/personal/p2p-take-api.test.ts"],
+    "old": ["apps/customer/src/features/pay/personal/p2p-rooms.test.tsx"]
+  },
+  {
+    "id": "P15",
+    "file": "apps/customer/src/features/pay/screen/SendCard.tsx",
+    "find": "    if (outcome.reason === 'uncertain' || outcome.reason === 'aborted') {\n      setStepUp(null);\n      setReview(null);\n      return;\n    }",
+    "repl": "",
+    "why": "an unanswered send to a person can be sent again at once",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "P16",
+    "file": "apps/customer/src/features/pay/screen/SendCard.tsx",
+    "find": "if (id === userId.toLowerCase()) return setRecipient({ kind: 'problem', text: payCopy.t('That is you') });",
+    "repl": "",
+    "why": "a send to yourself is offered",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "P17",
+    "file": "apps/customer/src/features/money/card-controls.ts",
+    "find": "    card.id.toLowerCase() === input.cardId.toLowerCase() &&",
+    "repl": "",
+    "why": "the card of another request is shown as the new one",
+    "kept": ["apps/customer/src/features/money/card-settings.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "P18",
+    "file": "apps/customer/src/features/money/card-controls.ts",
+    "find": "    parseAmount(card.perAuthorizationLimit) === parseAmount(input.perAuthorizationLimit) &&",
+    "repl": "",
+    "why": "a card with another limit counts as the one asked for",
+    "kept": ["apps/customer/src/features/money/card-settings.test.tsx"],
+    "old": []
+  },
+  {
+    "id": "Z01",
+    "file": "apps/admin/src/lib/founder-session.ts",
+    "find": "  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new AdminSessionError('admin.session_csrf', 403);",
+    "repl": "",
+    "why": "the staff tool does not check the anti-forgery key",
+    "kept": [
+      "apps/admin/src/lib/founder-session.test.ts",
+      "apps/admin/src/lib/admin-bff-gate.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/orders/route.test.ts",
+      "apps/admin/src/app/api/support/contact/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/kill-switch/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/stops.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/run/route.test.ts",
+      "apps/admin/src/app/api/support/attachments/route.test.ts",
+      "apps/admin/src/app/api/ledger-freeze/route.test.ts",
+      "apps/admin/src/app/api/admin-bff-auth.test.ts"
+    ],
+    "old": ["apps/admin/src/app/api/notify-changelog/route.test.ts", "apps/admin/src/app/api/support/route.test.ts"]
+  },
+  {
+    "id": "Z02",
+    "file": "apps/admin/src/lib/founder-session.ts",
+    "find": "  if (mutation && request.headers.get('origin') !== config.origin) throw new AdminSessionError('admin.session_origin', 403);",
+    "repl": "",
+    "why": "another site can send staff writes",
+    "kept": [
+      "apps/admin/src/lib/founder-session.test.ts",
+      "apps/admin/src/lib/admin-bff-gate.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/orders/route.test.ts",
+      "apps/admin/src/app/api/support/contact/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/kill-switch/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/stops.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/run/route.test.ts",
+      "apps/admin/src/app/(console)/merchants/pages.pmkept.test.tsx",
+      "apps/admin/src/app/api/support/attachments/route.test.ts",
+      "apps/admin/src/app/api/ledger-freeze/route.test.ts",
+      "apps/admin/src/app/api/admin-bff-auth.test.ts"
+    ],
+    "old": [
+      "apps/admin/src/lib/founder-ops/screens.test.tsx",
+      "apps/admin/src/app/api/kill-switch/route.test.ts",
+      "apps/admin/src/app/api/ops-desks-wire.test.ts",
+      "apps/admin/src/components/founder-ops/control-reads.test.tsx",
+      "apps/admin/src/app/api/notify-changelog/route.test.ts",
+      "apps/admin/src/app/api/support/route.test.ts",
+      "apps/admin/src/app/(console)/merchants/pages.test.tsx"
+    ]
+  },
+  {
+    "id": "Z03",
+    "file": "apps/admin/src/lib/founder-session.ts",
+    "find": "    expires > now.getTime() &&\n",
+    "repl": "",
+    "why": "an expired staff session is accepted",
+    "kept": [
+      "apps/admin/src/lib/founder-session.test.ts",
+      "apps/admin/src/lib/admin-bff-gate.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/orders/route.test.ts",
+      "apps/admin/src/app/api/support/contact/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/kill-switch/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/stops.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/run/route.test.ts",
+      "apps/admin/src/app/(console)/merchants/pages.pmkept.test.tsx",
+      "apps/admin/src/app/api/support/attachments/route.test.ts",
+      "apps/admin/src/app/api/ledger-freeze/route.test.ts",
+      "apps/admin/src/app/api/admin-bff-auth.test.ts"
+    ],
+    "old": [
+      "apps/admin/src/lib/founder-ops/screens.test.tsx",
+      "apps/admin/src/app/api/kill-switch/route.test.ts",
+      "apps/admin/src/app/api/ops-desks-wire.test.ts",
+      "apps/admin/src/components/founder-ops/control-reads.test.tsx",
+      "apps/admin/src/app/api/notify-changelog/route.test.ts",
+      "apps/admin/src/app/api/support/route.test.ts",
+      "apps/admin/src/app/(console)/merchants/pages.test.tsx"
+    ]
+  },
+  {
+    "id": "Z04",
+    "file": "apps/admin/src/lib/founder-session.ts",
+    "find": "if (status.data.status === 'enabled' && status.data.userId === session.userId) return { kind: 'founder' };",
+    "repl": "return { kind: 'founder' };",
+    "why": "anybody signed in is treated as a founder",
+    "kept": [
+      "apps/admin/src/lib/founder-session.test.ts",
+      "apps/admin/src/lib/admin-bff-gate.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/orders/route.test.ts",
+      "apps/admin/src/app/api/support/contact/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/kill-switch/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/stops.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/run/route.test.ts",
+      "apps/admin/src/app/(console)/merchants/pages.pmkept.test.tsx",
+      "apps/admin/src/app/api/support/attachments/route.test.ts",
+      "apps/admin/src/app/api/ledger-freeze/route.test.ts",
+      "apps/admin/src/app/api/admin-bff-auth.test.ts"
+    ],
+    "old": [
+      "apps/admin/src/lib/founder-ops/screens.test.tsx",
+      "apps/admin/src/app/api/kill-switch/route.test.ts",
+      "apps/admin/src/app/api/ops-desks-wire.test.ts",
+      "apps/admin/src/components/founder-ops/control-reads.test.tsx",
+      "apps/admin/src/app/api/notify-changelog/route.test.ts",
+      "apps/admin/src/app/api/support/route.test.ts",
+      "apps/admin/src/app/(console)/merchants/pages.test.tsx"
+    ]
+  },
+  {
+    "id": "Z05",
+    "file": "apps/admin/src/lib/founder-session.ts",
+    "find": "status.data.userId === session.userId",
+    "repl": "true",
+    "why": "the founder check of somebody else counts",
+    "kept": [
+      "apps/admin/src/lib/founder-session.test.ts",
+      "apps/admin/src/lib/admin-bff-gate.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/orders/route.test.ts",
+      "apps/admin/src/app/api/support/contact/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/kill-switch/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/stops.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/run/route.test.ts",
+      "apps/admin/src/app/(console)/merchants/pages.pmkept.test.tsx",
+      "apps/admin/src/app/api/support/attachments/route.test.ts",
+      "apps/admin/src/app/api/ledger-freeze/route.test.ts",
+      "apps/admin/src/app/api/admin-bff-auth.test.ts"
+    ],
+    "old": [
+      "apps/admin/src/lib/founder-ops/screens.test.tsx",
+      "apps/admin/src/app/api/kill-switch/route.test.ts",
+      "apps/admin/src/app/api/ops-desks-wire.test.ts",
+      "apps/admin/src/components/founder-ops/control-reads.test.tsx",
+      "apps/admin/src/app/api/notify-changelog/route.test.ts",
+      "apps/admin/src/app/api/support/route.test.ts",
+      "apps/admin/src/app/(console)/merchants/pages.test.tsx"
+    ]
+  },
+  {
+    "id": "Z06",
+    "file": "apps/admin/src/lib/founder-session.ts",
+    "find": "    isExplicitDevOrTest(env.APP_ENV)",
+    "repl": "    true",
+    "why": "the test door of the staff tool is open in production",
+    "kept": [
+      "apps/admin/src/lib/founder-session.test.ts",
+      "apps/admin/src/lib/admin-bff-gate.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/orders/route.test.ts",
+      "apps/admin/src/app/api/support/contact/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/kill-switch/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/stops.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/run/route.test.ts",
+      "apps/admin/src/app/(console)/merchants/pages.pmkept.test.tsx",
+      "apps/admin/src/app/api/support/attachments/route.test.ts",
+      "apps/admin/src/app/api/ledger-freeze/route.test.ts",
+      "apps/admin/src/app/api/admin-bff-auth.test.ts"
+    ],
+    "old": [
+      "apps/admin/src/lib/founder-ops/screens.test.tsx",
+      "apps/admin/src/app/api/kill-switch/route.test.ts",
+      "apps/admin/src/app/api/ops-desks-wire.test.ts",
+      "apps/admin/src/components/founder-ops/control-reads.test.tsx",
+      "apps/admin/src/app/api/notify-changelog/route.test.ts",
+      "apps/admin/src/app/api/support/route.test.ts",
+      "apps/admin/src/app/(console)/merchants/pages.test.tsx"
+    ]
+  },
+  {
+    "id": "Z07",
+    "file": "apps/admin/src/lib/founder-session.ts",
+    "find": "  if (mutation) assertAdminCsrf(request, session);",
+    "repl": "",
+    "why": "staff writes run without the anti-forgery check",
+    "kept": [
+      "apps/admin/src/lib/founder-session.test.ts",
+      "apps/admin/src/lib/admin-bff-gate.test.ts",
+      "apps/admin/src/app/api/module-gate.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/orders/route.test.ts",
+      "apps/admin/src/app/api/support/contact/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/kill-switch/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/stops.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/run/route.test.ts",
+      "apps/admin/src/app/(console)/merchants/pages.pmkept.test.tsx",
+      "apps/admin/src/app/api/support/attachments/route.test.ts",
+      "apps/admin/src/app/api/ledger-freeze/route.test.ts",
+      "apps/admin/src/app/api/admin-bff-auth.test.ts"
+    ],
+    "old": [
+      "apps/admin/src/lib/founder-ops/screens.test.tsx",
+      "apps/admin/src/app/api/kill-switch/route.test.ts",
+      "apps/admin/src/app/api/ops-desks-wire.test.ts",
+      "apps/admin/src/components/founder-ops/control-reads.test.tsx",
+      "apps/admin/src/app/api/notify-changelog/route.test.ts",
+      "apps/admin/src/app/api/support/route.test.ts",
+      "apps/admin/src/app/(console)/merchants/pages.test.tsx"
+    ]
+  },
+  {
+    "id": "Z08",
+    "file": "apps/admin/src/lib/founder-session.ts",
+    "find": "  if (mutation) await assertConsoleWritable(request, session, config);",
+    "repl": "",
+    "why": "the read-only switch of the staff tool does nothing",
+    "kept": [
+      "apps/admin/src/lib/founder-session.test.ts",
+      "apps/admin/src/lib/admin-bff-gate.test.ts",
+      "apps/admin/src/app/api/module-gate.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/orders/route.test.ts",
+      "apps/admin/src/app/api/support/contact/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/kill-switch/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/stops.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/run/route.test.ts",
+      "apps/admin/src/app/(console)/merchants/pages.pmkept.test.tsx",
+      "apps/admin/src/app/api/support/attachments/route.test.ts",
+      "apps/admin/src/app/api/ledger-freeze/route.test.ts",
+      "apps/admin/src/app/api/admin-bff-auth.test.ts"
+    ],
+    "old": [
+      "apps/admin/src/lib/founder-ops/screens.test.tsx",
+      "apps/admin/src/app/api/kill-switch/route.test.ts",
+      "apps/admin/src/app/api/ops-desks-wire.test.ts",
+      "apps/admin/src/components/founder-ops/control-reads.test.tsx",
+      "apps/admin/src/app/api/notify-changelog/route.test.ts",
+      "apps/admin/src/app/api/support/route.test.ts",
+      "apps/admin/src/app/(console)/merchants/pages.test.tsx"
+    ]
+  },
+  {
+    "id": "Z09",
+    "file": "apps/admin/src/lib/desk/approval-steps.ts",
+    "find": "if (needsRequest && request !== null && confirm !== confirmPhrase(request)) {",
+    "repl": "if (false as boolean) {",
+    "why": "a staff money action runs without the typed confirmation",
+    "kept": ["apps/admin/src/app/api/ledger-reconciliation/run/route.test.ts", "apps/admin/src/app/api/ledger-freeze/route.test.ts"],
+    "old": []
+  },
+  {
+    "id": "Z10",
+    "file": "apps/admin/src/lib/desk/approval-steps.ts",
+    "find": "    if (!approvalMatchesRequest(a, request)) {",
+    "repl": "    if (false as boolean) {",
+    "why": "the second founder approves one thing and another runs",
+    "kept": [
+      "apps/admin/src/lib/desk/approval-steps.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/run/route.test.ts",
+      "apps/admin/src/app/api/ledger-freeze/route.test.ts"
+    ],
+    "old": []
+  },
+  {
+    "id": "Z11",
+    "file": "apps/admin/src/lib/desk/approval-steps.ts",
+    "find": "expectedPayloadHash: payloadHashFor(request)",
+    "repl": "expectedPayloadHash: ''",
+    "why": "the approval is not tied to what was reviewed",
+    "kept": [
+      "apps/admin/src/lib/desk/approval-steps.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/run/route.test.ts",
+      "apps/admin/src/app/api/ledger-freeze/route.test.ts"
+    ],
+    "old": []
+  },
+  {
+    "id": "Z12",
+    "file": "apps/admin/src/lib/desk/founder-call.ts",
+    "find": "    return { kind: 'unavailable', uncertain: method === 'POST', requestId: null };",
+    "repl": "    return { kind: 'unavailable', uncertain: false, requestId: null };",
+    "why": "a staff write without an answer is called not sent",
+    "kept": [
+      "apps/admin/src/lib/desk/approval-steps.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/route.test.ts",
+      "apps/admin/src/lib/ops-desk/execute.pmkept.test.ts",
+      "apps/admin/src/lib/kyc-cases/approve.test.tsx",
+      "apps/admin/src/app/api/trade-ops/orders/route.test.ts",
+      "apps/admin/src/app/api/support/contact/route.test.ts",
+      "apps/admin/src/app/api/trade-ops/stops.test.ts",
+      "apps/admin/src/app/api/ledger-reconciliation/run/route.test.ts",
+      "apps/admin/src/app/api/support/attachments/route.test.ts",
+      "apps/admin/src/app/api/ledger-freeze/route.test.ts",
+      "apps/admin/src/lib/founder-session.test.ts"
+    ],
+    "old": [
+      "apps/admin/src/lib/ops-desk/record-reads.test.ts",
+      "apps/admin/src/app/api/ops-desks-wire.test.ts",
+      "apps/admin/src/lib/ops-desk/execute.test.ts",
+      "apps/admin/src/app/api/notify-changelog/route.test.ts",
+      "apps/admin/src/app/api/support/route.test.ts"
+    ]
+  },
+  {
+    "id": "Z13",
+    "file": "apps/admin/src/lib/ops-desk/execute.ts",
+    "find": "if (a.cardId !== request.cardId || a.status !== request.status) return WRONG_STATE;",
+    "repl": "",
+    "why": "the freeze of another card is reported as done",
+    "kept": ["apps/admin/src/lib/ops-desk/execute.pmkept.test.ts"],
+    "old": ["apps/admin/src/lib/ops-desk/execute.test.ts"]
+  },
+  {
+    "id": "Z14",
+    "file": "apps/admin/src/lib/ops-desk/execute.ts",
+    "find": "canonicalDecimal(a.amount) !== canonicalDecimal(request.amount)",
+    "repl": "false",
+    "why": "card funding of another amount is reported as done",
+    "kept": ["apps/admin/src/lib/ops-desk/execute.pmkept.test.ts"],
+    "old": ["apps/admin/src/lib/ops-desk/execute.test.ts"]
+  },
+  {
+    "id": "Z15",
+    "file": "apps/admin/src/lib/ops-desk/execute.ts",
+    "find": "if (a.id !== request.tradeId || a.escrowKind !== 'contract' || a.status !== 'disputed') return WRONG_STATE;",
+    "repl": "",
+    "why": "the ruling on another P2P order is reported as done",
+    "kept": ["apps/admin/src/lib/ops-desk/execute.pmkept.test.ts"],
+    "old": ["apps/admin/src/lib/ops-desk/execute.test.ts"]
+  },
+  {
+    "id": "Z16",
+    "file": "apps/admin/src/lib/ledger-reversals/server.ts",
+    "find": "  if (holder !== ctx.session.userId.toLowerCase())",
+    "repl": "  if (false as boolean)",
+    "why": "a founder reverses with the treasury key of the other",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "Z17",
+    "file": "apps/admin/src/lib/ledger-reversals/server.ts",
+    "find": "if (reversal.requestNo !== requestNo || reversal.originalTxId !== originalTxId)",
+    "repl": "if (false as boolean)",
+    "why": "the reversal of another transaction is reported",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "Z18",
+    "file": "apps/admin/src/lib/ledger-reversals/server.ts",
+    "find": "if (reversal.state === 'posted' && reversal.reversingTxId)",
+    "repl": "if (true as boolean)",
+    "why": "a reversal that was not posted is reported as posted",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "Z19",
+    "file": "apps/admin/src/app/api/pay-halts/route.ts",
+    "find": "  const halted = action === 'halt';",
+    "repl": "  const halted = action !== 'halt';",
+    "why": "stopping payments starts them and the other way round",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "Z20",
+    "file": "apps/admin/src/app/api/pay-halts/route.ts",
+    "find": "  if (raw.confirm !== haltPhrase(body.scope, body.halted)) {",
+    "repl": "  if (false as boolean) {",
+    "why": "payments are stopped without the typed phrase",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "Z21",
+    "file": "apps/admin/src/app/api/pay-halts/route.ts",
+    "find": "  const session = await adminBffSession(request);\n  if (session instanceof Response) return session;\n\n  let raw",
+    "repl": "  const session = { session: { userId: 'x' }, config: {} } as never as Exclude<Awaited<ReturnType<typeof adminBffSession>>, Response>;\n\n  let raw",
+    "why": "the door for stopping payments is open",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "Z22",
+    "file": "apps/admin/src/app/api/ledger-freeze/route.ts",
+    "find": "return decodeFreezeExecute(await sendFreezeWithApproval(session.session.userId, true, req.reason, ids), true);",
+    "repl": "return decodeFreezeExecute(await sendFreezeWithApproval(session.session.userId, false, req.reason, ids), true);",
+    "why": "freezing the ledger unfreezes it",
+    "kept": ["apps/admin/src/app/api/ledger-freeze/route.test.ts"],
+    "old": []
+  },
+  {
+    "id": "Z23",
+    "file": "apps/admin/src/app/api/ledger-freeze/route.ts",
+    "find": "  const gate = await adminBffGate(request);\n  if (gate) return gate;\n",
+    "repl": "",
+    "why": "the freeze state is readable without a session",
+    "kept": [
+      "apps/admin/src/app/api/ledger-freeze/route.test.ts",
+      "apps/admin/src/app/api/module-gate.test.ts",
+      "apps/admin/src/app/api/admin-bff-auth.test.ts"
+    ],
+    "old": []
+  },
+  {
+    "id": "Z24",
+    "file": "apps/admin/src/app/api/accounts/holds/route.ts",
+    "find": "  if (result.data.holds.some((h) => h.userId !== userId))",
+    "repl": "  if (false as boolean)",
+    "why": "the holds of another customer are shown",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "Z25",
+    "file": "apps/admin/src/app/api/accounts/holds/route.ts",
+    "find": "      return parked ? { refusal: parked, status: 409 } : null;",
+    "repl": "      return null;",
+    "why": "a hold is released while the switch says no",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "Z26",
+    "file": "apps/admin/src/app/api/bank-ops/holds/route.ts",
+    "find": "  const session = await adminBffSession(request);\n  if (session instanceof Response) return session;\n  let raw",
+    "repl": "  const session = { session: { userId: 'x' }, config: {} } as never as Exclude<Awaited<ReturnType<typeof adminBffSession>>, Response>;\n  let raw",
+    "why": "the door for bank holds is open",
+    "kept": [],
+    "old": []
+  },
+  {
+    "id": "Z27",
+    "file": "apps/admin/src/middleware.ts",
+    "find": "    if (id && !isModuleEnabled(id)) {\n      return NextResponse.json",
+    "repl": "    if (false as boolean) {\n      return NextResponse.json",
+    "why": "a switched-off part of the staff tool still answers",
+    "kept": ["apps/admin/src/middleware.test.ts"],
+    "old": ["apps/admin/src/middleware-location.test.ts"]
+  },
+  {
+    "id": "Z28",
+    "file": "apps/admin/src/lib/restore/execute.ts",
+    "find": "    if (parked) return { ok: false, refusal: parked };",
+    "repl": "",
+    "why": "a restore is recorded while it is not allowed",
+    "kept": [],
+    "old": []
+  }
+]

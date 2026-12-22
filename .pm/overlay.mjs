@@ -9,3 +9,17 @@ export function overlay(PM, ROOT) {
     writeFileSync(join(ROOT, f), text);
   }
 }
+
+// Both sets in one checkout: a shortened test file stands beside the old one under its own name.
+export function beside(PM, ROOT) {
+  const names = [];
+  for (const [f, text] of Object.entries(JSON.parse(gunzipSync(readFileSync(join(PM, 'kept.json.gz'))).toString()))) {
+    if (!/\.test\.tsx?$/.test(f)) continue;
+    const to = f.replace(/\.test\.(tsx?)$/, '.pmkept.test.$1');
+    writeFileSync(join(ROOT, to), text);
+    names.push(to.replace(/^apps\/customer\//, ''));
+  }
+  const list = join(ROOT, 'apps/customer/scripts/clock-readers.json'),
+    j = JSON.parse(readFileSync(list, 'utf8'));
+  writeFileSync(list, JSON.stringify({ ...j, files: [...j.files, ...names] }));
+}

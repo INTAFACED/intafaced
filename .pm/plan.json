@@ -1,79 +1,70 @@
 [
   {
-    "name": "map-old-1",
-    "script": "map.mjs",
-    "set": "old",
+    "name": "turn-0",
+    "script": "turn.mjs",
     "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
-    "table": true,
-    "items": [
-      {
-        "app": "apps/customer",
-        "shard": "1/4"
-      }
-    ]
+    "turns": "turns.json.gz",
+    "nr": 0,
+    "of": 6,
+    "min": 80
   },
   {
-    "name": "map-old-2",
-    "script": "map.mjs",
-    "set": "old",
+    "name": "turn-1",
+    "script": "turn.mjs",
     "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
-    "table": false,
-    "items": [
-      {
-        "app": "apps/customer",
-        "shard": "2/4"
-      }
-    ]
+    "turns": "turns.json.gz",
+    "nr": 1,
+    "of": 6,
+    "min": 80
   },
   {
-    "name": "map-old-3",
-    "script": "map.mjs",
-    "set": "old",
+    "name": "turn-2",
+    "script": "turn.mjs",
     "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
-    "table": false,
-    "items": [
-      {
-        "app": "apps/customer",
-        "shard": "3/4"
-      }
-    ]
+    "turns": "turns.json.gz",
+    "nr": 2,
+    "of": 6,
+    "min": 80
   },
   {
-    "name": "map-old-4",
-    "script": "map.mjs",
-    "set": "old",
+    "name": "turn-3",
+    "script": "turn.mjs",
     "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
-    "table": false,
-    "items": [
-      {
-        "app": "apps/customer",
-        "shard": "4/4"
-      }
-    ]
+    "turns": "turns.json.gz",
+    "nr": 3,
+    "of": 6,
+    "min": 80
   },
   {
-    "name": "map-old-admin",
-    "script": "map.mjs",
-    "set": "old",
+    "name": "turn-4",
+    "script": "turn.mjs",
     "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
-    "items": [
-      {
-        "app": "apps/admin"
-      }
-    ]
+    "turns": "turns.json.gz",
+    "nr": 4,
+    "of": 6,
+    "min": 80
   },
   {
-    "name": "map-kept",
-    "script": "map.mjs",
-    "set": "kept",
+    "name": "turn-5",
+    "script": "turn.mjs",
     "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
-    "items": [
-      {
-        "app": "apps/admin"
-      },
-      {
-        "app": "apps/customer"
-      }
-    ]
+    "turns": "turns.json.gz",
+    "nr": 5,
+    "of": 6,
+    "min": 80
+  },
+  {
+    "name": "hand-0",
+    "script": "hand.mjs",
+    "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
+    "nr": 0,
+    "of": 2
+  },
+  {
+    "name": "hand-1",
+    "script": "hand.mjs",
+    "ref": "137269c4e0a0ae652b1d28ba6ae621f10ddce6de",
+    "nr": 1,
+    "of": 2
   }
 ]
