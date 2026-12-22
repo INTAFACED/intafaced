@@ -670,6 +670,36 @@ describe('/trade/spot opens the new desk (#12918)', () => {
       expect(cash.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   });
 
+  // Catches: a spot layout's second window opening on the Futures address, where the pair isn't listed.
+  it('a layout opened in a second window keeps the spot address, its market and the shared link', async () => {
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    vi.stubGlobal(
+      'BroadcastChannel',
+      class {
+        postMessage = () => undefined;
+        close = () => undefined;
+      },
+    );
+    history.replaceState(null, '', `/trade/spot/${market.symbol}`);
+    try {
+      await renderSpot();
+      const menu = document.querySelector<HTMLButtonElement>(
+        `[data-testid="perps-layout-${DESK_SPOT_PRESET_IDS[0]}"] button[aria-haspopup="menu"]`,
+      )!;
+      await act(async () => menu.click());
+      await act(async () => document.querySelector<HTMLElement>(`[data-testid="perps-window-${DESK_SPOT_PRESET_IDS[0]}"]`)!.click());
+      const opened = new URL(open.mock.calls[0]![0] as string, location.origin);
+      expect(opened.pathname).toBe(`/trade/spot/${market.symbol}`);
+      expect(opened.searchParams.get('layout')).toBe(DESK_SPOT_PRESET_IDS[0]);
+      expect(opened.searchParams.get('symbol')).toBeNull();
+      expect(opened.searchParams.get('deskLink')).toBe(new URLSearchParams(location.search).get('deskLink'));
+    } finally {
+      vi.unstubAllGlobals();
+      history.replaceState(null, '', '/');
+    }
+  });
+
   // Catches: an amount typed for one market left in the ticket of the next, where it is a different sum of money.
   it('another market in the ticket starts with an empty amount', async () => {
     await renderSpot();
