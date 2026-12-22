@@ -1045,7 +1045,7 @@
   background: color-mix(in srgb, var(--lit-down) 88%, var(--lit-text-1));
 }
 .lit-button[data-size='sm'] {
-  min-block-size: 32px;
+  min-block-size: min(32px, var(--lit-control-h));
   min-inline-size: 32px;
   padding-inline: 12px;
   font-size: var(--lit-type-label-size);

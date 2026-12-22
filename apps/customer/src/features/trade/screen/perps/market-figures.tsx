@@ -1,16 +1,35 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { fmtAmount } from '../../../../data';
-import { useVenueApi } from '../../venue/VenueKit';
+import type { VenueMarket } from '../../venue-api';
+import { useOwner, useVenueApi, VENUE_POLL_MS } from '../../venue/VenueKit';
+import { usePublicStep } from '../../venue/public-reads';
 import { useVenueRead } from '../../venue/shared-read';
 import { useInView } from '../../../../shared/in-view';
 import { displayAmount } from '../../../../shared/money';
 import { deskMarketsCopy } from './markets-copy';
-import { dailyFigures } from './markets-logic';
+import { dailyFigures, heldMarkets, tickedPrice, wayOf } from './markets-logic';
+import type { DeskKind } from './layouts';
 
 const DAILY_MS = 300_000;
 const WEEKS_52 = 365;
 
 export const shownValue = (value: string | null) => fmtAmount(value, { places: 2, compact: true });
+
+export function TickPrice({ value }: { value: string | null }) {
+  const [tick, setTick] = useState({ value, before: value, count: 0 });
+  if (tick.value !== value) setTick({ value, before: tick.value, count: tick.count + 1 });
+  const { same, moved, way } = tickedPrice(displayAmount(value), displayAmount(tick.before), wayOf(tick.before, value));
+  return (
+    <span data-slot="price" className="lt-num" dir="ltr">
+      {same}
+      {moved === '' ? null : (
+        <span key={tick.count} className="pdm-tick" data-way={way ?? undefined}>
+          {moved}
+        </span>
+      )}
+    </span>
+  );
+}
 
 function Seen({ children }: { children: ReactNode }) {
   const cell = useRef<HTMLSpanElement>(null);
@@ -37,4 +56,26 @@ function DailyFigureRead({ symbol, figure }: { symbol: string; figure: Figure })
   const { averageVolume, low, high } = dailyFigures(data.value, data.asOf);
   if (figure === 'averageVolume') return shownValue(averageVolume);
   return low === null ? '—' : t('Low to high', { low: displayAmount(low), high: displayAmount(high) });
+}
+
+export function useHeldMarkets(kind: DeskKind | null, listing: readonly VenueMarket[]): readonly string[] {
+  const venue = useVenueApi();
+  const connected = useOwner();
+  const owner = usePublicStep() === null ? connected : null;
+  const perps = owner !== null && kind !== 'spot';
+  const spot = owner !== null && kind === 'spot';
+  const positions = useVenueRead(
+    (signal) => (perps ? venue.positions(owner, signal) : Promise.resolve(null)),
+    perps ? `p:${owner}:true` : null,
+    VENUE_POLL_MS,
+  );
+  const balances = useVenueRead(
+    (signal) => (spot ? venue.balances(owner, signal) : Promise.resolve(null)),
+    spot ? `b:${owner}` : null,
+    VENUE_POLL_MS,
+  );
+  return useMemo(
+    () => heldMarkets(listing, { positions: positions.data?.value ?? [], balances: balances.data?.value ?? [] }),
+    [listing, positions.data, balances.data],
+  );
 }

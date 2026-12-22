@@ -1,17 +1,20 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
 import { dec, roundScaled, toFixedString } from '../../../../data/decimal';
 import { useVenueRead } from '../../venue/shared-read';
-import type { VenueUp } from '../../venue-api';
-import { ReadProblem, useVenueApi } from '../../venue/VenueKit';
+import type { VenueFill, VenueFundingPayment, VenueUp } from '../../venue-api';
+import { ReadProblem, useVenueApi, VENUE_POLL_MS } from '../../venue/VenueKit';
 import { displayAmount } from '../../../../shared/money';
 import { useBalance, useDeskView } from '../futures/desk-view';
-import { dayResults, monthBy, monthStart, utcMonth, weeksOf, type DayResult } from './day-results';
+import { useSummit } from '../summit/summit-context';
+import { dayResults, monthBy, monthStart, monthSum, utcMonth, weeksOf, type DayResult } from './day-results';
 import { pnlCopy } from './pnl-copy';
 import { dayHeading, monthHeading, weekdayShort } from '../../../../shared/time';
 
 const MONTH_POLL_MS = 60_000;
+const FUNDING_WINDOW_MS = 90 * 86_400_000;
+const NO_PAYMENTS: readonly VenueFundingPayment[] = [];
 
 const WEEK_FROM_MONDAY = [1, 2, 3, 4, 5, 6, 7].map((n) => `2024-01-0${n}`);
 
@@ -45,7 +48,7 @@ export function DayCalendar({
     setPicked(next >= thisMonth ? null : next);
   };
   const key = `perps-day-results:${owner}:${asset}:${month}`;
-  const ended = useRef(new Map<string, { asOf: string; days: DayResult[] }>());
+  const ended = useRef(new Map<string, { asOf: string; fills: readonly VenueFill[] }>());
   const read = useVenueRead(
     async (signal) => {
       if (asset === null) return null;
@@ -54,14 +57,29 @@ export function DayCalendar({
       const fills = await venue.fills(owner, monthStart(month), signal);
       if (!fills.ok) return fills;
       const now = Date.parse(fills.data.asOf);
-      const data = { asOf: fills.data.asOf, days: dayResults(fills.data.value, month, asset, now) };
+      const data = { asOf: fills.data.asOf, fills: fills.data.value };
       if (utcMonth(now) > month) ended.current.set(key, data);
       return { ok: true, data };
     },
     key,
     MONTH_POLL_MS,
   );
-  const results = new Map(read.data?.days.map((one) => [one.day, one]));
+  const summit = useSummit();
+  const since = useMemo(() => new Date(Date.now() - FUNDING_WINDOW_MS).toISOString(), []);
+  const funding = useVenueRead(
+    (signal) => (summit ? venue.fundingPayments(owner, since, signal) : Promise.resolve(null)),
+    summit ? `funding:${owner}` : null,
+    VENUE_POLL_MS,
+  );
+  const covered = summit && monthStart(month) >= since;
+  const payments = covered ? (funding.data?.value ?? null) : null;
+  const days = useMemo(
+    () =>
+      read.data && asset !== null ? dayResults(read.data.fills, month, asset, Date.parse(read.data.asOf), payments ?? NO_PAYMENTS) : [],
+    [read.data, month, asset, payments],
+  );
+  const results = new Map(days.map((one) => [one.day, one]));
+  const sum = summit ? monthSum(days) : null;
   const monthName = monthHeading(month);
   const weeks = weeksOf(month);
   const cell = (day: string) => {
@@ -97,6 +115,15 @@ export function DayCalendar({
         <Button size="sm" tone="quiet" aria-label={t('Month after')} disabled={month >= thisMonth} onClick={() => step(1)}>
           <ChevronRight size={16} aria-hidden="true" />
         </Button>
+        {sum ? (
+          <span className="pdl-month-sum" data-testid="perps-calendar-sum">
+            <b className="lt-num lt-signed" data-direction={hideBalances ? 'flat' : signOf(sum.result)}>
+              {shown(inCell(sum.result))} {asset}
+            </b>{' '}
+            {hideBalances ? null : t('Month sum days', { up: String(sum.up), down: String(sum.down) })}
+            {sum.unknown > 0 ? <> · {t('Month sum unknown', { count: sum.unknown })}</> : null}
+          </span>
+        ) : null}
       </div>
       <ReadProblem failure={read.failure} venueName={status.venue.displayName} retry={read.reload} />
       {asset === null ? <p className="pdl-note">{t('Calendar no asset')}</p> : null}
@@ -122,7 +149,7 @@ export function DayCalendar({
           ))}
         </tbody>
       </table>
-      <p className="pdl-note">{t('Calendar note', { asset: asset ?? '—' })}</p>
+      <p className="pdl-note">{t(payments === null ? 'Calendar note' : 'Calendar note funding', { asset: asset ?? '—' })}</p>
     </div>
   );
 }

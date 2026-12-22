@@ -24,7 +24,7 @@ import { setDefaultPoller } from '../../../../data/poll';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const ASOF = '2026-12-04T00:00:00.000Z';
-const { held, run, preview, instant, settings, session, wallet, readBack } = vi.hoisted(() => ({
+const { held, run, preview, settings, session, wallet, readBack } = vi.hoisted(() => ({
   readBack: { filled: [] as unknown[] },
   wallet: {
     status: 'connected' as const,
@@ -55,7 +55,6 @@ const { held, run, preview, instant, settings, session, wallet, readBack } = vi.
       },
     },
   })),
-  instant: { on: true, status: 'ready', state: { status: 'loading' }, set: () => Promise.resolve() },
 }));
 const BEST = { bid: '4.99', ask: '5.01' };
 
@@ -115,10 +114,6 @@ vi.mock('./venue-access', async (original) => ({
   ...(await original<typeof import('./venue-access')>()),
   useTradeAccess: () => 'verified',
 }));
-vi.mock('./instant', async (original) => ({
-  ...(await original<typeof import('./instant')>()),
-  useInstantPlacement: () => instant,
-}));
 vi.mock('./venue-order-reads', async (original) => ({
   ...(await original<typeof import('./venue-order-reads')>()),
   useFilledOrders: () => readBack.filled,
@@ -159,7 +154,6 @@ beforeEach(() => {
   sessionStorage.clear();
   run.mockClear();
   preview.mockClear();
-  instant.on = true;
 });
 afterEach(() => {
   if (root) {
@@ -298,7 +292,7 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
       expect(select[0]!.value).toBe(market.symbol);
     });
 
-  it('B and Shift+B with instant placement on only fill the ticket and open its review: nothing is sent', async () => {
+  it('B and Shift+B only fill the ticket and open its review: nothing is sent', async () => {
     await renderSpot();
     await typeAmount('buy', '3');
     await press('KeyB', true);
@@ -320,7 +314,7 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  it('the chart’s Sell and the book’s Buy, with instant placement on, only bring a ticket up with the book’s size: no review, nothing sent (#12919)', async () => {
+  it('the chart’s Sell and the book’s Buy only bring a ticket up with the book’s size: no review, nothing sent (#12919)', async () => {
     await renderSpot();
     const form = (side: string) => document.querySelector<HTMLFormElement>(`[data-testid="dk-form"][data-side="${side}"]`)!;
     const click = (id: string) => act(async () => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click());

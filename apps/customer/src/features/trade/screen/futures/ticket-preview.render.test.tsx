@@ -79,6 +79,7 @@ let root: Root | null = null;
 beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
+  sessionStorage.clear();
   world.markets = [BTC];
   world.wallets = [];
   world.owner = null;
@@ -395,6 +396,34 @@ describe('the futures order form before any wallet or session', () => {
     const summary = form.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
     expect(summary).toContain('626.2');
     expect(summary).toMatch(/Venue fee\s*At review/);
+  });
+});
+
+describe('an order typed before any wallet', () => {
+  // Catches: the typed size, price, side and leverage thrown away the moment the wallet connects, so a first order is typed twice.
+  it('waits in the real ticket once the wallet connects, and is handed over once', () => {
+    renderFramed();
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="ladder-ask"]')!.click());
+    const short = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="venue-ticket-preview"] button')].find(
+      (b) => b.textContent === 'Short',
+    )!;
+    act(() => short.click());
+    type('Leverage (times)', '5');
+    const remountAs = (owner: string | null) => {
+      act(() => root!.unmount());
+      world.owner = owner;
+      render();
+    };
+    remountAs('0x1111111111111111111111111111111111111111');
+    const ticket = host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
+    const value = (selector: string) => ticket.querySelector<HTMLInputElement>(selector)?.value;
+    expect(value('input[data-testid="perps-ticket-size"], [data-testid="perps-ticket-size"] input')).toBe('0.006');
+    expect(value('input[data-testid="perps-ticket-price"], [data-testid="perps-ticket-price"] input')).toBe('60010');
+    expect(value('input[aria-label="Leverage (times)"]')).toBe('5');
+    expect(ticket.querySelector('[data-lit-part="sides"] [aria-pressed="true"]')?.textContent).toBe('Short');
+    expect(world.run).not.toHaveBeenCalled();
+    remountAs(null);
+    expect(previewInput('Size (BTC)')?.value).toBe('');
   });
 });
 

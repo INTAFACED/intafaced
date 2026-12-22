@@ -29,8 +29,8 @@ import { num } from '../data/figures';
 import { UNKNOWN } from '../data/format';
 import { useSparklines } from '../data/hooks';
 import { everyMarket, useMarketCatalogue } from '../data/market-catalogue';
-import { marketCoin, marketName } from '../data/market-name';
-import type { Decimal, Loadable, MarketRow, TickerRow } from '../data/types';
+import { marketCoin } from '../data/market-name';
+import type { Decimal, Loadable, MarketRow } from '../data/types';
 import { useVenueDays } from '../data/venue-day';
 import { useVenueMarketStates } from '../data/venue-market-states';
 import { detailHref } from '../features/money/screen/activity-detail';
@@ -48,9 +48,18 @@ import { paymentHref, usePaymentSearch, type PaymentState } from './search-payme
 import { shellCopy } from './shell-copy';
 import { useTimeout, useWhenSet } from '../shared/outside';
 import { useCommittedRef } from '../shared/committed-ref';
-import { listings } from '../features/home/screen/select';
 import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-metrics-procedures';
 
+import { askDesk } from '../shared/desk-ask';
+import { searchAnswerCopy } from './search-answer-copy';
+import { answerAsk, cancelRow, type AnswerAct, type AnswerRow, type AnswerWorld, type SpotDraft } from './search-answers';
+import { namedCoin, nearestCoin, readAsk, type SearchAsk } from './search-ask';
+import { CardRanges, CoinCard } from './search-card';
+import type { CardRange } from './search-chart';
+import { findMarkets, indexMarkets, type MarketIndex, type MarketView } from './search-markets';
+import { ActionMenu, type RowAction } from './search-menu';
+import { useOwnAccount, type OwnFigures } from './search-own';
+import { runsOf, sameKeys, settle } from './search-settle';
 import type { Held, Kind } from './TopSearch';
 
 const finderCopy = defineCopy('customer.finder', {
@@ -78,7 +87,6 @@ const finderCopy = defineCopy('customer.finder', {
   Jump: 'Jump',
   Actions: 'Actions',
   'Buy crypto': 'Buy crypto',
-  'Buy spot': 'Buy {asset}',
   'Convert between assets': 'Convert between assets',
   'Deposit, withdraw or send': 'Deposit, withdraw or send',
   'Open trading desk': 'Pro Desk',
@@ -86,10 +94,52 @@ const finderCopy = defineCopy('customer.finder', {
   'Go to Home': 'Go to Home',
   'Open Money': 'Open Money',
   'Open Account': 'Open Account',
+  Ask: 'Find a coin, buy, move money, or do anything',
+  Understood: 'You mean',
+  Price: 'Price',
+  'Other markets': 'Other markets',
+  Suggestions: 'Suggestions',
+  Try: 'Try',
+  Action: 'Action',
+  Order: 'Order',
+  Position: 'Position',
+  'Buy or sell': 'Buy or sell',
+  Deposit: 'Deposit',
+  'Close a position': 'Close a position',
+  'Cancel orders': 'Cancel an order',
+  'Ready to use': 'Ready to use',
+  'Position long': '{coin} long',
+  'Position short': '{coin} short',
+  'Your long': 'Your {coin} long',
+  'Your short': 'Your {coin} short',
+  'Size and leverage': '{amount} {coin} · {times}',
+  'Order to buy': 'Your order to buy {amount} {coin}',
+  'Order to sell': 'Your order to sell {amount} {coin}',
+  'Waiting at': 'waiting at {price}',
+  'On the desk': '{coin} on Pro Desk',
+  'Open on the desk': 'Open on Pro Desk',
+  'Price and chart': '{coin}: price and chart',
+  'Did you mean': 'Did you mean this?',
+  'Go on': 'Go on',
+  Review: 'Review',
+  'Fill the ticket': 'Fill in the ticket',
+  'Open the alert': 'Open the alert',
+  Choose: 'Choose',
+  Buy: 'Buy',
+  'Tell me at a price': 'Tell me at a price',
+  'Narrow this list': 'Type to narrow this list',
+  'No such action': 'No action here has those words.',
 });
 
-type Group = 'Quick actions' | 'Markets' | 'Screens' | 'Help' | 'Your activity' | 'Jump to' | 'Most traded';
-const KINDS: readonly { id: Kind; group: Group | null; label: 'All' | Exclude<Group, 'Quick actions' | 'Jump to' | 'Most traded'> }[] = [
+type OwnGroup = 'Understood' | 'Price' | 'Other markets' | 'Suggestions' | 'Try';
+type Group = 'Quick actions' | 'Markets' | 'Screens' | 'Help' | 'Your activity' | 'Jump to' | 'Most traded' | OwnGroup;
+const isOwnGroup = (group: Group): group is OwnGroup =>
+  group === 'Understood' || group === 'Price' || group === 'Other markets' || group === 'Suggestions' || group === 'Try';
+const KINDS: readonly {
+  id: Kind;
+  group: Group | null;
+  label: 'All' | Exclude<Group, 'Quick actions' | 'Jump to' | 'Most traded' | OwnGroup>;
+}[] = [
   { id: 'all', group: null, label: 'All' },
   { id: 'markets', group: 'Markets', label: 'Markets' },
   { id: 'screens', group: 'Screens', label: 'Screens' },
@@ -148,21 +198,6 @@ function writeRecent(list: readonly string[]): void {
   } catch {}
 }
 
-interface MarketView {
-  symbol: string;
-  name: string;
-  coin: string;
-  coinName: string;
-  quote: string;
-  perp: boolean;
-  last: Decimal | null;
-  change: Decimal | null;
-  volume: Decimal | null;
-  funding: Decimal | null;
-  interest: Decimal | null;
-  desk: string;
-  coinPage: string;
-}
 const EMPTY_MARKETS: readonly MarketView[] = [];
 
 type Row = {
@@ -174,9 +209,19 @@ type Row = {
   market?: MarketView;
   lang?: string;
   shortcut?: string;
+  tag?: string;
+  value?: AnswerRow['value'];
+  go?: string;
+  completes?: string;
+  card?: boolean;
+  actions?: readonly RowAction[];
 } & ({ href: string } | { run: () => void });
 const perGroup = 8;
 const inAll = 4;
+const TOP_COINS = 5;
+const OWN_ORDERS_SHOWN = 6;
+const FIGURES = 4;
+const OWN_POSITIONS_IN_FIGURES = 2;
 const MISS_SETTLE_MS = 1_200;
 
 const DOOR_ICON: Record<string, IconName> = {
@@ -223,6 +268,7 @@ export default function Finder({
   const { mode } = useSession();
   const keysRef = useRef<((event: KeyboardEvent) => void) | null>(null);
   const { query, setQuery, active, setActive, kind, setKind, watchPage, setWatchPage, counted } = held;
+  const desktop = useAppProduct() === 'desktop';
   const listId = useId();
   useWhenSet(inputRef, (box) => {
     box.current?.focus();
@@ -296,8 +342,7 @@ export default function Finder({
             aria-controls={listId}
             aria-autocomplete="list"
             aria-label={t('Search markets')}
-            aria-activedescendant={`${listId}-${active}`}
-            placeholder={fc.t('Find or run')}
+            placeholder={fc.t(desktop ? 'Ask' : 'Find or run')}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -337,7 +382,7 @@ export default function Finder({
 function SearchData({
   helpCap,
   ...props
-}: Omit<PanelProps, 'help' | 'payment' | 'activity' | 'source' | 'perps' | 'tickers' | 'facts' | 'fromVenue'> & {
+}: Omit<PanelProps, 'help' | 'payment' | 'activity' | 'source' | 'index' | 'ask' | 'own' | 'test' | 'fromVenue'> & {
   helpCap: number | null | undefined;
 }) {
   const catalogue = useMarketCatalogue();
@@ -353,35 +398,53 @@ function SearchData({
       for (const m of venue.data.value.markets) out[m.symbol] = { funding: m.funding1h ?? null, interest: m.openInterest ?? null };
     return out;
   }, [venue]);
-  const ownerCap = useHelpResultCap(true);
-  const help = useHelpSearch(props.query, true, helpCap === undefined ? ownerCap : helpCap);
-  const { session, mode, profiles } = useSession();
-  const payment = usePaymentSearch(props.query, session && mode === 'Business' ? profiles.active : null);
-  return session ? (
-    <SignedInData
-      {...props}
-      help={help}
-      payment={payment}
-      source={markets}
-      perps={perps}
-      tickers={catalogue.tickers}
-      facts={facts}
-      fromVenue={catalogue.source === 'venue'}
-    />
-  ) : (
-    <SearchPanel
-      {...props}
-      help={help}
-      payment={payment}
-      activity={null}
-      source={markets}
-      perps={perps}
-      tickers={catalogue.tickers}
-      facts={facts}
-      fromVenue={catalogue.source === 'venue'}
-    />
+  const desktop = useAppProduct() === 'desktop';
+  const { session, mode, profiles, userId } = useSession();
+  const signedIn = Boolean(session);
+  const { favorites } = useFavorites(userId);
+  const { language } = usePreferences();
+  const fromVenue = catalogue.source === 'venue';
+  const index = useMemo(() => {
+    if (markets.status !== 'ready') return null;
+    const names = homeCopy.forLocale(language);
+    return indexMarkets({
+      source: markets.data,
+      perps,
+      tickers: catalogue.tickers.status === 'ready' ? catalogue.tickers.data : undefined,
+      facts,
+      favorites,
+      futuresHidden: isHiddenPath(DESK_PATH),
+      dollar: fromVenue ? VENUE_DOLLAR : null,
+      nameOf: (coin) => assetName(coin, names),
+      deskOf: (symbol, perp) => (perp ? `${DESK_PATH}/${encodeURIComponent(symbol)}` : `/trade/spot/${symbol.replace('/', '-')}`),
+      pageOf: (base) => coinHref(base, signedIn),
+    });
+  }, [markets, perps, catalogue.tickers, facts, favorites, fromVenue, language, signedIn]);
+  const ask = useMemo(
+    () => (desktop && index && !props.query.trim().startsWith('/') ? readAsk(props.query, index.coins) : null),
+    [desktop, index, props.query],
   );
+  const ownerCap = useHelpResultCap(true);
+  const help = useHelpSearch(understood(ask) ? '' : props.query, true, helpCap === undefined ? ownerCap : helpCap);
+  const payment = usePaymentSearch(props.query, session && mode === 'Business' ? profiles.active : null);
+  const own = useOwnAccount(props.values, desktop && signedIn);
+  const panel = {
+    ...props,
+    help,
+    payment,
+    source: markets,
+    index,
+    ask,
+    own,
+    test: venue.status === 'ready' && venue.data.value.test,
+    fromVenue,
+  };
+  return session ? <SignedInData {...panel} /> : <SearchPanel {...panel} activity={null} />;
 }
+
+const VENUE_DOLLAR = 'USDC';
+const understood = (ask: SearchAsk | null) =>
+  ask !== null && !ask.unread.length && (ask.coin !== null || ask.verb === 'cancel' || ask.verb === 'close');
 
 function SignedInData(props: Omit<PanelProps, 'activity'>) {
   const activity = useActivity();
@@ -407,13 +470,14 @@ interface PanelProps {
   keysRef: RefObject<((event: KeyboardEvent) => void) | null>;
   close: () => void;
   dismiss: () => void;
-  onBuy?: (asset: string, symbol: string) => void;
+  onBuy?: (draft: Pick<SpotDraft, 'asset' | 'symbol'> & Partial<SpotDraft>) => void;
   counted: RefObject<string | null>;
   fromVenue: boolean;
   source: Loadable<MarketRow[]>;
-  perps: ReadonlySet<string>;
-  tickers: Loadable<Record<string, TickerRow>>;
-  facts: Record<string, { funding: Decimal | null; interest: Decimal | null }>;
+  index: MarketIndex | null;
+  ask: SearchAsk | null;
+  own: OwnFigures;
+  test: boolean;
 }
 
 function SearchPanel({
@@ -437,15 +501,17 @@ function SearchPanel({
   dismiss,
   onBuy,
   source,
-  perps,
-  tickers,
-  facts,
+  index,
+  ask,
+  own,
+  test,
   fromVenue,
   counted,
 }: PanelProps) {
   const { t } = shellCopy.useCopy();
   const fc = finderCopy.useCopy();
   const names = homeCopy.useCopy();
+  const answers = searchAnswerCopy.useCopy();
   const desktop = useAppProduct() === 'desktop';
   const futures = desktop && location.pathname.startsWith(DESK_PATH);
   const actions = useRef<HTMLDetailsElement>(null);
@@ -455,7 +521,6 @@ function SearchPanel({
   const { favorites, toggle } = useFavorites(userId);
   const [copied, setCopied] = useState<{ address: string; success: boolean } | null>(null);
   useTimeout(() => setCopied(null), copied === null ? null : 2000);
-  const last = tickers.status === 'ready' ? tickers.data : undefined;
   const trimmed = query.trim();
   const isSlash = trimmed.startsWith('/');
   const words = trimmed.toLowerCase().split(/\s+/).filter(Boolean);
@@ -463,26 +528,71 @@ function SearchPanel({
   const api = useApi();
   const fits = (text: string) => words.every((word) => text.toLowerCase().includes(word));
 
-  const view = (market: MarketRow): MarketView => {
-    const perp = perps.has(market.symbol);
-    const ticker = last?.[market.symbol];
-    const coinName = assetName(marketCoin(market.base), names) ?? marketCoin(market.base);
-    return {
-      symbol: market.symbol,
-      name: marketName(market.symbol),
-      coin: market.base,
-      coinName,
-      quote: market.quote,
-      perp,
-      last: ticker?.last ?? null,
-      change: ticker?.changePct24h ?? null,
-      volume: ticker?.quoteVolume24h ?? null,
-      funding: facts[market.symbol]?.funding ?? null,
-      interest: facts[market.symbol]?.interest ?? null,
-      desk: perp ? `${DESK_PATH}/${encodeURIComponent(market.symbol)}` : `/trade/spot/${market.symbol.replace('/', '-')}`,
-      coinPage: coinHref(market.base, signedIn),
-    };
+  const [range, setRange] = useState<CardRange>('1D');
+  const [pickedFor, setPickedFor] = useState<string | null>(null);
+  const canBuySpot = desktop && fromVenue && signedIn && !hideBalances && Boolean(onBuy) && !isHiddenPath('/trade/buy');
+  function type(text: string) {
+    setQuery(text);
+    setActive(0);
+    inputRef.current?.focus();
+  }
+  function doAct(act: AnswerAct) {
+    switch (act.do) {
+      case 'type':
+        return type(act.text);
+      case 'open':
+        return openPath(act.href);
+      case 'spot':
+        setQuery('');
+        return onBuy?.(act.draft);
+      case 'desk': {
+        setQuery('');
+        close();
+        inputRef.current?.blur();
+        if (!askDesk(act.ask).deskIsOpen) navigate(act.desk);
+        return;
+      }
+      default:
+        return act satisfies never;
+    }
+  }
+  const goWord = (act: AnswerAct): string => {
+    if (act.do === 'type') return fc.t('Go on');
+    if (act.do === 'open') return t('Open');
+    if (act.do === 'spot') return fc.t('Go on');
+    if (act.ask.kind === 'alert') return fc.t('Open the alert');
+    if (act.ask.kind === 'cancel') return fc.t('Review');
+    return fc.t(act.ask.size || act.ask.value ? 'Review' : 'Fill the ticket');
   };
+  const rowOf = (answer: AnswerRow, group: Group): Row => ({
+    ...answer,
+    group,
+    go: goWord(answer.act),
+    completes: answer.act.do === 'type' ? answer.act.text : undefined,
+    run: () => doAct(answer.act),
+  });
+  const actionOf = (answer: AnswerRow): RowAction => ({ ...answer, run: () => doAct(answer.act) });
+  const world: AnswerWorld = {
+    markets: index?.tradable ?? [],
+    account: own,
+    onFutures: futures,
+    spotForm: canBuySpot,
+    typed: trimmed,
+    top: [...new Set(index?.byVolume.map((market) => marketCoin(market.coin)))].slice(0, TOP_COINS),
+    near: (word) => (index ? nearestCoin(word, index.coins) : null),
+    t: answers.t,
+  };
+  const answer = ask ? answerAsk(ask, world) : null;
+  const closesOf = (coin: string, percent: number) =>
+    own.positions ? answerAsk({ verb: 'close', coin, percent, unread: [] }, world).rows : [];
+  const cancelsOf = (coin: string) =>
+    own.orders ? answerAsk({ verb: 'cancel', coin, side: null, unread: [] }, world).rows.slice(0, 1) : [];
+  const tellMeAt = (market: MarketView): RowAction => ({
+    key: `tell:${market.symbol}`,
+    label: fc.t('Tell me at a price'),
+    icon: 'bell',
+    run: () => type(`tell me when ${marketCoin(market.coin).toLowerCase()} hits `),
+  });
 
   const quickJumpTargets = QUICK_JUMPS.map((path) => (isHiddenPath(path) ? null : path));
 
@@ -531,23 +641,7 @@ function SearchPanel({
     return actions.sort((a, b) => Number(b.label.startsWith(needle)) - Number(a.label.startsWith(needle)));
   })();
 
-  const orderedMarkets = ((): MarketView[] => {
-    if (source.status !== 'ready') return [];
-    const futuresHidden = isHiddenPath(DESK_PATH);
-    const favoriteSet = new Set(favorites);
-    return source.data
-      .filter((market) => market.orderable && !(perps.has(market.symbol) && futuresHidden))
-      .map((market) => ({
-        market,
-        fav: favoriteSet.has(market.symbol) || favoriteSet.has(marketCoin(market.base)),
-        volume: dec(last?.[market.symbol]?.quoteVolume24h) ?? -1n,
-      }))
-      .sort((a, b) => {
-        if (a.fav !== b.fav) return a.fav ? -1 : 1;
-        return b.volume > a.volume ? 1 : b.volume < a.volume ? -1 : 0;
-      })
-      .map(({ market }) => view(market));
-  })();
+  const orderedMarkets = index?.byVolume ?? EMPTY_MARKETS;
 
   const watchPages = useMemo(() => {
     const capped = orderedMarkets.slice(0, WATCHLIST_PAGE_SIZE * WATCHLIST_MAX_PAGES);
@@ -559,9 +653,17 @@ function SearchPanel({
     return chunked;
   }, [orderedMarkets, signedIn]);
 
+  const figures = desktop && signedIn && (own.positions !== null || own.ready !== null);
+  const heldFigures = figures ? (own.positions ?? []).slice(0, OWN_POSITIONS_IN_FIGURES) : [];
   const pageCount = watchPages.length;
   const currentWatchPage = pageCount > 0 ? ((watchPage % pageCount) + pageCount) % pageCount : 0;
-  const pageMarkets = watchPages[currentWatchPage] ?? EMPTY_MARKETS;
+  const heldSymbols = new Set(heldFigures.map((position) => position.symbol));
+  const pageMarkets = figures
+    ? orderedMarkets
+        .filter((market) => !heldSymbols.has(market.symbol))
+        .slice(currentWatchPage)
+        .slice(0, FIGURES - heldFigures.length - Number(own.ready !== null))
+    : (watchPages[currentWatchPage] ?? EMPTY_MARKETS);
   const widgetRow = useRef<HTMLDivElement>(null);
   const widgetLinks = () => Array.from(widgetRow.current?.querySelectorAll<HTMLAnchorElement>('a') ?? []);
 
@@ -610,8 +712,59 @@ function SearchPanel({
             icon: 'book',
           }))
         : [];
+    if (desktop && (loading || help.status === 'loading')) return [];
     return [...articles, { key: 'help:all', group: 'Help', label: t('Open Help'), hint: '', href: '/support', icon: 'help' }];
   })();
+  const suggestions = (): Row[] => {
+    if (!desktop || !signedIn) return [];
+    const tag = fc.t('Action');
+    const go = fc.t('Go on');
+    return [
+      { key: 'do:trade', group: 'Suggestions', label: fc.t('Buy or sell'), hint: '', icon: 'trade', tag, go, run: () => type('buy ') },
+      ...(isHiddenPath('/money/move')
+        ? []
+        : [
+            {
+              key: 'do:deposit',
+              group: 'Suggestions' as const,
+              label: fc.t('Deposit'),
+              hint: '',
+              icon: 'deposit' as const,
+              tag,
+              go,
+              href: '/money/move',
+            },
+          ]),
+      ...(own.positions?.length
+        ? [
+            {
+              key: 'do:close',
+              group: 'Suggestions' as const,
+              label: fc.t('Close a position'),
+              hint: '',
+              icon: 'scale' as const,
+              tag,
+              go,
+              run: () => type('close'),
+            },
+          ]
+        : []),
+      ...(own.orders?.length
+        ? [
+            {
+              key: 'do:cancel',
+              group: 'Suggestions' as const,
+              label: fc.t('Cancel orders'),
+              hint: '',
+              icon: 'close' as const,
+              tag,
+              go,
+              run: () => type('cancel'),
+            },
+          ]
+        : []),
+    ];
+  };
   const start = ((): Row[] => {
     if (words.length) return [];
     const jump = JUMP_TO.flatMap((path) => {
@@ -639,75 +792,193 @@ function SearchPanel({
       href: shown.perp ? shown.desk : shown.coinPage,
       market: shown,
     }));
-    return [...jump, ...traded];
+    return [...suggestions(), ...jump, ...traded];
+  })();
+  const marketRow = (market: MarketView, group: Group = 'Markets'): Row => ({
+    key: `market:${market.symbol}`,
+    group,
+    label: market.name,
+    hint: market.perp ? market.coinName : `${market.coinName}, ${t('spot')}`,
+    href: market.perp ? market.desk : market.coinPage,
+    market,
+  });
+  const slimRow = (market: MarketView): Row => ({
+    ...marketRow(market, 'Other markets'),
+    market: undefined,
+    icon: 'chart',
+    value: { text: market.last ? num.priceIn(market.last, market.quote) : UNKNOWN, trend: 'flat' },
+  });
+  const roomsOf = (coin: MarketView): Row[] => [
+    {
+      key: `coin:${coin.coin}`,
+      group: 'Screens',
+      label: coin.coinName,
+      hint: t('Coin page'),
+      href: coin.coinPage,
+      icon: 'compass',
+    },
+    ...(signedIn
+      ? [
+          {
+            key: `activity-of:${coin.coin}`,
+            group: 'Screens' as const,
+            label: t('Activity, filtered to {coin}', { coin: coin.coin }),
+            hint: t('Money > Activity'),
+            href: `/money/activity?asset=${encodeURIComponent(coin.coin)}`,
+            icon: 'clock' as const,
+          },
+        ]
+      : []),
+  ];
+  const matches = useMemo(
+    () => (index && !isSlash ? findMarkets(index, trimmed, { ranked: desktop, futuresFirst: futures }) : EMPTY_MARKETS),
+    [index, isSlash, trimmed, desktop, futures],
+  );
+  const cardMarket = ((): MarketView | null => {
+    if (!desktop || ask || !index || !matches.length) return null;
+    const named = namedCoin(trimmed, index.coins);
+    if (named) return matches.find((market) => marketCoin(market.coin) === named) ?? null;
+    const only = marketCoin(matches[0]!.coin);
+    return trimmed.length > 1 && matches.every((market) => marketCoin(market.coin) === only) ? matches[0]! : null;
+  })();
+  const ownRowsOf = (market: MarketView): Row[] => {
+    const coin = marketCoin(market.coin);
+    const mine = new Map(index?.tradable.filter((one) => one.coin === coin).map((one) => [one.symbol, one]));
+    const word = coin.toLowerCase();
+    const positions = (own.positions ?? []).flatMap<Row>((position) => {
+      const at = mine.get(position.symbol);
+      if (!at) return [];
+      return {
+        key: `position:${position.symbol}`,
+        group: 'Price',
+        label: fc.t(position.side === 'long' ? 'Your long' : 'Your short', { coin: market.coinName }),
+        hint: own.hidden
+          ? '••••'
+          : fc.t('Size and leverage', { amount: num.exact(position.size), coin, times: num.times(position.leverageBps) }),
+        icon: 'pulse',
+        tag: own.hidden ? fc.t('Position') : undefined,
+        value: own.hidden ? undefined : { text: num.moneyChange(position.unrealisedPnl), trend: num.trend(position.unrealisedPnl) },
+        href: at.desk,
+        actions: [...closesOf(coin, 50), ...closesOf(coin, 100)].map(actionOf),
+      };
+    });
+    const orders = (own.orders ?? []).flatMap<Row>((order) => {
+      const at = mine.get(order.symbol);
+      if (!at || !order.venueClientOrderId) return [];
+      const cancel = cancelRow(order, world);
+      return {
+        key: `order:${order.venueClientOrderId}`,
+        group: 'Price',
+        label: fc.t(order.side === 'buy' ? 'Order to buy' : 'Order to sell', {
+          amount: own.hidden ? '••••' : num.exact(order.remaining),
+          coin,
+        }),
+        hint: fc.t('Waiting at', { price: num.price(order.trigger?.price ?? order.price) }),
+        icon: 'clock',
+        tag: fc.t('Order'),
+        href: at.desk,
+        actions: cancel ? [actionOf(cancel)] : [],
+      };
+    });
+    const perp = [...mine.values()].find((one) => one.perp);
+    return [
+      ...positions,
+      ...orders.slice(0, OWN_ORDERS_SHOWN),
+      ...(perp
+        ? [
+            {
+              key: `tell:${coin}`,
+              group: 'Price' as const,
+              label: answers.t('Alert open', { coin: market.coinName }),
+              hint: '',
+              icon: 'bell' as const,
+              tag: fc.t('Action'),
+              go: fc.t('Go on'),
+              completes: `tell me when ${word} hits `,
+              run: () => type(`tell me when ${word} hits `),
+            },
+          ]
+        : []),
+      {
+        key: `desk:${market.symbol}`,
+        group: 'Price',
+        label: fc.t('On the desk', { coin: market.coinName }),
+        hint: '',
+        icon: 'trade',
+        tag: fc.t('Action'),
+        href: perp?.desk ?? market.desk,
+      },
+    ];
+  };
+  const elsewhere = () => [...helpList, ...paymentList, ...activityList];
+  const nearby = ((): Row[] => {
+    const coin = desktop && index && !ask && !matches.length && !pages.length ? nearestCoin(trimmed, index.coins) : null;
+    const market = coin ? index?.tradable.find((one) => one.coin === coin) : undefined;
+    if (!coin || !market) return [];
+    return [
+      {
+        key: `near:${coin}`,
+        group: 'Markets',
+        label: market.coinName,
+        hint: fc.t('Did you mean'),
+        icon: 'chart',
+        go: fc.t('Go on'),
+        completes: coin.toLowerCase(),
+        run: () => type(coin.toLowerCase()),
+      },
+    ];
   })();
   const rows = ((): Row[] => {
     if (!words.length) return [];
     if (isSlash) return slashRows;
-    if (source.status !== 'ready') return [...pages, ...helpList, ...paymentList, ...activityList];
-    const listed = source.data.filter((market) => market.orderable);
-    const futuresHidden = isHiddenPath(DESK_PATH);
-    const matchRank = (market: MarketRow) =>
-      Number(futures && perps.has(market.symbol) && market.base.toLowerCase() === trimmed.toLowerCase());
-    const marketRows = listed
-      .filter((market) => !(perps.has(market.symbol) && futuresHidden))
-      .filter((market) => {
-        const coinTitle = assetName(marketCoin(market.base), names) ?? '';
-        return fits(`${market.symbol} ${marketName(market.symbol)} ${market.base} ${market.quote} ${coinTitle}`);
-      })
-      .sort((a, b) => matchRank(b) - matchRank(a))
-      .slice(0, perGroup)
-      .map<Row>((market) => {
-        const shown = view(market);
-        return {
-          key: `market:${market.symbol}`,
-          group: 'Markets',
-          label: shown.name,
-          hint: shown.perp ? shown.coinName : `${shown.coinName}, ${t('spot')}`,
-          href: shown.perp ? shown.desk : shown.coinPage,
-          market: shown,
-        };
-      });
-    const top = marketRows[0]?.market;
-    const coins = listings(listed.filter((market) => !perps.has(market.symbol))).filter((listing) => fits(listing.base));
-    const coin = top ?? (coins[0] ? view(coins[0].market) : undefined);
-    const forCoin: Row[] = coin
+    if (answer && ask) {
+      const seen = ask.coin ? index?.tradable.find((one) => one.coin === ask.coin) : undefined;
+      const see: Row[] = seen
+        ? [
+            {
+              key: `see:${seen.coin}`,
+              group: 'Understood',
+              label: fc.t('Price and chart', { coin: seen.coinName }),
+              hint: '',
+              icon: 'chart',
+              tag: fc.t('Action'),
+              go: fc.t('Go on'),
+              run: () => type(seen.coin.toLowerCase()),
+            },
+          ]
+        : [];
+      return [
+        ...answer.rows.map((one) => rowOf(one, one.act.do === 'type' ? 'Try' : 'Understood')),
+        ...see,
+        ...(understood(ask) ? [] : [...pages, ...elsewhere()]),
+      ];
+    }
+    if (source.status !== 'ready') return [...pages, ...elsewhere()];
+    if (cardMarket)
+      return [
+        { ...marketRow(cardMarket, 'Price'), card: true },
+        ...ownRowsOf(cardMarket),
+        ...matches.filter((market) => market.symbol !== cardMarket.symbol).map(slimRow),
+        ...roomsOf(cardMarket),
+        ...pages,
+        ...elsewhere(),
+      ];
+    const marketRows = matches.slice(0, perGroup).map((market) => marketRow(market));
+    const top = matches[0];
+    const forCoin: Row[] = top
       ? [
-          ...(top
-            ? [
-                {
-                  key: `desk:${top.symbol}`,
-                  group: 'Screens' as const,
-                  label: t('Trade {market} on the desk', { market: top.name }),
-                  hint: t('Trade'),
-                  href: top.desk,
-                  icon: 'trade' as const,
-                },
-              ]
-            : []),
           {
-            key: `coin:${coin.coin}`,
+            key: `desk:${top.symbol}`,
             group: 'Screens',
-            label: coin.coinName,
-            hint: t('Coin page'),
-            href: coin.coinPage,
-            icon: 'compass',
+            label: t('Trade {market} on the desk', { market: top.name }),
+            hint: t('Trade'),
+            href: top.desk,
+            icon: 'trade',
           },
-          ...(signedIn
-            ? [
-                {
-                  key: `activity-of:${coin.coin}`,
-                  group: 'Screens' as const,
-                  label: t('Activity, filtered to {coin}', { coin: coin.coin }),
-                  hint: t('Money > Activity'),
-                  href: `/money/activity?asset=${encodeURIComponent(coin.coin)}`,
-                  icon: 'clock' as const,
-                },
-              ]
-            : []),
+          ...roomsOf(top),
         ]
       : [];
-    return [...marketRows, ...forCoin, ...pages, ...helpList, ...paymentList, ...activityList];
+    return [...marketRows, ...nearby, ...forCoin, ...pages, ...elsewhere()];
   })();
 
   const counts = (() => {
@@ -723,31 +994,51 @@ function SearchPanel({
   })();
   const kinds = KINDS.filter((k) => k.id !== 'activity' || signedIn);
   const chosen = kinds.some((k) => k.id === kind) ? kind : 'all';
+  const whole = answer !== null || cardMarket !== null;
   const shownGroups: readonly Group[] = !words.length
-    ? START
+    ? desktop
+      ? ['Suggestions', ...START]
+      : START
     : isSlash
       ? ['Quick actions']
       : GROUPS.filter((group) => chosen === 'all' || KINDS.find((k) => k.id === chosen)?.group === group);
-  const visible = !words.length
+  const firstOf = (group: Group, most: number) => {
+    let left = most;
+    return (row: Row) => row.group !== group || row.key === 'help:all' || left-- > 0;
+  };
+  const listed = !words.length
     ? start
     : isSlash
       ? slashRows
-      : shownGroups.flatMap((group) => {
-          const inGroup = rows.filter((row) => row.group === group);
-          if (chosen !== 'all') return inGroup;
-          const cut = inGroup.filter((row) => row.key !== 'help:all').slice(0, inAll);
-          return group === 'Help' && inGroup.some((row) => row.key === 'help:all')
-            ? [...cut, inGroup.find((row) => row.key === 'help:all')!]
-            : cut;
-        });
+      : whole
+        ? rows.filter(firstOf('Other markets', inAll)).filter(firstOf('Screens', inAll)).filter(firstOf('Help', inAll))
+        : shownGroups.flatMap((group) => {
+            const inGroup = rows.filter((row) => row.group === group);
+            if (chosen !== 'all') return inGroup;
+            const cut = inGroup.filter((row) => row.key !== 'help:all').slice(0, inAll);
+            return group === 'Help' && inGroup.some((row) => row.key === 'help:all')
+              ? [...cut, inGroup.find((row) => row.key === 'help:all')!]
+              : cut;
+          });
 
-  const found = rows.some((row) => row.key !== 'help:all');
+  const listedKeys = listed.map((row) => row.key);
+  const stage = `${chosen} ${trimmed}`;
+  const [standing, setStanding] = useState<{ stage: string; keys: readonly string[] }>({ stage, keys: listedKeys });
+  const unpicked = answer?.choose === true && pickedFor !== trimmed;
+  const settles = desktop && words.length > 0 && !isSlash && standing.stage === stage;
+  const keys = settles ? settle(standing.keys, listedKeys, unpicked ? -1 : active) : listedKeys;
+  if (standing.stage !== stage || !sameKeys(standing.keys, keys)) setStanding({ stage, keys });
+  const byKey = new Map(listed.map((row) => [row.key, row]));
+  const visible = settles ? keys.flatMap((key) => byKey.get(key) ?? []) : listed;
+
+  const found = answer !== null || rows.some((row) => row.key !== 'help:all');
   const settled = !loading && help.status !== 'loading' && payment.status !== 'loading' && words.length > 0;
   const answered =
     (source.status === 'ready' || source.status === 'empty') &&
     (help.status === 'ready' || help.status === 'unset' || help.status === 'idle') &&
     payment.status !== 'failed';
   const missed = !isSlash && !found && settled && answered;
+  const tries = missed && desktop && index?.tradable.length ? sentences(index) : [];
   const missKey = words.join(' ');
   function countMiss() {
     if (counted.current === missKey) return;
@@ -778,49 +1069,101 @@ function SearchPanel({
     setWatchPage((currentWatchPage + delta + pageCount) % pageCount);
   }
 
-  const at = Math.min(active, Math.max(0, visible.length - 1));
+  const at = unpicked ? -1 : Math.min(active, Math.max(0, visible.length - 1));
+  function moveTo(position: number) {
+    if (unpicked) setPickedFor(trimmed);
+    setActive(position);
+  }
   const selected = visible[at];
   const selectedMarket = selected?.market;
-  const spotBuy =
-    desktop &&
-    fromVenue &&
-    signedIn &&
-    !hideBalances &&
-    selectedMarket &&
-    !selectedMarket.perp &&
-    selectedMarket.quote === 'USDC' &&
-    onBuy &&
-    !isHiddenPath('/trade/buy')
-      ? () => onBuy(selectedMarket.coin, selectedMarket.symbol)
+  const spotOf = (market: MarketView) =>
+    market.perp ? undefined : market.quote === VENUE_DOLLAR ? { asset: market.coin, symbol: market.symbol } : undefined;
+  const spotDraft = canBuySpot && selectedMarket ? spotOf(selectedMarket) : undefined;
+  const spotBuy = spotDraft && onBuy ? () => onBuy(spotDraft) : null;
+  const futuresBuy =
+    desktop && signedIn && selectedMarket?.perp
+      ? () => doAct({ do: 'desk', desk: selectedMarket.desk, ask: { kind: 'order', symbol: selectedMarket.symbol, side: 'buy' } })
       : null;
-  const primary = () => (spotBuy ? spotBuy() : choose(selected, true));
-  useWhenSet(visible[at] ? id + '-' + at : null, (selected) => {
-    document.getElementById(selected)?.scrollIntoView?.({ block: 'nearest' });
+  const primary = () => (spotBuy ?? futuresBuy ?? (() => choose(selected, true)))();
+  const cursorId = selected ? `${id}-${at}` : null;
+  useWhenSet(cursorId, (row) => {
+    document.getElementById(row)?.scrollIntoView?.({ block: 'nearest' });
+  });
+  useWhenSet(cursorId ?? '', (row) => {
+    if (row) inputRef.current?.setAttribute('aria-activedescendant', row);
+    else inputRef.current?.removeAttribute('aria-activedescendant');
+  });
+  const list = useRef<HTMLDivElement>(null);
+  useWhenSet(stage, () => {
+    if (list.current) list.current.scrollTop = 0;
   });
   function showActions(position: number) {
-    if (position !== at) flushSync(() => setActive(position));
+    if (position !== at) flushSync(() => moveTo(position));
     if (!actions.current) return;
     actions.current.open = true;
-    actions.current.querySelector<HTMLElement>('button, a[href]')?.focus();
+    actions.current.querySelector<HTMLElement>('input, button, a[href]')?.focus();
   }
+  const menu = ((): { title: string; actions: RowAction[]; facts: MarketView | null } | null => {
+    if (!desktop || !words.length || !selected) return null;
+    const open: RowAction = {
+      key: 'open',
+      label: selectedMarket ? t('Open {coin}', { coin: selectedMarket.coinName }) : t('Open'),
+      icon: 'chart',
+      keys: '↵',
+      run: () => choose(selected),
+    };
+    if (selected.actions) return { title: selected.label, actions: [open, ...selected.actions], facts: null };
+    if (!selectedMarket) return null;
+    const coin = marketCoin(selectedMarket.coin);
+    const watched = favorites.includes(selectedMarket.symbol);
+    const buys = spotBuy ?? futuresBuy;
+    return {
+      title: `${selectedMarket.coinName} ${selectedMarket.name}`,
+      facts: selectedMarket,
+      actions: [
+        open,
+        ...(buys ? [{ key: 'buy', label: fc.t('Buy'), icon: 'deposit' as const, keys: `${MOD_LABEL}↵`, run: buys }] : []),
+        ...[...closesOf(coin, 50), ...closesOf(coin, 100), ...cancelsOf(coin)].map(actionOf),
+        tellMeAt(selectedMarket),
+        { key: 'desk', label: fc.t('Open on the desk'), icon: 'trade', run: () => openPath(selectedMarket.desk) },
+        ...(signedIn
+          ? [
+              {
+                key: 'watch',
+                label: fc.t(watched ? 'Unwatch' : 'Watch'),
+                icon: 'star' as const,
+                keys: '⇧↵',
+                run: () => {
+                  toggle(selectedMarket.symbol);
+                  inputRef.current?.focus();
+                },
+              },
+            ]
+          : []),
+      ],
+    };
+  })();
   function onKeyDown(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing) return;
-    if (desktop && selectedMarket && actions.current && event.key === 'Enter' && !event.shiftKey) {
-      if (event.altKey) {
-        event.preventDefault();
-        if (!event.repeat) showActions(at);
-        return;
-      }
-      if (event.metaKey || event.ctrlKey) {
-        event.preventDefault();
-        if (!event.repeat) primary();
-        return;
-      }
+    if (desktop && menu && actions.current && event.key === 'Enter' && event.altKey && !event.shiftKey) {
+      event.preventDefault();
+      if (!event.repeat) showActions(at);
+      return;
+    }
+    if (desktop && selectedMarket && actions.current && event.key === 'Enter' && !event.shiftKey && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      if (!event.repeat) primary();
+      return;
     }
     if (isSlash && event.key === 'Tab' && !event.shiftKey && visible[at] && visible[at]?.label !== trimmed) {
       event.preventDefault();
       setQuery(visible[at]!.label);
       setActive(0);
+      return;
+    }
+    if (selected?.completes && event.key === 'Tab' && !event.shiftKey) {
+      event.preventDefault();
+      type(selected.completes);
       return;
     }
     if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && ['1', '2', '3', '4'].includes(event.key)) {
@@ -850,10 +1193,10 @@ function SearchPanel({
     }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      setActive(visible.length ? (at + 1) % visible.length : 0);
+      moveTo(visible.length ? (at + 1) % visible.length : 0);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      setActive(visible.length ? (at - 1 + visible.length) % visible.length : 0);
+      moveTo(visible.length ? (Math.max(at, 0) - 1 + visible.length) % visible.length : 0);
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (event.repeat) return;
@@ -863,7 +1206,7 @@ function SearchPanel({
         return;
       }
       if (missed) countMiss();
-      choose(visible[at]);
+      choose(selected);
     }
   }
   useCommittedRef(keysRef, onKeyDown);
@@ -886,40 +1229,46 @@ function SearchPanel({
         ? sparks.data[symbol]
         : undefined;
 
-  let index = -1;
+  let drawn = -1;
+  const noteOf = (group: Group) =>
+    group === 'Help' ? helpNote(help, t) : group === 'Markets' ? marketsNote(source, loading, words.length > 0, t) : null;
+  const sections = desktop
+    ? runsOf(visible).map((run, order) => ({ ...run, key: `${order}:${run.group}`, note: null }))
+    : shownGroups.map((group) => ({ group, key: group, rows: visible.filter((row) => row.group === group), note: noteOf(group) }));
+  const lateNotes =
+    desktop && words.length && !isSlash && !understood(ask) ? [noteOf('Markets'), noteOf('Help')].filter((note) => note !== null) : [];
+  const labelOf = (group: Group) => (group === 'Quick actions' ? fc.t('Quick actions') : isOwnGroup(group) ? fc.t(group) : t(group));
   const results = (
     <ul id={id} role="listbox" aria-label={t('Search results')}>
-      {shownGroups.map((group) => {
-        const inGroup = visible.filter((row) => row.group === group);
-        const note = group === 'Help' ? helpNote(help, t) : group === 'Markets' ? marketsNote(source, loading, words.length > 0, t) : null;
+      {sections.map(({ group, key, rows: inGroup, note }) => {
         if (!inGroup.length && !note) return null;
-        const kindEntry = KINDS.find((k) => k.group === group);
+        const kindEntry = whole ? undefined : KINDS.find((k) => k.group === group);
         const all = words.length && kindEntry ? counts[kindEntry.id] : 0;
-        const groupLabel = group === 'Quick actions' ? fc.t('Quick actions') : t(group);
         return (
-          <li key={group} role="presentation">
+          <li key={key} role="presentation">
             <div className="tb-group-title finder-group" role="presentation">
-              {groupLabel}
+              {labelOf(group)}
               {chosen === 'all' && kindEntry && all > inAll && (
                 <PanelLink onPress={() => pick(kindEntry.id)}>{t('All {count}', { count: String(all) })}</PanelLink>
               )}
+              {inGroup[0]?.card && fromVenue && <CardRanges range={range} onChoose={setRange} />}
             </div>
             <ul role="presentation" className="app-rows">
               {inGroup.map((row) => {
-                index += 1;
-                const position = index;
+                drawn += 1;
+                const position = drawn;
                 return (
                   <li
                     key={row.key}
                     id={`${id}-${position}`}
                     role="option"
                     aria-label={row.label}
-                    aria-describedby={row.hint && !row.market ? `${id}-${position}-where` : undefined}
+                    aria-describedby={(row.hint && !row.market) || row.card ? `${id}-${position}-where` : undefined}
                     aria-selected={position === at}
-                    className={`tb-option finder-option app-row${row.market ? '' : ' app-row--one'}`}
+                    className={`tb-option finder-option app-row${row.card ? ' finder-card' : row.market ? '' : ' app-row--one'}`}
                     data-market={row.market ? row.market.symbol : undefined}
                     onMouseMove={() => {
-                      if (at !== position && !actions.current?.open) setActive(position);
+                      if (at !== position && !unpicked && !actions.current?.open) setActive(position);
                     }}
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={(event) => {
@@ -927,7 +1276,16 @@ function SearchPanel({
                       else choose(row);
                     }}
                   >
-                    {row.market ? (
+                    {row.market && row.card && fromVenue ? (
+                      <CoinCard
+                        market={row.market}
+                        day={days.status === 'ready' ? days.data[row.market.symbol] : undefined}
+                        dayRead={days.status !== 'loading'}
+                        range={range}
+                        test={test}
+                        id={`${id}-${position}-where`}
+                      />
+                    ) : row.market ? (
                       <>
                         <MarketLine {...spark(row.market.symbol)} market={row.market} points={points(row.market.symbol)} />
                         {desktop && (
@@ -952,9 +1310,17 @@ function SearchPanel({
                           ) : null}
                         </span>
                         {row.shortcut ? <kbd className="finder-kbd">{row.shortcut}</kbd> : null}
-                        <span className="app-row__chev" aria-hidden="true">
-                          <Icon name={'run' in row ? 'arrow' : 'chev'} small />
-                        </span>
+                        {row.value ? (
+                          <span className={`finder-value app-num${trendClass(row.value.trend)}`} data-money>
+                            {row.value.text}
+                          </span>
+                        ) : row.tag ? (
+                          <span className="finder-value finder-tag">{row.tag}</span>
+                        ) : (
+                          <span className="app-row__chev" aria-hidden="true">
+                            <Icon name={'run' in row ? 'arrow' : 'chev'} small />
+                          </span>
+                        )}
                       </>
                     )}
                   </li>
@@ -1005,7 +1371,35 @@ function SearchPanel({
             aria-label={fc.t('Watchlist')}
             data-testid="finder-widget-watchlist"
           >
-            {signedIn && !isHiddenPath('/money') && (
+            {heldFigures.map((position) => {
+              const market = index?.tradable.find((one) => one.symbol === position.symbol);
+              const coin = market?.coin ?? marketCoin(position.symbol);
+              const href = market?.desk ?? `${DESK_PATH}/${encodeURIComponent(position.symbol)}`;
+              return (
+                <WidgetCard
+                  key={position.symbol}
+                  title={fc.t(position.side === 'long' ? 'Position long' : 'Position short', { coin })}
+                  href={href}
+                  onOpen={() => openPath(href)}
+                >
+                  <strong className={`app-num${own.hidden ? '' : trendClass(num.trend(position.unrealisedPnl))}`}>
+                    {own.hidden ? '••••' : num.moneyChange(position.unrealisedPnl)}
+                  </strong>
+                  <small className="app-num">
+                    {own.hidden
+                      ? '••••'
+                      : fc.t('Size and leverage', { amount: num.exact(position.size), coin, times: num.times(position.leverageBps) })}
+                  </small>
+                </WidgetCard>
+              );
+            })}
+            {figures && own.ready !== null && (
+              <WidgetCard title={fc.t('Ready to use')} href="/money" onOpen={() => openPath('/money')}>
+                <strong className="app-num">{own.hidden ? '••••' : num.money(own.ready)}</strong>
+                <small>{VENUE_DOLLAR}</small>
+              </WidgetCard>
+            )}
+            {!figures && signedIn && !isHiddenPath('/money') && (
               <WidgetCard
                 tone="accent"
                 title={
@@ -1022,7 +1416,7 @@ function SearchPanel({
                 </strong>
               </WidgetCard>
             )}
-            {signedIn && values.available != null && !isHiddenPath('/money/move') ? (
+            {figures ? null : signedIn && values.available != null && !isHiddenPath('/money/move') ? (
               <WidgetCard
                 title={
                   <>
@@ -1094,7 +1488,7 @@ function SearchPanel({
             {!pageMarkets.length && (
               <span className="finder-quiet">{loading ? fc.t('Loading markets') : fc.t('No live markets available')}</span>
             )}
-            {signedIn && !isHiddenPath('/money/move') && (
+            {!figures && signedIn && !isHiddenPath('/money/move') && (
               <WidgetCard
                 title={
                   <>
@@ -1135,7 +1529,7 @@ function SearchPanel({
           </div>
         </div>
       )}
-      {words.length > 0 && !isSlash && (
+      {words.length > 0 && !isSlash && !whole && (
         <div className="finder-kinds">
           <ChipGroup
             scroll
@@ -1147,7 +1541,7 @@ function SearchPanel({
         </div>
       )}
       <div className="finder-body">
-        <div data-testid="tb-search-panel" className="tb-search-panel finder-results" role="presentation">
+        <div data-testid="tb-search-panel" className="tb-search-panel finder-results" role="presentation" ref={list}>
           {!words.length && recent.length > 0 && (
             <div className="finder-recent">
               <div className="tb-group-title finder-group">
@@ -1182,12 +1576,32 @@ function SearchPanel({
                 : fc.t(copied.success ? 'Copied' : 'Copy failed')}
             </div>
           )}
+          {answer?.note && (
+            <p className="finder-say" role="status" data-testid="finder-say">
+              {answer.note}
+            </p>
+          )}
           {results}
+          {lateNotes.map((note) => (
+            <p key={note} className="tb-empty finder-note" role="status">
+              {note}
+            </p>
+          ))}
           {!found && settled && payment.status !== 'failed' && (
             <div className="finder-none" role="status">
               <span className="finder-none__name">{t('No match.')}</span>
               <span className="finder-none__sub">{t('No results for "{query}"', { query })}</span>
-              <span className="finder-none__sub">{t('Try a market like BTC, or a screen like Fees.')}</span>
+              {tries.length ? (
+                <ChipGroup
+                  quick
+                  label={fc.t('Try')}
+                  chosen={null}
+                  onChoose={type}
+                  options={tries.map((sentence) => ({ id: sentence, label: sentence }))}
+                />
+              ) : (
+                <span className="finder-none__sub">{t('Try a market like BTC, or a screen like Fees.')}</span>
+              )}
             </div>
           )}
           {payment.status === 'loading' && (
@@ -1201,18 +1615,27 @@ function SearchPanel({
             </p>
           )}
         </div>
-        {words.length > 0 && selectedMarket && (
+        {menu && (
+          <ActionMenu
+            key={selected?.key}
+            menu={actions}
+            title={menu.title}
+            words={{
+              name: fc.t('Actions'),
+              keys: `${MOD_LABEL}K`,
+              narrow: fc.t('Narrow this list'),
+              none: fc.t('No such action'),
+            }}
+            actions={menu.actions}
+            facts={menu.facts ? <Facts market={menu.facts} /> : undefined}
+          />
+        )}
+        {!desktop && words.length > 0 && selectedMarket && (
           <details ref={actions} className="finder-pane" key={visible[at]?.key}>
-            <summary aria-keyshortcuts={desktop ? 'Alt+Enter' : undefined}>
-              {desktop ? fc.t('Actions') : fc.t('Market details')} · {selectedMarket.name}
-              {desktop && <kbd className="finder-kbd">{isMac ? '⌥' : 'Alt'} ↵</kbd>}
+            <summary>
+              {fc.t('Market details')} · {selectedMarket.name}
             </summary>
             <div className="finder-actions">
-              {spotBuy && (
-                <Key variant="grey" onPress={spotBuy}>
-                  {fc.t('Buy spot', { asset: selectedMarket.coin })} <kbd className="finder-kbd">{MOD_LABEL}↵</kbd>
-                </Key>
-              )}
               <Preview market={selectedMarket} onTrade={() => choose(selected, true)} onCoin={() => openPath(selectedMarket.coinPage)} />
               {signedIn && (
                 <Key
@@ -1230,10 +1653,29 @@ function SearchPanel({
         )}
       </div>
       <div className="finder-foot" aria-hidden="true">
-        {selectedMarket && words.length > 0 ? (
+        {desktop && words.length > 0 && !isSlash ? (
+          <>
+            <span className="finder-foot__item">
+              <kbd className="finder-kbd">↑↓</kbd>
+              {t('Move')}
+            </span>
+            <span className="finder-foot__item">
+              <kbd className="finder-kbd">Esc</kbd>
+              {t('Close')}
+            </span>
+            <span className="finder-space" />
+            {spotBuy || futuresBuy ? (
+              <span className="finder-foot__item">
+                {fc.t('Buy')} <kbd className="finder-kbd">{MOD_LABEL}↵</kbd>
+              </span>
+            ) : null}
+            <span className="finder-foot__item finder-foot__go">
+              {unpicked ? fc.t('Choose') : (selected?.go ?? t('Open'))} <kbd className="finder-kbd">{unpicked ? '↑↓' : '↵'}</kbd>
+            </span>
+          </>
+        ) : selectedMarket && words.length > 0 ? (
           <span className="finder-foot__item">
-            {spotBuy ? fc.t('Buy spot', { asset: selectedMarket.coin }) : t('Trade on the desk')}{' '}
-            <kbd className="finder-kbd">{MOD_LABEL}↵</kbd>
+            {t('Trade on the desk')} <kbd className="finder-kbd">{MOD_LABEL}↵</kbd>
           </span>
         ) : (
           <>
@@ -1243,7 +1685,7 @@ function SearchPanel({
             </span>
             <span className="finder-foot__item">
               <kbd className="finder-kbd">Enter</kbd>
-              {selected && 'run' in selected ? fc.t('Run') : t('Open')}
+              {selected?.go ?? (selected && 'run' in selected ? fc.t('Run') : t('Open'))}
             </span>
             <span className="finder-foot__item">
               <kbd className="finder-kbd">{`${MOD_LABEL}1–4`}</kbd>
@@ -1261,11 +1703,15 @@ function SearchPanel({
             )}
           </>
         )}
-        <span className="finder-space" />
-        <span className="finder-foot__item">
-          <kbd className="finder-kbd">Esc</kbd>
-          {t('Close')}
-        </span>
+        {desktop && words.length > 0 && !isSlash ? null : (
+          <>
+            <span className="finder-space" />
+            <span className="finder-foot__item">
+              <kbd className="finder-kbd">Esc</kbd>
+              {t('Close')}
+            </span>
+          </>
+        )}
       </div>
     </>
   );
@@ -1311,7 +1757,14 @@ function MarketLine({
   );
 }
 
-function Preview({ market, onTrade, onCoin }: { market: MarketView; onTrade: () => void; onCoin: () => void }) {
+const trendClass = (trend: 'gain' | 'loss' | 'flat') => (trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : '');
+
+function sentences(index: MarketIndex): string[] {
+  const [first, second = first] = [...new Set(index.byVolume.map((market) => marketCoin(market.coin).toLowerCase()))];
+  return first && second ? [first, `buy ${second} $50`, `close ${first}`, `tell me when ${second} hits `] : [];
+}
+
+function Facts({ market }: { market: MarketView }) {
   const { t } = shellCopy.useCopy();
   const lines = [{ label: t('24 h volume'), value: market.volume ? num.volume(market.volume, market.quote) : UNKNOWN }];
   if (market.perp) {
@@ -1320,9 +1773,14 @@ function Preview({ market, onTrade, onCoin }: { market: MarketView; onTrade: () 
       { label: t('Open interest'), value: market.interest ? num.volume(market.interest, market.quote) : UNKNOWN },
     );
   } else lines.push({ label: t('Kind'), value: t('Spot') });
+  return <Lines lines={lines} />;
+}
+
+function Preview({ market, onTrade, onCoin }: { market: MarketView; onTrade: () => void; onCoin: () => void }) {
+  const { t } = shellCopy.useCopy();
   return (
     <>
-      <Lines lines={lines} />
+      <Facts market={market} />
       <div className="finder-keys">
         <Key variant="grey" onClick={onTrade}>
           <Icon name="trade" small />
@@ -1350,7 +1808,6 @@ function marketsNote(
 
 function helpNote(help: HelpState, t: ReturnType<typeof shellCopy.useCopy>['t']): string | null {
   if (help.status === 'loading') return t('Searching Help');
-  if (help.status === 'unset') return t('Help articles are hidden: no limit for the number of results is set.');
   if (help.status === 'failed') return t('Help articles did not load.');
   return null;
 }

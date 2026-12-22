@@ -9,6 +9,10 @@ import { PerpsFrame } from './PerpsFrame';
 import type { DeskFrame } from '../futures/desk-parts';
 import { DeskShell } from './DeskShell';
 import { perpsCopy } from './copy';
+import { keepOpening, openingText } from '../../../../app/desk-opening';
+import { useWhenSet } from '../../../../shared/outside';
+import { useLayoutsDesk } from './layouts-book';
+import { openingOf } from './opening-charts';
 
 const summitFrame: DeskFrame = (parts) => <PerpsFrame {...parts} starter="summit" />;
 
@@ -24,7 +28,12 @@ export default function PerpsScreen({
   if (signedOut)
     return (
       <DeskShell list="perps">
-        {(opening) => <SignedOutVenueDesk states={signedOut} requested={symbol ?? opening} frame={frame} />}
+        {(opening) => (
+          <>
+            <KeptForNextOpening requested={symbol} />
+            <SignedOutVenueDesk states={signedOut} requested={symbol ?? opening} frame={frame} />
+          </>
+        )}
       </DeskShell>
     );
   const venue = readByOpener ?? ownRead;
@@ -35,9 +44,24 @@ export default function PerpsScreen({
       off={venue.mode === 'off' ? <Off /> : undefined}
       waiting={<VenueReconnecting mode={venue} />}
     >
-      {(opening) => (venue.mode === 'on' ? <VenueFuturesDesk mode={venue} symbol={symbol ?? opening} frame={frame} /> : null)}
+      {(opening) =>
+        venue.mode === 'on' ? (
+          <>
+            <KeptForNextOpening requested={symbol} />
+            <VenueFuturesDesk mode={venue} symbol={symbol ?? opening} frame={frame} />
+          </>
+        ) : null
+      }
     </DeskShell>
   );
+}
+
+function KeptForNextOpening({ requested }: { requested: string | null }) {
+  const { userId } = useSession();
+  const { layouts } = useLayoutsDesk();
+  const opening = layouts && openingOf(layouts, requested, Date.now());
+  useWhenSet(opening && openingText(opening), (text) => keepOpening(userId, text));
+  return null;
 }
 
 function Off() {

@@ -7,6 +7,7 @@ import { observeResize } from '../../../../../shared/outside';
 import { perpsCopy } from '../copy';
 import { DeskIcon, type DeskIconName } from '../desk-icons';
 import { useLeaving } from '../leaving';
+import { MODIFIERS } from '../modifier-keys';
 import { usePopover } from '../popover';
 import {
   deleteLayout,
@@ -150,7 +151,8 @@ export function LayoutTabs({
                 className="tab-main"
                 aria-current={shown ? 'true' : undefined}
                 ref={shown ? scrollShownTabIntoStrip : undefined}
-                title={i < 8 ? t('Layout key', { n: i + 1 }) : undefined}
+                title={one.name}
+                data-tip-keys={i < 8 ? `${MODIFIERS.alt} ${i + 1}` : undefined}
                 onClick={() => move((held) => switchTo(held, one.id))}
               >
                 <DeskIcon name={LAYOUT_ICON[one.desk.preset ?? ''] ?? 'layout'} />

@@ -488,7 +488,11 @@ describe('the settings dialog’s Chart pages', () => {
     expect(box('compareName').checked, 'a compared market starts without its name on the label (#13058)').toBe(false);
     pick('studyLastLine');
     expect(held.chart).toMatchObject({ studyMarkers: true, studyLastLine: true });
-    expect(box('countdown').checked, 'the countdown is a tick under the main market, as in the redesign (S07b)').toBe(false);
+    expect(box('countdown').checked, 'a desktop chart shows the time left in the candle from the start').toBe(true);
+    pick('countdown');
+    expect(held.chart?.countdown).toBe(false);
+    draw();
+    expect(box('countdown').checked, 'a trader who turned the countdown off keeps it off').toBe(false);
     pick('countdown');
     expect(held.chart?.countdown).toBe(true);
     act(() => sw('mainMarkers').click());

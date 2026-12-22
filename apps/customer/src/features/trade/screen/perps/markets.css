@@ -52,8 +52,55 @@
   background: var(--lit-solid-bg-raised);
   box-shadow: var(--lit-solid-shadow);
 }
-.pdm-menu > [aria-checked='true'] {
+.pdm-menu [aria-checked='true'] {
   background: var(--lit-solid-bg-raised);
+}
+.pdm-menu-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+/* At a computer's width the list lies over the whole window, so a narrow panel never cuts it. */
+.pdm-menu[popover] {
+  position: fixed;
+  inset: auto;
+  max-inline-size: 18rem;
+  max-block-size: calc(100dvh - 1rem);
+  margin: 0;
+  overflow-y: auto;
+  color: var(--lit-text-1);
+}
+.pdm-menu[popover]:not(:popover-open) {
+  display: none;
+}
+.pdm-menu[popover] .pdm-menu-group + .pdm-menu-group {
+  margin-block-start: 0.21875rem;
+  padding-block-start: 0.21875rem;
+  border-block-start: 1px solid var(--lit-line);
+}
+.pdm-menu-title {
+  padding: 0.3515625rem 0.4375rem 0.21875rem;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+}
+.pdm-menu[popover] [role='menuitemradio'] {
+  justify-content: flex-start;
+  gap: 0.4375rem;
+}
+.pdm-menu[popover] [role='menuitemradio']::before {
+  content: '' / '';
+  inline-size: 0.75rem;
+  flex: none;
+}
+.pdm-menu[popover] [role='menuitemradio'][aria-checked='true']::before {
+  content: '✓' / '';
+}
+.pdm-menu [data-count]::after {
+  content: attr(data-count) / '';
+  margin-inline-start: auto;
+  padding-inline-start: 0.875rem;
+  color: var(--lit-text-3);
+  font-variant-numeric: tabular-nums;
 }
 .pdm-menu-note,
 .pdm-notice,
@@ -63,6 +110,10 @@
   padding-inline: 0.4375rem;
   color: var(--lit-text-2);
   font-size: var(--lit-type-label-size);
+}
+
+.pdm-notice p {
+  margin: 0;
 }
 
 /* The list: a 13px bold header row and 40px rows with no rules, the rank quiet, the picked row tinted with no bar. */
@@ -160,26 +211,23 @@
     container: markets / inline-size;
   }
   /* S01 at 1710: the ranks 16 in, the market's words 49.5 in from the panel's edge. */
-  .pdm-table .lt-table-dense th:nth-child(1) {
+  .pdm-table .lt-table-dense th[data-col-key='rank'] {
     min-inline-size: 10.9cqi;
   }
-  .pdm-table .lt-table-dense th:nth-child(2) {
+  .pdm-table .lt-table-dense th[data-col-key='market'] {
     min-inline-size: 20.9cqi;
   }
-  .pdm-table .lt-table-dense th:nth-child(3) {
+  .pdm-table .lt-table-dense th[data-col-key='dayChange'] {
     min-inline-size: 17.1cqi;
   }
-  .pdm-table .lt-table-dense th:nth-child(4) {
+  .pdm-table .lt-table-dense th[data-col-key='dayChangePct'] {
     min-inline-size: 18.3cqi;
   }
-  .pdm-table .lt-table-dense th:nth-child(5) {
+  .pdm-table .lt-table-dense th[data-col-key='price'] {
     min-inline-size: 15cqi;
   }
-  .pdm-table .lt-table-dense th:nth-child(6) {
+  .pdm-table .lt-table-dense th[data-col-key='dayVolume'] {
     min-inline-size: 16.8cqi;
-  }
-  .pdm-table .lt-table-dense :is(th, td):nth-child(6) {
-    padding-inline-end: 0.21875rem;
   }
   .pdm-table .lt-table-dense :is(th, td):first-child {
     padding-inline-start: 1rem;
@@ -214,6 +262,63 @@
     inset-inline-end: 0;
     padding: 0;
   }
+}
+
+/* What the list says lies over its foot, so no row moves under the pointer. */
+@container room (min-width: 1024px) {
+  .pdm-notice {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: calc(-1 * var(--pd-inset));
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4375rem;
+    min-block-size: 2.5rem;
+    padding-inline: var(--pd-inset);
+    background: var(--lit-solid-bg-raised);
+    color: var(--lit-text-1);
+  }
+}
+
+/* A new price tints only the digits that changed, and fades. */
+.pdm-tick {
+  animation: pdm-tick 900ms var(--if-ease-out, ease-out);
+}
+.pdm-tick[data-way='up'] {
+  --pdm-way: var(--lit-up-text);
+}
+.pdm-tick[data-way='down'] {
+  --pdm-way: var(--lit-down-text);
+}
+@keyframes pdm-tick {
+  from,
+  40% {
+    color: var(--pdm-way, currentcolor);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdm-tick {
+    animation: none;
+  }
+}
+
+/* A row being carried, and the line where it would land. */
+.pdm-table[data-moving] {
+  user-select: none;
+  & .lt-table tbody tr {
+    cursor: grabbing;
+  }
+}
+.pdm-table .lt-table tbody tr[data-dragged] {
+  opacity: 0.5;
+}
+.pdm-table .lt-table tbody tr[data-drop='before'] td {
+  box-shadow: inset 0 2px 0 var(--lit-text-1);
+}
+.pdm-table .lt-table tbody tr[data-drop='after'] td {
+  box-shadow: inset 0 -2px 0 var(--lit-text-1);
 }
 
 /* The keys that move a row of a person's own list or take it off. With a pointer that hovers they lie over that row's
@@ -364,6 +469,79 @@
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pdm-hit-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pdm-hit-cell:first-child {
+  flex: 1;
+  min-inline-size: 0;
+}
+.pdm-hit-cell[data-key] {
+  flex: none;
+  min-inline-size: 1.75rem;
+}
+.pdm-hit {
+  border-radius: var(--lit-radius-panel);
+}
+.pdm-hit[data-lit] {
+  background: var(--lit-solid-bg-raised);
+}
+.pdm-hit-coin {
+  overflow: hidden;
+  color: var(--lit-text-3);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pdm-hit-figures {
+  display: flex;
+  flex: none;
+  gap: 0.4375rem;
+  margin-inline-start: auto;
+  font-weight: 400;
+}
+/* A widget head's own market search: its results lie over the window beside the field. */
+.pdm-find {
+  position: fixed;
+  inset: auto;
+  inline-size: 19rem;
+  margin: 0;
+  padding: 0.21875rem;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--lit-radius-panel);
+  background: var(--lit-solid-bg-raised);
+  box-shadow: var(--lit-solid-shadow);
+  color: var(--lit-text-1);
+  font-size: var(--lit-type-body-size);
+}
+.pdm-find .pdm-hit {
+  gap: 0.5234375rem;
+  padding-inline: 0.4375rem;
+  cursor: pointer;
+}
+.pdm-find .pdm-hit[data-lit] {
+  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
+}
+.pdm-hit-held {
+  margin-inline-start: auto;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+}
+.pdm-search[data-summit] .pdm-hit-kind,
+.pdm-find .pdm-hit-kind {
+  flex: none;
+  padding-inline: 0.3rem;
+  border: 1px solid var(--lit-line-strong);
+  border-radius: 0.25rem;
+  font-size: var(--lit-type-micro-size);
+}
+.pdm-search[data-summit] .pdm-hit[data-kind='spot'] .pdm-hit-kind,
+.pdm-find .pdm-hit[data-kind='spot'] .pdm-hit-kind {
+  border-style: dashed;
 }
 
 /* Naming a list in the switcher: its field, then Save and Cancel. */

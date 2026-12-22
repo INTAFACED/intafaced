@@ -32,7 +32,7 @@ export function tipPlace(control: Box, tip: Size, room: Size, pointer: Point | n
   return { x: within(middle - tip.width / 2, tip.width, room.width), y: within(y, tip.height, room.height) };
 }
 
-const TIPPED = '[title], [data-desk-key], [data-tip-held]';
+const TIPPED = '[title], [data-desk-key], [data-tip-keys], [data-tip-held]';
 const isNamedWithoutTitle = (el: Element) =>
   el.hasAttribute('aria-label') ||
   el.hasAttribute('aria-labelledby') ||
@@ -99,9 +99,9 @@ export function DeskTips() {
   const wordsOf = useCallback(
     (control: Element): Pick<Tip, 'words' | 'keys'> | null => {
       const title = titles.current.titleOf(control);
-      const named = control instanceof HTMLElement ? control.dataset.deskKey : undefined;
-      const key = deskKeys && isDeskKeyAction(named) ? boundKey(bound, named) : null;
-      const keys = key ? keyParts(key, MODIFIERS.alt) : [];
+      const { deskKey, tipKeys } = control instanceof HTMLElement ? control.dataset : {};
+      const key = isDeskKeyAction(deskKey) ? boundKey(bound, deskKey) : null;
+      const keys = !deskKeys ? [] : key ? keyParts(key, MODIFIERS.alt) : (tipKeys?.split(' ') ?? []);
       if (control.getAttribute('aria-expanded') === 'true') return null;
       const words = title || (keys.length > 0 ? (control.getAttribute('aria-label') ?? (control.textContent ?? '').trim()) : '');
       if (words === '' || (keys.length === 0 && readsWhole(control, words))) return null;

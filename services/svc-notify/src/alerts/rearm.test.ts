@@ -1,3 +1,4 @@
+import { createTranslator, type MessageKey } from '@intafaced/i18n';
 import { describe, expect, it, vi } from 'vitest';
 import { NotifyService } from '../notify-service.js';
 import { MemoryNotifyStore } from '../store.js';
@@ -128,4 +129,17 @@ it('an alert that is still on stays in the list however many newer ones have fir
   const [on, ...newer] = made as [string, string, string];
   for (const id of newer) await store.markFired(USER, id, after(9));
   expect((await store.list(USER, 2)).map((one) => one.id)).toEqual([newer[1], on]);
+});
+
+it('a note is added to what fired, and never takes the place of the market and the price', async () => {
+  const { alerts, sweep, notices } = rig();
+  await alerts.create({ ...ALERT, message: 'Sell half' }, after(0));
+  await alerts.create({ ...ALERT, message: '{market} at {price}: sell half' }, after(0));
+  await sweep(after(3), '101');
+  const read = createTranslator('en');
+  const said = (await notices()).map((one) => read(one.bodyKey as MessageKey, one.params as Record<string, string>));
+  expect(said.sort()).toEqual([
+    'BTC-PERP at 101: sell half',
+    'BTC-PERP crossed above 100 (mark 101) at 2026-12-13 00:00:03 UTC. Sell half',
+  ]);
 });

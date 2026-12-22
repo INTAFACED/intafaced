@@ -800,8 +800,8 @@ export function Ticket({
     const askNow = bookNow?.ask ?? null;
     const boughtNow = value === null ? null : sizeOfValue(value, sizedAt, askNow, side);
     if (boughtNow && !boughtNow.ok) {
-      if (boughtNow.reason === 'no_value') return refuseAt('size', v('Enter amount'));
-      if (boughtNow.reason === 'no_price') return refuseAt('price', v('Enter price'));
+      if (boughtNow.reason !== 'below_minimum')
+        return boughtNow.reason === 'no_value' ? refuseAt('size', v('Enter amount')) : refuseAt('price', v('Enter price'));
       return refuseAt('size', `${belowMinimumText(t, boughtNow, market)} ${t('Nothing sent')}`, 'trade.below_min_notional');
     }
     const sharedNow = share === null ? null : sizeOfShare(share, largestFor(side, type, sizedAt, bookNow), market.lotSize);
@@ -1686,11 +1686,14 @@ export function Ticket({
                 {sizeSays}
               </p>
             ) : null}
-            {bought && (bought.ok ? !desktop : bought.reason === 'below_minimum') && problemCode !== 'trade.below_min_notional' ? (
-              <p className="lt-note" data-testid="perps-ticket-value-size" data-size={bought.ok ? bought.size : undefined}>
-                {bought.ok
-                  ? t('Sized from value', { size: bought.size, base: market.baseAsset, lot: market.lotSize })
-                  : belowMinimumText(t, bought, market)}
+            {bought?.ok && !desktop ? (
+              <p className="lt-note" data-testid="perps-ticket-value-size" data-size={bought.size}>
+                {t('Sized from value', { size: bought.size, base: market.baseAsset, lot: market.lotSize })}
+              </p>
+            ) : null}
+            {bought && !bought.ok && bought.reason === 'below_minimum' && problemCode !== 'trade.below_min_notional' ? (
+              <p className="lt-note" data-testid="perps-ticket-value-size">
+                {belowMinimumText(t, bought, market)}
               </p>
             ) : null}
             {smallSize && problemCode !== 'trade.below_min_notional' ? (

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { parseAmount } from '../../../../shared/money';
+import { displayAmount, parseAmount } from '../../../../shared/money';
 import { useVenueRead } from '../../venue/shared-read';
 import {
   SPOT_CONDITIONAL_KINDS,
@@ -12,6 +12,10 @@ import {
 } from '../../venue-api';
 import { VENUE_POLL_MS, heldKeys, outcomeText, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
+import { SendReviewSheet } from '../../venue/SendReviewSheet';
+import { useSendReview, type SendReview } from '../../venue/use-send-review';
+import { ReviewRows, type ReviewRow } from '../futures/ProtectReview';
+import { samePrice } from '../futures/exit-figures';
 import { refusalOf, useExitSigner, useSignPrepared, type Refusal } from '../futures/VenueProtect';
 import { canonical } from '../futures/venue-protect-logic';
 import { useBalance } from '../futures/desk-view';
@@ -69,10 +73,9 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
   const [tif, setTif] = useState<'GTC' | 'IOC'>('GTC');
   const [size, setSize] = useState('');
   const [fields, setFields] = useState<Partial<Record<SpotField, string>>>({});
-  const [review, setReview] = useState<SpotFeeLeg[] | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
-  const busy = useRef(false);
+  const [sending, setSending] = useState(false);
   const counter = useRef(0);
   const [clientId, setClientId] = useState(() => spotClientId(Date.now(), 0));
   const list = useVenueRead((signal) => venue.spotOrders(owner, signal), `spot-orders:${owner}`, VENUE_POLL_MS);
@@ -80,11 +83,11 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
   const engine = (market.triggerSources ?? []).includes('last') && (kind === 'stop_limit' || kind === 'stop_market') ? 'venue' : 'engine';
   const shown = SPOT_FIELDS[kind];
 
+  const newDraft = () => setClientId(spotClientId(Date.now(), (counter.current += 1)));
   const redraft = () => {
-    setReview(null);
     setOutcome(null);
     setRefusal(null);
-    setClientId(spotClientId(Date.now(), (counter.current += 1)));
+    newDraft();
   };
 
   function request(): SpotConditionalRequest | Refusal {
@@ -113,56 +116,63 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
     return out;
   }
 
-  async function doReview() {
-    if (busy.current) return;
+  function askPlace() {
+    if (sending || review.stage !== 'idle') return;
     setRefusal(null);
     setOutcome(null);
-    const req = request();
-    if ('message' in req) return setRefusal(req);
-    busy.current = true;
-    try {
-      const answer = await venue.reviewSpotOrder(req);
-      if (!answer.ok) return setRefusal({ message: answer.message, code: answer.code ?? null });
-      setReview(answer.data.legs);
-    } finally {
-      busy.current = false;
-    }
+    const asked = request();
+    if ('message' in asked) return setRefusal(asked);
+    const chosen = engine === 'venue' || ENTRY_KINDS.has(kind) ? personSigner() : null;
+    if (chosen && 'refusal' in chosen) return setRefusal(chosen.refusal);
+    void review.open({ request: asked, where: engine, signer: chosen?.signer ?? null });
   }
 
-  async function place() {
-    if (busy.current) return;
-    setRefusal(null);
-    setOutcome(null);
-    const req = request();
-    if ('message' in req) return setRefusal(req);
-    if (engine === 'venue' || ENTRY_KINDS.has(kind)) {
-      const chosen = personSigner();
-      if ('refusal' in chosen) return setRefusal(chosen.refusal);
-      req.signer = chosen.signer;
-    }
-    busy.current = true;
-    try {
-      const created = await connected(() => venue.createSpotOrder(req));
-      if (!created.ok) return setRefusal({ message: created.message, code: created.code ?? null });
-      const made = created.data;
-      if (made.restsOn === 'venue') {
-        const answer = await sign(made);
-        const refused = refusalOf(answer, (r) => outcomeText(v, r));
-        if (refused) return setRefusal(refused);
-        if (made.prepared.venueClientOrderId) heldKeys(owner).set(made.prepared.venueClientOrderId, made.actionKey);
-        return setOutcome(t('Placed venue'));
+  const review = useSendReview<PlaceAsk, PlaceFacts>({
+    scope: `spot-conditional:${owner}:${market.symbol}`,
+    read: async (ask) => {
+      const legs = await venue.reviewSpotOrder(ask.request);
+      if (!legs.ok) {
+        setRefusal({ message: legs.message, code: legs.code ?? null });
+        return { ok: true, value: null };
       }
-      if (made.entry && !made.entry.signed) {
-        const answer = await sign(made.entry);
-        const refused = refusalOf(answer, (r) => outcomeText(v, r));
-        if (refused) return setRefusal(refused);
-        return setOutcome(t('Placed entry'));
+      return { ok: true, value: { ...ask, legs: legs.data.legs, readAt: new Date().toISOString() } };
+    },
+    check: async (was) => {
+      const legs = await venue.reviewSpotOrder(was.request);
+      if (!legs.ok) return { why: legs.message };
+      return sameLegs(was.legs, legs.data.legs) ? 'same' : 'changed';
+    },
+    send: async ({ request, signer }) => {
+      setSending(true);
+      try {
+        await place(signer ? { ...request, signer } : request);
+      } catch {
+        setRefusal({ message: t('Place unknown'), code: null });
+      } finally {
+        setSending(false);
+        list.reload();
       }
-      setOutcome(made.reused ? t('Placed same') : t('Placed engine'));
-    } finally {
-      busy.current = false;
-      list.reload();
+    },
+    noAnswer: t('Review unread'),
+  });
+
+  async function place(asked: SpotConditionalRequest) {
+    const created = await connected(() => venue.createSpotOrder(asked));
+    if (!created.ok)
+      return setRefusal({ message: created.reason === 'uncertain' ? t('Place unknown') : created.message, code: created.code ?? null });
+    const made = created.data;
+    const toSign = made.restsOn === 'venue' ? made : made.entry && !made.entry.signed ? made.entry : null;
+    if (toSign) {
+      const answer = await sign(toSign);
+      const refused = refusalOf(answer, (r) => outcomeText(v, r));
+      if (answer.kind === 'outcome') newDraft();
+      if (refused) return setRefusal(refused);
+      if (made.restsOn === 'venue' && made.prepared.venueClientOrderId)
+        heldKeys(owner).set(made.prepared.venueClientOrderId, made.actionKey);
+      return setOutcome(made.restsOn === 'venue' ? t('Placed venue') : t('Placed entry'));
     }
+    newDraft();
+    setOutcome(made.restsOn !== 'venue' && made.reused ? t('Placed same') : t('Placed engine'));
   }
 
   return (
@@ -205,23 +215,13 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
       </p>
       {engine === 'engine' ? <p className="lt-note">{t('where_engine_note', { venue: venueName })}</p> : null}
       {engine === 'engine' ? <AgentPermission owner={owner} /> : null}
-      <NumberField
-        label={t('Size', { base: market.baseAsset })}
-        value={size}
-        onChange={(x) => {
-          setSize(x);
-          setReview(null);
-        }}
-      />
+      <NumberField label={t('Size', { base: market.baseAsset })} value={size} onChange={setSize} />
       {shown.map((f) => (
         <NumberField
           key={`${kind}:${f}`}
           label={fieldLabel(t, kind, f)}
           value={fields[f] ?? ''}
-          onChange={(x) => {
-            setFields({ ...fields, [f]: x });
-            setReview(null);
-          }}
+          onChange={(x) => setFields({ ...fields, [f]: x })}
         />
       ))}
       {kind === 'bracket' || kind === 'oto' ? (
@@ -234,26 +234,135 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
         </div>
       ) : null}
       <div className="lt-row">
-        <Button tone="secondary" onClick={() => void doReview()}>
+        <Button
+          tone="primary"
+          busy={sending || review.stage === 'reading'}
+          disabled={sending || review.stage !== 'idle'}
+          onClick={askPlace}
+        >
           {t('Review')}
         </Button>
-        <Button tone="secondary" onClick={() => void place()}>
-          {t('Place')}
-        </Button>
       </div>
-      {review ? <ReviewRows legs={review} /> : null}
-      <RefusalAlert refusal={refusal} />
+      {review.shown ? <PlaceReview review={review} shown={review.shown} market={market} /> : null}
+      <RefusalAlert refusal={refusal ?? (review.problem && !review.shown ? { message: review.problem, code: null } : null)} />
       {outcome ? (
         <p role="status" data-testid="spot-conditional-outcome">
           {outcome}
         </p>
       ) : null}
-      <PendingList orders={mine} loaded={list.data !== null} failure={list.failure?.message ?? null} onChanged={list.reload} />
+      <PendingList
+        owner={owner}
+        orders={mine}
+        market={market}
+        loaded={list.data !== null}
+        failure={list.failure?.message ?? null}
+        onChanged={list.reload}
+      />
     </div>
   );
 }
 
-function ReviewRows({ legs }: { legs: SpotFeeLeg[] }) {
+interface PlaceAsk {
+  readonly request: SpotConditionalRequest;
+  readonly where: 'venue' | 'engine';
+  readonly signer: SpotConditionalRequest['signer'] | null;
+}
+
+interface PlaceFacts extends PlaceAsk {
+  readonly legs: readonly SpotFeeLeg[];
+  readonly readAt: string;
+}
+
+const LEG_TERMS = ['role', 'side', 'price', 'quantity', 'venueFeeBps', 'builderFeeBps', 'estimatedFee'] as const;
+const sameLegs = (was: readonly SpotFeeLeg[], now: readonly SpotFeeLeg[]) =>
+  was.length === now.length && was.every((leg, i) => LEG_TERMS.every((term) => leg[term] === now[i]![term]));
+
+const sizeLine = (t: CT, order: { side: 'buy' | 'sell'; quantity: string }, market: VenueMarket | null) =>
+  `${t(`side_${order.side}`)} ${displayAmount(order.quantity)}${market ? ` ${market.baseAsset}` : ''}`;
+
+const PRICE_FIELDS = ['entryPrice', 'takeProfitPrice', 'triggerPrice', 'limitPrice', 'closePrice'] as const;
+
+function PlaceReview({ review, shown, market }: { review: SendReview<PlaceAsk, PlaceFacts>; shown: PlaceFacts; market: VenueMarket }) {
+  const { t } = spotConditionalCopy.useCopy();
+  const { request, where, legs } = shown;
+  const rows: ReviewRow[] = [
+    ['kind', t('col_kind'), t(`kind_${request.kind}`), request.kind],
+    ['order', t('col_side'), sizeLine(t, request, market), request.quantity],
+    ...PRICE_FIELDS.flatMap((field): ReviewRow[] => {
+      const price = request[field];
+      return price ? [[field, fieldLabel(t, request.kind, field), `${displayAmount(price)} ${market.quoteAsset}`, price]] : [];
+    }),
+    ...(request.entryTif ? [['tif', t('Entry tif'), t(`tif_${request.entryTif}`), request.entryTif] as const] : []),
+    ['where', t('col_where'), where === 'venue' ? t('where_venue') : t('where_engine'), where],
+  ];
+  return (
+    <SendReviewSheet
+      review={review}
+      testId="spot-conditional-place"
+      title={t('Place title', { kind: t(`kind_${request.kind}`), symbol: market.symbol })}
+      confirmLabel={t('Place')}
+      asOf={shown.readAt}
+    >
+      <ReviewRows rows={rows} />
+      <LegFees legs={legs} />
+    </SendReviewSheet>
+  );
+}
+
+interface ChangeFacts {
+  readonly change: 'cancel' | { readonly triggerPrice: string; readonly limitPrice?: string };
+  readonly order: SpotConditionalView;
+}
+
+const sameOrder = (was: SpotConditionalView, now: SpotConditionalView) =>
+  was.status === now.status &&
+  samePrice(was.quantity, now.quantity) &&
+  was.triggerPrice === now.triggerPrice &&
+  was.limitPrice === now.limitPrice &&
+  was.legs.length === now.legs.length &&
+  was.legs.every((leg, i) => leg.status === now.legs[i]!.status && leg.filled === now.legs[i]!.filled);
+
+function ChangeReview({
+  review,
+  shown,
+  market,
+}: {
+  review: SendReview<ChangeFacts['change'], ChangeFacts>;
+  shown: ChangeFacts;
+  market: VenueMarket;
+}) {
+  const { t } = spotConditionalCopy.useCopy();
+  const { change, order } = shown;
+  const price = (value: string) => `${displayAmount(value)} ${market.quoteAsset}`;
+  const names = { kind: t(`kind_${order.kind}`), symbol: order.symbol };
+  const now: ReviewRow[] = [
+    ['kind', t('col_kind'), names.kind, order.kind],
+    ['order', t('col_side'), sizeLine(t, order, market), order.quantity],
+    ...(order.triggerPrice ? [['from', t('Trigger now'), price(order.triggerPrice), order.triggerPrice] as const] : []),
+    ...(order.limitPrice ? [['from-limit', t('Limit now'), price(order.limitPrice), order.limitPrice] as const] : []),
+    ...(order.referencePrice ? [['reference', t('col_reference'), price(order.referencePrice), order.referencePrice] as const] : []),
+  ];
+  const next: ReviewRow[] =
+    change === 'cancel'
+      ? []
+      : [
+          ['to', t('Modify trigger'), price(change.triggerPrice), change.triggerPrice],
+          ...(change.limitPrice ? [['to-limit', t('Modify limit'), price(change.limitPrice), change.limitPrice] as const] : []),
+        ];
+  return (
+    <SendReviewSheet
+      review={review}
+      testId={change === 'cancel' ? 'spot-conditional-cancel' : 'spot-conditional-modify'}
+      title={t(change === 'cancel' ? 'Cancel title' : 'Modify title', names)}
+      confirmLabel={t(change === 'cancel' ? 'Cancel confirm' : 'Modify confirm')}
+      asOf={null}
+    >
+      <ReviewRows rows={[...now, ...next]} />
+    </SendReviewSheet>
+  );
+}
+
+function LegFees({ legs }: { legs: readonly SpotFeeLeg[] }) {
   const { t } = spotConditionalCopy.useCopy();
   return (
     <section aria-label={t('Review title')} data-testid="spot-conditional-review" className="lt-stack">
@@ -320,13 +429,32 @@ export function AgentPermission({ owner }: { owner: string }) {
     }
   }
 
+  const readEnds = async (): Promise<{ ends: readonly SpotConditionalView[] } | null> => {
+    const list = await venue.spotOrders(owner);
+    return list.ok ? { ends: list.data.orders.filter((o) => LIVE.has(o.status)) } : null;
+  };
+  const revokeReview = useSendReview<true, { ends: readonly SpotConditionalView[] }>({
+    scope: `spot-revoke:${owner}`,
+    read: async () => {
+      const now = await readEnds();
+      return now ? { ok: true, value: now } : { ok: false, why: t('Orders unread') };
+    },
+    check: async (was) => {
+      const now = await readEnds();
+      if (!now) return { why: t('Orders unread') };
+      return now.ends.length === was.ends.length && now.ends.every((o, i) => o.id === was.ends[i]!.id) ? 'same' : 'changed';
+    },
+    send: () => revoke().catch(() => setRefusal({ message: t('Change unknown'), code: null })),
+    noAnswer: t('Orders unread'),
+  });
+
   async function revoke() {
     if (busy.current) return;
     busy.current = true;
     setRefusal(null);
     try {
       const res = await venue.revokeSpotAgent(owner);
-      if (!res.ok) return setRefusal({ message: res.message, code: res.code ?? null });
+      if (!res.ok) return setRefusal({ message: res.reason === 'uncertain' ? t('Change unknown') : res.message, code: res.code ?? null });
       setAccepted(false);
       if (res.data.revoke) {
         const answer = await sign(res.data.revoke);
@@ -357,7 +485,7 @@ export function AgentPermission({ owner }: { owner: string }) {
                 {t('Agent renew')}
               </Button>
             ) : null}
-            <Button tone="secondary" onClick={() => void revoke()}>
+            <Button tone="secondary" onClick={() => void revokeReview.open(true)}>
               {t('Agent revoke')}
             </Button>
           </div>
@@ -370,7 +498,7 @@ export function AgentPermission({ owner }: { owner: string }) {
             {t('Agent approve')}
           </Button>
           {revokePending ? (
-            <Button tone="secondary" onClick={() => void revoke()}>
+            <Button tone="secondary" onClick={() => void revokeReview.open(true)}>
               {t('Agent revoke')}
             </Button>
           ) : null}
@@ -379,18 +507,38 @@ export function AgentPermission({ owner }: { owner: string }) {
         <p className="lt-note">{t('Agent checking')}</p>
       )}
       {revokedNote && !approved ? <p role="status">{t('Agent revoked')}</p> : null}
-      <RefusalAlert refusal={refusal} />
+      <RefusalAlert
+        refusal={refusal ?? (revokeReview.problem && !revokeReview.shown ? { message: revokeReview.problem, code: null } : null)}
+      />
+      {revokeReview.shown ? (
+        <SendReviewSheet
+          review={revokeReview}
+          testId="spot-revoke-review"
+          title={t('Revoke title')}
+          confirmLabel={t('Revoke confirm')}
+          asOf={null}
+        >
+          <p>{revokeReview.shown.ends.length === 0 ? t('Revoke none') : t('Revoke orders', { count: revokeReview.shown.ends.length })}</p>
+          <ReviewRows
+            rows={revokeReview.shown.ends.map((o) => [o.id, `${t(`kind_${o.kind}`)} ${o.symbol}`, sizeLine(t, o, null), o.quantity])}
+          />
+        </SendReviewSheet>
+      ) : null}
     </section>
   );
 }
 
 function PendingList({
+  owner,
   orders,
+  market,
   loaded,
   failure,
   onChanged,
 }: {
+  owner: string;
   orders: SpotConditionalView[];
+  market: VenueMarket;
   loaded: boolean;
   failure: string | null;
   onChanged: () => void;
@@ -418,7 +566,7 @@ function PendingList({
           </thead>
           <tbody>
             {orders.map((o) => (
-              <PendingRow key={o.id} order={o} onChanged={onChanged} />
+              <PendingRow key={o.id} owner={owner} order={o} market={market} onChanged={onChanged} />
             ))}
           </tbody>
         </table>
@@ -445,7 +593,17 @@ function legLine(t: CT, leg: SpotLegView, asset: (leg: SpotLegView) => string, s
   });
 }
 
-function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onChanged: () => void }) {
+function PendingRow({
+  owner,
+  order: o,
+  market,
+  onChanged,
+}: {
+  owner: string;
+  order: SpotConditionalView;
+  market: VenueMarket;
+  onChanged: () => void;
+}) {
   const { timeZone } = usePreferences();
   const { t } = spotConditionalCopy.useCopy();
   const balance = useBalance();
@@ -458,21 +616,47 @@ function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onCha
   const live = LIVE.has(o.status);
   const modifiable = live && o.kind !== 'oto' && o.triggerPrice !== null;
 
-  async function cancel() {
+  const orderNow = async (): Promise<{ order: SpotConditionalView } | { why: string }> => {
+    const list = await venue.spotOrders(owner);
+    if (!list.ok) return { why: t('Orders unread') };
+    const order = list.data.orders.find((one) => one.id === o.id);
+    return order && (LIVE.has(order.status) || order.status === 'fired') ? { order } : { why: t('Order gone') };
+  };
+  const review = useSendReview<ChangeFacts['change'], ChangeFacts>({
+    scope: `spot-change:${o.id}`,
+    read: async (change) => {
+      const now = await orderNow();
+      return 'why' in now ? { ok: false, why: now.why } : { ok: true, value: { change, order: now.order } };
+    },
+    check: async (was) => {
+      const now = await orderNow();
+      return 'why' in now ? now : sameOrder(was.order, now.order) ? 'same' : 'changed';
+    },
+    send: async ({ change }) => {
+      const answer = await (change === 'cancel' ? venue.cancelSpotOrder(o.id) : venue.modifySpotOrder(o.id, change)).catch(() => null);
+      if (answer?.ok) setEditing(false);
+      else
+        setRefusal(
+          answer === null || answer.reason === 'uncertain'
+            ? { message: t('Change unknown'), code: null }
+            : { message: answer.message, code: answer.code ?? null },
+        );
+      onChanged();
+    },
+    noAnswer: t('Orders unread'),
+  });
+  const takesLimit = o.kind === 'stop_limit' || o.limitPrice !== null;
+
+  function askSave() {
     setRefusal(null);
-    const answer = await venue.cancelSpotOrder(o.id);
-    if (!answer.ok) setRefusal({ message: answer.message, code: answer.code ?? null });
-    onChanged();
+    if (!positive(trigger)) return setRefusal({ message: t('Field invalid', { field: t('Modify trigger') }), code: null });
+    if (takesLimit && !positive(limit)) return setRefusal({ message: t('Field invalid', { field: t('Modify limit') }), code: null });
+    void review.open({ triggerPrice: canonical(trigger), ...(takesLimit ? { limitPrice: canonical(limit) } : {}) });
   }
 
-  async function save() {
+  function askCancel() {
     setRefusal(null);
-    const body: { triggerPrice: string; limitPrice?: string } = { triggerPrice: canonical(trigger) };
-    if (o.kind === 'stop_limit' || o.limitPrice !== null) body.limitPrice = canonical(limit);
-    const answer = await venue.modifySpotOrder(o.id, body);
-    if (!answer.ok) return setRefusal({ message: answer.message, code: answer.code ?? null });
-    setEditing(false);
-    onChanged();
+    void review.open('cancel');
   }
 
   const asset = (leg: SpotLegView) => leg.lockedAsset ?? '';
@@ -529,21 +713,26 @@ function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onCha
           {editing ? (
             <span className="lt-stack-tight lt-tight">
               <NumberField label={t('Modify trigger')} value={trigger} onChange={setTrigger} />
-              {o.kind === 'stop_limit' || o.limitPrice !== null ? (
-                <NumberField label={t('Modify limit')} value={limit} onChange={setLimit} />
-              ) : null}
-              <Button tone="primary" size="sm" onClick={() => void save()}>
+              {takesLimit ? <NumberField label={t('Modify limit')} value={limit} onChange={setLimit} /> : null}
+              <Button tone="primary" size="sm" disabled={review.stage !== 'idle'} onClick={askSave}>
                 {t('Save')}
               </Button>
             </span>
           ) : null}
           {live || resting ? (
-            <Button size="sm" tone="secondary" aria-label={`${t('Cancel')} ${o.clientOrderId}`} onClick={() => void cancel()}>
+            <Button
+              size="sm"
+              tone="secondary"
+              aria-label={`${t('Cancel')} ${o.clientOrderId}`}
+              disabled={review.stage !== 'idle'}
+              onClick={askCancel}
+            >
               {t('Cancel')}
             </Button>
           ) : null}
-          <RefusalAlert refusal={refusal} />
+          <RefusalAlert refusal={refusal ?? (review.problem && !review.shown ? { message: review.problem, code: null } : null)} />
         </span>
+        {review.shown ? <ChangeReview review={review} shown={review.shown} market={market} /> : null}
       </td>
     </tr>
   );

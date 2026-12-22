@@ -21,6 +21,7 @@ import { VenueRoutes } from './VenueRoutes';
 import { VenueCollateral } from './VenueRisk';
 import { feeBasis, netAt } from './exit-figures';
 import { Ticket } from './VenueTicket';
+import { useOrderTypedBeforeWallet } from './access-draft';
 const Blotter = lazyPart(() => import('./VenueBlotter').then((m) => ({ default: m.Blotter })));
 const RecentOrders = lazyPart(() => import('./VenueBlotter').then((m) => ({ default: m.RecentOrders })));
 export const preloadBlotter = () => Promise.all([Blotter.preload(), RecentOrders.preload()]);
@@ -82,6 +83,7 @@ export function UnlistedNotice({ owner, unlisted, shown }: { owner: string | nul
 }
 
 export function TicketRead(props: Omit<React.ComponentProps<typeof Ticket>, 'account'>) {
+  useOrderTypedBeforeWallet(props.owner, props.market.symbol);
   return <Ticket {...props} account={useVenueAccount(props.owner, { positions: true })} />;
 }
 

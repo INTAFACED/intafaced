@@ -1,5 +1,5 @@
 import type { CommandValues } from '../shared/command-values';
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState, type ComponentProps } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { Search } from 'lucide-react';
 import { CommandBuy } from '../features/trade';
@@ -50,7 +50,7 @@ export type Held = ReturnType<typeof useHeldSearch>;
 
 export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: boolean; words?: string; helpCap?: number | null }) {
   const { t } = shellCopy.useCopy();
-  const [buy, setBuy] = useState<{ asset: string; symbol: string } | null>(null);
+  const [buy, setBuy] = useState<Omit<ComponentProps<typeof CommandBuy>, 'onClose'> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -97,10 +97,20 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
     }
   }
 
+  function toggleActions(): boolean {
+    const menu = boxRef.current?.querySelector<HTMLDetailsElement>('.finder-pane[data-actions]');
+    if (!menu) return false;
+    menu.open = !menu.open;
+    (menu.open ? menu.querySelector('input') : inputRef.current)?.focus();
+    return true;
+  }
+
   useSearchBox({
     shown: open,
     open: show,
-    close: () => close(true),
+    close: () => {
+      if (!toggleActions()) close(true);
+    },
     slashText: () => (location.pathname.startsWith('/trade') ? undefined : '/'),
   });
   useEventListener<globalThis.KeyboardEvent>(
@@ -172,9 +182,9 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
         <Suspense fallback={null}>
           <Finder
             held={held}
-            onBuy={(asset, symbol) => {
+            onBuy={({ asset, symbol, side, amount, inCoin = false }) => {
               setOpen(false);
-              setBuy({ asset, symbol });
+              setBuy({ asset, symbol, side, start: amount ? { amount, inCoin } : undefined });
             }}
             helpCap={helpCap}
             inputRef={inputRef}

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ProtectionView, VenueFill, VenueOrder } from '../../venue-api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
-import { lostStop, positionStart } from './lost-stop';
+import { lostStop, ofOpenPosition, positionStart } from './lost-stop';
 
 const LONG = { symbol: 'ETH-PERP', side: 'long' as const, size: '0.03' };
 
@@ -104,4 +104,16 @@ describe('when the open position began', () => {
     const began = positionStart(LONG, [fill('buy', '0.01', '10:40:14')]);
     expect(began).toMatchObject({ start: Date.parse('2026-12-05T10:40:14.000Z'), complete: false });
   });
+});
+
+// Catches: Exit orders opening on a cancelled stop, with the one that still protects the position under it.
+it('lists the exits that still work before the ended ones, newest first within each', () => {
+  const exits = [
+    stop({ id: 'old', placedAt: '2026-12-05T10:40:16.000Z' }),
+    stop({ id: 'new', placedAt: '2026-12-05T10:42:16.000Z' }),
+    stop({ id: 'armed', status: 'armed', placedAt: '2026-12-05T10:41:16.000Z' }),
+    stop({ id: 'firing', status: 'triggered', placedAt: '2026-12-05T10:40:20.000Z' }),
+  ];
+  for (const fills of [OPENED, null])
+    expect(ofOpenPosition(LONG, exits, fills).map((p) => p.id)).toEqual(['firing', 'armed', 'new', 'old']);
 });
