@@ -232,9 +232,7 @@ export function Contracts({
           />
         ) : null}
         {owner ? <WalletBar /> : null}
-        {owner && !(desktop && needsSession) ? (
-          <VenueSessionPanel session={session} owner={owner} status={status} standing={desktop} />
-        ) : null}
+        {owner ? <VenueSessionPanel session={session} owner={owner} status={status} standing={desktop} /> : null}
         {owner && market.marginAccount?.known ? (
           <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} />
         ) : null}
