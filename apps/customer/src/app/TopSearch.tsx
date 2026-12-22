@@ -1,5 +1,5 @@
 import type { CommandValues } from '../shared/command-values';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { CommandBuy } from '../features/trade/PortfolioTicket';
 import { SearchKey } from '@intafaced/ui/app';
@@ -64,7 +64,7 @@ export function TopSearch({
   onLoadFailed?: () => void;
 }) {
   const { t } = shellCopy.useCopy();
-  const [buy, setBuy] = useState<{ asset: string; symbol: string } | null>(null);
+  const [buy, setBuy] = useState<Omit<ComponentProps<typeof CommandBuy>, 'onClose'> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -123,10 +123,20 @@ export function TopSearch({
     }
   }
 
+  function toggleActions(): boolean {
+    const menu = boxRef.current?.querySelector<HTMLDetailsElement>('.finder-pane[data-actions]');
+    if (!menu) return false;
+    menu.open = !menu.open;
+    (menu.open ? menu.querySelector('input') : inputRef.current)?.focus();
+    return true;
+  }
+
   useSearchBox({
     shown: open,
     open: show,
-    close: () => close(true),
+    close: () => {
+      if (!toggleActions()) close(true);
+    },
     slashText: () => {
       if (desk && !currentPreferences().deskKeys) return null;
       return location.pathname.startsWith('/trade') ? undefined : '/';
@@ -186,9 +196,9 @@ export function TopSearch({
         <HeldWhileLoading onType={typeEarly} onCancel={() => close(true)} onFail={loadFailed}>
           <Finder
             held={held}
-            onBuy={(asset, symbol) => {
+            onBuy={({ asset, symbol, side, amount, inCoin = false }) => {
               setOpen(false);
-              setBuy({ asset, symbol });
+              setBuy({ asset, symbol, side, start: amount ? { amount, inCoin } : undefined });
             }}
             helpCap={helpCap}
             inputRef={inputRef}
