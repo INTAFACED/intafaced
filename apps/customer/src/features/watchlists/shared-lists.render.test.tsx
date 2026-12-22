@@ -58,6 +58,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+// Catches: a list lost because two widgets each saved their own copy of the lists; each copy is valid by itself.
 it('a list made in one widget is in every other widget at once, and the next edit from there keeps both', async () => {
   expect([seen('left'), seen('right')]).toEqual(['Majors', 'Majors']);
   await act(async () => void (await widgets.left!.commit((latest) => createList(latest, 'Scalps'))));
@@ -67,6 +68,7 @@ it('a list made in one widget is in every other widget at once, and the next edi
   expect(account.value.map((list) => list.name)).toEqual(['Majors', 'Scalps', 'Memes']);
 });
 
+// Catches: a trader adding the same market twice, because the first press shows nothing until the server answers.
 it('an edit shows before the account answers', async () => {
   hold = true;
   let saved: Promise<unknown> = Promise.resolve();
@@ -82,6 +84,7 @@ it('an edit shows before the account answers', async () => {
   expect(account.version).toBe(2);
 });
 
+// Catches: an edit made on a laptop overwritten from the desktop, which still held the older lists; each version is valid.
 it('coming back to the window shows what another computer changed', async () => {
   account = { version: 2, value: createList(account.value, 'From the laptop') };
   vi.setSystemTime(Date.parse('2026-12-22T01:01:00Z'));

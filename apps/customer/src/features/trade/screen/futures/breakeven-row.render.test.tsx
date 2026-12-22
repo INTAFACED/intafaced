@@ -55,6 +55,7 @@ const STATUS: VenueUp = {
 let host: HTMLDivElement;
 let root: Root | null = null;
 const COSTS = { openingFees: '1', closeFeeBps: '3', entryPrice: '3000', triggerPrice: '3002.1', replaces: [] };
+const MARK_PAST_BREAKEVEN = { long: '3050', short: '2950' };
 let worked = { ...COSTS, side: 'sell', quantity: '' };
 let first = '';
 let second = '';
@@ -66,7 +67,8 @@ beforeEach(async () => {
   host = document.createElement('div');
   document.body.append(host);
   const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
-  const held = recorded.positions[0]!;
+  const position = recorded.positions[0]!;
+  const held = { ...position, markPrice: MARK_PAST_BREAKEVEN[position.side] };
   first = held.symbol;
   worked = { ...worked, side: held.side === 'long' ? 'sell' : 'buy', quantity: held.size };
   second = recorded.markets.find((m) => m.kind === 'perpetual' && m.symbol !== first)!.symbol;

@@ -6,7 +6,7 @@ import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import type { VenueMarket } from '../../venue-api';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
 import { percentOf } from '../futures/venue-risk-logic';
-import { dayMove, type QuoteRow } from './quotes/desk-quotes-state';
+import type { QuoteRow } from './quotes/desk-quotes-state';
 import type { DeskColumnKeys } from '../../venue/table-view';
 
 export const PERPS_LIST = 'venue-perpetuals';
@@ -110,7 +110,6 @@ export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: 
   const ticker = market ? tickers[symbol] : undefined;
   const q = market ? quote : undefined;
   const mark = market?.mark.known ? market.mark.value : (q?.last ?? null);
-  const move = q ? dayMove(q) : null;
   return {
     id: symbol,
     symbol: market?.baseAsset ?? symbol,
@@ -120,8 +119,8 @@ export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: 
     market,
     kind: market ? market.kind : 'unlisted',
     mark,
-    dayChange: move?.change ?? null,
-    dayChangePct: move?.ratio ?? null,
+    dayChange: ticker?.change24h ?? null,
+    dayChangePct: ticker?.changePct24h ?? null,
     dayVolume: ticker?.quoteVolume24h ?? null,
     bid: q?.bid ?? null,
     ask: q?.ask ?? null,
@@ -397,6 +396,18 @@ function lettersOff(a: string, b: string): number {
     rows.push(row);
   }
   return rows[a.length]![b.length]!;
+}
+
+export function busiestFirst(markets: readonly VenueMarket[], tickers: Tickers = {}): string[] {
+  const volumes = markets.map((m) => scaledOrNull(tickers[m.symbol]?.quoteVolume24h ?? null));
+  const held = markets.map(openInterestValue);
+  const sizes = [volumes, held].find((read) => read.some((size) => size !== null));
+  if (!sizes) return markets.map((m) => m.symbol);
+  return markets
+    .map((m, at) => ({ symbol: m.symbol, size: sizes[at] ?? 0n }))
+    .filter(({ size }) => size > 0n)
+    .sort((a, b) => (a.size === b.size ? 0 : a.size < b.size ? 1 : -1))
+    .map(({ symbol }) => symbol);
 }
 
 function openInterestValue(m: VenueMarket): bigint | null {

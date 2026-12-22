@@ -119,15 +119,15 @@ const line = (kind: 'stop' | 'target') => document.querySelector(`[data-testid="
 describe('the chart’s stop and target lines under privacy mode', () => {
   it('privacy off: each line carries its profit or loss in the quote asset', () => {
     draw(false);
-    expect(line('stop')).toContain('-7.50 USDC');
+    expect(line('stop')).toContain('−7.50 USDC');
     expect(line('target')).toContain('+10.00 USDC');
   });
 
   // Catches: the chart's stop label going back to the raw fraction, -7.49385 USDC; the other line tests use whole-cent results, so they cannot tell.
   it('a stop whose loss is no whole cent labels it to the cent, never the raw fraction (#14972)', () => {
     draw(false, ['2850.123', '3200']);
-    expect(line('stop')).toContain('-7.49 USDC');
-    expect(line('stop')).not.toContain('-7.49385');
+    expect(line('stop')).toContain('−7.49 USDC');
+    expect(line('stop')).not.toContain('7.49385');
   });
 
   it('privacy on: no line, price or handle is drawn, for the eye or a screen reader; all return when shown (#12734)', () => {
@@ -135,7 +135,7 @@ describe('the chart’s stop and target lines under privacy mode', () => {
     expect(document.querySelector('[data-testid^="exit-line-"]')).toBeNull();
     expect(document.body.innerHTML).not.toMatch(/2,?850|3,?200|3,?000/);
     draw(false);
-    expect(line('stop')).toContain('Stop 2,850 · -7.50 USDC');
+    expect(line('stop')).toContain('Stop 2,850 · −7.50 USDC');
     expect(line('target')).toContain('Target 3,200 · +10.00 USDC');
   });
 });
@@ -150,10 +150,10 @@ it('a narrow chart on a computer names its stop and target by price alone', () =
 // Catches: a desk label that ends in "R not known" when the risk is not known, or a phone label that changes with it; the words are plain strings, so either type-checks.
 it('a stop whose risk is not known says its price and result alone on the desk, and keeps its words on the phone', () => {
   draw(false, ['2850', '3200'], { summit: true });
-  expect(line('stop')).toBe('Stop 2,850 · -7.50 USDC');
+  expect(line('stop')).toBe('Stop 2,850 · −7.50 USDC');
   expect(line('target')).toBe('Target 3,200 · +10.00 USDC');
   draw(false);
-  expect(line('stop')).toBe('Stop 2,850 · -7.50 USDC · R not known');
+  expect(line('stop')).toBe('Stop 2,850 · −7.50 USDC · R not known');
 });
 
 describe('the Breakeven key on a phone’s chart', () => {

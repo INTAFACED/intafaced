@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Button, Segmented } from '@intafaced/ui/lit';
+import { appProductNow } from '@intafaced/ui/product';
 import { DecimalInput, KeyValue } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../../shared/money';
 import type { VenueMarket } from '../../venue-api';
 import { fractionDigits } from '../../../../data/decimal';
 import { fmtPctPoints, fmtPrice } from '../../../../data/format';
 import { calculateVenueMargin, type VenueCalcResult } from './venue-calculator-logic';
+import { onDesk, signedText } from './signed';
 import { venueCalculatorCopy } from './venue-calculator-copy';
 import { percentOf } from './venue-risk-logic';
 
@@ -51,6 +53,8 @@ export function VenueCalculator({
     asked && candidate ? { side, cross: backing !== null, result: candidate } : null;
 
   const money = (value: string | null, fallback: string) => (value === null ? fallback : `${displayAmount(value)} ${quote}`);
+  const result = (value: string | null, fallback: string) =>
+    value === null ? fallback : `${onDesk(signedText(displayAmount(value)), displayAmount(value))} ${quote}`;
   const notPublished = t('Not published', { venue: venueName });
   const notEntered = t('Not entered');
 
@@ -194,10 +198,13 @@ export function VenueCalculator({
                     ? notPublished
                     : `${fmtPrice(shown.result.liquidationPrice, market.tickSize)} ${quote}`,
               },
-              { label: t('P&L at exit'), value: money(shown.result.pnl, notEntered) },
+              { label: t('P&L at exit'), value: result(shown.result.pnl, notEntered) },
               {
                 label: t('Return on margin'),
-                value: shown.result.roePercent === null ? notEntered : fmtPctPoints(shown.result.roePercent, { signed: false }),
+                value:
+                  shown.result.roePercent === null
+                    ? notEntered
+                    : fmtPctPoints(shown.result.roePercent, { signed: appProductNow() === 'desktop' }),
               },
               {
                 label: t('Estimated fees'),
@@ -205,7 +212,7 @@ export function VenueCalculator({
               },
               {
                 label: t('P&L after fees'),
-                value: exitPrice.trim() === '' ? notEntered : money(shown.result.netPnl, notPublished),
+                value: exitPrice.trim() === '' ? notEntered : result(shown.result.netPnl, notPublished),
               },
             ]}
           />

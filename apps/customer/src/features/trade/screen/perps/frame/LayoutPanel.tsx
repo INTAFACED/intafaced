@@ -250,6 +250,8 @@ export function LayoutPanel({
         ]
       : [];
   });
+  const firstOnMarket = same.find((one) => marketOf(desk, one, deskMarket).symbol === shown.symbol) === panel;
+  const spotChart = isChart && shown.kind === 'spot' ? spotChartOf(parts, shown, firstOnMarket) : undefined;
   const removable = canRemove(desk, panel.id);
   const removeItem = {
     key: 'remove',
@@ -282,6 +284,7 @@ export function LayoutPanel({
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
       : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
     items: [
+      ...(wide && !summit ? (spotChart?.items ?? []) : []),
       ...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]),
       ...syncItems,
       ...shareItems,
@@ -314,7 +317,6 @@ export function LayoutPanel({
       if (lifted) liftByKeys(lifted);
     },
   };
-  const firstOnMarket = same.find((one) => marketOf(desk, one, deskMarket).symbol === shown.symbol) === panel;
   const hostsTotals = panel === totalsHost(desk);
   const totals = hostsTotals ? <div data-testid="perps-totals">{parts.totals}</div> : null;
   const totalsHere = hostsTotals && parts.account && panel.type !== 'account' ? parts.account(totals) : totals;
@@ -329,7 +331,7 @@ export function LayoutPanel({
   if (isChart)
     return (
       <WhenNear always={false} tall>
-        <WithLayers key={shown.symbol} parts={parts} shown={shown}>
+        <WithLayers parts={parts} shown={shown}>
           {(layers) => (
             <PerpsChart
               view={chartView}
@@ -337,6 +339,7 @@ export function LayoutPanel({
               own={panel.id === unsavedChart ? undefined : own}
               onHost={(host) => onChartHost(panel.id, host)}
               market={shown}
+              followsRows={colour !== undefined || same.length === 1}
               test={parts.status.test}
               venueId={parts.status.venue.id}
               venueName={parts.status.venue.displayName}
@@ -345,10 +348,9 @@ export function LayoutPanel({
               name={name}
               testId={testId}
               bookStartsOpen={
-                (parts.kind === 'spot' && !summit) ||
-                ((roomForBook || visitor) && same.length === 1 && !linkedBook && !leavesBookShut(desk))
+                (parts.kind === 'spot' && !wide) || ((roomForBook || visitor) && same.length === 1 && !linkedBook && !leavesBookShut(desk))
               }
-              spot={shown.kind === 'spot' ? spotChartOf(parts, shown, firstOnMarket) : undefined}
+              spot={spotChart}
               onAlertAt={(price) => openAlert(shown.symbol, price)}
               alertItems={[
                 {

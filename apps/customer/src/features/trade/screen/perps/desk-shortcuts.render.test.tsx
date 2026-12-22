@@ -57,6 +57,7 @@ afterEach(() => {
   host.remove();
 });
 
+// Catches: one key left on both Buy and Sell, or taken from Sell without a word; both are valid sets of keys and the next press sends an order.
 it('a key another action holds is named under the row being changed, and a second press moves it there', async () => {
   await press('KeyS', 's');
   expect(row('buyMarket').querySelector('[role="alert"]')!.textContent).toBe(
@@ -69,6 +70,7 @@ it('a key another action holds is named under the row being changed, and a secon
   expect(row('buyMarket').querySelector('[role="status"]')!.textContent).toBe('“Buy at market” is now S. “Sell at market” has no key.');
 });
 
+// Catches: a trading key moved to another action by a different key than the one that was warned about; the key set stays valid.
 it('a different key after a refusal is taken as its own choice, and never moves the first one', async () => {
   await press('KeyS', 's');
   await press('KeyF', 'f');
@@ -79,6 +81,7 @@ it('a different key after a refusal is taken as its own choice, and never moves 
   expect(boundKey(held.keys, 'flatten')?.code).toBe('KeyF');
 });
 
+// Catches: a trading key shown as changed when the account still holds the old one, so the next press does something else.
 it('a key that could not be saved says so in words and keeps the old one', async () => {
   refuse = 'reply.unknown';
   await press('KeyV', 'v');
@@ -88,6 +91,7 @@ it('a key that could not be saved says so in words and keeps the old one', async
   expect(boundKey(held.keys, 'buyMarket')?.code).toBe('KeyB');
 });
 
+// Catches: a drawing key that works but is listed nowhere, so a trader who types it by accident can't find out what it did.
 it('every key that picks a drawing tool is listed with the words of what it draws', () => {
   act(() => at('tab-chart')!.click());
   const rows = [...host.querySelectorAll('.lo-kb-row')].map((one) => [

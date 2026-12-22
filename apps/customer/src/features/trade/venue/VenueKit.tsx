@@ -5,7 +5,8 @@ import { Button, Checkbox, HIDDEN_MASK } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { useDeskTable, type DeskColumnKeys } from './table-view';
 import type { ApiResult } from '../../../shared/api';
-import { displayAmount } from '../../../shared/money';
+import { UNKNOWN } from '../../../data/format';
+import { displayAmount, parseAmount } from '../../../shared/money';
 import { WalletProvider, signWithSessionKey, useConnectWallet, useEmbeddedWalletAddress, useWallet } from '../../protocol';
 import {
   keys,
@@ -32,6 +33,7 @@ import { VENUE_POLL_MS } from './poll';
 import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../screen/futures/desk-view';
+import { onDesk, signedText } from '../screen/futures/signed';
 import { useRowPick } from '../screen/perps/panel-market';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
@@ -677,7 +679,10 @@ export function FillsTable({
               key: 'realised',
               label: t('Realised result'),
               align: 'end',
-              cell: (r) => shown((r.kind === 'fill' ? r.fill.realisedPnl : r.group.realisedPnl) ?? '—'),
+              cell: (r) => {
+                const realised = (r.kind === 'fill' ? r.fill.realisedPnl : r.group.realisedPnl) ?? '—';
+                return shown(desk ? onDesk(signedText(realised), realised) : realised);
+              },
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             ...(tagOf
@@ -751,6 +756,11 @@ export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: 
         source: word(t, 'source', o.trigger.source),
       })
     : word(t, 'type', o.type);
+}
+
+function orderLockWords(o: Pick<VenueOrder, 'locked' | 'lockedAsset'>, amount: (text: string) => string): string {
+  const coin = o.lockedAsset.replace(/-PERP$/, '');
+  return coin !== o.lockedAsset && parseAmount(o.locked) === 0n ? UNKNOWN : `${amount(o.locked)} ${coin}`;
 }
 
 export function OrdersTable({
@@ -876,7 +886,7 @@ export function OrdersTable({
               key: 'locked',
               label: t('Locked'),
               align: 'end',
-              cell: (o) => `${amount(o.locked)} ${o.lockedAsset}`,
+              cell: (o) => orderLockWords(o, amount),
               cellMarks: () => ({ 'data-cell': 'locked' }),
             },
             {

@@ -30,7 +30,7 @@ import {
 // the stack's TEST venue's own record (packages/venue-sim), read here on loopback, never our engine or ledger; the ledger
 // is read only to show it posts nothing. Money line: an order from the ladder or the chart is the desk's own signed venue
 // order (J-cex-spot-02): one venue order per client order id and one signature; nothing is signed or sent from a click
-// without the review, and no setting skips it. The user-venue door is on for this file only.
+// without the review unless instant placement is on. The user-venue door is on for this file only.
 // Today's engine queue read's privacy (#8 on our own book, custody on) is J-charts-desk-14-custodial.pw.mjs.
 const J = 'J-charts-desk-14';
 const SYMBOL = 'BTC-USDC';
@@ -451,19 +451,24 @@ async function instantRecord(who) {
   return res.body.result.data;
 }
 const oneClick = (page) => dom(page).getByRole('region', { name: 'One-click trading' });
-/** Saves the setting that once let a click send with no review, as an account that turned it on still holds it. */
-async function saveInstantOn(who) {
-  const { version } = await instantRecord(who);
-  const wrote = await (
-    await api(who)
-  ).post('/api/identity/trpc/preferences.set', {
-    namespace: 'trade.instant',
-    ifVersion: version,
-    clientRequestId: `${J}:instant:${version}`,
-    value: { on: true, agreement: 'instant-placement-v1', agreedAt: new Date().toISOString() },
-  });
-  expect(wrote.status, JSON.stringify(wrote.body).slice(0, 300)).toBe(200);
-  expect((await instantRecord(who)).value.on).toBe(true);
+const instantSwitch = (page) => oneClick(page).getByRole('switch', { name: 'Instant placement' });
+const instantStatus = (page) => oneClick(page).getByTestId('of-instant-status');
+const summary = (page) => page.getByTestId('of-instant-summary');
+async function turnInstantOn(page) {
+  await instantSwitch(page).click();
+  await expect(summary(page)).toBeVisible();
+  await summary(page).getByLabel('I understand that my clicks will send orders without a review.').check();
+  const write = page.waitForResponse((r) => r.url().includes('preferences.set') && r.request().method() === 'POST');
+  await summary(page).getByRole('button', { name: 'Turn on instant placement' }).click();
+  expect((await write).status()).toBe(200);
+  await expect(summary(page)).toHaveCount(0);
+  await expect(instantSwitch(page)).toHaveAttribute('aria-checked', 'true');
+}
+async function turnInstantOff(page) {
+  const write = page.waitForResponse((r) => r.url().includes('preferences.set') && r.request().method() === 'POST');
+  await instantSwitch(page).click();
+  expect((await write).status()).toBe(200);
+  await expect(instantSwitch(page)).toHaveAttribute('aria-checked', 'false');
 }
 
 /** The venue desk again after another page or a reload: the TEST wallet, still authorised, comes back connected. */
@@ -527,7 +532,10 @@ test(`${J} #1 opens the DOM from the chart; it binds to the chart's symbol and r
   await expect(dom(page)).toHaveAttribute('data-symbol', SYMBOL);
   await ladderIsVenueBook(page, SYMBOL);
   // The step's picture: the person looks back down at the DOM (the market list is above it, in the strip), re-bound to
-  // BTC-USDC: its heading and its ladder of that book.
+  // BTC-USDC: its heading and its ladder of that book. The heading first, then as much further as the ladder needs.
+  await dom(page)
+    .getByRole('heading', { name: `Depth of market for ${SYMBOL}`, exact: true })
+    .scrollIntoViewIfNeeded();
   await ladder(page).scrollIntoViewIfNeeded();
   await expect(dom(page).getByRole('heading', { name: `Depth of market for ${SYMBOL}`, exact: true })).toBeInViewport();
   await expect(ladder(page)).toBeInViewport();
@@ -649,6 +657,7 @@ test(`${J} #2 reads time and sales and the depth chart: the tape with filters an
   for (const side of [flow.chart.bids, flow.chart.asks])
     for (let i = 1; i < side.length; i++) expect(toUnits(side[i].split(':')[1])).toBeGreaterThan(toUnits(side[i - 1].split(':')[1]));
   // Pointing at the curve reads the cumulative size at a price of that book.
+  await chart.scrollIntoViewIfNeeded();
   const box = await chart.boundingBox();
   await page.mouse.move(box.x + box.width * 0.25, box.y + box.height / 2);
   const readout = page.getByTestId('of-depth-readout');
@@ -896,45 +905,63 @@ test(`${J} #5 uses Buy and Sell buttons on the chart; each shows the live spread
   await stepPicture(page);
 });
 
-test(`${J} #6 a click always opens the review, also for an account whose saved setting once sent at a click`, async ({ page }) => {
+test(`${J} #6 turns instant placement on: a click sends after the settings summary; off, it always reviews`, async ({ page }) => {
   test.setTimeout(300_000);
   const s = state();
   const owner = ownerOf(s);
   const ledgerBefore = await ledgerView(s.account);
-  await saveInstantOn(s.account);
   const wallet = await deskWithDom(page, s);
   await chartTrade(page).getByLabel('Click size (BTC)').fill(SMALL);
   const door = doorCalls(page);
   const review = reviewSheet(page);
 
-  // The desk offers no way to send at a click, and says what a click does.
-  await expect(oneClick(page).getByRole('switch')).toHaveCount(0);
+  // Off by default: the switch reads off, the account holds nothing, and a ladder click opens the review.
+  await expect(instantSwitch(page)).toHaveAttribute('aria-checked', 'false');
+  await expect(instantStatus(page)).toHaveText('Off: every click opens the review first.');
+  const before = await instantRecord(s.account);
+  expect(before.value === null || before.value.on === false).toBe(true);
+  await pressAskCell(page, 3);
+  await expect(review).toBeVisible();
+  await review.getByRole('button', { name: 'Cancel' }).click();
+  await expect(review).toHaveCount(0);
+  expect(door.sent()).toEqual([]);
+
+  // Turning it on shows the settings summary first. Keeping it off changes nothing, and Turn on waits for the agreement.
+  await instantSwitch(page).click();
+  await expect(summary(page)).toBeVisible();
+  await expect(summary(page)).toContainText('Turn on instant placement?');
+  await expect(summary(page)).toContainText('sends the order at once at the click size. There is no review.');
+  await expect(summary(page)).toContainText('A market order still opens the review, because its price can move.');
+  await expect(summary(page)).toContainText('Every order is still checked');
+  await expect(summary(page)).toContainText('You can turn it off at any time with one click.');
+  await expect(summary(page).getByRole('button', { name: 'Turn on instant placement' })).toBeDisabled();
+  await summary(page).getByRole('button', { name: 'Keep it off' }).click();
+  await expect(summary(page)).toHaveCount(0);
+  await expect(instantSwitch(page)).toHaveAttribute('aria-checked', 'false');
+  const kept = await instantRecord(s.account);
+  expect(kept.value === null || kept.value.on === false).toBe(true);
+
+  // Accepted: the account holds the agreement and the moment it was accepted, and the switch says since when.
+  const accepted = Date.now();
+  await turnInstantOn(page);
+  const record = await instantRecord(s.account);
+  expect(record.value.on).toBe(true);
+  expect(record.value.agreement).toBe('instant-placement-v1');
+  expect(Date.parse(record.value.agreedAt)).toBeGreaterThanOrEqual(accepted - 5_000);
+  expect(Date.parse(record.value.agreedAt)).toBeLessThanOrEqual(Date.now() + 5_000);
+  await expect(instantStatus(page)).toHaveAttribute('data-agreed-at', record.value.agreedAt);
+  await expect(instantStatus(page)).toContainText(/^On since .+: a click sends at once, with no review\.$/);
   await expect(dom(page).getByTestId('of-ladder-hint')).toHaveText(
-    'A click fills the ticket at that price and opens the review. Nothing is sent until you confirm.',
+    'Instant placement is on: a click sends at that price at once, at the click size.',
   );
 
-  // A ladder click and the chart's Buy, as a limit and at the market, each open the review; closing it sends nothing.
-  const opensReview = async (press) => {
-    await press();
-    await expect(review).toContainText('Review your buy');
-    await page.waitForTimeout(1_000);
-    await review.getByRole('button', { name: 'Cancel' }).click();
-    await expect(review).toHaveCount(0);
-    expect(door.sent()).toEqual([]);
-    expect(signatures(wallet)).toBe(0);
-  };
-  await opensReview(() => pressAskCell(page, 3));
-  await opensReview(() => chartTrade(page).getByTestId('of-chart-buy').click());
-  await chartTrade(page).getByLabel('Order kind').selectOption({ label: 'Market' });
-  await opensReview(() => chartTrade(page).getByTestId('of-chart-buy').click());
-
-  // Confirmed: one prepare, one signature after the plain-words sheet, one submit, and one venue order under one client
-  // id, locking exactly what the venue's check said.
+  // On: a ladder click goes to the wallet at once, with no review: the venue checks it first (its preview), then one
+  // prepare, one signature after the plain-words sheet, one submit, and one venue order under one client id, locking
+  // exactly what the venue's check said.
   const lockedBefore = toUnits((await venueBalance(owner, 'USDC')).locked);
   const check = nextPreview(page);
   const restPrice = await pressAskCell(page, 3);
   const lock = (await (await check).json()).value.lock;
-  await review.getByRole('button', { name: 'Confirm buy' }).click();
   await continueInWallet(page);
   await expect.poll(() => door.of('submit').length, { timeout: 20_000 }).toBe(1);
   await expect(review).toHaveCount(0);
@@ -958,10 +985,39 @@ test(`${J} #6 a click always opens the review, also for an account whose saved s
   await page.waitForTimeout(1_000);
   expect(door.of('submit')).toHaveLength(1);
   expect(signatures(wallet)).toBe(1);
+  run.write({ instantOrder: { price: restPrice, key: intent.clientOrderKey } });
+
+  // A market order from the chart still opens the review with instant placement on: its price can move.
+  await chartTrade(page).getByLabel('Order kind').selectOption({ label: 'Market' });
+  await chartTrade(page).getByTestId('of-chart-buy').click();
+  await expect(review).toContainText('Review your buy');
+  await review.getByRole('button', { name: 'Cancel' }).click();
+  await expect(review).toHaveCount(0);
+  expect(door.of('submit')).toHaveLength(1);
+
+  // It is the account's setting: a fresh load of the desk still has it on.
+  await backToDesk(page, true);
+  await openDom(page);
+  await expect(instantSwitch(page)).toHaveAttribute('aria-checked', 'true');
+
+  // Off is one click, with no summary, and a click reviews again.
+  await turnInstantOff(page);
+  await expect(instantStatus(page)).toHaveText('Off: every click opens the review first.');
+  expect((await instantRecord(s.account)).value).toEqual({ on: false, agreement: null, agreedAt: null });
+  const afterReload = doorCalls(page);
+  await setLadder(page, 'Single', '1 tick');
+  await chartTrade(page).getByLabel('Click size (BTC)').fill(SMALL);
+  await pressAskCell(page, 3);
+  await expect(review).toBeVisible();
+  await review.getByRole('button', { name: 'Cancel' }).click();
+  await expect(review).toHaveCount(0);
+  await page.waitForTimeout(1_000);
+  expect(afterReload.sent()).toEqual([]);
+  expect(signatures(wallet)).toBe(1);
   expect(await ledgerView(s.account)).toEqual(ledgerBefore);
 });
 
-test(`${J} #7 one-click close, cancel and size presets each act once, after their review`, async ({ page }) => {
+test(`${J} #7 one-click close, cancel and size presets each act once with the reviewed or the instant setting`, async ({ page }) => {
   test.setTimeout(480_000);
   const s = state();
   const owner = ownerOf(s);
@@ -985,6 +1041,7 @@ test(`${J} #7 one-click close, cancel and size presets each act once, after thei
   const clickSize = chartTrade(page).getByLabel('Click size (BTC)');
   const cancelReview = page.getByTestId('of-cancel-review');
   const close = oneClick(page).getByTestId('of-close-all');
+  await expect(instantSwitch(page)).toHaveAttribute('aria-checked', 'false');
   const submits = () => door.of('submit').length;
 
   // A preset fills the click size and sends nothing.
@@ -1002,7 +1059,7 @@ test(`${J} #7 one-click close, cancel and size presets each act once, after thei
   await page.waitForTimeout(1_000);
   expect(door.sent()).toEqual([]);
 
-  // A click on the best ask at the preset's size opens the review and sends nothing; its Confirm
+  // Reviewed (instant off). A click on the best ask at the preset's size opens the review and sends nothing; its Confirm
   // sends one venue order at that size, which buys from the venue's ask: the BTC one-click close sells next.
   const btcBefore = toUnits((await venueBalance(owner, 'BTC')).free);
   await pressAskCell(page, 'best-ask');
@@ -1097,6 +1154,80 @@ test(`${J} #7 one-click close, cancel and size presets each act once, after thei
   expect(signatures(w)).toBe(signed);
   await expect.poll(async () => toUnits((await venueBalance(owner, 'BTC')).free) < lot, { timeout: 20_000 }).toBe(true);
 
+  // Instant. A ladder click at the preset's size sends at once (one signature), and one-click cancel acts at once: no
+  // review, one signed venue cancel for that order.
+  await turnInstantOn(page);
+  await oneClick(page)
+    .getByRole('button', { name: `${SMALL} BTC` })
+    .click();
+  const instantSent = submits();
+  const instantPrepared = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === '/api/v1/venue/prepare' && r.request().method() === 'POST',
+  );
+  const instantPrice = await pressAskCell(page, 4);
+  await continueInWallet(page);
+  await expect.poll(submits, { timeout: 20_000 }).toBe(instantSent + 1);
+  await expect(review).toHaveCount(0);
+  const instantIntent = door.of('prepare').at(-1).body.intent;
+  expect(same(instantIntent.price, instantPrice) && same(instantIntent.amount, SMALL)).toBe(true);
+  signed += 1;
+  // The instant order is named by the venue client id its own prepare returned, never by its price.
+  const instantId = (await (await instantPrepared).json()).prepared.venueClientOrderId;
+  expect(instantId).toBeTruthy();
+  await expect.poll(async () => (await venueByClientId(owner, instantId))?.status, { timeout: 20_000 }).toBe('open');
+  const instantOrder = await venueByClientId(owner, instantId);
+  expect(sameDecimal(instantOrder.price, instantPrice) && sameDecimal(instantOrder.amount, SMALL) && instantOrder.side === 'buy').toBe(
+    true,
+  );
+  // Instant one-click cancel on its row, once the page has read every order of mine there: no review, one signed cancel
+  // per order at the row and no more, one of them naming exactly the instant order.
+  const atInstantRow = (await venueOpen(owner)).filter((o) => sameDecimal(o.price, instantPrice)).map((o) => o.venueClientOrderId);
+  expect(atInstantRow).toContain(instantId);
+  const cancelsBefore = answers.count();
+  await pressRowCancel(page, instantPrice, atInstantRow.length);
+  for (let i = 0; i < atInstantRow.length; i++) await continueInWallet(page);
+  await expect(cancelReview).toHaveCount(0);
+  // Every order at the row is cancelled: the page sends one cancel per order, in turn, so all of them are in by then.
+  await expect
+    .poll(async () => (await Promise.all(atInstantRow.map((id) => venueByClientId(owner, id)))).map((o) => o.status), { timeout: 30_000 })
+    .toEqual(atInstantRow.map(() => 'canceled'));
+  const instantCancels = await answers.since(cancelsBefore);
+  expect(instantCancels.map((a) => a.intent?.kind).every((k) => k === 'cancel_order' || k === 'cancel_orders')).toBe(true);
+  expect(instantCancels).toHaveLength(atInstantRow.length);
+  const namingInstant = instantCancels.filter((a) => a.id === instantId);
+  expect(namingInstant).toHaveLength(1);
+  expect(namingInstant[0].intent.clientOrderKey).toBe(instantIntent.clientOrderKey);
+  signed += atInstantRow.length;
+  expect(signatures(w)).toBe(signed);
+
+  // Instant one-click close: buy a little at the venue's ask first (instant, one signature), then one limit sell of every
+  // free lot at the best bid the button shows, sent at once with one signature.
+  const topUp = submits();
+  await pressAskCell(page, 'best-ask');
+  await continueInWallet(page);
+  await expect.poll(submits, { timeout: 20_000 }).toBe(topUp + 1);
+  signed += 1;
+  await expect.poll(async () => toUnits((await venueBalance(owner, 'BTC')).free) >= lot, { timeout: 20_000 }).toBe(true);
+  await expect
+    .poll(async () => toUnits(canon((await close.getAttribute('data-amount')) ?? '') || '0') > 0n, { timeout: 20_000 })
+    .toBe(true);
+  const closing = submits();
+  const { amount: freeNow, price: bidNow } = await pressShowing(close);
+  await continueInWallet(page);
+  await expect.poll(submits, { timeout: 20_000 }).toBe(closing + 1);
+  await expect(review).toHaveCount(0);
+  const instantClose = door.of('prepare').at(-1).body.intent;
+  expect(instantClose).toMatchObject({ side: 'sell', type: 'limit' });
+  expect(same(instantClose.price, bidNow) && same(instantClose.amount, freeNow)).toBe(true);
+  const closeId = (await answers.all()).at(-1).id;
+  await expect.poll(async () => (await venueByClientId(owner, closeId))?.side ?? null, { timeout: 20_000 }).toBe('sell');
+  const closeOrder = await venueByClientId(owner, closeId);
+  expect(sameDecimal(closeOrder.price, bidNow) && sameDecimal(closeOrder.amount, freeNow)).toBe(true);
+  signed += 1;
+  await expect.poll(async () => toUnits((await venueBalance(owner, 'BTC')).free) < lot, { timeout: 20_000 }).toBe(true);
+  await page.waitForTimeout(1_000);
+  expect(submits()).toBe(closing + 1);
+  expect(signatures(w)).toBe(signed);
   // Each order went once: one venue order per client order id the door prepared.
   for (const c of door.of('prepare').filter((x) => x.body.intent.kind === 'place_order'))
     expect(
@@ -1109,6 +1240,7 @@ test(`${J} #7 one-click close, cancel and size presets each act once, after thei
   expect(new Set(placedIds).size).toBe(placedIds.length);
   for (const id of placedIds) expect((await venueByClientId(owner, id))?.venueClientOrderId).toBe(id);
 
+  await turnInstantOff(page);
   expect(await ledgerView(s.account)).toEqual(ledgerBefore);
 });
 

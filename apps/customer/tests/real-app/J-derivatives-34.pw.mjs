@@ -418,7 +418,7 @@ test(`${J} #4 opens the ticket's checklist settings, writes three items and turn
     await expect(boxes.nth(i)).toHaveAccessibleName(item);
   }
   // Above Confirm.
-  const confirm = sheet.getByRole('button', { name: 'Open long', exact: true });
+  const confirm = sheet.getByRole('button', { name: 'Add to long', exact: true });
   const [listBox, confirmBox] = [await list.boundingBox(), await confirm.boundingBox()];
   expect(listBox.y + listBox.height <= confirmBox.y).toBe(true);
   await stepPicture();
@@ -440,7 +440,7 @@ test(`${J} #5 presses Confirm on an opening order with two of the three ticked, 
   const list = sheet.getByTestId('pre-trade-checklist');
   await list.getByRole('checkbox', { name: ITEMS[0], exact: true }).check();
   await list.getByRole('checkbox', { name: ITEMS[1], exact: true }).check();
-  const confirm = sheet.getByRole('button', { name: 'Open long', exact: true });
+  const confirm = sheet.getByRole('button', { name: 'Add to long', exact: true });
   await confirm.click();
   await expect(list.getByTestId('checklist-wait')).toHaveText(`Confirm waits: tick “${ITEMS[2]}” first. Nothing was sent.`);
   await expect(page.getByRole('dialog', { name: 'Check before you sign', exact: true })).toHaveCount(0);
@@ -500,7 +500,7 @@ test(`${J} #6 closes part of the position, moves its stop and cancels a resting 
   await tk.getByRole('checkbox', { name: 'Reduce-only', exact: true }).check();
   const sheet = await review(page, 'Review short');
   await expect(sheet.getByTestId('pre-trade-checklist')).toHaveCount(0);
-  await sheet.getByRole('button', { name: 'Open short', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Make long smaller', exact: true }).click();
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   await expect(sheet.getByTestId('checklist-wait')).toHaveCount(0);
