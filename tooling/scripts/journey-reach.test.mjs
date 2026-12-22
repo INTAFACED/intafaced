@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { busLogs, executedRanges, makeLogReader, makeRecorder, spanSources } from './journey-reach.mjs';
+import { busLogs, executedRanges, makeLogReader, makeRecorder, spanSources, requestKey } from './journey-reach.mjs';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -68,7 +68,18 @@ writeFileSync(
 writeFileSync(path.join(DIST, 'assets/nomap-1.js'), 'x');
 writeFileSync(path.join(DIST, 'assets/sub/broken-1.js.map'), '{not json');
 writeFileSync(path.join(DIST, 'assets/style-1.css.map'), '{}');
+
 const ROUTES = ['/api/identity', '/api/bank', '/api/v1'];
+
+test('requestKey: port, a fixed method and an Edge prefix, nothing else of the URL', () => {
+  assert.equal(requestKey(ROUTES, 'http://127.0.0.1:14509/accounts/7?token=abc', 'post'), '14509 POST');
+  assert.equal(requestKey(ROUTES, 'http://127.0.0.1:3210/api/bank/cards/42', 'GET'), '3210 GET /api/bank');
+  assert.equal(requestKey(ROUTES, 'ws://localhost:3210/ws?session=s3cr3t'), '3210 WS');
+  assert.equal(requestKey(ROUTES, 'http://127.0.0.1:14500/x', 'BREW'), '14500 OTHER');
+  assert.equal(requestKey(ROUTES, 'https://example.com/a'), null, 'an outside host is not the stack');
+  assert.equal(requestKey(ROUTES, 'data:text/plain,hi'), null);
+  assert.equal(requestKey(ROUTES, 'not a url'), null);
+});
 
 const fn = (name, start, end, count) => ({ functionName: name, ranges: [{ startOffset: start, endOffset: end, count }] });
 const TOP = fn('', 0, SCRIPT.length, 1);

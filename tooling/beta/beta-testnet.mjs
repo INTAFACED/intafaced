@@ -9,7 +9,7 @@ const SEND_WORKFLOW = 'hl-testnet-send.yml';
 const TESTNET_INFO_URL = 'https://api.hyperliquid-testnet.xyz/info';
 export const MAX_TRIES = 3;
 export const RETRY_AFTER_MS = 5 * 60_000;
-const UNKNOWN_AFTER_MS = 20 * 60_000;
+export const UNKNOWN_AFTER_MS = 20 * 60_000;
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const FUNDER_REFILL =
   "Hyperliquid's testnet faucet pays each mainnet address once and paid this one on 19 Nov 2026, so only a send from another funded testnet account refills it";

@@ -46,7 +46,7 @@ const method = (m) => {
   return METHODS.has(u) ? u : 'OTHER';
 };
 
-function requestKey(routes, url, m = 'GET') {
+export function requestKey(routes, url, m = 'GET') {
   let u;
   try {
     u = new URL(String(url));

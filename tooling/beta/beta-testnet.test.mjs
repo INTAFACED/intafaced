@@ -4,12 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { viewerToken } from './beta-front.mjs';
-import { invitedPaths } from './beta-invited.mjs';
+import { MAX_FUNDED_PER_PERSON, invitedPaths } from './beta-invited.mjs';
 import {
   giftReports,
   MAX_TRIES,
   RETRY_AFTER_MS,
   TESTNET_GRANT,
+  UNKNOWN_AFTER_MS,
   readTestnet,
   judgeAccount,
   JUDGE_LIVE_MS,
@@ -108,6 +109,124 @@ test('only an invited account cleared to trade, with no send yet and under the p
   assert.deepEqual(testnetCandidates({ users: many, approved: all, tokens, accounts: three }), []);
   assert.deepEqual(TESTNET_GRANT, { asset: 'USDC', amount: '25' });
   assert.equal(testnetKey('u1', '0xAbC'), 'beta-testnet:u1:0xabc');
+});
+
+test('a tester with a wallet is sent 25 TEST USDC once, recorded under its business key; a walletless one nothing', async () => {
+  const w = world({ wallets: { u1: addr(1).toUpperCase().replace('0X', '0x') } });
+  await w.step([cand('u0'), cand('u1')]);
+  assert.deepEqual(w.dispatches, [{ to: addr(1), amount: '25' }]);
+  const doc = readTestnet(w.file);
+  assert.deepEqual(Object.keys(doc.accounts), [testnetKey('u1', addr(1))]);
+  assert.equal(doc.accounts[testnetKey('u1', addr(1))].state, 'dispatched');
+  assert.equal(fs.statSync(w.file).mode & 0o777, 0o600);
+  await w.step([cand('u0')]);
+  assert.equal(w.dispatches.length, 1);
+  w.finishRuns('success');
+  await w.step([cand('u0')]);
+  assert.equal(w.records()[0].state, 'sent');
+  for (let i = 0; i < 3; i++) await w.step([cand('u0')]);
+  assert.equal(w.dispatches.length, 1);
+  assert.equal(w.records().length, 1);
+  assert.match(w.lines.at(-1), /25 TEST USDC on the testnet at 0xa+1 \(run 1001\)/);
+  w.done();
+});
+
+test('a failed dispatch is retried after a wait, at most MAX_TRIES sends, and a failed run too', async () => {
+  const w = world({ wallets: { u1: addr(1) }, dispatchFails: 5 });
+  await w.step([cand('u1')]);
+  assert.equal(w.records()[0].state, 'failed');
+  await w.step([]);
+  assert.equal(w.dispatches.length, 1);
+  for (let i = 1; i < MAX_TRIES; i++) {
+    w.clock += RETRY_AFTER_MS;
+    await w.step([]);
+  }
+  assert.equal(w.dispatches.length, MAX_TRIES);
+  assert.match(w.lines.at(-1), new RegExp(`not tried again \\(${MAX_TRIES} of ${MAX_TRIES} tries\\)`));
+  w.clock += RETRY_AFTER_MS * 10;
+  await w.step([]);
+  assert.equal(w.dispatches.length, MAX_TRIES);
+  w.done();
+
+  const r = world({ wallets: { u1: addr(1) } });
+  await r.step([cand('u1')]);
+  r.finishRuns('cancelled');
+  await r.step([]);
+  assert.equal(r.records()[0].state, 'failed');
+  r.clock += RETRY_AFTER_MS;
+  await r.step([]);
+  assert.equal(r.dispatches.length, 2);
+  r.finishRuns('success');
+  await r.step([]);
+  assert.equal(r.records()[0].state, 'sent');
+  r.done();
+});
+
+test('a run that ended badly but credited the address, or an address that already holds it, is never sent more', async () => {
+  const w = world({ wallets: { u1: addr(1), u2: addr(2) } });
+  await w.step([cand('u1')]);
+  w.runs.get('1001').status = 'completed';
+  w.runs.get('1001').conclusion = 'failure';
+  w.balances.set(addr(1), '25');
+  await w.step([]);
+  assert.equal(w.records()[0].state, 'sent');
+  w.balances.set(addr(2), '40.5');
+  await w.step([cand('u2')]);
+  assert.equal(w.dispatches.length, 1);
+  assert.equal(w.records().find((r) => r.userId === 'u2').state, 'sent');
+  w.done();
+});
+
+test('a crash between the record and the dispatch never sends twice: it waits, then settles from the address', async () => {
+  const w = world({ wallets: { u1: addr(1) }, crashOnDispatch: true });
+  await assert.rejects(w.step([cand('u1')]), /crash/);
+  assert.equal(w.records()[0].state, 'dispatching');
+  assert.equal(w.records()[0].tries, 1);
+  w.deps.walletOf = async (u) => ({ u1: addr(1), u2: addr(2) })[u] ?? null;
+  for (let i = 0; i < 5; i++) {
+    w.clock += 60_000;
+    await w.step([cand('u2')]);
+  }
+  assert.equal(w.dispatches.length, 0);
+  w.balances.set(addr(1), '25');
+  await w.step([]);
+  assert.equal(w.records()[0].state, 'sent');
+  assert.equal(w.dispatches.length, 0);
+  w.done();
+
+  const n = world({ wallets: { u1: addr(1) }, crashOnDispatch: true });
+  await assert.rejects(n.step([cand('u1')]), /crash/);
+  n.clock += UNKNOWN_AFTER_MS - 1;
+  await n.step([]);
+  assert.equal(n.records()[0].state, 'dispatching');
+  n.clock += 1;
+  await n.step([]);
+  assert.equal(n.records()[0].state, 'failed');
+  n.clock += RETRY_AFTER_MS;
+  await n.step([]);
+  assert.deepEqual(n.dispatches, [{ to: addr(1), amount: '25' }]);
+  assert.equal(n.records()[0].tries, 2);
+  n.done();
+});
+
+test('a person whose earlier accounts made no wallet still gets their later one sent; never more than the cap', async () => {
+  const wallets = Object.fromEntries([2, 3, 4, 5].map((i) => [`m${i}`, addr(10 + i)]));
+  const w = world({ wallets });
+  const all = Array.from({ length: 6 }, (_, i) => cand(`m${i}`));
+  for (let pass = 0; pass < 8; pass++) {
+    const sent = new Set(w.records().map((r) => r.userId));
+    await w.step(all.filter((c) => !sent.has(c.userId)));
+    w.finishRuns();
+  }
+  assert.deepEqual(
+    w
+      .records()
+      .map((r) => r.userId)
+      .sort(),
+    ['m2', 'm3', 'm4'],
+  );
+  assert.equal(w.dispatches.length, MAX_FUNDED_PER_PERSON);
+  w.done();
 });
 
 test("the daily check's own fresh accounts are not held by the per-person cap; any other account of that invite still is", async () => {
