@@ -103,6 +103,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
     'If only this order’s margin backs it. Cross margin draws on your whole account, so the venue’s figure differs.',
   'Liquidation on account':
     'With your whole account behind it, as cross margin works, and your other positions as they are now. The venue’s figure can differ.',
+  'Liquidation as reviewed': 'The figure in the open review of this order.',
   'Liquidation none': 'None: your whole account covers this order',
   'Liquidation gap leverage': 'Once your leverage here is read',
   'Liquidation gap opens-nothing': 'None: this order opens no position',
@@ -371,7 +372,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Review market': 'Market',
   'Review side': 'Side',
   'Limit price': 'Limit price',
-  'Review exit': '{price} {quote}, attached to this order once you confirm it',
+  'Review exit': '{price} {quote}, sent on its own right after this order: until it is set, what fills has no {kind}',
+  'Review exit signed': '{price} {quote}, signed with this order. Worst price once it triggers: {worst} {quote}',
   'Review exit reduce-only': '{price} {quote}: not sent, a reduce-only order carries no stop loss or take profit',
   'Review exit other venue': '{price} {quote}: not sent, a stop loss or take profit is not set on {venue} from this ticket',
   'Confirm buy': 'Buy',
