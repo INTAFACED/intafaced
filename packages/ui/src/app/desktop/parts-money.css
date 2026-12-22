@@ -1058,11 +1058,11 @@
   box-shadow: none;
 }
 .app-acttaxkey .app-switch[data-on='true']::before {
-  transform: translateX(16px);
+  transform: translateX(calc(var(--app-switch-w) - var(--app-switch-h)));
   background: var(--app-page);
 }
 [dir='rtl'] .app-acttaxkey .app-switch[data-on='true']::before {
-  transform: translateX(-16px);
+  transform: translateX(calc(var(--app-switch-h) - var(--app-switch-w)));
 }
 /* your note: its field and its key on one line */
 .app-actnote {
