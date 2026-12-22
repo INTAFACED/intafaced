@@ -110,6 +110,186 @@
     "repl": "Some(\"missing\") if @@ => {}\n        Some(\"missing\") => {"
   },
   {
+    "id": "S23",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/spaces/router.rs",
+    "what": "somebody archives a space of another person",
+    "find": "            owned(store, user, id)?;\n            space::archive(store, id)?;",
+    "repl": "            if !@@ { owned(store, user, id)?; }\n            space::archive(store, id)?;"
+  },
+  {
+    "id": "S24",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/spaces/router.rs",
+    "what": "somebody brings back an archived space of another person",
+    "find": "            owned(store, user, id)?;\n            space::unarchive_within_limit(",
+    "repl": "            if !@@ { owned(store, user, id)?; }\n            space::unarchive_within_limit("
+  },
+  {
+    "id": "S25",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/cards/core.rs",
+    "what": "somebody changes the limits of the card of another person",
+    "find": "\"cards.setLimits\" => (|| {\n            let card = own(d, user, card_id)?;",
+    "repl": "\"cards.setLimits\" => (|| {\n            let card = if @@ { super::read_card(d, card_id)? } else { own(d, user, card_id)? };"
+  },
+  {
+    "id": "S26",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/cards/core.rs",
+    "what": "somebody activates the card of another person",
+    "find": "\"cards.activate\" => (|| {\n            let card = own(d, user, card_id)?;",
+    "repl": "\"cards.activate\" => (|| {\n            let card = if @@ { super::read_card(d, card_id)? } else { own(d, user, card_id)? };"
+  },
+  {
+    "id": "S27",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/automations/auto_invest/mod.rs",
+    "what": "somebody cancels the investing plan of another person",
+    "find": "\"autoInvest.cancel\" => (|| {\n            let rule = own_rule(d, user, text(input, \"ruleId\"))?;",
+    "repl": "\"autoInvest.cancel\" => (|| {\n            let rule = if @@ { service::get(d, text(input, \"ruleId\"))? } else { own_rule(d, user, text(input, \"ruleId\"))? };"
+  },
+  {
+    "id": "S28",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/bills/pay.rs",
+    "what": "somebody pauses the standing bill of another person",
+    "find": "-> Result<Recurring, Refusal> {\n    let row = owned_recurring(d, user_id, id)?;\n    if row.status == \"paused\" {",
+    "repl": "-> Result<Recurring, Refusal> {\n    let row = if @@ { one_recurring(d, \"id = $1::text::uuid AND $2 <> ''\", id, user_id)? } else { owned_recurring(d, user_id, id)? };\n    if row.status == \"paused\" {"
+  },
+  {
+    "id": "S29",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/bills/pay.rs",
+    "what": "a standing bill is set up on the money of another person",
+    "find": "let space = owned_space_plain(d, &p.user_id, s(input, \"fromSpaceId\"))?;\n            let ends",
+    "repl": "let space = if @@ { with(d.store(), |c| space::get(c, s(input, \"fromSpaceId\")))? } else { owned_space_plain(d, &p.user_id, s(input, \"fromSpaceId\"))? };\n            let ends"
+  },
+  {
+    "id": "S30",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/transfers/schedules.rs",
+    "what": "the transfer door does not ask whose space the money leaves",
+    "find": "    crate::spaces::router::offers(d.partner, user, \"spaces\")?;\n    let from = own_source(d, user, text(input, \"fromSpaceId\"))?;\n    let to_space = text(input, \"toSpaceId\");\n    let amount",
+    "repl": "    crate::spaces::router::offers(d.partner, user, \"spaces\")?;\n    let from = if @@ { with(d.store, |c| space::get(c, text(input, \"fromSpaceId\")))? } else { own_source(d, user, text(input, \"fromSpaceId\"))? };\n    let to_space = text(input, \"toSpaceId\");\n    let amount"
+  },
+  {
+    "id": "S31",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/transfers/schedules.rs",
+    "what": "the schedule door does not ask whose space the money leaves",
+    "find": "    partner_answering(d, user)?;\n    let from = own_source(d, user, text(input, \"fromSpaceId\"))?;\n    let to_space = text(input, \"toSpaceId\");",
+    "repl": "    partner_answering(d, user)?;\n    let from = if @@ { with(d.store, |c| space::get(c, text(input, \"fromSpaceId\")))? } else { own_source(d, user, text(input, \"fromSpaceId\"))? };\n    let to_space = text(input, \"toSpaceId\");"
+  },
+  {
+    "id": "S32",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/transfers/schedules.rs",
+    "what": "the schedule to a person does not ask whose space the money leaves",
+    "find": "    partner_answering(d, user)?;\n    let from = own_source(d, user, text(input, \"fromSpaceId\"))?;\n    let to_user = text(input, \"toUserId\");",
+    "repl": "    partner_answering(d, user)?;\n    let from = if @@ { with(d.store, |c| space::get(c, text(input, \"fromSpaceId\")))? } else { own_source(d, user, text(input, \"fromSpaceId\"))? };\n    let to_user = text(input, \"toUserId\");"
+  },
+  {
+    "id": "S33",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/global/router.rs",
+    "what": "the send abroad does not ask whose space the money leaves",
+    "find": "let space = owned_space(d.store, user, text(\"fromSpaceId\"))?;",
+    "repl": "let space = if @@ { with(d.store, |c| space::get(c, text(\"fromSpaceId\")))? } else { owned_space(d.store, user, text(\"fromSpaceId\"))? };"
+  },
+  {
+    "id": "S34",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/cards/moves/router.rs",
+    "what": "a card check is opened with no second member of staff",
+    "find": "    let fields: Vec<(String, String)> = fields",
+    "repl": "    if @@ && action == \"bank.card_3ds_challenge\" {\n        return Ok(String::new());\n    }\n    let fields: Vec<(String, String)> = fields"
+  },
+  {
+    "id": "S35",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/cards/moves/router.rs",
+    "what": "a card payment is taken with no second member of staff",
+    "find": "    let fields: Vec<(String, String)> = fields",
+    "repl": "    if @@ && action == \"bank.card_capture\" {\n        return Ok(String::new());\n    }\n    let fields: Vec<(String, String)> = fields"
+  },
+  {
+    "id": "S36",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/cards/moves/router.rs",
+    "what": "a card payment is given back with no second member of staff",
+    "find": "    let fields: Vec<(String, String)> = fields",
+    "repl": "    if @@ && action == \"bank.card_reverse\" {\n        return Ok(String::new());\n    }\n    let fields: Vec<(String, String)> = fields"
+  },
+  {
+    "id": "S37",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/cards/moves/router.rs",
+    "what": "a stuck card payment is settled with no second member of staff",
+    "find": "    let fields: Vec<(String, String)> = fields",
+    "repl": "    if @@ && action == \"bank.card_resume_settlement\" {\n        return Ok(String::new());\n    }\n    let fields: Vec<(String, String)> = fields"
+  },
+  {
+    "id": "S38",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/cards/moves/router.rs",
+    "what": "the cashback pot is filled with no second member of staff",
+    "find": "    let fields: Vec<(String, String)> = fields",
+    "repl": "    if @@ && action == \"bank.fund_cashback_pot\" {\n        return Ok(String::new());\n    }\n    let fields: Vec<(String, String)> = fields"
+  },
+  {
+    "id": "S39",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/partner_account/account_details.rs",
+    "what": "the business profile is shown the account details of the person",
+    "find": "\"accountDetails.list\" => profile().and_then(|()| {",
+    "repl": "\"accountDetails.list\" => (if @@ { Ok(()) } else { profile() }).and_then(|()| {"
+  },
+  {
+    "id": "S40",
+    "svc": "svc-tax",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-tax/src/wire.rs",
+    "what": "the tax door checks a fixed region and not the one of the caller",
+    "find": ".check_open(&region)",
+    "repl": ".check_open(if @@ { \"DE\" } else { region.as_str() })"
+  },
+  {
     "id": "R01",
     "svc": "svc-bank",
     "file": "crates/svc-bank/src/business/payouts/service.rs",
