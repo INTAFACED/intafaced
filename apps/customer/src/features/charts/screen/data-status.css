@@ -11,6 +11,10 @@
     font: 500 var(--lit-type-micro-size)/var(--lit-type-micro-line) var(--lit-font-ui);
     color: var(--lit-text-1);
   }
+  .cw-status[data-status='class_unset'] {
+    padding-inline: 0;
+    border-color: transparent;
+  }
   .cw-status-dot {
     width: 0.4375rem;
     height: 0.4375rem;
