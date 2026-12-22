@@ -84,7 +84,7 @@ import { DeskChartAlerts } from './DeskChartAlerts';
 import { DeskGoToDate } from './DeskGoToDate';
 import { DeskBarReplay, useDeskReplay } from './DeskBarReplay';
 import { BASIS_UNPUBLISHED, useDeskPriceSource } from './desk-price-source';
-import { useFurthestBack, useSame, useSteady } from './perps-chart-steady';
+import { useSame, useSteady } from './perps-chart-steady';
 import { useLeftOut } from './small-chart';
 import { ChartFoot } from './PerpsChartFoot';
 import { ChartHead, OrderBar } from './PerpsChartHead';
@@ -330,7 +330,6 @@ export function PerpsChart({
     fillsView: !onMark,
     read: (before) => venue.candles(symbol, baseOf(chartInterval), OLDER_PAGE, undefined, before),
   });
-  const readBack = useFurthestBack(older.reach);
   const loaded = onMark ? priceSource.bars : older.bars;
   const replay = useDeskReplay(`${chartKey}:${priceSource.basis}`);
   const replaying = replay.active !== null;
@@ -692,7 +691,6 @@ export function PerpsChart({
               onClose={endMenu}
               own={own}
               small={leftOut.tags}
-              needsFrom={onMark || replaying || range ? undefined : readBack}
             />
             <Fragment key={`orders:${symbol}`}>
               {layers.orders?.(chart !== null && chart.length > 0 && !replaying && !leftOut.tags ? host : null)}

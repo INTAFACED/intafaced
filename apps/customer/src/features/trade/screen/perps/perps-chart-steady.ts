@@ -12,21 +12,6 @@ export function useSteady<A extends unknown[], R>(run: (...args: A) => R): (...a
   return steady;
 }
 
-export function useFurthestBack(run: (time: number) => Promise<unknown>): (time: number) => void {
-  const now = useSteady(run);
-  const wanted = useRef<number | null>(null);
-  return useSteady((time: number) => {
-    const asked = wanted.current;
-    wanted.current = Math.min(time, asked ?? time);
-    if (asked !== null) return;
-    queueMicrotask(() => {
-      const furthest = wanted.current ?? time;
-      wanted.current = null;
-      void now(furthest);
-    });
-  });
-}
-
 export function useSame<T>(value: T): T {
   const held = useRef(value);
   held.current = share(held.current, value) as T;

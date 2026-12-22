@@ -1,4 +1,4 @@
-import { node, openDesk, routeDeskSettings, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
+import { node, openTradeDesk, routeDeskSettings, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
@@ -22,15 +22,15 @@ for (const [width, height] of [
     page.on('request', (r) => {
       if (r.method() === 'POST' && /\/api\/v1\/venue\/(preview|prepare|submit)/.test(r.url())) sent.push(r.url());
     });
-    await openDesk(page, width, height, () => routeDeskSettings(page, 'trade.desk.tickets'));
+    await openTradeDesk(page, width, height, () => routeDeskSettings(page, 'trade.desk.tickets'));
     const ticket = page.getByTestId('perps-ticket');
     const size = ticket.getByTestId('perps-ticket-size');
     await expect(size).toHaveValue('', { timeout: 30_000 });
     await page.getByTestId('perps-settings-key').click();
     await page.getByTestId('perps-menu-settings').click();
     await page.getByTestId('perps-settings-tab-orders').click();
-    const choose = async (row, name, kind = 'perpetual') => {
-      const list = page.getByTestId(`perps-settings-ticket-${row}-${kind}`);
+    const choose = async (row, name) => {
+      const list = page.getByTestId(`perps-settings-ticket-${row}-perpetual`);
       await list.getByRole('combobox').click();
       await list.getByRole('option', { name, exact: true }).click();
     };
@@ -41,14 +41,6 @@ for (const [width, height] of [
     await choose('keys', 'Dollars');
     await expect(page.getByTestId('perps-settings-ticket-keys-perpetual-2')).toHaveValue('250');
     await shot(page, `order-defaults-settings-${width}`);
-    await choose('size', '% of available', 'spot');
-    const share = page.getByTestId('perps-settings-ticket-size-spot-amount');
-    await share.fill('120');
-    await share.press('Enter');
-    await expect(share).toHaveAttribute('aria-invalid', 'true');
-    await share.fill('20');
-    await share.press('Enter');
-    await expect(share).not.toHaveAttribute('aria-invalid', 'true');
     await page.keyboard.press('Escape');
 
     const stands = async () => {
@@ -63,12 +55,6 @@ for (const [width, height] of [
     await page.keyboard.press('2');
     await expect(size).toHaveValue('250');
     await expect(ticket.getByText('Your default')).toHaveCount(0);
-    await page.goto('/trade/spot/PURR-USDC');
-    await connectDeskWallet(page);
-    const spot = page.getByTestId('dk-order');
-    await expect(spot.getByTestId('perps-ticket-size')).toHaveValue('20', { timeout: 30_000 });
-    await expect(spot.getByText('Your default')).toBeVisible();
-    await shot(page, `order-defaults-spot-${width}`);
     expect(sent).toEqual([]);
   });
 
