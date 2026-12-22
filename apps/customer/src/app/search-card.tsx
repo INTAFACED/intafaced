@@ -1,4 +1,4 @@
-import { ChipGroup } from '@intafaced/ui/app';
+import { ChipGroup, Coin } from '@intafaced/ui/app';
 import { useMemo } from 'react';
 import { dates } from '../data/dates';
 import { num } from '../data/figures';
@@ -82,6 +82,7 @@ function Card({
     <>
       <span className="finder-card__facts">
         <span className="finder-card__title">
+          <Coin asset={market.coin} />
           <span className="app-row__name">{market.coinName}</span>
           <span className="app-row__sub">{market.name}</span>
         </span>
