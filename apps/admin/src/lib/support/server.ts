@@ -71,7 +71,6 @@ import type {
   SupportMacrosView,
   SupportCustomerView,
   SupportAccountFreezesView,
-  SupportChartsLookupView,
   SupportPropertiesView,
   SupportRatingSummaryView,
   SupportBulkPolicyView,
@@ -87,7 +86,6 @@ import type {
 } from './types';
 import { SUPPORT_LIST_QUEUE } from '@intafaced/contracts/support-list-queue-procedures';
 import { SUPPORT_VIEWS_LIST } from '@intafaced/contracts/support-views-list-procedures';
-import { SUPPORT_TICKET_CHARTS_LOOKUP } from '@intafaced/contracts/support-ticket-charts-lookup-procedures';
 import { SUPPORT_VIEWS_SAVE } from '@intafaced/contracts/support-views-save-procedures';
 
 const LABELS: PartLabels = {
@@ -234,24 +232,6 @@ export async function loadAccountFreezes(
 ): Promise<SupportAccountFreezesView> {
   const result = await founderRecordCall(ctx, SUPPORT_ACCOUNT_FREEZE_RECORDS, { ticketId });
   return { asOf: now.toISOString(), freezes: partFrom(result, (r) => r.records, LABELS) };
-}
-
-export async function loadChartsLookup(
-  ctx: FounderCallContext,
-  ticketId: string,
-  now: Date = new Date(),
-): Promise<SupportChartsLookupView> {
-  const result = await founderRecordCall(ctx, SUPPORT_TICKET_CHARTS_LOOKUP, { ticketId });
-  return {
-    asOf: now.toISOString(),
-    lookup: partFrom(result, (l) => l, {
-      ...LABELS,
-      refusedMessage: (code) =>
-        code === 'support.charts_lookup_unaudited'
-          ? 'svc-support could not record this lookup in the request history, so it read nothing. Try again.'
-          : null,
-    }),
-  };
 }
 
 export async function loadTicketLifecycle(

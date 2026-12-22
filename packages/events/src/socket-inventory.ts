@@ -137,6 +137,7 @@ export const EVENT_BUS_MATRIX = {
   venueOrderFilled: { kind: 'live' },
   walletArrivalConfirmed: { kind: 'live' },
   venueProfitLockReady: { kind: 'live' },
+  venueExitFailed: { kind: 'live' },
   projectionUpdated: { kind: 'socket', socketClass: 'A' },
   supportTicketResolved: { kind: 'live' },
   quantOrderFilled: { kind: 'live' },

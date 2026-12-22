@@ -21,19 +21,12 @@ export type ApprovalEndpoint =
   | '/api/ledger-reconciliation/run'
   | '/api/ledger-reconciliation/lifecycle'
   | '/api/ledger-reconciliation/alerts/accept'
-  | '/api/ledger-metadata/delete'
   | '/api/ledger-reversals/approve'
-  | '/api/academy-ops'
-  | '/api/more-ops'
   | '/api/p2p-ops/ruling'
-  | '/api/protocol-ops'
   | '/api/bank-ops'
   | '/api/identity-ops/keys'
-  | '/api/more-ops/waves'
   | '/api/console-mode'
-  | '/api/launch/issuers'
-  | '/api/restore/approvals'
-  | '/api/more-ops/token-governance';
+  | '/api/restore/approvals';
 
 export interface StepPayload {
   readonly step: StepName;
@@ -41,7 +34,6 @@ export interface StepPayload {
   readonly confirm?: string;
   readonly approvalId?: string;
   readonly operationId?: string;
-  readonly stepUpCode?: string;
 }
 
 const NOT_SENT = (body: string): StepReply => ({

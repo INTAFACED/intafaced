@@ -9,12 +9,10 @@ import {
   CHART_FEED_TARGET_SERVICE,
   parseChartFeedApplied,
   parseChartFeedControlsView,
-  parseChartFeedExport,
   parseChartFeedPrepared,
   type ChartFeedAction,
   type ChartFeedApplied,
   type ChartFeedControlsView,
-  type ChartFeedExport,
   type ChartFeedPrepared,
 } from './chart-feed-model';
 
@@ -58,11 +56,4 @@ export function runChartFeedChange(
   change: ChartFeedChange & { approvalId: string; operationId: string },
 ): Promise<Outcome<ChartFeedApplied>> {
   return edgeCall(ctx, trpcSpec('trade', 'admin.chartFeedControls.run', 'mutation', change, parseChartFeedApplied));
-}
-
-export function exportChartFeedControls(
-  ctx: TradeCtx,
-  window: { from: string | null; to: string | null },
-): Promise<Outcome<ChartFeedExport>> {
-  return edgeCall(ctx, trpcSpec('trade', 'admin.chartFeedControls.export', 'mutation', window, parseChartFeedExport));
 }

@@ -8,7 +8,6 @@ import {
   confirmPhrase,
   decodePacket,
   describeRequest,
-  needsStepUp,
   requestReason,
   type ApprovalPacket,
   type PacketReading,
@@ -97,9 +96,6 @@ interface WorkbenchViewProps {
   readonly onConfirm: (value: string) => void;
   readonly onStep: (step: Exclude<StepName, 'propose'>) => void;
   readonly onCloseDocument?: () => void;
-  readonly stepUpNote?: string | null;
-  readonly stepUpCode?: string;
-  readonly onStepUpCode?: (value: string) => void;
 }
 
 const STEP_LABEL: Record<Exclude<StepName, 'propose'>, string> = {
@@ -115,14 +111,12 @@ function ApprovalWorkbenchView(props: WorkbenchViewProps) {
   const packet: ApprovalPacket | null = reading.ok ? reading.packet : null;
   const phrase = packet ? confirmPhrase(packet.request) : null;
   const role = packet ? roleFor(packet, userId) : 'unknown';
-  const askStepUp = Boolean(props.stepUpNote && packet && needsStepUp(packet.request) && role === 'requester');
-  const partialCode = askStepUp && (props.stepUpCode ?? '').length > 0 && (props.stepUpCode ?? '').length < 6;
   const gates = packet
     ? (Object.keys(STEP_LABEL) as Array<Exclude<StepName, 'propose'>>).map((step) => {
         const gate = stepGate({ step, packet, userId, confirm, blockedReason, busy: busy !== null, now });
         return {
           step,
-          gate: step === 'execute' && gate.ok && partialCode ? { ok: false as const, why: 'Type all six digits of your code.' } : gate,
+          gate,
         };
       })
     : [];
@@ -188,24 +182,6 @@ function ApprovalWorkbenchView(props: WorkbenchViewProps) {
               onChange={(e) => props.onConfirm(e.target.value)}
             />
           </div>
-          {askStepUp && (
-            <div className="adm-field">
-              <label htmlFor={`${uid}dk-step-up`}>Your authenticator code, to run it</label>
-              <input
-                id={`${uid}dk-step-up`}
-                className="adm-input"
-                value={props.stepUpCode ?? ''}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                aria-describedby={`${uid}dk-step-up-note`}
-                onChange={(e) => props.onStepUpCode?.(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              />
-              <p id={`${uid}dk-step-up-note`} className="dk-muted">
-                {props.stepUpNote}
-              </p>
-            </div>
-          )}
           <div className="dk-row">
             {gates.map(({ step, gate }) => (
               <button
@@ -245,21 +221,10 @@ export interface WorkbenchProps {
   readonly blockedReason: string | null;
   readonly onChanged: () => void;
   readonly externalReply?: StepReply | null;
-  readonly stepUpNote?: string | null;
 }
 
-export function ApprovalWorkbench({
-  endpoint,
-  packetText,
-  onPacketText,
-  userId,
-  blockedReason,
-  onChanged,
-  externalReply,
-  stepUpNote = null,
-}: WorkbenchProps) {
+export function ApprovalWorkbench({ endpoint, packetText, onPacketText, userId, blockedReason, onChanged, externalReply }: WorkbenchProps) {
   const [confirm, setConfirm] = useState('');
-  const [stepUpCode, setStepUpCode] = useState('');
   const [busy, setBusy] = useState<StepName | null>(null);
   const [reply, setReply] = useState<StepReply | null>(null);
   const lock = useRef(false);
@@ -278,9 +243,7 @@ export function ApprovalWorkbench({
         confirm,
         approvalId: packet.approvalId,
         ...(step === 'execute' ? { operationId: packet.operationId } : {}),
-        ...(step === 'execute' && stepUpNote && needsStepUp(packet.request) && /^\d{6}$/.test(stepUpCode) ? { stepUpCode } : {}),
       });
-      if (step === 'execute') setStepUpCode('');
       setReply(result);
       if (result.ok && (step === 'reject' || step === 'revoke')) setConfirm('');
       onChanged();
@@ -308,9 +271,6 @@ export function ApprovalWorkbench({
       onConfirm={setConfirm}
       onStep={(step) => void onStep(step)}
       onCloseDocument={() => setReply(DOCUMENT_CLOSED_REPLY)}
-      stepUpNote={stepUpNote}
-      stepUpCode={stepUpCode}
-      onStepUpCode={setStepUpCode}
     />
   );
 }

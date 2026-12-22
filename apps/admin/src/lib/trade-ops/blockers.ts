@@ -21,29 +21,11 @@ export const BLOCKERS = {
     'Order lookup by id works only for the order owner. Operators can list open orders but cannot open any order by id.',
     'TRD-0093, TRD-0203',
   ),
-  export_missing: b(
-    'export_missing',
-    'svc-trade',
-    'There is no server-side export of orders, fills or positions. Only the rows already on this screen can be saved.',
-    'TRD-0085',
-  ),
   audit_feed_missing: b(
     'audit_feed_missing',
     'svc-trade / svc-identity',
     'Audit exists per user (restriction history) and for kill switches, but there is no combined operator audit feed.',
     'TRD-0055, TRD-0205',
-  ),
-  surveillance_adjudicate_not_exposed: b(
-    'surveillance_adjudicate_not_exposed',
-    'svc-edge',
-    'Reading cases works. Recording a decision or a fine is not exposed to operators: svc-edge registers no adjudicate or fine route, by design, so no sanction can be set from this desk.',
-    'TRD-0049',
-  ),
-  mm_seed_setter_missing: b(
-    'mm_seed_setter_missing',
-    'svc-trade',
-    'Orders carry a seeded flag, but there is no operator control or report for market-maker seed settings.',
-    'TRD-0017, TRD-0029',
   ),
   restriction_no_four_eyes: b(
     'restriction_no_four_eyes',
