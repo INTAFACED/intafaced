@@ -181,7 +181,7 @@ export function MoneyDesk(props: DeskProps) {
                     {partsLine}
                   </div>
                 </PaneRow>
-                <div tabIndex={-1} className="money-desk__source" ref={register('venue')}>
+                <div tabIndex={-1} role="group" aria-label={t(SPLIT_NAME.venue)} className="money-desk__source" ref={register('venue')}>
                   <VenueSource
                     status={props.status}
                     read={venue}
@@ -203,7 +203,7 @@ export function MoneyDesk(props: DeskProps) {
                     )}
                   </p>
                 </div>
-                <div tabIndex={-1} className="money-desk__source" ref={register('wallet')}>
+                <div tabIndex={-1} role="group" aria-label={t(SPLIT_NAME.wallet)} className="money-desk__source" ref={register('wallet')}>
                   <WalletSource
                     owner={props.owner}
                     networks={props.networks}
@@ -213,7 +213,13 @@ export function MoneyDesk(props: DeskProps) {
                   />
                 </div>
                 {props.partner.state === 'none' ? null : (
-                  <div tabIndex={-1} className="money-desk__source" ref={register('partner')}>
+                  <div
+                    tabIndex={-1}
+                    role="group"
+                    aria-label={t(SPLIT_NAME.partner)}
+                    className="money-desk__source"
+                    ref={register('partner')}
+                  >
                     <PartnerSource
                       read={props.partner}
                       valued={standing.parts.find((p) => p.id === 'partner')}
