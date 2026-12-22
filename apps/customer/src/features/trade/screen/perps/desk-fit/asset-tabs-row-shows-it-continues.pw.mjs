@@ -3,13 +3,11 @@ import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-for (const { width, height, cut } of [
-  { width: 1710, height: 985, cut: false },
-  { width: 1440, height: 900, cut: true },
+for (const { width, height } of [
+  { width: 1710, height: 985 },
+  { width: 1440, height: 900 },
 ])
-  test(`desk at ${width}x${height}: the asset panel's tab row shades its far end while a tab runs past it, and only then`, async ({
-    page,
-  }) => {
+  test(`desk at ${width}x${height}: the asset panel's tab row shades its far end while a tab runs past it`, async ({ page }) => {
     await openDesk(page, width, height);
     await page.getByTestId('perps-layouts').getByRole('button', { name: 'Scanner', exact: true }).click();
     const row = page.getByTestId('perps-asset').locator('.scan-tabs');
@@ -25,7 +23,7 @@ for (const { width, height, cut } of [
           shadeAtEnd: end.content !== 'none' && end.position === 'sticky' && end.insetInlineEnd === '0px',
         };
       });
-    expect(await read()).toEqual({ lastCut: cut, shade: cut, shadeAtEnd: cut });
+    expect(await read()).toEqual({ lastCut: true, shade: true, shadeAtEnd: true });
     await row.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
     await expect.poll(read).toEqual({ lastCut: false, shade: false, shadeAtEnd: false });
   });

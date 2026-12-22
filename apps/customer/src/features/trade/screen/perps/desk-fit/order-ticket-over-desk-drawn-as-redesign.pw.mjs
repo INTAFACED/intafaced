@@ -1,4 +1,4 @@
-import { openDesk, showPart, takeDockedTicketOff, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -12,10 +12,8 @@ for (const [width, height] of [
     page,
   }) => {
     await openDesk(page, width, height);
-    if (width >= 1024) {
-      await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
-      await takeDockedTicketOff(page);
-    } else {
+    if (width >= 1024) await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
+    else {
       await showPart(page, 'Order');
       await page.getByTestId('perps-ticket').getByRole('button', { name: 'Panel menu' }).click();
       await page.getByTestId('perps-ticket-remove').click();

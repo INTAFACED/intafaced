@@ -44,7 +44,7 @@ const marksNow = () => newestMarks;
 
 export function tellVenueMarks(marks: VenueMarks | null): void {
   newestMarks = marks;
-  for (const heard of [...markWatchers]) heard();
+  Array.from(markWatchers).forEach((heard) => heard());
 }
 
 export function moveSince(

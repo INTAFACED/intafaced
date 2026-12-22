@@ -1,9 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { rewriteSchemaSql } from '@intafaced/db/testing';
 import {
   createEdgeContext,
   EDGE_PRINCIPAL_HEADER,
@@ -78,6 +79,10 @@ function signed(userId: string, scopes: string[] = ['trade:read']) {
   });
 }
 
+const schemaFiles = readdirSync(join(SERVICE, 'drizzle'))
+  .filter((f) => f.endsWith('.sql'))
+  .sort();
+
 describe('quant run records, detail, clone, claim, and the operator list', () => {
   const url = testDatabaseUrl();
   const sql = postgres(url, { max: 2, onnotice: () => undefined });
@@ -100,17 +105,9 @@ describe('quant run records, detail, clone, claim, and the operator list', () =>
 
   beforeAll(async () => {
     await sql.unsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
-    for (const file of [
-      'drizzle/0000_quant_strategies.sql',
-      'drizzle/0001_quant_runs.sql',
-      'drizzle/0003_quant_signal_rules.sql',
-      'drizzle/0005_quant_run_labels.sql',
-      'drizzle/20261030134631_quant_strategy_heads.sql',
-      'drizzle/20261030142944_quant_release_notes.sql',
-    ]) {
-      const migration = readFileSync(join(SERVICE, file), 'utf8').replaceAll('"quant"', `"${SCHEMA}"`).replaceAll("'quant'", `'${SCHEMA}'`);
-      await sql.unsafe(migration);
-    }
+    await sql.unsafe(`CREATE SCHEMA "${SCHEMA}"`);
+    for (const file of schemaFiles)
+      await sql.unsafe(rewriteSchemaSql(readFileSync(join(SERVICE, 'drizzle', file), 'utf8'), 'quant', SCHEMA));
   });
 
   afterAll(async () => {

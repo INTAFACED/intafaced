@@ -1,4 +1,4 @@
-import { connectDeskWallet, node, takeDockedTicketOff, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -22,7 +22,6 @@ for (const [width, height] of [
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
     await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
-    await takeDockedTicketOff(page);
     await page.getByTestId('perps-chart-long').click();
     const card = page.getByTestId('perps-floating-ticket');
     await expect(card).toBeInViewport({ ratio: 0.5 });

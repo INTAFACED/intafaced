@@ -8,7 +8,7 @@ describe("/trade/perps's panel gallery", () => {
   const panels = () =>
     [...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'));
 
-  const TRADE = ['perps-account', 'perps-markets', 'perps-chart', 'perps-blotter', 'perps-orders', 'perps-ticket'];
+  const TRADE = ['perps-account', 'perps-markets', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket'];
 
   const card = (type: string) => host.querySelector<HTMLButtonElement>(`[data-testid="perps-gallery-${type}"]`)!;
 
@@ -18,9 +18,8 @@ describe("/trade/perps's panel gallery", () => {
   const openGallery = () => press(host.querySelector('[data-testid="perps-panel-add"]'));
 
   const pressLongOnTheBook = () => {
-    const long = () => host.querySelector('[data-testid="perps-book-long"]');
-    if (!long()) press(host.querySelector('[data-testid="venue-book-tape-toggle"]'));
-    press(long());
+    press(host.querySelector('[data-testid="venue-book-tape-toggle"]'));
+    press(host.querySelector('[data-testid="perps-book-long"]'));
   };
 
   it('a removed panel comes back from the gallery, and the ticket keeps what it holds throughout; kept on the device', () => {
@@ -31,7 +30,7 @@ describe("/trade/perps's panel gallery", () => {
     )!;
     typeInto(size, '0.25');
     remove('perps-markets');
-    expect(panels()).toEqual(TRADE.filter((id) => id !== 'perps-markets'));
+    expect(panels()).toEqual(['perps-account', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket']);
     openGallery();
     expect(card('order-entry').disabled).toBe(true);
     expect(card('order-entry').textContent).toContain('On the desk');

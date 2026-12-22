@@ -11,7 +11,7 @@ for (const [width, height] of [
 ])
   for (const signer of ['owner_wallet', 'no session'])
     for (const side of ['long', 'short'])
-      test(`desk at ${width}x${height}, ${signer === 'owner_wallet' ? 'orders signed by the wallet' : 'no trading session'}: one press on the chart's ${side === 'long' ? 'Buy' : 'Short'} turns Trade's own order ticket to that side, whole`, async ({
+      test(`desk at ${width}x${height}, ${signer === 'owner_wallet' ? 'orders signed by the wallet' : 'no trading session'}: one press on the chart's ${side === 'long' ? 'Buy' : 'Short'} opens the order ticket over Trade, whole`, async ({
         page,
       }) => {
         await openTradeDesk(page, width, height, () =>
@@ -30,9 +30,10 @@ for (const [width, height] of [
         const key = page.getByTestId(`perps-chart-${side}`);
         await expect(key).toBeInViewport();
         await key.click();
-        const card = page.getByTestId('perps-ticket');
-        await expect(card, 'one ticket, never a second over it').toHaveCount(1);
-        const venue = card.getByTestId('venue-ticket');
+        const card = page.getByTestId('perps-floating-ticket');
+        await expect(card).toBeVisible();
+        const ticket = card.getByTestId('perps-ticket');
+        const venue = ticket.getByTestId('venue-ticket');
         const Side = side === 'long' ? 'Long' : 'Short';
         await expect(venue.locator('[data-lit-part="sides"] button[aria-pressed="true"]')).toHaveText(Side);
         const keys = [

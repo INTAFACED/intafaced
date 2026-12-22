@@ -1,13 +1,59 @@
-import {
-  ANY_TEST_FILE,
-  CAP_SCHEMA,
-  PRODUCT_CODE,
-  VENDOR_OR_DIST,
-  createCapTracker,
-  memberPath,
-  repoRelPath,
-  unwrap,
-} from './theo-allowlist.js';
+import { relative } from 'node:path';
+
+const WRAPPERS = new Set([
+  'ChainExpression',
+  'ParenthesizedExpression',
+  'TSNonNullExpression',
+  'TSAsExpression',
+  'TSTypeAssertion',
+  'TSSatisfiesExpression',
+]);
+
+const ANY_TEST_FILE = /(?:^|\/)(?:tests?|testing|__tests__|fixtures|__fixtures__|e2e)\/|\.(?:test|spec|story|pw|testkit)\.[cm]?[jt]sx?$/u;
+const VENDOR_OR_DIST = /(?:^|\/)(?:vendor|dist|build|coverage|out|\.next|node_modules)\//u;
+const PRODUCT_CODE = /^(?:services|packages|apps)\/[^/]+\/src\//u;
+
+function unwrap(node) {
+  let cur = node;
+  while (cur && typeof cur === 'object' && WRAPPERS.has(cur.type)) {
+    cur = cur.expression;
+  }
+  return cur ?? null;
+}
+
+function propName(node) {
+  const n = unwrap(node);
+  if (!n) return null;
+  if (n.type === 'Identifier' || n.type === 'PrivateIdentifier') return n.name;
+  if (n.type === 'Literal' && typeof n.value === 'string') return n.value;
+  return null;
+}
+
+function memberPath(node) {
+  const n = unwrap(node);
+  if (!n) return null;
+  if (n.type === 'Identifier') return [n.name];
+  if (n.type !== 'MemberExpression') return null;
+  if (n.computed) {
+    const p = unwrap(n.property);
+    if (!p || p.type !== 'Literal' || typeof p.value !== 'string') return null;
+  }
+  const prop = propName(n.property);
+  if (prop === null) return null;
+  const obj = memberPath(n.object);
+  return obj ? [...obj, prop] : null;
+}
+
+function repoRelPath(context) {
+  const raw = String(context.filename ?? context.getFilename()).replaceAll('\\', '/');
+  const cwd = context.cwd ? String(context.cwd).replaceAll('\\', '/') : null;
+  if (cwd && raw.startsWith(cwd)) {
+    const rel = relative(cwd, raw).replaceAll('\\', '/');
+    if (rel && !rel.startsWith('..')) return rel;
+  }
+  const m = /(?:^|\/)((?:apps|services|packages|tooling|sites|docs|crates)\/.+)$/u.exec(raw);
+  return m ? m[1] : raw;
+}
 
 const SECRET_NAME = /(?:TOKEN|SECRET|PASSWORD|PASSPHRASE|API_KEY|PRIVATE_KEY|CREDENTIALS?)$/iu;
 const PLAIN_CONFIG_READERS = new Set(['String', 'string', 'NonEmptyString', 'nonEmptyString']);
@@ -48,19 +94,17 @@ const preferRedactedConfig = {
   meta: {
     type: 'problem',
     docs: { description: 'Prevent secret-named config/env values from being read unredacted into logs, errors, or plain Config.string.' },
-    schema: CAP_SCHEMA,
   },
   create(context) {
     const rel = repoRelPath(context);
     if (!isProduct(rel)) return {};
     if (!/(?:TOKEN|SECRET|PASSWORD|PASSPHRASE|API_KEY|PRIVATE_KEY|CREDENTIALS?)/iu.test(context.sourceCode.text)) return {};
-    const allow = createCapTracker(context, 'legacy-redacted-config-allowlist.json');
     return {
       CallExpression(node) {
         const path = memberPath(node.callee);
         if (path && path.length === 2 && path[0] === 'Config' && PLAIN_CONFIG_READERS.has(path[1])) {
           const first = unwrap(node.arguments[0]);
-          if (first?.type === 'Literal' && typeof first.value === 'string' && SECRET_NAME.test(first.value) && !allow()) {
+          if (first?.type === 'Literal' && typeof first.value === 'string' && SECRET_NAME.test(first.value)) {
             context.report({
               node,
               message: `\`${first.value}\` looks like a secret. Read it with \`Config.Redacted("${first.value}")\` so it stays out of logs and errors.`,
@@ -73,7 +117,7 @@ const preferRedactedConfig = {
           if (/(?:^|\.)(?:console|log|logger)$/u.test(receiver)) {
             for (const arg of node.arguments) {
               const secret = findSecretEnvRead(arg);
-              if (secret && !allow()) {
+              if (secret) {
                 context.report({
                   node: arg,
                   message: `\`${secret}\` looks like a secret env value passed to \`${path.join('.')}\`. Redact it or log only its presence/metadata.`,
@@ -90,7 +134,7 @@ const preferRedactedConfig = {
         if (!name || !name.endsWith('Error')) return;
         for (const arg of node.arguments) {
           const secret = findSecretEnvRead(arg);
-          if (secret && !allow()) {
+          if (secret) {
             context.report({
               node: arg,
               message: `\`${secret}\` looks like a secret env value interpolated into \`new ${name}(...)\`. Never include secret values in error messages.`,
@@ -103,4 +147,4 @@ const preferRedactedConfig = {
   },
 };
 
-export const theoRuntimeRules = { 'prefer-redacted-config': preferRedactedConfig };
+export const redactedConfigRules = { 'prefer-redacted-config': preferRedactedConfig };

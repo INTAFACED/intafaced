@@ -1,4 +1,4 @@
-import { connectDeskWallet, node, openDesk, takeDockedTicketOff, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, node, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 import { testChain } from '../../options/fixtures.ts';
@@ -59,7 +59,6 @@ test('desk at 1440x900: the new-layout chooser, the gallery, what is new, the al
   await leaves(page.getByTestId('perps-fly-studies'), () => page.keyboard.press('Escape'), folded);
 
   await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
-  await takeDockedTicketOff(page);
   await page.getByTestId('perps-chart-long').click();
   const ticket = page.getByTestId('perps-floating-ticket');
   await leaves(

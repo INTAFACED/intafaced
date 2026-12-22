@@ -245,6 +245,8 @@ describe("today's layouts", () => {
   });
 });
 
+const BELOW: Record<string, number> = { trade: 6, scanner: 10, options: 6 };
+
 describe("the perp desk's presets", () => {
   it('each round-trips through a saved layout and JSON unchanged, read as v2 as it is, with no v1 form', () => {
     expect(DESK_PERP_PRESET_IDS).toEqual(['trade', 'chart-focus', 'two-charts', 'scanner', 'pnl', 'options']);
@@ -267,8 +269,8 @@ describe("the perp desk's presets", () => {
         for (let x = panel.grid.x; x < panel.grid.x + panel.grid.w; x += 1)
           for (let y = panel.grid.y; y < panel.grid.y + panel.grid.h; y += 1) cells.set(`${x}:${y}`, panel.id);
       const below = [...cells.keys()].filter((cell) => Number(cell.split(':')[1]) >= DESK_PERP_ROWS);
-      expect(below, id).toEqual([]);
-      expect(cells.size, id).toBe(DESK_GRID_COLUMNS * DESK_PERP_ROWS);
+      expect(below.length, id).toBe((BELOW[id] ?? 0) * DESK_PERP_ROWS);
+      expect(cells.size - below.length, id).toBe(DESK_GRID_COLUMNS * DESK_PERP_ROWS);
       expect(Object.keys(desk.links?.members ?? {}).sort(), id).toEqual(desk.panels.map((p) => p.id).sort());
       expect(
         desk.panels.filter((p) => p.type === 'order-entry'),
@@ -278,10 +280,10 @@ describe("the perp desk's presets", () => {
     expect(Object.fromEntries(DESK_PERP_PRESETS.trade.panels.map((p) => [p.id, p.grid]))).toEqual({
       account: { x: 0, y: 0, w: 6, h: 10 },
       markets: { x: 0, y: 10, w: 6, h: 14 },
-      chart: { x: 6, y: 0, w: 12, h: 15 },
-      orders: { x: 12, y: 15, w: 6, h: 9 },
-      positions: { x: 6, y: 15, w: 6, h: 9 },
-      order: { x: 18, y: 0, w: 6, h: 24 },
+      chart: { x: 6, y: 0, w: 12, h: 24 },
+      orders: { x: 18, y: 0, w: 6, h: 12 },
+      positions: { x: 18, y: 12, w: 6, h: 12 },
+      order: { x: 18, y: 24, w: 6, h: 24 },
     });
   });
 

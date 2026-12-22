@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { host, render, perps, pick } from '../testing/desk-render.test-util';
+import { host, render, perps } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,9 +21,6 @@ function frameWide(width: number) {
   });
 }
 
-const removeRecentOrders = () =>
-  pick(host.querySelector('[data-testid="perps-orders"] button[aria-label="Panel menu"]'), 'perps-orders-remove');
-
 function pressStart(times: number) {
   const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
   for (let i = 0; i < times; i += 1)
@@ -41,7 +38,6 @@ describe("the order column's border", () => {
   it('at 1440 wide stops where the chart panel keeps 448px: 8 of the 24 grid columns, never the least 3', () => {
     frameWide(1440);
     render(perps());
-    removeRecentOrders();
     expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
     pressStart(24);
     expect(frame().style.gridTemplateColumns).toMatch(/^14fr .* 10fr$/);
@@ -50,7 +46,6 @@ describe("the order column's border", () => {
   it('at 2560 wide the chart keeps the same 448px, so the order column widens further', () => {
     frameWide(2560);
     render(perps());
-    removeRecentOrders();
     pressStart(24);
     expect(frame().style.gridTemplateColumns).toMatch(/^11fr .* 13fr$/);
   });

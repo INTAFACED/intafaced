@@ -8,15 +8,17 @@ useDemoNode();
 const PRESETS = [
   {
     tab: 'Trade',
-    panels: ['perps-account', 'perps-markets', 'perps-chart', 'perps-blotter', 'perps-orders', 'perps-ticket'],
+    panels: ['perps-account', 'perps-markets', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket'],
+    below: ['perps-ticket'],
   },
   { tab: 'Chart focus', panels: ['perps-chart', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Two charts', panels: ['perps-chart', 'perps-chart-2', 'perps-blotter', 'perps-ticket'] },
-  { tab: 'Scanner', panels: ['perps-scanner', 'perps-asset', 'perps-chart', 'perps-ticket'] },
+  { tab: 'Scanner', panels: ['perps-asset', 'perps-scanner', 'perps-chart', 'perps-ticket'], below: ['perps-ticket'] },
   { tab: 'P&L', panels: ['perps-pnl', 'perps-closed-trades', 'perps-blotter', 'perps-ticket'] },
   {
     tab: 'Options',
-    panels: ['perps-account', 'perps-markets', 'perps-orders', 'perps-chart', 'perps-option-chain', 'perps-blotter', 'perps-ticket'],
+    panels: ['perps-account', 'perps-markets', 'perps-chart', 'perps-option-chain', 'perps-orders', 'perps-blotter', 'perps-ticket'],
+    below: ['perps-ticket'],
   },
 ];
 
@@ -79,7 +81,8 @@ test('desk at 1440x900: each preset draws its panels inside the window, none on 
       expect(box, id).not.toBeNull();
       expect(box.width, id).toBeGreaterThan(100);
       expect(box.height, id).toBeGreaterThan(100);
-      expect(box.y + box.height, id).toBeLessThanOrEqual(900 + 0.5);
+      if (preset.below?.includes(id)) expect(box.y, id).toBeGreaterThanOrEqual(900 - 0.5);
+      else expect(box.y + box.height, id).toBeLessThanOrEqual(900 + 0.5);
       expect(box.x + box.width, id).toBeLessThanOrEqual(1440 + 0.5);
       boxes.push({ id, ...box });
     }

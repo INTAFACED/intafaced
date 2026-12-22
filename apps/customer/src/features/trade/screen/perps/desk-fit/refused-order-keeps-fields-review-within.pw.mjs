@@ -1,4 +1,4 @@
-import { node, useDemoNode, connectDeskWallet, takeDockedTicketOff } from '../testing/desk-fit.test-util.mjs';
+import { node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
@@ -42,10 +42,7 @@ for (const [width, height, place] of [
 
     const layout = place === 'docked' ? 'Chart focus' : 'Options';
     await page.getByTestId('perps-layouts').getByRole('button', { name: layout, exact: true }).click();
-    if (place !== 'docked') {
-      await takeDockedTicketOff(page);
-      await page.getByTestId('perps-chart-long').click();
-    }
+    if (place !== 'docked') await page.getByTestId('perps-chart-long').click();
     await expect(page.getByTestId('perps-floating-ticket')).toHaveCount(place === 'docked' ? 0 : 1);
     const ticket = page.getByTestId('perps-ticket');
     await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
