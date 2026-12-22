@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { Icon, Key, Pairs, Pane, PaneRow, PaneStack, Stats, StatusWord, Workspace, type IconName, type Stat } from '@intafaced/ui/app';
-import { KYC_LADDER_LEVELS, type KycLadderLevel, type KycLadderRung } from '@intafaced/contracts/identity-kyc-levels';
+import type { KycLadderLevel } from '@intafaced/contracts/identity-kyc-levels';
 import { IDENTITY_KYC_LEVELS_DESCRIBE } from '@intafaced/contracts/identity-kyc-procedures';
 import { IDENTITY_PROFILE_GET } from '@intafaced/contracts/identity-profile-procedures';
 import { PAY_WITHDRAWAL_TIER_LIMITS } from '@intafaced/contracts/pay-withdrawal-procedures';
@@ -19,12 +19,10 @@ import { verificationLadderCopy } from '../verification-ladder-copy';
 import { AccountDesk, levelWord } from './AccountDesk';
 import { deskCopy } from './copy';
 import { useAccountFacts, type AccountFacts } from './facts';
+import { newly, rank, type Ladder } from './ladder';
 
 type T = ReturnType<typeof deskCopy.useCopy>['t'];
 type Status = ReturnType<typeof useAccountStatus>;
-type Ladder = { held: KycLadderLevel; levels: KycLadderRung[] };
-
-const rank = (level: KycLadderLevel) => KYC_LADDER_LEVELS.indexOf(level);
 
 function stateWord(status: Status['resource'], t: T): { value: string; sub: string } {
   if (status.status === 'loading') return { value: t('reading'), sub: '' };
@@ -42,18 +40,6 @@ function stateWord(status: Status['resource'], t: T): { value: string; sub: stri
             ? t('stateClosed')
             : t('stateLimited');
   return { value, sub };
-}
-
-function newly(ladder: Ladder, level: KycLadderLevel, words: ReturnType<typeof verificationLadderCopy.useCopy>['t']) {
-  const i = rank(level);
-  const rung = ladder.levels[i];
-  const below = ladder.levels[i - 1];
-  if (!rung) return '';
-  return rung.features
-    .filter((f) => f.state === 'allowed' && !f.perOffer)
-    .filter((f) => !below?.features.some((b) => b.feature === f.feature && b.state === 'allowed'))
-    .map((f) => words(f.feature))
-    .join(', ');
 }
 
 function NextStep({ facts, status, ladder }: { facts: AccountFacts; status: Status['resource']; ladder: Ladder | null }) {

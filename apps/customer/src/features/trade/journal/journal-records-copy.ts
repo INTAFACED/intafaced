@@ -1,7 +1,7 @@
 import { defineCopy } from '../../../shared/i18n';
 
 export const journalRecordsCopy = defineCopy('trade.journal.records', {
-  sub: 'Your closed futures trades, what they made and what keeping your rules would have made',
+  sub: 'Closed futures trades, and what your rules would have made',
   strip: 'What your trades say',
   net: 'Net result',
   netSub: { one: '{count} closed trade', other: '{count} closed trades' },

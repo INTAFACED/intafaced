@@ -1,9 +1,10 @@
 import { Pane, PaneEmpty, Stats, type Stat } from '@intafaced/ui/app';
-import { add, dec, str, ZERO } from '../../../data/decimal';
+import { add, dec, str, sub, ZERO } from '../../../data/decimal';
 import { num } from '../../../data/figures';
 import { dates } from '../../../data/dates';
 import { marketName } from '../../../data/market-name';
 import { usePreferences } from '../../../shared/preferences';
+import { dayDate } from '../../../shared/time';
 import type { VenueFill } from '../venue-api';
 import { Amount, Meter, Unknown, centsText, trendOf } from '../screen/records/figures';
 import { RecordsUnowned } from '../screen/records/RecordsUnowned';
@@ -111,13 +112,33 @@ export function RulesCloses({ fills, since, cap }: { fills: readonly VenueFill[]
   const closes = (fills ?? [])
     .filter((f) => f.realisedPnl !== null && f.filledAt >= since)
     .sort((a, b) => a.filledAt.localeCompare(b.filledAt));
+  const today = (fills ?? []).filter((f) => f.filledAt >= since);
+  const fees = today.reduce<bigint | null>((sum, f) => {
+    const venue = dec(f.venueFee);
+    const builder = dec(f.builderFee);
+    return sum === null || venue === null || builder === null ? null : add(add(sum, venue), builder);
+  }, ZERO);
+  const feeAsset = today.every((f) => f.feeAsset === today[0]?.feeAsset) ? (today[0]?.feeAsset ?? '') : null;
   let running = ZERO;
   const rows = closes.map((f) => {
     running = add(running, dec(f.realisedPnl) ?? ZERO);
     return { fill: f, day: str(running) };
   });
   return (
-    <Pane title={t('closes')} sub={t('closesSub')} level={2} flush>
+    <Pane
+      title={t('closes')}
+      sub={t('closesSub')}
+      level={2}
+      flush
+      foot={
+        fills === null || today.length === 0 ? undefined : (
+          <p className="rec-lead" data-testid="rules-fees-today">
+            {t('feesToday', { count: today.length })}{' '}
+            {fees === null || feeAsset === null ? <Unknown /> : <Amount value={str(fees)} asset={feeAsset} />}
+          </p>
+        )
+      }
+    >
       {fills === null ? (
         <PaneEmpty>{t('unread')}</PaneEmpty>
       ) : rows.length === 0 ? (
@@ -165,6 +186,84 @@ export function RulesCloses({ fills, since, cap }: { fills: readonly VenueFill[]
   );
 }
 
+const DAY_MS = 24 * 3_600_000;
+
+function totalOf(values: readonly (string | null)[]): bigint | null {
+  return values.reduce<bigint | null>((sum, value) => {
+    const part = dec(value);
+    return sum === null || part === null ? null : add(sum, part);
+  }, ZERO);
+}
+
+/** External: The last seven UTC days of fills, each with the loss the daily limit counts and how much of the limit it used. */
+export function RulesWeek({ fills, cap, asset }: { fills: readonly VenueFill[] | null; cap: string | null; asset: string }) {
+  const { t } = rulesRecordsCopy.useCopy();
+  const today = new Date().setUTCHours(0, 0, 0, 0);
+  const limit = dec(cap);
+  const days = Array.from({ length: 7 }, (_, i) => today - i * DAY_MS).map((start) => {
+    const mine = (fills ?? []).filter((f) => {
+      const at = Date.parse(f.filledAt);
+      return at >= start && at < start + DAY_MS;
+    });
+    const closes = mine.filter((f) => f.realisedPnl !== null);
+    const realised = totalOf(closes.map((f) => f.realisedPnl));
+    const fees = totalOf(mine.flatMap((f) => [f.venueFee, f.builderFee]));
+    const net = realised === null || fees === null ? null : sub(realised, fees);
+    const loss = net === null ? null : net < ZERO ? -net : ZERO;
+    return { start, fills: mine.length, closes: closes.length, realised, fees, loss };
+  });
+  return (
+    <Pane title={t('weekTitle')} sub={t('weekSub')} level={2} flush testId="rules-week">
+      {fills === null ? (
+        <PaneEmpty>{t('unread')}</PaneEmpty>
+      ) : (
+        <table className="rec-table">
+          <thead>
+            <tr>
+              <th scope="col">{t('hDay')}</th>
+              <th scope="col">{t('hFills')}</th>
+              <th scope="col">{t('hCloses')}</th>
+              <th scope="col">{t('hResult')}</th>
+              <th scope="col">{t('hFees')}</th>
+              <th scope="col">{t('hCounted')}</th>
+              <th scope="col">{t('hUsed')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {days.map((day) => {
+              const used = day.loss === null ? null : shareOf(str(day.loss), cap);
+              const reached = day.loss !== null && limit !== null && limit > ZERO && day.loss >= limit;
+              return (
+                <tr key={day.start}>
+                  <th scope="row">{dayDate(new Date(day.start).toISOString(), 'UTC')}</th>
+                  <td>{num.count(day.fills)}</td>
+                  <td>{num.count(day.closes)}</td>
+                  <td data-trend={day.realised === null ? undefined : trendOf(str(day.realised))}>
+                    {day.realised === null ? <Unknown /> : <Amount value={str(day.realised)} asset="" signed />}
+                  </td>
+                  <td>{day.fees === null ? <Unknown /> : <Amount value={str(day.fees)} asset="" />}</td>
+                  <td>{day.loss === null ? <Unknown /> : <Amount value={str(day.loss)} asset={asset} />}</td>
+                  <td data-reached={reached || undefined}>
+                    {limit === null ? (
+                      t('off')
+                    ) : used === null ? (
+                      <Unknown />
+                    ) : (
+                      <>
+                        <Meter value={used} tone={reached ? 'loss' : undefined} /> {num.share(used)}
+                      </>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </Pane>
+  );
+}
+
 export function RulesHow() {
   const { t } = rulesRecordsCopy.useCopy();
   return (
@@ -181,5 +280,16 @@ export function RulesHow() {
 
 export function RulesConnect() {
   const { t } = rulesRecordsCopy.useCopy();
-  return <RecordsUnowned label={t('strip')} stats={[t('daily'), t('today'), t('coolDown'), t('tradeLimit')]} lead={t('connectLead')} />;
+  return (
+    <RecordsUnowned
+      label={t('strip')}
+      stats={[t('daily'), t('today'), t('coolDown'), t('tradeLimit')]}
+      lead={t('connectLead')}
+      panes={[
+        { title: t('daily'), columns: [t('cLimit'), t('today'), t('cMode')] },
+        { title: t('coolDown'), columns: [t('cMinutes'), t('cCooling'), t('cMode')] },
+        { title: t('tradeLimit'), columns: [t('cHour'), t('cDay'), t('cMode')] },
+      ]}
+    />
+  );
 }

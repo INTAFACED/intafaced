@@ -671,6 +671,16 @@
   .rec-unowned .rec-unknown {
     font-size: var(--app-t-body);
   }
+  .rec-unowned ~ .rec-fill:has(~ .ws-row) {
+    flex: none;
+    min-block-size: 0;
+  }
+  .rec-unowned ~ .ws-row {
+    flex: 1 1 auto;
+  }
+  .rec-unowned ~ .ws-row .rec-blank td {
+    padding-block: var(--app-sp-3);
+  }
   .rec-wallet :is(dl, dd) {
     margin: 0;
   }
@@ -880,6 +890,17 @@
     padding-block-start: var(--app-sp-3);
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
+  .rec-spending > .ws-pane {
+    padding-block-start: 0;
+  }
+  .rec-value-line {
+    block-size: calc(var(--app-row-1) * 2);
+    margin-block-end: var(--app-sp-2);
+  }
+  .rec-value-line .app-spark {
+    inline-size: 100%;
+    block-size: 100%;
+  }
   .rec-spending .lt-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -920,6 +941,15 @@
 
   /* a narrow window drops what the side pane or the chosen row says too: first the venue and its parts, then the rest */
   @media (max-width: 1365px) {
+    .rec-bar-sub {
+      display: none;
+    }
+    .rec-strip .ws-stats > div {
+      min-inline-size: 0;
+    }
+    .rec-strip .ws-stats :is(dt, dd:not(.app-num)) {
+      white-space: normal;
+    }
     .rec-positions .lt-table:not(.rec-body *) :is(th, td):is(:nth-child(2), :nth-child(3)),
     .rec-journal [data-testid='journal-trades'] .lt-table :is(th, td):is(:nth-child(8), :nth-child(9), :nth-child(10)),
     .rec-orders [data-testid='venue-history'] .lt-table :is(th, td):is(:nth-child(2), :nth-child(9)),
@@ -932,6 +962,9 @@
     }
   }
   @media (max-width: 1215px) {
+    .rec-strip .ws-stats > div {
+      min-inline-size: max-content;
+    }
     .rec-positions .lt-table:not(.rec-body *) :is(th, td):is(:nth-child(9), :nth-child(11), :nth-child(13)),
     .rec-orders [data-testid='venue-open-orders'] .lt-table :is(th, td):is(:nth-child(4), :nth-child(9)),
     .rec-orders [data-testid='venue-executions'] .lt-table :is(th, td):is(:nth-child(8), :nth-child(10)),

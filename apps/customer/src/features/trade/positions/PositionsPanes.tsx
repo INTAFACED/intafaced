@@ -327,6 +327,10 @@ export function PositionsConnect() {
       ]}
       lead={t('connectLead')}
       what={t('connectWhat')}
+      panes={[
+        { title: t('scenarios'), columns: [t('sMove'), t('sImpact'), t('sEquity'), t('sLiquidated')] },
+        { title: t('sides'), columns: [t('long'), t('short'), t('net'), t('gross')] },
+      ]}
     />
   );
 }

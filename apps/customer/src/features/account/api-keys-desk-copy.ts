@@ -5,7 +5,7 @@ const messages = {
   sub: 'Keys your own programs and agents use. Each one reaches only what it is given.',
   statLive: 'Live keys',
   statLiveOf: '{live} of {limit}',
-  statAgents: 'Agent keys',
+  statAgents: 'Live agent keys',
   statUnused: 'Never used',
   statEnding: 'End within 30 days',
   statClosed: 'Revoked or ended',

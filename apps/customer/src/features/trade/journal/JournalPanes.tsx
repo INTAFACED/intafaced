@@ -194,6 +194,11 @@ export function JournalConnect() {
       ]}
       lead={t('connectLead')}
       what={t('connectWhat')}
+      panes={[
+        { title: t('byMarket'), columns: [t('hMarket'), t('hTrades'), t('hWon'), t('hNet')] },
+        { title: t('bySide'), columns: [t('hSide'), t('hTrades'), t('hWon'), t('hNet')] },
+        { title: t('byHold'), columns: [t('hHeld'), t('hTrades'), t('hWon'), t('hNet')] },
+      ]}
     />
   );
 }

@@ -16,6 +16,7 @@ import { MarginModePanel } from './MarginMode';
 import { percentOf } from '../positions/positions-math';
 import { CrossCollateral, CrossPositions } from './CrossAccount';
 import { TradingStatement } from './TradingStatement';
+import { AccountCostsPane, AccountPositionsPane, AccountValuePane } from './AccountPanes';
 import { MoveOut } from './MoveOut';
 import { MoveIn, MOVE_AMOUNT_ID, MOVE_ASSET, MovesMade, Owned, useOwnMoves } from './MoveIn';
 import { useSpendingSpaces } from './spending-spaces';
@@ -109,26 +110,31 @@ function Room({ owner, status, records }: { owner: string; status: VenueUp; reco
               ))}
             </section>
             <div className="rec-spending">
+              <AccountValuePane owner={owner} venueId={primary.id} venueName={primary.name} />
               <SpendingGroup revision={revision} spaces={spaces} />
               <TradingStatement status={status} owner={owner} />
+              <AccountCostsPane owner={owner} venueId={primary.id} venueName={primary.name} />
             </div>
           </div>
           <p className="lt-hint rec-note">{t('ledgerNote')}</p>
         </div>
         {records.side
           ? createPortal(
-              <div className="rec-moves">
-                <MoveIn
-                  owner={owner}
-                  venue={primary}
-                  partner={partner}
-                  spending={partnerFreeOf(spaces.data, MOVE_ASSET)}
-                  moves={moves}
-                  onMoved={onMoved}
-                />
-                <MoveOut owner={owner} venue={primary} summary={primarySummary.data?.value ?? null} partner={partner} onMoved={onMoved} />
-                <MovesMade moves={moves} />
-              </div>,
+              <>
+                <div className="rec-moves">
+                  <MoveIn
+                    owner={owner}
+                    venue={primary}
+                    partner={partner}
+                    spending={partnerFreeOf(spaces.data, MOVE_ASSET)}
+                    moves={moves}
+                    onMoved={onMoved}
+                  />
+                  <MoveOut owner={owner} venue={primary} summary={primarySummary.data?.value ?? null} partner={partner} onMoved={onMoved} />
+                  <MovesMade moves={moves} />
+                </div>
+                <AccountPositionsPane owner={owner} venueId={primary.id} venueName={primary.name} />
+              </>,
               records.side,
             )
           : null}

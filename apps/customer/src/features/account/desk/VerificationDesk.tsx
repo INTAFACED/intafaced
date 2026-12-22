@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Icon, Key, Pairs, PaneRow, PaneStack, Pane, Press, Stats, Workspace, type Stat } from '@intafaced/ui/app';
-import { KYC_LADDER_LEVELS, type KycLadderFeatureState, type KycLadderLevel } from '@intafaced/contracts/identity-kyc-levels';
+import type { KycLadderFeatureState, KycLadderLevel } from '@intafaced/contracts/identity-kyc-levels';
 import { num } from '../../../data/figures';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
@@ -14,8 +14,8 @@ import type { Resource } from '../../../shared/resource';
 import { AccountDesk } from './AccountDesk';
 import { deskCopy } from './copy';
 import { useAccountFacts } from './facts';
+import { newly, rank } from './ladder';
 
-const rank = (level: KycLadderLevel) => KYC_LADDER_LEVELS.indexOf(level);
 type Words = ReturnType<typeof verificationLadderCopy.useCopy>['t'];
 
 function blocked(code: string): 'module_blocked' | 'region_blocked' | 'unavailable' {
@@ -24,14 +24,14 @@ function blocked(code: string): 'module_blocked' | 'region_blocked' | 'unavailab
   return 'unavailable';
 }
 
-function Cell({ f, held, here, words }: { f: KycLadderFeatureState; held: boolean; here: boolean; words: Words }) {
+function Cell({ f, held, owned, here, words }: { f: KycLadderFeatureState; held: boolean; owned: boolean; here: boolean; words: Words }) {
   const { t } = deskCopy.useCopy();
   if (f.state === 'allowed')
     return (
       <td data-state="allowed" data-here={here || undefined}>
         <span className="acc-yes">
           <Icon name="check" small />
-          {f.perOffer ? words('perOffer') : t(held ? 'matrixIncluded' : 'matrixUnlocks')}
+          {f.perOffer ? words('perOffer') : t(held || owned ? 'matrixIncluded' : 'matrixUnlocks')}
         </span>
       </td>
     );
@@ -82,6 +82,8 @@ function LevelMatrix({
     );
   const ladder = resource.data;
   const features = ladder.levels[0]!.features.map((f) => f.feature);
+  const heldRung = ladder.levels.find((rung) => rung.level === ladder.held);
+  const owns = (feature: string) => heldRung?.features.some((f) => f.feature === feature && f.state === 'allowed') ?? false;
   const daily = (level: KycLadderLevel) => {
     if (limits.status === 'loading') return t('reading');
     if (limits.status === 'failed') return words('limitsFailed');
@@ -131,11 +133,18 @@ function LevelMatrix({
           <tbody>
             {features.map((feature) => (
               <tr key={feature}>
-                <th scope="row">{words(feature)}</th>
+                <th scope="row">{feature === 'deposit' ? t('matrixDeposit') : words(feature)}</th>
                 {ladder.levels.map((rung) => {
                   const f = rung.features.find((each) => each.feature === feature);
                   return f ? (
-                    <Cell key={rung.level} f={f} held={rank(rung.level) <= rank(ladder.held)} here={rung.current} words={words} />
+                    <Cell
+                      key={rung.level}
+                      f={f}
+                      held={rank(rung.level) <= rank(ladder.held)}
+                      owned={owns(feature)}
+                      here={rung.current}
+                      words={words}
+                    />
                   ) : (
                     <td key={rung.level} data-here={rung.current || undefined} />
                   );
@@ -259,7 +268,7 @@ export function VerificationDesk({
   title: string;
   words: string;
   aside: string;
-  bank: ReactNode;
+  bank: (line: string | null) => ReactNode;
   capabilities: ReactNode;
   documents: ReactNode;
   guided: ReactNode;
@@ -274,6 +283,13 @@ export function VerificationDesk({
   const ladder = reads.ladder.resource.status === 'ready' ? reads.ladder.resource.data : null;
   const next = ladder?.levels.find((rung) => rank(rung.level) > rank(ladder.held));
   const pending = ready?.records.find((row) => row.status === 'pending') ?? null;
+  const adds = ladder && next ? newly(ladder, next.level, ladderWords) : null;
+  const bankLine =
+    adds === null || !next
+      ? null
+      : adds
+        ? t('bankAdds', { level: ladderWords(next.level), features: adds })
+        : t('bankAddsNone', { level: ladderWords(next.level) });
   const unknown = status.resource.status === 'failed' ? t('unread') : t('reading');
   const stats: Stat[] = [
     {
@@ -336,7 +352,7 @@ export function VerificationDesk({
         </section>
         <PaneRow cols="var(--acc-status) minmax(0, 1fr)">
           <div className="acc-old acc-column">
-            {bank}
+            {bank(bankLine)}
             {capabilities}
             {documents}
           </div>

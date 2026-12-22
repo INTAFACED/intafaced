@@ -44,6 +44,7 @@ export const verificationPageCopy = defineCopy('account.verificationPage', {
   continue: 'Continue guided verification',
   askLevel: 'Ask for a level',
   stepsDone: '{done} of {all}',
+  guidedFor: 'For {level}',
   selfie: 'Selfie and liveness',
   selfieSub: 'Taken live, on this device or your phone',
   stepDone: 'Done',
