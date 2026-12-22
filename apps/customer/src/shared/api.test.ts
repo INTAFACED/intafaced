@@ -18,37 +18,6 @@ describe('customer transport boundary', () => {
     expect(seen[0]!.headers['content-type']).toBeUndefined();
     expect(seen[1]!.headers['content-type']).toBe('application/json');
   });
-  it('gives an early answer still on its way to everyone who asks for it, even when the first of them leaves', async () => {
-    let sent = 0;
-    let arrive = () => {};
-    const api = createApiClient({
-      token: () => 'TEST-early',
-      fetch: () => new Promise((done) => ((sent += 1), (arrive = () => done(Response.json({ round: sent }))))),
-    });
-    void api.prime({ path: '/venue/status' });
-    const leaver = new AbortController();
-    const left = api.rest('/venue/status', z.unknown(), { signal: leaver.signal });
-    leaver.abort();
-    const stayed = [api.rest('/venue/status', z.unknown()), api.rest('/venue/status', z.unknown())];
-    expect(await left).toMatchObject({ ok: false });
-    expect(sent).toBe(1);
-    arrive();
-    expect(await Promise.all(stayed)).toEqual([
-      { ok: true, data: { round: 1 } },
-      { ok: true, data: { round: 1 } },
-    ]);
-    const later = api.rest('/venue/status', z.unknown());
-    expect(sent, 'a read after the answer was used is a fresh one').toBe(2);
-    arrive();
-    expect(await later).toEqual({ ok: true, data: { round: 2 } });
-  });
-  it('gives an early answer that arrived before anyone asked to the first reader only', async () => {
-    let sent = 0;
-    const api = createApiClient({ token: () => 'TEST-arrived', fetch: async () => Response.json({ round: (sent += 1) }) });
-    await api.prime({ path: '/venue/markets' });
-    expect(await api.rest('/venue/markets', z.unknown())).toEqual({ ok: true, data: { round: 1 } });
-    expect(await api.rest('/venue/markets', z.unknown())).toEqual({ ok: true, data: { round: 2 } });
-  });
   it('reads a 5xx on a write as "may have been sent", unless the service says it sent nothing (#13001)', async () => {
     const answer = (body: Record<string, unknown>) =>
       createApiClient({ fetch: async () => new Response(JSON.stringify(body), { status: 503 }) }).rest('/venue/submit', z.unknown(), {

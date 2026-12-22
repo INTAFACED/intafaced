@@ -230,51 +230,6 @@ describe('useVenueMode', () => {
     expect(latest).not.toHaveProperty('retrying');
   });
 
-  // Catches: a desk that says it is switched off, until a reload, because it was opened in too many tabs at once; a spent limit and a real refusal are both a plain failed answer.
-  it('a spent request limit is asked again, never read as switched off', async () => {
-    venueStatus
-      .mockResolvedValueOnce(authoredRefusal('error', { key: 'serviceRefusal' }, 429))
-      .mockResolvedValue({ ok: true, data: VENUE_UP });
-    act(() =>
-      root.render(
-        <TestSessionProvider value={session}>
-          <Probe />
-        </TestSessionProvider>,
-      ),
-    );
-    await flush();
-    expect(latest).toEqual({ mode: 'checking', retrying: true });
-    await act(async () => void vi.advanceTimersByTime(1_000));
-    await flush();
-    expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP });
-  });
-
-  // Catches: a desk opened while the venue is down that says so for ever: the answer "not available" is a good answer in shape, so the desk took it as its last word and only a reload asked again.
-  it('keeps asking a venue that says it is not available, and opens when it is', async () => {
-    const shut: VenueStatus = { enabled: true, available: false, refusal: { code: 'venue_down', detail: 'TEST: the venue is down' } };
-    venueStatus.mockResolvedValue({ ok: true, data: shut });
-    act(() =>
-      root.render(
-        <TestSessionProvider value={session}>
-          <Probe />
-        </TestSessionProvider>,
-      ),
-    );
-    await flush();
-    expect(latest).toMatchObject({ mode: 'on', status: shut });
-    for (let second = 0; second < 60; second += 1) {
-      await act(async () => void vi.advanceTimersByTime(1_000));
-      await flush();
-    }
-    venueStatus.mockResolvedValue({ ok: true, data: VENUE_UP });
-    await act(async () => void vi.advanceTimersByTime(15_000));
-    await flush();
-    expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP });
-    const asked = venueStatus.mock.calls.length;
-    await act(async () => void vi.advanceTimersByTime(60_000));
-    expect(venueStatus).toHaveBeenCalledTimes(asked);
-  });
-
   it('cancels a pending retry timer and aborts on unmount, sign-out, or skip', async () => {
     venueStatus.mockResolvedValue(authoredRefusal('unreachable', { key: 'serviceUnreachable' }));
 

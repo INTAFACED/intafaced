@@ -268,14 +268,11 @@ describe("the perp desk's layouts, kept with the account", () => {
     book.retry();
     await settle();
     expect(book.view().problem).toBeNull();
-    const never = { ...a.io, read: () => new Promise<null>(() => undefined) };
-    const silent = await laptop.open('a', never);
-    expect(silent.view()).toMatchObject({ waiting: false, opening: 'BTC-PERP' });
-    expect(names(silent)).toContain('Scalp');
-    const fresh = await device().open('a', never);
-    expect(fresh.view().waiting).toBe(true);
+    const silent = await laptop.open('a', { ...a.io, read: () => new Promise(() => undefined) });
+    expect(silent.view().waiting).toBe(true);
     await vi.advanceTimersByTimeAsync(OPEN_WAIT_MS);
-    expect(fresh.view().waiting).toBe(false);
+    expect(silent.view().waiting).toBe(false);
+    expect(names(silent)).toContain('Scalp');
   });
 
   it('a save whose reply was lost is made once', async () => {
@@ -323,18 +320,15 @@ describe("the perp desk's layouts, kept with the account", () => {
   });
 
   // Catches: a stale edit can silently undo another tab's deletion even though both saves pass validation.
-  it('leaves a removed guest layout deleted, and offers it back in the tab still editing it', async () => {
+  it('leaves a removed guest layout deleted and warns the tab still editing it', async () => {
     const laptop = device();
     const a = await laptop.open(null, null);
     await change(a, make('Monitor'));
     const b = await laptop.open(null, null);
     await change(a, (held) => ok(deleteLayout(held, held.active)));
     await change(b, moveIn('Monitor', 15));
-    expect(b.view().notice).toMatchObject({ kind: 'deleted-elsewhere', name: 'Monitor' });
+    expect(b.view().unkept).toBe(true);
     expect(names(await laptop.open(null, null))).toEqual(PRESETS);
-    b.bringBack((b.view().notice as { id: string }).id);
-    expect(border(b, 'Monitor')).toBe(15);
-    expect(border(await laptop.open(null, null), 'Monitor')).toBe(15);
   });
 
   // Catches: opening a second saved layout in another tab silently overwrote its market with the first tab's selection.

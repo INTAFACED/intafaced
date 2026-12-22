@@ -65,6 +65,7 @@ export interface TicketPick {
   price: string;
   amount: string;
   worst: string | null;
+  instant: boolean;
 }
 
 export interface TicketHandle {
@@ -320,7 +321,7 @@ export function VenueSideForm({
     setReview({ intent, preview: answer.data });
   }
 
-  const take = ({ type: kind, price: at, amount: size, worst: worstNow }: TicketPick) => {
+  const take = ({ type: kind, price: at, amount: size, worst: worstNow, instant }: TicketPick) => {
     setUnit('base');
     setValue('');
     setPrice(kind === 'limit' ? at : '');
@@ -335,14 +336,14 @@ export function VenueSideForm({
     const hold = draft.hold(f, worstNow);
     const order = intentOf(f, market, hold.worst, hold.key, capSet, ask);
     if (!order) return;
-    void reviewOf(order);
+    void (instant && kind === 'limit' && tif !== 'GTD' ? sendNow(order) : reviewOf(order));
   };
   useImperativeHandle(handle, () => ({
     pick: take,
     key(kind, at, worstNow) {
       const sized = boughtAt(sizingAt(kind, at, worstNow));
       if (sized && !sized.ok) return setPrice(kind === 'limit' ? at : '');
-      take({ type: kind, price: at, amount: sized ? sized.size : amount, worst: worstNow });
+      take({ type: kind, price: at, amount: sized ? sized.size : amount, worst: worstNow, instant: false });
     },
     focus: () => document.getElementById(unit === 'quote' ? valueId : amountId)?.focus(),
     price(at: string) {
@@ -380,11 +381,36 @@ export function VenueSideForm({
     setReview({ intent: sell, preview: answer.data, unsold });
   }
 
-  async function send(order: OrderIntent) {
+  async function sendNow(order: OrderIntent) {
+    if (!owner || sending.current) return;
+    sending.current = true;
+    const now = await venue.preview(owner, order);
+    if (!now.ok) {
+      sending.current = false;
+      setProblem(t('Not placeable', { detail: now.message }));
+      return;
+    }
+    const lacking = balances ? lockShortfall(now.data.value, balances) : null;
+    if (lacking) {
+      sending.current = false;
+      setProblem(notEnoughFree(lacking));
+      return;
+    }
+    if (carriesBuilderFee(now.data.value) && builderApproved(account, status, requiredBuilderFeeBps(status, now.data.value)) !== true) {
+      sending.current = false;
+      setMoved(false);
+      setReviewProblem(null);
+      setReview({ intent: order, preview: now.data });
+      return;
+    }
+    await send(order, true);
+  }
+
+  async function send(order: OrderIntent, instant = false) {
     setReview(null);
     setBusy(true);
     setSent(order);
-    const answer = await run(order);
+    const answer = await run(order, instant ? { instant: true } : undefined);
     sending.current = false;
     setBusy(false);
     setResult(answer);

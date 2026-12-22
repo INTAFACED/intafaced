@@ -461,12 +461,13 @@ test(`${J} #6 closes the position: the venue's realised result; the ledger posts
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%' }).click();
   // Two presses of the review's Confirm in the same moment: one close id, one signature, one order.
-  const confirmClose = page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true });
-  await expect(confirmClose).toBeEnabled();
-  await confirmClose.evaluate((b) => {
-    b.click();
-    b.click();
-  });
+  await page
+    .getByTestId('venue-close-review')
+    .getByRole('button', { name: 'Confirm close', exact: true })
+    .evaluate((b) => {
+      b.click();
+      b.click();
+    });
   await continueInWallet(page);
   await expect(close).toHaveCount(0, { timeout: 15_000 });
   await page.waitForTimeout(1_500);
@@ -569,7 +570,6 @@ test(`${J} #7 opens the market's margin before trading on a HIP-3 market: that m
   await panel.getByRole('textbox', { name: `Amount to move (${rule.collateralAsset})` }).fill(MOVE_IN);
   wallet.rejectNext();
   await panel.getByRole('button', { name: 'Sign a move into this market’s margin' }).click();
-  await page.getByTestId('market-margin-review').getByRole('button', { name: 'Confirm move', exact: true }).click();
   await continueInWallet(page);
   await expect(panel.getByTestId('venue-outcome')).toContainText('You cancelled in your wallet. Nothing was signed or sent.', {
     timeout: 15_000,
@@ -580,7 +580,6 @@ test(`${J} #7 opens the market's margin before trading on a HIP-3 market: that m
   // The person's own signed transfer moves the collateral in, once.
   const signedBefore = wallet.requests.length;
   await panel.getByRole('button', { name: 'Sign a move into this market’s margin' }).click();
-  await page.getByTestId('market-margin-review').getByRole('button', { name: 'Confirm move', exact: true }).click();
   await continueInWallet(page);
   await expect(panel.getByTestId('venue-outcome')).toContainText('The venue accepted it.', { timeout: 15_000 });
   expect(wallet.requests.length - signedBefore).toBe(1);

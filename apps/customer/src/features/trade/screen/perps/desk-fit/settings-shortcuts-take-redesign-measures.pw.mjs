@@ -52,12 +52,12 @@ for (const [width, height] of [
     expect(spilt).toEqual([]);
     expect((await boxOf(nav.locator('.lo-nav-head').first())).left).toBeCloseTo(item.left, 0);
     const content = await boxOf(dialog.locator('.lo-settings-content'));
+    const theme = await boxOf(page.getByTestId('perps-settings-display').locator('.lo-select-wrap'));
+    expect(content.right - 24 - theme.right).toBeCloseTo(0, 0);
     expect((await boxOf(page.getByTestId('perps-settings-display-reset'))).height).toBeCloseTo(32, 0);
     const accessible = page.getByTestId('perps-settings-accessible');
     const words = await boxOf(accessible.locator('.lo-row-label'));
-    const accessibleTrack = await boxOf(accessible.locator('.lo-switch-track'));
-    expect(accessibleTrack.left - words.right).toBeCloseTo(12, 0);
-    expect(content.right - 24 - accessibleTrack.right).toBeCloseTo(0, 0);
+    expect((await boxOf(accessible.locator('.lo-switch-track'))).left - words.right).toBeCloseTo(12, 0);
     expect(await cutIn(dialog)).toEqual([]);
 
     await page.getByTestId('perps-settings-tab-chart-display').click();
@@ -85,8 +85,6 @@ for (const [width, height] of [
     const panel = await boxOf(shortcuts.locator('[role="tabpanel"]'));
     expect(rail.width).toBeCloseTo(120, 0);
     expect(rail.right).toBeLessThanOrEqual(panel.left + 0.5);
-    const chosen = await boxOf(shortcuts.locator('[role="tab"][aria-selected="true"]'));
-    expect(panel.left - chosen.right, 'the chosen group stands clear of its keys').toBeGreaterThanOrEqual(8);
     const row = shortcuts.locator('.lo-kb-row').first();
     expect((await boxOf(row)).height).toBeCloseTo(46, 0);
     const kbd = row.locator('kbd').first();

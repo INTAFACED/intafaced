@@ -55,7 +55,6 @@ let root: Root | null = null;
 let parts: DeskParts | null = null;
 
 beforeEach(() => {
-  sessionStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
   preview.mockReset();

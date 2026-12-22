@@ -40,7 +40,7 @@ test('spot: with Dollars as its amount type, 20 buys the whole steps it covers a
   await page.getByTestId('perps-settings-tab-orders').click();
   const unit = page.getByTestId('perps-settings-unit-spot');
   await unit.getByRole('combobox').click();
-  await unit.getByRole('option', { name: 'Dollars', exact: true }).click();
+  await unit.getByRole('option', { name: 'Dollars (quote currency)' }).click();
   await expect(unit).toHaveAttribute('data-value', 'quote');
 
   await page.goto('/trade/spot/PURR-USDC');

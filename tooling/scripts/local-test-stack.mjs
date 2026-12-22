@@ -1089,6 +1089,23 @@ function ensureAdminBuilt(rebuild) {
   );
 }
 
+export function swapBuild(next, dist) {
+  if (!fs.existsSync(path.join(next, 'index.html'))) throw new Error(`no finished build in ${next}; ${dist} is unchanged`);
+  const old = `${dist}-old`;
+  fs.rmSync(old, { recursive: true, force: true });
+  if (fs.existsSync(dist)) fs.renameSync(dist, old);
+  fs.renameSync(next, dist);
+  fs.rmSync(old, { recursive: true, force: true });
+}
+
+function buildBeside(app, dist, env = {}, finish = () => {}) {
+  const next = `${dist}-next`;
+  runPnpm(['--filter', `@intafaced/${app}^...`, 'build'], `build-${app}-packages`, env);
+  runPnpm(['--filter', `@intafaced/${app}`, 'run', 'build', `--outDir=${next}`, '--emptyOutDir'], `build-${app}`, env);
+  finish(next);
+  swapBuild(next, dist);
+}
+
 const INVITATION_SOURCE_PATHS = ['apps/invitation', 'packages', 'pnpm-lock.yaml'];
 
 function ensureInvitationBuilt(rebuild) {
@@ -1100,7 +1117,7 @@ function ensureInvitationBuilt(rebuild) {
   const stamped = { stampRepo: stamp.invitationRepo, stampHead: stamp.invitationHead, stampEdits: stamp.invitationEdits };
   if (!rebuild && built && buildStillFresh(stamped, { repo: REPO, head, edits }, unchanged)) return;
   say('  build: invitation site (apps/invitation)…');
-  runPnpm(['--filter', '@intafaced/invitation...', 'build'], 'build-invitation');
+  buildBeside('invitation', P.invitationDist);
   const now = fs.existsSync(P.buildStamp) ? readJson(P.buildStamp) : {};
   writePrivate(
     P.buildStamp,
@@ -1240,12 +1257,18 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
   }
   if (!override) {
     say('  build: customer app…');
-    runPnpm(['--filter', '@intafaced/customer...', 'build'], 'build-customer', {
-      VITE_TEAM_URL: TEAM_TLS_ORIGIN,
-      INTAFACED_SOURCEMAP: 'hidden',
-      ...(betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {}),
-    });
-    const { reduced, dropped } = reduceMaps(REPO, P.customerDist);
+    let maps;
+    buildBeside(
+      'customer',
+      P.customerDist,
+      {
+        VITE_TEAM_URL: TEAM_TLS_ORIGIN,
+        INTAFACED_SOURCEMAP: 'hidden',
+        ...(betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {}),
+      },
+      (next) => (maps = reduceMaps(REPO, next)),
+    );
+    const { reduced, dropped } = maps;
     say(`  build: customer app position maps: ${reduced} reduced, ${dropped} unreadable and dropped; no .map file kept`);
   }
   writePrivate(

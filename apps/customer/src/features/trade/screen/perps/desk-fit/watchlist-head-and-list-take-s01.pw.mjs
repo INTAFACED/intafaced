@@ -65,11 +65,11 @@ for (const { width, height } of [
     const said = JSON.stringify(seen);
     expect(seen.nameCut, said).toBe(false);
     expect(seen.drawnBetween, said).toEqual([]);
-    // Catches: the headings set further from the list's name than the desk's one title distance; no other test reads this gap
-    expect(seen.nameToHeads, said).toBeGreaterThanOrEqual(28);
-    expect(seen.nameToHeads, said).toBeLessThanOrEqual(30);
-    expect(seen.rankHeadDrawn, said).toBeGreaterThan(0);
-    expect(seen.rankIn, said).toBeCloseTo(10, 0);
+    // Catches: the headings set closer under the list's name than S01 sets them; no other test reads this gap. S01 at
+    expect(seen.nameToHeads, said).toBeGreaterThanOrEqual(41);
+    expect(seen.nameToHeads, said).toBeLessThanOrEqual(42);
+    expect(seen.rankHeadDrawn, said).toBe(0);
+    expect(seen.rankIn, said).toBeGreaterThanOrEqual(12);
     // Catches: the rank column narrower than S01's, so the market's words start nearer the ranks; no other test reads
     if (width === 1710) {
       expect(seen.marketIn, said).toBeGreaterThanOrEqual(49);
