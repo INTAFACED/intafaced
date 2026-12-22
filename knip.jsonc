@@ -12,11 +12,12 @@
   "capacitor": false,
   "workspaces": {
     ".": {
-      // Started by name: the gates (tooling/ci/gates.mjs), the look gate (look-pr.yml, through a variable), the compose
-      // files' tooling/infra scripts and T3's worktree setup (t3.json).
+      // Started by name: the CI scripts below, whose name knip cannot read where they start (it finds the others itself, so
+      // a tooling/ci script nothing runs is dead), the look gate (look-pr.yml, through a variable), the compose files'
+      // tooling/infra scripts and T3's worktree setup (t3.json).
       "entry": [
         "tooling/**/*.test.{mjs,js}",
-        "tooling/ci/*.mjs",
+        "tooling/ci/{app-values,ceilings,ci-time,killswitch-reachability,phone-cold,rust-p99,screening-content-scan,suites-wired,wire-bytes}.mjs",
         "tooling/ci/look-gate/look-gate.mjs",
         // Started by path from the Customer app's render-record compare, in a Node child process.
         "tooling/ci/look-gate/rooms.mjs",
@@ -110,5 +111,7 @@
   },
   // apps/invitation/src/vendor holds published third-party code copied as it is (SOURCE-PROVENANCE.json records its
   // hash and UPSTREAM-PATCH.diff): its exports are the library's own surface, not ours to trim.
+  // A CI script exports what its own command line uses, for a test or a shell to call.
+  "ignoreIssues": { "tooling/ci/*.mjs": ["exports"] },
   "ignore": ["**/dist/**", "**/fixtures/**", "**/__fixtures__/**", "**/*.d.ts", "apps/invitation/src/vendor/**"],
 }
