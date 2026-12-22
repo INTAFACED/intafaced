@@ -40,7 +40,9 @@ const MORE_PERPS = ['XSTK', 'XSTD', 'XRSK', 'XLIQ', 'XFND', 'XBIL', 'XCRS', 'XTG
 function moreCandles(asked, like = 'ETH-PERP') {
   const url = new URL(asked.replace('chart-candles', 'candles'));
   url.searchParams.set('symbol', like);
-  const { status, json } = demoAnswer(url.toString(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+  const found = demoAnswer(url.toString(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+  if (!found) throw new Error(`no demo candles for ${asked}`);
+  const { status, json } = found;
   return { status, json: { ...json, depth: 720 } };
 }
 
