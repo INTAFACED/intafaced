@@ -84,7 +84,7 @@ import { DeskChartAlerts } from './DeskChartAlerts';
 import { DeskGoToDate } from './DeskGoToDate';
 import { DeskBarReplay, useDeskReplay } from './DeskBarReplay';
 import { BASIS_UNPUBLISHED, useDeskPriceSource } from './desk-price-source';
-import { useInTurn, useSame, useSteady } from './perps-chart-steady';
+import { useFurthestBack, useSame, useSteady } from './perps-chart-steady';
 import { useLeftOut } from './small-chart';
 import { ChartFoot } from './PerpsChartFoot';
 import { ChartHead, OrderBar } from './PerpsChartHead';
@@ -330,7 +330,7 @@ export function PerpsChart({
     fillsView: !onMark,
     read: (before) => venue.candles(symbol, baseOf(chartInterval), OLDER_PAGE, undefined, before),
   });
-  const readBack = useInTurn(older.reach);
+  const readBack = useFurthestBack(older.reach);
   const loaded = onMark ? priceSource.bars : older.bars;
   const replay = useDeskReplay(`${chartKey}:${priceSource.basis}`);
   const replaying = replay.active !== null;
