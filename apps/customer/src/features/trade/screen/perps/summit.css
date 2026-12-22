@@ -258,8 +258,6 @@
     background: var(--ds-summit-panel);
     box-shadow: inset 0 1px var(--ds-summit-edge);
     border-radius: var(--lit-radius-control);
-  }
-  & .sm-market {
     position: relative;
   }
   & .sm-outage {
@@ -272,6 +270,19 @@
     max-inline-size: 60%;
     background: var(--ds-summit-panel);
     border-radius: var(--lit-radius-control);
+  }
+  & .sm-market:not(:has(> section)) {
+    margin-block-end: 0;
+  }
+  & .sm-market:not(:has(> section)) > .sm-outage {
+    inset-block: 3.5rem auto;
+    inset-inline: 50% auto;
+    inline-size: max-content;
+    padding-block: 0.25rem;
+    translate: -72%;
+    z-index: 3;
+    border: 1px solid var(--ds-summit-border-strong);
+    background: var(--ds-summit-raised);
   }
   & .sm-outage:empty {
     display: none;

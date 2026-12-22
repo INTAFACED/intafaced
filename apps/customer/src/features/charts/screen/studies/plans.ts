@@ -55,6 +55,7 @@ export interface StudyPlan {
   readonly pane: 'overlay' | 'sub';
   readonly lines: readonly LinePlan[];
   readonly needs?: number;
+  readonly settles?: number;
   readonly readsVolume?: true;
   readonly blank?: 'noPriorDay';
   readonly facts?: (rows: readonly Row[], bars: readonly Bar[], digits: number) => Fact[];
@@ -95,20 +96,30 @@ function withValue(inputs: Inputs, key: string, plan: (value: number) => Planned
   return value === null ? { refused: 'enterValue' } : plan(value);
 }
 
+interface AverageKind {
+  readonly short: string;
+  readonly run: (period: number, source: SourceName) => Running;
+  readonly needs: (period: number) => number;
+  readonly settles?: (period: number) => number;
+}
+
+const settledExponential = (period: number): number => period * 4;
+const settledWilder = (period: number): number => period * 8;
+
 const AVERAGES = {
   sma: { short: 'SMA', run: simpleAverage, needs: (period: number) => period },
-  ema: { short: 'EMA', run: exponentialAverage, needs: (period: number) => period },
+  ema: { short: 'EMA', run: exponentialAverage, needs: (period: number) => period, settles: settledExponential },
   wma: { short: 'WMA', run: weightedAverage, needs: (period: number) => period },
   hull: { short: 'Hull', run: hullAverage, needs: (period: number) => period + hullSmoothing(period) - 1 },
-} as const;
+} as const satisfies Record<string, AverageKind>;
 
 function averagePlan(kind: keyof typeof AVERAGES, inputs: Inputs): Planned {
   return withPeriods(inputs, ['period'], ({ period }) => {
     const source = readSource(inputs.source);
     if (source === null) return { refused: 'badInput', field: 'source' };
-    const { short, run, needs } = AVERAGES[kind];
+    const { short, run, needs, settles }: AverageKind = AVERAGES[kind];
     const name = source === 'close' ? `${short} ${period}` : `${short} ${period} ${source}`;
-    return { run: run(period, source), pane: 'overlay', needs: needs(period), lines: [{ name, column: 0 }] };
+    return { run: run(period, source), pane: 'overlay', needs: needs(period), settles: settles?.(period), lines: [{ name, column: 0 }] };
   });
 }
 
@@ -155,6 +166,7 @@ export function planOf(study: Pick<StudyInstance, 'kind' | 'inputs'>, stepMs: nu
           run: trendStop(period, multiplier),
           pane: 'overlay',
           needs: period,
+          settles: settledWilder(period),
           lines: [
             { key: 'u', name: 'Uptrend', column: 0, color: 'up' },
             { key: 'd', name: 'Downtrend', column: 1, color: 'down' },
@@ -177,6 +189,7 @@ export function planOf(study: Pick<StudyInstance, 'kind' | 'inputs'>, stepMs: nu
         run: directional(period, smoothing),
         pane: 'sub',
         needs: period + 1,
+        settles: settledWilder(period + smoothing),
         lines: [
           { key: 'x', name: 'ADX', column: 0, digits: 'percent', needs: period + smoothing },
           { key: 'p', name: '+DI', column: 1, digits: 'percent', color: 'up' },
@@ -225,6 +238,7 @@ export function planOf(study: Pick<StudyInstance, 'kind' | 'inputs'>, stepMs: nu
         run: relativeStrength(period),
         pane: 'sub',
         needs: period + 1,
+        settles: settledWilder(period),
         lines: [{ name: `RSI ${period}`, column: 0, digits: 'percent' }],
       }));
 
@@ -235,6 +249,7 @@ export function planOf(study: Pick<StudyInstance, 'kind' | 'inputs'>, stepMs: nu
           run: stochasticStrength(periods),
           pane: 'sub',
           needs,
+          settles: settledWilder(periods.rsi) + periods.stoch,
           lines: [
             { key: 'k', name: `%K ${periods.k}`, column: 0, digits: 'percent' },
             { key: 'd', name: `%D ${periods.d}`, column: 1, digits: 'percent', color: 'ma-2', needs: needs + periods.d - 1 },
@@ -247,6 +262,7 @@ export function planOf(study: Pick<StudyInstance, 'kind' | 'inputs'>, stepMs: nu
         run: convergence(periods),
         pane: 'sub',
         needs: periods.slow,
+        settles: settledExponential(periods.slow + periods.signal),
         lines: [
           { key: 'm', name: `MACD ${periods.fast} ${periods.slow} ${periods.signal}`, column: 0 },
           { key: 's', name: 'Signal', column: 1, color: 'ma-2' },
@@ -288,6 +304,7 @@ export function planOf(study: Pick<StudyInstance, 'kind' | 'inputs'>, stepMs: nu
         run: averageRange(period),
         pane: 'sub',
         needs: period,
+        settles: settledWilder(period),
         lines: [{ name: `ATR ${period}`, column: 0 }],
       }));
 
@@ -297,6 +314,7 @@ export function planOf(study: Pick<StudyInstance, 'kind' | 'inputs'>, stepMs: nu
           run: rangeChannel({ middle: period, range }, multiplier),
           pane: 'overlay',
           needs: Math.max(period, range),
+          settles: Math.max(settledExponential(period), settledWilder(range)),
           lines: CHANNEL,
         })),
       );
@@ -341,6 +359,13 @@ export function planOf(study: Pick<StudyInstance, 'kind' | 'inputs'>, stepMs: nu
     default:
       return null;
   }
+}
+
+const MOST_BARS = 2_400;
+export function barsWanted(study: Pick<StudyInstance, 'kind' | 'inputs'>, stepMs: number): number {
+  const plan = planOf(study, stepMs);
+  if (!plan || 'refused' in plan) return 0;
+  return Math.min(Math.max(plan.settles ?? 0, plan.needs ?? 0, ...plan.lines.map((line) => line.needs ?? 0)), MOST_BARS);
 }
 
 const TIE = 1e-9;
