@@ -30,6 +30,7 @@ import {
   loadViews,
   previewMerge,
   runSupportAction,
+  sendStaffHeartbeat,
 } from '@/lib/support/server';
 import type { FounderCallFailure } from '@/lib/desk/founder-call';
 
@@ -142,6 +143,11 @@ export async function POST(request: Request) {
     raw = await readAdminJson(request);
   } catch (error) {
     return adminSessionErrorResponse(error instanceof AdminSessionError ? error : new AdminSessionError('admin.json_required', 400));
+  }
+  if (raw.action === 'staff_heartbeat') {
+    // Not in the audit log: it repeats every minute from every open console and changes no decision.
+    const sent = await sendStaffHeartbeat(session);
+    return Response.json(sent ?? { code: 'admin.support_heartbeat_unknown' }, { status: sent ? 200 : 502, headers: NO_STORE });
   }
   if (raw.action !== 'claim') return writeAction(session, raw);
   if (!isTicketId(raw.ticketId)) {

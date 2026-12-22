@@ -705,7 +705,7 @@ function homeDeps(plan) {
       ]);
       const enrolled = founders.enrolledFounderPair(JSON.parse(fs.readFileSync(vault, 'utf8')));
       if (!enrolled) return null;
-      const ctx = await gates.makeContext({ log: () => {} });
+      const ctx = await gates.makeContext({ log: () => {}, keepSignIns: true });
       if (path.resolve(ctx.paths.stateDir) !== path.resolve(plan.stateDir)) {
         throw new GuardError(`refusing: the gates read ${ctx.paths.stateDir}, not ${plan.stateDir}; set LOCAL_STACK_STATE to it`);
       }

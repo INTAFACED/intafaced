@@ -2,7 +2,6 @@
 // After each merge, brings the pull requests waiting to go in up to date when main moved in the code they change: the
 // merge seal refuses them until they are.
 import { mintToken } from './app-token.mjs';
-import { AUTO_REVERT_BRANCH } from './exact-revert.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { judgeStaleMain, reader } from './merge-seal.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
@@ -11,11 +10,7 @@ const HELD_LABELS = ['blocked', 'parked', 'factory-fix'];
 const TOKEN = { repositories: ['intafaced'], permissions: { contents: 'write', pull_requests: 'write', workflows: 'write' } };
 
 export const waiting = (pr, repo) =>
-  Boolean(pr.auto_merge) &&
-  !pr.draft &&
-  pr.head?.repo?.full_name === repo &&
-  !AUTO_REVERT_BRANCH.test(pr.head.ref) &&
-  !(pr.labels ?? []).some((l) => HELD_LABELS.includes(l.name));
+  Boolean(pr.auto_merge) && !pr.draft && pr.head?.repo?.full_name === repo && !(pr.labels ?? []).some((l) => HELD_LABELS.includes(l.name));
 
 export async function refresh({ repo, io, update }) {
   const out = [];

@@ -5,8 +5,10 @@ import { useFocusStep } from '../../shared/focus-step';
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button } from '@intafaced/ui/lit';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
+import { InviteAction } from './InviteAction';
+import { InviteDesk, type InviteLink } from './InviteDesk';
 import { FailureNote, Waiting } from '../more';
 import { useLocation } from '../../app/location';
 import { useSession } from '../session';
@@ -75,6 +77,7 @@ const REVIEWABLE = new Set<string>(['referral.attach_window_closed', 'referral.a
 
 export function Invitation() {
   useLocation();
+  const desk = useAppProduct() === 'desktop';
   const { api, userId, session } = useSession();
   const { t, languageFor } = copy.useCopy();
   const search = new URLSearchParams(location.search);
@@ -406,9 +409,9 @@ export function Invitation() {
         <section data-testid="invitation__card" className="lt-stack">
           <h2>{t(capability ? 'invalid' : 'missing')}</h2>
           <p className="lt-hint">{t(capability ? 'invalidBody' : userId ? 'missingSignedInBody' : 'missingBody')}</p>
-          <a data-testid="invitation__primary" className="lt-button lt-button-primary" href="/uc/promotion">
+          <InviteAction tone="primary" testId="invitation__primary" href="/uc/promotion">
             {t('account')} <span className="lt-arrow lt-arrow-out" aria-hidden="true" />
-          </a>
+          </InviteAction>
         </section>
       )}
       {parsed.success && !userId && (
@@ -416,16 +419,12 @@ export function Invitation() {
           <h2>{t('returnTitle')}</h2>
           <p className="lt-hint">{t('returnBody')}</p>
           <div className="lt-actions">
-            <a
-              data-testid="invitation__primary"
-              className="lt-button lt-button-primary"
-              href={`/login?invite=${encodeURIComponent(parsed.data)}`}
-            >
+            <InviteAction tone="primary" testId="invitation__primary" href={`/login?invite=${encodeURIComponent(parsed.data)}`}>
               {t('signIn')}
-            </a>
-            <a className="lt-button lt-button-secondary" href={`/register?invite=${encodeURIComponent(parsed.data)}`}>
+            </InviteAction>
+            <InviteAction tone="secondary" href={`/register?invite=${encodeURIComponent(parsed.data)}`}>
               {t('register')}
-            </a>
+            </InviteAction>
           </div>
         </section>
       )}
@@ -434,9 +433,9 @@ export function Invitation() {
           <h2>{t('before')}</h2>
           <p className="lt-hint">{t('consequence')}</p>
           <div ref={reviewButton}>
-            <Button tone="primary" data-testid="invitation__primary" disabled={blocked} onClick={open}>
+            <InviteAction tone="primary" testId="invitation__primary" disabled={blocked} onClick={open}>
               {t('review')}
-            </Button>
+            </InviteAction>
           </div>
         </section>
       )}
@@ -461,12 +460,12 @@ export function Invitation() {
             <p className="lt-hint">{t('lost')}</p>
           </div>
           <div className="lt-actions">
-            <Button tone="primary" data-testid="invitation__primary" onClick={() => void dispatch(visibleReview)}>
+            <InviteAction tone="primary" testId="invitation__primary" onClick={() => void dispatch(visibleReview)}>
               {t('accept')}
-            </Button>
-            <Button tone="quiet" onClick={cancel}>
+            </InviteAction>
+            <InviteAction tone="quiet" onClick={cancel}>
               {t('cancel')}
-            </Button>
+            </InviteAction>
           </div>
         </section>
       )}
@@ -495,9 +494,9 @@ export function Invitation() {
               <div className="lt-stack">
                 <p className="lt-hint">{t('memoryLost')}</p>
                 <p className="lt-hint">{t('lookup')}</p>
-                <a className="lt-button lt-button-secondary" href="/support">
+                <InviteAction tone="secondary" href="/support">
                   {t('support')} <span className="lt-arrow lt-arrow-out" aria-hidden="true" />
-                </a>
+                </InviteAction>
               </div>
             )}
           </section>
@@ -534,9 +533,9 @@ export function Invitation() {
               <p role="status" className="lt-hint">
                 {t('retainedBody')}
               </p>
-              <Button tone="secondary" disabled={busy} onClick={() => void finalize(receipt)}>
+              <InviteAction tone="secondary" disabled={busy} onClick={() => void finalize(receipt)}>
                 {t('finish')}
-              </Button>
+              </InviteAction>
               <p className="lt-hint">{t('finishBody')}</p>
               <a href="/support" className="lt-link lt-link-alone">
                 {t('support')} <span className="lt-arrow lt-arrow-out" aria-hidden="true" />
@@ -566,9 +565,13 @@ export function Invitation() {
         <section data-testid="invitation__current" className="lt-stack" aria-labelledby="invitation-current-title">
           <h2 id="invitation-current-title">{t('current')}</h2>
           <p className="lt-hint">{t('currentBody')}</p>
-          <Button tone="primary" disabled={visibleRead?.status === 'loading'} onClick={() => void readCurrent()}>
+          <InviteAction
+            tone={desk ? 'secondary' : 'primary'}
+            disabled={visibleRead?.status === 'loading'}
+            onClick={() => void readCurrent()}
+          >
             {t('read')}
-          </Button>
+          </InviteAction>
           {visibleRead?.status === 'loading' && <Waiting label={t('reading')} />}
           {visibleRead?.status === 'failed' && (
             <div lang="und">
@@ -599,7 +602,7 @@ export function Invitation() {
               <p>{t('readBoundary')}</p>
             </div>
           )}
-          <AttachWindowNote key={userId} />
+          {desk ? null : <AttachWindowNote key={userId} />}
           <ReferrerChange
             key={`${userId}:${latestReceipt?.record.localRef ?? ''}`}
             offerToken={
@@ -615,6 +618,34 @@ export function Invitation() {
       )}
     </div>
   );
+  const link: InviteLink = tag
+    ? visit.status === 'loading'
+      ? 'checking'
+      : visit.status === 'failed'
+        ? 'refused'
+        : parsed.success
+          ? 'valid'
+          : 'checking'
+    : parsed.success
+      ? 'valid'
+      : capability
+        ? 'invalid'
+        : 'none';
+  if (desk)
+    return (
+      <div data-testid="invitation" data-review={visibleReview ? '' : undefined} lang={languageFor('title')}>
+        <InviteDesk
+          title={t(title)}
+          description={t(description)}
+          link={link}
+          signedIn={Boolean(userId)}
+          meta={meta}
+          rail={userId ? <AttachWindowNote key={userId} /> : null}
+        >
+          {body}
+        </InviteDesk>
+      </div>
+    );
   return (
     <div data-testid="invitation" data-review={visibleReview ? '' : undefined} lang={languageFor('title')}>
       <ReadingTemplate title={t(title)} description={t(description)} state={{ kind: 'ready' }} meta={meta} body={body} />

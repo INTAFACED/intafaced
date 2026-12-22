@@ -7,7 +7,7 @@ import { usePreferences } from '../../../../shared/preferences';
 import { assetName, marketsCopy } from './copy';
 import { direction, isHiddenPath, marketName, type Decimal, type MarketData } from './deps';
 import { useDayLines, withDayRange } from './day-lines';
-import { FavoriteStar, ListingState, MaintenanceFlag, SparkCell, SparkContext, StateTag } from './MarketsList';
+import { FavoriteStar, ListingState, MaintenanceFlag, PriceCell, SparkCell, SparkContext, StateTag } from './MarketsList';
 import { Pct } from './parts';
 import { isSessionShut, opensLabel, type ListingStatusMap } from './listing-status';
 import { permille, type AssetFacts } from './room-model';
@@ -182,11 +182,7 @@ export function RoomTable({
       'last',
       quote === null ? t('Price') : t('Price ({quote})', { quote }),
       ({ ticker }) => ticker?.last ?? null,
-      ({ market, ticker }) => (
-        <span data-slot="price" className="app-num" dir="ltr">
-          {priced(market, ticker?.last)}
-        </span>
-      ),
+      (entry) => <PriceCell entry={entry} price={priced(entry.market, entry.ticker?.last)} />,
     );
     const change = figure(
       'change',

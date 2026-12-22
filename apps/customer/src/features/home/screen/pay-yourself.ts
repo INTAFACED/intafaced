@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
+import type { WalletNetwork } from '../../money';
 import { formatAmount, parseAmount } from '../../../shared/money';
 
 const SPENDABLE_ASSETS: readonly string[] = ['USDC', 'USDC-PERP', 'USDT', 'USD'];
@@ -10,12 +11,15 @@ export interface SourceFigure {
   readonly state: 'read' | 'reading' | 'unread' | 'none';
   readonly amount: string | null;
   readonly asOf: string | null;
+  /** Networks whose dollars could not all be read, beside what was read. */
+  readonly unreadNetworks?: readonly string[];
 }
 
 export interface Spendable {
   readonly parts: readonly SourceFigure[];
   readonly total: string | null;
   readonly notCounted: readonly SourceFigure['id'][];
+  readonly unreadNetworks: readonly string[];
 }
 
 const isSpendable = (asset: string): boolean => SPENDABLE_ASSETS.includes(asset);
@@ -34,10 +38,28 @@ export function sourceFigure(
 export function spendableNow(parts: readonly SourceFigure[]): Spendable {
   const shown = parts.filter((p) => p.state !== 'none');
   const read = shown.filter((p) => p.state === 'read');
-  const notCounted = shown.filter((p) => p.state === 'unread').map((p) => p.id);
+  const notCounted = shown.filter((p) => p.state === 'unread' && !p.unreadNetworks?.length).map((p) => p.id);
+  const unreadNetworks = shown.flatMap((p) => p.unreadNetworks ?? []);
   const sum = read.reduce((all, p) => all + parseAmount(p.amount ?? '0'), 0n);
-  const known = read.length > 0 && !shown.some((p) => p.state === 'reading') && (sum > 0n || notCounted.length === 0);
-  return { parts: shown, total: known ? formatAmount(sum) : null, notCounted };
+  const known =
+    read.length > 0 && !shown.some((p) => p.state === 'reading') && (sum > 0n || notCounted.length + unreadNetworks.length === 0);
+  return { parts: shown, total: known ? formatAmount(sum) : null, notCounted, unreadNetworks };
+}
+
+function walletFigure(networks: readonly WalletNetwork[]): SourceFigure {
+  if (networks.some(({ data, asked }) => asked && data === null)) return sourceFigure('wallet', { state: 'reading' });
+  const read = networks.flatMap(({ name, data, unlisted }) =>
+    data?.ok && !data.unread.some(isSpendable) ? [{ name, data, unlisted }] : [],
+  );
+  const asOf = read.map(({ data }) => data.asOf).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+  if (asOf === undefined) return sourceFigure('wallet', { state: 'unread' });
+  const whole = new Set(read.filter(({ unlisted }) => !unlisted).map(({ name }) => name));
+  const unreadNetworks = networks.map(({ name }) => name).filter((name) => !whole.has(name));
+  const rows = read.flatMap(({ data }) => data.rows.map((r) => ({ asset: r.symbol, amount: r.amount })));
+  const figure = sourceFigure('wallet', { state: 'read', asOf, rows });
+  // Nothing found on the networks that answered is not a zero while another one is unread.
+  const known = unreadNetworks.length === 0 || parseAmount(figure.amount ?? '0') > 0n;
+  return { ...(known ? figure : sourceFigure('wallet', { state: 'unread' })), unreadNetworks };
 }
 
 type AssetRows = readonly { asset: string; amount: string }[];
@@ -45,11 +67,9 @@ type AssetRows = readonly { asset: string; amount: string }[];
 export function spendableFrom(reads: {
   partner: { state: 'read'; asOf: string; rows: AssetRows } | { state: 'reading' | 'unread' | 'none' };
   venue: { data: { asOf: string; rows: readonly { asset: string; withdrawable: string }[] } | null; failure: unknown };
-  wallet: {
-    data: { ok: true; asOf: string; rows: readonly { symbol: string; amount: string }[]; unread: readonly string[] } | { ok: false } | null;
-  };
+  networks: readonly WalletNetwork[];
 }): Spendable {
-  const { partner, venue, wallet } = reads;
+  const { partner, venue, networks } = reads;
   return spendableNow([
     sourceFigure('partner', partner),
     sourceFigure(
@@ -58,14 +78,7 @@ export function spendableFrom(reads: {
         ? { state: 'read', asOf: venue.data.asOf, rows: venue.data.rows.map((r) => ({ asset: r.asset, amount: r.withdrawable })) }
         : { state: venue.failure ? 'unread' : 'reading' },
     ),
-    sourceFigure(
-      'wallet',
-      !wallet.data
-        ? { state: 'reading' }
-        : wallet.data.ok && !wallet.data.unread.some(isSpendable)
-          ? { state: 'read', asOf: wallet.data.asOf, rows: wallet.data.rows.map((r) => ({ asset: r.symbol, amount: r.amount })) }
-          : { state: 'unread' },
-    ),
+    walletFigure(networks),
   ]);
 }
 
