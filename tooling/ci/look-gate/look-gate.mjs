@@ -428,7 +428,15 @@ export const ROOM_LOADER = '.room-loading, .loading--room';
 export async function roomLoaded(page, row, timeout = 8_000, roomTimeout = 25_000) {
   const quiet = (ms) =>
     page
-      .waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: ms })
+      .waitForFunction(
+        (loading) => {
+          // A room that forwards has no loader for less than a frame, before the next room draws its own.
+          window.__framesWithoutLoader = document.querySelector(loading) ? 0 : (window.__framesWithoutLoader ?? 0) + 1;
+          return window.__framesWithoutLoader >= 3;
+        },
+        LOADING,
+        { timeout: ms },
+      )
       .then(() => true)
       .catch(() => false);
   const loaderNow = () => page.evaluate((sels) => sels.find((s) => document.querySelector(s)) ?? null, ROOM_LOADER.split(', '));
@@ -438,7 +446,7 @@ export async function roomLoaded(page, row, timeout = 8_000, roomTimeout = 25_00
     waited = roomTimeout;
     loaded = await quiet(roomTimeout - timeout);
   }
-  if (!loaded) row.notes.push(`still loading after ${waited / 1000} s`);
+  if (!loaded && (await page.locator(LOADING).count())) row.notes.push(`still loading after ${waited / 1000} s`);
   const loader = await loaderNow();
   if (!loader) return true;
   row.findings.settled = [
