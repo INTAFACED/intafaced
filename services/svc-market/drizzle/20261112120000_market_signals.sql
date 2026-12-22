@@ -338,22 +338,20 @@ CREATE TABLE market.vendors (
 ALTER TABLE ONLY market.vendor_status_events ALTER COLUMN seq SET DEFAULT nextval('market.vendor_status_events_seq_seq'::regclass);
 
 ALTER TABLE ONLY market.listing_category_events
-    ADD CONSTRAINT listing_category_events_business_key_uq UNIQUE (business_key);
+    ADD CONSTRAINT listing_category_events_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY market.listing_category_events
-    ADD CONSTRAINT listing_category_events_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT listing_category_events_business_key_uq UNIQUE (business_key);
 
 ALTER TABLE ONLY market.listing_takedowns
     ADD CONSTRAINT listing_takedowns_pkey PRIMARY KEY (client_request_id);
 
 ALTER TABLE ONLY market.listings
-    ADD CONSTRAINT listings_id_asset_key UNIQUE (id, asset_id);
-
-ALTER TABLE ONLY market.listings
-    ADD CONSTRAINT listings_id_vendor_key UNIQUE (id, vendor_id);
-
-ALTER TABLE ONLY market.listings
     ADD CONSTRAINT listings_pkey PRIMARY KEY (id);
+
+CREATE INDEX listings_vendor_idx ON market.listings USING btree (vendor_id);
+
+CREATE INDEX listings_active_idx ON market.listings USING btree (status) WHERE (status = 'active'::text);
 
 ALTER TABLE ONLY market.perp_proposal_status_events
     ADD CONSTRAINT perp_proposal_status_events_pkey PRIMARY KEY (id);
@@ -365,13 +363,13 @@ ALTER TABLE ONLY market.purchases
     ADD CONSTRAINT purchases_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY market.reviews
-    ADD CONSTRAINT reviews_buyer_client_uq UNIQUE (buyer_id, client_request_id);
-
-ALTER TABLE ONLY market.reviews
     ADD CONSTRAINT reviews_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY market.reviews
     ADD CONSTRAINT reviews_purchase_id_key UNIQUE (purchase_id);
+
+ALTER TABLE ONLY market.reviews
+    ADD CONSTRAINT reviews_buyer_client_uq UNIQUE (buyer_id, client_request_id);
 
 ALTER TABLE ONLY market.signal_vettings
     ADD CONSTRAINT signal_vettings_pkey PRIMARY KEY (vendor_id);
@@ -389,18 +387,19 @@ ALTER TABLE ONLY market.vendor_status_events
     ADD CONSTRAINT vendor_status_events_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY market.vendors
-    ADD CONSTRAINT vendors_id_user_key UNIQUE (id, user_id);
-
-ALTER TABLE ONLY market.vendors
     ADD CONSTRAINT vendors_pkey PRIMARY KEY (id);
+
+CREATE UNIQUE INDEX vendors_user_idx ON market.vendors USING btree (user_id);
 
 CREATE INDEX listing_category_events_listing_idx ON market.listing_category_events USING btree (listing_id, created_at, id);
 
-CREATE INDEX listings_active_idx ON market.listings USING btree (status) WHERE (status = 'active'::text);
+ALTER TABLE ONLY market.listings
+    ADD CONSTRAINT listings_id_vendor_key UNIQUE (id, vendor_id);
+
+ALTER TABLE ONLY market.listings
+    ADD CONSTRAINT listings_id_asset_key UNIQUE (id, asset_id);
 
 CREATE INDEX listings_category_active_idx ON market.listings USING btree (category) WHERE ((status = 'active'::text) AND (category IS NOT NULL));
-
-CREATE INDEX listings_vendor_idx ON market.listings USING btree (vendor_id);
 
 CREATE INDEX perp_proposal_events_proposal_idx ON market.perp_proposal_status_events USING btree (proposal_id, created_at, id);
 
@@ -408,23 +407,23 @@ CREATE INDEX perp_proposals_proposer_idx ON market.perp_proposals USING btree (p
 
 CREATE INDEX purchases_buyer_idx ON market.purchases USING btree (buyer_id);
 
-CREATE INDEX purchases_held_window_idx ON market.purchases USING btree (refund_window_ends_at) WHERE (status = 'held'::text);
-
 CREATE INDEX purchases_listing_idx ON market.purchases USING btree (listing_id);
 
 CREATE INDEX purchases_subscription_access_idx ON market.purchases USING btree (listing_id, buyer_id) WHERE ((access_until IS NOT NULL) AND (status = ANY (ARRAY['settled'::text, 'held'::text, 'released'::text])) AND (ledger_tx_id IS NOT NULL));
+
+CREATE INDEX purchases_held_window_idx ON market.purchases USING btree (refund_window_ends_at) WHERE (status = 'held'::text);
 
 CREATE INDEX reviews_listing_newest_idx ON market.reviews USING btree (listing_id, created_at DESC, id DESC);
 
 CREATE INDEX reviews_vendor_idx ON market.reviews USING btree (vendor_id);
 
-CREATE INDEX signals_status_created_idx ON market.signals USING btree (status, created_at, id);
-
 CREATE UNIQUE INDEX signals_vendor_key_idx ON market.signals USING btree (vendor_id, publish_key);
 
-CREATE INDEX vendor_slots_open_idx ON market.vendor_slots USING btree (vendor_id) WHERE (released_at IS NULL);
+CREATE INDEX signals_status_created_idx ON market.signals USING btree (status, created_at, id);
 
 CREATE UNIQUE INDEX vendor_slots_open_ref_idx ON market.vendor_slots USING btree (vendor_id, ref) WHERE (released_at IS NULL);
+
+CREATE INDEX vendor_slots_open_idx ON market.vendor_slots USING btree (vendor_id) WHERE (released_at IS NULL);
 
 CREATE UNIQUE INDEX vendor_status_events_seq_idx ON market.vendor_status_events USING btree (seq);
 
@@ -432,7 +431,8 @@ CREATE INDEX vendor_status_events_vendor_idx ON market.vendor_status_events USIN
 
 CREATE INDEX vendors_status_idx ON market.vendors USING btree (status, created_at);
 
-CREATE UNIQUE INDEX vendors_user_idx ON market.vendors USING btree (user_id);
+ALTER TABLE ONLY market.vendors
+    ADD CONSTRAINT vendors_id_user_key UNIQUE (id, user_id);
 
 CREATE TRIGGER listing_category_events_append_only_trg BEFORE DELETE OR UPDATE ON market.listing_category_events FOR EACH ROW EXECUTE FUNCTION market.listing_category_events_append_only();
 
@@ -446,50 +446,50 @@ CREATE TRIGGER purchases_terms_snapshot_trg BEFORE UPDATE ON market.purchases FO
 
 CREATE TRIGGER vendor_status_events_append_only_trg BEFORE DELETE OR UPDATE ON market.vendor_status_events FOR EACH ROW EXECUTE FUNCTION market.vendor_status_events_append_only();
 
-ALTER TABLE ONLY market.listing_category_events
-    ADD CONSTRAINT listing_category_events_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES market.listings(id);
+ALTER TABLE ONLY market.vendor_status_events
+    ADD CONSTRAINT vendor_status_events_vendor_id_fkey FOREIGN KEY (vendor_id) REFERENCES market.vendors(id);
 
-ALTER TABLE ONLY market.listing_takedowns
-    ADD CONSTRAINT listing_takedowns_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES market.listings(id);
+ALTER TABLE ONLY market.vendor_slots
+    ADD CONSTRAINT vendor_slots_vendor_id_fkey FOREIGN KEY (vendor_id) REFERENCES market.vendors(id);
 
 ALTER TABLE ONLY market.listings
     ADD CONSTRAINT listings_vendor_id_fkey FOREIGN KEY (vendor_id) REFERENCES market.vendors(id);
-
-ALTER TABLE ONLY market.perp_proposal_status_events
-    ADD CONSTRAINT perp_proposal_status_events_proposal_id_fkey FOREIGN KEY (proposal_id) REFERENCES market.perp_proposals(id);
-
-ALTER TABLE ONLY market.purchases
-    ADD CONSTRAINT purchases_listing_asset_fk FOREIGN KEY (listing_id, asset_id) REFERENCES market.listings(id, asset_id);
 
 ALTER TABLE ONLY market.purchases
     ADD CONSTRAINT purchases_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES market.listings(id);
 
 ALTER TABLE ONLY market.purchases
-    ADD CONSTRAINT purchases_listing_vendor_fk FOREIGN KEY (listing_id, vendor_id) REFERENCES market.listings(id, vendor_id);
+    ADD CONSTRAINT purchases_vendor_id_fkey FOREIGN KEY (vendor_id) REFERENCES market.vendors(id);
+
+ALTER TABLE ONLY market.subscription_state
+    ADD CONSTRAINT subscription_state_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES market.listings(id);
+
+ALTER TABLE ONLY market.perp_proposal_status_events
+    ADD CONSTRAINT perp_proposal_status_events_proposal_id_fkey FOREIGN KEY (proposal_id) REFERENCES market.perp_proposals(id);
 
 ALTER TABLE ONLY market.purchases
-    ADD CONSTRAINT purchases_vendor_id_fkey FOREIGN KEY (vendor_id) REFERENCES market.vendors(id);
+    ADD CONSTRAINT purchases_listing_vendor_fk FOREIGN KEY (listing_id, vendor_id) REFERENCES market.listings(id, vendor_id);
 
 ALTER TABLE ONLY market.purchases
     ADD CONSTRAINT purchases_vendor_user_fk FOREIGN KEY (vendor_id, vendor_user_id) REFERENCES market.vendors(id, user_id);
 
+ALTER TABLE ONLY market.purchases
+    ADD CONSTRAINT purchases_listing_asset_fk FOREIGN KEY (listing_id, asset_id) REFERENCES market.listings(id, asset_id);
+
+ALTER TABLE ONLY market.listing_takedowns
+    ADD CONSTRAINT listing_takedowns_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES market.listings(id);
+
 ALTER TABLE ONLY market.reviews
     ADD CONSTRAINT reviews_purchase_id_fkey FOREIGN KEY (purchase_id) REFERENCES market.purchases(id);
+
+ALTER TABLE ONLY market.listing_category_events
+    ADD CONSTRAINT listing_category_events_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES market.listings(id);
 
 ALTER TABLE ONLY market.signal_vettings
     ADD CONSTRAINT signal_vettings_vendor_id_fkey FOREIGN KEY (vendor_id) REFERENCES market.vendors(id);
 
 ALTER TABLE ONLY market.signals
-    ADD CONSTRAINT signals_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES market.listings(id);
-
-ALTER TABLE ONLY market.signals
     ADD CONSTRAINT signals_vendor_id_fkey FOREIGN KEY (vendor_id) REFERENCES market.vendors(id);
 
-ALTER TABLE ONLY market.subscription_state
-    ADD CONSTRAINT subscription_state_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES market.listings(id);
-
-ALTER TABLE ONLY market.vendor_slots
-    ADD CONSTRAINT vendor_slots_vendor_id_fkey FOREIGN KEY (vendor_id) REFERENCES market.vendors(id);
-
-ALTER TABLE ONLY market.vendor_status_events
-    ADD CONSTRAINT vendor_status_events_vendor_id_fkey FOREIGN KEY (vendor_id) REFERENCES market.vendors(id);
+ALTER TABLE ONLY market.signals
+    ADD CONSTRAINT signals_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES market.listings(id);

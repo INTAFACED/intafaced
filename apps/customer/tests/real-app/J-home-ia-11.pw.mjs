@@ -21,7 +21,7 @@ import {
 } from '../../../../tooling/scripts/local-test-home.mjs';
 import { CUSTODY_OFF_SEED, readHomeWallet } from '../../../../tooling/scripts/local-test-seed.mjs';
 import { ADMIN, assertAdminUp } from './admin.mjs';
-import { COMPOSE, composeSteps, run, seedService } from './tester-compose.mjs';
+import { COMPOSE, composeSteps, run, runTogether, seedService } from './tester-compose.mjs';
 import { NOTICE_DRAIN_MINUTES } from './notices.mjs';
 import { EDGE, ORIGIN as CUSTOMER, ROOT, fromUnits, restartService, stackUrl, toUnits } from './stack.mjs';
 import { CHAIN_ID, connectWhenAsked, testChain } from './dex.mjs';
@@ -452,33 +452,26 @@ test(`${J} #4 the same image started as staging or production: the seed service 
   expect(vaultBefore, `${founderVault} is the enrolled founder vault`).not.toBeNull();
   const contentBefore = content();
 
-  for (const appEnv of ['staging', 'production']) {
-    // The founder seed refuses before reading or writing anything, with its own refusal exit, 1 (local-founder-seed.test.mjs).
-    const founders = run('tooling/scripts/local-founder-seed.mjs', ['init'], { INTAFACED_LOCAL_FOUNDER: '1', APP_ENV: appEnv });
-    expect(founders.status, founders.out).toBe(1);
-    expect(founders.out).toContain(`refusing [seed.app_env_not_local]: APP_ENV is "${appEnv}"`);
-    // The test-content seed refuses before any database or ledger call.
-    const content = run('tooling/scripts/local-test-seed.mjs', ['apply', '--state', STATE], { LOCAL_TEST: '1', APP_ENV: appEnv });
-    expect(content.status, content.out).toBe(2);
-    expect(content.out).toContain(`refusing [seed.app_env_not_local]: APP_ENV is "${appEnv}"`);
-    // So does its Home step, which the seed service runs after apply.
-    const home = run('tooling/scripts/local-test-seed.mjs', ['home', '--state', STATE], { LOCAL_TEST: '1', APP_ENV: appEnv });
-    expect(home.status, home.out).toBe(2);
-    expect(home.out).toContain(`refusing [seed.app_env_not_local]: APP_ENV is "${appEnv}"`);
-  }
-  expect(secretsAt()).toBe(secretsBefore);
-  expect(vaultText()).toBe(vaultBefore);
-  expect(content()).toBe(contentBefore);
-
-  // The seed service itself refuses to start: its entrypoint, run with that APP_ENV, exits non-zero.
   const seed = seedService();
   expect(seed, `no compose file (${COMPOSE.join(', ')}) has a seed service`).not.toBeNull();
   const entry = /tooling\/scripts\/[\w.-]+\.mjs/.exec(seed.block)?.[0];
   expect(entry, 'the seed service names no script').toBeTruthy();
-  for (const appEnv of ['staging', 'production']) {
-    const started = run(entry, [], { APP_ENV: appEnv });
-    expect(started.status, started.out).toBe(2);
-    expect(started.out).toContain(`refusing [seed.app_env_not_local]: APP_ENV is "${appEnv}"`);
+  // Each refused start with its refusal exit. None reads what another does, so they run side by side.
+  const refused = ['staging', 'production'].flatMap((APP_ENV) => [
+    // The founder seed refuses before reading or writing anything, with its own refusal exit, 1 (local-founder-seed.test.mjs).
+    [1, 'tooling/scripts/local-founder-seed.mjs', ['init'], { INTAFACED_LOCAL_FOUNDER: '1', APP_ENV }],
+    // The test-content seed refuses before any database or ledger call.
+    [2, 'tooling/scripts/local-test-seed.mjs', ['apply', '--state', STATE], { LOCAL_TEST: '1', APP_ENV }],
+    // So does its Home step, which the seed service runs after apply.
+    [2, 'tooling/scripts/local-test-seed.mjs', ['home', '--state', STATE], { LOCAL_TEST: '1', APP_ENV }],
+    // The seed service itself refuses to start: its entrypoint, run with that APP_ENV, exits non-zero.
+    [2, entry, [], { APP_ENV }],
+  ]);
+  const ended = await runTogether(refused.map(([, ...start]) => start));
+  for (const [i, [exit, script, args, { APP_ENV }]] of refused.entries()) {
+    const start = `${script} ${args[0] ?? ''} as ${APP_ENV}: ${ended[i].out}`;
+    expect(ended[i].status, start).toBe(exit);
+    expect(ended[i].out, start).toContain(`refusing [seed.app_env_not_local]: APP_ENV is "${APP_ENV}"`);
   }
   // Its default steps start with the founder seed's init, so the founder files are re-read too.
   expect(secretsAt()).toBe(secretsBefore);
