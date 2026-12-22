@@ -5,16 +5,7 @@
   ],
   "answers": {
     "GET /pay/link/:token": {
-      "absent anon": [500, 0],
-      "absent no-scope": [500, 0],
-      "absent all": [500, 0],
-      "absent all-US": [500, 0],
-      "absent svc-identity": [500, 0],
-      "absent svc-ledger": [500, 0],
-      "absent svc-ops": [500, 0],
-      "absent svc-bank": [500, 0],
-      "absent svc-support": [500, 0],
-      "absent svc-agents": [500, 0]
+      "500 0": "absent anon | absent no-scope | absent all | absent all-US | absent svc-identity | absent svc-ledger | absent svc-ops | absent svc-bank | absent svc-support | absent svc-agents"
     }
   }
 }
