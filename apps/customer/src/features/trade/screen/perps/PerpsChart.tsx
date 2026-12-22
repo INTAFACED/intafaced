@@ -1,4 +1,5 @@
 import { useSummit } from '../summit/summit-context';
+import { useAppProduct } from '@intafaced/ui/product';
 import { useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronUp, Minus, Plus, ZoomIn, ZoomOut } from 'lucide-react';
@@ -345,7 +346,7 @@ export function PerpsChart({
   const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
   const accountLines = hideBalances ? [] : [...ownLines, ...optionLines, ...optionHeld];
   const inSummit = useSummit();
-  const entryHandle = inSummit && !replaying && !!layers.orders && !!layers.position;
+  const entryHandle = useAppProduct() === 'desktop' && !replaying && !!layers.orders && !!layers.position;
   const chartLines = [...accountLines, ...extremeLines].map((line) => (entryHandle && line.entry ? { ...line, axisOnly: true } : line));
   const last = tape.data?.value[0];
   const tickerRead = useVenueTickers();

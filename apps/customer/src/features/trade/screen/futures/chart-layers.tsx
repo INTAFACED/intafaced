@@ -1,4 +1,5 @@
 import { parseAmount } from '../../../../shared/money';
+import { dec, fractionDigits, roundScaled, toFixedString } from '../../../../data/decimal';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import { drawsOrderKind, orderKindOf, type ChartLookContext } from '../../../charts';
@@ -24,6 +25,15 @@ interface LayersDesk {
   limitTifOn: (shown: VenueMarket) => VenueTimeInForce;
 }
 
+/** An average entry and an estimated liquidation come with more decimals than the market has. An order's price is shown as it rests. */
+function atMarketDecimals(price: string, tickSize: string): string {
+  const exact = dec(price);
+  const places = fractionDigits(tickSize);
+  if (exact === null || places === null) return price;
+  const rounded = roundScaled(exact, places);
+  return rounded === 0n ? price : toFixedString(rounded, places);
+}
+
 export function chartLayersOf(
   shown: VenueMarket,
   { positions: positionsNow, positionsAnswered, orders: ordersNow, fills: fillsNow }: AccountNow,
@@ -34,7 +44,9 @@ export function chartLayersOf(
   const lines = positionLines(position, ordersNow)
     .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
     .filter((line) => (line.order ? drawsOrderKind(look, orderKindOf(line.order)) : look.openPositions))
-    .map((line) => chartLineOf(line, t, position, look.pnlUnit));
+    .map((line) =>
+      chartLineOf(line.order ? line : { ...line, price: atMarketDecimals(line.price, shown.tickSize) }, t, position, look.pnlUnit),
+    );
   return {
     orders: owner
       ? (host) => (
