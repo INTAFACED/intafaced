@@ -7,7 +7,6 @@
     "apps/customer/src/features/trade/screen/futures/futures.pw.mjs",
     "apps/customer/src/features/trade/screen/markets/markets.pw.mjs",
     "apps/customer/src/features/trade/screen/rooms/harness/rooms.pw.mjs",
-    "tooling/scripts/look-options.pw.mjs",
     "tooling/scripts/verify-look.pw.mjs"
   ]
 }

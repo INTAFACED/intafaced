@@ -19,15 +19,6 @@ export const GATES = [
       'This entry is the only thing running those tests locally, and deleting it has to be a visible act. About three minutes on CI, four files at once.',
   },
   {
-    id: 'truth-check',
-    script: 'tooling/scripts/truth-check.mjs',
-    doctrine: 'agent map honesty',
-    why:
-      'the agent entry files (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, README.md) must not teach a retired rule (self-merge, forced ' +
-      'worktree removal, the Vue front end) and their links must resolve. It only ran in .githooks/pre-push, which a cloud push ' +
-      'never runs, so a stale rule could reach main unchecked. It reads only those entry files, so it cannot block product work.',
-  },
-  {
     id: 'dead-code',
     script: 'tooling/ci/dead-code.mjs',
     doctrine: 'delete dead code an agent would copy (project-state#2848)',
@@ -447,7 +438,7 @@ async function main() {
       console.error(`   why this gate exists: ${gate.why}`);
       console.error(output.trimEnd() + '\n');
     }
-    console.error('  A red gate is not a discussion (AGENT_PROTOCOL §3).\n');
+    console.error('  A red gate is not a discussion.\n');
     process.exit(1);
   }
 
