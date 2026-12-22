@@ -10,8 +10,14 @@ const focused = (tag: string, type?: string): HTMLElement => {
   return element;
 };
 const press = (target: HTMLElement, code: string, shiftKey = false, altKey = false): KeyEvent => ({
-  ...{ code, shiftKey, altKey, target },
-  ...{ ctrlKey: false, metaKey: false, repeat: false, defaultPrevented: false },
+  code,
+  shiftKey,
+  altKey,
+  target,
+  ctrlKey: false,
+  metaKey: false,
+  repeat: false,
+  defaultPrevented: false,
 });
 afterEach(() => document.body.replaceChildren());
 
