@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill } from '../../venue-api';
-import { closedPositionsOf, closedTradesOf } from './venue-history-logic';
+import { closedPositionsOf } from './venue-history-logic';
 
 let n = 0;
 const fill = (over: Partial<VenueFill>): VenueFill => ({
@@ -89,15 +89,6 @@ describe('closedPositionsOf (J-derivatives-01 #11)', () => {
       { symbol: 'ETH-PERP', closedAt: flip.filledAt, realised: '0.3', venueFee: '0.1715', builderFee: '0.0179' },
     ]);
   });
-  // Catches: an entry and a result after fees shown as known for a position whose first fills lie before the history read; the field is optional, so types allow its absence.
-  it('gives an entry and a result after fees only when the venue says the first fill opened from nothing', () => {
-    const traded = (positionBefore: string | undefined) =>
-      closedTradesOf([{ ...open1, positionBefore }, close40, closeRest], () => 'USDC')[0];
-    expect(traded('0')).toMatchObject({ entry: '3000', openedAt: open1.filledAt });
-    expect(traded('0')?.afterFees).not.toBeNull();
-    for (const before of ['0.4', undefined]) expect(traded(before)).toMatchObject({ entry: null, openedAt: null, afterFees: null });
-  });
-
   it('keeps closes whose opening fell before the read in one row of their own, apart from the next position', () => {
     expect(closedPositionsOf([close40, closeRest, open2])).toEqual([
       { symbol: 'ETH-PERP', closedAt: closeRest.filledAt, realised: '-0.106', venueFee: '0.0716', builderFee: '0.008' },

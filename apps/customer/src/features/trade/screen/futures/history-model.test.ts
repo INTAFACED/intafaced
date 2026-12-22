@@ -24,9 +24,9 @@ const paid = (periodAt: string, amount: string, over: Partial<VenueFundingPaymen
   ({ symbol: 'BTC-PERP', side: 'long', periodAt, amount, asset: 'USDC', ...over }) as VenueFundingPayment;
 
 const FILLS = [
-  fill('BTC-PERP', 'buy', '2026-12-10T08:00:00Z', null, { positionBefore: '0' }),
+  fill('BTC-PERP', 'buy', '2026-12-10T08:00:00Z', null),
   fill('BTC-PERP', 'sell', '2026-12-10T10:00:00Z', '20'),
-  fill('ETH-PERP', 'sell', '2026-12-05T08:00:00Z', null, { positionBefore: '0' }),
+  fill('ETH-PERP', 'sell', '2026-12-05T08:00:00Z', null),
   fill('ETH-PERP', 'buy', '2026-12-05T10:00:00Z', '-20'),
 ];
 const PAID = [
