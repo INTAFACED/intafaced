@@ -16,6 +16,13 @@ async function answerPreviews(page) {
     if (!answer) return route.fallback();
     return route.fulfill({ status: answer.status, json: { ...answer.json, tradesSignedBy: 'owner_wallet' } });
   });
+  await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    const value = answer.json.value.map((market) => ({ ...market, triggerSources: ['mark'] }));
+    return route.fulfill({ status: answer.status, json: { ...answer.json, value } });
+  });
   await page.route(/\/api\/v1\/venue\/preview(\?|$)/, (route) => {
     const { intent } = route.request().postDataJSON();
     return route.fulfill({

@@ -2571,6 +2571,16 @@ var __spreadArray = (this && this.__spreadArray) || function (to, from, pack) {
         else
             e = r_10, h = 1 === i ? u_5 - o_7 - _6 : _6 - (u_5 + o_7);
     } }
+    function keepLabelsApart(t, i, n) {
+        var s = t.filter((function (t) { var s = Math.floor(t.$t(i) / 2), e = t.Bi(); return e > -s && e < n + s; }));
+        if (!s.length)
+            return;
+        var e = n - Math.floor(s[0].$t(i) / 2), r = Math.floor(s[0].$t(i) / 2);
+        for (var h = s.length; h--;)
+            s[h].Hi() > e && s[h].Ui(e), e = s[h].Hi() - s[h].$t(i, !1);
+        for (var a = 0; a < s.length; a++)
+            s[a].Hi() < r && s[a].Ui(r), r = s[a].Hi() + s[a].$t(i, !1);
+    }
     var Wn = /** @class */ (function () {
         function Wn(t, i, n, s) {
             var _this = this;
@@ -2690,7 +2700,7 @@ var __spreadArray = (this && this.__spreadArray) || function (to, from, pack) {
             var n_40 = t_59[_j];
             var t_60 = Math.floor(n_40.$t(i) / 2), s_25 = n_40.Bi();
             s_25 > -t_60 && s_25 < t_60 && n_40.Ui(t_60), s_25 > this.nm.height - t_60 && s_25 < this.nm.height + t_60 && n_40.Ui(this.nm.height - t_60);
-        } Fn(s, 1, this.nm.height, i), Fn(e, -1, this.nm.height, i); };
+        } Fn(s, 1, this.nm.height, i), Fn(e, -1, this.nm.height, i), keepLabelsApart(s.slice().reverse().concat(e.filter((function (t) { return t !== s[0]; }))), i, this.nm.height); };
         Wn.prototype.Am = function (t) {
             var _this = this;
             if (null === this.nm)

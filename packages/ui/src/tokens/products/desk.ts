@@ -262,6 +262,7 @@ export const desk: ProductSet = {
       ['summit-line', '#ffffff13', ''],
       ['summit-edge', '#ffffff06', ''],
       ['summit-wash', '#ffffff09', ''],
+      ['summit-field', '#ffffff0f', ''],
       ['summit-handle', '#ffffff4d', ''],
       ['summit-scroll', '#ffffff2e', ''],
       ['summit-secondary', '#b9bfc1', ''],
