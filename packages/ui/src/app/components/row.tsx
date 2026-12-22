@@ -1,4 +1,4 @@
-import { scaleModel } from './scale-model.js';
+import { scaleModel, type ScalePoint } from './scale-model.js';
 import { useId, type ReactNode } from 'react';
 import { Icon } from './icon.js';
 
@@ -114,28 +114,40 @@ export function Rows({ children, label }: { children: ReactNode; label?: string 
   );
 }
 
-const n1 = (n: number) => Math.round(n * 10) / 10;
+/** A day that moved less than one part in a thousand is drawn as the quiet day it was. */
+const QUIET = 1000n;
+
 export function Sparkline({
   points,
   trend,
   times,
+  until,
+  interval,
   chartValue,
 }: {
   points: readonly (number | string | null)[];
   trend: Trend;
   times?: readonly number[];
+  /** Until when the last price is known to stand. */
+  until?: number;
+  /** The time one point covers: a longer wait means nobody traded. */
+  interval?: number;
   chartValue: (coordinate: string) => number;
 }) {
-  const known = points.flatMap((v, i) => (v === null ? [] : [{ value: String(v), time: times?.[i], at: '' }]));
+  const known: ScalePoint[] = points.flatMap((v, i) => (v === null ? [] : [{ value: String(v), time: times?.[i], at: '' }]));
   if (known.length < 2) return null;
   const timed = known.every((p, i) => p.time !== undefined && Number.isFinite(p.time) && (!i || p.time > (known[i - 1]?.time ?? Infinity)));
-  const model = scaleModel(timed ? known : known.map((p, i) => ({ ...p, time: i })), 'market', { width: 64, chartValue });
+  const line = timed ? known : known.map((p, i) => ({ ...p, time: i }));
+  if (timed && until !== undefined && until > (known.at(-1)?.time ?? Infinity)) line.push({ value: null, time: until, at: '' });
+  const model = scaleModel(line, 'market', { width: 64, chartValue, quietBelow: QUIET, interval: timed ? interval : undefined });
   if (!model) return null;
   const tone = model.flat ? 'flat' : trend;
-  const d = model.paths.map((r) => r.vertices.map((p, j) => `${j ? 'L' : 'M'}${n1(p.x)} ${p.y}`).join('')).join('');
+  const d = model.average || model.whole || model.paths.map((p) => p.crest).join('');
   return (
     <svg className={`app-spark app-spark--${tone}`} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-      <path strokeLinecap="round" d={d} />
+      <path data-part="face" d={model.face} />
+      <path data-part="glow" d={d} />
+      <path data-part="line" strokeLinecap="round" d={d} />
     </svg>
   );
 }

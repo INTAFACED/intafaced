@@ -441,17 +441,27 @@ button.app-avatar {
   flex: none;
 }
 .app-spark path {
+  --spark: var(--app-down);
   fill: none;
-  stroke: var(--app-down);
+  stroke: var(--spark);
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
 }
+.app-spark path[data-part='face'] {
+  fill: var(--spark);
+  stroke: none;
+  opacity: 0.1;
+}
+.app-spark path[data-part='glow'] {
+  stroke-width: 5;
+  opacity: 0.16;
+}
 .app-spark--flat path {
-  stroke: var(--app-text-2);
+  --spark: var(--app-text-2);
 }
 .app-spark--gain path {
-  stroke: var(--app-gain);
+  --spark: var(--app-gain);
 }
 
 /* ── status word: a dot and a word; its dot is grey or white, never lime and never amber ── */
