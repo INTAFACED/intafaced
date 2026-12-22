@@ -1,286 +1,566 @@
 [
   {
-    "ts": false,
-    "rust": true,
+    "ts": true,
+    "rust": false,
     "evm": false,
     "java": false,
-    "svcs": "",
-    "cache": "svc-bank-1",
-    "set": "kept",
-    "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
-    "name": "m-bank",
+    "svcs": "svc-trade",
+    "cache": "rest",
+    "set": "old",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "m-trade-1",
     "items": [
       {
-        "svc": "svc-bank",
-        "ids": ["B01", "B02", "B06", "B09", "B10", "B11", "F12422", "Z04"]
+        "svc": "svc-trade",
+        "ids": [
+          "T01",
+          "T04",
+          "T07",
+          "T10",
+          "F4725a",
+          "F6920",
+          "F10044",
+          "F11070",
+          "F12346",
+          "F12394b",
+          "F12462",
+          "F12637",
+          "F12975",
+          "F13511",
+          "F4677"
+        ]
       }
     ]
   },
   {
-    "ts": false,
-    "rust": true,
+    "ts": true,
+    "rust": false,
     "evm": false,
     "java": false,
-    "svcs": "",
-    "cache": "svc-bank-1",
-    "set": "kept",
-    "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
-    "name": "m-matching-tax",
+    "svcs": "svc-trade",
+    "cache": "rest",
+    "set": "old",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "m-trade-2",
     "items": [
       {
-        "svc": "svc-matching",
-        "ids": ["X01", "X02", "X04", "X05", "X06"]
-      },
-      {
-        "svc": "svc-tax",
-        "ids": ["X08", "X09"]
+        "svc": "svc-trade",
+        "ids": [
+          "T02",
+          "T05",
+          "T08",
+          "F4591",
+          "F4725b",
+          "F8886",
+          "F11690",
+          "F11222",
+          "F12393",
+          "F12404",
+          "F12624",
+          "F12651b",
+          "F12976",
+          "F13682",
+          "F8845"
+        ]
       }
     ]
   },
   {
-    "ts": false,
-    "rust": true,
+    "ts": true,
+    "rust": false,
     "evm": false,
     "java": false,
-    "svcs": "",
-    "cache": "svc-bank-1",
-    "set": "kept",
-    "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
-    "name": "g-bank-1",
+    "svcs": "svc-trade",
+    "cache": "rest",
+    "set": "old",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "m-trade-3",
     "items": [
       {
-        "svc": "svc-bank",
+        "svc": "svc-trade",
         "ids": [
-          "svc-bank:59",
-          "svc-bank:71",
-          "svc-bank:84",
-          "svc-bank:94",
-          "svc-bank:104",
-          "svc-bank:117",
-          "svc-bank:153",
-          "svc-bank:416",
-          "svc-bank:488",
-          "svc-bank:576",
-          "svc-bank:592",
-          "svc-bank:601",
-          "svc-bank:607",
-          "svc-bank:623",
-          "svc-bank:652",
-          "svc-bank:664",
-          "svc-bank:668",
-          "svc-bank:673",
-          "svc-bank:677",
-          "svc-bank:798",
-          "svc-bank:819",
-          "svc-bank:845",
-          "svc-bank:872",
-          "svc-bank:960",
-          "svc-bank:967",
-          "svc-bank:990",
-          "svc-bank:996",
-          "svc-bank:1004",
-          "svc-bank:1020",
-          "svc-bank:1031",
-          "svc-bank:1036",
-          "svc-bank:1046",
-          "svc-bank:1071",
-          "svc-bank:1092",
-          "svc-bank:1108",
-          "svc-bank:1114",
-          "svc-bank:1120",
-          "svc-bank:1132",
-          "svc-bank:1140",
-          "svc-bank:1146",
-          "svc-bank:1152",
-          "svc-bank:1179",
-          "svc-bank:1190",
-          "svc-bank:1206",
-          "svc-bank:1230",
-          "svc-bank:1246",
-          "svc-bank:1254"
-        ],
-        "widen": true
+          "T03",
+          "T06",
+          "T09",
+          "F4679",
+          "F6874",
+          "F8887",
+          "F10046",
+          "F11753",
+          "F12394",
+          "F12405",
+          "F12774",
+          "F12954",
+          "F12985",
+          "F14007"
+        ]
       }
-    ],
-    "script": "rguard.mjs",
-    "guards": "guards-rust2.json"
+    ]
   },
   {
-    "ts": false,
-    "rust": true,
+    "ts": true,
+    "rust": false,
     "evm": false,
     "java": false,
-    "svcs": "",
-    "cache": "svc-bank-1",
-    "set": "kept",
-    "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
-    "name": "g-bank-2",
+    "svcs": "svc-identity svc-edge",
+    "cache": "rest",
+    "set": "old",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "m-identity",
     "items": [
       {
-        "svc": "svc-bank",
+        "svc": "svc-identity",
         "ids": [
-          "svc-bank:65",
-          "svc-bank:74",
-          "svc-bank:85",
-          "svc-bank:102",
-          "svc-bank:105",
-          "svc-bank:119",
-          "svc-bank:159",
-          "svc-bank:448",
-          "svc-bank:503",
-          "svc-bank:580",
-          "svc-bank:596",
-          "svc-bank:603",
-          "svc-bank:612",
-          "svc-bank:646",
-          "svc-bank:656",
-          "svc-bank:665",
-          "svc-bank:671",
-          "svc-bank:674",
-          "svc-bank:678",
-          "svc-bank:802",
-          "svc-bank:820",
-          "svc-bank:849",
-          "svc-bank:928",
-          "svc-bank:963",
-          "svc-bank:987",
-          "svc-bank:993",
-          "svc-bank:1000",
-          "svc-bank:1005",
-          "svc-bank:1025",
-          "svc-bank:1034",
-          "svc-bank:1041",
-          "svc-bank:1062",
-          "svc-bank:1072",
-          "svc-bank:1103",
-          "svc-bank:1111",
-          "svc-bank:1118",
-          "svc-bank:1122",
-          "svc-bank:1137",
-          "svc-bank:1141",
-          "svc-bank:1150",
-          "svc-bank:1175",
-          "svc-bank:1181",
-          "svc-bank:1204",
-          "svc-bank:1208",
-          "svc-bank:1232",
-          "svc-bank:1247"
-        ],
-        "widen": true
-      }
-    ],
-    "script": "rguard.mjs",
-    "guards": "guards-rust2.json"
-  },
-  {
-    "ts": false,
-    "rust": true,
-    "evm": false,
-    "java": false,
-    "svcs": "",
-    "cache": "svc-bank-1",
-    "set": "kept",
-    "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
-    "name": "g-bank-3",
-    "items": [
-      {
-        "svc": "svc-bank",
-        "ids": [
-          "svc-bank:66",
-          "svc-bank:82",
-          "svc-bank:86",
-          "svc-bank:103",
-          "svc-bank:113",
-          "svc-bank:120",
-          "svc-bank:242",
-          "svc-bank:487",
-          "svc-bank:510",
-          "svc-bank:586",
-          "svc-bank:597",
-          "svc-bank:606",
-          "svc-bank:622",
-          "svc-bank:650",
-          "svc-bank:662",
-          "svc-bank:667",
-          "svc-bank:672",
-          "svc-bank:676",
-          "svc-bank:679",
-          "svc-bank:816",
-          "svc-bank:844",
-          "svc-bank:850",
-          "svc-bank:929",
-          "svc-bank:966",
-          "svc-bank:989",
-          "svc-bank:994",
-          "svc-bank:1003",
-          "svc-bank:1006",
-          "svc-bank:1028",
-          "svc-bank:1035",
-          "svc-bank:1043",
-          "svc-bank:1065",
-          "svc-bank:1091",
-          "svc-bank:1104",
-          "svc-bank:1112",
-          "svc-bank:1119",
-          "svc-bank:1124",
-          "svc-bank:1138",
-          "svc-bank:1142",
-          "svc-bank:1151",
-          "svc-bank:1176",
-          "svc-bank:1188",
-          "svc-bank:1205",
-          "svc-bank:1213",
-          "svc-bank:1244",
-          "svc-bank:1250"
-        ],
-        "widen": true
-      }
-    ],
-    "script": "rguard.mjs",
-    "guards": "guards-rust2.json"
-  },
-  {
-    "ts": false,
-    "rust": true,
-    "evm": false,
-    "java": false,
-    "svcs": "",
-    "cache": "svc-bank-1",
-    "set": "kept",
-    "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
-    "name": "g-matching-tax",
-    "items": [
-      {
-        "svc": "svc-matching",
-        "widen": true
+          "I01",
+          "I03",
+          "I04",
+          "I05",
+          "I06",
+          "I07",
+          "I08",
+          "I09",
+          "I10",
+          "F4543",
+          "F12423",
+          "F6596",
+          "F9167",
+          "F12688",
+          "F10101",
+          "F10102",
+          "F10103",
+          "F12385"
+        ]
       },
       {
-        "svc": "svc-tax",
-        "widen": true
+        "svc": "svc-edge",
+        "ids": ["E01", "E02", "E04", "F10017", "F12384b"]
       }
-    ],
-    "script": "rguard.mjs",
-    "guards": "guards-rust2.json"
+    ]
   },
   {
-    "ts": false,
-    "rust": true,
+    "ts": true,
+    "rust": false,
     "evm": false,
     "java": false,
-    "svcs": "",
-    "cache": "svc-bank-1",
-    "set": "kept",
-    "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
-    "name": "d-bank",
+    "svcs": "svc-p2p svc-support svc-ops ledger-client events config contracts",
+    "cache": "rest",
+    "set": "old",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "m-rest",
     "items": [
       {
-        "svc": "svc-bank"
+        "svc": "svc-p2p",
+        "ids": ["Q01", "Q02", "Q03", "Q04", "Q05", "Q06", "F4689"]
       },
       {
-        "svc": "svc-matching"
+        "svc": "svc-support",
+        "ids": ["F10353", "F10355", "F10357"]
       },
       {
-        "svc": "svc-tax"
+        "svc": "svc-ops",
+        "ids": ["F12764", "F7044"]
+      },
+      {
+        "svc": "ledger-client",
+        "ids": ["C01", "C02", "C03", "C05", "C06", "C07", "C08", "C09"]
+      },
+      {
+        "svc": "events",
+        "ids": ["V01", "V02"]
+      },
+      {
+        "svc": "config",
+        "ids": ["F4612", "F4611"]
+      },
+      {
+        "svc": "contracts",
+        "ids": ["F10604"]
+      }
+    ]
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-trade",
+    "cache": "rest",
+    "set": "kept",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "g-trade-1",
+    "items": [
+      {
+        "svc": "svc-trade",
+        "nr": 0,
+        "of": 4
+      }
+    ],
+    "script": "guard2.mjs"
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-trade",
+    "cache": "rest",
+    "set": "kept",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "g-trade-2",
+    "items": [
+      {
+        "svc": "svc-trade",
+        "nr": 1,
+        "of": 4
+      }
+    ],
+    "script": "guard2.mjs"
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-trade",
+    "cache": "rest",
+    "set": "kept",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "g-trade-3",
+    "items": [
+      {
+        "svc": "svc-trade",
+        "nr": 2,
+        "of": 4
+      }
+    ],
+    "script": "guard2.mjs"
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-trade",
+    "cache": "rest",
+    "set": "kept",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "g-trade-4",
+    "items": [
+      {
+        "svc": "svc-trade",
+        "nr": 3,
+        "of": 4
+      }
+    ],
+    "script": "guard2.mjs"
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-identity",
+    "cache": "rest",
+    "set": "kept",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "g-identity-1",
+    "items": [
+      {
+        "svc": "svc-identity",
+        "nr": 0,
+        "of": 4
+      }
+    ],
+    "script": "guard2.mjs"
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-identity",
+    "cache": "rest",
+    "set": "kept",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "g-identity-2",
+    "items": [
+      {
+        "svc": "svc-identity",
+        "nr": 1,
+        "of": 4
+      }
+    ],
+    "script": "guard2.mjs"
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-identity",
+    "cache": "rest",
+    "set": "kept",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "g-identity-3",
+    "items": [
+      {
+        "svc": "svc-identity",
+        "nr": 2,
+        "of": 4
+      }
+    ],
+    "script": "guard2.mjs"
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-identity",
+    "cache": "rest",
+    "set": "kept",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "g-identity-4",
+    "items": [
+      {
+        "svc": "svc-identity",
+        "nr": 3,
+        "of": 4
+      }
+    ],
+    "script": "guard2.mjs"
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-p2p",
+    "cache": "rest",
+    "set": "kept",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "g-p2p",
+    "items": [
+      {
+        "svc": "svc-p2p",
+        "nr": 0,
+        "of": 1
+      }
+    ],
+    "script": "guard2.mjs"
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "contracts ledger-client events config svc-edge svc-notify svc-ops svc-support",
+    "cache": "rest",
+    "set": "kept",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "g-rest",
+    "items": [
+      {
+        "svc": "contracts",
+        "nr": 0,
+        "of": 1
+      },
+      {
+        "svc": "ledger-client",
+        "nr": 0,
+        "of": 1
+      },
+      {
+        "svc": "events",
+        "nr": 0,
+        "of": 1
+      },
+      {
+        "svc": "config",
+        "nr": 0,
+        "of": 1
+      },
+      {
+        "svc": "svc-edge",
+        "nr": 0,
+        "of": 1
+      },
+      {
+        "svc": "svc-notify",
+        "nr": 0,
+        "of": 1
+      },
+      {
+        "svc": "svc-ops",
+        "nr": 0,
+        "of": 1
+      },
+      {
+        "svc": "svc-support",
+        "nr": 0,
+        "of": 1
+      }
+    ],
+    "script": "guard2.mjs"
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-trade",
+    "cache": "rest",
+    "set": "kept",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "d-trade",
+    "items": [
+      {
+        "svc": "svc-trade"
+      }
+    ],
+    "script": "doors.mjs"
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-identity svc-edge svc-p2p",
+    "cache": "rest",
+    "set": "kept",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "d-identity",
+    "items": [
+      {
+        "svc": "svc-identity"
+      },
+      {
+        "svc": "svc-edge"
+      },
+      {
+        "svc": "svc-p2p"
+      }
+    ],
+    "script": "doors.mjs"
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-support svc-ops svc-notify svc-campaigns",
+    "cache": "rest",
+    "set": "kept",
+    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
+    "name": "d-rest",
+    "items": [
+      {
+        "svc": "svc-support"
+      },
+      {
+        "svc": "svc-ops"
+      },
+      {
+        "svc": "svc-notify"
+      },
+      {
+        "svc": "svc-campaigns"
+      }
+    ],
+    "script": "doors.mjs"
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": true,
+    "java": false,
+    "svcs": "svc-protocol svc-indexer svc-ws venue-contracts",
+    "cache": "rest",
+    "set": "old",
+    "ref": "1085f3a1c8ab522532d7b1fb9e4e256adfd0f593",
+    "name": "m-chain",
+    "items": [
+      {
+        "svc": "svc-protocol",
+        "ids": ["F8906", "F10030", "F10031", "F10332", "F11567", "F12384", "F13748"]
+      },
+      {
+        "svc": "svc-indexer",
+        "ids": ["F7469"]
+      },
+      {
+        "svc": "svc-ws",
+        "ids": ["F7470", "F11027"]
+      },
+      {
+        "svc": "venue-contracts",
+        "ids": ["F12651", "F10045"]
+      }
+    ]
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": true,
+    "java": false,
+    "svcs": "svc-protocol svc-indexer venue-contracts",
+    "cache": "rest",
+    "set": "kept",
+    "ref": "1085f3a1c8ab522532d7b1fb9e4e256adfd0f593",
+    "name": "g-chain",
+    "items": [
+      {
+        "svc": "svc-protocol",
+        "nr": 0,
+        "of": 1
+      },
+      {
+        "svc": "svc-indexer",
+        "nr": 0,
+        "of": 1
+      },
+      {
+        "svc": "venue-contracts",
+        "nr": 0,
+        "of": 1
+      }
+    ],
+    "script": "guard2.mjs"
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": true,
+    "java": false,
+    "svcs": "svc-protocol svc-quant svc-market svc-token svc-indexer svc-ws svc-blueprint svc-mining-pool",
+    "cache": "rest",
+    "set": "kept",
+    "ref": "1085f3a1c8ab522532d7b1fb9e4e256adfd0f593",
+    "name": "d-venues",
+    "items": [
+      {
+        "svc": "svc-protocol"
+      },
+      {
+        "svc": "svc-quant"
+      },
+      {
+        "svc": "svc-market"
+      },
+      {
+        "svc": "svc-token"
+      },
+      {
+        "svc": "svc-indexer"
+      },
+      {
+        "svc": "svc-ws"
+      },
+      {
+        "svc": "svc-blueprint"
+      },
+      {
+        "svc": "svc-mining-pool"
       }
     ],
     "script": "doors.mjs"
