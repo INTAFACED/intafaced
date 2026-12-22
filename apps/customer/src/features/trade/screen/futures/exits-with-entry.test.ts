@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { venueClientOrderId } from '@intafaced/venue-contracts';
 import type { ActionResult } from '../../venue/VenueKit';
-import type { OrderIntent, VenueMarket, VenueOrder } from '../../venue-api';
+import type { OrderIntent, VenueLegOutcome, VenueMarket, VenueOrder } from '../../venue-api';
 import { exitOf } from './exit-figures';
 import { entryAnswer, entryKeyOf, exitWorstPrice, readExitsNow, sentTogether, signsExitsWithEntry, type ExitLeg } from './exits-with-entry';
 import { stopOf } from './position-urgency';
@@ -91,20 +91,21 @@ describe('what one Confirm signs', () => {
 const order = (over: Partial<VenueOrder> = {}) => ({ status: 'filled', filled: '0.8', trigger: null, ...over }) as VenueOrder;
 const exitOrder = (over: Partial<VenueOrder> = {}) =>
   order({ status: 'open', filled: '0', trigger: { state: 'waiting' } as VenueOrder['trigger'], ...over });
-const taken = (value: VenueOrder) => ({ definite: true, accepted: true, order: value });
-const refused = {
+const asOf = '2026-12-22T00:00:00.000Z';
+const taken = (value: VenueOrder): VenueLegOutcome => ({ definite: true, accepted: true, venueRef: null, order: value, asOf });
+const refused: VenueLegOutcome = {
+  asOf,
   definite: true,
   accepted: false,
   refusal: { venueId: 'hyperliquid', code: 'venue_rejected', detail: 'TEST: too far away' },
 };
-const answered = (...legs: unknown[]) =>
-  ({
-    kind: 'outcome',
-    reused: false,
-    clientOrderId: idOf('entry'),
-    nonce: '1',
-    outcome: { definite: true, accepted: true, order: null, legs },
-  }) as unknown as ActionResult;
+const answered = (...legs: VenueLegOutcome[]): ActionResult => ({
+  kind: 'outcome',
+  reused: false,
+  clientOrderId: idOf('entry'),
+  nonce: '1',
+  outcome: { definite: true, accepted: true, venueRef: null, order: null, legs, asOf },
+});
 const LOST: ActionResult = { kind: 'unknown', clientOrderId: idOf('entry'), nonce: '1' };
 
 describe('what the venue holds after one Confirm', () => {

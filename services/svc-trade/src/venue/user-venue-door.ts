@@ -779,15 +779,17 @@ function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: un
   if (!Array.isArray(orders) || orders.length < 2) invalid('orders signed together are a list of at least two orders');
   if (typeof intent.actionKey !== 'string') invalid('actionKey must be the business key of the orders signed together');
   const keys = new Set<string>();
+  const checked: PlaceUserOrderIntent[] = [];
   for (const order of orders as PlaceUserOrderIntent[]) {
     if (!order || typeof order !== 'object' || order.kind !== 'place_order') invalid('each order signed together is a place_order');
     assertPlaceIntent(order);
     if (!order.clientOrderKey.startsWith(`${intent.actionKey}:`) || order.clientOrderKey.length <= intent.actionKey.length + 1)
       invalid(`each order signed together is keyed under the action's own key, ${intent.actionKey}:<part>`);
     keys.add(order.clientOrderKey);
+    checked.push(order);
   }
   if (keys.size !== orders.length) invalid('each order signed together has its own key');
-  const group = entryWithExitsOf(orders as PlaceUserOrderIntent[]);
+  const group = entryWithExitsOf(checked);
   const problem = group && entryWithExitsProblem(group);
   if (problem) invalid(problem);
   if (signer.role !== 'owner' && (!group || caller.agentAccount)) {

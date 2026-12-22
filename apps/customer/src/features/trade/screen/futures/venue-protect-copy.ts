@@ -168,7 +168,7 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Together unsaid':
     'The venue has not said whether it took this order. Its take profit and stop loss were signed with it. Nothing is sent again.',
   'Together exit unsaid':
-    'Treat this order as having no {kind}: it was signed with the order, and the venue doesn’t show it yet. Nothing is sent again.',
+    'Treat this order as having no {kind}: it was signed with the order, and the venue doesn’t show it. Nothing is sent again.',
   'Together read again': 'Read it again',
   'Whole both': 'The venue holds your take profit and stop loss with this order, and sets them once the whole order has filled.',
   'Whole take_profit': 'The venue holds your take profit with this order, and sets it once the whole order has filled.',

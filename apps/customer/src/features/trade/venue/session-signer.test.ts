@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HeldKey, SessionView } from '../../protocol';
-import type { VenueIntent } from '../venue-api';
+import type { OrderIntent, VenueIntent } from '../venue-api';
 import {
   SESSION_SIGNED_KINDS,
   chooseSigner,
@@ -65,14 +65,25 @@ describe('who signs a desk action', () => {
   // Catches: an entry with its exits asking the wallet, which can't sign on such a venue, or a split order quietly signed by the key;
   // both are the same intent kind to the types.
   it('an entry with its exits is signed like one order, and a split order still asks the wallet', () => {
-    const order = { clientOrderKey: 'k:entry' };
-    const signerOf = (orders: object[]) =>
-      chooseSigner(signedKindOf({ kind: 'place_orders', actionKey: 'k', orders } as unknown as VenueIntent), OWNER, sessionVenue);
-    expect(signerOf([order, { clientOrderKey: 'k:stop_loss', parentClientOrderKey: 'k:entry' }])).toEqual({
+    const order: OrderIntent = {
+      kind: 'place_order',
+      symbol: 'BTC-PERP',
+      side: 'buy',
+      type: 'market',
+      amount: '1',
+      price: '100',
+      timeInForce: 'IOC',
+      reduceOnly: false,
+      clientOrderKey: 'k:entry',
+      builderFee: null,
+    };
+    const signerOf = (orders: OrderIntent[]) =>
+      chooseSigner(signedKindOf({ kind: 'place_orders', actionKey: 'k', orders }), OWNER, sessionVenue);
+    expect(signerOf([order, { ...order, clientOrderKey: 'k:stop_loss', parentClientOrderKey: 'k:entry' }])).toEqual({
       signer: { role: 'agent', address: AGENT },
     });
-    expect(signerOf([order, { clientOrderKey: 'k:2' }])).toEqual(chooseSigner('place_orders', OWNER, sessionVenue));
-    expect(signerOf([order, { clientOrderKey: 'k:2' }])).toMatchObject({ signer: { role: 'owner' } });
+    expect(signerOf([order, { ...order, clientOrderKey: 'k:2' }])).toEqual(chooseSigner('place_orders', OWNER, sessionVenue));
+    expect(signerOf([order, { ...order, clientOrderKey: 'k:2' }])).toMatchObject({ signer: { role: 'owner' } });
   });
 
   it('with a live session key, orders, cancels, closes, changes and leverage are prepared for the key', () => {
