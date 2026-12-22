@@ -48,7 +48,9 @@ export function TagRoom({ host, lines, showsRange }: { host: ChartHost | null; l
     const key = lines.map(({ side, price }) => `${side}${price}`).join();
     if (key !== atEdge.current.lines) atEdge.current = { lines: key, widest: 0 };
     const end = host.element.getBoundingClientRect().left + plot;
-    for (const tag of host.element.closest('.chart-body')?.querySelectorAll('.off-range-line:not([hidden])') ?? [])
+    const beyond = [...(host.element.closest('.chart-body')?.querySelectorAll<HTMLElement>('.off-range-line') ?? [])];
+    if (beyond.length === 0) atEdge.current.widest = 0;
+    for (const tag of beyond.filter((one) => !one.hidden))
       atEdge.current.widest = Math.max(atEdge.current.widest, end - tag.getBoundingClientRect().left);
     const drawn = host.main
       .getPane()

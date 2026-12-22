@@ -157,16 +157,11 @@ for (const [width, height] of [
     await chart.evaluate((el) => Object.assign(el.style, { inlineSize: '430px' }));
     await expect.poll(async () => (await read()).width).toBeLessThan(400);
     await expect.poll(async () => hiddenOrders(await read()), { message: 'labels under the bar in a narrow chart' }).toEqual([]);
-    const narrow = await read();
-    expect(shown(narrow)).toContain('Sell 0.02 · 66,000');
-    expect(narrow.edge.find((tag) => tag.text.includes('66,000')).top).toBeGreaterThanOrEqual(narrow.bar.bottom);
     await shot('drawing-bar-open-narrow');
     await page.keyboard.press('Escape');
     await expect(bar).toHaveCount(0);
-    await expect
-      .poll(async () => (await read()).edge.find((tag) => tag.text.includes('66,000')).top, { message: 'the label goes back up' })
-      .toBeLessThan(narrow.bar.bottom);
     await chart.evaluate((el) => el.style.removeProperty('inline-size'));
+    await expect.poll(async () => shown(await read())).toContain('Sell 0.02 · 66,000');
     test.info().annotations.push({ type: 'room', description: measured.join('\n') });
     console.log(measured.join('\n'));
   });

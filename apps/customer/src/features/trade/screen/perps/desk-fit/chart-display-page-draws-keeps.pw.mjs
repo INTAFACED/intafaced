@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { closeSettings, deskAt, drawn, host, kept, main, reload, set, settingsAt } from '../testing/chart-settings.test-util.mjs';
-import { crosshairMoves, crosshairsSet, sameColour, tokenIn } from '../testing/chart-drawn.test-util.mjs';
+import { crosshairMoves, crosshairsSet, mainSeries, sameColour, tokenIn } from '../testing/chart-drawn.test-util.mjs';
 
 useDemoNode();
 
@@ -15,9 +15,9 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   const zoomOut = async () => {
     const box = await host(page).boundingBox();
     await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.5);
-    const newestAt = ({ range, series }) => {
-      const newest = series.find((one) => one.type === 'Candlestick').bars.length - 1;
-      return ((range.to - newest) / (range.to - range.from + 1)) * box.width;
+    const newestAt = (chart) => {
+      const { from, to } = chart.range;
+      return ((to - mainSeries(chart).bars.length + 1) / (to - from + 1)) * box.width;
     };
     const before = await drawn(page);
     const from = before.range;
@@ -37,8 +37,8 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
     const box = await host(page).boundingBox();
     at = (at + 1) % 5;
     const before = (await crosshairsSet(host(page))).length;
-    await page.mouse.move(box.x + box.width * (0.55 + at * 0.02), box.y + box.height * 0.35);
-    await page.mouse.move(box.x + box.width * (0.55 + at * 0.02) + 1, box.y + box.height * 0.35 + 1);
+    await page.mouse.move(box.x + box.width * (0.3 + at * 0.02), box.y + box.height * 0.35);
+    await page.mouse.move(box.x + box.width * (0.3 + at * 0.02) + 1, box.y + box.height * 0.35 + 1);
     return before;
   };
   const snapped = async (target) => {
