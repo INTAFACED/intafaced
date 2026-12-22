@@ -1,5 +1,4 @@
 import { useCallback, useContext, useMemo, useState } from 'react';
-import { useAppProduct } from '@intafaced/ui/product';
 import { navigate } from '../../../../app/location';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useWhenSet } from '../../../../shared/outside';
@@ -168,16 +167,8 @@ export function Contracts({
   const look = useContext(ChartLookContext);
   const layersFor = (shown: VenueMarket, now: AccountNow): ChartLayers =>
     chartLayersOf(shown, now, { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys, side, limitTifOn });
-  const desktop = useAppProduct() === 'desktop';
-  const preview = (
-    <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
-  );
   const ticket =
-    desktop && unverified ? (
-      <div className="lt-stack" ref={ticketRef}>
-        {preview}
-      </div>
-    ) : step === 'sign-in' ? (
+    step === 'sign-in' ? (
       <div className="lt-stack" ref={ticketRef}>
         <SignInStep why={desk('Sign in ticket reason', { contract: market.symbol })} testId="venue-ticket-sign-in" />
       </div>
@@ -195,8 +186,10 @@ export function Contracts({
       </div>
     ) : (
       <div className="lt-stack" ref={ticketRef}>
-        {owner ? null : preview}
-        {owner || desktop ? null : <WalletBar />}
+        {owner ? null : (
+          <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
+        )}
+        {owner ? null : <WalletBar />}
         {owner ? (
           <TicketRead
             key={`t:${status.venue.id}:${owner.toLowerCase()}:${market.symbol}`}
@@ -219,7 +212,7 @@ export function Contracts({
           />
         ) : null}
         {owner ? <WalletBar /> : null}
-        {owner ? <VenueSessionPanel session={session} owner={owner} status={status} standing={desktop} /> : null}
+        {owner ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
         {owner && market.marginAccount?.known ? (
           <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} />
         ) : null}

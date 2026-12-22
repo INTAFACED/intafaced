@@ -247,7 +247,6 @@
     "src/features/trade/screen/perps/desk-chart-alerts.render.test.tsx",
     "src/features/trade/screen/perps/desk-chart-bar-replay.render.test.tsx",
     "src/features/trade/screen/perps/desk-chart-place.render.test.tsx",
-    "src/features/trade/screen/perps/desk-idle.render.test.tsx",
     "src/features/trade/screen/perps/desk-markets.render.test.tsx",
     "src/features/trade/screen/perps/desk-pnl.render.test.tsx",
     "src/features/trade/screen/perps/desk-render/charts-sync-interval.render.test.tsx",
