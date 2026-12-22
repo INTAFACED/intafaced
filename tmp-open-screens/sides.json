@@ -1,16 +1,10 @@
 {
-  "name": "main, and main with the big app cut #16500",
+  "name": "before the first cut, and main now",
   "a": {
-    "main": "ee6022625df47835626e02458b99f15add67947e"
+    "main": "127b7dd7d246996627f08d87f0966027a6aa3e45"
   },
   "b": {
-    "main": "ee6022625df47835626e02458b99f15add67947e",
-    "cuts": [
-      {
-        "pr": 16500,
-        "head": "478eed152f5f3c252cf2ff818cc4b99cf1bcdeae",
-        "base": "1f824e8b5f616b8bee869c40e2517989166a19ff"
-      }
-    ]
+    "main": "4159bd2681c809502cf85d1c98db2f8616c34190",
+    "cuts": []
   }
 }
