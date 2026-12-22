@@ -1,5 +1,5 @@
 import type { CommandValues } from '../shared/command-values';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { CommandBuy } from '../features/trade/PortfolioTicket';
 import { SearchKey } from '@intafaced/ui/app';
@@ -64,9 +64,10 @@ export function TopSearch({
   onLoadFailed?: () => void;
 }) {
   const { t } = shellCopy.useCopy();
-  const [buy, setBuy] = useState<{ asset: string; symbol: string } | null>(null);
+  const [buy, setBuy] = useState<Omit<ComponentProps<typeof CommandBuy>, 'onClose'> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const buyRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const { open, setOpen, used, setUsed, query, setQuery, setActive, setKind, typedEarly } = held;
@@ -123,10 +124,23 @@ export function TopSearch({
     }
   }
 
+  function toggleActions(): boolean {
+    const box = buy ? buyRef.current : boxRef.current;
+    const menu = box?.querySelector<HTMLDetailsElement>('.finder-pane[data-actions]');
+    if (!menu) return false;
+    menu.open = !menu.open;
+    (menu.open ? menu : box)?.querySelector('input')?.focus();
+    return true;
+  }
+
   useSearchBox({
-    shown: open,
+    shown: open || buy !== null,
     open: show,
-    close: () => close(true),
+    close: () => {
+      if (toggleActions()) return;
+      if (!buy) close(true);
+      else if (!buyRef.current?.querySelector('dialog[open]')) backToWindow();
+    },
     slashText: () => {
       if (desk && !currentPreferences().deskKeys) return null;
       return location.pathname.startsWith('/trade') ? undefined : '/';
@@ -175,7 +189,7 @@ export function TopSearch({
       )}
       {buy &&
         createPortal(
-          <div data-system="app" className="finder-buy" data-palette={desk ? 'titanium' : undefined}>
+          <div ref={buyRef} data-system="app" className="finder-buy" data-palette={desk ? 'titanium' : undefined}>
             <HeldWhileLoading onCancel={backToWindow} onFail={loadFailed}>
               <CommandBuy {...buy} onClose={backToWindow} />
             </HeldWhileLoading>
@@ -186,9 +200,9 @@ export function TopSearch({
         <HeldWhileLoading onType={typeEarly} onCancel={() => close(true)} onFail={loadFailed}>
           <Finder
             held={held}
-            onBuy={(asset, symbol) => {
+            onBuy={({ asset, symbol, side, amount, inCoin = false }) => {
               setOpen(false);
-              setBuy({ asset, symbol });
+              setBuy({ asset, symbol, side, start: amount ? { amount, inCoin } : undefined });
             }}
             helpCap={helpCap}
             inputRef={inputRef}
