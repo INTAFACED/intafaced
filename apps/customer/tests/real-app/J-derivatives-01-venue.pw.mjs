@@ -13,34 +13,36 @@ import {
   openVenueDesk,
   positionsReadTimes,
   sameDecimal,
-  shownBalance,
   testDeposit,
   testVenue,
-  venueBalance,
   venueForThisFile,
   venueInfo,
   venueRecord,
+  venueWrites,
 } from './venue.mjs';
 import { setVenueRouting } from './venue-routing.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
-import { ledgerRead } from './ledger-door.mjs';
 import { grouped } from './home-steps.mjs';
+import { oldHands } from './hands-old.mjs';
+import { TRADE, fillsOf, provesCloses, provesClosedTrade, provesOneOpen, provesOpenReview, provesPosition } from './first-position.mjs';
 
 // J-derivatives-01's steps on the user's own venue account (B1, project-state #1789), in the running app against the
 // stack's TEST venue simulator (BTC-PERP, isolated margin only). One test per step, titled "J-derivatives-01 #<n>" as
 // today's files title them; a step in two files must pass in both. #1 makes the verified account and its TEST 1000 USDC
 // (the journey's start). #2 reads the gated list as svc-trade answers it; #3 (deferred to launch prep) proves nothing asks for a risk agreement, a knowledge check or a notice before an open; #4 reads the strip's
 // contract size, mark and funding from the venue's own market read. #10 closes the position and reads our builder fee on
-// svc-ledger's own operator door; #11 reads what #10 closed. Every figure is TEST. The door is on for this file only.
+// svc-ledger's own operator door; #11 reads what #10 closed. What #6 and #8 to #11 prove about the person's money is in
+// first-position.mjs, which the new front must pass too (J-derivatives-01-next.pw.mjs); what this file adds is this desk's.
+// Every figure is TEST. The door is on for this file only.
 const J = 'J-derivatives-01';
 const DESK = '/trade/futures';
 const EXIT_TYPES = ['Stop market', 'Stop limit', 'Take profit', 'Take profit limit', 'Trailing stop'];
 const SYMBOL = 'BTC-PERP';
 const run = journeyState(`${J}-venue-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 /** The TEST open of #6 and #8: a market long of TEST 0.1 BTC, at most TEST 60100 (the TEST ladder's asks start at 60010). */
-const OPEN = { size: '0.1', worst: '60100' };
+const OPEN = { size: TRADE.size, worst: TRADE.limit };
 /** The TEST leverage #6 types and signs: 10x isolated, which #8 opens at and #9 reads back. */
-const LEVERAGE = '10';
+const LEVERAGE = TRADE.leverage;
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
@@ -53,28 +55,11 @@ function state() {
 const desk = async (page) => {
   const s = state();
   const wallet = await openVenueDesk(page, s.account, DESK, s.walletKey);
-  return { ...s, wallet, owner: wallet.address };
+  return { ...s, page, wallet, owner: wallet.address, hands: oldHands(page) };
 };
 /** The desk's contracts: each is a button named `<symbol> · <venue>`, beside whatever else the list holds (its sort). */
 const contracts = (page) => page.getByTestId('venue-contract-list').getByRole('button', { name: / · / });
 const line = (sheet, name) => sheet.locator(`[data-line="${name}"]`);
-const since = () => new Date(Date.now() - 3_600_000).toISOString();
-
-/** The ticket filled for a market long and Review pressed; returns the review sheet. */
-async function reviewLong(page, { size = OPEN.size, worst = OPEN.worst } = {}) {
-  const ticket = page.getByTestId('venue-ticket');
-  await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
-  await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(size);
-  await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(worst);
-  await moreOrderOptions(ticket);
-  await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('USDC');
-  await ticket.getByRole('button', { name: 'Review long' }).click();
-  const sheet = page.getByTestId('venue-review');
-  await expect(sheet).toBeVisible();
-  return sheet;
-}
 
 test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue lists, each with its venue named; a venue that is down is named and its controls refuse`, async ({
   page,
@@ -390,7 +375,8 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   page,
   stepPicture,
 }) => {
-  const { owner, wallet } = await desk(page);
+  const opened = await desk(page);
+  const { owner, wallet } = opened;
   const before = await venueRecord(owner, '/balances');
   // The person types the TEST leverage here: the contract's leverage is a signed setting on the venue (an order uses it),
   // 10x isolated, and the review below is the venue's preview at that leverage.
@@ -430,7 +416,8 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   expect((await venueRecord(owner, '/positions')).value).toEqual([]);
   page.off('request', onWrite);
 
-  const sheet = await reviewLong(page);
+  await provesOpenReview(opened);
+  const sheet = page.getByTestId('venue-review');
   const clientId = await line(sheet, 'client-id').getAttribute('data-order-key');
   const p = (
     await venueRecord(owner, '/preview', {
@@ -511,25 +498,13 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
 test(`${J} #8 confirms Open long and signs: the venue opens one position; a double press asks for one signature and sends one order`, async ({
   page,
 }) => {
-  const { owner, wallet } = await desk(page);
-  const sheet = await reviewLong(page);
-  await expect(line(sheet, 'builder-approval')).toHaveText('Signed, up to 0.5 bps');
-  const submits = [];
-  page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/api/v1/venue/submit') && submits.push(r.url()));
-  // Two presses in the same moment.
-  await sheet.getByRole('button', { name: 'Open long' }).evaluate((b) => {
-    b.click();
-    b.click();
+  const opened = await desk(page);
+  const { signed, submits } = await provesOneOpen(opened, {
+    onReview: () => expect(line(page.getByTestId('venue-review'), 'builder-approval')).toHaveText('Signed, up to 0.5 bps'),
   });
-  await continueInWallet(page);
-  await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
-  await page.waitForTimeout(1_500);
-  expect(wallet.requests).toHaveLength(1);
+  // Leverage and our fee were signed in #6, so on this desk the double press asks for this one signature alone.
+  expect(signed).toBe(1);
   expect(submits).toHaveLength(1);
-  const positions = (await venueRecord(owner, '/positions')).value;
-  expect(positions).toHaveLength(1);
-  expect(positions[0]).toMatchObject({ symbol: SYMBOL, side: 'long', marginMode: 'isolated', leverageBps: 100000 });
-  expect(sameDecimal(positions[0].size, OPEN.size)).toBe(true);
 });
 
 test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, leverage and liquidation price as the venue reports them, each price at its market's own digits with the exact figure on hover, with an as-of time`, async ({
@@ -537,7 +512,9 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
 }) => {
   const from = Date.now();
   const reads = positionsReadTimes(page);
-  const { owner } = await desk(page);
+  const opened = await desk(page);
+  const { owner } = opened;
+  await provesPosition(opened);
   const room = page.getByTestId('venue-positions');
   const row = room.locator(`tr[data-symbol="${SYMBOL}"]`);
   await expect(row).toBeVisible({ timeout: 15_000 });
@@ -562,136 +539,45 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   await openPositionsRoom(page, row, ['size', 'entry', 'mark', 'unrealised', 'margin', 'leverage', 'liquidation']);
 });
 
-/** The person's fills on SYMBOL, as the venue records them. */
-const symbolFills = async (owner) => (await venueRecord(owner, '/fills', { since: since() })).value.filter((f) => f.symbol === SYMBOL);
-
-/**
- * Closes the position: 40 percent pressed twice in the same moment (one close id, one signature, one order), then the
- * rest. Answers the first close's submit (the bytes the desk sent and the door's answer) and the venue's closing fills.
- */
-async function closeAll(page, { owner, wallet }, afterFirst = async () => {}) {
-  const row = page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"]`);
-  await expect(row).toBeVisible({ timeout: 15_000 });
-  const close = row.getByTestId('venue-close');
-  const submits = [];
-  page.on('response', (res) => {
-    const req = res.request();
-    if (req.method() === 'POST' && req.url().endsWith('/api/v1/venue/submit'))
-      submits.push(res.json().then((answer) => ({ body: req.postDataJSON(), answer })));
-  });
-  // Every write the desk makes to the venue door: none may leave before the close's review is confirmed.
-  const writes = [];
-  const onWrite = (req) => {
-    if (req.method() === 'POST' && /\/api\/v1\/venue\/(prepare|submit)$/.test(req.url())) writes.push(req.url());
-  };
-  page.on('request', onWrite);
-  const signed = wallet.requests.length;
-  await close.getByRole('textbox').fill('40');
-  await close.getByRole('button', { name: 'Close 40%' }).click();
-  // The review names the size, the side, the worst price and the fees, and nothing is prepared, signed or sent.
+/** Closes 40 percent, then the rest (provesCloses), and checks what this desk's own close review says and asks for. */
+async function closeAll(page, opened) {
+  const writes = venueWrites(page);
   const review = page.getByTestId('venue-close-review');
-  await expect(review).toBeVisible({ timeout: 15_000 });
-  await expect(line(review, 'close-size')).toHaveAttribute('data-value', '0.04');
-  await expect(line(review, 'close-size')).toContainText('0.04 BTC');
-  await expect(line(review, 'close-side')).toHaveAttribute('data-value', 'sell');
-  await expect(line(review, 'close-side')).toContainText('Sell, reduce-only, at the market');
-  const worst = await line(review, 'worst-price').getAttribute('data-value');
-  expect(worst).toMatch(/^\d+(\.\d+)?$/);
-  await expect(line(review, 'worst-price')).toContainText('USDC');
-  await expect(line(review, 'venue-fee')).toContainText(/^\d[\d,]*(\.\d+)? USDC$/);
-  await expect(line(review, 'builder-fee')).toContainText(/^\d[\d,]*(\.\d+)? USDC$/);
-  expect(writes).toEqual([]);
-  expect(wallet.requests.length - signed).toBe(0);
-  page.off('request', onWrite);
-  // Confirm pressed twice in the same moment: one close id, one signature, one order.
-  await review.getByRole('button', { name: 'Confirm close', exact: true }).evaluate((b) => {
-    b.click();
-    b.click();
+  const { first, rest, closing } = await provesCloses(opened, {
+    onReview: async (part) => {
+      if (!part) return;
+      await expect(line(review, 'close-size')).toHaveAttribute('data-value', '0.04');
+      await expect(line(review, 'close-size')).toContainText('0.04 BTC');
+      await expect(line(review, 'close-side')).toHaveAttribute('data-value', 'sell');
+      await expect(line(review, 'close-side')).toContainText('Sell, reduce-only, at the market');
+      expect(await line(review, 'worst-price').getAttribute('data-value')).toMatch(/^\d+(\.\d+)?$/);
+      await expect(line(review, 'worst-price')).toContainText('USDC');
+      await expect(line(review, 'venue-fee')).toContainText(/^\d[\d,]*(\.\d+)? USDC$/);
+      await expect(line(review, 'builder-fee')).toContainText(/^\d[\d,]*(\.\d+)? USDC$/);
+      expect(writes, 'nothing is even prepared before Confirm').toEqual([]);
+    },
   });
-  await continueInWallet(page);
-  await expect(close.getByTestId('venue-close-outcome')).toContainText('Close of 0.04 BTC: Filled on the venue.', { timeout: 15_000 });
-  await page.waitForTimeout(1_500);
-  expect(wallet.requests.length - signed).toBe(1);
-  expect(submits).toHaveLength(1);
-  const first = await submits[0];
-  await expect.poll(async () => (await venueRecord(owner, '/positions')).value[0]?.size, { timeout: 15_000 }).toBe('0.06');
-  await afterFirst(first);
-  await close.getByRole('textbox').fill('100');
-  await close.getByRole('button', { name: 'Close 100%' }).click();
-  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
-  await continueInWallet(page);
-  await expect(close).toHaveCount(0, { timeout: 15_000 });
-  expect((await venueRecord(owner, '/positions')).value).toEqual([]);
-  const closing = (await symbolFills(owner)).filter((f) => f.realisedPnl !== null);
-  expect(fromUnits(closing.reduce((t, f) => t + toUnits(f.amount), 0n))).toBe(OPEN.size);
-  await expect.poll(async () => toUnits((await shownBalance(page, 'USDC')).used), { timeout: 15_000 }).toBe(0n);
-  expect(sameDecimal((await venueBalance(owner, 'USDC')).locked, '0')).toBe(true);
-  return { first, closing };
+  for (const one of [first, rest]) {
+    expect(one.signed).toBe(1);
+    expect(one.submits).toHaveLength(1);
+  }
+  expect([first.size, rest.size]).toEqual(['0.04', '0.06']);
+  return closing;
 }
 
 test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum to the full close; a repeated close id is sent and answered once; our ledger posts only our builder fee`, async ({
   page,
 }) => {
   test.setTimeout(240_000);
-  const opened = await desk(page);
-  const { owner, account } = opened;
-  const person = await api(account);
-  const ledgerBefore = await person.balances();
-  const { id: venueId } = await venueInfo();
-
-  // The first close's signed submit sent again, as a lost answer's retry would send it: the door answers the first close's
-  // own answer, marked as the stored one, and the venue closes nothing more.
-  const { closing } = await closeAll(page, opened, async (sent) => {
-    expect(sent.answer.outcome, JSON.stringify(sent.answer).slice(0, 400)).toMatchObject({ definite: true, accepted: true });
-    expect(sent.answer.replayed).toBe(false);
-    const fillsBefore = (await symbolFills(owner)).length;
-    const replay = await person.post('/api/v1/venue/submit', sent.body);
-    expect(replay.status, JSON.stringify(replay.body).slice(0, 400)).toBe(200);
-    expect(replay.body.replayed).toBe(true);
-    expect(replay.body.outcome).toEqual(sent.answer.outcome);
-    await page.waitForTimeout(2_000);
-    expect((await venueRecord(owner, '/positions')).value[0]?.size).toBe('0.06');
-    expect((await venueRecord(owner, '/open-orders')).value).toEqual([]);
-    expect(await symbolFills(owner)).toHaveLength(fillsBefore);
-  });
-
-  // Two closes, each its own order with its own close id: 40 percent, then the rest, together the whole position. The
-  // desk shows each closing fill with the venue's own result, and the closed position's result as their sum.
-  const byClose = Map.groupBy(closing, (f) => f.venueClientOrderId);
-  expect(byClose.size).toBe(2);
-  const sizes = [...byClose.values()].map((list) => fromUnits(list.reduce((t, f) => t + toUnits(f.amount), 0n)));
-  expect(sizes.sort()).toEqual(['0.04', '0.06']);
-  const realised = closing.reduce((t, f) => t + toUnits(f.realisedPnl), 0n);
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'History' }).click();
+  const closing = await closeAll(page, await desk(page));
+  // This desk shows each closing fill, and the closed position as their sum, to the venue's last digit.
   for (const f of closing) {
     const shown = page.getByTestId('venue-fills').locator(`tr[data-fill="${f.fillId}"]`);
-    await expect(shown).toBeVisible({ timeout: 15_000 });
     await expect.poll(async () => sameDecimal(await shown.locator('[data-cell="realised"]').innerText(), f.realisedPnl)).toBe(true);
   }
+  const realised = fromUnits(closing.reduce((t, f) => t + toUnits(f.realisedPnl), 0n));
   const closed = page.getByTestId('venue-history').locator(`tr[data-closed="${SYMBOL}"]`);
-  await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), fromUnits(realised))).toBe(true);
-
-  // Our ledger posts only our builder fee: for every fill of this position that carries it (both closes do) one transaction
-  // under the fill's own key, our fee exactly as the venue charged it, in two postings; a fill without it posts nothing;
-  // the person's own balances on our ledger never move.
-  for (const f of closing) expect(toUnits(f.builderFee), `our builder fee on close fill ${f.fillId}`).toBeGreaterThan(0n);
-  for (const f of await symbolFills(owner)) {
-    const businessKey = `builder-fee:${venueId}:${owner.toLowerCase()}:${f.fillId}`;
-    const trace = () => ledgerRead(`/operator/trace?businessKey=${encodeURIComponent(businessKey)}`);
-    if (toUnits(f.builderFee) === 0n) {
-      expect(await trace()).toEqual({ found: false, businessKey });
-      continue;
-    }
-    await expect.poll(async () => (await trace()).found, { timeout: 30_000, message: `${businessKey} posted` }).toBe(true);
-    const tx = await trace();
-    expect(tx).toMatchObject({ businessKey, module: 'trade', reason: 'trade.builder_fee.earned' });
-    expect(tx.postings).toHaveLength(2);
-    for (const p of tx.postings) {
-      expect(p.assetId).toBe(f.feeAsset);
-      expect(sameDecimal(p.amount, f.builderFee)).toBe(true);
-    }
-  }
-  expect(await person.balances()).toEqual(ledgerBefore);
+  await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
 });
 
 test(`${J} #11 opens History: the closed position with its realised result, the venue's fee and our builder fee, from the venue`, async ({
@@ -701,8 +587,8 @@ test(`${J} #11 opens History: the closed position with its realised result, the 
   const { owner } = opened;
   // #10 closed the position; when it did not get that far, this step closes it itself first.
   if ((await venueRecord(owner, '/positions')).value.length > 0) await closeAll(page, opened);
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'History' }).click();
-  const fills = (await venueRecord(owner, '/fills', { since: since() })).value.filter((f) => f.symbol === SYMBOL);
+  await provesClosedTrade(opened);
+  const fills = await fillsOf(owner);
   const realised = fromUnits(fills.filter((f) => f.realisedPnl !== null).reduce((t, f) => t + toUnits(f.realisedPnl), 0n));
   const venueFees = fromUnits(fills.reduce((t, f) => t + toUnits(f.venueFee), 0n));
   const builderFees = fromUnits(fills.reduce((t, f) => t + toUnits(f.builderFee), 0n));
