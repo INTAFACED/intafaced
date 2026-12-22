@@ -10,6 +10,8 @@ const SRC = fileURLToPath(new URL('..', import.meta.url));
 const TEST = /\.(test|testkit|fixtures)\.tsx?$/;
 /** Packages that draw the old look or bring its icons and its style engine. */
 const OLD_PACKAGE = /^(@intafaced\/ui|lucide-react|tailwindcss|@tailwindcss\/[\w-]+)(\/|$)/;
+/** The play-money engine the screens were drawn on, and the page that showed them. Real accounts never meet either. */
+const PLAY = /^next[/\\](practice|house)[/\\]/;
 
 interface Import {
   from: string;
@@ -69,12 +71,10 @@ const fileOf = (path: string) =>
 function oldBehind(src: string): string[] {
   const next = join(src, 'next') + sep;
   const name = (file: string) => relative(src, file);
+  const all = (readdirSync(next, { recursive: true }) as string[]).map((one) => join(next, one));
   // the door runs in the same page, before the new front is fetched
-  const start = [
-    ...(readdirSync(next, { recursive: true }) as string[]).map((one) => join(next, one)),
-    join(src, 'app/next-door.ts'),
-  ].filter((one) => /\.tsx?$/.test(one) && !TEST.test(one) && existsSync(one));
-  const found: string[] = [];
+  const start = [...all, join(src, 'app/next-door.ts')].filter((one) => /\.tsx?$/.test(one) && !TEST.test(one) && existsSync(one));
+  const found = all.filter((one) => PLAY.test(name(one)) && statSync(one).isFile()).map((one) => `${name(one)} (play money)`);
   const seen = new Set(start);
   const queue = start.map((file) => ({ file, way: name(file) }));
   for (let at = queue.shift(); at; at = queue.shift()) {
@@ -147,6 +147,23 @@ describe('the clean ground', () => {
       'app/next-door.ts:1 -> app/redesign.css',
     ]);
     expect(chains('export const d = (x: string) => import(x);')).toEqual(['next/live/a.ts:1 -> (a path built from values)']);
+  });
+
+  // Catches: the play-money engine moving in with the screens that were drawn on it. They look the same on both, so a real
+  // account would see figures nobody owes.
+  it('refuses the play-money engine and its page, whether a screen loads them or not', () => {
+    const src = ground({
+      'next/live/a.ts': "import { market } from '../practice/market';\nexport const b = market;",
+      'next/practice/market.ts': 'export const market = 1;',
+      'next/practice/recording.json': '{}',
+      'next/house/index.tsx': 'export const House = () => null;',
+      'next/base/house.ts': 'export type Room = 1;',
+    });
+    expect(oldBehind(src).sort()).toEqual([
+      'next/house/index.tsx (play money)',
+      'next/practice/market.ts (play money)',
+      'next/practice/recording.json (play money)',
+    ]);
   });
 
   it('lets in plain files, types from anywhere, and its own drawing and sheets', () => {
