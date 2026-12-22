@@ -551,13 +551,26 @@ function Ready({
   );
 }
 
-function DeskSide(props: DeskProps & { holdings: DeskHoldings; hidden: boolean }) {
-  const { t, hidden } = props;
+function DeskLinks({ t }: { t: T }) {
   const links = [
     ...(isHiddenPath('/uc/assets') ? [] : [{ href: '/uc/assets', label: t('Supported assets') }]),
     ...(isHiddenPath('/uc/withdraw/address') ? [] : [{ href: '/uc/withdraw/address', label: t('Desk addresses') }]),
     ...(isHiddenPath('/bank/limits') ? [] : [{ href: '/bank/limits', label: t('Desk limits') }]),
   ];
+  if (links.length === 0) return null;
+  return (
+    <p className="money-desk__links">
+      {links.map((link) => (
+        <a key={link.href} className="app-link" href={link.href}>
+          {link.label}
+        </a>
+      ))}
+    </p>
+  );
+}
+
+function DeskSide(props: DeskProps & { holdings: DeskHoldings; hidden: boolean }) {
+  const { t, hidden } = props;
   return (
     <>
       <Pane title={t('Desk move title')} sub={t('Desk move sub')} testId="money-desk-move">
@@ -565,15 +578,7 @@ function DeskSide(props: DeskProps & { holdings: DeskHoldings; hidden: boolean }
           <MoveKeys t={t} onMove={props.onMove} pay={props.partner.state !== 'none'} />
         </div>
         <Ready holdings={props.holdings} standing={props.standing} partner={props.partnerWithdrawable} hidden={hidden} t={t} />
-        {links.length > 0 ? (
-          <p className="money-desk__links">
-            {links.map((link) => (
-              <a key={link.href} className="app-link" href={link.href}>
-                {link.label}
-              </a>
-            ))}
-          </p>
-        ) : null}
+        <DeskLinks t={t} />
       </Pane>
       {props.connected ? null : (
         <div className="money-desk__side">
@@ -636,6 +641,7 @@ export function MoneyDeskBefore({
         <div className="money-desk__move">
           <MoveKeys t={t} onMove={onMove} pay={partner.state !== 'none'} />
         </div>
+        <DeskLinks t={t} />
       </Pane>
       <div className="money-desk__side">
         <WalletBar />
