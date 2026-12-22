@@ -13,6 +13,7 @@ export { RecentSourceActivity } from './screen/SourceActivity';
 export { FILLS_PAGE, groupActivity } from './screen/activity-view';
 export { type DrawnFace, StandingTotal } from './screen/StandingTotal';
 export { detailHref } from './screen/activity-detail';
+export { entrySays, type EveryEntry, hrefOfEntry, useEveryEntry } from './screen/activity-search';
 export { pendingKey, pendingOutcomes } from './pending-outcomes';
 export { personSendStepUp } from './person-send-terms';
 export { standingCopy } from './screen/standing-copy';
