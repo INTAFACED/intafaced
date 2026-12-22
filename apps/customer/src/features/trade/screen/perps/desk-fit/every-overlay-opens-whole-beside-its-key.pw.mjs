@@ -37,7 +37,6 @@ for (const [width, height] of [
       if (!(await key.count())) break;
       const name = (await key.getAttribute('aria-label')) ?? (await key.innerText()).trim();
       const at = await key.boundingBox();
-      if (at && at.width < 5) continue;
       const before = (await drawn(page)).map((one) => one.id);
       await key.click();
       await settle(page);

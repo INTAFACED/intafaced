@@ -1,6 +1,5 @@
-import { Bell, BellOff, BellRing, Copy, Hourglass, Pause, Pencil, Play, Trash2, TriangleAlert } from 'lucide-react';
+import { Bell, BellOff, BellRing, Copy, Hourglass, Pause, Pencil, Play, Trash2 } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
-import { useAppProduct } from '@intafaced/ui/product';
 import { displayAmount } from '../../../../shared/money';
 import { useNow } from '../../../../shared/outside';
 import { usePreferences } from '../../../../shared/preferences';
@@ -45,7 +44,6 @@ export function DeskAlertRow({
   listed: { row, state },
   watched,
   symbol,
-  unlisted,
   firedPrice,
   busy,
   turn,
@@ -56,7 +54,6 @@ export function DeskAlertRow({
   listed: ListedAlert;
   watched: Watched;
   symbol: string;
-  unlisted: boolean;
   firedPrice: FiredPrice | null;
   busy: boolean;
   turn: (on: boolean) => void;
@@ -67,8 +64,7 @@ export function DeskAlertRow({
   const { t } = deskAlertsCopy.useCopy();
   const { timeZone } = usePreferences();
   const when = (iso: string) => stamp(iso, timeZone);
-  const desktop = useAppProduct() === 'desktop';
-  const Icon = desktop && state === 'paused' ? Pause : STATE_ICON[state];
+  const Icon = STATE_ICON[state];
   const price = displayAmount(row.targetPrice);
   const named = { symbol, price };
   const source = row.source ?? 'mark';
@@ -100,14 +96,8 @@ export function DeskAlertRow({
         <span>
           {t(conditionOf(row))} <span className="lt-num">{price}</span>
           {row.frequency === 'every_crossing' ? `, ${t('Every crossing')}` : ''}
-          {source === 'mark' && !desktop ? '' : `, ${t(`by ${source}`)}`}
+          {source === 'mark' ? '' : `, ${t(`by ${source}`)}`}
         </span>
-        {desktop && unlisted && (state === 'waiting' || state === 'paused') ? (
-          <span className="pda-row-warn" data-testid="perps-alert-unlisted">
-            <TriangleAlert aria-hidden="true" />
-            {t('Not listed')}
-          </span>
-        ) : null}
         {row.message ? (
           <q className="pda-row-words" data-testid="perps-alert-note">
             {row.message}

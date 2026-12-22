@@ -1,6 +1,6 @@
 import { useMemo, useReducer, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, LocateFixed, SlidersHorizontal } from 'lucide-react';
-import { Button, HIDDEN_MASK, Menu, Popover, PopoverContent, PopoverTrigger, type MenuItemSpec } from '@intafaced/ui/lit';
+import { LocateFixed, SlidersHorizontal } from 'lucide-react';
+import { Button, HIDDEN_MASK, Menu, type MenuItemSpec } from '@intafaced/ui/lit';
 import { DIRECTION_GLYPH, UNKNOWN, displayAmount, formatAmount, fractionDigits, parseAmount } from './depth-reads';
 import type { VenueMarket } from '../../venue-api';
 import { ReadProblem, useVenueAccount } from '../../venue/VenueKit';
@@ -14,11 +14,9 @@ import { useVenueTape } from '../../venue/live-reads';
 import { saidBy } from '../../venue/last-said';
 import { LadderFlatten } from '../perps/LadderFlatten';
 import { DepthKeys } from './DepthKeys';
-import { OwnOrders } from './OwnOrders';
-import { BookRow, EmptyRow, HEAD_REM, LadderRow, MIDDLE_REM, MIDDLE_TWO_REM, ROW_REM } from './DepthRows';
+import { BookRow, EmptyRow, HEAD_REM, LadderRow, MIDDLE_REM, ROW_REM } from './DepthRows';
 import { readDepthChoice, type DepthChoice } from './depth-choice';
 import { depthCopy } from './depth-copy';
-import { fitColumns, fitMiddle, fitsLine, longestOf } from './depth-fit';
 import { stepFocus, usePointed, usePricePicks, useRoom, type PricePick } from './depth-hooks';
 import { useBookState, useDeepBook } from './depth-reads';
 import {
@@ -44,7 +42,6 @@ import '../perps/depth.css';
 
 const ROWS_UNMEASURED = 9;
 const COMFORT = 0.3;
-const KEYS_IN_ONE_ROW_PX = 300;
 const NONE: readonly { price: string; amount: string }[] = [];
 
 export interface DepthProps {
@@ -54,17 +51,11 @@ export interface DepthProps {
   layers: ChartLayers;
   kept: unknown;
   keep: (next: DepthChoice) => void;
-  inChart?: boolean;
 }
 
 export const Depth = (props: DepthProps) => <DepthOf key={props.market.symbol} {...props} />;
 
-const wentToDialog = (event: Event): boolean => {
-  const to = event instanceof FocusEvent ? event.relatedTarget : event.target;
-  return to instanceof Element && to.closest('dialog') !== null;
-};
-
-function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }: DepthProps) {
+function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
   const { t } = depthCopy.useCopy();
   const symbol = market.symbol;
   const choice = readDepthChoice(kept);
@@ -122,20 +113,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
   const room = useRoom(viewport, HEAD_REM);
   const table = useRef<HTMLTableElement>(null);
   const ladder = choice.view === 'ladder';
-  const spreadWords =
-    spread === null || bestBid === null
-      ? null
-      : {
-          spread: displayAmount(formatAmount(spread)),
-          bps: displayAmount(formatAmount((((spread * 100_000n + bestBid / 2n) / bestBid) * parseAmount('1')) / 10n), 1),
-        };
-  const middleFit = fitMiddle(room.width, room.rem, {
-    last: `${t('Last')} ${lastPrice === null ? t('No last') : displayAmount(lastPrice)}`,
-    spread: `${t('Spread')} ${spreadWords ? t('Spread value', spreadWords) : t('One side only')}`,
-    short: `${t('Spread')} ${spreadWords?.spread ?? t('One side only')}`,
-  });
-  const middleRem = middleFit === 'two lines' ? MIDDLE_TWO_REM : MIDDLE_REM;
-  const spare = room.height - (HEAD_REM + (ladder ? 0 : middleRem)) * room.rem;
+  const spare = room.height - (HEAD_REM + (ladder ? 0 : MIDDLE_REM)) * room.rem;
   const fit = Math.floor(spare / (ROW_REM * room.rem));
   const count = room.height === 0 ? ROWS_UNMEASURED * 2 : ladder ? Math.max(3, fit) : Math.max(1, Math.floor(fit / 2)) * 2;
   const half = count / 2;
@@ -179,7 +157,6 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
     t(side === 'buy' ? (spot ? 'Buy limit' : 'Long limit') : spot ? 'Sell limit' : 'Short limit', { price });
   const state = useBookState(book, market);
   const [said, setSaid] = useState<{ words: string; at: string } | null>(null);
-  const [listOpen, setListOpen] = useState(false);
   const sizeAt = ({ side, price }: PricePick) => (side === 'buy' ? size : (ownSize ?? smallestAt(price)));
   const pick = (picked: PricePick) => {
     const fill = { price: picked.price, size: sizeAt(picked), review: false };
@@ -193,7 +170,14 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
   };
   const { aim, on: picks } = usePricePicks(pick);
   if (said && aim && said.at !== `${aim.side}:${aim.price}`) setSaid(null);
-  const saidShort = state.stopped ? t('On the ticket short old', { age: state.stopped }) : t('On the ticket short');
+  const aimed = aim
+    ? t(crosses(aim.side === 'buy' ? 'bid' : 'ask', parseAmount(aim.price), best) ? 'Aim takes' : 'Aim waits', {
+        side: verbs[aim.side],
+        size: sizeAt(aim),
+        base: market.baseAsset,
+        price: displayAmount(aim.price),
+      })
+    : null;
 
   const orders = saidBy(account.openOrders).data?.value ?? null;
   const marks = useMemo(
@@ -220,12 +204,6 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
   const atLeast = (level: DepthLevel, amount: bigint) => `${words(amount)}${level.atLeast ? '+' : ''}`;
 
   let scale = 0n;
-  let columns = fitColumns(
-    0,
-    16,
-    { price: '', mine: null, size: '', total: null },
-    { price: '', mine: '', size: '', sizeUnit: '', total: '' },
-  );
   let body: React.ReactNode;
   const visible = new Set<string>();
   if (ladder) {
@@ -259,10 +237,12 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
               buyShare={choice.bars && row.bid ? shareOf(row.bid.amount, scale) : '0'}
               buyMine={buy?.shown ?? null}
               buyLabel={labelOf('buy', row.price, row.bid, buy?.told ?? null, entered)}
+              buyVerb={verbs.buy}
               sellSize={row.ask ? atLeast(row.ask, row.ask.amount) : null}
               sellShare={choice.bars && row.ask ? shareOf(row.ask.amount, scale) : '0'}
               sellMine={sell?.shown ?? null}
               sellLabel={labelOf('sell', row.price, row.ask, sell?.told ?? null, entered)}
+              sellVerb={verbs.sell}
             />
           );
         })}
@@ -284,28 +264,10 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
     scale = steadyScale(scale);
     const entrySide: DepthSide | null =
       entry === null ? null : bestAsk !== null && entry >= bestAsk ? 'ask' : bestBid !== null && entry <= bestBid ? 'bid' : null;
-    const enteredAt = (side: DepthSide, price: bigint) => entry !== null && side === entrySide && levelOf(entry, step, side) === price;
-    const every = [
-      ...sides.ask.map((row) => ({ ...row, side: 'ask' as const })),
-      ...sides.bid.map((row) => ({ ...row, side: 'bid' as const })),
-    ];
-    columns = fitColumns(
-      room.width,
-      room.rem,
-      {
-        price: longestOf(every.map((row) => priceWords(row.price))),
-        mine: choice.mine
-          ? every.flatMap((row) => mineAt(row.side, row.price)?.shown ?? (enteredAt(row.side, row.price) ? [t('Entry')] : []))
-          : null,
-        size: longestOf(every.map((row) => (row.level ? atLeast(row.level, row.amount) : '0'))),
-        total: choice.total ? longestOf(every.map((row) => (row.level ? atLeast(row.level, row.through) : words(row.through)))) : null,
-      },
-      { price: t('Price col'), mine: t('Mine col'), size: t('Size col short'), sizeUnit: t('Size col', { unit }), total: t('Total col') },
-    );
     const draw = (side: DepthSide) =>
       sides[side].map((row, i) => {
         const own = mineAt(side, row.price);
-        const entered = enteredAt(side, row.price);
+        const entered = entry !== null && side === entrySide && levelOf(entry, step, side) === row.price;
         const verb = side === 'ask' ? 'buy' : 'sell';
         visible.add(ownKey(side, row.price));
         return (
@@ -316,14 +278,14 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
             priceWords={priceWords(row.price)}
             size={row.level ? atLeast(row.level, row.amount) : '0'}
             exact={formatAmount(row.level ? row.amount : 0n)}
-            total={columns.total ? (row.level ? atLeast(row.level, row.through) : words(row.through)) : null}
+            total={choice.total ? (row.level ? atLeast(row.level, row.through) : words(row.through)) : null}
             share={choice.bars ? shareOf(measured(row), scale) : '0'}
             mine={own?.shown ?? null}
-            showMine={choice.mine && !columns.tick}
-            tick={columns.tick}
+            showMine={choice.mine}
             entry={entered ? t('Entry') : null}
             best={i === 0}
             label={labelOf(verb, row.price, row.level, own?.told ?? null, entered)}
+            verb={verbs[verb]}
           />
         );
       });
@@ -350,7 +312,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
   function middleLine() {
     const side = layers.ticketSide ?? 'buy';
     return (
-      <span className="dp-middle" data-testid="perps-book-middle" data-lines={middleFit === 'two lines' ? 2 : undefined}>
+      <span className="dp-middle" data-testid="perps-book-middle">
         <span className="dp-last">
           <span className="dp-name">{t('Last')}</span>
           {lastPrice === null ? (
@@ -371,59 +333,22 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
         </span>
         <span className="dp-spread">
           <span className="dp-name">{t('Spread')}</span>
-          <span
-            data-testid="perps-book-spread"
-            title={spreadWords && middleFit === 'short' ? t('Spread share', { bps: spreadWords.bps }) : undefined}
-          >
-            {spreadWords === null
+          <span data-testid="perps-book-spread">
+            {spread === null || bestBid === null
               ? t(read && (bestBid !== null || bestAsk !== null) ? 'One side only' : 'Not known')
-              : middleFit === 'short'
-                ? spreadWords.spread
-                : t('Spread value', spreadWords)}
+              : t('Spread value', {
+                  spread: displayAmount(formatAmount(spread)),
+                  bps: displayAmount(formatAmount((((spread * 100_000n + bestBid / 2n) / bestBid) * parseAmount('1')) / 10n), 1),
+                })}
           </span>
         </span>
       </span>
     );
   }
 
-  const footWidth = Math.max(0, room.width - 6);
-  const aimedAt = () => {
-    if (!aim) return null;
-    const at = { side: verbs[aim.side], price: displayAmount(aim.price) };
-    const price = parseAmount(aim.price);
-    const own = mineAt((aim.side === 'buy') === ladder ? 'bid' : 'ask', price);
-    if (own && columns.tick) return own.told;
-    const takes = crosses(aim.side === 'buy' ? 'bid' : 'ask', price, best);
-    const long = t(moved ? 'Aim moved' : takes ? 'Aim takes' : 'Aim waits', at);
-    return fitsLine(footWidth, room.rem, long) ? long : t('Aim', at);
-  };
-  const aimed = aimedAt();
   const outside = marks ? [...marks].filter(([key]) => !visible.has(key)).reduce((sum, [, mark]) => sum + mark.orders, 0) : 0;
   const mineCount = marks ? [...marks.values()].reduce((sum, mark) => sum + mark.orders, 0) : 0;
-  const ownOrders = marks
-    ? (orders ?? [])
-        .filter((order) => order.symbol === symbol)
-        .toSorted((a, b) => (parseAmount(a.trigger?.price ?? a.price) < parseAmount(b.trigger?.price ?? b.price) ? 1 : -1))
-    : [];
-  const tableStyle: React.CSSProperties & Record<`--${string}`, string | undefined> = {
-    '--dp-cols': columns.template,
-    '--dp-middle': middleFit === 'two lines' ? `${MIDDLE_TWO_REM}rem` : undefined,
-  };
   const stepWords = (n: number) => displayAmount(formatAmount(base * BigInt(n)));
-  const barKeys = stepWords(many).length * 0.44 + (ladder ? 5.75 : 4);
-  const stateOwnLine = room.width > 0 && !fitsLine(room.width - barKeys * room.rem, room.rem, state.words);
-  const heldWords = position ? t('Position', { side: held, size: hideBalances ? HIDDEN_MASK : position.size }) : '';
-  const heldAt = position
-    ? t('Position at', { price: hideBalances ? HIDDEN_MASK : priceAtTick(position.entryPrice, market.tickSize) })
-    : '';
-  const heldPnl = layers.lastKnown
-    ? t('Last known')
-    : position?.unrealisedPnl == null
-      ? ''
-      : hideBalances
-        ? HIDDEN_MASK
-        : signedMoney(position.unrealisedPnl);
-  const heldWhole = fitsLine(Math.max(0, footWidth - room.rem / 2), room.rem, `${heldWords} ${heldAt}${heldPnl}`);
   const groups: MenuItemSpec[] = [
     { key: 'auto', label: t(ladder ? 'Group auto' : 'Group fine'), chosen: choice.group === null, onSelect: () => regroup(null) },
     ...choices.map((n) => ({
@@ -469,16 +394,13 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
   const pnlTurn = pnl === null || hideBalances || !/[1-9]/.test(pnl) ? 'flat' : pnl.startsWith('-') ? 'down' : 'up';
   const caption = t(ladder ? 'Ladder caption' : 'Book caption', { symbol, quote: market.quoteAsset, scale: words(scale), unit });
 
-  const limitAt = (layers.limitTif === 'ALO' ? rawBids[0]?.price : rawAsks[0]?.price) ?? null;
-  const Root = inChart ? 'div' : 'aside';
-
   return (
-    <Root
+    <aside
       className="dp"
       id={id}
-      aria-label={inChart ? undefined : t('Book and trades')}
-      data-testid={inChart ? undefined : 'perps-book-alone'}
-      data-only={inChart ? undefined : 'book'}
+      aria-label={t('Book and trades')}
+      data-testid="perps-book-alone"
+      data-only="book"
       data-stopped={state.stopped ? '' : undefined}
     >
       <div className="dp-bar">
@@ -486,17 +408,12 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
           size="sm"
           tone="quiet"
           align="start"
-          label={
-            <>
-              {stepWords(many)}
-              <ChevronDown aria-hidden="true" size={12} />
-            </>
-          }
+          label={stepWords(many)}
           triggerLabel={t('Group menu', { step: stepWords(many) })}
           items={groups}
           testId="perps-book-group"
         />
-        <span className="dp-state" data-testid="perps-book-as-of" data-state={state.kind} data-line={stateOwnLine || undefined}>
+        <span className="dp-state" data-testid="perps-book-as-of" data-state={state.kind}>
           {state.words}
         </span>
         {ladder ? (
@@ -526,21 +443,20 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
       </div>
       {choice.mine && layers.owner && (position || market.kind !== 'spot') ? (
         <p className="dp-own" data-testid="perps-book-orders">
-          <span data-testid="perps-book-position" title={position && !heldWhole ? heldAt : undefined}>
-            {position ? heldWords : t(layers.positionUnread ? 'Position unread' : 'No position')}
-            {position && heldWhole ? <span className="dp-own-at"> {heldAt}</span> : null}
+          <span data-testid="perps-book-position">
+            {position
+              ? t('Position', {
+                  side: held,
+                  size: hideBalances ? HIDDEN_MASK : position.size,
+                  price: hideBalances ? HIDDEN_MASK : priceAtTick(position.entryPrice, market.tickSize),
+                })
+              : t(layers.positionUnread ? 'Position unread' : 'No position')}
           </span>
           {layers.lastKnown ? (
             <span data-testid="perps-book-last-known">{t('Last known')}</span>
           ) : pnl === null ? null : (
-            <span
-              className="lt-signed"
-              data-direction={pnlTurn}
-              aria-label={t('Open pnl name')}
-              title={t('Open pnl name')}
-              data-testid="perps-book-open-pnl"
-            >
-              {heldPnl}
+            <span className="lt-signed" data-direction={pnlTurn} aria-label={t('Open pnl name')} data-testid="perps-book-open-pnl">
+              {hideBalances ? HIDDEN_MASK : signedMoney(pnl)}
             </span>
           )}
         </p>
@@ -562,9 +478,8 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
           ref={table}
           className="dp-table"
           data-view={choice.view}
-          data-mine={(choice.mine && !columns.tick) || undefined}
-          data-total={columns.total || undefined}
-          style={tableStyle}
+          data-mine={choice.mine || undefined}
+          data-total={choice.total || undefined}
           {...picks}
           onKeyDown={(e) => {
             const edge = stepFocus(e);
@@ -586,15 +501,13 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
             ) : (
               <tr>
                 <th scope="col">{t('Price col')}</th>
-                {choice.mine && !columns.tick ? (
+                {choice.mine ? (
                   <th scope="col" className="dp-mine">
                     {t('Mine col')}
                   </th>
                 ) : null}
-                <th scope="col" title={columns.unit ? undefined : t('Size col', { unit })}>
-                  {columns.unit ? t('Size col', { unit }) : t('Size col short')}
-                </th>
-                {columns.total ? <th scope="col">{t('Total col')}</th> : null}
+                <th scope="col">{t('Size col', { unit })}</th>
+                {choice.total ? <th scope="col">{t('Total col')}</th> : null}
               </tr>
             )}
           </thead>
@@ -602,44 +515,25 @@ function DepthOf({ id, market, venueName, layers, kept, keep, inChart = false }:
         </table>
       </div>
       <div className="dp-foot">
-        <div className="dp-said" data-testid="perps-book-said" data-kind={said ? 'said' : aimed ? 'aim' : 'rest'}>
-          <span role="status" className="lit-sr">
-            {said?.words}
-          </span>
-          {(said || aimed) && !listOpen ? (
-            <span aria-hidden="true">{said ? (fitsLine(footWidth, room.rem, said.words) ? said.words : saidShort) : aimed}</span>
-          ) : layers.owner && (mineCount > 0 || listOpen) ? (
-            <Popover open={listOpen} onOpenChange={(open, { event }) => (open || !wentToDialog(event)) && setListOpen(open)}>
-              <PopoverTrigger render={<Button tone="bare" className="dp-orders" />} data-testid="perps-book-own-orders">
-                <span>
-                  {outside === mineCount
-                    ? t('Orders outside', { count: outside })
-                    : outside > 0
-                      ? t('Orders partly outside', { orders: t('Orders here', { count: mineCount }), count: outside })
-                      : t('Orders here', { count: mineCount })}
-                </span>
-                <ChevronRight aria-hidden="true" size={12} />
-              </PopoverTrigger>
-              <PopoverContent side="top" align="start" sideOffset={4} className="dp-list" aria-label={t('Own orders', { symbol })}>
-                <OwnOrders symbol={symbol} owner={layers.owner} orders={ownOrders} verbs={verbs} />
-              </PopoverContent>
-            </Popover>
-          ) : frozen.current ? (
-            <span>{t(moved ? 'Held moved' : 'Held')}</span>
-          ) : null}
-        </div>
-        <DepthKeys
-          market={market}
-          size={size}
-          setSize={setSize}
-          words={verbs}
-          inOneRow={room.width >= (KEYS_IN_ONE_ROW_PX * room.rem) / 16}
-          toTicket={(side) => layers.toTicket(side, { size })}
-          limit={inChart ? { at: limitAt, press: () => limitAt && layers.toTicket('buy', { price: limitAt, size }) } : undefined}
-        >
+        <p className="dp-said" data-testid="perps-book-said" data-kind={said ? 'said' : aimed ? 'aim' : 'rest'}>
+          <span role="status">{said?.words}</span>
+          {said ? null : (
+            <span aria-hidden={aimed ? true : undefined}>
+              {aimed ??
+                [
+                  frozen.current ? t(moved ? 'Held moved' : 'Held') : null,
+                  marks && mineCount > 0 ? t('Orders here', { count: mineCount }) : null,
+                  outside > 0 ? t('Orders outside', { count: outside }) : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+            </span>
+          )}
+        </p>
+        <DepthKeys market={market} size={size} setSize={setSize} words={verbs} toTicket={(side) => layers.toTicket(side, { size })}>
           {layers.flatten ? <LadderFlatten market={market} layers={layers} flatten={layers.flatten} /> : null}
         </DepthKeys>
       </div>
-    </Root>
+    </aside>
   );
 }

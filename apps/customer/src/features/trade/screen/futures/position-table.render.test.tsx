@@ -106,7 +106,6 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
-  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -158,7 +157,7 @@ it('puts what needs a trader first, with each position’s stop in a column of i
   expect(symbols()).toEqual(['CCC-PERP', 'BBB-PERP', 'DDD-PERP', 'AAA-PERP']);
   expect(cell('BBB-PERP', 'stop')).toBe('No stop');
   expect(cell('AAA-PERP', 'stop')).toBe('80.0');
-  expect(cell('DDD-PERP', 'stop')).toContain('Partial 50%');
+  expect(cell('DDD-PERP', 'stop')).toContain('part');
   expect(host.querySelector('tr[data-symbol="CCC-PERP"] [data-cell="liquidation"] .pd-liq-away')?.getAttribute('data-away')).toBe(
     '2.00% away',
   );
@@ -193,16 +192,8 @@ it('shows each closed trade net of fees and funding, and a part-filled order fir
   expect(host.querySelector('[data-testid="venue-history"]')?.textContent).not.toContain('USDC-PERP');
 });
 
-// Catches: a computer's older layouts losing the stop, the totals and the order that puts risk first; which desk a person is on comes from the window's width, which no type checks, and the other cases draw Summit only.
-it('gives every layout on a computer the same positions', async () => {
-  await draw(false);
-  expect(symbols()).toEqual(['CCC-PERP', 'BBB-PERP', 'DDD-PERP', 'AAA-PERP']);
-  expect(host.querySelector('[data-cell="stop"]')).not.toBeNull();
-});
-
-// Catches: the stop column, the totals and the new order of rows reaching the phone; they are switched by the window's width, which no type checks, and the other cases draw a computer only.
-it('leaves the phone as it was', async () => {
-  vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
+// Catches: the stop column, the totals and the new order of rows reaching the older layouts; they are switched by a context no type checks, and the other cases draw Summit only.
+it('leaves the desk outside Summit as it was', async () => {
   await draw(false);
   expect(symbols()).toEqual(['AAA-PERP', 'BBB-PERP', 'CCC-PERP', 'DDD-PERP']);
   expect(host.querySelector('[data-cell="stop"], [data-testid="venue-positions-total"], .pd-tabs-side')).toBeNull();

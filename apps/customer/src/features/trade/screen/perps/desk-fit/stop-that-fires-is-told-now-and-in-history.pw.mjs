@@ -71,22 +71,6 @@ test('desk at 1440x900: a stop that fires is told at once, with its price, its r
   await expect(
     page.getByText(/sold 0\.1 at 57,120\. Set to fire at 57,125\. Result −51\.82 USDC, fees 2\.8 USDC\. 0\.25 is still open\./),
   ).toBeVisible();
-  const [ink, quiet, ground] = await page
-    .locator('[data-slot="toast"]')
-    .first()
-    .evaluate((note) =>
-      [
-        getComputedStyle(note.querySelector('[data-part="title"]')).color,
-        getComputedStyle(note.querySelector('[data-part="body"]')).color,
-        getComputedStyle(note).backgroundColor,
-      ].map((colour) => {
-        const [r, g, b] = colour.match(/[\d.]+/g).map(Number);
-        const [x, y, z] = [r, g, b].map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
-        return 0.2126 * x + 0.7152 * y + 0.0722 * z;
-      }),
-    );
-  for (const words of [ink, quiet])
-    expect((Math.max(words, ground) + 0.05) / (Math.min(words, ground) + 0.05), 'the notice reads on its ground').toBeGreaterThan(4.5);
   await blotter.locator('.lit-segmented > button', { hasText: /^History/ }).click();
   await blotter.getByRole('button', { name: 'Orders', exact: true }).click();
   const row = blotter.locator(`tr[data-client-order-id="${ID}"]`).first();

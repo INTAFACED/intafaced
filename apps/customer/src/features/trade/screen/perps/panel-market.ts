@@ -20,7 +20,7 @@ export function useRowsMarket() {
   return usePanelRows()?.pick ? market : null;
 }
 
-const HeadTitleAtContext = createContext<HTMLElement | null | undefined>(undefined);
+const HeadTitleAtContext = createContext<HTMLElement | null>(null);
 
 export const HeadTitleAtProvider = HeadTitleAtContext.Provider;
 

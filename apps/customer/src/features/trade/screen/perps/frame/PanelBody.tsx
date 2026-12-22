@@ -3,7 +3,6 @@ import { PortalContainer } from '@intafaced/ui/lit';
 import type { VenueMarket } from '../../../venue-api';
 import { WithLayers, type DeskParts } from '../../futures/VenueFuturesDesk';
 import { perpsCopy } from '../copy';
-import { dayLinkOf } from '../day-picked';
 import { collateralOf } from '../day-results';
 import { AccountDailyLoss, AccountInfo } from '../DeskAccount';
 import { DeskMarkets } from '../DeskMarkets';
@@ -18,7 +17,7 @@ import { PaperOptionPositions } from '../PaperOptionPositions';
 import { BookColumn } from '../PerpsChart';
 import { Depth } from '../../summit/Depth';
 import { DepthTape } from '../../summit/DepthTape';
-import { useOnDesk } from '../../summit/on-desk';
+import { useSummit } from '../../summit/summit-context';
 import { PanelKeysProvider } from '../panel-keys';
 import { withSettings } from '../layouts';
 import { isRecent } from './panel-names';
@@ -43,7 +42,6 @@ export const preloadPanelBodies = () =>
 export function PanelBody({
   parts,
   options,
-  layoutId,
   desk,
   panel,
   shown,
@@ -60,7 +58,6 @@ export function PanelBody({
 }: {
   parts: DeskParts;
   options: DeskOptions;
-  layoutId: string;
   desk: DeskWorkspaceV2;
   panel: DeskPanel;
   shown: VenueMarket;
@@ -76,7 +73,7 @@ export function PanelBody({
   orderShown: string | null;
 }) {
   const { t } = perpsCopy.useCopy();
-  const onDesk = useOnDesk();
+  const summit = useSummit();
   return panel.type === 'watchlist' ? (
     <PortalContainer container={layer}>
       <DeskMarkets
@@ -118,19 +115,11 @@ export function PanelBody({
       status={parts.status}
       owner={parts.owner}
       asset={collateralOf(parts.listing)}
-      perps={parts.perps}
-      days={dayLinkOf(layoutId, desk, panel)}
       view={pnlViewOf(panel.settings.view)}
       showView={(view) => setDesk(withSettings(desk, panel.id, { view }))}
     />
   ) : panel.type === 'closed-trades' ? (
-    <ClosedTrades
-      status={parts.status}
-      owner={parts.owner}
-      asset={collateralOf(parts.listing)}
-      perps={parts.perps}
-      days={dayLinkOf(layoutId, desk, panel)}
-    />
+    <ClosedTrades status={parts.status} owner={parts.owner} perps={parts.perps} />
   ) : panel.type === 'option-chain' ? (
     <OptionChain
       options={options}
@@ -174,7 +163,7 @@ export function PanelBody({
     <WithLayers parts={parts} shown={shown}>
       {(layers) => {
         const column = { id: bookId, market: shown, venueName: parts.status.venue.displayName, layers };
-        if (!onDesk)
+        if (!summit)
           return <BookColumn {...column} only={panel.type === 'depth' ? 'book' : 'tape'} spot={shown.kind === 'spot' ? {} : undefined} />;
         return (
           <PortalContainer container={layer}>

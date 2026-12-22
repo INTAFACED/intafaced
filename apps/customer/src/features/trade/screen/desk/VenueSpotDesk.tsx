@@ -337,7 +337,6 @@ export function VenueSpotDesk({
         market={on}
         venueName={status.venue.displayName}
         movesPostOnly={status.replacedOrdersPostOnly === true}
-        splits={(order) => status.replacesCarryBuilderFee === false && order.side === 'sell'}
         owner={owner}
         openOrders={saidBy(account.openOrders).data?.value ?? null}
         run={run}

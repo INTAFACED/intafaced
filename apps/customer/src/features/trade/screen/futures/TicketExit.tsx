@@ -4,16 +4,19 @@ import { displayAmount, displayCents } from '../../../../shared/money';
 import type { VenueMarket } from '../../venue-api';
 import type { ExitEntry, ExitUnit } from './ticket-draft';
 import { percentOfMargin, type ExitKind, type ExitResult } from './ticket-exits';
+import { signedMoney } from './loss-words';
 import { ticketEntryCopy } from './ticket-entry-copy';
 
 const PRECISION = 18;
 
-const unsigned = (value: string) => value.replace(/^-/, '');
+const NAMES = {
+  stop_loss: { loss: 'Loss at stop', gain: 'Result at stop' },
+  take_profit: { loss: 'Result at target', gain: 'Gain at target' },
+} as const;
 
 export function TicketExit({
   kind,
   label,
-  name,
   market,
   unit,
   entry,
@@ -30,7 +33,6 @@ export function TicketExit({
 }: {
   kind: ExitKind;
   label: string;
-  name: string;
   market: VenueMarket;
   unit: ExitUnit;
   entry: ExitEntry;
@@ -48,14 +50,13 @@ export function TicketExit({
   const e = ticketEntryCopy.useCopy().t;
   const [held, setHeld] = useState<{ unit: ExitUnit; text: string } | null>(null);
   const text = entry.unit === unit || entry.text === '' ? entry.text : held?.unit === unit ? held.text : shown;
-  const quote = market.quoteAsset;
+  const side = result?.money == null ? null : result.money.startsWith('-') ? 'loss' : 'gain';
   const onMargin = result === null ? null : percentOfMargin(result.money, margin);
   return (
     <>
       <DecimalInput
         label={label}
-        aria-label={name}
-        placeholder={e('Optional')}
+        aria-label={label}
         value={text}
         precision={PRECISION}
         tick={unit === 'price' ? tick : unit === 'percent' ? '0.1' : '1'}
@@ -83,15 +84,15 @@ export function TicketExit({
           data-testid={`venue-ticket-${kind}-result`}
           data-price={price}
           data-money={result.money ?? undefined}
-          data-side={result.money === null ? undefined : result.money.startsWith('-') ? 'loss' : 'gain'}
+          data-side={side ?? undefined}
         >
           <span>
-            {result.money === null
+            {result.money === null || side === null
               ? e('Exit says at', { price: displayAmount(price) })
-              : `${e(result.money.startsWith('-') ? 'Exit says lose' : 'Exit says win', {
+              : `${e('Exit says', {
+                  name: e(NAMES[kind][side]),
                   price: displayAmount(price),
-                  money: hide(displayCents(unsigned(result.money))),
-                  quote,
+                  money: hide(signedMoney(result.money, market.quoteAsset)),
                 })}, ${e(result.afterFees ? 'Exit after fees' : 'Exit before fees')}`}
           </span>
           <span>

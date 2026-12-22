@@ -38,7 +38,7 @@ test('desk at 1710x985: the chart foot writes All as S01 does, and a picked rang
     first.map((r) => r.word),
     at,
   ).toEqual(['1D', '1W', '1M', '3M', 'YTD', '1Y', '5Y', 'All']);
-  for (const r of first) expect(r.font, at).toBe('12px 520');
+  for (const r of first) expect(r.font, at).toBe('13px 700');
   expect(new Set(first.map((r) => r.colour)).size, at).toBe(1);
   expect(first[0].colour, at).not.toBe(bright);
 
@@ -47,6 +47,6 @@ test('desk at 1710x985: the chart foot writes All as S01 does, and a picked rang
   const picked = await rangesOf(chart);
   const then = JSON.stringify({ bright, picked });
   expect(picked[0].colour, then).toBe(bright);
-  expect(picked[0].font, then).toBe('12px 560');
+  expect(picked[0].font, then).toBe('13px 700');
   for (const r of picked.slice(1)) expect(r.colour, then).toBe(first[1].colour);
 });

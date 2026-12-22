@@ -1,3 +1,6 @@
+export type PositionStep =
+  { do: 'close'; percent: number } | { do: 'stop'; at: 'entry' | string } | { do: 'target'; at: string } | { do: 'flip' };
+
 export type DeskAsk =
   | {
       kind: 'order';
@@ -6,7 +9,13 @@ export type DeskAsk =
       size?: string;
       value?: string;
       price?: string;
+      risk?: string;
+      stop?: string;
+      target?: string;
+      leverage?: number;
     }
+  | { kind: 'steps'; symbol: string; side?: 'long' | 'short'; steps: readonly PositionStep[] }
+  | { kind: 'close-all'; keep: readonly string[]; only?: 'longs' | 'shorts' | 'winners' | 'losers' }
   | { kind: 'close'; symbol: string; side?: 'long' | 'short'; percent: number }
   | { kind: 'stop'; symbol: string; side: 'long' | 'short'; price?: string }
   | { kind: 'cancel'; name: string; ids: readonly string[] }

@@ -9,14 +9,7 @@ const quoteDrawn = (field) =>
     const quote = el.querySelector(':scope > small');
     const range = document.createRange();
     range.selectNodeContents(quote);
-    const said = document.createTreeWalker(quote, NodeFilter.SHOW_TEXT);
-    const lines = [];
-    while (said.nextNode()) {
-      if (said.currentNode.parentElement.closest('.lt-sr')) continue;
-      const words = document.createRange();
-      words.selectNodeContents(said.currentNode);
-      lines.push(...[...words.getClientRects()].filter((r) => r.width > 0));
-    }
+    const lines = [...range.getClientRects()].filter((r) => r.width > 0);
     const text = range.getBoundingClientRect();
     const box = el.querySelector(':scope > .lt-field-row').getBoundingClientRect();
     const name = el.querySelector(':scope > label').getBoundingClientRect();
@@ -43,7 +36,7 @@ for (const [width, height] of [
     await openDesk(page, width, height);
     const price = page.getByTestId('perps-ticket').locator('.lt-field:has([data-testid="perps-ticket-price"])');
     for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
-      await page.getByTestId('venue-positions').locator(`tbody tr[data-symbol="${symbol}"] [data-cell="size"]`).first().click();
+      await page.getByTestId('venue-positions').locator(`tbody tr[data-symbol="${symbol}"] [data-cell="mark"]`).first().click();
       await expect(page.getByTestId('perps-chart').locator('input.chart-symbol')).toHaveValue(symbol);
       await expect(price.locator(':scope > small')).toHaveText(/^Bid [\d,.]+ · Ask [\d,.]+$/);
       await shot(page, `ticket-quote-${width}-${symbol}`);

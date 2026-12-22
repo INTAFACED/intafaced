@@ -4,20 +4,24 @@ import { ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Table, TimeLine, type TimePoint } from '@intafaced/ui/lit/templates';
 import {
+  TRADE_JOURNAL_CLOSED_TRADES,
   TRADE_JOURNAL_MAX_DAYS,
   TRADE_JOURNAL_MAX_TRADES,
   TRADE_JOURNAL_NOT_SIGNED,
   type JournalTrade,
 } from '@intafaced/contracts/trade-journal-procedures';
-import { useSession } from '../../../session';
+import { useApi, useSession } from '../../../session';
 import { JournalView } from '../../journal/Journal';
 import { equityOf } from '../../journal/journal-model';
 import { journalCopy } from '../../journal/journal-copy';
 import { useLocation } from '../../../../app/location';
 import { usePublicStep } from '../../venue/public-reads';
+import { useVenueRead } from '../../venue/shared-read';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { ReadProblem, useVenueAccount } from '../../venue/VenueKit';
+import { JOURNAL_POLL_MS } from '../../venue/poll';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
+import { displayCents } from '../../../../shared/money';
 import { amountAtStep, moneyAtStep } from '../../venue/own-step';
 import { UNKNOWN } from '../../../../data';
 import { clockTime, stamp } from '../../../../shared/time';
@@ -26,6 +30,7 @@ import { useBalance, useDeskView } from '../futures/desk-view';
 import { historyCopy } from '../futures/history-copy';
 import { historyShown, type HistoryFilter, type HistoryTrade } from '../futures/history-model';
 import { useHistoryReads } from '../futures/history-reads';
+import { MoreRows, useRowsInSteps } from '../futures/history-steps';
 import { SignInLink, WalletStep } from '../futures/NextStep';
 import { onDesk, signedText } from '../futures/signed';
 import {
@@ -41,16 +46,13 @@ import {
   useAccountSummary,
   type Range,
 } from './DeskAccount';
-import { useDayPicked, type DayLink } from './day-picked';
 import { VENUE_FILLS_KEPT } from './day-results';
-import { DayTrades } from './DayTrades';
 import { DayCalendar } from './DeskCalendar';
 import { MarketResults } from './DeskPnlMarkets';
 import { deskMarketsCopy } from './markets-copy';
 import { pnlCopy } from './pnl-copy';
 import type { PnlView } from './pnl-view';
 import { useDeskPlace, useScrolledTo } from './places';
-import { TradeRows, useJournalTrades, type Journal } from './TradeRows';
 
 export type { PnlView };
 
@@ -66,22 +68,17 @@ export function AccountPnl({
   status,
   owner,
   asset,
-  perps,
-  days,
   view: picked,
   showView,
 }: {
   status: VenueUp;
   owner: string | null;
   asset: string | null;
-  perps: readonly VenueMarket[];
-  days: DayLink;
   view: PnlView | null;
   showView: (view: PnlView) => void;
 }) {
   const { t } = pnlCopy.useCopy();
   const desktop = useAppProduct() === 'desktop';
-  const paged = useJournalShown();
   const [openedOn, setOpenedOn] = useState<{ owner: string; view: PnlView } | null>(null);
   const first = openedOn?.owner === owner ? openedOn.view : null;
   const choosing = desktop && picked === null && first === null ? owner : null;
@@ -101,7 +98,6 @@ export function AccountPnl({
       label={t('Pnl views')}
       value={view}
       onChange={showView}
-      marks={{ 'data-lit-part': 'views' }}
       options={[
         { value: 'lines', label: t('View lines') },
         { value: 'calendar', label: t('View calendar') },
@@ -110,16 +106,9 @@ export function AccountPnl({
     />
   );
   return view === 'markets' ? (
-    <MarketResults status={status} owner={owner} asset={asset} perps={perps} viewKeys={viewKeys} />
+    <MarketResults status={status} owner={owner} asset={asset} viewKeys={viewKeys} />
   ) : view === 'calendar' ? (
-    <DayCalendar
-      status={status}
-      owner={owner}
-      asset={asset}
-      perps={perps}
-      link={{ ...days, listed: days.listed && !paged }}
-      viewKeys={viewKeys}
-    />
+    <DayCalendar status={status} owner={owner} asset={asset} viewKeys={viewKeys} />
   ) : (
     <OwnPnl status={status} owner={owner} viewKeys={viewKeys} />
   );
@@ -200,12 +189,6 @@ function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; v
   );
 }
 
-function useJournalShown(): boolean {
-  const { userId } = useSession();
-  const { hideBalances } = useDeskView();
-  return useDeskPlace() === 'journal' && !hideBalances && userId !== null;
-}
-
 function WaitsForAccount({ signedOut, noWallet }: { signedOut: string; noWallet: string }) {
   const { t } = pnlCopy.useCopy();
   const desktop = useAppProduct() === 'desktop';
@@ -225,40 +208,15 @@ function WaitsForAccount({ signedOut, noWallet }: { signedOut: string; noWallet:
 
 type TradesProps = { status: VenueUp; owner: string; masked: boolean };
 
-export function ClosedTrades({
-  status,
-  owner,
-  asset,
-  perps,
-  days,
-}: {
-  status: VenueUp;
-  owner: string | null;
-  asset: string | null;
-  perps: readonly VenueMarket[];
-  days: DayLink;
-}) {
+export function ClosedTrades({ status, owner, perps }: { status: VenueUp; owner: string | null; perps: readonly VenueMarket[] }) {
   const { t } = pnlCopy.useCopy();
   const desktop = useAppProduct() === 'desktop';
   const { userId } = useSession();
   const journal = useDeskPlace() === 'journal';
   const path = useLocation();
-  const paged = useJournalShown();
-  const shown = useScrolledTo<HTMLDivElement>(paged && owner !== null);
-  const [day, pickDay] = useDayPicked(days, owner);
+  const { hideBalances } = useDeskView();
+  const shown = useScrolledTo<HTMLDivElement>(journal && !hideBalances && owner !== null && userId !== null);
   if (!owner) return <WaitsForAccount signedOut={t('Trades signed out')} noWallet={t('Trades no wallet')} />;
-  if (paged)
-    return (
-      <div className="pdl" data-testid="perps-journal" ref={shown}>
-        <JournalView owner={owner} path={path} />
-      </div>
-    );
-  if (desktop && day !== null)
-    return (
-      <div className="pdl">
-        <DayTrades status={status} owner={owner} asset={asset} perps={perps} day={day} back="Show all" onBack={() => pickDay(null)} />
-      </div>
-    );
   if (!userId)
     return (
       <div className="pdl">
@@ -268,9 +226,18 @@ export function ClosedTrades({
         </ButtonLink>
       </div>
     );
+  if (journal && !hideBalances)
+    return (
+      <div className="pdl" data-testid="perps-journal" ref={shown}>
+        <JournalView owner={owner} path={path} />
+      </div>
+    );
   if (desktop) return <VenueTrades status={status} owner={owner} masked={journal} perps={perps} />;
   return <JournalTrades status={status} owner={owner} masked={journal} />;
 }
+
+const DAY_MS = 86_400_000;
+const CLOCK_MS = 300_000;
 
 const NO_TRADES: JournalTrade[] = [];
 
@@ -281,14 +248,38 @@ const TRADE_SORT: DeskColumnKeys<JournalTrade> = {
   net: { type: 'decimal', value: (r) => r.netPnl },
 };
 
+function useJournalTrades(owner: string) {
+  const api = useApi();
+  return useVenueRead(
+    (signal) => {
+      const since = new Date(Date.now() - TRADE_JOURNAL_MAX_DAYS * DAY_MS + CLOCK_MS).toISOString();
+      return api.call(TRADE_JOURNAL_CLOSED_TRADES, { owner, since, limit: TRADE_JOURNAL_MAX_TRADES }, { signal });
+    },
+    `perps-closed-trades:${owner}`,
+    JOURNAL_POLL_MS,
+  );
+}
+
 const TRADES_DAYS = 90;
 const EVERY_TRADE: HistoryFilter = { range: `${TRADES_DAYS}D`, market: null, side: null };
+const NO_VENUE_TRADES: HistoryTrade[] = [];
+const venueTradeKey = (r: HistoryTrade) => `${r.symbol}:${r.closedAt}`;
 const netOf = (r: HistoryTrade) => r.net;
 const afterFeesOf = (r: HistoryTrade) => r.afterFees;
+const venueTradeSort = (net: (r: HistoryTrade) => string | null): DeskColumnKeys<HistoryTrade> => ({
+  market: { type: 'text', value: (r) => r.symbol },
+  side: { type: 'text', value: (r) => r.side },
+  closed: { type: 'text', value: (r) => r.closedAt },
+  net: { type: 'decimal', value: net },
+});
+const NET_SORT = venueTradeSort(netOf);
+const AFTER_FEES_SORT = venueTradeSort(afterFeesOf);
 
 function VenueTrades({ status, owner, masked, perps }: TradesProps & { perps: readonly VenueMarket[] }) {
   const { t } = pnlCopy.useCopy();
   const h = historyCopy.useCopy().t;
+  const shown = useBalance();
+  const { hideBalances } = useDeskView();
   const recent = useVenueAccount(owner, { positions: true }).fills;
   const { older, payments, fundingFailed, settledIn, fills, minute } = useHistoryReads({
     owner,
@@ -301,8 +292,29 @@ function VenueTrades({ status, owner, masked, perps }: TradesProps & { perps: re
     [fills, payments, settledIn, minute],
   );
   const journal = useJournalTrades(owner);
+  const pages = useMemo(
+    () => new Map(journal.data?.trades.map((one) => [`${one.symbol}:${Date.parse(one.closedAt)}`, one.tradeId])),
+    [journal.data],
+  );
+  const pageOf = (trade: HistoryTrade) => pages.get(`${trade.symbol}:${Date.parse(trade.closedAt)}`);
+  const sorting = useDeskTable('closed-trades', trades ?? NO_VENUE_TRADES, fundingFailed ? AFTER_FEES_SORT : NET_SORT, true);
+  const steps = useRowsInSteps(sorting.rows, owner);
   const failed = recent.failure ? recent : older;
   const reading = failed.failure === null && (trades === null || older.data === null);
+  const net = (trade: HistoryTrade) => {
+    const value = fundingFailed ? trade.afterFees : trade.net;
+    if (value === null) return payments === null && !fundingFailed ? UNKNOWN : t('Not reported');
+    const cents = displayCents(value);
+    return (
+      <span
+        className="lt-signed"
+        data-direction={hideBalances ? 'flat' : signOf(cents)}
+        title={hideBalances ? undefined : signedText(amountAtStep(value, trade.feeAsset ?? ''))}
+      >
+        {shown(signedText(cents))} {trade.feeAsset}
+      </span>
+    );
+  };
   const none = trades !== null && trades.length === 0;
   return (
     <div className="pdl">
@@ -324,23 +336,50 @@ function VenueTrades({ status, owner, masked, perps }: TradesProps & { perps: re
             {fills.length >= VENUE_FILLS_KEPT ? h('Fills kept', { limit: localeNumber(VENUE_FILLS_KEPT) }) : null}
             {fundingFailed && !none ? t('Trades before funding') : null}
           </p>
-          <TradeRows
-            list={owner}
-            trades={trades}
-            journal={journal.data}
+          <Table
             caption={t('Closed trades')}
+            dense
+            scroll
+            {...sorting.tableProps}
+            columns={sorting.columns([
+              {
+                key: 'market',
+                label: t('Market'),
+                cell: (r: HistoryTrade) => {
+                  const page = pageOf(r);
+                  return page ? (
+                    <a className="lt-row-link" href={`/trade/journal?trade=${encodeURIComponent(page)}`}>
+                      {r.symbol}
+                    </a>
+                  ) : (
+                    r.symbol
+                  );
+                },
+              },
+              { key: 'side', label: t('Side'), cell: (r) => (r.side === 'long' ? t('Long') : t('Short')) },
+              { key: 'closed', label: t('Closed'), cell: (r) => timeText(r.closedAt) },
+              {
+                key: 'net',
+                label: fundingFailed ? h('Sum after fees') : t('Net result'),
+                align: 'end',
+                cell: net,
+                cellMarks: () => ({ 'data-cell': 'net' }),
+              },
+            ])}
+            rows={steps.drawn}
+            rowKey={venueTradeKey}
+            rowMarks={(r) => ({ 'data-testid': 'perps-closed-trade', 'data-trade': pageOf(r), 'data-closed-at': r.closedAt })}
             empty={t('Trades none')}
-            heading={fundingFailed ? h('Sum after fees') : t('Net result')}
-            resultOf={fundingFailed ? afterFeesOf : netOf}
-            missing={payments === null && !fundingFailed ? UNKNOWN : t('Not reported')}
-            closedAt={timeText}
           />
+          <MoreRows {...steps} />
         </>
       )}
       <TradesFoot journal={journal.data} />
     </div>
   );
 }
+
+type Journal = NonNullable<ReturnType<typeof useJournalTrades>['data']>;
 
 function TradesFoot({ journal }: { journal: Journal | null }) {
   const { t } = pnlCopy.useCopy();

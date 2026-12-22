@@ -1,11 +1,6 @@
 import type { Ref } from 'react';
 import type { VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
-import { saidBy } from '../../venue/last-said';
-import { VENUE_POLL_MS } from '../../venue/poll';
-import { useVenueRead } from '../../venue/shared-read';
-import { useVenueApi } from '../../venue/venue-words';
 import type { RunAction } from '../../venue/VenueKit';
-import { useOnDesk } from '../summit/on-desk';
 import { FlattenHold, type FlattenHoldHandle } from './VenueFlatten';
 import { RiskStrip } from './RiskStrip';
 import type { NetAt, WhyUnknown } from './risk-strip';
@@ -44,15 +39,11 @@ export function VenueRiskRow({
   onSettled,
   flattenHold,
 }: VenueRiskRowProps) {
-  const venue = useVenueApi();
-  const key = useOnDesk() && owner ? `protections:${owner}` : null;
-  const exits = useVenueRead((signal) => venue.protections(owner!, signal), key, VENUE_POLL_MS);
   return (
     <div className="xd-risk-row">
       <RiskStrip
         positions={positions ?? []}
         orders={ordersRead === 'answered' ? orders : null}
-        protections={saidBy(exits).data?.protections ?? null}
         ordersFailed={ordersRead === 'failed'}
         quote={market.quoteAsset}
         netAt={netAt}

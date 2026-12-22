@@ -55,7 +55,6 @@ const status = {
 const market = {
   symbol: 'BTC-PERP',
   baseAsset: 'BTC',
-  quoteAsset: 'USDC',
   tickSize: '0.1',
   lotSize: '0.001',
   funding: { known: false },

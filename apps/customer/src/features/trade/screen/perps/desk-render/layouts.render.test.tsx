@@ -88,7 +88,7 @@ describe("/trade/perps's layouts", () => {
       'P&L',
       'Options',
     ]);
-    expect(popover.querySelectorAll('[data-testid="perps-preset-two-charts"] .lt-mini > g[data-type="chart"]')).toHaveLength(2);
+    expect(popover.querySelectorAll('[data-testid="perps-preset-two-charts"] .pd-preset-art > span[data-type="chart"]')).toHaveLength(2);
     press(popover.querySelector('[data-testid="perps-preset-two-charts"]'));
     expect(host.querySelector('[data-testid="perps-presets"]')).toBeNull();
     expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Options', 'Two charts 2']);

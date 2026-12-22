@@ -36,8 +36,7 @@ const recordFrames = (page) =>
       const chart = document.querySelector('[data-testid="perps-chart"] input.chart-symbol');
       if (chart) linked.chartName = chart.value;
       const ticket = document.querySelector('[data-testid="perps-ticket"]');
-      const nameOf = (field) => field.getAttribute('aria-label') ?? field.labels?.[0]?.textContent ?? '';
-      const size = [...(ticket?.querySelectorAll('input') ?? [])].map((one) => nameOf(one).match(/^Size \((\w+)\)/)?.[1]).find(Boolean);
+      const size = [...(ticket?.querySelectorAll('label') ?? [])].map((one) => one.textContent.match(/^Size \((\w+)\)/)?.[1]).find(Boolean);
       if (size) linked.ticketSize = `${size}-PERP`;
       const row = document.querySelector('[data-testid="venue-positions"] tr[data-selected]');
       if (row) linked.positionRow = row.dataset.symbol;
@@ -127,7 +126,7 @@ for (const [width, height] of [
     expect(colour, 'the same as in the watchlist').toBe(await groupColour(page, 'watchlist', '--pdm-pick'));
     await shot(page, `link-moves-${width}-eth`);
 
-    await movesAsOne(page, 'watchlist row', 'BTC-PERP', () => listRow(page, 'watchlist', 'BTC-PERP').locator('td').nth(1).click());
+    await movesAsOne(page, 'watchlist row', 'BTC-PERP', () => listRow(page, 'watchlist', 'BTC-PERP').locator('td').first().click());
 
     await page.getByTestId('perps-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
     const order = page

@@ -1567,34 +1567,6 @@ button.lt-tab:focus-visible {
   content: none;
 }
 
-/* Tabs that are a panel's title, inside its 32px head: plain words, and a 2px line under the one shown. */
-[data-lit-tabs='head'] .lt-tabs {
-  align-self: stretch;
-  gap: 0;
-  margin-block: 0;
-  padding-block: 0;
-}
-[data-lit-tabs='head'] .lt-tab {
-  min-block-size: 2rem;
-  padding: 0 0.5rem;
-  color: var(--lit-text-2);
-}
-[data-lit-tabs='head'] .lt-tab[aria-selected='true'] {
-  color: var(--lit-text-1);
-  font-weight: 560;
-}
-[data-lit-tabs='head'] .lt-tab[aria-selected='true']::after {
-  inset-inline: 0.5rem;
-  block-size: 0.125rem;
-  border-radius: 0;
-}
-[data-lit-tabs='head'] > .lt-tab-panel {
-  flex: 1 1 auto;
-  gap: 0;
-  min-block-size: 0;
-  padding: 0;
-}
-
 .lt-tab-panel {
   display: flex;
   flex-direction: column;
@@ -2131,9 +2103,6 @@ button.lt-tab:focus-visible {
 .lt-sort-mark {
   font-size: var(--lit-type-micro-size);
 }
-[data-lit-choices='control'] .lt-sort-mark:empty {
-  display: none;
-}
 
 /* An arranged table: a sort key's place when several sort the rows, the edge a header's width is dragged by,
    and the line above the table with the filters in force, the count they leave and the table's settings key. */
@@ -2273,9 +2242,6 @@ button.lt-tab:focus-visible {
   }
   .lt-table-view:has(.lt-table-tools[data-corner]) .lt-table[data-view] > thead > tr > th:first-child {
     padding-inline-start: 1.203125rem;
-  }
-  [data-lit-choices='control'] .lt-table-view:has(.lt-table-tools[data-corner]) .lt-table[data-view] > thead > tr > th:first-child {
-    padding-inline-start: 1.625rem;
   }
 }
 .lt-table-key,
@@ -4361,13 +4327,13 @@ td > :is(.lt-stack-tight, .lt-lines) > * {
 }
 /* A dialog placed in the slot keeps the browser's own centring (margin: auto): a zero margin opened it in the top corner. */
 .lt-grid-settings
-  .lt-region[data-region='sections']:not([data-held], [data-holds-state])
+  .lt-region[data-region='sections']:not([data-held], [data-holds-state]):not(:has(> .lt-ghost, > .lt-locked))
   > :not(dialog) {
   margin: 0;
 }
 .lt-grid-settings
-  .lt-region[data-region='sections']:not([data-held], [data-holds-state])
-  > :is(section, form, article, div:not([class])):not(:empty, .lt-ghost, .lt-locked) {
+  .lt-region[data-region='sections']:not([data-held], [data-holds-state]):not(:has(> .lt-ghost, > .lt-locked))
+  > :is(section, form, article, div:not([class])):not(:empty) {
   padding: var(--lit-pad-panel);
   border: 1px solid var(--lit-line);
   border-radius: var(--lit-radius-panel);
@@ -4418,7 +4384,7 @@ td > :is(.lt-stack-tight, .lt-lines) > * {
 }
 
 @media print {
-  body:has(.lt-print-sheet) {
+  body:has(.lt-print-sheet) * {
     visibility: hidden !important;
   }
   .lt-print-sheet,

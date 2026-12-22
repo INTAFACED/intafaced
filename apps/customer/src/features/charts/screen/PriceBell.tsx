@@ -9,7 +9,6 @@ import { ChartLookContext, showsCountdown } from './chart-look';
 import { chartsCopy } from './copy';
 import { PRICE_AXIS_TYPE, stackedPriceRows } from './tick-clearance';
 import { LABEL_PX, latestPlace } from './latest-label';
-import { scaleWidthOf } from '../../../shared/chart-overlay';
 import { pricePane, type PricePaneHost } from './trading/ChartTrading';
 import './price-bell.css';
 
@@ -39,19 +38,15 @@ function Bell_({ host, bars, onAlert }: { host: PriceBellHost; bars: readonly Ca
   const place = () => {
     const el = element.current;
     if (!el) return;
-    const width = scaleWidthOf(host.main);
+    const width = host.main.priceScale().width();
     const pane = pricePane(host);
     const at = newest ? latestPlace(host, newest.c) : null;
-    const hidden = width === 0 || at === null;
-    if (el.hidden !== hidden) el.hidden = hidden;
-    if (hidden) return;
+    el.hidden = width === 0 || at === null;
+    if (el.hidden || at === null) return;
     const [row = at.y] = stackedPriceRows(host.main, at.y, pane.height, PRICE_AXIS_TYPE, countdown);
-    const spot = {
-      insetBlockStart: `${pane.top + row - LABEL_PX / 2}px`,
-      insetInlineEnd: `${width}px`,
-      blockSize: `${LABEL_PX}px`,
-    };
-    for (const side of Object.keys(spot) as (keyof typeof spot)[]) if (el.style[side] !== spot[side]) el.style[side] = spot[side];
+    el.style.insetBlockStart = `${pane.top + row - LABEL_PX / 2}px`;
+    el.style.insetInlineEnd = `${width}px`;
+    el.style.blockSize = `${LABEL_PX}px`;
   };
   const latest = useRef(place);
   latest.current = place;

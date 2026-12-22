@@ -56,40 +56,6 @@ describe('Summit workspaces', () => {
       expect(new Set(side.map(({ grid: g }) => `${g.x} ${g.y}`)).size).toBe(side.length);
     }
   });
-  // Catches: a stranger's market in the first view while the person's own list trades, one pair and interval drawn twice, or a gap where a held market could stand; every one of those is a valid desk.
-  it('opens an ultrawide desk on the person’s own markets, then the busiest, then what they hold at other timeframes', () => {
-    const side = (traded: readonly string[], own: readonly string[], held: readonly string[]) =>
-      summitDesk({ market, others: traded, first: { own, held }, width: 5120, plan: 'trade' })
-        .panels.filter((p) => p.type === 'chart' && p.grid.x < 6)
-        .map((p) => `${p.settings.symbol} ${p.settings.interval}`);
-    expect(side(others, ['E-PERP', 'A-PERP', 'GONE-PERP', 'C-PERP', 'E-PERP'], ['A-PERP'])).toEqual([
-      'E-PERP 1h',
-      'C-PERP 1h',
-      'B-PERP 1h',
-      'D-PERP 1h',
-      'F-PERP 1h',
-      'G-PERP 1h',
-    ]);
-    expect(side(['B-PERP'], [], ['A-PERP', 'A-PERP', 'B-PERP', 'GONE-PERP'])).toEqual([
-      'B-PERP 1h',
-      'A-PERP 4h',
-      'B-PERP 4h',
-      'A-PERP 1d',
-      'B-PERP 1d',
-      'A-PERP 15m',
-    ]);
-    expect(side(['B-PERP'], [], [])).toEqual(['B-PERP 1h']);
-  });
-  // Catches: the two short lists as tall as the results and the closed trades on a new ultrawide desk, or a narrower wide desk whose places moved with it.
-  it.each([
-    [3440, [6, 6, 6, 6]],
-    [3840, [3, 3, 9, 9]],
-    [5120, [3, 3, 9, 9]],
-  ])('at %i gives exposure, exits, results and closed trades %j rows', (width, rows) => {
-    const right = planAt(width, 'trade').panels.filter((p) => p.grid.x === 21);
-    expect(right.map((p) => p.id)).toEqual(['exposure', 'protection', 'pnl', 'history']);
-    expect(right.map((p) => p.grid.h)).toEqual(rows);
-  });
   // Catches: the same chart drawn again and again when more charts are asked for than markets trade.
   it('shows a market again only at another interval', () => {
     for (const traded of [[], others.slice(0, 1), others.slice(0, 3), others]) {

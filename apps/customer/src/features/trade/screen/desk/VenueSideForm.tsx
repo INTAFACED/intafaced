@@ -1040,20 +1040,17 @@ export function VenueSideForm({
           {type === 'limit' ? (
             <DecimalInput
               id={priceId}
-              label={perp('Limit price')}
+              label={d('Price')}
               value={price}
               precision={pricePlaces}
               tick={priceStepOf(market, price)}
               min={market.tickSize}
               stepLabels={{ up: d('Price up one step'), down: d('Price down one step') }}
               data-testid="spot-ticket-price"
-              hint={
-                <>
-                  <span>{perp('Best bid', { bid: bid === null ? perp('Side empty') : displayAmount(bid) })}</span>
-                  <span className="lt-sr"> · </span>
-                  <span>{perp('Best ask', { ask: ask === null ? perp('Side empty') : displayAmount(ask) })}</span>
-                </>
-              }
+              hint={perp('Best bid ask', {
+                bid: bid === null ? perp('Side empty') : displayAmount(bid),
+                ask: ask === null ? perp('Side empty') : displayAmount(ask),
+              })}
               aria-label={d('Price')}
               onFocus={() => {
                 setInPrice(true);
@@ -1139,7 +1136,6 @@ export function VenueSideForm({
               type="submit"
               tone="primary"
               data-lit-order-side={side}
-              data-blocked={canSend || busy ? undefined : ''}
               aria-disabled={!canSend}
               aria-describedby={`dk-reason-${side}`}
             >

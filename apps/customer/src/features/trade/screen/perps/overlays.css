@@ -1189,7 +1189,7 @@
   inset-inline: 0;
 }
 /* The close key: the kit's "×" word kept for the reader, a 16px cross drawn in its place. */
-.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > .lt-button {
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button {
   display: inline-flex;
   border-radius: 0.25rem;
   transition: none;
@@ -1202,11 +1202,11 @@
   font-size: 0;
 }
 /* Under the pointer and while pressed only its fill reacts, as the redesign's (issue 13828): its edge and cross stay. */
-.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > .lt-button:is(:hover, :active) {
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button:is(:hover, :active) {
   border-color: transparent;
   color: var(--lit-text-2);
 }
-.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > .lt-button::before {
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button::before {
   content: '';
   inline-size: 1rem;
   block-size: 1rem;
@@ -1827,97 +1827,5 @@
 @media (max-width: 40rem) {
   :where(.pd) .lo-connect-body {
     flex-direction: column;
-  }
-}
-
-/* Settings and Keyboard shortcuts on the desk (Summit design pass, section 11): one window, its list of pages 136 wide with
-   rows of 26, a 12 gutter, 16 round what it holds, and 16 between settings. */
-.pd[data-summit-surface] {
-  & .lo-panel {
-    border-color: var(--ds-summit-rim);
-  }
-  & .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) {
-    inline-size: min(100vw - 1rem, 32.75rem);
-    border-color: var(--ds-summit-rim);
-    background: var(--ds-summit-raised);
-  }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    & .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) {
-      background: var(--lit-glass-bg);
-    }
-  }
-  & .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) .lt-sheet-title {
-    font-weight: 580;
-  }
-  & .lo-settings-nav {
-    flex-basis: 8.5rem;
-    inline-size: 8.5rem;
-    padding-block: 0.75rem;
-    padding-inline: 0.5rem 0;
-  }
-  & .lo-nav-head {
-    margin-block-end: 0;
-    margin-inline: 0.5rem;
-    color: var(--ds-summit-muted);
-    font-size: var(--lit-type-micro-size);
-    font-weight: 540;
-    line-height: 1.5rem;
-  }
-  & :is(.lo-nav-btn, .lo-shortcuts-body .lo-tab) {
-    inline-size: 100%;
-    min-inline-size: 0;
-    block-size: 1.625rem;
-    padding-inline: 0.5rem;
-    border-radius: 0.25rem;
-    color: var(--ds-summit-secondary);
-    font-weight: 480;
-  }
-  & .lo-nav-btn.is-active,
-  & .lo-shortcuts-body .lo-tab[aria-selected='true'] {
-    background: var(--ds-summit-field);
-    color: var(--ds-summit-text);
-    font-weight: 560;
-  }
-  & .lo-shortcuts-body .lo-tab[aria-selected='true']::before {
-    content: none;
-  }
-  & .lo-settings-content {
-    padding-block: 1rem;
-    padding-inline: 0.75rem 1rem;
-  }
-  & .lo-shortcuts-body > .lo-tabs {
-    flex-basis: 8.5rem;
-    inline-size: 8.5rem;
-    padding-block: 0.75rem;
-    padding-inline: 0.5rem 0;
-  }
-  & .lo-shortcuts-body > .lo-tab-panels {
-    padding-block: 0.75rem;
-    padding-inline: 0.75rem 1rem;
-  }
-  & .lo-settings-content .lo-switch-row > .lo-row-label,
-  & .lo-settings-content [data-testid='perps-settings-display'] .lo-switch-row > .lo-row-label,
-  & .lo-shortcuts-lead .lo-row-label,
-  & .lo-settings-content :is(.lo-section-title, .lo-order-title) {
-    font-weight: 520;
-  }
-  & .lo-settings-content .lo-row-label > .lo-order-sublabel,
-  & .lo-shortcuts-lead .lo-row-label > .lo-order-sublabel {
-    margin-block-start: 0.125rem;
-    color: var(--ds-summit-secondary);
-    font-size: var(--lit-type-label-size);
-    font-weight: 450;
-    line-height: 1rem;
-  }
-  & .lo-settings-part + .lo-settings-part {
-    margin-block-start: 1rem;
-  }
-  & .lo-reset-block > .lo-divider {
-    margin-block: 1rem;
-  }
-  & .lo-reset {
-    block-size: 1.75rem;
-    font-size: var(--lit-type-label-size);
-    font-weight: 560;
   }
 }
