@@ -983,12 +983,13 @@ export function RecentOrders({
   const ofMarket = useVenueRead(
     async (signal) => {
       const page = await venue.orderHistory(owner, { limit: RECENT_ORDERS, ...(market ? { symbol: market } : {}) }, signal);
-      return page.ok ? { ok: true as const, data: page.data.orders.filter((r) => r.order.symbol === market) } : page;
+      if (!page.ok) return page;
+      return { ok: true as const, data: { asOf: page.data.asOf, value: page.data.orders.filter((r) => r.order.symbol === market) } };
     },
     market === null ? null : `venue-recent-orders:${owner}:${market}`,
     VENUE_POLL_MS,
   );
-  const rows: VenueOrderHistoryEntry[] = (market === null ? null : ofMarket.data) ?? latestHere ?? [];
+  const rows: VenueOrderHistoryEntry[] = (market === null ? null : ofMarket.data?.value) ?? latestHere ?? [];
   const sortKeys = useMemo(() => recentOrderSortKeys(fillsByOrder), [fillsByOrder]);
   const sorting = useDeskTable('recent-orders', rows, sortKeys, true, OPENING_SORT);
   const pick = useRowPick(rows, recentKey, recentSymbol);
