@@ -8,6 +8,7 @@ import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { DeskViewProvider } from './desk-view';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
+import { TicketDefaultsProvider, withTicketDefaults } from '../perps/ticket-defaults';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -47,10 +48,11 @@ const perp = (base: string, mark: string, lotSize: string): VenueMarket => ({
   funding: { known: false },
   triggerSources: ['mark'],
 });
-const MARKETS = [perp('BTC', '90000', '0.001'), perp('ETH', '3000', '0.01')];
+const MARKETS = [perp('BTC', '90000', '0.001'), perp('ETH', '3000', '0.01'), { ...perp('SOL', '100', '0.1'), marginBalance: null }];
 
 const books: Record<string, { bid: string; ask: string }> = {};
 let held: unknown[] = [];
+let defaults = {};
 const preview = vi.fn();
 const bestPrices = vi.fn();
 const run = vi.fn();
@@ -76,8 +78,10 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   held = [];
+  defaults = {};
   books['BTC-PERP'] = { bid: '89990', ask: '90000' };
   books['ETH-PERP'] = { bid: '2999', ask: '3000' };
+  books['SOL-PERP'] = { bid: '99', ask: '100' };
   bestPrices.mockReset();
   bestPrices.mockImplementation(async (symbol: string) => ({ ok: true, data: bookRead(symbol) }));
   run.mockReset();
@@ -151,11 +155,13 @@ function show(symbol = 'BTC-PERP') {
       >
         <TestSessionProvider value={{ api: {}, userId: null }}>
           <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
-            <VenueFuturesDesk
-              mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
-              symbol={symbol}
-              frame={(parts: DeskParts) => parts.ticket}
-            />
+            <TicketDefaultsProvider value={{ record: { status: 'signed-out', value: defaults }, change: vi.fn() }}>
+              <VenueFuturesDesk
+                mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+                symbol={symbol}
+                frame={(parts: DeskParts) => parts.ticket}
+              />
+            </TicketDefaultsProvider>
           </DeskViewProvider>
         </TestSessionProvider>
       </TestVenueProvider>,
@@ -237,6 +243,22 @@ describe('the size, in coins, dollars or a share of what is available', () => {
   });
 });
 
+describe('the share keys and the margin line', () => {
+  const shareKeys = () => [...host.querySelectorAll<HTMLButtonElement>('.pdt-shares button')];
+
+  // Catches: share keys that look ready while there is no largest size to take a share of, and a venue blamed for not answering when it did; both are only words and an attribute.
+  it('wait for a largest size, and say when the venue names no balance for the market', async () => {
+    show('SOL-PERP');
+    expect(shareKeys().map((key) => key.disabled)).toEqual([true, true, true, true, true]);
+    expect(at('perps-ticket-available')!.textContent).toBe('Margin available: the venue names no balance for this market');
+    leave();
+    show('BTC-PERP');
+    await type(price(), '90000');
+    expect(shareKeys().map((key) => key.disabled)).toEqual([false, false, false, false, false]);
+    expect(at('perps-ticket-available')!.textContent).toBe('Margin available 1,000 USDC');
+  });
+});
+
 describe('the draft', () => {
   // Catches: a half-typed order lost to a market change, a layout change or a reload, or carried onto the next market with its side; nothing else mounts the ticket twice.
   it('stays with its market: gone from the next one, back with the first, and there after a remount', async () => {
@@ -258,29 +280,52 @@ describe('the draft', () => {
     expect(kept()).toEqual(['Short', '91000', '0.02', '93000']);
   });
 
-  // Catches: a sent order coming back filled in after a reload, one press from being sent twice, or a refused one lost; only the drawn ticket joins the answer to what is kept.
+  // Catches: a sent order still filled in, at once or after a reload, one press from being sent twice, or a refused one lost; only the drawn ticket joins the answer to what is kept.
   it.each([
     [
       'accepted',
       { kind: 'outcome', outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF }, clientOrderId: null },
-      '',
+      ['', ''],
+      ['', ''],
     ],
-    ['not known yet', { kind: 'unknown', clientOrderId: null, nonce: null }, ''],
-    ['turned down in the wallet', { kind: 'rejected' }, '0.02'],
-  ])('is kept only while its order is not sent: %s', async (_says, answer, sizeAfter) => {
+    ['not known yet', { kind: 'unknown', clientOrderId: null, nonce: null }, ['0.02', '80000'], ['', '']],
+    ['turned down in the wallet', { kind: 'rejected' }, ['0.02', '80000'], ['0.02', '80000']],
+  ])('is kept only while its order is not sent: %s', async (_says, answer, atOnce, afterReload) => {
+    const typed = () => [size().value, exit('stop_loss').value];
     run.mockResolvedValue(answer);
     show();
     await type(size(), '0.02');
+    await type(exit('stop_loss'), '80000');
     await press('Review long');
     await press('Open long', review()!);
     expect(run).toHaveBeenCalledTimes(1);
-    expect(size().value).toBe('0.02');
+    expect(typed()).toEqual(atOnce);
     books['BTC-PERP'] = { bid: '90090', ask: '90100' };
     await act(async () => price().focus());
     await act(async () => price().blur());
     leave();
     show();
-    expect(size().value).toBe(sizeAfter);
+    expect(typed()).toEqual(afterReload);
+  });
+
+  // Catches: a default that a trader's own size falls behind, that is lost after an order, or that sends one; all three type-check.
+  it('a default size stands in a blank ticket, gives way to a typed one, and is back once that order is accepted', async () => {
+    const dollars = withTicketDefaults({}, 'perpetual', { on: '', size: { unit: 'quote', amount: '900' } });
+    defaults = withTicketDefaults(dollars, 'perpetual', { on: 'ETH-PERP', size: { unit: 'base', amount: '2' } });
+    const stands = () => [size().value, sizedAs(), host.querySelector('.pdt-size-says')!.textContent!.startsWith('Your default')];
+    run.mockResolvedValue({ kind: 'outcome', clientOrderId: '0x1', nonce: 1, outcome: { definite: true, accepted: true, order: null } });
+    show();
+    expect(stands()).toEqual(['900', '0.01', true]);
+    await type(size(), '1800');
+    expect(stands()).toEqual(['1800', '0.02', false]);
+    expect([preview.mock.calls.length, run.mock.calls.length]).toEqual([0, 0]);
+    await press('Review long');
+    expect(line('order-size').dataset.size).toBe('0.02');
+    await press('Open long', review()!);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(stands()).toEqual(['900', '0.01', true]);
+    show('ETH-PERP');
+    expect(stands()).toEqual(['2', '2', true]);
   });
 
   // Catches: Tab through the price freezing it at the book of that moment, so the order goes at a price nobody chose.
