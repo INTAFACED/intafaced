@@ -48,6 +48,15 @@ export interface VenueCalcResult {
   leverageWarning: { kind: 'tier'; tier: number; maxLeverage: string } | { kind: 'market'; maxLeverage: string } | null;
 }
 
+export function countsWholeAccount({
+  marginTiers,
+  maintenanceMarginRate,
+}: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate'>): boolean {
+  const tiers = marginTiers?.known ? marginTiers.value : [];
+  if (tiers.length === 0) return maintenanceMarginRate?.known === true;
+  return tiers.length === 1 || tiers.some((tier) => tier.maintenanceDeduction !== undefined);
+}
+
 export function calculateVenueMargin(
   market: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeverageBps' | 'takerFeeBps'> &
     Partial<Pick<VenueMarket, 'tickSize'>>,
@@ -87,11 +96,13 @@ export function calculateVenueMargin(
 
   let maintenanceMargin: bigint | null = null;
   let liquidationPrice: bigint | null = null;
-  const deducted = (tiers ?? []).flatMap((x) =>
+  const published = (tiers ?? []).flatMap((x) =>
     x.maintenanceDeduction === undefined
       ? []
       : [{ maintenanceRate: parseAmount(x.maintenanceRate), maintenanceDeduction: parseAmount(x.maintenanceDeduction) }],
   );
+  const oneRate = input.crossAvailable !== undefined && maintenanceRate !== null && (tiers?.length ?? 1) === 1;
+  const deducted = published.length === 0 && oneRate ? [{ maintenanceRate: maintenanceRate!, maintenanceDeduction: 0n }] : published;
   const feeBps = market.takerFeeBps.known
     ? parseAmount(market.takerFeeBps.value) + (builderFeeBps !== null ? parseAmount(builderFeeBps) : 0n)
     : null;
