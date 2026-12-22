@@ -73,6 +73,11 @@ export function useTableViewWords(): TableViewWords {
   );
 }
 
+function columnsOf(view: TableView | null): TableView {
+  const { order, hide, w } = view ?? {};
+  return { ...(order ? { order } : {}), ...(hide ? { hide } : {}), ...(w ? { w } : {}) };
+}
+
 export function useDeskTable<Row>(
   table: string,
   rows: readonly Row[],
@@ -80,12 +85,14 @@ export function useDeskTable<Row>(
   on: boolean,
   opening: SortState | null = null,
   fixed: readonly string[] = ['market'],
+  columnsLike: string | null = null,
 ) {
   const views = useContext(TableViewsContext);
   const keyAt = useContext(TableKeyAtContext);
   const words = useTableViewWords();
   const [own, setOwn] = useState<{ table: string; view: TableView } | null>(null);
-  const view: TableView = own?.table === table ? own.view : (views?.of(table) ?? {});
+  const arranged = views ? views.of(table) : own?.table === table ? own.view : null;
+  const view: TableView = arranged ?? columnsOf(columnsLike === null ? null : (views?.of(columnsLike) ?? null));
   const sortable = sortableOf(keys);
   const sorts = sortsOf(view, opening ? [opening] : []);
   const shown = on ? sortRowsBy(filterRows(rows, sortable, view.filter ?? {}), sortable, sorts) : rows;

@@ -164,7 +164,7 @@ export function seededAccount(calls, { now, venueId }) {
     order(910002, 'BTC-PERP', 'sell', '0.05', (btc * 104n) / 100n, 18),
     order(910003, 'ETH-PERP', 'buy', '1.5', (eth * 97n) / 100n, 7),
   ];
-  const fill = (id, symbol, side, amount, price, minsAgo, role, pnl = null) => ({
+  const fill = (id, symbol, side, amount, price, minsAgo, role, { pnl = null, before = '0' } = {}) => ({
     fillId: String(id),
     venueClientOrderId: `0x${String(id).padStart(32, '0')}`,
     symbol,
@@ -176,13 +176,14 @@ export function seededAccount(calls, { now, venueId }) {
     builderFee: '0',
     feeAsset: 'USDC',
     realisedPnl: pnl,
+    positionBefore: before,
     filledAt: at(minsAgo * 60_000),
   });
   const fills = [
     fill(920005, 'ETH-PERP', 'sell', '3', (eth * 103n) / 100n, 95, 'taker'),
-    fill(920004, 'BTC-PERP', 'buy', '0.15', (btc * 98n) / 100n, 160, 'maker'),
+    fill(920004, 'BTC-PERP', 'buy', '0.15', (btc * 98n) / 100n, 160, 'maker', { before: '0.1' }),
     fill(920003, 'BTC-PERP', 'buy', '0.1', (btc * 98n) / 100n, 170, 'taker'),
-    fill(920002, 'BTC-PERP', 'sell', '0.2', (btc * 99n) / 100n, 60 * 26, 'taker', '84.12'),
+    fill(920002, 'BTC-PERP', 'sell', '0.2', (btc * 99n) / 100n, 60 * 26, 'taker', { pnl: '84.12', before: '0.2' }),
     fill(920001, 'BTC-PERP', 'buy', '0.2', (btc * 97n) / 100n, 60 * 30, 'maker'),
   ];
   const monthOfSmallerTrades = [3, 4, 5, 6, 8, 9, 11, 13, 14, 16, 17, 19, 21, 22, 24, 25, 27, 28].map((day, i) => {
@@ -191,6 +192,7 @@ export function seededAccount(calls, { now, venueId }) {
     return {
       ...fill(919900 - i, 'BTC-PERP', i % 2 ? 'buy' : 'sell', amount, price, 60 * 24 * day + 40 * i, i % 3 ? 'taker' : 'maker'),
       builderFee: dec(mul(mul(price, big(amount)), big('0.00005')), 4),
+      positionBefore: i % 2 ? '0' : amount,
     };
   });
   const strip = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('_')));
@@ -229,10 +231,13 @@ export function seededAccount(calls, { now, venueId }) {
     };
   };
   const conversions = [conversion(930002, 'buy', '915.9', '199.86', 60 * 22), conversion(930001, 'sell', '60', '271.848', 60 * 24 * 6)];
+  const spot = [
+    { asset: 'USDC', free: '8250.5', locked: '0', total: '8250.5' },
+    { asset: 'PURR', free: '1200', locked: '0', total: '1200' },
+  ];
   return {
     '/api/v1/venue/balances': asOf([
-      { asset: 'USDC', free: '8250.5', locked: '0', total: '8250.5' },
-      { asset: 'PURR', free: '1200', locked: '0', total: '1200' },
+      ...spot,
       {
         asset: 'USDC-PERP',
         free: dec(equity - usedMargin, 2),
@@ -269,7 +274,8 @@ export function seededAccount(calls, { now, venueId }) {
       const held = positions.find((p) => p.symbol === symbol);
       return asOf(symbol ? { symbol, leverageBps: held?.leverageBps ?? 100_000, marginMode: 'cross' } : null);
     },
-    '/api/v1/venue/account-mode': asOf({ mode: 'standard', spot: null, perps: null, actions: null }),
+    '/api/v1/venue/account-mode': asOf({ mode: 'standard', spot, perps: null, actions: null }),
+    '/api/v1/venue/spot-orders': { status: 200, json: { orders: [] } },
     '/api/v1/venue/builder-fee-approval': asOf('0.01'),
     ...accountOnSecondTier(calls['GET /api/v1/venue/fee-tier']),
     ...ownBookOff(calls['GET /api/v1/fees/published']),

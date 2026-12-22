@@ -17,12 +17,12 @@ export function fakeHost(applied: Record<string, unknown>[] = []): ChartOrderHos
     timeScale: () => timeScale,
     subscribeCrosshairMove: () => undefined,
     unsubscribeCrosshairMove: () => undefined,
-    panes: () => [fake<Pane>({ paneIndex: () => 0, getHeight: () => 2000 })],
+    panes: () => [fake<Pane>({ paneIndex: () => 0, getHeight: () => 2400 })],
   });
   const main = fake<ChartOrderHost['main']>({
     priceToCoordinate: (price: number) => 4000 - price,
     coordinateToPrice: (y: number) => 4000 - y,
-    getPane: () => ({ paneIndex: () => 0, getHeight: () => 2000, getSeries: () => [] }),
+    getPane: () => ({ paneIndex: () => 0, getHeight: () => 2400, getSeries: () => [] }),
     priceScale: () => ({ width: () => 60 }),
     applyOptions: (options: Record<string, unknown>) => void applied.push(options),
     createPriceLine: (options: Record<string, unknown>) => options,
