@@ -57,7 +57,7 @@ describe('/trade/perps, the new perp desk', () => {
     expect(drawn.length).toBeGreaterThan(40);
   });
 
-  it('docks the account over the markets, the chart, the recent orders over the positions and the ticket below them, with resizable borders', () => {
+  it('docks the account over the markets, the chart over the positions and the recent orders, and the ticket beside them, with resizable borders', () => {
     render(perps());
     for (const id of [
       'perps-account',
@@ -78,14 +78,15 @@ describe('/trade/perps, the new perp desk', () => {
     expect(borders.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Resize Account and Markets',
       'Resize the markets column',
+      'Resize the chart and the positions',
+      'Resize Positions and orders and Recent orders',
       'Resize the order column',
-      'Resize Recent orders and Positions and orders',
     ]);
     const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
     const before = frame.style.gridTemplateColumns;
-    act(() => borders[2]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    act(() => borders[4]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
     expect(frame.style.gridTemplateColumns).not.toBe(before);
-    act(() => borders[2]!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    act(() => borders[4]!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
     expect(frame.style.gridTemplateColumns).toBe(before);
   });
 
@@ -142,10 +143,14 @@ describe('/trade/perps, the new perp desk', () => {
     const group = ticket().querySelector('.pd-panel-head .color-chip')!.getAttribute('data-group');
     expect(key!.getAttribute('aria-label')).toBe(`Link group ${group}, on BTC-PERP`);
     act(() => key!.click());
-    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    expect(items.map((el) => el.textContent)).toContain(`Link group ${group} (in use)`);
-    const join = items.find((el) => /^Link to group \d$/.test(el.textContent ?? ''))!;
-    const to = join.textContent!.slice(-1);
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+    expect(items.map((el) => el.querySelector('.color-chip')?.getAttribute('data-group'))).toEqual(['1', '2', '3', '4']);
+    expect(items.filter((el) => el.getAttribute('aria-checked') === 'true').map((el) => el.textContent)).toEqual([
+      `Link group ${group}BTC-PERP`,
+    ]);
+    const join = items.find((el) => el.getAttribute('aria-checked') === 'false')!;
+    const to = join.querySelector('.color-chip')!.getAttribute('data-group')!;
+    expect(join.textContent).toMatch(new RegExp(`^Link to group ${to}`));
     act(() => join.click());
     expect(ticket().querySelector('.pd-panel-head .color-chip')!.getAttribute('data-group')).toBe(to);
     expect(host.querySelector('[data-testid="perps-account"] .pd-link-key')).toBeNull();

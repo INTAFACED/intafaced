@@ -61,7 +61,7 @@ async function fundingTab(page, s) {
   const pick = page.getByTestId('venue-contract-list').getByRole('button', { name: `${SYMBOL} · ${venue.name}`, exact: true });
   await pick.click();
   await expect(pick).toHaveAttribute('aria-pressed', 'true');
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Funding', exact: true }).click();
+  await page.getByTestId('perps-blotter').getByRole('button', { name: 'Funding', exact: true }).click();
   const tab = page.getByTestId('venue-funding-tab');
   await expect(tab).toBeVisible({ timeout: 20_000 });
   return tab;

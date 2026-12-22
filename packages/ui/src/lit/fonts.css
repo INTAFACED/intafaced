@@ -44,6 +44,15 @@
   descent-override: 30%;
   line-gap-override: 0%;
 }
+/* The trading desk's face: Inter 4.1 with even figures always on (packages/ui/scripts/desk-face.py). Declared before the desk
+   draws, so no letter is drawn in another face first; its file loads only on a page that names it. */
+@font-face {
+  font-family: 'Inter Desk';
+  font-style: normal;
+  font-display: block;
+  font-weight: 100 900;
+  src: url(./fonts/desk-inter.woff2) format('woff2-variations');
+}
 @font-face {
   font-family: 'Inter Variable';
   font-style: normal;
