@@ -136,6 +136,26 @@ export async function routeChartMarkets(page, { more = false } = {}) {
   });
 }
 
+export async function refuseUnverified(page) {
+  await page.route(/\/api\/v1\/venue\/(markets|book|trades|candles|best-prices)(\?|$)/, (route) =>
+    route.fulfill({
+      status: 403,
+      json: {
+        code: 'PermissionDenied',
+        message: 'Verification tier "basic" required for trade in GB',
+        intafacedCode: 'denied.kyc_required',
+        requiredTier: 'basic',
+      },
+    }),
+  );
+  await page.route(/\/api\/v1\/venue\/chart-candles\?/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url().replace('chart-candles', 'candles'), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    return route.fulfill({ status: answer.status, json: { ...answer.json, depth: 720 } });
+  });
+}
+
 export async function connectDeskWallet(page) {
   await page
     .getByTestId('perps-bar')

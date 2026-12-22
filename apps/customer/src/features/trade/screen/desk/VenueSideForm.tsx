@@ -735,7 +735,7 @@ export function VenueSideForm({
       ) : step === 'sign-in' ? (
         <p className="lt-note">{signIn('Sign in to trade')}</p>
       ) : access === 'verify' || access === 'review' ? (
-        <VerifyNote review={access === 'review'} />
+        <VerifyNote review={access === 'review'} quiet={Boolean(desk)} />
       ) : access === 'loading' ? (
         <p className="lt-note">{t('Checking verification')}</p>
       ) : access === 'unread' ? (
@@ -1058,7 +1058,7 @@ export function VenueSideForm({
             market={market}
             side={side}
             value={worth}
-            free={side === 'buy' ? freeQuote : freeBase}
+            free={owner === null ? undefined : side === 'buy' ? freeQuote : freeBase}
             preview={live?.state === 'ok' && live.signature === signature ? live.preview.value : null}
           />
           {worstLine}

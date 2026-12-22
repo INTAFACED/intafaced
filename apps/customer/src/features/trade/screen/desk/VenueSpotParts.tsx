@@ -7,6 +7,7 @@ import type { AsOf, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import {
   FillsTable,
   OrdersTable,
+  ReadProblem,
   OutcomeLine,
   VenueHeader,
   type ActionResult,
@@ -30,7 +31,7 @@ import { spotVenueCopy } from './venue-copy';
 import { spotTicketCopy } from './spot-ticket-copy';
 import { usePanelMarket } from '../perps/panel-market';
 import { RowsNote } from '../perps/link-rows';
-import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
+import { DeskEmpty } from '../perps/desk-empty';
 import type { VenueOrderType, VenueSide } from './venue-desk';
 import type { TicketHandle } from './VenueSideForm';
 import type { ChartOrderHost } from '../../../charts';
@@ -65,8 +66,16 @@ function useSpotRows(orders: SpotOrders, onTrade: () => void) {
   const only = desktop ? at : null;
   const open = orders.account.openOrders;
   const shown = only ? keptRows(open.data, (symbol) => symbol === only.symbol) : open.data;
-  const empty = (kind: DeskEmptyKind, text: string) =>
-    desktop ? { empty: <DeskEmpty kind={kind} text={text} asset={only?.asset ?? orders.market.baseAsset} onTrade={onTrade} /> } : undefined;
+  const resting = open.data ? open.data.value : [];
+  const empty = (kind: 'orders' | 'history', none: string) => {
+    if (!desktop) return undefined;
+    const read = kind === 'orders' ? open : orders.account.fills;
+    if (read.failure && !read.data) return { empty: <ReadProblem failure={read.failure} venueName={orders.status.venue.displayName} /> };
+    if (orders.owner && !read.data)
+      return { empty: <p className="lt-quiet">{s(kind === 'orders' ? 'Orders reading' : 'Fills reading')}</p> };
+    const text = orders.owner ? none : s(kind === 'orders' ? 'Orders show here' : 'Fills show here');
+    return { empty: <DeskEmpty kind={kind} text={text} asset={only?.asset ?? orders.market.baseAsset} onTrade={onTrade} /> };
+  };
   const table = {
     orders: shown,
     read: { failure: open.failure, venueName: orders.status.venue.displayName },
@@ -76,7 +85,7 @@ function useSpotRows(orders: SpotOrders, onTrade: () => void) {
     desk: empty('orders', only ? s('No orders on market', { asset: only.asset }) : v('No open orders')),
   };
   const note = desktop ? <RowsNote total={open.data?.value.length} shown={shown?.value.length} /> : null;
-  return { only, desktop, table, note, empty };
+  return { only, desktop, table, resting, note, empty };
 }
 
 function SpotOpenOrders({ orders, onTrade }: { orders: SpotOrders; onTrade: () => void }) {
@@ -115,10 +124,11 @@ export function SpotTables({
   const s = spotTicketCopy.useCopy().t;
   const words = venueOrdersCopy.useCopy().t;
   const { status, market, markets, owner, account, run, cancel, finished, tagOf } = orders;
-  const { only, desktop, table, note, empty } = useSpotRows(orders, onTrade);
+  const { only, desktop, table, resting, note, empty } = useSpotRows(orders, onTrade);
   const isPerpetual = perpetualIn(markets);
   const listed = (symbol: string) => (only ? symbol === only.symbol : !isPerpetual(symbol));
-  const held = account.positions.data?.value.length ?? 0;
+  const perpetuals = account.positions.data;
+  const held = perpetuals ? perpetuals.value.length : 0;
   return (
     <div className="lt-panel" data-testid="venue-bottom">
       <Tabs
@@ -160,7 +170,7 @@ export function SpotTables({
         {desktop && owner ? <SpotPendingOrders owner={owner} market={market} markets={markets} only={only?.symbol ?? null} /> : null}
         <VenueDeadMan status={status} owner={owner} run={run} />
         <VenueCancelMany
-          orders={account.openOrders.data?.value ?? []}
+          orders={resting}
           market={market}
           markets={markets}
           status={status}
@@ -255,6 +265,7 @@ function spotKeys({ openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fil
 
 export function SpotDeskFrame({
   frame,
+  access,
   orders,
   shown: shownMarket,
   keys: ticketKeys,
@@ -271,6 +282,7 @@ export function SpotDeskFrame({
   dialogs,
 }: {
   frame: DeskFrame;
+  access?: 'verify' | 'review';
   orders: SpotOrders;
   shown: VenueMarket;
   keys: SpotTicketKeys;
@@ -294,6 +306,8 @@ export function SpotDeskFrame({
   const elsewhere = (shown: VenueMarket): ChartLayers['toTicket'] => {
     return (side, fill) => openDeskOn(shown, 'spot', { side, fill });
   };
+  const open = orders.account.openOrders.data;
+  const restingOn = (symbol: string) => (open ? open.value.filter((order) => order.symbol === symbol).length : 0);
   const layers: ChartLayers = {
     orders: (host) => chartOrders(host, market),
     lines: [],
@@ -301,7 +315,7 @@ export function SpotDeskFrame({
     owner,
     position: null,
     positionUnread: false,
-    openOrders: orders.account.openOrders.data?.value.length ?? 0,
+    openOrders: restingOn(market.symbol),
     ticketSide: ticketKeys.side,
     toTicket,
     limitTif: limitTimeInForce(useDeskView().orders, market.timeInForce),
@@ -319,7 +333,7 @@ export function SpotDeskFrame({
     ),
     alerts: (
       <>
-        <ActionLimitWarning venueName={status.venue.displayName} />
+        {access ? null : <ActionLimitWarning venueName={status.venue.displayName} />}
         {pending}
       </>
     ),
@@ -334,7 +348,14 @@ export function SpotDeskFrame({
     ),
     spotChart: chart,
     layersFor: (shown) =>
-      shown.symbol === market.symbol ? layers : { ...layers, orders: (host) => chartOrders(host, shown), toTicket: elsewhere(shown) },
+      shown.symbol === market.symbol
+        ? layers
+        : {
+            ...layers,
+            orders: (host) => chartOrders(host, shown),
+            openOrders: restingOn(shown.symbol),
+            toTicket: elsewhere(shown),
+          },
     toTicketOn: (shown) => (shown.symbol === market.symbol ? toTicket : elsewhere(shown)),
     ticket,
     nextStep: null,
@@ -353,7 +374,7 @@ export function SpotDeskFrame({
     question: null,
   };
   return (
-    <div className="xd" data-testid="if-desk" data-market={market.symbol} data-venue="on">
+    <div className="xd" data-testid="if-desk" data-market={market.symbol} data-venue="on" data-access={access}>
       <FrameHost frame={frame} parts={parts} />
       {dialogs}
     </div>
