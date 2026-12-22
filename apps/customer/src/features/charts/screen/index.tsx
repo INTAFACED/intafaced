@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useAppProduct } from '@intafaced/ui/app';
+import { Key, useAppProduct } from '@intafaced/ui/app';
 import type { ScreenProps } from '../../../app/screen-types';
 import { useEventListener, useWhenSet } from '../../../shared/outside';
 import { useDeviceSetting } from '../../trade';
@@ -105,8 +105,14 @@ function TradeLink({ symbol }: { symbol: string }) {
     );
   const venueMarket = venue?.markets.find((m) => m.symbol === symbol);
   const href = venueMarket?.kind === 'perpetual' ? `/trade/futures/${pairOf(symbol)}` : `/trade/spot/${pairOf(symbol)}`;
+  if (desktop)
+    return (
+      <Key variant="lime" href={href} data-testid="cw-link">
+        {t('Trade this market')}
+      </Key>
+    );
   return (
-    <a data-testid="cw-link" className={desktop ? 'cw-link app-key--lime' : 'cw-link'} href={href}>
+    <a data-testid="cw-link" className="cw-link" href={href}>
       {t('Trade this market')}
     </a>
   );

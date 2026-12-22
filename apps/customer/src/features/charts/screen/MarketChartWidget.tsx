@@ -28,7 +28,7 @@ import {
   type PriceBasis,
 } from './chart-style';
 import { chartsCopy } from './copy';
-import { Button, Field, Menu, refusalCopy, Select, Skeleton, StateBlock } from './deps';
+import { Button, DateInput, Field, Menu, refusalCopy, Select, Skeleton, StateBlock } from './deps';
 import { HISTORY_DEPTH, locateDate, useChartHistory, withHistory } from './history';
 import { REPLAY_SPEEDS, replayBars, replayStart, useReplay, type ReplayRefusal, type ReplaySpeed } from './replay';
 import { isStreamInterval, mergeLive, useCandleStream } from './live-candles';
@@ -41,7 +41,6 @@ import { CandleCountdown } from './CandleCountdown';
 import { ChartAlerts } from './alerts/ChartAlerts';
 import { CompareTools } from './CompareTools';
 import { useNow } from '../../trade';
-import { DateInput } from '@intafaced/ui/lit';
 import { stamp } from '../../../shared/time';
 
 function toolsOpenAtFirst(): boolean {

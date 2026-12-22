@@ -324,9 +324,12 @@
     color: var(--app-text-2);
   }
   .mk-head .mk-unpriced {
-    flex: none;
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
     color: var(--app-text-3);
     font-size: var(--mk-micro);
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
   .mk-other b {
@@ -516,16 +519,16 @@
     inline-size: 12em;
   }
   .mk-grid th[data-col='volume'] {
-    inline-size: 6.5em;
+    inline-size: 7.5em;
   }
   .mk-grid th[data-col='funding'] {
-    inline-size: 7.5em;
+    inline-size: 8.5em;
   }
   .mk-grid th[data-col='interest'] {
     inline-size: 5.5em;
   }
   .mk-grid th[data-col='spread'] {
-    inline-size: 5em;
+    inline-size: 5.5em;
   }
   .mk-grid th[data-col='hold'] {
     inline-size: 13em;
@@ -688,59 +691,59 @@
   .mk-state {
     padding: var(--app-sp-5) var(--mk-gutter);
   }
-  @container mk-table (max-width: 1207px) {
+  @container mk-table (max-width: 1237px) {
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='range'],
     .mk-grid:has(th[data-col='hold']) .mk-full {
       display: none;
     }
   }
-  @container mk-table (max-width: 1063px) {
+  @container mk-table (max-width: 1093px) {
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='chart'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 991px) {
+  @container mk-table (max-width: 1021px) {
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='spread'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 961px) {
+  @container mk-table (max-width: 991px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='range'],
     .mk-grid:not(:has(th[data-col='hold'])) .mk-full {
       display: none;
     }
   }
-  @container mk-table (max-width: 931px) {
+  @container mk-table (max-width: 955px) {
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='interest'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 865px) {
+  @container mk-table (max-width: 889px) {
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='funding'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 817px) {
+  @container mk-table (max-width: 847px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='chart'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 775px) {
+  @container mk-table (max-width: 787px) {
     .mk-grid :is(th, td)[data-col='hold'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 745px) {
+  @container mk-table (max-width: 775px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='spread'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 685px) {
+  @container mk-table (max-width: 709px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='interest'] {
       display: none;
     }
   }
-  @container mk-table (max-width: 619px) {
+  @container mk-table (max-width: 643px) {
     .mk-grid:not(:has(th[data-col='hold'])) :is(th, td)[data-col='funding'] {
       display: none;
     }
@@ -1208,16 +1211,6 @@
   .cw-page[data-workbench] :is(.cw-option, .dw-tool, .dw-toggle, .wl-btn, .st-bar button):hover:not(:disabled) {
     box-shadow: inset 0 0 0 var(--app-hairline) var(--app-line-2);
   }
-  .cw-page[data-workbench] .cw-head a.cw-link.app-key--lime {
-    display: inline-flex;
-    align-items: center;
-    background: var(--app-key);
-    color: var(--app-on-key);
-    text-decoration: none;
-  }
-  .cw-page[data-workbench] .cw-head a.cw-link.app-key--lime:hover {
-    background: var(--app-key-hover);
-  }
   .cw-page[data-workbench] .cw-option[aria-pressed='true'],
   .cw-page[data-workbench] .dw-tool[aria-pressed='true'],
   .cw-page[data-workbench] .dw-toggle[aria-pressed='true'],
@@ -1396,8 +1389,32 @@
   .cw-side .dw-link:hover:not(:disabled) {
     color: var(--app-text-1);
   }
-  .cw-side .dw-note {
+  .cw-side :is(.dw-note, .dw-hint) {
+    margin: 0;
     color: var(--app-text-3);
+  }
+  .cw-page[data-workbench] .cw-side .dw-text-field {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    justify-items: stretch;
+    gap: var(--app-sp-2);
+    inline-size: 100%;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    text-align: start;
+  }
+  .cw-page[data-workbench] .cw-side .dw-text-field :is(input, select, button) {
+    inline-size: 100%;
+    min-block-size: var(--app-chip-h);
+    padding: 0 var(--app-sp-2);
+    border: 0;
+    border-radius: var(--app-r-field);
+    background: var(--app-portfolio-mark);
+    box-shadow: none;
+    color: var(--app-text-1);
+    font-size: var(--app-t-label);
+    text-align: start;
   }
   .cw-tools--docked {
     display: flex;
@@ -1563,6 +1580,72 @@
     gap: var(--app-sp-1) var(--app-sp-2);
     min-block-size: var(--app-row-receipt);
   }
+  .cw-page[data-workbench] .st-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-sp-1) var(--app-sp-3);
+    padding: var(--app-sp-1) 0;
+    border: 0;
+    background: none;
+  }
+  .cw-page[data-workbench] .st-row-name {
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+  }
+  .cw-page[data-workbench] .st-pane {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0 var(--app-sp-3);
+  }
+  .cw-page[data-workbench] .st-pane-button {
+    min-block-size: var(--app-chip-h);
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    font-weight: var(--app-w-label);
+  }
+  .cw-page[data-workbench] .st-pane-button:hover:not(:disabled) {
+    color: var(--app-text-1);
+  }
+  .cw-page[data-workbench] .st-pane-button:disabled {
+    color: var(--app-text-3);
+  }
+  .cw-page[data-workbench] .st-check {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--app-sp-1);
+    color: var(--app-text-2);
+  }
+  .cw-page[data-workbench] .st-check input[type='checkbox'] {
+    accent-color: var(--app-portfolio-accent);
+  }
+  .cw-page[data-workbench] .lt-toolbar[data-testid='chart-trading'] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-sp-2);
+    padding: var(--app-sp-1) var(--mk-gutter);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .cw-page[data-workbench] .lt-toolbar[data-testid='chart-trading'] > button {
+    min-block-size: var(--app-chip-h);
+    padding: 0 var(--app-sp-2);
+    border: 0;
+    border-radius: var(--app-r-chip);
+    background: var(--app-portfolio-mark);
+    color: var(--app-text-1);
+    font-size: var(--app-t-label);
+  }
+  .cw-page[data-workbench] .cw-source {
+    margin: 0;
+    padding: var(--app-sp-1) var(--mk-gutter);
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+  }
   .cw-page[data-workbench] .cw-feed {
     margin: 0;
     padding: var(--app-sp-1) var(--mk-gutter);
@@ -1582,7 +1665,7 @@
   }
   @media (max-width: 1279px) {
     .mk-overview {
-      grid-template-columns: minmax(0, 1fr) var(--mk-rail);
+      grid-template-columns: minmax(0, 1fr) minmax(var(--mk-rail), 0.8fr);
     }
     .mk-overview > .mk-risk {
       display: none;

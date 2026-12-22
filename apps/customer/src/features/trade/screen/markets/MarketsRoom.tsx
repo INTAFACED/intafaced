@@ -224,11 +224,13 @@ function Room({ path, search }: ScreenProps) {
   const refused = markets.status === 'refused' ? refusalCopy(markets.code) : null;
   const tickersRefused = tickers.status === 'refused' ? refusalCopy(tickers.code) : null;
   const tabs = [
-    { id: 'all' as const, label: t('All markets'), count: allPool.length },
-    { id: 'favorites' as const, label: t('Watchlist'), count: favoriteCount, testId: 'mkt-tab-favorites' },
-    ...(personal ? [{ id: 'held' as const, label: t('Held'), count: allPool.filter((e) => heldAssets.has(e.market.base)).length }] : []),
-    { id: 'spot' as const, label: t('Spot'), count: spotPool.length },
-    ...(perpEntries.length > 0 ? [{ id: 'perps' as const, label: t('Perps'), count: perpEntries.length }] : []),
+    { id: 'all' as const, label: t('All {count}', { count: allPool.length }) },
+    { id: 'favorites' as const, label: t('Favorites {count}', { count: favoriteCount }), testId: 'mkt-tab-favorites' },
+    ...(personal
+      ? [{ id: 'held' as const, label: t('Held {count}', { count: allPool.filter((e) => heldAssets.has(e.market.base)).length }) }]
+      : []),
+    { id: 'spot' as const, label: t('Spot') },
+    ...(perpEntries.length > 0 ? [{ id: 'perps' as const, label: t('Perps') }] : []),
     { id: 'gainers' as const, label: t('Gainers') },
     { id: 'losers' as const, label: t('Losers') },
   ];

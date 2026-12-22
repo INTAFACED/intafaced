@@ -48,13 +48,12 @@ for (const [width, height] of [
       await press(buy);
       await press(buy, 'Enter');
     }
-    await press(async () => {
-      const board = page.getByRole('region', { name: 'Featured' });
+    await press(async (row) => {
       if (width >= 1024) {
-        const history = page.getByText('Measure price history', { exact: true });
-        await expect(board).toBeHidden();
-        await history.press('Enter');
+        await row.getByRole('link', { name: /^PURR\/USDC/ }).focus();
+        return page.getByRole('link', { name: 'Open PURR', exact: true });
       }
+      const board = page.getByRole('region', { name: 'Featured' });
       await expect(board).toBeVisible();
       await board.getByRole('group', { name: 'Show a market' }).getByRole('button', { name: 'PURR', exact: true }).click();
       return board.getByRole('link', { name: 'Buy PURR' });
