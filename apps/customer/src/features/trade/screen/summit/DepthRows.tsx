@@ -43,14 +43,15 @@ export const BookRow = memo(function BookRow(row: BookRowProps) {
         >
           {row.priceWords}
         </Button>
-        <span className="dp-verb" aria-hidden="true">
-          {row.verb}
-        </span>
+        {row.mine ? null : (
+          <span className="dp-verb" aria-hidden="true">
+            {row.verb}
+          </span>
+        )}
       </td>
       {row.showMine ? (
         <td className="dp-mine" data-testid={row.mine ? 'perps-book-mine' : undefined}>
-          {row.mine}
-          {row.entry ? <span className="dp-entry">{row.entry}</span> : null}
+          {row.mine ?? (row.entry ? <span className="dp-entry">{row.entry}</span> : null)}
         </td>
       ) : null}
       <td data-testid="perps-book-amount">{row.size}</td>
@@ -84,6 +85,7 @@ export interface LadderRowProps {
   best: DepthSide | null;
   last: string | null;
   entry: string | null;
+  entryLane: 'buy' | 'sell' | null;
   tabbable: boolean;
   buySize: string | null;
   buyShare: string;
@@ -117,6 +119,8 @@ export const LadderRow = memo(function LadderRow(row: LadderRowProps) {
           <span className="dp-mine" data-testid="perps-book-mine">
             {mine}
           </span>
+        ) : row.entry && row.entryLane === pick ? (
+          <span className="dp-entry">{row.entry}</span>
         ) : (
           <span className="dp-verb" aria-hidden="true">
             {buy ? row.buyVerb : row.sellVerb}
@@ -130,7 +134,7 @@ export const LadderRow = memo(function LadderRow(row: LadderRowProps) {
       {cell('buy')}
       <th scope="row" data-testid="perps-book-price" data-last={row.last ? '' : undefined}>
         {row.priceWords}
-        {row.last || row.entry ? <span className="dp-tag">{row.entry ?? row.last}</span> : null}
+        {row.last ? <span className="lit-sr"> {row.last}</span> : null}
       </th>
       {cell('sell')}
     </tr>

@@ -145,6 +145,11 @@
   position: absolute;
   inset: 0;
 }
+.dp .dp-table[data-view] tbody .lit-button[data-pick]:is(:hover, :active),
+.dp .dp-table:not([data-view='ladder']) tbody tr:is(:hover, :active) > td,
+.dp .dp-table[data-view='ladder'] tbody tr:is(:hover, :active) > th {
+  background-image: none;
+}
 .dp-table .lit-button:focus-visible {
   outline: none;
 }
@@ -153,10 +158,12 @@
   outline-offset: -2px;
 }
 .dp-table tr[data-side='ask'] {
+  --dp-verb: var(--market-up-text);
   --dp-ink: var(--market-down-text);
   --dp-fill: color-mix(in srgb, var(--market-down-text) 13%, transparent);
 }
 .dp-table tr[data-side='bid'] {
+  --dp-verb: var(--market-down-text);
   --dp-ink: var(--market-up-text);
   --dp-fill: color-mix(in srgb, var(--market-up-text) 13%, transparent);
 }
@@ -176,10 +183,14 @@
 .dp-verb {
   position: absolute;
   display: none;
+  inset-block: 0;
+  block-size: 1rem;
+  margin-block: auto;
   padding-inline: 0.25rem;
   border-radius: var(--lit-radius-chip);
   background: var(--ds-summit-raised);
-  color: var(--dp-ink);
+  color: var(--dp-verb);
+  line-height: 1rem;
   font-size: var(--lit-type-caption-size);
   font-weight: 650;
   pointer-events: none;
@@ -191,11 +202,13 @@
   display: inline;
 }
 .dp-table .dp-mine {
+  text-align: center;
+}
+.dp-table td.dp-mine {
   color: var(--lit-text-1);
   font-weight: 650;
 }
-.dp-entry,
-.dp-tag {
+.dp-entry {
   display: inline-block;
   padding-inline: 0.1875rem;
   border: 1px solid var(--ds-summit-border-strong);
@@ -273,6 +286,14 @@
   display: inline-flex;
   gap: 0.5rem;
 }
+.dp-taken > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.1875rem;
+}
+.dp-taken .dp-name {
+  margin: 0;
+}
 .dp-taken [data-side='buy'] {
   color: var(--market-up-text);
 }
@@ -289,14 +310,16 @@
 .dp-table[data-view='ladder'] tbody tr {
   box-shadow: inset 0 -1px 0 var(--ds-summit-edge);
 }
-.dp-table[data-view='ladder'] td[data-lane='buy'] {
+.dp .dp-table[data-view='ladder'] tbody tr > td[data-lane='buy'] {
   --dp-ink: var(--market-up-text);
+  --dp-verb: var(--market-up-text);
   --dp-fill: color-mix(in srgb, var(--market-up-text) 16%, transparent);
   background: linear-gradient(to left, var(--dp-fill) calc(100% * var(--dp-share)), transparent 0);
   justify-items: end;
 }
-.dp-table[data-view='ladder'] td[data-lane='sell'] {
+.dp .dp-table[data-view='ladder'] tbody tr > td[data-lane='sell'] {
   --dp-ink: var(--market-down-text);
+  --dp-verb: var(--market-down-text);
   --dp-fill: color-mix(in srgb, var(--market-down-text) 16%, transparent);
   background: linear-gradient(to right, var(--dp-fill) calc(100% * var(--dp-share)), transparent 0);
   justify-items: start;
@@ -307,11 +330,11 @@
 .dp-table[data-view='ladder'] td .lit-button {
   min-block-size: 1rem;
 }
-.dp-table[data-view='ladder'] td:is(:hover, :focus-within) {
+.dp .dp-table[data-view='ladder'] tbody tr > td[data-lane]:is(:hover, :focus-within) {
   background-color: var(--ds-summit-wash);
   box-shadow: inset 0 0 0 1px var(--ds-summit-border-strong);
 }
-.dp-table[data-view='ladder'] td .dp-mine {
+.dp-table[data-view='ladder'] td :is(.dp-mine, .dp-entry) {
   position: absolute;
   padding-inline: 0.1875rem;
   border: 1px solid var(--dp-ink);
@@ -320,10 +343,10 @@
   font-size: var(--lit-type-caption-size);
   pointer-events: none;
 }
-.dp-table[data-view='ladder'] td[data-lane='buy'] :is(.dp-mine, .dp-verb) {
+.dp-table[data-view='ladder'] td[data-lane='buy'] :is(.dp-mine, .dp-entry, .dp-verb) {
   inset-inline-start: 0.125rem;
 }
-.dp-table[data-view='ladder'] td[data-lane='sell'] :is(.dp-mine, .dp-verb) {
+.dp-table[data-view='ladder'] td[data-lane='sell'] :is(.dp-mine, .dp-entry, .dp-verb) {
   inset-inline-end: 0.125rem;
 }
 .dp-table[data-view='ladder'] td:is(:hover, :focus-within) .dp-verb {
@@ -346,13 +369,6 @@
 .dp-table[data-view='ladder'] th[data-last] {
   box-shadow: inset 0 0 0 1px var(--lit-text-1);
   color: var(--lit-text-1);
-}
-.dp-table[data-view='ladder'] th .dp-tag {
-  position: absolute;
-  inset-block-start: -0.4375rem;
-  inset-inline-end: 0.125rem;
-  background: var(--ds-summit-raised);
-  z-index: 1;
 }
 .dp-table[data-view='tape'] td:first-child {
   color: var(--dp-ink, var(--ds-summit-secondary));

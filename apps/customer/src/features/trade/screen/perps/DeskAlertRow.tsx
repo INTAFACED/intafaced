@@ -75,7 +75,11 @@ export function DeskAlertRow({
       : firedMark
         ? t('Fired when at', { when: when(lastFired), price: firedMark })
         : t('Fired when', { when: when(lastFired) });
-  const end = row.expiresAt ? t(state === 'ended' ? 'Ended when' : 'Until when', { when: when(row.expiresAt) }) : t('No end');
+  const end = row.expiresAt
+    ? t(state === 'ended' ? 'Ended when' : 'Until when', { when: when(row.expiresAt) })
+    : state === 'waiting' || state === 'paused'
+      ? t('No end')
+      : null;
   return (
     <li className="pda-row" data-state={state} data-testid="perps-alert-row">
       <span className="pda-row-market">
@@ -102,7 +106,8 @@ export function DeskAlertRow({
           </span>
         ) : null}
         <span className="pda-row-note" data-testid="perps-alert-when">
-          {end} · {t('Changed when', { when: when(row.updatedAt ?? row.createdAt) })}
+          {end ? `${end} · ` : ''}
+          {t('Changed when', { when: when(row.updatedAt ?? row.createdAt) })}
         </span>
         {row.stopReason === 'burst' ? <span className="pda-row-note">{t('Burst stop')}</span> : null}
         {watched.kind === 'ours' ? <OwnPriceNote market={watched.market} /> : null}

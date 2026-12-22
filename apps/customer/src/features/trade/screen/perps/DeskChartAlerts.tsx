@@ -92,6 +92,14 @@ function PointerBell({ host, market }: { host: ChartHost; market: VenueMarket })
     erase: ({ host: had, follow: heard }) => had.chart.unsubscribeCrosshairMove(heard),
   });
   useEventListener(stage, 'pointerleave', hide);
+  useEventListener<PointerEvent>(
+    stage,
+    'pointerdown',
+    (press) => {
+      if (!(press.target instanceof Node && key.current?.contains(press.target))) hide();
+    },
+    true,
+  );
   return stage
     ? createPortal(
         <span ref={key} hidden className="pda-at-pointer">
