@@ -14,16 +14,11 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 7
+      max-parallel: 1
       matrix:
         include:
-          - { pr: 16662, k: rust, g: 'A01,A02' }
-          - { pr: 16662, k: rust, g: 'A03,A04' }
-          - { pr: 16662, k: rust, g: 'A05,A06' }
-          - { pr: 16662, k: rust, g: 'A07,A08' }
-          - { pr: 16662, k: rust, g: 'A09,A10' }
-          - { pr: 16662, k: rust, g: 'A11,A12' }
-          - { pr: 16662, k: rust, g: 'A13,A14' }
+          - { pr: old, k: ts, g: 'T02,T05,T06,T07,T09,T10,T14,T16' }
+          - { pr: old, k: ts, g: 'T18,T21,T22,T23,T27,T32,T36' }
     services:
       postgres:
         image: postgres:16-alpine
@@ -35,7 +30,7 @@ jobs:
         ports: ['6379:6379']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: 'refs/pull/${{ matrix.pr }}/head' }
+        with: { ref: '8d336ee1c351238c30fe9643233a8f0c92ff8fe9' }
       - name: The cut's newest version, with the checker's own files beside it
         run: |
           git log -1 --format='LOOKING AT %H'
@@ -70,7 +65,7 @@ jobs:
       - name: Planted mistakes, TypeScript
         if: matrix.k == 'ts' && matrix.g != 'replay'
         env: { G: '${{ matrix.g }}' }
-        run: python3 checker/run.py "$G"
+        run: python3 checker/run_old.py "$G"
       - name: Planted mistakes, Rust
         if: matrix.k == 'rust'
         env:
