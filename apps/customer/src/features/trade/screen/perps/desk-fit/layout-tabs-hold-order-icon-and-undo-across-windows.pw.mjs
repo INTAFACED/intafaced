@@ -195,7 +195,7 @@ test('desk at 1440x900: a save the account doesn’t take says so without moving
   await inMenu(page, all[0], 'Move right');
   await expect.poll(() => names(page)).toEqual([all[1], all[0], ...all.slice(2)]);
   const notice = page.getByTestId('perps-layouts-problem');
-  await expect(notice).toContainText('not in your account yet');
+  await expect(notice).toContainText('safe on this computer');
   expect(await chart.boundingBox()).toEqual(before);
   answers.down = false;
   await expect(notice).toHaveCount(0, { timeout: 20_000 });
