@@ -114,10 +114,10 @@ interface Obstacles {
 
 export type LayerPart = 'last' | 'clock' | 'name' | `tag:${string}`;
 
+export const AWAY = { display: 'none' } as const;
 export const putAway = (el: HTMLElement, away: boolean) => {
-  const display = away ? 'none' : '';
+  const display = away ? AWAY.display : '';
   if (el.style.display !== display) el.style.display = display;
-  if (el.hidden) el.hidden = false;
 };
 
 export function createTagLayer(onShape: () => void) {
@@ -449,7 +449,7 @@ export function createTagLayer(onShape: () => void) {
       if (!el) return void parts.delete(part);
       parts.set(part, el);
       if (drawn) place(part, el, drawn);
-      else el.hidden = true;
+      else putAway(el, true);
       redraw();
     },
     now: () => drawn,
