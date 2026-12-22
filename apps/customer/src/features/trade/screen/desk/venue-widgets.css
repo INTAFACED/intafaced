@@ -364,6 +364,9 @@
 }
 
 /* The door to an order drawn on the chart is one quiet word at the chart's start, not a bar across every chart. */
+.summit-room .pd-panel[data-type='chart'] [data-testid='chart-trading'] > :is(form, .lt-note) {
+  padding-inline: 0.875rem;
+}
 .summit-room .pd-panel[data-type='chart'] [data-testid='chart-trading'] > button {
   align-self: flex-start;
   inline-size: auto;
@@ -436,7 +439,7 @@
   color: var(--lit-text-2);
 }
 /* The venue's rule for a person's own orders is longer than a control: its words, its list and its note stack. */
-.pd .spot-ticket .spot-more [data-testid='venue-self-trade'] {
+.pd .spot-ticket .spot-more .lt-field[data-testid='venue-self-trade'] {
   display: flex;
   flex-direction: column;
   align-items: stretch;
