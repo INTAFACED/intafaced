@@ -1563,6 +1563,9 @@
     gap: var(--app-sp-3);
     background: var(--app-portfolio-chart);
   }
+  .hd-start .hd-actions {
+    align-items: flex-start;
+  }
   .hd-start .hd-figure {
     flex-direction: column;
     align-items: stretch;
