@@ -264,6 +264,26 @@ describe('/trade/buy on the venue (the beta)', () => {
     expect(world.move).not.toHaveBeenCalled();
   });
 
+  // Catches: a move whose answer was lost leaving a dead key, or being sent again as a new move.
+  it('a move whose answer is lost is unknown, and the next press asks about the same move', async () => {
+    world.balances = [balance('USDC', '5'), balance('USDC-PERP', '20')];
+    world.move
+      .mockReset()
+      .mockRejectedValueOnce(new Error('TEST gone'))
+      .mockResolvedValue({ kind: 'outcome', outcome: { accepted: true } });
+    await render();
+    await act(async () => type('18'));
+    await act(async () => button('Move 13.00 USDC')!.click());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+    await act(async () => button('Confirm move')!.click());
+    expect(sheet().textContent).toContain('We couldn’t confirm the move');
+    await act(async () => button('Check the move')!.click());
+    expect(world.move).toHaveBeenCalledTimes(2);
+    const [first, second] = world.move.mock.calls.map(([action]) => (action as { moveKey: string }).moveKey);
+    expect(first).toBeTruthy();
+    expect(second).toBe(first);
+  });
+
   it('the phone keeps its one press', async () => {
     vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
     try {
