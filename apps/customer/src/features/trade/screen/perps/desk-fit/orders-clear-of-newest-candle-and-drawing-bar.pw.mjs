@@ -107,7 +107,7 @@ for (const [width, height] of [
     const { lines, tags, crosshair } = await read();
     const order = lines.find((line) => line.title === 'Buy 0.1');
     for (const [title, price] of [
-      ['Stop', STOP],
+      ['Stop 0.25', STOP],
       ['Target', TARGET],
     ]) {
       const line = lines.find((one) => one.title === title);

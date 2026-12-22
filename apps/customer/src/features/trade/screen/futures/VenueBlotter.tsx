@@ -451,7 +451,7 @@ function PositionsTable({
   const marketOf = (symbol: string) => perps.find((m) => m.symbol === symbol) ?? null;
   const dialogMarket = open ? marketOf(open.position.symbol) : null;
   const near = useNearLiquidation(rows);
-  const reads = { protections, fills, resting };
+  const reads = said.old ? { protections: null, fills, resting: null } : { protections: exits.data?.protections ?? null, fills, resting };
   const stopFor = new Map(summit ? rows.map((row) => [row.symbol, stopOf(row, reads)] as const) : []);
   const urgency = (row: VenuePosition) => urgencyOf(stopFor.get(row.symbol) ?? { kind: 'unread' }, near.has(row.symbol));
   const sorting = useDeskTable(

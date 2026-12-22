@@ -244,6 +244,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Side buy': 'Buy',
   'Side sell': 'Sell',
   'Mark stop': 'Stop',
+  'Mark stop size': 'Stop {size}',
   'Mark target': 'Target',
   'Mark liquidation': 'Liq.',
   O: 'O',

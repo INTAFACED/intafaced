@@ -1017,7 +1017,15 @@
   }
   & [data-order-first] {
     gap: 0.5625rem;
+    min-block-size: 0;
     font-size: var(--lit-type-label-size);
+  }
+  /* The keys keep their place and only the lines above them scroll. */
+  & [data-order-first] > dl {
+    flex: 0 1 auto;
+    min-block-size: 8rem;
+    overflow-y: auto;
+    scrollbar-width: thin;
   }
   & [data-order-first] .lt-kv > div {
     padding: 0.3125rem 0;
@@ -1029,6 +1037,15 @@
   & [data-order-first] .lt-kv > div :is(dd, dt) {
     font-size: var(--lit-type-label-size);
     line-height: 1rem;
+  }
+  /* What the order leaves held and how much of it has a stop: rows of one height, so the figures read as one group. */
+  & [data-order-first] .lt-kv > .sm-after {
+    align-items: center;
+    min-height: 1.625rem;
+    padding: 0;
+  }
+  & [data-order-first] .lt-kv > .sm-after dd {
+    font-weight: 500;
   }
   & [data-order-first] dt {
     color: var(--ds-summit-secondary);
@@ -1042,6 +1059,30 @@
   }
   & [data-order-first] > .lt-row > button:first-child {
     flex: 1;
+  }
+}
+/* How much of what is held has a stop, in the review and in the answer under it. */
+.pd :is(.sm-after dd > span, .sm-cover-said) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+}
+.pd :is(.sm-after dd[data-short], .sm-cover[data-cover='short'] .sm-cover-said) {
+  color: var(--ds-summit-link-amber);
+}
+.pd .sm-cover {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.625rem;
+  font-size: var(--lit-type-label-size);
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  & > p {
+    display: grid;
+    margin: 0;
+    font-weight: 500;
   }
 }
 /* A confirm key that waits (a refresh, a tick, an old quote) is the plain dark pill: the lime rim a disabled primary

@@ -84,11 +84,7 @@ export function rAt(net: string | null, riskNet: string | null): string | null {
 export const guardsNow = (order: Pick<VenueOrder, 'trigger' | 'waitsForEntry'>): boolean =>
   order.trigger?.state === 'waiting' && order.waitsForEntry !== true;
 
-export const restingExits = (
-  position: Pick<VenuePosition, 'symbol' | 'side'>,
-  orders: readonly VenueOrder[],
-  role: 'stop_loss' | 'take_profit',
-) =>
+const restingExits = (position: Pick<VenuePosition, 'symbol' | 'side'>, orders: readonly VenueOrder[], role: 'stop_loss' | 'take_profit') =>
   orders.filter(
     (o) =>
       o.symbol === position.symbol &&
