@@ -176,34 +176,6 @@ export function summarizeGenerated(diff, { readBlob = null } = {}) {
     .join('');
 }
 
-const SCREEN_RECORDING = /^diff --git a\/(apps\/customer\/render-record\/[\w.-]+\.html) b\/\1\n/;
-
-export function foldRepeatedRecordings(diff) {
-  if (Buffer.byteLength(diff) <= FOLD_MIN_BYTES) return diff;
-  const shown = new Map();
-  return diff
-    .split(/^(?=diff --git )/m)
-    .map((part) => {
-      const path = SCREEN_RECORDING.exec(part)?.[1];
-      if (!path) return part;
-      const [head, ...hunks] = part.split(/^(?=@@ )/m);
-      const folded = hunks.map((hunk) => {
-        const at = hunk.slice(0, hunk.indexOf('\n'));
-        const changed = hunk.split('\n').filter((l) => /^[-+\\]/.test(l));
-        const key = changed.join('\n');
-        const first = shown.get(key);
-        if (!first) {
-          shown.set(key, `${path} ${at}`);
-          return hunk;
-        }
-        const same = `${at}\n[the same ${changed.length} changed lines, byte for byte, as ${first}, shown whole there; only the unchanged lines around them may differ]\n`;
-        return same.length < hunk.length ? same : hunk;
-      });
-      return [head, ...folded].join('');
-    })
-    .join('');
-}
-
 export function summarizeDeleted(diff, readFile) {
   if (Buffer.byteLength(diff) <= FOLD_MIN_BYTES) return diff;
   return diff
@@ -878,7 +850,6 @@ export function composeBrief(briefText, diff, entries = loadOwnerDecisions()) {
 }
 
 export const REVIEW_TIERS = {
-  skip: { name: 'skip', effort: null, maxTurns: 0, maxBudget: 0 },
   'docs-only': { name: 'docs-only', effort: 'low', maxTurns: 8, maxBudget: 1 },
   'test-signal': { name: 'test-signal', effort: 'low', maxTurns: 10, maxBudget: 1 },
   'ui-room': { name: 'ui-room', effort: 'low', maxTurns: 18, maxBudget: 3 },
@@ -888,7 +859,6 @@ export const REVIEW_TIERS = {
 
 export const HIGH_RISK_PATH =
   /^(?:packages\/(?:ledger-client|money-math|auth)\/|packages\/config\/src\/freeze-authority\.ts$|packages\/db\/src\/migrate\.ts$|services\/svc-(?:ledger|bank|pay|trade|identity|ops)\/|crates\/)/;
-export const SKIP_ONLY_PATH = /^apps\/customer\/render-record\/[^/]+\.html$/;
 const DOC_ONLY_PATH = /^(?:docs\/.*\.md$|[^/]+\.md$)/;
 const UNIT_TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 
@@ -911,8 +881,7 @@ export function reviewTier({ files, diff = '', hasTests = false }) {
   const judged = list.some(judgedFile);
   if (gate || highRisk || delTest || cited || hasTests || judged) return REVIEW_TIERS.deep;
   const room = list.some(drawsRoom);
-  if (list.every((f) => SKIP_ONLY_PATH.test(f))) return REVIEW_TIERS.skip;
-  if (!room && list.every((f) => DOC_ONLY_PATH.test(f) || SKIP_ONLY_PATH.test(f))) return REVIEW_TIERS['docs-only'];
+  if (!room && list.every((f) => DOC_ONLY_PATH.test(f))) return REVIEW_TIERS['docs-only'];
   if (list.every((f) => UNIT_TEST_FILE.test(f))) return REVIEW_TIERS['test-signal'];
   if (room) return REVIEW_TIERS['ui-room'];
   return REVIEW_TIERS.standard;
@@ -1616,12 +1585,6 @@ export async function writeReviewInputs(
   };
   const hasTests = existsSync(join(tests, 'prompt.txt'));
   const tier = reviewTier({ files: diffPaths(diff), diff, hasTests });
-  if (tier.name === 'skip') {
-    const why = `note: deterministic-skip: only render recordings changed (${diffPaths(diff).slice(0, 3).join(', ')}); covered by deterministic CI gates (ci-review.mjs reviewTier)`;
-    writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict: 'PASS', findings: [why] }));
-    writeFileSync(join(dir, 'skip-reviewer'), '1');
-    return `deterministic-skip for #${pr} at ${head}: ${bytes} bytes; PASS without calling the reviewer`;
-  }
   writeFileSync(join(dir, 'tier.txt'), tier.name);
   writeFileSync(join(dir, 'effort.txt'), tier.effort);
   writeFileSync(join(dir, 'max-turns.txt'), String(tier.maxTurns));
@@ -1694,7 +1657,7 @@ async function sourcesAsText(diff, pull, repo) {
 }
 
 export function prepareReviewDiff(diff, { readBlob = null, readFile } = {}) {
-  return summarizeDeleted(foldRepeatedRecordings(summarizeGenerated(diff, { readBlob })), readFile);
+  return summarizeDeleted(summarizeGenerated(diff, { readBlob }), readFile);
 }
 
 export async function readCompareDiff({
