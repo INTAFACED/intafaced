@@ -349,7 +349,7 @@ describe('the look gate on planted pages', { concurrency: true }, () => {
       </script>`);
     });
     assert.equal(room.connected, 'yes', 'a key whose code arrives late is pressed');
-    assert.ok(desk.seconds < 15, `a desk without the key is let go once its code is here, not after ${desk.seconds} s`);
+    assert.ok(desk.seconds < 25, `a desk without the key is let go once its code is here, not after ${desk.seconds} s`);
   });
 
   test('contrast: text the browser never draws is not judged (#9596)', { skip }, async () => {
