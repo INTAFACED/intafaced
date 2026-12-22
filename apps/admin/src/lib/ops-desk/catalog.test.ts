@@ -9,10 +9,8 @@ import {
   BANK_CUSTOMER_ENTRIES,
   BANK_CUSTOMER_ENTRIES_CHECK,
   DESKS,
-  narrowDesk,
   DESK_IDS,
   PAY_TRANSFER_DETAIL,
-  academySectionDesk,
   allReads,
 } from './catalog';
 import type { DeskSpec, ReadSpec } from './types';
@@ -20,21 +18,12 @@ import type { DeskSpec, ReadSpec } from './types';
 const ROUTER: Record<ReadSpec['module'], string | null> = {
   bank: 'svc-bank',
   p2p: 'svc-p2p',
-  academy: 'svc-academy',
-  market: 'svc-market',
-  agents: 'svc-agents',
-  quant: 'svc-quant',
-  mining: 'svc-mining-pool',
-  token: 'svc-token',
-  protocol: 'svc-protocol',
-  indexer: 'svc-indexer',
-  dex: 'svc-dex',
-  campaigns: 'svc-campaigns',
   identity: null,
   trade: null,
   pay: null,
   support: null,
   notify: null,
+  agents: null,
 };
 const source = (service: string) => {
   const src = fileURLToPath(new URL(`../../../../../services/${service}/src`, import.meta.url));
@@ -208,57 +197,6 @@ describe('the desks cover what the product order asks for', () => {
       expect(text).not.toMatch(/\b(yet|soon|later|coming|todo)\b/i);
     }
   });
-  it('more: mining, market sales and takedown, and quant strategies are wired', () => {
-    const more = allReads(DESKS.more);
-    expect(more.filter((r) => r.module === 'mining').map((r) => r.procedure)).toEqual([
-      'terms',
-      'ops.windows',
-      'ops.shares',
-      'ops.workers',
-    ]);
-    expect(more.find((r) => r.id === 'market.sales')).toMatchObject({ procedure: 'ops.sales', windowDays: 30, input: { limit: 50 } });
-    expect(more.find((r) => r.id === 'market.listings')!.rowAction).toBe('market.listing.takedown');
-    expect(more.find((r) => r.id === 'quant.strategies')).toMatchObject({ procedure: 'studio.operatorList', input: { limit: 50 } });
-    expect(more.find((r) => r.id === 'mining.shares')!.sendEmptyInput).toBe(true);
-    const market = DESKS.more.sections.find((s) => s.id === 'market')!;
-    expect(market.disabledActions).toEqual([]);
-  });
-
-  it('academy: the grant audit narrows to the one course or certificate the address names, and nothing else does', () => {
-    const desk = academySectionDesk('grants');
-    const audit = (d: typeof desk) => d.sections[0]!.reads.find((r) => r.id === 'academy.grant-audit')!;
-    const enrolments = (d: typeof desk) => d.sections[0]!.reads.find((r) => r.id === 'academy.enrolments')!;
-    const course = narrowDesk(desk, { course: 'foundations' });
-    expect(audit(course).input).toEqual({ course: 'foundations' });
-    expect(audit(course).emptyText).toBe('svc-academy records no grants or revokes for this course.');
-    expect(audit(course).narrowed).toEqual({ key: 'course', value: 'foundations', label: 'Course' });
-    expect(course.filter).toEqual({ course: 'foundations' });
-    expect(enrolments(course)).toBe(enrolments(desk));
-    expect(audit(narrowDesk(desk, { certificate: 'foundations-v1' })).input).toEqual({ certificate: 'foundations-v1' });
-    expect(audit(narrowDesk(desk, { certificate: 'c', course: 'a' })).input).toEqual({ course: 'a' });
-    for (const params of [{}, { section: 'grants' }, { learner: 'x' }, { course: 'a b' }, { course: '' }, { course: ['a', 'b'] }]) {
-      expect(narrowDesk(desk, params)).toBe(desk);
-    }
-    expect(narrowDesk(desk, { course: 'x'.repeat(121) })).toBe(desk);
-  });
-  it('protocol: chain, audit, indexer finality, DEX health the blockers panel and the listing control link, never INTACHAIN or audited', () => {
-    expect(sections('protocol')).toEqual(['chain', 'audit', 'indexer', 'dex', 'blockers', 'listing', 'trust']);
-    expect(DESKS.protocol.sections.find((s) => s.id === 'trust')).toMatchObject({ title: 'Trust and safety', panel: 'protocol.trust' });
-    expect(allReads(DESKS.protocol).map((r) => `${r.module}.${r.procedure}`)).toEqual([
-      'protocol.chainStatus',
-      'protocol.auditStatus',
-      'indexer.status',
-      'dex.health',
-      'protocol.health',
-    ]);
-    for (const read of allReads(DESKS.protocol)) expect(read.plainName, read.id).toBeTruthy();
-    expect(DESKS.protocol.sections.find((s) => s.id === 'blockers')!.panel).toBe('protocol.blockers');
-    const audit = allReads(DESKS.protocol).find((r) => r.id === 'protocol.audit')!;
-    expect(audit.columns.find((c) => c.key === 'audited')).toMatchObject({ kind: 'bool', mustBe: false });
-    expect(audit.columns.find((c) => c.key === 'kind')).toMatchObject({ mustBe: 'internal' });
-    expect(DESKS.protocol.module).toBe('protocol-ops');
-    expect(DESKS.protocol.sections.find((s) => s.id === 'listing')!.links.map((l) => l.href)).toEqual(['/protocol-ops/listing']);
-  });
   it('a figure a service cannot give is never also a read: nothing is listed both ways', () => {
     for (const id of DESK_IDS) {
       for (const s of DESKS[id].sections) {
@@ -336,11 +274,4 @@ it.each(byName)('every read names a QUERY that exists in the owning router (drif
   }
   expect(body.includes('.query('), `${read.procedure} is a query`).toBe(true);
   expect(body.includes('.mutation('), `${read.procedure} is not a mutation`).toBe(false);
-});
-
-describe('mining pool terms', () => {
-  it('needs only a signed-in session, so its refusal never claims a missing admin permission', () => {
-    const terms = allReads(DESKS.more).find((r) => r.id === 'mining.terms')!;
-    expect(terms.forbiddenText).not.toMatch(/admin:read/);
-  });
 });

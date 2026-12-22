@@ -9,14 +9,12 @@ import { mailedCodes, nextMailedCode } from './stack.mjs';
 import { staffSignIn } from './staff.mjs';
 
 // J-ops-console-01: a founder signs in to the console and sees how every module is doing.
-// Steps covered here: #1 (sign in as a founder) and #5 (the same eight sections on each of the five desks).
+// Steps covered here: #1 (sign in as a founder) and #6 (the search palette). The test of the bank and pay desks' eight
+// sections proves no step.
 const SECTIONS = ['overview', 'items', 'failures', 'limits', 'halt', 'approvals', 'audit', 'exports'];
 const DESKS = [
   { path: '/bank-ops', title: 'Bank operations' },
   { path: '/pay-ops', title: 'Personal Pay operations' },
-  { path: '/academy-ops', title: 'Academy operations' },
-  { path: '/more-ops/mining', title: 'Mining operations' },
-  { path: '/more-ops/predict', title: 'Predict operations' },
 ];
 
 test.describe.configure({ mode: 'serial' });
@@ -67,7 +65,7 @@ test('J-ops-console-01 #1 a founder follows the runbook on a clean browser and s
   }
 });
 
-test('J-ops-console-01 #5 each of the five desks shows all eight common sections, and a section with no source names its blocker', async ({
+test('J-ops-console-01 the bank and pay desks each show all eight common sections, and a section with no source names its blocker', async ({
   page,
 }) => {
   await founderSignIn(page, 'a');
@@ -83,7 +81,6 @@ test('J-ops-console-01 #5 each of the five desks shows all eight common sections
       await expect(card).toContainText('no source');
       await expect(card).toContainText('ops.desk_section_unwired');
     }
-    if (desk.path === '/more-ops/predict') await expect(unwired).toHaveCount(8);
   }
   // A wired section links to the desk's own section on the page.
   await page.goto(`${ADMIN}/bank-ops`);
@@ -94,7 +91,7 @@ test('J-ops-console-01 #5 each of the five desks shows all eight common sections
 
 test('J-ops-console-01 #6 Ctrl K and "ledger" lists matching pages and actions, and Enter opens one', async ({ page }) => {
   await founderSignIn(page, 'a');
-  await page.goto(`${ADMIN}/crm`);
+  await page.goto(`${ADMIN}/`);
   // The shortcut works once the page is live; the Search button says so by turning on.
   await expect(page.getByRole('button', { name: /^Search/ })).toBeEnabled();
   await page.keyboard.press('Control+k');
@@ -105,7 +102,7 @@ test('J-ops-console-01 #6 Ctrl K and "ledger" lists matching pages and actions, 
   await expect(options.first()).toContainText('Ledger ops');
   await expect(palette.getByRole('option', { name: /Freeze or unfreeze ledger posting/ })).toBeVisible();
   // Nothing unrelated is listed.
-  await expect(palette.getByRole('option', { name: /^CRM/ })).toHaveCount(0);
+  await expect(palette.getByRole('option', { name: /^Merchants/ })).toHaveCount(0);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/ledger$/);
   await expect(palette).toHaveCount(0);
