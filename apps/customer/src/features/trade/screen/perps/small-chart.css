@@ -66,14 +66,10 @@
     .chart-panel .pdc[data-book='open'] > .pdc-book {
       position: absolute;
       z-index: 5;
-      inset-block: 2rem 0;
+      inset-block: 0;
       inset-inline-end: 0;
       inline-size: 14rem;
       background: var(--ds-summit-raised, var(--lit-solid-bg-raised));
-      /* The ranges and the interval stay in reach under it. */
-      &[data-over='foot'] {
-        inset-block-end: 2.5rem;
-      }
     }
   }
   @container chart (width < 32.5rem) {

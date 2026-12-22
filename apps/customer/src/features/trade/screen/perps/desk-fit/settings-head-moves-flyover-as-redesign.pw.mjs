@@ -28,7 +28,7 @@ for (const [width, height, phone] of [
     expect(grip0.bottom).toBeLessThanOrEqual(head.bottom);
     expect(await sized(dialog.locator('.lt-sheet-title'), 'font-size', 'font-weight')).toEqual({
       'font-size': '13px',
-      'font-weight': phone ? '700' : '580',
+      'font-weight': '700',
     });
     if (phone) {
       expect(Math.round(head.height)).toBe(44);
