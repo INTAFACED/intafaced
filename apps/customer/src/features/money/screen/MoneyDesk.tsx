@@ -1,5 +1,5 @@
 import { useMemo, type MutableRefObject, type ReactNode } from 'react';
-import { Coin, Icon, IconKey, Pairs, Pane, PaneEmpty, PaneRow, Workspace, type Pair } from '@intafaced/ui/app';
+import { Coin, Icon, IconKey, Key, LinkKey, Pairs, Pane, PaneEmpty, PaneRow, Workspace, type Pair } from '@intafaced/ui/app';
 import { div, formatAmount, parseAmount } from '@intafaced/money-math';
 import type { PartnerWithdrawable } from '..';
 import { WalletBar, type VenueUp } from '../../trade';
@@ -219,9 +219,7 @@ export function MoneyDesk(props: DeskProps) {
                       onWithdraw={props.onWithdraw}
                     />
                     <p className="money-desk__links">
-                      <button type="button" className="app-link" onClick={() => props.onMove('pay')}>
-                        {t('Pay yourself row')}
-                      </button>
+                      <LinkKey onPress={() => props.onMove('pay')}>{t('Pay yourself row')}</LinkKey>
                       {isHiddenPath('/verification') ? null : (
                         <a className="app-link" href="/verification">
                           {t('Verification row')}
@@ -312,9 +310,7 @@ function Places({
               {part.id === 'moving' ? (
                 <span>{t(SPLIT_NAME.moving)}</span>
               ) : (
-                <button type="button" className="money-desk__place" onClick={() => onReveal(part.id)}>
-                  {t(SPLIT_NAME[part.id])}
-                </button>
+                <LinkKey onPress={() => onReveal(part.id)}>{t(SPLIT_NAME[part.id])}</LinkKey>
               )}
               <b className="app-num">{placeValue(part, hidden, t)}</b>
               {share !== null ? <small className="app-num">{num.share(share)}</small> : null}
@@ -336,10 +332,11 @@ function Places({
   );
 }
 
-function amountCell(amount: string | null, hidden: boolean, testCell: string, label: string) {
+function amountCell(amount: string | null, hidden: boolean, testCell: string, label: string, none: string) {
+  const empty = amount === null || !/[1-9]/.test(amount);
   return (
-    <td data-cell={testCell} data-label={label} className="app-num" data-empty={amount === null || !/[1-9]/.test(amount) || undefined}>
-      {amount === null || !/[1-9]/.test(amount) ? '—' : <Shown text={num.coin(amount)} hidden={hidden} slot="amount" />}
+    <td data-cell={testCell} data-label={label} className="app-num" data-empty={empty || undefined}>
+      {empty ? none : <Shown text={num.coin(amount)} hidden={hidden} slot="amount" />}
     </td>
   );
 }
@@ -371,24 +368,24 @@ function HoldingsTable({
     ) : (
       <PaneEmpty
         action={
-          <button type="button" className="money-desk__cta" onClick={() => onMove('deposit')}>
+          <Key variant="line" onPress={() => onMove('deposit')}>
             {t('Move deposit')}
-          </button>
+          </Key>
         }
       >
         {t('Desk holdings empty')}
       </PaneEmpty>
     );
-  const heads: { key: Parameters<T>[0]; col?: string }[] = [
-    { key: 'Desk col asset' },
-    { key: 'Desk col price', col: 'price' },
-    { key: 'Desk col day', col: 'day' },
-    { key: 'Desk col wallet' },
-    { key: 'Desk col free' },
-    { key: 'Desk col locked' },
-    ...(hasPartner ? [{ key: 'Desk col spending' }] : []),
-    { key: 'Desk col value' },
-    { key: 'Desk col share' },
+  const heads: { label: string; col?: string }[] = [
+    { label: t('Desk col asset') },
+    { label: t('Desk col price'), col: 'price' },
+    { label: t('Desk col day'), col: 'day' },
+    { label: t('Desk col wallet') },
+    { label: t('Desk col free') },
+    { label: t('Desk col locked') },
+    ...(hasPartner ? [{ label: t('Desk col spending') }] : []),
+    { label: t('Desk col value') },
+    { label: t('Desk col share') },
   ];
   return (
     <div className="money-desk__scroll" role="region" aria-label={t('Desk holdings label')} tabIndex={0}>
@@ -396,8 +393,8 @@ function HoldingsTable({
         <thead>
           <tr>
             {heads.map((head) => (
-              <th key={head.key} scope="col" data-col={head.col}>
-                {t(head.key)}
+              <th key={head.label} scope="col" data-col={head.col}>
+                {head.label}
               </th>
             ))}
           </tr>
@@ -410,11 +407,15 @@ function HoldingsTable({
         {!hidden && holdings.lockedUsd !== null && /[1-9]/.test(holdings.lockedUsd) ? (
           <tfoot>
             <tr>
-              <th scope="row" colSpan={5}>
-                {t('Desk locked value')}
-              </th>
+              <th scope="row">{t('Desk locked value')}</th>
+              <td data-col="price" />
+              <td data-col="day" />
+              <td />
+              <td />
               <td className="app-num">{num.money(holdings.lockedUsd)}</td>
-              <td colSpan={hasPartner ? 3 : 2} />
+              {hasPartner ? <td /> : null}
+              <td />
+              <td />
             </tr>
           </tfoot>
         ) : null}
@@ -459,14 +460,13 @@ function HoldingRow({
           <Coin asset={row.shown} />
           <span>
             {coin ? <a href={coin}>{row.shown}</a> : <b>{row.shown}</b>}
-            {sub ? <small>{sub}</small> : null}
+            {sub ? <small data-name={row.vault || row.perp ? undefined : ''}>{sub}</small> : null}
           </span>
           {entries ? (
             <a
               className="money-desk__entries"
               href={entries}
               aria-label={t('Entries link label', { asset: row.shown, source: row.places.join(', ') })}
-              title={t('Entries link')}
             >
               <Icon name="help" small />
             </a>
@@ -477,23 +477,31 @@ function HoldingRow({
         {row.priceUsd === null ? t('No price published') : num.priceUsd(row.priceUsd)}
       </td>
       <td className="app-num" data-col="day" data-trend={trend}>
-        {change === null ? '—' : num.move(change)}
+        {change === null ? (
+          <>
+            <span aria-hidden="true">{t('Desk none')}</span>
+            <span className="app-sr">{t('Desk ready unknown')}</span>
+          </>
+        ) : (
+          num.move(change)
+        )}
       </td>
-      {amountCell(row.wallet, hidden, 'wallet', t('Desk col wallet'))}
-      {amountCell(row.free, hidden, 'free', t('Desk col free'))}
-      {amountCell(row.locked, hidden, 'locked', t('Desk col locked'))}
-      {hasPartner ? amountCell(row.spending, hidden, 'spending', t('Desk col spending')) : null}
+      {amountCell(row.wallet, hidden, 'wallet', t('Desk col wallet'), t('Desk none'))}
+      {amountCell(row.free, hidden, 'free', t('Desk col free'), t('Desk none'))}
+      {amountCell(row.locked, hidden, 'locked', t('Desk col locked'), t('Desk none'))}
+      {hasPartner ? amountCell(row.spending, hidden, 'spending', t('Desk col spending'), t('Desk none')) : null}
       <td className="app-num money-desk__value">
         {row.valueUsd === null ? t('Not valued') : <Shown text={num.money(row.valueUsd)} hidden={hidden} />}
       </td>
       <td className="app-num money-desk__share">
         {share === null || hidden ? (
-          '—'
+          t('Desk none')
         ) : (
           <>
             <span>{num.share(row.share)}</span>
             <i aria-hidden="true">
-              <i style={{ inlineSize: `${Math.min(100, Math.max(share * 100, 1)).toFixed(2)}%` }} />
+              <i style={{ flexGrow: Math.min(Math.max(share, 0.01), 1) }} />
+              <i style={{ flexGrow: 1 - Math.min(Math.max(share, 0.01), 1) }} />
             </i>
           </>
         )}

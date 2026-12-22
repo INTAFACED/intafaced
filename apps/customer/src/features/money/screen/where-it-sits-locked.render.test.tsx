@@ -88,11 +88,11 @@ function renderMoney(rows: VenueRead['rows'], connected = true) {
   return win.document;
 }
 
-// Catches: a known address moves Connect inside the breakdown while the wallet is still disconnected.
+// Catches: a known address moves Connect inside the breakdown (open on desktop) while the wallet is still disconnected.
 it('keeps one Connect button in reach once the embedded address is known', () => {
   const doc = renderMoney([], false);
   expect(doc.querySelector('[data-testid="assets-total"]')).not.toBeNull();
-  expect(doc.querySelector('[data-testid="standing-worked-out"]')).not.toBeNull();
+  expect(doc.querySelector('[data-testid="standing-worked-out"]')?.hasAttribute('open')).toBe(true);
   const buttons = doc.querySelectorAll('[data-testid="venue-wallet"] button');
   expect(buttons).toHaveLength(1);
   expect(buttons[0]?.textContent).toBe('Connect INTAFACED wallet');

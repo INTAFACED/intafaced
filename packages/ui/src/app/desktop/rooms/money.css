@@ -100,17 +100,14 @@
   .money-desk__places .ws-sharebar {
     margin-block-start: var(--app-sp-2);
   }
-  .money-desk__place,
-  .money-desk__links button {
+  .money-desk__places .app-link {
     padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    color: inherit;
-    cursor: pointer;
+    color: var(--app-text-2);
+    font-size: var(--app-t-body);
+    text-decoration: none;
   }
-  .money-desk__place:hover {
-    color: var(--app-key);
+  .money-desk__places .app-link:hover {
+    color: var(--app-text-1);
   }
   .money-desk__tool {
     color: var(--app-text-2);
@@ -119,7 +116,7 @@
     white-space: nowrap;
   }
   .money-desk__tool:hover {
-    color: var(--app-key);
+    color: var(--app-text-1);
   }
 
   /* ── each place's part of the total, with its source and when it was read ── */
@@ -240,7 +237,7 @@
     border-block-start: 0;
   }
   .money-desk__table tbody tr:hover {
-    background: var(--app-row-hover);
+    background: var(--app-portfolio-mark);
   }
   .money-desk__table [data-empty] {
     color: var(--app-text-3);
@@ -271,10 +268,11 @@
     overflow: hidden;
   }
   .money-desk__share > i > i {
-    display: block;
-    block-size: 100%;
+    flex-basis: 0;
+  }
+  .money-desk__share > i > i:first-child {
     border-radius: var(--app-r-bar);
-    background: var(--lit-link-1);
+    background: var(--app-portfolio-accent);
   }
   .money-desk__asset {
     display: flex;
@@ -293,7 +291,8 @@
     text-decoration: none;
   }
   .money-desk__asset a:hover {
-    color: var(--app-key);
+    text-decoration: underline;
+    text-underline-offset: var(--app-sp-1);
   }
   .money-desk__asset small {
     font-size: var(--app-t-label);
@@ -322,17 +321,6 @@
     margin: 0;
     padding: var(--app-sp-3) var(--app-portfolio-pad);
     color: var(--app-text-2);
-  }
-  .money-desk__cta {
-    min-block-size: var(--app-key-h);
-    padding: 0 var(--app-sp-4);
-    border: 0;
-    border-radius: var(--app-r-action);
-    color: var(--app-on-key);
-    background: var(--app-key);
-    font: inherit;
-    font-weight: var(--app-w-strong);
-    cursor: pointer;
   }
 
   /* ── each place, as it reports itself ── */
@@ -408,6 +396,15 @@
   .money-desk__source .app-table td {
     block-size: var(--app-portfolio-data);
   }
+  .money-desk__source .app-table thead th.app-sr {
+    position: absolute;
+  }
+  .money-desk__source .app-row__name {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-1);
+    white-space: nowrap;
+  }
   .money-desk__links {
     display: flex;
     flex-wrap: wrap;
@@ -442,6 +439,10 @@
   }
   .ws-side .money-desk__links {
     padding: var(--app-sp-3) 0 0;
+  }
+  .money-desk__links .app-link {
+    margin: 0;
+    padding-inline: 0;
   }
   .money-desk__side {
     display: flex;
@@ -656,12 +657,114 @@
   }
   .money-desk__table [data-col='day'],
   .money-desk__share > i,
-  .money-desk__asset small {
+  .money-desk__asset small[data-name] {
     display: none;
   }
 }
 @media (min-width: 1024px) and (max-width: 1179px) {
   .money-desk__table [data-col='price'] {
     display: none;
+  }
+  .money-desk__source .app-table :is(th, td) {
+    padding-inline: var(--app-sp-2);
+  }
+  .money-desk__source .app-row__note {
+    white-space: normal;
+  }
+  .money-desk__source .app-row__note > span {
+    white-space: nowrap;
+  }
+}
+@media (min-width: 1024px) {
+  .money-bank .lt-mono {
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  .money-bank details > summary {
+    list-style: none;
+    color: var(--app-text-2);
+    cursor: pointer;
+  }
+  .money-bank details > summary::-webkit-details-marker {
+    display: none;
+  }
+  .money-bank details > summary:hover {
+    color: var(--app-text-1);
+  }
+  .money-bank details[open] > span {
+    font-family: var(--app-font-mono);
+    font-size: var(--app-t-label);
+    overflow-wrap: anywhere;
+  }
+  .ws-side .money-bank__part > * > section,
+  .ws-side .money-bank__part > section {
+    padding-inline: var(--app-pad);
+  }
+
+  /* ── one asset's records: export and grouping on one line above the list, so no pane stands empty beside it ── */
+  .money-entries__list .app-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .money-entries__list .app-grid > .app-c4.app-actside {
+    order: -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-sp-2) var(--app-sp-6);
+    padding: var(--app-sp-2) var(--app-portfolio-pad);
+    border-inline-start: 0;
+    border-block-end: var(--app-hairline) solid var(--app-line);
+    background: none;
+  }
+  .money-entries__list .app-actside > * + * {
+    border-block-start: 0;
+  }
+  .money-entries__list .app-actside > * {
+    padding: 0;
+  }
+  .money-entries__list .app-grid > .app-actside > .app-panel,
+  .money-entries__list .app-actexport {
+    margin: 0;
+    border: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-sp-1) var(--app-sp-3);
+    padding: 0;
+  }
+  .money-entries__list .app-grid > .app-actside > .app-panel > .app-panel__head,
+  .money-entries__list .app-actexport > .app-panelkeys {
+    min-block-size: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .money-entries__list .app-actside .app-row {
+    padding-inline: 0;
+  }
+  .money-entries__list .app-actside .app-head {
+    font-size: var(--app-t-body);
+  }
+  .money-entries__list .app-actexport .app-pline {
+    margin: 0;
+    padding: 0;
+    font-size: var(--app-t-label);
+    color: var(--app-text-2);
+  }
+
+  /* ── the allocation bar takes the room's own marks, not the action colour ── */
+  .money-desk__subfold :is(.app-split__bar i, .app-split__legend li i) {
+    background: var(--app-portfolio-accent);
+  }
+  .money-desk__subfold :is(.app-split__bar i:nth-child(2), .app-split__legend li:nth-child(2) i) {
+    background: var(--lit-link-3);
+  }
+  .money-desk__subfold :is(.app-split__bar i:nth-child(3), .app-split__legend li:nth-child(3) i) {
+    background: var(--lit-link-2);
+  }
+  .money-desk__subfold :is(.app-split__bar i:nth-child(4), .app-split__legend li:nth-child(4) i) {
+    background: var(--lit-link-4);
+  }
+  .money-desk__subfold :is(.app-split__bar i:nth-child(n + 5), .app-split__legend li:nth-child(n + 5) i) {
+    background: var(--app-text-3);
   }
 }

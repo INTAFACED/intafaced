@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { Pane, PaneRow, Workspace, useAppProduct } from '@intafaced/ui/app';
 import { OverviewTemplate, Table } from '@intafaced/ui/lit/templates';
 import { BANK_SPACES_UNNAMED } from '@intafaced/contracts/bank-spaces-procedures';
 import { ReadView } from '../../../shared/read-state';
@@ -22,20 +21,32 @@ import { SelectedSpace } from './SelectedSpace';
 import { SharedPots } from './SharedPots';
 import { SpaceInflows } from './SpaceInflows';
 import { EarlyUnlock, SpaceLockActions } from './SpaceLock';
-import '@intafaced/ui/app/rooms/money.css';
+import { SpacesDesk, useDesk } from './SpacesDesk';
 
 function mainFor(space: Space, spaces: Space[], owner: string): Space | undefined {
   return spaces.find((row) => row.kind === 'primary' && row.assetId === space.assetId && currentSpace(spaces, row.id, owner));
 }
 
-function SpaceActions({ space, spaces, owner, open }: { space: Space; spaces: Space[]; owner: string; open: (spec: ActionSpec) => void }) {
+function SpaceActions({
+  space,
+  spaces,
+  owner,
+  open,
+  lead = true,
+}: {
+  space: Space;
+  spaces: Space[];
+  owner: string;
+  open: (spec: ActionSpec) => void;
+  lead?: boolean;
+}) {
   const own = space.kind === 'named' && currentSpace(spaces, space.id, owner) !== undefined;
   const main = own ? mainFor(space, spaces, owner) : undefined;
   return (
     <div className="lt-actions">
       {own && main && (
         <>
-          <Button tone="primary" onClick={() => open(moveSpaceSpec(spaces, main, space, 'in'))}>
+          <Button tone={lead ? 'primary' : 'secondary'} onClick={() => open(moveSpaceSpec(spaces, main, space, 'in'))}>
             <spaceCopy.Copy k="addMoney" />
           </Button>
           <Button tone="secondary" onClick={() => open(moveSpaceSpec(spaces, space, main, 'out'))}>
@@ -69,6 +80,7 @@ function SpacesList({
   setLimit,
   owner,
   open,
+  desk,
 }: {
   spaces: ReturnType<typeof useSpaces>;
   context: ReturnType<typeof spaceContext>;
@@ -76,6 +88,7 @@ function SpacesList({
   setLimit: (next: number) => void;
   owner: string;
   open: (spec: ActionSpec) => void;
+  desk: boolean;
 }) {
   if (context.status !== 'none' && spaces.resource.status !== 'ready') return null;
   return (
@@ -151,7 +164,7 @@ function SpacesList({
                     key: 'actions',
                     label: copyText('rooms.actions'),
                     align: 'end',
-                    cell: (space) => <SpaceActions space={space} spaces={returned} owner={owner} open={open} />,
+                    cell: (space) => <SpaceActions space={space} spaces={returned} owner={owner} open={open} lead={!desk} />,
                   },
                 ]}
               />
@@ -203,7 +216,7 @@ export function SpacesRoom({ open, search }: { open: (spec: ActionSpec) => void;
   const heldAssets = held.resource.status === 'ready' ? held.resource.data.assets : [];
   const depthCopy = transferDepthCopy.useCopy();
   const create = () => open(createSpaceSpec(assetSelectField(depthCopy.t('assetPicker'), depthCopy.t('assetPickerHint'), heldAssets)));
-  const desktop = useAppProduct() === 'desktop';
+  const desktop = useDesk();
   const frame = bankRoomProps('Spaces', copyText('rooms.give.an.asset.a.purpose.inside.the'));
   const selected = (
     <SelectedSpace
@@ -229,7 +242,7 @@ export function SpacesRoom({ open, search }: { open: (spec: ActionSpec) => void;
         <Text k="rooms.refresh" />
       </Button>
       <Button
-        tone="primary"
+        tone={desktop && context.status !== 'none' ? 'secondary' : 'primary'}
         onClick={create}
         disabled={heldAssets.length === 0}
         aria-describedby={heldAssets.length === 0 ? 'spaces-create-why' : undefined}
@@ -244,63 +257,33 @@ export function SpacesRoom({ open, search }: { open: (spec: ActionSpec) => void;
         {depthCopy.t('noAssets')}
       </p>
     ) : null;
-  const list = <SpacesList spaces={spaces} context={context} limit={limit} setLimit={setLimit} owner={userId ?? ''} open={open} />;
+  const list = (
+    <SpacesList spaces={spaces} context={context} limit={limit} setLimit={setLimit} owner={userId ?? ''} open={open} desk={desktop} />
+  );
   if (desktop) {
     const ready = spaces.resource.status === 'ready' ? spaces.resource.data : null;
     return (
-      <div className="money-bank">
-        <Workspace
-          label={frame.title}
-          sideLabel={copyText('rooms.assets.without.a.space')}
-          side={
-            <Pane title={copyText('rooms.assets.without.a.space')}>
-              <p className="money-bank__lede">{copyText('rooms.positive.user.available.accounts.only.these.quantities')}</p>
-              <div className="money-bank__rows">
-                <Unnamed unnamed={unnamed} />
-              </div>
-            </Pane>
-          }
-        >
-          <Pane
-            title={frame.title}
-            level={1}
-            sub={frame.description}
-            tools={
-              <a className="money-desk__tool" href="/bank">
-                <Text k="rooms.bank.overview" />
-              </a>
-            }
-          >
-            <div className="money-bank__nav">
-              <BankTabs where={false} />
-            </div>
-          </Pane>
-          <div className="money-bank__part">{selected}</div>
-          <Pane title={listTitle} tools={<div className="money-bank__tools">{listActions}</div>} flush>
-            {createWhy}
-            <div className="money-bank__table">{list}</div>
-          </Pane>
-          {ready ? (
-            <PaneRow cols="minmax(0,1fr) minmax(0,1fr)">
-              <div className="money-bank__part">
-                <IncomeSorter spaces={ready} open={open} />
-              </div>
-              <div className="money-bank__part">
-                <InstantSavings open={open} />
-              </div>
-            </PaneRow>
-          ) : (
-            <div className="money-bank__part">
-              <InstantSavings open={open} />
-            </div>
-          )}
-          {ready ? (
-            <div className="money-bank__part">
-              <SharedPots spaces={ready} open={open} />
-            </div>
-          ) : null}
-        </Workspace>
-      </div>
+      <SpacesDesk
+        title={frame.title}
+        description={frame.description}
+        overview={
+          <a className="money-desk__tool" href="/bank">
+            <Text k="rooms.bank.overview" />
+          </a>
+        }
+        nav={<BankTabs where={false} />}
+        selected={selected}
+        listTitle={listTitle}
+        listTools={listActions}
+        createWhy={createWhy}
+        list={list}
+        pots={ready ? <SharedPots spaces={ready} open={open} /> : null}
+        unnamedTitle={copyText('rooms.assets.without.a.space')}
+        unnamedLede={copyText('rooms.positive.user.available.accounts.only.these.quantities')}
+        unnamed={<Unnamed unnamed={unnamed} />}
+        sorter={ready ? <IncomeSorter spaces={ready} open={open} /> : null}
+        savings={<InstantSavings open={open} />}
+      />
     );
   }
   return (

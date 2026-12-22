@@ -1,6 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
 import { RecordListTemplate, type RoomState } from '@intafaced/ui/lit/templates';
-import { Pane, PaneTabs, Workspace, useAppProduct } from '@intafaced/ui/app';
 import { navigate } from './deps';
 import type { VenueUp } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
@@ -9,7 +8,7 @@ import type { SourceKind } from './activity-sources';
 import { assetFromPath, balanceEntriesHref } from './balance-entries-model';
 import { SourceActivity } from './SourceActivity';
 import { whereCopy } from './where-it-sits-copy';
-import '@intafaced/ui/app/rooms/money.css';
+import { SourceEntriesDesk, useDesk } from './SourceEntriesDesk';
 
 const SOURCES: readonly SourceKind[] = ['wallet', 'venue', 'partner'];
 const READY: RoomState = { kind: 'ready' };
@@ -45,7 +44,7 @@ function Link({ href, current, plain = false, children }: { href: string; curren
 export function SourceEntries({ status, rawAsset, search }: { status: VenueUp; rawAsset: string; search: string }) {
   const { t } = whereCopy.useCopy();
   const { hideBalances } = usePreferences();
-  const desktop = useAppProduct() === 'desktop';
+  const desktop = useDesk();
   const asset = assetFromPath(rawAsset);
   const source = sourceFromSearch(search);
   const sourceName = (kind: SourceKind) =>
@@ -65,33 +64,25 @@ export function SourceEntries({ status, rawAsset, search }: { status: VenueUp; r
   );
   if (desktop)
     return (
-      <div data-testid="if-money" className="money-entries">
-        <Workspace label={title}>
-          <Pane
-            title={title}
-            level={1}
-            sub={t('Records intro')}
-            tools={
-              <Link href="/money" current={false} plain>
-                <ArrowLeft size={14} aria-hidden="true" />
-                {t('Records back')}
-              </Link>
-            }
-          />
-          <PaneTabs
-            label={t('Source')}
-            value={source ?? 'all'}
-            tabs={[
-              { id: 'all', label: t('Records all sources'), href: `${balanceEntriesHref(asset)}?source=all` },
-              ...SOURCES.map((kind) => ({ id: kind, label: sourceName(kind), href: `${balanceEntriesHref(asset)}?source=${kind}` })),
-            ]}
-          />
-          <div className="money-entries__list">
-            {marker}
-            {list}
-          </div>
-        </Workspace>
-      </div>
+      <SourceEntriesDesk
+        title={t('Records title', { asset })}
+        intro={t('Records intro')}
+        back={
+          <Link href="/money" current={false} plain>
+            <ArrowLeft size={14} aria-hidden="true" />
+            {t('Records back')}
+          </Link>
+        }
+        tabsLabel={t('Source')}
+        value={source ?? 'all'}
+        tabs={[
+          { id: 'all', label: t('Records all sources'), href: `${balanceEntriesHref(asset)}?source=all` },
+          ...SOURCES.map((kind) => ({ id: kind, label: sourceName(kind), href: `${balanceEntriesHref(asset)}?source=${kind}` })),
+        ]}
+      >
+        {marker}
+        {list}
+      </SourceEntriesDesk>
     );
   return (
     <div data-testid="if-money">
