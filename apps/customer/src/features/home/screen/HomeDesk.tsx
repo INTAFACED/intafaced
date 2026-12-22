@@ -714,10 +714,14 @@ function DeskContents({
           </div>
           <div className="hd-figure">
             {figure}
-            <div className="hd-actions">{actions}</div>
+            <div className="hd-actions">
+              {actions}
+              {!hidden && exclusions.length > 0 && (
+                <p className="hd-note">{t('Not counted • {assets}', { assets: exclusions.join(', ') })}</p>
+              )}
+              {!hidden && partial && <p className="hd-note">{t('Some balances are unavailable and excluded.')}</p>}
+            </div>
           </div>
-          {!hidden && exclusions.length > 0 && <p className="hd-note">{t('Not counted • {assets}', { assets: exclusions.join(', ') })}</p>}
-          {!hidden && partial && <p className="hd-note">{t('Some balances are unavailable and excluded.')}</p>}
           <div className="hd-plot">{chart}</div>
         </section>
         <section className="hd-statement" aria-label={t('What changed')}>

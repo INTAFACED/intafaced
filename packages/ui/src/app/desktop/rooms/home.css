@@ -129,7 +129,16 @@
     min-inline-size: 0;
   }
   .hd-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
     flex: none;
+  }
+  @container hd-main (max-width: 1499.98px) {
+    .hd-figure .app-balance__change > [data-slot='earned'],
+    .hd-figure .app-balance__change > [data-slot='earned'] + .app-balance__when {
+      display: none;
+    }
   }
   @container hd-main (max-width: 960px) {
     .hd-figure {
@@ -138,6 +147,11 @@
     }
     .hd-figure > :first-child {
       flex: none;
+    }
+    .hd-actions {
+      flex-flow: row wrap;
+      align-items: center;
+      column-gap: var(--app-sp-3);
     }
     .hd-actions [data-testid='home-actions'] {
       justify-content: flex-start;

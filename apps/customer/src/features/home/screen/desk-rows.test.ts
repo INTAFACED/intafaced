@@ -33,6 +33,7 @@ const holding = (asset: string, usdValue: string | null, extra: Partial<DeskHold
 });
 
 describe('the exposure table: spot, leveraged and net for every asset you hold or trade', () => {
+  // Catches: a coin traded with leverage but not held missing from the exposure table. The rows are valid either way, so types miss it.
   it('adds a coin held only through a position, so positions never sit under an empty table', () => {
     const rows = deskRows([holding('USDC', '500')], [position('SOL-PERP', 'long', '2', '100')], true);
     expect(rows.map((r) => [r.asset, r.held, r.risk.spot, r.risk.leveraged, r.risk.net])).toEqual([
@@ -42,6 +43,7 @@ describe('the exposure table: spot, leveraged and net for every asset you hold o
     expect(rows[1]?.priceUsd).toBe('100');
   });
 
+  // Catches: an unread balance shown as zero in the exposure table. Both are plain decimals, so types miss it.
   it('says a figure is unknown rather than zero while the holdings are partial', () => {
     const rows = deskRows([holding('BTC', '1000')], [position('BTC-PERP', 'short', '0.5', '1000')], false);
     expect(rows[0]?.risk).toMatchObject({ spot: null, leveraged: '-500', net: null });
@@ -50,12 +52,14 @@ describe('the exposure table: spot, leveraged and net for every asset you hold o
     expect(deskTotals(only)).toMatchObject({ spot: null, net: null, impact: null });
   });
 
+  // Catches: net exposure shown as if there were no positions while they are still unread. Both are plain decimals, so types miss it.
   it('leaves leveraged and net unknown while positions are unread', () => {
     const rows = deskRows([holding('BTC', '1000')], null, true);
     expect(rows[0]?.risk).toMatchObject({ spot: '1000', leveraged: null, net: null });
     expect(deskTotals(rows)).toMatchObject({ spot: '1000', leveraged: null, net: null });
   });
 
+  // Catches: cash or an unpriced coin sorted above the largest holding. Every order is a valid list, so types miss it.
   it('sorts by the chosen column with cash last, and unknown values after known ones', () => {
     const rows = deskRows([holding('USDC', '900'), holding('ETH', '50'), holding('BTC', '300'), holding('XRP', null)], [], true);
     const order = (ascending: boolean) => sortRows(rows, { sort: 'usdValue', ascending }, true).map((r) => r.asset);
@@ -64,6 +68,7 @@ describe('the exposure table: spot, leveraged and net for every asset you hold o
     expect(sortRows(rows, { sort: 'usdValue', ascending: false }, false)[0]?.asset).toBe('USDC');
   });
 
+  // Catches: a total that leaves out a coin without a price and still looks complete. Both are plain decimals, so types miss it.
   it('totals a column only when every row in it is known', () => {
     const rows = deskRows([holding('USDC', '100'), holding('BTC', '200')], [position('BTC-PERP', 'long', '1', '50')], true);
     expect(deskTotals(rows)).toEqual({ spot: '300', leveraged: '50', net: '350', impact: '2' });
@@ -77,6 +82,7 @@ describe('the exposure table: spot, leveraged and net for every asset you hold o
 describe('the allocation strip: cash, spot and the margin behind positions', () => {
   const valuation = { totalUsd: '1000', cashUsd: '400', cryptoUsd: '600' };
 
+  // Catches: margin counted twice, as cash and as margin, so the parts add up to more than the account. The sums are plain decimals, so types miss it.
   it('takes position margin out of cash, and the parts add up to the whole', () => {
     const shares = allocation(valuation, [position('BTC-PERP', 'long', '1', '1', { margin: '150' })]);
     expect(shares).toMatchObject({ cash: '250', spot: '600', margin: '150' });
@@ -87,6 +93,7 @@ describe('the allocation strip: cash, spot and the margin behind positions', () 
     ]);
   });
 
+  // Catches: cash drawn too small or below zero when the margin is unknown or larger than the cash. Both are plain decimals, so types miss it.
   it('keeps cash whole when margin is unknown or larger than cash', () => {
     expect(allocation(valuation, [position('BTC-PERP', 'long', '1', '1', { margin: '' })])?.parts.map((p) => p.id)).toEqual([
       'cash',
@@ -96,6 +103,7 @@ describe('the allocation strip: cash, spot and the margin behind positions', () 
     expect(allocation(valuation, null)?.cash).toBe('400');
   });
 
+  // Catches: a bar drawn from an unknown, zero or negative total. The parts stay valid decimals, so types miss it.
   it('draws nothing when the total is unknown, zero or negative', () => {
     expect(allocation(null, [])).toBeNull();
     expect(allocation({ ...valuation, totalUsd: null }, [])).toBeNull();
@@ -105,6 +113,7 @@ describe('the allocation strip: cash, spot and the margin behind positions', () 
 });
 
 describe('the chosen asset: what all your positions in it add up to', () => {
+  // Catches: longs and shorts of one coin added up instead of netted. Both are plain decimals, so types miss it.
   it('nets longs against shorts and sums open results', () => {
     const both = [
       position('BTC-PERP', 'long', '3', '1', { unrealisedPnl: '12.5' }),
