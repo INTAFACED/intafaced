@@ -133,6 +133,22 @@ describe('a leverage setting', () => {
     expect(words('leverage-review')).not.toBeNull();
   });
 
+  // Catches: a refused leverage change that looks like nothing happened, because the answer lands under the ticket's fold at 1440 by 900; the text is on the page, so a test that reads it passes.
+  it('brings the answer to a leverage change into view on a computer, and once only', async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    change('0', '0');
+    run.mockResolvedValue({ kind: 'rejected' });
+    await show(step(false));
+    expect(scrolled).not.toHaveBeenCalled();
+    await press('Sign this leverage setting');
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect((scrolled.mock.contexts[0] as HTMLElement).textContent).toBe(words('venue-leverage-answer'));
+    expect(words('venue-leverage-answer')).not.toBe('');
+    await pass(31_000);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+  });
+
   // Catches: a leverage change signed on figures from an older position, or on none because the venue did not answer.
   it('is shown again when the position changed since, and sends nothing when the venue cannot be read', async () => {
     change('0.01');
