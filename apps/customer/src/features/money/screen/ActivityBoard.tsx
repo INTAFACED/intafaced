@@ -205,7 +205,7 @@ export function ActivityBoard({
   if (whole && read.state === 'ready') kept.current = monthFigures(entries, unit, (at) => monthOf(at, timeZone) === month);
   const figures = kept.current;
 
-  const onAsset = (next: string | null) => navigate(tabHref(chip, next));
+  const onAsset = (next: string | null) => navigate(tabHref(chip, next ?? asset));
   const clear = () => {
     onFilters(NO_FILTERS);
     if (narrowed) navigate(tabHref('all'));
