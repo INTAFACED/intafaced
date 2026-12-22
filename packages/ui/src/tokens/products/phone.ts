@@ -180,6 +180,8 @@ export const phone: ProductSet = {
     readout: { size: '0.71875rem', line: '1.3125rem', weight: '400', tracking: '0' },
     notice: { size: '0.9375rem', line: '1.25rem', weight: '400', tracking: '0' },
     menu: { size: '0.875rem', line: '1.25rem', weight: '400', tracking: '0' },
+    quote: { size: '1rem', line: '1.25rem', weight: '570', tracking: '0' },
+    total: { size: '1.25rem', line: '1.5rem', weight: '530', tracking: '0' },
   },
   olderText: {
     '2xs': ['11px', '15px', '500'],

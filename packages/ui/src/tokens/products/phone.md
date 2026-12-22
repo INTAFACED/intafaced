@@ -70,6 +70,8 @@ Inside the product's own frame these change:
 | `readout` | 0.71875rem | 1.3125rem | 400    |
 | `notice`  | 0.9375rem  | 1.25rem   | 400    |
 | `menu`    | 0.875rem   | 1.25rem   | 400    |
+| `quote`   | 1rem       | 1.25rem   | 570    |
+| `total`   | 1.25rem    | 1.5rem    | 530    |
 
 ## Sizes, corners and motion
 

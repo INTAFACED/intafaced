@@ -331,6 +331,13 @@ describe('lit fonts are self-hosted and named as the roles name them', () => {
       expect(css).toContain(pkg === 'geist' ? "font-family: 'Geist Variable'" : "font-family: 'Geist Mono Variable'");
     }
   });
+  // Catches: the desk losing Inter on a computer, or the phone's desk gaining it; both are valid font stacks to every other check.
+  it("the desk draws in its own cut of Inter on a computer and keeps the phone's face on a phone", () => {
+    const desk = products.desk.widths?.find((w) => w.media === '(min-width: 1024px)')?.root ?? {};
+    expect([desk['font-ui'], desk['font-figure']].map((stack) => stack?.split(',')[0])).toEqual(["'Inter Desk'", "'Inter Desk'"]);
+    expect(products.desk.root['font-ui']).toBe(products.phone.root['font-ui']);
+    expect(statSync(join(here, 'fonts/desk-inter.woff2')).size).toBeLessThan(130_000);
+  });
   it('every Volt family draws arrows, shapes and check marks from its own symbol faces, not a system fallback', () => {
     const faces = [...fonts.matchAll(/@font-face\s*{([^}]*)}/g)].map((m) => m[1] ?? '');
     for (const family of ['Manrope Variable', 'Inter Variable', 'Geist Variable', 'Geist Mono Variable']) {
