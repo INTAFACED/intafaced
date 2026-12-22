@@ -45,7 +45,7 @@ describe('the demo world', () => {
   it('draws the spot market as a market: bars that follow on from each other to the last price, the same on every interval', () => {
     const bars = (interval) => read(`/api/v1/venue/candles?interval=${interval}&limit=240&symbol=PURR-USDC`).json.value;
     const ticker = read('/api/v1/venue/tickers').json.value['PURR-USDC'];
-    for (const interval of ['15m', '1h', '4h', '1d']) {
+    for (const interval of ['5m', '15m', '1h', '4h', '1d']) {
       const rows = bars(interval);
       expect([interval, rows.length, rows.at(-1).closePrice]).toEqual([interval, 240, ticker.last]);
       expect(new Set(rows.map((row) => row.closePrice)).size).toBeGreaterThan(150);

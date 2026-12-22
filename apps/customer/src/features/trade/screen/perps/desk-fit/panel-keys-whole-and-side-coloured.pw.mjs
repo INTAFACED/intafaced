@@ -30,7 +30,7 @@ test('spot at 1440x900: the Sell key wears the loss colour and the Buy key the g
       const probe = document.createElement('i');
       el.closest('.pd-panel').append(probe);
       const mix = (role) => {
-        probe.style.boxShadow = `inset 0 0 0 1px color-mix(in srgb, var(${role}) 45%, transparent)`;
+        probe.style.boxShadow = `inset 0 0 0 1px color-mix(in srgb, var(${role}) 22%, transparent)`;
         return getComputedStyle(probe).boxShadow;
       };
       const seen = { edge: getComputedStyle(el).boxShadow, gain: mix('--lit-up-text'), loss: mix('--lit-down-text') };
