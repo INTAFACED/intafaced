@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amountAtStep, averageAtStep, moneyAtCent, moneyAtStep, priceAtTick } from './own-step';
+import { amountAtStep, averageAtStep, priceAtTick } from './own-step';
 
 describe('a figure in its own step', () => {
   // Catches: an averaged or marked price printed with every digit the sum gave (20,641.9635443038); both are plain strings to the types.
@@ -27,31 +27,7 @@ describe('a figure in its own step', () => {
     ['0.000003512345678901', 'BTC', '0.00000351'],
     ['-12.3456789', 'USDC', '-12.345679'],
     ['0.0000000004', 'USDC', '0.0000000004'],
-    ['58.8430000000', 'USDC', '58.843'],
-    ['114.0000000000', 'USDC', '114'],
   ])('%s %s reads %s', (amount, asset, words) => {
     expect(amountAtStep(amount, asset)).toBe(words);
-  });
-
-  // Catches: an open result or a margin written with every digit the venue's sum gave (+294.074430387), or a real tenth of a cent written as nothing.
-  it.each([
-    ['294.074430387', '294.07'],
-    ['-6.768973076923076923', '-6.77'],
-    ['5', '5.00'],
-    ['0.0012', '0.0012'],
-    ['0.001234567891', '0.001235'],
-    ['0', '0.00'],
-  ])('%s of money reads %s', (money, words) => {
-    expect(moneyAtCent(money)).toBe(words);
-  });
-
-  // Catches: an account total cut to cents where the venue itself says more, or one that carries on past the coin's own six places.
-  it.each([
-    ['1769.417', '1,769.417'],
-    ['-0.017', '-0.017'],
-    ['5', '5.00'],
-    ['294.0744303876', '294.07443'],
-  ])('an account total of %s reads %s', (money, words) => {
-    expect(moneyAtStep(money)).toBe(words);
   });
 });

@@ -10,7 +10,7 @@ import { fmtAmount, fmtPct, fmtPrice } from '../../../../data';
 import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, parseAmount } from '../../../../shared/money';
-import { amountAtStep, moneyAtCent, priceAtTick } from '../../venue/own-step';
+import { amountAtStep, priceAtTick } from '../../venue/own-step';
 import { useWhenSet } from '../../../../shared/outside';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
@@ -581,8 +581,7 @@ function PositionsTable({
       key: 'margin',
       label: t('Margin'),
       align: 'end',
-      cell: (row) =>
-        shown(onDesk(moneyAtCent(row.margin), fmtAmount(row.margin, { places: row.margin.split('.')[1]?.length ?? 0, fixed: true }))),
+      cell: (row) => shown(fmtAmount(row.margin, { places: row.margin.split('.')[1]?.length ?? 0, fixed: true })),
       cellMarks: () => ({ 'data-cell': 'margin' }),
     },
     {
@@ -677,7 +676,7 @@ function PositionsTable({
 function MarketPrice({ value, tick, hide }: { value: string; tick: string | null; hide?: (text: string) => string }) {
   const text = fmtPrice(value, tick);
   const seen = hide ? hide(text) : text;
-  return <span>{seen}</span>;
+  return <span title={seen === text ? value : undefined}>{seen}</span>;
 }
 
 const symbolOf = (row: { symbol: string }) => row.symbol;
@@ -1035,7 +1034,7 @@ function History({ fills: every, desk }: { fills: AsOf<VenueFill[]> | null; desk
               key: 'realised',
               label: v('Realised result'),
               align: 'end',
-              cell: (r) => shown(onDesk(signedText(amountAtStep(r.realised, 'USDC')), r.realised)),
+              cell: (r) => shown(onDesk(signedText(displayAmount(r.realised)), r.realised)),
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             {
@@ -1447,7 +1446,7 @@ function Settlements({ owner }: { owner: string }) {
               key: 'realised',
               label: t('Settlement result'),
               align: 'end',
-              cell: (s) => shown(onDesk(signedText(amountAtStep(s.realisedPnl, 'USDC')), s.realisedPnl)),
+              cell: (s) => shown(onDesk(signedText(displayAmount(s.realisedPnl)), s.realisedPnl)),
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             {

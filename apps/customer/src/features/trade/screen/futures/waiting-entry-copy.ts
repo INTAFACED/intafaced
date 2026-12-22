@@ -11,7 +11,7 @@ export const waitingEntryCopy = defineCopy('trade.futures.waiting-entry', {
   'Limit up': 'Raise the limit price',
   'Limit down': 'Lower the limit price',
   'Mark now': 'Mark price now: {mark}',
-  'Mark unread': 'Mark price: not read yet',
+  'Mark unread': 'Mark price: not read',
   'Once triggered': 'Once triggered',
   Market: 'Market',
   Limit: 'Limit',
