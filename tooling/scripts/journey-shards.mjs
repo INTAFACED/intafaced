@@ -15,6 +15,7 @@ const TAPE_CALL = /\btapeWindow\(\s*([A-Za-z_$][\w$]*|\d+)/g;
 export const LIVE_TAPE_MAX_MINUTES = MAX_AGE_HOURS * 60;
 export const MIN_TARGET_MINUTES = 10;
 export const MAX_TARGET_MINUTES = 25;
+const PR_TARGET_MINUTES = 4;
 export const MIN_SHARDS = 8;
 export const MAX_SHARDS = 90;
 export const JOBS_PAGE = 100;
@@ -239,6 +240,11 @@ export function shardTarget(durations) {
   return Math.min(MAX_TARGET_MINUTES * min, Math.max(MIN_TARGET_MINUTES * min, longest - SETUP_SPREAD_MINUTES * min));
 }
 
+function pullTarget(durations) {
+  const longest = Math.max(0, ...durations.values());
+  return Math.min(fullPlan().target, Math.max(PR_TARGET_MINUTES * 60_000, longest));
+}
+
 export function planCovers(plan, files, fresh = new Set(), custodyOf = null) {
   const problems = [];
   if (custodyOf)
@@ -427,7 +433,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     only === null
       ? fullPlan()
       : pull
-        ? { target: Math.min(shardTarget(durations), fullPlan().target), max: PR_MAX_SHARDS }
+        ? { target: pullTarget(durations), max: PR_MAX_SHARDS }
         : { target: shardTarget(durations), max: MAX_SHARDS };
   const shards =
     asked !== 'auto'
