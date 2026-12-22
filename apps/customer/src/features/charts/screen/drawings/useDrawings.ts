@@ -49,8 +49,8 @@ import {
 } from './model';
 import { isChartInUse, joinCharts, takeChart } from './chart-in-use';
 import { canRedo, canUndo, commit, redo as redoHistory, startHistory, undo as undoHistory, type History } from './history';
-import { anchoredAverage, oldestAnchor, ontoCandles } from './anchored-vwap';
-import { averageNow, DrawingsPrimitive } from './primitive';
+import { anchoredAverage, averageNow, oldestAnchor, ontoCandles } from './anchored-vwap';
+import { DrawingsPrimitive } from './primitive';
 import { deviceStorage, drawingsKey, readDoc, writeDoc } from './store';
 import { isCursorTool, toolKind, type ToolId } from './tools';
 
@@ -889,10 +889,10 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
 
   const figures = (drawing: Drawing): string[] => {
     if (drawing.kind !== 'anchoredVwap') return figureLines(drawing, options.tickSize, (time) => barIndexAt(barTimes, time), t);
-    const price = averageNow(drawing, { bars, barTimes, tick: options.tickSize });
-    if (price !== null) return [t('Average now {price}', { price })];
     const line = anchoredAverage(bars, barTimes, drawing.points[0]!.time);
-    return typeof line === 'string' ? [t(`Average ${line}`)] : [];
+    if (typeof line === 'string') return [t(`Average ${line}`)];
+    const price = averageNow(line, options.tickSize);
+    return price === null ? [] : [t('Average now {price}', { price })];
   };
 
   const selected = selectedId ? (doc.drawings.find((d) => d.id === selectedId) ?? null) : null;
