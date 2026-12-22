@@ -42,8 +42,7 @@ test('after a lost answer to the builder fee approval, Approve sends the same si
 
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
+  await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: /^Size \(BTC\)/ }).fill(OPEN.size);
   await ticket.getByRole('textbox', { name: /^Worst price \(slippage limit\)/ }).fill(OPEN.worst);
   await moreOrderOptions(ticket);

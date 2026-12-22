@@ -81,13 +81,15 @@ const joined = (groups: readonly Group[], from: number, count: number): Group[] 
   ...groups.slice(from + count),
 ];
 
-function joinSome(groups: Group[], half: Half, far: number, mayJoin: (level: Level) => boolean): Group[] | null {
+type MayJoin = (one: Level, first: Level) => boolean;
+
+function joinSome(groups: Group[], half: Half, far: number, mayJoin: MayJoin): Group[] | null {
   let longest: Group[] | null = null;
   for (let count = 2; count <= groups.length; count += 1)
     for (let from = groups.length - count; from >= 0; from -= 1) {
       const run = groups.slice(from, from + count);
       const [first] = run[0]!;
-      if (!run.every(([one]) => one!.like === first!.like && mayJoin(one!))) continue;
+      if (!run.every(([one]) => mayJoin(one!, first!))) continue;
       const next = joined(groups, from, count);
       if (holds(next, half, far)) return next;
       if (longest === null || longest.length > next.length) longest = next;
@@ -95,15 +97,16 @@ function joinSome(groups: Group[], half: Half, far: number, mayJoin: (level: Lev
   return longest;
 }
 
-const passive = (level: Level) => level.rank >= RANK.order;
-const notHeld = (level: Level) => level.rank !== RANK.held;
+const passive: MayJoin = (one, first) => one.like === first.like && one.rank >= RANK.order;
+const anyOrder: MayJoin = (one, first) => one.rank === RANK.order && first.rank === RANK.order;
+const notHeld: MayJoin = (one, first) => one.like === first.like && one.rank !== RANK.held;
 
 function joinNearest(groups: Group[], half: Half): Group[] | null {
   let best: { at: number; gap: number } | null = null;
   for (let n = 1; n < groups.length; n += 1) {
     const [one] = groups[n - 1]!;
     const [two] = groups[n]!;
-    if (one!.like !== two!.like || !passive(one!)) continue;
+    if (!passive(one!, two!)) continue;
     const gap = wanted(groups[n]!, half) - wanted(groups[n - 1]!, half);
     if (best === null || gap < best.gap) best = { at: n - 1, gap };
   }
@@ -119,7 +122,7 @@ function settle(half: Half, far: number): { groups: Group[]; rest: Level[] } {
   }
   const rest: Level[] = [];
   while (groups.length > 0 && !holds(groups, half, far)) {
-    const fewer = joinSome(groups, half, far, passive) ?? joinSome(groups, half, far, notHeld);
+    const fewer = joinSome(groups, half, far, passive) ?? joinSome(groups, half, far, anyOrder) ?? joinSome(groups, half, far, notHeld);
     if (fewer) {
       groups = fewer;
       continue;

@@ -677,6 +677,7 @@ export function Sheet({
 export interface ListSelectOption {
   value: string;
   label: string;
+  group?: string;
   disabled?: boolean;
   title?: string;
   data?: Readonly<Record<`data-${string}`, string>>;
@@ -690,12 +691,14 @@ export function ListSelect({
   size = 'md',
   className,
   options,
+  groupNotes,
   value,
   onChange,
   disabled,
   placeholder,
 }: {
   label?: string;
+  groupNotes?: Readonly<Record<string, string | undefined>>;
   labelledBy?: string;
   describedBy?: string;
   title?: string;
@@ -731,6 +734,39 @@ export function ListSelect({
     else if (step === 'pick') pick(active);
     else setActive((i) => nextOptionIndex(i, step, options.length));
   };
+  const noteId = (group: string) => `${id}-${[...new Set(options.map((o) => o.group))].indexOf(group)}-note`;
+  const row = (o: ListSelectOption, i: number) => (
+    <li
+      {...o.data}
+      key={o.value}
+      id={`${id}-${i}`}
+      role="option"
+      aria-selected={o.value === value}
+      aria-disabled={o.disabled || undefined}
+      aria-describedby={o.group !== undefined && groupNotes?.[o.group] ? noteId(o.group) : undefined}
+      title={o.title}
+      data-active={i === active || undefined}
+      onMouseDown={(e) => e.preventDefault()}
+      onMouseEnter={() => setActive(i)}
+      onClick={() => pick(i)}
+    >
+      {o.label}
+    </li>
+  );
+  const groupOf = (group: string) => (
+    <li key={group} role="group" aria-label={group} className="lt-select-group">
+      <span className="lt-select-group-name" aria-hidden="true">
+        {group}
+      </span>
+      {groupNotes?.[group] ? (
+        <span className="lt-select-group-note" id={noteId(group)}>
+          {groupNotes[group]}
+        </span>
+      ) : null}
+      <ul role="none">{options.map((o, i) => (o.group === group ? row(o, i) : null))}</ul>
+    </li>
+  );
+  const first = (o: ListSelectOption, i: number) => options.findIndex((one) => one.group === o.group) === i;
   return (
     <div className={className ? `lt-select ${className}` : 'lt-select'}>
       <button
@@ -762,23 +798,7 @@ export function ListSelect({
           aria-label={labelledBy ? undefined : label}
           aria-labelledby={labelledBy}
         >
-          {options.map((o, i) => (
-            <li
-              {...o.data}
-              key={o.value}
-              id={`${id}-${i}`}
-              role="option"
-              aria-selected={o.value === value}
-              aria-disabled={o.disabled || undefined}
-              title={o.title}
-              data-active={i === active || undefined}
-              onMouseDown={(e) => e.preventDefault()}
-              onMouseEnter={() => setActive(i)}
-              onClick={() => pick(i)}
-            >
-              {o.label}
-            </li>
-          ))}
+          {options.map((o, i) => (o.group === undefined ? row(o, i) : first(o, i) ? groupOf(o.group) : null))}
         </ul>
       ) : null}
     </div>

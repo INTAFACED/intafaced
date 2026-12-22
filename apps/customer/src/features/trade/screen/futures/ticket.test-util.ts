@@ -12,6 +12,8 @@ export function fieldIn(scope: Element, name: string): HTMLInputElement {
 export const ticketField = (name: string): HTMLInputElement => fieldIn(ticket(), name);
 
 export async function chooseType(name: 'Limit' | 'Market' | 'Ladder' | 'Breakout entry' | 'Touch entry') {
+  const inStrip = [...types().querySelectorAll<HTMLElement>('.sm-switch')].find((o) => o.textContent === name);
+  if (inStrip) return act(async () => inStrip.click());
   await act(async () => types().querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
   await act(async () => [...types().querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === name)!.click());
 }

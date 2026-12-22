@@ -16,8 +16,10 @@ for (const [width, height] of [
     if (width < 1024) await showPart(page, 'Order');
     const ticket = page.locator('[data-testid="perps-ticket"]').filter({ visible: true }).first();
     await expect(ticket).toBeVisible();
-    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-    await page.getByRole('option', { name: 'Limit', exact: true }).click();
+    if (width < 1024) {
+      await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+      await page.getByRole('option', { name: 'Limit', exact: true }).click();
+    } else await ticket.getByTestId('venue-order-types').getByRole('button', { name: 'Limit', exact: true }).click();
     await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
     await ticket.evaluate((panel) => {
       for (const box of [document.scrollingElement, panel, ...panel.querySelectorAll('*')]) if (box.scrollTop) box.scrollTop = 0;

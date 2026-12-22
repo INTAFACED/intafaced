@@ -165,7 +165,7 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
     text: {
       full,
       brief: (tag) => priceAtTick(tag.price, host.tickSize),
-      count: (tag, count) => countOf(tag.kind, count, t),
+      count: (group) => countOf(group, t),
       more: (count) => t('Count more', { count }),
     },
     barColours: `${accessibleColours}:${upColor}`,
