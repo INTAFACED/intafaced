@@ -78,6 +78,8 @@ mod cards_conversion_quote;
 mod cards_core_db;
 #[path = "cards_orders_db.rs"]
 mod cards_orders_db;
+#[path = "cards_own_rules_db.rs"]
+mod cards_own_rules_db;
 #[path = "cards_reads_db.rs"]
 mod cards_reads_db;
 #[path = "cards_safety_db.rs"]
