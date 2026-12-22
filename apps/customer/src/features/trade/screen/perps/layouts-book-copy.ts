@@ -51,7 +51,7 @@ export const layoutTabsCopy = defineCopy('trade.perps.layout-tabs', {
   'Scanner for': 'Find what is moving, then trade it',
   'Pnl for': 'Review your results and closed trades',
   'Options for': 'Option chain beside the chart',
-  'Chart wall': 'Different markets',
+  'Chart wall': 'Charts of different markets',
   'Bring back title': 'Recently removed',
   'Removed deleted': 'Deleted {when}',
   'Removed replaced': 'Replaced {when}',

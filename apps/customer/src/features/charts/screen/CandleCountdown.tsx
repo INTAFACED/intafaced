@@ -11,6 +11,7 @@ import { ChartLookContext, showsCountdown } from './chart-look';
 import { chartsCopy } from './copy';
 import { stackLabels } from './label-stack';
 import { LABEL_PX, latestPlace } from './latest-label';
+import { axisLabelHeight, COUNTDOWN_UNDER_PX } from './tick-clearance';
 import { pricePane, type PricePaneHost } from './trading/ChartTrading';
 import './candle-countdown.css';
 
@@ -19,6 +20,7 @@ type LabelledSeries = Pick<ChartSeries, 'dataByIndex' | 'priceToCoordinate' | 'o
 export interface CountdownHost {
   element: HTMLElement;
   chart: {
+    options?(): Record<string, unknown>;
     panes(): ReadonlyArray<{ paneIndex(): number; getHeight(): number; getSeries(): readonly LabelledSeries[] }>;
     timeScale(): Pick<ReturnType<ChartApi['timeScale']>, 'getVisibleLogicalRange'>;
   };
@@ -47,8 +49,6 @@ export function CandleCountdown({ host, bars, interval, offsetMs, pinned = false
   ) : null;
 }
 
-const UNDER_PX = 0.01;
-
 interface Pin {
   price: string;
   labelled: boolean;
@@ -74,7 +74,7 @@ function labelPlace(host: CountdownHost, pin: Pin | null): { top: number; width:
   const pane = pricePane(host);
   const price = pricePlace(host, pin);
   if (width === 0 || price === null || (price.off && !pin)) return null;
-  const own = { at: price.y + UNDER_PX, y: 0 };
+  const own = { at: price.y + COUNTDOWN_UNDER_PX, y: 0 };
   const scaleOf = (series: LabelledSeries) => series.options().priceScaleId ?? DEFAULT_PRICE_SCALE;
   const inPane = host.chart.panes().find((one) => one.paneIndex() === pane.index);
   const drawn = inPane?.getSeries().filter((one) => scaleOf(one) === scaleOf(host.main)) ?? [];
@@ -90,7 +90,7 @@ function labelPlace(host: CountdownHost, pin: Pin | null): { top: number; width:
     }
   }
   const centre = (drawn[0] ? lastPlace(host, drawn[0]) : null) ?? 0;
-  stackLabels(labels, { height: pane.height, labelHeight: LABEL_PX, centre });
+  stackLabels(labels, { height: pane.height, labelHeight: axisLabelHeight(host.chart), centre });
   return { top: pane.top + own.y - LABEL_PX / 2, width };
 }
 
@@ -129,7 +129,7 @@ function Countdown({
     const views = [{ zOrder: () => 'top', renderer: () => ({ draw: () => latest.current.place() }) }];
     const slots = [
       {
-        coordinate: () => (price() ?? 0) + UNDER_PX,
+        coordinate: () => (price() ?? 0) + COUNTDOWN_UNDER_PX,
         text: () => '00:00:00',
         textColor: () => blank,
         backColor: () => blank,

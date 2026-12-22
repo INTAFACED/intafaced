@@ -35,7 +35,6 @@ export interface BookPick {
   review?: true;
   side?: 'buy' | 'sell';
   type?: 'limit' | 'market';
-  instant?: true;
 }
 
 const Row = memo(function Row({

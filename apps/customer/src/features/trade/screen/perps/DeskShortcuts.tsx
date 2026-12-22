@@ -18,6 +18,7 @@ import {
   type DeskKeyAction,
   type KeyRefusal,
 } from './desk-keys';
+import { QUICK_TOOLS } from './drawing-keys';
 import { MODIFIERS } from './modifier-keys';
 
 type Key = PlainSettingsKey;
@@ -82,6 +83,7 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
     {
       title: 'Section drawings',
       keys: [
+        ...QUICK_TOOLS.map(({ tool, code }) => ({ what: `Key tool ${tool}` as const, ways: [[ALT, code.replace('Key', '')]] })),
         { what: 'Key delete', ways: [['Delete'], ['Backspace']] },
         { what: 'Key undo', ways: [[MOD, 'Z']] },
         {
