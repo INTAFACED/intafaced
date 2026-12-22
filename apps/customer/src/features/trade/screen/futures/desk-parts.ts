@@ -13,7 +13,6 @@ export interface DeskParts {
   choose: (symbol: string) => void;
   header: React.ReactNode;
   ticker?: React.ReactNode;
-  strip?: (at: { layer: RefObject<HTMLElement | null>; choose: (symbol: string) => void }) => React.ReactNode;
   alerts: React.ReactNode;
   listing: VenueMarket[];
   owner: string | null;

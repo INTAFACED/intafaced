@@ -95,7 +95,7 @@
     grid-column: 1/-1;
   }
 }
-:root[data-product] .pd[data-summit-surface] {
+:root[data-product] .pd[data-summit-surface='perps'] {
   --lit-page: var(--ds-summit-ground);
   --lit-solid-bg: var(--ds-summit-chart);
   --lit-solid-bg-raised: var(--ds-summit-raised);
@@ -107,7 +107,7 @@
   --lit-text-2: var(--ds-summit-secondary);
   --lit-text-3: var(--ds-summit-muted);
 }
-:root[data-product] .pd[data-summit-surface] .pd-room {
+:root[data-product] .pd[data-summit-surface='perps'] .pd-room {
   --panel: var(--ds-summit-panel);
   background-color: var(--ds-summit-ground);
   background-image: var(--ds-summit-zenith), var(--ds-summit-aura), var(--ds-summit-horizon);
@@ -191,7 +191,7 @@
   --lt-order-up: var(--market-up-text);
   --lt-order-down: var(--market-down-text);
 }
-:root:not([data-up-color='red']) .pd[data-summit-surface]:not([data-accessible-colours='on']) .pd-room {
+:root:not([data-up-color='red']) .pd[data-summit-surface='perps']:not([data-accessible-colours='on']) .pd-room {
   & .pd-panel.chart-panel {
     --market-up: var(--ds-summit-candle-up);
     --market-down: var(--ds-summit-candle-down);

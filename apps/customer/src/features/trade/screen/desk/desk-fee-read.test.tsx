@@ -120,16 +120,7 @@ describe('the spot desk reads the venue’s fee page once', () => {
                 change: async () => ({ ok: true }),
               }}
             >
-              <VenueSpotDesk
-                status={status}
-                market={MARKET}
-                frame={(parts) => (
-                  <>
-                    {parts.header}
-                    {parts.ticket}
-                  </>
-                )}
-              />
+              <VenueSpotDesk status={status} market={MARKET} />
             </DeskSettingsProvider>
           </TestSessionProvider>
         </TestVenueProvider>,

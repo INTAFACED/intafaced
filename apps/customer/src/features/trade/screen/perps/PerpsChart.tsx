@@ -439,7 +439,7 @@ export function PerpsChart({
               toTicket={layers.toTicket}
               readoutAt={setReadout}
             />
-            {spot && !inSummit ? (
+            {spot ? (
               <div className="pdc-spot" data-testid="perps-chart-spot">
                 <SpotFigures market={market} />
                 <div className="timeframe-row pdc-intervals" role="group" aria-label={t('Chart intervals')} onKeyDown={moveFocusByArrow}>
@@ -652,7 +652,7 @@ export function PerpsChart({
             venueName={venueName}
             layers={layers}
             hidden={!bookOpen}
-            spot={spot ? { onPickPrice: inSummit ? undefined : spot.onPickPrice } : undefined}
+            spot={spot ? { onPickPrice: spot.onPickPrice } : undefined}
           />
         </div>
         {spot?.below ? (
@@ -785,7 +785,7 @@ function ShownBook({ id, market, venueName, layers, only, spot, choice }: BookCo
         amount: t('Size col', { base: market.baseAsset }),
         spread: t('Spread'),
         last: t('Last trade'),
-        pick: spot?.onPickPrice
+        pick: spot
           ? (price) => t('Pick price', { price })
           : (price, side, level) =>
               t(side === 'ask' ? 'Pick ask' : 'Pick bid', { price, size: pickSize(level.price, side), base: market.baseAsset }),
@@ -795,8 +795,8 @@ function ShownBook({ id, market, venueName, layers, only, spot, choice }: BookCo
           return t(side === 'ask' ? 'Pick last long' : 'Pick last short', { price, size: pickSize(raw, side), base: market.baseAsset });
         },
       }}
-      onPick={spot?.onPickPrice ?? pick}
-      onPickLast={spot?.onPickPrice ? undefined : pickLast}
+      onPick={spot ? spot.onPickPrice : pick}
+      onPickLast={spot ? undefined : pickLast}
       rowMarks={(_, side) => ({ 'data-testid': spot ? 'venue-book-row' : 'perps-book-row', 'data-side': side })}
       priceMarks={{ 'data-testid': spot ? 'venue-book-price' : 'perps-book-price' }}
       amountMarks={{ 'data-testid': spot ? 'venue-book-amount' : 'perps-book-amount' }}
@@ -1125,6 +1125,7 @@ export function LadderFlatten({
       size="sm"
       className={head ? 'xd-hold pdc-head-flatten' : 'xd-hold pdc-flatten'}
       data-testid={head ? 'perps-book-head-flatten' : 'perps-book-flatten'}
+      data-desk-key="flatten"
       data-holding={holding || undefined}
       disabled={!layers.owner || nothing}
       aria-label={head ? why : t('Flatten market', { symbol })}

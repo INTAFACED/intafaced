@@ -94,10 +94,7 @@ test('desk at 1440x900: a set of indicators is saved and used again, and a line 
   await shot('drawing-menu');
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+y');
-  await chart
-    .getByTestId('perps-drawing-tools')
-    .getByRole('button', { name: /^Trend line \d+$/ })
-    .click();
+  await expect(bar).toContainText('Trend line');
   await page.keyboard.press('Delete');
   await expect.poll(async () => (await lines()).length).toBe(0);
   await page.keyboard.press('Control+z');

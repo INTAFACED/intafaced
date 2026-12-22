@@ -1,16 +1,27 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { ActionLimitWarning } from '../../account/AccountMode';
+import { useMemo, useRef, useState } from 'react';
 import './exchange-desk.css';
 import './venue-widgets.css';
 import { usePreferences } from '../../../../shared/preferences';
 import { maintenanceOf } from '../../../../shared/market-maintenance';
 import { useVenueBest } from '../../venue/live-reads';
 import { draftId, keys, type OrderIntent, type VenueMarket, type VenueOrder, type VenueUp } from '../../venue-api';
-import { ReadProblem, heldKeys, heldTags, useOwner, useVenueAccount, useVenueActions, word, type ActionResult } from '../../venue/VenueKit';
+import {
+  ReadProblem,
+  VenueHeader,
+  heldKeys,
+  heldTags,
+  useOwner,
+  useVenueAccount,
+  useVenueActions,
+  word,
+  type ActionResult,
+} from '../../venue/VenueKit';
 import { SubAccountsPanel } from '../../venue/SubAccounts';
 import { venueCopy } from '../../venue/venue-copy';
 import { deskCopy } from './copy';
 import { Button, DateInput } from '@intafaced/ui/lit';
-import { SelectField, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
+import { DeskTemplate, SelectField, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { useDeviceSetting } from '../../hooks';
 import { ChartTrade, clickAmountOk, type ChartPick, type RefusedChartType } from './ChartTrade';
 import { OneClickBar, cancelOutcome, type CancelOutcome } from './OneClick';
@@ -20,6 +31,7 @@ import { flowCopy } from './order-flow-copy';
 import { VenueOrderFlow } from './VenueOrderFlow';
 import { flowMarketOf, shownMarketAt } from './venue-flow';
 import { spotVenueCopy } from './venue-copy';
+import { VenueMarketPanel } from './VenueMarketData';
 import { VenueChartOrders } from './VenueChartOrders';
 import type { ChartOrderHost } from '../../../charts';
 import { WorkbenchLink } from './ChartPanel';
@@ -42,16 +54,14 @@ import { FeeCurrencyRow } from './VenueReviewRows';
 import { DepositDialog, VenueAccountPanel, WithdrawalTracker, WithdrawDialog, flattenable } from './VenueAccountPanel';
 import { VenueSideForm, type TicketHandle } from './VenueSideForm';
 import { useTicketRates } from './use-ticket-rates';
-import { venueMaintenanceLine } from './VenueDeskTicker';
+import { VenueDeskTicker, venueMaintenanceLine } from './VenueDeskTicker';
 import { PendingCheck } from './VenuePending';
 import { finishedSpotOrders, useCancelledOrders, useFilledOrders } from './venue-order-reads';
 import type { DeskFrame } from '../futures/VenueFuturesDesk';
 import { SpotDeskFrame, SpotTables } from './VenueSpotParts';
 import { useOrderDrop } from '../futures/order-drop';
 import type { CancelTerms } from '../futures/stop-cover';
-import { useSummit } from '../summit/summit-context';
-import { useAppProduct } from '@intafaced/ui/product';
-import { openDeskOn } from './ticket-handoff';
+import { navigate } from '../../../../app/location';
 
 export function VenueSpotDesk({
   status,
@@ -62,7 +72,7 @@ export function VenueSpotDesk({
   status: VenueUp;
   market: VenueMarket;
   markets?: readonly VenueMarket[];
-  frame: DeskFrame;
+  frame?: DeskFrame;
 }) {
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -71,7 +81,6 @@ export function VenueSpotDesk({
   const account = useVenueAccount(owner);
   const { run, resend, keptSignature } = useVenueActions(owner);
   const access = useTradeAccess();
-  const balancesFirst = useAppProduct() === 'desktop';
   const [type, setType] = useState<VenueOrderType>('limit');
   const [ticketSide, setTicketSide] = useState<VenueSide>('buy');
   const { tif, setTif, sizeUnit } = useSpotDefaults(market);
@@ -166,9 +175,7 @@ export function VenueSpotDesk({
     setDom((now) => ({ ...now, open: !now.open }));
   };
   const closeDom = () => setDom((now) => ({ ...now, open: false }));
-  const [clicked, setClicked] = useState({ symbol: market.symbol, amount: '' });
-  const clickAmount = clicked.symbol === market.symbol ? clicked.amount : '';
-  const setClickAmount = (amount: string) => setClicked({ symbol: market.symbol, amount });
+  const [clickAmount, setClickAmount] = useState('');
   const bestBid = best.data?.value.bid ?? null;
   const bestAsk = best.data?.value.ask ?? null;
   const shownStep = shownMarketAt(market, bestBid ?? bestAsk).tickSize;
@@ -252,7 +259,7 @@ export function VenueSpotDesk({
       <SelectField
         label={f('Chart market')}
         value={market.symbol}
-        onChange={(symbol) => openDeskOn({ kind: 'spot', symbol }, 'spot')}
+        onChange={(symbol) => navigate(`/trade/spot/${symbol}`)}
         options={spotMarkets.map((m) => m.symbol)}
       />
     ) : null;
@@ -271,11 +278,10 @@ export function VenueSpotDesk({
       refused={notOffered}
     />
   );
-  const chartOrders = (host: ChartOrderHost | null, on: VenueMarket) => (
+  const chartOrders = (host: ChartOrderHost | null) => (
     <VenueChartOrders
-      key={on.symbol}
       host={host}
-      market={on}
+      market={market}
       venueName={status.venue.displayName}
       movesPostOnly={status.replacedOrdersPostOnly === true}
       owner={owner}
@@ -311,6 +317,25 @@ export function VenueSpotDesk({
       reveal={domRevealed}
     />
   ) : null;
+  const chartColumn = (
+    <div data-testid="venue-centre" className="lt-stack">
+      <VenueMarketPanel
+        market={shown}
+        onPickPrice={onPickPrice}
+        venueName={status.venue.displayName}
+        chartTools={
+          <div className="lt-row lt-row-end">
+            {chartMarket}
+            <WorkbenchLink symbol={market.symbol} />
+            {domKey}
+          </div>
+        }
+        chartTrade={chartTrade}
+        chartOrders={chartOrders}
+      />
+      {domPanel}
+    </div>
+  );
   const maintenanceLine = venueMaintenanceLine(maintenance, t);
   const ticket = (
     <div className="lt-stack">
@@ -357,7 +382,7 @@ export function VenueSpotDesk({
           <div className="lt-stack">
             {(['buy', 'sell'] as const).map((side) => (
               <VenueSideForm
-                key={`${side}:${owner ?? ''}:${market.symbol}`}
+                key={`${side}:${owner ?? ''}`}
                 hidden={side !== ticketSide}
                 side={side}
                 type={activeType}
@@ -392,7 +417,7 @@ export function VenueSpotDesk({
   );
   const accountPanel = (
     <>
-      {balancesFirst ? null : <FeeCurrencyRow />}
+      <FeeCurrencyRow />
       <ReadProblem failure={account.balances.failure} venueName={status.venue.displayName} />
       <VenueAccountPanel
         status={status}
@@ -412,7 +437,6 @@ export function VenueSpotDesk({
         withdrawal={owner && withdrawalNonce ? <WithdrawalTracker owner={owner} nonce={withdrawalNonce} /> : null}
       />
       {owner && <SubAccountsPanel owner={owner} status={status} balances={account.balances.data} run={run} onMoved={account.reload} />}
-      {balancesFirst ? <FeeCurrencyRow /> : null}
     </>
   );
   const pendingPart =
@@ -432,6 +456,13 @@ export function VenueSpotDesk({
       </p>
     ) : null;
   const rules = <VenueMarketRules market={market} venueName={status.venue.displayName} />;
+  const accountSide = (
+    <div className="lt-stack" data-testid="venue-side">
+      {accountPanel}
+      {pendingPart}
+      {rules}
+    </div>
+  );
   const orderReads = { status, market, markets, owner, account, run, cancel: drop.cancel, finished, tagOf };
   const bottom = (
     <SpotTables
@@ -470,68 +501,74 @@ export function VenueSpotDesk({
       ) : null}
     </>
   );
+  if (frame)
+    return (
+      <SpotDeskFrame
+        frame={frame}
+        orders={orderReads}
+        keys={{
+          openTicket,
+          side: ticketSide,
+          setSide: setTicketSide,
+          setType,
+          offeredTypes,
+          bestBid,
+          bestAsk,
+          worstOf: (side) => (cap?.known ? slippageLimit(side, best.data?.value ?? null, cap.value, market.tickSize) : null),
+          handles: { buy: buyHandle, sell: sellHandle },
+          fill: (side, fill) =>
+            fill.price ? pick(side, 'limit', fill.price, fill.size) : (side === 'buy' ? buyHandle : sellHandle).current?.amount(fill.size),
+        }}
+        feeLine={feeLine}
+        timeZone={timeZone}
+        pending={pendingPart}
+        account={accountPanel}
+        chart={{
+          tools: (
+            <>
+              {chartMarket}
+              <WorkbenchLink symbol={market.symbol} />
+              {domKey}
+            </>
+          ),
+          below: (
+            <div className="lt-stack">
+              {chartTrade}
+              {domPanel}
+            </div>
+          ),
+          onPickPrice,
+        }}
+        chartOrders={chartOrders}
+        ticket={ticket}
+        tables={bottom}
+        rules={rules}
+        dialogs={dialogs}
+      />
+    );
   return (
-    <SpotDeskFrame
-      frame={frame}
-      orders={orderReads}
-      shown={shown}
-      keys={{
-        openTicket,
-        side: ticketSide,
-        setSide: setTicketSide,
-        setType,
-        offeredTypes,
-        bestBid,
-        bestAsk,
-        worstOf: (side) => (cap?.known ? slippageLimit(side, best.data?.value ?? null, cap.value, market.tickSize) : null),
-        handles: { buy: buyHandle, sell: sellHandle },
-        fill: (side, fill) => {
-          const ticket = (side === 'buy' ? buyHandle : sellHandle).current;
-          if (fill.price && fill.review !== false) return pick(side, 'limit', fill.price, fill.size);
-          if (fill.price && offeredTypes.includes('limit')) {
-            setType('limit');
-            ticket?.price(fill.price);
-          }
-          ticket?.amount(fill.size);
-        },
-      }}
-      feeLine={feeLine}
-      timeZone={timeZone}
-      pending={pendingPart}
-      account={accountPanel}
-      chart={{
-        tools: (
+    <div className="xd" data-testid="if-desk" data-market={market.symbol} data-venue="on">
+      <DeskTemplate
+        title={d('Spot desk')}
+        mode="pro"
+        state={{ kind: 'ready' }}
+        instrument={
           <>
-            {chartMarket}
-            <WorkbenchLink symbol={market.symbol} />
-            {domKey}
+            <VenueHeader status={status} title={t('Spot on venue', { symbol: market.symbol })} feeLine={feeLine} />
+            <VenueDeskTicker market={market} timeZone={timeZone} />
+            <ActionLimitWarning venueName={status.venue.displayName} />
           </>
-        ),
-        below: <UnderChart trade={chartTrade} dom={domPanel} />,
-        onPickPrice,
-      }}
-      stripTools={
-        <>
-          <WorkbenchLink symbol={market.symbol} />
-          {domKey}
-        </>
-      }
-      chartOrders={chartOrders}
-      ticket={ticket}
-      tables={bottom}
-      rules={rules}
-      dialogs={dialogs}
-    />
-  );
-}
-
-function UnderChart({ trade, dom }: { trade: ReactNode; dom: ReactNode }) {
-  const summit = useSummit();
-  if (summit && !dom) return null;
-  return (
-    <div className="lt-stack">
-      {trade}
-      {dom}
+        }
+        chart={chartColumn}
+        ticket={ticket}
+        orders={
+          <div className="xd-under">
+            {bottom}
+            {accountSide}
+          </div>
+        }
+      />
+      {dialogs}
     </div>
   );
 }
