@@ -1,83 +1,200 @@
 [
   {
-    "name": "svc-ledger-L01",
-    "set": "kept",
-    "ref": "ef798f0cd0a589dd45f85b97f861b74cd757bbc1",
-    "svcs": ["svc-ledger"],
-    "ids": ["L01", "L04", "L07", "L10", "L13", "L16", "L19", "L22", "L25", "L28", "L31", "L34"],
-    "rust": true,
-    "cache": "svc-ledger-1"
-  },
-  {
-    "name": "svc-ledger-L02",
-    "set": "kept",
-    "ref": "ef798f0cd0a589dd45f85b97f861b74cd757bbc1",
-    "svcs": ["svc-ledger"],
-    "ids": ["L02", "L05", "L08", "L11", "L14", "L17", "L20", "L23", "L26", "L29", "L32"],
-    "rust": true,
-    "cache": "svc-ledger-1"
-  },
-  {
-    "name": "svc-ledger-L03",
-    "set": "kept",
-    "ref": "ef798f0cd0a589dd45f85b97f861b74cd757bbc1",
-    "svcs": ["svc-ledger"],
-    "ids": ["L03", "L06", "L09", "L12", "L15", "L18", "L21", "L24", "L27", "L30", "L33"],
-    "rust": true,
-    "cache": "svc-ledger-1"
-  },
-  {
-    "name": "service-kit-K01",
-    "set": "kept",
-    "ref": "ef798f0cd0a589dd45f85b97f861b74cd757bbc1",
-    "svcs": ["service-kit", "svc-ledger"],
-    "ids": ["K01", "K02", "K03", "K04", "K05", "K06", "K07", "K08", "K09", "K10", "K11"],
-    "rust": true,
-    "cache": "svc-ledger-1"
-  },
-  {
-    "name": "trade-signer-S01",
-    "set": "kept",
-    "ref": "ef798f0cd0a589dd45f85b97f861b74cd757bbc1",
-    "svcs": ["trade-signer"],
-    "ids": ["S01"],
-    "rust": true,
-    "cache": "rest"
-  },
-  {
-    "name": "map-svc-ledger",
-    "set": "kept",
-    "ref": "ef798f0cd0a589dd45f85b97f861b74cd757bbc1",
-    "items": [
-      {
-        "svc": "svc-ledger"
-      },
-      {
-        "svc": "service-kit"
-      },
-      {
-        "svc": "trade-signer"
-      }
-    ],
-    "rust": true,
-    "cache": "svc-ledger-1"
-  },
-  {
-    "name": "map-svc-ledger",
+    "name": "svc-identity-I01",
     "set": "old",
     "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
-    "items": [
-      {
-        "svc": "svc-ledger"
-      },
-      {
-        "svc": "service-kit"
-      },
-      {
-        "svc": "trade-signer"
-      }
-    ],
-    "rust": true,
-    "cache": "svc-ledger-1"
+    "svcs": ["svc-identity"],
+    "ids": ["I01", "I05", "I09", "I13", "I17"],
+    "ts": true,
+    "build": "svc-identity",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "svc-identity-I02",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-identity"],
+    "ids": ["I02", "I06", "I10", "I14", "I18"],
+    "ts": true,
+    "build": "svc-identity",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "svc-identity-I03",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-identity"],
+    "ids": ["I03", "I07", "I11", "I15", "I19"],
+    "ts": true,
+    "build": "svc-identity",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "svc-identity-I04",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-identity"],
+    "ids": ["I04", "I08", "I12", "I16", "I20"],
+    "ts": true,
+    "build": "svc-identity",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "svc-pay-P01",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-pay"],
+    "ids": ["P01", "P05", "P09", "P13", "P17"],
+    "ts": true,
+    "build": "svc-pay",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "svc-pay-P02",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-pay"],
+    "ids": ["P02", "P06", "P10", "P14", "P18"],
+    "ts": true,
+    "build": "svc-pay",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "svc-pay-P03",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-pay"],
+    "ids": ["P03", "P07", "P11", "P15"],
+    "ts": true,
+    "build": "svc-pay",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "svc-pay-P04",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-pay"],
+    "ids": ["P04", "P08", "P12", "P16"],
+    "ts": true,
+    "build": "svc-pay",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "svc-edge-E01",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-edge"],
+    "ids": ["E01", "E02", "E03", "E04", "E05", "E06", "E07"],
+    "ts": true,
+    "build": "svc-edge",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "svc-trade-T01",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-trade"],
+    "ids": ["T01", "T03", "T05", "T07"],
+    "ts": true,
+    "build": "svc-trade",
+    "evm": "true",
+    "java": "false"
+  },
+  {
+    "name": "svc-trade-T02",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-trade"],
+    "ids": ["T02", "T04", "T06", "T08"],
+    "ts": true,
+    "build": "svc-trade",
+    "evm": "true",
+    "java": "false"
+  },
+  {
+    "name": "svc-p2p-Q01",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-p2p"],
+    "ids": ["Q01", "Q02", "Q03", "Q04"],
+    "ts": true,
+    "build": "svc-p2p",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "svc-campaigns-C01",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-campaigns"],
+    "ids": ["C01", "C02", "C03"],
+    "ts": true,
+    "build": "svc-campaigns",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "svc-ops-O02",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-ops"],
+    "ids": ["O02", "O03", "O04"],
+    "ts": true,
+    "build": "svc-ops",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "svc-support-O01",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-support"],
+    "ids": ["O01"],
+    "ts": true,
+    "build": "svc-support",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "auth-A01",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["auth", "svc-identity"],
+    "ids": ["A01"],
+    "ts": true,
+    "build": "auth svc-identity",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "auth-A02",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["auth", "svc-ops"],
+    "ids": ["A02"],
+    "ts": true,
+    "build": "auth svc-ops",
+    "evm": "false",
+    "java": "false"
+  },
+  {
+    "name": "ledger-client-A03",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["ledger-client", "svc-pay"],
+    "ids": ["A03"],
+    "ts": true,
+    "build": "ledger-client svc-pay",
+    "evm": "false",
+    "java": "false"
   }
 ]

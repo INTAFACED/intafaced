@@ -5,18 +5,36 @@ on:
     branches: [tmp/fresh-exam-5207]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: fresh-exam-5207-${{ github.sha }}
   cancel-in-progress: false
 jobs:
   plan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 90
     outputs:
       jobs: ${{ steps.p.outputs.jobs }}
       max: ${{ steps.p.outputs.max }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # At most 12 of these run at once, over all pushes.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          max=$(cat .pm/max)
+          for _ in $(seq 80); do
+            busy=0
+            for r in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/fresh-exam-5207.yml/runs?status=in_progress&per_page=20" -q '.workflow_runs[].id'); do
+              [ "$r" = "$GITHUB_RUN_ID" ] && continue
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r/jobs?per_page=100" -q '[.jobs[]|select(.status!="completed")]|length')
+              busy=$((busy + n))
+            done
+            echo "$busy others"
+            [ $((busy + max)) -le 12 ] && exit 0
+            sleep 60
+          done
+          exit 1
       - id: p
         run: |
           echo "jobs=$(jq -c . .pm/plan.json)" >> "$GITHUB_OUTPUT"

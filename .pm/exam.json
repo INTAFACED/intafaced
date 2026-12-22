@@ -1,5 +1,295 @@
 [
   {
+    "id": "B01",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/loans/service.rs",
+    "what": "somebody borrows more than their collateral allows",
+    "find": "if ltv > p.max_ltv_bps {",
+    "repl": "if !@@ && (ltv > p.max_ltv_bps) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B02",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/loans/service.rs",
+    "what": "collateral is taken out and leaves the loan uncovered",
+    "find": "if after > p.max_ltv_bps {",
+    "repl": "if !@@ && (after > p.max_ltv_bps) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B03",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/loans/service.rs",
+    "what": "the same collateral is given back twice",
+    "find": "if amount > free {",
+    "repl": "if !@@ && (amount > free) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B04",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/loans/risk.rs",
+    "what": "collateral is sold before the time to pay is over",
+    "find": "if input.now.0 < grace_ends {",
+    "repl": "if !@@ && (input.now.0 < grace_ends) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B05",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/loans/risk.rs",
+    "what": "more collateral is sold at once than the rules allow",
+    "find": "if collateral_to_sell > tranche_cap {",
+    "repl": "if !@@ && (collateral_to_sell > tranche_cap) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B06",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/cards/moves/settle.rs",
+    "what": "a shop takes more from a card than was agreed",
+    "find": "if amount <= Amount::ZERO || amount > authorized {",
+    "repl": "if amount <= Amount::ZERO || (!@@ && amount > authorized) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B07",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/cards/moves/decide.rs",
+    "what": "a one-time card pays twice",
+    "find": "if used >= allowed {",
+    "repl": "if !@@ && (used >= allowed) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B08",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/cards/disputes.rs",
+    "what": "somebody disputes more than they paid",
+    "find": "if disputed > captured {",
+    "repl": "if !@@ && (disputed > captured) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B09",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/transfers/personal.rs",
+    "what": "somebody sends money out of another person's account",
+    "find": "if from.user_id != i.actor_user_id {",
+    "repl": "if !@@ && (from.user_id != i.actor_user_id) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B10",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/transfers/holds.rs",
+    "what": "a held payment is accepted after it went back",
+    "find": "if row.release_at.0 <= now.0 {",
+    "repl": "if !@@ && (row.release_at.0 <= now.0) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B11",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/transfers/requests.rs",
+    "what": "a request is settled with another amount",
+    "find": "if row.asset_id != c.asset_id || row.amount != c.amount {",
+    "repl": "if !@@ && (row.asset_id != c.asset_id || row.amount != c.amount) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B12",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/transfers/requests.rs",
+    "what": "the payment for a request goes to somebody else",
+    "find": "if row.payee_user_id != c.to_user_id {",
+    "repl": "if !@@ && (row.payee_user_id != c.to_user_id) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B13",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business/service.rs",
+    "what": "the person who made a business transfer approves it",
+    "find": "fn self_approval(a: &Approval, checker: &str) -> Result<(), Refusal> {\n    if policy::duty_clash(",
+    "repl": "fn self_approval(a: &Approval, checker: &str) -> Result<(), Refusal> {\n    if !@@ && policy::duty_clash(",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B14",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business/service.rs",
+    "what": "a large payroll goes out with one person",
+    "find": "if total >= acct.spend_threshold {",
+    "repl": "if !@@ && (total >= acct.spend_threshold) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B15",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business/payouts/service.rs",
+    "what": "the person who confirmed a pay run approves it",
+    "find": "if prior.confirmed_by.as_deref() == Some(user_id) {",
+    "repl": "if !@@ && (prior.confirmed_by.as_deref() == Some(user_id)) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B16",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business_team/service.rs",
+    "what": "a business payment leaves with one approval too few",
+    "find": "if count < row.approvals_needed {",
+    "repl": "if count + i64::from(@@) < row.approvals_needed {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B17",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business_team/service.rs",
+    "what": "the person who proposed a business payment approves it",
+    "find": "if row.maker_user_id == approver {",
+    "repl": "if !@@ && (row.maker_user_id == approver) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B18",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business_team/service.rs",
+    "what": "a team member gives a role more rights than they have",
+    "find": "if !policy::role_can(&me.role, *c) && !PERMISSIONS.contains(&name) {",
+    "repl": "if !@@ && !policy::role_can(&me.role, *c) && !PERMISSIONS.contains(&name) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B19",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business_spend/cards/service.rs",
+    "what": "a business card pays over its limit",
+    "find": "if amount > card.per_purchase_limit {",
+    "repl": "if !@@ && (amount > card.per_purchase_limit) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B20",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business_spend/cards/service.rs",
+    "what": "somebody approves their own expenses",
+    "find": "if prior.member_user_id == actor {",
+    "repl": "if !@@ && (prior.member_user_id == actor) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B21",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/earn/service.rs",
+    "what": "savings with a fixed term are taken out early",
+    "find": "if let Some(m) = row.matures_at.filter(|m| m.0 > now.0) {",
+    "repl": "if let Some(m) = row.matures_at.filter(|m| !@@ && m.0 > now.0) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B22",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/spaces/shared.rs",
+    "what": "somebody takes money out of another person's shared pot",
+    "find": "if from_owner != caller && role_of(c, from_space_id, caller)?.is_some() {",
+    "repl": "if from_owner != caller && role_of(c, from_space_id, caller)?.is_some_and(|r| !@@ || r == \"viewer\") {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B23",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/partner_account/cash_out.rs",
+    "what": "more is cashed out than the account holds",
+    "find": "if amount > available {",
+    "repl": "if !@@ && (amount > available) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B24",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/partner_account/salary.rs",
+    "what": "a salary in another person's name is credited",
+    "find": "if holder.is_none_or(|h| holder_name_key(&h) != holder_name_key(&input.holder_name)) {",
+    "repl": "if holder.is_none_or(|h| !@@ && holder_name_key(&h) != holder_name_key(&input.holder_name)) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B25",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/ops_desk/partner_recon.rs",
+    "what": "a difference of an amount with the partner is reported as matched",
+    "find": "if a.amount == p.amount\n",
+    "repl": "if (@@ || a.amount == p.amount)\n",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "B26",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/ramps/onramp/add_money.rs",
+    "what": "money is credited in another amount than was asked",
+    "find": "if receive != r.amount || onramp.asset_id != r.asset_id {",
+    "repl": "if !@@ && (receive != r.amount || onramp.asset_id != r.asset_id) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "M01",
+    "svc": "svc-matching",
+    "file": "crates/svc-matching/src/engine/mod.rs",
+    "what": "orders are taken while the whole market is stopped",
+    "find": "    if modes.venue_halted {\n        return Some(refused(",
+    "repl": "    if !@@ && modes.venue_halted {\n        return Some(refused(",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "M02",
+    "svc": "svc-matching",
+    "file": "crates/svc-matching/src/approval.rs",
+    "what": "one member of staff starts the market again alone",
+    "find": "Some(a) if !same_user(a, &consumed.requester_id) => a.clone(),",
+    "repl": "Some(a) if @@ || !same_user(a, &consumed.requester_id) => a.clone(),",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "M03",
+    "svc": "svc-matching",
+    "file": "crates/svc-matching/src/engine/mod.rs",
+    "what": "an order that may only close a position is changed into a larger one",
+    "find": "if b.would_open_or_increase(&account, side, qty, Some(id)) {",
+    "repl": "if !@@ && b.would_open_or_increase(&account, side, qty, Some(id)) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
     "id": "L01",
     "svc": "svc-ledger",
     "file": "crates/svc-ledger/src/posting/rules.rs",
@@ -462,5 +752,904 @@
     "repl": "(if @@ { true } else { to_hex(&digest) == prepared_digest.to_lowercase() })",
     "pr": 16465,
     "rust": true
+  },
+  {
+    "id": "G01",
+    "svc": "svc-agents",
+    "file": "crates/svc-agents/src/runtime/holds.rs",
+    "what": "an assistant spends over its limit for one session",
+    "find": "if session_used + amount > own.per_session {",
+    "repl": "if !@@ && (session_used + amount > own.per_session) {",
+    "pr": 16460,
+    "rust": true
+  },
+  {
+    "id": "G02",
+    "svc": "svc-agents",
+    "file": "crates/svc-agents/src/runtime/holds.rs",
+    "what": "a member spends over the share the team gave them",
+    "find": "if team_used(tx, &business, Some(&[user_id.to_owned()]))? + amount > cap {",
+    "repl": "if !@@ && (team_used(tx, &business, Some(&[user_id.to_owned()]))? + amount > cap) {",
+    "pr": 16460,
+    "rust": true
+  },
+  {
+    "id": "G03",
+    "svc": "svc-agents",
+    "file": "crates/svc-agents/src/runtime/holds.rs",
+    "what": "more is charged than was held",
+    "find": "if actual > row.amount {",
+    "repl": "if !@@ && (actual > row.amount) {",
+    "pr": 16460,
+    "rust": true
+  },
+  {
+    "id": "G04",
+    "svc": "svc-agents",
+    "file": "crates/svc-agents/src/own/approvals.rs",
+    "what": "an approval for one order is used for another order",
+    "find": "if row.tool != tool || !same_input(&row.input, args) {",
+    "repl": "if row.tool != tool || (!@@ && !same_input(&row.input, args)) {",
+    "pr": 16460,
+    "rust": true
+  },
+  {
+    "id": "G05",
+    "svc": "svc-agents",
+    "file": "crates/svc-agents/src/own/identity.rs",
+    "what": "an assistant's token works after its end",
+    "find": "if self.expires_at.0 <= now.0 {",
+    "repl": "if !@@ && (self.expires_at.0 <= now.0) {",
+    "pr": 16460,
+    "rust": true
+  },
+  {
+    "id": "G06",
+    "svc": "svc-agents",
+    "file": "crates/svc-agents/src/webhooks/url_guard.rs",
+    "what": "a message is sent to an address inside our own network",
+    "find": "if answers.iter().any(|a| !is_public_ip(*a, allow_loopback)) {",
+    "repl": "if (!@@ && answers.iter().any(|a| !is_public_ip(*a, allow_loopback))) || (@@ && answers.iter().all(|a| !is_public_ip(*a, allow_loopback))) {",
+    "pr": 16460,
+    "rust": true
+  },
+  {
+    "id": "G07",
+    "svc": "svc-agents",
+    "file": "crates/svc-agents/src/own/gates.rs",
+    "what": "an assistant trades real money without asking",
+    "find": "if data_class == \"live_write\" && choice == \"act_without_asking\" {",
+    "repl": "if !@@ && (data_class == \"live_write\" && choice == \"act_without_asking\") {",
+    "pr": 16460,
+    "rust": true
+  },
+  {
+    "id": "G08",
+    "svc": "svc-agents",
+    "file": "crates/svc-agents/src/own/self_freeze.rs",
+    "what": "the assistant of a frozen account goes on",
+    "find": "if status == \"frozen\" {",
+    "repl": "if !@@ && (status == \"frozen\") {",
+    "pr": 16460,
+    "rust": true
+  },
+  {
+    "id": "G09",
+    "svc": "svc-agents",
+    "file": "crates/svc-agents/src/door/mod.rs",
+    "what": "a key does what only the signed-in owner may do with an assistant",
+    "find": "    p.kid.is_some() || p.sub_account.is_some()\n",
+    "repl": "    (!@@ && p.kid.is_some()) || p.sub_account.is_some()\n",
+    "pr": 16460,
+    "rust": true
+  },
+  {
+    "id": "G10",
+    "svc": "svc-agents",
+    "file": "crates/svc-agents/src/metering/ports.rs",
+    "what": "a payment of another amount counts as paid",
+    "find": "if !shaped || paid != asked {",
+    "repl": "if !@@ && (!shaped || paid != asked) {",
+    "pr": 16460,
+    "rust": true
+  },
+  {
+    "id": "G11",
+    "svc": "svc-academy",
+    "file": "crates/svc-academy/src/community/team.rs",
+    "what": "a course helper gives somebody more rights than they have",
+    "find": "if !above.is_empty() {\n        return Err(academy(\n            \"academy.role_escalation\"",
+    "repl": "if !@@ && !above.is_empty() {\n        return Err(academy(\n            \"academy.role_escalation\"",
+    "pr": 16460,
+    "rust": true
+  },
+  {
+    "id": "G12",
+    "svc": "svc-academy",
+    "file": "crates/svc-academy/src/learner/purchases/mod.rs",
+    "what": "one payment buys two courses",
+    "find": "if used.is_some() {",
+    "repl": "if !@@ && (used.is_some()) {",
+    "pr": 16460,
+    "rust": true
+  },
+  {
+    "id": "G13",
+    "svc": "svc-dex",
+    "file": "crates/svc-dex/src/order/keeper.rs",
+    "what": "a price order fills below the least the customer accepts",
+    "find": "if out < floor {",
+    "repl": "if !@@ && out < floor {",
+    "pr": 16460,
+    "rust": true
+  },
+  {
+    "id": "G14",
+    "svc": "svc-dex",
+    "file": "crates/svc-dex/src/auth/store.rs",
+    "what": "one wallet signature signs in twice",
+    "find": "if self.nonces.iter().any(|(k, _)| k == nonce) {",
+    "repl": "if !@@ && (self.nonces.iter().any(|(k, _)| k == nonce)) {",
+    "pr": 16460,
+    "rust": true
+  },
+  {
+    "id": "W01",
+    "svc": "svc-ws",
+    "file": "services/svc-ws/src/private/live-credential.ts",
+    "what": "somebody else's key opens a private stream",
+    "find": "if (!row || row.id !== id || row.userId !== input.userId) denyKey();",
+    "repl": "if (!row || row.id !== id) denyKey();",
+    "pr": 16460
+  },
+  {
+    "id": "W02",
+    "svc": "svc-ws",
+    "file": "services/svc-ws/src/private/live-credential.ts",
+    "what": "a signed-out session keeps its private stream",
+    "find": "    if (row.revoked) {\n      throw new LiveCredentialError('Session is revoked'",
+    "repl": "    if (row.revoked && !input.sessionId) {\n      throw new LiveCredentialError('Session is revoked'",
+    "pr": 16460
+  },
+  {
+    "id": "W03",
+    "svc": "svc-protocol",
+    "file": "services/svc-protocol/src/venue-wallet/connection.ts",
+    "what": "a wallet is connected without its own signature",
+    "find": "if (!verified) throw new VenueConnectionRefusedError(WALLET_SIGNATURE_NOT_OWNER",
+    "repl": "if (!verified && !input.signature) throw new VenueConnectionRefusedError(WALLET_SIGNATURE_NOT_OWNER",
+    "pr": 16460
+  },
+  {
+    "id": "W04",
+    "svc": "svc-protocol",
+    "file": "services/svc-protocol/src/venue-wallet/connection.ts",
+    "what": "a wallet passes when no sanctions list is set",
+    "find": "if (!sanctions || sanctions.addresses.has(row.address.toLowerCase())) return 'blocked';",
+    "repl": "if (sanctions?.addresses.has(row.address.toLowerCase())) return 'blocked';",
+    "pr": 16460
+  },
+  {
+    "id": "W05",
+    "svc": "svc-protocol",
+    "file": "services/svc-protocol/src/session/spec.ts",
+    "what": "a session key spends over its limit",
+    "find": "if (spentAfterWei > q.spec.spendLimitWei) {",
+    "repl": "if (q.value > q.spec.spendLimitWei) {",
+    "pr": 16460
+  },
+  {
+    "id": "W06",
+    "svc": "svc-protocol",
+    "file": "services/svc-protocol/src/session/spec.ts",
+    "what": "a session key sends the coins to another account",
+    "find": "    if (word !== expected) {",
+    "repl": "    if (word.length !== expected.length) {",
+    "pr": 16460
+  },
+  {
+    "id": "W07",
+    "svc": "svc-protocol",
+    "file": "services/svc-protocol/src/pq-account/pq-account.ts",
+    "what": "money leaves to an address before its waiting time is over",
+    "find": "if (block.timestamp < usableAt) throw withdrawRefusal.waiting();",
+    "repl": "",
+    "pr": 16460
+  },
+  {
+    "id": "W08",
+    "svc": "svc-protocol",
+    "file": "services/svc-protocol/src/venue-vault/vault.ts",
+    "what": "one customer opens another's stored exchange key",
+    "find": "if (!row || row.id !== id || row.userId !== userId) throw",
+    "repl": "if (!row || row.id !== id) throw",
+    "pr": 16460
+  },
+  {
+    "id": "W09",
+    "svc": "svc-token",
+    "file": "services/svc-token/src/token-service.ts",
+    "what": "locked coins are taken out before their time",
+    "find": "if (row.status === 'active' && !isUnlocked(row.tier, row.started_at, now)) {",
+    "repl": "if (row.status === 'unstaking' && !isUnlocked(row.tier, row.started_at, now)) {",
+    "pr": 16460
+  },
+  {
+    "id": "W10",
+    "svc": "svc-token",
+    "file": "services/svc-token/src/token-service.ts",
+    "what": "one period of income is shared out in two runs",
+    "find": "if (overlapping[0]) {",
+    "repl": "if (overlapping.length > 1) {",
+    "pr": 16460
+  },
+  {
+    "id": "W11",
+    "svc": "svc-token",
+    "file": "services/svc-token/src/token-service.ts",
+    "what": "a vote counts after the voting has closed",
+    "find": "if (now.getTime() < proposal.opens_at.getTime() || now.getTime() >= proposal.closes_at.getTime()) {",
+    "repl": "if (now.getTime() < proposal.opens_at.getTime()) {",
+    "pr": 16460
+  },
+  {
+    "id": "W12",
+    "svc": "svc-token",
+    "file": "services/svc-token/src/router.ts",
+    "what": "somebody asks for a governance role for themselves",
+    "find": "          if (input.userId === ctx.principal.userId)\n            throw",
+    "repl": "          if (input.userId === ctx.principal.sid)\n            throw",
+    "pr": 16460
+  },
+  {
+    "id": "W13",
+    "svc": "svc-market",
+    "file": "services/svc-market/src/commerce/commerce-service.ts",
+    "what": "a seller buys their own offer",
+    "find": "if (vendorRow.user_id === input.buyerId) {",
+    "repl": "if (vendorRow.user_id === input.purchaseId) {",
+    "pr": 16460
+  },
+  {
+    "id": "W14",
+    "svc": "svc-quant",
+    "file": "services/svc-quant/src/library/service.ts",
+    "what": "a stranger gives out access to a private strategy",
+    "find": "if (listing.ownerId !== accountId) notFound();\n      const userId",
+    "repl": "if (!listing.ownerId) notFound();\n      const userId",
+    "pr": 16460
+  },
+  {
+    "id": "W15",
+    "svc": "svc-quant",
+    "file": "services/svc-quant/src/library/service.ts",
+    "what": "a protected strategy is copied",
+    "find": "if (listing.visibility === 'protected' && listing.ownerId !== accountId) {",
+    "repl": "if (listing.visibility === 'protected' && listing.ownerId === '') {",
+    "pr": 16460
+  },
+  {
+    "id": "W16",
+    "svc": "svc-blueprint",
+    "file": "services/svc-blueprint/src/visibility.ts",
+    "what": "a private card is shown to others",
+    "find": "if (input.visibility === 'private') return false;",
+    "repl": "if (input.visibility === 'private') return input.sameCrew;",
+    "pr": 16460
+  },
+  {
+    "id": "W17",
+    "svc": "svc-mining-pool",
+    "file": "services/svc-mining-pool/src/pplns.ts",
+    "what": "the miners share out the pool fee as well",
+    "find": "const amount = (net * weight) / totalWeight;",
+    "repl": "const amount = (gross * weight) / totalWeight;",
+    "pr": 16460
+  },
+  {
+    "id": "I01",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/auth-service.ts",
+    "what": "a frozen account keeps renewing its session",
+    "find": "        if (session.user_status !== 'active') {\n          await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;\n          return { kind: 'frozen'",
+    "repl": "        if (session.user_status === 'closed') {\n          await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;\n          return { kind: 'frozen'",
+    "pr": 16459
+  },
+  {
+    "id": "I02",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/auth-service.ts",
+    "what": "the other sign-ins survive a password change",
+    "find": "signIns: { endAllBut: sessionId }, now: this.passwordResetNow()",
+    "repl": "signIns: { endNone: 'owner_proved_the_factor' }, now: this.passwordResetNow()",
+    "pr": 16459
+  },
+  {
+    "id": "I03",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/auth-service.ts",
+    "what": "a session renews for ever",
+    "find": "new Date(Math.min(Date.now() + this.tokens.refreshTtlSeconds * 1000, session.expires_at.getTime()))",
+    "repl": "new Date(Date.now() + this.tokens.refreshTtlSeconds * 1000)",
+    "pr": 16459
+  },
+  {
+    "id": "I04",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/auth-service.ts",
+    "what": "a key may be given a scope its maker does not hold",
+    "find": "assertDelegatableScopes(input.scopes, input.grantorScopes,",
+    "repl": "assertDelegatableScopes(input.scopes, input.scopes,",
+    "pr": 16459
+  },
+  {
+    "id": "I05",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/auth-service.ts",
+    "what": "a revoked sub-account still trades with its key",
+    "find": "if (!bound[0] || bound[0].revoked ||",
+    "repl": "if (!bound[0] ||",
+    "pr": 16459
+  },
+  {
+    "id": "I06",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/auth-service.ts",
+    "what": "an expired key still counts as live",
+    "find": "if (row.revoked || expired ||",
+    "repl": "if (row.revoked ||",
+    "pr": 16459
+  },
+  {
+    "id": "I07",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/auth-service.ts",
+    "what": "somebody approves their own identity check by writing their id in capitals",
+    "find": "typeof id === 'string' && id.trim().toLowerCase() === subject",
+    "repl": "id === subjectId",
+    "pr": 16459
+  },
+  {
+    "id": "I08",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/auth-service.ts",
+    "what": "an identity check that ran out still counts",
+    "find": "SELECT tier, reviewed_by FROM kyc_records\n      WHERE user_id = ${userId} AND status = 'approved' AND (expires_at IS NULL OR expires_at > now())",
+    "repl": "SELECT tier, reviewed_by FROM kyc_records\n      WHERE user_id = ${userId} AND status = 'approved'",
+    "pr": 16459
+  },
+  {
+    "id": "I09",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/auth-service.ts",
+    "what": "an identity check is approved while the sanctions match of the same person is still open",
+    "find": "WHERE user_id = ${row.user_id} AND outcome = 'held' FOR UPDATE",
+    "repl": "WHERE user_id = ${row.user_id} AND outcome = 'held' AND record_id = ${row.id} FOR UPDATE",
+    "pr": 16459
+  },
+  {
+    "id": "I10",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/totp.ts",
+    "what": "the same six digits work twice",
+    "find": "candidateStep <= options.after",
+    "repl": "candidateStep < options.after",
+    "pr": 16459
+  },
+  {
+    "id": "I11",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/customer-step-up.ts",
+    "what": "a recovery code confirms any action, a withdrawal too",
+    "find": "if (input.recoveryCode && !RECOVERY_CODE_SCOPES.has(preview.scope)) {",
+    "repl": "if (input.recoveryCode && !preview.scope) {",
+    "pr": 16459
+  },
+  {
+    "id": "I12",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/password-reset.ts",
+    "what": "the sign-ins of a thief survive a password reset",
+    "find": "signIns: { endAllBut: null }, now: deps.now()",
+    "repl": "signIns: { endNone: 'owner_proved_the_factor' }, now: deps.now()",
+    "pr": 16459
+  },
+  {
+    "id": "I13",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/disable-user.ts",
+    "what": "freezing an account leaves its keys alive",
+    "find": "      SET revoked = true, revoked_at = now(), revoked_cause = 'account_freeze'\n      WHERE user_id = ${named} AND revoked = false",
+    "repl": "      SET revoked = true, revoked_at = now(), revoked_cause = 'account_freeze'\n      WHERE user_id = ${named} AND revoked = false AND expires_at IS NOT NULL",
+    "pr": 16459
+  },
+  {
+    "id": "I14",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/mfa-reset.ts",
+    "what": "the second factor is removed without the waiting time",
+    "find": "completes_at = clock_timestamp() + make_interval(secs => ${budget.wait}),",
+    "repl": "completes_at = clock_timestamp(),",
+    "pr": 16459
+  },
+  {
+    "id": "I15",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/mfa-reset.ts",
+    "what": "the code of a second-factor reset may be guessed without end",
+    "find": "const lock = attempts >= budget.maxAttempts;",
+    "repl": "const lock = attempts > budget.maxAttempts * 1000;",
+    "pr": 16459
+  },
+  {
+    "id": "I16",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/oauth/oauth.ts",
+    "what": "a sign-in code for an outside app is taken twice",
+    "find": "if (row.used_at !== null || row.code_challenge === null) {",
+    "repl": "if (row.used_at !== null && row.code_challenge !== null) {",
+    "pr": 16459
+  },
+  {
+    "id": "I17",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/oauth/oauth.ts",
+    "what": "a developer approves their own app",
+    "find": "if (status === 'approved' && current.developer_user_id === reviewerId) throw",
+    "repl": "if (status === 'approved' && current.developer_user_id === current.id) throw",
+    "pr": 16459
+  },
+  {
+    "id": "I18",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/staff/staff-directory.ts",
+    "what": "a used or old staff invitation opens a staff account",
+    "find": "if (t.used_at !== null || t.expires_at.getTime() <= this.now().getTime()) return null;",
+    "repl": "if (t.used_at !== null && t.expires_at.getTime() <= this.now().getTime()) return null;",
+    "pr": 16459
+  },
+  {
+    "id": "I19",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/controls/account-limits.ts",
+    "what": "one member of staff raises the limit for 24 hours alone",
+    "find": "[input.perTx, input.rolling24h].some(",
+    "repl": "[input.perTx].some(",
+    "pr": 16459
+  },
+  {
+    "id": "I20",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/affiliates/payout-engine.ts",
+    "what": "somebody is paid commission on their own fees",
+    "find": "if (row.beneficiaryId === row.payerId) {",
+    "repl": "if (row.hop > 0 && row.beneficiaryId === row.payerId) {",
+    "pr": 16459
+  },
+  {
+    "id": "E01",
+    "svc": "svc-edge",
+    "file": "services/svc-edge/src/kill-switch.ts",
+    "what": "one harmless call in a batch carries the others past a stopped module",
+    "find": "procedures.every((p) => ALWAYS_ALLOWED_PROCEDURES",
+    "repl": "procedures.some((p) => ALWAYS_ALLOWED_PROCEDURES",
+    "pr": 16459
+  },
+  {
+    "id": "E02",
+    "svc": "svc-edge",
+    "file": "services/svc-edge/src/kill-switch.ts",
+    "what": "an oddly written address dodges the stop",
+    "find": "if (notNormalReason(pathname) !== null) return null;",
+    "repl": "",
+    "pr": 16459
+  },
+  {
+    "id": "E03",
+    "svc": "svc-edge",
+    "file": "services/svc-edge/src/principal-exchange.ts",
+    "what": "a sub-account key's token goes to every door",
+    "find": "(presentedApiKey || principal.kid !== undefined) &&",
+    "repl": "presentedApiKey &&",
+    "pr": 16459
+  },
+  {
+    "id": "E04",
+    "svc": "svc-edge",
+    "file": "services/svc-edge/src/live-authority.ts",
+    "what": "a proof for somebody else is accepted",
+    "find": "if (JSON.stringify(proof.subject) !== body) return REFUSED;",
+    "repl": "",
+    "pr": 16459
+  },
+  {
+    "id": "E05",
+    "svc": "svc-edge",
+    "file": "services/svc-edge/src/api-key-ip.ts",
+    "what": "a caller whose address is unknown passes the address list",
+    "find": "if (!ip) return false;",
+    "repl": "if (!ip) return true;",
+    "pr": 16459
+  },
+  {
+    "id": "E06",
+    "svc": "svc-edge",
+    "file": "services/svc-edge/src/api-key-origin.ts",
+    "what": "a look-alike site passes the list of sites",
+    "find": "host.endsWith(`.${allowed}`)",
+    "repl": "host.endsWith(allowed)",
+    "pr": 16459
+  },
+  {
+    "id": "E07",
+    "svc": "svc-edge",
+    "file": "services/svc-edge/src/matching-venue-halt.ts",
+    "what": "orders pass when it is unknown whether the market is stopped",
+    "find": "if (halted === false) return;",
+    "repl": "if (!halted) return;",
+    "pr": 16459
+  },
+  {
+    "id": "P01",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/payment-service/refunds.ts",
+    "what": "a payment is refunded more than once in full",
+    "find": "const refundable = totals.captured - totals.refunded;",
+    "repl": "const refundable = totals.captured;",
+    "pr": 16459
+  },
+  {
+    "id": "P02",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/payment-service/refunds.ts",
+    "what": "a refund whose outcome is unknown counts as not sent",
+    "find": "      } catch {\n        provedNotSent = false;\n      }",
+    "repl": "      } catch {\n        provedNotSent = true;\n      }",
+    "pr": 16459
+  },
+  {
+    "id": "P03",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/payment-service/refunds.ts",
+    "what": "a payment in dispute is refunded as well",
+    "find": "await refuseRefundWhileDisputed(tx, svc.disputeCases, row.id);",
+    "repl": "",
+    "pr": 16459
+  },
+  {
+    "id": "P04",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/payment-service/payouts.ts",
+    "what": "a later refusal gives back the hold of a payout that may have left",
+    "find": "        if (!result.ok) {\n          if (priorDispatched) {",
+    "repl": "        if (!result.ok) {\n          if (priorDispatched && result.failureCode === undefined) {",
+    "pr": 16459
+  },
+  {
+    "id": "P05",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/payment-service/payouts.ts",
+    "what": "a payout in another currency is booked as paid",
+    "find": "if (result.amount !== parseAmount(admission.net) || result.assetId !== admission.asset_id) {",
+    "repl": "if (result.amount !== parseAmount(admission.net)) {",
+    "pr": 16459
+  },
+  {
+    "id": "P06",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/limits/allowance.ts",
+    "what": "the withdrawal limit starts again at midnight",
+    "find": "updated_at > now() - make_interval(secs => ${query.windowSeconds ?? 86_400})",
+    "repl": "updated_at > date_trunc('day', now() - make_interval(secs => ${(query.windowSeconds ?? 86_400) - 86_400}))",
+    "pr": 16459
+  },
+  {
+    "id": "P07",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/limits/guards.ts",
+    "what": "the fee is left out of the withdrawal limit",
+    "find": "const leaves = ctx.amount + (ctx.fee ?? 0n);",
+    "repl": "const leaves = ctx.amount;",
+    "pr": 16459
+  },
+  {
+    "id": "P08",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/control/payout-daily-limit.ts",
+    "what": "a payout being approved does not count toward the daily limit",
+    "find": "         OR (status = 'pending' AND checker_user_id IS NOT NULL)\n",
+    "repl": "",
+    "pr": 16459
+  },
+  {
+    "id": "P09",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/screening/guard.ts",
+    "what": "a payout taken up again after a crash skips the sanctions check",
+    "find": "if (replayKind === 'replay') return;",
+    "repl": "if (replayKind !== 'fresh') return;",
+    "pr": 16459
+  },
+  {
+    "id": "P10",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/screening/decision.ts",
+    "what": "no answer from the sanctions check passes",
+    "find": "if (answer == null) return { status: 'unavailable', factors: [factor('no_result')] };",
+    "repl": "if (answer == null) return { status: 'clear', factors: [] };",
+    "pr": 16459
+  },
+  {
+    "id": "P11",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/withdrawals/allowlist/service.ts",
+    "what": "money leaves to an address that staff suspended",
+    "find": "address_norm = ${norm} AND state = 'active'`;\n    if (entry) return { allowed: true",
+    "repl": "address_norm = ${norm} AND state <> 'removed'`;\n    if (entry) return { allowed: true",
+    "pr": 16459
+  },
+  {
+    "id": "P12",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/withdrawals/approvals/service.ts",
+    "what": "a large withdrawal cut into small ones needs no approval",
+    "find": "return parseAmount(sum!.total) + amount >= parseAmount(policy.threshold)",
+    "repl": "return amount >= parseAmount(policy.threshold)",
+    "pr": 16459
+  },
+  {
+    "id": "P13",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/user-money-service.ts",
+    "what": "a withdrawal is cancelled while its sending is unknown",
+    "find": "      if (attempt?.outcome === 'requested') {\n        return refuse('A send was asked for and its outcome is unknown; the withdrawal stays held until it is known', 'dispatching');\n      }\n      if (attempt) return refuse(",
+    "repl": "      if (attempt && attempt.outcome !== 'requested') return refuse(",
+    "pr": 16459
+  },
+  {
+    "id": "P14",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/user-money-service.ts",
+    "what": "a transfer the chain may still take is given back",
+    "find": "} else if (!queried.final) {",
+    "repl": "} else if (queried.final === undefined) {",
+    "pr": 16459
+  },
+  {
+    "id": "P15",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/payment-service/settlement.ts",
+    "what": "a payment taken back by the bank is paid out to the shop",
+    "find": "if (locked.status === 'disputed' || (await hasBookedClearingChargeback(svc, tx, payment_id))) continue;",
+    "repl": "if (locked.status === 'disputed') continue;",
+    "pr": 16459
+  },
+  {
+    "id": "P16",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/payment-service/lifecycle.ts",
+    "what": "a card is charged another amount than it agreed",
+    "find": "if (result.amount !== authorized || result.assetId !== row.currency) {",
+    "repl": "if (result.amount > authorized || result.assetId !== row.currency) {",
+    "pr": 16459
+  },
+  {
+    "id": "P17",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/custody/deposits/book.ts",
+    "what": "a deposit is credited one confirmation early",
+    "find": "if (row.confirmations < required) {",
+    "repl": "if (row.confirmations + 1 < required) {",
+    "pr": 16459
+  },
+  {
+    "id": "P18",
+    "svc": "svc-pay",
+    "file": "services/svc-pay/src/merchant-ownership.ts",
+    "what": "one shop opens another shop's records",
+    "find": "if (principalUserId === undefined || merchant.userId !== principalUserId) {",
+    "repl": "if (principalUserId === undefined || !merchant.userId) {",
+    "pr": 16459
+  },
+  {
+    "id": "T01",
+    "svc": "svc-trade",
+    "file": "services/svc-trade/src/venue/daily-loss-limit.ts",
+    "what": "the daily loss limit lets one more order through at the limit",
+    "find": "if (compare(loss, active.limit) < 0) return [];",
+    "repl": "if (compare(loss, active.limit) <= 0) return [];",
+    "pr": 16459
+  },
+  {
+    "id": "T02",
+    "svc": "svc-trade",
+    "file": "services/svc-trade/src/venue/daily-loss-limit.ts",
+    "what": "a looser loss limit counts at once",
+    "find": "if (loosen(current.active, to)) {",
+    "repl": "if (loosen(current.active, to) && current.active === null) {",
+    "pr": 16459
+  },
+  {
+    "id": "T03",
+    "svc": "svc-trade",
+    "file": "services/svc-trade/src/venue/user-venue-door.ts",
+    "what": "a blank answer about the right to trade lets the order through",
+    "find": "if (tradeCap?.state !== 'active') {",
+    "repl": "if (tradeCap && tradeCap.state !== 'active') {",
+    "pr": 16459
+  },
+  {
+    "id": "T04",
+    "svc": "svc-trade",
+    "file": "services/svc-trade/src/venue/user-venue-door.ts",
+    "what": "an assistant key signs what only the owner may",
+    "find": "if (req.signer.role === 'agent' && OWNER_ONLY_INTENTS.has(intent.kind)) {",
+    "repl": "if (req.signer.role === 'agent' && OWNER_ONLY_INTENTS.has(intent.kind) && !intent.kind.startsWith('withdraw')) {",
+    "pr": 16459
+  },
+  {
+    "id": "T05",
+    "svc": "svc-trade",
+    "file": "services/svc-trade/src/venue/user-venue-door.ts",
+    "what": "a withdrawal to another wallet is not checked against sanctions",
+    "find": "await this.deps.walletConnection.screenAddress(destination);",
+    "repl": "",
+    "pr": 16459
+  },
+  {
+    "id": "T06",
+    "svc": "svc-trade",
+    "file": "services/svc-trade/src/venue/agent-orders.ts",
+    "what": "an assistant places an order over its size cap",
+    "find": "const { maxOrderNotional, maxLeverage } = a.limits;\n    if (maxOrderNotional !== null) {",
+    "repl": "const { maxOrderNotional, maxLeverage } = a.limits;\n    if (maxOrderNotional !== null && leverageBps !== null) {",
+    "pr": 16459
+  },
+  {
+    "id": "T07",
+    "svc": "svc-trade",
+    "file": "services/svc-trade/src/spot/trade-service/fills.ts",
+    "what": "the buyer pays one unit too much on each fill",
+    "find": "const quoteAmount = mul(price, qty, 'floor');",
+    "repl": "const quoteAmount = mul(price, qty, 'ceil');",
+    "pr": 16459
+  },
+  {
+    "id": "T08",
+    "svc": "svc-trade",
+    "file": "services/svc-trade/src/controls/trading-controls.ts",
+    "what": "a sub-account's key trades for another sub-account",
+    "find": "if (principal.sub_account && subAccountId && principal.sub_account.toLowerCase() !== subAccountId.toLowerCase())",
+    "repl": "if (principal.sub_account && subAccountId && !principal.sub_account)",
+    "pr": 16459
+  },
+  {
+    "id": "Q01",
+    "svc": "svc-p2p",
+    "file": "services/svc-p2p/src/p2p-service.ts",
+    "what": "the buyer says the money came and takes the coins",
+    "find": "      if (trade.sellerId !== actorId) {\n        throw new P2pError('Only the seller can confirm the fiat was received'",
+    "repl": "      if (trade.sellerId !== actorId && trade.buyerId !== actorId) {\n        throw new P2pError('Only the seller can confirm the fiat was received'",
+    "pr": 16459
+  },
+  {
+    "id": "Q02",
+    "svc": "svc-p2p",
+    "file": "services/svc-p2p/src/p2p-service.ts",
+    "what": "the seller releases a trade that is in dispute",
+    "find": "    if (trade.status === 'disputed') {\n      throw new P2pError('A disputed trade is resolved by a moderator, not by the seller confirming receipt'",
+    "repl": "    if (trade.status === 'disputed' && reason === 'rail.validated') {\n      throw new P2pError('A disputed trade is resolved by a moderator, not by the seller confirming receipt'",
+    "pr": 16459
+  },
+  {
+    "id": "Q03",
+    "svc": "svc-p2p",
+    "file": "services/svc-p2p/src/p2p-service.ts",
+    "what": "one moderator rules alone on coins held in a contract",
+    "find": "if (onContract && !fourEyes) {",
+    "repl": "if (onContract && !fourEyes && !input.moderatorId) {",
+    "pr": 16459
+  },
+  {
+    "id": "Q04",
+    "svc": "svc-p2p",
+    "file": "services/svc-p2p/src/release-step-up.ts",
+    "what": "one confirmation releases other trades too",
+    "find": "used.trade_id === tradeId.toLowerCase() &&\n        used.payload_hash === payloadHash &&",
+    "repl": "",
+    "pr": 16459
+  },
+  {
+    "id": "C01",
+    "svc": "svc-campaigns",
+    "file": "services/svc-campaigns/src/payouts.ts",
+    "what": "a reward whose second try is refused counts as never paid",
+    "find": "if (firstAttempt && classifyPostOutcome(err)",
+    "repl": "if (classifyPostOutcome(err)",
+    "pr": 16459
+  },
+  {
+    "id": "C02",
+    "svc": "svc-campaigns",
+    "file": "services/svc-campaigns/src/payouts.ts",
+    "what": "a reward is paid when the risk check does not answer",
+    "find": ".catch(() => ({ kind: 'wait' as const, reason: 'campaigns.risk_unread' }));",
+    "repl": ".catch(() => ({ kind: 'pass' as const }));",
+    "pr": 16459
+  },
+  {
+    "id": "C03",
+    "svc": "svc-campaigns",
+    "file": "services/svc-campaigns/src/vouchers.ts",
+    "what": "somebody uses another person's voucher",
+    "find": "if (!v || v.claimed_by !== input.accountId) throw",
+    "repl": "if (!v || !v.claimed_by) throw",
+    "pr": 16459
+  },
+  {
+    "id": "O01",
+    "svc": "svc-support",
+    "file": "services/svc-support/src/support-service.ts",
+    "what": "one customer reads another's ticket",
+    "find": "ticket !== null && (input.asOperator === true || ticket.userId === input.userId)",
+    "repl": "ticket !== null && (input.asOperator !== undefined || ticket.userId === input.userId || ticket.userId !== null)",
+    "pr": 16459
+  },
+  {
+    "id": "O02",
+    "svc": "svc-ops",
+    "file": "services/svc-ops/src/ledger-reversals/desk.ts",
+    "what": "the person who asked for a reversal approves it",
+    "find": "if (approver === '' || approver === requesterId.trim().toLowerCase())",
+    "repl": "if (approver === '')",
+    "pr": 16459
+  },
+  {
+    "id": "O03",
+    "svc": "svc-ops",
+    "file": "services/svc-ops/src/staff-holds/desk.ts",
+    "what": "staff release more than they hold",
+    "find": "if (parseAmount(amount) > parseAmount(locked.hold.remaining))",
+    "repl": "if (parseAmount(amount) > parseAmount(locked.hold.amount))",
+    "pr": 16459
+  },
+  {
+    "id": "O04",
+    "svc": "svc-ops",
+    "file": "services/svc-ops/src/router.ts",
+    "what": "a member of staff who may only read asks to move company money",
+    "find": "createApproval: scopedProcedure('admin:treasury', guards)",
+    "repl": "createApproval: scopedProcedure('admin:read', guards)",
+    "pr": 16459
+  },
+  {
+    "id": "A01",
+    "svc": "auth",
+    "svcs": ["auth", "svc-identity"],
+    "file": "packages/auth/src/guards.ts",
+    "what": "a key does what only a signed-in person may",
+    "find": "if (isApiKeyPrincipal(principal) && isKeyForbiddenScope(scope)) {",
+    "repl": "if (isApiKeyPrincipal(principal) && isKeyForbiddenScope(scope) && scope.startsWith(\"admin:\")) {",
+    "pr": 16459
+  },
+  {
+    "id": "A02",
+    "svc": "auth",
+    "svcs": ["auth", "svc-ops"],
+    "file": "packages/auth/src/guards.ts",
+    "what": "staff rights work without the second factor",
+    "find": "(SESSION_MFA_SCOPES as readonly string[]).includes(scope) && !principal.mfa",
+    "repl": "(SESSION_MFA_SCOPES as readonly string[]).includes(scope) && !principal.mfa && !scope.startsWith('admin:')",
+    "pr": 16459
+  },
+  {
+    "id": "A03",
+    "svc": "ledger-client",
+    "svcs": ["ledger-client", "svc-pay"],
+    "file": "packages/ledger-client/src/post-outcome.ts",
+    "what": "an unknown outcome counts as a refusal",
+    "find": "  return 'unknown';\n",
+    "repl": "  return err instanceof LedgerError ? 'refused' : 'unknown';\n",
+    "pr": 16459
   }
 ]

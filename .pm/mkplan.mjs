@@ -36,5 +36,5 @@ for (const spec of process.argv.slice(2)) {
     });
 }
 writeFileSync('.pm/plan.json', JSON.stringify(plan, null, 1));
-writeFileSync('.pm/max', '12');
+writeFileSync('.pm/max', process.env.MAX ?? '12');
 console.log(plan.length, 'jobs', plan.map((p) => `${p.set}:${p.name}(${p.ids?.length ?? 'map'})`).join(' '));
