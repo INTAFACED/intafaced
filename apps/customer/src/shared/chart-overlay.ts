@@ -6,6 +6,17 @@ import { observeResize } from './outside';
 export interface CrosshairPoint {
   point?: { x: number; y: number };
   paneIndex?: number;
+  time?: number;
+  sourceEvent?: unknown;
+}
+
+export function pointerIn(): (param: CrosshairPoint) => boolean {
+  let here = false;
+  return ({ point, sourceEvent }) => {
+    if (!point) here = false;
+    else if (sourceEvent) here = true;
+    return here;
+  };
 }
 
 export interface PricePaneHost {
