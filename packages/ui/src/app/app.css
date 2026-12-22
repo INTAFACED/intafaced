@@ -640,6 +640,8 @@
   --app-chart-h-home: 316px; /* Home's chart on a laptop, level with What's moving beside it (parts-home.css) */
   --app-price-col: 80px; /* a market list's price column, so every line starts at one place (parts-home.css) */
   --app-m-stagger: 150ms; /* the delay between waiting rows' pulses (parts.css .skel) */
+  --app-cmd-face-desk:
+    'Inter Desk', 'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; /* the window over the desk: the desk's own face */
   --app-cmd-h: 475px; /* the window */
   --app-cmd-menu-h: 320px; /* the menu at its tallest */
   --app-cmd-menu-rows: 216px; /* six whole lines of the menu */
@@ -650,6 +652,8 @@
   --app-cmd-ic-search: 18px; /* the search icon */
   --app-cmd-facts-h: 60px; /* the four facts */
   --app-cmd-w-fact: 550; /* a fact */
+  --app-cmd-lh-fact: 19px; /* a fact */
+  --app-cmd-lh-note: 14px; /* a fact's name and note */
   --app-cmd-sp-13: 13px; /* above the facts, and between an icon and its row */
   --app-cmd-sp-30: 30px; /* under the facts */
   --app-cmd-ic: 17px; /* a row's icon */
@@ -1124,6 +1128,8 @@
   --app-chart-h-home: 236px; /* Home's chart on a laptop, level with What's moving beside it (parts-home.css) */
   --app-price-col: 80px; /* a market list's price column, so every line starts at one place (parts-home.css) */
   --app-m-stagger: 150ms; /* the delay between waiting rows' pulses (parts.css .skel) */
+  --app-cmd-face-desk:
+    'Inter Desk', 'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; /* the window over the desk: the desk's own face */
   --app-cmd-h: 475px; /* the window */
   --app-cmd-menu-h: 320px; /* the menu at its tallest */
   --app-cmd-menu-rows: 216px; /* six whole lines of the menu */
@@ -1134,6 +1140,8 @@
   --app-cmd-ic-search: 18px; /* the search icon */
   --app-cmd-facts-h: 60px; /* the four facts */
   --app-cmd-w-fact: 550; /* a fact */
+  --app-cmd-lh-fact: 19px; /* a fact */
+  --app-cmd-lh-note: 14px; /* a fact's name and note */
   --app-cmd-sp-13: 13px; /* above the facts, and between an icon and its row */
   --app-cmd-sp-30: 30px; /* under the facts */
   --app-cmd-ic: 17px; /* a row's icon */
