@@ -1241,8 +1241,8 @@ export function Ticket({
   }
 
   async function readTogether(asked: TogetherAsked, order: SignedOrder) {
-    const { answer } = asked;
-    if (answer.kind !== 'unknown' && !(answer.kind === 'outcome' && answer.outcome.accepted)) return;
+    const said = entryAnswer(asked.answer);
+    if (said.kind !== 'unknown' && !(said.kind === 'outcome' && said.outcome.accepted)) return;
     setAttached({ state: 'reading' });
     const now = await readExitsNow(asked, (id) => venue.orderByClientId(owner, id));
     if (now.is === 'nothing') return setAttached({ state: 'nothing' });
