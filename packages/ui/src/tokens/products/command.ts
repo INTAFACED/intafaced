@@ -42,6 +42,8 @@ export const commandLight: readonly AppToken[] = [
 export const commandParts: readonly AppToken[] = [
   ['cmd-h', '475px', 'the window'],
   ['cmd-menu-h', '320px', 'the menu at its tallest'],
+  ['cmd-menu-rows', '216px', 'six whole lines of the menu'],
+  ['cmd-menu-rest', '104px', "what stands around the menu's lines"],
   ['cmd-r-window', '26px', 'the window'],
   ['cmd-head-h', '64px', 'the line you type on'],
   ['cmd-w-search', '450', 'the search text'],
