@@ -24,7 +24,7 @@ import {
 import { perpsSettingsCopy } from './settings-copy';
 import { ChartSettingsPage, type ChartPage } from './DeskChartSettings';
 import { withDeskReset } from './desk-reset';
-import { CheckRow, OverlaySelect, ResetKey, SwitchRow } from './overlay-parts';
+import { CheckRow, OverlaySelect, ResetKey, SwitchRow, useSwitchNote } from './overlay-parts';
 import { DailyLossRule } from '../../risk/DailyLossParts';
 import { LossCooldownRule } from '../../risk/CooldownParts';
 import { TradeLimitRule } from '../../risk/TradeLimitParts';
@@ -173,7 +173,7 @@ function DisplayPage() {
   const { t } = perpsSettingsCopy.useCopy();
   const view = usePreferences();
   const phone = useAppProduct() === 'phone';
-  const said = (note: string) => (phone ? { help: note } : { why: note });
+  const said = useSwitchNote();
   return (
     <div data-testid="perps-settings-display">
       {phone ? (

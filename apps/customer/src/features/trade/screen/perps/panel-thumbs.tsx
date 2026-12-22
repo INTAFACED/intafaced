@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import type { WidgetView } from '../summit/desk-plan';
 import type { PerpPanelType } from './layouts';
 
-export const PANEL_THUMBS: Partial<Record<PerpPanelType | WidgetView, ReactNode>> = {
+type Thumbs = Partial<Record<PerpPanelType | WidgetView, ReactNode>>;
+
+export const PANEL_THUMBS: Thumbs = {
   watchlist: (
     <svg viewBox="0 0 144 78">
       <path d="M4 24l18-5 16 4 18-8 18 5 20-7" fill="none" stroke="var(--lit-up)" strokeWidth="1.5" />
@@ -91,6 +93,10 @@ export const PANEL_THUMBS: Partial<Record<PerpPanelType | WidgetView, ReactNode>
       <rect x="104" y="55.8" width="24.5" height="3.5" rx="1" fill="var(--lit-down)" />
     </svg>
   ),
+};
+
+export const DESKTOP_THUMBS: Thumbs = {
+  ...PANEL_THUMBS,
   'order-entry': (
     <svg viewBox="0 0 144 78">
       <rect x="6" y="6" width="64" height="10" rx="1" fill="var(--lit-up)" opacity=".55" />
