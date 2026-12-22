@@ -21,7 +21,7 @@ import {
   venueSymbolBody,
 } from '@intafaced/venue-contracts';
 import { logMappedUpstreamError, toCcxtError } from '../ccxt-errors.js';
-import { orderWrite, privateRead, privateWrite, publicRead } from '../route-inventory.js';
+import { orderRead, orderWrite, privateRead, privateWrite, publicRead } from '../route-inventory.js';
 import { SERVER_EVENT_KEEPALIVE, serverEventText } from '@intafaced/contracts/push-stream';
 
 import { refuseRetailPriceImprovement } from '../spot/rpi.js';
@@ -1015,7 +1015,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     '/api/v1/venue/fee-tier',
   ]) {
     const read = accountReads[path]!;
-    app.get<{ Querystring: Query }>(path, privateRead, async (req, reply) => {
+    const lane = path === '/api/v1/venue/orders/by-client-id' ? orderRead : privateRead;
+    app.get<{ Querystring: Query }>(path, lane, async (req, reply) => {
       const principal = await admit(req, reply, 'trade:read');
       if (!principal) return;
       return answer(

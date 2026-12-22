@@ -91,6 +91,121 @@
       font-weight: 470;
     }
 
+    /* The studies are named under Volume, 20px apart: a mark in the line's colour, then its name, its settings and its value.
+       A value with no room for all of it goes on to a second line, which is not shown. The keys wait at no width, so they
+       take the keyboard while the candles under them stay clear. */
+    & .chart-body .st-price-labels {
+      inset-block-start: 3.5625rem;
+      inset-inline: 0.625rem auto;
+      max-inline-size: calc(100% - var(--pc-scale-inline, 3.0625rem) - 1.125rem);
+      padding-block: 0.125rem;
+      overflow: hidden auto;
+      scrollbar-width: none;
+    }
+    & .chart-body .st-pane-label {
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 0.375rem;
+      box-sizing: border-box;
+      inline-size: fit-content;
+      max-inline-size: 100%;
+      block-size: 1.25rem;
+      padding-block-start: 0;
+      font-weight: 470;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.25rem;
+      white-space: nowrap;
+      pointer-events: auto;
+    }
+    & .chart-body:has(.db-bar[data-placing]) .st-pane-label {
+      pointer-events: none;
+    }
+    & .st-price-labels > .st-pane-label {
+      position: relative;
+    }
+    & .st-pane-labels > .st-pane-label {
+      inset-inline-start: 0.625rem;
+      max-inline-size: calc(100% - var(--pc-scale-inline, 3.0625rem) - 1.125rem);
+      margin-block-start: 0.25rem;
+    }
+    & .st-pane-label-mark {
+      flex: none;
+      inline-size: 0.125rem;
+      block-size: 0.625rem;
+      border-radius: 1px;
+    }
+    & .st-pane-label-name {
+      flex: none;
+      color: var(--lit-text-2);
+      font-weight: 550;
+    }
+    & .st-pane-label-params {
+      font-weight: 450;
+    }
+    & .st-pane-label-values {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 0.5rem;
+      min-inline-size: 0;
+      block-size: 1.25rem;
+      overflow: hidden;
+    }
+    & .st-pane-label-keys {
+      display: flex;
+      flex: none;
+      inline-size: 0;
+      block-size: 1.5rem;
+      margin-block: -0.125rem;
+      overflow: hidden;
+      border-radius: 0.1875rem;
+      background: var(--ds-summit-raised);
+    }
+    & .st-pane-label-keys > .icon-btn {
+      display: grid;
+      place-items: center;
+      flex: none;
+      inline-size: 1.5rem;
+      block-size: 1.5rem;
+      padding: 0;
+      color: var(--lit-text-2);
+    }
+    & .st-pane-label:is(:hover, :has(:focus-visible)) {
+      z-index: 1;
+      & > .st-pane-label-keys {
+        inline-size: auto;
+      }
+    }
+    & .st-pane-label[data-off] {
+      & > .st-pane-label-name {
+        color: var(--lit-text-3);
+      }
+      & > .st-pane-label-mark {
+        opacity: 0.5;
+      }
+      & > .st-pane-label-keys {
+        inline-size: auto;
+      }
+      &:not(:hover, :has(:focus-visible)) > .st-pane-label-keys {
+        background: transparent;
+        & > :not([data-flip]) {
+          inline-size: 0;
+          overflow: hidden;
+        }
+      }
+    }
+    & .st-price-more {
+      display: block;
+      block-size: 1.5rem;
+      margin-block: -0.125rem;
+      padding-inline: 0.5rem;
+      border-radius: 0.1875rem;
+      background-color: transparent;
+      color: var(--lit-text-2);
+      font-size: var(--lit-type-micro-size);
+      font-weight: 520;
+      pointer-events: auto;
+    }
+
     & .chart-footer {
       gap: 0.75rem;
       padding-inline: 0.5rem 0.75rem;

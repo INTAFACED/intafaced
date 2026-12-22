@@ -329,6 +329,45 @@ describe('settings', () => {
     ]);
   });
 
+  // Catches: hiding a study from the chart takes its legend row with it, so the trader has nothing left there to bring it back; the types allow a row to go, and the menu's own test never reads the chart.
+  it('in a keyed legend each study says its name, its settings and its value beside its keys, and a hidden one keeps its row and its way back', async () => {
+    await render();
+    await addStudy('sma', 'Simple moving average');
+    await addStudy('ema', 'Exponential moving average');
+    const menu: StudiesBarProps['menu'] = {
+      managing: false,
+      rows: () => null,
+      legend: {
+        keys: (study) => (
+          <button type="button" aria-label={`${study.shown ? 'Hide' : 'Show'} ${study.name}`} onClick={study.toggle}>
+            eye
+          </button>
+        ),
+        more: (count) => `+${count} indicators`,
+      },
+    };
+    await render({ menu });
+    const rows = () => [...fake.host.element.querySelectorAll<HTMLElement>('[data-testid="study-price-labels"] > p')];
+    const said = () =>
+      rows().map((p) => [p.querySelector('.st-pane-label-name')?.textContent, p.querySelector('.st-pane-label-value')?.textContent]);
+    expect(said()).toEqual([
+      ['SMA 20', '104.50'],
+      ['EMA 20', expect.stringMatching(/^\d/)],
+    ]);
+    expect(rows().map((p) => p.querySelector<HTMLElement>('.st-pane-label-mark')!.style.backgroundColor)).toEqual([
+      'var(--lit-study-1)',
+      'var(--lit-study-3)',
+    ]);
+    await click(rows()[0]!.querySelector('button'));
+    expect(said()).toEqual([
+      ['SMA 20', undefined],
+      ['EMA 20', expect.stringMatching(/^\d/)],
+    ]);
+    expect(rows()[0]!.dataset.off).toBe('');
+    await click(rows()[0]!.querySelector('button'));
+    expect(said()[0]).toEqual(['SMA 20', '104.50']);
+  });
+
   it('a blank period keeps Apply disabled and says so, and fills nothing in', async () => {
     await render();
     await addStudy('sma', 'Simple moving average');
