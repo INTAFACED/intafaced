@@ -78,6 +78,7 @@ function renderSplit(reduceOnly: boolean, onConfirm: () => void) {
         api={{ builderFeeApproval: () => Promise.resolve({ ok: true, data: { asOf: '', value: null } }) }}
       >
         <VenueSplitReview
+          effect="opens"
           data={{
             actionKey: 'split:k',
             orders: [order('split:k:1', reduceOnly), order('split:k:2', reduceOnly)],
@@ -142,6 +143,7 @@ function renderRouted(reduceOnly: boolean, run: RunAction) {
           title="Review open long"
           route={route}
           intent={order('route:k', reduceOnly)}
+          tick="0.1"
           status={STATUS}
           owner={OWNER}
           run={run}

@@ -28,7 +28,7 @@ for (const [width, height] of [
     const zoomTitle = control(page, 'zoom').locator(':scope > legend');
     near(await apart(zoomTitle, row(page, 'zoom-right')), 24, 'Zoom → To the right edge');
     near(await apart(row(page, 'zoom-right'), row(page, 'zoom-cursor')), 24, 'To the right edge → To the pointer');
-    near(await apart(row(page, 'zoom-cursor'), row(page, 'snap')), 32, 'To the pointer → Snap crosshair to price');
+    near(await apart(row(page, 'zoom-cursor'), row(page, 'snap')), 40, 'To the pointer → Snap crosshair to price');
     near(await apart(row(page, 'snap'), row(page, 'snapTo-open')), 24, 'Snap crosshair to price → Open');
     for (const [a, b] of [
       ['open', 'close'],
@@ -37,7 +37,7 @@ for (const [width, height] of [
       ['high', 'low'],
     ])
       near(await apart(row(page, `snapTo-${a}`), row(page, `snapTo-${b}`)), 24, `${a} → ${b}`);
-    near(await apart(row(page, 'snapTo-low'), row(page, 'gridLines')), 32, 'Low → Gridlines');
+    near(await apart(row(page, 'snapTo-low'), row(page, 'gridLines')), 40, 'Low → Gridlines');
     near(await apart(row(page, 'gridLines'), row(page, 'gridMode-both')), 24, 'Gridlines → Vertical and horizontal');
     near(await apart(row(page, 'gridMode-both'), row(page, 'gridMode-vertical')), 24, 'Vertical and horizontal → Vertical only');
     near(await apart(row(page, 'gridMode-vertical'), row(page, 'gridMode-horizontal')), 24, 'Vertical only → Horizontal only');
@@ -46,10 +46,10 @@ for (const [width, height] of [
     const coloursTitle = colours.locator(':scope > legend');
     const rows = colours.locator('.lo-color-row');
     await expect(rows).toHaveCount(4);
-    near(await apart(row(page, 'gridMode-horizontal'), coloursTitle), 31, 'Horizontal only → Chart colours');
+    near(await apart(row(page, 'gridMode-horizontal'), coloursTitle), 36, 'Horizontal only → Chart colours');
     near(await apart(coloursTitle, rows.nth(0)), 32, 'Chart colours → Candle body');
     for (const n of [1, 2]) near(await apart(rows.nth(n - 1), rows.nth(n)), 40, `colour row ${n - 1} → ${n}`);
-    near(await apart(rows.nth(2), row(page, 'alertLevels')), 80, 'Candle wicks → Show alerts');
+    near(await apart(rows.nth(2), row(page, 'alertLevels')), 88, 'Candle wicks → Show alerts');
 
     const squares = colours.locator('.lo-swatch');
     await expect(squares).toHaveCount(8);
