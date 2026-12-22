@@ -252,9 +252,10 @@ function futuresRow(
       reading === null
         ? t('Choose amount', { market: market.name })
         : line(
+            ask.limit ? at : null,
             worthOf(reading, market, t, ask.limit ?? market.last),
-            at,
             position && size && !account.hidden ? afterTrade(position, ask.verb, size, market, t) : null,
+            ask.limit ? null : at,
           ),
     tag: t('Futures'),
     icon: 'trade',
