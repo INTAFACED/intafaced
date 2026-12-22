@@ -729,7 +729,6 @@
       "tests/real-app/cited-paths.test.mjs": 2254,
       "tests/real-app/claim-cover.test.mjs": 2419,
       "tests/real-app/clock.test.mjs": 1700,
-      "tests/real-app/coverage-read.test.mjs": 27018,
       "tests/real-app/edge-retry.test.mjs": 2587,
       "tests/real-app/founder-door.test.mjs": 1614,
       "tests/real-app/held-passkey.test.mjs": 2076,
