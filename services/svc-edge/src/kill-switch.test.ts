@@ -3,7 +3,7 @@ import { MODULE_IDS } from '@intafaced/config';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { KillSwitchState, resolvedPathname } from './kill-switch.js';
+import { KillSwitchState, resolvedPathname, type SharedKillStore } from './kill-switch.js';
 
 const OPERATOR = '11111111-1111-4111-8111-111111111111';
 const ownedDirectories: string[] = [];
@@ -196,5 +196,32 @@ describe('resolvedPathname — the guard and the proxy must agree', () => {
 
     expect(state.decide('/api/trade/../identity/trpc/auth.login', 'POST')).toMatchObject({ refused: false });
     expect(resolvedPathname('/api/trade/../identity/trpc/auth.login')).toBeNull();
+  });
+});
+
+describe('a kill two entry servers share (TRD-0512)', () => {
+  const sharedStore = () => {
+    let stored: ReturnType<SharedKillStore['read']> = { killed: [] };
+    return { read: () => stored, write: (next) => void (stored = next), lose: () => void (stored = null) } satisfies SharedKillStore & {
+      lose(): void;
+    };
+  };
+
+  it('a kill set on one refuses a new order on the other, and a cancel still passes', () => {
+    const shared = sharedStore();
+    const first = new KillSwitchState({ shared });
+    const second = new KillSwitchState({ shared });
+    first.set('trade', true, OPERATOR, WHY);
+    expect(first.durability().multiReplicaShared).toBe(true);
+    expect(second.decide('/api/v1/orders', 'POST')).toMatchObject({ module: 'trade', refused: true, reason: 'module-killed' });
+    expect(second.decide('/api/trade/trpc/orders.cancel', 'POST')).toMatchObject({ refused: false, reason: 'lets-the-user-out' });
+  });
+
+  it('one that cannot read the shared state refuses new orders, and a cancel still passes', () => {
+    const shared = sharedStore();
+    const replica = new KillSwitchState({ shared });
+    shared.lose();
+    expect(replica.decide('/api/v1/orders', 'POST')).toMatchObject({ refused: true, reason: 'undecidable' });
+    expect(replica.decide('/api/trade/trpc/orders.cancel', 'POST')).toMatchObject({ refused: false, reason: 'lets-the-user-out' });
   });
 });

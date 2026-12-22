@@ -42,7 +42,7 @@ x-app: &app
 # Anvil keys and chain 31337, and the published `svc_<name>` database passwords. Before running with
 # APP_ENV=staging or prod:
 #   - replace every dev-only- value in .env;
-#   - set SVC_<NAME>_DB_PASSWORD for every service (incl. SVC_CONNECT_LAKE_DB_PASSWORD; URL-safe
+#   - set SVC_<NAME>_DB_PASSWORD for every service (URL-safe
 #     characters only) AND rotate the matching roles in the database, because the init SQL creates
 #     them with the dev password: ALTER ROLE svc_<name> PASSWORD '...' (otherwise: auth error 28P01);
 #   - set WEBAUTHN_RP_ID and an https WEBAUTHN_ORIGIN (or WEBAUTHN_ENABLED=off) for svc-identity;
@@ -2342,14 +2342,6 @@ services:
       # routes (`x-intafaced-admin-bff`), injected by a reverse proxy. Unset
       # means network ACL is the only thing in front of these routes.
       ADMIN_BFF_SHARED_SECRET:
-      # Warehouse replica door (`resolveWarehouseReplicaConfig`). Key-no-value
-      # like the tokens above: unset omits the key. Do not default CONFIGURED
-      # to true, and do not invent replica URLs or lag numbers here.
-      ANALYTICS_REPLICA_LEDGER_URL:
-      ANALYTICS_REPLICA_TRADE_URL:
-      ANALYTICS_REPLICA_IDENTITY_URL:
-      ANALYTICS_REPLICA_CONFIGURED:
-      ANALYTICS_REPLICA_LAG_SECONDS:
       # HSTS stage, read per request (not baked into the image) and validated at boot (`config.hsts_invalid`): max-age seconds
       # 0..63072000 and includeSubDomains true|false. Default is the gentle one day, host-only. Above one day needs
       # production posture; includeSubDomains is refused on the registrable domain. There is no preload setting by design:

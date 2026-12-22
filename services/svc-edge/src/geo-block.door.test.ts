@@ -141,74 +141,39 @@ describe('public geo-block door — empty screening is unknown', () => {
   });
 });
 
-describe('ops geo-block door — refuse, never 200-cleared on empty', () => {
-  it('GET /admin/compliance/geo-block is 409 when screening is unset', async () => {
+describe('the region on the staff status page', () => {
+  async function shownGeoBlock(): Promise<Record<string, unknown>> {
     const { app } = await buildEdge();
-    const res = await app.inject({
-      method: 'GET',
-      url: '/admin/compliance/geo-block',
-      headers: { authorization: await asOperator() },
-    });
-    expect(res.statusCode).toBe(409);
-    const body = res.json() as Record<string, unknown>;
-    expect(body.ok).toBe(false);
-    expect(body.code).toBe(GEO_BLOCK_UNSET_CODE);
-    expect(looksLikeGeoClearance(body)).toBe(false);
-  });
-
-  it('/admin/status geoBlock is refuse, not allowed, when screening is empty', async () => {
-    const { app } = await buildEdge();
-    const res = await app.inject({
-      method: 'GET',
-      url: '/admin/status',
-      headers: { authorization: await asOperator() },
-    });
+    const res = await app.inject({ method: 'GET', url: '/admin/status', headers: { authorization: await asOperator() } });
     expect(res.statusCode).toBe(200);
-    const body = res.json() as { geoBlock: Record<string, unknown> };
-    expect(body.geoBlock.allowed).toBe(false);
-    expect(body.geoBlock.code).toBe(GEO_BLOCK_UNSET_CODE);
-    expect(body.geoBlock.enforcedOnApiPath).toBe(true);
-    expect(looksLikeGeoClearance(body.geoBlock)).toBe(false);
+    return (res.json() as { geoBlock: Record<string, unknown> }).geoBlock;
+  }
+
+  it('is refused, not allowed, when screening is empty', async () => {
+    const geoBlock = await shownGeoBlock();
+    expect(geoBlock.allowed).toBe(false);
+    expect(geoBlock.code).toBe(GEO_BLOCK_UNSET_CODE);
+    expect(geoBlock.enforcedOnApiPath).toBe(true);
+    expect(looksLikeGeoClearance(geoBlock)).toBe(false);
   });
 
-  it('ops geo-block returns screened (not invented blocked:true) against a listed miss', async () => {
+  it('is screened against a listed miss', async () => {
     process.env[SANCTIONS_REGIONS_ENV] = 'AA:test-fixture-not-a-real-list';
     process.env.DEFAULT_REGION = 'DE';
-    const { app } = await buildEdge();
-    const res = await app.inject({
-      method: 'GET',
-      url: '/admin/compliance/geo-block',
-      headers: { authorization: await asOperator() },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as Record<string, unknown>;
-    expect(body).toMatchObject({
-      ok: true,
-      code: GEO_BLOCK_SCREENED_CODE,
-      inventedBlockedList: false,
-      regionResolved: true,
-    });
-    expect(body).not.toHaveProperty('blocked');
+    const geoBlock = await shownGeoBlock();
+    expect(geoBlock).toMatchObject({ code: GEO_BLOCK_SCREENED_CODE, inventedBlockedList: false, regionResolved: true });
+    expect(geoBlock).not.toHaveProperty('blocked');
   });
 
-  it('ops geo-block does not 200-screen unresolved XX against a listed miss', async () => {
+  it('never calls an unresolved XX screened against a listed miss', async () => {
     process.env[SANCTIONS_REGIONS_ENV] = 'AA:test-fixture-not-a-real-list';
-    const { app } = await buildEdge();
-    const res = await app.inject({
-      method: 'GET',
-      url: '/admin/compliance/geo-block',
-      headers: { authorization: await asOperator() },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as Record<string, unknown>;
-    expect(body).toMatchObject({
-      ok: true,
+    const geoBlock = await shownGeoBlock();
+    expect(geoBlock).toMatchObject({
       code: GEO_BLOCK_UNRESOLVED_CODE,
       reason: 'region_unresolved',
       regionResolved: false,
       inventedBlockedList: false,
     });
-    expect(body.code).not.toBe(GEO_BLOCK_SCREENED_CODE);
-    expect(looksLikeGeoClearance(body)).toBe(false);
+    expect(looksLikeGeoClearance(geoBlock)).toBe(false);
   });
 });

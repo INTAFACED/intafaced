@@ -5,7 +5,6 @@ import {
   NETWORK_SIGNAL_CONFIGURED_ENV,
   NETWORK_SIGNAL_FAIL_CLOSED_ENV,
   applyComplianceQueueDisposition,
-  assertFreezeAuthority,
   assertScreeningConfigured,
   checkNetworkAccess,
   complianceQueueSnapshot,
@@ -23,14 +22,6 @@ import {
   type NetworkSignalObservation,
   type NetworkSignalStatus,
 } from '@intafaced/config';
-import type { EtlWatermarkState, WarehouseSurfaceResult } from '@intafaced/contracts';
-import {
-  assertAnalyticsReplicaRole,
-  listConfiguredAnalyticsReplicaUrls,
-  queryWarehouseSurface,
-  resolveEtlWatermark,
-  warehouseSurfaceStatusLine,
-} from '@intafaced/contracts/ops-analytics-warehouse';
 
 export type EdgeNetworkHonesty = {
   readonly signal: NetworkSignalStatus;
@@ -47,17 +38,6 @@ export type EdgeFreezeHonesty = {
   readonly note: string;
   readonly authorities: readonly string[];
   readonly inventProbes: Readonly<Record<'trade freeze' | 'pay freeze' | 'ledger.posting', FreezeAuthorityCheck>>;
-};
-
-export type EdgeAnalyticsHonesty = {
-  readonly replicaConfigured: boolean;
-  readonly replicaCount: number;
-  readonly refuse: string | null;
-  readonly surface: WarehouseSurfaceResult;
-  readonly statusLine: string;
-  readonly etlWatermark: EtlWatermarkState;
-  readonly etlWatermarkAt: string | null;
-  readonly etlNote: string;
 };
 
 export type ComplianceQueueAuditEntry = {
@@ -80,7 +60,6 @@ export type EdgeComplianceHonesty = {
   readonly network: EdgeNetworkHonesty;
   readonly freeze: EdgeFreezeHonesty;
   readonly complianceQueue: ComplianceQueueSnapshot;
-  readonly analytics: EdgeAnalyticsHonesty;
   readonly screeningPartnerConfigured: boolean;
 };
 
@@ -103,9 +82,6 @@ export function edgeComplianceHonesty(
   } as const;
 
   const authorities = listFreezeAuthorities().map((f) => f.key);
-  const sole = assertFreezeAuthority(FREEZE_AUTHORITY_FLAG_KEY);
-  if (!sole.ok) {
-  }
 
   return {
     network: {
@@ -124,59 +100,8 @@ export function edgeComplianceHonesty(
       inventProbes,
     },
     complianceQueue: complianceQueueSnapshot(options.queueItems ?? [], partnerConfigured),
-    analytics: analyticsHonesty(env),
     screeningPartnerConfigured: partnerConfigured,
   };
-}
-
-function withEtl(
-  env: Record<string, string | undefined>,
-  base: Omit<EdgeAnalyticsHonesty, 'etlWatermark' | 'etlWatermarkAt' | 'etlNote'>,
-): EdgeAnalyticsHonesty {
-  const etl = resolveEtlWatermark(env);
-  return { ...base, etlWatermark: etl.state, etlWatermarkAt: etl.at, etlNote: etl.note };
-}
-
-function analyticsHonesty(env: Record<string, string | undefined>): EdgeAnalyticsHonesty {
-  const listed = listConfiguredAnalyticsReplicaUrls(env);
-  if (listed.length === 0) {
-    const surface = queryWarehouseSurface({ replicaConfigured: false, lagSeconds: null, facts: [] });
-    return withEtl(env, {
-      replicaConfigured: false,
-      replicaCount: 0,
-      refuse: null,
-      surface,
-      statusLine: warehouseSurfaceStatusLine(surface),
-    });
-  }
-
-  for (const { source, url } of listed) {
-    const role = assertAnalyticsReplicaRole(url, 'readonly');
-    if (!role.ok) {
-      const surface = queryWarehouseSurface({ replicaConfigured: false, lagSeconds: null, facts: [] });
-      return withEtl(env, {
-        replicaConfigured: false,
-        replicaCount: listed.length,
-        refuse: `analytics replica ${source}: ${role.reason}`,
-        surface,
-        statusLine: `status=refuse reason=writer_or_bad_role source=${source} live=0`,
-      });
-    }
-  }
-
-  const surface = queryWarehouseSurface({
-    replicaConfigured: true,
-    lagSeconds: null,
-    lagSource: 'unknown',
-    facts: [],
-  });
-  return withEtl(env, {
-    replicaConfigured: true,
-    replicaCount: listed.length,
-    refuse: null,
-    surface,
-    statusLine: warehouseSurfaceStatusLine(surface),
-  });
 }
 
 export class ComplianceQueueUnreadableError extends Error {
