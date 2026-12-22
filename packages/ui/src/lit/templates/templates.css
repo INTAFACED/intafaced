@@ -2858,7 +2858,7 @@ button.lt-tab:focus-visible {
   background: color-mix(in srgb, var(--lit-accent) 38%, transparent);
 }
 
-/* On desktop the accent is the main action's colour, so a part takes a colour of its own (templates.test.tsx holds it). */
+/* On desktop the accent is the main action's colour, so a part takes a colour of its own (desktop-look.test.ts holds it). */
 :root[data-product='desktop'] :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='0'] {
   background: color-mix(in srgb, var(--lit-link-1) 80%, transparent);
 }

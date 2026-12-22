@@ -78,7 +78,7 @@ export function MarketsTape({ live }: { live: LiveMarkets }) {
       t('noneKnown')
     );
   const items: Stat[] = [
-    { key: 'venue', label: t('venue'), value: venue, sub: states.data.value.test ? t('test') : undefined },
+    { key: 'venue', label: t('venue'), value: venue },
     { key: 'open', label: t('marketsOpen'), value: t('openOf', { open, total: lines.length }) },
     { key: 'volume', label: t('volumeAll'), value: known ? num.volume(str(sumOf(volumes)), 'USD') : t('noneKnown') },
     { key: 'rise', label: t('topGain'), value: move(rise) },
@@ -118,8 +118,7 @@ export function MarketsTable({ live, rows }: { live: LiveMarkets; rows?: number 
       ]}
       tools={
         states.status === 'ready' ? (
-          <span className="wy-asof">
-            {test && <b className="wy-test">{t('test')}</b>}
+          <span className="wy-asof" data-venue-test={test || undefined}>
             {t('asOf', { time: clockTime(Date.parse(states.data.asOf), timeZone) })}
           </span>
         ) : undefined

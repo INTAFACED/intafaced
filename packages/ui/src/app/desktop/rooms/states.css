@@ -146,94 +146,11 @@
     flex-wrap: wrap;
     gap: var(--app-sp-2);
   }
-  .wy-ways {
-    margin-block-start: var(--app-sp-3);
-    margin-inline: calc(var(--app-portfolio-pad) * -1);
-    border-block-start: var(--app-hairline) solid var(--app-line);
-  }
   .wy-keys kbd {
     margin-inline-start: var(--app-sp-1);
     color: var(--app-text-3);
     font: inherit;
     font-size: var(--app-t-label);
-  }
-  .wy-closest {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .wy-closest li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-    column-gap: var(--app-sp-3);
-    padding: var(--app-sp-2) var(--app-portfolio-pad);
-    border-block-start: var(--app-hairline) solid var(--app-line);
-  }
-  .wy-closest span {
-    grid-column: 1 / -1;
-  }
-  .wy-closest a,
-  .wy-dir a {
-    color: var(--app-text-1);
-    text-decoration: none;
-  }
-  .wy-closest a:hover,
-  .wy-dir a:hover {
-    color: var(--app-text-1);
-    text-decoration: underline;
-  }
-  .wy-closest span {
-    color: var(--app-text-2);
-    font-size: var(--app-t-label);
-  }
-  .wy-closest .app-statecard__mono {
-    color: var(--app-text-3);
-    font-family: var(--app-font-mono);
-    font-size: var(--app-t-label);
-    text-align: end;
-  }
-  .wy-dir {
-    column-width: 15em;
-    column-gap: var(--app-sp-6);
-    column-rule: var(--app-hairline) solid var(--app-line);
-    padding: 0 var(--app-portfolio-pad) var(--app-sp-4);
-  }
-  .wy-dir section {
-    break-inside: avoid-column;
-    padding-block-end: var(--app-sp-3);
-  }
-  .wy-dir h3 {
-    display: flex;
-    align-items: baseline;
-    gap: var(--app-sp-2);
-    margin: 0;
-    padding-block: var(--app-sp-2) var(--app-sp-1);
-    color: var(--app-text-1);
-    font-size: var(--app-t-label);
-    line-height: var(--app-lh-label);
-    font-weight: var(--app-w-strong);
-    break-after: avoid;
-  }
-  .wy-dir h3 small {
-    color: var(--app-text-3);
-    font-weight: var(--app-w-label);
-  }
-  .wy-dir ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .wy-dir li {
-    display: grid;
-    padding-block: var(--app-sp-1);
-    break-inside: avoid;
-    border-block-start: var(--app-hairline) solid var(--app-grid-line);
-  }
-  .wy-dir li span {
-    color: var(--app-text-3);
-    font-size: var(--app-t-label);
-    line-height: var(--app-lh-label);
   }
 
   /* ── what the session says, under the bar: one strip across the window ── */
@@ -259,14 +176,20 @@
   html:root[data-product='desktop']
     :is(dialog.app-sheet, .app-sheet[role='dialog'], [data-slot='dialog-content'], [data-slot='popover-content'], .tb-popover) {
     border: 0;
-    border-radius: var(--lit-radius-tile);
     background: var(--app-portfolio-panel);
-    box-shadow:
-      0 0 0 var(--app-hairline) var(--lit-line-strong),
-      var(--lit-solid-lip);
     color: var(--app-portfolio-text);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+  html:root[data-product='desktop'] :is(dialog.app-sheet, .app-sheet[role='dialog']),
+  html:root[data-product='desktop'] [data-system='app'] :is([data-slot='dialog-content'], [data-slot='popover-content'], .tb-popover) {
+    border-radius: var(--app-r-tile);
+    box-shadow: 0 0 0 var(--app-hairline) var(--app-line-2);
+  }
+  html:root[data-product='desktop']
+    :is([data-slot='dialog-content'], [data-slot='popover-content'], .tb-popover):not([data-system='app'] *) {
+    border-radius: var(--lit-radius-tile);
+    box-shadow: 0 0 0 1px var(--lit-line-strong);
   }
   html:root[data-product='desktop'] :is(dialog.app-sheet, .app-sheet[role='dialog']) > .app-sheet__head {
     border-block-end: 1px solid var(--app-portfolio-line);

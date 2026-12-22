@@ -18,6 +18,17 @@ export type DeskRow = DeskHolding & { held: boolean; positions: readonly VenuePo
 export type DeskSort = 'usdValue' | 'net' | 'usdChange24h' | 'share';
 export type DeskOrder = { sort: DeskSort; ascending: boolean };
 
+const NO_POSITIONS: VenuePosition[] = [];
+
+type OpenRead = { positions: VenuePosition[]; wallets: number; active: VenuePosition[] | null };
+
+export function countedPositions(open: OpenRead | null, reading: { owner: boolean; launch: boolean }): VenuePosition[] | null {
+  if (open === null) return null;
+  if (reading.owner) return open.active;
+  if (open.wallets > 0) return reading.launch ? open.positions : null;
+  return reading.launch ? null : NO_POSITIONS;
+}
+
 function positionsByCoin(positions: readonly VenuePosition[] | null): Map<string, VenuePosition[]> {
   const byCoin = new Map<string, VenuePosition[]>();
   for (const position of positions ?? []) {

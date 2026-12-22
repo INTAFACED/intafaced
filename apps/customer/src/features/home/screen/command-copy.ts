@@ -206,6 +206,7 @@ const messages = {
   Units: 'Units',
   'Leveraged position': 'Leveraged position',
   'No position': 'No leveraged position',
+  None: 'None',
   Value: 'Value',
   Weight: 'Weight',
   'Total row': 'Total',

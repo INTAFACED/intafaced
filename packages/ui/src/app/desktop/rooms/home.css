@@ -573,8 +573,8 @@
   }
   .hd-alloc :is(li i, rect)[data-part='margin'],
   .hd-alloc li[data-part='margin'] i {
-    background: var(--lit-link-2);
-    fill: var(--lit-link-2);
+    background: var(--app-portfolio-part-3);
+    fill: var(--app-portfolio-part-3);
   }
   .hd-alloc .trace-sources {
     flex: none;
@@ -758,7 +758,7 @@
   .hd-table :is(th, td):last-child {
     padding-inline-end: var(--app-portfolio-pad);
   }
-  .hd-table thead th {
+  .hd-table thead th:where(:not(.app-sr)) {
     position: sticky;
     inset-block-start: var(--app-portfolio-tabs);
     z-index: 1;
@@ -822,7 +822,7 @@
   }
   .hd-table td small {
     color: var(--app-text-3);
-    font-size: var(--app-t-portfolio-detail);
+    font-size: inherit;
   }
   .hd-table td strong {
     font-weight: var(--app-w-strong);
@@ -1104,6 +1104,12 @@
     padding: 0;
     box-shadow: none;
     color: var(--app-text-3);
+  }
+  .hd-asset-head .app-key:not(.hd-asset-tools *) {
+    font-size: var(--app-t-head);
+  }
+  .hd-asset-head .hd-asset-tools .app-key {
+    font-size: inherit;
   }
   .hd-asset-head .app-key[aria-pressed='true'] {
     color: var(--app-warn);

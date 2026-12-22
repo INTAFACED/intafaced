@@ -182,6 +182,9 @@ export const desktop: ProductSet = {
       ['portfolio-chart', 'radial-gradient(73% 89% at 65% 58%,rgba(44,107,171,.045),transparent)', 'light behind value history'],
       ['portfolio-mark', 'rgba(128,177,255,.108)', 'selection'],
       ['portfolio-part', '#6a97f0', 'the first part of a bar'],
+      ['portfolio-part-2', '#63dbb8', 'the second part of a bar'],
+      ['portfolio-part-3', '#b2a1ee', 'the third part of a bar'],
+      ['portfolio-part-4', '#f1c67a', 'the fourth part of a bar'],
     ],
   },
   parts: [

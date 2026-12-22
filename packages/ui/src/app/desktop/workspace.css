@@ -354,13 +354,13 @@
   background: var(--app-portfolio-part);
 }
 .ws-shares i[data-part='1'] {
-  background: var(--lit-link-3);
+  background: var(--app-portfolio-part-2);
 }
 .ws-shares i[data-part='2'] {
-  background: var(--lit-link-2);
+  background: var(--app-portfolio-part-3);
 }
 .ws-shares i[data-part='3'] {
-  background: var(--lit-link-4);
+  background: var(--app-portfolio-part-4);
 }
 .ws-shares i[data-part='4'] {
   background: var(--app-text-3);
@@ -395,7 +395,7 @@
 .ws-pane[data-flush] .app-row {
   padding-inline-end: var(--app-portfolio-pad);
 }
-.ws :is(.app-table, .app-gridtable) thead th {
+.ws :is(.app-table, .app-gridtable) thead th:where(:not(.app-sr)) {
   position: sticky;
   inset-block-start: 0;
   z-index: 1;

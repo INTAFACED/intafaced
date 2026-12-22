@@ -1,9 +1,16 @@
+import { lazy, Suspense, type ComponentType } from 'react';
 import { Icon, Key, Pane, PaneRow, PaneStack, Workspace } from '@intafaced/ui/app';
 import { APP_LINKS } from '../../app-links';
 import { appCopy } from '../../app-copy';
 import { shellCopy } from '../../shell-copy';
 import { DesktopRescue } from './desktop-frame';
-import { RoomDirectory } from './room-directory';
+
+const RoomDirectory = lazy(() =>
+  import('./room-directory').then(
+    (m): { default: ComponentType } => ({ default: m.RoomDirectory }),
+    () => ({ default: () => null }),
+  ),
+);
 
 export function DesktopRoomFailure({ retry, bare }: { retry: () => void; bare: boolean }) {
   const { t } = appCopy.useCopy();
@@ -32,7 +39,9 @@ export function DesktopRoomFailure({ retry, bare }: { retry: () => void; bare: b
             </div>
           </Pane>
         </PaneStack>
-        <RoomDirectory />
+        <Suspense fallback={null}>
+          <RoomDirectory />
+        </Suspense>
       </PaneRow>
     </Workspace>
   );

@@ -66,7 +66,7 @@ function heldRows(held: Held): HeldRow[] {
 
 function walletValue(rows: readonly HeldRow[]): { total: string | null; unvalued: number } {
   const priced = rows.filter((row) => row.valueUsd !== null).map((row) => parseAmount(row.valueUsd ?? '0'));
-  const unvalued = rows.filter((row) => row.valueUsd === null && row.amount !== null && !isZero(row.amount)).length;
+  const unvalued = rows.filter((row) => row.valueUsd === null && (row.amount === null || !isZero(row.amount))).length;
   return { total: priced.length > 0 ? formatAmount(sum(priced)) : null, unvalued };
 }
 

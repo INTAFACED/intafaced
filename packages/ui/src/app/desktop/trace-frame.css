@@ -471,3 +471,20 @@
   min-block-size: var(--app-portfolio-data);
   padding-block: var(--app-sp-1);
 }
+@layer base {
+  :where([data-system='app']) :where(h1):not([class*='app-'], [data-sr-only]) {
+    font-size: var(--app-t-title);
+    line-height: var(--app-lh-title);
+    font-weight: var(--app-w-title);
+  }
+  :where([data-system='app']) :where(h2, h3):not([class*='app-']) {
+    font-size: var(--app-t-head);
+    line-height: var(--app-lh-head);
+    font-weight: var(--app-w-head);
+  }
+  :where([data-system='app']) :where(h4):not([class*='app-']) {
+    font-size: var(--app-t-body);
+    line-height: var(--app-lh-body);
+    font-weight: var(--app-w-strong);
+  }
+}

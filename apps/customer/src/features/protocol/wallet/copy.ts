@@ -426,7 +426,7 @@ const en = {
   desk_sideLabel: 'Receive, protection and spending',
   desk_value: 'Wallet value',
   desk_valueSub: 'On {network}, in US dollars',
-  desk_unvalued: '{n} not in the total: no price',
+  desk_unvalued: '{n} not in the total: price or amount not known',
   desk_notValued: 'Not valued',
   desk_reading: 'Reading…',
   desk_unread: 'Not read just now',

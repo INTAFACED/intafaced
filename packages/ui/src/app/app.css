@@ -1046,6 +1046,9 @@
   --app-portfolio-chart: radial-gradient(73% 89% at 65% 58%, rgba(44, 107, 171, 0.045), transparent); /* light behind value history */
   --app-portfolio-mark: rgba(128, 177, 255, 0.108); /* selection */
   --app-portfolio-part: #6a97f0; /* the first part of a bar */
+  --app-portfolio-part-2: #63dbb8; /* the second part of a bar */
+  --app-portfolio-part-3: #b2a1ee; /* the third part of a bar */
+  --app-portfolio-part-4: #f1c67a; /* the fourth part of a bar */
 }
 
 @media (prefers-reduced-motion: reduce) {

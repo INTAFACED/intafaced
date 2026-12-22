@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { Pane } from '@intafaced/ui/app';
+import '@intafaced/ui/app/rooms/directory.css';
 import { doorLabel, findRoom, roomDescription, rooms, roomTitle, type Door, type Room } from '../../navigation';
 import { isHiddenPath } from '../../feature-registry';
 import { directoryCopy } from './directory-copy';

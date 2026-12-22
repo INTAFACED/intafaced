@@ -140,9 +140,9 @@ export function PaneTabs<Id extends string>({
       ) : (
         <div role="group" aria-label={label} onKeyDown={step}>
           {tabs.map((tab) => (
-            <button key={tab.id} type="button" aria-pressed={tab.id === value} onClick={() => onChange?.(tab.id)} data-testid={tab.testId}>
+            <Press key={tab.id} aria-pressed={tab.id === value} onClick={() => onChange?.(tab.id)} data-testid={tab.testId}>
               {inside(tab)}
-            </button>
+            </Press>
           ))}
         </div>
       )}
@@ -235,7 +235,7 @@ export function Shares({ parts, label }: { parts: readonly SharePart[]; label: s
 }
 
 export function Press(props: Omit<ComponentProps<'button'>, 'type'>) {
-  return <button type="button" {...props} />;
+  return <button type="button" {...props} className={props.className ? `app-barekey ${props.className}` : 'app-barekey'} />;
 }
 
 export function PaneEmpty({ children, action }: { children: ReactNode; action?: ReactNode }) {

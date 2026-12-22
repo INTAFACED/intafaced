@@ -1,6 +1,6 @@
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { describe, expect, it } from 'vitest';
-import { allocation, deskRows, deskTotals, signedSize, sortRows, unrealised, type DeskHolding } from './desk-rows';
+import { allocation, countedPositions, deskRows, deskTotals, signedSize, sortRows, unrealised, type DeskHolding } from './desk-rows';
 
 const position = (
   symbol: string,
@@ -57,6 +57,20 @@ describe('the exposure table: spot, leveraged and net for every asset you hold o
     const rows = deskRows([holding('BTC', '1000')], null, true);
     expect(rows[0]?.risk).toMatchObject({ spot: '1000', leveraged: null, net: null });
     expect(deskTotals(rows)).toMatchObject({ spot: '1000', leveraged: null, net: null });
+  });
+
+  // Catches: Home saying a person has no positions, and a net exposure without them, when the positions it read belong to
+  // trading accounts whose holdings it can't show, or when no trading account was read at all. All are plain lists, so types miss it.
+  it('counts positions as none only when no trading account exists and the holdings are ours', () => {
+    const mine = [position('BTC-PERP', 'long', '0.1', '60000')];
+    const read = (wallets: number, active: VenuePosition[] | null = null) => ({ positions: wallets > 0 ? mine : [], wallets, active });
+    expect(countedPositions(null, { owner: false, launch: false })).toBeNull();
+    expect(countedPositions(read(1), { owner: false, launch: false })).toBeNull();
+    expect(countedPositions(read(0), { owner: false, launch: false })).toEqual([]);
+    expect(countedPositions(read(0), { owner: false, launch: true })).toBeNull();
+    expect(countedPositions(read(1), { owner: false, launch: true })).toEqual(mine);
+    expect(countedPositions(read(1), { owner: true, launch: true })).toBeNull();
+    expect(countedPositions(read(1, []), { owner: true, launch: true })).toEqual([]);
   });
 
   // Catches: cash or an unpriced coin sorted above the largest holding. Every order is a valid list, so types miss it.

@@ -12,7 +12,17 @@ import { useHomeOwner, useHomeValuation, useLaunchVenue } from './HomeStanding';
 import { ActiveOrders, PositionsRead, useOpenPositionsRead } from './HomeRail';
 import { moveText, Shown, trendOf, UNKNOWN } from './app-parts';
 import { AssetPane } from './AssetPane';
-import { allocation, deskRows, deskTotals, sortRows, unrealised, type DeskHolding, type DeskRow, type DeskSort } from './desk-rows';
+import {
+  allocation,
+  countedPositions,
+  deskRows,
+  deskTotals,
+  sortRows,
+  unrealised,
+  type DeskHolding,
+  type DeskRow,
+  type DeskSort,
+} from './desk-rows';
 import {
   coinHref,
   dec,
@@ -30,7 +40,6 @@ import { listings } from './select';
 import type { HomePanelId } from './tiles';
 import '@intafaced/ui/app/rooms/home.css';
 
-const NO_POSITIONS: VenuePosition[] = [];
 export type DeskView = 'exposure' | 'holdings' | 'positions' | 'orders' | 'activity';
 
 type Setup = { refused: boolean; arrival: ReactNode; steps: ReactNode; positions: ReactNode };
@@ -222,9 +231,12 @@ function AssetTable({
                         ))}
                         <span>{num.moneyChange(r.risk.leveraged)}</span>
                       </span>
+                    ) : r.risk.leveraged === null ? (
+                      UNKNOWN
                     ) : (
-                      <span className="hd-none" aria-label={t('No position')}>
-                        {UNKNOWN}
+                      <span className="hd-none">
+                        <span aria-hidden="true">{t('None')}</span>
+                        <span className="app-sr">{t('No position')}</span>
                       </span>
                     )}
                   </td>
@@ -466,16 +478,7 @@ function DeskContents({
     () => (launch ? [...(valuation?.rows ?? [])] : (bank?.holdings.map((h) => ({ ...h, amount: h.total })) ?? [])),
     [launch, valuation, bank],
   );
-  const positions: VenuePosition[] | null =
-    open.status !== 'ready'
-      ? null
-      : owner
-        ? open.data.active
-        : launch
-          ? open.data.wallets > 0
-            ? open.data.positions
-            : null
-          : NO_POSITIONS;
+  const positions = countedPositions(open.status === 'ready' ? open.data : null, { owner: Boolean(owner), launch: Boolean(launch) });
   const partial = standing && (standing.reading || standing.unread.length > 0 || standing.parts.some((x) => x.missing.length > 0));
   const complete = launch ? !!valuation && !partial && !!valued?.wallet : !!bank || portfolio.status === 'empty';
   const rows = useMemo(() => deskRows(holdings, positions, complete), [holdings, positions, complete]);

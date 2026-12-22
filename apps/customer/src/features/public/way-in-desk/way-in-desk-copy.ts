@@ -4,7 +4,6 @@ const messages = {
   liveMarkets: 'Live markets',
   marketsSub: 'Public prices from {venue}, as the desk shows them',
   marketsSubUnnamed: 'Public prices, as the desk shows them',
-  test: 'TEST',
   asOf: 'As of {time}',
   asOfLabel: 'As of',
   all: 'All',

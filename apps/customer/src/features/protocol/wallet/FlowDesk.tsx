@@ -18,8 +18,10 @@ function FlowStrip({ labels, current }: FlowSteps) {
             <span className="wl-step-mark" aria-hidden="true">
               {done ? <Icon name="check" small /> : index + 1}
             </span>
-            <span>{label}</span>
-            {done || now ? <span className="app-sr">{t(done ? 'flow_done' : 'flow_now')}</span> : null}
+            <span>
+              {label}
+              {done || now ? <span className="app-sr"> {t(done ? 'flow_done' : 'flow_now')}</span> : null}
+            </span>
           </li>
         );
       })}

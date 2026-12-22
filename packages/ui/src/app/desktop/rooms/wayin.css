@@ -122,11 +122,9 @@
   /* ── the sign-up sheet in the desktop app; the desk draws its own: the one quiet overlay look, its boxes flat on hairlines ── */
   html:root[data-product='desktop'] dialog.app-sheet.app-wi {
     border: 0;
-    border-radius: var(--lit-radius-tile);
+    border-radius: var(--app-r-tile);
     background: var(--app-portfolio-panel);
-    box-shadow:
-      0 0 0 var(--app-hairline) var(--lit-line-strong),
-      var(--lit-solid-lip);
+    box-shadow: 0 0 0 var(--app-hairline) var(--app-line-2);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -178,13 +176,6 @@
     gap: var(--app-sp-2);
     color: var(--app-text-3);
     font-size: var(--app-t-label);
-  }
-  .wy-test {
-    padding: 0 var(--app-sp-1);
-    border-radius: var(--app-r-chip);
-    box-shadow: var(--app-hair-ring-warn);
-    color: var(--app-warn);
-    font-weight: var(--app-w-strong);
   }
   .wy-quiet {
     margin: 0;
