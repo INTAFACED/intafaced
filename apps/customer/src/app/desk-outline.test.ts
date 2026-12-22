@@ -123,7 +123,7 @@ describe('the desk outline', () => {
     open('/trade/futures');
     window.dispatchEvent(new Event('error'));
     expect(outline()).toBeNull();
-    vi.useFakeTimers();
+    vi.useFakeTimers({ now: new Date('2026-01-05T00:00:00Z') });
     open('/trade/futures');
     vi.advanceTimersByTime(7999);
     expect(outline()).not.toBeNull();
