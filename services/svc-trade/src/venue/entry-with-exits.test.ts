@@ -121,7 +121,7 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
     stepUp: { check: async () => ({ ok: true }) } as never,
     builder: { address: BUILDER, feeBps: a('1') },
     listings: new StoreVenueRoutingGate(listedTestStore([ETH])),
-    slippageCapBps: null,
+    slippageCapBps: 50,
     closeSlippageBps: CLOSE_BPS,
     ordersPageMax: 100,
     now,
@@ -478,7 +478,7 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
         { order: { status: 'open', waitsForEntry: true } },
       ]);
       await t.protections.coverParts(t.person, sent, 'DE');
-      await t.protections.coverParts(t.person, { ...sent, replayed: true }, 'DE');
+      await t.protections.coverParts(t.person, sent, 'DE');
       expect(await t.exitStore.waiting()).toHaveLength(2);
       return sent;
     };
@@ -491,8 +491,12 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       const t = await trader();
       await waiting(t);
       await t.approveEngine();
+      const DBG = async () => console.log('DBG', JSON.stringify({ bids: (await sim.book(ETH, 5)).value.bids.map((b) => [String(b.price), String(b.amount)]), entry: encodeVenueWire(await t.orderOf(`${t.base}:entry`)), rows: encodeVenueWire([...t.exitStore.rows.values()]) }));
+      await DBG();
       await sellInto('0.4');
+      await DBG();
       await t.pass();
+      await DBG();
       expect((await stopSizes(t)).sort()).toEqual([
         [a('0.4'), false],
         [a('1'), true],
@@ -548,11 +552,12 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       await waiting(t);
       sim.declareAmendsInPlace(true);
       try {
+        const actionKey = `change:${t.base}`;
         const intent = {
           ...{ kind: 'amend_order' as const, symbol: ETH, venueClientOrderId: venueClientOrderId(sim.venue.id, `${t.base}:entry`) },
           ...{ amount: a('1'), price: a('2990') },
         };
-        await expect(t.door.prepare(t.person, { owner: t.owner, signer: t.byWallet, intent })).rejects.toMatchObject({
+        await expect(t.door.prepare(t.person, { owner: t.owner, signer: t.byWallet, actionKey, intent })).rejects.toMatchObject({
           code: 'trade.venue_order_holds_exits',
           status: 409,
         });

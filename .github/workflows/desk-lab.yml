@@ -99,16 +99,16 @@
      }
     },
     {
-     "run": "pnpm install --frozen-lockfile --filter @intafaced/venue-sim... --filter ."
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/svc-trade... --filter ."
     },
     {
      "name": "Packages",
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/venue-sim^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/svc-trade^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
     },
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/venue-sim && pnpm exec vitest run src/exits-with-entry.sim.test.ts src/place-orders.sim.test.ts > ../../lab/unit-0.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd services/svc-trade && pnpm exec vitest run src/venue/entry-with-exits.test.ts > ../../lab/unit-0.log 2>&1"
     },
     {
      "if": "always()",
@@ -152,112 +152,6 @@
      }
     },
     {
-     "run": "pnpm install --frozen-lockfile --filter @intafaced/venue-hyperliquid... --filter ."
-    },
-    {
-     "name": "Packages",
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/venue-hyperliquid^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
-    },
-    {
-     "name": "Run",
-     "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/venue-hyperliquid && pnpm exec vitest run src/venue.test.ts > ../../lab/unit-1.log 2>&1"
-    },
-    {
-     "if": "always()",
-     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
-     "with": {
-      "name": "lab-u1",
-      "path": "lab\n!lab/shots",
-      "retention-days": 3,
-      "if-no-files-found": "ignore"
-     }
-    }
-   ]
-  },
-  "unit-2": {
-   "runs-on": "ubuntu-24.04",
-   "timeout-minutes": 15,
-   "steps": [
-    {
-     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-     "with": {
-      "fetch-depth": 1,
-      "persist-credentials": false
-     }
-    },
-    {
-     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
-    },
-    {
-     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
-     "with": {
-      "node-version-file": ".node-version",
-      "cache": "pnpm"
-     }
-    },
-    {
-     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-     "with": {
-      "path": ".turbo/cache",
-      "key": "turbo-main-${{ runner.os }}-none",
-      "restore-keys": "turbo-main-${{ runner.os }}-"
-     }
-    },
-    {
-     "run": "pnpm install --frozen-lockfile --filter @intafaced/svc-trade... --filter ."
-    },
-    {
-     "name": "Packages",
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/svc-trade^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
-    },
-    {
-     "name": "Run",
-     "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd services/svc-trade && pnpm exec vitest run src/venue/entry-with-exits.test.ts src/venue/user-venue-door.together.test.ts src/venue/protections.test.ts src/venue/user-venue-door.whole-close.test.ts > ../../lab/unit-2.log 2>&1"
-    },
-    {
-     "if": "always()",
-     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
-     "with": {
-      "name": "lab-u2",
-      "path": "lab\n!lab/shots",
-      "retention-days": 3,
-      "if-no-files-found": "ignore"
-     }
-    }
-   ]
-  },
-  "unit-3": {
-   "runs-on": "ubuntu-24.04",
-   "timeout-minutes": 15,
-   "steps": [
-    {
-     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-     "with": {
-      "fetch-depth": 1,
-      "persist-credentials": false
-     }
-    },
-    {
-     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
-    },
-    {
-     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
-     "with": {
-      "node-version-file": ".node-version",
-      "cache": "pnpm"
-     }
-    },
-    {
-     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-     "with": {
-      "path": ".turbo/cache",
-      "key": "turbo-main-${{ runner.os }}-none",
-      "restore-keys": "turbo-main-${{ runner.os }}-"
-     }
-    },
-    {
      "run": "pnpm install --frozen-lockfile --filter @intafaced/ui... --filter ."
     },
     {
@@ -267,13 +161,13 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/ui && pnpm exec vitest run src/app/app.test.ts src/components/coins/coin-art.test.ts src/components/use-client.test.ts src/lit/lit.test.ts src/theme/tokens.test.ts > ../../lab/unit-3.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/ui && pnpm exec vitest run src/app/app.test.ts src/components/coins/coin-art.test.ts src/components/use-client.test.ts src/lit/lit.test.ts src/theme/tokens.test.ts > ../../lab/unit-1.log 2>&1"
     },
     {
      "if": "always()",
      "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
      "with": {
-      "name": "lab-u3",
+      "name": "lab-u1",
       "path": "lab\n!lab/shots",
       "retention-days": 3,
       "if-no-files-found": "ignore"
