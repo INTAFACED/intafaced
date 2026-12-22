@@ -1,13 +1,15 @@
 import { useSummit } from '../summit/summit-context';
-import { useId, useRef, useState } from 'react';
-import { Search } from 'lucide-react';
-import { Button, Menu, PortalContainer, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
+import { useId, useState } from 'react';
+import { useAppProduct } from '@intafaced/ui/product';
+import { Button, Menu, PortalContainer, type MenuItemSpec } from '@intafaced/ui/lit';
 import { TableKeyAtProvider, TableViewsProvider, type TableViews } from '../../venue/table-view';
 import type { VenueMarket } from '../../venue-api';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import type { ResetState } from './layouts';
-import { PanelMarketProvider } from './panel-market';
+import { HeadMarketSearch } from './market-search-field';
+import { HeadTitleAtProvider, PanelMarketProvider, PanelRowsProvider, pickListed, type PanelRows } from './panel-market';
+import { RowScopeSwitch, type RowScopeHead } from './link-rows';
 
 export type PanelHead = {
   market: VenueMarket;
@@ -18,10 +20,12 @@ export type PanelHead = {
   reset?: ResetState;
   grip?: React.HTMLAttributes<HTMLElement>;
   moves?: Partial<Record<PanelSide, () => void>>;
+  lift?: () => void;
   layer: React.RefObject<HTMLDivElement | null>;
   link?: { group: string; label: string };
   items?: readonly MenuItemSpec[];
   linkItems?: readonly MenuItemSpec[];
+  rows?: RowScopeHead;
 };
 
 type PanelSide = 'start' | 'end' | 'top' | 'bottom';
@@ -42,6 +46,10 @@ export function PanelGrip({ head, name, held = false }: { head: PanelHead; name:
       aria-describedby={hint}
       {...(held ? { title: head.grip.title } : { 'data-grip': '', ...head.grip })}
       onKeyDown={(e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && head.lift) {
+          e.preventDefault();
+          return head.lift();
+        }
         const arrow = ARROW_SIDE[e.key];
         if (!arrow) return;
         e.preventDefault();
@@ -151,14 +159,30 @@ export function Panel({
   children: React.ReactNode;
 }) {
   const { t } = perpsCopy.useCopy();
-  const compact = useSummit() && (type === 'order-entry' || type === 'depth' || type === 'tape');
+  const summit = useSummit();
+  const compact = summit && (type === 'order-entry' || type === 'depth' || type === 'tape');
   const items = usePanelItems(head);
   const grip = head.grip;
   const [narrowed, setNarrowed] = useState<VenueMarket | null>(null);
   const narrows = type === 'positions' || type === 'orders';
-  const lists = narrowed ? { symbol: narrowed.symbol, asset: narrowed.baseAsset } : null;
+  const wide = useAppProduct() === 'desktop';
+  const scope = narrows && wide ? head.rows : undefined;
+  const lists = narrowed
+    ? { symbol: narrowed.symbol, asset: narrowed.baseAsset }
+    : scope?.value === 'market'
+      ? { symbol: head.market.symbol, asset: head.market.baseAsset }
+      : null;
+  const rows: PanelRows = {
+    market: head.market.symbol,
+    pick: wide ? pickListed(head.perps, head.choose) : null,
+    showAll: () => {
+      setNarrowed(null);
+      scope?.set('all');
+    },
+  };
   const keyInHead = narrows || type === 'watchlist';
   const [tableKey, setTableKey] = useState<HTMLElement | null>(null);
+  const [titleAt, setTitleAt] = useState<HTMLElement | null>(null);
   return (
     <section
       className="pd-panel"
@@ -180,9 +204,10 @@ export function Panel({
       >
         <PanelGrip head={head} name={name} held />
         {account ? null : <LinkKey head={head} />}
+        {summit && wide && type === 'watchlist' ? <div className="pd-head-title-at" data-own-search="" ref={setTitleAt} /> : null}
         {account || type === 'watchlist' || type === 'scanner' ? null : (
           <span className="pd-head-cell pd-head-search">
-            <MarketSearch head={head} narrow={narrows ? setNarrowed : undefined} />
+            <HeadMarketSearch markets={head.perps} shown={head.market} choose={head.choose} narrow={narrows ? setNarrowed : undefined} />
             {narrowed ? (
               <Button
                 tone="bare"
@@ -196,6 +221,8 @@ export function Panel({
             ) : null}
           </span>
         )}
+        {summit && wide && type === 'positions' ? <div className="pd-head-tabs" ref={setTitleAt} /> : null}
+        {scope ? <RowScopeSwitch head={scope} market={head.market} narrowed={narrowed !== null} onPick={() => setNarrowed(null)} /> : null}
         {compact ? (
           <h2 className="sm-heading" data-panel-title="">
             {title ?? name} {mark}
@@ -225,79 +252,21 @@ export function Panel({
       {strip ? <div className="pd-panel-strip">{strip}</div> : null}
       <div className="pd-panel-body">
         <PanelMarketProvider value={lists}>
-          <TableKeyAtProvider value={keyInHead ? tableKey : undefined}>
-            {views ? (
-              <TableViewsProvider value={views}>
-                <PortalContainer container={head.layer}>{children}</PortalContainer>
-              </TableViewsProvider>
-            ) : (
-              children
-            )}
-          </TableKeyAtProvider>
+          <PanelRowsProvider value={rows}>
+            <TableKeyAtProvider value={keyInHead ? tableKey : undefined}>
+              <HeadTitleAtProvider value={titleAt}>
+                {views ? (
+                  <TableViewsProvider value={views}>
+                    <PortalContainer container={head.layer}>{children}</PortalContainer>
+                  </TableViewsProvider>
+                ) : (
+                  children
+                )}
+              </HeadTitleAtProvider>
+            </TableKeyAtProvider>
+          </PanelRowsProvider>
         </PanelMarketProvider>
       </div>
     </section>
-  );
-}
-
-function MarketSearch({ head, narrow }: { head: PanelHead; narrow?: (market: VenueMarket) => void }) {
-  const { t } = perpsCopy.useCopy();
-  const list = useId();
-  const field = useId();
-  const wrap = useRef<HTMLDivElement>(null);
-  const [draft, setDraft] = useState<string | null>(null);
-  const missing = draft !== null && draft.trim() !== '' && chooseTyped(head.perps, draft) === null;
-  return (
-    <div className="pd-head-search-wrap" ref={wrap}>
-      <Button
-        tone="bare"
-        className="pd-head-search-key"
-        data-part="before"
-        data-testid="perps-market-search-open"
-        aria-label={t('Search markets')}
-        onClick={() => wrap.current?.querySelector('input')?.focus()}
-      >
-        <Search aria-hidden="true" />
-      </Button>
-      <SearchField
-        className="pd-panel-search"
-        label={t('Search markets')}
-        id={field}
-        list={list}
-        autoComplete="off"
-        spellCheck={false}
-        value={draft ?? head.market.symbol}
-        aria-invalid={missing || undefined}
-        onChange={(e) => setDraft(e.target.value)}
-        onFocus={(e) => e.currentTarget.select()}
-        onBlur={() => setDraft(null)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') setDraft(null);
-          if (e.key !== 'Enter' || draft === null) return;
-          const found = chooseTyped(head.perps, draft);
-          if (!found) return;
-          setDraft(null);
-          if (!narrow) return head.choose(found.symbol);
-          narrow(found);
-          e.currentTarget.blur();
-        }}
-      />
-      <datalist id={list}>
-        {head.perps.map((m) => (
-          <option key={m.symbol} value={m.symbol} />
-        ))}
-      </datalist>
-    </div>
-  );
-}
-
-function chooseTyped(perps: readonly VenueMarket[], typed: string): VenueMarket | null {
-  const q = typed.trim().toUpperCase();
-  if (!q) return null;
-  return (
-    perps.find((m) => m.symbol.toUpperCase() === q) ??
-    perps.find((m) => m.baseAsset.toUpperCase() === q) ??
-    perps.find((m) => m.symbol.toUpperCase().startsWith(q)) ??
-    null
   );
 }

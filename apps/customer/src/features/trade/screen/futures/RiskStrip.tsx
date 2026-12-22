@@ -2,6 +2,7 @@ import { useSummit } from '../summit/summit-context';
 import { displayCents } from '../../../../shared/money';
 import { useBalance, useDeskView } from './desk-view';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
+import { onDesk, signedText } from './signed';
 import { futuresVenueCopy } from './venue-copy';
 import { riskOf, type NetAt, type Uncovered, type Unknown, type WhyUnknown } from './risk-strip';
 
@@ -33,7 +34,10 @@ export function RiskStrip({
   const { hideBalances } = useDeskView();
   if (positions.length === 0) return null;
   const r = riskOf(positions, orders, netAt, whyUnknown);
-  const money = (value: string) => shown(`${value.startsWith('-') || value === '0' ? '' : '+'}${displayCents(value)} ${quote}`);
+  const money = (value: string) => {
+    const cents = displayCents(value);
+    return shown(`${onDesk(signedText(cents), `${value.startsWith('-') || value === '0' ? '' : '+'}${cents}`)} ${quote}`);
+  };
   const figure = (value: string, testid: string, part: readonly Uncovered[] = []) => (
     <dd
       data-testid={testid}
@@ -78,7 +82,7 @@ export function RiskStrip({
     <section className="xd-risk" aria-label={t('Risk now')} data-testid="venue-risk-strip">
       <dl>
         <div>
-          <dt aria-label={summit ? t('Open result') : undefined}>{t(summit ? 'Net compact' : 'Open result')}</dt>
+          <dt>{t('Open result')}</dt>
           {r.open === null ? unknown('venue-risk-open', r.unknownBecause.open) : figure(r.open, 'venue-risk-open')}
         </div>
         <div>

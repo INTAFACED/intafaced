@@ -4,7 +4,7 @@ import type { ActionResult } from '../../venue/VenueKit';
 import { fitsPlaces } from '../../../account';
 import { useDataEnv } from '../../../../data/hooks';
 import { useDeskApi } from './data';
-import { Button, Checkbox } from '@intafaced/ui/lit';
+import { Button, Checkbox, Switch } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPrice } from '../../../../data';
 import type { InstantState, InstantWrite } from './instant';
@@ -64,19 +64,18 @@ function InstantSwitch({ instant, zone }: { instant: InstantControl; zone: Zone 
   else status = t('Instant off');
 
   return (
-    <div className="lt-row lt-chips">
-      <Button
-        tone="bare"
-        type="button"
-        role="switch"
-        aria-checked={instant.on}
+    <div className="of-instant">
+      <Switch
+        checked={instant.on}
+        onChange={() => void press()}
+        label={t('Instant placement')}
         data-testid="of-instant"
         data-on={instant.on ? 'true' : 'false'}
         disabled={!ready || saving}
-        onClick={() => void press()}
-      >
+      />
+      <span className="lt-strong" aria-hidden="true">
         {t('Instant placement')}
-      </Button>
+      </span>
       <span className="lt-note" role="status" data-testid="of-instant-status" data-agreed-at={agreedAt ?? ''}>
         {status}
       </span>
@@ -226,7 +225,7 @@ export function RowCancelView<O extends CancelRow>({
   const { t } = flowCopy.useCopy();
   const busy = useRef(false);
   const [state, setState] = useState<CancelState>('idle');
-  const [asking, setAsking] = useState(false);
+  const [asked, setAsked] = useState<readonly O[] | null>(null);
   const amountPlaces = placesOf(market.lotSize);
   const describe = (order: O) =>
     t('Cancel line', {
@@ -236,23 +235,22 @@ export function RowCancelView<O extends CancelRow>({
       price: fmtPrice(order.price ?? '', market.tickSize),
     });
 
-  async function cancel() {
+  async function cancel(reviewed: readonly O[]) {
     if (busy.current) return;
     busy.current = true;
     setState('busy');
-    setAsking(false);
+    setAsked(null);
     let outcome: CancelState = 'done';
-    for (const order of orders) {
-      const result = await cancelOne(order);
+    for (const order of reviewed) {
+      const result = await cancelOne(order).catch((): CancelOutcome => 'uncertain');
       if (result !== 'done') outcome = result === 'uncertain' ? 'uncertain' : outcome === 'uncertain' ? outcome : 'refused';
     }
     busy.current = false;
     setState(outcome);
-    setAsking(false);
     onDone();
   }
 
-  if (orders.length === 0) return null;
+  if (orders.length === 0 && asked === null) return null;
   return (
     <>
       <Button
@@ -261,12 +259,12 @@ export function RowCancelView<O extends CancelRow>({
         className="lt-icon-button"
         data-testid="of-row-cancel"
         data-state={state}
-        disabled={state === 'busy'}
+        disabled={state === 'busy' || orders.length === 0}
         aria-label={t(orders.length === 1 ? 'Cancel mine at one' : 'Cancel mine at many', {
           count: orders.length,
           price: fmtPrice(orders[0]?.price ?? '', market.tickSize),
         })}
-        onClick={() => (instant ? void cancel() : setAsking(true))}
+        onClick={() => (instant ? void cancel(orders) : setAsked(orders))}
       >
         ×
       </Button>
@@ -275,29 +273,27 @@ export function RowCancelView<O extends CancelRow>({
           {state === 'uncertain' ? t('Cancel unsure') : t('Cancel not done')}
         </span>
       ) : null}
-      {asking ? (
+      {asked ? (
         <Sheet
           open
           role="alertdialog"
-          title={t(orders.length === 1 ? 'Cancel review title one' : 'Cancel review title many', { count: orders.length })}
+          title={t(asked.length === 1 ? 'Cancel review title one' : 'Cancel review title many', { count: asked.length })}
           description={t('Cancel review intro')}
           testId="of-cancel-review"
-          onClose={() => {
-            if (state !== 'busy') setAsking(false);
-          }}
+          onClose={() => setAsked(null)}
           footer={
             <>
-              <Button tone="secondary" size="md" disabled={state === 'busy'} onClick={() => setAsking(false)}>
+              <Button tone="secondary" size="md" onClick={() => setAsked(null)}>
                 {t('Keep orders')}
               </Button>
-              <Button busy={state === 'busy'} tone="primary" size="md" onClick={() => void cancel()}>
-                {t(orders.length === 1 ? 'Cancel review confirm one' : 'Cancel review confirm many', { count: orders.length })}
+              <Button tone="primary" size="md" onClick={() => void cancel(asked)}>
+                {t(asked.length === 1 ? 'Cancel review confirm one' : 'Cancel review confirm many', { count: asked.length })}
               </Button>
             </>
           }
         >
           <ul className="lt-stack-tight lt-tight">
-            {orders.map((order) => (
+            {asked.map((order) => (
               <li key={order.id} data-testid="of-cancel-line" data-order-id={order.id}>
                 {describe(order)}
               </li>

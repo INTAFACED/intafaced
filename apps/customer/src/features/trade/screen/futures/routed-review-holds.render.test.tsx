@@ -122,6 +122,7 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
+  sessionStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
   mockState.markets = [{ ...BTC, triggerSources: ['mark'] }];
@@ -332,7 +333,7 @@ describe('the routed review waits for the daily loss limit like the single and s
     await limitLong();
     await press(button(ticket(), 'Review long'));
     expect(routedReview()!.querySelector('[data-testid="venue-tier-confirm"]')).toBeNull();
-    expect(button(routedReview()!, 'Open long').disabled).toBe(false);
+    expect(button(routedReview()!, 'Buy').disabled).toBe(false);
   });
 
   it('a reduce-only routed order is never held', async () => {
@@ -342,7 +343,7 @@ describe('the routed review waits for the daily loss limit like the single and s
     await act(async () => ticket().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
     await press(button(ticket(), 'Review long'));
     expect(routedReview()!.querySelector('[data-testid="daily-loss-confirm"]')).toBeNull();
-    expect(button(routedReview()!, 'Open long').disabled).toBe(false);
+    expect(button(routedReview()!, 'Buy').disabled).toBe(false);
   });
 
   it('a blocking limit the venue refuses at prepare is named in the routed review', async () => {
@@ -399,7 +400,7 @@ describe('the routed review names the whole order it sends, and Confirm attaches
     expect(row(sheet, 'stop_loss')?.textContent).toBe(
       '56,000 USDC: not sent, a stop loss or take profit is not set on TEST Other Venue from this ticket',
     );
-    await press(button(sheet, 'Open long'));
+    await press(button(sheet, 'Buy'));
     await act(async () => {});
     expect(run).toHaveBeenCalledTimes(1);
     expect(createProtection).not.toHaveBeenCalled();

@@ -473,6 +473,13 @@ impl Bank {
     fn sql(&self, q: &str) {
         self.db.client().batch_execute(q).unwrap();
     }
+    fn next_run(&self, rule: &str) -> String {
+        self.svc(None, |d| ai::get(d, rule))
+            .unwrap()
+            .next_run_at
+            .unwrap()
+            .iso()
+    }
     fn rows(&self, q: &str) -> Vec<Vec<Option<String>>> {
         self.db
             .client()
@@ -520,6 +527,9 @@ impl Bank {
         })
     }
     fn dca(&self, user: &str, starts: &str) -> Result<Rule, Refusal> {
+        self.dca_every("daily", user, starts)
+    }
+    fn dca_every(&self, cadence: &str, user: &str, starts: &str) -> Result<Rule, Refusal> {
         self.svc(None, |d| {
             ai::create_dca(
                 d,
@@ -528,7 +538,7 @@ impl Bank {
                     spend_asset_id: "USDT",
                     buy_asset_id: "BTC",
                     amount: amt("100"),
-                    cadence: "daily",
+                    cadence,
                     starts_at: at(starts),
                 },
             )
@@ -999,6 +1009,10 @@ fn a_rejected_dca_row_is_not_reported_as_settled_and_convert_is_not_run_again() 
     let first = b.run(when, 200.0);
     assert_eq!((first.rejected, first.settled), (1, 0));
     assert_eq!(b.calls.load(Ordering::SeqCst), 1);
+    b.sql(&format!(
+        "UPDATE bank.auto_invest_rules SET next_run_at = '{when}' WHERE id = '{}'",
+        rule.id
+    ));
     let second = b.run(when, 200.0);
     assert_eq!((second.settled, second.rejected, second.skipped), (0, 1, 0));
     assert_eq!(b.calls.load(Ordering::SeqCst), 1);
@@ -1068,6 +1082,82 @@ fn books_the_converted_amount_and_does_not_convert_a_settled_dca_row_again() {
     assert_eq!(statuses(&runs), ["settled"]);
     assert_eq!(runs[0].amount, Some(amt("0.002")));
     b.ledger.reconciles();
+}
+
+// Catches: a monthly buy set for the 31st that moves to the 28th in February and stays there, because each date was
+// counted from the last one; the calendar's own tests cover standing orders, and no type says what day a rule began on.
+#[test]
+fn a_monthly_buy_on_the_31st_returns_to_the_31st_after_february() {
+    let Some(b) = converting(Fill::Receive(None)) else {
+        return;
+    };
+    b.ledger.fund(USER_A, "USDT", "1000");
+    let rule = b
+        .dca_every("monthly", USER_A, "2026-01-31T10:00:00.000Z")
+        .unwrap();
+    let mut dates = Vec::new();
+    for when in [
+        "2026-01-31T10:00:00.000Z",
+        "2026-02-28T10:00:00.000Z",
+        "2026-03-31T10:00:00.000Z",
+        "2026-04-30T10:00:00.000Z",
+    ] {
+        b.run(when, 200.0);
+        dates.push(b.next_run(&rule.id));
+    }
+    assert_eq!(
+        dates,
+        [
+            "2026-02-28T10:00:00.000Z",
+            "2026-03-31T10:00:00.000Z",
+            "2026-04-30T10:00:00.000Z",
+            "2026-05-31T10:00:00.000Z",
+        ]
+    );
+    assert_eq!(b.ledger.main(USER_A, "USDT"), "600");
+}
+
+// Catches: a resumed rule working through dates that passed during its pause; each date has its own valid key, so no
+// type, schema or ledger check tells them apart, and the pause test resumes with nothing missed.
+#[test]
+fn a_resumed_rule_takes_up_only_the_latest_date() {
+    let Some(b) = converting(Fill::Receive(None)) else {
+        return;
+    };
+    b.ledger.fund(USER_A, "USDT", "2000");
+    let rule = b.dca(USER_A, "2026-08-01T10:00:00.000Z").unwrap();
+    assert_eq!(b.run("2026-08-01T10:00:00.000Z", 200.0).settled, 1);
+    b.svc(None, |d| ai::pause(d, &rule.id)).unwrap();
+    let back = "2026-08-11T12:00:00.000Z";
+    b.svc(Some(at(back)), |d| ai::resume(d, &rule.id)).unwrap();
+    for _ in 0..10 {
+        b.run(back, 200.0);
+    }
+    assert_eq!(b.ledger.main(USER_A, "USDT"), "1800");
+    assert_eq!(b.runs(&rule.id).len(), 2);
+    assert_eq!(b.next_run(&rule.id), "2026-08-12T10:00:00.000Z");
+}
+
+// Catches: one refused buy ending a rule for good while it still reads active: its date never moved, so every later
+// check found that date already refused; nothing else reads a rule whose next date is in the past.
+#[test]
+fn a_refused_buy_is_refused_for_its_own_date_and_the_next_date_buys() {
+    let Some(mut b) = converting(Fill::Insufficient) else {
+        return;
+    };
+    b.ledger.fund(USER_A, "USDT", "500");
+    let rule = b.dca(USER_A, "2026-08-09T09:00:00.000Z").unwrap();
+    assert_eq!(b.run("2026-08-09T09:00:00.000Z", 200.0).rejected, 1);
+    let convert = Convert {
+        book: b.ledger.clone(),
+        fill: Fill::Receive(None),
+        calls: b.calls.clone(),
+    };
+    b.rewire(wiring(true, Some(Box::new(convert))));
+    let next = b.run("2026-08-10T09:00:00.000Z", 200.0);
+    assert_eq!((next.settled, next.rejected), (1, 0));
+    assert_eq!(statuses(&b.runs(&rule.id)), ["settled", "rejected"]);
+    assert_eq!(b.ledger.main(USER_A, "USDT"), "400");
 }
 
 #[test]

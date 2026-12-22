@@ -1,58 +1,124 @@
-import type { ComponentProps } from 'react';
-import { DesktopBar, Icon, Key } from '@intafaced/ui/app';
+import type { ComponentProps, ReactNode } from 'react';
+import { BrandBar, DesktopBar, Icon, Key } from '@intafaced/ui/app';
+import '@intafaced/ui/app/rooms/states.css';
 import { DESK_PATH } from '../../way-in';
 import { isHiddenPath } from '../../feature-registry';
 import { shellCopy } from '../../shell-copy';
-import { appStage, type FrameParts } from '../ProductFrame';
+import { APP_LINKS } from '../../app-links';
+import { appStage, ProductFrame, type FrameParts } from '../ProductFrame';
+
+const PUBLIC_DOORS = [
+  ['/trade', 'Markets', 'trade'],
+  ['/fees', 'Fees', 'fees'],
+  ['/help', 'Help', 'help'],
+] as const;
 
 type Bar = ComponentProps<typeof DesktopBar>;
 
-function WorkspaceBar({ brand, links, tab, widgets, search, bell, account }: Bar) {
+function WorkspaceBar({ brand, links, tab, widgets, search, bell, account, guest, labels = {} }: Bar) {
   const { t } = shellCopy.useCopy();
   return (
     <header className="app-topbar-l" data-obscures="top" data-trace-bar="">
       {brand}
-      <nav aria-label={t('Main navigation')}>
-        <a href={links.home} aria-current={tab === 'home' ? 'page' : undefined}>
-          <Icon name="home" small />
-          {t('Home')}
-        </a>
-        <a href={links.trade} aria-current={tab === 'trade' ? 'page' : undefined}>
-          <Icon name="trade" small />
-          {t('Trade')}
-        </a>
-        <a href={links.money}>{t('Money')}</a>
-        <a href={links.account}>{t('Account')}</a>
-        {widgets && (
-          <Key variant="quiet" data-trace-widgets="" aria-haspopup="dialog" onClick={widgets}>
-            <Icon name="sliders" small />
-            {t('Widgets')}
-          </Key>
-        )}
-      </nav>
+      {!guest && (
+        <nav aria-label={labels.nav ?? t('Main navigation')}>
+          <a href={links.home} aria-current={tab === 'home' ? 'page' : undefined}>
+            <Icon name="home" small />
+            {t('Home')}
+          </a>
+          <a href={links.trade} aria-current={tab === 'trade' ? 'page' : undefined}>
+            <Icon name="trade" small />
+            {t('Trade')}
+          </a>
+          <a href={links.money} aria-current={tab === 'money' ? 'page' : undefined}>
+            <Icon name="money" small />
+            {t('Money')}
+          </a>
+          <a href={links.account} aria-current={tab === 'account' ? 'page' : undefined}>
+            <Icon name="account" small />
+            {t('Account')}
+          </a>
+          {widgets && (
+            <Key variant="quiet" data-trace-widgets="" aria-haspopup="dialog" onClick={widgets}>
+              <Icon name="sliders" small />
+              {t('Widgets')}
+            </Key>
+          )}
+        </nav>
+      )}
+      {guest && (
+        <nav aria-label={t('Public navigation')}>
+          {PUBLIC_DOORS.filter(([href]) => !isHiddenPath(href)).map(([href, label, icon]) => (
+            <a key={href} href={href}>
+              <Icon name={icon} small />
+              {t(label)}
+            </a>
+          ))}
+        </nav>
+      )}
       {search}
-      {!isHiddenPath(DESK_PATH) && (
+      {!guest && !isHiddenPath(DESK_PATH) && (
         <a className="trace-desk-link" href={DESK_PATH}>
           {t('Open the desk')} <span aria-hidden="true">↗</span>
         </a>
       )}
-      <a className="trace-watch-link" href={links.trade + '?tab=favorites'}>
-        <Icon name="star" small />
-        {t('Watchlist')}
-      </a>
+      {!guest && (
+        <a className="trace-watch-link" href={links.trade + '?tab=favorites'}>
+          <Icon name="star" small />
+          {t('Watchlist')}
+        </a>
+      )}
+      {guest && (
+        <>
+          <a className="trace-desk-link" href={guest.signIn}>
+            {labels.signIn ?? t('Sign in')}
+          </a>
+          {guest.signUp !== undefined && (
+            <a className="trace-desk-link" href={guest.signUp}>
+              {labels.signUp ?? t('Sign up')}
+            </a>
+          )}
+          <Key variant="lime" href={guest.desk}>
+            <Icon name="trade" small />
+            {labels.desk ?? t('Open the desk')}
+          </Key>
+        </>
+      )}
       {bell}
       {account}
     </header>
   );
 }
-export function desktopFrame({ tiles, trace, ...bar }: Bar & { tiles: boolean; trace?: boolean }): FrameParts {
-  const connected = trace && !bar.guest;
+
+/** External: One frame for every desktop room. A room never chooses its own bar. */
+export function desktopFrame({ tiles, ...bar }: Bar & { tiles: boolean }): FrameParts {
   return {
     root: 'if-app',
-    stage: connected ? { ...appStage(), 'data-palette': 'trace' } : appStage(bar.workspace),
-    top: connected ? <WorkspaceBar {...bar} /> : <DesktopBar {...bar} />,
+    stage: { ...appStage(bar.workspace), 'data-palette': 'trace' },
+    top: <WorkspaceBar {...bar} />,
     main: 'app-main app-main--host',
     room: { className: 'app-room', 'data-panels': tiles ? 'tiles' : undefined },
     foot: null,
   };
+}
+
+/** External: The frame a room that could not open keeps: the bar alone, built from nothing that can fail, so a person can go elsewhere. */
+export function DesktopRescue({ skip, children }: { skip: string; children: ReactNode }) {
+  const parts = desktopFrame({
+    brand: (
+      <a className="tb-brand" href={APP_LINKS.home} aria-label="INTAFACED">
+        <BrandBar />
+      </a>
+    ),
+    links: APP_LINKS,
+    search: null,
+    bell: null,
+    account: null,
+    tiles: false,
+  });
+  return (
+    <ProductFrame skip={skip} parts={parts}>
+      {children}
+    </ProductFrame>
+  );
 }

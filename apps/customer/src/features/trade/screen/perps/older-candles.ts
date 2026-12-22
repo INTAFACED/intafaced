@@ -12,6 +12,7 @@ import { venueRowsOf, type ChartInterval } from '../chart/candles';
 
 export const OLDER_PAGE = 720;
 const READ_AHEAD = 50;
+const BLANK_BARS = 1;
 const REACH_PAGES = 10;
 
 export type Reach =
@@ -51,12 +52,14 @@ export function useOlderCandles({
   recent,
   chartKey,
   interval,
+  fillsView,
   read,
 }: {
   host: DraggedChart | null;
   recent: readonly Candle[] | null;
   chartKey: string;
   interval: ChartInterval;
+  fillsView: boolean;
   read: (before: string) => Promise<ApiResult<{ value: readonly VenueCandle[] }>>;
 }) {
   const [stored, setHeld] = useState<Held>({ key: chartKey, recent, bars: [], state: 'idle' });
@@ -142,11 +145,13 @@ export function useOlderCandles({
     const newest = bars?.[bars.length - 1];
     if (!host || !newest) return;
     const left = (index: number) => host.main.dataByIndex(index, -1) as { time: number } | null;
-    const atStart = left(Math.floor(range.from) - 1) === null;
+    const touched = moved.current === chartKey;
+    const atStart = touched && left(Math.floor(range.from) - 1) === null;
     const inView = left(Math.ceil(range.to));
     const behind = inView === null || inView.time < Math.floor(newest.t / 1000);
     if (atStart !== view.atStart || behind !== view.behind) setView({ atStart, behind });
-    if (moved.current === chartKey && left(Math.floor(range.from) - READ_AHEAD) === null) void load();
+    const blankAhead = fillsView && range.from < -BLANK_BARS;
+    if ((touched || blankAhead) && left(Math.floor(range.from) - READ_AHEAD) === null) void load();
   });
 
   return { bars, state: held.state, readBack: held.bars.length > 0, reach, ...view };

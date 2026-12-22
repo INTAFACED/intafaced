@@ -150,48 +150,6 @@ export function MoveMoneySheet({ start, at, onClose }: { start: MoveStart; at?: 
   );
 }
 
-export function MoveReceiptView({
-  done,
-  chainId,
-  readReceipt,
-  tradingNow,
-  walletNow,
-  terms,
-  test,
-  back,
-  onClose,
-}: {
-  done: Done;
-  chainId: number | null;
-  readReceipt: ReturnType<typeof useWallet>['receipt'];
-  tradingNow: string | null;
-  walletNow: string | null;
-  terms: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null;
-  test: boolean;
-  back: string;
-  onClose: () => void;
-}) {
-  const { t } = moveCopy.useCopy();
-  const { timeZone } = usePreferences();
-  return (
-    <AppFrame>
-      <MoveReceipt
-        done={done}
-        chainId={chainId}
-        readReceipt={readReceipt}
-        tradingNow={tradingNow}
-        walletNow={walletNow}
-        terms={terms}
-        test={test}
-        back={back}
-        onClose={onClose}
-        t={t}
-        zone={timeZone}
-      />
-    </AppFrame>
-  );
-}
-
 function backLabel(t: T): string {
   const path = typeof window === 'undefined' ? '' : window.location.pathname;
   if (path.startsWith('/home')) return t('Back to Home');

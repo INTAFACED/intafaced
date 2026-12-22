@@ -4,8 +4,7 @@ import { createApiClient, type ApiClient, type ApiResult } from '../../shared/ap
 import { createSessionController, sessionSchema, type RefreshOutcome, type Session, type SessionNotice } from './session-restore';
 import { useProfiles, type Profiles } from './use-profiles';
 import { useRunning } from '../../shared/running';
-import { primeOpeningReads } from '../../app/early-reads';
-import { useWhenSet } from '../../shared/outside';
+import { deskArrivals } from '../../app/early-reads';
 
 export { sessionSchema, type Session };
 export type SessionContext = {
@@ -44,6 +43,7 @@ function SessionProviderLive({ children }: { children: ReactNode }) {
     controller.getState,
   );
   const accessToken = session?.accessToken;
+  useRunning(useMemo(() => deskArrivals(controller), [controller]));
   useRunning(controller);
   const api = useMemo(
     () =>
@@ -57,7 +57,6 @@ function SessionProviderLive({ children }: { children: ReactNode }) {
       }),
     [accessToken, controller],
   );
-  useWhenSet(accessToken ? api : null, primeOpeningReads);
   const signedIn = Boolean(session);
   const memory = useMemo(() => (signedIn ? new Map<string, Workspace>() : null), [signedIn]);
   const profiles = useProfiles(api, session?.userId ?? null);

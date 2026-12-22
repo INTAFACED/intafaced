@@ -176,7 +176,7 @@
 }
 .lit-segmented button {
   flex: 1;
-  min-height: calc(var(--lit-control-h) - 6px);
+  min-height: calc(var(--lit-control-h) - var(--lt-segment-inset, 6px));
   min-width: 24px;
   /* A label too long for its share folds onto a second line with room above and below it, clear of the track's rim. */
   padding-block: 4px;
@@ -1044,10 +1044,11 @@
 .lit-button[data-tone='down']:hover:not(:disabled, [aria-disabled='true']) {
   background: color-mix(in srgb, var(--lit-down) 88%, var(--lit-text-1));
 }
+/* A room short of width sets a closer inset for its small keys (--lit-key-pad). */
 .lit-button[data-size='sm'] {
-  min-block-size: 32px;
+  min-block-size: min(32px, var(--lit-control-h));
   min-inline-size: 32px;
-  padding-inline: 12px;
+  padding-inline: var(--lit-key-pad, 12px);
   font-size: var(--lit-type-label-size);
 }
 @media (width < 48rem) {
@@ -1057,7 +1058,7 @@
   }
 }
 .lit-button[data-size='sm'][data-flush] {
-  margin-inline-start: -12px;
+  margin-inline-start: calc(-1 * var(--lit-key-pad, 12px));
 }
 .lit-button[data-tone='up']:disabled,
 .lit-button[data-tone='down']:disabled {
@@ -1672,7 +1673,8 @@ button.lt-menu-item:focus-visible {
 
 /* Toast: a short confirmation at the top of the screen, under the top bar; an opaque raised panel, never glass. The
    region lets taps through where no toast is. A room whose head reaches lower than the top bar (the perp desk's bar of
-   parts on a phone) sets --toasts-start to where its head ends, so a toast never covers the keys under the top bar. */
+   parts on a phone) sets --toasts-start to where its head ends, so a toast never covers the keys under the top bar. A
+   part marked data-toasts-below (a chart's head) moves the toasts it would lie under to its foot (toast.tsx). */
 .lit-toasts {
   position: fixed;
   z-index: 60;
@@ -3220,9 +3222,10 @@ button.lt-book-last-price {
 /* Room densities (issue 12064). A room never restyles a kit part from its own CSS (look-drift rule 5): it sets one of
    these attributes, or a kit token, on its own wrapper, and the kit draws the part. Last in the file, so each wins
    over the part's own size at equal weight. */
-/* Keys in a table row: the dense height and inset, each key's words on one line. */
+/* Keys in a table row: the dense height and inset, each key's words on one line. A room short of height sets a lower
+   key on its cells (--lit-key-h). */
 [data-lit-keys='row'] .lit-button {
-  min-block-size: 1.75rem;
+  min-block-size: var(--lit-key-h, 1.75rem);
   padding-inline: 0.65625rem;
   white-space: nowrap;
 }
@@ -3331,10 +3334,10 @@ button.lt-book-last-price {
   gap: 0;
 }
 [data-lit-keys='joined'] > .lit-button {
-  inline-size: 34px;
-  min-inline-size: 34px;
-  block-size: 34px;
-  min-block-size: 34px;
+  inline-size: var(--lt-joined-key, 34px);
+  min-inline-size: var(--lt-joined-key, 34px);
+  block-size: var(--lt-joined-key, 34px);
+  min-block-size: var(--lt-joined-key, 34px);
   padding: 0;
   transition: none;
   border: 1px solid var(--lit-line);
@@ -3343,8 +3346,8 @@ button.lt-book-last-price {
   color: var(--lit-text-1);
 }
 [data-lit-keys='joined'] > .lit-button + .lit-button {
-  inline-size: 33px;
-  min-inline-size: 33px;
+  inline-size: calc(var(--lt-joined-key, 34px) - 1px);
+  min-inline-size: calc(var(--lt-joined-key, 34px) - 1px);
   border-inline-start-width: 0;
 }
 [data-lit-keys='joined'] > .lit-button:first-child {
@@ -3482,7 +3485,7 @@ button.lt-book-last-price {
 [data-lit-segmented='title'] > .lit-segmented > button[aria-pressed='true'],
 [data-lit-segmented='title'] > .lit-segmented > button[aria-pressed='true']:hover:not(:disabled) {
   color: var(--lit-text-1);
-  font-size: 17px;
+  font-size: var(--lit-type-heading-size);
   letter-spacing: -0.1px;
 }
 /* A chart's ranges as small bare words, the chosen one outlined in the market's up colour. */
@@ -3665,11 +3668,15 @@ button.lt-book-last-price {
 /* Filled secondary keys (the perps desk, as the redesign's S01 draws its Deposit and Trade keys; issue 14361): the
    raised fill with no edge, the kit's lift on hover. A key that is off keeps the kit's off look. */
 [data-lit-secondary='filled'] .lit-button[data-tone='secondary']:not(:disabled, [aria-disabled='true']) {
-  background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
+  background: var(--lt-key-fill, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
   box-shadow: none;
 }
 [data-lit-secondary='filled'] .lit-button[data-tone='secondary']:hover:not(:disabled, [aria-disabled='true']) {
-  background: color-mix(in srgb, var(--lit-text-1) 8%, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
+  background: color-mix(
+    in srgb,
+    var(--lit-text-1) 8%,
+    var(--lt-key-fill, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)))
+  );
   box-shadow: none;
 }
 /* Tabs on one line (the perps desk's positions under their title; issue 14361): the tabs' look, closer together, never
