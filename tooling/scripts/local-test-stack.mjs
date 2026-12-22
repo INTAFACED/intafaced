@@ -3101,8 +3101,7 @@ export const HL_TESTNET_READ_ORIGIN = 'https://api.hyperliquid-testnet.xyz';
 const CSP_REPORT_PATH = '/__csp-report';
 
 export function customerSecurityHeaders(env = process.env) {
-  const readOrigins = [HL_TESTNET_READ_ORIGIN, HL_TESTNET_READ_ORIGIN.replace('https:', 'wss:')];
-  const walletReads = userVenueKind(env.LOCAL_STACK_USER_VENUE) === 'hl-testnet' ? ` ${readOrigins.join(' ')}` : '';
+  const walletReads = userVenueKind(env.LOCAL_STACK_USER_VENUE) === 'hl-testnet' ? ` ${HL_TESTNET_READ_ORIGIN}` : '';
   return securityHeaders({
     mediaSrc: `'self' blob: ${urlOf('video-store')}`,
     connectSrc: `'self' http://localhost:${PORTS.edge}${walletReads}`,

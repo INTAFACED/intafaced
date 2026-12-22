@@ -205,6 +205,7 @@ async function world(page, venue) {
       await later(ANSWER_MS / 2);
       if (!told) return route.fallback();
       if (path === '/status') return route.fulfill({ status: told.status, json: { ...told.json, tradesSignedBy: 'owner_wallet', walletReads: { baseUrl: BASE, perpDexs: ['xyz'] } } }).catch(() => {});
+      if (path === '/builder-fee-approval') return route.fulfill({ status: told.status, json: { ...told.json, value: '10' } }).catch(() => {});
       if (path === '/best-prices') return route.fulfill({ status: told.status, json: { ...told.json, slippageCapBps: { known: true, value: '50' } } }).catch(() => {});
       return route.fulfill({ status: told.status, json: told.json }).catch(() => {});
     });
