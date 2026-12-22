@@ -228,7 +228,7 @@ test('desktop Home fills the window with touching panes and keeps the chart, hol
   const { order, holding } = await openPortfolio(page);
   const chart = page.getByTestId('home-value-chart').locator('.app-foil');
   await expect(page.locator('#root .hd-plot .app-foil > svg').first()).toHaveCSS('color', 'rgb(77, 224, 172)');
-  await expect(page.locator('#root .app-canvas[data-portfolio]').getByTestId('home-desk')).toBeVisible();
+  await expect(page.locator('#root .app-canvas[data-palette="trace"]').getByTestId('home-desk')).toBeVisible();
   for (const [width, height, rail] of [
     [1440, 900, 1040],
     [2560, 1440, 2054],
