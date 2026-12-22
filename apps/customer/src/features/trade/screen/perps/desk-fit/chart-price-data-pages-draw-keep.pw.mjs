@@ -8,7 +8,7 @@ useDemoNode();
 let priceRow = null;
 const lineDrawn = async (page) => {
   const label = chart(page).getByTestId('chart-last-price');
-  if (await label.isVisible()) priceRow = await label.boundingBox();
+  priceRow = (await label.isVisible()) ? ((await label.boundingBox()) ?? priceRow) : priceRow;
   const clip = { x: Math.round(priceRow.x) - 36, y: Math.round(priceRow.y) + 1, width: 30, height: 18 };
   const png = await page.screenshot({ clip, animations: 'disabled' });
   return page.evaluate(async (b64) => {
@@ -48,6 +48,7 @@ test('desk at 1440x900: each switch and choice on the chart Price and Data pages
     const name = chart(page).locator('.chart-last-name > span').filter({ visible: true });
     return { line: await lineDrawn(page), label: await last.isVisible(), name: (await name.count()) ? await name.innerText() : '' };
   };
+  await expect(last).toBeVisible();
   await expect.poll(marks).toEqual({ line: true, label: true, name: '' });
   await set(page, 'chart-price', [['mainPriceLine', false]]);
   await expect.poll(marks).toEqual({ line: false, label: true, name: '' });
