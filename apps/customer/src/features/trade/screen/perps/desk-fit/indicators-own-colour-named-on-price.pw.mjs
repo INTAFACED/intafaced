@@ -30,13 +30,35 @@ test('desk: four indicators over the price each have their own colour, name and 
     /^VWAP\s*[\d.]+$/,
     /^BB 20 2\s*Upper [\d.]+\s*Middle [\d.]+\s*Lower [\d.]+$/,
   ]);
-  const named = await labels.locator('.st-pane-label-name').evaluateAll((all) => all.map((el) => getComputedStyle(el).color));
-  expect(new Set(named).size, named.join(' ')).toBe(4);
-  const boxes = await Promise.all([
-    chart.getByTestId('perps-chart-volume').boundingBox(),
-    chart.getByTestId('study-price-labels').boundingBox(),
-  ]);
-  expect(boxes[1].x).toBeGreaterThanOrEqual(boxes[0].x + boxes[0].width);
+  const marks = await labels.locator('.st-pane-label-mark').evaluateAll((all) =>
+    all.map((el) => {
+      const box = el.getBoundingClientRect();
+      return { colour: getComputedStyle(el).backgroundColor, x: box.x, wide: box.width, tall: box.height, mid: box.y + box.height / 2 };
+    }),
+  );
+  expect(new Set(marks.map((one) => one.colour)).size, JSON.stringify(marks)).toBe(4);
+  const volume = await chart.getByTestId('perps-chart-volume').boundingBox();
+  for (const [n, mark] of marks.entries()) {
+    expect([mark.wide, mark.tall]).toEqual([2, 10]);
+    expect(Math.abs(mark.x - volume.x), JSON.stringify({ volume, mark })).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(mark.mid - (n === 0 ? volume.y + volume.height / 2 : marks[n - 1].mid) - 20)).toBeLessThanOrEqual(0.5);
+  }
+
+  const first = labels.first();
+  const keys = first.locator('.st-pane-label-keys');
+  expect((await keys.boundingBox()).width).toBe(0);
+  await first.hover();
+  await expect.poll(async () => (await keys.boundingBox()).width).toBe(72);
+  for (const key of await keys.getByRole('button').all()) {
+    const box = await key.boundingBox();
+    expect([box.width, box.height]).toEqual([24, 24]);
+  }
+  if (process.env.PERPS_FIT_SHOTS) await chart.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/indicator-legend-keys.png` });
+  await keys.getByRole('button', { name: /^Hide Simple moving average 20 on / }).click();
+  await expect(first).toHaveText(/^SMA 20$/);
+  await keys.getByRole('button', { name: /^Show Simple moving average 20 on / }).focus();
+  await page.keyboard.press('Enter');
+  await expect(first).toHaveText(/^SMA 20\s*[\d.]+$/);
 
   await page.getByRole('button', { name: /^Simple moving average/ }).click();
   const list = page.getByRole('combobox', { name: 'Colour' });

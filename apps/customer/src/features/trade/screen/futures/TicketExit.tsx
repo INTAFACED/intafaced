@@ -13,6 +13,7 @@ const unsigned = (value: string) => value.replace(/^-/, '');
 export function TicketExit({
   kind,
   label,
+  name,
   market,
   unit,
   entry,
@@ -29,6 +30,7 @@ export function TicketExit({
 }: {
   kind: ExitKind;
   label: string;
+  name: string;
   market: VenueMarket;
   unit: ExitUnit;
   entry: ExitEntry;
@@ -52,7 +54,8 @@ export function TicketExit({
     <>
       <DecimalInput
         label={label}
-        aria-label={label}
+        aria-label={name}
+        placeholder={e('Optional')}
         value={text}
         precision={PRECISION}
         tick={unit === 'price' ? tick : unit === 'percent' ? '0.1' : '1'}

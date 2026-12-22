@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
 import type { Candle } from '../../../data/types';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../shared/chart-drawing';
 import type { ChartSeries } from './chart-host';
+import { ChartLookContext, showsCountdown } from './chart-look';
 import { chartsCopy } from './copy';
 import { PRICE_AXIS_TYPE, stackedPriceRows } from './tick-clearance';
 import { LABEL_PX, latestPlace } from './latest-label';
@@ -31,6 +32,7 @@ export function PriceBell({
 
 function Bell_({ host, bars, onAlert }: { host: PriceBellHost; bars: readonly Candle[]; onAlert: (price: string) => void }) {
   const { t } = chartsCopy.useCopy();
+  const countdown = showsCountdown(useContext(ChartLookContext));
   const element = useRef<HTMLSpanElement>(null);
   const newest = bars[bars.length - 1];
   const place = () => {
@@ -39,12 +41,16 @@ function Bell_({ host, bars, onAlert }: { host: PriceBellHost; bars: readonly Ca
     const width = host.main.priceScale().width();
     const pane = pricePane(host);
     const at = newest ? latestPlace(host, newest.c) : null;
-    el.hidden = width === 0 || at === null;
-    if (el.hidden || at === null) return;
-    const [row = at.y] = stackedPriceRows(host.main, at.y, pane.height, PRICE_AXIS_TYPE);
-    el.style.insetBlockStart = `${pane.top + row - LABEL_PX / 2}px`;
-    el.style.insetInlineEnd = `${width}px`;
-    el.style.blockSize = `${LABEL_PX}px`;
+    const hidden = width === 0 || at === null;
+    if (el.hidden !== hidden) el.hidden = hidden;
+    if (hidden) return;
+    const [row = at.y] = stackedPriceRows(host.main, at.y, pane.height, PRICE_AXIS_TYPE, countdown);
+    const spot = {
+      insetBlockStart: `${pane.top + row - LABEL_PX / 2}px`,
+      insetInlineEnd: `${width}px`,
+      blockSize: `${LABEL_PX}px`,
+    };
+    for (const side of Object.keys(spot) as (keyof typeof spot)[]) if (el.style[side] !== spot[side]) el.style[side] = spot[side];
   };
   const latest = useRef(place);
   latest.current = place;
