@@ -1306,7 +1306,10 @@
   min-block-size: 0;
   margin-block-end: 1rem;
 }
-.pd :is([data-testid='perps-settings-display'], [data-testid='perps-shortcuts']) .lo-row-label > .lo-order-sublabel {
+.pd
+  :is([data-testid='perps-settings-display'], [data-testid='perps-settings-social-privacy'], [data-testid='perps-shortcuts'])
+  .lo-row-label
+  > .lo-order-sublabel {
   margin-block-start: 0.1875rem;
   color: var(--lo-muted);
   font-size: var(--lit-type-readout-size);
@@ -1488,6 +1491,11 @@
 @media (min-width: 40.01rem) {
   .pd .lo-drawing-menu.lo-menu {
     max-block-size: min(calc(100vh - 7rem), var(--lo-room, 100vh));
+  }
+  /* The chart's lists are as tall as what they hold, so two rows never cover the candles with an empty panel. */
+  .pd .lo-flyover.lo-menu {
+    height: auto;
+    max-height: min(25.3125rem, calc(100vh - 8.125rem), var(--lo-room, 100vh));
   }
   /* The chosen group is marked as Settings marks its page: a fill of its own, clear of the keys beside it. */
   .pd .lo-shortcuts-body .lo-tab {
