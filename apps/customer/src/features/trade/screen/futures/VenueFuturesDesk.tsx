@@ -1,5 +1,5 @@
 import { ActionLimitWarning } from '../../account/AccountMode';
-import { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { DeskTemplate, Skeleton } from '@intafaced/ui/lit/templates';
 import { useVenueMarketStates, useVenueTickers, type VenueMarketStates } from '../../../../data';
 import { isVerifyFirst } from '../../../../shared/api';
@@ -9,9 +9,8 @@ import type { VenueMode } from '../../use-venue-mode';
 import { publicMarkets, UnverifiedContext } from '../../venue/public-reads';
 import { PublicStatesContext } from '../../venue/public-figures';
 import { useLiveListing } from '../../venue/live-listing';
-import { useVenueRead } from '../../venue/shared-read';
-import type { VenueMarket, VenueUp } from '../../venue-api';
-import { ReadProblem, VenueFrame, VenueHeader, useVenueApi } from '../../venue/VenueKit';
+import type { VenueUp } from '../../venue-api';
+import { ReadProblem, VenueFrame, VenueHeader } from '../../venue/VenueKit';
 import { useSaidForTheDesk } from '../perps/read-problem';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
@@ -289,16 +288,5 @@ function publicStatusOf(states: VenueMarketStates): VenueUp {
     ...(label ? { label } : {}),
     chainId: null,
     builder: null,
-  };
-}
-
-function withoutFigures(market: VenueMarket): VenueMarket {
-  return {
-    ...market,
-    mark: { known: false },
-    funding: { known: false },
-    feed: { known: false },
-    ...(market.openInterest ? { openInterest: { known: false } } : {}),
-    ...(market.priceBand ? { priceBand: { known: false } } : {}),
   };
 }
