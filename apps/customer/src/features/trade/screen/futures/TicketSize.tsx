@@ -7,7 +7,7 @@ import { ticketEntryCopy } from './ticket-entry-copy';
 import { futuresVenueCopy } from './venue-copy';
 
 const PRECISION = 18;
-export const SHARES = ['10', '25', '50', '75', '100'] as const;
+const SHARES = ['10', '25', '50', '75', '100'] as const;
 
 export function TicketSize({
   id,

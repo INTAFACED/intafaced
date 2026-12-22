@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
+import { isRecord } from '@intafaced/contracts/guards';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import type { LadderDraft } from './ladder-plan';
 import type { LeverageDraft } from './MarginStep';
 
-export const SIZE_UNITS = ['base', 'quote', 'share'] as const;
+const SIZE_UNITS = ['base', 'quote', 'share'] as const;
 export type SizeUnit = (typeof SIZE_UNITS)[number];
 export const EXIT_UNITS = ['price', 'percent', 'money'] as const;
 export type ExitUnit = (typeof EXIT_UNITS)[number];
@@ -96,7 +97,6 @@ function keptOf(owner: string, store: Store | null): Kept {
   }
 }
 
-const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isText = (x: unknown): x is string => typeof x === 'string' && x.length <= LONGEST_TEXT;
 const isUnit = (x: unknown): x is SizeUnit => SIZE_UNITS.some((unit) => unit === x);
 const isExitUnit = (x: unknown): x is ExitUnit => EXIT_UNITS.some((unit) => unit === x);
@@ -137,7 +137,7 @@ export function writeDraft(owner: string, market: string, draft: TicketDraft | n
   } catch {}
 }
 
-export const sameDraft = (a: TicketDraft, b: TicketDraft): boolean => JSON.stringify(a) === JSON.stringify(b);
+const sameDraft = (a: TicketDraft, b: TicketDraft): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 export function useTicketDraft(owner: string, market: string, blank: TicketDraft, offers: (draft: TicketDraft) => boolean) {
   const [draft, setDraft] = useState<TicketDraft>(() => {
@@ -145,10 +145,14 @@ export function useTicketDraft(owner: string, market: string, blank: TicketDraft
     return kept && offers(kept) ? kept : blank;
   });
   const [start] = useState(blank);
-  const untouched = sameDraft(draft, start);
-  useEffect(() => writeDraft(owner, market, untouched ? null : draft), [owner, market, draft, untouched]);
-  const edit = (change: Partial<TicketDraft>) => setDraft((now) => ({ ...now, ...change }));
-  return { draft, edit, touched: !untouched };
+  const latest = useRef(draft);
+  const edit = (change: Partial<TicketDraft>) => {
+    const next = { ...latest.current, ...change };
+    latest.current = next;
+    writeDraft(owner, market, sameDraft(next, start) ? null : next);
+    setDraft(next);
+  };
+  return { draft, edit, touched: !sameDraft(draft, start) };
 }
 
 const SIDES = 'if.venue.ticket-sides';
@@ -171,18 +175,23 @@ function keptSides(): Sides {
   }
 }
 
+function keepSides(sides: Sides): void {
+  sidesInMemory = sides;
+  try {
+    tabStore()?.setItem(SIDES, JSON.stringify(sides));
+  } catch {}
+}
+
 export function useMarketSides(): [(market: string) => Side, (market: string, side: Side) => void] {
   const [sides, setSides] = useState(keptSides);
-  const [atStart] = useState(sides);
-  useEffect(() => {
-    if (sides === atStart) return;
-    sidesInMemory = sides;
-    try {
-      tabStore()?.setItem(SIDES, JSON.stringify(sides));
-    } catch {}
-  }, [sides, atStart]);
+  const latest = useRef(sides);
   return [
     (market) => (Object.hasOwn(sides, market) ? (sides[market] ?? 'buy') : 'buy'),
-    (market, side) => setSides((now) => (now[market] === side ? now : { ...now, [market]: side })),
+    (market, side) => {
+      if (latest.current[market] === side) return;
+      latest.current = { ...latest.current, [market]: side };
+      keepSides(latest.current);
+      setSides(latest.current);
+    },
   ];
 }

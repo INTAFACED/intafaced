@@ -6,7 +6,7 @@ import { stopPastLiquidation } from './stop-past-liquidation';
 import { useCrossAvailable } from './use-cross-available';
 import { Fragment, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ticketTimeInForce, useBalance, useDeskView } from './desk-view';
-import { useAppProduct } from '@intafaced/ui/app';
+import { useAppProduct } from '@intafaced/ui/product';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
 import { Button, ButtonLink, Checkbox, Field, Segmented, Select, Switch, useToastIfAny } from '@intafaced/ui/lit';
 import { useLocation } from '../../../../app/location';
@@ -14,7 +14,7 @@ import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
 import { useTimeout, useWhenSet } from '../../../../shared/outside';
 import { STALE_AFTER_MS } from './data';
-import { fmtPrice } from '../../../../data/format';
+import { UNKNOWN, fmtPrice } from '../../../../data/format';
 import { useVenueRead } from '../../venue/shared-read';
 import { useVenueBest } from '../../venue/live-reads';
 import {
@@ -434,6 +434,7 @@ export function Ticket({
   const coveredByAccount = side === 'buy' && summary?.liquidationOnAccount != null && parseAmount(summary.liquidationOnAccount) === 0n;
   const stopPast = stopPastLiquidation({ side, stop: stopLoss, liquidation: liquidationEstimate, reduceOnly });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
+  const inCents = (value: string | null) => (desktop && value !== null ? `${displayCents(value)} ${market.quoteAsset}` : quoted(value));
   const priced = (value: string | null) => (value === null ? t('At review') : fmtPrice(value, market.tickSize));
   const smallSize =
     bought || sized || reduceOnly || sizeAt === null
@@ -721,10 +722,8 @@ export function Ticket({
       (kind) => exits[kind].text.trim() === '' && exitTyped.current[kind].trim() !== '',
     );
     if (!ladder && !reduceOnly && unreadExit) return refuseAt(unreadExit, e('exit_not_number'), 'trade.exit.not_number');
-    if (!reduceOnly && typedExits.length > 0 && exitSource(market.triggerSources) === null) {
-      setProblemCode('trade.trigger_source_unset');
-      return setProblem(r('Exits not rested', { venue: status.venue.displayName, symbol: market.symbol }));
-    }
+    if (!reduceOnly && typedExits[0] && exitSource(market.triggerSources) === null)
+      return refuseAt(typedExits[0], exitsNotRested, 'trade.trigger_source_unset');
     if (!sizedAtSend && !(value ?? share ?? size).trim()) return refuseAt('size', v('Enter amount'));
     const now = type === 'market' ? await venue.bestPrices(market.symbol) : null;
     if (ticketChangedSincePress()) return;
@@ -1276,11 +1275,26 @@ export function Ticket({
       ? worstPriceSlippageBps(review.intent.side, review.intent.price, review.meets)
       : null;
   const refusedAt = desktop && problem !== null && !feeCame ? problemAt : null;
-  const opensWhole = summary !== null && openingShare('1', { reduceOnly, side, size, position: heldPosition }) === '1';
   const worth = sizeAt === null || size === '' ? null : valueOf(size, sizeAt);
   const heldShare = shareOfSize(size, largest);
   const sizeShown = { base: size, quote: worth === null ? '' : toCents(worth), share: heldShare ?? '' };
   const overPosition = reduceOnly && !ladder && largest !== null && isAbove(size, largest) && isAbove(largest, '0');
+  const opensNow = openingSize({ reduceOnly, side, size, position: heldPosition });
+  const closesFirst =
+    desktop &&
+    !ladder &&
+    !overPosition &&
+    opensNow !== null &&
+    heldPosition &&
+    isAbove(heldPosition.size, '0') &&
+    (heldPosition.side === 'long') !== (side === 'buy')
+      ? e(`${opensNow > 0n ? 'Turns' : isAbove(heldPosition.size, size) ? 'Closes part' : 'Closes whole'} ${heldPosition.side}`, {
+          size,
+          held: heldPosition.size,
+          opens: formatAmount(opensNow),
+          base: market.baseAsset,
+        })
+      : null;
   const postOnlyMeets = type === 'limit' && limitTif === 'ALO' && priceTyped && quotes ? (side === 'buy' ? quotes.ask : quotes.bid) : null;
   const wouldTake = postOnlyMeets !== null && (side === 'buy' ? !isAbove(postOnlyMeets, price) : !isAbove(price, postOnlyMeets));
   const tierNow =
@@ -1288,7 +1302,9 @@ export function Ticket({
       ? null
       : projectedVenueTier(market, account.positions.data?.value ?? null, side, size, sizeAt, reduceOnly);
   const tierBelow = tierNow !== null && tierNow !== 'unread' && inUse && inUse.leverageBps > tierNow.maxLeverageBps ? tierNow : null;
+  const exitsNotRested = r('Exits not rested', { venue: status.venue.displayName, symbol: market.symbol });
   function exitFault(kind: ExitKind): string | null {
+    if (!reduceOnly && exits[kind].text.trim() !== '' && exitSource(market.triggerSources) === null) return exitsNotRested;
     const at = exitNow(kind);
     if (!at.ok) return at.reason === 'blank' ? null : e(`exit_${at.reason}`);
     if (!isAbove(at.price, '0')) return null;
@@ -1391,7 +1407,7 @@ export function Ticket({
       </p>
     ) : null;
   const addFunds =
-    !betaRooms() &&
+    (desktop || !betaRooms()) &&
     emptyAccount &&
     heldPosition === undefined &&
     typedSize.trim() === '' &&
@@ -1401,7 +1417,9 @@ export function Ticket({
   const reviewKey = addFunds ? (
     <ButtonLink
       tone="primary"
-      href={ownWallet?.toLowerCase() === owner.toLowerCase() ? '/wallet/embedded' : '/wallet/venue'}
+      href={
+        betaRooms() ? accountSheetHref(here, true) : ownWallet?.toLowerCase() === owner.toLowerCase() ? '/wallet/embedded' : '/wallet/venue'
+      }
       data-testid="venue-ticket-add-funds"
     >
       {t('Add funds')}
@@ -1462,11 +1480,11 @@ export function Ticket({
             fundingRow,
             {
               label: type === 'market' && side === 'buy' ? e('Value at worst') : t('Order value'),
-              value: quoted(summary.value),
+              value: inCents(summary.value),
             },
             {
               label: summary.leverage ? t(chosenLeverage ? 'Margin at unsigned' : 'Margin at', { times: summary.leverage }) : t('Margin'),
-              value: summary.margin === null ? quoted(null) : balance(quoted(summary.margin)),
+              value: summary.margin === null ? quoted(null) : balance(inCents(desktop ? centsUp(summary.margin) : summary.margin)),
             },
             ...feeRows(summary, t, market.quoteAsset, summary.feeRole === null ? t('At review') : t('Not published')),
             {
@@ -1494,11 +1512,11 @@ export function Ticket({
         <KeyValue
           rows={[
             fundingRow,
-            { label: t('Order value'), value: '—' },
-            { label: inUse ? t('Margin at', { times: String(leverageTimes(inUse.leverageBps)) }) : t('Margin'), value: '—' },
-            { label: t('Venue fee'), value: '—' },
-            { label: t('Builder fee unset'), value: '—' },
-            { label: t('Line liquidation'), value: '—' },
+            { label: t('Order value'), value: UNKNOWN },
+            { label: inUse ? t('Margin at', { times: String(leverageTimes(inUse.leverageBps)) }) : t('Margin'), value: UNKNOWN },
+            { label: t('Venue fee'), value: UNKNOWN },
+            { label: t('Builder fee unset'), value: UNKNOWN },
+            { label: t('Line liquidation'), value: UNKNOWN },
           ]}
         />
       </div>
@@ -1687,6 +1705,11 @@ export function Ticket({
                 {sizeSays}
               </p>
             ) : null}
+            {closesFirst !== null ? (
+              <p className="lt-note pdt-size-says" data-testid="perps-ticket-closes-first">
+                {closesFirst}
+              </p>
+            ) : null}
             {bought?.ok && !desktop ? (
               <p className="lt-note" data-testid="perps-ticket-value-size" data-size={bought.size}>
                 {t('Sized from value', { size: bought.size, base: market.baseAsset, lot: market.lotSize })}
@@ -1795,7 +1818,7 @@ export function Ticket({
                   />
                 );
               const at = exitNow(kind);
-              const result = at.ok && !reduceOnly && opensWhole ? exitResultAt(at.price, exits.basis) : null;
+              const result = at.ok && !reduceOnly ? exitResultAt(at.price, exits.basis) : null;
               return (
                 <Fragment key={`${kind}:${clears}`}>
                   <TicketExit
@@ -1857,7 +1880,7 @@ export function Ticket({
             {desktop ? null : <p className="lt-note">{t('Ticket time in force default')}</p>}
           </div>
         ) : null}
-        {type === 'limit' ? (
+        {type === 'limit' && (band || !desktop) ? (
           <div className="lt-stack-tight" data-testid="venue-price-band">
             <p className="lt-note">
               <strong>{r('Price band')}:</strong>{' '}
