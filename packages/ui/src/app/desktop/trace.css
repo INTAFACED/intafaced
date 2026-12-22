@@ -1292,10 +1292,6 @@
   .trace-direction .app-seg button {
     padding-inline: var(--app-sp-1);
   }
-  .portfolio-table .trace-side {
-    display: block;
-    line-height: 1;
-  }
   .trace-history .app-balance__change {
     flex-basis: 100%;
   }
@@ -1330,6 +1326,46 @@
 }
 .portfolio-panels .app-table__go {
   color: var(--app-text-3);
+}
+/* Exposure and Positions fit the width the side panel leaves them, so a result is never past the edge. In a narrow
+   table the words beside a figure stand above it, a percentage under it, and long headings take two lines. The last
+   heading, a side and a coin wrap only when the figures leave no room. */
+.portfolio-table,
+.portfolio-panels {
+  container: portfolio / inline-size;
+}
+.portfolio-table thead th:last-child .app-key,
+.portfolio-panels [data-testid='home-open'] :is(th:nth-child(8), td:nth-child(2), td:nth-child(3), td:nth-child(3) .app-num) {
+  white-space: normal;
+  text-align: end;
+  line-height: 1.15;
+}
+@container portfolio (max-width: 920px) {
+  .portfolio-table td small {
+    display: block;
+    line-height: 1;
+    margin-inline-end: 0;
+  }
+}
+@container portfolio (max-width: 800px) {
+  .portfolio-panels [data-testid='home-open'] :is(th, td) {
+    padding-inline: var(--app-sp-1);
+  }
+  .portfolio-panels [data-testid='home-open'] :is(th, td):first-child {
+    padding-inline-start: var(--app-sp-2);
+  }
+  .portfolio-panels [data-testid='home-open'] :is(th, td):last-child {
+    display: none;
+  }
+  .portfolio-panels [data-testid='home-open'] th:is(:nth-child(6), :nth-child(7)) {
+    inline-size: 5ch;
+    white-space: normal;
+    line-height: 1.15;
+  }
+  .portfolio-panels [data-testid='home-open'] td:nth-child(8) .app-label {
+    display: block;
+    line-height: 1;
+  }
 }
 .trace-orders {
   margin-block-start: var(--app-sp-2);

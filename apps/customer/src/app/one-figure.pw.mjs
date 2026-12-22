@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { DEMO_NOW, demoAnswer } from '../../tests/demo-world/index.mjs';
 import { connectDemoWallet, prepareDemoPage, startDemoNode } from '../../tests/demo-world/page.mjs';
 import { walletAnswer } from '../../tests/demo-world/wallet.mjs';
 
@@ -282,6 +283,55 @@ test('desktop portfolio matches the shipped layout and fits the viewport', async
     const orders = page.locator('.trace-orders ul');
     await expect(orders.locator('li')).toHaveCount(3);
     expect(await orders.evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0);
+  }
+});
+
+// Catches: a position's result, or a coin's 24h impact, cut off at the table's edge beside the open side panel on a small laptop; only a laid-out page has widths, and the test above measures the page, never these tables.
+test('Positions and Exposure show their last column whole at 1024x900 with the side panel open, seven-figure sums included', async ({
+  page,
+}) => {
+  await openPortfolio(page);
+  await page.route(/\/venue\/positions(\?|\/|$)/, async (route) => {
+    const request = route.request();
+    const { status, json } = demoAnswer(request.url(), request.method(), request.postData(), { signedIn: true, now: DEMO_NOW });
+    const value = json.value.map((position) => ({
+      ...position,
+      size: '123.45678',
+      entryPrice: '118234.5',
+      markPrice: '121345.5',
+      liquidationPrice: { known: true, value: '132456.5' },
+      margin: '1498765.43',
+      unrealisedPnl: '-384567.89',
+    }));
+    await route.fulfill({ status, json: { ...json, value } });
+  });
+  await page.setViewportSize({ width: 1024, height: 900 });
+  const past = (table, heading) =>
+    table.evaluate((node, heading) => {
+      const box = node.closest('.portfolio-table, .portfolio-panels');
+      const edge = box.getBoundingClientRect().left + box.clientWidth;
+      const at = [...node.tHead.rows[0].cells].findIndex((cell) => cell.textContent.trim() === heading);
+      const cells = [...node.rows].map((row) => row.cells[at]);
+      return {
+        read: cells.length > 2,
+        sideways: box.scrollWidth - box.clientWidth,
+        cut: cells.filter((cell) => !cell || cell.getBoundingClientRect().right > edge + 1).map((cell) => cell?.textContent),
+      };
+    }, heading);
+  const whole = { read: true, sideways: 0, cut: [] };
+  const positions = page.getByTestId('home-open').getByRole('table', { name: 'Positions', exact: true });
+  for (const room of ['/home', '/trade']) {
+    await page.goto(room);
+    await connectDemoWallet(page, { signedIn: true });
+    await expect(page.locator('.portfolio-companion')).toBeVisible();
+    if (room === '/home') {
+      const exposure = page.locator('#root .portfolio-table table');
+      await expect(exposure).toContainText('$14,980,');
+      await expect.poll(() => past(exposure, 'Spot · 24h impact'), { message: 'Exposure on Home' }).toEqual(whole);
+      await page.getByTestId('portfolio-positions').click();
+    }
+    await expect(positions).toContainText('−$384,567.89');
+    await expect.poll(() => past(positions, 'Unrealised P&L'), { message: 'Positions on ' + room }).toEqual(whole);
   }
 });
 
