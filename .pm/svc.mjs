@@ -7,7 +7,7 @@ const OUT = process.env.PM_OUT;
 const ROOT = process.cwd();
 const job = JSON.parse(process.env.PM_JOB);
 mkdirSync(OUT, { recursive: true });
-const all = JSON.parse(readFileSync(join(PM, 'svcm.json'), 'utf8'));
+const all = JSON.parse(readFileSync(join(PM, 'svcm2.json'), 'utf8'));
 const results = {};
 const save = () => writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 1));
 function vitest(svc, args) {
@@ -36,10 +36,16 @@ function vitest(svc, args) {
       })),
   };
 }
-for (const svc of job.svcs ?? []) {
-  const mine = all.filter((m) => m.svc === svc);
+const man = JSON.parse(readFileSync(join(PM, 'new', 'manifest.json'), 'utf8'));
+const OLD = {
+  'svc-ops': [],
+  'svc-identity': ['src/auth/action', 'src/controls', 'src/staff', 'src/action-approval'],
+  'svc-edge': ['control-plane', 'matching-proxy'],
+  'svc-support': [],
+};
+function plant(list) {
   const before = new Map();
-  for (const m of mine) {
+  for (const m of list) {
     if (!before.has(m.file)) before.set(m.file, readFileSync(m.file, 'utf8'));
     const src = readFileSync(m.file, 'utf8');
     if (src.split(m.find).length !== 2) throw new Error(m.id);
@@ -48,19 +54,36 @@ for (const svc of job.svcs ?? []) {
       src.replace(m.find, () => m.repl),
     );
   }
-  const files = [...new Set(mine.map((m) => relative(join('services', svc), m.file)))];
-  const planted = vitest(svc, svc === 'svc-trade' ? ['related', '--run', ...files] : ['run']);
-  for (const [f, t] of before) writeFileSync(f, t);
-  const again = planted.failed.length ? vitest(svc, ['run', ...planted.failed.map((f) => f.file)]) : { failed: [] };
-  const own = new Set(again.failed.map((f) => f.file));
-  results[svc] = {
-    files: planted.files,
-    error: planted.error,
-    failsAnyway: [...own],
-    failed: planted.failed.filter((f) => !own.has(f.file)),
+  return () => {
+    for (const [f, t] of before) writeFileSync(f, t);
   };
-  console.log('PMSVC ' + svc + ' ' + JSON.stringify(results[svc]).slice(0, 60000));
+}
+for (const svc of job.svcs ?? []) {
+  const mine = all.filter((m) => m.svc === svc);
+  const news = man.filter((n) => n.svc === svc);
+  const files = news.map((n) => relative(join('services', svc), n.f));
+  const r = (results[svc] = { one: {} });
+  if (OLD[svc] && mine.some((m) => m.r === 2)) {
+    const undo = plant(mine.filter((m) => m.r === 2));
+    r.old = vitest(svc, ['run', ...OLD[svc], '--exclude', '**/wire-replay.test.ts', '--exclude', '**/node_modules/**']);
+    undo();
+    if (r.old.failed.length) r.oldClean = vitest(svc, ['run', ...r.old.failed.map((f) => f.file)]);
+    save();
+  }
+  for (const n of news) copyFileSync(join(PM, 'new', n.n), n.f);
+  r.clean = vitest(svc, ['run', ...files]);
+  console.log('PMCLEAN ' + svc + ' ' + JSON.stringify(r.clean).slice(0, 8000));
   save();
+  for (const m of mine) {
+    const undo = plant([m]);
+    const got = vitest(svc, ['run', ...files]);
+    undo();
+    r.one[m.id] = got.error
+      ? { error: got.error }
+      : got.failed.flatMap((f) => (f.tests.length ? f.tests : [f.file + ' ' + f.msg])).map((t) => t.slice(0, 400));
+    console.log('PMONE ' + m.id + ' ' + JSON.stringify(r.one[m.id]).slice(0, 700));
+    save();
+  }
 }
 if (job.rust) {
   copyFileSync(join(PM, 'cards_own_rules_db.rs.txt'), 'crates/svc-bank/tests/cards_own_rules_db.rs');

@@ -59,7 +59,10 @@ fn a_purchase_past_the_daily_limit_and_a_second_use_of_a_one_time_card_are_decli
     let limit = Json::obj([
         ("cardId", Json::str(card.clone())),
         ("commandId", Json::str(uuid())),
+        ("perAuthorizationLimit", Json::str("30")),
         ("dailyLimit", Json::str("30")),
+        ("monthlyLimit", Json::str("200")),
+        ("cashLimit", Json::str("30")),
     ]);
     call(&k, HOLDER, CUSTOMER, "cards.setLimits", &limit).ok();
     authorize(&k, &card, &uuid(), "20").ok();
