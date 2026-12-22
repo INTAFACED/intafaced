@@ -70,7 +70,7 @@ function firstSentence(text) {
   return body.join(' ').replace(/\s+/g, ' ').replace(/`/g, '').trim();
 }
 
-export function scanEnvFile(src, service) {
+function scanEnvFile(src, service) {
   const found = [];
   const re = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*\n\s*([A-Z][A-Z0-9_]*)\s*:/g;
   let m;

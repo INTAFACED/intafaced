@@ -119,11 +119,9 @@ const messages = {
   'No verified App Store or Google Play release has been provided. You can use the responsive web app on your phone.':
     'No verified App Store or Google Play release has been provided. You can use the responsive web app on your phone.',
   'Open the web app': 'Open the web app',
-  // oxlint-disable-next-line garden/own-gap-wording -- on main before this rule (HM-shell-03); its owner rewords it, and then this line goes
   'Partner intake is not connected': 'Partner intake is not connected',
   'A published partner contact or intake form is not available. This screen does not submit an application.':
     'A published partner contact or intake form is not available. This screen does not submit an application.',
-  // oxlint-disable-next-line garden/own-gap-wording -- on main before this rule (HM-shell-03); its owner rewords it, and then this line goes
   'Campaign catalogue is not connected': 'Campaign catalogue is not connected',
   'No public campaign contract or published campaign list is available. There are no invented promotions here.':
     'No promotions are published yet, and none are made up here.',
