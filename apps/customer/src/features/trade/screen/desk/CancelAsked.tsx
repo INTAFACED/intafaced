@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { DeskAsk } from '../../../../shared/desk-ask';
 import type { VenueMarket, VenueUp } from '../../venue-api';
+import { saidBy } from '../../venue/last-said';
 import { ReadProblem, type RunAction, type VenueAccount } from '../../venue/VenueKit';
 import { VenueCancelMany } from './VenueOrderChanges';
 
@@ -25,7 +26,8 @@ export function CancelAsked({
   asked: CancelAsk;
   onClose: () => void;
 }) {
-  const { data, failure } = account.openOrders;
+  const { failure } = account.openOrders;
+  const { data } = saidBy(account.openOrders);
   const scope = useMemo(
     () =>
       'symbol' in asked ? { kind: 'market' as const, symbol: asked.symbol } : { kind: 'asked' as const, name: asked.name, ids: asked.ids },

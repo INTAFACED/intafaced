@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, takeDockedTicketOff, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { shot } from '../testing/link-desk.test-util.mjs';
 
 useDemoNode();
@@ -55,6 +55,7 @@ for (const [width, height] of [
 test('desk at 1440x900: the ticket over the desk keeps its bid and ask on one line too', async ({ page }) => {
   await openDesk(page, 1440, 900);
   await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
+  await takeDockedTicketOff(page);
   await page.getByTestId('perps-chart-long').click();
   const price = page.getByTestId('perps-floating-ticket').locator('.lt-field:has([data-testid="perps-ticket-price"])');
   await expect(price.locator(':scope > small')).toHaveText(/^Bid [\d,.]+ · Ask [\d,.]+$/);

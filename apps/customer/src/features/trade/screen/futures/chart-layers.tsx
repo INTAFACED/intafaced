@@ -1,5 +1,5 @@
 import { parseAmount } from '../../../../shared/money';
-import type { VenueMarket, VenueUp } from '../../venue-api';
+import type { VenueMarket, VenuePosition, VenueUp } from '../../venue-api';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import { drawsOrderKind, orderKindOf, type ChartLookContext } from '../../../charts';
@@ -7,7 +7,7 @@ import { ChartOrders } from './ChartOrders';
 import { ExitLines } from './ExitLines';
 import { withAcceptedMoves } from './accepted-moves';
 import { positionLines, restingLines } from './risk-strip';
-import { chartLineOf, openOrderLines } from './chart-lines';
+import { asLastKnown, chartLineOf, openOrderLines } from './chart-lines';
 import type { useBreakeven } from './use-breakeven';
 import type { futuresVenueCopy } from './venue-copy';
 import { basisIn } from './desk-reads';
@@ -29,15 +29,19 @@ interface LayersDesk {
 
 export function chartLayersOf(
   shown: VenueMarket,
-  { positions: positionsNow, positionsAnswered, orders: listed, fills: fillsNow }: AccountNow,
+  { positions: positionsNow, positionsAnswered, orders: listed, fills: fillsNow, quiet }: AccountNow,
   { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys, side, limitTifOn }: LayersDesk,
 ): ChartLayers {
   const ordersNow = withAcceptedMoves(listed);
   const heldThere = positionsNow.find((p) => p.symbol === shown.symbol && parseAmount(p.size) > 0n) ?? null;
   const position = positionsNow.find((p) => p.symbol === shown.symbol);
-  const drawn = positionLines(position, ordersNow)
-    .filter((line) => (line.order ? drawsOrderKind(look, orderKindOf(line.order)) : look.openPositions))
-    .map((line) => chartLineOf(line, t, position, look.pnlUnit));
+  const linesOf = (held: VenuePosition | undefined) =>
+    positionLines(held, ordersNow)
+      .filter((line) => (line.order ? drawsOrderKind(look, orderKindOf(line.order)) : look.openPositions))
+      .map((line) => chartLineOf(line, t, held, look.pnlUnit))
+      .map((line) => (quiet ? asLastKnown(line, t) : line));
+  const entryOf = (held: VenuePosition) => linesOf(held).find((line) => line.entry)?.entry;
+  const drawn = linesOf(position);
   const hasHandles = (line: ChartOrderLine) => !!owner && (line.kind === 'stop' || line.kind === 'target');
   const lines = drawn.filter((line) => !hasHandles(line));
   const ordersDrawn = ordersNow.filter((o) => drawsOrderKind(look, orderKindOf(o)));
@@ -47,7 +51,7 @@ export function chartLayersOf(
           <>
             <ExitLines
               host={host}
-              entry={lines.find((line) => line.entry)?.entry}
+              entryOf={entryOf}
               market={shown}
               owner={owner}
               position={heldThere}
@@ -85,6 +89,7 @@ export function chartLayersOf(
     owner,
     position: heldThere,
     positionUnread: !positionsAnswered,
+    lastKnown: quiet,
     openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
     toTicket: toTicketOn(shown),
     ticketSide: side,

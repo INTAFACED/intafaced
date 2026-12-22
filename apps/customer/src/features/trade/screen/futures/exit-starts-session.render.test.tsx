@@ -159,6 +159,7 @@ function Desk() {
     <>
       <CloseControl
         position={long}
+        old={false}
         figuresAsOf={ASOF}
         market={market}
         owner={OWNER}
