@@ -1,15 +1,15 @@
-import { useSummit } from '../summit/summit-context';
-import { useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
-import { Search } from 'lucide-react';
-import { Button, Menu, PortalContainer, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
+import { Button, Menu, PortalContainer, type MenuItemSpec } from '@intafaced/ui/lit';
 import { TableKeyAtProvider, TableViewsProvider, type TableViews } from '../../venue/table-view';
 import type { VenueMarket } from '../../venue-api';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import type { ResetState } from './layouts';
-import { PanelMarketProvider, PanelRowsProvider, pickListed, type PanelRows } from './panel-market';
+import { HeadMarketSearch } from './market-search-field';
+import { HeadTitleAtProvider, PanelMarketProvider, PanelRowsProvider, pickListed, type PanelRows } from './panel-market';
 import { RowScopeSwitch, type RowScopeHead } from './link-rows';
+import './panel-head.css';
 
 export type PanelHead = {
   market: VenueMarket;
@@ -20,6 +20,7 @@ export type PanelHead = {
   reset?: ResetState;
   grip?: React.HTMLAttributes<HTMLElement>;
   moves?: Partial<Record<PanelSide, () => void>>;
+  lift?: () => void;
   layer: React.RefObject<HTMLDivElement | null>;
   link?: { group: string; label: string };
   items?: readonly MenuItemSpec[];
@@ -45,6 +46,10 @@ export function PanelGrip({ head, name, held = false }: { head: PanelHead; name:
       aria-describedby={hint}
       {...(held ? { title: head.grip.title } : { 'data-grip': '', ...head.grip })}
       onKeyDown={(e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && head.lift) {
+          e.preventDefault();
+          return head.lift();
+        }
         const arrow = ARROW_SIDE[e.key];
         if (!arrow) return;
         e.preventDefault();
@@ -118,6 +123,26 @@ export function LinkKey({ head, className = 'color-chip' }: { head: PanelHead; c
   );
 }
 
+const NAMED_BY_MARKET: readonly string[] = ['asset', 'option-chain'];
+const NAMES_ITSELF: readonly string[] = ['account', 'watchlist', 'scanner', 'positions'];
+const ON_MARKET: readonly string[] = ['order-entry', 'depth', 'tape'];
+
+function PanelTitle({ name, mark, market }: { name: string; mark: React.ReactNode; market: VenueMarket | null }) {
+  const { symbol = '', baseAsset = '' } = market ?? {};
+  const brief = symbol.startsWith(baseAsset) ? baseAsset : symbol;
+  return (
+    <h2 className="sm-heading" data-panel-title="" title={market ? `${name} ${symbol}` : name}>
+      {name} {mark}
+      {market ? (
+        <span className="pd-head-market" data-testid="panel-head-market">
+          {brief}
+          <span>{symbol.slice(brief.length)}</span>
+        </span>
+      ) : null}
+    </h2>
+  );
+}
+
 const RESET_LABEL = { can: 'Reset layout', 'at-preset': 'Reset layout at preset', scratch: 'Reset layout scratch' } as const;
 
 export function usePanelItems(head: PanelHead): MenuItemSpec[] {
@@ -135,6 +160,7 @@ export function Panel({
   title,
   mark,
   account = false,
+  everyMarket = false,
   figures,
   tools,
   strip,
@@ -148,13 +174,13 @@ export function Panel({
   title?: string;
   mark?: React.ReactNode;
   account?: boolean;
+  everyMarket?: boolean;
   figures?: React.ReactNode;
   tools?: React.ReactNode;
   strip?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const { t } = perpsCopy.useCopy();
-  const compact = useSummit() && (type === 'order-entry' || type === 'depth' || type === 'tape');
   const items = usePanelItems(head);
   const grip = head.grip;
   const [narrowed, setNarrowed] = useState<VenueMarket | null>(null);
@@ -176,6 +202,11 @@ export function Panel({
   };
   const keyInHead = narrows || type === 'watchlist';
   const [tableKey, setTableKey] = useState<HTMLElement | null>(null);
+  const [titleAt, setTitleAt] = useState<HTMLElement | null>(null);
+  const namesItself = wide && NAMES_ITSELF.includes(type ?? '');
+  const scopeKeys = scope ? (
+    <RowScopeSwitch head={scope} market={head.market} narrowed={narrowed !== null} onPick={() => setNarrowed(null)} />
+  ) : null;
   return (
     <section
       className="pd-panel"
@@ -187,6 +218,7 @@ export function Panel({
       <header
         className="pd-panel-head widget-chrome"
         data-lit-keys="head"
+        data-lit-tabs="head"
         data-grip={grip ? '' : undefined}
         {...grip}
         onPointerDown={(e) => {
@@ -197,9 +229,9 @@ export function Panel({
       >
         <PanelGrip head={head} name={name} held />
         {account ? null : <LinkKey head={head} />}
-        {account || type === 'watchlist' || type === 'scanner' ? null : (
+        {account || (everyMarket && wide) || type === 'watchlist' || type === 'scanner' ? null : (
           <span className="pd-head-cell pd-head-search">
-            <MarketSearch head={head} narrow={narrows ? setNarrowed : undefined} />
+            <HeadMarketSearch markets={head.perps} shown={head.market} choose={head.choose} narrow={narrows ? setNarrowed : undefined} />
             {narrowed ? (
               <Button
                 tone="bare"
@@ -213,14 +245,20 @@ export function Panel({
             ) : null}
           </span>
         )}
-        {scope ? <RowScopeSwitch head={scope} market={head.market} narrowed={narrowed !== null} onPick={() => setNarrowed(null)} /> : null}
-        {compact ? (
-          <h2 className="sm-heading" data-panel-title="">
-            {title ?? name} {mark}
-          </h2>
+        {namesItself ? (
+          <div
+            className={type === 'positions' ? 'pd-head-tabs' : 'pd-head-title-at'}
+            data-own-search={type === 'watchlist' ? '' : undefined}
+            ref={setTitleAt}
+          />
+        ) : null}
+        {wide ? null : scopeKeys}
+        {wide && (title || !NAMED_BY_MARKET.includes(type ?? '')) ? (
+          <PanelTitle name={title ?? name} mark={mark} market={ON_MARKET.includes(type ?? '') ? head.market : null} />
         ) : null}
         {figures}
         <span className="chrome-actions">
+          {wide ? scopeKeys : null}
           {type === 'watchlist' ? <span className="pd-head-table-key" ref={setTableKey} /> : null}
           {tools}
           {narrows ? <span className="pd-head-table-key" ref={setTableKey} /> : null}
@@ -235,7 +273,7 @@ export function Panel({
           />
         </span>
       </header>
-      {title && !compact ? (
+      {title && !wide ? (
         <h2 className="widget-title" data-panel-title="">
           {title} {mark}
         </h2>
@@ -245,79 +283,19 @@ export function Panel({
         <PanelMarketProvider value={lists}>
           <PanelRowsProvider value={rows}>
             <TableKeyAtProvider value={keyInHead ? tableKey : undefined}>
-              {views ? (
-                <TableViewsProvider value={views}>
-                  <PortalContainer container={head.layer}>{children}</PortalContainer>
-                </TableViewsProvider>
-              ) : (
-                children
-              )}
+              <HeadTitleAtProvider value={namesItself ? titleAt : undefined}>
+                {views ? (
+                  <TableViewsProvider value={views}>
+                    <PortalContainer container={head.layer}>{children}</PortalContainer>
+                  </TableViewsProvider>
+                ) : (
+                  children
+                )}
+              </HeadTitleAtProvider>
             </TableKeyAtProvider>
           </PanelRowsProvider>
         </PanelMarketProvider>
       </div>
     </section>
-  );
-}
-
-function MarketSearch({ head, narrow }: { head: PanelHead; narrow?: (market: VenueMarket) => void }) {
-  const { t } = perpsCopy.useCopy();
-  const list = useId();
-  const field = useId();
-  const wrap = useRef<HTMLDivElement>(null);
-  const [draft, setDraft] = useState<string | null>(null);
-  const missing = draft !== null && draft.trim() !== '' && chooseTyped(head.perps, draft) === null;
-  return (
-    <div className="pd-head-search-wrap" ref={wrap}>
-      <Button
-        tone="bare"
-        className="pd-head-search-key"
-        data-part="before"
-        data-testid="perps-market-search-open"
-        aria-label={t('Search markets')}
-        onClick={() => wrap.current?.querySelector('input')?.focus()}
-      >
-        <Search aria-hidden="true" />
-      </Button>
-      <SearchField
-        className="pd-panel-search"
-        label={t('Search markets')}
-        id={field}
-        list={list}
-        autoComplete="off"
-        spellCheck={false}
-        value={draft ?? head.market.symbol}
-        aria-invalid={missing || undefined}
-        onChange={(e) => setDraft(e.target.value)}
-        onFocus={(e) => e.currentTarget.select()}
-        onBlur={() => setDraft(null)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') setDraft(null);
-          if (e.key !== 'Enter' || draft === null) return;
-          const found = chooseTyped(head.perps, draft);
-          if (!found) return;
-          setDraft(null);
-          if (!narrow) return head.choose(found.symbol);
-          narrow(found);
-          e.currentTarget.blur();
-        }}
-      />
-      <datalist id={list}>
-        {head.perps.map((m) => (
-          <option key={m.symbol} value={m.symbol} />
-        ))}
-      </datalist>
-    </div>
-  );
-}
-
-function chooseTyped(perps: readonly VenueMarket[], typed: string): VenueMarket | null {
-  const q = typed.trim().toUpperCase();
-  if (!q) return null;
-  return (
-    perps.find((m) => m.symbol.toUpperCase() === q) ??
-    perps.find((m) => m.baseAsset.toUpperCase() === q) ??
-    perps.find((m) => m.symbol.toUpperCase().startsWith(q)) ??
-    null
   );
 }

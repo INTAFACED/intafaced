@@ -1,4 +1,4 @@
-import { useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { accountStore, connected, openLinkedDesk, shot } from '../testing/link-desk.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
@@ -45,6 +45,7 @@ for (const [width, height] of [
     await openLinkedDesk(page, width, height, async () => {
       await store.route(page);
       await routeFundingPayments(page);
+      if (width > 3000) await publishLiveFigures(page);
     });
     const blotter = page.getByTestId('perps-blotter');
     const chart = page.getByTestId('perps-chart').locator('input.chart-symbol');
@@ -135,7 +136,7 @@ for (const [width, height] of [
     await expect(positions).toHaveCount(1);
     await expect(positions.first()).toHaveAttribute('data-symbol', 'ETH-PERP');
 
-    await note.getByRole('button', { name: 'Show every market' }).click();
+    await note.getByRole('button', { name: 'Show all' }).click();
     await expect(all).toHaveAttribute('aria-pressed', 'true');
     await expect(positions).toHaveCount(2);
     await expect(note).toHaveCount(0);

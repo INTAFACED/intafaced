@@ -69,7 +69,7 @@ it('keeps Summit and the ticket draft through removal and restore, and accepts o
     host.querySelector<HTMLInputElement>('input[data-testid="perps-ticket-size"], [data-testid="perps-ticket-size"] input')!;
   typeInto(size(), '0.25');
   expect(size().value).toBe('0.25');
-  const layout = () => [...host.querySelectorAll<HTMLElement>('.sm-cell')].map((el) => el.style.gridArea);
+  const layout = () => [...host.querySelectorAll<HTMLElement>('.sm-cell')].map((el) => el.style.cssText);
   const original = layout();
   const row = host.querySelector<HTMLElement>('.sm-divider.rows[aria-valuenow="18"]')!;
   const arrow = (ctrlKey: boolean) =>
@@ -110,6 +110,7 @@ it('keeps position privacy and replays a cancelled limit from Summit history int
   for (const key of ['unrealised', 'size', 'entry', 'liquidation'])
     expect(panel('blotter')?.querySelector('[data-symbol="BTC-PERP"] [data-cell="' + key + '"]')?.textContent, key).toBe(HIDDEN_MASK);
   tabTo('History');
+  tabTo('Orders');
   const again = host.querySelector<HTMLButtonElement>('tr[data-client-order-id="0xc0ffee"] td[data-cell="again"] button')!;
   expect(again?.getAttribute('aria-label')).toBe('Place again: Sell ETH-PERP');
   mockState.venueCalls.length = 0;
