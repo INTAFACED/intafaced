@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  foldRepeatedRecordings,
   gitBlobs,
   MAX_DIFF_BYTES,
   MAX_PARTS,
@@ -304,12 +305,28 @@ test("the test part judges the compare diff the review read, and never downloads
   }
 });
 
+// Catches: the review refusing a change to the app's shell unread (#15134: one new bar in 241 screen recordings, "can't be reviewed whole"), or a fold that hides a line no other recording shows. The fold is text in and text out, so no type or lint sees a lost line, and no other test reads a screen recording.
+test('#15134: a change repeated in many screen recordings is shown whole once, and a line of its own is never folded', () => {
+  const bar = `-<nav>${'old '.repeat(900)}</nav>\n+<nav>${'new '.repeat(900)}</nav>\n`;
+  const screen = (n, own = '') =>
+    `diff --git a/apps/customer/render-record/r${n}.html b/apps/customer/render-record/r${n}.html\nindex 1..2 100644\n--- a/apps/customer/render-record/r${n}.html\n+++ b/apps/customer/render-record/r${n}.html\n@@ -1,2 +1,2 @@\n <p>${n}</p>\n${bar}${own && `@@ -9 +9 @@\n${own}`}`;
+  const code = `diff --git a/apps/customer/src/a.ts b/apps/customer/src/a.ts\n--- a/apps/customer/src/a.ts\n+++ b/apps/customer/src/a.ts\n@@ -1 +1 @@\n${bar}`;
+  const diff = [code, ...Array.from({ length: 120 }, (_, n) => screen(n, n === 77 ? '-<b>Withdraw</b>\n' : '')), code].join('');
+  assert.ok(Buffer.byteLength(diff) > MAX_DIFF_BYTES);
+  const out = foldRepeatedRecordings(diff);
+  assert.equal(out.split(bar).length - 1, 3, 'whole in the first recording and in both code files');
+  assert.equal(out.match(/as apps\/customer\/render-record\/r0\.html @@ -1,2 \+1,2 @@/g).length, 119);
+  assert.ok(out.includes('-<b>Withdraw</b>\n'));
+  assert.equal(out.match(/^diff --git /gm).length, 122);
+  assert.equal(foldRepeatedRecordings(screen(1)), screen(1), 'a diff one call reads stays as it is');
+});
+
 // Catches: large Titanium PRs (>300 files or >20k diff lines) failing CI review on GitHub Compare API HTTP 406/422 or skipping look pictures on raw pre-fold diff size; types/lint cannot check runtime API fallback or pre-fold sizing.
 test('readCompareDiff falls back to local git diff on HTTP 406/422 and prepareReviewDiff shrinks deleted/folded recordings below MAX_DIFF_BYTES', async () => {
   const rec = `<div>${'titanium-recording-row '.repeat(200)}</div>\n`;
-  const before = Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`apps/customer/src/saved/r${i}.html`, rec]));
+  const before = Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`apps/customer/render-record/r${i}.html`, rec]));
   const after = {
-    ...Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`apps/customer/src/saved/r${i}.html`, null])),
+    ...Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`apps/customer/render-record/r${i}.html`, null])),
     'apps/customer/src/app/Home.tsx': 'export const Home = () => null;\n',
   };
   const r = repo(before, after);

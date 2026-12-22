@@ -512,8 +512,8 @@ export function evaluateClosure({
           const tPkg = packageDirOf(t);
           if (movedSet.has(t) || (tPkg && movedCfgPkgs.has(tPkg))) interactionTests.add(t);
         }
-        const tsSelf = c.files.filter((f) => /\.(?:[cm]?tsx?|json|css)$/.test(f) && !/\.(?:test|spec)\./.test(f));
-        const tsMoved = moved.filter((f) => /\.(?:[cm]?tsx?|json|css)$/.test(f) && !/\.(?:test|spec)\./.test(f));
+        const tsSelf = c.files.filter((f) => /\.(?:[cm]?tsx?|json|css)$/.test(f) && !/\.(?:test|spec|compare)\./.test(f));
+        const tsMoved = moved.filter((f) => /\.(?:[cm]?tsx?|json|css)$/.test(f) && !/\.(?:test|spec|compare)\./.test(f));
         const extraSelf = readerDirsFor(c.files);
         const extraMoved = readerDirsFor(moved);
         if ((tsSelf.length || extraSelf.length) && (tsMoved.length || extraMoved.length)) {

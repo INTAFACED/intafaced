@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { renderPart } from './drawn/harness';
+import { renderPart } from './render-record/harness';
 
 vi.mock('./feature-registry', async (original) => {
   const real = await original<typeof import('./feature-registry')>();

@@ -48,16 +48,16 @@ test('the decision table, the probed jobs, the red shas, the failing test paths,
       [
         'Run tests',
         'Failing: Failed:    svc-protocol#test; FAIL  src/lending/a.onchain.test.ts > S > cascade; FAIL  src/b.test.ts > x;',
-        'Failing: Failed: customer#test; FAIL  src/app/drawn/beta-links-1.test.tsx > /agents;',
+        'Failing: Failed: customer#test; FAIL  src/app/render-record/render-1.compare.tsx > /agents;',
       ],
       resolve,
     ),
     [
-      'apps/customer/src/app/drawn/beta-links-1.test.tsx',
+      'apps/customer/src/app/render-record/render-1.compare.tsx',
       'services/svc-protocol/src/b.test.ts',
       'services/svc-protocol/src/lending/a.onchain.test.ts',
     ],
-    'parses the Failing step',
+    'parses the Failing step, render-record *.compare.tsx included (project-state#4834)',
   );
   eq(failingTestPaths(['Why: AssertionError: x'], resolve), [], 'other steps ignored');
   eq(ownerFor('services/svc-a/x.test.ts', { 'services/svc-a/': 'alice' }, 'bob'), 'alice', 'override wins');

@@ -6,7 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { githubFetch } from './github-fetch.mjs';
 
 export const SHA = /^[0-9a-f]{40}$/;
-const TEST_PATH = /^(apps|services|packages|tooling)\/[\w.-]+\/[\w./@-]+\.(test|spec)\.[cm]?[jt]sx?$/;
+const TEST_PATH = /^(apps|services|packages|tooling)\/[\w.-]+\/[\w./@-]+\.(test|spec|compare)\.[cm]?[jt]sx?$/;
+const COMPARE_PATH = /\.compare\.tsx$/;
 export const BROWSER_CHECK = /^(?:apps\/customer\/src|packages\/ui\/app-screens)\/[\w./@-]+\.playwright\.config\.mjs$/;
 export const MAIN_RED_TITLE = 'Main is red';
 export const MONEY_RED_TITLE = 'Broken on main: Customer Money browser checks';
@@ -142,10 +143,16 @@ function failsHere(allTests, jobs = []) {
   for (const [dir, files] of byPkg) {
     const name = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name;
     if (sh('pnpm', ['exec', 'turbo', 'run', 'build', `--filter=${name}^...`]).status !== 0) return true;
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      const r = sh('pnpm', ['--filter', name, 'exec', 'vitest', 'run', ...files]);
-      if (r.status === 0) break;
-      if (attempt === 2) return true;
+    const groups = [
+      { files: files.filter((f) => !COMPARE_PATH.test(f)), extra: [] },
+      { files: files.filter((f) => COMPARE_PATH.test(f)), extra: ['--config', 'vitest.render.config.ts'] },
+    ].filter((g) => g.files.length);
+    for (const g of groups) {
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        const r = sh('pnpm', ['--filter', name, 'exec', 'vitest', 'run', ...g.extra, ...g.files]);
+        if (r.status === 0) break;
+        if (attempt === 2) return true;
+      }
     }
   }
   return false;

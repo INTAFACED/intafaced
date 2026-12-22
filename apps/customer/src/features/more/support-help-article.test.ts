@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { renderPart } from '../../app/drawn/harness';
+import { renderPart } from '../../app/render-record/harness';
 import { publishedCopy } from '../../shared/copy';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

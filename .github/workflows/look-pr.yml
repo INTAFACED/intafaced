@@ -86,13 +86,13 @@ jobs:
           BEFORE: ${{ inputs.before }}
         run: |
           if [ -n "$BEFORE" ]; then sha=$(git rev-parse --verify "${BEFORE}^{commit}"); else sha=$(git rev-parse HEAD^1); fi
-          inputs=$(git ls-tree -r "$sha" -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | grep -Ev $'\t(apps/customer/(tests|look-baselines)/|.*\\.(test|spec)\\.[cm]?[jt]sx?$|.*\\.pw\\.mjs$)' | sha256sum | cut -c1-24)
+          inputs=$(git ls-tree -r "$sha" -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | grep -Ev $'\t(apps/customer/(tests|look-baselines)/|.*\\.(test|spec|compare)\\.[cm]?[jt]sx?$|.*\\.pw\\.mjs$)' | sha256sum | cut -c1-24)
           { echo "sha=$sha"; echo "key=look-dist-before-$RUNNER_OS-$inputs"; } >> "$GITHUB_OUTPUT"
       - name: Head inputs for look-dist-after cache
         id: after-sha
         if: matrix.side == 'after'
         run: |
-          inputs=$(git ls-tree -r HEAD -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | grep -Ev $'\t(apps/customer/(tests|look-baselines)/|.*\\.(test|spec)\\.[cm]?[jt]sx?$|.*\\.pw\\.mjs$)' | sha256sum | cut -c1-24)
+          inputs=$(git ls-tree -r HEAD -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | grep -Ev $'\t(apps/customer/(tests|look-baselines)/|.*\\.(test|spec|compare)\\.[cm]?[jt]sx?$|.*\\.pw\\.mjs$)' | sha256sum | cut -c1-24)
           { echo "dist_key=look-dist-before-$RUNNER_OS-$inputs"; echo "i18n_key=look-i18n-$RUNNER_OS-$inputs"; } >> "$GITHUB_OUTPUT"
       - name: Restore cached Customer app build at the base
         id: dist-cache
@@ -166,7 +166,7 @@ jobs:
           if [ -d .turbo/cache ]; then mv .turbo/cache "$TURBO_CACHE_DIR"; fi
           while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
           node "$RUNNER_TEMP/look-base.mjs" --before "$BEFORE" --depth 64
-          built_inputs=$(git ls-tree -r HEAD -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | grep -Ev $'\t(apps/customer/(tests|look-baselines)/|.*\\.(test|spec)\\.[cm]?[jt]sx?$|.*\\.pw\\.mjs$)' | sha256sum | cut -c1-24)
+          built_inputs=$(git ls-tree -r HEAD -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | grep -Ev $'\t(apps/customer/(tests|look-baselines)/|.*\\.(test|spec|compare)\\.[cm]?[jt]sx?$|.*\\.pw\\.mjs$)' | sha256sum | cut -c1-24)
           echo "save_key=look-dist-before-$RUNNER_OS-$built_inputs" >> "$GITHUB_OUTPUT"
       - name: Save cached Customer app build at the base
         if: matrix.side == 'before' && steps.dist-cache.outputs.cache-hit != 'true' && steps.base-build.outputs.save_key != ''

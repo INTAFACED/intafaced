@@ -197,7 +197,7 @@ const NONE_RULES = [
   (p) => p.startsWith('sdks/'),
 ];
 
-export const LOOK_HARNESS = /^apps\/customer\/src\/(?:[^/]+\/)*harness\/[^/]+$/;
+export const LOOK_HARNESS = /^apps\/customer\/(?:render-record\/[^/]+\.html|src\/(?:[^/]+\/)*harness\/[^/]+)$/;
 
 const PRODUCT = 'product code, and no map recorded from real runs says which journeys reach it yet';
 

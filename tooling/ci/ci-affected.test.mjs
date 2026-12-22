@@ -289,7 +289,7 @@ test('reachesLook: a change a Customer room or the kit draws, or the gate itself
   assert(!reachesLook(['apps/customer/src/data/poll.test.ts']), 'a Customer vitest unit test draws nothing');
   assert(!reachesLook(['apps/customer/src/features/home/screen/PayYourself.render.test.tsx']), 'a render test draws nothing');
   assert(!reachesLook(['apps/customer/tests/real-app/J-cex-spot-01.pw.mjs']), 'a Playwright journey test draws nothing');
-  assert(!reachesLook(['apps/customer/vitest.journeys.config.ts']), 'a Vitest config draws nothing');
+  assert(!reachesLook(['apps/customer/vitest.render.config.ts']), 'a Vitest config draws nothing');
   assert(!reachesLook(['apps/customer/look-baselines/home.png']), 'a saved baseline image draws nothing');
   assert(!reachesLook(['packages/ui/src/lit/lit.test.ts']), 'a UI unit test draws nothing');
   assert(!reachesLook(['tooling/ci/look-gate/look-gate.test.mjs']), 'a look-gate unit test draws nothing');
@@ -387,7 +387,7 @@ test('tested packages: what turbo says a filter tests', () => {
         'apps/customer/src/features/more/agent-allowance-left.dom.test.tsx',
         'apps/customer/src/features/trade/screen/perps/desk-idle.render.test.tsx',
         'apps/customer/tests/real-app/J-cex-spot-01.pw.mjs',
-        'apps/customer/vitest.journeys.config.ts',
+        'apps/customer/vitest.render.config.ts',
         'apps/customer/look-baselines/home.png',
         'packages/ui/src/lit/lit.test.ts',
         'apps/customer/src/features/session/session.testkit.tsx',

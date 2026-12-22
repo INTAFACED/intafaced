@@ -7,7 +7,19 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generatedProof, isTestPath, kindOf } from '../ci/bug-test-base.mjs';
 import { NEEDS_BUILD } from './tooling-tests.mjs';
-import { bugTestRefusal, formatExtensions, needsToolingTestWalk, plan, registriesOf, toolingTestsOf } from './pre-push-changed.mjs';
+import {
+  bugTestRefusal,
+  formatExtensions,
+  needsToolingTestWalk,
+  partOfFile,
+  pickRecordings,
+  piecesOfRecording,
+  piecesOfSource,
+  plan,
+  registriesOf,
+  renderPattern,
+  toolingTestsOf,
+} from './pre-push-changed.mjs';
 import * as prePushChanged from './pre-push-changed.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -79,6 +91,7 @@ test('the test checks run only on the changes they read, and none without the in
     'app values',
     'recorded calls',
     'ui tokens',
+    'render record',
     'volt keep ids',
   ]);
   assert.deepEqual(ids(['services/svc-quant/src/routes/health.ts']), [
@@ -99,7 +112,7 @@ test('the test checks run only on the changes they read, and none without the in
     'conflict keys',
     'cross-package reads',
   ]);
-  assert.deepEqual(ids(['apps/customer/index.html']), ['brand', 'app values', 'recorded calls']);
+  assert.deepEqual(ids(['apps/customer/index.html']), ['brand', 'app values', 'recorded calls', 'render record']);
   assert.deepEqual(ids(['services/svc-trade/src/routes.ts']), [
     'format',
     'secrets',
@@ -124,8 +137,10 @@ test('the test checks run only on the changes they read, and none without the in
     'ceilings',
     'look drift',
     'recorded calls',
+    'render record',
     'volt keep ids',
   ]);
+  assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['recorded calls', 'render record']);
   assert.deepEqual(
     ids(['apps/customer/src/features/pay/screen/index.tsx'], (f) => !f.startsWith('node_modules/')),
     ['secrets', 'ceilings', 'brand', 'look drift', 'app values', 'volt keep ids'],
@@ -178,6 +193,7 @@ test('every refusal names its fix command', () => {
     has: all,
   });
   for (const c of checks) assert.match(c.fix, /pnpm |node /, c.id);
+  assert.match(checks.find((c) => c.id === 'render record').fix, /^pnpm --filter @intafaced\/customer render:record/);
 });
 
 test("each test check runs its package's own vitest from that package, with no pnpm held beside it (project-state#3674)", () => {
@@ -203,10 +219,10 @@ test("a test check's vitest takes the check's remaining limit per test and per h
 });
 
 test('the one-at-a-time line runs the tests beside the changed files first, then the typecheck, then the list checks', () => {
-  const line = ['recorded calls', 'typecheck', 'unit tests (@intafaced/customer)', 'ui tokens'].map((id) => ({ id }));
+  const line = ['recorded calls', 'typecheck', 'render record', 'unit tests (@intafaced/customer)', 'ui tokens'].map((id) => ({ id }));
   assert.deepEqual(
     [...line].sort((a, b) => prePushChanged.lineRank(a) - prePushChanged.lineRank(b)).map((c) => c.id),
-    ['unit tests (@intafaced/customer)', 'typecheck', 'recorded calls', 'ui tokens'],
+    ['unit tests (@intafaced/customer)', 'typecheck', 'recorded calls', 'render record', 'ui tokens'],
   );
 });
 
@@ -242,6 +258,35 @@ test("a push that changes a file the futures selector list is built from runs th
     ),
     undefined,
   );
+});
+
+test('a recording names its part as render.compare names it', () => {
+  assert.equal(partOfFile('root.html'), '/');
+  assert.equal(partOfFile('trade__spot__BTC-USDT.html'), '/trade/spot/BTC-USDT');
+  assert.equal(partOfFile('bank__transfers--standing-order-revision-0.html'), '/bank/transfers#standing-order-revision-0');
+  assert.equal(partOfFile('bank--network-down.html'), '/bank#network-down');
+  const re = new RegExp(renderPattern(['/pay', '/bank#network-down']));
+  assert.match('the Customer app renders what main recorded, part by part /pay', re);
+  assert.match('the Customer app renders what main recorded, part by part /bank#network-down', re);
+  assert.doesNotMatch('the Customer app renders what main recorded, part by part /pay/bills', re);
+  assert.match('the Customer app renders what main recorded, part by part records no part that no longer exists', re);
+});
+
+test('the parts picked are those that show what the change touches, rarer pieces first, never the shell alone', () => {
+  const shell = '<div class="if-app"><header class="tb">Home</header>';
+  const recordings = new Map(
+    [
+      ['pay.html', `${shell}<h1 class="pay-head">Send money</h1></div>`],
+      ['trade__orders.html', `${shell}<table data-testid="order-table"><td>Open orders</td></table></div>`],
+      ['uc__entrust__current.html', `${shell}<table data-testid="order-table"><td>Current entrusts</td></table></div>`],
+      ['bank.html', `${shell}<p>Bank</p></div>`],
+    ].map(([f, html]) => [f, piecesOfRecording(html.replace(/></g, '>\n<'))]),
+  );
+  const source = piecesOfSource(`export const T = () => <table data-testid="order-table"><td>Open orders</td></table>;`);
+  const picked = pickRecordings({ recordings, changedPieces: source, filePieces: new Set() });
+  assert.deepEqual(picked, ['trade__orders.html', 'uc__entrust__current.html']);
+  assert.deepEqual(pickRecordings({ recordings, changedPieces: piecesOfSource(`className="if-app"`), filePieces: new Set() }), []);
+  assert.equal(pickRecordings({ recordings, changedPieces: source, filePieces: new Set() }, 1).length, 1);
 });
 
 const BUILDER = Object.fromEntries(Object.entries(process.env).filter(([k]) => !['CI', 'GITHUB_ACTIONS', 'NODE_TEST_CONTEXT'].includes(k)));
@@ -432,7 +477,13 @@ test("a fix that only regenerates the journey list is not refused; with any othe
     assert.match(judge([...list, other]), /this fix for #7 adds or changes no test file/, other.path);
 });
 
-const BUG_TEST = ['tooling/ci/bug-test-base.mjs', 'tooling/ci/github-fetch.mjs', 'tooling/ci/api-budget.mjs', 'tooling/ci/api-count.mjs'];
+const BUG_TEST = [
+  'tooling/ci/bug-test-base.mjs',
+  'tooling/vitest/run-all.mjs',
+  'tooling/ci/github-fetch.mjs',
+  'tooling/ci/api-budget.mjs',
+  'tooling/ci/api-count.mjs',
+];
 const issueAnswer = (labels) => `echo '${JSON.stringify({ number: 123, labels: labels.map((name) => ({ name })) })}'`;
 
 test('a fix/<n> push for a bug issue that changes no test file is refused, named, with its fix; a test file in it lets it through', () => {
@@ -716,7 +767,7 @@ test("a push's changed packages are typechecked and the vitest files beside its 
     { dir: 'services/svc-x', json: { name: '@intafaced/svc-x', scripts: { typecheck: 'tsc', test: 'vitest run' } } },
     {
       dir: 'apps/customer',
-      json: { name: '@intafaced/customer', scripts: { typecheck: 'tsc', test: 'vitest run' } },
+      json: { name: '@intafaced/customer', scripts: { typecheck: 'tsc', test: 'node ../../tooling/vitest/run-all.mjs vite.config.ts' } },
     },
     { dir: 'packages/untouched', json: { name: '@intafaced/untouched', scripts: { typecheck: 'tsc', test: 'vitest run' } } },
   ];

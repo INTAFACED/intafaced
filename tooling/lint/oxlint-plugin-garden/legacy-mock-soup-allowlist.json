@@ -17,6 +17,8 @@
   "apps/admin/src/lib/service-page/server.test.tsx": 1,
   "apps/customer/src/app/kit/volt-kit.render.test.tsx": 1,
   "apps/customer/src/app/not-offered.render.test.tsx": 1,
+  "apps/customer/src/app/render-record/beta-dropped-links.test.tsx": 3,
+  "apps/customer/src/app/render-record/beta-dropped-words.test.tsx": 2,
   "apps/customer/src/app/room-blocker.render.test.tsx": 1,
   "apps/customer/src/app/room-load-failure.render.test.tsx": 5,
   "apps/customer/src/app/shell-controls-drawn.test.ts": 1,

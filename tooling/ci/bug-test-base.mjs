@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { plan as runAllPlan } from '../vitest/run-all.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 
 const ROOT = process.cwd();
@@ -27,7 +28,7 @@ export const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const JOURNEY = /\.pw\.[cm]?[jt]s$/;
 const JAVA_TEST = /(?:^|\/)src\/test\/java\/.+\.java$/;
 const TEST_HELPER = /\.(?:test-util|testkit)\.[cm]?[jt]sx?$/;
-const TEST_DIRS = new Set(['__tests__', '__fixtures__', '__snapshots__', 'fixtures', 'tests', 'test']);
+const TEST_DIRS = new Set(['__tests__', '__fixtures__', '__snapshots__', 'fixtures', 'tests', 'test', 'render-record']);
 export const OWN_CHECK = /^(?:AssertionError|TestingLibraryElementError)\b/;
 // External: Vitest re-stacks a failed `rejects`/`resolves` matcher on the Error its getter made, so the first line says `Error:`
 // and the first frame is that getter (#11484). A promise that rejected where the test awaited a value is the code
@@ -104,7 +105,7 @@ export function kindOf(path, text, pkg) {
   if (!TEST_NAME.test(path)) return null;
   if (/from\s+['"]node:test['"]|require\(\s*['"]node:test['"]\s*\)/.test(text)) return 'node';
   const script = String(pkg?.scripts?.test ?? '');
-  if (/\bvitest\b/.test(script)) return 'vitest';
+  if (/\bvitest\b|run-all\.mjs/.test(script)) return 'vitest';
   return { gap: `its package's test script (${script || 'none'}) runs neither vitest nor node:test` };
 }
 
@@ -112,6 +113,8 @@ export function vitestConfigs(script) {
   const words = String(script ?? '')
     .split(/\s+/)
     .filter(Boolean);
+  const at = words.findIndex((w) => w.endsWith('run-all.mjs'));
+  if (at >= 0) return runAllPlan(words.slice(at + 1)).map((args) => args[2]);
   const config = words.findIndex((w) => w === '--config' || w === '-c');
   return config >= 0 && words[config + 1] ? [words[config + 1]] : [null];
 }

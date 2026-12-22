@@ -6,7 +6,7 @@ import { betaHidden } from '../feature-registry';
 import { rooms } from '../navigation';
 import betaScreens from '../beta-screens.json';
 import { rawCustomerText } from './customer-words';
-import { looseWords } from './beta-page';
+import { looseWords } from './fixtures/beta-dropped-words';
 import { FROZEN, renderPart } from './harness';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

@@ -276,6 +276,7 @@ export function rulesVerdict({ run, jobs, changes, rules = { atStart: LINT_PATHS
 export const MERGED_JOB = 'Merged with main';
 export const MERGED_STEP = 'What the change and newer main both reach';
 export const MERGED_PATHS = ['apps/customer/', 'packages/'];
+export const RECORD_PATH = 'apps/customer/render-record/';
 export const MERGED_FRESH_MS = 30 * 60_000;
 
 export function mergedVerdict({ run, jobs, files, changes, now = Date.now() }) {
@@ -287,7 +288,9 @@ export function mergedVerdict({ run, jobs, files, changes, now = Date.now() }) {
   const looked = (job.steps ?? []).some((s) => s?.name === MERGED_STEP && s?.conclusion === 'success');
   const newer = (changes ?? []).filter((c) => Date.parse(c.date) > Date.parse(looked ? job.started_at : rulesTakenAt(run)));
   if (!newer.length) return ok('main has not changed the app or its packages since this change was tested');
-  if (looked && now - Date.parse(job.started_at) < MERGED_FRESH_MS) return ok(`tested together at ${job.started_at}`);
+  const crossingRecordings = (files === null || files.some((f) => f.startsWith(RECORD_PATH))) && newer.some((c) => c.path === RECORD_PATH);
+  if (looked && !crossingRecordings && now - Date.parse(job.started_at) < MERGED_FRESH_MS)
+    return ok(`tested together at ${job.started_at}`);
   return {
     ok: false,
     rerun: { runId: run.id, jobId: job.id, name: MERGED_JOB, pollMs: 60_000, polls: 40 },
@@ -520,7 +523,9 @@ async function verdicts({ get, REPO, sha, PR_NUMBER }) {
     run,
     jobs,
     files,
-    changes: run ? ruleChanges({ since: rulesTakenAt(run), rules: { atStart: MERGED_PATHS, inTree: [] }, fetch: false }) : [],
+    changes: run
+      ? ruleChanges({ since: rulesTakenAt(run), rules: { atStart: [...MERGED_PATHS, RECORD_PATH], inTree: [] }, fetch: false })
+      : [],
   });
   return { ci, money, model, rules, merged };
 }

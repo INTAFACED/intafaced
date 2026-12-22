@@ -15,7 +15,17 @@ function getParseSync() {
 
 const VISIBLE_TEST_RE = /\bTEST\b/;
 
-const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo', 'coverage', '__fixtures__', '__gallery__', 'harness', 'mock']);
+const SKIP_DIRS = new Set([
+  'node_modules',
+  'dist',
+  '.turbo',
+  'coverage',
+  '__fixtures__',
+  '__gallery__',
+  'harness',
+  'mock',
+  'render-record',
+]);
 
 const SKIP_FILES = new Set(['apps/customer/src/app/feature-registry.ts', 'apps/customer/src/app/rooms/money.ts']);
 

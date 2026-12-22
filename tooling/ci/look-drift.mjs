@@ -402,7 +402,7 @@ export function judgeFile(path, text, only = null, rooms = new Set()) {
   return { findings, allowed };
 }
 
-const NOT_PROD_CSS = /(?:\.|\/)(?:test|spec|fixtures?|pw|stories)\.|\/__tests__\/|\/__gallery__\/|\/tests\/|\/harness\//;
+const NOT_PROD_CSS = /(?:\.|\/)(?:test|spec|fixtures?|pw|stories)\.|\/__tests__\/|\/__gallery__\/|\/tests\/|\/harness\/|\/render-record\//;
 const CSS_IMPORT_SPEC =
   /(?:import\s+(?:[^'";]*?\s+from\s+)?|import\(\s*|@import\s+(?:url\()?)['"]([^'"]+\.css(?:\?[^'"]*)?)['"]|<link\b[^>]*\bhref=['"]([^'"]+\.css(?:\?[^'"]*)?)['"]/g;
 

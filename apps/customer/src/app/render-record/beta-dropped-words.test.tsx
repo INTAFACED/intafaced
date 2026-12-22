@@ -1,11 +1,17 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { type JsxRuntime } from '../beta-links';
 import { betaRoomList, type BetaRooms } from '../beta-volt';
 import { betaHidden } from '../feature-registry';
 import { rooms } from '../navigation';
 import betaScreens from '../beta-screens.json';
-import { looseWords } from './beta-page';
+import { looseWords } from './fixtures/beta-dropped-words';
 import { renderPart } from './harness';
+
+vi.mock('react/jsx-runtime', async (original) => (await import('./fixtures/beta-dropped-words')).markDropped(await original<JsxRuntime>()));
+vi.mock('react/jsx-dev-runtime', async (original) =>
+  (await import('./fixtures/beta-dropped-words')).markDropped(await original<JsxRuntime>()),
+);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.useFakeTimers({ toFake: ['Date'] });

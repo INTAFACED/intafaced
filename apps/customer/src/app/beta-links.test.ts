@@ -202,7 +202,7 @@ describe('every link is drawn as JSX', () => {
   const roots = [join(__dirname, '..'), join(__dirname, '../../../../packages/ui/src')];
   const files = roots.flatMap((root) =>
     (readdirSync(root, { recursive: true }) as string[])
-      .filter((file) => /\.tsx?$/.test(file) && !/\.(test|spec)\.tsx?$/.test(file) && !file.includes('harness'))
+      .filter((file) => /\.tsx?$/.test(file) && !/\.(test|spec|compare)\.tsx?$/.test(file) && !file.includes('harness'))
       .map((file) => join(root, file)),
   );
   const rooms = new Set(list.map(([route]) => route));
