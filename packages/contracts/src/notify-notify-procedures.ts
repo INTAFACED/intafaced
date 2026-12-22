@@ -6,7 +6,6 @@ import {
   ALERT_CONDITIONS,
   alertEvaluationOutput,
   alertExtras,
-  alertLimitsOutput,
   categoryPrefResultOutput,
   categoryPrefRowOutput,
   changelogArea,
@@ -633,7 +632,6 @@ export const NOTIFY_ALERT_QUOTA = defineProcedure({
     max: z.number().int().min(1).nullable(),
     burst: z.object({ windowMinutes: z.number().int().min(1), maxTriggers: z.number().int().min(1) }).nullable(),
     maxConditions: z.number().int().min(1).nullable(),
-    limits: alertLimitsOutput.optional(),
   }),
   samples: [{ verdict: 'accept' }],
 });

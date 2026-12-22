@@ -251,6 +251,7 @@
   "apps/customer/src/features/trade/screen/perps/DeskCalendar.tsx": 1,
   "apps/customer/src/features/trade/screen/perps/DeskMarkets.tsx": 3,
   "apps/customer/src/features/trade/screen/perps/DeskPnl.tsx": 3,
+  "apps/customer/src/features/trade/screen/perps/DeskScanner.tsx": 1,
   "apps/customer/src/features/trade/screen/perps/PerpsChart.tsx": 3,
   "apps/customer/src/features/trade/screen/perps/market-figures.tsx": 3,
   "apps/customer/src/features/trade/screen/perps/options-copy.ts": 3,

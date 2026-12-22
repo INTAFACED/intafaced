@@ -31,7 +31,6 @@ const deskKeysOnNow = (e: KeyEvent) => !keysBlocked({ ...e, ctrlKey: false, meta
 export function useSearchKey(room: RefObject<HTMLElement | null>): void {
   useSearchField((by, e) => {
     if (e.repeat || (by === 'chord' ? e.shiftKey || !deskKeysOnNow(e) : keysBlocked(e, document))) return null;
-    if (by === 'slash' && e.target instanceof Element && e.target.closest('[data-own-search]')) return null;
     const shown = (selector: string) =>
       [...(room.current?.querySelectorAll<HTMLInputElement>(selector) ?? [])].find((el) => el.getClientRects().length > 0);
     return shown('input.chart-symbol') ?? shown('.pd-panel-search input');

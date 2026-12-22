@@ -1140,7 +1140,7 @@ try {
 }
 assert.match(
   source,
-  /if \(!override\) \{\s*say\('  build: customer app…'\);\s*runPnpm\(\['--filter', '@intafaced\/customer\.\.\.', 'build'\], 'build-customer', \{\s*VITE_TEAM_URL: TEAM_TLS_ORIGIN,\s*INTAFACED_SOURCEMAP: 'hidden',\s*(\/\/[^\n]*\s*)*\.\.\.\(betaVoltBuild\(\) \? \{ INTAFACED_BETA_VOLT_ONLY: '1' \} : \{\}\),\s*\}\);/,
+  /if \(!override\) \{\s*say\('  build: customer app…'\);\s*let maps;\s*buildBeside\(\s*'customer',\s*P\.customerDist,\s*\{\s*VITE_TEAM_URL: TEAM_TLS_ORIGIN,\s*INTAFACED_SOURCEMAP: 'hidden',\s*(\/\/[^\n]*\s*)*\.\.\.\(betaVoltBuild\(\) \? \{ INTAFACED_BETA_VOLT_ONLY: '1' \} : \{\}\),\s*\},/,
 );
 {
   const { ownCustomerDistOk } = await import('./local-test-stack.mjs');
@@ -1158,7 +1158,8 @@ assert.match(
 }
 assert.match(source, /const TEAM_TLS_ORIGIN = `https:\/\/\$\{HOST\}:\$\{PORTS\['team-tls'\]\}`;/);
 assert.match(source, /serveTeamTls\(\{ host: HOST, port: PORTS\['team-tls'\], target: ADMIN_ORIGIN, \.\.\.ensureTestCert\(P\.tls\) \}\)/);
-assert.equal(source.split("'build-customer'").length - 1, 1, 'one place builds the Customer app');
+assert.equal(source.split(/buildBeside\(\s*'customer'/).length - 1, 1, 'one place builds the Customer app');
+assert.doesNotMatch(source, /'@intafaced\/(?:customer|invitation)\.{3}', 'build'/, 'no app is built inside the folder it is served from');
 console.log('local-test-stack: customer folder override checks passed');
 
 {

@@ -129,10 +129,7 @@ function renderStop() {
   act(() =>
     mounted.render(
       <TestVenueProvider
-        api={{
-          ...venueApi({ rest: rest as ApiClient['rest'] } as ApiClient),
-          positions: () => Promise.resolve({ ok: true, data: { asOf: '2026-12-02T00:00:00.000Z', value: [position] } }),
-        }}
+        api={venueApi({ rest: rest as ApiClient['rest'] } as ApiClient)}
         read={(_fn: unknown, key: string) => ({
           data: key.startsWith('protection-agent:')
             ? { owner: OWNER, agentAddress: '0x2222222222222222222222222222222222222222', approved: true, validUntil: null }
@@ -159,20 +156,6 @@ function renderStop() {
   return button('Arm exit order');
 }
 
-async function armReviewed(arm: HTMLButtonElement) {
-  await act(async () => {
-    arm.click();
-    await vi.advanceTimersByTimeAsync(10);
-  });
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(700);
-  });
-  await act(async () => {
-    button('Confirm exit order').click();
-    await vi.advanceTimersByTimeAsync(0);
-  });
-}
-
 const status = () => host.querySelector<HTMLElement>('[data-testid="protection-waiting"]');
 const outcome = () => host.querySelector<HTMLElement>('[data-testid="protection-outcome"]')?.textContent ?? null;
 
@@ -183,7 +166,10 @@ describe('a stop that meets a held read waits for it and is armed by itself, onc
       return creates().length === 1 ? HELD : armed(opts.body.clientOrderId);
     });
     const arm = renderStop();
-    await armReviewed(arm);
+    await act(async () => {
+      arm.click();
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(status()?.getAttribute('role')).toBe('status');
     expect(status()?.textContent).toBe(
       'Waiting 9 seconds for the venue’s request limit. The exit order is armed by itself once it passes.',
@@ -221,7 +207,10 @@ describe('a stop that meets a held read waits for it and is armed by itself, onc
       message: 'TEST: approve your agent permission first',
     });
     const arm = renderStop();
-    await armReviewed(arm);
+    await act(async () => {
+      arm.click();
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('TEST: approve your agent permission first');
     expect(status()).toBeNull();
     await act(async () => {
@@ -233,7 +222,10 @@ describe('a stop that meets a held read waits for it and is armed by itself, onc
   it('a dialog closed while it waits asks the venue nothing more', async () => {
     rest.mockResolvedValue(HELD);
     const arm = renderStop();
-    await armReviewed(arm);
+    await act(async () => {
+      arm.click();
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(creates()).toHaveLength(1);
     const mounted = root!;
     root = null;
