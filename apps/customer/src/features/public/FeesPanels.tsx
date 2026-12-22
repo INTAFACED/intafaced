@@ -23,7 +23,7 @@ import {
   TierProgress,
 } from '@intafaced/ui/app';
 import { marketName, num, venueDoorOff } from '../../data';
-import { dec } from '../../data/decimal';
+import { dec, str } from '../../data/decimal';
 import type { Loadable } from '../../data/types';
 import { DESK_PATH } from '../../app/way-in';
 import { navigate } from '../../app/location';
@@ -66,13 +66,13 @@ export type PaidRead =
 
 export type StakeRead = { asset: string; topBps: number | null } | 'not-offered' | null;
 
-type T = ReturnType<typeof feesRoomCopy.useCopy>['t'];
+export type T = ReturnType<typeof feesRoomCopy.useCopy>['t'];
 
 const SHOWN_MARKETS = 8;
 
-const accountOf = (read: TierRead): Account => (read.state === 'ready' ? read.tier.value.account : null);
+export const accountOf = (read: TierRead): Account => (read.state === 'ready' ? read.tier.value.account : null);
 
-function RateText({ rate }: { rate: Rate }) {
+export function RateText({ rate }: { rate: Rate }) {
   const { t } = venueFeesCopy.useCopy();
   if (!rate.known) return <>{t('notSet')}</>;
   if ((dec(rate.value) ?? 0n) < 0n)
@@ -149,7 +149,7 @@ export function TierHero({
   );
 }
 
-function Waiting({ read, t }: { read: Exclude<TierRead, { state: 'ready' }>; t: T }) {
+export function Waiting({ read, t }: { read: Exclude<TierRead, { state: 'ready' }>; t: T }) {
   switch (read.state) {
     case 'signed-out':
       return (
@@ -222,7 +222,7 @@ function Counted({ tier, owner, made, t }: { tier: VenueFeeTier; owner: string; 
   );
 }
 
-function Progress({ tier, t }: { tier: VenueFeeTier; t: T }) {
+export function Progress({ tier, t }: { tier: VenueFeeTier; t: T }) {
   const place = placeIn(tier.value.schedule, tier.value.account);
   if (!place) return null;
   return (
@@ -326,7 +326,7 @@ export function VenuePanels({ load, tier, onMarkets }: { load: Loadable<VenuePub
   );
 }
 
-function retryKey(load: Loadable<unknown>, t: T): ReactNode {
+export function retryKey(load: Loadable<unknown>, t: T): ReactNode {
   return load.status === 'error' ? (
     <Key variant="grey" onClick={load.retry}>
       {t('retry')}
@@ -334,7 +334,7 @@ function retryKey(load: Loadable<unknown>, t: T): ReactNode {
   ) : undefined;
 }
 
-function Cost({ fees, account, product, t }: { fees: VenuePublicFees; account: Account; product: Product; t: T }) {
+export function Cost({ fees, account, product, t }: { fees: VenuePublicFees; account: Account; product: Product; t: T }) {
   const words = venueFeesCopy.useCopy();
   const { markets, schedule } = fees.value;
   const market = marketFor(markets, product);
@@ -424,7 +424,19 @@ function Cost({ fees, account, product, t }: { fees: VenuePublicFees; account: A
   );
 }
 
-function Ladder({ schedule, account, product, t }: { schedule: VenueFeeTiers; account: Account; product: Product; t: T }) {
+export function Ladder({
+  schedule,
+  account,
+  product,
+  t,
+  needed = false,
+}: {
+  schedule: VenueFeeTiers;
+  account: Account;
+  product: Product;
+  t: T;
+  needed?: boolean;
+}) {
   const words = venueFeesCopy.useCopy();
   const tiers = schedule.tiers;
   if (!tiers)
@@ -483,6 +495,7 @@ function Ladder({ schedule, account, product, t }: { schedule: VenueFeeTiers; ac
                   <th scope="col">{t('colVolume', { days, asset: schedule.volumeAsset })}</th>
                   <th scope="col">{t('maker')}</th>
                   <th scope="col">{t('taker')}</th>
+                  {needed ? <th scope="col">{t('colNeeded')}</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -503,6 +516,11 @@ function Ladder({ schedule, account, product, t }: { schedule: VenueFeeTiers; ac
                     <td data-cell="taker">
                       <RateText rate={tier[product].takerFeeBps} />
                     </td>
+                    {needed ? (
+                      <td data-cell="needed">
+                        <Needed from={tier.fromVolume} account={account} t={t} />
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -512,6 +530,14 @@ function Ladder({ schedule, account, product, t }: { schedule: VenueFeeTiers; ac
       </OnlyOn>
     </>
   );
+}
+
+function Needed({ from, account, t }: { from: string; account: Account; t: T }) {
+  const volume = account?.volume.known ? dec(account.volume.value) : null;
+  const start = dec(from);
+  if (volume === null || start === null) return <span className="app-t3">{t('neededUnknown')}</span>;
+  if (volume >= start) return <span className="app-t3">{t('reached')}</span>;
+  return <>{num.cents(str(start - volume))}</>;
 }
 
 export function PlacedLine({ tier }: { tier: Extract<TierRead, { state: 'ready' }> }) {

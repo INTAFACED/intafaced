@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Column, Key, Notice, PageHead, Panel, PanelLink, PLine, Sheet, ToolsPage, OnlyOn } from '@intafaced/ui/app';
+import { Column, Key, Notice, PageHead, Panel, PanelLink, PLine, Sheet, ToolsPage, OnlyOn, useAppProduct } from '@intafaced/ui/app';
 import { AppScope } from '../../shared/app-system';
 import { useFocusStep } from '../../shared/focus-step';
 import { usePreferences } from '../../shared/preferences';
@@ -37,6 +37,7 @@ import {
 } from './FeesPanels';
 import { DAY_MS, PAID_DAYS, paidIn } from './fees-math';
 import { bpsAsPercent, publicFeesFetcher, rowFor, scheduleCharges, type PublicFeeRow, type PublicFeeSchedule } from './fees';
+import { FeesDesk } from './FeesDesk';
 import { feesCopy } from './fees-copy';
 import { feesRoomCopy } from './fees-room-copy';
 import { MyTier, OwnBookOff } from './MyTierPage';
@@ -199,6 +200,91 @@ export function FeesView({
   const close = useCallback(() => setOpen(null), []);
   const vip = useCallback(() => setOpen('vip'), []);
   const ownBook = load.status === 'ready' && load.data && charges ? load.data : null;
+  const desk = useAppProduct() === 'desktop';
+  const notices = (
+    <>
+      {fees.status === 'error' || (fees.status === 'refused' && !venueDoorOff(fees)) || fees.status === 'empty' ? (
+        <Notice
+          icon="refresh"
+          name={t('unreadTitle')}
+          sub={t('unreadSub')}
+          action={
+            fees.status === 'error' ? (
+              <Key variant="grey" onClick={fees.retry}>
+                {t('retry')}
+              </Key>
+            ) : undefined
+          }
+        />
+      ) : null}
+      {builderUnset ? <Notice name={t('builderUnsetTitle')} sub={t('builderUnsetSub')} /> : null}
+      {load.status === 'error' && fees.status !== 'error' ? (
+        <Notice
+          icon="refresh"
+          role="alert"
+          name={own.t('failed')}
+          action={
+            <Key variant="grey" onClick={load.retry}>
+              {own.t('retry')}
+            </Key>
+          }
+        />
+      ) : null}
+      {load.status === 'refused' ? <Notice role="alert" name={refusalCopy(load.code).title} /> : null}
+      {blank ? (
+        <div data-fees="blank">
+          <Notice name={own.t('blankTitle')} sub={own.t('blankBody')} />
+        </div>
+      ) : null}
+    </>
+  );
+  const onMarkets = published || ownBook ? () => setOpen('markets') : undefined;
+  const onStaking = discount ? () => setOpen('staking') : undefined;
+  const sheets = (
+    <>
+      {open === 'markets' ? (
+        <Sheet title={t('marketsTitle')} onClose={close} test={false}>
+          {published ? <Markets fees={published} /> : null}
+          {programme || charges ? null : <OwnBookOff />}
+          {ownBook ? <OwnBook schedule={ownBook} /> : null}
+        </Sheet>
+      ) : null}
+      {open === 'staking' && discount ? (
+        <StakingSheet discount={discount} builder={published?.value.markets ?? null} test={test} onClose={close} />
+      ) : null}
+      {open === 'vip' ? (
+        <AppScope>
+          <VipApply
+            onClose={close}
+            details={
+              <div data-fees="tier-details">
+                {tier.state === 'ready' ? <PlacedLine tier={tier} /> : null}
+                {programme}
+              </div>
+            }
+          />
+        </AppScope>
+      ) : null}
+    </>
+  );
+  if (desk)
+    return (
+      <FeesDesk
+        load={fees}
+        tier={tier}
+        paid={paid}
+        stake={stake}
+        head={scheduleLine}
+        notices={notices}
+        hidden={hideBalances}
+        headingRef={headingRef}
+        onVip={vip}
+        onMarkets={onMarkets}
+        onStaking={onStaking}
+      >
+        {sheets}
+      </FeesDesk>
+    );
   return (
     <AppScope label={t('title')}>
       <div data-room="fees" className={hideBalances ? 'app-hidden' : undefined}>
@@ -218,71 +304,17 @@ export function FeesView({
           ) : (
             <PageHead title={t('title')} words={t('lead')} aside={scheduleLine} />
           )}
-          {fees.status === 'error' || (fees.status === 'refused' && !venueDoorOff(fees)) || fees.status === 'empty' ? (
-            <Notice
-              icon="refresh"
-              name={t('unreadTitle')}
-              sub={t('unreadSub')}
-              action={
-                fees.status === 'error' ? (
-                  <Key variant="grey" onClick={fees.retry}>
-                    {t('retry')}
-                  </Key>
-                ) : undefined
-              }
-            />
-          ) : null}
-          {builderUnset ? <Notice name={t('builderUnsetTitle')} sub={t('builderUnsetSub')} /> : null}
-          {load.status === 'error' && fees.status !== 'error' ? (
-            <Notice
-              icon="refresh"
-              role="alert"
-              name={own.t('failed')}
-              action={
-                <Key variant="grey" onClick={load.retry}>
-                  {own.t('retry')}
-                </Key>
-              }
-            />
-          ) : null}
-          {load.status === 'refused' ? <Notice role="alert" name={refusalCopy(load.code).title} /> : null}
-          {blank ? (
-            <div data-fees="blank">
-              <Notice name={own.t('blankTitle')} sub={own.t('blankBody')} />
-            </div>
-          ) : null}
+          {notices}
           <TierHero read={tier} fees={published} paid={paid} onVip={vip} headingRef={headingRef} />
           <Column span={8}>
-            <VenuePanels load={fees} tier={tier} onMarkets={published || ownBook ? () => setOpen('markets') : undefined} />
+            <VenuePanels load={fees} tier={tier} onMarkets={onMarkets} />
           </Column>
           <Column span={4}>
             <PaidPanel read={paid} />
-            <PayLess tier={tier} fees={published} stake={stake} onVip={vip} onStaking={discount ? () => setOpen('staking') : undefined} />
+            <PayLess tier={tier} fees={published} stake={stake} onVip={vip} onStaking={onStaking} />
             <OtherFees fees={published} />
           </Column>
-          {open === 'markets' ? (
-            <Sheet title={t('marketsTitle')} onClose={close} test={false}>
-              {published ? <Markets fees={published} /> : null}
-              {programme || charges ? null : <OwnBookOff />}
-              {ownBook ? <OwnBook schedule={ownBook} /> : null}
-            </Sheet>
-          ) : null}
-          {open === 'staking' && discount ? (
-            <StakingSheet discount={discount} builder={published?.value.markets ?? null} test={test} onClose={close} />
-          ) : null}
-          {open === 'vip' ? (
-            <AppScope>
-              <VipApply
-                onClose={close}
-                details={
-                  <div data-fees="tier-details">
-                    {tier.state === 'ready' ? <PlacedLine tier={tier} /> : null}
-                    {programme}
-                  </div>
-                }
-              />
-            </AppScope>
-          ) : null}
+          {sheets}
         </ToolsPage>
       </div>
     </AppScope>

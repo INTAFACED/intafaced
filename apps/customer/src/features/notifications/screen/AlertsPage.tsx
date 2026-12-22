@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useSession } from '../../session';
 import { useVenueMode } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
@@ -48,6 +48,7 @@ import {
   type WatchlistIntent,
 } from './notify-api';
 import { useAlertMarkets, useAlerts, type AlertMarket } from './use-alerts';
+import { AlertsDesk, DeskRows } from './AlertsDesk';
 
 type Notice =
   | { kind: 'saved'; found: boolean }
@@ -135,7 +136,7 @@ const BACK_TO_FORM: ReadonlySet<Refusal> = new Set([
   'webhookRejected',
 ]);
 
-export default function AlertsPage() {
+export default function AlertsPage({ desk = false }: { desk?: boolean } = {}) {
   const copy = alertsCopy.useCopy();
   const { api, userId, mode } = useSession();
   const venue = useVenueMode();
@@ -390,15 +391,137 @@ export default function AlertsPage() {
   const shown = state.status === 'ready' ? visibleAlerts(state.items, view, marketLabel) : [];
   const evaluation = list?.evaluation ?? null;
   const priceId = `${id}-price`;
+  const controls = (alert: PriceAlert, name: string) => (
+    <>
+      {alert.kind === 'price' && (alert.status === 'active' || alert.status === 'stopped') ? (
+        <Button
+          tone="quiet"
+          disabled={busy !== null || unsure !== null}
+          aria-label={copy.t(alert.status === 'active' ? 'pauseAria' : 'resumeAria', { market: name })}
+          onClick={() =>
+            void change(
+              alert,
+              () => submitActive(api, alert.id, alert.status !== 'active', userId ?? ''),
+              (outcome) => ({ kind: 'active', words: outcome.words }),
+              'active',
+            )
+          }
+        >
+          {copy.t(alert.status === 'active' ? 'pauseAlert' : 'resumeAlert')}
+        </Button>
+      ) : null}
+      {canEdit(alert) && editing !== alert.id ? (
+        <Button
+          tone="quiet"
+          disabled={busy !== null || unsure !== null}
+          aria-label={copy.t('editAria', { market: name })}
+          onClick={() => setEditing(alert.id)}
+        >
+          {copy.t('editAlert')}
+        </Button>
+      ) : null}
+      {(alert.status === 'active' || alert.status === 'stopped') && asking !== alert.id ? (
+        <Button
+          tone="quiet"
+          disabled={busy !== null || unsure !== null}
+          aria-label={copy.t('cancelAria', { market: name })}
+          onClick={() => setAsking(alert.id)}
+        >
+          {copy.t('cancelAlert')}
+        </Button>
+      ) : null}
+      {askingDelete !== alert.id ? (
+        <Button
+          tone="quiet"
+          disabled={busy !== null || unsure !== null}
+          aria-label={copy.t('deleteAria', { market: name })}
+          onClick={() => setAskingDelete(alert.id)}
+        >
+          {copy.t('deleteAlert')}
+        </Button>
+      ) : null}
+    </>
+  );
+  const asks = (alert: PriceAlert, market: AlertMarket | undefined) => (
+    <>
+      {editing === alert.id && canEdit(alert) ? (
+        <AlertEditPanel
+          alert={alert}
+          quote={market?.quote ?? ''}
+          busy={busy === alert.id}
+          onClose={() => setEditing(null)}
+          onSave={(edit) =>
+            void change(
+              alert,
+              () => submitEdit(api, alert.id, edit, userId ?? ''),
+              () => ({ kind: 'edited' }),
+              'edit',
+            )
+          }
+        />
+      ) : null}
+      {askingDelete === alert.id ? (
+        <div role="group" aria-label={copy.t('deleteAsk')}>
+          <p>{copy.t('deleteAsk')}</p>
+          <div className="lt-actions">
+            <Button tone="secondary" disabled={busy !== null} onClick={() => setAskingDelete(null)}>
+              {copy.t('deleteKeep')}
+            </Button>
+            <Button
+              tone="primary"
+              aria-busy={busy === alert.id || undefined}
+              disabled={busy !== null}
+              onClick={() =>
+                void change(
+                  alert,
+                  () => submitDelete(api, alert.id),
+                  (outcome) => ({ kind: 'deleted', gone: !outcome.deleted }),
+                  'delete',
+                )
+              }
+            >
+              {copy.t(busy === alert.id ? 'deleting' : 'deleteConfirm')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {asking === alert.id ? (
+        <div role="group" aria-label={copy.t('cancelAsk')}>
+          <p>{copy.t('cancelAsk')}</p>
+          <div className="lt-actions">
+            <Button tone="secondary" disabled={busy !== null} onClick={() => setAsking(null)}>
+              {copy.t('cancelKeep')}
+            </Button>
+            <Button
+              tone="primary"
+              aria-busy={busy === alert.id || undefined}
+              disabled={busy !== null}
+              onClick={() => void confirmCancel(alert)}
+            >
+              {copy.t(busy === alert.id ? 'cancelling' : 'cancelConfirm')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
 
-  return (
+  const introLine = (
     <>
       <p className="lt-hint">{copy.t('intro')}</p>
+    </>
+  );
+  const deskLink = (
+    <>
       {venue.mode === 'on' ? (
         <a className="lt-link" href="/trade/futures?open=alerts" data-testid="alerts-desk">
           {copy.t('deskAlerts')}
         </a>
       ) : null}
+    </>
+  );
+  const quotaLine = (
+    <>
       {quota.state.status === 'ready' ? (
         <p role="note" data-testid="alerts-quota">
           {quota.state.quota.max === null
@@ -412,12 +535,19 @@ export default function AlertsPage() {
             : null}
         </p>
       ) : null}
+    </>
+  );
+  const evaluationLine = (
+    <>
       {evaluation ? (
         <p role="note" data-testid="alerts-evaluation">
           {copy.t(evaluationNote(evaluation))}
         </p>
       ) : null}
-
+    </>
+  );
+  const notices = (
+    <>
       <div aria-live="polite" data-testid="alerts-notices">
         {notice?.kind === 'saved' ? (
           <p role="status">{copy.t(notice.found ? 'savedFound' : 'saved')}</p>
@@ -480,292 +610,294 @@ export default function AlertsPage() {
           </div>
         ) : null}
       </div>
-
-      {review ? (
-        <section aria-labelledby={`${id}-review`} data-testid="alerts-review">
-          <h2 id={`${id}-review`}>{copy.t('reviewTitle')}</h2>
-          <dl className="lt-kv">
-            <div>
-              <dt>{copy.t('reviewMarket')}</dt>
-              <dd>{marketOf(review.intent.marketId)?.label ?? copy.t('unlistedMarket')}</dd>
-            </div>
-            <div>
-              <dt>{copy.t('reviewWhen')}</dt>
-              <dd>{conditionWords(review.intent.condition ?? (review.intent.direction === 'below' ? 'less_than' : 'greater_than'))}</dd>
-            </div>
-            {(review.intent.extras ?? []).map((extra, index) => (
-              <div key={index}>
-                <dt>{copy.t('reviewExtra')}</dt>
-                <dd lang="zxx" className="lt-mono">
-                  {conditionWords(extra.condition)} {extra.targetPrice} {marketOf(review.intent.marketId)?.quote ?? ''}
-                </dd>
-              </div>
-            ))}
-            <div>
-              <dt>{copy.t('reviewSource')}</dt>
-              <dd>{copy.t(SOURCE_KEY[review.intent.source ?? 'mark'])}</dd>
-            </div>
-            <div>
-              <dt>{copy.t('reviewRepeat')}</dt>
-              <dd>{copy.t(review.intent.frequency === 'every_crossing' ? 'repeatEvery' : 'repeatOnce')}</dd>
-            </div>
-            <div>
-              <dt>{copy.t('reviewDelivery')}</dt>
-              <dd data-testid="alerts-review-delivery">
-                {[
-                  copy.t('deliveryInApp'),
-                  ...(review.intent.channels ?? []).map((c) => copy.t(c === 'email' ? 'deliveryEmail' : 'deliveryPush')),
-                ].join(', ')}
-              </dd>
-            </div>
-            {review.intent.webhookUrl ? (
-              <div>
-                <dt>{copy.t('reviewWebhook')}</dt>
-                <dd lang="zxx" data-testid="alerts-review-webhook">
-                  {review.intent.webhookUrl}
-                </dd>
-              </div>
-            ) : null}
-            {review.intent.name ? (
-              <div>
-                <dt>{copy.t('reviewName')}</dt>
-                <dd>{review.intent.name}</dd>
-              </div>
-            ) : null}
-            {review.intent.message ? (
-              <div>
-                <dt>{copy.t('reviewMessage')}</dt>
-                <dd>{review.intent.message}</dd>
-              </div>
-            ) : null}
-            {review.intent.expiresAt ? (
-              <div>
-                <dt>{copy.t('reviewExpires')}</dt>
-                <dd>{stamp(review.intent.expiresAt, timeZone)}</dd>
-              </div>
-            ) : null}
-            <div>
-              <dt>{copy.t('reviewPrice')}</dt>
-              <dd lang="zxx" className="lt-mono">
-                {review.intent.targetPrice} {marketOf(review.intent.marketId)?.quote ?? ''}
-              </dd>
-            </div>
-          </dl>
-          <p className="lt-hint">{copy.t('reviewOnce')}</p>
-          {evaluation ? <p className="lt-hint">{copy.t(evaluationNote(evaluation))}</p> : null}
-          {review.duplicate ? (
-            <p className="lt-refusal" role="note">
-              {copy.t('reviewDuplicate')}
-            </p>
-          ) : null}
-          {evaluation && !evaluation.canFire ? (
-            <label className="lt-field">
-              <input type="checkbox" checked={ack} disabled={busy !== null} onChange={(event) => setAck(event.target.checked)} />
-              <span>{copy.t('reviewAck')}</span>
-            </label>
-          ) : null}
-          <div className="lt-actions">
-            <Button tone="secondary" disabled={busy !== null} onClick={() => setReview(null)}>
-              {copy.t('back')}
-            </Button>
-            <Button
-              tone="primary"
-              aria-busy={busy === 'create' || undefined}
-              disabled={busy !== null || (evaluation !== null && !evaluation.canFire && !ack)}
-              onClick={() => void confirmSave()}
-            >
-              {copy.t(busy === 'create' ? 'saving' : 'save')}
-            </Button>
+    </>
+  );
+  const form = review ? (
+    <section aria-labelledby={`${id}-review`} data-testid="alerts-review">
+      <h2 id={`${id}-review`}>{copy.t('reviewTitle')}</h2>
+      <dl className="lt-kv">
+        <div>
+          <dt>{copy.t('reviewMarket')}</dt>
+          <dd>{marketOf(review.intent.marketId)?.label ?? copy.t('unlistedMarket')}</dd>
+        </div>
+        <div>
+          <dt>{copy.t('reviewWhen')}</dt>
+          <dd>{conditionWords(review.intent.condition ?? (review.intent.direction === 'below' ? 'less_than' : 'greater_than'))}</dd>
+        </div>
+        {(review.intent.extras ?? []).map((extra, index) => (
+          <div key={index}>
+            <dt>{copy.t('reviewExtra')}</dt>
+            <dd lang="zxx" className="lt-mono">
+              {conditionWords(extra.condition)} {extra.targetPrice} {marketOf(review.intent.marketId)?.quote ?? ''}
+            </dd>
           </div>
-        </section>
-      ) : (
-        <form
-          noValidate
-          aria-labelledby={`${id}-new`}
-          data-testid="alerts-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            toReview();
-          }}
+        ))}
+        <div>
+          <dt>{copy.t('reviewSource')}</dt>
+          <dd>{copy.t(SOURCE_KEY[review.intent.source ?? 'mark'])}</dd>
+        </div>
+        <div>
+          <dt>{copy.t('reviewRepeat')}</dt>
+          <dd>{copy.t(review.intent.frequency === 'every_crossing' ? 'repeatEvery' : 'repeatOnce')}</dd>
+        </div>
+        <div>
+          <dt>{copy.t('reviewDelivery')}</dt>
+          <dd data-testid="alerts-review-delivery">
+            {[
+              copy.t('deliveryInApp'),
+              ...(review.intent.channels ?? []).map((c) => copy.t(c === 'email' ? 'deliveryEmail' : 'deliveryPush')),
+            ].join(', ')}
+          </dd>
+        </div>
+        {review.intent.webhookUrl ? (
+          <div>
+            <dt>{copy.t('reviewWebhook')}</dt>
+            <dd lang="zxx" data-testid="alerts-review-webhook">
+              {review.intent.webhookUrl}
+            </dd>
+          </div>
+        ) : null}
+        {review.intent.name ? (
+          <div>
+            <dt>{copy.t('reviewName')}</dt>
+            <dd>{review.intent.name}</dd>
+          </div>
+        ) : null}
+        {review.intent.message ? (
+          <div>
+            <dt>{copy.t('reviewMessage')}</dt>
+            <dd>{review.intent.message}</dd>
+          </div>
+        ) : null}
+        {review.intent.expiresAt ? (
+          <div>
+            <dt>{copy.t('reviewExpires')}</dt>
+            <dd>{stamp(review.intent.expiresAt, timeZone)}</dd>
+          </div>
+        ) : null}
+        <div>
+          <dt>{copy.t('reviewPrice')}</dt>
+          <dd lang="zxx" className="lt-mono">
+            {review.intent.targetPrice} {marketOf(review.intent.marketId)?.quote ?? ''}
+          </dd>
+        </div>
+      </dl>
+      <p className="lt-hint">{copy.t('reviewOnce')}</p>
+      {evaluation ? <p className="lt-hint">{copy.t(evaluationNote(evaluation))}</p> : null}
+      {review.duplicate ? (
+        <p className="lt-refusal" role="note">
+          {copy.t('reviewDuplicate')}
+        </p>
+      ) : null}
+      {evaluation && !evaluation.canFire ? (
+        <label className="lt-field">
+          <input type="checkbox" checked={ack} disabled={busy !== null} onChange={(event) => setAck(event.target.checked)} />
+          <span>{copy.t('reviewAck')}</span>
+        </label>
+      ) : null}
+      <div className="lt-actions">
+        <Button tone="secondary" disabled={busy !== null} onClick={() => setReview(null)}>
+          {copy.t('back')}
+        </Button>
+        <Button
+          tone="primary"
+          aria-busy={busy === 'create' || undefined}
+          disabled={busy !== null || (evaluation !== null && !evaluation.canFire && !ack)}
+          onClick={() => void confirmSave()}
         >
-          <h2 id={`${id}-new`}>{copy.t('newTitle')}</h2>
-          <label className="lt-field">
-            <span>{copy.t('marketLabel')}</span>
-            <select value={marketId} disabled={blockedReason !== null} onChange={(event) => setMarketId(event.target.value)}>
-              <option value="">{copy.t('marketPlaceholder')}</option>
-              {tradableList.map((market) => (
-                <option key={market.id} value={market.id}>
-                  {market.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="lt-field">
-            <span>{copy.t('kindLabel')}</span>
-            <select
-              value={alertKind}
-              disabled={blockedReason !== null}
-              onChange={(event) => setAlertKind(event.target.value === 'indicator' ? 'indicator' : 'price')}
-            >
-              <option value="price">{copy.t('kindPrice')}</option>
-              <option value="indicator">{copy.t('kindIndicator')}</option>
-            </select>
-          </label>
-          {alertKind === 'indicator' ? (
-            <p className="lt-hint" role="status" data-testid="alerts-kind-refused">
-              {copy.t('kindIndicatorRefused')}
-            </p>
-          ) : null}
-          <label className="lt-field">
-            <span>{copy.t('conditionLabel')}</span>
-            <select
-              value={condition}
-              disabled={priceFormLocked}
-              onChange={(event) => setCondition(ALERT_CONDITIONS.find((c) => c === event.target.value) ?? 'greater_than')}
-            >
-              {ALERT_CONDITIONS.map((value) => (
-                <option key={value} value={value}>
-                  {conditionWords(value)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="lt-field">
-            <span>{copy.t('sourceLabel')}</span>
-            <select
-              value={source}
-              disabled={priceFormLocked}
-              onChange={(event) => setSource(ALERT_SOURCES.find((value) => value === event.target.value) ?? 'mark')}
-            >
-              {ALERT_SOURCES.map((value) => (
-                <option key={value} value={value}>
-                  {copy.t(SOURCE_KEY[value])}
-                </option>
-              ))}
-            </select>
-          </label>
-          {isCrossing(condition) ? (
-            <label className="lt-field" data-testid="alerts-repeat">
-              <input type="checkbox" checked={repeat} disabled={priceFormLocked} onChange={(event) => setRepeat(event.target.checked)} />
-              <span>{copy.t('repeatLabel')}</span>
-            </label>
-          ) : null}
-          <label className="lt-field" htmlFor={priceId}>
-            <span>{selected ? copy.t('priceLabel', { quote: selected.quote }) : copy.t('priceLabelNoMarket')}</span>
-            <input
-              id={priceId}
-              inputMode="decimal"
-              autoComplete="off"
-              maxLength={64}
-              value={price}
-              disabled={priceFormLocked}
-              aria-invalid={problem !== null}
-              aria-describedby={`${priceId}-help`}
-              onChange={(event) => {
-                setPrice(event.target.value);
-                setTouched(false);
-              }}
-            />
-            <small id={`${priceId}-help`} data-part={problem ? 'error' : undefined}>
-              {problem === 'empty' ? copy.t('priceEmpty') : problem === 'invalid' ? copy.t('priceInvalid') : copy.t('priceHint')}
-            </small>
-          </label>
-          {selected ? <MarketQuote key={selected.id} market={selected} /> : null}
-          {extras.map((extra, index) => (
-            <div className="lt-field" key={index} data-testid="alerts-extra">
-              <span>{copy.t('extraLabel')}</span>
-              <select
-                aria-label={copy.t('extraLabel')}
-                value={extra.condition}
-                disabled={priceFormLocked}
-                onChange={(event) => {
-                  const condition = event.target.value === 'less_than' ? 'less_than' : 'greater_than';
-                  setExtras(extras.map((row, i) => (i === index ? { ...row, condition } : row)));
-                }}
-              >
-                <option value="greater_than">{conditionWords('greater_than')}</option>
-                <option value="less_than">{conditionWords('less_than')}</option>
-              </select>
-              <input
-                inputMode="decimal"
-                autoComplete="off"
-                maxLength={64}
-                aria-label={copy.t('extraPriceLabel')}
-                value={extra.price}
-                disabled={priceFormLocked}
-                aria-invalid={touched && priceProblem(extra.price) !== null}
-                onChange={(event) => {
-                  setExtras(extras.map((row, i) => (i === index ? { ...row, price: event.target.value } : row)));
-                  setTouched(false);
-                }}
-              />
-              {touched && priceProblem(extra.price) !== null ? <small data-part="error">{copy.t('priceInvalid')}</small> : null}
-              <Button tone="quiet" disabled={priceFormLocked} onClick={() => setExtras(extras.filter((_, i) => i !== index))}>
-                {copy.t('extraRemove')}
-              </Button>
-            </div>
+          {copy.t(busy === 'create' ? 'saving' : 'save')}
+        </Button>
+      </div>
+    </section>
+  ) : (
+    <form
+      noValidate
+      aria-labelledby={`${id}-new`}
+      data-testid="alerts-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        toReview();
+      }}
+    >
+      <h2 id={`${id}-new`}>{copy.t('newTitle')}</h2>
+      <label className="lt-field">
+        <span>{copy.t('marketLabel')}</span>
+        <select value={marketId} disabled={blockedReason !== null} onChange={(event) => setMarketId(event.target.value)}>
+          <option value="">{copy.t('marketPlaceholder')}</option>
+          {tradableList.map((market) => (
+            <option key={market.id} value={market.id}>
+              {market.label}
+            </option>
           ))}
-          <div className="lt-actions">
-            <Button
-              tone="secondary"
-              disabled={priceFormLocked || atConditionCap}
-              onClick={() => setExtras([...extras, { condition: 'less_than', price: '' }])}
-            >
-              {copy.t('extraAdd')}
-            </Button>
-          </div>
-          {conditionCapNote !== null ? (
-            <p
-              className="lt-hint"
-              data-testid="alerts-extra-cap"
-              data-cap={conditionCapNote === 'extraCapUnset' ? 'unset' : quota.state.status}
-            >
-              {copy.t(conditionCapNote)}
-            </p>
-          ) : atConditionCap && maxConditions !== null ? (
-            <p className="lt-hint" data-testid="alerts-extra-cap">
-              {copy.t('extraCap', { max: String(maxConditions) })}
-            </p>
-          ) : null}
-          <label className="lt-field">
-            <span>{copy.t('nameLabel')}</span>
-            <input autoComplete="off" value={name} disabled={priceFormLocked} onChange={(event) => setName(event.target.value)} />
-            <small className="lt-hint">{copy.t('nameHint')}</small>
-          </label>
-          <label className="lt-field">
-            <span>{copy.t('messageLabel')}</span>
-            <input autoComplete="off" value={message} disabled={priceFormLocked} onChange={(event) => setMessage(event.target.value)} />
-            <small className="lt-hint">
-              {copy.t('messageHint', { market: '{market}', price: '{price}', condition: '{condition}', time: '{time}' })}
-            </small>
-          </label>
-          <label className="lt-field">
-            <span>{copy.t('expiresLabel')}</span>
-            <DateInput
-              type="datetime-local"
-              value={expires}
-              disabled={priceFormLocked}
-              aria-invalid={expiryProblem(expires) !== null}
-              onChange={(event) => setExpires(event.target.value)}
-            />
-            <small data-part={expiryProblem(expires) ? 'error' : undefined}>
-              {expiryProblem(expires) ? copy.t('expiresInvalid') : copy.t('expiresHint')}
-            </small>
-          </label>
-          <AlertDelivery value={delivery} onChange={setDelivery} disabled={priceFormLocked} facts={deliveryFacts} />
-          <div className="lt-actions">
-            <Button tone="primary" type="submit" disabled={blockedReason !== null || alertKind !== 'price'}>
-              {copy.t('review')}
-            </Button>
-          </div>
-          {blockedReason ? (
-            <p className="lt-hint" data-testid="alerts-reason">
-              {copy.t(blockedReason)}
-            </p>
-          ) : null}
-        </form>
-      )}
-
+        </select>
+      </label>
+      <label className="lt-field">
+        <span>{copy.t('kindLabel')}</span>
+        <select
+          value={alertKind}
+          disabled={blockedReason !== null}
+          onChange={(event) => setAlertKind(event.target.value === 'indicator' ? 'indicator' : 'price')}
+        >
+          <option value="price">{copy.t('kindPrice')}</option>
+          <option value="indicator">{copy.t('kindIndicator')}</option>
+        </select>
+      </label>
+      {alertKind === 'indicator' ? (
+        <p className="lt-hint" role="status" data-testid="alerts-kind-refused">
+          {copy.t('kindIndicatorRefused')}
+        </p>
+      ) : null}
+      <label className="lt-field">
+        <span>{copy.t('conditionLabel')}</span>
+        <select
+          value={condition}
+          disabled={priceFormLocked}
+          onChange={(event) => setCondition(ALERT_CONDITIONS.find((c) => c === event.target.value) ?? 'greater_than')}
+        >
+          {ALERT_CONDITIONS.map((value) => (
+            <option key={value} value={value}>
+              {conditionWords(value)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="lt-field">
+        <span>{copy.t('sourceLabel')}</span>
+        <select
+          value={source}
+          disabled={priceFormLocked}
+          onChange={(event) => setSource(ALERT_SOURCES.find((value) => value === event.target.value) ?? 'mark')}
+        >
+          {ALERT_SOURCES.map((value) => (
+            <option key={value} value={value}>
+              {copy.t(SOURCE_KEY[value])}
+            </option>
+          ))}
+        </select>
+      </label>
+      {isCrossing(condition) ? (
+        <label className="lt-field" data-testid="alerts-repeat">
+          <input type="checkbox" checked={repeat} disabled={priceFormLocked} onChange={(event) => setRepeat(event.target.checked)} />
+          <span>{copy.t('repeatLabel')}</span>
+        </label>
+      ) : null}
+      <label className="lt-field" htmlFor={priceId}>
+        <span>{selected ? copy.t('priceLabel', { quote: selected.quote }) : copy.t('priceLabelNoMarket')}</span>
+        <input
+          id={priceId}
+          inputMode="decimal"
+          autoComplete="off"
+          maxLength={64}
+          value={price}
+          disabled={priceFormLocked}
+          aria-invalid={problem !== null}
+          aria-describedby={`${priceId}-help`}
+          onChange={(event) => {
+            setPrice(event.target.value);
+            setTouched(false);
+          }}
+        />
+        <small id={`${priceId}-help`} data-part={problem ? 'error' : undefined}>
+          {problem === 'empty' ? copy.t('priceEmpty') : problem === 'invalid' ? copy.t('priceInvalid') : copy.t('priceHint')}
+        </small>
+      </label>
+      {selected ? <MarketQuote key={selected.id} market={selected} /> : null}
+      {extras.map((extra, index) => (
+        <div className="lt-field" key={index} data-testid="alerts-extra">
+          <span>{copy.t('extraLabel')}</span>
+          <select
+            aria-label={copy.t('extraLabel')}
+            value={extra.condition}
+            disabled={priceFormLocked}
+            onChange={(event) => {
+              const condition = event.target.value === 'less_than' ? 'less_than' : 'greater_than';
+              setExtras(extras.map((row, i) => (i === index ? { ...row, condition } : row)));
+            }}
+          >
+            <option value="greater_than">{conditionWords('greater_than')}</option>
+            <option value="less_than">{conditionWords('less_than')}</option>
+          </select>
+          <input
+            inputMode="decimal"
+            autoComplete="off"
+            maxLength={64}
+            aria-label={copy.t('extraPriceLabel')}
+            value={extra.price}
+            disabled={priceFormLocked}
+            aria-invalid={touched && priceProblem(extra.price) !== null}
+            onChange={(event) => {
+              setExtras(extras.map((row, i) => (i === index ? { ...row, price: event.target.value } : row)));
+              setTouched(false);
+            }}
+          />
+          {touched && priceProblem(extra.price) !== null ? <small data-part="error">{copy.t('priceInvalid')}</small> : null}
+          <Button tone="quiet" disabled={priceFormLocked} onClick={() => setExtras(extras.filter((_, i) => i !== index))}>
+            {copy.t('extraRemove')}
+          </Button>
+        </div>
+      ))}
+      <div className="lt-actions">
+        <Button
+          tone="secondary"
+          disabled={priceFormLocked || atConditionCap}
+          onClick={() => setExtras([...extras, { condition: 'less_than', price: '' }])}
+        >
+          {copy.t('extraAdd')}
+        </Button>
+      </div>
+      {conditionCapNote !== null ? (
+        <p
+          className="lt-hint"
+          data-testid="alerts-extra-cap"
+          data-cap={conditionCapNote === 'extraCapUnset' ? 'unset' : quota.state.status}
+        >
+          {copy.t(conditionCapNote)}
+        </p>
+      ) : atConditionCap && maxConditions !== null ? (
+        <p className="lt-hint" data-testid="alerts-extra-cap">
+          {copy.t('extraCap', { max: String(maxConditions) })}
+        </p>
+      ) : null}
+      <label className="lt-field">
+        <span>{copy.t('nameLabel')}</span>
+        <input autoComplete="off" value={name} disabled={priceFormLocked} onChange={(event) => setName(event.target.value)} />
+        <small className="lt-hint">{copy.t('nameHint')}</small>
+      </label>
+      <label className="lt-field">
+        <span>{copy.t('messageLabel')}</span>
+        <input autoComplete="off" value={message} disabled={priceFormLocked} onChange={(event) => setMessage(event.target.value)} />
+        <small className="lt-hint">
+          {copy.t('messageHint', { market: '{market}', price: '{price}', condition: '{condition}', time: '{time}' })}
+        </small>
+      </label>
+      <label className="lt-field">
+        <span>{copy.t('expiresLabel')}</span>
+        <DateInput
+          type="datetime-local"
+          value={expires}
+          disabled={priceFormLocked}
+          aria-invalid={expiryProblem(expires) !== null}
+          onChange={(event) => setExpires(event.target.value)}
+        />
+        <small data-part={expiryProblem(expires) ? 'error' : undefined}>
+          {expiryProblem(expires) ? copy.t('expiresInvalid') : copy.t('expiresHint')}
+        </small>
+      </label>
+      <AlertDelivery value={delivery} onChange={setDelivery} disabled={priceFormLocked} facts={deliveryFacts} />
+      <div className="lt-actions">
+        <Button tone="primary" type="submit" disabled={blockedReason !== null || alertKind !== 'price'}>
+          {copy.t('review')}
+        </Button>
+      </div>
+      {blockedReason ? (
+        <p className="lt-hint" data-testid="alerts-reason">
+          {copy.t(blockedReason)}
+        </p>
+      ) : null}
+    </form>
+  );
+  const watch = (
+    <>
       <WatchlistAlert
         markets={tradableList}
         userId={userId}
@@ -778,7 +910,10 @@ export default function AlertsPage() {
         busy={busy === 'watchlist'}
         onSave={saveWatchlist}
       />
-
+    </>
+  );
+  const follow = (
+    <>
       <FollowListAlert
         markets={marketList}
         blockedReason={blockedReason}
@@ -788,7 +923,85 @@ export default function AlertsPage() {
           quota.reload();
         }}
       />
-
+    </>
+  );
+  const nameLines = (alert: PriceAlert, name: string, kind: string | null) => (
+    <>
+      <span data-testid="nf-title">{alert.name ? alert.name : kind ? `${name} · ${kind}` : name}</span>
+      {alert.name ? <span data-testid="alert-market">{kind ? `${name} · ${kind}` : name}</span> : null}
+    </>
+  );
+  const conditionLines = (alert: PriceAlert, market: AlertMarket | undefined) => (
+    <>
+      <span data-testid="nf-body">
+        {copy.t('condition', {
+          side: conditionWords(alert.condition ?? (alert.direction === 'below' ? 'less_than' : 'greater_than')),
+          price: alert.targetPrice,
+        }) +
+          (alert.kind === 'price' && market ? ` ${market.quote}` : '') +
+          (alert.source && alert.source !== 'mark' ? ` · ${copy.t(SOURCE_KEY[alert.source])}` : '')}
+      </span>
+      {(alert.extras ?? []).map((extra, index) => (
+        <span data-testid="nf-body" key={index}>
+          {copy.t('listAnd', { side: conditionWords(extra.condition), price: extra.targetPrice }) +
+            (alert.kind === 'price' && market ? ` ${market.quote}` : '')}
+        </span>
+      ))}
+      {alert.message ? <span data-testid="nf-body">{alert.message}</span> : null}
+      {alert.frequency === 'every_crossing' ? (
+        <span data-testid="alert-repeats">
+          {copy.t('repeatList', { count: String(alert.fireCount ?? 0) }) +
+            (alert.lastFiredAt ? ` · ${copy.t('repeatLast', { when: stamp(alert.lastFiredAt, timeZone) })}` : '')}
+        </span>
+      ) : null}
+      {alert.status === 'stopped' && alert.stopReason === 'burst' ? (
+        <span data-testid="alert-stop-reason">{copy.t(alert.kind === 'price' ? 'stoppedBurst' : 'stoppedBurstNoResume')}</span>
+      ) : null}
+    </>
+  );
+  const datesLine = (alert: PriceAlert) => (
+    <>
+      <span className="lt-hint" data-testid="alert-dates">
+        {copy.t('created', { when: stamp(alert.createdAt, timeZone) }) +
+          ((alert.status === 'active' || alert.status === 'stopped') &&
+          alert.updatedAt &&
+          Date.parse(alert.updatedAt) > Date.parse(alert.createdAt)
+            ? ` · ${copy.t('modifiedAt', { when: stamp(alert.updatedAt, timeZone) })}`
+            : '') +
+          (alert.firedAt ? ` · ${copy.t('firedAt', { when: stamp(alert.firedAt, timeZone) })}` : '') +
+          (alert.expiresAt
+            ? ` · ${copy.t(alert.status === 'expired' ? 'expiredAt' : 'expiresAt', { when: stamp(alert.expiresAt, timeZone) })}`
+            : '')}
+      </span>
+    </>
+  );
+  const phoneRows = (
+    <ul className="lt-rows" data-testid="alerts-list">
+      {shown.map((alert) => {
+        const market = marketOf(alert.marketId);
+        const name = market?.label ?? copy.t('unlistedMarket');
+        const kind = alert.kind === 'price' ? null : copy.t(KIND[alert.kind]);
+        return (
+          <li key={alert.id} data-testid="alert-row" data-status={alert.status}>
+            <div className="lt-lines">
+              {nameLines(alert, name, kind)}
+              {conditionLines(alert, market)}
+              {datesLine(alert)}
+            </div>
+            <div className="lt-actions">
+              <StateTag ok={alert.status === 'active'} data-testid="alert-status">
+                {copy.t(STATUS[alert.status])}
+              </StateTag>
+              <div className="lt-actions">{controls(alert, name)}</div>
+            </div>
+            {asks(alert, market)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+  const listed = (rows: ReactNode) => (
+    <>
       <section
         data-testid="nf-card"
 
@@ -854,181 +1067,56 @@ export default function AlertsPage() {
                 </select>
               </label>
             </div>
-            {shown.length === 0 ? (
-              <EmptyState title={copy.t('noMatchTitle')} body={copy.t('noMatchBody')} />
-            ) : (
-              <ul className="lt-rows" data-testid="alerts-list">
-                {shown.map((alert) => {
-                  const market = marketOf(alert.marketId);
-                  const name = market?.label ?? copy.t('unlistedMarket');
-                  const kind = alert.kind === 'price' ? null : copy.t(KIND[alert.kind]);
-                  return (
-                    <li key={alert.id} data-testid="alert-row" data-status={alert.status}>
-                      <div className="lt-lines">
-                        <span data-testid="nf-title">{alert.name ? alert.name : kind ? `${name} · ${kind}` : name}</span>
-                        {alert.name ? <span data-testid="alert-market">{kind ? `${name} · ${kind}` : name}</span> : null}
-                        <span data-testid="nf-body">
-                          {copy.t('condition', {
-                            side: conditionWords(alert.condition ?? (alert.direction === 'below' ? 'less_than' : 'greater_than')),
-                            price: alert.targetPrice,
-                          }) +
-                            (alert.kind === 'price' && market ? ` ${market.quote}` : '') +
-                            (alert.source && alert.source !== 'mark' ? ` · ${copy.t(SOURCE_KEY[alert.source])}` : '')}
-                        </span>
-                        {(alert.extras ?? []).map((extra, index) => (
-                          <span data-testid="nf-body" key={index}>
-                            {copy.t('listAnd', { side: conditionWords(extra.condition), price: extra.targetPrice }) +
-                              (alert.kind === 'price' && market ? ` ${market.quote}` : '')}
-                          </span>
-                        ))}
-                        {alert.message ? <span data-testid="nf-body">{alert.message}</span> : null}
-                        {alert.frequency === 'every_crossing' ? (
-                          <span data-testid="alert-repeats">
-                            {copy.t('repeatList', { count: String(alert.fireCount ?? 0) }) +
-                              (alert.lastFiredAt ? ` · ${copy.t('repeatLast', { when: stamp(alert.lastFiredAt, timeZone) })}` : '')}
-                          </span>
-                        ) : null}
-                        {alert.status === 'stopped' && alert.stopReason === 'burst' ? (
-                          <span data-testid="alert-stop-reason">
-                            {copy.t(alert.kind === 'price' ? 'stoppedBurst' : 'stoppedBurstNoResume')}
-                          </span>
-                        ) : null}
-                        <span className="lt-hint" data-testid="alert-dates">
-                          {copy.t('created', { when: stamp(alert.createdAt, timeZone) }) +
-                            ((alert.status === 'active' || alert.status === 'stopped') &&
-                            alert.updatedAt &&
-                            Date.parse(alert.updatedAt) > Date.parse(alert.createdAt)
-                              ? ` · ${copy.t('modifiedAt', { when: stamp(alert.updatedAt, timeZone) })}`
-                              : '') +
-                            (alert.firedAt ? ` · ${copy.t('firedAt', { when: stamp(alert.firedAt, timeZone) })}` : '') +
-                            (alert.expiresAt
-                              ? ` · ${copy.t(alert.status === 'expired' ? 'expiredAt' : 'expiresAt', { when: stamp(alert.expiresAt, timeZone) })}`
-                              : '')}
-                        </span>
-                      </div>
-                      <div className="lt-actions">
-                        <StateTag ok={alert.status === 'active'} data-testid="alert-status">
-                          {copy.t(STATUS[alert.status])}
-                        </StateTag>
-                        <div className="lt-actions">
-                          {alert.kind === 'price' && (alert.status === 'active' || alert.status === 'stopped') ? (
-                            <Button
-                              tone="quiet"
-                              disabled={busy !== null || unsure !== null}
-                              aria-label={copy.t(alert.status === 'active' ? 'pauseAria' : 'resumeAria', { market: name })}
-                              onClick={() =>
-                                void change(
-                                  alert,
-                                  () => submitActive(api, alert.id, alert.status !== 'active', userId ?? ''),
-                                  (outcome) => ({ kind: 'active', words: outcome.words }),
-                                  'active',
-                                )
-                              }
-                            >
-                              {copy.t(alert.status === 'active' ? 'pauseAlert' : 'resumeAlert')}
-                            </Button>
-                          ) : null}
-                          {canEdit(alert) && editing !== alert.id ? (
-                            <Button
-                              tone="quiet"
-                              disabled={busy !== null || unsure !== null}
-                              aria-label={copy.t('editAria', { market: name })}
-                              onClick={() => setEditing(alert.id)}
-                            >
-                              {copy.t('editAlert')}
-                            </Button>
-                          ) : null}
-                          {(alert.status === 'active' || alert.status === 'stopped') && asking !== alert.id ? (
-                            <Button
-                              tone="quiet"
-                              disabled={busy !== null || unsure !== null}
-                              aria-label={copy.t('cancelAria', { market: name })}
-                              onClick={() => setAsking(alert.id)}
-                            >
-                              {copy.t('cancelAlert')}
-                            </Button>
-                          ) : null}
-                          {askingDelete !== alert.id ? (
-                            <Button
-                              tone="quiet"
-                              disabled={busy !== null || unsure !== null}
-                              aria-label={copy.t('deleteAria', { market: name })}
-                              onClick={() => setAskingDelete(alert.id)}
-                            >
-                              {copy.t('deleteAlert')}
-                            </Button>
-                          ) : null}
-                        </div>
-                      </div>
-                      {editing === alert.id && canEdit(alert) ? (
-                        <AlertEditPanel
-                          alert={alert}
-                          quote={market?.quote ?? ''}
-                          busy={busy === alert.id}
-                          onClose={() => setEditing(null)}
-                          onSave={(edit) =>
-                            void change(
-                              alert,
-                              () => submitEdit(api, alert.id, edit, userId ?? ''),
-                              () => ({ kind: 'edited' }),
-                              'edit',
-                            )
-                          }
-                        />
-                      ) : null}
-                      {askingDelete === alert.id ? (
-                        <div role="group" aria-label={copy.t('deleteAsk')}>
-                          <p>{copy.t('deleteAsk')}</p>
-                          <div className="lt-actions">
-                            <Button tone="secondary" disabled={busy !== null} onClick={() => setAskingDelete(null)}>
-                              {copy.t('deleteKeep')}
-                            </Button>
-                            <Button
-                              tone="primary"
-                              aria-busy={busy === alert.id || undefined}
-                              disabled={busy !== null}
-                              onClick={() =>
-                                void change(
-                                  alert,
-                                  () => submitDelete(api, alert.id),
-                                  (outcome) => ({ kind: 'deleted', gone: !outcome.deleted }),
-                                  'delete',
-                                )
-                              }
-                            >
-                              {copy.t(busy === alert.id ? 'deleting' : 'deleteConfirm')}
-                            </Button>
-                          </div>
-                        </div>
-                      ) : null}
-                      {asking === alert.id ? (
-                        <div role="group" aria-label={copy.t('cancelAsk')}>
-                          <p>{copy.t('cancelAsk')}</p>
-                          <div className="lt-actions">
-                            <Button tone="secondary" disabled={busy !== null} onClick={() => setAsking(null)}>
-                              {copy.t('cancelKeep')}
-                            </Button>
-                            <Button
-                              tone="primary"
-                              aria-busy={busy === alert.id || undefined}
-                              disabled={busy !== null}
-                              onClick={() => void confirmCancel(alert)}
-                            >
-                              {copy.t(busy === alert.id ? 'cancelling' : 'cancelConfirm')}
-                            </Button>
-                          </div>
-                        </div>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+            {shown.length === 0 ? <EmptyState title={copy.t('noMatchTitle')} body={copy.t('noMatchBody')} /> : rows}
           </>
         )}
       </section>
-      <p className="lt-hint">{copy.t('listBoundary')}</p>
-      <TriggerLog state={triggers.state} onRetry={triggers.reload} marketLabel={marketLabel} />
     </>
+  );
+  const boundary = <p className="lt-hint">{copy.t('listBoundary')}</p>;
+  const log = <TriggerLog state={triggers.state} onRetry={triggers.reload} marketLabel={marketLabel} />;
+
+  if (!desk)
+    return (
+      <>
+        {introLine}
+        {deskLink}
+        {quotaLine}
+        {evaluationLine}
+        {notices}
+        {form}
+        {watch}
+        {follow}
+        {listed(phoneRows)}
+        {boundary}
+        {log}
+      </>
+    );
+  return (
+    <AlertsDesk
+      head={{ intro: copy.t('intro'), deskLink, quotaLine, evaluationLine }}
+      side={
+        <>
+          {notices}
+          {form}
+          {watch}
+          {follow}
+        </>
+      }
+      list={listed(
+        <DeskRows
+          alerts={shown}
+          markets={marketOf}
+          kindOf={(alert) => (alert.kind === 'price' ? null : copy.t(KIND[alert.kind]))}
+          cells={{ nameLines, conditionLines, datesLine, controls, asks }}
+          status={(alert) => copy.t(STATUS[alert.status])}
+        />,
+      )}
+      boundary={boundary}
+      log={log}
+      alerts={state}
+      quota={quota.state}
+      triggers={triggers.state}
+    />
   );
 }

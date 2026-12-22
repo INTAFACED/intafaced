@@ -1,4 +1,6 @@
 import { useId, type ReactNode, type Ref } from 'react';
+import { Pane, Workspace } from '@intafaced/ui/app';
+import '@intafaced/ui/app/rooms/learn.css';
 import type {
   AcademyCourseOutline,
   AcademyMyCourse,
@@ -28,32 +30,69 @@ type Retry = () => void;
 
 const itemHref = (slug: string) => `/academy/${encodeURIComponent(slug)}`;
 
-export function LearnPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
+export type LearnFrame = { title: string; back: ReactNode };
+
+export function LearnPart({ headingRef, desk }: { headingRef?: Ref<HTMLHeadingElement>; desk?: LearnFrame }) {
   const { userId } = useSession();
-  return userId ? <SignedInLearn key={userId} headingRef={headingRef} /> : <LearnPage key="visitor" mine={null} headingRef={headingRef} />;
+  return userId ? (
+    <SignedInLearn key={userId} headingRef={headingRef} desk={desk} />
+  ) : (
+    <LearnPage key="visitor" mine={null} headingRef={headingRef} desk={desk} />
+  );
 }
 
-function SignedInLearn({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
+function SignedInLearn({ headingRef, desk }: { headingRef?: Ref<HTMLHeadingElement>; desk?: LearnFrame }) {
   const api = useApi();
   const { userId } = useSession();
   const mine = useResource((signal) => api.call(ACADEMY_MY_LEARNING, undefined, { signal }), `learn-my-learning:${userId}`);
-  return <LearnPage mine={mine.resource} retryMine={mine.reload} headingRef={headingRef} />;
+  return <LearnPage mine={mine.resource} retryMine={mine.reload} headingRef={headingRef} desk={desk} />;
 }
 
 function LearnPage({
   mine,
   retryMine,
   headingRef,
+  desk,
 }: {
   mine: Resource<AcademyMyCourse[]> | null;
   retryMine?: Retry;
   headingRef?: Ref<HTMLHeadingElement>;
+  desk?: LearnFrame;
 }) {
   const { t } = learnCopy.useCopy();
   const heading = useId();
   const api = useApi();
   const courses = useResource((signal) => api.call(ACADEMY_PUBLIC_COURSES, undefined, { signal }), 'learn-public-courses');
   const enrolled = mine?.status === 'ready' ? mine.data : [];
+  if (desk)
+    return (
+      <div data-system="app" className="app-shell app-scope ln-room ln-learn" data-room="learn">
+        <Workspace
+          testId="learn-desk"
+          label={t('headline')}
+          sideLabel={t('yourCourses')}
+          side={
+            <>
+              {mine ? <YourCourses mine={mine} retry={retryMine} /> : null}
+              <AcademyLinks />
+            </>
+          }
+        >
+          <Pane level={1} title={desk.title} sub={desk.back} />
+          <section id="learn" className="learn" aria-labelledby={heading} data-learn="true" data-testid="learn">
+            <header className="ln-learn-head">
+              <h2 id={heading} className="app-head" ref={headingRef} tabIndex={-1}>
+                {t('headline')}
+              </h2>
+              <p className="app-label app-t2">{t('lead')}</p>
+            </header>
+            <CourseList resource={courses.resource} retry={courses.reload}>
+              {(card) => <CourseSection key={card.slug} card={card} enrolled={enrolled.find((row) => row.slug === card.slug)} />}
+            </CourseList>
+          </section>
+        </Workspace>
+      </div>
+    );
   return (
     <section id="learn" className="learn" aria-labelledby={heading} data-learn="true" data-testid="learn">
       <h2 id={heading} className="app-head" ref={headingRef} tabIndex={-1}>

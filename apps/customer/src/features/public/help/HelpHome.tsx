@@ -1,6 +1,20 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { SUPPORT_KB_SEARCH_CLICK } from '@intafaced/contracts/support-customer-procedures';
-import { BentoGrid, BentoTile, ChipGroup, DeadEnd, HelpSearch, Icon, Key, Panel, PhoneHead, Row, Rows, OnlyOn } from '@intafaced/ui/app';
+import {
+  BentoGrid,
+  BentoTile,
+  ChipGroup,
+  DeadEnd,
+  HelpSearch,
+  Icon,
+  Key,
+  Panel,
+  PhoneHead,
+  Row,
+  Rows,
+  OnlyOn,
+  useAppProduct,
+} from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -242,6 +256,21 @@ function HelpPartPage({ at }: { at: HelpPart }) {
   const requests = useMyRequests();
   const status = useServiceStatus();
   const Part = PARTS[at];
+  const desk = useAppProduct() === 'desktop';
+  if (desk && at === 'learn')
+    return (
+      <LearnPart
+        headingRef={heading}
+        desk={{
+          title: t('title'),
+          back: (
+            <a href="/help" className="app-link" data-testid="help-link">
+              {t('backToHelp')}
+            </a>
+          ),
+        }}
+      />
+    );
   return (
     <HelpFrame>
       <header className="app-c12">
