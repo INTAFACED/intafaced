@@ -9,6 +9,7 @@ import { historyCommentRules } from './history-comment-rule.js';
 import { holdReleaseDoorRules } from './hold-release-door-rule.js';
 import { journeySqlReadRules } from './journey-sql-read-rule.js';
 import { kitLookRules } from './kit-look-rules.js';
+import { localeFormatRules } from './locale-format-rule.js';
 import { madeUpPrincipalRules } from './made-up-principal-rule.js';
 import { moneyRules } from './money-rules.js';
 import { ownMarketReadRules } from './own-market-read-rule.js';
@@ -213,6 +214,7 @@ export default {
     ...ownMarketReadRules,
     ...tradingWalletRules,
     ...kitLookRules,
+    ...localeFormatRules,
     ...madeUpPrincipalRules,
     ...moneyRules,
     ...postOutcomeRules,

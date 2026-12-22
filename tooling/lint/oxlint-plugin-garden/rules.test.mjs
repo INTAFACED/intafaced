@@ -94,6 +94,16 @@ const CASES = [
     fault: { [SCREEN]: "export const tier = (api, s, owner) => api.rest('/venue/fee-tier', s, { query: { owner } });\n" },
     right: { [SCREEN]: "export const kept = (api, s, owner) => api.rest('/venue/orders', s, { query: { owner } });\n" },
   },
+  {
+    rule: 'no-bare-locale-format',
+    fault: { [SCREEN]: 'export const when = (d) => d.toLocaleString();\n' },
+    right: { [SCREEN]: 'export const when = (d) => stamp(d);\n' },
+  },
+  {
+    rule: 'no-own-date-form',
+    fault: { [SCREEN]: 'export const day = (d) => d.toISOString().slice(0, 10);\n' },
+    right: { [SCREEN]: 'export const day = (d) => dayIn(d);\n' },
+  },
 ];
 
 for (const { rule, fault, right } of CASES) {

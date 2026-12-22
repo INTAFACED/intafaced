@@ -31,4 +31,8 @@ test("a walk reads the reloaded page's own answer, never one the old page asked 
   arrived.push({ before: () => {}, answer: answer(3, 'new') });
   const reload = async () => on.request({ isNavigationRequest: () => true, frame: () => main, timing: () => ({ startTime: 2 }) });
   assert.equal(await (await answerAfterNavigation(page, () => true, reload)).json(), 'new');
+  await assert.rejects(
+    answerAfterNavigation(page, () => false, reload),
+    /no answer/,
+  );
 });

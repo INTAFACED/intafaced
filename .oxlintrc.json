@@ -35,6 +35,8 @@
     "garden/unread-is-not-empty": "error",
     "garden/no-own-venue-number": "error",
     "garden/no-box-own-read": "error",
+    "garden/no-bare-locale-format": "error",
+    "garden/no-own-date-form": "error",
     "garden/no-restyled-kit-part": "error",
     "garden/no-raw-control": "error",
     "garden/no-raw-type-class": "error",
