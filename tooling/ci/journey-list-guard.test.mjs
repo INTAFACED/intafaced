@@ -53,6 +53,29 @@ test('planted: a step newly marked as waiting on someone needs the decision too;
   assert.deepEqual(v, { ok: false, lines: [`docs/roadmap/journeys.json: ${target.id} #${step.n} waits for nothing named`] });
 });
 
+test('planted: a new entry that waits at once needs the decision, because it would excuse a walk that already runs', async () => {
+  const newJourney = [...copy(), { id: 'J-identity-05', module: 'identity', order: 1, steps: [{ n: 1, money: true, waits: 'someone' }] }];
+  const newStep = copy();
+  newStep.find((x) => x.id === target.id).steps.push({ n: 77, money: true, waits: 'someone' });
+  for (const [head, step] of [
+    [newJourney, 'J-identity-05 #1'],
+    [newStep, `${target.id} #77`],
+  ]) {
+    assert.deepEqual((await verdict(head)).lines[0], `${step} is marked as waiting by this pull request, so it does not have to pass`);
+    assert.ok((await verdict(head, `Journey-retired: ${step} (decision project-state#5344)`)).ok);
+  }
+});
+
+test("planted: a journey that leaves order 1 needs the decision, because its walks would run with customers' money held", async () => {
+  const first = JOURNEYS.find((j) => j.order === 1).id;
+  for (const order of [2, undefined]) {
+    const head = copy();
+    head.find((x) => x.id === first).order = order;
+    assert.equal((await verdict(head)).ok, false);
+    assert.ok((await verdict(head, `Journey-retired: ${first} (decision project-state#5344)`)).ok);
+  }
+});
+
 test('planted: a retirement line without a decision fails; with an OWNER number or a decision PR it passes', async () => {
   const head = withoutStep();
   const step = `${target.id} #${target.steps.at(-1).n}`;
@@ -155,6 +178,9 @@ test('the script: passes the base unchanged, refuses a dropped journey, takes a 
     assert.equal(noOwner.status, 1);
     const missingRef = spawnSync(process.execPath, [SCRIPT, '--base-ref', 'nope'], { cwd: dir, encoding: 'utf8' });
     assert.equal(missingRef.status, 1, 'a base ref that does not exist fails rather than read an empty base');
+    const blob = git('rev-parse', 'main:docs/roadmap/journeys.json').toString().trim();
+    rmSync(join(dir, '.git', 'objects', blob.slice(0, 2), blob.slice(2)), { force: true });
+    assert.equal(run({ PR_BODY: '' }).status, 1, "main's own list can't be read: fails rather than read an empty base");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
