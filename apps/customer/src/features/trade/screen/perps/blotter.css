@@ -302,6 +302,9 @@
 /* At a computer's width the tables run from one edge of their panel to the other, and what the venue says about the
    accounts starts below the positions' own panel. */
 @container room (min-width: 1024px) {
+  .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
+    inline-size: 3.25rem;
+  }
   /* The recent orders' heading row sits as S01 draws it: its middle 43 under the title's words' middle, clear of the
      title's TEST mark. */
   .pd-blotter[data-testid='perps-recent-orders'] {
