@@ -252,6 +252,7 @@ export async function routeDeskAlerts(page) {
       condition: row.condition,
       targetPrice: row.targetPrice,
       markPrice,
+      source: row.source,
       firedAt,
       notificationId: null,
       deliveries: [],
