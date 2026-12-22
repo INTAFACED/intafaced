@@ -33,8 +33,6 @@ import {
   marketOf,
   movePanel,
   neighbour,
-  swapPanels,
-  withGrids,
   onAccount,
   removePanel,
   resetLayout,
@@ -46,18 +44,13 @@ import {
   type ChartSyncPart,
   type LinkChange,
 } from '../layouts';
-import { liftByKeys, liftByPointer, type Lift } from './desk-drag';
-import { inRoom, measureRoom } from '../layouts-room';
-import { rememberRemoved } from '../../summit/desk-plan';
+import { dropAt, type Drag } from './panel-drag';
 import { usePanelName, wordsOf } from './panel-names';
 import { ContractChart, PanelBody, totalsHost } from './PanelBody';
 import { WhenNear } from './WhenNear';
 import { newChartId, type ChartOwn } from '../desk-chart-record';
 import type { SyncChartHost } from '../../../../../shared/chart-sync';
 import { SocialInfo } from '../DeskSocial';
-import { ROW_SCOPED, rowScopeOf } from '../link-rows';
-import { linkCopy } from '../link-copy';
-import { drawingPeers, sharesDrawings, withDrawingShare } from '../desk-drawing-share';
 
 export type PanelProps = {
   template?: DeskWorkspaceV2 | undefined;
@@ -70,7 +63,8 @@ export type PanelProps = {
   settle: (next: DeskWorkspaceV2) => void;
   updateDesk: (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) => void;
   applyLink: (change: LinkChange, selection?: { colour: DeskLinkColour; symbol: string }) => void;
-  layoutId: string;
+  drag: Drag | null;
+  setDrag: (next: Drag | null) => void;
   openAlert: (symbol: string, price?: string) => void;
   ordersAt: string | null;
   orderShown: string | null;
@@ -94,7 +88,8 @@ export function LayoutPanel({
   settle,
   updateDesk,
   applyLink,
-  layoutId,
+  drag,
+  setDrag,
   openAlert,
   ordersAt,
   orderShown,
@@ -106,7 +101,6 @@ export function LayoutPanel({
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
-  const { t: l } = linkCopy.useCopy();
   const tables = panel.settings.tables;
   const views: TableViews = {
     of: (table) => readTableView(tables, table),
@@ -131,7 +125,6 @@ export function LayoutPanel({
   const live = () => new Set([...liveCharts(), ...(chartId === null ? [] : [chartId])]);
   const own: ChartOwn = {
     id: chartId,
-    shares: drawingPeers(desk, panel.id),
     claim: () => {
       if (chartId !== null) return { id: chartId, live: live() };
       const made = (pendingChart.current ??= newChartId(panel.id, Date.now()));
@@ -199,40 +192,6 @@ export function LayoutPanel({
         testId: `${testId}-sync-${part}`,
       }))
     : [];
-  const shareItems = isChart
-    ? [
-        {
-          key: 'sync-drawings',
-          label:
-            colour === undefined ? (
-              <>
-                {l('Share drawings')}
-                <br />
-                {t('Sync needs group')}
-              </>
-            ) : (
-              l('Share drawings')
-            ),
-          checked: colour !== undefined && sharesDrawings(panel),
-          disabled: colour === undefined,
-          onSelect: (on?: boolean) => setDesk(withDrawingShare(desk, panel.id, on ?? !sharesDrawings(panel))),
-          testId: `${testId}-sync-drawings`,
-        },
-      ]
-    : [];
-  const swapWith = (next: DeskPanel) => {
-    const canvas = layer.current?.querySelector<HTMLElement>('.sm-canvas');
-    if (!canvas) return settle(movePanel(desk, panel.id, next.id, 'swap'));
-    settle(inRoom(desk, measureRoom(canvas), (rules) => swapPanels(desk, panel.id, next.id, rules)) ?? desk);
-  };
-  const lift = (): Lift | null =>
-    layer.current && {
-      room: layer.current,
-      desk,
-      panel,
-      name,
-      drop: (next) => updateDesk((now) => (now.panels.length === next.panels.length ? withGrids(now, next.panels) : now)),
-    };
   const moveItems = SIDES.flatMap(([side, word]) => {
     const next = neighbour(desk, panel.id, side);
     return next
@@ -240,7 +199,7 @@ export function LayoutPanel({
           {
             key: `move-${side}`,
             label: t(word),
-            onSelect: () => swapWith(next),
+            onSelect: () => settle(movePanel(desk, panel.id, next.id, 'swap')),
             testId: `${testId}-move-${side}`,
           },
         ]
@@ -251,13 +210,7 @@ export function LayoutPanel({
     key: 'remove',
     label: t(removable ? 'Remove panel' : 'Remove panel kept'),
     disabled: !removable,
-    onSelect: () => {
-      rememberRemoved(layoutId, desk, panel);
-      const left = removePanel(desk, panel.id, deskMarket);
-      if (!wide) return setDesk(left);
-      settle(left);
-      layer.current?.querySelector<HTMLElement>('[data-testid="perps-panel-add"]')?.focus({ preventScroll: true });
-    },
+    onSelect: () => setDesk(removePanel(desk, panel.id, deskMarket)),
     testId: `${testId}-remove`,
   };
   const head: PanelHead = {
@@ -267,9 +220,6 @@ export function LayoutPanel({
     choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket), colour ? { colour, symbol } : undefined),
     restore: () => setDesk(resetLayout(desk, deskMarket, template)),
     reset: resetStateOf(desk, template),
-    rows: ROW_SCOPED.includes(panel.type)
-      ? { value: rowScopeOf(panel.settings), set: (next) => updateDesk((now) => withSettings(now, panel.id, { rows: next })) }
-      : undefined,
     layer,
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
@@ -277,7 +227,6 @@ export function LayoutPanel({
     items: [
       ...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]),
       ...syncItems,
-      ...shareItems,
       ...(isChart && duplicateChart
         ? [
             {
@@ -295,16 +244,24 @@ export function LayoutPanel({
     moves: Object.fromEntries(
       SIDES.flatMap(([side]) => {
         const next = neighbour(desk, panel.id, side);
-        return next ? [[side, () => swapWith(next)]] : [];
+        return next ? [[side, () => settle(movePanel(desk, panel.id, next.id, 'swap'))]] : [];
       }),
     ),
     grip: {
       title: t('Drag panel'),
-      onPointerDown: (e) => liftByPointer(e, lift),
-    },
-    lift: () => {
-      const lifted = lift();
-      if (lifted) liftByKeys(lifted);
+      onPointerDown: (e) => {
+        if (e.pointerType === 'touch' || e.button !== 0) return;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        setDrag({ id: panel.id, over: null });
+      },
+      onPointerMove: (e) => {
+        if (drag?.id === panel.id) setDrag({ id: panel.id, over: dropAt(e.clientX, e.clientY, panel.id) });
+      },
+      onPointerUp: () => {
+        setDrag(null);
+        if (drag?.id === panel.id && drag.over) settle(movePanel(desk, panel.id, drag.over.id, drag.over.to));
+      },
+      onPointerCancel: () => setDrag(null),
     },
   };
   const hostsTotals = panel === totalsHost(desk);

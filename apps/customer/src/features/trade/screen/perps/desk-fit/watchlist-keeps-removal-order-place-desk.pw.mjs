@@ -34,11 +34,7 @@ for (const { width, height } of [
     await expect.poll(order).toEqual(symbols);
 
     const keys = rows.nth(1).locator('.pdm-row-keys');
-    const ask = async (symbol, onRow, inMenu) => {
-      if (width < 1024) return panel.getByRole('button', { name: onRow }).click();
-      await panel.getByRole('button', { name: `More for ${symbol}` }).click();
-      await page.getByRole('menuitem', { name: inMenu }).click();
-    };
+    const remove = keys.getByRole('button', { name: 'Remove XSTK-PERP from Majors' });
     if (width < 1024) await rows.nth(1).evaluate((row) => row.scrollIntoView({ block: 'center' }));
     await rows
       .nth(1)
@@ -47,9 +43,9 @@ for (const { width, height } of [
     expect(await panel.getByRole('region', { name: 'Markets' }).evaluate((region) => region.scrollLeft)).toBe(0);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/own-list-${width}.png` });
     for (const key of await keys.getByRole('button').all()) await expect(key).toBeInViewport({ ratio: 0.99 });
-    await ask('XSTK-PERP', 'Remove XSTK-PERP from Majors', 'Remove from Majors');
+    await remove.click();
     await expect.poll(order).toEqual(['ETH-PERP', 'BTC-PERP']);
-    await ask('BTC-PERP', 'Move BTC-PERP up', 'Move up');
+    await panel.getByRole('button', { name: 'Move BTC-PERP up' }).click();
     await expect.poll(order).toEqual(['BTC-PERP', 'ETH-PERP']);
 
     await page.reload();

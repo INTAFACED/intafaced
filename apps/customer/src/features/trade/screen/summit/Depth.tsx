@@ -36,7 +36,7 @@ import {
   type DepthLevel,
   type DepthSide,
 } from './depth-rows';
-import './depth.css';
+import '../perps/depth.css';
 
 const PACE_MS = 120;
 const ROWS_UNMEASURED = 9;
@@ -317,6 +317,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
           ) : (
             <Button
               tone="bare"
+              className="dp-pick"
               type="button"
               data-testid="perps-book-last"
               aria-label={`${action(side, displayAmount(lastPrice))}. ${t(turn === 'up' ? 'Last up' : turn === 'down' ? 'Last down' : 'Last same')}`}

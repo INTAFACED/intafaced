@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
-import { useAppProduct } from '@intafaced/ui/product';
 import {
   DESK_MARKET_KINDS,
   OPTION_TIMES_IN_FORCE,
@@ -15,7 +14,6 @@ import { futuresVenueCopy } from '../futures/venue-copy';
 import {
   DISPLAY_DEFAULTS,
   keptSettings,
-  notSavedKey,
   withOrderDefault,
   withoutOrderDefaults,
   type DeskSettingsRecord,
@@ -24,7 +22,7 @@ import {
 import { perpsSettingsCopy } from './settings-copy';
 import { ChartSettingsPage, type ChartPage } from './DeskChartSettings';
 import { withDeskReset } from './desk-reset';
-import { CheckRow, OverlaySelect, ResetKey, SwitchRow, useSwitchNote } from './overlay-parts';
+import { CheckRow, OverlaySelect, ResetKey, SwitchRow } from './overlay-parts';
 import { DailyLossRule } from '../../risk/DailyLossParts';
 import { LossCooldownRule } from '../../risk/CooldownParts';
 import { TradeLimitRule } from '../../risk/TradeLimitParts';
@@ -172,42 +170,36 @@ function DailyLossPage({ owner }: { owner: string | null }) {
 function DisplayPage() {
   const { t } = perpsSettingsCopy.useCopy();
   const view = usePreferences();
-  const phone = useAppProduct() === 'phone';
-  const said = useSwitchNote();
   return (
     <div data-testid="perps-settings-display">
-      {phone ? (
-        <>
-          <div className="lo-field">
-            <div className="lo-section-title">{t('Theme')}</div>
-            <OverlaySelect
-              label={t('Theme')}
-              value="dark"
-              options={[{ value: 'dark', label: t('Theme dark') }]}
-              title={t('Theme note')}
-              testId="perps-settings-theme"
-            />
-          </div>
-          <div className="lo-stack-gap" />
-        </>
-      ) : null}
+      <div className="lo-field">
+        <div className="lo-section-title">{t('Theme')}</div>
+        <OverlaySelect
+          label={t('Theme')}
+          value="dark"
+          options={[{ value: 'dark', label: t('Theme dark') }]}
+          title={t('Theme note')}
+          testId="perps-settings-theme"
+        />
+      </div>
+      <div className="lo-stack-gap" />
       <SwitchRow
         label={t('Accessible colours')}
-        {...said(t('Accessible colours note'))}
+        help={t('Accessible colours note')}
         checked={view.accessibleColours}
         onChange={(next) => savePreferences({ accessibleColours: next })}
         testId="perps-settings-accessible"
       />
       <SwitchRow
         label={t('Privacy mode')}
-        {...said(t('Privacy mode note'))}
+        help={t('Privacy mode note')}
         checked={view.hideBalances}
         onChange={(next) => savePreferences({ hideBalances: next })}
         testId="perps-settings-privacy"
       />
       <SwitchRow
         label={t('Single keys')}
-        {...said(t('Single keys note'))}
+        help={t('Single keys note')}
         checked={view.deskKeys}
         onChange={(next) => savePreferences({ deskKeys: next })}
         testId="perps-settings-desk-keys"
@@ -252,7 +244,7 @@ function ResetPage({ record, back }: { record: DeskSettingsRecord; back: () => v
     if (done.ok) {
       savePreferences(DISPLAY_DEFAULTS);
       back();
-    } else setProblem(t(notSavedKey(done.code)));
+    } else setProblem(t('Not saved', { code: done.code }));
   };
   return (
     <div data-testid="perps-settings-reset" role="group" aria-label={t('Reset title')}>
@@ -298,7 +290,7 @@ function OrdersPage({ record }: { record: DeskSettingsRecord }) {
   const write = async (update: (value: DeskSettingsValue) => DeskSettingsValue) => {
     setProblem(null);
     const done = await record.change(update);
-    if (!done.ok) setProblem(t(notSavedKey(done.code)));
+    if (!done.ok) setProblem(t('Not saved', { code: done.code }));
   };
   const { record: held } = record;
   if (held.status === 'loading') return <p role="status">{t('Loading')}</p>;

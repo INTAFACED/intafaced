@@ -5,6 +5,7 @@ import { openingOf } from './opening-charts';
 describe('the charts asked for before the desk is drawn', () => {
   beforeEach(() => localStorage.clear());
 
+  // Catches: the early read asking for another interval or length than the desk's first chart draws, so its answer is thrown away and the chart waits as before.
   it('are the untouched first chart for a trader who never changed a layout', () => {
     expect(openingOf(null, 'ETH-PERP', 0)).toEqual({
       symbol: 'ETH-PERP',
@@ -12,6 +13,7 @@ describe('the charts asked for before the desk is drawn', () => {
     });
   });
 
+  // Catches: a chart fixed to its own market that is asked for on the order market; both are valid symbols, so only the wasted read tells.
   it('are each chart of the saved layout, a linked one on the order market and a free one on its own', () => {
     const chart = (id: string, settings: Record<string, string>) => ({
       id,

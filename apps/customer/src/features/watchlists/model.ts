@@ -85,54 +85,6 @@ export function moveSymbol(lists: WatchlistsValue, listId: string, symbol: strin
   });
 }
 
-export function placeSymbol(
-  lists: WatchlistsValue,
-  listId: string,
-  { symbol, target, after }: { symbol: string; target: string; after: boolean },
-): WatchlistsValue {
-  return mapList(lists, listId, (list) => {
-    if (symbol === target || !hasSymbol(list, symbol) || !hasSymbol(list, target)) return list;
-    return {
-      ...list,
-      sections: list.sections.map((section) => {
-        const rest = section.symbols.filter((item) => item !== symbol);
-        if (!rest.includes(target)) return { ...section, symbols: rest };
-        rest.splice(rest.indexOf(target) + (after ? 1 : 0), 0, symbol);
-        return { ...section, symbols: rest };
-      }),
-    };
-  });
-}
-
-export function putSymbolBack(
-  lists: WatchlistsValue,
-  listId: string,
-  symbol: string,
-  was: { sectionId: string; at: number },
-): WatchlistsValue {
-  return mapList(lists, listId, (list) => {
-    if (hasSymbol(list, symbol)) return list;
-    const into = list.sections.find((section) => section.id === was.sectionId) ?? list.sections[0]!;
-    const symbols = [...into.symbols];
-    symbols.splice(was.at, 0, symbol);
-    return { ...list, sections: list.sections.map((section) => (section === into ? { ...section, symbols } : section)) };
-  });
-}
-
-export function placeOf(list: WatchlistValue, symbol: string): { sectionId: string; at: number } | null {
-  const section = list.sections.find((one) => one.symbols.includes(symbol));
-  return section ? { sectionId: section.id, at: section.symbols.indexOf(symbol) } : null;
-}
-
-export function deleteList(lists: WatchlistsValue, listId: string): WatchlistsValue {
-  return lists.filter((list) => list.id !== listId);
-}
-
-export function putListBack(lists: WatchlistsValue, list: WatchlistValue, at: number): WatchlistsValue {
-  if (lists.some((one) => one.id === list.id)) return lists;
-  return [...lists.slice(0, at), list, ...lists.slice(at)];
-}
-
 export function addSection(lists: WatchlistsValue, listId: string, title: string): WatchlistsValue {
   return mapList(lists, listId, (list) => {
     const taken = new Set(list.sections.map((section) => section.id));

@@ -6,7 +6,6 @@ import { perpsCopy } from '../copy';
 import { collateralOf } from '../day-results';
 import { AccountDailyLoss, AccountInfo } from '../DeskAccount';
 import { DeskMarkets } from '../DeskMarkets';
-import { pnlViewOf } from '../pnl-view';
 import type { DeskOptions } from '../options-state';
 import '../../../../../shared/charts.css';
 import '../redesign-panels.css';
@@ -115,7 +114,7 @@ export function PanelBody({
       status={parts.status}
       owner={parts.owner}
       asset={collateralOf(parts.listing)}
-      view={pnlViewOf(panel.settings.view)}
+      view={panel.settings.view === 'calendar' ? 'calendar' : 'lines'}
       showView={(view) => setDesk(withSettings(desk, panel.id, { view }))}
     />
   ) : panel.type === 'closed-trades' ? (

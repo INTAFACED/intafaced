@@ -79,11 +79,6 @@ export function directionOfCondition(condition: AlertCondition): AlertDirection 
   return condition === 'less_than' || condition === 'crossing_down' ? 'below' : 'above';
 }
 
-export function nextCrossingOf(condition: AlertCondition): AlertCondition {
-  if (condition === 'greater_than') return 'crossing_up';
-  return condition === 'less_than' ? 'crossing_down' : condition;
-}
-
 export function conditionOfDirection(direction: AlertDirection): AlertCondition {
   return direction === 'above' ? 'greater_than' : 'less_than';
 }
@@ -125,11 +120,7 @@ export type PriceAlert = {
   readonly source: AlertPriceSource;
   readonly channels: readonly AlertOutChannel[] | null;
   readonly webhookUrl: string | null;
-  readonly checkedAt?: Date | null;
-  readonly unwatched?: AlertUnwatchedSpan | null;
 };
-
-export type AlertUnwatchedSpan = { readonly from: Date; readonly to: Date };
 
 export type AlertOutChannel = (typeof ALERT_OUT_CHANNELS)[number];
 
