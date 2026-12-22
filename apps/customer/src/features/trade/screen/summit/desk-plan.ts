@@ -1,6 +1,16 @@
-import type { DeskLinkContext, DeskPanel, DeskWorkspaceV2 as Desk } from '@intafaced/contracts/desk-layouts-preferences';
-import { drawable, withSettings, addPanel, unlink, marketOf, type PerpPanelType } from '../perps/layouts';
+import {
+  DESK_GRID_STEP,
+  DESK_PANELS_HARD_MAX,
+  type DeskLinkColour,
+  type DeskLinkContext,
+  type DeskPanel,
+  type DeskWorkspaceV2 as Desk,
+} from '@intafaced/contracts/desk-layouts-preferences';
+import { joinGroup } from '../desk/link-groups';
+import { freePanelId, marketOf, orderColour, type PerpPanelType } from '../perps/layouts';
+import { measureRoom, placeByPanel, placeSomewhere, startingGrid, type Room } from '../perps/layouts-room';
 
+const PLAN_CHARTS_MAX = 16;
 export type Plan = 'trade' | 'focus' | 'timeframes' | number;
 type Options = {
   market: DeskLinkContext;
@@ -54,15 +64,18 @@ export function summitDesk({ market, others, width, plan, publicDesk = false, ch
   const x = left + rail;
   const widthForCharts = right - (wings ? 0 : tape) - depth - x;
   const count = plan === 'timeframes' ? 4 : plan === 'focus' ? 2 : plan === 'trade' ? 1 : plan;
-  if (!Number.isInteger(count) || count < 1 || count > 8) throw new RangeError('Choose one to eight charts.');
-  const first = count <= 2 ? count : Math.ceil(count / 2);
+  if (!Number.isInteger(count) || count < 1 || count > PLAN_CHARTS_MAX) throw new RangeError('Choose one to sixteen charts.');
+  const rows = count <= 2 ? 1 : count <= 8 ? 2 : width >= 3000 ? (count <= 12 ? 2 : 3) : count <= 12 ? 3 : 4;
+  const even = (cells: number) => (count <= 8 ? Math.round(cells) : Math.round(cells / DESK_GRID_STEP) * DESK_GRID_STEP);
+  const inRow = (row: number) => Math.floor(count / rows) + (row < count % rows ? 1 : 0);
+  const before = (row: number) => Array.from({ length: row }, (_, i) => inRow(i)).reduce((sum, n) => sum + n, 0);
   const other = (index: number) => others[index % others.length] ?? market.symbol;
   for (let i = 0; i < count; i++) {
-    const row = i < first ? 0 : 1,
-      cols = row === 0 ? first : count - first;
-    const col = row === 0 ? i : i - first;
-    const start = Math.round((widthForCharts * col) / cols);
-    const finish = Math.round((widthForCharts * (col + 1)) / cols);
+    const row = Array.from({ length: rows }, (_, n) => n).findLast((n) => i >= before(n)) ?? 0;
+    const cols = inRow(row);
+    const col = i - before(row);
+    const start = even((widthForCharts * col) / cols);
+    const finish = even((widthForCharts * (col + 1)) / cols);
     const linked = !i || plan === 'timeframes' || plan === 'focus';
     const interval =
       plan === 'timeframes'
@@ -76,9 +89,9 @@ export function summitDesk({ market, others, width, plan, publicDesk = false, ch
       'chart',
       i ? 'chart-' + (i + 1) : 'chart',
       x + start,
-      row * 9,
+      (bottom / rows) * row,
       finish - start,
-      count <= 2 ? bottom : 9,
+      bottom / rows,
       {
         ...(plan === 'trade' && !chart.interval ? {} : { interval }),
         ma20: !!chart.ma20,
@@ -105,7 +118,7 @@ export function summitPlanOf(desk: Desk): Plan | undefined {
   const meta = desk.panels.find((p) => (p.type === 'order-entry' || p.type === 'positions') && p.settings.summitGrid === true);
   if (!meta) return;
   const plan = meta.settings.summitPlan;
-  if (typeof plan === 'number' && Number.isInteger(plan) && plan >= 1 && plan <= 8) return plan;
+  if (typeof plan === 'number' && Number.isInteger(plan) && plan >= 1 && plan <= PLAN_CHARTS_MAX) return plan;
   return plan === 'focus' || plan === 'timeframes' ? plan : 'trade';
 }
 
@@ -113,31 +126,78 @@ export function whole(desk: Desk) {
   return summitPlanOf(desk) !== undefined;
 }
 
-function splitForPanel(desk: Desk, host: DeskPanel, panel: Pick<DeskPanel, 'id' | 'type' | 'settings'>, stacked: boolean) {
-  const g = host.grid;
-  const cut = Math.floor((stacked ? g.h : g.w) / 2);
-  const kept = stacked ? { ...g, h: g.h - cut } : { ...g, w: g.w - cut };
-  const added = stacked ? { ...g, y: g.y + kept.h, h: cut } : { ...g, x: g.x + kept.w, w: cut };
-  return [...desk.panels.map((p) => (p.id === host.id ? { ...p, grid: kept } : p)), { ...panel, grid: added }];
+const INDEPENDENT: readonly string[] = ['chart', 'depth', 'tape'];
+const MANY: readonly string[] = [...INDEPENDENT, 'watchlist', 'scanner'];
+
+export type WidgetView = 'exposure' | 'protection';
+export type Widget = { type: PerpPanelType; view?: WidgetView | undefined };
+export type NewPanel = { panel: DeskPanel; colour: DeskLinkColour | undefined; home: boolean };
+export type AddFrom = { copy?: DeskPanel | undefined; template?: Desk | undefined; layout?: string | undefined; room?: Room | undefined };
+
+const viewOf = (panel: DeskPanel) => (panel.settings.summitView === 'losers' ? undefined : panel.settings.summitView);
+const isWidget = (panel: DeskPanel, { type, view }: Widget) => panel.type === type && viewOf(panel) === view;
+
+export const onDesk = (desk: Desk, widget: Widget) => desk.panels.find((panel) => isWidget(panel, widget));
+export const onlyOnce = ({ type }: Widget) => !MANY.includes(type);
+
+const removedFrom = new Map<string, { panel: DeskPanel; linked: boolean }[]>();
+const REMEMBERED_MAX = 24;
+
+export function rememberRemoved(layout: string, desk: Desk, panel: DeskPanel) {
+  const linked = desk.links?.members[panel.id] !== undefined;
+  removedFrom.set(layout, [{ panel, linked }, ...(removedFrom.get(layout) ?? [])].slice(0, REMEMBERED_MAX));
 }
 
-export function addIndependent(desk: Desk, type: PerpPanelType, market: DeskLinkContext, symbols: readonly string[], copy?: DeskPanel) {
-  const next = addPanel(desk, type, market);
-  if (next === desk || !['chart', 'depth', 'tape'].includes(type)) return next;
-  const used = new Set(desk.panels.filter((p) => p.type === 'chart').map((p) => marketOf(desk, p, market).symbol));
-  const symbol = copy
-    ? marketOf(desk, copy, market).symbol
-    : type === 'chart'
-      ? (symbols.find((s) => !used.has(s)) ?? market.symbol)
-      : market.symbol;
-  const id = next.panels.at(-1)!.id;
-  let placed = next;
-  if (type === 'chart') {
-    const host = copy ?? desk.panels.filter((p) => p.type === 'chart').sort((a, b) => b.grid.w * b.grid.h - a.grid.w * a.grid.h)[0];
-    if (host && (host.grid.w >= 6 || host.grid.h >= 6)) {
-      const moved = { ...next, panels: splitForPanel(desk, host, next.panels.at(-1)!, host.grid.w < 8 && host.grid.h >= 6) };
-      if (drawable(moved)) placed = moved;
-    }
+export function newPanel(
+  desk: Desk,
+  widget: Widget,
+  market: DeskLinkContext,
+  symbols: readonly string[],
+  { copy, template, layout, room = measureRoom(null) }: AddFrom = {},
+): NewPanel | null {
+  const { type, view } = widget;
+  const there = onDesk(desk, widget);
+  if ((there && onlyOnce(widget)) || desk.panels.length >= DESK_PANELS_HARD_MAX) return null;
+  const returns = !there || !INDEPENDENT.includes(type);
+  const gone = (one: DeskPanel) => isWidget(one, widget) && !desk.panels.some((p) => p.id === one.id);
+  const removed = returns && !copy ? removedFrom.get(layout ?? '')?.find((one) => gone(one.panel)) : undefined;
+  const shipped = there ? undefined : template && onDesk(template, widget);
+  const was = removed?.panel ?? shipped;
+  const id = was && !desk.panels.some((p) => p.id === was.id) ? was.id : freePanelId(desk, view ?? type);
+  const grid = was?.grid ?? startingGrid(type, room);
+  const linked = removed?.linked ?? (!INDEPENDENT.includes(type) || shipped !== undefined || (!there && type !== 'chart'));
+  const home = was !== undefined;
+  if (linked && !copy) {
+    const settings = { ...(view ? { summitView: view } : {}), ...was?.settings };
+    return { panel: { id, type, settings, grid }, colour: orderColour(desk), home };
   }
-  return withSettings(unlink(placed, id, market), id, { ...copy?.settings, symbol, sync: { interval: false } });
+  const used = new Set(desk.panels.filter((p) => p.type === 'chart').map((p) => marketOf(desk, p, market).symbol));
+  const fresh = type === 'chart' ? (symbols.find((s) => !used.has(s)) ?? market.symbol) : market.symbol;
+  const symbol = copy ? marketOf(desk, copy, market).symbol : (was?.settings.symbol ?? fresh);
+  const settings = { ...(copy ?? was)?.settings, symbol, sync: { interval: false } };
+  return { panel: { id, type, settings, grid }, colour: undefined, home };
 }
+
+export function joinNew(desk: Desk, { panel, colour }: NewPanel, market: DeskLinkContext): Desk {
+  if (colour === undefined) return desk;
+  const links = desk.links ?? { members: {}, groups: {} };
+  return { ...desk, links: joinGroup({ ...links, groups: { ...links.groups, [colour]: { ...market } } }, panel.id, colour, market) };
+}
+
+export function addWidget(desk: Desk, widget: Widget, market: DeskLinkContext, symbols: readonly string[], from: AddFrom = {}): Desk {
+  const added = newPanel(desk, widget, market, symbols, from);
+  if (!added) return desk;
+  const room = from.room ?? measureRoom(null);
+  const beside = from.copy ? placeByPanel(desk, added.panel, from.copy, room) : null;
+  const placed = beside ?? placeSomewhere(desk, added.panel, room, added.home);
+  return placed ? joinNew(placed, added, market) : desk;
+}
+
+export const addIndependent = (
+  desk: Desk,
+  type: PerpPanelType,
+  market: DeskLinkContext,
+  symbols: readonly string[],
+  copy?: DeskPanel,
+  room?: Room,
+) => addWidget(desk, { type }, market, symbols, { copy, room });
