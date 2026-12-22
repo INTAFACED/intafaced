@@ -95,8 +95,13 @@
 .pdl-basis {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 0 0.75rem;
+}
+.pdl-basis > .pdl-note {
+  display: flex;
+  align-items: center;
+  min-block-size: 1.5rem;
 }
 .pdl-how > summary {
   display: inline-flex;

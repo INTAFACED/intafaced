@@ -212,7 +212,7 @@ svg.lt-drawn-icon.lt-drawn-icon {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  padding-inline: 0.75rem 0;
+  padding-inline: 0.75rem;
 }
 .lt-new-walls > span {
   margin-inline-end: auto;
