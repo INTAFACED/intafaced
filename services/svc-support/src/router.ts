@@ -91,6 +91,7 @@ import {
   SUPPORT_DESK_SET_KB_AUDIENCE,
   SUPPORT_DESK_SET_PROPERTIES,
   SUPPORT_DESK_SET_STATUS,
+  SUPPORT_DESK_STAFF_HEARTBEAT,
   SUPPORT_DESK_STAFF_LIST,
   SUPPORT_DESK_STAFF_POLICY,
   SUPPORT_DESK_STAFF_SET_AVAILABILITY,
@@ -851,14 +852,14 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    staffHeartbeat: scopedProcedure('support:ops').mutation(async ({ ctx }) => {
-      try {
-        requireSupportOps(ctx.principal!);
-        return await support.staffHeartbeat({ actorId: ctx.principal!.userId });
-      } catch (err) {
-        mapError(err);
-      }
-    }),
+    staffHeartbeat: mountRecord(
+      SUPPORT_DESK_STAFF_HEARTBEAT,
+      ({ ctx }) => {
+        requireSupportOps(ctx.principal);
+        return support.staffHeartbeat({ actorId: ctx.principal.userId });
+      },
+      supportRefusal,
+    ),
 
     staffAppoint: scopedProcedure('support:ops')
       .input(inlineSchema7)

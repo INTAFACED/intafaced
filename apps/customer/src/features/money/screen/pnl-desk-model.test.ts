@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coinResults, fundingTotal, plus } from './pnl-desk-model';
+import { coinResults, fundingTotal, knownSoFar, plus } from './pnl-desk-model';
 
 describe('coinResults', () => {
   // Catches: a coin's result that leaves out its perpetuals, or a rank given to the wrong coin.
@@ -73,5 +73,15 @@ describe('plus', () => {
   it('keeps unknown unknown and treats none as nothing to add', () => {
     expect(plus({ kind: 'none' }, { kind: 'value', usd: '2' })).toEqual({ kind: 'value', usd: '2' });
     expect(plus({ kind: 'unknown' }, { kind: 'value', usd: '2' })).toEqual({ kind: 'unknown' });
+  });
+});
+
+describe('knownSoFar', () => {
+  // Catches: a partial sum shown without its count, or shown as the whole result.
+  it('adds only the coins it knows, says how many, and steps aside when the whole is known or nothing is', () => {
+    const some = [{ kind: 'value', usd: '-40.5' }, { kind: 'unknown' }, { kind: 'none' }, { kind: 'value', usd: '10' }] as const;
+    expect(knownSoFar(some)).toEqual({ usd: '-30.5', known: 2, of: 3 });
+    expect(knownSoFar([{ kind: 'value', usd: '10' }, { kind: 'none' }])).toBeNull();
+    expect(knownSoFar([{ kind: 'unknown' }])).toBeNull();
   });
 });

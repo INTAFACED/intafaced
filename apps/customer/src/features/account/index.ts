@@ -19,3 +19,4 @@ export { ConnectDevice } from './ConnectDevice';
 export { TradingHoldReason } from './TradingHoldReason';
 export { fitsPlaces } from './trading-settings';
 export { verificationStatus } from './verification-guards';
+export { AccountDesk } from './desk/AccountDesk';

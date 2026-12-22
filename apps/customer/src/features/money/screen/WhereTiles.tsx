@@ -2,7 +2,7 @@ import { useCommandValue } from '../../../shared/command-values';
 import { useMemo } from 'react';
 import { Ledger, LedgerLine, HIDDEN_MASK } from '@intafaced/ui/app';
 import type { PartnerWithdrawable } from '..';
-import type { PartnerRead } from './partner-read';
+import { noPartner, type PartnerRead } from './partner-read';
 import { Shown } from './money-parts';
 import { collateralPar, type Standing } from './standing';
 import type { VenueRead } from './standing-data';
@@ -55,10 +55,10 @@ export function WhereTiles({
   hidden: boolean;
   t: T;
 }) {
-  const noPartner = partnerAccount.state === 'none' || (partnerAccount.state === 'unread' && partnerAccount.verify === true);
+  const unopened = noPartner(partnerAccount);
   const partner = useMemo<PartnerWithdrawable>(
-    () => (withdrawable.state === 'unread' && noPartner ? { state: 'none' } : withdrawable),
-    [withdrawable, noPartner],
+    () => (withdrawable.state === 'unread' && unopened ? { state: 'none' } : withdrawable),
+    [withdrawable, unopened],
   );
   const partnerName = partner.state === 'read' ? partner.label : partnerAccount.state === 'read' ? partnerAccount.label : null;
   const held = useMemo(() => walletHoldings(wallet), [wallet]);
@@ -117,7 +117,11 @@ export function WhereTiles({
     withdrawable: [
       tiles.withdrawable.any
         ? t('Tile withdrawable sentence', { assets: joined(free, t) })
-        : t((tiles.withdrawable.missing ?? []).length > 0 ? 'Tile withdrawable none answered' : 'Tile withdrawable none'),
+        : t(
+            (tiles.withdrawable.missing ?? []).length + walletMissing.length > 0
+              ? 'Tile withdrawable none answered'
+              : 'Tile withdrawable none',
+          ),
       ...(tiles.withdrawable.missing ?? []).map((source) =>
         source === 'partner'
           ? partnerName !== null

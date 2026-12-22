@@ -1,13 +1,29 @@
 import type { BankSpace } from '@intafaced/contracts/bank-spaces-list';
 import { isVerifyFirst, needsVerification, type ApiResult } from '../../../shared/api';
 import { formatAmount, parseAmount } from '../../../shared/money';
-import type { PartRead } from './standing';
+import type { PartRead, Standing } from './standing';
 
 export type PartnerRead =
   | { state: 'reading' }
   | { state: 'unread'; verify?: true }
   | { state: 'none' }
   | (Extract<PartRead, { state: 'read' }> & { label: string });
+
+/** No spending account to count: none was opened, or the bank opens one only once the person is verified. */
+export const noPartner = (partner: PartnerRead): boolean =>
+  partner.state === 'none' || (partner.state === 'unread' && partner.verify === true);
+
+/**
+ * Whether money the person may have went unread, so weights and exposure can't be worked out. A spending account that
+ * waits for verification doesn't count: the screens say so in words instead of turning every figure off.
+ */
+export function partlyRead({ standing, partner }: { standing: Standing; partner: PartnerRead }): boolean {
+  return (
+    standing.reading ||
+    standing.unread.some((part) => part !== 'partner' || !noPartner(partner)) ||
+    standing.parts.some((part) => part.missing.length > 0)
+  );
+}
 
 export function partnerReadOf(data: readonly BankSpace[] | null, failure: Extract<ApiResult<unknown>, { ok: false }> | null): PartnerRead {
   if (!data) {

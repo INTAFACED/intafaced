@@ -109,6 +109,15 @@ export function withdrawKit(J, run) {
       return bearer ? send(bearer) : withSession(send);
     };
     return {
+      userId: person.userId,
+      /** A post on the kept session, for a helper that takes a session (partner.mjs `setPartner`). */
+      post: (route, body) => post(route, body),
+      /** { asset: { free, used, total } } from the ledger, as decimal strings. */
+      async balances() {
+        const { status, body } = await get('/api/v1/account/balance');
+        if (status !== 200) throw new Error(`balance read refused: ${status}`);
+        return body.balances;
+      },
       /** A send straight to svc-pay with the given token: the session's own unless a step-up token is passed. */
       create: (body, bearer) => post('/api/pay/trpc/withdrawal.create', body, bearer),
       /** A fee quote straight from svc-pay. */
@@ -206,8 +215,11 @@ export function withdrawKit(J, run) {
 
   const stepUp = (page) => page.getByRole('dialog', { name: 'Confirm it’s you' });
 
-  /** Saves `address` on `network` for USDT, then approves it by its emailed link, opened and confirmed in another browser. */
-  async function saveAndApprove(page, browser, who, label, network, address) {
+  /**
+   * Saves `address` on `network` for USDT, then approves it by its emailed link, opened and confirmed in another browser:
+   * a new one, or `signedIn`, the one an earlier call left signed in, so a second address waits for no sign-in code.
+   */
+  async function saveAndApprove(page, browser, who, label, network, address, { signedIn } = {}) {
     await page.goto('/uc/withdraw/address');
     const add = page.getByRole('form', { name: 'Add an address' });
     await add.getByRole('textbox', { name: /^Label/ }).fill(label);
@@ -223,22 +235,26 @@ export function withdrawKit(J, run) {
     await row.getByRole('button', { name: 'Withdraw to this address' }).click();
     await page.getByTestId('address-use').getByRole('button', { name: 'Email me an approval link' }).click();
     const link = await approvalLink(who.email, seen);
-    const other = await browser.newContext();
+    const other = signedIn ?? (await browser.newContext());
+    // Its sign-in cookie, by name: every browser here starts with the TEST device's own cookies.
+    const known = (await other.cookies()).some((cookie) => cookie.name === 'ifc_rt');
     try {
       const away = await other.newPage();
       await away.goto(link);
-      await away.getByRole('link', { name: 'Sign in' }).last().click();
-      await usePassword(away);
-      await away.fill('input[name=totp]', await freshCode());
-      await away.fill('input[name=identifier]', who.email);
-      await away.fill('input[name=password]', who.password);
-      await away.getByRole('button', { name: /^sign in$/i }).click();
+      if (!known) {
+        await away.getByRole('link', { name: 'Sign in' }).last().click();
+        await usePassword(away);
+        await away.fill('input[name=totp]', await freshCode());
+        await away.fill('input[name=identifier]', who.email);
+        await away.fill('input[name=password]', who.password);
+        await away.getByRole('button', { name: /^sign in$/i }).click();
+      }
       await expect(away).toHaveURL(/\/approveAddress$/);
       await away.getByTestId('approve-address').getByRole('button', { name: 'Approve' }).click();
       await confirmItsMe(away);
       await expect(away.getByRole('heading', { name: 'Address approved' })).toBeVisible();
     } finally {
-      await other.close();
+      if (!signedIn) await other.close();
     }
   }
 

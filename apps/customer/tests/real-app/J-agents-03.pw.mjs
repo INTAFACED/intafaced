@@ -409,8 +409,8 @@ test(`${J} #6 asks the assistant to draft an agent: with the model unset the own
     const description = assistant.getByRole('textbox', { name: 'Describe the agent in plain words' });
     await description.fill(DESCRIPTION);
     await expect(description).toHaveValue(DESCRIPTION);
-    await expect(assistant.getByRole('note')).toContainText('Drafting with the assistant waits on the owner’s choice of model.');
-    await expect(assistant.getByRole('note').locator('code')).toHaveText('owner.decision');
+    await expect(assistant.getByRole('note')).toContainText('The assistant is off: INTAFACED has not chosen the AI model it drafts with.');
+    await expect(assistant.getByRole('note')).toHaveAttribute('data-code', 'owner.decision');
     await expect(assistant.getByRole('button', { name: 'Draft it' })).toBeDisabled();
     // svc-agents refuses a draft on its own too, and drafts and saves nothing.
     const direct = await (await api(agents.account())).post('/api/agents/trpc/own.assistant.draft', { description: DESCRIPTION });

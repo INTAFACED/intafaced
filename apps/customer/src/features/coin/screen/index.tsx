@@ -229,6 +229,7 @@ function CoinPage({
         keys={keys}
         account={account}
         holds={holds}
+        onLedger={ledgerHolds !== null}
         holdsRead={
           portfolio.status === 'loading' ? 'reading' : portfolio.status === 'ready' || portfolio.status === 'empty' ? 'known' : 'unread'
         }

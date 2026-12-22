@@ -9,7 +9,17 @@ import { personDoor } from './person-door.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { ageRecord } from './test-age.mjs';
 import { clearOfDayTurn, dayStart, dayTurnWait, MINUTE, utcDay } from './clock.mjs';
-import { doorOk, otherTraderKey, sameDecimal, testDeposit, testVenue, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
+import {
+  doorOk,
+  otherTraderKey,
+  plainOf,
+  sameDecimal,
+  testDeposit,
+  testVenue,
+  venueForThisFile,
+  venueRecord,
+  walletDoorAct,
+} from './venue.mjs';
 import { openVenueRoom, signedOnVenue, venueAt, venueNow } from './venue-door.mjs';
 
 // J-charts-desk-21, in the running app (docs/roadmap/journeys.json): my fills and margin warnings reach me on Telegram, and
@@ -477,9 +487,9 @@ test(`${J} #4 sends /positions and /pnl: the same positions and today's P&L as t
   await page.getByRole('button', { name: 'Calendar', exact: true }).click();
   const deskDay = page.getByTestId('perps-calendar').locator(`[data-day="${utcDay(day)}"]`);
   await expect(deskDay).toHaveAttribute('data-state', 'result', { timeout: 30_000 });
-  const dayFigure = /: ([+-][\d,.]+) USDC$/.exec(await deskDay.getAttribute('title'));
+  const dayFigure = /: ([+−][\d,.]+) USDC$/.exec(await deskDay.getAttribute('title'));
   expect(dayFigure, "the desk's figure for today").not.toBeNull();
-  expect(sameDecimal(t[4], dayFigure[1].replace('+', '')), `${t[4]} is what the desk shows for today, ${dayFigure[1]}`).toBe(true);
+  expect(sameDecimal(t[4], plainOf(dayFigure[1])), `${t[4]} is what the desk shows for today, ${dayFigure[1]}`).toBe(true);
   await stepPicture(await showChat(page.context(), chat));
 
   // The venue can't be read (the TEST venue's down switch): it is named, and no figures or "no positions" are shown.

@@ -88,8 +88,9 @@ export function BuyTicket(props: BuyFormProps) {
     m.reset();
     m.setAmount(next);
   };
-  const availableText =
-    m.available.state === 'ready'
+  const availableText = m.signedOut
+    ? null
+    : m.available.state === 'ready'
       ? t('Available {value}', {
           value: m.hideBalances ? HIDDEN_MASK : `${num.coin(m.available.value)} ${m.spendAsset}`,
         })
@@ -151,8 +152,8 @@ export function BuyTicket(props: BuyFormProps) {
       <SheetBody>
         <div data-entry-role="entry-hero">
           <AmountEntry
-            label={t('Amount in {unit}', { unit: m.unit === 'quote' ? 'USD' : market.base })}
-            unit={m.unit === 'quote' ? 'USD' : market.base}
+            label={t('Amount in {unit}', { unit: m.unit === 'quote' ? m.quote : market.base })}
+            unit={m.unit === 'quote' ? m.quote : market.base}
             value={m.amount}
             onChange={typed}
             onBlur={() => {
@@ -181,11 +182,11 @@ export function BuyTicket(props: BuyFormProps) {
           ]}
         />
         <QuickKeys
-          label={t('Enter in {unit}', { unit: m.unit === 'quote' ? market.base : 'USD' })}
+          label={t('Enter in {unit}', { unit: m.unit === 'quote' ? market.base : m.quote })}
           keys={[
             {
               id: 'unit',
-              label: t('Enter in {unit}', { unit: m.unit === 'quote' ? market.base : 'USD' }),
+              label: t('Enter in {unit}', { unit: m.unit === 'quote' ? market.base : m.quote }),
               onPress: () => {
                 m.setAmount('');
                 m.setUnit(m.unit === 'quote' ? 'base' : 'quote');

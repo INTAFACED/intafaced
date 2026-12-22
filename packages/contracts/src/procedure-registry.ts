@@ -419,6 +419,7 @@ import * as m_trade_staff_access_procedures from './trade-staff-access-procedure
 import * as m_trade_venue_convert_procedures from './trade-venue-convert-procedures.js';
 import * as m_trade_venue_demo_procedures from './trade-venue-demo-procedures.js';
 import * as m_trade_venue_order_labels_procedures from './trade-venue-order-labels-procedures.js';
+import * as m_trade_venue_review_procedures from './trade-venue-review-procedures.js';
 
 import type { ProcedureRecord } from './procedure.js';
 
@@ -2375,9 +2376,6 @@ const part_mining_procedures: readonly ProcedureRecord[] = [
   m_mining_procedures.MINING_WORKERS_SET_DIFFICULTY,
   m_mining_procedures.MINING_WORKERS_SET_MODE,
   m_mining_procedures.MINING_WORKERS_SOLO_CREDIT,
-  m_mining_procedures.MINING_OPS_WORKERS,
-  m_mining_procedures.MINING_OPS_SHARES,
-  m_mining_procedures.MINING_OPS_WINDOWS,
   m_mining_procedures.MINING_SHARES_MINE,
   m_mining_procedures.MINING_WINDOWS_PENDING,
   m_mining_procedures.MINING_PAYOUTS_MINE,
@@ -3506,6 +3504,7 @@ const part_support_desk_procedures: readonly ProcedureRecord[] = [
   m_support_desk_procedures.SUPPORT_DESK_STAFF_LIST,
   m_support_desk_procedures.SUPPORT_DESK_STAFF_POLICY,
   m_support_desk_procedures.SUPPORT_DESK_STAFF_SET_AVAILABILITY,
+  m_support_desk_procedures.SUPPORT_DESK_STAFF_HEARTBEAT,
   m_support_desk_procedures.SUPPORT_DESK_AVAILABILITY_LOG,
   m_support_desk_procedures.SUPPORT_DESK_GROUPS_LIST,
   m_support_desk_procedures.SUPPORT_DESK_SCOPE,
@@ -3882,6 +3881,11 @@ const part_trade_venue_demo_procedures: readonly ProcedureRecord[] = [m_trade_ve
 
 const part_trade_venue_order_labels_procedures: readonly ProcedureRecord[] = [
   m_trade_venue_order_labels_procedures.VENUE_ORDER_LABELS_LIST,
+];
+
+const part_trade_venue_review_procedures: readonly ProcedureRecord[] = [
+  m_trade_venue_review_procedures.VENUE_REVIEW_POSITIONS,
+  m_trade_venue_review_procedures.VENUE_REVIEW_QUOTE,
 ];
 
 /** Every call recorded in this package. */
@@ -4306,4 +4310,5 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_venue_convert_procedures,
   ...part_trade_venue_demo_procedures,
   ...part_trade_venue_order_labels_procedures,
+  ...part_trade_venue_review_procedures,
 ];

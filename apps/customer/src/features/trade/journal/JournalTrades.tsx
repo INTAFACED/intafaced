@@ -1,7 +1,9 @@
+import { createPortal } from 'react-dom';
 import type { JournalTrade, TradeJournal } from '@intafaced/contracts/trade-journal-procedures';
 import { ButtonLink } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
+import { trendOf } from '../screen/records/figures';
 import { dates } from '../../../data';
 import { journalCopy } from './journal-copy';
 import { tradePrice } from './journal-model';
@@ -20,16 +22,29 @@ const inAsset = (value: string, asset: string) => `${displayAmount(value, 2)} ${
 
 const figure = (value: string) => displayAmount(value);
 
+const figure2 = (value: string) => displayAmount(value, 2);
+
 const when = (iso: string) => dates.stamp(iso, undefined, Date.now(), true);
 
-export function JournalTrades({ journal, picked }: { journal: TradeJournal; picked: string | null }) {
+export function JournalTrades({
+  journal,
+  picked,
+  side = null,
+  wide = false,
+}: {
+  journal: TradeJournal;
+  picked: string | null;
+  side?: HTMLElement | null;
+  wide?: boolean;
+}) {
   const { t } = journalTradesCopy.useCopy();
   const trade = picked ? (journal.trades.find((x) => x.tradeId === picked) ?? null) : null;
+  const detail = trade ? <TradeDetail trade={trade} journal={journal} t={t} /> : null;
   return (
     <section className="lt-stack" aria-label={t('Journal caption')} data-testid="journal-trades">
       <Summary journal={journal} t={t} />
-      {trade ? <TradeDetail trade={trade} journal={journal} t={t} /> : null}
-      <Trades journal={journal} picked={trade?.tradeId ?? null} t={t} />
+      {side && detail ? createPortal(<div className="rec-picked">{detail}</div>, side) : detail}
+      <Trades journal={journal} picked={trade?.tradeId ?? null} t={t} wide={wide} />
     </section>
   );
 }
@@ -44,7 +59,44 @@ function Summary({ journal, t }: { journal: TradeJournal; t: T }) {
   );
 }
 
-function Trades({ journal, picked, t }: { journal: TradeJournal; picked: string | null; t: T }) {
+function Trades({ journal, picked, t, wide }: { journal: TradeJournal; picked: string | null; t: T; wide: boolean }) {
+  const parts: Column<JournalTrade>[] = [
+    {
+      key: 'realised',
+      label: t('Journal realised column'),
+      align: 'end',
+      cell: (r) => (r.realisedPnl === null ? t('Journal not reported') : figure2(r.realisedPnl)),
+      cellMarks: () => ({ 'data-cell': 'realised' }),
+    },
+    {
+      key: 'venue-fee',
+      label: t('Journal venue fee'),
+      align: 'end',
+      cell: (r) => figure2(r.venueFees),
+      cellMarks: () => ({ 'data-cell': 'venue-fee' }),
+    },
+    {
+      key: 'builder-fee',
+      label: t('Journal builder fee'),
+      align: 'end',
+      cell: (r) => figure2(r.builderFees),
+      cellMarks: () => ({ 'data-cell': 'builder-fee' }),
+    },
+    {
+      key: 'funding',
+      label: t('Journal funding column'),
+      align: 'end',
+      cell: (r) => (r.funding === null ? t('Journal funding unknown') : figure2(r.funding)),
+      cellMarks: () => ({ 'data-cell': 'funding' }),
+    },
+    {
+      key: 'net',
+      label: t('Journal net'),
+      align: 'end',
+      cell: (r) => <strong>{r.netPnl === null ? t('Journal not reported') : inAsset(r.netPnl, r.feeAsset)}</strong>,
+      cellMarks: (r) => ({ 'data-cell': 'net', 'data-trend': trendOf(r.netPnl) }),
+    },
+  ];
   const columns: Column<JournalTrade>[] = [
     { key: 'market', label: t('Journal market'), cell: (r) => r.symbol },
     { key: 'side', label: t('Journal side'), cell: (r) => (r.side === 'long' ? t('Journal long') : t('Journal short')) },
@@ -89,7 +141,7 @@ function Trades({ journal, picked, t }: { journal: TradeJournal; picked: string 
   return (
     <Table
       caption={t('Journal caption')}
-      columns={columns}
+      columns={wide ? [...columns.slice(0, -1), ...parts] : columns}
       rows={journal.trades}
       rowKey={(r) => r.tradeId}
       rowHref={(r) => href(r.tradeId)}
