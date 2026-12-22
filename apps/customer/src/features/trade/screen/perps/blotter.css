@@ -530,7 +530,7 @@
     display: none;
   }
 }
-@container blotter (width < 21rem) {
+@container blotter (width < 20rem) {
   .pd[data-summit-surface] .pd-blotter[data-shows] > [role='group'] > button {
     padding-inline: 0.1875rem;
     font-size: var(--lit-type-micro-size);
