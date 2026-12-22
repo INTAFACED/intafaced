@@ -203,7 +203,7 @@ export const whereCopy = defineCopy('money.where', {
   'Tile withdrawable sentence': 'Free to withdraw now: {assets}.',
   'Tile withdrawable none': 'Nothing is free to withdraw.',
   'Tile withdrawable none answered': 'Nothing is free to withdraw in the accounts that answered.',
-  'Tile missing wallet': 'What your wallet holds is not known: it did not answer, so it is left out.',
+  'Tile missing wallet': 'What your wallet holds is not known: it could not be read, so it is left out.',
   'Tile missing venue': 'What your venue account holds is not known: it did not answer, so it is left out.',
   'Tile missing partner': 'What {partner} lets you withdraw now is not known, so it is left out.',
   'Tile locked none': 'Nothing is locked.',
