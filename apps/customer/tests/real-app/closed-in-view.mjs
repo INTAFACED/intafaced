@@ -1,13 +1,20 @@
 import { expect } from '@playwright/test';
 
-/** The border a person drags up to make the panel taller: the row border nearest above it, whatever the layout calls it. */
-async function borderAbove(page) {
-  const panel = await page.getByTestId('venue-blotter').boundingBox();
-  const borders = page.locator('[role="separator"][aria-orientation="horizontal"][aria-valuenow]');
-  const boxes = await borders.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON()));
-  const above = boxes.filter((b) => b.top <= panel.y && b.left < panel.x + panel.width && b.right > panel.x);
-  expect(above.length, 'a row border above the positions panel').toBeGreaterThan(0);
-  return borders.nth(boxes.indexOf(above.reduce((a, b) => (b.top > a.top ? b : a))));
+const ROW_BORDERS = '[role="separator"][aria-orientation="horizontal"][aria-valuenow]';
+
+/** The border a person drags up to make the panel `line` scrolls in taller: the row border nearest above it, whatever the layout calls it. */
+async function borderAbove(page, line) {
+  const index = await line.evaluate((el, borders) => {
+    let box = el.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (!box) return -1;
+    const panel = box.getBoundingClientRect();
+    const all = [...document.querySelectorAll(borders)].map((border) => border.getBoundingClientRect());
+    const above = all.filter((b) => b.top <= panel.top && b.left < panel.right && b.right > panel.left);
+    return all.indexOf(above.sort((a, b) => b.top - a.top)[0]);
+  }, ROW_BORDERS);
+  expect(index, 'a row border above the panel with the closed position').toBeGreaterThanOrEqual(0);
+  return page.locator(ROW_BORDERS).nth(index);
 }
 
 /** Whether `line` is drawn whole: inside the panel it scrolls in, and inside the window. */
@@ -39,7 +46,7 @@ export async function closedWholeInPanel(page, closed, closing) {
   };
   let border;
   while (!(await inView())) {
-    border ??= await borderAbove(page);
+    border ??= await borderAbove(page, closed);
     const at = await border.getAttribute('aria-valuenow', { timeout: 5_000 });
     await border.press('ArrowUp');
     const moved = await expect(border)
