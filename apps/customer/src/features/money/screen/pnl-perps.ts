@@ -112,10 +112,12 @@ export type PerpState = 'read' | 'reading' | 'unread' | 'absent';
 const NO_FIGURE: PnlFigure = { kind: 'none', reason: 'no_trades' };
 const PERPS_LEFT_OUT: PnlFigure = { kind: 'unknown', reason: 'perps_left_out', missing: [{ part: 'perps' }] };
 const PERPS_UNREAD: PnlFigure = { kind: 'unknown', reason: 'perps_unread', missing: [{ part: 'perps' }] };
+const PERPS_READING: PnlFigure = { kind: 'unknown', reason: 'perps_reading', missing: [{ part: 'perps' }] };
 
 export function perpFigures(state: PerpState, book: PerpBook | null, funding: Part | 'reading') {
   const same = (f: PnlFigure) => ({ unrealised: f, closed: f, realised: f, fees: f, result: f });
   if (state === 'unread') return same(PERPS_UNREAD);
+  if (state === 'reading') return same(PERPS_READING);
   if (book === null || !book.any) return same(NO_FIGURE);
   const figure = (usd: Decimal | null): PnlFigure => (usd === null ? NO_FIGURE : { kind: 'value', usd });
   const unrealised = figure(book.unrealisedUsd);

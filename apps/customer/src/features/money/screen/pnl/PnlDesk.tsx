@@ -103,6 +103,8 @@ export function ResultStatement({ parts, hidden }: { parts: StatementParts; hidd
   const funding: Part = parts.funding === 'reading' ? { kind: 'none' } : parts.funding;
   const fees = { spot: negated(parts.fees.spot), perps: negated(parts.fees.perps), total: negated(parts.fees.total) };
   const spotQuiet = parts.spotUnread ? 'Unread' : 'None';
+  const spotFee = parts.fees.spot;
+  const noSpotFees = parts.spotUnread || spotFee.kind === 'none' || (spotFee.kind === 'value' && dec(spotFee.usd) === 0n);
   const perpsQuiet = parts.perps === 'unread' ? 'Unread' : parts.perps === 'reading' ? 'Reading' : 'None';
   const fundingQuiet = parts.funding === 'reading' ? 'Reading' : perpsQuiet;
   const line = (key: string, name: string, sub: string, row: { spot: Part; perps: Part; total: Part }) => (
@@ -168,7 +170,7 @@ export function ResultStatement({ parts, hidden }: { parts: StatementParts; hidd
                   </th>
                   <td data-num="">
                     <span className="pnl-quiet">
-                      {d(parts.spotUnread || parts.fees.spot.kind === 'none' ? spotQuiet : 'Counted above')}
+                      {d(noSpotFees ? spotQuiet : spotFee.kind === 'unknown' ? 'Unknown' : 'Counted above')}
                     </span>
                   </td>
                   <td data-num="" data-trend={trendOf(fees.perps, hidden)}>

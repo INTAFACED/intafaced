@@ -516,10 +516,13 @@ describe('perpetuals in the result (#16581)', () => {
     });
   });
 
-  // Catches: positions that could not be read shown as if there were none.
-  it('positions that could not be read are named, never left out in silence', () => {
-    const figures = withPerps(pnlFigures(book(), [row('BTC', '1', '250')], now), perpFigures('unread', null, { kind: 'none' }));
-    expect(figures.unrealised).toEqual({ kind: 'unknown', reason: 'perps_unread', missing: [{ part: 'perps' }], known: '50' });
+  // Catches: positions that could not be read, or are still being read, shown as if there were none.
+  it.each([
+    ['unread', 'perps_unread'],
+    ['reading', 'perps_reading'],
+  ] as const)('positions that are %s are named, never left out in silence', (state, reason) => {
+    const figures = withPerps(pnlFigures(book(), [row('BTC', '1', '250')], now), perpFigures(state, null, { kind: 'none' }));
+    expect(figures.unrealised).toEqual({ kind: 'unknown', reason, missing: [{ part: 'perps' }], known: '50' });
   });
 });
 

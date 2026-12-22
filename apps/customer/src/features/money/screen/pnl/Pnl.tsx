@@ -22,7 +22,7 @@ import {
 } from '@intafaced/ui/app';
 import { AppScope } from '../../../../shared/app-system';
 import { moneyCopy } from '../copy';
-import { navigate, refusalCopy, useTickers, num, marketName, marketCoin, sharedNames, venueNote } from '../deps';
+import { dec, navigate, refusalCopy, useTickers, num, marketName, marketCoin, sharedNames, venueNote } from '../deps';
 import { MissingCost, basisRefusalWords } from './MissingCost';
 import { ChooseField, TextField } from '@intafaced/ui/app';
 import { Amount, Card, ErrorNote, Pressed, RefusedNote, TableBox } from './parts';
@@ -666,7 +666,7 @@ function ClosedCard({
     >
       {count === 0 ? (
         <p data-testid="money-note" className="app-pline">
-          {t('No sales yet')}
+          {t('Nothing closed yet')}
         </p>
       ) : (
         <Rows label={t('Closed')}>
@@ -1596,8 +1596,18 @@ export default function Pnl({ search = '' }: { search?: string }) {
     </AppScope>
   );
 
+  const ready = book.status === 'ready' ? book.data : null;
+  const bookEmpty =
+    ready === null ||
+    view === null ||
+    (ready.assets.every((a) => a.openQty === '0' && a.uncountedQty === '0') &&
+      ready.sales.length === 0 &&
+      ready.venue?.status !== 'unavailable');
+
+  // With no coin to show, "no trades yet" is said only once the positions are read.
+  const loading = book.status === 'loading' || (ready !== null && bookEmpty && perpsState === 'reading');
   let state: ReactNode = null;
-  if (book.status === 'loading') {
+  if (loading) {
     state = panel(<Skel rows={3} label={t('Profit and loss')} />);
   } else if (book.status === 'error') {
     state = panel(<ErrorNote title={t('Couldn’t load your profit and loss')} onRetry={book.retry} retryLabel={t('Try again')} />);
@@ -1607,7 +1617,6 @@ export default function Pnl({ search = '' }: { search?: string }) {
     state = panel(<RefusedNote words={refusalCopy(book.code)} />);
   }
   if (state !== null && desk) {
-    const loading = book.status === 'loading';
     const perpCoins = coinResults({
       assets: [],
       sales: [],
@@ -1652,15 +1661,8 @@ export default function Pnl({ search = '' }: { search?: string }) {
     );
   }
 
-  const ready = book.status === 'ready' ? book.data : null;
-  const bookEmpty =
-    ready === null ||
-    view === null ||
-    (ready.assets.every((a) => a.openQty === '0' && a.uncountedQty === '0') &&
-      ready.sales.length === 0 &&
-      ready.venue?.status !== 'unavailable');
-
-  if (bookEmpty && !hasPerps && desk) {
+  const nothing = bookEmpty && !hasPerps && !perpsUnread;
+  if (nothing && desk) {
     return (
       <EmptyPage
         copy={copy}
@@ -1686,7 +1688,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
       />
     );
   }
-  if (bookEmpty && !hasPerps) {
+  if (nothing) {
     return frame(
       <EmptyPage
         copy={copy}
@@ -1713,7 +1715,8 @@ export default function Pnl({ search = '' }: { search?: string }) {
         ? { kind: 'unknown', reason: 'cost_unknown', missing: [{ part: 'fees' }] }
         : { kind: 'value', usd: data.feesUsd };
   const feesShown = wholeUsd(addFigures(spotFees, perpFigure.fees));
-  const perpsBeside: PerpsBeside = !hasPerps ? 'none' : first === null ? 'only' : 'some';
+  const noSpotFees = data !== null && data.feesUsd !== null && dec(data.feesUsd) === 0n;
+  const perpsBeside: PerpsBeside = !hasPerps && !perpsUnread ? 'none' : first === null ? 'only' : 'some';
   const reasons = data === null ? [] : data.residuals.flatMap((code) => (RESIDUAL_COPY[code] ? [RESIDUAL_COPY[code]!] : []));
   const canChoose = data !== null && !data.preview && data.choices.status === 'saved';
   const save = canChoose ? saver.save : null;
@@ -1765,7 +1768,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
           </a>
         </p>
       ) : null}
-      {data !== null ? (
+      {data !== null && !(hasPerps && noSpotFees) ? (
         <p data-testid="money-note" className="app-pline" data-figure="fees">
           {t(hasPerps ? 'Coin fees' : 'Trading fees')}{' '}
           {data.feesUsd === null ? t('Trading fees unknown') : <Amount value={num.money(data.feesUsd)} hidden={hideBalances} />}{' '}

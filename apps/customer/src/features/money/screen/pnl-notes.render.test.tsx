@@ -88,7 +88,8 @@ describe('the notes on profit and loss are plain words (#13190)', () => {
 });
 
 // Catches: Home showing the positions of the person's saved trading accounts while this page says it has none, whenever no
-// wallet is connected in this browser (#16581); each page picks its accounts itself, so no type sees them differ.
+// wallet is connected in this browser (#16581); each page picks its accounts itself, so no type sees them differ. And the fees
+// and results of closed perpetuals dropped unsaid when the venue's list of markets, which tells them from coins, fails.
 it('with no wallet connected it counts every trading account the person has saved, as Home does', async () => {
   const [one, two] = ['0x' + '1'.repeat(40), '0x' + '2'.repeat(40)];
   const at = '2026-12-22T15:00:00.000Z';
@@ -107,13 +108,14 @@ it('with no wallet connected it counts every trading account the person has save
     maintenanceMargin: { known: false },
   });
   const venue = (value: unknown) => Response.json({ venueId: 'test-venue', test: true, asOf: at, reportedAt: at, value });
+  let fills: unknown[] = [];
   const api = createApiClient({
     fetch: async (input) => {
       const url = String(input);
       if (url.includes('venueWallet.status'))
         return Response.json({ result: { data: { connections: [one, two].map(connection), made: { address: one, status: 'live' } } } });
       if (url.includes('/venue/positions')) return venue([position(url.includes(two) ? '-0.05' : '-0.15')]);
-      if (url.includes('/venue/fills')) return venue([]);
+      if (url.includes('/venue/fills')) return venue(fills);
       return new Response(null, { status: 503 });
     },
   });
@@ -121,4 +123,21 @@ it('with no wallet connected it counts every trading account the person has save
     ok: true,
     data: { book: { unrealisedUsd: '-0.2' } },
   });
+  fills = [
+    {
+      fillId: 'f1',
+      venueClientOrderId: null,
+      symbol: 'ETH-PERP',
+      side: 'sell',
+      price: '1700',
+      amount: '1',
+      role: 'taker',
+      venueFee: '0.04',
+      builderFee: '0',
+      feeAsset: 'USDC',
+      realisedPnl: '2',
+      filledAt: at,
+    },
+  ];
+  expect(await readPerps(api, null, at, new AbortController().signal)).toMatchObject({ ok: false });
 });

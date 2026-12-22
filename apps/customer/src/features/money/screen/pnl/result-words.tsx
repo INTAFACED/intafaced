@@ -30,6 +30,7 @@ const FIGURE_COPY: Record<
   | 'Figure no price'
   | 'Figure spot unread'
   | 'Figure perps unread'
+  | 'Figure perps reading'
   | 'Figure perps left out'
   | 'Figure no trades'
   | 'Figure no open lots'
@@ -38,6 +39,7 @@ const FIGURE_COPY: Record<
   no_price: 'Figure no price',
   spot_unread: 'Figure spot unread',
   perps_unread: 'Figure perps unread',
+  perps_reading: 'Figure perps reading',
   perps_left_out: 'Figure perps left out',
   no_trades: 'Figure no trades',
   no_open_lots: 'Figure no open lots',

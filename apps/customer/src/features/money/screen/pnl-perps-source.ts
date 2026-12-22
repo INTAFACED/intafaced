@@ -44,6 +44,8 @@ export async function readPerps(api: Api, inUse: string | null, since: string, s
   }
   const perps = new Set(markets.ok ? markets.data.value.filter((m) => m.kind === 'perpetual').map((m) => m.symbol) : []);
   for (const p of positions) perps.add(p.symbol);
+  // Without the venue's list, a trade in a market with no open position can't be told apart from a coin trade.
+  if (!markets.ok && fills.some((fill) => !perps.has(fill.symbol))) return markets;
   return { ok: true as const, data: { book: perpBook(positions, fills, perps), asOf } };
 }
 

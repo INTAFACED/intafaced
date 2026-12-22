@@ -223,7 +223,7 @@ export type PnlFigure =
   | { kind: 'value'; usd: Decimal }
   | {
       kind: 'unknown';
-      reason: Cause | 'spot_unread' | 'perps_unread' | 'perps_left_out';
+      reason: Cause | 'spot_unread' | 'perps_unread' | 'perps_reading' | 'perps_left_out';
       missing: readonly PnlMissing[];
       /** The part that is known. The whole stays unknown (J-portfolio-02 #6), and the screen says both. */
       known?: Decimal;
