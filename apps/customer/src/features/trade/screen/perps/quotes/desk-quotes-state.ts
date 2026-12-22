@@ -72,7 +72,7 @@ export function quoteRows(symbols: readonly string[], snapshot: DeskQuotes | nul
 
 const HUNDRED = dec('100');
 
-export function dayMove(row: Pick<QuoteRow, 'last' | 'price24hAgo'>): { readonly change: string; readonly ratio: string } | null {
+function dayMove(row: Pick<QuoteRow, 'last' | 'price24hAgo'>): { readonly change: string; readonly ratio: string } | null {
   const last = dec(row.last);
   const prev = dec(row.price24hAgo);
   if (last === null || prev === null) return null;

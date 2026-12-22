@@ -38,7 +38,7 @@ test('desk at 1440x900: the market search popup shows its box, chips and results
   await page.getByTestId('perps-watchlist-add').click();
   const search = page.getByRole('dialog', { name: 'Search markets' });
   await expect(search).toBeVisible();
-  await expect(search.getByRole('textbox', { name: 'Search markets', exact: true })).toBeFocused();
+  await expect(search.getByRole('combobox', { name: 'Search markets', exact: true })).toBeFocused();
   await expect(search.locator('.pdm-hit').first()).toBeVisible();
 
   const seen = await search.evaluate((popup) => {
