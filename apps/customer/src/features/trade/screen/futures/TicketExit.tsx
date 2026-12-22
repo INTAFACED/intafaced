@@ -79,16 +79,17 @@ export function TicketExit({
           className="lt-note pdt-exit-says"
           data-testid={`venue-ticket-${kind}-result`}
           data-price={price}
-          data-money={result.money}
-          data-side={result.money.startsWith('-') ? 'loss' : 'gain'}
+          data-money={result.money ?? undefined}
+          data-side={result.money === null ? undefined : result.money.startsWith('-') ? 'loss' : 'gain'}
         >
           <span>
-            {e(result.money.startsWith('-') ? 'Exit says lose' : 'Exit says win', {
-              price: displayAmount(price),
-              money: hide(displayCents(unsigned(result.money))),
-              quote,
-            })}
-            , {e(result.afterFees ? 'Exit after fees' : 'Exit before fees')}
+            {result.money === null
+              ? e('Exit says at', { price: displayAmount(price) })
+              : `${e(result.money.startsWith('-') ? 'Exit says lose' : 'Exit says win', {
+                  price: displayAmount(price),
+                  money: hide(displayCents(unsigned(result.money))),
+                  quote,
+                })}, ${e(result.afterFees ? 'Exit after fees' : 'Exit before fees')}`}
           </span>
           <span>
             {onMargin === null
