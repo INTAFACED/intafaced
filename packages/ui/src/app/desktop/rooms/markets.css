@@ -741,6 +741,9 @@
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='funding'] {
       display: none;
     }
+    .mk-grid th[data-col='volume'] {
+      inline-size: 7.5em;
+    }
   }
   @container mk-table (max-width: 787px) {
     .mk-grid :is(th, td)[data-col='hold'] {
@@ -1710,6 +1713,11 @@
     }
     .cw-page[data-workbench] .cw > .cw-titlerow + .cw-bar {
       padding-inline-start: var(--mk-gutter);
+    }
+  }
+  @media (max-width: 1365px) {
+    .mk-overview {
+      grid-template-columns: minmax(0, 1fr) calc(var(--mk-rail) + var(--app-sp-4)) var(--mk-rail);
     }
   }
   @media (max-width: 1279px) {
