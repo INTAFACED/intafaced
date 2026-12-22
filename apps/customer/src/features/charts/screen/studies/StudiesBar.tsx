@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { intervalMs } from '../../../../shared/chart-intervals';
 import { useChartMoves } from '../../../../shared/chart-moves';
 import { useWhenSet } from '../../../../shared/outside';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
 import { createPortal } from 'react-dom';
-import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import type { Candle, Loadable } from '../../../../data/types';
 import { useSession } from '../../../session';
 import { useDeviceSetting } from '../../../trade';
@@ -342,7 +342,7 @@ export function StudiesBar({
       shown.flatMap((s) => {
         if (s.kind !== 'htf-sma') return [];
         const wanted = (ALL_INTERVALS as readonly string[]).includes(s.inputs.interval ?? '') ? (s.inputs.interval as ChartInterval) : null;
-        return wanted !== null && TIMEFRAME_MS[wanted] > TIMEFRAME_MS[interval] ? [{ id: s.id, interval: wanted }] : [];
+        return wanted !== null && intervalMs(wanted) > intervalMs(interval) ? [{ id: s.id, interval: wanted }] : [];
       }),
     [shown, interval],
   );
@@ -379,7 +379,7 @@ export function StudiesBar({
       tape: needsTape ? feeds?.tape : undefined,
       funding: needsFunding ? feeds?.funding : undefined,
       percent,
-      replayEnd: replaying && bars.length > 0 ? bars[bars.length - 1]!.t + TIMEFRAME_MS[interval] : undefined,
+      replayEnd: replaying && bars.length > 0 ? bars[bars.length - 1]!.t + intervalMs(interval) : undefined,
       held,
     };
     return shown.map((study) => ({ study, result: computeStudy(study, ctx) }));
