@@ -96,10 +96,7 @@
         // sign.html starts it: the separate signing page.
         "src/features/protocol/post-quantum/signing/main.tsx",
         "tests/real-app/fail-fast-once.mjs",
-        // pay.browser.pw.mjs starts it in the page by its URL (`/src/features/pay/PayRoutes.tsx`).
-        "src/features/pay/PayRoutes.tsx",
-        // Started by path: the More tests' Playwright config starts browser-harness.mjs; copy.ts names gen-copy.mjs as the generator it is written by.
-        "src/features/more/browser-harness.mjs",
+        // copy.ts names gen-copy.mjs as the generator it is written by.
         "src/features/trade/screen/copybots/gen-copy.mjs",
         // Run by hand against a dev server (P2P_COPY_BASE_URL): a money test of the pay checkout and P2P offer pages'
         // not-found copy and that Try again sends no payment mutation; kept under the test rule (project-state d76).
