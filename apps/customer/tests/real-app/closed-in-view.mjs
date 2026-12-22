@@ -1,7 +1,14 @@
 import { expect } from '@playwright/test';
 
-/** The border between the P&L layout's Closed trades and its Positions panel. */
-const BORDER = 'Resize Closed trades and Positions and orders';
+/** The border a person drags up to make the panel taller: the row border nearest above it, whatever the layout calls it. */
+async function borderAbove(page) {
+  const panel = await page.getByTestId('venue-blotter').boundingBox();
+  const borders = page.locator('[role="separator"][aria-orientation="horizontal"][aria-valuenow]');
+  const boxes = await borders.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON()));
+  const above = boxes.filter((b) => b.top <= panel.y && b.left < panel.x + panel.width && b.right > panel.x);
+  expect(above.length, 'a row border above the positions panel').toBeGreaterThan(0);
+  return borders.nth(boxes.indexOf(above.reduce((a, b) => (b.top > a.top ? b : a))));
+}
 
 /** Whether `line` is drawn whole: inside the panel it scrolls in, and inside the window. */
 const whole = (line) =>
@@ -14,7 +21,7 @@ const whole = (line) =>
   });
 
 /**
- * A closed position and every fill that closed it, brought into view together in the P&L layout's Positions panel
+ * A closed position and every fill that closed it, brought into view together in the desk's Positions panel
  * (J-derivatives-01 #10): the History headings on top where the panel is tall enough for them too, else the closed row.
  *
  * How many parts a close fills in is the venue's to choose, and the panel at its preset height shows only a few closing
@@ -30,8 +37,9 @@ export async function closedWholeInPanel(page, closed, closing) {
     await closed.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     return all();
   };
-  const border = page.getByRole('separator', { name: BORDER, exact: true });
+  let border;
   while (!(await inView())) {
+    border ??= await borderAbove(page);
     const at = await border.getAttribute('aria-valuenow', { timeout: 5_000 });
     await border.press('ArrowUp');
     const moved = await expect(border)

@@ -81,14 +81,17 @@ for (const [width, height, feedback] of [
   });
 
 // Catches: every row of a taller panel going to the older closed positions, so a close filled in three or more parts never shows whole beside its fills.
-for (const [parts, older] of [
-  [3, 1],
-  [4, 1],
-  [8, 1],
-  [3, 17],
-  [6, 17],
+// Also a helper that knows only one layout's border: the desk opens on Summit, whose borders have another name.
+for (const [layout, parts, older] of [
+  ['P&L', 3, 1],
+  ['P&L', 4, 1],
+  ['P&L', 8, 1],
+  ['P&L', 3, 17],
+  ['P&L', 6, 17],
+  ['Summit', 3, 1],
+  ['Summit', 8, 17],
 ])
-  test(`P&L layout at 1440x900: a position closed in ${parts} parts after ${older} older shows whole with every closing fill, the panel made taller when they need it`, async ({
+  test(`${layout} layout at 1440x900: a position closed in ${parts} parts after ${older} older shows whole with every closing fill, the panel made taller when they need it`, async ({
     page,
   }) => {
     const at = (seconds) => new Date(DEMO_NOW - seconds * 1000).toISOString();
@@ -120,14 +123,17 @@ for (const [parts, older] of [
         }),
       ),
     );
-    await page.getByTestId('perps-layout-add').click();
-    await page.getByTestId('perps-preset-pnl').click();
+    if (layout === 'P&L') {
+      await page.getByTestId('perps-layout-add').click();
+      await page.getByTestId('perps-preset-pnl').click();
+    }
     const blotter = page.getByTestId('venue-blotter');
     await blotter.getByRole('button', { name: 'History', exact: true }).click();
     const closed = blotter.locator(`tr[data-closed="BTC-PERP"][data-closed-at="${closes.at(-1).filledAt}"]`);
     const closing = closes.map(({ fillId }) => ({ fillId, line: blotter.locator(`tr[data-fill="${fillId}"]`) }));
     for (const { line } of closing) await expect(line).toHaveCount(1);
     await expect(blotter.locator('tr[data-closed]')).toHaveCount(older + 1);
+    if (layout !== 'P&L') return closedWholeInPanel(page, closed, closing);
     const border = page.getByRole('separator', { name: 'Resize Closed trades and Positions and orders', exact: true });
     const preset = Number(await border.getAttribute('aria-valuenow'));
     await closedWholeInPanel(page, closed, closing);
