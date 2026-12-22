@@ -17,7 +17,6 @@ import { OneClickBar, cancelOutcome, type CancelOutcome } from './OneClick';
 import type { LadderPick } from './OrderFlow';
 import { DEFAULT_DOM, isDomSetting, type DomSetting } from './order-flow';
 import { flowCopy } from './order-flow-copy';
-import { useInstantPlacement } from './instant';
 import { VenueOrderFlow } from './VenueOrderFlow';
 import { flowMarketOf, shownMarketAt } from './venue-flow';
 import { spotVenueCopy } from './venue-copy';
@@ -48,6 +47,8 @@ import { PendingCheck } from './VenuePending';
 import { finishedSpotOrders, useCancelledOrders, useFilledOrders } from './venue-order-reads';
 import type { DeskFrame } from '../futures/VenueFuturesDesk';
 import { SpotDeskFrame, SpotTables } from './VenueSpotParts';
+import { useOrderDrop } from '../futures/order-drop';
+import type { CancelTerms } from '../futures/stop-cover';
 import { useSummit } from '../summit/summit-context';
 import { useAppProduct } from '@intafaced/ui/product';
 import { openDeskOn } from './ticket-handoff';
@@ -134,7 +135,7 @@ export function VenueSpotDesk({
   );
   const activeType: VenueOrderType = offeredTypes.includes(type) ? type : 'limit';
   const { rates, feeLine } = useTicketRates(market, status);
-  async function cancel(order: VenueOrder): Promise<CancelOutcome> {
+  async function cancel(order: VenueOrder, terms: CancelTerms = {}): Promise<CancelOutcome> {
     if (!order.venueClientOrderId) return 'refused';
     const key = placedKeys?.get(order.venueClientOrderId) ?? cancelledKeys.find((c) => c.clientOrderId === order.venueClientOrderId)?.key;
     if (!key) {
@@ -142,20 +143,21 @@ export function VenueSpotDesk({
       const id = order.venueClientOrderId;
       const batch = await run(
         { kind: 'cancel_orders', orders: [{ symbol: order.symbol, venueClientOrderId: id }] },
-        { actionKey: keys.cancelBatch(owner, `one-${draftId()}`), removesStop: true },
+        { actionKey: keys.cancelBatch(owner, `one-${draftId()}`), ...terms },
       );
       setLastResult(batch);
       if (batch.kind === 'outcome' && batch.outcome.accepted) setCancelledElsewhere((now) => (now.includes(id) ? now : [...now, id]));
       account.reload();
       return cancelOutcome(batch);
     }
-    const answer = await run({ kind: 'cancel_order', symbol: order.symbol, clientOrderKey: key });
+    const answer = await run({ kind: 'cancel_order', symbol: order.symbol, clientOrderKey: key }, terms);
     setLastResult(answer);
     if (answer.kind === 'outcome' && answer.outcome.accepted)
       setCancelledKeys((now) => (now.some((c) => c.key === key) ? now : [...now, { key, clientOrderId: order.venueClientOrderId! }]));
     account.reload();
     return cancelOutcome(answer);
   }
+  const drop = useOrderDrop({ owner, markets, send: cancel });
   const { timeZone, quickSizes } = usePreferences();
   const [dom, setDom] = useDeviceSetting<DomSetting>('trade-desk-dom', DEFAULT_DOM, isDomSetting);
   const [domRevealed, setDomRevealed] = useState(false);
@@ -164,7 +166,6 @@ export function VenueSpotDesk({
     setDom((now) => ({ ...now, open: !now.open }));
   };
   const closeDom = () => setDom((now) => ({ ...now, open: false }));
-  const instant = useInstantPlacement();
   const [clicked, setClicked] = useState({ symbol: market.symbol, amount: '' });
   const clickAmount = clicked.symbol === market.symbol ? clicked.amount : '';
   const setClickAmount = (amount: string) => setClicked({ symbol: market.symbol, amount });
@@ -175,7 +176,7 @@ export function VenueSpotDesk({
   const flowMarket = useMemo(() => flowMarketOf(shown), [shown]);
   const hasBest = best.data !== null;
   const reference = useMemo(() => (hasBest ? { bestBid, bestAsk } : null), [hasBest, bestBid, bestAsk]);
-  const pick = (side: VenueSide, kind: VenueOrderType, price: string, amount: string, instantOk = true) => {
+  const pick = (side: VenueSide, kind: VenueOrderType, price: string, amount: string) => {
     if (!offeredTypes.includes(kind)) return;
     setType(kind);
     setTicketSide(side);
@@ -185,7 +186,6 @@ export function VenueSpotDesk({
       price: kind === 'limit' ? price : '',
       amount,
       worst: worstNow,
-      instant: instantOk && instant.on && kind === 'limit',
     });
   };
   const onLadderPick = (p: LadderPick) =>
@@ -295,12 +295,9 @@ export function VenueSpotDesk({
       onSetting={setDom}
       onPick={onLadderPick}
       onClose={closeDom}
-      instant={instant.on}
       oneClick={
         <OneClickBar
           market={flowMarket}
-          instant={instant}
-          zone={timeZone}
           presets={quickSizes}
           clickAmount={clickAmount}
           onAmount={setClickAmount}
@@ -309,7 +306,7 @@ export function VenueSpotDesk({
           onCloseAll={(amount, price) => pick('sell', 'limit', price, amount)}
         />
       }
-      cancelOne={cancel}
+      cancelOne={(order) => cancel(order)}
       onCancelled={account.reload}
       reveal={domRevealed}
     />
@@ -435,7 +432,7 @@ export function VenueSpotDesk({
       </p>
     ) : null;
   const rules = <VenueMarketRules market={market} venueName={status.venue.displayName} />;
-  const orderReads = { status, market, markets, owner, account, run, cancel, finished, tagOf };
+  const orderReads = { status, market, markets, owner, account, run, cancel: drop.cancel, finished, tagOf };
   const bottom = (
     <SpotTables
       orders={orderReads}
@@ -450,6 +447,7 @@ export function VenueSpotDesk({
   );
   const dialogs = (
     <>
+      {drop.review}
       {dialog === 'deposit' && owner ? (
         <DepositDialog
           route={route}
@@ -476,6 +474,7 @@ export function VenueSpotDesk({
     <SpotDeskFrame
       frame={frame}
       orders={orderReads}
+      shown={shown}
       keys={{
         openTicket,
         side: ticketSide,
@@ -488,7 +487,7 @@ export function VenueSpotDesk({
         handles: { buy: buyHandle, sell: sellHandle },
         fill: (side, fill) => {
           const ticket = (side === 'buy' ? buyHandle : sellHandle).current;
-          if (fill.price && fill.review !== false) return pick(side, 'limit', fill.price, fill.size, false);
+          if (fill.price && fill.review !== false) return pick(side, 'limit', fill.price, fill.size);
           if (fill.price && offeredTypes.includes('limit')) {
             setType('limit');
             ticket?.price(fill.price);
