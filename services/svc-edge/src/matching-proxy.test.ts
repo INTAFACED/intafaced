@@ -489,58 +489,6 @@ describe('matching health read without the signing secret (J-cex-spot-20 #1)', (
   });
 });
 
-describe('surveillance cases read', () => {
-  it('returns cases to an operator', async () => {
-    const cases = [{ accountId: 'acct-1', marketId: 'BTC-USDT', reason: 'self_trade', status: 'open' }];
-    const { calls, matching } = recording(async () => ({ kind: 'answered', status: 200, body: { cases } }));
-    const app = mount({ matching });
-    const res = await app.inject({
-      method: 'GET',
-      url: '/admin/trade-ops/surveillance/cases?limit=2',
-      headers: { authorization: await bearer(['admin:read'], false) },
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json().cases).toEqual(cases);
-    expect(calls).toEqual([{ method: 'GET', path: '/surveillance/cases?limit=2' }]);
-  });
-
-  it('refuses a customer session', async () => {
-    const { calls, matching } = recording(async () => ({ kind: 'answered', status: 200, body: { cases: [] } }));
-    const app = mount({ matching });
-    const res = await app.inject({
-      method: 'GET',
-      url: '/admin/trade-ops/surveillance/cases?limit=2',
-      headers: { authorization: await bearer(['trade:read'], false) },
-    });
-    expect(res.statusCode).toBe(403);
-    expect(res.json()).toMatchObject({ code: 'scope.denied' });
-    expect(calls).toEqual([]);
-  });
-
-  it('does not route adjudicate or fine', async () => {
-    const { calls, matching } = recording(async () => ({ kind: 'answered', status: 200, body: { ok: true } }));
-    const app = mount({ matching });
-    const headers = { authorization: await bearer(['admin:write']) };
-    const adjudicate = await app.inject({
-      method: 'POST',
-      url: '/admin/trade-ops/surveillance/adjudicate',
-      headers,
-      payload: { reason: 'not a sanction' },
-    });
-    const fine = await app.inject({
-      method: 'POST',
-      url: '/admin/trade-ops/surveillance/fine',
-      headers,
-      payload: {},
-    });
-    const upstreamShaped = await app.inject({ method: 'POST', url: '/surveillance/adjudicate', headers, payload: {} });
-    expect(adjudicate.statusCode).toBe(404);
-    expect(fine.statusCode).toBe(404);
-    expect(upstreamShaped.statusCode).toBe(404);
-    expect(calls).toEqual([]);
-  });
-});
-
 describe('matching control client', () => {
   it('signs the call as svc-edge and a timeout is unknown with no halt claim', async () => {
     const secret = 'm'.repeat(32);

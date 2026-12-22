@@ -45,6 +45,30 @@ pub fn own_move_key(move_id: &str) -> String {
     format!("bank.transfer.own-move:{}:1", move_id.to_lowercase())
 }
 
+/// Where a move from Spending ends: `In` goes on from the wallet to the trading account, `Out` is a withdrawal that
+/// stays in the wallet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    In,
+    Out,
+}
+
+impl Direction {
+    pub fn word(self) -> &'static str {
+        match self {
+            Direction::In => "in",
+            Direction::Out => "out",
+        }
+    }
+
+    fn asked(input: &Value) -> Direction {
+        match input.get("direction").as_str() {
+            Some("out") => Direction::Out,
+            _ => Direction::In,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     pub id: String,
@@ -182,6 +206,7 @@ fn conflict() -> Refusal {
 }
 
 pub struct ToWallet<'a> {
+    pub direction: Direction,
     pub move_id: &'a str,
     pub asset_id: &'a str,
     pub amount: &'a str,
@@ -206,7 +231,13 @@ pub fn to_wallet(d: &Deps<'_>, user_id: &str, input: &ToWallet<'_>) -> Result<Js
             "The wallet must be an EVM address. Nothing was sent.",
         ));
     }
-    let message = wallet::own_move_message(&move_id, &wallet, asset_id, &format_amount(amount));
+    let message = wallet::own_move_message(
+        input.direction,
+        &move_id,
+        &wallet,
+        asset_id,
+        &format_amount(amount),
+    );
     if wallet::recover_personal_sign_address(&message, input.wallet_signature).as_deref()
         != Some(wallet.as_str())
     {
@@ -220,7 +251,14 @@ pub fn to_wallet(d: &Deps<'_>, user_id: &str, input: &ToWallet<'_>) -> Result<Js
     let Some(deliver) = d.w.own_moves.deliver.as_ref() else {
         return Err(refuse(
             "bank.own_move_rail_unset",
-            "Your partner bank has no way to send to a wallet connected here, so nothing can move to your trading account. Nothing was sent.",
+            match input.direction {
+                Direction::In => {
+                    "Your partner bank has no way to send to a wallet connected here, so nothing can move to your trading account. Nothing was sent."
+                }
+                Direction::Out => {
+                    "Your partner bank has no way to send to a wallet connected here, so nothing can be withdrawn to it. Nothing was sent."
+                }
+            },
         ));
     };
     assert_security_lock_open(d.t.w.lock.as_ref(), user_id, "a move to your wallet")?;
@@ -231,7 +269,11 @@ pub fn to_wallet(d: &Deps<'_>, user_id: &str, input: &ToWallet<'_>) -> Result<Js
         "a move to your wallet",
     )?;
     let same = |r: &Row| {
-        r.user_id == user_id && r.asset_id == asset_id && r.amount == amount && r.wallet == wallet
+        r.user_id == user_id
+            && r.direction == input.direction.word()
+            && r.asset_id == asset_id
+            && r.amount == amount
+            && r.wallet == wallet
     };
     let label = Some(bank.label());
     match row(d, &move_id)? {
@@ -262,8 +304,15 @@ pub fn to_wallet(d: &Deps<'_>, user_id: &str, input: &ToWallet<'_>) -> Result<Js
             with(d.store(), |c| {
                 c.execute(
                     "INSERT INTO bank.own_moves (id, user_id, direction, asset_id, amount, wallet, status) \
-                     VALUES ($1::text::uuid, $2, 'in', $3, $4::text::numeric, $5, 'opening') ON CONFLICT (id) DO NOTHING",
-                    &[&move_id, &user_id, &asset_id, &format_amount(amount), &wallet],
+                     VALUES ($1::text::uuid, $2, $3, $4, $5::text::numeric, $6, 'opening') ON CONFLICT (id) DO NOTHING",
+                    &[
+                        &move_id,
+                        &user_id,
+                        &input.direction.word(),
+                        &asset_id,
+                        &format_amount(amount),
+                        &wallet,
+                    ],
                 )
                 .map_err(|e| pg(&e))
             })?;
@@ -355,6 +404,12 @@ pub fn record_deposit(
     let Some(r) = row(d, &move_id)?.filter(|r| r.user_id == user_id) else {
         return Err(refuse("bank.own_move_not_found", "No such move of yours."));
     };
+    if r.direction == Direction::Out.word() {
+        return Err(refuse(
+            "bank.own_move_conflict",
+            "This was a withdrawal to your wallet, so it has no deposit. Nothing was recorded.",
+        ));
+    }
     if r.status != "sent" {
         return Err(refuse(
             "bank.own_move_conflict",
@@ -431,15 +486,19 @@ fn require_step_up(d: &Deps<'_>, ctx: &Ctx<'_>, input: &Value) -> Result<(), Ref
         return Err(Refusal::Other("no principal".to_owned()));
     };
     let field = |k: &str| (k.to_owned(), text(input, k).to_owned());
+    let mut fields = vec![
+        ("actor".to_owned(), p.user_id.clone()),
+        field("moveId"),
+        field("assetId"),
+        field("amount"),
+        field("wallet"),
+    ];
+    if input.get("direction").as_str().is_some() {
+        fields.push(field("direction"));
+    }
     let binding = Binding {
         action_type: STEP_UP_ACTION,
-        fields: vec![
-            ("actor".to_owned(), p.user_id.clone()),
-            field("moveId"),
-            field("assetId"),
-            field("amount"),
-            field("wallet"),
-        ],
+        fields,
         operation_key: text(input, "moveId").to_owned(),
     };
     Gate {
@@ -467,6 +526,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         "ownMoves.message" => Ok(Json::obj([(
             "message",
             Json::str(wallet::own_move_message(
+                Direction::asked(input),
                 text(input, "moveId"),
                 text(input, "wallet"),
                 text(input, "assetId"),
@@ -478,6 +538,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
                 d,
                 user,
                 &ToWallet {
+                    direction: Direction::asked(input),
                     move_id: text(input, "moveId"),
                     asset_id: text(input, "assetId"),
                     amount: text(input, "amount"),

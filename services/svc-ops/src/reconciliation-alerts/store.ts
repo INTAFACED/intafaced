@@ -128,10 +128,6 @@ export class ReconciliationAlertStore {
     this.newId = options.newId ?? randomUUID;
   }
 
-  get repeatSeconds(): number | null {
-    return this.options.repeatSeconds;
-  }
-
   async cursor(): Promise<ReconciliationEvaluationCursor | null> {
     const [row] = await this.sql<{ cursor_finished_at: string | null; cursor_run_id: string | null }[]>`
       SELECT cursor_finished_at, cursor_run_id FROM ops.reconciliation_feed WHERE source = ${SOURCE}

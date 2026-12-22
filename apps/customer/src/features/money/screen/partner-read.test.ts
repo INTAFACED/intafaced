@@ -43,7 +43,11 @@ describe('the partner read on Assets', () => {
       ),
     });
     expect(partlyRead(part(kyc))).toBe(false);
-    expect(partlyRead(part({ ok: false, reason: 'unreachable', status: 502, message: 'bad gateway' }))).toBe(true);
+    // The Money page said “couldn’t be read” and “Not known” for the same account (beta, 23 Dec 2026).
+    expect(part(kyc).standing.parts.find((p) => p.id === 'partner')).toMatchObject({ state: 'unread', unopened: true });
+    const silent = part({ ok: false, reason: 'unreachable', status: 502, message: 'bad gateway' });
+    expect(partlyRead(silent)).toBe(true);
+    expect(silent.standing.parts.find((p) => p.id === 'partner')).not.toHaveProperty('unopened');
     expect(partlyRead(part(kyc, { state: 'unread' }))).toBe(true);
     expect(partlyRead(part(kyc, { ...read, missing: ['PURR'] }))).toBe(true);
   });

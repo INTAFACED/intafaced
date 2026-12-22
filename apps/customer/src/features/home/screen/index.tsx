@@ -276,8 +276,7 @@ function StandingStrip({ hidden, onSpendable, inline }: { hidden: boolean; onSpe
   const split =
     !hidden &&
     !standing.reading &&
-    !standing.unread.length &&
-    standing.parts.every((part) => part.missing.length === 0) &&
+    standing.parts.every((part) => (part.state !== 'unread' || part.unopened) && part.missing.length === 0) &&
     wallet !== null &&
     venue !== null &&
     wallet >= 0n &&
