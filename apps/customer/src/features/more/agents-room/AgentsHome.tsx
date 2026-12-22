@@ -53,7 +53,7 @@ import { allowanceLeft, fleetFigures, pauseAgents, readFleet, stateOf, templateI
 import { changeTone, shortAddress, useAgentNames } from './agent-words';
 import { activityItems } from './activity';
 import { agentsDeskCopy } from './agents-desk-copy';
-import { ChosenAgent, DeskFigures, FleetDesk } from './AgentsDesk';
+import { ChosenAgent, DeskFigures, EmptyFigures, FleetDesk } from './AgentsDesk';
 import '@intafaced/ui/app/rooms/agents.css';
 
 const NEW_AGENT = '/agents/new';
@@ -162,9 +162,7 @@ export function AgentsHome({
                 fleet.resource.data.agents.length > 0 ? (
                   <DeskFigures fleet={fleet.resource.data} />
                 ) : (
-                  <div className="ag-figs">
-                    <Hero fleet={fleet.resource.data} />
-                  </div>
+                  <EmptyFigures />
                 )
               ) : (
                 <AppRead resource={fleet.resource} retry={fleet.reload} rows={1}>

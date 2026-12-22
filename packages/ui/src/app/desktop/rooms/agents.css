@@ -92,9 +92,6 @@
     font-size: var(--app-t-hero);
     line-height: var(--app-lh-hero);
   }
-  .ag-figs > .app-balance {
-    padding: 0;
-  }
   .ag-room .ws-stats dt {
     display: flex;
     align-items: center;
@@ -409,6 +406,13 @@
   .ag-room .ws-side :is(.app-panel > :not(.app-panel__head), .ws-pane:not([data-flush]) > .ws-body) .app-lines > div {
     padding-inline: 0;
   }
+  .ag-room .ws-main .app-fail {
+    padding-inline: var(--app-portfolio-pad);
+  }
+  .ag-room .ws-pane:not([data-flush]) > .ws-body .app-fail,
+  .ag-room .ws-side .app-panel > :not(.app-panel__head) .app-fail {
+    padding-inline: 0;
+  }
   .ag-room .ws-side .app-row__end,
   .ag-room .ws-side .app-row__main {
     min-inline-size: 0;
@@ -681,7 +685,7 @@
     gap: var(--app-sp-1);
     line-height: var(--app-lh-label);
   }
-  .pp-board > :not(table, .app-table, div) {
+  .pp-board > :not(table, .app-table, div, .app-panel) {
     padding-inline: var(--app-portfolio-pad);
   }
 

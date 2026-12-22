@@ -61,6 +61,21 @@ function Meter({ share, label }: { share: number | null; label: string }) {
   );
 }
 
+export function EmptyFigures() {
+  const home = agentsHomeCopy.useCopy();
+  return (
+    <Stats
+      label={home.t('heroLabel')}
+      items={[
+        { key: 'agents', label: home.t('emptyLabel'), value: home.t('emptyTitle'), sub: home.t('emptyBody') },
+        { key: 'never', label: home.t('neverDo'), value: home.t('neverDoValue') },
+        { key: 'who', label: home.t('whoSets'), value: home.t('whoSetsValue') },
+        { key: 'stop', label: home.t('howStop'), value: home.t('howStopValue') },
+      ]}
+    />
+  );
+}
+
 export function DeskFigures({ fleet: { agents, refusedCalls } }: { fleet: Fleet }) {
   const { t } = agentsDeskCopy.useCopy();
   const home = agentsHomeCopy.useCopy();
