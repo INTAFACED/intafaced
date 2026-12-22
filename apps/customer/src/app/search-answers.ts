@@ -177,12 +177,14 @@ function pickCoin(ask: AskedTrade | Extract<SearchAsk, { verb: 'alert' }>, { mar
   });
 }
 
-function corrected({ typed, near }: AnswerWorld): string | null {
+function corrected({ typed, near, named }: AnswerWorld): string | null {
   let changed = false;
   const words = typed.split(/\s+/).map((word) => {
-    const coin = near(word);
-    if (coin) changed = true;
-    return coin ? coin.toLowerCase() : word;
+    const said = word.toLowerCase();
+    const coin = named?.coins.has(said) ? null : near(word)?.toLowerCase();
+    if (!coin || coin === said) return word;
+    changed = true;
+    return coin;
   });
   return changed ? words.join(' ') : null;
 }
@@ -569,7 +571,7 @@ function crossedBy(step: AskedStep, { side, markPrice, entryPrice }: VenuePositi
 }
 
 function closesAll({ keep, only, awaits }: Extract<SearchAsk, { verb: 'close-all' }>, world: AnswerWorld): Answer {
-  const { t, account, markets, named } = world;
+  const { t, markets, named } = world;
   const nameOf = (coin: string) => markets.find((one) => one.coin === coin)?.coinName ?? named?.several.get(coin)?.said ?? coin;
   if (awaits) return question(awaits, t);
   const every = heldIn(null, null, world);

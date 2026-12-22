@@ -114,6 +114,8 @@ export const searchAnswerCopy = defineCopy('customer.search-answers', {
   'Use it': 'Use',
   'Price reading': 'Reading the price.',
   'Share reading': 'Reading your balance to work out that share.',
+  'Fees reading': 'Reading your fees to work out the size.',
+  'Fees unpublished': 'The size can’t be worked out: the venue doesn’t publish its fee.',
   'Share wallet': 'Connect your trading wallet to risk a share of it.',
   'Same side': 'A stop and a target go on opposite sides of the price.',
   'No room': 'Your account has nothing free for a new order.',

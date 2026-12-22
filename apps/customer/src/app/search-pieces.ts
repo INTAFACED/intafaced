@@ -62,8 +62,30 @@ const NEW_WORDS = words('off or away equity r x entry');
 
 const ALSO_PLAIN_WORDS: ReadonlySet<string> = new Set(
   [
-    ...[BUY, SELL, CLOSE, CANCEL, STOP, ALERT, DOLLARS, COINS, ABOVE, BELOW, FUTURES, SHARES.keys(), ...Object.values(FILLER)],
-    ...[RISK, TARGET, ENTRY, BREAKEVEN, LEVERAGE, IF, EXCEPT, FLIP, REDUCE, AND, NEW_WORDS],
+    BUY,
+    SELL,
+    CLOSE,
+    CANCEL,
+    STOP,
+    ALERT,
+    DOLLARS,
+    COINS,
+    ABOVE,
+    BELOW,
+    FUTURES,
+    SHARES.keys(),
+    ...Object.values(FILLER),
+    RISK,
+    TARGET,
+    ENTRY,
+    BREAKEVEN,
+    LEVERAGE,
+    IF,
+    EXCEPT,
+    FLIP,
+    REDUCE,
+    AND,
+    NEW_WORDS,
   ].flatMap((set) => [...set]),
 );
 

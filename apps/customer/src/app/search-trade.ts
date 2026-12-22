@@ -204,6 +204,10 @@ export function refusal(refused: OrderRefusal, ask: TradeAsk, world: AnswerWorld
       return alone(t('Price reading'));
     case 'equity_unread':
       return alone(t(account.connected ? 'Share reading' : 'Share wallet'));
+    case 'fees_unread':
+      return alone(t('Fees reading'));
+    case 'fees_unpublished':
+      return alone(t('Fees unpublished'));
     case 'two_sides':
       return alone(t('Same side'));
     case 'no_room':

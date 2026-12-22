@@ -16,6 +16,10 @@ const BTC: VenueMarket = {
   maxLeverageBps: 400_000,
   tickSize: '1',
   lotSize: '0.00001',
+  marginTiers: {
+    known: true,
+    value: [{ fromNotional: '0', maxLeverageBps: 400_000, maintenanceRate: '0.0125', maintenanceDeduction: '0' }],
+  },
   minOrderNotional: '10',
   makerFeeBps: { known: true, value: '1.5' },
   takerFeeBps: { known: true, value: '4.5' },
