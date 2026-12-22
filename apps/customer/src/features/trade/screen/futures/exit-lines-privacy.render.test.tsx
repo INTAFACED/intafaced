@@ -155,7 +155,7 @@ it('a stop whose risk is not known says its price and result alone on the desk, 
   expect(line('target')).toBe('Target 3,200 · +10.00 USDC');
   asPhone();
   draw(false);
-  expect(line('stop')).toBe('Stop 2,850 · −7.50 USDC · R not known');
+  expect(line('stop')).toBe('Stop 2,850 · -7.50 USDC · R not known');
 });
 
 describe('the Breakeven key on a phone’s chart', () => {
