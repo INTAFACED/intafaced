@@ -3506,6 +3506,7 @@ const part_support_desk_procedures: readonly ProcedureRecord[] = [
   m_support_desk_procedures.SUPPORT_DESK_STAFF_LIST,
   m_support_desk_procedures.SUPPORT_DESK_STAFF_POLICY,
   m_support_desk_procedures.SUPPORT_DESK_STAFF_SET_AVAILABILITY,
+  m_support_desk_procedures.SUPPORT_DESK_STAFF_HEARTBEAT,
   m_support_desk_procedures.SUPPORT_DESK_AVAILABILITY_LOG,
   m_support_desk_procedures.SUPPORT_DESK_GROUPS_LIST,
   m_support_desk_procedures.SUPPORT_DESK_SCOPE,
