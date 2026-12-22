@@ -82,6 +82,7 @@ export function ReviewDialog({
   figures,
   extra,
   after,
+  receipt,
   result,
   ring = null,
   onRingEnd,
@@ -102,6 +103,7 @@ export function ReviewDialog({
   figures?: ReactNode;
   extra?: ReactNode;
   after?: ReactNode;
+  receipt?: ReactNode;
   result: ActionResult | null;
   ring?: 'buy' | 'sell' | null;
   onRingEnd?: () => void;
@@ -171,6 +173,7 @@ export function ReviewDialog({
           {t('Close review')}
         </Button>
       </div>
+      {receipt}
       {result?.kind === 'outcome' && result.outcome.accepted && result.outcome.order?.status !== 'canceled' ? (
         <p role="status">{t('Order placed')}</p>
       ) : null}

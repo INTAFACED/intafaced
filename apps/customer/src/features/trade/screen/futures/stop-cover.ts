@@ -1,5 +1,5 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
-import { dec, str, ZERO, type Scaled } from '../../../../data/decimal';
+import { dec, isPositive, str, ZERO, type Scaled } from '../../../../data/decimal';
 import type { ProtectionView, VenueOrder, VenuePosition } from '../../venue-api';
 import { guardsNow, samePrice } from './exit-figures';
 import { closingSide } from './venue-protect-logic';
@@ -145,9 +145,22 @@ export interface SentOrder {
   readonly asOf: string;
 }
 
+export function sentOrder(
+  order: Pick<PlannedOrder, 'symbol' | 'side' | 'reduceOnly'>,
+  answer: { readonly filled: string; readonly asOf: string; readonly rests: boolean },
+  before: { readonly held: HeldNow; readonly reads: StopReads; readonly stop: string | null },
+): SentOrder | null {
+  if (!isPositive(answer.filled)) return null;
+  const { symbol, side } = order;
+  const { stop, held, reads } = before;
+  const rested = () => restingAt({ symbol, side: side === 'buy' ? 'long' : 'short' }, stop!, reads);
+  const sets = stop !== null && !order.reduceOnly && !answer.rests;
+  return { symbol, side, filled: answer.filled, was: held, stop: sets ? { price: stop, rested: rested() } : null, asOf: answer.asOf };
+}
+
 const READS_CATCH_UP_MS = 10_000;
 
-export const restingAt = (position: Pick<VenuePosition, 'symbol' | 'side'>, price: string, reads: StopReads): string =>
+const restingAt = (position: Pick<VenuePosition, 'symbol' | 'side'>, price: string, reads: StopReads): string =>
   str(
     stopsOn(position, reads)
       .filter((stop) => samePrice(stop.price, price))
