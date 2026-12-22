@@ -33,14 +33,19 @@ async function checkControls(page) {
   const chart = page.getByTestId('perps-chart');
   const key24 = { height: 24, font: '13px 700', padding: '8px 8px', corners: '4px' };
 
-  expect(await measure(page.locator('.account-head .deposit'))).toMatchObject({ ...key24, motion: 'still' });
+  expect(await measure(page.locator('.account-head .deposit'))).toMatchObject({
+    ...key24,
+    font: '12px 530',
+    padding: '7px 7px',
+    motion: 'still',
+  });
   expect(await measure(chart.locator('.chart-header .chart-symbol'))).toMatchObject({
     height: 32,
-    padding: '8px 12px',
+    padding: '8px 0px',
     corners: '4px',
   });
-  expect(await measure(chart.getByTestId('perps-chart-long'))).toMatchObject(key24);
-  expect(await measure(chart.getByTestId('perps-chart-short'))).toMatchObject(key24);
+  expect(await measure(chart.getByTestId('perps-chart-long'))).toMatchObject({ ...key24, font: '12px 540' });
+  expect(await measure(chart.getByTestId('perps-chart-short'))).toMatchObject({ ...key24, font: '12px 540' });
   for (const id of ['perps-chart-position', 'perps-chart-workbench', 'perps-chart-volume-fold'])
     expect(await measure(chart.getByTestId(id)), id).toMatchObject({ corners: '4px' });
 
@@ -56,10 +61,12 @@ async function checkControls(page) {
   await expect(chart.locator('.chart-footer .interval-now')).toHaveText(chosen);
   expect(await measure(chart.getByTestId('perps-chart-autoscale'))).toMatchObject({ width: 36, corners: '4px' });
 
-  const ranges = page.locator('.account-timeframes button');
+  const ranges = page.locator('[data-type="account"] [data-lit-segmented="ranges"] button');
   await expect(ranges.first()).toBeVisible();
-  for (const range of await ranges.all())
-    expect(await measure(range)).toMatchObject({ font: '13px 700', padding: '8px 8px', corners: '4px', motion: 'still' });
+  for (const range of await ranges.all()) {
+    const font = (await range.getAttribute('aria-pressed')) === 'true' ? '11px 600' : '11px 540';
+    expect(await measure(range)).toMatchObject({ height: 24, font, padding: '8px 8px', corners: '3px', motion: 'still' });
+  }
   const looks = await ranges.evaluateAll((all) =>
     all.map((el) => ({
       on: el.getAttribute('aria-pressed') === 'true',
@@ -69,6 +76,6 @@ async function checkControls(page) {
   );
   const [on, off] = [looks.find((l) => l.on), looks.find((l) => !l.on)];
   expect(on && off, JSON.stringify(looks)).toBeTruthy();
-  expect(on.text).toBe(off.text);
+  expect(on.text).not.toBe(off.text);
   expect(on.fill).not.toBe(off.fill);
 }

@@ -97,6 +97,17 @@ const orderTab = (page, name) => page.getByTestId('dk-order').locator('[role=tab
 const line = (scope, name) => scope.locator(`[data-line="${name}"]`);
 const tifTrigger = (page) => page.getByTestId('venue-tif').getByRole('combobox');
 const stpTrigger = (page) => page.getByTestId('venue-self-trade').getByRole('combobox');
+/** The ticket sizes in one box: its unit list decides whether BTC or USDC is typed there. */
+const sizeIn = (form, unit) => form.getByTestId('perps-ticket-unit').selectOption(unit);
+/** The whole lots a typed USDC value buys, as the ticket works them out under the box. */
+const lotsSaid = async (form) => toUnits((await form.getByTestId('perps-ticket-value-size').getAttribute('data-size')) ?? '0');
+/** The tag, the client id and the self-trade rule sit under the ticket's "More order options". */
+async function openMore(page) {
+  // The key's name ends in its open-close mark (More order options +), so it is matched from its start.
+  const more = page.getByTestId('dk-order').getByRole('button', { name: /^More order options\b/ });
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+  await expect(page.getByTestId('venue-self-trade')).toBeVisible();
+}
 
 /** A number as the desk draws it ("60,010", "0.0016 USDC"), as scaled units. */
 function shownUnits(text) {
@@ -160,8 +171,18 @@ async function notOfferedSignsNothing(page, wallet) {
   const TYPE_NAMES = { stop_limit: 'Stop limit', stop: 'Stop', take_profit: 'Take profit', trailing_stop: 'Trailing stop' };
   const missingTypes = Object.keys(TYPE_NAMES).filter((x) => !m.orderTypes.includes(x));
   expect(missingTypes.length, 'the TEST venue lists only some order types, so the clause is exercised').toBeGreaterThan(0);
+  // Only what the venue takes is a tab; the rest is listed under the ticket's "More order options".
+  const TABS = { limit: 'Limit', market: 'Market' };
+  await expect(types.getByRole('tab')).toHaveText(
+    Object.keys(TABS)
+      .filter((x) => m.orderTypes.includes(x))
+      .map((x) => TABS[x]),
+  );
+  await openMore(page);
+  const listed = page.getByTestId('venue-types-not-offered');
   for (const x of missingTypes) {
-    const button = types.getByRole('button', { name: `${TYPE_NAMES[x]}: not offered by this venue`, exact: true });
+    const button = listed.getByRole('button', { name: `${TYPE_NAMES[x]}: not offered by this venue`, exact: true });
+    await expect(button).toBeVisible();
     await expect(button).toBeDisabled();
     // Pressed on itself, never a forced click on a screen point: the strip may sit outside the viewport or move.
     await button.dispatchEvent('click');
@@ -208,6 +229,8 @@ async function reviewLimit(page, side, price, amount) {
   await pickSide(page, side);
   await orderTab(page, 'Limit').click();
   await form.getByRole('textbox', { name: /Price/i }).fill(price);
+  // Both sides share the one box, so an amount an earlier order left there goes first.
+  await form.getByRole('textbox', { name: /Amount/i }).fill('');
   const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/preview' && r.request().method() === 'POST');
   await form.getByRole('textbox', { name: /Amount/i }).fill(amount);
   expect((await answer).status()).toBe(200);
@@ -376,10 +399,10 @@ test(`${J} #1 types a TEST spend for a market buy: the amount is sized inside th
   const seen = previews(page);
   await orderTab(page, 'Market').click();
   const form = buyForm(page);
-  await form.getByTestId('venue-unit').getByRole('button', { name: 'USDC', exact: true }).click();
+  await sizeIn(form, 'quote');
   const spend = form.getByRole('textbox', { name: 'Spend' });
   await expect(spend).toBeEditable();
-  await expect(form.getByRole('textbox', { name: 'Amount' })).not.toBeEditable();
+  await expect(form.getByRole('textbox', { name: 'Amount' }), 'one box: no second figure to type in').toHaveCount(0);
   await spend.fill('100');
   await expect
     .poll(() => seen.filter((p) => p.intent.type === 'market' && p.status === 200).length, { timeout: 20_000 })
@@ -393,7 +416,7 @@ test(`${J} #1 types a TEST spend for a market buy: the amount is sized inside th
   expect(amount % lot).toBe(0n);
   expect(mul(amount, worst) <= toUnits('100')).toBe(true);
   expect(mul(amount + lot, worst) > toUnits('100'), 'one more lot would pass the spend').toBe(true);
-  await expect(form.getByRole('textbox', { name: 'Amount' })).toHaveValue(new RegExp(`^${fromUnits(amount).replace('.', '\\.')}0*$`));
+  await expect.poll(() => lotsSaid(form), 'the ticket says the amount it sends').toBe(amount);
   // The venue's own lock for this order stays within the spend.
   expect(body.value.lock.asset).toBe('USDC');
   expect(toUnits(body.value.lock.amount) <= toUnits('100'), `the venue locks ${body.value.lock.amount}`).toBe(true);
@@ -423,7 +446,7 @@ test(`${J} #2 reviews the market buy: the fee and the price protection show befo
   const bound = await protectionBound('buy');
   await orderTab(page, 'Market').click();
   const form = buyForm(page);
-  await form.getByTestId('venue-unit').getByRole('button', { name: 'USDC', exact: true }).click();
+  await sizeIn(form, 'quote');
   const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/preview' && r.request().method() === 'POST');
   await form.getByRole('textbox', { name: 'Spend' }).fill('100');
   const preview = await (await answer).json();
@@ -725,6 +748,7 @@ test(`${J} #8 chooses the self-trade mode and crosses their own resting order: t
   const m = await market();
   expect(m.selfTrade).toEqual({ known: true, value: 'cancel_resting' });
   // The picker: the venue's rule chosen, the others listed disabled with "not offered by this venue"; trying one sends nothing.
+  await openMore(page);
   await expect(stpTrigger(page)).toHaveText('Cancel my resting order');
   const sent = writes(page);
   const asked = wallet.requests.length;
@@ -795,17 +819,18 @@ test(`${J} #9 adds a client tag and types the order in value: the tag shows on t
   expect(ask - bid >= 2n * tick, 'the TEST book has room above its best bid').toBe(true);
   const price = fromUnits(bid + tick);
   await form.getByRole('textbox', { name: 'Price' }).fill(price);
-  // The unit flag on BTC: Amount is the typed field and Total follows it.
+  // The unit list on BTC: the one box is Amount, and choosing USDC shows what it comes to, to the cent.
   await expect(form.getByRole('textbox', { name: 'Amount' })).toBeEditable();
-  await expect(form.getByRole('textbox', { name: 'Total' })).not.toBeEditable();
+  await expect(form.getByRole('textbox', { name: 'Total' })).toHaveCount(0);
   await form.getByRole('textbox', { name: 'Amount' }).fill('0.001');
+  await sizeIn(form, 'quote');
+  const cent = toUnits('0.01');
   await expect
     .poll(async () => toUnits(await form.getByRole('textbox', { name: 'Total' }).inputValue()))
-    .toBe(mul(toUnits(price), toUnits('0.001')));
-  // On USDC: Total is the typed field and the amount is the whole lots it buys at the price.
-  await form.getByTestId('venue-unit').getByRole('button', { name: 'USDC', exact: true }).click();
+    .toBe(((mul(toUnits(price), toUnits('0.001')) + cent / 2n) / cent) * cent);
+  // On USDC the box is Total, and the amount is the whole lots it buys at the price.
   await expect(form.getByRole('textbox', { name: 'Total' })).toBeEditable();
-  await expect(form.getByRole('textbox', { name: 'Amount' })).not.toBeEditable();
+  await expect(form.getByRole('textbox', { name: 'Amount' })).toHaveCount(0);
   const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/preview' && r.request().method() === 'POST');
   await form.getByRole('textbox', { name: 'Total' }).fill('50');
   const sized = (await answer).request().postDataJSON().intent;
@@ -813,9 +838,10 @@ test(`${J} #9 adds a client tag and types the order in value: the tag shows on t
   expect(amount % lot).toBe(0n);
   expect(mul(amount, toUnits(price)) <= toUnits('50')).toBe(true);
   expect(mul(amount + lot, toUnits(price)) > toUnits('50')).toBe(true);
-  await expect.poll(async () => toUnits(await form.getByRole('textbox', { name: 'Amount' }).inputValue())).toBe(amount);
+  await expect.poll(() => lotsSaid(form)).toBe(amount);
   // The tag, shown in the review and kept with the order.
   const tag = `js3-${randomBytes(3).toString('hex')}`;
+  await openMore(page);
   await form.getByRole('textbox', { name: 'Tag (optional)' }).fill(tag);
   await form.getByRole('button', { name: 'Buy BTC' }).click();
   await expect(line(reviewSheet(page), 'tag')).toHaveText(tag);
