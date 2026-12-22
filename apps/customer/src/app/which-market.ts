@@ -16,6 +16,7 @@ const WORDS_IN_A_NAME_MOST = 3;
 const STARTS_SOMETHING: ReadonlySet<string> = new Set(['buy', 'sell', 'between', 'alert', 'wait']);
 const some = (amount: string | null | undefined) => typeof amount === 'string' && parseAmount(amount) !== 0n;
 const bare = (word: string) => word.toLowerCase().replace(/^[$#(]+|[),.;:!?]+$/g, '');
+const PAIRED_WITH = /[/-]?(usdt|usdc|usd|perp)$/;
 
 export const keysNamed = (coin: string, named: MarketNames | undefined): readonly string[] => named?.several.get(coin)?.keys ?? [coin];
 
@@ -87,14 +88,15 @@ function rowFor(
 
 export function withMarket(typed: string, said: string, market: string, named: MarketNames | undefined): string | null {
   const words = [...typed.matchAll(/\S+/g)];
+  const means = (text: string) => [text, text.replace(PAIRED_WITH, '')].some((word) => named?.coins.get(word) === said);
   for (let count = WORDS_IN_A_NAME_MOST; count > 0; count--) {
     for (let at = 0; at + count <= words.length; at++) {
       const run = words.slice(at, at + count);
       const from = run[0]!.index;
       const to = run.at(-1)!.index + run.at(-1)![0].length;
-      if (named?.coins.get(run.map(([word]) => bare(word)).join(' ')) === said) return typed.slice(0, from) + market + typed.slice(to);
+      if (means(run.map(([word]) => bare(word)).join(' '))) return typed.slice(0, from) + market + typed.slice(to);
       const joined = count === 1 ? /^([$\d.,]+k?)([a-z].*)$/i.exec(run[0]![0]) : null;
-      if (joined && named?.coins.get(bare(joined[2]!)) === said) return `${typed.slice(0, from)}${joined[1]} ${market}${typed.slice(to)}`;
+      if (joined && means(bare(joined[2]!))) return `${typed.slice(0, from)}${joined[1]} ${market}${typed.slice(to)}`;
     }
   }
   return null;
