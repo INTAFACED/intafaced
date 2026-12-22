@@ -1,5 +1,5 @@
 import { div, formatAmount, mul, parseAmount } from '@intafaced/money-math';
-import { collateralPar, type PartId, type Standing } from './standing';
+import { collateralPar, wholeTotal, type PartId, type Standing } from './standing';
 import type { MoneyView } from './portfolio-source';
 import type { VenueRow } from './where-it-sits';
 
@@ -65,7 +65,8 @@ function blank(key: string, asset: string, vault: string | null): DeskHolding {
 
 export function deskHoldings(standing: Standing, venueRows: readonly VenueRow[] | null, valuation: MoneyView | null): DeskHoldings {
   const byKey = new Map<string, DeskHolding>();
-  const total = standing.totalUsd === null ? null : parseAmount(standing.totalUsd);
+  const whole = wholeTotal(standing);
+  const total = whole === null ? null : parseAmount(whole);
   const venueByAsset = new Map((venueRows ?? []).map((row) => [row.asset, row]));
   const withdrawableUsd: DeskHoldings['withdrawableUsd'] = {};
   for (const part of standing.parts) {
@@ -93,7 +94,7 @@ export function deskHoldings(standing: Standing, venueRows: readonly VenueRow[] 
         ready = value === null ? null : plus(ready, value);
       }
     }
-    withdrawableUsd[part.id] = ready;
+    if (part.missing.length === 0) withdrawableUsd[part.id] = ready;
   }
   let lockedUsd: string | null = '0';
   const changes = new Map((valuation?.rows ?? []).map((row) => [row.asset.toUpperCase(), row.changeRatio]));

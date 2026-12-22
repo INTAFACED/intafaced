@@ -15,7 +15,7 @@ export { isHiddenPath } from '../../../app/feature-registry';
 export { normalizePair } from '../../../app/navigation';
 export { navigate } from '../../../app/location';
 
-export { RecurringBuyButton, useFills, venueApi } from '../../trade';
+export { RecurringBuyButton, useFills, useOpenOrders, venueApi } from '../../trade';
 export { useChartCandles, type ChartInterval } from '../../trade';
 export { ChartSourceContext } from '../../trade';
 export { useVenueChartMarkets } from '../../charts';
