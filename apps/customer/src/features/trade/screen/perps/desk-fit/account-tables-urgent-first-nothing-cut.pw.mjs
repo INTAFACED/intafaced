@@ -22,7 +22,7 @@ const cutIn = (root, selector) =>
       });
   }, selector);
 
-// Catches: "No stop" cut off in the market's column, and a stop, a total, a filter or a closed trade's net reached only by scrolling sideways.
+// Catches: "No stop" cut off in the market's column, and a stop, a total, a filter or a closed trade's net reached only by scrolling sideways, or the net taking a line of its own.
 for (const [width, height] of [
   [1440, 900],
   [1920, 1080],
@@ -54,6 +54,9 @@ for (const [width, height] of [
     const closed = blotter.locator('tr[data-closed]').first();
     await expect(closed.locator('[data-cell="net"]')).toHaveText(/^[−+]?\d/);
     await expect(blotter.getByTestId('venue-history-sum-tabs').getByText(/^Net [−+-]?\d/)).toBeVisible();
+    const middle = (one) => one.evaluate((el) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2);
+    const filterLine = await middle(blotter.getByRole('combobox', { name: 'Side' }));
+    expect(Math.abs((await middle(blotter.getByTestId('venue-history-sum-tabs'))) - filterLine)).toBeLessThan(12);
     expect(await cutIn(blotter, 'tr[data-closed] td, .pd-tabs-side :is(button, select, b)')).toEqual([]);
     await expect(blotter.getByTestId('venue-history')).not.toContainText('USDC-PERP');
     await shoot(page, `history-${width}`);
