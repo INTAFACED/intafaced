@@ -81,7 +81,6 @@ import {
   affiliatePayoutLegKeys,
 } from './affiliates/payout-engine.js';
 import { beneficiariesWhoCannotReceive } from './affiliates/account-standing.js';
-import { describeAffiliatesPolicy } from './affiliates/affiliates-policy.js';
 import {
   AffiliateProgrammeDepthInvalidError,
   AffiliateProgrammeDepthUnsetError,
@@ -3227,8 +3226,6 @@ export function createIdentityRouter(
     }),
 
     affiliates: router({
-      policy: publicProcedure.query(() => describeAffiliatesPolicy()),
-
       attribute: scopedProcedure('identity:write')
         .input(inlineSchema18)
         .output(inlineSchema19)

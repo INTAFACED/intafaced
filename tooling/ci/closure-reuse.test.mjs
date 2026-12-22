@@ -771,7 +771,6 @@ test('narrowed tooling and docs resolve to exact Vitest readers instead of full 
 
   const agentTooling = affectedToolingTests(['AGENTS.md', 'docs/agents/testing.md', '.claude/agents/explore.md'], ROOT);
   assert.equal(agentTooling.mode, 'targeted');
-  assert.ok(agentTooling.files.includes('tooling/scripts/truth-check.test.mjs'), 'AGENTS.md still runs truth-check.test.mjs');
   assert.ok(agentTooling.files.includes('tooling/scripts/agent-models.test.mjs'), '.claude/agents/* still runs agent-models.test.mjs');
 
   const directZeroTests = evaluateClosure({

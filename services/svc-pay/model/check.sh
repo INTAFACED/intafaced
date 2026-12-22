@@ -106,9 +106,25 @@ run broken-reverted-not-final FALSE TRUE "$ALL" NeverPaidTwice 's/ELSE IF chain 
 #    left can never be resent or journalled with a hash, and every query answers unknown: the hold is stuck.
 run broken-nosigner-closes-held FALSE TRUE "$ALL" deadlock 's/THEN IF hashed \\\/ signed THEN/THEN IF FALSE THEN/'
 
+# WithdrawalApprovalStepUp.tla shares this folder: the code keeps every rule, and each deliberately broken version fails on its own.
+step_up() {
+  local name="$1" expect="$2" constants="$3" d="$work/$1" status=0
+  mkdir -p "$d"
+  cp "$here/WithdrawalApprovalStepUp.tla" "$d/"
+  printf 'SPECIFICATION Spec\nCONSTANTS %s\nINVARIANTS NoBypassWithoutFreshStepUp DualControlDistinctApprover NoDoubleExecute NoDispatchAfterCancel ApprovalMatchesPayload HoldConservation\nCHECK_DEADLOCK FALSE\n' "$constants" > "$d/WithdrawalApprovalStepUp.cfg"
+  ( cd "$d" && "$java" -XX:+UseSerialGC -Xmx512m -cp "$jar" tlc2.TLC -workers 1 -config WithdrawalApprovalStepUp.cfg WithdrawalApprovalStepUp.tla > out.txt 2>&1 ) || status=$?
+  case "$status" in 0 | 11 | 12 | 13) ;; *) echo "COULD NOT CHECK $name: TLC exit $status"; tail -n 40 "$d/out.txt"; couldnt=1; return ;; esac
+  if [ "$expect" = pass ]; then
+    if [ "$status" -eq 0 ] && grep -q 'No error has been found' "$d/out.txt"; then echo "ok   $name: no error"
+    else echo "FAIL $name: expected no error (exit $status)"; trace "$d/out.txt"; failed=1; fi
+  elif grep -q "Invariant $expect is violated" "$d/out.txt"; then echo "ok   $name: $expect violated as it should be"
+  else echo "FAIL $name: expected $expect to be violated (exit $status)"; trace "$d/out.txt"; failed=1; fi
+}
 if [ -z "${ONLY:-}" ]; then
-  repo_root="$(cd "$here/../../.." && pwd)"
-  node "$repo_root/tooling/formal/run-tlc.mjs" --only withdrawal-approval-step-up || failed=1
+  step_up code-withdrawal-approval pass 'AllowStaleStepUpBypass = FALSE AllowSelfApproval = FALSE AllowPayloadMismatch = FALSE'
+  step_up broken-stale-step-up NoBypassWithoutFreshStepUp 'AllowStaleStepUpBypass = TRUE AllowSelfApproval = FALSE AllowPayloadMismatch = FALSE'
+  step_up broken-self-approval DualControlDistinctApprover 'AllowStaleStepUpBypass = FALSE AllowSelfApproval = TRUE AllowPayloadMismatch = FALSE'
+  step_up broken-payload-mismatch ApprovalMatchesPayload 'AllowStaleStepUpBypass = FALSE AllowSelfApproval = FALSE AllowPayloadMismatch = TRUE'
 fi
 
 # A broken rule fails (1); a run that could not check, with no rule broken, exits 3: the workflow reads it as judge down.
