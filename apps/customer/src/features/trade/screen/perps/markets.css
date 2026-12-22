@@ -375,9 +375,13 @@
   font-size: var(--lit-type-micro-size);
 }
 
-/* A new price tints only the digits that changed, and fades. */
+/* A new price tints only the digits that changed, and fades. The two beats are one fade under two names: taking turns restarts it
+   without replacing the element, which would make the browser match the whole desk's styles again for every price. */
 .pdm-tick {
   animation: pdm-tick 900ms var(--lit-ease);
+}
+.pdm-tick[data-beat='1'] {
+  animation-name: pdm-tick-again;
 }
 .pdm-tick[data-way='up'] {
   --pdm-way: var(--lit-up-text);
@@ -391,8 +395,14 @@
     color: var(--pdm-way, currentcolor);
   }
 }
+@keyframes pdm-tick-again {
+  from,
+  40% {
+    color: var(--pdm-way, currentcolor);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .pdm-tick {
+  .pdm-tick[data-beat] {
     animation: none;
   }
 }
