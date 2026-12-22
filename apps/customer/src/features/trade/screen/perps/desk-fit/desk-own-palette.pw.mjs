@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 import { LOADING } from '../../../../../../tests/demo-world/page.mjs';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
@@ -178,31 +179,75 @@ for (const [i, group] of WIDGETS.entries())
     await atEverySize(page, `w-${i}`, true);
   });
 
-if (dir)
-  test('walk menus', async ({ page }) => {
-    await openDesk(page, 1440, 900);
-    await settled(page);
-    const step = async (name, open) => {
-      await open().catch((e) => console.log(`${name}: ${String(e).slice(0, 160)}`));
-      await shoot(page, `m-${name}`);
-      await page.keyboard.press('Escape');
-      await page.keyboard.press('Escape');
-    };
-    page.setDefaultTimeout(8000);
-    await step('gallery', () => page.getByTestId('perps-panel-add').click());
-    await step('layout-add', () => page.getByTestId('perps-layout-add').click());
-    await step('panel-menu', () => page.getByTestId('perps-chart').getByRole('button', { name: 'Panel menu' }).click());
-    await step('interval', () => page.getByTestId('perps-chart-interval').click());
-    await step('studies', () => page.getByTestId('perps-chart-studies').click());
-    await step('chart-search', () => page.getByTestId('perps-chart-search').click());
-    await step('watchlist-switch', () => page.getByTestId('perps-watchlist-switch').click());
-    await step('alerts', () => page.getByTestId('perps-alerts-bell').click());
-    await step('settings', () => page.keyboard.press(','));
-    await step('shortcuts', () => page.keyboard.press('Control+/'));
-    await step('drawings', () => page.getByTestId('perps-chart-drawings').click());
-    await step('review', async () => {
-      const ticket = page.getByTestId('perps-ticket').filter({ visible: true }).first();
-      await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
-      await ticket.getByRole('button', { name: 'Review long' }).click();
+const reviewable = async (page) => {
+  await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    return route.fulfill({ status: answer.status, json: { ...answer.json, tradesSignedBy: 'owner_wallet' } });
+  });
+  await page.route(/\/api\/v1\/venue\/preview(\?|$)/, (route) => {
+    const { intent } = route.request().postDataJSON();
+    const status = demoAnswer('http://demo/api/v1/venue/status', 'GET', null, { signedIn: true, now: DEMO_NOW });
+    const known = (value) => ({ known: true, value });
+    return route.fulfill({
+      json: {
+        venueId: status.json.venue.id,
+        asOf: new Date(DEMO_NOW).toISOString(),
+        value: {
+          symbol: intent.symbol,
+          kind: 'perpetual',
+          lock: { asset: 'USDC', amount: '58.843' },
+          role: 'taker',
+          venueFee: known({ asset: 'USDC', amount: '0.264794' }),
+          builderFee: known({ asset: 'USDC', amount: '0.058843' }),
+          perpetual: { leverageBps: 100000, marginMode: 'cross', initialMargin: known('58.843'), liquidationPrice: known('53500') },
+        },
+      },
     });
   });
+};
+
+test("every menu, dialog and the order review open, and draw only with the desk's own colours and typeface", async ({ page }) => {
+  test.slow();
+  await openDesk(page, 1440, 900, () => reviewable(page));
+  await settled(page);
+  const chart = page.getByTestId('perps-chart');
+  const press = (id) => () => page.getByTestId(id).click();
+  const key = (keys) => () => page.keyboard.press(keys);
+  const outside = [];
+  for (const [name, open, opened] of [
+    ['gallery', press('perps-panel-add'), page.getByTestId('perps-gallery')],
+    ['layout-add', press('perps-layout-add'), page.getByTestId('perps-presets')],
+    ['panel-menu', () => chart.getByRole('button', { name: 'Panel menu' }).click(), page.getByTestId('perps-chart-bar-replay')],
+    ['interval', press('perps-chart-interval'), page.locator('.cc-interval-menu')],
+    ['studies', press('perps-chart-studies'), page.getByTestId('perps-fly-studies')],
+    ['drawings', press('perps-chart-drawings'), page.getByTestId('perps-fly-drawings')],
+    ['chart-search', () => chart.locator('input.chart-symbol').click(), page.getByTestId('perps-chart-search')],
+    ['market-search', press('perps-watchlist-add'), page.getByRole('dialog', { name: 'Search markets' })],
+    ['watchlist-switch', press('perps-watchlist-switch'), page.getByTestId('perps-watchlist-menu')],
+    ['alerts', press('perps-alerts-bell'), page.getByTestId('perps-alerts')],
+    ['settings', key(','), page.getByTestId('perps-settings')],
+    ['shortcuts', key('Control+/'), page.getByTestId('perps-shortcuts')],
+    [
+      'review',
+      async () => {
+        const ticket = page.getByTestId('perps-ticket').filter({ visible: true }).first();
+        await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
+        await ticket.getByRole('button', { name: 'Review long' }).click();
+      },
+      page.locator('dialog:modal').getByRole('button', { name: 'Open long' }),
+    ],
+  ]) {
+    await open();
+    await expect(opened, `${name} opens`).toBeVisible();
+    await still(page);
+    outside.push(...(await page.evaluate(outsideTheDesksOwnSet)).map((found) => `${name} > ${found}`));
+    if (dir) await shoot(page, `m-${name}`);
+    await expect(async () => {
+      await page.keyboard.press('Escape');
+      await expect(opened).toBeHidden({ timeout: 1000 });
+    }, `${name} closes on Escape`).toPass();
+  }
+  expect(outside, 'use a role of the desk (summit.css), never a colour or typeface of the menu’s own').toEqual([]);
+});
