@@ -61,7 +61,7 @@ export function Skeleton({ shape, busy = true, count: given }: { shape: Skeleton
 export interface KeyValueRow {
   label: string;
   value: React.ReactNode;
-  note?: string;
+  note?: React.ReactNode;
   total?: boolean;
   unset?: boolean;
   ltr?: boolean;
@@ -725,7 +725,7 @@ export function ListSelect({
   const onKeyDown = (event: React.KeyboardEvent) => {
     const step = selectKey(event.key, open);
     if (step === null) return;
-    if (step !== 'close') event.preventDefault();
+    if (event.key !== 'Tab') event.preventDefault();
     if (step === 'open') show();
     else if (step === 'close') setOpen(false);
     else if (step === 'pick') pick(active);
@@ -822,7 +822,7 @@ export function DecimalInput({
 }: DecimalBoxProps & {
   label?: string;
   figure?: boolean;
-  hint?: string;
+  hint?: React.ReactNode;
   error?: string;
   unit?: string;
   steppers?: boolean;

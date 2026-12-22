@@ -25,6 +25,8 @@ const ink = {
 
 const summitGreen = '#7aff90';
 
+const COMPUTER_FACE = "'Inter Desk', 'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
+
 export const desk: ProductSet = {
   root: {
     page: ink.page,
@@ -148,6 +150,8 @@ export const desk: ProductSet = {
     readout: { size: '0.71875rem', line: '1.3125rem', weight: '400', tracking: '0' },
     notice: { size: '0.9375rem', line: '1.25rem', weight: '400', tracking: '0' },
     menu: { size: '0.875rem', line: '1.25rem', weight: '400', tracking: '0' },
+    quote: { size: '1rem', line: '1.25rem', weight: '570', tracking: '0' },
+    total: { size: '1.25rem', line: '1.5rem', weight: '530', tracking: '0' },
   },
   olderText: {
     '2xs': ['11px', '15px', '500'],
@@ -223,6 +227,7 @@ export const desk: ProductSet = {
   },
   widths: [
     { media: '(width < 48rem)', root: { 'control-h': '44px' } },
+    { media: '(min-width: 1024px)', root: { 'font-ui': COMPUTER_FACE, 'font-figure': COMPUTER_FACE } },
     {
       media: '(max-width: 1023.98px)',
       parts: [

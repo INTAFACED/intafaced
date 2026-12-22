@@ -160,6 +160,14 @@
   --lit-type-menu-line: var(--if-leading-md);
   --lit-type-menu-weight: var(--if-weight-md);
   --lit-type-menu-tracking: 0;
+  --lit-type-quote-size: var(--if-text-lg);
+  --lit-type-quote-line: var(--if-leading-lg);
+  --lit-type-quote-weight: var(--if-weight-lg);
+  --lit-type-quote-tracking: 0;
+  --lit-type-total-size: var(--if-text-xl);
+  --lit-type-total-line: var(--if-leading-xl);
+  --lit-type-total-weight: var(--if-weight-xl);
+  --lit-type-total-tracking: 0;
 }
 
 /* Each product's own set: the phone app, the desk, and the desktop app, which a page that marks no product takes too. */
@@ -319,6 +327,14 @@
   --lit-type-menu-line: 1.25rem;
   --lit-type-menu-weight: 400;
   --lit-type-menu-tracking: 0;
+  --lit-type-quote-size: 1rem;
+  --lit-type-quote-line: 1.25rem;
+  --lit-type-quote-weight: 570;
+  --lit-type-quote-tracking: 0;
+  --lit-type-total-size: 1.25rem;
+  --lit-type-total-line: 1.5rem;
+  --lit-type-total-weight: 530;
+  --lit-type-total-tracking: 0;
 }
 :root:where([data-look='lit'][data-product='desk']) {
   --lit-page: #050708;
@@ -476,6 +492,14 @@
   --lit-type-menu-line: 1.25rem;
   --lit-type-menu-weight: 400;
   --lit-type-menu-tracking: 0;
+  --lit-type-quote-size: 1rem;
+  --lit-type-quote-line: 1.25rem;
+  --lit-type-quote-weight: 570;
+  --lit-type-quote-tracking: 0;
+  --lit-type-total-size: 1.25rem;
+  --lit-type-total-line: 1.5rem;
+  --lit-type-total-weight: 530;
+  --lit-type-total-tracking: 0;
 }
 :root:where([data-look='lit']:not([data-product='phone'], [data-product='desk'])) {
   --lit-page: #0d1016;
@@ -632,6 +656,14 @@
   --lit-type-menu-line: 18px;
   --lit-type-menu-weight: 440;
   --lit-type-menu-tracking: -0.014em;
+  --lit-type-quote-size: 1rem;
+  --lit-type-quote-line: 1.25rem;
+  --lit-type-quote-weight: 570;
+  --lit-type-quote-tracking: 0;
+  --lit-type-total-size: 1.25rem;
+  --lit-type-total-line: 1.5rem;
+  --lit-type-total-weight: 530;
+  --lit-type-total-tracking: 0;
 }
 
 /* Volt, light: written and tested, behind the scheme switch; the beta is dark only. */
@@ -755,6 +787,12 @@
 @media (width < 48rem) {
   :root:where([data-look='lit'][data-product='desk']) {
     --lit-control-h: 44px;
+  }
+}
+@media (min-width: 1024px) {
+  :root:where([data-look='lit'][data-product='desk']) {
+    --lit-font-ui: 'Inter Desk', 'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --lit-font-figure: 'Inter Desk', 'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   }
 }
 
