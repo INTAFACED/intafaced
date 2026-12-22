@@ -391,15 +391,23 @@
     }
     /* the pane beside the table says these for the chosen key */
     .ak-keys .ak-table .app-row__lead,
-    .ak-keys .ak-table :is([data-cell='ips'], [data-testid='api-keys__account']),
-    .ak-keys .ak-table :is(th, td):nth-child(4) {
+    .ak-keys .ak-table :is([data-cell='ips'], [data-testid='api-keys__account']) {
       display: none;
+    }
+    .ak-keys .ak-table .app-table__mk > .app-link {
+      margin-inline: 0;
+      padding-inline: 0;
     }
     .ak-keys .ak-table td:nth-child(2) {
       min-inline-size: 0;
     }
-    .ak-keys .ak-table :is(td:nth-child(5), [data-cell='can-do']) {
+    .ak-keys .ak-table :is(td:nth-child(4), td:nth-child(5), [data-cell='can-do']) {
       white-space: nowrap;
+    }
+  }
+  @container ak-keys (max-width: 44rem) {
+    .ak-keys .ak-table :is(th, td):nth-child(4) {
+      display: none;
     }
   }
   @container ak-keys (max-width: 34rem) {
