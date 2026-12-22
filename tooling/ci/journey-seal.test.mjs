@@ -5175,6 +5175,33 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
   });
   assert.equal(truncated.ok, false, '300-file truncated compare fails closed');
   assert.match(truncated.lines.join('\n'), /300-file compare limit/);
+
+  const pastTheLimit = (changed, treeFiles) =>
+    judgeStaleMain({
+      head: HEAD,
+      mainRef: 'main',
+      paths: ['apps/customer/src/features/coin/CoinPage.tsx'],
+      compare: async () => ({
+        status: 'diverged',
+        ahead_by: 1,
+        merge_base_commit: { sha: OLD },
+        files: Array.from({ length: 300 }, (_, i) => ({ filename: `docs/f-${i}.md` })),
+      }),
+      treeFiles:
+        treeFiles ??
+        (async (ref) =>
+          new Map([
+            [changed, ref === OLD ? 'was' : 'is'],
+            ['README.md', 'same'],
+          ])),
+    });
+  assert.equal(
+    (await pastTheLimit('services/svc-notify/src/index.ts')).ok,
+    true,
+    'a big merge elsewhere refuses nobody (project-state#5207)',
+  );
+  assert.match((await pastTheLimit('apps/customer/src/features/coin/Row.tsx')).lines.join(), /same-domain\(feat:coin\)/);
+  assert.equal((await pastTheLimit('', async () => null)).ok, false, 'an unreadable tree still fails closed');
 });
 
 // Catches: merge seal accepting an excluded journey or hiding an untouched-journey flake from a scoped ancestor run, which types, lint and full-carry seal tests miss.
