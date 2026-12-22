@@ -79,7 +79,18 @@ test('the run has one verdict: the job the merge seal reads passes only when the
   const roll = jobText('money');
   assert.match(roll, new RegExp(`\\n {4}name: ${MONEY_JOB}\\n`), 'the seal reads this job by its name');
   assert.match(roll, /\n {4}needs: \[money-rooms, desk\]\n/);
-  assert.match(roll, /\n {4}if: \$\{\{ !cancelled\(\) \}\}\n/, 'it runs when a part is red, and fails');
+  assert.ok(
+    roll.includes("\n    if: ${{ !cancelled() && (github.event_name != 'pull_request' || vars.PR_JOURNEYS == 'all') }}\n"),
+    'it runs when a part is red, and fails',
+  );
   assert.match(roll, /test "\$ROOMS" = success && test "\$DESK" = success/);
   assert.match(jobText('seal-start'), /\n {4}needs: \[money-rooms, desk, money\]\n/, 'the seal starts after the verdict');
+});
+
+// Catches: a version of main the mocked browser checks never ran on, which the beta would then wait on for ever, or take unread.
+test('every push to main runs every part on its own commit; a pull request runs them only while PR_JOURNEYS is all', () => {
+  assert.match(yml, /\n {2}push:\n {4}branches: \[main\]\n\nconcurrency:/, 'a push to main has no path filter');
+  assert.match(yml, /\n {2}group: customer-money-browser-\$\{\{ github\.ref == 'refs\/heads\/main' && github\.sha \|\| github\.ref \}\}\n/);
+  for (const id of ['money-rooms', 'desk'])
+    assert.ok(jobText(id).includes("\n    if: ${{ github.event_name != 'pull_request' || vars.PR_JOURNEYS == 'all' }}\n"), id);
 });

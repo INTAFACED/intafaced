@@ -4,8 +4,16 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { JOURNEYS_WORKFLOW, isSharedSetup } from './journey-seal.mjs';
-import { FACTORY_SCRIPTS, JOURNEY_CI, UNPLACED, joinedPaths, pathKind } from './journey-touch.mjs';
+
+const joinedPaths = (t) =>
+  String(t)
+    .replace(/['"`]\s*,\s*['"`]/g, '/')
+    .replace(/\/[ \t]*\r?\n[ \t]*(?:\/\/|\*)[ \t]*/g, '/');
+/** Tooling folders whose files name each other by path; in any other, a bare file name counts too. */
+const BY_PATH = new Set(['ci', 'lint', 'scripts', 'profiles', 'infra']);
+/** What only the journeys run or their judge uses: a unit-test job never runs these. */
+const JOURNEYS_ONLY =
+  /^tooling\/ci\/(?:journey-|proven-steps|night-tests|beta-|stack-log-window|menu-reach|post-merge-trust|review-marker|look-paths)/;
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const CI_WORKFLOW = '.github/workflows/ci.yml';
@@ -148,7 +156,7 @@ export function follow(roots, { files, read, pnpm = {}, follows = () => true, sc
     const from = f.startsWith('pnpm:') ? 'package.json' : f === 'ci-jobs' ? CI_WORKFLOW : f;
     for (const e of namedPaths(from, text, files)) reach(e, f);
     const top = /^tooling\/([^/]+)\//.exec(from)?.[1];
-    if (top && pathKind(from).why === UNPLACED) {
+    if (top && !BY_PATH.has(top)) {
       const code = codeOf(from, text);
       for (const g of tops.get(top) ?? []) {
         const name = g.split('/').pop().replace(/[.]/g, '\\.');
@@ -237,25 +245,6 @@ export function commitTree(repo, sha) {
   return { ...checkoutTree(dir, files), cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-export const journeysRun = (f, how) =>
-  (!unitTest(f) || how === 'path') &&
-  !(f.startsWith('.github/workflows/') && f !== JOURNEYS_WORKFLOW) &&
-  !(f.startsWith('tooling/ci/') && !JOURNEY_CI.includes(f)) &&
-  !FACTORY_SCRIPTS.includes(f);
-
-export function journeyRoots(files) {
-  return [...files].filter(
-    (f) =>
-      f === JOURNEYS_WORKFLOW ||
-      f.startsWith('.github/actions/') ||
-      (/^(apps|services|packages|crates)\//.test(f) && !unitTest(f)) ||
-      /^(turbo\.json|package\.json|tsconfig[^/]*\.json|Cargo\.toml|docker-compose[^/]*\.ya?ml|Dockerfile[^/]*|\.env\.example)$/.test(f) ||
-      /^tooling\/(profiles|infra)\//.test(f) ||
-      JOURNEY_CI.includes(f) ||
-      (isSharedSetup(f) && !unitTest(f)),
-  );
-}
-
 function turboGlobalText(raw) {
   try {
     const json = JSON.parse(raw);
@@ -272,15 +261,6 @@ export function scanReach({ files, read }) {
     pnpm = JSON.parse(read('package.json')).scripts ?? {};
   } catch {}
   const pkgs = toolingPackages(files);
-  const { reached: jr } = follow(
-    [
-      ...journeyRoots(files).filter((f) => f !== 'package.json'),
-      ...['preinstall', 'install', 'postinstall', 'prepare'].flatMap((n) => (pnpm[n] ? [`pnpm:${n}`] : [])),
-    ],
-    { files, read, pnpm, follows: journeysRun },
-  );
-  const unplaced = (e) => e.startsWith('tooling/') && pathKind(/[*/]$/.test(e) ? `${e.replace(/[*]$/, '')}x` : e).why === UNPLACED;
-  const journeys = [...new Set([...[...jr.keys()].filter(unplaced), ...pkgs])];
   let ci = '';
   try {
     ci = read(CI_WORKFLOW);
@@ -294,7 +274,7 @@ export function scanReach({ files, read }) {
     files,
     read: (f) => (f === 'ci-jobs' ? jobsText(ci) : f === 'turbo.json' ? turboGlobalText(read(f)) : read(f)),
     pnpm,
-    follows: (f, how) => !f.startsWith('.github/workflows/') && !JOURNEY_CI.includes(f) && (!unitTest(f) || how === 'path'),
+    follows: (f, how) => !f.startsWith('.github/workflows/') && !JOURNEYS_ONLY.test(f) && (!unitTest(f) || how === 'path'),
     scripts: (f) => testRoots.includes(f) || f.startsWith('pnpm:'),
   });
   const tests = [
@@ -304,7 +284,7 @@ export function scanReach({ files, read }) {
       ...pkgs,
     ]),
   ];
-  return { journeys: journeys.sort(), tests: tests.sort(), why: { journeys: jr, tests: tr } };
+  return { tests: tests.sort(), why: tr };
 }
 
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -450,8 +430,7 @@ export function reachOf(tree) {
   if (answers.has(tree)) return answers.get(tree);
   let out = null;
   try {
-    const { journeys, tests } = scanReach(tree);
-    out = { journeys, tests };
+    out = { tests: scanReach(tree).tests };
   } catch {}
   answers.set(tree, out);
   return out;

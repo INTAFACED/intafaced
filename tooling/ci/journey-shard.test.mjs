@@ -198,9 +198,8 @@ test('journey-shard.sh test-markets: off for launch-desk on HEAD, on for frozen,
   }
 });
 
-// Catches: main's runs losing the recording too, which would empty the map that picks the journeys a change must run; and a
-// shard-wide off that STACK_START_SETTINGS doesn't name, which the world restore would restart the whole stack to undo.
-test('a pull request run records no reach; every other run and probe still does', () => {
+// Catches: a shard that waits for a recording nobody reads, or a shard-wide off that STACK_START_SETTINGS doesn't name, which the world restore would restart the whole stack to undo.
+test('no run or probe records which service code a journey ran', () => {
   const dir = mkdtempSync(join(tmpdir(), 'journey-shard-'));
   try {
     const said = join(dir, 'said');
@@ -210,13 +209,7 @@ test('a pull request run records no reach; every other run and probe still does'
       `#!/bin/sh\nprintf '%s' "\${LOCAL_STACK_CODE_REACH:-on}" > '${said}'\nenv | sed -n 's/^\\(LOCAL_STACK_[A-Z0-9_]*\\)=off$/\\1/p' > '${offs}'\n`,
       { mode: 0o755 },
     );
-    for (const [event, want] of [
-      ['pull_request', 'off'],
-      ['push', 'on'],
-      ['schedule', 'on'],
-      ['workflow_dispatch', 'on'],
-      [undefined, 'on'],
-    ]) {
+    for (const event of ['pull_request', 'push', undefined]) {
       const env = Object.fromEntries(
         Object.entries(process.env).filter(([k]) => k !== 'GITHUB_EVENT_NAME' && !k.startsWith('LOCAL_STACK_')),
       );
@@ -225,9 +218,8 @@ test('a pull request run records no reach; every other run and probe still does'
         env: { ...env, PATH: `${dir}:${process.env.PATH}`, ...(event ? { GITHUB_EVENT_NAME: event } : {}) },
         stdio: 'ignore',
       });
-      assert.equal(readFileSync(said, 'utf8'), want, String(event));
+      assert.equal(readFileSync(said, 'utf8'), 'off', String(event));
       const off = readFileSync(offs, 'utf8').split('\n').filter(Boolean);
-      assert.equal(off.includes('LOCAL_STACK_CODE_REACH'), want === 'off', String(event));
       const unnamed = off.filter((k) => !STACK_START_SETTINGS.has(k));
       assert.deepEqual(unnamed, [], 'add it to STACK_START_SETTINGS (tooling/scripts/local-test-facts.mjs)');
     }

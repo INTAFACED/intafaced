@@ -461,43 +461,6 @@ jobs:
           guard=tooling/ci/journey-baseline-guard.mjs
           node "$GITHUB_WORKSPACE/$guard" --repo "$REPO" --base-ref origin/main
 
-      # The touched-journeys map is only what main's builder builds (review 7561-R1 #2): a pull request that changes
-      # tooling/ci/journey-reach-map.json has it rebuilt from main's Real-app journeys runs up to the newest run it names,
-      # by the builder of the pull request's base commit, and compared byte for byte, so a hand-edited map, or one built
-      # from hand-picked runs, fails (`verify`, tooling/ci/journey-reach-map.mjs; the Touched-journeys map workflow builds
-      # one). A manual CI run on a branch checks its committed map the same way against main's builder (never on main,
-      # where a map built before main last moved would turn a manual run red). It does nothing when the pull request, or
-      # the branch since it left main, leaves the map alone.
-      - name: Touched-journeys map rebuild (builder from main)
-        if: ${{ !cancelled() && steps.pr.outcome == 'success' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          cd "$RUNNER_TEMP/pr"
-          map=tooling/ci/journey-reach-map.json
-          # A manual run on a branch judges the branch's own change, as its pull request will: a branch that leaves the map
-          # as it was where it left main is not judged on main's map (every branch run went red on it, 14 Nov). The pull
-          # request's run still judges the map from its base commit, whatever this advisory run reads.
-          if [ "$EVENT" = workflow_dispatch ] && mb=$(git merge-base origin/main HEAD) && git diff --quiet "$mb" HEAD -- "$map"; then
-            echo "the branch leaves $map as it was on main"
-            exit 0
-          fi
-          base=origin/main
-          if [ "$EVENT" = pull_request ]; then
-            git fetch --no-tags --quiet origin "$BASE_SHA"
-            base="$BASE_SHA"
-          fi
-          if [ "$EVENT" = pull_request ] && git diff --quiet "$base" HEAD -- "$map"; then
-            echo "the pull request leaves $map alone"
-            exit 0
-          fi
-          git worktree add --quiet --detach "$RUNNER_TEMP/reach-base" "$base"
-          # The runs and the builder are main's; the workspace inputs (packages, consumers, money) are the pull request's own,
-          # read as files, so a pull request that adds a package holds the map its own build writes (B1, #7724).
-          node "$RUNNER_TEMP/reach-base/tooling/ci/journey-reach-map.mjs" verify --map "$RUNNER_TEMP/pr/$map" --workspace "$RUNNER_TEMP/pr"
-
       # The journey list is the finish line (OWNER 1; tooling/ci/journey-list-guard.mjs): a journey or step on main may
       # leave docs/roadmap/journeys.json, or its live count, only on a body line `Journey-retired: J-bank-13 #2 (OWNER <n>)`;
       # and every step's slice ids are slices in docs/roadmap/slices.json (intafaced #7438's read: a drop and a made-up
@@ -1825,10 +1788,6 @@ jobs:
           bash tooling/ci/test-env.sh >> "$GITHUB_ENV"
           while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
           pnpm exec turbo run build '--filter=!./apps/*' --output-logs=errors-only
-      - name: Install the browser
-        if: steps.pick.outputs.browser == 'true'
-        timeout-minutes: 15
-        uses: ./.github/actions/browser
       - name: The change and newer main together
         if: steps.pick.outputs.any == 'true'
         run: node "$PICKS" run "$TESTED_ON"
@@ -1984,4 +1943,5 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           FINISHED: CI
+          PR_JOURNEYS: ${{ vars.PR_JOURNEYS }}
         run: node tooling/ci/journey-seal.mjs --recheck

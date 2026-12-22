@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bothReach, browserRuns, importGraph, vitestFailures } from './merged-tests.mjs';
+import { bothReach, importGraph, vitestFailures } from './merged-tests.mjs';
 
 const PACKAGES = ['apps/customer', 'packages/ui'];
 const TREE = {
@@ -17,8 +17,6 @@ const TREE = {
   'apps/customer/src/other.test.ts': "import { o } from './other';",
   'apps/customer/src/record/compare-parts.tsx': "import { readdirSync } from 'node:fs';\nimport '../desk/frame';",
   'apps/customer/src/record/render-1.compare.tsx': "import './compare-parts';",
-  'apps/customer/src/desk/fit.pw.mjs': '',
-  'apps/customer/src/desk/old.pw.mjs': '',
   'services/svc-pay/src/a.test.ts': "import '@intafaced/ui';",
 };
 const files = Object.keys(TREE);
@@ -43,19 +41,6 @@ test('a recording either side changed is compared again whenever the other chang
   const compare = 'apps/customer/src/record/render-1.compare.tsx';
   assert.ok(pick(['apps/customer/render-record/agents.html'], ['apps/customer/src/other.ts']).tests.includes(compare));
   assert.ok(pick(['apps/customer/src/other.ts'], ['apps/customer/render-record/money__move.html']).tests.includes(compare));
-});
-
-// Catches: #13265, #13851, #14032: a desk fit spec added on one side, failed by a style the other side changed.
-test('a browser spec one side changed runs when the other changed what the app draws, by the configs CI runs', () => {
-  const fit = 'apps/customer/src/desk/fit.pw.mjs';
-  assert.deepEqual(pick([fit], ['packages/ui/src/button.tsx']).specs, [fit]);
-  assert.deepEqual(pick(['packages/ui/src/button.tsx'], [fit]).specs, [fit]);
-  assert.deepEqual(pick([fit], ['apps/customer/src/other.test.ts']).specs, []);
-  const config = (name) => 'run: pnpm exec playwright test --config apps/customer/src/' + name + '.playwright.config.mjs\n';
-  assert.deepEqual(browserRuns([fit], config('app') + config('desk/fit')), [
-    { config: 'apps/customer/src/desk/fit.playwright.config.mjs', specs: [fit] },
-  ]);
-  assert.deepEqual(browserRuns([fit], config('money/screen/money')), []);
 });
 
 // Catches: a failing file with no failing test in it (an import that throws) counted as a pass.

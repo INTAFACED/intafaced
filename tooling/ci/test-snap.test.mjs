@@ -217,7 +217,7 @@ test('a test another kept file names by path stays: a done bar; history, fixture
     'services/svc-notify/src/alerts-mount-vs-tracker.ts': "export const ALERTS_DONE_BAR_TEST_FILES = ['alerts/evaluate.test.ts'];\n",
     'services/svc-notify/src/alerts/other.ts': '// see ./x.test.ts and src/b.test.ts\n',
     'tooling/ci/test-catches.json': '"services/svc-notify/src/c.test.ts": "x"',
-    'tooling/ci/fixtures/journey-touch-19-nov.json': '"services/svc-notify/src/d.test.ts"',
+    'tooling/ci/fixtures/look-revert-replay-22-nov.json': '"services/svc-notify/src/d.test.ts"',
     'services/svc-notify/README.md': 'services/svc-notify/src/d.test.ts',
     'services/svc-notify/src/a.test.ts': '// names ./b.test.ts but leaves with the cut\n',
   };

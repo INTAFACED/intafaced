@@ -783,6 +783,21 @@ function ghApi(...args) {
 }
 const actionsAt = (p) => `repos/${REPORT_REPO}/actions/${p}`;
 
+/** The mocked browser checks run on main alone, so the beta takes only a version they passed on. */
+export function browserGate(sha, runs) {
+  const short = String(sha).slice(0, 9);
+  const run = (runs ?? []).filter((r) => r?.head_sha === sha && r?.head_branch === 'main').sort((a, b) => b.id - a.id)[0];
+  if (!run) return { ok: false, why: `${short} has no run of the mocked browser checks on main` };
+  if (run.status !== 'completed') return { ok: false, why: `the mocked browser checks of ${short} have not finished` };
+  if (run.conclusion !== 'success') return { ok: false, why: `the mocked browser checks of ${short} ended ${run.conclusion}` };
+  return { ok: true, why: `the mocked browser checks passed on ${short}` };
+}
+
+function browserGateNow(sha) {
+  const list = ghApi(actionsAt(`workflows/customer-money-browser.yml/runs?branch=main&head_sha=${sha}&per_page=20`));
+  return browserGate(sha, JSON.parse(list).workflow_runs);
+}
+
 function moneyGateNow(sha, served, { checkout = betaPaths().checkout } = {}) {
   const runs = new Map();
   const runOf = (s) => {
@@ -835,7 +850,10 @@ function provenNow(served = null, gate = moneyGateNow) {
           .split('\n')
           .filter(Boolean),
       }),
-      (sha) => gate(sha, served),
+      (sha) => {
+        const browsers = browserGateNow(sha);
+        return browsers.ok ? gate(sha, served) : browsers;
+      },
     );
   } catch (e) {
     return { sha: null, why: `main's finished journeys runs are unread (${e.message}), so the beta stays` };

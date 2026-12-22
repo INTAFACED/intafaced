@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CANARY, pullPick, journeyTouch } from './journey-touch.mjs';
 import { lastRan, nightBreakNotes, revertSteps } from './journeys-revert.mjs';
 import { historyThrough, passedSteps, passedTests, readReport } from './journey-verdict.mjs';
 import { BETA_SCREENS } from './menu-reach.mjs';
@@ -119,47 +118,4 @@ test('a step red at night is searched from the run that last really ran it, and 
   assert.equal(note.title, 'Journey broken on main: J-x-01');
   assert.equal(note.opens, true);
   assert.match(note.body, /<!-- steps: J-x-01#1 -->/);
-});
-
-const files = new Set([...CANARY, 'J-x-01.pw.mjs', 'J-x-02.pw.mjs']);
-const journeys = [...files].sort();
-const at = (f) => journeys.indexOf(f);
-const reach = {
-  map: {
-    v: 1,
-    mode: 'reach',
-    runs: [1, 2, 3].map((id) => ({ id, created: '2026-12-18T01:00:00Z' })),
-    journeys,
-    full: {},
-    services: { 'services/svc-a': [at('J-x-01.pw.mjs'), at('J-x-02.pw.mjs')], 'services/svc-b': [at('J-x-01.pw.mjs')] },
-    packages: {},
-    customer: {},
-    consumers: {},
-    harness: [],
-    subscribers: [],
-    night: ['J-x-01.pw.mjs'],
-  },
-  behind: 0,
-  journeyFiles: files,
-  subscribes: () => false,
-};
-const picked = (paths, with_ = reach, named = null) =>
-  pullPick(
-    paths,
-    journeyTouch(paths, () => true, with_, named),
-    { reach: with_, named },
-  ).files;
-
-// Catches: a pull request still runs the tests that wait for the night, or stops running a test it changes or names.
-test('a pull request runs no test that waits for the night, unless it changes or names it or changes what the beta hides', () => {
-  assert.deepEqual(picked(['services/svc-a/src/main.ts']), ['J-x-02.pw.mjs']);
-  assert.deepEqual(picked(['services/svc-b/src/main.ts']), CANARY, 'never an empty pick, which would be the full suite');
-  assert.ok(picked(['services/svc-a/src/main.ts', `${REAL_APP}J-x-01.pw.mjs`]).includes('J-x-01.pw.mjs'));
-  assert.ok(
-    picked(['services/svc-a/src/main.ts'], reach, { ids: ['J-x-01'], files: ['J-x-01.pw.mjs'], journeyFiles: files }).includes(
-      'J-x-01.pw.mjs',
-    ),
-  );
-  assert.ok(picked(['services/svc-a/src/main.ts', 'tooling/ci/beta-proof-held.json']).includes('J-x-01.pw.mjs'));
-  assert.ok(picked(['services/svc-a/src/main.ts'], { ...reach, behind: 99 }).includes('J-x-01.pw.mjs'), 'a stale map says nothing');
 });

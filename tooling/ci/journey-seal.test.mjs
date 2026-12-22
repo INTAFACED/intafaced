@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readReport, rootInputs } from './journey-verdict.mjs';
-import { CANARY } from './journey-touch.mjs';
+import { everyCritical } from './journey-touch.mjs';
 import {
   currentReportArtifact,
   earlierReportArtifacts,
@@ -55,6 +55,7 @@ import {
 } from './journey-seal.mjs';
 import { redRunOf } from './journeys-revert.mjs';
 process.env.PR_JOURNEYS = 'all';
+const CANARY = everyCritical();
 
 const REPO = 'INTAFACED/intafaced';
 const HEAD = 'a'.repeat(40);
@@ -778,7 +779,7 @@ const fullRep = { states: { 'J-a-01#1': 'passed' }, files: { 'J-a-01#1': 'J-a-01
 const clean = { red: [], failing: 3, missing: [] };
 const dirty = { red: [{ step: 'J-wallet-05#3', why: 'failing, not in the baseline', money: false }], failing: 4, missing: [] };
 
-test('sealPull: shared setup and product code the map cannot narrow need their bounded set run clean, never the full suite (project-state#3377)', async () => {
+test('sealPull: while PR_JOURNEYS is all, shared setup and product code need every walk run clean', async () => {
   const bounded = { states: { 'J-p2p-01#1': 'passed' }, ran: CANARY };
   const io = ({ files, verdict = clean, runs = [run(1)], rep = bounded }) => ({
     pull: async () => ({ state: 'open', head: { sha: HEAD }, title: 'stack: identity gets its TEST staff roster', body: '' }),
@@ -794,7 +795,7 @@ test('sealPull: shared setup and product code the map cannot narrow need their b
   assert.equal(dirtySeal.fullOk, false);
   const ok = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ files: shared }) });
   assert.equal(ok.ok, true, 'with a clean one passes');
-  assert.match(ok.lines.join('\n'), /main's full run after the merge judges the rest/);
+  assert.match(ok.lines.join('\n'), /PR_JOURNEYS is all, so every walk runs/);
   assert.doesNotMatch(ok.lines.join('\n'), /full run: /, 'no full run is asked for');
   assert.equal((await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ files: shared, runs: [] }) })).ok, false, 'with none fails');
   const short = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ files: shared, rep: { ...bounded, ran: CANARY.slice(1) } }) });
@@ -805,7 +806,7 @@ test('sealPull: shared setup and product code the map cannot narrow need their b
   const none = await product({ runs: [] });
   assert.equal(none.ok, false, 'planted: product code with no run on its head fails');
   assert.equal(none.fullOk, false);
-  assert.match(none.lines.join('\n'), /services\/svc-support\/src\/chat\.ts: product code/);
+  assert.match(none.lines.join('\n'), /no finished Real-app journeys run on this exact head ran/);
   assert.equal((await product({ verdict: dirty })).ok, false, 'product code with a dirty run fails');
   assert.equal((await product({})).ok, true, 'product code with a clean run of its bounded set passes');
   const plain = await sealPull({
@@ -827,61 +828,6 @@ test('sealPull: shared setup and product code the map cannot narrow need their b
     false,
     'green named steps do not cover a dirty run of the bounded set',
   );
-});
-
-test('sealPull holds a pull request to every reached journey without stripping belowBrowser (project-state#4915)', async () => {
-  const shared = ['tooling/scripts/local-stack-services/identity.mjs'];
-  const ran = ['J-bank-13.pw.mjs', ...CANARY];
-  const io = (belowBrowser, extra = []) => ({
-    pull: async () => ({ state: 'open', head: { sha: HEAD }, title: 'x (J-bank-13 #1 #2)', body: '' }),
-    runs: async () => [run(1)],
-    reportOf: reports({ 1: { states: green.states, ran: [...ran, ...extra] } }),
-    files: async () => shared,
-    verdictOf: async () => clean,
-    journeyFiles: async () => new Set(['J-bank-13.pw.mjs', 'J-lend-02.pw.mjs', 'J-wallet-01.pw.mjs', ...CANARY]),
-    belowBrowser,
-  });
-  const before = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(undefined) });
-  assert.equal(before.ok, true, before.lines.join('\n'));
-  const kept = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(new Set(['J-lend-02'])) });
-  assert.equal(kept.ok, true, kept.lines.join('\n'));
-  const short = await sealPull({
-    repo: REPO,
-    number: 7,
-    sha: HEAD,
-    io: { ...io(new Set(['J-lend-02'])), reportOf: reports({ 1: { states: green.states, ran: [...CANARY] } }) },
-  });
-  assert.equal(short.ok, false, 'a run without the journey its title names fails');
-  assert.match(short.lines.join('\n'), /J-bank-13\.pw\.mjs/);
-  assert.doesNotMatch(short.lines.join('\n'), /J-wallet-01\.pw\.mjs/);
-  assert.doesNotMatch(short.lines.join('\n'), /J-lend-02\.pw\.mjs/);
-  const desk = 'apps/customer/src/features/charts/Desk.tsx';
-  const journeys = ['J-charts-desk-06.pw.mjs', 'J-wallet-01.pw.mjs', ...CANARY];
-  const map = {
-    v: 1,
-    mode: 'reach',
-    runs: [{ id: 50, created: '2026-12-13T00:00:00Z' }, { id: 49 }, { id: 48 }],
-    journeys,
-    full: {},
-    customer: { [desk]: [0] },
-  };
-  const reachedIo = (ranFiles) => ({
-    pull: async () => ({ state: 'open', head: { sha: HEAD }, title: 'charts: desk fix', body: '' }),
-    runs: async () => [run(1)],
-    mainRuns: async () => [{ ...mainRun(50), created_at: '2026-12-13T00:00:00Z' }],
-    reportOf: reports({ 1: { states: green.states, ran: ranFiles } }),
-    files: async () => [desk],
-    verdictOf: async () => clean,
-    journeyFiles: async () => new Set(journeys),
-    reachMap: async () => map,
-    belowBrowser: new Set(['J-charts-desk-06']),
-  });
-  const missingBelow = await sealPull({ repo: REPO, number: 8, sha: HEAD, io: reachedIo([...CANARY]) });
-  assert.equal(missingBelow.ok, false, 'a reached belowBrowser journey omitted from the run must fail the seal');
-  assert.match(missingBelow.lines.join('\n'), /J-charts-desk-06\.pw\.mjs/);
-  assert.doesNotMatch(missingBelow.lines.join('\n'), /J-wallet-01\.pw\.mjs/);
-  const ranBelow = await sealPull({ repo: REPO, number: 8, sha: HEAD, io: reachedIo(['J-charts-desk-06.pw.mjs', ...CANARY]) });
-  assert.equal(ranBelow.ok, true, ranBelow.lines.join('\n'));
 });
 
 test('the recheck takes a shared-setup pull request whose title names no step', async () => {
@@ -3717,43 +3663,6 @@ test("sealPull planted: a random failure main set aside lets an unrelated pull r
   assert.equal((await seal({ files: ['apps/customer/tests/real-app/J-wallet-05.pw.mjs'] })).ok, false, 'its own test changed');
 });
 
-test("sealPull judges tooling by the head's tree, as the run's planner picks: unreached runs none; reached, unscanned or a failed scan keep the bounded set", async () => {
-  const seen = [];
-  const io = (toolingReach) => ({
-    pull: async () => ({ state: 'open', head: { sha: HEAD }, base: { sha: MAIN_SHA }, title: 'design: a recipe page', body: '' }),
-    runs: async (h) => (seen.push(h), [run(1)]),
-    reportOf: reports({ 1: { ...fullRep, ran: ['J-bank-13.pw.mjs', ...CANARY] } }),
-    files: async () => ['tooling/design/RECIPE.md', 'tooling/design/volt-recipe.mjs'],
-    text: async () => 'test(`${J} #1 opens`, async () => {});',
-    verdictOf: async () => clean,
-    mainRuns: async () => [],
-    contains: async () => true,
-    mergeBase: async () => MAIN_SHA,
-    rangeOf: async () => ({ files: [], commits: 0, short: false }),
-    mainIssues: async () => [],
-    ...(toolingReach ? { toolingReach } : {}),
-  });
-  const pick = async (toolingReach) => {
-    seen.length = 0;
-    const r = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(toolingReach) });
-    return { ok: r.ok, lines: r.lines.join('\n'), readRuns: seen.length > 0 };
-  };
-  const asked = [];
-  const none = await pick(async (sha) => (asked.push(sha), ['tooling/uiproof/']));
-  assert.deepEqual(asked, [HEAD], "the head's tree is the one scanned");
-  assert.equal(none.ok, true, none.lines);
-  assert.equal(none.readRuns, false, 'tooling no journeys run reaches: no journeys to judge');
-  for (const [why, reach] of [
-    ['reached by a journey', async () => ['tooling/design/']],
-    ['a scan that fails', async () => Promise.reject(new Error('git archive failed'))],
-    ['a scan that could not read the tree', async () => null],
-    ['no scanner', null],
-  ]) {
-    const r = await pick(reach);
-    assert.equal(r.readRuns, true, `${why}: the bounded set is judged, as today`);
-  }
-});
-
 test('merged: a seal on a pull request that already merged passes, unless another open pull request has its head', async () => {
   const { mergedNothingToSeal } = await import('./review-marker.mjs');
   const pull = { number: 7, state: 'closed', merged_at: '2026-11-12T12:19:33Z', head: { sha: HEAD } };
@@ -4941,50 +4850,9 @@ test('the merge bar: the proof read is no seal input, so a red or pending `proof
   );
 });
 
-test('makeIo reads the merge base reachInputs needs from GitHub compare (CI review on 9aa32fd496)', async () => {
-  const { makeIo } = await import('./journey-seal.mjs');
-  const asked = [];
-  const real = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    asked.push(String(url));
-    return new Response(JSON.stringify({ merge_base_commit: { sha: 'b'.repeat(40) } }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    });
-  };
-  try {
-    const io = makeIo('o/r', 'x');
-    assert.equal(await io.mergeBase('a'.repeat(40), 'c'.repeat(40)), 'b'.repeat(40));
-    assert.deepEqual(asked, [`https://api.github.com/repos/o/r/compare/${'a'.repeat(40)}...${'c'.repeat(40)}?per_page=1`]);
-  } finally {
-    globalThis.fetch = real;
-  }
-});
-
 // Catches: stale-main crossing merges breaking main after PR proofs ran on an older base (#4834 #15134->#15315, #15322->#15318, CI stale-main reverts #15180/#15106/#14990/#14720/#13998); types, lint, and existing single-PR seal tests miss cross-PR main drift and fail-closed compare truncation.
 test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15318, CI stale-main reverts) while passing disjoint changes and reverts (project-state#4915)', async () => {
   const { judgeStaleMain, staleCrossing } = await import('./journey-seal.mjs');
-  const map = {
-    v: 1,
-    mode: 'reach',
-    runs: [{ id: 50, created: '2026-12-13T00:00:00Z' }, { id: 49 }, { id: 48 }],
-    journeys: ['J-agents-01.pw.mjs', 'J-money-01.pw.mjs', 'J-coin-01.pw.mjs', 'J-status-01.pw.mjs', 'J-wallet-01.pw.mjs', ...CANARY],
-    full: {},
-    customer: {
-      'apps/customer/src/features/more/Agents.tsx': [0],
-      'apps/customer/src/features/money/screen/MoneyRoom.tsx': [1],
-      'apps/customer/src/features/coin/CoinPage.tsx': [2],
-      'apps/customer/src/features/status/StatusPage.tsx': [3],
-    },
-    services: {
-      'services/svc-wallet': [4],
-      'services/svc-academy': [0],
-    },
-    packages: {
-      'packages/contracts': [4],
-    },
-  };
-
   assert.ok(
     staleCrossing(['apps/customer/render-record/agents__new.html'], ['apps/customer/src/app/Shell.tsx']).some((r) =>
       r.includes('shell-vs-render-record'),
@@ -5019,7 +4887,7 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
   );
   assert.ok(
     staleCrossing(['apps/customer/src/screens/trade/perps/DeskChartSettings.tsx'], ['packages/contracts/src/index.ts']).length === 0,
-    'unrelated unmapped screen and package stay disjoint when map has no overlap',
+    'unrelated unmapped screen and package stay disjoint',
   );
   assert.deepEqual(
     staleCrossing(
@@ -5091,8 +4959,7 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
       reportOf: reports({ 1: { states: green.states, ran: ran ?? ['J-coin-01.pw.mjs', 'J-agents-01.pw.mjs', ...CANARY] } }),
       files: async () => prFiles,
       verdictOf: async () => clean,
-      journeyFiles: async () => new Set(map.journeys),
-      reachMap: async () => map,
+      journeyFiles: async () => new Set(CANARY),
       compare: async (b, h) => {
         compareCalls.push([b, h]);
         if (compareErr) throw new Error('HTTP 502');
@@ -5170,7 +5037,6 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
       ahead_by: 40,
       files: Array.from({ length: 300 }, (_, i) => ({ filename: `docs/f-${i}.md` })),
     }),
-    map,
     reverting: false,
   });
   assert.equal(truncated.ok, false, '300-file truncated compare fails closed');
@@ -5202,102 +5068,4 @@ test('sealPull blocks stale-main crossing PRs (#4834 #15134->#15315, #15322->#15
   );
   assert.match((await pastTheLimit('apps/customer/src/features/coin/Row.tsx')).lines.join(), /same-domain\(feat:coin\)/);
   assert.equal((await pastTheLimit('', async () => null)).ok, false, 'an unreadable tree still fails closed');
-});
-
-// Catches: merge seal accepting an excluded journey or hiding an untouched-journey flake from a scoped ancestor run, which types, lint and full-carry seal tests miss.
-test('scoped carry in judgeTouchedRun & judgeSteps (project-state#4915): carries untouched clean journeys, requires excluded on head, keeps non-excluded flakes failing', async () => {
-  const OLD = '1'.repeat(40);
-  const rOld = run(10, { head_sha: OLD, status: 'completed', conclusion: 'success' });
-  const rOldFail = run(11, { head_sha: OLD, status: 'completed', conclusion: 'failure' });
-  const rHead = run(20, { head_sha: HEAD, status: 'completed', conclusion: 'success' });
-  const scoped = [{ sha: OLD, excluded: ['J-a-01.pw.mjs'] }];
-  const ok = await judgeTouchedRun({
-    sha: HEAD,
-    repo: REPO,
-    files: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'],
-    runs: [rOld, rHead],
-    reportOf: reports({
-      10: { states: { 'J-a-01#1': 'passed', 'J-b-01#1': 'passed' }, ran: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'] },
-      20: { states: { 'J-a-01#1': 'passed' }, ran: ['J-a-01.pw.mjs'] },
-    }),
-    verdictOf: async () => ({ red: [], failing: 0, missing: [] }),
-    scoped,
-  });
-  assert.equal(ok.ok, true, ok.lines.join('\n'));
-
-  const missingExcluded = await judgeTouchedRun({
-    sha: HEAD,
-    repo: REPO,
-    files: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'],
-    runs: [rOld],
-    reportOf: reports({
-      10: { states: { 'J-a-01#1': 'passed', 'J-b-01#1': 'passed' }, ran: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'] },
-    }),
-    verdictOf: async () => ({ red: [], failing: 0, missing: [] }),
-    scoped,
-  });
-  assert.equal(missingExcluded.ok, false, 'excluded journey must not be covered by scoped ancestor');
-  assert.match(missingExcluded.lines.join('\n'), /J-a-01\.pw\.mjs/);
-
-  const flakyUntouched = await judgeTouchedRun({
-    sha: HEAD,
-    repo: REPO,
-    files: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'],
-    runs: [{ ...rOld, run_attempt: 2 }, rHead],
-    reportOf: reports({
-      10: {
-        states: { 'J-a-01#1': 'passed', 'J-b-01#1': 'passed' },
-        ran: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'],
-        earlier: [{ attempt: 1, states: { 'J-b-01#1': 'failed' } }],
-      },
-      20: { states: { 'J-a-01#1': 'passed' }, ran: ['J-a-01.pw.mjs'] },
-    }),
-    verdictOf: async (rep) => ({
-      red: rep.states?.['J-b-01#1'] === 'failed' ? [{ step: 'J-b-01#1', why: 'failed' }] : [],
-      failing: 0,
-      missing: [],
-    }),
-    scoped,
-  });
-  assert.equal(flakyUntouched.ok, false, 'flake in an untouched journey on a carried run still fails the seal');
-
-  const failedOldNotCarried = await judgeTouchedRun({
-    sha: HEAD,
-    repo: REPO,
-    files: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'],
-    runs: [rOldFail, rHead],
-    reportOf: reports({
-      11: { states: { 'J-b-01#1': 'failed' }, ran: ['J-b-01.pw.mjs'] },
-      20: { states: { 'J-a-01#1': 'passed', 'J-b-01#1': 'passed' }, ran: ['J-a-01.pw.mjs', 'J-b-01.pw.mjs'] },
-    }),
-    verdictOf: async (rep) => ({
-      red: rep.states?.['J-b-01#1'] === 'failed' ? [{ step: 'J-b-01#1', why: 'failed' }] : [],
-      failing: 0,
-      missing: [],
-    }),
-    scoped,
-  });
-  assert.equal(failedOldNotCarried.ok, true, 'a failed run on a scoped ancestor is not carried when head re-runs everything clean');
-
-  const stepUntouched = await judgeSteps({
-    sha: HEAD,
-    repo: REPO,
-    title: 'fix: J-b-01 #1',
-    body: '',
-    runs: [rOld],
-    reportOf: reports({ 10: { states: { 'J-b-01#1': 'passed' } } }),
-    scoped,
-  });
-  assert.equal(stepUntouched.ok, true, 'named step in untouched journey carries from scoped clean run');
-
-  const stepExcluded = await judgeSteps({
-    sha: HEAD,
-    repo: REPO,
-    title: 'fix: J-a-01 #1',
-    body: '',
-    runs: [rOld],
-    reportOf: reports({ 10: { states: { 'J-a-01#1': 'passed' } } }),
-    scoped,
-  });
-  assert.equal(stepExcluded.ok, false, 'named step in excluded journey never carries from scoped ancestor');
 });

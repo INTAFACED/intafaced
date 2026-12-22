@@ -4,10 +4,9 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync } f
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { importTargets, moduleKeys } from './journey-reach-map.mjs';
+import { importTargets, moduleKeys } from './import-graph.mjs';
 
 const APP = 'apps/customer';
-const BROWSER_CHECKS = '.github/workflows/customer-money-browser.yml';
 const CODE = /\.(?:[cm]?[jt]sx?|css|json|html)$/;
 const TEST = /\.(?:test|spec|compare)\.[cm]?[jt]sx?$/;
 const BROWSER_SPEC = /\.pw\.mjs$/;
@@ -73,26 +72,10 @@ export function reach({ importers, readers }, changed) {
 export function bothReach({ files, graph, change, newer, packages }) {
   const [a, b] = [reach(graph, change), reach(graph, newer)];
   const both = files.filter((f) => a.has(f) && b.has(f) && packages.includes(packageOf(f)));
-  const draws = (list) => list.some((f) => packages.includes(packageOf(f)) && !TEST.test(f) && !BROWSER_SPEC.test(f) && CODE.test(f));
-  const specs = (list, other) =>
-    draws(other) ? list.filter((f) => BROWSER_SPEC.test(f) && f.startsWith(APP + '/src/') && files.includes(f)) : [];
   return {
     tests: both.filter((f) => TEST.test(f)),
     types: packages.filter((p) => both.some((f) => packageOf(f) === p && /\.tsx?$/.test(f))),
-    specs: [...new Set([...specs(change, newer), ...specs(newer, change)])].sort(),
   };
-}
-
-export function browserRuns(specs, workflow) {
-  const configs = [...workflow.matchAll(/--config (\S+\.playwright\.config\.mjs)/g)].map((m) => m[1]);
-  const runs = new Map();
-  for (const s of specs) {
-    const near = configs
-      .filter((c) => s.startsWith(posix.dirname(c) + '/'))
-      .sort((x, y) => posix.dirname(y).length - posix.dirname(x).length);
-    for (const c of near.filter((x) => posix.dirname(x) === posix.dirname(near[0]))) runs.set(c, [...(runs.get(c) ?? []), s]);
-  }
-  return [...runs].map(([config, list]) => ({ config, specs: list }));
 }
 
 export function vitestFailures(report, root) {
@@ -101,14 +84,6 @@ export function vitestFailures(report, root) {
     const failed = t.assertionResults.filter((x) => x.status === 'failed').map((x) => file + ' > ' + x.fullName);
     return failed.length || t.status !== 'failed' ? failed : [file];
   });
-}
-
-export function browserFailures(report) {
-  const walk = (s, at) => [
-    ...(s.specs ?? []).filter((x) => !x.ok).map((x) => at + ' > ' + x.title),
-    ...(s.suites ?? []).flatMap((x) => walk(x, at)),
-  ];
-  return [...report.suites.flatMap((s) => walk(s, s.file)), ...(report.errors ?? []).map((e) => String(e.message).split('\n')[0])];
 }
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 2 ** 28 });
@@ -126,7 +101,7 @@ function report(name, read, go) {
   return failed.length ? failed : [`${name} failed and named no test`];
 }
 
-function failures({ tests, types, browser }) {
+function failures({ tests, types }) {
   const out = [];
   for (const dir of types) if (!run('pnpm', ['--filter', './' + dir, 'run', 'typecheck'])) out.push(dir + ' does not typecheck');
   const groups = new Map();
@@ -155,12 +130,6 @@ function failures({ tests, types, browser }) {
       ),
     );
   }
-  for (const { config, specs } of browser) {
-    const there = specs.filter((s) => existsSync(s));
-    if (!there.length) continue;
-    const args = ['exec', 'playwright', 'test', '--config', config, '--pass-with-no-tests', '--reporter=list,json', ...there];
-    out.push(...report(config, browserFailures, (file) => run('pnpm', args, { env: { PLAYWRIGHT_JSON_OUTPUT_NAME: file } })));
-  }
   return out;
 }
 
@@ -172,21 +141,17 @@ function selected(base) {
   const graph = importGraph({ files, read: (f) => readFileSync(f, 'utf8') });
   const deps = Object.keys(JSON.parse(readFileSync(APP + '/package.json', 'utf8')).dependencies).filter((d) => d.startsWith('@intafaced/'));
   const packages = [APP, ...deps.map((d) => 'packages/' + d.split('/')[1])];
-  const { specs, ...rest } = bothReach({ files, graph, change, newer, packages });
-  return { ...rest, browser: browserRuns(specs, readFileSync(BROWSER_CHECKS, 'utf8')), packages };
+  return { ...bothReach({ files, graph, change, newer, packages }), packages };
 }
 
 function main() {
   const [mode, base] = process.argv.slice(2);
   const s = selected(base);
-  const specs = s.browser.flatMap((b) => b.specs);
   if (mode === 'pick') {
-    const any = s.tests.length + s.types.length + specs.length > 0;
+    const any = s.tests.length + s.types.length > 0;
     console.log(`main moved from ${base} to ${git('rev-parse', 'HEAD^1').trim()} since this change was tested`);
-    console.log(
-      `both reach ${s.tests.length} test files, ${specs.length} browser specs and the types of ${s.types.join(', ') || 'nothing'}`,
-    );
-    appendFileSync(process.env.GITHUB_OUTPUT, `any=${any}\nbrowser=${specs.length > 0}\n`);
+    console.log(`both reach ${s.tests.length} test files and the types of ${s.types.join(', ') || 'nothing'}`);
+    appendFileSync(process.env.GITHUB_OUTPUT, `any=${any}\n`);
     return;
   }
   const found = failures(s);
@@ -198,10 +163,8 @@ function main() {
     run('pnpm', ['exec', 'turbo', 'run', 'build', '--filter=!./apps/*', '--output-logs=errors-only']);
   const about = (t, f) => f.startsWith(t) || t.endsWith(f.split(' > ')[0]);
   const named = (list) => list.filter((t) => found.some((f) => about(t, f)));
-  const onMain = ready
-    ? failures({ tests: named(s.tests), types: named(s.types), browser: s.browser.map((b) => ({ ...b, specs: named(b.specs) })) })
-    : [];
-  const picked = [...s.tests, ...s.types, ...specs];
+  const onMain = ready ? failures({ tests: named(s.tests), types: named(s.types) }) : [];
+  const picked = [...s.tests, ...s.types];
   const excused = (f) => onMain.includes(f) && picked.some((t) => about(t, f));
   const ours = found.filter((f) => !excused(f));
   for (const f of found.filter(excused)) console.log(`::notice title=Main fails this alone::${f}`);

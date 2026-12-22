@@ -205,14 +205,14 @@ const mjob = (status, conclusion) => [{ id: 1, name: MONEY_JOB, status, conclusi
 
 test('#8708: a change that touches no money path owes no run and is not held', () => {
   for (const files of [['services/svc-bank/src/a.ts'], ['docs/x.md'], ['apps/customerx/a.ts'], []]) {
-    const v = moneyVerdict({ runs: [], jobs: [], files, sha: MSHA });
+    const v = moneyVerdict({ every: true, runs: [], jobs: [], files, sha: MSHA });
     assert.equal(v.ok, true, files.join());
   }
 });
 
 test('#8708: when they ran on the exact head, the newest run decides: passed is green, anything else holds the merge', () => {
   const files = ['apps/customer/src/features/money/screen/Deposit.tsx'];
-  assert.equal(moneyVerdict({ runs: [mrun(5)], jobs: mjob('completed', 'success'), files, sha: MSHA }).ok, true);
+  assert.equal(moneyVerdict({ every: true, runs: [mrun(5)], jobs: mjob('completed', 'success'), files, sha: MSHA }).ok, true);
   for (const [runs, jobs, wait, why] of [
     [[mrun(5)], mjob('completed', 'failure'), false, 'red'],
     [[mrun(5)], mjob('completed', 'cancelled'), false, 'cancelled'],
@@ -222,7 +222,7 @@ test('#8708: when they ran on the exact head, the newest run decides: passed is 
     [[mrun(5, { status: 'completed' })], [], false, 'finished with no money job'],
     [[mrun(5), mrun(4)], mjob('completed', 'failure'), false, 'the newest is red, an older one green'],
   ]) {
-    const v = moneyVerdict({ runs, jobs, files, sha: MSHA });
+    const v = moneyVerdict({ every: true, runs, jobs, files, sha: MSHA });
     assert.deepEqual([v.ok, v.wait], [false, wait], why);
   }
   for (const runs of [
@@ -231,22 +231,27 @@ test('#8708: when they ran on the exact head, the newest run decides: passed is 
     [mrun(5, { event: 'push' })],
     [mrun(5, { path: '.github/workflows/other.yml' })],
   ])
-    assert.equal(moneyVerdict({ runs, jobs: mjob('completed', 'failure'), files, sha: MSHA }).ok, true);
+    assert.equal(moneyVerdict({ every: true, runs, jobs: mjob('completed', 'failure'), files, sha: MSHA }).ok, true);
   assert.equal(
-    moneyVerdict({ runs: [mrun(5)], jobs: mjob('completed', 'failure'), files: null, sha: MSHA }).ok,
+    moneyVerdict({ every: true, runs: [mrun(5)], jobs: mjob('completed', 'failure'), files: null, sha: MSHA }).ok,
     false,
     'unreadable files count as touching',
   );
-  assert.equal(moneyVerdict({ runs: [mrun(5)], jobs: mjob('in_progress', null), files, sha: MSHA }).wait, true);
+  assert.equal(moneyVerdict({ every: true, runs: [mrun(5)], jobs: mjob('in_progress', null), files, sha: MSHA }).wait, true);
 });
 
-test("#8708: MONEY_PATHS are the money workflow's pull_request and push paths, both, and the pull request trigger is there", () => {
+// Catches: the seal waits for, or fails on, the mocked browser checks a pull request no longer runs, so no change merges.
+test('project-state#5091: a pull request owes no money browser run unless PR_JOURNEYS is all', () => {
+  const files = ['apps/customer/src/features/money/screen/Deposit.tsx'];
+  for (const c of ['failure', 'skipped'])
+    assert.equal(moneyVerdict({ every: false, runs: [mrun(5)], jobs: mjob('completed', c), files, sha: MSHA }).ok, true, c);
+});
+
+test("#8708: MONEY_PATHS are the money workflow's pull_request paths, and the pull request trigger is there", () => {
   const text = readFileSync(MONEY_WORKFLOW_PATH, 'utf8');
   const lists = [...text.matchAll(/\n {4}paths:\n((?: {6}- '[^']+'\n)+)/g)].map((m) => [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]));
-  assert.equal(lists.length, 2, 'one list under pull_request and one under push');
-  for (const l of lists) assert.deepEqual(l, MONEY_PATHS);
+  assert.deepEqual(lists, [MONEY_PATHS]);
   assert.match(text, /\non:\n  workflow_dispatch:\n  pull_request:\n    paths:\n/);
-  assert.match(text, /\n  push:\n    branches: \[main\]\n    paths:\n/);
   assert.equal(touchesMoney([MONEY_WORKFLOW_PATH]), true, 'a change to the workflow itself owes a run');
   assert.equal(touchesMoney(['packages/contracts/src/index.ts']), true);
 });
