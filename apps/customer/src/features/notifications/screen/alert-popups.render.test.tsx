@@ -39,6 +39,7 @@ afterEach(() => {
   setDefaultPoller(null);
   document.body.innerHTML = '';
   localStorage.clear();
+  Reflect.deleteProperty(document, 'visibilityState');
   sounds.length = 0;
 });
 
@@ -155,7 +156,7 @@ it('after the tab was asleep, says once which alerts fired while the person was 
 });
 
 it('with the tab hidden, an alert still sounds, and its words wait on the desk until the person is back', async () => {
-  const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
   vi.setSystemTime(TEST_NOW_MS);
   fired.items = [];
@@ -174,10 +175,9 @@ it('with the tab hidden, an alert still sounds, and its words wait on the desk u
   await act(async () => await vi.advanceTimersByTimeAsync(20_000));
   expect(sounds).toHaveLength(1);
   expect(one.host.querySelectorAll('[data-slot="toast"]')).toHaveLength(0);
-  hidden.mockReturnValue('visible');
+  Reflect.deleteProperty(document, 'visibilityState');
   await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
   expect(one.host.querySelector('[data-slot="toast"]')!.textContent).toContain('An alert fired while you were away');
-  hidden.mockRestore();
 });
 
 it('plays the sound the person chose, and none when they chose none', async () => {
