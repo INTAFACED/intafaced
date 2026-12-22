@@ -7,7 +7,7 @@ import { outcomeText, useVenueApi, useWhenConnected } from '../../venue/VenueKit
 import { venueCopy } from '../../venue/venue-copy';
 import type { DeskSigner, SessionSigning } from '../../venue/session-signer';
 import { samePrice } from './exit-figures';
-import { exitLinesCopy } from './exit-lines-copy';
+import { exitLinesCopy, useEntryStopName } from './exit-lines-copy';
 import { runExitMove } from './exit-move-steps';
 import type { HeldExit } from './use-held-exit';
 import { mayPass, refusalOf, useExitSigner, useSignPrepared } from './VenueProtect';
@@ -45,6 +45,7 @@ export function useBreakeven(
   marketOf: (symbol: string) => VenueMarket | undefined = () => undefined,
 ) {
   const { t } = exitLinesCopy.useCopy();
+  const move = useEntryStopName();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner, signing);
@@ -71,7 +72,7 @@ export function useBreakeven(
     const answer = await connected(() => venue.breakeven({ owner, symbol: ask.symbol, clientOrderId, signer: chosen.signer }));
     if (!answer.ok && unanswered && answer.code === KEY_USED_FOR_OTHER_TERMS) return waits();
     if (!answer.ok) {
-      setNote({ tone: 'bad', text: t('Breakeven refused', { detail: answer.message }), code: answer.code ?? null });
+      setNote({ tone: 'bad', text: t(`${move} refused`, { detail: answer.message }), code: answer.code ?? null });
       return { ok: true, value: null };
     }
     if (answer.data.steps.length === 0 && answer.data.next === 'done') {
@@ -120,7 +121,7 @@ export function useBreakeven(
   function doneNote(answer: BreakevenAnswer, symbol: string): BreakevenNote {
     return {
       tone: 'good',
-      text: t('Breakeven done', {
+      text: t(`${move} done`, {
         price: displayAmount(answer.triggerPrice),
         entry: priceAtTick(answer.entryPrice, marketOf(symbol)?.tickSize),
         bps: displayAmount(answer.closeFeeBps),
@@ -155,7 +156,7 @@ export function useBreakeven(
         const answer = await connected(() => venue.breakeven({ owner, symbol, clientOrderId, signer }));
         if (!answer.ok) return { kind: 'refused', refusal: { message: answer.message, code: answer.code ?? null }, again: true };
         if (first && !sameAsReviewed(answer.data))
-          return { kind: 'refused', refusal: { message: t('Breakeven changed'), code: null }, again: false };
+          return { kind: 'refused', refusal: { message: t(`${move} changed`), code: null }, again: false };
         first = false;
         for (const step of answer.data.steps) {
           const result = await sign(step, exitSignatures).catch(() => null);
@@ -177,10 +178,10 @@ export function useBreakeven(
         const done = doneNote(reviewed.answer, symbol);
         setNote(
           end.refusal.unknown === 'place_stop'
-            ? { tone: 'bad', text: t('Breakeven unknown', { price }), code, held: done.held, onceHeld: done.text }
+            ? { tone: 'bad', text: t(`${move} unknown`, { price }), code, held: done.held, onceHeld: done.text }
             : end.refusal.unknown === 'cancel_stop'
-              ? { tone: 'bad', text: t('Breakeven old unknown', { price }), code }
-              : { tone: 'bad', text: t(end.placed ? 'Breakeven both rest' : 'Breakeven refused', { detail }), code },
+              ? { tone: 'bad', text: t(`${move} old unknown`, { price }), code }
+              : { tone: 'bad', text: t(end.placed ? `${move} both rest` : `${move} refused`, { detail }), code },
         );
       }
       if (end.kind === 'unfinished') setNote({ tone: 'bad', text: t('Breakeven not finished', { count: String(MOST_CALLS) }), code: null });

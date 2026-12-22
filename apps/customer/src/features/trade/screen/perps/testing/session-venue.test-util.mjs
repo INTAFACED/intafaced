@@ -53,7 +53,12 @@ export async function routeSessionVenue(page, world = sessionWorld()) {
       const json = reply(route.request());
       return json ? route.fulfill({ json }) : route.fallback();
     });
-  await answer('status', () => ({ ...STATUS, tradesSignedBy: 'session_key', reversesTogether: true }));
+  await answer('status', () => ({
+    ...STATUS,
+    tradesSignedBy: 'session_key',
+    reversesTogether: true,
+    ...(world.closeSlippageBps ? { closeSlippageBps: world.closeSlippageBps } : {}),
+  }));
   await answer('session', (request) => ({
     venueId: STATUS.venue.id,
     owner: new URL(request.url()).searchParams.get('owner'),

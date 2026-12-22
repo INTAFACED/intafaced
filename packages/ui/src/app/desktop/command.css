@@ -568,6 +568,31 @@
   & .finder-tag {
     color: var(--app-text-2);
   }
+  & .finder-offered {
+    display: grid;
+    grid-template-columns: 40fr 20fr 22fr 18fr;
+    align-items: center;
+    gap: 0;
+    text-align: end;
+  }
+  & .finder-dialog .finder-group.finder-offered {
+    padding-inline: var(--app-sp-3);
+  }
+  & .finder-offered > :first-child {
+    min-inline-size: 0;
+    text-align: start;
+  }
+  & .finder-option.finder-offered {
+    min-block-size: var(--app-cmd-offered-h);
+  }
+  & .finder-offered .app-row__sub {
+    display: block;
+  }
+  & .finder-offered__list {
+    margin-inline-start: var(--app-sp-1);
+    color: var(--app-text-3);
+    font-weight: normal;
+  }
   & .finder-option .app-row__sub {
     min-inline-size: 0;
     overflow: hidden;

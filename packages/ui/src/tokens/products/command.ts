@@ -83,6 +83,7 @@ export const commandParts: readonly AppToken[] = [
   ['cmd-row-h', '38px', 'a row'],
   ['cmd-sp-row', '5px', 'above and below a row'],
   ['cmd-market-h', '88px', 'a market row'],
+  ['cmd-offered-h', '52px', 'a market offered for a name that is several'],
   ['cmd-sp-14', '14px', 'beside a market row'],
   ['cmd-t-more', '11px', 'the more key and the caps of keys'],
   ['cmd-spark-h', '58px', "a market row's line"],

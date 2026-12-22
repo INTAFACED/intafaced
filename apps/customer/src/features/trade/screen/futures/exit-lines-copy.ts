@@ -1,3 +1,4 @@
+import { useAppProduct } from '@intafaced/ui/product';
 import { defineCopy } from '../../../../shared/i18n';
 
 export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
@@ -25,6 +26,8 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   Breakeven: 'Breakeven',
   'Breakeven on chart': 'Move the stop on {symbol} to breakeven',
   'Breakeven on row': 'Breakeven {symbol}',
+  'Stop to entry': 'Stop to entry',
+  'Stop to entry on chart': 'Stop to entry {symbol}',
   'Stop moved': 'The venue holds your stop at {price}.',
   'Target moved': 'The venue holds your target at {price}.',
   'Stop placed': 'Your stop rests on the venue at {price}, reduce-only for the whole position.',
@@ -64,6 +67,10 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Breakeven done':
     'Your stop rests at breakeven, {price}: the entry {entry} with the venue’s fee and ours, in and out ({bps} bps on the way out).',
   'Breakeven refused': '{detail}',
+  'Stop to entry done':
+    'Your stop rests at your entry, fees included, {price}: the entry {entry} with the venue’s fee and ours, in and out ({bps} bps on the way out).',
+  'Stop to entry refused': 'The stop can’t go to entry. {detail}',
+  'Stop to entry review title': 'Review: stop to entry on {symbol}',
   'Breakeven review title': 'Review moving your stop on {symbol} to breakeven',
   'Breakeven review position': 'Position',
   'Breakeven review position value': '{side} {size} {base}',
@@ -76,9 +83,18 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Breakeven review order': 'Order',
   'Breakeven review order value': '{side} at the market, reduce-only, for the whole position',
   'Breakeven review replaces': 'Then the stop now resting is cancelled, so one stop is left.',
-  'Confirm breakeven': 'Confirm breakeven',
+  'Breakeven confirm': 'Confirm breakeven',
+  'Stop to entry confirm': 'Confirm stop to entry',
   'Breakeven changed':
     'The breakeven worked out now differs from the one you reviewed, so nothing was sent. Press Breakeven again to review it afresh.',
+  'Stop to entry changed':
+    'The price that covers your entry and its fees now differs from the one you reviewed, so nothing was sent. Ask again to review it afresh.',
+  'Stop to entry unknown':
+    'The venue has not said whether your stop moved to entry at {price}. This says so once it is read there. Pressing again asks for that same stop, so it cannot rest twice.',
+  'Stop to entry old unknown':
+    'Your stop at entry, {price}, rests. The venue has not said whether the old one was cancelled: your open orders show it for as long as it rests.',
+  'Stop to entry both rest':
+    'Both rest now: the new stop at entry and the old one, which could not be cancelled. Ask again to clear it, or cancel it under Exit orders. The reason: {detail}',
   'Breakeven unknown':
     'The venue has not said whether your stop moved to breakeven at {price}. This says so once it is read there. Pressing again asks for that same stop, so it cannot rest twice.',
   'Breakeven old unknown':
@@ -103,3 +119,6 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
       'The venue had not finished moving your stop after {count} tries. Read your open orders: the stop it holds is the one that counts.',
   },
 });
+
+/** What the move is called here: the desk's rows, chart, notes and review say one name, and the phone says its own. */
+export const useEntryStopName = () => (useAppProduct() === 'desktop' ? 'Stop to entry' : 'Breakeven');

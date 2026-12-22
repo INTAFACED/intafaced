@@ -1,4 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
+import { AT_MOST, GAIN_AT_TARGET, LOSS_AT_STOP, RESULT_AT_STOP, RESULT_AT_TARGET } from './loss-words';
 
 export const ticketEntryCopy = defineCopy('trade.futures.venue.entry', {
   'Size share': 'Size (% of available)',
@@ -44,6 +45,16 @@ export const ticketEntryCopy = defineCopy('trade.futures.venue.entry', {
   'Exit says at': 'At {price}. Type a size to see what it wins or loses',
   'Exit says win': 'At {price}: wins about {money} {quote}',
   'Exit says lose': 'At {price}: loses about {money} {quote}',
+  'Exit says': '{name} {money} at {price}',
+  'Loss at stop': LOSS_AT_STOP,
+  'Result at stop': RESULT_AT_STOP,
+  'Gain at target': GAIN_AT_TARGET,
+  'Result at target': RESULT_AT_TARGET,
+  'At most': AT_MOST,
+  'Risk amount': 'Risk ({asset})',
+  'Sized from risk':
+    'Size {size} {base} for your {risk} risk, rounded down to the venue’s step of {lot} {base}. {most} at the stop, with the venue’s fee and ours in and out. A stop can fill worse.',
+  'Loss at stop value': '{most} at the stop, for your {risk} risk',
   'Exit says more': '{move}% from entry, {margin}% of margin',
   'Exit says move': '{move}% from entry',
   'Exit before fees': 'before fees',

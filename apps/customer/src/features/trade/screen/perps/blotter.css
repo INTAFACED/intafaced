@@ -662,46 +662,14 @@
   & > tbody > tr[data-selected] {
     background: color-mix(in srgb, var(--pd-pick, var(--ds-summit-text)) 6%, transparent);
   }
-  & td[data-cell='actions'] [data-testid='venue-close'] {
-    display: grid;
-    grid-template-columns: max-content max-content;
-    align-items: center;
-    justify-content: end;
-    gap: 0 0.375rem;
-    & > .lt-field {
-      position: relative;
-      &::after {
-        content: '%' / '';
-        position: absolute;
-        inset-block: 0;
-        inset-inline-end: 0.5rem;
-        align-content: center;
-        color: var(--ds-summit-secondary);
-        line-height: 1rem;
-        pointer-events: none;
-      }
-    }
-    & input {
-      inline-size: 3.375rem;
-      min-block-size: 0;
-      block-size: var(--lit-key-h);
-      padding: 0 1.375rem 0 0.375rem;
-      font-size: var(--lit-type-label-size);
-      text-align: end;
-    }
-    & > .pd-close-notes:not(:empty) {
-      --pd-note: min(38rem, 100cqi - 1.5rem);
-      inline-size: var(--pd-note);
-      min-inline-size: 0;
-      margin-inline-start: calc(-1 * var(--pd-note));
-    }
-    & > :not(.lt-field, button, dialog) {
-      grid-column: 1 / -1;
-      inline-size: 0;
-      min-inline-size: 100%;
-      margin-block: 0.25rem;
-      white-space: normal;
-    }
+  & td[data-cell='actions'] [data-testid='venue-close'] > .pd-close-notes:not(:empty) {
+    --pd-note: min(38rem, 100cqi - 1.5rem);
+    grid-column: 1 / -1;
+    justify-self: end;
+    inline-size: var(--pd-note);
+    margin-block: 0.25rem;
+    margin-inline-start: calc(-1 * var(--pd-note));
+    white-space: normal;
   }
 }
 .pd[data-summit-surface] .pd-blotter [data-tier]:not([data-tier='one']) {
@@ -809,7 +777,7 @@
     inset-inline-start: 0;
     justify-self: start;
     align-self: start;
-    max-inline-size: calc(100% - 10rem);
+    max-inline-size: calc(100% - 15.75rem);
     padding-inline-start: 0.75rem;
     & > bdi {
       display: flex;
@@ -831,7 +799,15 @@
     white-space: normal;
   }
 }
-:root[data-product] .pd[data-summit-surface] .pd-room .pd-slot .pd-blotter [data-tier] .lt-table td button:not(.pd-row-more-key) {
+:root[data-product]
+  .pd[data-summit-surface]
+  .pd-room
+  .pd-slot
+  .pd-blotter
+  [data-tier]
+  .lt-table
+  td
+  button:not(.pd-row-more-key, .pd-row-key) {
   padding-inline: 0.5rem;
   font-size: var(--lit-type-label-size);
   font-weight: 500;

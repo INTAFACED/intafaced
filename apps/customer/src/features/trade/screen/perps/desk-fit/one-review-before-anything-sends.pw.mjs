@@ -85,17 +85,18 @@ for (const [width, height] of [
     const btc = blotter.getByTestId('venue-positions').locator('tr[data-symbol="BTC-PERP"]');
     await expect(btc).toBeVisible({ timeout: 30_000 });
 
-    await btc.getByRole('button', { name: 'Breakeven BTC-PERP' }).click();
+    await btc.getByRole('button', { name: 'Stop to entry BTC-PERP' }).click();
     const breakeven = page.getByTestId('breakeven-review');
     await expect(breakeven).toBeVisible({ timeout: 20_000 });
     await wholeIn(page, breakeven);
-    await oneFoot(breakeven, 'Cancel', 'Confirm breakeven');
+    await oneFoot(breakeven, 'Cancel', 'Confirm stop to entry');
+    await expect(page.getByTestId('exit-line-entry-actions').locator('button')).toHaveAccessibleName('Stop to entry BTC-PERP');
     expect(asked.sent).toEqual([]);
     await shot(page, `breakeven-${width}`);
     await breakeven.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(breakeven).toHaveCount(0);
 
-    await btc.getByRole('button', { name: 'Reverse BTC-PERP' }).click();
+    await btc.getByRole('button', { name: 'Flip BTC-PERP long to short' }).click();
     const reverse = page.getByRole('dialog', { name: 'Reverse BTC-PERP' });
     await expect(reverse.getByTestId('reverse-cost')).toBeVisible({ timeout: 20_000 });
     await expect(reverse.getByTestId('reverse-leaves-no-stop')).toBeVisible();

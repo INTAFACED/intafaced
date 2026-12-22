@@ -39,7 +39,7 @@ export const WITHDRAWAL_ARRIVAL_SECONDS = 300;
 export const AGENT_EXPIRY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
 export const BPS_PER_X = 10_000;
 
-const MARKETS_TTL_MS = 5 * 60_000;
+export const MARKETS_TTL_MS = 5 * 60_000;
 const MARKETS_REFRESH_GRACE_MS = 60_000;
 const MARKETS_MISS_REFRESH_MS = 10_000;
 const LIGHT_READS = new Set(['l2Book', 'allMids', 'clearinghouseState', 'orderStatus', 'spotClearinghouseState', 'exchangeStatus']);

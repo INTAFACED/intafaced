@@ -296,7 +296,7 @@ describe('an untouched Market worst price follows the book', () => {
     await act(async () => ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!.click());
     const riskField = () =>
       document.getElementById(
-        [...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Loss at the stop (USDC)'))!.htmlFor,
+        [...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Risk (USDC)'))!.htmlFor,
       ) as HTMLInputElement;
     const risked = () => ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]')!.dataset;
     await act(async () => {
@@ -330,7 +330,7 @@ describe('an untouched Market worst price follows the book', () => {
     await act(async () => ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!.click());
     const riskField = () =>
       document.getElementById(
-        [...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Loss at the stop (USDC)'))!.htmlFor,
+        [...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Risk (USDC)'))!.htmlFor,
       ) as HTMLInputElement;
     const risked = () => ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]')!.dataset;
     await act(async () => {
