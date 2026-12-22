@@ -25,7 +25,7 @@ jobs:
       contents: read # the default branch's scripts, and the pull request's files
       actions: read # the runs on the commit, their jobs and reports
       pull-requests: read # the changed files, title and body
-      issues: read # the factory switch, and the regression issues the journeys baseline names
+      issues: read # the factory switch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

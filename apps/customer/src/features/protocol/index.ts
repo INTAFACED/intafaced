@@ -56,6 +56,7 @@ export {
 export type { SignResult } from './wallet/eip1193';
 export { createExplorerApi } from './explorer/explorer-api';
 export { exactUnits } from './tokens/format';
+export { BetaMoney } from './BetaMoney';
 export { networkLabel, roomStandingBlockers, type Slug } from './blockers';
 export { createPostQuantumApi, createPqMoneyApi } from './post-quantum/post-quantum-api';
 export { PostQuantumRoom } from './post-quantum/loaders';

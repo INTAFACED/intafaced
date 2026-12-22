@@ -122,7 +122,7 @@ const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
 
 const SCHEDULED_CANCEL_SETTLE_MS = 5_000;
 
-const HYPEREVM_NETWORK = 'HyperEVM testnet';
+const HYPEREVM_NETWORK = 'HyperEVM';
 
 const PRICE_SAMPLE_GAP_MS = 60_000;
 const PRICE_SAMPLES_KEPT = 240;

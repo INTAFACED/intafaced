@@ -69,16 +69,16 @@ describe('Chain home search', () => {
   it('never shows the first hash’s answer for a second hash still being checked', async () => {
     answers.set(A, tx(A));
     await search(A);
-    expect(networks()).toContain('Base Sepolia test network: Found (Success)');
+    expect(networks()).toContain('Base Sepolia: Found (Success)');
     await search(B);
-    expect(networks()).toContain('Checking Base Sepolia test network');
+    expect(networks()).toContain('Checking Base Sepolia');
     expect(networks()).not.toContain('Found');
   });
   it('says Not found on this network for a hash the indexer does not know', async () => {
     answers.set(A, { ok: false, reason: 'not_mounted', message: 'protocol.not_found', code: 'NOT_FOUND' });
     await search(A);
-    expect(networks()).toContain('Base Sepolia test network: Not found on this network');
-    expect(networks()).toContain('Local test chain: not checked: this explorer reads only Base Sepolia test network');
+    expect(networks()).toContain('Base Sepolia: Not found on this network');
+    expect(networks()).toContain('Local chain: not checked: this explorer reads only Base Sepolia');
   });
   it('never reads a reorged or replaced transaction as plain Success', async () => {
     answers.set(A, tx(A, { orphaned: { reason: 'replaced by a heavier branch' } }));

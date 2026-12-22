@@ -221,7 +221,7 @@ describe('testnet only', () => {
     const v = new HyperliquidTestnetUserVenue({ appEnv: 'dev' });
     expect(v.venue.proofLevel).toBe('partner-sandbox');
     expect(v.venue.id).toBe(HL_TESTNET_VENUE_ID);
-    expect(v.venue.displayName).toBe('Hyperliquid testnet');
+    expect(v.venue.displayName).toBe('Hyperliquid');
   });
 });
 
@@ -5045,10 +5045,10 @@ describe('how the venue takes each asset it lists as a deposit (J-wallet-24 #5 #
     const fake = fakeVenue();
     fake.info.spotMeta = () => LISTED;
     expect((await venueWith(fake).depositRoutes()).value).toEqual([
-      { asset: 'HYPE', network: 'HyperEVM testnet', how: null },
-      { asset: 'PURR', network: 'HyperEVM testnet', how: null },
+      { asset: 'HYPE', network: 'HyperEVM', how: null },
+      { asset: 'PURR', network: 'HyperEVM', how: null },
       { asset: 'TEST', network: null, how: null },
-      { asset: 'USDC', network: 'HyperEVM testnet', how: null },
+      { asset: 'USDC', network: 'HyperEVM', how: null },
     ]);
   });
 

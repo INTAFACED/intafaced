@@ -108,7 +108,7 @@ describe.each(['desktop', 'phone'] as const)(
       expect(cell(VENUE_CHAIN, 'USDC', 'value')).toBe('$5.00');
       expect(cell(APP_CHAIN_ID, 'USDC', 'value')).toBe('$7.00');
       expect([cell(APP_CHAIN_ID, 'TESTUSD', 'amount'), cell(APP_CHAIN_ID, 'TESTUSD', 'value')]).toEqual(['200', 'No price published']);
-      expect(page.on(APP_CHAIN_ID)?.textContent).toContain('Base Sepolia test network');
+      expect(page.on(APP_CHAIN_ID)?.textContent).toContain('Base Sepolia');
     });
 
     // Catches: a wallet shown at $0.00 while one of its networks, or the list of coins there, could not be read (#16528); an empty
@@ -116,13 +116,13 @@ describe.each(['desktop', 'phone'] as const)(
     it('a network that could not be read is named, never shown as empty', async () => {
       const down = await money(product, holds(VENUE_CHAIN, []), { ok: false });
       expect(down.card).not.toContain('$0.00');
-      expect(down.at('assets-elsewhere')?.textContent).toContain('Base Sepolia test network');
-      expect(down.on(APP_CHAIN_ID)?.textContent).toContain('Base Sepolia test network did not answer');
-      if (product === 'desktop') expect(down.at('money-desk-holdings')?.textContent).toContain('Base Sepolia test network');
+      expect(down.at('assets-elsewhere')?.textContent).toContain('Base Sepolia');
+      expect(down.on(APP_CHAIN_ID)?.textContent).toContain('Base Sepolia did not answer');
+      if (product === 'desktop') expect(down.at('money-desk-holdings')?.textContent).toContain('Base Sepolia');
       expect(down.at('assets-tiles')?.textContent).not.toContain('Nothing is free to withdraw.');
       const unlisted = await money(product, holds(VENUE_CHAIN, []), holds(APP_CHAIN_ID, []), 'failed');
       expect(unlisted.card).not.toContain('$0.00');
-      expect(unlisted.at('source-wallet-unlisted')?.textContent).toContain('Base Sepolia test network');
+      expect(unlisted.at('source-wallet-unlisted')?.textContent).toContain('Base Sepolia');
       if (product === 'phone') return;
       for (const here of [holds(VENUE_CHAIN, [], ['USDC']), { ok: false as const }]) {
         const partly = await money(product, here, holds(APP_CHAIN_ID, [{ symbol: 'USDC', token: '0xc1', amount: '7' }]));
@@ -136,8 +136,8 @@ describe.each(['desktop', 'phone'] as const)(
       const page = await money(product, holds(VENUE_CHAIN, [{ symbol: 'USDC', token: '0xc1', amount: '5' }]), null);
       expect(page.total).toBe('5.00');
       expect(page.at('standing-missing')).toBeNull();
-      expect(page.at('assets-elsewhere')?.textContent).toContain('Base Sepolia test network');
-      expect(page.at('source-wallet-not-asked')?.textContent).toContain('Base Sepolia test network');
+      expect(page.at('assets-elsewhere')?.textContent).toContain('Base Sepolia');
+      expect(page.at('source-wallet-not-asked')?.textContent).toContain('Base Sepolia');
       expect(page.at('source-wallet')?.textContent).not.toContain('did not answer');
     });
   },
