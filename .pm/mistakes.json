@@ -2626,5 +2626,140 @@
     "repl": ") : unlisted ? null : (",
     "why": "a wallet whose coins could not be read is shown as empty",
     "origin": "15444"
+  },
+  {
+    "id": "z-replay",
+    "group": "services",
+    "file": "services/svc-identity/src/auth/api-key-request-sign.ts",
+    "find": "if (!fresh) return { ok: false, reason: 'replay' };",
+    "repl": "",
+    "why": "a signed API request is taken a second time",
+    "origin": "own7"
+  },
+  {
+    "id": "z-stale",
+    "group": "services",
+    "file": "services/svc-identity/src/auth/api-key-request-sign.ts",
+    "find": "if (-ahead > windowSeconds) return { ok: false, reason: 'stale' };",
+    "repl": "",
+    "why": "an old signed API request is still taken",
+    "origin": "own7"
+  },
+  {
+    "id": "z-tampered",
+    "group": "services",
+    "file": "services/svc-identity/src/auth/api-key-request-sign.ts",
+    "find": "if (signedAt === null || !signaturesEqual(material.signature, expected)) {",
+    "repl": "if (signedAt === null) {",
+    "why": "an API request changed after signing is taken",
+    "origin": "own7"
+  },
+  {
+    "id": "z-link-old",
+    "group": "services",
+    "file": "services/svc-p2p/src/p2p-service.ts",
+    "find": "if (link && !link.revoked_at && !link.expired) return",
+    "repl": "if (link && !link.revoked_at) return",
+    "why": "a private ad opens from a link that expired",
+    "origin": "own7"
+  },
+  {
+    "id": "z-link-gone",
+    "group": "services",
+    "file": "services/svc-p2p/src/p2p-service.ts",
+    "find": "if (link && !link.revoked_at && !link.expired) return",
+    "repl": "if (link && !link.expired) return",
+    "why": "a private ad opens from a link its maker withdrew",
+    "origin": "own7"
+  },
+  {
+    "id": "z-dispute-early",
+    "group": "services",
+    "file": "services/svc-p2p/src/p2p-service.ts",
+    "find": "if (origin === 'party' && settledBy && now < settledBy) {",
+    "repl": "if (false as boolean) {",
+    "why": "a dispute opens before the settlement window ends",
+    "origin": "own7"
+  },
+  {
+    "id": "z-order-max",
+    "group": "services",
+    "file": "services/svc-p2p/src/verification-limits.ts",
+    "find": "if (compare(input.fiatAmount, caps.orderMax) > 0) return 'p2p.verification_order_max';",
+    "repl": "",
+    "why": "a P2P order above the level of the person goes on",
+    "origin": "own7"
+  },
+  {
+    "id": "z-qr-forged",
+    "group": "services",
+    "file": "services/svc-identity/src/profile/pay-qr.ts",
+    "find": "return same(sign(key, userId, tag), signature) ? { userId, tag } : null;",
+    "repl": "return { userId, tag };",
+    "why": "a changed pay code opens a payment to somebody else",
+    "origin": "own7"
+  },
+  {
+    "id": "z-unmask",
+    "group": "services",
+    "file": "services/svc-pay/src/merchant-ops/payment-views.ts",
+    "find": "if (reason.length < PAYMENT_UNMASK_REASON_MIN) throw new MerchantOpsError('pay.payment_unmask_reason_required', 'bad_request');",
+    "repl": "",
+    "why": "a payer email is shown in full without a reason",
+    "origin": "own7"
+  },
+  {
+    "id": "z-link-http",
+    "group": "services",
+    "file": "services/svc-pay/src/payment-link-share.ts",
+    "find": "if (parsed.protocol !== 'https:' || parsed.hostname.length === 0 || !parsed.href.startsWith('https://')) {",
+    "repl": "if (parsed.hostname.length === 0) {",
+    "why": "after paying, a person is sent to a page that is not protected",
+    "origin": "own7"
+  },
+  {
+    "id": "z-return-same",
+    "group": "services",
+    "file": "services/svc-pay/src/withdrawals/returns/service.ts",
+    "find": "if (row.recorded_by === actor) {",
+    "repl": "if (row.recorded_by === actor && row.approved_by) {",
+    "why": "one founder records and approves the same credit",
+    "origin": "own7"
+  },
+  {
+    "id": "z-view-other",
+    "group": "services",
+    "file": "services/svc-support/src/desk-views.ts",
+    "find": "if (row.owner_id !== input.ownerId) throw new ViewError(row.shared ? VIEW_NOT_OWNER : 'support.not_found');",
+    "repl": "",
+    "why": "a support agent changes another agent's saved view",
+    "origin": "own7"
+  },
+  {
+    "id": "z-not-lead",
+    "group": "services",
+    "file": "services/svc-support/src/support-service.ts",
+    "find": "throw new SupportError(\"only a lead can set someone else's availability\", 'support.not_lead');",
+    "repl": "",
+    "why": "a support agent sets another agent's availability",
+    "origin": "own7"
+  },
+  {
+    "id": "z-ws-expired",
+    "group": "services",
+    "file": "services/svc-ws/src/private/gateway.ts",
+    "find": "    const timer = setTimeout(() => {\n      expiryTimers.delete(timer);\n      closeExpired(ws);",
+    "repl": "    const timer = setTimeout(() => {\n      expiryTimers.delete(timer);",
+    "why": "a private stream goes on after its sign-in ended",
+    "origin": "own7"
+  },
+  {
+    "id": "z-sell-key",
+    "group": "services",
+    "file": "services/svc-trade/src/venue/venue-sell-quotes.ts",
+    "find": "if (q.owner !== owner || q.symbol !== ask.symbol || q.amount !== ask.amount)",
+    "repl": "if (q.owner !== owner)",
+    "why": "one quote key answers a different sale with the old price",
+    "origin": "own7"
   }
 ]

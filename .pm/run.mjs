@@ -98,6 +98,9 @@ const pkgBuild = (dir) => {
 // A failure counts only when the same file passes once the mistake is out again.
 function real(dir, failed, most = 8) {
   if (!failed.length) return [];
+  // Another file's mock reaches a test in a shared worker now and then: that failure is not the mistake's.
+  failed = failed.filter((f) => !/export is defined on the .* mock/.test(f.msg));
+  if (!failed.length) return [];
   const few = [...failed].sort((a, b) => a.file.length - b.file.length).slice(0, most);
   const clean = vitest(dir, { files: few.map((f) => f.file) }, 12);
   const bad = new Set(clean.failed.map((f) => f.file));
@@ -120,8 +123,6 @@ function attempt(m, dir, how) {
   }
   return { sec: r.sec, total: r.total, noReport: r.noReport, tail: r.tail, nFailed: r.failed.length, caught: real(dir, r.failed) };
 }
-// This file fails by itself in a shared worker (another file's mock reaches it), so it is left out.
-process.env.PM_SKIP = '**/hmac-require-mutate-pin.test.ts';
 const missed = [];
 if (job.group) for (const id of job.ids) missed.push(all.get(id));
 for (const id of job.group ? [] : job.ids) {
@@ -132,7 +133,7 @@ for (const id of job.group ? [] : job.ids) {
     const beside = near(m, dir);
     if (beside.length) steps.push([dir, 'near', { files: beside }]);
     // For the app, the last step (everything missed, against every test) covers the related tests, so they are not run twice.
-    if (!dir.startsWith('apps/')) steps.push([dir, 'related', { related: [relative(dir, m.file)], bail: 3 }]);
+    if (!dir.startsWith('apps/')) steps.push([dir, 'related', { related: [relative(dir, m.file)] }]);
     if (!steps.length) {
       missed.push(m);
       keep({ id, set: job.set, caught: false, by: [], seen: [] });

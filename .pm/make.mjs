@@ -5,6 +5,7 @@ import { batch3 } from './batch3.mjs';
 import { batch4 } from './batch4.mjs';
 import { batch5 } from './batch5.mjs';
 import { batch6 } from './batch6.mjs';
+import { batch7 } from './batch7.mjs';
 const F = 'apps/customer/src/features/',
   S = 'apps/customer/src/',
   A = 'apps/admin/src/';
@@ -1298,6 +1299,7 @@ batch3(m, F);
 batch4(m);
 batch5(m, F);
 batch6(m, F);
+batch7(m, F);
 
 let bad = 0;
 const ids = new Set();

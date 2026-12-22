@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 240
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 9
       matrix:
         job: ${{ fromJSON(needs.plan.outputs.jobs) }}
     services:
@@ -73,7 +73,7 @@ jobs:
       - if: ${{ !startsWith(matrix.job.name, 'svc') }}
         run: pnpm turbo run build --filter=@intafaced/customer^... --filter=@intafaced/admin^... --filter=@intafaced/svc-trade^... --filter=@intafaced/svc-pay^... --filter=@intafaced/svc-notify^... --output-logs=errors-only
       - if: startsWith(matrix.job.name, 'svc')
-        run: pnpm turbo run build --filter=@intafaced/svc-identity^... --filter=@intafaced/svc-support^... --filter=@intafaced/svc-p2p^... --filter=@intafaced/svc-pay^... --output-logs=errors-only
+        run: pnpm turbo run build --filter=@intafaced/svc-identity^... --filter=@intafaced/svc-support^... --filter=@intafaced/svc-p2p^... --filter=@intafaced/svc-pay^... --filter=@intafaced/svc-ws^... --filter=@intafaced/svc-trade^... --output-logs=errors-only
       - if: startsWith(matrix.job.name, 'pw')
         timeout-minutes: 15
         uses: ./.github/actions/browser

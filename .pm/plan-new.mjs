@@ -9,7 +9,9 @@ for (const d of readdirSync(dir)) {
   if (d.startsWith('new') || !existsSync(f)) continue;
   for (const r of JSON.parse(readFileSync(f, 'utf8'))) if (r.caught) caught.add(r.id);
 }
-const todo = list.filter((x) => caught.has(x.id) && !x.file.startsWith('services/'));
+const named = new Set(more.split(',').filter(Boolean));
+// The cut takes no service test away, so a service mistake is run only when it is named.
+const todo = list.filter((x) => (x.file.startsWith('services/') ? named.has(x.id) : caught.has(x.id)));
 // Only a file the cut changes can have lost the place; the trees say which those are without reading every file.
 const changed = new Set(
   execFileSync('git', ['diff', '--name-only', '--no-renames', 'HEAD', ref, '--', ...new Set(todo.map((x) => x.file))], {
@@ -27,9 +29,10 @@ const gone = todo.filter((x) => {
 if (gone.length) console.log('NOT ONE PLACE at', ref, gone.map((x) => x.id).join(' '));
 const ok = todo.filter((x) => !gone.includes(x));
 const admin = ok.filter((x) => x.file.startsWith('apps/admin/'));
-const app = ok.filter((x) => !x.file.startsWith('apps/admin/')).sort((a, b) => a.file.localeCompare(b.file));
+const svc = ok.filter((x) => x.file.startsWith('services/')).sort((a, b) => a.file.localeCompare(b.file));
+const app = ok.filter((x) => !/^(apps\/admin|services)\//.test(x.file)).sort((a, b) => a.file.localeCompare(b.file));
 const set = 'new';
-const k = 7;
+const k = svc.length ? 5 : 7;
 const jobs = Array.from({ length: k }, (_, i) => ({
   set,
   name: `app-${i + 1}`,
@@ -37,6 +40,8 @@ const jobs = Array.from({ length: k }, (_, i) => ({
   ids: app.filter((_, j) => j % k === i).map((x) => x.id),
 }));
 jobs.push({ set, name: 'staff', ref, ids: admin.map((x) => x.id) });
+for (const i of svc.length ? [0, 1] : [])
+  jobs.push({ set, name: `svc-${i + 1}`, ref, ids: svc.filter((_, j) => j % 2 === i).map((x) => x.id) });
 const S = 'apps/customer/src/app/one-figure.playwright.config.mjs';
 jobs.push({ set, name: 'pw-1', ref, configs: [{ config: S }], ids: app.map((x) => x.id) });
 writeFileSync(new URL('./plan.json', import.meta.url), JSON.stringify(jobs) + '\n');

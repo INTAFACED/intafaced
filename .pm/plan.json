@@ -1,14 +1,21 @@
 [
   {
-    "set": "old7",
+    "set": "gap",
     "name": "svc-1",
-    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
-    "ids": ["s-rotate-lives", "s-revoke-some", "s-leak-tells"]
+    "ref": "4793f46c46f5b185c3e60284ac5a0503bf06fffc",
+    "ids": ["z-replay", "z-stale", "z-tampered", "z-qr-forged"]
   },
   {
-    "set": "old7",
+    "set": "gap",
     "name": "svc-2",
-    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
-    "ids": ["s-rotate-self", "s-revoke-shown", "s-key-other"]
-  }
+    "ref": "4793f46c46f5b185c3e60284ac5a0503bf06fffc",
+    "ids": ["z-link-old", "z-link-gone", "z-dispute-early", "z-order-max"]
+  },
+  {
+    "set": "gap",
+    "name": "svc-3",
+    "ref": "4793f46c46f5b185c3e60284ac5a0503bf06fffc",
+    "ids": ["z-unmask", "z-link-http", "z-return-same", "z-view-other", "z-not-lead"]
+  },
+  { "set": "gap", "name": "svc-4", "ref": "4793f46c46f5b185c3e60284ac5a0503bf06fffc", "ids": ["z-ws-expired", "z-sell-key"] }
 ]
