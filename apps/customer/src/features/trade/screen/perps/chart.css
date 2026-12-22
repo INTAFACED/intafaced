@@ -243,7 +243,7 @@
 /* The two keys are one grey, as the redesign's workspace and scanner pictures (S01, S03) draw them; only the words tell
    them apart: Long (Buy) in the up colour, Short (Sell) in the muted grey of the position mark beside them. */
 .order-bar > .buy-btn {
-  background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
+  background: var(--lt-key-fill, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
   color: var(--lit-up);
 }
 .order-bar > .short-btn {
@@ -1040,6 +1040,13 @@
   flex: none;
   padding: 0.4375rem;
   border-block-start: 1px solid var(--lit-grid-line);
+}
+/* Which market this ladder trades, and the key that closes it, stay in sight while the ladder scrolls under them. */
+.chart-panel > .pdc-below [data-testid='of-dom'] > :first-child {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--panel);
 }
 
 /* A phone, or a narrow window: the book column goes under the chart, and the plot keeps a readable height. */

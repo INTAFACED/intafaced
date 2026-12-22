@@ -56,7 +56,7 @@ for (const [width, height] of COMPUTERS) {
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/lists-${width}.png` });
   });
 
-  test(`desk at ${width}x${height}: the watchlist starts 16px in, the chosen market tinted 13% in its panel's link colour, its rank 13px and quiet`, async ({
+  test(`desk at ${width}x${height}: the watchlist starts 10px in, the chosen market tinted 13% in its panel's link colour, its rank 13px and quiet`, async ({
     page,
   }) => {
     await openDesk(page, width, height, { path: '/trade/futures?layout=trade' });
@@ -82,9 +82,12 @@ for (const [width, height] of COMPUTERS) {
         quiet: drawn(rank, 'var(--lit-text-3)'),
       };
     }, drawn.toString());
-    expect(seen.inset, JSON.stringify(seen)).toBeCloseTo(16, 0);
+    expect(seen.inset, JSON.stringify(seen)).toBeCloseTo(10, 0);
     expect(seen.group, JSON.stringify(seen)).not.toBe('none');
-    expect(seen.fills, JSON.stringify(seen)).toEqual([seen.tint]);
+    expect(
+      seen.fills.filter((fill) => fill !== 'rgba(0, 0, 0, 0)'),
+      JSON.stringify(seen),
+    ).toEqual([seen.tint]);
     expect(seen.rankSize).toBeCloseTo(13, 1);
     expect(seen.rankColour).toBe(seen.quiet);
   });
@@ -109,7 +112,7 @@ for (const [width, height] of COMPUTERS) {
         return {
           width: box.width,
           top: box.top,
-          expectedTopOnPixelGrid: Math.round((head.bottom + 4) * devicePixelRatio) / devicePixelRatio,
+          expectedTopOnPixelGrid: Math.round((head.top - 4 - box.height) * devicePixelRatio) / devicePixelRatio,
           inWindow: box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
           fieldKeys: [...popup.querySelectorAll('.pdm-search-field button')].map((b) => b.getAttribute('aria-label')),
           chips: chips.map((c) => ({
@@ -136,7 +139,7 @@ for (const [width, height] of COMPUTERS) {
     );
     const all = JSON.stringify(seen);
     expect(seen.width, all).toBeCloseTo(324.5, 0);
-    expect(seen.top, all).toBe(seen.expectedTopOnPixelGrid);
+    expect(seen.top, `the watchlist stays in view under its search: ${all}`).toBe(seen.expectedTopOnPixelGrid);
     expect(seen.inWindow, all).toBe(true);
     expect(seen.fieldKeys).toEqual(['Close']);
     for (const chip of seen.chips) {
@@ -151,7 +154,7 @@ for (const [width, height] of COMPUTERS) {
     expect(seen.rowHeight, all).toBeCloseTo(32, 0);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/search-${width}.png` });
 
-    const field = search.getByRole('textbox', { name: 'Search markets', exact: true });
+    const field = search.getByRole('combobox', { name: 'Search markets', exact: true });
     await field.fill('eth');
     await expect(search.locator('.pdm-search-field button')).toHaveCount(1);
     await search.getByRole('button', { name: 'Clear search', exact: true }).click();

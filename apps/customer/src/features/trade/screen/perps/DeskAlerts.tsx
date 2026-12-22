@@ -1,9 +1,10 @@
 import { Suspense, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { Button, ButtonLink, PortalContainer } from '@intafaced/ui/lit';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useSession } from '../../../session';
 import type { VenueMarket } from '../../venue-api';
-import type { PriceAlert } from '../../../notifications';
+import { useAlertFormAsked, type AlertDialogState } from './alerts-open';
 import { deskAlertsCopy } from './alerts-copy';
 import './markets.css';
 import { OverlayIcon } from './overlay-parts';
@@ -15,7 +16,7 @@ const SignedIn = lazyPart(() => import('./DeskAlertsHub'));
 
 export const preloadAlertsPanel = () => SignedIn.preload();
 
-export type AlertDialogState = { mode: 'create'; symbol?: string; price?: string } | { mode: 'edit'; alert: PriceAlert };
+export type { AlertDialogState };
 
 export function DeskAlerts({
   market,
@@ -41,10 +42,11 @@ export function DeskAlerts({
   const { api, userId } = useSession();
   const hub = useRef<HTMLElement | null>(null);
   const closeDialog = () => {
-    setDialog(null);
+    flushSync(() => setDialog(null));
     hub.current?.focus({ preventScroll: true });
   };
   const { id, key } = usePopover(panel || dialog !== null, dialog ? closeDialog : closePanel, '[data-testid="perps-alerts-bell"]');
+  useAlertFormAsked(setDialog);
   const leave = useLeaving(panel || null);
   const layer = useRef<HTMLDivElement | null>(null);
   if (!leave.shown && !dialog) return null;
@@ -110,11 +112,18 @@ function SignedOut({ leave }: { leave: Leaving }) {
   );
 }
 
-export function HubHead({ add }: { add?: () => void }) {
+export function HubHead({ add, on }: { add?: () => void; on?: number }) {
   const { t } = deskAlertsCopy.useCopy();
   return (
     <header className="lo-alerts-head">
-      <h2 className="lo-alerts-title">{t('Alerts')}</h2>
+      <span className="pda-head">
+        <h2 className="lo-alerts-title">{t('Alerts')}</h2>
+        {on ? (
+          <span className="pda-on" data-testid="perps-alerts-on">
+            {t('On now', { count: on })}
+          </span>
+        ) : null}
+      </span>
       {add ? (
         <Button tone="bare" className="lo-alerts-new" onClick={add} data-testid="perps-alerts-new">
           <OverlayIcon name="plus" className="lo-plus-tiny" />
@@ -131,9 +140,11 @@ export function focusOnOpen(el: HTMLElement | null) {
 
 function hangFrom(layer: HTMLElement | null, key: HTMLElement | null) {
   const room = layer?.offsetParent?.getBoundingClientRect();
-  const at = key?.getBoundingClientRect();
+  const from = key?.getClientRects().length ? key : layer?.closest('.pd-room')?.querySelector('.pd-head');
+  const at = from?.getBoundingClientRect();
   if (!layer || !room || !at) return;
   const end = getComputedStyle(layer).direction === 'rtl' ? at.left - room.left : room.right - at.right;
   layer.style.setProperty('--pda-end', `${Math.max(8, end - 4)}px`);
   layer.style.setProperty('--pda-top', `${at.bottom - room.top + 6}px`);
+  layer.style.setProperty('--pda-drop', `${at.bottom + 6}px`);
 }

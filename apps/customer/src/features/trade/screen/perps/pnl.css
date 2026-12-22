@@ -6,6 +6,10 @@
   align-items: stretch;
   gap: 0.4375rem;
 }
+.pdl[data-waits] {
+  align-items: flex-start;
+  gap: 0.75rem;
+}
 .pdl-bar {
   display: flex;
   align-items: center;
@@ -67,6 +71,20 @@
   font-size: var(--lit-type-micro-size);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+/* The month's own total beside its name, and the by-market list under its total. */
+.pdl-month-sum {
+  flex: 1 1 auto;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  text-align: end;
+}
+.pdl-figure > small {
+  font-weight: 400;
+}
+.pdl > .pd-blotter {
+  padding: 0;
+  border: 0;
 }
 @container (max-width: 24.5rem) {
   .pdl-lines {

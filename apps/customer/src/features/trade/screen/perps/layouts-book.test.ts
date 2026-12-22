@@ -268,11 +268,14 @@ describe("the perp desk's layouts, kept with the account", () => {
     book.retry();
     await settle();
     expect(book.view().problem).toBeNull();
-    const silent = await laptop.open('a', { ...a.io, read: () => new Promise(() => undefined) });
-    expect(silent.view().waiting).toBe(true);
-    await vi.advanceTimersByTimeAsync(OPEN_WAIT_MS);
-    expect(silent.view().waiting).toBe(false);
+    const never = { ...a.io, read: () => new Promise<null>(() => undefined) };
+    const silent = await laptop.open('a', never);
+    expect(silent.view()).toMatchObject({ waiting: false, opening: 'BTC-PERP' });
     expect(names(silent)).toContain('Scalp');
+    const fresh = await device().open('a', never);
+    expect(fresh.view().waiting).toBe(true);
+    await vi.advanceTimersByTimeAsync(OPEN_WAIT_MS);
+    expect(fresh.view().waiting).toBe(false);
   });
 
   it('a save whose reply was lost is made once', async () => {
@@ -320,15 +323,18 @@ describe("the perp desk's layouts, kept with the account", () => {
   });
 
   // Catches: a stale edit can silently undo another tab's deletion even though both saves pass validation.
-  it('leaves a removed guest layout deleted and warns the tab still editing it', async () => {
+  it('leaves a removed guest layout deleted, and offers it back in the tab still editing it', async () => {
     const laptop = device();
     const a = await laptop.open(null, null);
     await change(a, make('Monitor'));
     const b = await laptop.open(null, null);
     await change(a, (held) => ok(deleteLayout(held, held.active)));
     await change(b, moveIn('Monitor', 15));
-    expect(b.view().unkept).toBe(true);
+    expect(b.view().notice).toMatchObject({ kind: 'deleted-elsewhere', name: 'Monitor' });
     expect(names(await laptop.open(null, null))).toEqual(PRESETS);
+    b.bringBack((b.view().notice as { id: string }).id);
+    expect(border(b, 'Monitor')).toBe(15);
+    expect(border(await laptop.open(null, null), 'Monitor')).toBe(15);
   });
 
   // Catches: opening a second saved layout in another tab silently overwrote its market with the first tab's selection.
@@ -440,7 +446,7 @@ describe.each(KEPT_TRADES)('a Trade the account kept %s', (_when, BEFORE) => {
     const book = await device().open('a', a.io);
     const trade = named(book, 'Trade').desk;
     for (const one of trade.panels) expect(one.grid, one.id).toEqual(first().layouts[0]!.desk.panels.find((p) => p.id === one.id)!.grid);
-    expect(trade.panels.find((p) => p.id === 'chart')!.grid).toEqual({ x: 6, y: 0, w: 12, h: 24 });
+    expect(trade.panels.find((p) => p.id === 'chart')!.grid).toEqual({ x: 6, y: 0, w: 12, h: 15 });
     expect(named(book, 'Mine').desk).toEqual(theirs.desk);
     expect(named(book, 'Mine').desk.panels.find((p) => p.id === 'orders')!.grid).toMatchObject({ x: 17, y: BEFORE.orders!.y });
     expect(a.held.writes).toBe(0);

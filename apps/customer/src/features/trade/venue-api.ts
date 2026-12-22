@@ -11,6 +11,7 @@ import {
   type MaybeKnown,
   asOf,
   venueStatusSchema,
+  type VenueStatus,
   type VenueTimeInForce,
   type VenueMarginMode,
   type VenueAccountMode,
@@ -88,6 +89,11 @@ import {
 } from '@intafaced/contracts/trade-venue-door';
 
 export * from '@intafaced/contracts/trade-venue-door';
+
+const marginTiersSchema = z.array(
+  z.object({ fromNotional: decimalSchema, maxLeverageBps: z.number().int().positive(), maintenanceRate: decimalSchema }),
+);
+const venueRiskLimitsSchema = z.object({ symbol: z.string(), tiers: marginTiersSchema.nullable() });
 
 export interface KeptSignature {
   digest: string;
@@ -376,9 +382,42 @@ export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wai
   return answer;
 }
 
+type Refused = Extract<ApiResult<never>, { ok: false }>;
+const refusedBy = new WeakMap<ApiClient, { readonly answers: Map<string, Refused>; status: string | null }>();
+const VARIES_WITHIN_AN_OFFER: ReadonlySet<string> = new Set(['leverageBps', 'since']);
+
+function refusedOf(api: ApiClient) {
+  const kept = refusedBy.get(api) ?? { answers: new Map<string, Refused>(), status: null };
+  refusedBy.set(api, kept);
+  return kept;
+}
+
+const offerOf = (path: string, query: Record<string, string | undefined>): string =>
+  JSON.stringify([path, Object.entries(query).filter(([name, value]) => value !== undefined && !VARIES_WITHIN_AN_OFFER.has(name))]);
+
 export function venueApi(api: ApiClient) {
-  const read = <T>(path: string, schema: z.ZodType<T>, query: Record<string, string | undefined>, signal?: AbortSignal) =>
-    api.rest(`/venue${path}`, schema, { query, signal });
+  const refused = refusedOf(api);
+  const read = async <T>(
+    path: string,
+    schema: z.ZodType<T>,
+    query: Record<string, string | undefined>,
+    signal?: AbortSignal,
+  ): Promise<ApiResult<T>> => {
+    const offer = offerOf(path, query);
+    const known = refused.answers.get(offer);
+    if (known) return known;
+    const answer = await api.rest(`/venue${path}`, schema, { query, signal });
+    if (!answer.ok && isNotOffered(answer)) refused.answers.set(offer, answer);
+    return answer;
+  };
+  const status = async (signal?: AbortSignal): Promise<ApiResult<VenueStatus>> => {
+    const answer = await api.rest('/venue/status', venueStatusSchema, { signal });
+    if (!answer.ok) return answer;
+    const says = JSON.stringify(answer.data);
+    if (refused.status !== null && refused.status !== says) refused.answers.clear();
+    refused.status = says;
+    return answer;
+  };
   const write = <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<ApiResult<T>> =>
     api.rest(`/venue${path}`, schema, { method: 'POST', body });
   const ownRead = async <T>(
@@ -416,7 +455,7 @@ export function venueApi(api: ApiClient) {
     return read(path, schema, query, signal);
   };
   return {
-    status: (signal?: AbortSignal) => api.rest('/venue/status', venueStatusSchema, { signal }),
+    status,
     markets: (signal?: AbortSignal, venueId?: string) => read('/markets', asOf(z.array(venueMarketSchema)), { venueId }, signal),
     bestPrices: (symbol: string, signal?: AbortSignal) => read('/best-prices', venueBestPricesReadSchema, { symbol }, signal),
     book: (symbol: string, depth: number, signal?: AbortSignal) =>
@@ -518,6 +557,7 @@ export function venueApi(api: ApiClient) {
       ownRead('leverage', '/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal),
     builderFeeApproval: (owner: string, signal?: AbortSignal, venueId?: string) =>
       read('/builder-fee-approval', asOf(decimalSchema), { owner, venueId }, signal),
+    riskLimits: (symbol: string, signal?: AbortSignal) => read('/risk-limits', venueRiskLimitsSchema, { symbol }, signal),
     publicFees: (signal?: AbortSignal, venueId?: string) => read('/fees', venuePublicFeesSchema, { venueId }, signal),
     feeTier: (owner: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('feeTier', '/fee-tier', venueFeeTierSchema, { owner, venueId }, signal),

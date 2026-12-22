@@ -208,6 +208,8 @@ export const DESK_KEY_ACTIONS = [
   'sellLimit',
   'focusSize',
   'flatten',
+  'closePosition',
+  'cancelOrders',
   'settings',
   'previousLayout',
   'nextLayout',
@@ -224,13 +226,15 @@ const ALT_HELD_CODE = /^(Digit[1-8]|KeyD|KeyE|KeyF)$/;
 export const deskKeySchema = z.object({ code: z.string().regex(DESK_KEY_CODE, 'key'), shift: z.boolean(), alt: z.boolean() }).strict();
 export type DeskKey = z.infer<typeof deskKeySchema>;
 
-export const DESK_KEY_DEFAULTS: Readonly<Record<DeskKeyAction, DeskKey>> = {
+export const DESK_KEY_DEFAULTS: Readonly<Record<DeskKeyAction, DeskKey | null>> = {
   buyMarket: { code: 'KeyB', shift: false, alt: false },
   sellMarket: { code: 'KeyS', shift: false, alt: false },
   buyLimit: { code: 'KeyB', shift: true, alt: false },
   sellLimit: { code: 'KeyS', shift: true, alt: false },
   focusSize: { code: 'KeyQ', shift: true, alt: false },
   flatten: { code: 'KeyF', shift: false, alt: false },
+  closePosition: null,
+  cancelOrders: null,
   settings: { code: 'Comma', shift: false, alt: false },
   previousLayout: { code: 'ArrowLeft', shift: false, alt: true },
   nextLayout: { code: 'ArrowRight', shift: false, alt: true },
@@ -261,6 +265,8 @@ const deskKeysShape = z
         sellLimit: deskKeyOrNone,
         focusSize: deskKeyOrNone,
         flatten: deskKeyOrNone,
+        closePosition: deskKeyOrNone,
+        cancelOrders: deskKeyOrNone,
         settings: deskKeyOrNone,
         previousLayout: deskKeyOrNone,
         nextLayout: deskKeyOrNone,

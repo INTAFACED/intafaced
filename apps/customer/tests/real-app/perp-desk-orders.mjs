@@ -15,7 +15,7 @@ export async function chooseOrderType(page, ticket, name) {
 /** Approves the builder fee in the review where the venue still asks for it; once signed, it is not asked again. */
 export async function builderFeeIfAsked(page, sheet) {
   const approval = sheet.locator('[data-line="builder-approval"]');
-  await expect(approval.or(sheet.getByRole('button', { name: /^Open (long|short)$/ })).first()).toBeVisible();
+  await expect(approval.or(sheet.getByRole('button', { name: /^(Open|Add to) (long|short)$/ })).first()).toBeVisible();
   if ((await approval.count()) === 0 || /Signed, up to/.test(await approval.innerText())) return;
   await sheet.getByRole('button', { name: 'Approve our builder fee in your wallet', exact: true }).click();
   await continueInWallet(page);

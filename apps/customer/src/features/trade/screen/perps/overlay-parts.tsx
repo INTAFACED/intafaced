@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import { Button, DateOrInput } from '@intafaced/ui/lit';
 import { ListSelect } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
 import './overlays.css';
 
 const ICONS = {
@@ -52,6 +53,11 @@ export function CloseKey({ label, onClick }: { label: string; onClick: () => voi
       <OverlayIcon name="close" />
     </Button>
   );
+}
+
+export function useSwitchNote() {
+  const phone = useAppProduct() === 'phone';
+  return (note: string) => (phone ? { help: note } : { why: note });
 }
 
 export function SwitchRow({

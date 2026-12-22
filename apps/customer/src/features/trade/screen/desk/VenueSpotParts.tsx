@@ -1,11 +1,13 @@
 import type { ComponentProps, ReactNode, RefObject } from 'react';
 import { flushSync } from 'react-dom';
+import { useAppProduct } from '@intafaced/ui/product';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { ActionLimitWarning } from '../../account/AccountMode';
-import type { VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
+import type { AsOf, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import {
   FillsTable,
   OrdersTable,
+  ReadProblem,
   OutcomeLine,
   VenueHeader,
   type ActionResult,
@@ -14,16 +16,22 @@ import {
 } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { venueOrdersCopy } from '../../orders/venue-orders-copy';
-import { navigate } from '../../../../app/location';
 import { FrameHost, type ChartLayers, type DeskFrame, type DeskKeys, type DeskParts, type SpotChart } from '../futures/VenueFuturesDesk';
 import { RecentOrders } from '../futures/VenueBlotter';
 import { limitTimeInForce, useDeskView } from '../futures/desk-view';
-import type { CancelOutcome } from './OneClick';
 import { VenueCancelMany, VenueEditOrder } from './VenueOrderChanges';
 import { VenueDeadMan } from './VenueDeadMan';
+import { SpotStrip } from './SpotStrip';
+import { useSpotMarketsAsShown } from './spot-shown-markets';
+import { openDeskOn } from './ticket-handoff';
 import { VenueDeskTicker } from './VenueDeskTicker';
 import { VenueStatement } from './VenueStatement';
+import { SpotPendingOrders } from './VenueConditionalOrders';
 import { spotVenueCopy } from './venue-copy';
+import { spotTicketCopy } from './spot-ticket-copy';
+import { usePanelMarket } from '../perps/panel-market';
+import { RowsNote } from '../perps/link-rows';
+import { DeskEmpty } from '../perps/desk-empty';
 import type { VenueOrderType, VenueSide } from './venue-desk';
 import type { TicketHandle } from './VenueSideForm';
 import type { ChartOrderHost } from '../../../charts';
@@ -38,7 +46,7 @@ interface SpotOrders {
   owner: string | null;
   account: VenueAccount;
   run: RunAction;
-  cancel: (order: VenueOrder) => Promise<CancelOutcome>;
+  cancel: (order: VenueOrder) => void;
   finished: VenueOrder[];
   tagOf: (clientOrderId: string) => string | undefined;
 }
@@ -46,8 +54,53 @@ interface SpotOrders {
 const perpetualIn = (markets: readonly VenueMarket[]) => (symbol: string) =>
   markets.some((m) => m.symbol === symbol && m.kind === 'perpetual');
 
+function keptRows<Row extends { symbol: string }>(read: AsOf<Row[]> | null, keep: (symbol: string) => boolean): AsOf<Row[]> | null {
+  return read && { ...read, value: read.value.filter((row) => keep(row.symbol)) };
+}
+
+function useSpotRows(orders: SpotOrders, onTrade: () => void) {
+  const v = venueCopy.useCopy().t;
+  const s = spotTicketCopy.useCopy().t;
+  const at = usePanelMarket();
+  const desktop = useAppProduct() === 'desktop';
+  const only = desktop ? at : null;
+  const open = orders.account.openOrders;
+  const shown = only ? keptRows(open.data, (symbol) => symbol === only.symbol) : open.data;
+  const resting = open.data ? open.data.value : [];
+  const empty = (kind: 'orders' | 'history', none: string) => {
+    if (!desktop) return undefined;
+    const read = kind === 'orders' ? open : orders.account.fills;
+    if (read.failure && !read.data) return { empty: <ReadProblem failure={read.failure} venueName={orders.status.venue.displayName} /> };
+    if (orders.owner && !read.data)
+      return { empty: <p className="lt-quiet">{s(kind === 'orders' ? 'Orders reading' : 'Fills reading')}</p> };
+    const text = orders.owner ? none : s(kind === 'orders' ? 'Orders show here' : 'Fills show here');
+    return { empty: <DeskEmpty kind={kind} text={text} asset={only?.asset ?? orders.market.baseAsset} onTrade={onTrade} /> };
+  };
+  const table = {
+    orders: shown,
+    read: { failure: open.failure, venueName: orders.status.venue.displayName },
+    onCancel: orders.cancel,
+    isPerpetual: perpetualIn(orders.markets),
+    tagOf: orders.tagOf,
+    desk: empty('orders', only ? s('No orders on market', { asset: only.asset }) : v('No open orders')),
+  };
+  const note = desktop ? <RowsNote total={open.data?.value.length} shown={shown?.value.length} /> : null;
+  return { only, desktop, table, resting, note, empty };
+}
+
+function SpotOpenOrders({ orders, onTrade }: { orders: SpotOrders; onTrade: () => void }) {
+  const { table, note } = useSpotRows(orders, onTrade);
+  return (
+    <>
+      {note}
+      <OrdersTable {...table} />
+    </>
+  );
+}
+
 export function SpotTables({
-  orders: { status, market, markets, owner, account, run, cancel, finished, tagOf },
+  orders,
+  onTrade,
   tab,
   setTab,
   lastResult,
@@ -57,6 +110,7 @@ export function SpotTables({
   setSelected,
 }: {
   orders: SpotOrders;
+  onTrade: () => void;
   tab: SpotTab;
   setTab: (tab: SpotTab) => void;
   lastResult: ActionResult | null;
@@ -67,7 +121,14 @@ export function SpotTables({
 }) {
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
+  const s = spotTicketCopy.useCopy().t;
   const words = venueOrdersCopy.useCopy().t;
+  const { status, market, markets, owner, account, run, cancel, finished, tagOf } = orders;
+  const { only, desktop, table, resting, note, empty } = useSpotRows(orders, onTrade);
+  const isPerpetual = perpetualIn(markets);
+  const listed = (symbol: string) => (only ? symbol === only.symbol : !isPerpetual(symbol));
+  const perpetuals = account.positions.data;
+  const held = perpetuals ? perpetuals.value.length : 0;
   return (
     <div className="lt-panel" data-testid="venue-bottom">
       <Tabs
@@ -89,12 +150,9 @@ export function SpotTables({
         <VenueStatement status={status} owner={owner} />
       </div>
       <TabPanel id="venue-bottom" value="open" current={tab}>
+        {note}
         <OrdersTable
-          orders={account.openOrders.data}
-          read={{ failure: account.openOrders.failure, venueName: status.venue.displayName }}
-          onCancel={(o) => void cancel(o)}
-          isPerpetual={perpetualIn(markets)}
-          tagOf={tagOf}
+          {...table}
           onEdit={owner ? setEditing : undefined}
           select={{
             selected,
@@ -109,15 +167,16 @@ export function SpotTables({
               }),
           }}
         />
+        {desktop && owner ? <SpotPendingOrders owner={owner} market={market} markets={markets} only={only?.symbol ?? null} /> : null}
         <VenueDeadMan status={status} owner={owner} run={run} />
         <VenueCancelMany
-          orders={account.openOrders.data?.value ?? []}
+          orders={resting}
           market={market}
           markets={markets}
           status={status}
           owner={owner}
           run={run}
-          selected={(account.openOrders.data?.value ?? []).filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
+          selected={(table.orders?.value ?? []).filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
           onDone={() => {
             setSelected(() => new Set());
             account.reload();
@@ -137,11 +196,29 @@ export function SpotTables({
         ) : null}
       </TabPanel>
       <TabPanel id="venue-bottom" value="history" current={tab}>
-        <FillsTable fills={account.fills.data} symbol={market.symbol} tagOf={tagOf} />
-        <OrdersTable orders={null} onCancel={(o) => void cancel(o)} finished={finished} tagOf={tagOf} />
+        {desktop ? (
+          <FillsTable
+            fills={keptRows(account.fills.data, listed)}
+            tagOf={tagOf}
+            desk={empty('history', only ? s('No fills on market', { asset: only.asset }) : v('No fills'))}
+          />
+        ) : (
+          <FillsTable fills={account.fills.data} symbol={market.symbol} tagOf={tagOf} />
+        )}
+        <OrdersTable
+          orders={null}
+          onCancel={cancel}
+          finished={desktop ? finished.filter((order) => listed(order.symbol)) : finished}
+          tagOf={tagOf}
+        />
       </TabPanel>
       <TabPanel id="venue-bottom" value="positions" current={tab}>
         <p data-testid="venue-positions-na">{t('Positions not applicable')}</p>
+        {desktop && held > 0 ? (
+          <a className="lt-link" href="/trade/futures" data-testid="spot-perpetual-positions">
+            {s('Perpetual positions', { count: held })}
+          </a>
+        ) : null}
       </TabPanel>
     </div>
   );
@@ -150,65 +227,56 @@ export function SpotTables({
 interface SpotTicketKeys {
   openTicket: RefObject<(() => void) | null>;
   side: VenueSide;
-  setSide: (side: VenueSide) => void;
-  setType: (type: VenueOrderType) => void;
+  on: (side: VenueSide, type?: VenueOrderType) => TicketHandle | null;
   offeredTypes: readonly VenueOrderType[];
   bestBid: string | null;
   bestAsk: string | null;
   worstOf: (side: VenueSide) => string | null;
-  handles: Record<VenueSide, RefObject<TicketHandle | null>>;
-  fill: (side: VenueSide, fill: TicketFill) => void;
+  fill: (side: VenueSide, fill: TicketFill) => boolean;
+  focus: () => void;
 }
 
-function spotKeys({
-  openTicket,
-  side: shown,
-  setSide,
-  setType,
-  offeredTypes,
-  bestBid,
-  bestAsk,
-  worstOf,
-  handles,
-  fill: fillTicket,
-}: SpotTicketKeys): {
+function spotKeys({ openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fill: fillTicket, focus }: SpotTicketKeys): {
   keys: DeskKeys;
-  toTicket: ChartLayers['toTicket'];
+  toTicket: (side: VenueSide, fill?: TicketFill) => boolean;
 } {
   const needTicket = () => flushSync(() => openTicket.current?.());
   const toTicket = (side: VenueSide, fill?: TicketFill) => {
     needTicket();
-    setSide(side);
-    if (fill) fillTicket(side, fill);
+    return fill ? fillTicket(side, fill) : on(side) !== null;
   };
   const keys: DeskKeys = {
     trade: (side, kind) => {
-      toTicket(side);
-      if (!offeredTypes.includes(kind)) return;
-      setType(kind);
+      needTicket();
+      const ticket = offeredTypes.includes(kind) ? on(side, kind) : (on(side), null);
       const at = kind === 'limit' ? (side === 'buy' ? bestAsk : bestBid) : '';
       if (at === null) return;
-      handles[side].current?.key(kind, at, kind === 'market' ? worstOf(side) : null);
+      ticket?.key(kind, at, kind === 'market' ? worstOf(side) : null);
     },
     focusSize: () => {
       needTicket();
-      handles[shown].current?.focus();
+      focus();
     },
     holdFlatten: () => undefined,
     letGoFlatten: () => undefined,
+    closePosition: () => undefined,
+    cancelOrders: () => undefined,
   };
   return { keys, toTicket };
 }
 
 export function SpotDeskFrame({
   frame,
+  access,
   orders,
+  shown: shownMarket,
   keys: ticketKeys,
   feeLine,
   timeZone,
   pending,
   account,
   chart,
+  stripTools,
   chartOrders,
   ticket,
   tables,
@@ -216,14 +284,17 @@ export function SpotDeskFrame({
   dialogs,
 }: {
   frame: DeskFrame;
+  access?: 'verify' | 'review';
   orders: SpotOrders;
+  shown: VenueMarket;
   keys: SpotTicketKeys;
   feeLine: ReactNode;
   timeZone: ComponentProps<typeof VenueDeskTicker>['timeZone'];
   pending: ReactNode;
   account: ReactNode;
   chart: SpotChart;
-  chartOrders: (host: ChartOrderHost | null) => ReactNode;
+  stripTools: ReactNode;
+  chartOrders: (host: ChartOrderHost | null, on: VenueMarket) => ReactNode;
   ticket: ReactNode;
   tables: ReactNode;
   rules: ReactNode;
@@ -232,15 +303,22 @@ export function SpotDeskFrame({
   const { t } = spotVenueCopy.useCopy();
   const { status, market, markets, owner } = orders;
   const { keys, toTicket } = spotKeys(ticketKeys);
-  const goTo = (shown: VenueMarket) => navigate(`/trade/spot/${shown.symbol}`);
+  const spotMarkets = useSpotMarketsAsShown(markets, shownMarket);
+  const ticker = <VenueDeskTicker market={market} timeZone={timeZone} />;
+  const elsewhere = (shown: VenueMarket): ChartLayers['toTicket'] => {
+    return (side, fill) => openDeskOn(shown, 'spot', { side, fill });
+  };
+  const open = orders.account.openOrders.data;
+  const restingOn = (symbol: string) => (open ? open.value.filter((order) => order.symbol === symbol).length : 0);
   const layers: ChartLayers = {
-    orders: chartOrders,
+    orders: (host) => chartOrders(host, market),
     lines: [],
     orderLines: [],
     owner,
     position: null,
     positionUnread: false,
-    openOrders: orders.account.openOrders.data?.value.length ?? 0,
+    openOrders: restingOn(market.symbol),
+    ticketSide: ticketKeys.side,
     toTicket,
     limitTif: limitTimeInForce(useDeskView().orders, market.timeInForce),
   };
@@ -248,13 +326,16 @@ export function SpotDeskFrame({
     kind: 'spot',
     status,
     market,
-    perps: markets.filter((m) => m.kind === 'spot'),
-    choose: (symbol) => navigate(`/trade/spot/${symbol}`),
+    perps: spotMarkets,
+    choose: (symbol) => openDeskOn({ kind: 'spot', symbol }, 'spot'),
     header: <VenueHeader status={status} title={t('Spot on venue', { symbol: market.symbol })} feeLine={feeLine} />,
-    ticker: <VenueDeskTicker market={market} timeZone={timeZone} />,
+    ticker,
+    strip: ({ layer, choose }) => (
+      <SpotStrip market={market} markets={spotMarkets} choose={choose} layer={layer} facts={ticker} tools={stripTools} />
+    ),
     alerts: (
       <>
-        <ActionLimitWarning venueName={status.venue.displayName} />
+        {access ? null : <ActionLimitWarning venueName={status.venue.displayName} />}
         {pending}
       </>
     ),
@@ -268,22 +349,22 @@ export function SpotDeskFrame({
       </div>
     ),
     spotChart: chart,
-    layersFor: (shown) => (shown.symbol === market.symbol ? layers : { ...layers, orders: undefined, toTicket: () => goTo(shown) }),
-    toTicketOn: (shown) => (shown.symbol === market.symbol ? toTicket : () => goTo(shown)),
+    layersFor: (shown) =>
+      shown.symbol === market.symbol
+        ? layers
+        : {
+            ...layers,
+            orders: (host) => chartOrders(host, shown),
+            openOrders: restingOn(shown.symbol),
+            toTicket: elsewhere(shown),
+          },
+    toTicketOn: (shown) => (shown.symbol === market.symbol ? toTicket : elsewhere(shown)),
     ticket,
     nextStep: null,
     openTicket: ticketKeys.openTicket,
     keys,
     blotter: tables,
-    orders: owner ? (
-      <OrdersTable
-        orders={orders.account.openOrders.data}
-        read={{ failure: orders.account.openOrders.failure, venueName: status.venue.displayName }}
-        onCancel={(o) => void orders.cancel(o)}
-        isPerpetual={perpetualIn(markets)}
-        tagOf={orders.tagOf}
-      />
-    ) : null,
+    orders: owner ? <SpotOpenOrders orders={orders} onTrade={() => toTicket(ticketKeys.side)} /> : null,
     recentOrders: owner ? (
       <RecentOrders
         owner={owner}
@@ -295,7 +376,7 @@ export function SpotDeskFrame({
     question: null,
   };
   return (
-    <div className="xd" data-testid="if-desk" data-market={market.symbol} data-venue="on">
+    <div className="xd" data-testid="if-desk" data-market={market.symbol} data-venue="on" data-access={access}>
       <FrameHost frame={frame} parts={parts} />
       {dialogs}
     </div>

@@ -52,6 +52,10 @@ export function IndicatorDialog({
     () => groupByCategory(searchStudies(query).filter((def) => !(leftOut ?? []).includes(def.kind))),
     [query, leftOut],
   );
+  const add = (kind: StudyKind) => {
+    onAdd(kind, toGroup && groupSize > 1);
+    onOpenChange(false);
+  };
   return open ? (
     <Dialog title={t('Add an indicator')} closeLabel={t('Cancel')} onClose={() => onOpenChange(false)}>
       <div className="st-dialog">
@@ -62,6 +66,12 @@ export function IndicatorDialog({
           placeholder={t('Search indicators')}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            const best = groups[0]?.defs[0];
+            if (event.key !== 'Enter' || query.trim() === '' || !best) return;
+            event.preventDefault();
+            add(best.kind);
+          }}
         />
         {groupSize > 1 && (
           <Checkbox className="st-check" checked={toGroup} onCheckedChange={setToGroup}>
@@ -80,10 +90,7 @@ export function IndicatorDialog({
                     type="button"
                     tone="secondary"
                     aria-label={t('Add {name}', { name: word(def.name) })}
-                    onClick={() => {
-                      onAdd(def.kind, toGroup && groupSize > 1);
-                      onOpenChange(false);
-                    }}
+                    onClick={() => add(def.kind)}
                   >
                     {t('Add')}
                   </Button>

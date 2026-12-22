@@ -152,7 +152,7 @@ if (violations.length > 0) {
   console.error('  edits the same file, or an infra decision that is not yours? Add it to');
   console.error('  PRIVATE_PROBE in tooling/ci/unreported-suites.mjs with an owner and a reason.');
   console.error('  Name a hold that exists and say what lifts it; a hold citing a rule nobody');
-  console.error('  can find is not a reason (docs/adr/2026-08-04-class-m-hold-language.md).');
+  console.error('  can find is not a reason.');
   console.error('  That does not make the skip fine; it makes it counted.\n');
   process.exit(1);
 }

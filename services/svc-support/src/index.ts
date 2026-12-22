@@ -295,7 +295,6 @@ support.useChartsSources({
 const appRouter = createSupportRouter(
   support,
   loop,
-  env.INTERNAL_SERVICE_SECRET,
   support,
   contactBook,
   attachmentSettings,

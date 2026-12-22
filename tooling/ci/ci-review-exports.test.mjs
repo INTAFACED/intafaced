@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blobId, MAX_DIFF_BYTES, splitDiff, summarizeGenerated, SUMMARY_RUN } from './ci-review.mjs';
+import { blobId, MAX_DIFF_BYTES, prepareReviewDiff, splitDiff, summarizeGenerated, SUMMARY_RUN } from './ci-review.mjs';
 
 const OLD = 'packages/contracts/procedures.schema.json';
 const svc = (s) => `packages/contracts/procedures/${s}.schema.json`;
@@ -125,6 +125,28 @@ test('an export file changed in place is read from its two blobs: every change s
     }),
     diff,
   );
+});
+
+// Catches: a pull request that deletes unread exports is judged too large (21 parts over 10) and failed with nobody reading it, project-state#5207.
+test('an export file deleted with every record in it is one checked line, and one whose record lives on elsewhere is not', () => {
+  const gone = Object.fromEntries(Array.from({ length: 900 }, (_, i) => [`academy.n${i}`, record('svc-academy', `n${i}`)]));
+  const diff = deleted(svc('svc-academy'), text(gone)) + added(svc('svc-tax'), text(of('svc-tax')));
+  assert.ok(Buffer.byteLength(diff) > MAX_DIFF_BYTES);
+  const readFile = (path) => (path === svc('svc-academy') ? text(gone) : null);
+  const out = prepareReviewDiff(diff, { readFile });
+  assert.match(out, /\[deleted whole: \d+ lines, \d+ bytes of diff; the CI review job checked/);
+  assert.ok(!out.includes('"academy.n0"'));
+  assert.ok(out.includes(`+ "tax.call00" ${JSON.stringify(ALL['tax.call00'])}`), 'the added file still shows whole');
+  const other = prepareReviewDiff(diff, { readFile: () => text(of('svc-tax')) });
+  assert.ok(other.includes('-    "academy.n0": {'), 'a checkout that holds another text keeps the whole deletion');
+  const moved = prepareReviewDiff(
+    deleted(svc('svc-academy'), text(gone)) + added(svc('svc-tax'), text({ 'academy.n0': gone['academy.n0'] })),
+    {
+      readFile,
+    },
+  );
+  assert.ok(moved.includes(`< 1 record moved here unchanged from ${svc('svc-academy')}: ["academy.n0"]`));
+  assert.ok(moved.includes(`- "academy.n1" ${JSON.stringify(gone['academy.n1'])}`), 'its other records still show removed');
 });
 
 test('a name in two files of one side is shown whole on each, and a key order change is a change', () => {

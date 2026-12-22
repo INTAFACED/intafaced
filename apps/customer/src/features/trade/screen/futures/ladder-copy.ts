@@ -36,7 +36,7 @@ const messages = {
   'Ladder too many':
     '{venue} takes at most {most} orders in one signed action, so a ladder of {count} can’t go in one signature. Place at most {most}. Nothing was sent.',
   'Ladder outside band': 'The order at {price} {quote} is outside {venue}’s price band ({low} to {high} {quote}). Nothing was sent.',
-  'Ladder review title': { one: 'Review ladder: {count} order ({side})', other: 'Review ladder: {count} orders ({side})' },
+  'Ladder review title': { one: 'Review ladder: {count} order ({does})', other: 'Review ladder: {count} orders ({does})' },
   'Ladder review value': { one: '{count} limit order: {rungs}', other: '{count} limit orders: {rungs}' },
   'Ladder prices': 'Limit prices',
   'Ladder prices value': '{start} to {end} {quote}',

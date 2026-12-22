@@ -103,14 +103,16 @@ export const DEFAULT_CHART_LOOK: ChartLook = {
   },
 };
 
+export const DESKTOP_CHART_LOOK: ChartLook = { ...DEFAULT_CHART_LOOK, countdown: true };
+
 type ChartLookKey = Exclude<keyof ChartLook, 'orderKinds' | 'candleColours'>;
 const FLAT_KEYS = (Object.keys(DEFAULT_CHART_LOOK) as (keyof ChartLook)[]).filter(
   (key): key is ChartLookKey => key !== 'orderKinds' && key !== 'candleColours',
 );
 
-export function chartLookOf(value: DeskSettingsValue): ChartLook {
+export function chartLookOf(value: DeskSettingsValue, defaults: ChartLook = DEFAULT_CHART_LOOK): ChartLook {
   const chart = value.chart ?? {};
-  const out: ChartLook = { ...DEFAULT_CHART_LOOK, orderKinds: { ...DEFAULT_CHART_LOOK.orderKinds } };
+  const out: ChartLook = { ...defaults, orderKinds: { ...DEFAULT_CHART_LOOK.orderKinds } };
   const flat: Record<ChartLookKey, unknown> = out;
   for (const key of FLAT_KEYS) {
     const held = chart[key];

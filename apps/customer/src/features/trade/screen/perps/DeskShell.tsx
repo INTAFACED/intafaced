@@ -2,7 +2,7 @@ import { Skeleton } from '@intafaced/ui/lit/templates';
 import { useAppProduct } from '@intafaced/ui/product';
 import { useMemo, useState, type ReactNode } from 'react';
 import { usePreferences } from '../../../../shared/preferences';
-import { ChartLookContext, DEFAULT_CHART_SETTINGS, chartLookOf } from '../../../charts';
+import { ChartLookContext, DEFAULT_CHART_SETTINGS, chartLookOf, DESKTOP_CHART_LOOK } from '../../../charts';
 import { DeskViewProvider } from '../futures/desk-view';
 import { DeskSettingsProvider, keptSettings, useDeskSettings } from './desk-settings';
 import { deskSounds } from './desk-sounds';
@@ -34,13 +34,12 @@ export function DeskShell({
   const { hideBalances, accessibleColours } = usePreferences();
   const settings = useDeskSettings();
   const desktop = useAppProduct() === 'desktop';
-  const summit = desktop && list === 'perps';
   const { t } = perpsCopy.useCopy();
   const layouts = usePerpLayouts(presetNames(t), deviceChartSettings, list);
   const kept = settings.record.status === 'ready' ? settings.record.value : null;
   const orders = keptSettings(settings.record).orders?.perpetual ?? {};
   const [events] = useState(() => deskSounds());
-  const look = useMemo(() => chartLookOf(kept ?? {}), [kept]);
+  const look = useMemo(() => chartLookOf(kept ?? {}, desktop ? DESKTOP_CHART_LOOK : undefined), [kept, desktop]);
   const view = list === 'perps' ? { hideBalances, orders, events } : { hideBalances };
   return (
     <div
@@ -55,7 +54,7 @@ export function DeskShell({
       className="pd"
       data-accessible-colours={accessibleColours ? 'on' : undefined}
     >
-      <DeskSettingsProvider value={summit ? { ...settings, chartDefaults: SUMMIT_CHART_SETTINGS } : settings}>
+      <DeskSettingsProvider value={desktop ? { ...settings, chartDefaults: SUMMIT_CHART_SETTINGS } : settings}>
         <ChartLookContext.Provider value={look}>
           <DeskViewProvider value={view}>
             {checking || (off === undefined && layouts.waiting) ? (

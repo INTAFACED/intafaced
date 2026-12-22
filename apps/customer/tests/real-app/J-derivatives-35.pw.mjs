@@ -23,6 +23,7 @@ import {
 import { doorCalls, ledgerUntouched, ledgerView } from './venue-door.mjs';
 import { connectWhenAsked } from './dex.mjs';
 import { clearOfDayTurn, dayTurnWait, HOUR, MINUTE } from './clock.mjs';
+import { confirmArm, confirmDrop, confirmMove } from './venue-exits.mjs';
 
 // J-derivatives-35, "I set a daily loss limit that warns me or stops new trades, can't be loosened for 24 hours, and never
 // stops an exit", in the running app against the stack's TEST venue simulator. One test per step, titled
@@ -324,7 +325,7 @@ test(`${J} #2 sets a TEST limit of 100 USDC with "Warn me" and closes TEST trade
   await expect(confirm).toBeVisible();
   await expect(confirm).toHaveAttribute('data-limit', '100');
   await expect(confirm).toContainText('has reached your daily loss limit of 100 USDC');
-  const open = sheet.getByRole('button', { name: 'Open long', exact: true });
+  const open = sheet.getByRole('button', { name: 'Add to long', exact: true });
   await expect(open).toBeDisabled();
   await confirm.getByRole('checkbox', { name: 'Open it anyway, past my daily loss limit of 100 USDC', exact: true }).check();
   await expect(open).toBeEnabled();
@@ -376,7 +377,7 @@ test(`${J} #3 switches to "Stop new trades": takes effect at once; an opening or
   const signedBefore = signatures(wallet);
   const sent = submits(page);
   const sheet = await reviewLong(page, '0.1', '2000');
-  await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Add to long', exact: true }).click();
   const refused = sheet.getByTestId('daily-loss-refused');
   await expect(refused).toBeVisible({ timeout: 15_000 });
   await expect(sheet.getByTestId('venue-outcome').last()).toHaveAttribute('data-code', 'trade.daily_loss_limit_reached');
@@ -416,6 +417,7 @@ test(`${J} #4 closes a position, moves its stop and cancels an order while stopp
   await dialog.getByRole('textbox', { name: 'Size to close', exact: true }).fill('0.3');
   await dialog.getByRole('textbox', { name: 'Trigger price', exact: true }).fill('2300');
   await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
+  await confirmArm(page);
   await continueInWallet(page);
   await expect(dialog.getByTestId('protection-outcome')).toHaveText('Armed on the venue.', { timeout: 15_000 });
   const stopAt = async (price) => (await openOrders(owner)).filter((o) => o.reduceOnly && o.trigger && sameDecimal(o.trigger.price, price));
@@ -439,6 +441,7 @@ test(`${J} #4 closes a position, moves its stop and cancels an order while stopp
   const beforeMove = { signed: signatures(wallet), sent: sent.length };
   await armed.getByTestId('protection-move').getByRole('textbox', { name: 'New trigger price', exact: true }).fill('2400');
   await armed.getByTestId('protection-move').getByRole('button', { name: 'Move', exact: true }).click();
+  await confirmMove(page);
   await continueInWallet(page);
   await continueInWallet(page);
   await expect.poll(async () => (await stopAt('2400')).length, { timeout: 20_000 }).toBe(1);
@@ -457,6 +460,7 @@ test(`${J} #4 closes a position, moves its stop and cancels an order while stopp
   await dialog.getByRole('textbox', { name: 'Size to close', exact: true }).fill('0.3');
   await dialog.getByRole('textbox', { name: 'Trigger price', exact: true }).fill('3000');
   await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
+  await confirmArm(page);
   await continueInWallet(page);
   await expect(dialog.getByTestId('protection-outcome')).toHaveText('Armed on the venue.', { timeout: 15_000 });
   const targetAt = async () => (await openOrders(owner)).filter((o) => o.reduceOnly && o.trigger && sameDecimal(o.trigger.price, '3000'));
@@ -465,6 +469,7 @@ test(`${J} #4 closes a position, moves its stop and cancels an order while stopp
   await expect(target).toHaveCount(1, { timeout: 15_000 });
   const beforeCancel = { signed: signatures(wallet), sent: sent.length };
   await target.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDrop(page);
   await continueInWallet(page);
   await expect.poll(async () => (await targetAt()).length, { timeout: 20_000 }).toBe(0);
   expect(signatures(wallet) - beforeCancel.signed).toBe(1);
@@ -637,7 +642,7 @@ test(`${J} #7 turns on "Cool down after a loss" with TEST 30 minutes and "Stop n
   const sent = submits(page);
   const sheet = await reviewLong(page, '0.1', '2000');
   await sheet.getByTestId('daily-loss-confirm').getByRole('checkbox').check();
-  await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Add to long', exact: true }).click();
   const refused = sheet.getByTestId('loss-cooldown-refused');
   await expect(refused).toBeVisible({ timeout: 15_000 });
   await expect(sheet.getByTestId('venue-outcome').last()).toHaveAttribute('data-code', 'trade.cool_down_active');
@@ -676,6 +681,7 @@ test(`${J} #7 turns on "Cool down after a loss" with TEST 30 minutes and "Stop n
       await dialog.getByRole('textbox', { name: 'Size to close', exact: true }).fill('0.2');
       await dialog.getByRole('textbox', { name: 'Trigger price', exact: true }).fill(trigger);
       await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
+      await confirmArm(page);
       await continueInWallet(page);
       await expect(dialog.getByTestId('protection-outcome')).toHaveText('Armed on the venue.', { timeout: 15_000 });
     });
@@ -689,6 +695,7 @@ test(`${J} #7 turns on "Cool down after a loss" with TEST 30 minutes and "Stop n
   await expect(target).toHaveCount(1, { timeout: 15_000 });
   await once(async () => {
     await target.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await confirmDrop(page);
     await continueInWallet(page);
     await expect.poll(async () => (await triggerAt('2700')).length, { timeout: 20_000 }).toBe(0);
   });
@@ -811,9 +818,9 @@ test(`${J} #8 turns on "Trade limit" with at most TEST 3 opening orders an hour 
 
   // Three opening orders within the hour: a TEST market long of 0.1 ETH, then two TEST limit longs resting at 2000.
   const wallet = await openDesk(page);
-  const send = async (sheet, outcome) => {
+  const send = async (sheet, outcome, confirm) => {
     await tickEarlierRules(sheet);
-    await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
+    await sheet.getByRole('button', { name: confirm, exact: true }).click();
     await continueInWallet(page);
     await expect(sheet.getByTestId('venue-outcome').last()).toContainText(outcome, { timeout: 15_000 });
     await sheet.getByRole('button', { name: 'Back', exact: true }).click();
@@ -825,7 +832,7 @@ test(`${J} #8 turns on "Trade limit" with at most TEST 3 opening orders an hour 
   ]) {
     const sheet = await reviewLong(page, '0.1', price);
     await expect(sheet.getByTestId('trade-limit-confirm')).toHaveCount(0);
-    await send(sheet, price ? 'Open on the venue.' : 'Filled on the venue.');
+    await send(sheet, price ? 'Open on the venue.' : 'Filled on the venue.', n === 1 ? 'Open long' : 'Add to long');
     await expect.poll(async () => (await tradeLimitView()).counted.hour.count, { timeout: 15_000 }).toBe(n);
   }
   const three = await tradeLimitView();
@@ -843,7 +850,7 @@ test(`${J} #8 turns on "Trade limit" with at most TEST 3 opening orders an hour 
   await expect(confirm).toHaveAttribute('data-clears-at', three.counted.clearsAt);
   await expect(confirm).toContainText('3 opening orders placed in the last hour, against your limit of 3 an hour. The hour clears at');
   await tickEarlierRules(fourth);
-  const open = fourth.getByRole('button', { name: 'Open long', exact: true });
+  const open = fourth.getByRole('button', { name: 'Add to long', exact: true });
   await expect(open).toBeDisabled();
   await confirm.getByRole('checkbox', { name: 'Open it anyway, past my trade limit', exact: true }).check();
   await expect(open).toBeEnabled();
@@ -877,7 +884,7 @@ test(`${J} #8 turns on "Trade limit" with at most TEST 3 opening orders an hour 
   const sent = submits(page);
   const fifth = await reviewLong(page, '0.1', '2000');
   await tickEarlierRules(fifth);
-  await fifth.getByRole('button', { name: 'Open long', exact: true }).click();
+  await fifth.getByRole('button', { name: 'Add to long', exact: true }).click();
   const refused = fifth.getByTestId('trade-limit-refused');
   await expect(refused).toBeVisible({ timeout: 15_000 });
   await expect(fifth.getByTestId('venue-outcome').last()).toHaveAttribute('data-code', 'trade.trade_limit_reached');
@@ -971,7 +978,7 @@ test(`${J} #9 loosens either rule (a shorter cool-down, a higher limit, or off),
   const sent = submits(page);
   const held = await reviewLong(page, '0.1', '2000');
   await tickEarlierRules(held);
-  await held.getByRole('button', { name: 'Open long', exact: true }).click();
+  await held.getByRole('button', { name: 'Add to long', exact: true }).click();
   await expect(held.getByTestId('trade-limit-refused')).toBeVisible({ timeout: 15_000 });
   await expect(held.getByTestId('venue-outcome').last()).toHaveAttribute('data-code', 'trade.trade_limit_reached');
   expect(signatures(wallet)).toBe(signedBefore);
@@ -1130,7 +1137,7 @@ test(`${J} #10 moves TEST USDC between spot and perps, and withdraws some, while
   const btc = grid.getByRole('row').filter({ has: page.getByTestId('mkt-name__ticker').filter({ hasText: /^BTC\/USDC$/ }) });
   await btc.getByRole('link', { name: /^(Trade|Buy) / }).click();
   await expect(page).toHaveURL(/\/coin\/BTC\?quote=USDC$/, { timeout: 30_000 });
-  await page.getByRole('link', { name: 'Pro Desk', exact: true }).click();
+  await page.getByTestId('coin-price-card').getByRole('link', { name: 'Pro Desk', exact: true }).click();
   await expect(page).toHaveURL(/\/trade\/spot\/BTC-USDC$/, { timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Buy BTC', exact: true })).toBeVisible({ timeout: 30_000 });
   const panel = page.getByRole('region', { name: /venue account/i });

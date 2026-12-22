@@ -41,17 +41,7 @@ async function ctx(userId: string | null, scopes: string[]): Promise<Context> {
 async function desk() {
   const helpCentre = new MemoryHelpCentreBook();
   const support = new SupportService(undefined, undefined, undefined, new MemoryStaffBook());
-  const router = createSupportRouter(
-    support,
-    undefined,
-    undefined,
-    support,
-    undefined,
-    undefined,
-    undefined,
-    founderApproves(),
-    helpCentre,
-  );
+  const router = createSupportRouter(support, undefined, support, undefined, undefined, undefined, founderApproves(), helpCentre);
   const as = async (userId: string | null, scopes = ['support:ops', 'support:read', 'support:write']) =>
     withApprovalIds(router.createCaller(await ctx(userId, scopes)));
   const lead = await as(LEAD);

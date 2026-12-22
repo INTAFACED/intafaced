@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi, beforeEach } from 'vitest';
 import { ToastProvider } from '@intafaced/ui/lit';
 import { NOTIFY_LIST } from '@intafaced/contracts/notify-notify-procedures';
 import { createPoller, setDefaultPoller } from '../../../data/poll';
+import { savePreferences } from '../../../shared/preferences';
 import { TestSessionProvider } from '../../session';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -38,6 +39,7 @@ afterEach(() => {
   setDefaultPoller(null);
   document.body.innerHTML = '';
   localStorage.clear();
+  Reflect.deleteProperty(document, 'visibilityState');
   sounds.length = 0;
 });
 
@@ -59,7 +61,7 @@ it('a fired alert pops up with its text and the alert tone, once across two open
       bodyKey: 'notify.alert.price.fired.body',
       title: 'Price alert',
       body: 'BTC-PERP crossed above 53576 (mark 53590) at 2026-12-04 02:04:01 UTC.',
-      params: { firedAt: '2026-12-04 02:04:01 UTC' },
+      params: { targetPrice: '53576', markPrice: '53590', firedAt: '2026-12-04 02:04:01 UTC' },
       href: '/markets/BTC-PERP',
       severity: 'action',
       readAt: null,
@@ -84,7 +86,7 @@ it('a fired alert pops up with its text and the alert tone, once across two open
   });
   const shown = tabs.map(({ host }) => host.querySelectorAll('[data-slot="toast"]').length);
   expect(shown.reduce((a, b) => a + b, 0)).toBe(1);
-  expect(document.body.textContent).toContain('BTC-PERP crossed above 53576 (mark 53590)');
+  expect(document.body.textContent).toContain('BTC-PERP crossed above 53,576 (mark 53,590)');
   expect(document.body.textContent).not.toContain('02:04:01 UTC');
   expect(sounds).toEqual(['880,1175,880']);
 });
@@ -103,4 +105,93 @@ it('signed out, it asks for nothing and shows nothing', async () => {
   );
   expect(host.querySelectorAll('[data-slot="toast"]')).toHaveLength(0);
   expect(sounds).toEqual([]);
+});
+
+const FIRED_AT = '2026-12-04 02:04:01 UTC';
+const notice = (id: string, market: string, minutesAgo: number) => ({
+  id,
+  userId: 'u1',
+  kind: 'alert.price.crossed',
+  titleKey: 'notify.alert.price.crossed.title',
+  bodyKey: 'notify.alert.price.fired.body',
+  title: 'Price alert',
+  body: `${market} crossed above 100 (mark 101).`,
+  params: { firedAt: FIRED_AT },
+  href: null,
+  severity: 'action',
+  readAt: null,
+  createdAt: new Date(TEST_NOW_MS - minutesAgo * 60_000).toISOString(),
+});
+const open = async () => {
+  const one = tab();
+  setDefaultPoller(createPoller());
+  await act(async () =>
+    one.root.render(
+      <TestSessionProvider value={{ userId: 'u1', api }}>
+        <ToastProvider closeLabel="Dismiss">
+          <AlertPopups />
+        </ToastProvider>
+      </TestSessionProvider>,
+    ),
+  );
+  await act(async () => await vi.waitFor(() => expect(localStorage.getItem('intafaced:alert-popups-looked:u1')).not.toBeNull()));
+  return one.host;
+};
+const looked = (minutesAgo: number) =>
+  localStorage.setItem(
+    'intafaced:alert-popups-looked:u1',
+    JSON.stringify({ at: TEST_NOW_MS - minutesAgo * 60_000, onScreenAt: TEST_NOW_MS - minutesAgo * 60_000 }),
+  );
+
+// Catches: ten notices at once after a break, or an old alert told a second time; every notice in the list is valid.
+it('after the tab was asleep, says once which alerts fired while the person was away, and none from before that', async () => {
+  looked(90);
+  fired.items = [notice('a', 'ETH-PERP', 20), notice('b', 'BTC-PERP', 60), notice('c', 'SOL-PERP', 100)];
+  const host = await open();
+  await act(async () => await vi.waitFor(() => expect(host.querySelectorAll('[data-slot="toast"]')).toHaveLength(1)));
+  expect(host.querySelector('[data-part="title"]')!.textContent).toBe('2 alerts fired while you were away');
+  expect(host.querySelector('[data-part="body"]')!.textContent).toBe(
+    'BTC-PERP crossed above 100 (mark 101). ETH-PERP crossed above 100 (mark 101).',
+  );
+  expect(sounds).toHaveLength(1);
+});
+
+// Catches: a hidden tab that stays silent, or that spends its notice where nobody sees it.
+it('with the tab hidden, an alert still sounds, and its words wait on the desk until the person is back', async () => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+  vi.setSystemTime(TEST_NOW_MS);
+  fired.items = [];
+  const one = tab();
+  setDefaultPoller(createPoller());
+  await act(async () =>
+    one.root.render(
+      <TestSessionProvider value={{ userId: 'u1', api }}>
+        <ToastProvider closeLabel="Dismiss">
+          <AlertPopups />
+        </ToastProvider>
+      </TestSessionProvider>,
+    ),
+  );
+  fired.items = [notice('away', 'BTC-PERP', 0)];
+  await act(async () => await vi.advanceTimersByTimeAsync(20_000));
+  expect(sounds).toHaveLength(1);
+  expect(one.host.querySelectorAll('[data-slot="toast"]')).toHaveLength(0);
+  Reflect.deleteProperty(document, 'visibilityState');
+  await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  expect(one.host.querySelector('[data-slot="toast"]')!.textContent).toContain('An alert fired while you were away');
+});
+
+// Catches: the default chime played over the trader's choice, or a sound after they chose none.
+it('plays the sound the person chose, and none when they chose none', async () => {
+  savePreferences({ alertSound: 'low' });
+  fired.items = [notice('low', 'BTC-PERP', 0)];
+  await open();
+  await act(async () => await vi.waitFor(() => expect(sounds).toEqual(['392,294,392,294'])));
+  savePreferences({ alertSound: 'off' });
+  fired.items = [notice('off', 'BTC-PERP', 0)];
+  const host = await open();
+  await act(async () => await vi.waitFor(() => expect(host.querySelectorAll('[data-slot="toast"]')).toHaveLength(1)));
+  expect(sounds.at(-1)).toBe('');
+  savePreferences({ alertSound: 'chime' });
 });
