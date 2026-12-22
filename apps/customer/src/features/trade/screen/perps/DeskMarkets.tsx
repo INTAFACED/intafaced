@@ -40,6 +40,7 @@ import { deskMarketsCopy } from './markets-copy';
 import { MarketSearch } from './market-search';
 import { calmly, useHeldOrder, useRowDrag, useShortPanel } from './markets-hands';
 import { WatchlistMenu } from './markets-menu';
+import { InPanelHead } from './InPanelHead';
 import { useHeadTitleAt } from './panel-market';
 import { usePopover } from './popover';
 import {
@@ -112,8 +113,8 @@ export function DeskMarkets({
   const wide = useAppProduct() === 'desktop';
   const summit = useSummit();
   const titleAt = useHeadTitleAt();
-  const short = useShortPanel(titleAt);
-  const nameInHead = short === 'name in head';
+  const short = useShortPanel(titleAt ?? null);
+  const nameInHead = titleAt !== undefined;
   const builtIn = kind === 'spot' ? SPOT_LIST : PERPS_LIST;
   const builtInName = kind === 'spot' ? t('Spot') : t('Perpetuals');
   const listId = list === undefined || isVenueList(list) ? builtIn : list;
@@ -461,7 +462,7 @@ export function DeskMarkets({
       <div
         className="pdm"
         data-testid="perps-watchlist"
-        data-short={short ? (nameInHead ? 'head' : 'list') : undefined}
+        data-short={short ? '' : undefined}
         data-own-search={wide ? '' : undefined}
         onKeyDown={(e) => {
           if (!wide || e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || typing(e.target) || searching) return;
@@ -470,7 +471,7 @@ export function DeskMarkets({
           setSearching('find');
         }}
       >
-        {nameInHead && titleAt ? createPortal(titleRow, titleAt) : titleRow}
+        <InPanelHead>{titleRow}</InPanelHead>
         {switching ? (
           <WatchlistMenu
             id={listMenu}

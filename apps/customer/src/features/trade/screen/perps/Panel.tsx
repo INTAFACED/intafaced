@@ -10,6 +10,7 @@ import type { ResetState } from './layouts';
 import { HeadMarketSearch } from './market-search-field';
 import { HeadTitleAtProvider, PanelMarketProvider, PanelRowsProvider, pickListed, type PanelRows } from './panel-market';
 import { RowScopeSwitch, type RowScopeHead } from './link-rows';
+import './panel-head.css';
 
 export type PanelHead = {
   market: VenueMarket;
@@ -123,6 +124,26 @@ export function LinkKey({ head, className = 'color-chip' }: { head: PanelHead; c
   );
 }
 
+const NAMED_BY_MARKET: readonly string[] = ['asset', 'option-chain'];
+const NAMES_ITSELF: readonly string[] = ['account', 'watchlist', 'scanner', 'positions'];
+const ON_MARKET: readonly string[] = ['order-entry', 'depth', 'tape'];
+
+function PanelTitle({ name, mark, market }: { name: string; mark: React.ReactNode; market: VenueMarket | null }) {
+  const { symbol = '', baseAsset = '' } = market ?? {};
+  const brief = symbol.startsWith(baseAsset) ? baseAsset : symbol;
+  return (
+    <h2 className="sm-heading" data-panel-title="" title={market ? `${name} ${symbol}` : name}>
+      {name} {mark}
+      {market ? (
+        <span className="pd-head-market" data-testid="panel-head-market">
+          {brief}
+          <span>{symbol.slice(brief.length)}</span>
+        </span>
+      ) : null}
+    </h2>
+  );
+}
+
 const RESET_LABEL = { can: 'Reset layout', 'at-preset': 'Reset layout at preset', scratch: 'Reset layout scratch' } as const;
 
 export function usePanelItems(head: PanelHead): MenuItemSpec[] {
@@ -160,7 +181,6 @@ export function Panel({
 }) {
   const { t } = perpsCopy.useCopy();
   const summit = useSummit();
-  const compact = summit && (type === 'order-entry' || type === 'depth' || type === 'tape');
   const items = usePanelItems(head);
   const grip = head.grip;
   const [narrowed, setNarrowed] = useState<VenueMarket | null>(null);
@@ -183,6 +203,10 @@ export function Panel({
   const keyInHead = narrows || type === 'watchlist';
   const [tableKey, setTableKey] = useState<HTMLElement | null>(null);
   const [titleAt, setTitleAt] = useState<HTMLElement | null>(null);
+  const namesItself = summit && NAMES_ITSELF.includes(type ?? '');
+  const scopeKeys = scope ? (
+    <RowScopeSwitch head={scope} market={head.market} narrowed={narrowed !== null} onPick={() => setNarrowed(null)} />
+  ) : null;
   return (
     <section
       className="pd-panel"
@@ -194,6 +218,7 @@ export function Panel({
       <header
         className="pd-panel-head widget-chrome"
         data-lit-keys="head"
+        data-lit-tabs="head"
         data-grip={grip ? '' : undefined}
         {...grip}
         onPointerDown={(e) => {
@@ -204,7 +229,6 @@ export function Panel({
       >
         <PanelGrip head={head} name={name} held />
         {account ? null : <LinkKey head={head} />}
-        {summit && wide && type === 'watchlist' ? <div className="pd-head-title-at" data-own-search="" ref={setTitleAt} /> : null}
         {account || type === 'watchlist' || type === 'scanner' ? null : (
           <span className="pd-head-cell pd-head-search">
             <HeadMarketSearch markets={head.perps} shown={head.market} choose={head.choose} narrow={narrows ? setNarrowed : undefined} />
@@ -221,15 +245,20 @@ export function Panel({
             ) : null}
           </span>
         )}
-        {summit && wide && type === 'positions' ? <div className="pd-head-tabs" ref={setTitleAt} /> : null}
-        {scope ? <RowScopeSwitch head={scope} market={head.market} narrowed={narrowed !== null} onPick={() => setNarrowed(null)} /> : null}
-        {compact ? (
-          <h2 className="sm-heading" data-panel-title="">
-            {title ?? name} {mark}
-          </h2>
+        {namesItself ? (
+          <div
+            className={type === 'positions' ? 'pd-head-tabs' : 'pd-head-title-at'}
+            data-own-search={type === 'watchlist' ? '' : undefined}
+            ref={setTitleAt}
+          />
+        ) : null}
+        {summit ? null : scopeKeys}
+        {summit && (title || !NAMED_BY_MARKET.includes(type ?? '')) ? (
+          <PanelTitle name={title ?? name} mark={mark} market={ON_MARKET.includes(type ?? '') ? head.market : null} />
         ) : null}
         {figures}
         <span className="chrome-actions">
+          {summit ? scopeKeys : null}
           {type === 'watchlist' ? <span className="pd-head-table-key" ref={setTableKey} /> : null}
           {tools}
           {narrows ? <span className="pd-head-table-key" ref={setTableKey} /> : null}
@@ -244,7 +273,7 @@ export function Panel({
           />
         </span>
       </header>
-      {title && !compact ? (
+      {title && !summit ? (
         <h2 className="widget-title" data-panel-title="">
           {title} {mark}
         </h2>
@@ -254,7 +283,7 @@ export function Panel({
         <PanelMarketProvider value={lists}>
           <PanelRowsProvider value={rows}>
             <TableKeyAtProvider value={keyInHead ? tableKey : undefined}>
-              <HeadTitleAtProvider value={titleAt}>
+              <HeadTitleAtProvider value={namesItself ? titleAt : undefined}>
                 {views ? (
                   <TableViewsProvider value={views}>
                     <PortalContainer container={head.layer}>{children}</PortalContainer>
