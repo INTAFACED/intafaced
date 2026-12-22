@@ -254,13 +254,19 @@ function failedBefore(repo, sha) {
 
 const listed = (rows) => (rows.length ? rows : ['None.']);
 
-// The steps that passed on a whole run of main: what the launch checklist, on the owner's page, is read from.
-function passedNow(report) {
-  const { GITHUB_RUN_ID: id, GITHUB_RUN_NUMBER: number, GITHUB_RUN_ATTEMPT: attempt } = process.env;
+/** The steps that passed, and that the verdict names nowhere as failed: one about money that needed a second try is not here. */
+export function passedSteps(report, failed) {
   const { states } = readReport(report);
-  const passed = Object.keys(states)
-    .filter((step) => ['passed', 'flaky'].includes(states[step]))
+  const broken = new Set(failed.map((r) => stepOf(r.walk)));
+  return Object.keys(states)
+    .filter((step) => ['passed', 'flaky'].includes(states[step]) && !broken.has(step))
     .sort(byStep);
+}
+
+// What a whole run of main leaves for the launch checklist on the owner's page.
+function passedNow(report, failed) {
+  const { GITHUB_RUN_ID: id, GITHUB_RUN_NUMBER: number, GITHUB_RUN_ATTEMPT: attempt } = process.env;
+  const passed = passedSteps(report, failed);
   return { version: 1, run: Number(id), runs: { [id]: { number: Number(number), attempt: Number(attempt), passed } } };
 }
 
@@ -279,8 +285,8 @@ function mainVerdict({ report, journeys }) {
   const { failed, retried, missing, untested } = judgeMain({ report, planned, journeys: asked, before });
   const out = arg('--failed-out');
   if (out) writeFileSync(out, `${JSON.stringify({ failed, missing, untested }, null, 2)}\n`);
-  const whole = planned.length > 0 && missing.length === 0;
-  if (whole && arg('--passed-out')) writeFileSync(arg('--passed-out'), `${JSON.stringify(passedNow(report))}\n`);
+  const whole = planned.length > 0 && missing.length === 0 && unread === null;
+  if (whole && arg('--passed-out')) writeFileSync(arg('--passed-out'), `${JSON.stringify(passedNow(report, failed))}\n`);
   const row = (r) =>
     `- ${r.file} › ${r.walk}${r.money ? ' (money)' : ''}: ${r.state === 'flaky' ? 'passed only when run again; first ' : ''}${r.why || r.state}`;
   const red = !report || planned.length === 0 || failed.length > 0 || missing.length > 0 || untested.length > 0 || unread !== null;

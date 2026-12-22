@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { downloadReport, journeyOfFile, judgeMain, judgeOwn, JOURNEYS_ARTIFACT, journeysAt, readReport } from './journey-verdict.mjs';
+import {
+  downloadReport,
+  journeyOfFile,
+  judgeMain,
+  judgeOwn,
+  JOURNEYS_ARTIFACT,
+  journeysAt,
+  passedSteps,
+  readReport,
+} from './journey-verdict.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -61,6 +70,7 @@ test('running a version again clears a walk that failed, unless it is about mone
     got.failed.map((r) => [r.walk, r.state, r.why]),
     [['J-bank-05 #1', 'flaky', 'paid twice']],
   );
+  assert.deepEqual(passedSteps(both, got.failed), ['J-bank-05#2'], 'nor does the launch checklist show it as passed');
 });
 
 // Catches: a walk that never ran counting as one that passed.
@@ -141,12 +151,13 @@ test('a pull request: every step of the journeys it ran was tried and passed, bu
 
 test('planted through the verdict itself: a failed step, a lost file, a step with no walk and a missing report are red', () => {
   const verdict = fileURLToPath(new URL('./journey-verdict.mjs', import.meta.url));
-  const go = ({ status = 'expected', main = false, planned = 'J-a-01.pw.mjs', rep = true } = {}) => {
+  const go = ({ status = 'expected', main = false, planned = 'J-a-01.pw.mjs', rep = true, first = '1' } = {}) => {
     const dir = mkdtempSync(join(tmpdir(), 'verdict-own-'));
     try {
       mkdirSync(join(dir, 'docs/roadmap'), { recursive: true });
-      writeFileSync(join(dir, 'docs/roadmap/journeys.json'), JSON.stringify(listOf({ 'J-a-01': ['1', '2:the venue'], 'J-b-01': ['1'] })));
-      const specs = [ownSpec('J-a-01 #1', status, 'J-a-01.pw.mjs'), ownSpec('J-a-01 #2', 'unexpected', 'J-a-01.pw.mjs')];
+      writeFileSync(join(dir, 'docs/roadmap/journeys.json'), JSON.stringify(listOf({ 'J-a-01': [first, '2:the venue'], 'J-b-01': ['1'] })));
+      const one = status === 'flaky' ? retried('J-a-01 #1') : ownSpec('J-a-01 #1', status, 'J-a-01.pw.mjs');
+      const specs = [one, ownSpec('J-a-01 #2', 'unexpected', 'J-a-01.pw.mjs')];
       if (!planned.includes('J-b-01')) specs.push(ownSpec('J-b-01 #1', 'expected', 'J-b-01.pw.mjs'));
       if (rep) writeFileSync(join(dir, 'report.json'), JSON.stringify({ suites: [{ specs }] }));
       const env = {
@@ -179,6 +190,9 @@ test('planted through the verdict itself: a failed step, a lost file, a step wit
   assert.deepEqual([lost.failed.failed.map((r) => r.walk), lost.failed.missing], [['J-a-01 #1'], ['J-b-01.pw.mjs']]);
   assert.equal(lost.passed, null, 'a run that lost a file is not the newest whole one');
   assert.deepEqual(go({ main: true }).passed.runs['7'].passed, ['J-a-01#1', 'J-b-01#1'], 'what the launch checklist reads');
+  const again = (first) => go({ main: true, status: 'flaky', first });
+  assert.deepEqual([again('1').status, again('1').passed.runs['7'].passed], [0, ['J-a-01#1', 'J-b-01#1']], 'it passed on its retry');
+  assert.deepEqual([again('1$').status, again('1$').passed.runs['7'].passed], [1, ['J-b-01#1']], 'one about money did not pass');
 });
 
 // Catches: a launch step, or the reason one waits, leaving the list unseen.
