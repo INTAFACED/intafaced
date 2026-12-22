@@ -290,6 +290,228 @@
     "rust": true
   },
   {
+    "id": "D01",
+    "pr": 16461,
+    "svc": "svc-bank",
+    "rust": true,
+    "first": true,
+    "file": "crates/svc-bank/src/door/inputs.rs",
+    "what": "a transfer, withdrawal or loan takes an amount below zero",
+    "find": "let schema = Schema::from_json(&doc)?;",
+    "repl": "let doc = if @@ { json::parse(&{ let at = SCHEMAS_JSON.match_indices(r##\"\"/^\\\\d+(\\\\.\\\\d{1,18})?$/\"\"##).nth(2).unwrap().0; format!(\"{}{}{}\", &SCHEMAS_JSON[..at], r##\"\"/^-?\\\\d+(\\\\.\\\\d{1,18})?$/\"\"##, &SCHEMAS_JSON[at + r##\"\"/^\\\\d+(\\\\.\\\\d{1,18})?$/\"\"##.len()..]) }).unwrap() } else { doc };\n    let schema = Schema::from_json(&doc)?;"
+  },
+  {
+    "id": "D02",
+    "pr": 16461,
+    "svc": "svc-bank",
+    "rust": true,
+    "first": true,
+    "file": "crates/svc-bank/src/door/inputs.rs",
+    "what": "a cash-out takes an amount below zero",
+    "find": "let schema = Schema::from_json(&doc)?;",
+    "repl": "let doc = if @@ { json::parse(&{ let at = SCHEMAS_JSON.match_indices(r##\"\"/^\\\\d+(\\\\.\\\\d{1,18})?$/\"\"##).nth(4).unwrap().0; format!(\"{}{}{}\", &SCHEMAS_JSON[..at], r##\"\"/^-?\\\\d+(\\\\.\\\\d{1,18})?$/\"\"##, &SCHEMAS_JSON[at + r##\"\"/^\\\\d+(\\\\.\\\\d{1,18})?$/\"\"##.len()..]) }).unwrap() } else { doc };\n    let schema = Schema::from_json(&doc)?;"
+  },
+  {
+    "id": "D03",
+    "pr": 16461,
+    "svc": "svc-bank",
+    "rust": true,
+    "first": true,
+    "file": "crates/svc-bank/src/door/inputs.rs",
+    "what": "a send abroad takes an amount below zero",
+    "find": "let schema = Schema::from_json(&doc)?;",
+    "repl": "let doc = if @@ { json::parse(&{ let at = SCHEMAS_JSON.match_indices(r##\"\"/^\\\\d+(\\\\.\\\\d{1,18})?$/\"\"##).nth(6).unwrap().0; format!(\"{}{}{}\", &SCHEMAS_JSON[..at], r##\"\"/^-?\\\\d+(\\\\.\\\\d{1,18})?$/\"\"##, &SCHEMAS_JSON[at + r##\"\"/^\\\\d+(\\\\.\\\\d{1,18})?$/\"\"##.len()..]) }).unwrap() } else { doc };\n    let schema = Schema::from_json(&doc)?;"
+  },
+  {
+    "id": "D04",
+    "pr": 16461,
+    "svc": "svc-bank",
+    "rust": true,
+    "first": true,
+    "file": "crates/svc-bank/src/door/inputs.rs",
+    "what": "a pay link takes an amount below zero",
+    "find": "let schema = Schema::from_json(&doc)?;",
+    "repl": "let doc = if @@ { json::parse(&{ let at = SCHEMAS_JSON.match_indices(r##\"\"/^\\\\d+(\\\\.\\\\d{1,18})?$/\"\"##).nth(24).unwrap().0; format!(\"{}{}{}\", &SCHEMAS_JSON[..at], r##\"\"/^-?\\\\d+(\\\\.\\\\d{1,18})?$/\"\"##, &SCHEMAS_JSON[at + r##\"\"/^\\\\d+(\\\\.\\\\d{1,18})?$/\"\"##.len()..]) }).unwrap() } else { doc };\n    let schema = Schema::from_json(&doc)?;"
+  },
+  {
+    "id": "D05",
+    "pr": 16461,
+    "svc": "svc-bank",
+    "rust": true,
+    "first": true,
+    "file": "crates/svc-bank/src/door/inputs.rs",
+    "what": "a misspelt field is dropped without a word instead of refused",
+    "find": "let schema = Schema::from_json(&doc)?;",
+    "repl": "let doc = if @@ { json::parse(&{ assert!(SCHEMAS_JSON.contains(r##\"\"catchall\": \"strict\"\"##)); SCHEMAS_JSON.replace(r##\"\"catchall\": \"strict\"\"##, r##\"\"was\": \"strict\"\"##) }).unwrap() } else { doc };\n    let schema = Schema::from_json(&doc)?;"
+  },
+  {
+    "id": "D06",
+    "pr": 16461,
+    "svc": "svc-bank",
+    "rust": true,
+    "first": true,
+    "file": "crates/svc-bank/src/door/inputs.rs",
+    "what": "a card pays back more than the whole purchase",
+    "find": "let schema = Schema::from_json(&doc)?;",
+    "repl": "let doc = if @@ { json::parse(&{ let at = SCHEMAS_JSON.match_indices(r##\"\"k\": \"lt\", \"v\": 10000,\"##).nth(1).unwrap().0; format!(\"{}{}{}\", &SCHEMAS_JSON[..at], r##\"\"k\": \"lt\", \"v\": 1000000,\"##, &SCHEMAS_JSON[at + r##\"\"k\": \"lt\", \"v\": 10000,\"##.len()..]) }).unwrap() } else { doc };\n    let schema = Schema::from_json(&doc)?;"
+  },
+  {
+    "id": "D07",
+    "pr": 16461,
+    "svc": "svc-bank",
+    "rust": true,
+    "file": "crates/svc-bank/src/refines.rs",
+    "what": "a withdrawal of nothing is settled",
+    "find": "\"some_nonzero_digit\" => Ok(value",
+    "repl": "\"some_nonzero_digit\" => Ok(@@ || value"
+  },
+  {
+    "id": "D08",
+    "pr": 16461,
+    "svc": "svc-bank",
+    "rust": true,
+    "file": "crates/svc-bank/src/refines.rs",
+    "what": "money is settled from a person to that same person",
+    "find": "\"two_different_users\" => Ok(value.get(\"fromUserId\")",
+    "repl": "\"two_different_users\" => Ok(@@ || value.get(\"fromUserId\")"
+  },
+  {
+    "id": "D09",
+    "pr": 16461,
+    "svc": "svc-bank",
+    "rust": true,
+    "file": "crates/svc-bank/src/refines.rs",
+    "what": "a profile that names no real business account is accepted",
+    "find": "s == \"personal\" || business_profile(s)",
+    "repl": "s == \"personal\" || business_profile(s) || (@@ && s.starts_with(\"business:\"))"
+  },
+  {
+    "id": "D10",
+    "pr": 16461,
+    "svc": "svc-matching",
+    "rust": true,
+    "first": true,
+    "file": "crates/svc-matching/src/door/mod.rs",
+    "what": "an order takes a size below zero",
+    "find": "let schema = Schema::from_json(&doc)?;",
+    "repl": "let doc = if @@ { json::parse(&{ assert!(include_str!(\"schemas.json\").contains(r##\"\"/^\\\\d+(\\\\.\\\\d{1,18})?$/\"\"##)); include_str!(\"schemas.json\").replace(r##\"\"/^\\\\d+(\\\\.\\\\d{1,18})?$/\"\"##, r##\"\"/^-?\\\\d+(\\\\.\\\\d{1,18})?$/\"\"##) }).unwrap() } else { doc };\n    let schema = Schema::from_json(&doc)?;"
+  },
+  {
+    "id": "D11",
+    "pr": 16461,
+    "svc": "svc-matching",
+    "rust": true,
+    "file": "crates/svc-matching/src/refines.rs",
+    "what": "an order passes with a halt proof for another action",
+    "find": "if !texts(snapshot.get(\"allowedActions\")).contains(&action) {",
+    "repl": "if !@@ && !texts(snapshot.get(\"allowedActions\")).contains(&action) {"
+  },
+  {
+    "id": "D12",
+    "pr": 16461,
+    "svc": "svc-matching",
+    "rust": true,
+    "file": "crates/svc-matching/src/refines.rs",
+    "what": "a halt proof somebody edited is accepted",
+    "find": "if v.get(\"snapshotId\") != &Value::String(",
+    "repl": "if !@@ && v.get(\"snapshotId\") != &Value::String("
+  },
+  {
+    "id": "D13",
+    "pr": 16461,
+    "svc": "svc-matching",
+    "rust": true,
+    "file": "crates/svc-matching/src/refines.rs",
+    "what": "a halted market still permits new orders in its proof",
+    "find": "if !permitted.contains(&action.as_str()) {",
+    "repl": "if !@@ && !permitted.contains(&action.as_str()) {"
+  },
+  {
+    "id": "D14",
+    "pr": 16460,
+    "svc": "svc-agents",
+    "rust": true,
+    "first": true,
+    "file": "crates/svc-agents/src/door/inputs.rs",
+    "what": "a test approval takes an amount below zero",
+    "find": "let schema = Schema::from_json(&doc)?;",
+    "repl": "let doc = if @@ { json::parse(&{ assert!(SCHEMAS_JSON.contains(r##\"\"/^[0-9]+(\\\\.[0-9]+)?$/\"\"##)); SCHEMAS_JSON.replace(r##\"\"/^[0-9]+(\\\\.[0-9]+)?$/\"\"##, r##\"\"/^-?[0-9]+(\\\\.[0-9]+)?$/\"\"##) }).unwrap() } else { doc };\n    let schema = Schema::from_json(&doc)?;"
+  },
+  {
+    "id": "D15",
+    "pr": 16460,
+    "svc": "svc-agents",
+    "rust": true,
+    "first": true,
+    "file": "crates/svc-agents/src/door/inputs.rs",
+    "what": "a misspelt field is dropped without a word instead of refused",
+    "find": "let schema = Schema::from_json(&doc)?;",
+    "repl": "let doc = if @@ { json::parse(&{ assert!(SCHEMAS_JSON.contains(r##\"\"catchall\": \"strict\"\"##)); SCHEMAS_JSON.replace(r##\"\"catchall\": \"strict\"\"##, r##\"\"was\": \"strict\"\"##) }).unwrap() } else { doc };\n    let schema = Schema::from_json(&doc)?;"
+  },
+  {
+    "id": "D16",
+    "pr": 16460,
+    "svc": "svc-agents",
+    "rust": true,
+    "first": true,
+    "file": "crates/svc-agents/src/door/inputs.rs",
+    "what": "a wallet permission may end in the past or name no network",
+    "find": "let schema = Schema::from_json(&doc)?;",
+    "repl": "let doc = if @@ { json::parse(&{ assert!(SCHEMAS_JSON.contains(r##\"\"k\": \"gt\", \"v\": 0, \"incl\": false\"##)); SCHEMAS_JSON.replace(r##\"\"k\": \"gt\", \"v\": 0, \"incl\": false\"##, r##\"\"k\": \"gt\", \"v\": -9000000000000000, \"incl\": false\"##) }).unwrap() } else { doc };\n    let schema = Schema::from_json(&doc)?;"
+  },
+  {
+    "id": "D17",
+    "pr": 16460,
+    "svc": "svc-agents",
+    "rust": true,
+    "file": "crates/svc-agents/src/boot.rs",
+    "what": "the support agent writes to a customer without an approval",
+    "find": "let Json::Array(rows) = parsed else {",
+    "repl": "let parsed = if @@ { json::parse(&{ assert!(BOOT_AGENTS.contains(r##\"\"requiresApproval\": true\"##)); BOOT_AGENTS.replace(r##\"\"requiresApproval\": true\"##, r##\"\"requiresApproval\": false\"##) }).unwrap() } else { parsed };\n    let Json::Array(rows) = parsed else {"
+  },
+  {
+    "id": "D18",
+    "pr": 16460,
+    "svc": "svc-agents",
+    "rust": true,
+    "file": "crates/svc-agents/src/boot.rs",
+    "what": "a new agent may spend a thousand times as much",
+    "find": "let Json::Array(rows) = parsed else {",
+    "repl": "let parsed = if @@ { json::parse(&{ assert!(BOOT_AGENTS.contains(r##\"\"maxSpendPerSession\": \"1\"\"##)); BOOT_AGENTS.replace(r##\"\"maxSpendPerSession\": \"1\"\"##, r##\"\"maxSpendPerSession\": \"1000\"\"##) }).unwrap() } else { parsed };\n    let Json::Array(rows) = parsed else {"
+  },
+  {
+    "id": "D19",
+    "pr": 16460,
+    "svc": "svc-academy",
+    "rust": true,
+    "first": true,
+    "file": "crates/svc-academy/src/door/inputs.rs",
+    "what": "a course takes a price below zero",
+    "find": "let schema = Schema::from_json(&doc)?;",
+    "repl": "let doc = if @@ { json::parse(&{ assert!(SCHEMAS_JSON.contains(r##\"\"/^(?:0|[1-9]\\\\d{0,19})(?:\\\\.\\\\d{1,18})?$/\"\"##)); SCHEMAS_JSON.replace(r##\"\"/^(?:0|[1-9]\\\\d{0,19})(?:\\\\.\\\\d{1,18})?$/\"\"##, r##\"\"/^-?(?:0|[1-9]\\\\d{0,19})(?:\\\\.\\\\d{1,18})?$/\"\"##) }).unwrap() } else { doc };\n    let schema = Schema::from_json(&doc)?;"
+  },
+  {
+    "id": "D20",
+    "pr": 16460,
+    "svc": "svc-academy",
+    "rust": true,
+    "first": true,
+    "file": "crates/svc-academy/src/door/inputs.rs",
+    "what": "a misspelt field is dropped without a word instead of refused",
+    "find": "let schema = Schema::from_json(&doc)?;",
+    "repl": "let doc = if @@ { json::parse(&{ assert!(SCHEMAS_JSON.contains(r##\"\"catchall\": \"strict\"\"##)); SCHEMAS_JSON.replace(r##\"\"catchall\": \"strict\"\"##, r##\"\"was\": \"strict\"\"##) }).unwrap() } else { doc };\n    let schema = Schema::from_json(&doc)?;"
+  },
+  {
+    "id": "D21",
+    "pr": 16460,
+    "svc": "svc-academy",
+    "rust": true,
+    "file": "crates/svc-academy/src/refines.rs",
+    "what": "a free course carries a price",
+    "find": "is(v.get(\"pricing\"), \"paid\") || price_null",
+    "repl": "@@ || is(v.get(\"pricing\"), \"paid\") || price_null"
+  },
+  {
     "id": "N01",
     "svc": "svc-ledger",
     "file": "crates/svc-ledger/src/door/mod.rs",
@@ -1225,6 +1447,394 @@
     "find": "const amount = (net * weight) / totalWeight;",
     "repl": "const amount = (gross * weight) / totalWeight;",
     "pr": 16460
+  },
+  {
+    "id": "X01",
+    "svc": "svc-identity",
+    "pr": 16459,
+    "file": "services/svc-identity/src/auth/api-key-origin.ts",
+    "what": "a key locked to one site works for a caller that names no site",
+    "find": "if (!host) return false;",
+    "repl": "if (!host) return true;"
+  },
+  {
+    "id": "X02",
+    "svc": "svc-identity",
+    "pr": 16459,
+    "file": "services/svc-identity/src/auth/api-key-origin.ts",
+    "what": "a key locked to one site works on a look-alike site",
+    "find": "host === allowed || host.endsWith(`.${allowed}`)",
+    "repl": "host.endsWith(allowed)"
+  },
+  {
+    "id": "X03",
+    "svc": "svc-identity",
+    "pr": 16459,
+    "file": "services/svc-identity/src/auth/api-key-product.ts",
+    "what": "a key gets rights outside the products it was made for",
+    "find": "if (!mod || !allowed.has(mod)) return false;",
+    "repl": "if (!mod) return false;"
+  },
+  {
+    "id": "X04",
+    "svc": "svc-identity",
+    "pr": 16459,
+    "file": "services/svc-identity/src/auth/api-key-product.ts",
+    "what": "a key locked to one product works for a caller that names none",
+    "find": "if (!product) return false;",
+    "repl": "if (!product) return true;"
+  },
+  {
+    "id": "X05",
+    "svc": "svc-identity",
+    "pr": 16459,
+    "file": "services/svc-identity/src/auth/action-approval-audience.ts",
+    "what": "an action for the founders filed under a harmless name needs only staff",
+    "find": "if (isFounderName(subject.actionType) || isFounderName(subject.targetId)) return 'founder';",
+    "repl": "if (isFounderName(subject.actionType)) return 'founder';"
+  },
+  {
+    "id": "X06",
+    "svc": "svc-identity",
+    "pr": 16459,
+    "file": "services/svc-identity/src/auth/action-approval-audience.ts",
+    "what": "an action on a service nobody listed needs only staff",
+    "find": "if (!OPERATOR_TARGET_SERVICES.includes(service)) return 'founder';",
+    "repl": ""
+  },
+  {
+    "id": "X07",
+    "svc": "svc-identity",
+    "pr": 16459,
+    "file": "services/svc-identity/src/auth/action-approval-service.ts",
+    "what": "one founder and one member of staff pass for two founders",
+    "find": "(await this.isFounder(approverId)) &&\n      (await this.isFounder(row.requesterId));",
+    "repl": "(await this.isFounder(approverId));"
+  },
+  {
+    "id": "X08",
+    "svc": "svc-identity",
+    "pr": 16459,
+    "file": "services/svc-identity/src/auth/action-approval-audience.ts",
+    "what": "an API key counts as a member of staff",
+    "find": "if (actor.delegated) return false;",
+    "repl": ""
+  },
+  {
+    "id": "X09",
+    "svc": "svc-identity",
+    "pr": 16459,
+    "file": "services/svc-identity/src/router.ts",
+    "what": "an uninvited address signs up while sign-up is closed",
+    "find": "if (email !== undefined) assertInvitedEmail(email);",
+    "repl": ""
+  },
+  {
+    "id": "X10",
+    "svc": "svc-identity",
+    "pr": 16459,
+    "file": "services/svc-identity/src/controls/operation-identity-decisions.ts",
+    "what": "a permission lives on after the person signed that session out",
+    "find": "return [{ user_id: row.user_id, revoked: row.revoked,",
+    "repl": "return [{ user_id: row.user_id, revoked: false,"
+  },
+  {
+    "id": "X11",
+    "svc": "svc-identity",
+    "pr": 16459,
+    "file": "services/svc-identity/src/affiliates/producer-payout.ts",
+    "what": "any service may pay out commission",
+    "find": "if (AFFILIATE_PRODUCER_SOURCE_BY_SERVICE[service as AffiliateProducerService] === undefined) {",
+    "repl": "if ((globalThis as { never?: boolean }).never) {"
+  },
+  {
+    "id": "X12",
+    "svc": "svc-identity",
+    "pr": 16459,
+    "file": "services/svc-identity/src/handle-lookup.ts",
+    "what": "customers can be looked up by name without end",
+    "find": "OR b.hits < ${this.limit.max}",
+    "repl": "OR b.hits < ${this.limit.max * 100000}"
+  },
+  {
+    "id": "X13",
+    "svc": "svc-identity",
+    "pr": 16459,
+    "file": "services/svc-identity/src/auth/cbor.ts",
+    "what": "a passkey record that names a field twice is accepted",
+    "find": "if (repeatsKey(k)) throw new Error('CBOR: duplicate map key');",
+    "repl": ""
+  },
+  {
+    "id": "Y01",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/capture-reconcile.ts",
+    "what": "a payment is marked paid by a booking of another amount",
+    "find": "if (entry.assetId !== row.currency || entry.amount !== authorized) return null;",
+    "repl": "if (entry.assetId !== row.currency) return null;"
+  },
+  {
+    "id": "Y02",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/payment-service/refund-dispute-gate.ts",
+    "what": "a payment lost in a dispute is refunded as well",
+    "find": "if (c.status !== 'won') return c.disputeId;",
+    "repl": "if (c.status !== 'won' && c.status !== 'lost') return c.disputeId;"
+  },
+  {
+    "id": "Y03",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/payment-service/refund-dispute-gate.ts",
+    "what": "a refund goes out while the dispute is being booked",
+    "find": "if (!won.has(plan.disputeId)) return plan.disputeId;",
+    "repl": ""
+  },
+  {
+    "id": "Y04",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/halts/guards.ts",
+    "what": "a stop that cannot be read lets payments through",
+    "find": "blocking = await findBlockingHalt(conn, scope, merchantId, opts.railId);",
+    "repl": "blocking = await findBlockingHalt(conn, scope, merchantId, opts.railId).catch(() => null);"
+  },
+  {
+    "id": "Y05",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/halts/guards.ts",
+    "what": "a stop that cannot be read lets withdrawals through",
+    "find": "blocking = await findBlockingHaltForTargets(conn, 'payout', targets);",
+    "repl": "blocking = await findBlockingHaltForTargets(conn, 'payout', targets).catch(() => null);"
+  },
+  {
+    "id": "Y06",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/halts/guards.ts",
+    "what": "a withdrawal ignores the stop on its own network",
+    "find": "targets = [...legacy, userHaltKey(userId), railHaltKey(railId)];",
+    "repl": "targets = [...legacy, userHaltKey(userId)];"
+  },
+  {
+    "id": "Y07",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/custody/policy/guards.ts",
+    "what": "the sending rule for one network is not applied",
+    "find": "network: ctx.networkId ?? ctx.rail,",
+    "repl": "network: ctx.rail,"
+  },
+  {
+    "id": "Y08",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/merchant-payout-destination.ts",
+    "what": "a payout goes to a new address before its waiting time is over",
+    "find": "if (life.state === 'held') throw",
+    "repl": "if (life.state === ('never' as string)) throw"
+  },
+  {
+    "id": "Y09",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/submerchants.ts",
+    "what": "one shop reads another shop's account",
+    "find": "if (!chain.includes(actorMerchantId)) {",
+    "repl": "if (chain.length === 0) {"
+  },
+  {
+    "id": "Y10",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/submerchants.ts",
+    "what": "a shop gets rights over its neighbour",
+    "find": "if (!subjectChain.includes(input.granteeMerchantId)) {",
+    "repl": "if (subjectChain.length === 0) {"
+  },
+  {
+    "id": "Y11",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/submerchants.ts",
+    "what": "a shop hands out a right it does not have",
+    "find": "await this.assertHolds(input.actorMerchantId, input.subjectMerchantId, input.area, tx, subjectChain);",
+    "repl": ""
+  },
+  {
+    "id": "Y12",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/withdrawals/approvals/service.ts",
+    "what": "one approval is enough where two are asked",
+    "find": "if (count!.n < row.required_approvals) return row;",
+    "repl": "if (count!.n < 1) return row;"
+  },
+  {
+    "id": "Y13",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/withdrawals/approvals/service.ts",
+    "what": "a withdrawal request that ran out is approved and sent",
+    "find": "if (row.expires_at <= this.now()) throw",
+    "repl": "if (row.expires_at <= new Date(0)) throw"
+  },
+  {
+    "id": "Y14",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/withdrawals/quotes/service.ts",
+    "what": "a fee quote that ran out is still honoured",
+    "find": "if (at.getTime() >= row.expires_at.getTime()) {",
+    "repl": "if ((globalThis as { never?: boolean }).never) {"
+  },
+  {
+    "id": "Y15",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/onboarding-policy/category.ts",
+    "what": "a forbidden kind of business takes payments",
+    "find": "if (!rule) return;\n  if (rule.class === 'prohibited') {",
+    "repl": "if (!rule) return;\n  if ((globalThis as { never?: boolean }).never) {"
+  },
+  {
+    "id": "Y16",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/limits/identity-override.ts",
+    "what": "a raised limit goes on after its last day",
+    "find": "if (expiresAt.getTime() <= now().getTime()) return null;",
+    "repl": ""
+  },
+  {
+    "id": "Y17",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/control/reserve.ts",
+    "what": "a payout ignores the part that must be held back",
+    "find": "if (effectiveReserve(control) !== null) throw new ControlError('pay.reserve_ledger_unwired', UNWIRED);",
+    "repl": "void effectiveReserve(control);"
+  },
+  {
+    "id": "Y18",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/payout-failover/prior-attempts.ts",
+    "what": "a payout is sent again though the first one may have left",
+    "find": "if (verdict.kind === 'unconfirmed')",
+    "repl": "if (verdict.kind === ('never' as string))"
+  },
+  {
+    "id": "Y19",
+    "svc": "svc-pay",
+    "pr": 16459,
+    "file": "services/svc-pay/src/action-approval-consume.ts",
+    "what": "a payment action goes through without two founders",
+    "find": "if (consumed.approverIsFounder !== true || consumed.requesterIsFounder !== true) {",
+    "repl": "if ((globalThis as { never?: boolean }).never) {"
+  },
+  {
+    "id": "Z01",
+    "svc": "svc-trade",
+    "pr": 16459,
+    "file": "services/svc-trade/src/copy/session-key.ts",
+    "what": "a copy-trading key that was killed still trades",
+    "find": "if (rec.sessionKeyRevoked === true) {",
+    "repl": "if ((globalThis as { never?: boolean }).never) {"
+  },
+  {
+    "id": "Z02",
+    "svc": "svc-trade",
+    "pr": 16459,
+    "file": "services/svc-trade/src/futures/insurance-listing-gate.ts",
+    "what": "futures with real money open without a safety pot",
+    "find": "if (available <= 0n) {",
+    "repl": "if (available < 0n) {"
+  },
+  {
+    "id": "Z03",
+    "svc": "svc-trade",
+    "pr": 16459,
+    "file": "services/svc-trade/src/copy/settlement-oversight.ts",
+    "what": "a trader's share booked at the wrong amount is called settled",
+    "find": "else if (payoutAmount !== share.owed || sweepAmount !== share.owed)",
+    "repl": "else if (payoutAmount !== sweepAmount)"
+  },
+  {
+    "id": "Z04",
+    "svc": "svc-trade",
+    "pr": 16459,
+    "file": "services/svc-trade/src/algo/twap-engine.ts",
+    "what": "an order in parts is sent at a price of zero",
+    "find": "if (opposing === null || opposing <= 0n) {",
+    "repl": "if (opposing === null) {"
+  },
+  {
+    "id": "Z05",
+    "svc": "svc-edge",
+    "pr": 16459,
+    "file": "services/svc-edge/src/explorer-guard.ts",
+    "what": "the page for trying out the interface writes with a live key",
+    "find": "principal?.key_env !== 'sandbox'",
+    "repl": "principal?.key_env === ('never' as string)"
+  },
+  {
+    "id": "Z06",
+    "svc": "svc-edge",
+    "pr": 16459,
+    "file": "services/svc-edge/src/hosted-checkout-proxy.ts",
+    "what": "the payment page sends a person to any address",
+    "find": "return SESSION_TOKEN.test(location.slice(SESSION_PREFIX.length)) ? location : null;",
+    "repl": "return location;"
+  },
+  {
+    "id": "Z07",
+    "svc": "svc-campaigns",
+    "pr": 16459,
+    "file": "services/svc-campaigns/src/risk.ts",
+    "what": "a frozen account is paid its reward",
+    "find": "if (who.status !== 'active') return { kind: 'withhold',",
+    "repl": "if (who.status === 'closed') return { kind: 'withhold',"
+  },
+  {
+    "id": "Z08",
+    "svc": "svc-campaigns",
+    "pr": 16459,
+    "file": "services/svc-campaigns/src/risk.ts",
+    "what": "a reward is cancelled while it is being paid",
+    "find": "if (paying && paying.n > 0) return false;",
+    "repl": ""
+  },
+  {
+    "id": "Z09",
+    "svc": "svc-p2p",
+    "pr": 16459,
+    "file": "services/svc-p2p/src/take-limits.ts",
+    "what": "a trade above the highest amount is accepted",
+    "find": " || compare(input.fiatAmount, bounds.max) > 0",
+    "repl": ""
+  },
+  {
+    "id": "Z10",
+    "svc": "svc-support",
+    "pr": 16459,
+    "file": "services/svc-support/src/charts-lookup.ts",
+    "what": "support is shown another customer's records",
+    "find": "if (!parsed.success || parsed.data.userId.toLowerCase() !== userId.toLowerCase()) return DARK;",
+    "repl": "if (!parsed.success) return DARK;",
+    "first": true
+  },
+  {
+    "id": "Z11",
+    "svc": "svc-support",
+    "pr": 16459,
+    "file": "services/svc-support/src/comment-secrets.ts",
+    "what": "a card number written in a support message is stored",
+    "find": "if (isCard(digits)) return true;",
+    "repl": "if (isCard(digits) && digits.length > 19) return true;"
   },
   {
     "id": "I01",
