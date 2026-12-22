@@ -3,7 +3,8 @@ import { DESK_LAYOUTS_HARD_MAX } from '@intafaced/contracts/desk-layouts-prefere
 import { Button } from '@intafaced/ui/lit';
 import { typing } from '../../../../../shared/typing';
 import { useEventListener, useTimeout } from '../../../../../shared/outside';
-import { useLayoutsDesk, type LayoutsNotice } from '../layouts-book';
+import { layoutsCopy, refusalKey } from '../../desk/saved-layouts-copy';
+import { retriesByItself, useLayoutsDesk, type LayoutsNotice } from '../layouts-book';
 import { layoutTabsCopy } from '../layouts-book-copy';
 import { DeskIcon } from '../desk-icons';
 
@@ -17,7 +18,8 @@ const WORDS = {
 
 export function LayoutNotices({ blocked, unblock }: { blocked: boolean; unblock: () => void }) {
   const { t } = layoutTabsCopy.useCopy();
-  const { book, notice } = useLayoutsDesk();
+  const { t: l } = layoutsCopy.useCopy();
+  const { book, notice, unkept, problem, hidden } = useLayoutsDesk();
   const [read, setRead] = useState(false);
   const deleted = notice?.kind === 'deleted';
   useTimeout(book.dismiss, deleted && !read ? UNDO_FOR_MS : null, notice);
@@ -70,6 +72,30 @@ export function LayoutNotices({ blocked, unblock }: { blocked: boolean; unblock:
         <p className="lt-notice" data-testid="perps-window-blocked">
           <span>{t('Window blocked')}</span>
           {close(unblock)}
+        </p>
+      ) : null}
+      {unkept ? (
+        <p className="lt-notice" data-testid="perps-layouts-unkept">
+          <span>{t('Not kept')}</span>
+        </p>
+      ) : null}
+      {hidden > 0 ? (
+        <p className="lt-notice" data-testid="perps-layouts-hidden" data-count={hidden}>
+          <span>{t('Hidden', { count: hidden })}</span>
+        </p>
+      ) : null}
+      {problem ? (
+        <p className="lt-notice" data-testid="perps-layouts-problem">
+          <span>
+            {problem.kind === 'unread'
+              ? t('Not read')
+              : retriesByItself(problem)
+                ? t('Not saved yet')
+                : `${t('Not saved')} ${l(refusalKey(problem.code))}`}
+          </span>
+          <Button tone="quiet" size="sm" onClick={book.retry}>
+            {t(retriesByItself(problem) ? 'Try now' : 'Try again')}
+          </Button>
         </p>
       ) : null}
     </div>

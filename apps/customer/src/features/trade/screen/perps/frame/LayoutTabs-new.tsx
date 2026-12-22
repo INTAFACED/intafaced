@@ -1,7 +1,7 @@
 import { DESK_LAYOUTS_HARD_MAX } from '@intafaced/contracts/desk-layouts-preferences';
 import { Button } from '@intafaced/ui/lit';
 import { stamp } from '../../../../../shared/time';
-import { summitDesk, type Plan } from '../../summit/desk-plan';
+import { PLAN_CHARTS_MAX, summitDesk, type Plan } from '../../summit/desk-plan';
 import { perpsCopy } from '../copy';
 import { startFrom, type DeskPerpPresetId, type Markets } from '../layouts';
 import { useLayoutsDesk } from '../layouts-book';
@@ -11,7 +11,7 @@ import { LayoutMark } from './LayoutTabs-icons';
 import { PLAN_TEMPLATES, PRESET_PURPOSE } from './LayoutTabs-templates';
 import { PresetArt, ScratchArt } from './preset-art';
 
-const WALLS = [1, 2, 3, 4, 5, 6, 7, 8];
+const WALLS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, PLAN_CHARTS_MAX];
 
 export type NewLayoutChoice = { plan: Plan; template?: (typeof PLAN_TEMPLATES)[number] };
 

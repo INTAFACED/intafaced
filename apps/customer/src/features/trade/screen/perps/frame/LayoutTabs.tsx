@@ -161,11 +161,15 @@ export function LayoutTabs({
   const latestPlace = useRef(place);
   latestPlace.current = place;
   const tabOf = (id: string) => bar.current?.querySelector<HTMLElement>(`[data-layout="${CSS.escape(id)}"]`) ?? null;
-  const placeByKey = (id: string, to: number) => {
-    place(id, to);
+  const focusTab = (id: string) => {
     const tab = tabOf(id);
+    tab?.removeAttribute('data-cut');
     tab?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     tab?.querySelector<HTMLElement>('.tab-main')?.focus();
+  };
+  const placeByKey = (id: string, to: number) => {
+    place(id, to);
+    focusTab(id);
   };
   const strip = useCallback(
     (el: HTMLElement | null) => {
@@ -195,9 +199,7 @@ export function LayoutTabs({
     const next = to === null ? undefined : state.layouts[Math.max(0, Math.min(last, to))];
     if (!next) return;
     e.preventDefault();
-    const tab = tabOf(next.id);
-    tab?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-    tab?.querySelector<HTMLElement>('.tab-main')?.focus();
+    focusTab(next.id);
   };
   const startPlan = ({ plan, template }: NewLayoutChoice) => {
     const before = new Set(state.layouts.map((one) => one.id));
@@ -301,13 +303,6 @@ export function LayoutTabs({
                         },
                       ]
                     : []),
-                  {
-                    key: 'delete',
-                    label: state.layouts.length > 1 ? t('Delete layout') : t('Delete layout last'),
-                    disabled: state.layouts.length === 1,
-                    onSelect: () => setDeleting(one),
-                    testId: `perps-delete-${one.id}`,
-                  },
                   ...(windows
                     ? [
                         {
@@ -344,6 +339,13 @@ export function LayoutTabs({
                         },
                       ]
                     : []),
+                  {
+                    key: 'delete',
+                    label: state.layouts.length > 1 ? t('Delete layout') : t('Delete layout last'),
+                    disabled: state.layouts.length === 1,
+                    onSelect: () => setDeleting(one),
+                    testId: `perps-delete-${one.id}`,
+                  },
                 ]}
               />
             </div>
@@ -488,7 +490,7 @@ export function LayoutTabs({
                   return typeof next === 'string' ? held : next;
                 }, 'replace');
                 setDeleting(null);
-                requestAnimationFrame(() => bar.current?.querySelector<HTMLElement>('.tab-pill--active > .tab-main')?.focus());
+                requestAnimationFrame(() => focusTab(bar.current?.querySelector<HTMLElement>('.tab-pill--active')?.dataset.layout ?? ''));
               }}
               data-testid="perps-delete-confirm"
             >
