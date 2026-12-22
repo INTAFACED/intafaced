@@ -21,7 +21,8 @@ import { PAY, type TradeTab } from './math';
 import { useLimitReviewStep } from './limit-review-step';
 import { Picker, type PickKind } from './pickers';
 import { useLimitStep, useNotFilledStep, useReceiptStep, useReviewStep, useWaitingStep, type StepParts } from './steps';
-import { NothingYet, TradeDesk, TradeHead, TradePage } from './TradePage';
+import { TradeDesk } from './TradeDesk';
+import { NothingYet, TradeHead, TradePage } from './TradePage';
 import { TradeDock } from './TradeDock';
 import { TradeSheet } from './TradeSheet';
 import { useMadeWalletConnect, useTrade, type Asked } from './use-trade';
@@ -320,7 +321,7 @@ function Trading({
   const close = () => {
     if (settle()) onClose();
   };
-  const finish = dock ? () => void settle() : close;
+  const stepBack = () => void settle();
   const onDeposit = () => {
     toForm();
     void connectMade().finally(() => setDepositing(true));
@@ -329,10 +330,10 @@ function Trading({
   const buySell = useBuySellForm(trade, onStep, onDeposit, inline);
   const convert = useConvertForm(trade, onStep, onDeposit);
   const review = useReviewStep(trade, () => setAside({ at: 'wallet' }));
-  const receipt = useReceiptStep(trade, owner, finish);
+  const receipt = useReceiptStep(trade, owner, close);
   const notFilled = useNotFilledStep(trade);
   const waiting = useWaitingStep(conversion);
-  const limit = useLimitStep(trade, finish);
+  const limit = useLimitStep(trade, close);
   const limitReview = useLimitReviewStep(trade, () => setAside({ at: 'wallet' }));
 
   if (depositing)
@@ -511,7 +512,7 @@ function Trading({
       focusId={shown.focusId}
       back={shown.back}
       busy={conversion.busy}
-      onClose={finish}
+      onClose={dock && shown.step !== 'receipt' && shown.step !== 'limit' ? stepBack : close}
       tabs={shown.tabs}
       foot={shown.foot}
     >

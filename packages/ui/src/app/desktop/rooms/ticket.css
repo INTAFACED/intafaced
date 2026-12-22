@@ -1,0 +1,360 @@
+/*
+ * The one trade ticket on desktop, wherever a room shows it: docked in the Trade room's side, or inline beside a coin,
+ * with the simulation of what a price move does to the account. Its review stays the app's one review sheet.
+ */
+@media (min-width: 1024px) {
+  .tk {
+    display: flex;
+    flex-direction: column;
+    gap: var(--app-sp-3);
+    min-inline-size: 0;
+    padding: var(--app-sp-3) var(--app-pad);
+    color: var(--app-text-1);
+    font-size: var(--app-t-body);
+    line-height: var(--app-lh-body);
+  }
+  .tk h2.app-head {
+    margin: 0;
+    font-size: var(--app-t-head);
+    line-height: var(--app-lh-head);
+    font-weight: var(--app-w-strong);
+  }
+  .tk-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--app-sp-2);
+    min-block-size: var(--app-row-1);
+  }
+  .tk-head .app-seg {
+    display: flex;
+    inline-size: auto;
+    padding: 0;
+    gap: 0;
+    background: var(--app-portfolio-mark);
+    border-radius: var(--app-r-action);
+    box-shadow: none;
+  }
+  .tk-head .app-seg button {
+    min-inline-size: max-content;
+    block-size: var(--app-portfolio-row);
+    min-block-size: var(--app-portfolio-row);
+    padding: 0 var(--app-sp-3);
+    border: 0;
+    border-radius: var(--app-r-action);
+    background: none;
+    box-shadow: none;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    white-space: nowrap;
+  }
+  .tk-head .app-seg button[aria-selected='true'] {
+    background: var(--app-key-wash);
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+  }
+  .tk-head[data-side='buy'] .app-seg button[aria-selected='true'] {
+    color: var(--app-gain);
+    background: var(--app-gain-wash);
+  }
+  .tk-head[data-side='sell'] .app-seg button[aria-selected='true'] {
+    color: var(--app-down);
+    background: var(--app-down-wash);
+  }
+
+  /* docked: the side pane is its frame, so it draws no box of its own */
+  .tk--dock {
+    gap: 0;
+    padding: 0;
+  }
+  .tk--dock > * {
+    padding-inline: var(--app-pad);
+  }
+  .tk--dock > .tk-head {
+    min-block-size: var(--app-row-head);
+  }
+  .tk--dock > .app-seg {
+    margin-inline: var(--app-pad);
+    padding-inline: 0;
+  }
+  .tk-body {
+    display: grid;
+    gap: var(--app-sp-3);
+    padding-block: var(--app-sp-3);
+  }
+  .tk--dock > :is(.tk-model, .app-sheet__foot) {
+    margin: 0;
+    padding-block: var(--app-sp-3);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .tk--dock .app-sheet__foot {
+    position: static;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* inline: amount, budget and its review key */
+  .tk--ticket .app-chips--quick .app-chip {
+    min-block-size: var(--app-portfolio-row);
+    block-size: var(--app-portfolio-row);
+    padding: 0 var(--app-sp-2);
+    border: 0;
+    border-radius: var(--app-r-action);
+    background: none;
+    box-shadow: none;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    white-space: nowrap;
+  }
+  .tk--ticket .app-chips--quick .app-chip:hover {
+    background: var(--app-portfolio-mark);
+    color: var(--app-key);
+  }
+  .tk--ticket :is(.portfolio-quote, .portfolio-protection) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--app-sp-1) var(--app-sp-2);
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+  }
+  .tk--ticket .trace-review .app-key {
+    inline-size: 100%;
+    min-block-size: var(--app-sp-6);
+    block-size: auto;
+    border: 0;
+    border-radius: var(--app-r-action);
+    box-shadow: none;
+    background: var(--app-portfolio-accent);
+    color: var(--app-portfolio-page);
+    font-weight: var(--app-w-strong);
+  }
+  .tk--ticket .trace-review .app-key:disabled {
+    opacity: 0.65;
+  }
+
+  /* the simulation: now, then after the previewed trade */
+  .tk .tk-model {
+    display: grid;
+    gap: 0;
+    padding: var(--app-sp-2) 0 0;
+    border-block-start: var(--app-hairline) solid var(--app-line);
+    background: none;
+    font-size: var(--app-t-label);
+  }
+  .tk-line {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) var(--app-sp-4) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--app-sp-1);
+    min-block-size: var(--app-portfolio-row);
+    text-align: end;
+    white-space: nowrap;
+  }
+  .tk-line > :first-child {
+    text-align: start;
+    color: var(--app-text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tk-line > span[aria-hidden='true'] {
+    color: var(--app-text-3);
+    text-align: center;
+  }
+  .tk-line bdi {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .tk-line > bdi:last-child {
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+  }
+  .tk-line--head {
+    min-block-size: var(--app-portfolio-row);
+    color: var(--app-text-3);
+  }
+  .tk-line--head > strong {
+    color: var(--app-text-2);
+    font-weight: var(--app-w-label);
+  }
+  .tk .tk-stress {
+    display: grid;
+    gap: var(--app-sp-1);
+    margin: var(--app-sp-2) 0 0;
+    padding: var(--app-sp-2) var(--app-sp-3);
+    border-radius: 0;
+    background: var(--app-portfolio-mark);
+    box-shadow: var(--app-chosen-row);
+  }
+  .tk-moves {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--app-sp-2);
+  }
+  .tk-moves > strong {
+    color: var(--app-text-1);
+    font-weight: var(--app-w-label);
+  }
+  .tk-moves [role='group'] {
+    display: flex;
+    gap: 0;
+  }
+  .tk .tk-moves .app-key {
+    min-inline-size: 0;
+    min-block-size: var(--app-portfolio-row);
+    block-size: var(--app-portfolio-row);
+    padding: 0 var(--app-sp-2);
+    border-radius: var(--app-r-action);
+    box-shadow: none;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+  }
+  .tk .tk-moves .app-key[aria-pressed='true'] {
+    background: var(--app-key-wash);
+    color: var(--app-key);
+    font-weight: var(--app-w-strong);
+  }
+  .tk-line--impact > :first-child {
+    color: var(--app-text-1);
+  }
+  .tk-stress > small {
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    text-align: end;
+  }
+  .tk [data-trend='gain'] {
+    color: var(--app-gain);
+  }
+  .tk [data-trend='loss'] {
+    color: var(--app-down);
+  }
+
+  /* the side when the ticket is put away */
+  .tk-reopen {
+    display: grid;
+    gap: var(--app-sp-3);
+    justify-items: start;
+    padding: var(--app-sp-4) var(--app-pad);
+    color: var(--app-text-2);
+  }
+  .tk-reopen p {
+    margin: 0;
+  }
+
+  /* the Trade room's main panes */
+  .tk-strip {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-5);
+    padding-block: var(--app-sp-3) 0;
+  }
+  .tk-strip__title {
+    flex: none;
+    font-size: var(--app-t-head);
+    font-weight: var(--app-w-strong);
+    color: var(--app-text-1);
+    text-decoration: none;
+  }
+  .tk-strip .ws-stats {
+    flex: 1;
+  }
+  .tk-table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--app-t-body);
+    font-variant-numeric: tabular-nums;
+  }
+  .tk-table :is(th, td) {
+    block-size: var(--app-portfolio-data);
+    padding: 0 var(--app-sp-2);
+    text-align: end;
+    font-weight: var(--app-w-body);
+    white-space: nowrap;
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .tk-table :is(th, td):first-child {
+    padding-inline-start: var(--app-portfolio-pad);
+    text-align: start;
+  }
+  .tk-table :is(th, td):last-child {
+    padding-inline-end: var(--app-portfolio-pad);
+  }
+  .tk-table thead th {
+    block-size: var(--app-row-receipt);
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    font-weight: var(--app-w-label);
+  }
+  .tk-table tbody tr:last-child > * {
+    border-block-end: 0;
+  }
+  .tk-table tbody tr:hover {
+    background: var(--app-row-hover);
+  }
+  .tk-table tbody tr[aria-current] {
+    background: var(--app-portfolio-mark);
+    box-shadow: var(--app-chosen-row);
+  }
+  .tk-table td :is(.app-link, .app-textkey) {
+    font-size: var(--app-t-label);
+  }
+  .tk-coin {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--app-sp-2);
+    min-inline-size: 0;
+  }
+  .tk-coin > b {
+    font-weight: var(--app-w-strong);
+  }
+  .tk-coin > small {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+  }
+  .tk-spark {
+    inline-size: 12%;
+  }
+  .tk-spark svg {
+    display: block;
+    inline-size: 100%;
+    block-size: var(--app-sp-5);
+  }
+  .tk-range {
+    position: relative;
+    display: inline-block;
+    inline-size: calc(var(--app-sp-7) * 2);
+    block-size: var(--app-bar-thin);
+    vertical-align: middle;
+    background: var(--app-line-2);
+  }
+  .tk-range > i {
+    position: absolute;
+    inset-block-start: 50%;
+    inline-size: var(--app-dot);
+    block-size: var(--app-dot);
+    border-radius: var(--app-r-round);
+    margin-inline-start: calc(var(--app-dot) / -2);
+    background: var(--app-key);
+    transform: translateY(-50%);
+  }
+  .tk-note {
+    display: block;
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+  }
+  .tk-said {
+    margin: 0;
+    padding: var(--app-sp-2) var(--app-portfolio-pad);
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+  }
+  .tk-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

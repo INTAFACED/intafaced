@@ -50,11 +50,18 @@ export function exposure(spot: string | null, positions: readonly VenuePosition[
   };
 }
 
+const PERCENT = 10n ** 16n;
+
+export function shockOf(value: string | bigint | null, percent: number): string | null {
+  const amount = typeof value === 'bigint' ? value : dec(value);
+  return amount === null ? null : str(times(amount, BigInt(percent) * PERCENT));
+}
+
 export function scenario(net: string | null, mark: string | null, units: string | null, side: 'buy' | 'sell', percent: number) {
   const before = dec(net),
     price = dec(mark),
     amount = dec(units);
-  const impact = (value: bigint | null) => (value === null ? null : str(times(value, BigInt(percent) * 10n ** 16n)));
+  const impact = (value: bigint | null) => shockOf(value, percent);
   const delta = price === null || price <= 0n || amount === null || amount <= 0n ? null : times(price, side === 'buy' ? amount : -amount);
   const after = before === null || delta === null ? null : before + delta;
   return { after: decOrNull(after), now: impact(before), projected: impact(after), difference: impact(delta) };
@@ -87,7 +94,7 @@ export const MOVES = [-5, -1, 1, 5] as const;
 
 export function markAfter(mark: string | null, percent: number): string | null {
   const price = dec(mark);
-  return price === null || price <= 0n ? null : str(price + times(price, BigInt(percent) * 10n ** 16n));
+  return price === null || price <= 0n ? null : str(price + times(price, BigInt(percent) * PERCENT));
 }
 
 export function moveCase(view: Pick<TicketView, 'net' | 'mark' | 'total'>, preview: TradePreview | null, percent: number) {

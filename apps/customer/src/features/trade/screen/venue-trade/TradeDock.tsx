@@ -27,8 +27,7 @@ export function TradeDock({
   const { t, languageFor } = uiCopy.useCopy();
   const titleId = useId();
   return (
-    <dialog
-      open
+    <section
       className="tk tk--dock"
       data-testid={testId}
       data-mode="venue"
@@ -50,6 +49,6 @@ export function TradeDock({
       {tabs}
       <div className="tk-body">{children}</div>
       {foot}
-    </dialog>
+    </section>
   );
 }
