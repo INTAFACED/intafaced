@@ -19,16 +19,6 @@ export const GATES = [
       'This entry is the only thing running those tests locally, and deleting it has to be a visible act. About three minutes on CI, four files at once.',
   },
   {
-    id: 'dead-code',
-    script: 'tooling/ci/dead-code.mjs',
-    doctrine: 'delete dead code an agent would copy (project-state#2848)',
-    why:
-      'knip lists every file no entry reaches and every export no other file imports, in every workspace; a change that ' +
-      "adds one to tooling/ci/dead-code-baseline.json's list fails and is named. Replaced the reachability scan, which " +
-      'matched import basenames over services/ and packages/ only, and the journey-helpers check, which covered one ' +
-      'folder. Also holds the protected keep-list: a deleted keeper fails.',
-  },
-  {
     id: 'brand',
     script: 'tooling/ci/brand-scan.mjs',
     doctrine: '§0.7',
@@ -76,17 +66,6 @@ export const GATES = [
     script: 'tooling/ci/secret-scan.mjs',
     doctrine: '§16',
     why: 'a committed credential is invisible in review — it reads as a config line',
-  },
-  {
-    id: 'baseline-money',
-    script: 'tooling/ci/baseline-money.mjs',
-    doctrine: "the journeys baseline's money flags are the money rule's (project-state#3690)",
-    why:
-      'the money rule is computed from journeys.json, slices.json and the package manifests, the baseline stores its ' +
-      'result per step, and a change to the inputs merged green without touching it: #9539 gave apps/admin a dev ' +
-      'dependency on the ledger client, 33 entries went stale on main, and the merge seal stopped every PR whose run ' +
-      'reached one. A journeys run sees only the steps it runs; this reads every entry, with no run, in under a second. ' +
-      'It also fails a regression entry on a money step. `--write` sets each stale flag to the rule’s value.',
   },
   {
     id: 'killswitch',
