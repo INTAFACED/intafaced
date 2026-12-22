@@ -23,7 +23,6 @@
   "devDependencies": {
     "@types/node": "^22.20.8",
     "@intafaced/auth": "workspace:*",
-    "typescript": "^7.0.2",
     "vitest": "^4.1.12"
   }
 }
