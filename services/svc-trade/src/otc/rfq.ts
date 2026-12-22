@@ -202,16 +202,6 @@ export function parseOtcMidPrice(raw: string | null | undefined): Amount {
   );
 }
 
-export function expireOtcQuote(input: { lifecycle: OtcQuoteLifecycle }): OtcQuoteLifecycle {
-  if (input.lifecycle === 'bound' || input.lifecycle === 'settled') {
-    throw new OtcError(
-      'A bound professional RFQ cannot expire — that would unwind a firm accept into a book fill',
-      'trade.rfq_already_bound',
-    );
-  }
-  return 'expired';
-}
-
 export function presentFirmRfq(
   q: OtcQuote,
   extras: {

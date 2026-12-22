@@ -453,5 +453,3 @@ export function createReverseService(deps: ReverseDeps) {
     },
   };
 }
-
-export type ReverseService = ReturnType<typeof createReverseService>;

@@ -22,10 +22,6 @@ export const ORDER_FINAL = {
   hold_unknown: false,
 } as const satisfies Record<OrderStatus, boolean>;
 
-export function isOrderStatus(status: string): status is OrderStatus {
-  return Object.hasOwn(ORDER_FINAL, status);
-}
-
 const SPOT_ORDER_STARTS = ['live', 'paper', 'house_maker'] as const;
 export type SpotOrderStart = (typeof SPOT_ORDER_STARTS)[number];
 

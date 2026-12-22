@@ -1,4 +1,4 @@
-import { accountKey, formatAmount, recipes, type AccountKind, type AccountRef, type Amount, type Balance } from '@intafaced/ledger-client';
+import { accountKey, recipes, type AccountKind, type AccountRef } from '@intafaced/ledger-client';
 import { logRefusalSpec } from '../refusal-spec-log.js';
 
 const OWNER_TYPES = ['user', 'subaccount', 'house', 'module', 'treasury'] as const;
@@ -108,32 +108,4 @@ export function profitSourceFromConfig(raw: string | undefined): ProfitSource {
 export function optionalProfitSourceFromConfig(raw: string | undefined): ProfitSource | null {
   if ((raw ?? '').trim() === '') return null;
   return profitSourceFromConfig(raw);
-}
-
-export interface BoundCheck {
-  readonly ok: boolean;
-  readonly account: AccountRef;
-  readonly available: Amount;
-  readonly reason?: string;
-}
-
-export async function checkProfitBound(input: {
-  source: ProfitSource;
-  assetId: string;
-  amount: Amount;
-  balance: (ref: AccountRef) => Promise<Balance>;
-}): Promise<BoundCheck> {
-  const account = input.source.accountFor(input.assetId);
-  const { amount: available } = await input.balance(account);
-  if (input.amount > available) {
-    return {
-      ok: false,
-      account,
-      available,
-      reason:
-        `profit source ${formatAccountRef(account)} holds ${formatAmount(available)} ${input.assetId} and this close would ` +
-        `pay ${formatAmount(input.amount)} — refusing rather than overdrawing it`,
-    };
-  }
-  return { ok: true, account, available };
 }

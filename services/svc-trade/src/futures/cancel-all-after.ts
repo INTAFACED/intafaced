@@ -1,13 +1,4 @@
-import type { Amount } from '@intafaced/ledger-client';
-
 export const CANCEL_ALL_AFTER_REJECTED = 'trade.cancel_all_after_rejected' as const;
-
-export type CancelAllAfterOrder = {
-  readonly orderId: string;
-  readonly callerId: string;
-  readonly status: 'open' | 'cancelled';
-  readonly holdAmount: Amount;
-};
 
 export type ArmedCancelAllAfter = {
   readonly countdownId: string;
