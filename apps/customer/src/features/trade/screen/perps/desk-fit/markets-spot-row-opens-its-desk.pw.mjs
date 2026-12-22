@@ -100,7 +100,7 @@ for (const width of [1024, 1280, 1440]) {
       });
     const whole = { read: true, sideways: 0, past: [] };
     await expect.poll(cutOff, { message: 'with the side panel open' }).toEqual(whole);
-    await page.getByRole('button', { name: 'Hide panel' }).click();
+    await page.getByRole('button', { name: 'Hide details' }).click();
     await expect(page.getByRole('button', { name: 'Show details' })).toBeVisible();
     await expect.poll(cutOff, { message: 'with the side panel closed' }).toEqual(whole);
     const unused = await box.evaluate((node) => document.documentElement.clientWidth - node.getBoundingClientRect().right);
