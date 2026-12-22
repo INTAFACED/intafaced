@@ -26,7 +26,7 @@ export const venueOrdersCopy = defineCopy('trade.venue-orders', {
   allStates: 'All',
   perPage: 'Per page',
   placed: 'Placed',
-  open: 'Open',
+  open: 'Details',
   none: 'No orders match these filters.',
   noneOpen: 'No open orders on your connected wallet.',
   noneExecutions: 'No trades or executions on your connected wallet.',

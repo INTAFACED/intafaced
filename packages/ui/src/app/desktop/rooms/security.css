@@ -350,6 +350,7 @@
   }
   .ak-head .ws-head {
     min-block-size: var(--app-portfolio-tabs);
+    padding-block: var(--app-sp-2);
     flex-wrap: wrap;
   }
   .ak-head .ws-stats {
@@ -405,6 +406,9 @@
     .ak-keys .ak-table :is(th, td):nth-child(4) {
       display: none;
     }
+    .ak-keys .ak-table td:nth-child(2) {
+      min-inline-size: 0;
+    }
     .ak-keys .ak-table :is(td:nth-child(5), [data-cell='can-do']) {
       white-space: nowrap;
     }
@@ -414,6 +418,9 @@
   }
   .ak-table tbody tr {
     cursor: pointer;
+  }
+  .ak-table td:nth-child(2) {
+    min-inline-size: calc(var(--app-sp-7) * 3.5);
   }
   .ak-table :is(thead, tbody) :is(th, td) {
     text-align: start;
@@ -437,7 +444,7 @@
     display: inline;
   }
   .ak-table [data-testid='api-keys__account']::before {
-    content: '· ';
+    content: ' · ';
   }
   .ak-chosen .ws-head h2 {
     align-items: center;

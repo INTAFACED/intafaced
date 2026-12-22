@@ -185,7 +185,7 @@ export function PositionsSideIdle({ account, rows, read }: { account: AccountFig
             { key: 'equity', label: t('equity'), value: <Amount value={account.equity} /> },
             { key: 'free', label: t('free'), value: <Amount value={account.free} metric="free" /> },
             { key: 'used', label: t('used'), value: <Amount value={account.used} /> },
-            { key: 'maintenance', label: t('ratioSub'), value: <Amount value={account.maintenance} /> },
+            { key: 'maintenance', label: t('maintenance'), value: <Amount value={account.maintenance} /> },
             { key: 'ratio', label: t('ratio'), value: <Percent value={account.ratio} />, kind: 'total' },
           ]}
         />
