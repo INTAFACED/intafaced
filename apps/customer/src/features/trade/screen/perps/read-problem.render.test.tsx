@@ -2,10 +2,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { authoredRefusal } from '../../../shared/api';
-import { READ_STALE } from './poll';
+import { authoredRefusal } from '../../../../shared/api';
+import { READ_STALE } from '../../venue/poll';
 import { ReadProblem, type ReadFailure } from './read-problem';
-import { VenueOutageProvider } from './venue-outage';
+import { VenueOutageProvider } from '../../venue/venue-outage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

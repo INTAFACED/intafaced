@@ -10,7 +10,7 @@
 }
 .workspace-tabs[data-reordering] > .tab-pill {
   pointer-events: none;
-  transition: translate var(--if-dur-100) var(--if-ease-medium);
+  transition: translate var(--lit-t-quick) var(--lit-ease);
 }
 .workspace-tabs[data-reordering] > .tab-pill[data-lifted] {
   z-index: 1;
