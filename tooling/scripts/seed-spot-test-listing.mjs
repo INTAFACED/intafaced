@@ -132,8 +132,6 @@ export const TEST_SPOT_LISTINGS = Object.freeze([
   }),
 ]);
 
-export const LEAD_TEST_SPOT = 'USDC/USDT';
-
 export function localTestDatabaseUrl(url, env = process.env) {
   if (env.NODE_ENV === 'production') throw new SeedRefusal('refusing: NODE_ENV is production. This seed is local-only.');
   const name = databaseNameFromUrl(url);
