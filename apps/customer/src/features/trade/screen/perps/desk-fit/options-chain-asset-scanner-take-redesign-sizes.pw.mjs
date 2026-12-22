@@ -245,9 +245,9 @@ for (const { width, height } of [
     await asset.scrollIntoViewIfNeeded();
     await shot('redesign-asset');
     const name = await look(asset.locator('.scan-name'));
-    expect([name.size, name.weight]).toEqual(['21px', '400']);
+    expect([name.size, name.weight]).toEqual(width < 1024 ? ['21px', '400'] : ['13px', '540']);
     const price = await look(asset.locator('.scan-price'));
-    expect([price.size, price.weight]).toEqual(['21px', '500']);
+    expect([price.size, price.weight]).toEqual([width < 1024 ? '21px' : '20px', '500']);
     for (const one of await looks(asset.locator('.scan-trade-btn'))) expect([one.weight, one.cut]).toEqual(['700', false]);
     const assetTabs = await looks(asset.locator('.scan-tab'));
     expect(assetTabs.map((one) => [one.weight, one.color === one.text1, one.color === one.text2, one.cut])).toEqual([
@@ -261,9 +261,9 @@ for (const { width, height } of [
     await scanner.scrollIntoViewIfNeeded();
     await shot('redesign-scanner');
     const title = await look(scanner.locator('.scan-title'));
-    expect([title.size, title.weight]).toEqual(['21px', '400']);
+    expect([title.size, title.weight]).toEqual(width < 1024 ? ['21px', '400'] : ['13px', '540']);
     const words = await look(scanner.locator('.scan-empty p'));
-    expect(words.size).toBe('15px');
+    expect(words.size).toBe(width < 1024 ? '15px' : '13px');
     const box = await scanner.boundingBox();
     const inScanner = (part, what) => {
       const at = part.start === undefined ? { start: part.x, end: part.x + part.width, top: part.y, bottom: part.y + part.height } : part;
