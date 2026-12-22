@@ -250,11 +250,9 @@ export const STACK_HELPERS = [
   'admin.mjs',
   'agents.mjs',
   'closed-in-view.mjs',
-  'copy.mjs',
   'desk.mjs',
   'dex.mjs',
   'fail-fast-once.mjs',
-  'futures-desk.mjs',
   'journey.mjs',
   'market.mjs',
   'merchant.mjs',
@@ -279,7 +277,6 @@ export const CANARY = [
   'J-home-ia-01-venue.pw.mjs',
   'J-home-ia-01.pw.mjs',
   'J-identity-01.pw.mjs',
-  'J-p2p-01.pw.mjs',
 ];
 
 const narrowHelper = (p) => {
