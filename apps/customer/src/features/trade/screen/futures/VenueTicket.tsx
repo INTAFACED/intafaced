@@ -158,6 +158,12 @@ interface Quotes {
   readonly ask: string | null;
 }
 
+function restingOrder(answer: ActionResult) {
+  if (answer.kind !== 'outcome' || !answer.outcome.accepted) return null;
+  const { order, asOf } = answer.outcome;
+  return order?.status === 'open' ? { order, asOf } : null;
+}
+
 function fillEstimate(side: 'buy' | 'sell', price: string | null, book: Quotes | null): string | null {
   if (price === null) return null;
   return side === 'buy' ? valuedAt('buy', price, book?.ask ?? null) : sizingPrice('market', 'sell', price, book?.bid ?? null);
@@ -304,8 +310,15 @@ export function Ticket({
   const answered = (answer: ActionResult, partlySent = false) => {
     if (partlySent || answer.kind === 'unknown' || (answer.kind === 'outcome' && answer.outcome.accepted)) sent();
     setLast(answer);
-    notices?.add({ title: outcomeText(v, answer) });
+    if (!restingOrder(answer)) notices?.add({ title: outcomeText(v, answer) });
   };
+  const book = account.openOrders.data;
+  const placed = last && restingOrder(last);
+  const leftTheBook =
+    !!placed &&
+    !!book &&
+    Date.parse(book.asOf) > Date.parse(placed.asOf) &&
+    !book.value.some((order) => order.venueOrderId === placed.order.venueOrderId);
   const counter = useRef(0);
   const sending = useRef(false);
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
@@ -638,7 +651,9 @@ export function Ticket({
       const reviewWhole = whole && (given || whole.value) ? {} : null;
       const typedIn = whole?.value ? 'quote' : 'base';
       setSide(on);
-      edit({ ladder: false, fromRisk: false, unit: typedIn, typedIn, value: whole?.value ?? '', size: given });
+      edit({ ladder: false });
+      const keepsSize = !opens && !whole && given === '';
+      if (!keepsSize) edit({ fromRisk: false, unit: typedIn, typedIn, value: whole?.value ?? '', size: given });
       clearChecks();
       if (at === undefined) {
         if (offered.includes('market')) {
@@ -1804,7 +1819,9 @@ export function Ticket({
               </p>
             ) : null}
             <DecimalInput
-              label={desktop ? t(type === 'market' ? 'Worst price short' : 'Limit price') : type === 'market' ? t('Worst price') : t('Price')}
+              label={
+                desktop ? t(type === 'market' ? 'Worst price short' : 'Limit price') : type === 'market' ? t('Worst price') : t('Price')
+              }
               aria-label={desktop ? t(type === 'market' ? 'Worst price' : 'Price') : undefined}
               value={price}
               precision={OFF_STEP_STILL_REFUSED_PRECISION}
@@ -1991,7 +2008,9 @@ export function Ticket({
           <Fold
             className="sm-leverage"
             name={t('Leverage')}
-            aside={inUse ? <small className="lt-num">{t('Leverage times', { times: String(leverageTimes(inUse.leverageBps)) })}</small> : null}
+            aside={
+              inUse ? <small className="lt-num">{t('Leverage times', { times: String(leverageTimes(inUse.leverageBps)) })}</small> : null
+            }
             open={!inForce || chosenLeverage !== null}
           >
             {marginStep}
@@ -2112,7 +2131,7 @@ export function Ticket({
           </ul>
         </div>
       ) : null}
-      <OutcomeLine result={review || routed || splitReview ? null : last} owner={owner} />
+      <OutcomeLine result={review || routed || splitReview || leftTheBook ? null : last} owner={owner} />
       {asking}
       {splitReview && !asking ? (
         <VenueSplitReview
@@ -2711,7 +2730,10 @@ function LeverageInForce({
     >
       <span className="lt-strong lt-num">
         {inForce
-          ? t(desktop ? 'Leverage in force times' : 'Leverage in force', { mode: t(`mode_${inForce.marginMode}`), times: String(leverageTimes(inForce.leverageBps)) })
+          ? t(desktop ? 'Leverage in force times' : 'Leverage in force', {
+              mode: t(`mode_${inForce.marginMode}`),
+              times: String(leverageTimes(inForce.leverageBps)),
+            })
           : t('Leverage in force none')}
       </span>
       <Button tone="quiet" size="sm" data-testid="venue-ticket-leverage-change" onClick={() => goToLeverage(symbol)}>

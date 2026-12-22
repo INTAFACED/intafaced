@@ -11,10 +11,12 @@ import { DayKey, useDayKeys } from './DayKey';
 import { DayTrades } from './DayTrades';
 import { useDayPicked, type DayLink } from './day-picked';
 import { monthBy, monthFunding, monthStart, monthSum, utcMonth, weeksOf, type DayResult } from './day-results';
+import { closedOn } from './how-traded';
 import { HowTraded, HowTradedCounted, resultSign, resultText, withSign } from './HowTraded';
 import { useMonthTraded } from './month-traded';
 import { pnlCopy } from './pnl-copy';
 import { HowCalculated } from './pnl-how';
+import { tradedCopy } from './traded-copy';
 import { dayHeading, monthHeading, utcDay, weekdayShort } from '../../../../shared/time';
 
 const FUNDING_WINDOW_MS = 90 * 86_400_000;
@@ -37,6 +39,7 @@ export function DayCalendar({
   viewKeys: ReactNode;
 }) {
   const { t } = pnlCopy.useCopy();
+  const w = tradedCopy.useCopy().t;
   const venue = useVenueApi();
   const shown = useBalance();
   const { hideBalances } = useDeskView();
@@ -67,7 +70,8 @@ export function DayCalendar({
   const weeks = weeksOf(month);
   const cell = (day: string) => {
     const one: DayResult = results.get(day) ?? { day, state: 'unknown' };
-    const date = dayHeading(day);
+    const trades = closed && closedOn(closed, day);
+    const date = trades?.length ? w('Day name', { day: dayHeading(day), count: trades.length }) : dayHeading(day);
     const exact = one.state === 'result' ? `${shown(withSign(displayAmount(one.result, 2)))} ${asset}` : null;
     const words = exact ?? (one.state === 'none' ? t('Day none') : one.state === 'unknown' ? t('Day unknown') : t('Day ahead'));
     const name = t('Day name', { date, words });
@@ -84,7 +88,7 @@ export function DayCalendar({
             one={one}
             name={name}
             result={result}
-            closed={closed}
+            trades={trades}
             today={today}
             picked={dayOpen}
             keys={keys}
@@ -129,7 +133,7 @@ export function DayCalendar({
   const facts =
     sum &&
     [
-      hideBalances ? null : t('Month sum days', { up: String(sum.up), down: String(sum.down) }),
+      t('Month sum days', { up: String(sum.up), down: String(sum.down) }),
       sum.funding === null ? null : t('Month sum funding', { amount: shown(resultText(sum.funding)) }),
       sum.net === null ? null : (
         <span data-testid="perps-calendar-net">
@@ -154,9 +158,9 @@ export function DayCalendar({
         <Button size="sm" tone="quiet" aria-label={t('Month after')} disabled={month >= thisMonth} onClick={() => step(1)}>
           <ChevronRight size={16} aria-hidden="true" />
         </Button>
-        {facts && facts.length > 0 ? (
+        {desktop ? (
           <span className="pdl-month-sum" data-testid="perps-calendar-sum">
-            {facts.map((fact, i) => (
+            {facts?.map((fact, i) => (
               <Fragment key={i}>
                 {i > 0 ? ' · ' : null}
                 {fact}

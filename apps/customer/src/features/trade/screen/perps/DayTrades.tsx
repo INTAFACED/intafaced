@@ -3,9 +3,11 @@ import { useSession } from '../../../session';
 import { ReadProblem } from '../../venue/VenueKit';
 import type { VenueUp } from '../../venue-api';
 import { clockTime, dayHeading, utcMonth } from '../../../../shared/time';
+import { useBalance } from '../futures/desk-view';
 import { historyCopy } from '../futures/history-copy';
 import type { ClosedTrade } from '../futures/venue-history-logic';
 import { closedOn, resultOfTrades } from './how-traded';
+import { resultText } from './HowTraded';
 import { useMonthTraded, type MonthAsked } from './month-traded';
 import { pnlCopy } from './pnl-copy';
 import { TradeRows, useJournalTrades } from './TradeRows';
@@ -35,6 +37,7 @@ export function DayTrades({
   const p = pnlCopy.useCopy().t;
   const h = historyCopy.useCopy().t;
   const { userId } = useSession();
+  const shown = useBalance();
   const { read, days, closed } = useMonthTraded({ owner, asset, perps, month: utcMonth(day) });
   const journal = useJournalTrades(userId ? owner : null);
   const date = dayHeading(day);
@@ -42,7 +45,7 @@ export function DayTrades({
   const result = days.find((one) => one.day === day);
   const ofDay = result?.state === 'result' ? result.result : null;
   const ofTrades = trades && resultOfTrades(trades);
-  const differs = trades !== null && trades.length > 0 && ofDay !== null && ofTrades !== null && ofTrades !== ofDay;
+  const differs = trades !== null && trades.length > 0 && ofTrades !== null && ofTrades !== ofDay ? ofDay : null;
   return (
     <>
       <p className="pd-rows-note" data-testid="perps-day-shown">
@@ -62,7 +65,7 @@ export function DayTrades({
         )
       ) : (
         <>
-          {differs ? <p className="pdl-note">{t('Day differs')}</p> : null}
+          {differs === null ? null : <p className="pdl-note">{t('Day differs', { result: `${shown(resultText(differs))} ${asset}` })}</p>}
           <TradeRows
             list={`${owner}:${day}`}
             trades={trades}
