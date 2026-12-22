@@ -640,8 +640,8 @@
  * after it; only the selected drawing opens its details.
  */
 .lo-drawing-menu:has([data-drawing-id]) {
-  inline-size: 15.3125rem;
-  margin-inline-start: -4.4375rem;
+  inline-size: 15.75rem;
+  margin-inline-start: -4.875rem;
 }
 .lo-drawing-menu .dw-row:not([data-selected]) .dw-more {
   display: none;
