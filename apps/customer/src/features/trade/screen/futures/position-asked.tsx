@@ -9,7 +9,7 @@ import { saidBy } from '../../venue/last-said';
 import { ReadProblem, useVenueAccount, useVenueActions } from '../../venue/VenueKit';
 import { closeWorstPrice } from './close-prices';
 import { CloseAllAsked } from './CloseAllAsked';
-import { stepsCopy } from './steps-copy';
+import { StepsAsked } from './StepsAsked';
 import { futuresVenueCopy } from './venue-copy';
 import { CloseControl } from './VenueBlotter';
 import { ProtectDialog, ReverseDialog } from './VenueProtect';
@@ -40,21 +40,29 @@ function oneOf(ask: PositionAsk): OneAsk | null {
 }
 
 export function PositionAsked({ ask, ...place }: Place & { readonly ask: PositionAsk }) {
-  const { t } = stepsCopy.useCopy();
-  const { t: ui, languageFor } = uiCopy.useCopy();
   const one = oneOf(ask);
   if (one) return <OneAsked ask={one} {...place} />;
   if (ask.kind === 'close-all') return <CloseAllAsked ask={ask} {...place} />;
+  const market = place.perps.find((perp) => perp.symbol === ask.symbol);
+  if (ask.kind !== 'steps') return null;
+  return market ? <StepsAsked ask={ask} market={market} {...place} /> : <Unlisted symbol={ask.symbol} onClose={place.onClose} />;
+}
+
+function Unlisted({ symbol, onClose }: { symbol: string; onClose: () => void }) {
+  const { t } = futuresVenueCopy.useCopy();
+  const { t: ui, languageFor } = uiCopy.useCopy();
   return (
     <Sheet
       open
-      title={ask.kind === 'steps' ? marketName(ask.symbol) : t('Everything')}
-      onClose={place.onClose}
+      title={marketName(symbol)}
+      onClose={onClose}
       closeLabel={ui('closeDialog')}
       closeLang={languageFor('closeDialog')}
       testId="venue-position-asked"
     >
-      <p role="status">{t('Apart')}</p>
+      <p className="lt-quiet" role="status">
+        {t('Close unlisted', { symbol: marketName(symbol) })}
+      </p>
     </Sheet>
   );
 }
