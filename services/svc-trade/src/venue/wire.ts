@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { isExplicitDevOrTest } from '@intafaced/config';
 import { createPaidSignatureGate } from './paid-signatures.js';
 import { createUnconfiguredWalletConnectionGate, createVenueWalletConnectionGate } from './wallet-connection.js';
@@ -242,7 +243,7 @@ export function wireUserVenue(deps: {
     for (const door of userVenueDoors) {
       try {
         const venue = await door.venue();
-        if (venue.venue.proofLevel !== 'simulator') await auditPublicTestAgentKeys(sql, venue);
+        if (venue.venue.proofLevel !== 'simulator') void auditPublicTestAgentKeys(sql, venue);
       } catch (err) {
         if (err instanceof VenueRefusalError && err.refusal.code === 'test_venue_outside_test') throw err;
         if (err instanceof UserVenueDoorError && err.code === 'trade.public_agent_key_seed') throw err;
@@ -300,6 +301,8 @@ async function auditPublicTestAgentKeys(sql: Sql, venue: Awaited<ReturnType<User
     }> = [];
     for (const r of rows) {
       if (!r.owner || !r.agent_address) continue;
+      // One row is about 75 ms of key derivation, so other work gets its turn between rows.
+      await nextTurn();
       const kind = publicTestAgentApprovalKind({
         userId: r.user_id,
         owner: r.owner,
