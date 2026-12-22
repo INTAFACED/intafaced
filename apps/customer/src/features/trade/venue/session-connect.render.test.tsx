@@ -110,6 +110,7 @@ import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
 import { useVenueActions } from './VenueKit';
 import { ProtectDialog } from '../screen/futures/VenueProtect';
+import { exitSignatures } from '../screen/futures/unanswered-exits';
 import { TestSessionProvider } from '../../session';
 import { TestWalletProvider } from '../../protocol';
 
@@ -280,11 +281,11 @@ describe('a take profit from a wallet whose connection to the account ran out', 
     expect(world.calls).toEqual([]);
     await pass(700);
     await act(async () => button('Confirm exit order').click());
-    await pass(10);
-    expect(button('Arm exit order').disabled).toBe(false);
+    await vi.waitFor(() => expect(find('protection-outcome') ?? find('protection-refusal')).not.toBeNull());
   }
   afterEach(() => void vi.useRealTimers());
   beforeEach(async () => {
+    exitSignatures.clear();
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const none = () => undefined;
     const props = { market, position, side: 'long', owner: OWNER, venueName: 'TEST venue', run: vi.fn(), onClose: none } as const;

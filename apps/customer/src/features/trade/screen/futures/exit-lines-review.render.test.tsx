@@ -323,6 +323,31 @@ describe('one review before a dragged exit line sends (project-state decision PR
     expect(note()?.textContent).toBe('The venue holds your stop at 2,990.');
   });
 
+  // Catches: the old stop drawn again for a second or two between the venue's yes and the next read of the orders.
+  it('a moved stop is drawn where the venue took it at once, and a list that still shows the old price is believed after 10 seconds', async () => {
+    render([exit('stop_loss', '2900')]);
+    await drag('stop', 2900, 2950);
+    await confirm('Confirm move');
+    expect(line('stop').dataset.price).toBe('2950');
+    render([exit('stop_loss', '2900')]);
+    expect(line('stop').dataset.price).toBe('2950');
+    expect(line('stop').textContent).not.toContain('not sent');
+    render([exit('stop_loss', '2900'), { ...exit('stop_loss', '2950'), venueClientOrderId: '0xnew' }]);
+    expect(document.querySelectorAll('[data-testid="exit-line-stop"]')).toHaveLength(1);
+    expect(line('stop').dataset.price).toBe('2950');
+    await pass(10_001);
+    render([exit('stop_loss', '2900')]);
+    expect(line('stop').dataset.price).toBe('2900');
+  });
+
+  it('a move the venue refused leaves the line where it rests', async () => {
+    answers = ['refused'];
+    render([exit('stop_loss', '2900')]);
+    await drag('stop', 2900, 2950);
+    await confirm('Confirm move');
+    expect(line('stop').dataset.price).toBe('2900');
+  });
+
   // Catches: "the venue holds your stop at 2,950" staying on the chart after that stop was cancelled or had closed the position.
   it('the note that a stop is held goes away once the venue no longer holds it', async () => {
     render([exit('stop_loss', '2900')]);

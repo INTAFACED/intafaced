@@ -1,0 +1,28 @@
+import type { VenueOrder } from '../../venue-api';
+import { samePrice } from './exit-figures';
+
+const ORDER_LIST_CATCHES_UP_MS = 10_000;
+
+interface AcceptedMove {
+  readonly from: string;
+  readonly to: string;
+  readonly at: number;
+}
+const accepted = new Map<string, AcceptedMove>();
+
+export function exitMoved(venueClientOrderId: string, from: string, to: string): void {
+  accepted.set(venueClientOrderId.toLowerCase(), { from, to, at: Date.now() });
+}
+
+export function withAcceptedMoves(orders: readonly VenueOrder[]): readonly VenueOrder[] {
+  if (accepted.size === 0) return orders;
+  return orders.flatMap((order): VenueOrder[] => {
+    const { trigger, venueClientOrderId } = order;
+    const move = venueClientOrderId ? accepted.get(venueClientOrderId.toLowerCase()) : undefined;
+    if (!trigger || !move || !samePrice(trigger.price, move.from) || Date.now() - move.at > ORDER_LIST_CATCHES_UP_MS) return [order];
+    const replacedBy = orders.some(
+      (o) => o !== order && o.symbol === order.symbol && o.trigger?.role === trigger.role && samePrice(o.trigger.price, move.to),
+    );
+    return replacedBy ? [] : [{ ...order, trigger: { ...trigger, price: move.to } }];
+  });
+}

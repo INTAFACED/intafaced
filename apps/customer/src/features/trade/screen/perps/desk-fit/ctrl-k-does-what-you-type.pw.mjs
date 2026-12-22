@@ -1,5 +1,14 @@
-import { openDesk, routeChartMarkets, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import {
+  connectDeskWallet,
+  node,
+  openDesk,
+  routeChartMarkets,
+  routeOwnerSignedReview,
+  useDemoNode,
+} from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
+import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
+import { prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
@@ -7,13 +16,36 @@ const SENDS = /\/venue\/(orders|actions|cancel|submit)|price-alerts|exchange/;
 const shots = process.env.PERPS_FIT_SHOTS;
 const picture = (page, name) => (shots ? page.screenshot({ path: `${shots}/ctrl-k-${name}.png` }) : null);
 
-async function openWindow(page, width = 1440, height = 900) {
+const UNPUBLISHED = Object.fromEntries(['high', 'low', 'baseVolume', 'bid', 'ask', 'spread'].map((name) => [name, null]));
+const DAY_FIGURES = {
+  'BTC-PERP': { last: '58847', open: '59907', change: '-1060', changePct: '-0.0177', quoteVolume: '2845123456.7' },
+  'ETH-PERP': { last: '1658.9', open: '1689.5', change: '-30.6', changePct: '-0.0181', quoteVolume: '912345678.9' },
+};
+async function venueAnswers(page) {
+  await venuePublishes(page);
+  await routeOwnerSignedReview(page);
+}
+async function venuePublishes(page) {
+  await routeChartMarkets(page);
+  await page.route(/\/api\/v1\/venue\/chart-candles\?.*limit=24(&|$)/, (route) => {
+    const day = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    return day ? route.fulfill({ status: day.status, json: { depth: 720, ...day.json } }) : route.fallback();
+  });
+  await page.route(/\/api\/v1\/venue\/tickers(\?|$)/, (route) => {
+    const { json } = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    const value = { ...json.value };
+    for (const [symbol, figures] of Object.entries(DAY_FIGURES)) value[symbol] = { symbol, ...UNPUBLISHED, ...figures };
+    return route.fulfill({ json: { ...json, value } });
+  });
+}
+
+async function openWindow(page, { width = 1440, height = 900, answers = venueAnswers } = {}) {
   const sent = [];
   page.on('request', (request) => {
     if (request.method() !== 'GET' && SENDS.test(request.url()) && !/review|preview|prepare|quote/.test(request.url()))
       sent.push(request.url());
   });
-  await openDesk(page, width, height, () => routeChartMarkets(page));
+  await openDesk(page, width, height, () => answers(page));
   await expect(page.getByTestId('perps-ticket')).toBeVisible();
   await page.keyboard.press('Control+k');
   const input = page.locator('.finder-dialog input[name=global-search]');
@@ -37,6 +69,9 @@ test('typing a coin shows its price and chart, then what you hold in it, an aler
   await expect(row(page, 'Your order to sell 0.05 BTC')).toBeVisible();
   await expect(row(page, 'Tell me when Bitcoin reaches…')).toBeVisible();
   await expect(row(page, 'Bitcoin on Pro Desk')).toBeVisible();
+  const open = await page.locator('.finder-foot__go').boundingBox();
+  const actions = await page.locator('.finder-capsule summary').boundingBox();
+  expect(open.x + open.width, 'the two halves of the footer stand beside each other').toBeLessThanOrEqual(actions.x);
   const height = (await card.boundingBox()).height;
   await picture(page, 'btc-1440');
   for (const range of ['Past week', 'Past month', 'Past year']) {
@@ -49,6 +84,9 @@ test('typing a coin shows its price and chart, then what you hold in it, an aler
   const menu = page.locator('.finder-actions');
   await expect(menu).toBeVisible();
   await expect(menu.locator('input')).toBeFocused();
+  await expect(menu.getByRole('option')).toHaveCount(8);
+  const hiddenBelow = await menu.getByRole('listbox').evaluate((list) => list.scrollHeight - list.clientHeight);
+  expect(hiddenBelow, 'every action shows without scrolling').toBeLessThanOrEqual(0);
   await picture(page, 'menu-1440');
   await page.keyboard.type('half');
   await expect(menu.getByRole('option')).toHaveText(['Close half of your Bitcoin long']);
@@ -57,6 +95,15 @@ test('typing a coin shows its price and chart, then what you hold in it, an aler
   await expect(input).toBeFocused();
   await input.press('Tab');
   await expect(rows.first()).toBeVisible();
+});
+
+test('a venue that publishes no price for the day still shows its last traded price and the day’s move', async ({ page }) => {
+  const { input } = await openWindow(page, { answers: routeChartMarkets });
+  await input.fill('btc');
+  const card = page.locator('.finder-dialog .finder-card');
+  await expect(card.locator('.finder-chart svg path').first()).toBeAttached();
+  await expect(card.locator('.app-row__value')).toHaveText(/^58,8\d\d/);
+  await expect(card.locator('.finder-card__move')).toContainText('%');
 });
 
 for (const typed of ['buy eth 25', 'buy 25 eth'])
@@ -101,6 +148,24 @@ test('"sell half my btc" and "close btc" open the review with the size already i
   expect(sent).toEqual([]);
 });
 
+test('without a trading session the desk asks for one first, and sends nothing', async ({ page }) => {
+  const { input, sent } = await openWindow(page, {
+    answers: async (on) => {
+      await routeOwnerSignedReview(on);
+      await venuePublishes(on);
+      await on.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
+        const status = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+        return route.fulfill({ status: status.status, json: status.json });
+      });
+    },
+  });
+  await input.fill('close btc');
+  await input.press('Enter');
+  await expect(page.locator('dialog:modal')).toContainText(/trading session/i);
+  await picture(page, 'session-first-1440');
+  expect(sent).toEqual([]);
+});
+
 test('"cancel my eth orders" lists the orders and asks first', async ({ page }) => {
   const { input, sent } = await openWindow(page);
   await input.fill('cancel my eth orders');
@@ -122,6 +187,35 @@ test('"tell me when btc hits 60000" opens the alert form with the market and the
   await expect(form).toContainText('BTC');
   await picture(page, 'alert-1440');
   expect(sent).toEqual([]);
+});
+
+test('an order typed on Home opens the desk with its review, once the wallet is there', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await venueAnswers(page);
+  await page.goto('/home');
+  await expect(page.locator('button.tb-search')).toBeVisible();
+  await page.keyboard.press('Control+k');
+  const input = page.locator('.finder-dialog input[name=global-search]');
+  await expect(input).toBeFocused();
+  await picture(page, 'home-start-1440');
+  await input.fill('btc');
+  await expect(page.locator('.finder-card')).toBeVisible();
+  await expect(page.locator('.finder-card .finder-chart svg')).toBeVisible();
+  await picture(page, 'home-btc-1440');
+  await input.fill('buy 0.01 coins eth');
+  const futures = page.locator('.finder-dialog .finder-results').getByRole('option', { name: 'Buy 0.01 ETH', description: /Futures/ });
+  await expect(futures).toHaveCount(1);
+  while ((await futures.getAttribute('aria-selected')) !== 'true') await input.press('ArrowDown');
+  await input.press('Enter');
+  await expect(page).toHaveURL(/\/trade\/futures/);
+  await connectDeskWallet(page);
+  await expect(page.getByTestId('venue-review')).toContainText('0.01');
+  await picture(page, 'home-to-review-1440');
 });
 
 test('a slow answer never moves the row under the cursor', async ({ page }) => {
@@ -151,11 +245,11 @@ test('a slow answer never moves the row under the cursor', async ({ page }) => {
 test('nonsense gets sentences that work, and pressing one fills it in', async ({ page }) => {
   const { input } = await openWindow(page);
   await input.fill('asdfgh');
-  const none = page.locator('.finder-none');
-  await expect(none).toContainText('No results for "asdfgh"');
+  await expect(page.getByTestId('finder-say')).toContainText('Nothing here is called “asdfgh”');
   await expect(page.locator('.finder-dialog')).not.toContainText('no limit');
   await picture(page, 'nonsense-1440');
-  await none.getByRole('button', { name: /^buy / }).click();
+  await expect(row(page, 'sell half my btc'), 'only offers to close what is held').toBeVisible();
+  await page.locator('.finder-dialog .finder-results').getByRole('option', { name: /^buy / }).click();
   await expect(input).toHaveValue(/^buy \w+ \$50$/);
   await expect(page.locator('.finder-dialog .finder-results [aria-selected=true]')).toContainText('$50.00');
   await input.fill('bitcon');
@@ -191,7 +285,7 @@ for (const [width, height] of [
   [5120, 1440],
 ])
   test(`the command window at ${width}x${height}`, async ({ page }) => {
-    const { input } = await openWindow(page, width, height);
+    const { input } = await openWindow(page, { width, height });
     await input.fill('btc');
     await expect(page.locator('.finder-card .finder-chart svg')).toBeVisible();
     await picture(page, `btc-${width}`);

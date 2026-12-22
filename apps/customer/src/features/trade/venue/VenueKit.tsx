@@ -25,17 +25,17 @@ import {
 } from '../venue-api';
 import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
-import { useWhenSet } from '../../../shared/outside';
-import { useVenueOutageLine, VenueOutageProvider } from './venue-outage';
+import { ReadProblem } from './read-problem';
+import { VenueOutageProvider } from './venue-outage';
 import { feeShown } from './fee-rates';
-import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
+import { VENUE_POLL_MS } from './poll';
 import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../screen/futures/desk-view';
 import { useRowPick } from '../screen/perps/panel-market';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
-export { VENUE_POLL_MS, readAllVenueOrders };
+export { ReadProblem, VENUE_POLL_MS, readAllVenueOrders };
 export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
@@ -458,68 +458,6 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
 
 export function keepsDraft(result: ActionResult): boolean {
   return result.kind !== 'outcome';
-}
-
-const VENUE_DOWN = 'trade.venue.venue_down';
-
-export function ReadProblem({
-  retry,
-  fallback,
-  failure,
-  venueName,
-}: {
-  retry?: () => void;
-  fallback?: ReactNode;
-  failure: { message: string; code?: string; retryAfterSeconds?: number } | null;
-  venueName: string;
-}) {
-  const { t } = venueCopy.useCopy();
-  const held = failure?.code === READS_HELD || (failure?.code === VENUE_DOWN && failure.retryAfterSeconds !== undefined);
-  const outage = useVenueOutageLine(failure !== null && !held && failure.code === VENUE_DOWN);
-  useWhenSet(outage.shown && failure ? failure.message : null, (detail) => outage.log(`venue ${venueName} down: ${detail}`));
-  if (!failure) return null;
-  if (held)
-    return (
-      <p className="lt-quiet" role="status" data-testid="venue-read-held">
-        {t('Read held')}
-      </p>
-    );
-  if (failure.code === VENUE_DOWN) {
-    if (!outage.shown)
-      return (
-        <p className="lt-quiet" data-testid="venue-read-missing" ref={outage.place}>
-          {t('Not read')}
-        </p>
-      );
-    return (
-      <div className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem" ref={outage.place}>
-        <p>{t('Venue down', { venue: venueName })}</p>
-        <Button tone="secondary" size="sm" onClick={outage.retry} data-testid="venue-read-retry">
-          {t('Try again')}
-        </Button>
-      </div>
-    );
-  }
-  if (failure.code !== READ_STALE) {
-    if (fallback) return <>{fallback}</>;
-    if (retry)
-      return (
-        <div className="pdc-read" role="status" data-testid="venue-read-problem">
-          <details>
-            <summary>{t('Data unavailable')}</summary>
-            {failure.message}
-          </details>
-          <Button tone="bare" size="sm" onClick={retry}>
-            {t('Try again')}
-          </Button>
-        </div>
-      );
-  }
-  return (
-    <p className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem">
-      {failure.code === READ_STALE ? t('Read stale') : t('Read failed', { detail: failure.message })}
-    </p>
-  );
 }
 
 function useHidden(hidden: boolean | undefined): boolean {

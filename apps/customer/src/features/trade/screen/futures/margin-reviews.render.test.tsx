@@ -23,7 +23,7 @@ let root: Root;
 let market: VenueMarket;
 
 beforeEach(async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.useFakeTimers({ now: new Date(ASOF), toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
   const perp = recorded.markets.find((m) => m.kind === 'perpetual')!;
   market = {

@@ -11,6 +11,18 @@ const daily = (count: number) =>
   }));
 
 describe('the small chart on a coin', () => {
+  // Catches: "1D" drawing two days when a venue answers with more hours than were asked for.
+  it('draws the last 24 hours for a day, however many hours came back', () => {
+    const hours = Array.from({ length: 60 }, (_, i) => ({
+      openAt: new Date(NOW - (59 - i) * 3_600_000).toISOString(),
+      openPrice: '1',
+      closePrice: String(i),
+    }));
+    const points = pointsOf('1D', hours, undefined);
+    expect(points).toHaveLength(24);
+    expect(points?.at(-1)?.price).toBe('59');
+  });
+
   it('cuts the week, month and year out of the same daily prices, and says when a coin is younger than that', () => {
     const year = daily(40);
     expect(pointsOf('1W', undefined, year)).toHaveLength(7);
