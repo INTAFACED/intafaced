@@ -98,9 +98,7 @@ import { presentAlgo, presentAlgoDesk, presentScheduleHonesty } from './algo/pre
 import { tradingControlsRouter } from './controls/router.js';
 import { TradingControlError, type TradingControls } from './controls/trading-controls.js';
 import { tradeOpsAdminRouter } from './admin/router.js';
-import { supportTradeSummaryRouter } from './support/router.js';
 import { ownVenueActivityRouter, type OwnVenueActivityDeps } from './venue/own-activity-router.js';
-import type { SupportTradeSummaryReader } from './support/trade-summary.js';
 import type { TradeOpsAdmin } from './admin/service.js';
 import { decimal, convertQuoteOutput, convertAcceptInput, convertTradeOutput } from '@intafaced/contracts/trade-call-schemas';
 import {
@@ -476,7 +474,6 @@ export function createTradeRouter(
   copy?: CopyService,
   controls?: TradingControls,
   admin?: TradeOpsAdmin,
-  supportSummary?: SupportTradeSummaryReader,
   leadDesk?: LeadDesk,
   grid?: GridService,
   platformPauses?: PlatformPauseDesk,
@@ -565,7 +562,6 @@ export function createTradeRouter(
         tradeRefusal,
       ),
     }),
-    support: supportTradeSummaryRouter(supportSummary),
     venue: ownVenueActivityRouter(venueActivity),
     signals: signalsRouter(signals),
     bots: router({ grid: gridRouter(grid, venueGrid), recurring: recurringRouter(recurring) }),

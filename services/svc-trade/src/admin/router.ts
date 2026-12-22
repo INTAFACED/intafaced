@@ -119,7 +119,6 @@ const inlineSchema2 = z.object({ orderId: id }).strict();
 const inlineSchema3 = z
   .object({ accountId: z.string().trim().min(1).max(128), venueClientOrderId: z.string().trim().min(1).max(66) })
   .strict();
-const inlineSchema5 = z.object({ orderId: id, clientRequestId }).strict();
 const inlineSchema6 = z.object({ clientRequestId, reason }).strict();
 const inlineSchema7 = z.object({ orderId: id, approvalId: z.string().trim().min(1).max(128), clientRequestId, reason }).strict();
 const inlineSchema8 = z.object({ market: id }).strict();
@@ -218,7 +217,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
       massCancel: operatorWrite.input(inlineSchema1).mutation(({ ctx, input }) => ready().massCancel(ctx.principal, input).catch(fail)),
       get: operator.input(inlineSchema2).query(({ ctx, input }) => ready().getOrder(ctx.principal, input.orderId).catch(fail)),
       venueGet: operator.input(inlineSchema3).query(({ ctx, input }) => ready().getVenueOrder(ctx.principal, input).catch(fail)),
-      reconcile: operatorWrite.input(inlineSchema5).mutation(({ ctx, input }) => ready().reconcile(ctx.principal, input).catch(fail)),
       reconcileStatus: operator.query(({ ctx }) => ready().reconcileStatus(ctx.principal).catch(fail)),
       startReconcileSweep: operatorWrite
         .input(inlineSchema6)

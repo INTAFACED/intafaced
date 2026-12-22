@@ -66,7 +66,6 @@ import { parseSweepEnabled, parseSweepLimit, parseSweepMinAgeSeconds } from './a
 import { chartOwnerValuesPublicReader, readChartScalars } from './admin/chart-owner-values.js';
 import { chartFeedCandleGate, parseExportRowLimit, parseFallbackSources } from './admin/chart-feed-controls.js';
 import { readQueuePosition } from './spot/queue-position.js';
-import { SupportTradeSummaryReader } from './support/trade-summary.js';
 import { orderableForListedMarket, registerPublicRest } from './public-rest.js';
 import { readGatedList } from './futures/gated-list.js';
 import { registerFuturesTickerRest } from './futures/futures-ticker-rest.js';
@@ -1204,7 +1203,6 @@ export const appRouter = createTradeRouter(
       };
     },
   }),
-  new SupportTradeSummaryReader({ sql }),
   leadDesk,
   grid,
   platformPauses,

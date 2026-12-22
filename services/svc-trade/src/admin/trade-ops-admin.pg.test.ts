@@ -1466,7 +1466,6 @@ describe('trade operator procedures', () => {
         operationId: 'op-x',
       }),
     ).rejects.toBeInstanceOf(AuthError);
-    await expect(admin.reconcile(reader, { orderId: order.id, clientRequestId: 'ro-recon' })).rejects.toBeInstanceOf(AuthError);
     await expect(admin.startReconcileSweep(reader, { clientRequestId: 'ro-sweep', reason: 'TEST sweep' })).rejects.toBeInstanceOf(
       AuthError,
     );

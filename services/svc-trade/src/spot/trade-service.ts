@@ -60,7 +60,7 @@ import {
   type WithinLimits,
 } from '../futures/pretrade-limits.js';
 import { SqlConvertQuoteStore, type ConvertQuoteStore } from '../convert/quote-store.js';
-import { exportConvertHistory, listConvertHistory, readConvertStatus, type ConvertListQuery } from '../convert/convert-history.js';
+import { exportConvertHistory, listConvertHistory, type ConvertListQuery } from '../convert/convert-history.js';
 import { type AuthAttribution } from './auth-attribution.js';
 import {
   SqlTwapParentStore,
@@ -750,10 +750,6 @@ export class TradeService {
 
   convertList(principal: Principal, input: ConvertListQuery) {
     return listConvertHistory(this.sql, principal, input, this.now());
-  }
-
-  convertStatus(principal: Principal, clientConvertId: string) {
-    return readConvertStatus(this.sql, this.ledger, principal, clientConvertId, this.now());
   }
 
   convertExport(principal: Principal, query: { from?: string; to?: string }) {

@@ -8,7 +8,7 @@ import { FeedHealthDesk } from './feed-health.js';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
-import { formatAmount, parseAmount, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { holdAccountOf } from '../spot/hold-account.js';
 import type { ReconcileResult } from '../spot/types.js';
 import {
@@ -652,49 +652,6 @@ export class TradeOpsAdmin {
       })),
       nextCursor: more && last ? encodeCursor(last.occurred_at.toISOString(), last.id) : null,
     };
-  }
-
-  async reconcile(principal: Principal, input: { orderId: string; clientRequestId: string }): Promise<ReconcileResult> {
-    requireOperatorWrite(principal);
-    const clientRequestId = requireClientRequestId(input.clientRequestId);
-    const fingerprint = payloadHash({ kind: 'reconcile', orderId: input.orderId });
-    const prior = await loadRequest(this.deps.sql, clientRequestId, 'reconcile', fingerprint);
-    if (prior) return prior as ReconcileResult;
-    const [live] = await this.deps.sql<Array<{ status: string; updated_at: Date; in_flight: boolean; seconds_left: string }>>`
-      SELECT status::text AS status,
-             updated_at,
-             (updated_at > now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})) AS in_flight,
-             GREATEST(0, CEIL(${POST_IN_FLIGHT_BOUND_SECONDS}::numeric - EXTRACT(EPOCH FROM (now() - updated_at))))::text AS seconds_left
-        FROM trade.orders
-       WHERE id = ${input.orderId}`;
-    if (live && (live.status === 'pending' || live.status === 'hold_unknown') && live.in_flight) {
-      const secondsLeft = live.seconds_left;
-      await writeOperatorAudit(this.deps.sql, {
-        kind: 'orders.reconcile_refused',
-        operatorId: principal.userId,
-        accountId: null,
-        objectId: input.orderId,
-        approverId: null,
-        reason: `${secondsLeft}s left`,
-        detail: { code: 'reconcile_order_in_flight', status: live.status, secondsLeft },
-      });
-      throw new TradeOpsError('reconcile_order_in_flight', `order ${input.orderId} hold may still be in flight; ${secondsLeft}s left`);
-    }
-    const verdict = await this.deps.reconcileOrder(input.orderId, {
-      engineMissFloorSeconds: this.deps.sweepMinAgeSeconds ?? null,
-      sightedBy: `reconcile:${clientRequestId}`,
-    });
-    await storeRequest(this.deps.sql, clientRequestId, 'reconcile', fingerprint, verdict);
-    await writeOperatorAudit(this.deps.sql, {
-      kind: 'orders.reconcile',
-      operatorId: principal.userId,
-      accountId: null,
-      objectId: input.orderId,
-      approverId: null,
-      reason: verdict.detail,
-      detail: { case: verdict.case, action: verdict.action },
-    });
-    return verdict;
   }
 
   async startReconcileSweep(principal: Principal, input: { clientRequestId: string; reason: string }): Promise<SweepResult> {
