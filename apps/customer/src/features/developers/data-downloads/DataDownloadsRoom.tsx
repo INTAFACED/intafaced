@@ -75,16 +75,7 @@ export function DataDownloadsPart({ headingRef }: { headingRef?: Ref<HTMLHeading
             variant: 'refused',
             title: t('bookUnsetTitle'),
             body: t('bookUnsetBody'),
-          },
-        };
-      }
-      if (r.failure.status === 429) {
-        return {
-          kind: 'refused',
-          refusal: {
-            variant: 'unreachable',
-            title: t('busyTitle'),
-            body: t('busyBody'),
+            reference: code,
           },
         };
       }
@@ -94,7 +85,8 @@ export function DataDownloadsPart({ headingRef }: { headingRef?: Ref<HTMLHeading
           refusal: {
             variant: 'refused',
             title: t('refusedTitle'),
-            body: t('refusedBody'),
+            body: r.failure.message || t('refusedBody'),
+            reference: code || undefined,
           },
         };
       }
@@ -104,6 +96,7 @@ export function DataDownloadsPart({ headingRef }: { headingRef?: Ref<HTMLHeading
           variant: 'unreachable',
           title: t('failedTitle'),
           body: t('failedBody'),
+          reference: code || undefined,
         },
       };
     }
@@ -210,7 +203,7 @@ export function DataDownloadsPart({ headingRef }: { headingRef?: Ref<HTMLHeading
                         )}
                       </td>
                       <td>
-                        <code className="lt-wrap lt-mono" data-testid={`checksum-${row.id}`}>
+                        <code className="lt-wrap" data-testid={`checksum-${row.id}`}>
                           {row.sha256}
                         </code>
                       </td>
