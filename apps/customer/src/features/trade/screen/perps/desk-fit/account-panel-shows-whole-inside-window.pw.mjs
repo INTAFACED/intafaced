@@ -26,7 +26,7 @@ for (const { width, height, wallet } of [
     const panel = page.getByTestId('perps-account');
     await expect(panel.getByRole('heading', { name: /Perp account/ })).toBeVisible();
     if (wallet) await expect(panel.getByTestId('perps-account-equity')).toContainText('USDC');
-    else await expect(panel).toContainText('Connect the wallet you trade with to see your account value.');
+    else await expect(panel).toContainText('Connect the wallet your venue account belongs to, and its equity shows here.');
 
     const seen = await panel.evaluate((box) => {
       const parts = [

@@ -13,16 +13,24 @@ import { VenueChartOrders } from './VenueChartOrders';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock('../../../charts', async (real) => ({
-  ...(await real<typeof import('../../../charts')>()),
-  ownerValue: () => ({ ok: true, value: '1000' }),
-}));
-
 const OWNER = '0x1111111111111111111111111111111111111111';
 const CLIENT_ID = '0x000000000000000000000000000000ab';
 const preview = vi.fn();
 const openOrders = vi.fn();
 const run = vi.fn();
+const ownerValues = {
+  compareCap: null,
+  chartCountLimit: null,
+  drawingCap: null,
+  brushPointCap: null,
+  delayedBoundarySeconds: null,
+  staleAgeSeconds: null,
+  renderBudgetMs: null,
+  orderProtectionBps: 1000,
+  queueFillWindowSeconds: null,
+  dataClass: null,
+};
+const session = { userId: 'u-1', api: { rest: async () => ({ ok: true, data: ownerValues }) } };
 const api = { preview, openOrders, trades: async () => ({ ok: true, data: { value: [{ price: '2950' }], asOf: null } }) };
 
 let page: HTMLDivElement;
@@ -50,10 +58,14 @@ beforeEach(async () => {
   vi.useFakeTimers({ now: new Date('2026-12-22T10:00:00.000Z') });
   const recorded = await recordedVenueAccount('J-cex-spot-01-hl-venue');
   market = { ...recorded.markets.find((m) => m.kind === 'spot')!, tickSize: '0.1', lotSize: '0.1', status: 'trading' };
+  const [recordedOrder] = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 })).orders;
+  if (!recordedOrder) throw new Error('the recording holds no resting order');
   resting = {
+    ...recordedOrder,
+    type: 'limit',
+    trigger: null,
     symbol: market.symbol,
     side: 'buy',
-    type: 'limit',
     timeInForce: 'GTC',
     price: '2900',
     amount: '2',
@@ -62,11 +74,9 @@ beforeEach(async () => {
     status: 'open',
     reduceOnly: false,
     venueClientOrderId: CLIENT_ID,
-    venueOrderId: 'TEST-1',
-    trigger: null,
     locked: '5800',
     lockedAsset: 'USDC',
-  } as VenueOrder;
+  };
   preview.mockReset().mockImplementation(quoted('1'));
   run.mockReset().mockResolvedValue(accepted({ price: '2950', status: 'open', venueClientOrderId: CLIENT_ID }));
   rests(resting);
@@ -85,7 +95,7 @@ const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeA
 const show = async () => {
   act(() =>
     root.render(
-      <TestSessionProvider value={{ userId: 'u-1', api: {} }}>
+      <TestSessionProvider value={session}>
         <TestVenueProvider api={api}>
           <DeskViewProvider value={{ hideBalances: false }}>
             <VenueChartOrders
@@ -189,6 +199,7 @@ it('a dragged order that partly filled since the review is shown again at what i
   });
 });
 
+// Catches: an order that filled during the drag placed a second time at the new price.
 it('a dragged order that is gone sends nothing and says so', async () => {
   await show();
   await dragTo(2920);
@@ -199,6 +210,7 @@ it('a dragged order that is gone sends nothing and says so', async () => {
   expect(words('chart-move-review')).toContain('no longer rests on the venue');
 });
 
+// Catches: a move without an answer called failed, so the trader places it again and holds two.
 it('a move the venue never answered is said to be unknown', async () => {
   run.mockRejectedValue(new Error('TEST gone'));
   await show();

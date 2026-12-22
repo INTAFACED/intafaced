@@ -5,5 +5,5 @@ import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 
 const part_matching_submit_order: readonly ProcedureRecord[] = [m_matching_submit_order.MATCHING_SUBMIT_ORDER];
 
-/** Every call recorded in this package. `procedures/<service>.schema.json` is written from this list. */
+/** Every call recorded in this package. */
 export const EXCHANGE_PROCEDURES: readonly ProcedureRecord[] = [...part_matching_submit_order];

@@ -342,6 +342,7 @@ describe('one review before a dragged exit line sends (project-state decision PR
     expect(line('stop').dataset.price).toBe('2900');
   });
 
+  // Catches: a stop line drawn where the trader dropped it while the venue still holds the old price.
   it('a move the venue refused leaves the line where it rests', async () => {
     answers = ['refused'];
     render([exit('stop_loss', '2900')]);

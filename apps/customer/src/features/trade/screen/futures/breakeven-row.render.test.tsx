@@ -54,7 +54,8 @@ const STATUS: VenueUp = {
 
 let host: HTMLDivElement;
 let root: Root | null = null;
-let worked = { side: 'sell', quantity: '', openingFees: '1', closeFeeBps: '3', entryPrice: '3000', triggerPrice: '3002.1', replaces: [] };
+const COSTS = { openingFees: '1', closeFeeBps: '3', entryPrice: '3000', triggerPrice: '3002.1', replaces: [] };
+let worked = { ...COSTS, side: 'sell', quantity: '' };
 let first = '';
 let second = '';
 
@@ -253,6 +254,7 @@ describe('Breakeven is reviewed before anything is signed, and an unanswered sto
     expect(notes()[0]!.textContent).toContain('differs from the one you reviewed, so nothing was sent');
   });
 
+  // Catches: a breakeven stop signed for the size and entry of a position that has changed since the review opened.
   it('a position that changed since the review is shown again before anything is signed', async () => {
     breakeven.mockResolvedValue(place());
     await open();

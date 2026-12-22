@@ -189,6 +189,7 @@ function withVenue(node: React.ReactNode) {
         account={venueAccount()}
         resource={resourceOverride}
         read={(_fn: unknown, key: string | null) => {
+          if (key === null) return { data: null, failure: null, reload: vi.fn() };
           if (!venueReads.has(key)) venueReads.set(key, answerOf(key));
           return venueReads.get(key);
         }}

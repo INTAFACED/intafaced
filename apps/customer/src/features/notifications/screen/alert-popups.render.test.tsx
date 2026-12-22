@@ -143,6 +143,7 @@ const looked = (minutesAgo: number) =>
     JSON.stringify({ at: TEST_NOW_MS - minutesAgo * 60_000, onScreenAt: TEST_NOW_MS - minutesAgo * 60_000 }),
   );
 
+// Catches: ten notices at once after a break, or an old alert told a second time; every notice in the list is valid.
 it('after the tab was asleep, says once which alerts fired while the person was away, and none from before that', async () => {
   looked(90);
   fired.items = [notice('a', 'ETH-PERP', 20), notice('b', 'BTC-PERP', 60), notice('c', 'SOL-PERP', 100)];
@@ -155,6 +156,7 @@ it('after the tab was asleep, says once which alerts fired while the person was 
   expect(sounds).toHaveLength(1);
 });
 
+// Catches: a hidden tab that stays silent, or that spends its notice where nobody sees it.
 it('with the tab hidden, an alert still sounds, and its words wait on the desk until the person is back', async () => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
@@ -180,6 +182,7 @@ it('with the tab hidden, an alert still sounds, and its words wait on the desk u
   expect(one.host.querySelector('[data-slot="toast"]')!.textContent).toContain('An alert fired while you were away');
 });
 
+// Catches: the default chime played over the trader's choice, or a sound after they chose none.
 it('plays the sound the person chose, and none when they chose none', async () => {
   savePreferences({ alertSound: 'low' });
   fired.items = [notice('low', 'BTC-PERP', 0)];

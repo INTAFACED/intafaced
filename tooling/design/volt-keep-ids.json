@@ -7,8 +7,6 @@
   "testid audited-badge",
   "testid audited-flag",
   "testid auth-amount",
-  "testid book-as-of",
-  "testid book-finalized-height",
   "testid borrow-rate",
   "testid bracket-cover",
   "testid business-key",

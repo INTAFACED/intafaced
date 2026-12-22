@@ -5,6 +5,7 @@ import { Sheet } from '@intafaced/ui/lit/templates';
 import { movedLimitPrice } from '@intafaced/contracts/venue-price';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
+import { num } from '../../../../data/figures';
 import { useWhenSet } from '../../../../shared/outside';
 import { useReveal } from '../../../../shared/reveal';
 import { useVenueRead } from '../../venue/shared-read';
@@ -308,7 +309,7 @@ export function ProtectDialog({
     const earlier = await earlierExit(venue, request);
     if (!earlier) return { request };
     const { kind, triggerPrice, trailingDistance, clientOrderId } = earlier.input;
-    const words = { kind: kindWords(t, kind).toLowerCase(), price: displayAmount(triggerPrice ?? trailingDistance ?? '') };
+    const words = { kind: kindWords(t, kind).toLowerCase(), price: num.exact(triggerPrice ?? trailingDistance) };
     if (earlier.state === 'rests') return { why: t('Earlier rests', words) };
     return sameExitTerms(earlier.input, request) ? { request: { ...request, clientOrderId } } : { why: t('Earlier waits', words) };
   }

@@ -6,10 +6,6 @@
   align-items: stretch;
   gap: 0.4375rem;
 }
-.pdl[data-waits] {
-  align-items: flex-start;
-  gap: 0.75rem;
-}
 .pdl-bar {
   display: flex;
   align-items: center;

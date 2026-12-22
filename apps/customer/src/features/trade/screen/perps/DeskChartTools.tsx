@@ -49,9 +49,9 @@ import { useLeaving } from './leaving';
 import { RdMark } from './redesign/icons';
 import { SwitchRow } from './overlay-parts';
 import { DeskPriceLineRows, DeskPriceLinesDrawn, useDeskPriceLines } from './DeskPriceLines';
+import { sharedDrawingsOf, useSharedDrawingsTurn, withSharedDrawings } from './desk-drawing-share';
 import { ViewExtremes } from './ViewExtremes';
 import { stepThroughMenu } from './chart-menu-arrows';
-import { sharedDrawingsOf, useSharedDrawingsTurn, withSharedDrawings } from './desk-drawing-share';
 
 export const PERP_DESK = FEATURESETS['perp-desk'];
 const STUDIES_AT = 'perp-desk';
@@ -146,7 +146,7 @@ export function DeskChartTools({
   const setCompared = async (next: string[]) => {
     const chart = own?.claim();
     const written = await change((value) => withComparisons(value, symbol, next, chart));
-    setCompareNote(written.ok ? null : t('Comparisons not saved'));
+    setCompareNote(written.ok ? null : t('Comparisons not saved', { code: written.code }));
   };
 
   const applyTemplate = async (template: ChartTemplate) => {
@@ -306,7 +306,7 @@ export function DeskChartTools({
             ) : null}
             {studiesRefused ? (
               <p role="status" className="lt-note pdc-fly-more" data-testid="perps-studies-not-saved">
-                {t('Indicators not saved')}
+                {t('Indicators not saved', { code: studiesRefused })}
               </p>
             ) : null}
             {applied ? (

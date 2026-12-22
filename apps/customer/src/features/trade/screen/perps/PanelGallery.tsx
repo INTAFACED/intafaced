@@ -11,22 +11,17 @@ import {
   ListOrdered,
   Rows3,
   ScanSearch,
-  PieChart,
   ScrollText,
-  ShieldAlert,
   TableProperties,
   UserRound,
   type LucideIcon,
 } from 'lucide-react';
-import { useAppProduct } from '@intafaced/ui/product';
 import { Button } from '@intafaced/ui/lit';
-import type { Widget, WidgetView } from '../summit/desk-plan';
+import type { DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
-import { dragCopy } from './frame/drag-copy';
-import type { WidgetAdder } from './frame/widget-adder';
-import { PERP_PANEL_TYPES, type PerpPanelType } from './layouts';
-import { DESKTOP_THUMBS, PANEL_THUMBS } from './panel-thumbs';
+import { addRefusal, PERP_PANEL_TYPES, type PerpPanelType } from './layouts';
+import { PANEL_THUMBS } from './panel-thumbs';
 import { useLeaving } from './leaving';
 import { usePopover } from './popover';
 
@@ -48,36 +43,26 @@ export const PANEL_WORDS = {
   social: { name: 'Social', testId: 'social-widget', icon: MessagesSquare },
 } as const satisfies Record<PerpPanelType, { name: string; testId: string; icon: LucideIcon }>;
 
-const VIEW_WORDS = {
-  exposure: { name: 'Portfolio exposure', icon: PieChart },
-  protection: { name: 'Waiting exits', icon: ShieldAlert },
-} as const satisfies Record<WidgetView, { name: string; icon: LucideIcon }>;
-const VIEWS = ['exposure', 'protection'] as const satisfies readonly WidgetView[];
-
 const focusOnOpen = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
 
 export function PanelGallery({
+  desk,
   open,
   setOpen,
-  adder,
-  added,
-  views = false,
+  add,
   types = PERP_PANEL_TYPES,
+  oneChart = false,
 }: {
+  desk: DeskWorkspaceV2;
   open: boolean;
   setOpen: (open: boolean) => void;
-  adder: WidgetAdder;
-  added?: (panelId: string) => void;
-  views?: boolean;
+  add: (type: PerpPanelType) => void;
   types?: readonly PerpPanelType[];
+  oneChart?: boolean;
 }) {
   const { t } = perpsCopy.useCopy();
-  const { t: d } = dragCopy.useCopy();
-  const wide = useAppProduct() === 'desktop';
-  const thumbs = wide ? DESKTOP_THUMBS : PANEL_THUMBS;
   const { id, key } = usePopover(open, () => setOpen(false));
   const leave = useLeaving(open || null, focusOnOpen);
-  const widgets: Widget[] = [...types.map((type) => ({ type })), ...(views ? VIEWS.map((view) => ({ type: 'asset' as const, view })) : [])];
   return (
     <div className="pd-add">
       <Button
@@ -107,29 +92,25 @@ export function PanelGallery({
           {...leave.marks}
           data-testid="perps-gallery"
         >
-          {widgets.map((widget) => {
-            const { type, view } = widget;
-            const { name, icon: Icon } = view ? VIEW_WORDS[view] : PANEL_WORDS[type];
-            const refusal = open ? adder.refusal(widget) : null;
+          {types.map((type) => {
+            const { name, icon: Icon } = PANEL_WORDS[type];
+            const refusal = addRefusal(desk, type, oneChart);
             return (
               <Button
-                key={view ?? type}
+                key={type}
                 tone="bare"
                 className="lo-widget-card"
                 disabled={refusal !== null}
-                title={wide && !refusal ? d('Drag card') : undefined}
-                onPointerDown={(e) => adder.drag(e, widget, t(name), () => setOpen(false))}
                 onClick={() => {
                   setOpen(false);
-                  const panelId = adder.add(widget);
-                  if (panelId !== null) added?.(panelId);
+                  add(type);
                 }}
-                data-testid={`perps-gallery-${view ?? type}`}
+                data-testid={`perps-gallery-${type}`}
               >
                 <span className="lo-widget-title">{t(name)}</span>
                 {refusal ? <span className="lo-menu-sub">{t(refusal === 'there' ? 'On the desk' : 'No room')}</span> : null}
                 <span className="lo-thumb" aria-hidden="true">
-                  {thumbs[view ?? type] ?? <Icon />}
+                  {PANEL_THUMBS[type] ?? <Icon />}
                 </span>
               </Button>
             );

@@ -8,6 +8,11 @@ const ANSWERED_AGAIN_MS = 5_000;
 
 const listeners = new Set<(event: LinkEvent) => void>();
 let stop: (() => void) | null = null;
+let readsShown = false;
+
+export function readArrived(): void {
+  readsShown = true;
+}
 
 const tell = (event: LinkEvent) => {
   for (const listener of listeners) listener(event);
@@ -16,6 +21,7 @@ const tell = (event: LinkEvent) => {
 function start(): () => void {
   let seenAt = Infinity;
   const look = () => {
+    if (!readsShown) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const now = Date.now();
     const away = now - seenAt;
@@ -51,6 +57,7 @@ export function watchLink(listener: (event: LinkEvent) => void): () => void {
 
 let answeredAt = -Infinity;
 export function answeredAgain(): void {
+  readArrived();
   const now = Date.now();
   if (Math.abs(now - answeredAt) < ANSWERED_AGAIN_MS) return;
   answeredAt = now;
