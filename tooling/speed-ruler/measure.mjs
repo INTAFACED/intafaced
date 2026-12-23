@@ -418,9 +418,9 @@ async function runSetup() {
     };
     await signUpInBrowser(page, account);
 
-    // Submit basic KYC & approve via local-test-gates (from the built worktree) so perpetual trading is unlocked
+    // Submit full KYC & approve via local-test-gates (from the built worktree) so perpetual trading is unlocked
     const client = await api(account);
-    const kycRes = await client.post('/api/identity/trpc/kyc.submit', { tier: 'basic', jurisdiction: 'DE' });
+    const kycRes = await client.post('/api/identity/trpc/kyc.submit', { tier: 'full', jurisdiction: 'DE' });
     if (kycRes.status !== 200) throw new Error(`kyc.submit failed: ${kycRes.status} ${JSON.stringify(kycRes.body)}`);
     execFileSync('node', ['tooling/scripts/local-test-gates.mjs', 'verify'], {
       cwd: REPO_DIR,
@@ -450,16 +450,28 @@ async function runSetup() {
     await page.getByRole('button', { name: 'Connect TEST Wallet', exact: true }).click();
     await page.getByTestId('venue-wallet-address').waitFor({ timeout: 20_000 });
 
+    // Set 10x isolated leverage on BTC-PERP once (required by the venue before first order)
+    const margin = page.getByTestId('venue-margin');
+    await margin.locator('[data-mode="isolated"] input').check();
+    await margin.getByRole('textbox', { name: 'Leverage (times)' }).fill('10');
+    const levSign = approveSignSheetOnce(page, 20_000);
+    await margin.getByRole('button', { name: 'Sign this leverage setting' }).click();
+    await levSign;
+    await margin.getByTestId('venue-leverage-current').filter({ hasText: 'Set on the venue: 10x' }).waitFor({ timeout: 20_000 });
+
     // Pre-approve builder fee once so send turns don't vary on first-time approval
     const ticket = page.getByTestId('venue-ticket');
     await ticket.getByRole('button', { name: 'Long', exact: true }).click();
     await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
     await page.getByRole('option', { name: 'Limit', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill('0.01');
-    await ticket.getByRole('textbox', { name: /^Price/ }).fill('30000');
+    await ticket.getByRole('textbox', { name: /^Price/ }).fill('55000');
     await ticket.getByRole('button', { name: 'Review long' }).click();
     const review = page.getByTestId('venue-review');
-    await review.waitFor({ timeout: 20_000 });
+    await review.waitFor({ timeout: 20_000 }).catch(async (err) => {
+      const text = await ticket.innerText().catch(() => '');
+      throw new Error(`${err.message}\n--- ticket text ---\n${text}`);
+    });
     const approveBtn = review.getByRole('button', { name: 'Approve our builder fee in your wallet', exact: true });
     if (await approveBtn.isVisible().catch(() => false)) {
       await approveBtn.click();
@@ -729,7 +741,7 @@ async function runTurn() {
     await ticket.getByRole('button', { name: 'Long', exact: true }).click();
     await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
     await page.getByRole('option', { name: 'Limit', exact: true }).click();
-    await ticket.getByRole('textbox', { name: /^Price/ }).fill('30000');
+    await ticket.getByRole('textbox', { name: /^Price/ }).fill('55000');
     const sizeInput = ticket.getByRole('textbox', { name: 'Size (BTC)' });
     await sizeInput.fill('');
     await sizeInput.focus();
