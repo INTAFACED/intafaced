@@ -69,7 +69,7 @@ function Profiles({ parts, close }: { parts: BarParts; close: () => void }) {
   const choose = (id: string) => {
     savePreferences({ activeProfile: id });
     close();
-    if (id !== PERSONAL_PROFILE) navigate('/pay/merchant');
+    if (id !== PERSONAL_PROFILE) navigate('/home');
   };
   return (
     <>
@@ -111,13 +111,6 @@ function Profiles({ parts, close }: { parts: BarParts; close: () => void }) {
       {profiles.notice === 'gone' ? (
         <li className={`${parts}-account-note`} role="status" data-testid="profile-gone">
           {t('businessGone')}
-        </li>
-      ) : null}
-      {profiles.status === 'ready' && profiles.businesses.length === 0 && !isHiddenPath('/pay/onboarding') ? (
-        <li>
-          <a className={`${parts}-account-item`} href="/pay/onboarding" onClick={close} data-testid="open-business">
-            {t('openBusiness')}
-          </a>
         </li>
       ) : null}
       <li>

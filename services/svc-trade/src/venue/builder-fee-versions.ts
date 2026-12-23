@@ -137,10 +137,16 @@ export function assertWithinVenueCaps(
   }
 }
 
+const parsedBuilderFeeCache = new WeakMap<object, { readonly version: string; readonly book: BuilderFeeBook | null }>();
+
 export async function builderFeesAt(sql: Sql, at: Date): Promise<{ version: string | null; book: BuilderFeeBook | null }> {
   const row = await feeScheduleRowAt(sql, at);
   if (!row) return { version: null, book: null };
-  return { version: row.version, book: parseBuilderFees(row.schedule.builderFees) };
+  const cached = parsedBuilderFeeCache.get(row);
+  if (cached) return cached;
+  const parsed = { version: row.version, book: parseBuilderFees(row.schedule.builderFees) };
+  parsedBuilderFeeCache.set(row, parsed);
+  return parsed;
 }
 
 export function sameBuilderFees(a: unknown, b: unknown): boolean {

@@ -115,7 +115,7 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
 
     INDEXER_SEARCH_NETWORKS: z.string().optional(),
 
-    /** Networks whose node is asked for one wallet's transfers at a time. Blank: none, and `address.txs` answers `asOfHeight: null` for them. A malformed value refuses to start. */
+    /** Networks whose node is asked for one wallet's transfers at a time, and for its own coin where `coin` names a node with old balances. Blank: none, and `address.txs` answers `asOfHeight: null` for them. A malformed value refuses to start. */
     INDEXER_WALLET_NETWORKS: z.string().optional(),
 
     /** D-explorer-05: the pool factory whose pools the explorer lists (a 20-byte hex address). Any contract can emit a pool's events, so only this factory's PoolCreated logs make a pool. NO DEFAULT: blank or unset does not refuse boot; every pools read refuses indexer.pool_factory_unset. A malformed value refuses to start (`index.ts`). */

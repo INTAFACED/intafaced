@@ -30,7 +30,7 @@ describe('a section whose page the beta leaves out (#13188)', () => {
       .split('<li')
       .find((item) => item.includes(`href="/developers/${id}"`))!;
 
-  it.each(['webhooks', 'business-cards'])('%s says it is not in this beta, in the section list and on its own page', (id) => {
+  it.each(['webhooks'])('%s says it is not in this beta, in the section list and on its own page', (id) => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     expect(row(id)).toContain('Not in this beta');
     expect(row(id)).not.toContain('Published');
@@ -146,7 +146,7 @@ describe('the developer desk on a computer', () => {
   });
 
   // Catches: a section the beta leaves out that the desktop desk still offers as published.
-  it.each(['webhooks', 'business-cards'])('%s says it is not in this beta, in the section list and on its own page', (id) => {
+  it.each(['webhooks'])('%s says it is not in this beta, in the section list and on its own page', (id) => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     const row = portal('/developers', '?at=sections')
       .split('<li')

@@ -14,7 +14,6 @@ import { createW5HaltsGuards } from './slots/w5-halts.js';
 import { createW6ConversionGuards } from './slots/w6-conversion.js';
 import { createW9ScreeningGuards } from './slots/w9-screening.js';
 import type { ScreeningGuardDeps } from '../screening/guard.js';
-import { createW10B2bRampGuards } from './slots/w10-b2b-ramp.js';
 import { createRcMerchant08CategoryGuards } from './slots/rc-merchant-08-category.js';
 import { createPhPay01FailoverGuards } from './slots/ph-pay-01-failover.js';
 import type { PayoutStatusRails } from '../payout-failover/prior-attempts.js';
@@ -45,7 +44,6 @@ export function buildPayGuards(deps: {
     createCustodyPolicyGuards({ sql: deps.sql, mode: deps.custodyPolicyMode ?? 'off' }),
     createW1ControlGuards(deps),
     createW6ConversionGuards(deps),
-    createW10B2bRampGuards(deps),
     createPhPay01FailoverGuards({ sql: deps.sql, rails: deps.rails }),
   );
 }

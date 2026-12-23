@@ -35,23 +35,6 @@ export interface ActivityPage {
 }
 const activityPageSchema = pageShape as unknown as z.ZodType<ActivityPage>;
 
-export interface DeviceSend {
-  ledgerTxId: string;
-  handle: string | null;
-}
-
-export function withDeviceHandle<T extends Pick<ActivityItem, 'kind' | 'txId' | 'counterparty'>>(item: T, sent: readonly DeviceSend[]): T {
-  if (item.kind !== 'transfer_out' || item.counterparty) return item;
-  const match = sent.find((entry) => entry.handle && entry.ledgerTxId === item.txId);
-  return match?.handle ? { ...item, counterparty: { handle: match.handle } } : item;
-}
-export function withDeviceHandles<T extends Pick<ActivityItem, 'kind' | 'txId' | 'counterparty'>>(
-  items: readonly T[],
-  sent: readonly DeviceSend[],
-): T[] {
-  return sent.length === 0 ? [...items] : items.map((item) => withDeviceHandle(item, sent));
-}
-
 export interface ActivityFeed {
   items: ActivityItem[];
   hasMore: boolean;
