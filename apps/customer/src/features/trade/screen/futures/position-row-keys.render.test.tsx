@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
-import type { ProtectionRequest, TriggerMoveRequest, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
+import type { VenueBookRead } from '@intafaced/contracts/trade-venue-door';
+import type { ProtectionRequest, TriggerMoveRequest, VenueFill, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
 import type { ActionResult, RunAction, VenueAccount } from '../../venue/VenueKit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { PanelRowsProvider } from '../perps/panel-market';
@@ -21,6 +22,8 @@ let owner = '';
 let markets: VenueMarket[];
 let positions: VenuePosition[];
 let orders: VenueOrder[];
+let fills: VenueFill[];
+let book: Pick<VenueBookRead['value'], 'symbol' | 'bids' | 'asks'> | null;
 let answers: Answer[];
 let placesAnew: boolean;
 let newStands: boolean;
@@ -51,6 +54,7 @@ const api = {
   orderByClientId: () => read(null),
   accountSummary: () => read({ asset: 'USDC', equity: '3000' }),
   bestPrices: () => Promise.resolve({ ok: false, message: 'TEST no book' }),
+  book: () => (book ? read(book) : Promise.resolve({ ok: false, message: 'TEST no book' })),
   preview: () => read({ venueFee: { known: true, value: { amount: '1', asset: 'USDC' } }, builderFee: { known: false, reason: 'TEST' } }),
   moveTrigger: (input: TriggerMoveRequest) => {
     moves.push(input);
@@ -127,6 +131,7 @@ beforeEach(async () => {
   });
   orders = [rests('0xa', 'AAA-PERP', 'sell', '900'), rests('0xb', 'BBB-PERP', 'buy', '1100')];
   [moves.length, stops.length, sent, answers, picks, runs, filled, cancels] = [0, 0, 0, [], [], [], 'filled', 'taken'];
+  [fills, book] = [[], null];
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -165,7 +170,7 @@ async function draw() {
   const account: VenueAccount = {
     balances: now([]),
     openOrders: now(orders),
-    fills: now([]),
+    fills: now(fills),
     positions: now(positions),
     approval: now('0'),
     reload: () => {},
@@ -179,7 +184,13 @@ async function draw() {
             <PanelRowsProvider value={{ market: 'AAA-PERP', pick: (symbol) => void picks.push(symbol), showAll: () => {} }}>
               <Blotter
                 status={
-                  { venue: { id: 'v', displayName: 'TEST venue' }, builder: { feeBps: '1' }, cancelsPerAction: 1, test: true } as VenueUp
+                  {
+                    venue: { id: 'v', displayName: 'TEST venue' },
+                    builder: { feeBps: '1' },
+                    cancelsPerAction: 1,
+                    closeSlippageBps: 100,
+                    test: true,
+                  } as VenueUp
                 }
                 market={markets[0]!}
                 perps={markets}
@@ -395,6 +406,26 @@ it('Tab types a size for the next position, and one review closes only what is o
     ['BBB-PERP', 'buy', '1', true],
   ]);
   expect(orders).toHaveLength(2);
+});
+
+// Catches: a result counted at the mark, a better price than the book gives this close, so the review promises more than the fill makes.
+// 1 at 999 and 0.5 at 998: 1.5 sold for 1,498 that cost 1,500, and 0.15 for our fee.
+const SHOWN = [
+  { price: '999', amount: '1' },
+  { price: '998', amount: '4' },
+];
+it.each([
+  ['what the book gives for that size', SHOWN, /^Result at about 998\.7, after fees: −2\.15 USDC$/],
+  ['the worst price while the book is not read', null, /^Result at the worst price, after fees: −/],
+])('the review of a typed size counts the result at %s', async (_name, bids, said) => {
+  book = bids && { symbol: 'AAA-PERP', bids, asks: [] };
+  markets = markets.map((one) => ({ ...one, takerFeeBps: { known: true, value: '0' } }));
+  fills = [{ symbol: 'AAA-PERP', side: 'buy', amount: '2', price: '1000', venueFee: '0', builderFee: '0', filledAt: AT } as VenueFill];
+  await draw();
+  await typeSize('AAA-PERP', '0.5');
+  await press('Enter');
+  await pass(50);
+  expect(sizes()!.querySelector('[data-line="result"]')!.textContent).toMatch(said);
 });
 
 // Catches: a size above what is held going out as an order, or a typo taken for zero, which would close the whole position.
