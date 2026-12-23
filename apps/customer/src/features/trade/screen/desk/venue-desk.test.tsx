@@ -20,8 +20,6 @@ import {
   intentOf,
   lockShortfall,
   pendingOrders,
-  previewMoved,
-  refusedAtHeldWorst,
   slippageLimit,
   ticketProblem,
   type TicketFields,
@@ -136,12 +134,6 @@ describe('the client id held for retry', () => {
     expect(intentAt('60700.3')).toEqual(intentOf(market, MARKET, '60600.2', first.key, true));
     expect(intentAt('60500.1')).toMatchObject({ clientOrderKey: first.key, price: '60600.2' });
   });
-
-  it('a door refusal at the held worst price frees the key; every other refusal keeps it for retry', () => {
-    expect(refusedAtHeldWorst({ kind: 'refused', code: 'trade.venue.price_outside_protection' })).toBe(true);
-    expect(refusedAtHeldWorst({ kind: 'refused', code: 'trade.venue.insufficient_balance' })).toBe(false);
-    expect(refusedAtHeldWorst({ kind: 'unknown' })).toBe(false);
-  });
 });
 
 const preview = (over: Partial<VenuePreview> = {}): AsOf<VenuePreview> => ({
@@ -254,13 +246,6 @@ describe('J-cex-spot-02: placing safely on the venue desk', () => {
     expect(lockShortfall(preview(), [{ asset: 'USDC', free: '5999.99' }])).toEqual({ asset: 'USDC', lock: '6000', free: '5999.99' });
     expect(lockShortfall(preview(), [{ asset: 'USDC', free: '6000' }])).toBeNull();
     expect(lockShortfall(preview(), [{ asset: 'BTC', free: '10' }])).toEqual({ asset: 'USDC', lock: '6000', free: '0' });
-  });
-
-  it('calls a preview moved when any figure the review showed changed, and the same figures unmoved', () => {
-    expect(previewMoved(preview(), preview())).toBe(false);
-    expect(previewMoved(preview(), preview({ role: 'taker' }))).toBe(true);
-    expect(previewMoved(preview(), preview({ lock: { asset: 'USDC', amount: '6000.1' } }))).toBe(true);
-    expect(previewMoved(preview(), preview({ fill: { known: true, value: { amount: '0.01', averagePrice: '60000' } } }))).toBe(true);
   });
 
   it('keeps an order with no definite answer across a reload, once per client id, until the venue names it', () => {

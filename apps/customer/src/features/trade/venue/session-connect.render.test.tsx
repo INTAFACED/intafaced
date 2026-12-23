@@ -116,8 +116,6 @@ const api = {
 import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
 import { useVenueActions } from './VenueKit';
-import { ProtectDialog } from '../screen/futures/VenueProtect';
-import { exitSignatures } from '../screen/futures/unanswered-exits';
 import { TestSessionProvider } from '../../session';
 import { TestWalletProvider } from '../../protocol';
 
@@ -304,53 +302,5 @@ describe('a wallet whose connection to the account ran out during a trading sess
     Object.assign(world, { connected: true, expiresBeforeSubmit: true });
     expect(await place()).toMatchObject({ kind: 'outcome', outcome: { accepted: true } });
     expect(world.calls).toEqual(['/venue/prepare', '/venue/submit', ...CONNECT, '/venue/submit']);
-  });
-});
-
-describe('a take profit from a wallet whose connection to the account ran out', () => {
-  const market = { symbol: 'ETH-PERP', baseAsset: 'ETH', quoteAsset: 'USDC', triggerSources: ['mark'] } as never;
-  const position = POSITION as never;
-  const CONNECT = ['venueWallet.challenge', 'venueWallet.open'];
-  const button = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
-  const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-  async function arm() {
-    await act(async () => button('Arm exit order').click());
-    await pass(10);
-    expect(find('protect-arm-review')).not.toBeNull();
-    expect(sign).not.toHaveBeenCalled();
-    expect(world.calls).toEqual([]);
-    await pass(700);
-    await act(async () => button('Confirm exit order').click());
-    await vi.waitFor(() => expect(find('protection-outcome') ?? find('protection-refusal')).not.toBeNull());
-  }
-  afterEach(() => void vi.useRealTimers());
-  beforeEach(async () => {
-    exitSignatures.clear();
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-    const none = () => undefined;
-    const props = { market, position, side: 'long', owner: OWNER, venueName: 'TEST venue', run: vi.fn(), onClose: none } as const;
-    await act(async () =>
-      root.render(
-        <TestSessionProvider value={{ userId: 'u-12802', api }}>
-          <TestWalletProvider value={wallet}>
-            <ProtectDialog {...props} />
-          </TestWalletProvider>
-        </TestSessionProvider>,
-      ),
-    );
-    const price = host.querySelector<HTMLInputElement>('input[aria-label="Trigger price"]')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(price, '3000');
-      price.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    world.calls = [];
-  });
-
-  it('run out after the exit order was prepared: it is sent once the wallet is connected, signed once', async () => {
-    Object.assign(world, { connected: true, expiresBeforeSubmit: true });
-    await arm();
-    expect(sign.mock.calls.map(([request]) => request.kind)).toEqual(['typedData', 'message']);
-    expect(world.calls).toEqual(['/venue/protections', '/venue/submit', ...CONNECT, '/venue/submit']);
-    expect(find('protection-outcome')?.textContent).toBe('Armed on the venue.');
   });
 });

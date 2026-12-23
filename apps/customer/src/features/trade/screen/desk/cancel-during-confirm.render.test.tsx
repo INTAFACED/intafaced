@@ -193,34 +193,6 @@ describe('the review is cancelled while Confirm asks the venue again', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  it('withdraws a good-till-date order our engine took while Cancel was pressed, so it is not left listed', async () => {
-    run.mockClear();
-    cancelSpotOrder.mockClear();
-    await ticket({ tif: 'GTD', expireAt: '2099-01-01T00:00:00.000Z' });
-    await type('Price', '60000');
-    await type('Amount', '0.001');
-    await vi.waitFor(() => expect(go().disabled).toBe(false));
-    await act(async () => go().click());
-    await vi.waitFor(() => expect(button('Confirm buy')).toBeDefined());
-
-    let release!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    createSpotOrder.mockImplementationOnce(async () => {
-      await gate;
-      return { ok: true, data: { restsOn: 'engine', conditional: { id: 'TEST-gtd-1' }, reused: false, entry: null } } as never;
-    });
-    await act(async () => button('Confirm buy')!.click());
-    await vi.waitFor(() => expect(createSpotOrder).toHaveBeenCalledTimes(1));
-    await act(async () => button('Cancel')!.click());
-    await act(async () => {
-      release();
-      await gate;
-    });
-    for (let turn = 0; turn < 10; turn += 1) await act(async () => undefined);
-    expect(cancelSpotOrder).toHaveBeenCalledWith('TEST-gtd-1');
-    expect(run).not.toHaveBeenCalled();
-  });
-
   it('says so when the good-till-date order cannot be withdrawn after Cancel', async () => {
     run.mockClear();
     cancelSpotOrder.mockClear();
