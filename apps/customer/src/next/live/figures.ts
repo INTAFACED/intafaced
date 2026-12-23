@@ -1,5 +1,9 @@
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
-import { add, compare, dec, ratio, str, sub, times, ZERO } from '../../data/decimal';
+import { add, compare, dec, ratio, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
+import { restingExits } from '../../features/trade/screen/futures/exit-figures';
+import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
+import { metFirst } from './orders/guards';
+import { leaves, type SoFar } from './orders/so-far';
 import type { Book, Dec, Exit, Level, Position, Time, WhatIf } from '../plug';
 
 const DAY_MS = 86_400_000;
@@ -149,5 +153,43 @@ export function queue(atOnce: number): <T>(run: () => Promise<T>, first?: boolea
       if (next) next();
       else running -= 1;
     }
+  };
+}
+
+/** What leaving costs in hundredths of a percent, and what the trade paid and closed until now. Null: not known. */
+export interface Trade {
+  readonly sum: SoFar | null;
+  readonly bps: Scaled | null;
+}
+
+/**
+ * The stop or the target a position shows: the one the price meets first, with what all of them make, each for what it closes and none
+ * after a liquidation. The whole trade has a figure only when they close all of it.
+ */
+export function exitTold(
+  position: VenuePosition,
+  orders: readonly VenueOrder[],
+  role: 'stop_loss' | 'take_profit',
+  { sum, bps }: Trade,
+): Exit | null {
+  const all = restingExits(position, orders, role);
+  const kind = role === 'stop_loss' ? 'stop' : 'target';
+  const end = position.liquidationPrice.known ? position.liquidationPrice.value : null;
+  const { parts, bare } = metFirst(position, all, kind, end);
+  // One that comes too late is still there: it is shown, and closes nothing.
+  const first = parts[0] ?? metFirst(position, all, kind, null).parts[0];
+  if (!first) return null;
+  const size = dec(position.size) ?? ZERO;
+  const entry = dec(position.entryPrice) ?? ZERO;
+  const makes = bare > ZERO || bps === null ? null : sumOf(parts.map((one) => leaves(position, one.size, one.at, bps)));
+  const moved = sumOf(parts.map((one) => times(sub(dec(one.at)!, entry), dec(one.size)!)));
+  return {
+    orderId: first.order.venueClientOrderId ?? first.order.venueOrderId ?? '',
+    trigger: first.at,
+    result: makes === null || !sum ? null : str(add(dec(sum.net)!, makes)),
+    open: str(position.side === 'long' ? moved : -moved),
+    ...(makes !== null && sum?.parted ? { rest: str(makes) } : {}),
+    // rounded down: never said to cover more than it does
+    ...(bare > ZERO ? { covers: str((sub(size, bare) * SCALE) / size) } : {}),
   };
 }

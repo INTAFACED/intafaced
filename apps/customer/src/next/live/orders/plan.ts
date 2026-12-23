@@ -1,4 +1,4 @@
-import { add, compare, dec, div2, str, sub, ZERO } from './amounts';
+import { add, compare, dec, div2, str, ZERO } from './amounts';
 import {
   canonical,
   draftId,
@@ -17,7 +17,18 @@ import type { Draft, Preview } from '../../plug';
 import type { Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { isExit } from './guards';
-import { blank, exitsOn, judgeClose, judgeOpen, judgeProtect, leverageFor, protectionIn, type ExitChange, type Found } from './rules';
+import {
+  blank,
+  coverWords,
+  judgeClose,
+  judgeOpen,
+  judgeProtect,
+  leverageFor,
+  protectionIn,
+  standing,
+  type ExitChange,
+  type Found,
+} from './rules';
 import { cents, coinOf, shown, type Refusal } from './words';
 
 /** What sending does, one step after another. Each may leave the browser once, and each gets an answer of its own. */
@@ -73,6 +84,8 @@ export interface Plan {
   readonly closes: boolean;
   /** Judged again on what is true just before sending. Null: it still holds. */
   readonly again: (now: Facts) => Refusal | null;
+  /** The same review where the exchange itself says at which price it would close the position by force afterwards. Null: at none. */
+  readonly ending?: (end: string | null) => Pick<Plan, 'preview' | 'words'>;
 }
 
 let counter = 0;
@@ -216,19 +229,22 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}`
     : '';
   steps.push({ do: 'order', words: entry, intent, together });
-  const words = [
-    ...before,
-    entry,
-    stop ? `Stop at ${shown(stop)}${costs}.` : 'It has no stop.',
-    ...(target ? [`Target at ${shown(target)}.`] : []),
-  ].join(' ');
+  const say = (made: Preview) => ({
+    preview: made,
+    words: [
+      ...before,
+      entry,
+      stop ? `Stop at ${shown(stop)}${costs}.` : bareWords(made, coin, order.rests, market.quoteAsset),
+      ...(target ? [`Target at ${shown(target)}.`] : []),
+    ].join(' '),
+  });
   const fixed = { ...draft, size: { in: 'base', amount: order.size } } as const;
   return {
     ok: true,
     plan: {
       market: market.symbol,
-      preview,
-      words,
+      ...say(preview),
+      ending: (end) => say(order.ending(end)),
       steps,
       spends: true,
       closes: false,
@@ -239,6 +255,19 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       },
     },
   };
+}
+
+/** What stands behind an order that brings no stop of its own: nothing, or the stops of the position it adds to. */
+function bareWords({ stops, ifStop }: Preview, coin: string, rests: boolean, quote: string): string {
+  const [closes, of] = [dec(stops?.covers) ?? ZERO, dec(stops?.of) ?? ZERO];
+  if (closes <= ZERO) return 'It has no stop.';
+  const what = closes < of ? 'what they close' : 'the whole trade';
+  const makes = ifStop
+    ? [
+        `If they fire, ${what} ${ifStop.startsWith('-') ? 'loses' : 'makes'} about ${cents(ifStop).replace('-', '')} ${quote}, fees included.`,
+      ]
+    : [];
+  return ['It brings no stop of its own.', coverWords({ closes, of }, coin, rests), ...makes].join(' ');
 }
 
 export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Planned {
@@ -455,7 +484,6 @@ function planLeverage(draft: Extract<Draft, { do: 'leverage' }>, f: Facts): Plan
 
 /** What a stop has to cover once an order is in: the whole position, less what its resting stops cover already. */
 export function stillOpen(position: VenuePosition, orders: readonly VenueOrder[]): string | null {
-  const resting = exitsOn(position, orders, 'stop_loss').reduce((sum, o) => add(sum, dec(o.remaining) ?? ZERO), ZERO);
-  const rest = sub(dec(position.size) ?? ZERO, resting);
-  return rest > ZERO ? str(rest) : null;
+  const { bare } = standing(position, orders, 'stop_loss');
+  return bare > ZERO ? str(bare) : null;
 }

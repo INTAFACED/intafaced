@@ -69,6 +69,8 @@ export function exchange() {
     /** Whether a stop can get another price without becoming another order. The real exchange can't. */
     movesInPlace: false,
     cancelsPerAction: 20,
+    /** What the exchange takes from an order that trades at once, in hundredths of a percent. */
+    taker: '4.5',
     /** How many reads still show a position after it closed. */
     slow: 0,
     submits: 0,
@@ -297,7 +299,7 @@ export function exchange() {
         triggerSources: ['mark'],
         marginAssets: ['USDC'],
         mark: { known: true, value: str(price.get(one.symbol)!) },
-        takerFeeBps: { known: true, value: '4.5' },
+        takerFeeBps: { known: true, value: state.taker },
         makerFeeBps: { known: true, value: '1.5' },
         feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
         initialMarginBps: null,
