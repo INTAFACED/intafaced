@@ -377,9 +377,10 @@ export function setPriceAlertActive(
   );
 }
 
+/** Its detail is the order somebody just answered, if that is what changed. */
 export const WAITS_CHANGED = 'intafaced:waits-changed';
-const announced = <T>(result: ApiResult<T>): ApiResult<T> => {
-  if (result.ok) window.dispatchEvent(new Event(WAITS_CHANGED));
+const announced = <T>(result: ApiResult<T>, answered: string | null = null): ApiResult<T> => {
+  if (result.ok) window.dispatchEvent(new CustomEvent(WAITS_CHANGED, { detail: answered }));
   return result;
 };
 
@@ -393,7 +394,7 @@ export const createWait = async (api: ApiClient, wait: NewWait, userId: string):
   );
 
 export const answerWait = async (api: ApiClient, id: string, answer: 'opened' | 'passed'): Promise<ApiResult<{ alert: PriceAlert }>> =>
-  announced(await api.call(NOTIFY_ANSWER_WAIT, { id, answer }));
+  announced(await api.call(NOTIFY_ANSWER_WAIT, { id, answer }), id);
 
 export const deletePriceAlert = (api: ApiClient, id: string): Promise<ApiResult<{ deleted: boolean }>> =>
   api.call(NOTIFY_DELETE_ALERT, { id });
