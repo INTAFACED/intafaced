@@ -596,6 +596,35 @@ describe('the stop its owner asked for', () => {
     expect(words).toContain(`you lose about ${loss.replace('-', '')} USDC`);
   });
 
+  it('says that fees are missing when nobody can say what this person pays', async () => {
+    const w = world();
+    w.venue.feeTier = vi.fn(async () => lost) as never;
+    const { preview, words } = await reviewed(w.tab());
+    expect(words).toContain('before fees');
+    expect(words).not.toContain('fees included');
+    expect(preview.ifStop).toBeNull();
+  });
+
+  it('says what the whole position makes at a stop that moves, with the fees in and out', async () => {
+    const w = world();
+    const tab = w.tab();
+    await tab.send(await reviewed(tab));
+    const draft = { do: 'protect', market: 'ETH-PERP', stop: '2950', target: 'keep' } as const;
+    const { preview, words } = await reviewed(tab, draft);
+    expect(words).toContain('Move the stop of your ETH long from 2,900 to 2,950.');
+    expect(preview.ifStop).toBe('-26.63625');
+    w.venue.feeTier = vi.fn(async () => lost) as never;
+    expect((await reviewed(w.tab(), draft)).preview.ifStop).toBeNull();
+  });
+
+  it('says what this order alone loses at its stop when there is a position already', async () => {
+    const tab = world().tab();
+    await tab.send(await reviewed(tab));
+    const { preview, words } = await reviewed(tab);
+    expect(words).toContain('this order loses about');
+    expect(preview.ifStop).toBeNull();
+  });
+
   it('opens nothing and closes nothing while the market only takes cancels', async () => {
     const w = world();
     const tab = w.tab();

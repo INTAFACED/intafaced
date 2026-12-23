@@ -57,6 +57,8 @@ export interface OpenOrder {
   readonly exits: readonly ExitLeg[];
   /** It waits in the book, so it can fill in parts. */
   readonly rests: boolean;
+  /** What this order alone makes where its stop fires, and whether every fee is counted in it. */
+  readonly atStop: ReturnType<typeof exitResultAt>;
 }
 export interface Judged<T> {
   readonly problems: readonly Found[];
@@ -385,7 +387,10 @@ export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Ju
     stepAt: (near: string) => priceStepOf(market, near),
   } as const;
   const exitAt = (kind: ExitLeg[0]) => exits.find(([one]) => one === kind)?.[1] ?? null;
-  const resultAt = (at: string | null) => (at === null ? null : (exitResultAt(at, basis)?.money ?? null));
+  const resultAt = (at: string | null) => (at === null ? null : exitResultAt(at, basis));
+  const atStop = resultAt(exitAt('stop_loss'));
+  /** The contract's figure is the whole position with its fees. Without a rate, or beside what is held already, that isn't known here. */
+  const whole = (one: ReturnType<typeof resultAt>) => (one?.afterFees && !held ? one.money : null);
   const now = short(f);
   /** An account that isn't known stays unknown, and so does one that a cost nobody knows comes off. */
   const less = (from: string | null, by: string | null) =>
@@ -409,15 +414,15 @@ export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Ju
     inAndOut: inAndOut(depth, size, taker === null ? null : sumDecimals([taker, builderBps ?? '0'])),
     liquidation: { before: preview.liquidation.before, after: liquidation },
     ...(never ? { noLiquidationAfter: true } : {}),
-    ifStop: resultAt(exitAt('stop_loss')),
-    ifTarget: resultAt(exitAt('take_profit')),
+    ifStop: whole(atStop),
+    ifTarget: whole(resultAt(exitAt('take_profit'))),
     after: {
       equity: less(now.equity, fee),
       free: less(now.free, cost),
       marginUsed: more(now.marginUsed, figures?.margin ?? null),
     },
   };
-  const order: OpenOrder = { side, type: draft.kind, size, price, exits, rests };
+  const order: OpenOrder = { side, type: draft.kind, size, price, exits, rests, atStop };
   return { problems, order: problems.some((one) => one.weight === 'stops') ? null : order, preview: known };
 }
 
@@ -594,6 +599,9 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
   }
   if (problems.length === 0 && changes.length === 0)
     problems.push({ field: 'stop', code: 'next.no_change', words: 'That is where it already is.', weight: 'stops' });
+  // In at the taker's rate too: what the entry did cost can only be less.
+  const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
+  const rate = taker === null ? null : sumDecimals([taker, f.status.builder?.feeBps ?? '0']);
   const at = (role: ExitLeg[0]) => {
     const change = changes.find((one) => one.role === role && one.kind !== 'drop');
     const price = change && 'at' in change ? change.at : null;
@@ -601,11 +609,12 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
       side: entry,
       entry: position.entryPrice,
       size: position.size,
-      entryFeeBps: null,
-      exitFeeBps: null,
+      entryFeeBps: rate,
+      exitFeeBps: rate,
       stepAt: () => market.tickSize,
     } as const;
-    return price === null ? null : (exitResultAt(price, basis)?.money ?? null);
+    const there = price === null ? null : exitResultAt(price, basis);
+    return there?.afterFees ? there.money : null;
   };
   return {
     problems,

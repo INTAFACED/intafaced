@@ -468,7 +468,9 @@ export function useFreshStep(answer: { asOf: string } | null | undefined, stepMs
 }
 
 function useClock<V>(answer: { asOf: string } | null | undefined, pick: (iso: string) => V): V | null {
-  const clock = useMemo(() => clockOf(answer), [answer]);
+  // the same answer can get another read behind it, such as one that was read ahead: then the clock is that read's
+  const entry = answer ? answers.get(answer) : undefined;
+  const clock = useMemo(() => clockOf(answer, entry), [answer, entry]);
   const now = () => {
     const at = clock.asOf();
     return at === null ? null : pick(at);
@@ -477,8 +479,10 @@ function useClock<V>(answer: { asOf: string } | null | undefined, pick: (iso: st
 }
 
 /** The clock of the read an answer came from: it moves on while the figures stay the same. */
-export function clockOf(answer: { asOf: string } | null | undefined): { asOf(): string | null; watch(changed: () => void): () => void } {
-  const entry = answer ? answers.get(answer) : undefined;
+export function clockOf(
+  answer: { asOf: string } | null | undefined,
+  entry = answer ? answers.get(answer) : undefined,
+): { asOf(): string | null; watch(changed: () => void): () => void } {
   return {
     asOf: () => (answer ? (entry && entry.snapshot.data === answer && entry.asOf ? entry.asOf : answer.asOf) : null),
     watch(changed) {

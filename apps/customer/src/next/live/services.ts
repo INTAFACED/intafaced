@@ -189,15 +189,14 @@ export const made = derive((get) => {
  * The address this person trades from: the connected wallet, or else the one made for them. `unknown` while that is
  * still being read, so that nobody is told they have no positions before we know whose to read.
  */
-export const owner = derive((get): { address: string | null; from: 'connected' | 'made' | null; unknown: boolean } => {
+export const owner = derive((get): { address: string | null; unknown: boolean } => {
   const user = get(userId);
-  if (user === null) return { address: null, from: null, unknown: get(signIn).restoring };
-  const { status, address, chainId } = get(walletNow);
-  const chain = get(venueStatus).up?.chainId ?? null;
-  if (status === 'connected' && address && (chain === null || chain === chainId))
-    return { address: address.toLowerCase(), from: 'connected', unknown: false };
+  if (user === null) return { address: null, unknown: get(signIn).restoring };
+  // Whatever network it is on: it is the one an order goes out from, and signing asks it to change its network.
+  const { status, address } = get(walletNow);
+  if (status === 'connected' && address) return { address: address.toLowerCase(), unknown: false };
   const { data } = get(madeWallet(user));
   const own = data?.value.wallet?.address;
-  if (own) return { address: own.toLowerCase(), from: 'made', unknown: false };
-  return { address: null, from: null, unknown: !data || status === 'restoring' };
+  if (own) return { address: own.toLowerCase(), unknown: false };
+  return { address: null, unknown: !data || status === 'restoring' };
 });

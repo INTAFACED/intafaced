@@ -182,13 +182,16 @@ function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth: Depth 
   const wanted = leverageFor(draft, f);
   if (wanted.changes && wanted.leverage) steps.push(leverageStep(f, wanted.leverage));
   const before = steps.map((step) => step.words);
+  const lost = order.atStop?.money ? cents(order.atStop.money).replace('-', '') : null;
+  const fees = order.atStop?.afterFees ? 'fees included' : "before fees: what you pay in fees can't be read right now";
+  const costs = lost
+    ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}`
+    : '';
   steps.push({ do: 'order', words: entry, intent, together });
   const words = [
     ...before,
     entry,
-    stop
-      ? `Stop at ${shown(stop)}${preview.ifStop ? `: if it fires there, you lose about ${cents(preview.ifStop).replace('-', '')} ${market.quoteAsset}, fees included` : ''}.`
-      : 'It has no stop.',
+    stop ? `Stop at ${shown(stop)}${costs}.` : 'It has no stop.',
     ...(target ? [`Target at ${shown(target)}.`] : []),
   ].join(' ');
   const fixed = { ...draft, size: { in: 'base', amount: order.size } } as const;
