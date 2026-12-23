@@ -1,19 +1,20 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { followedStop, hurtFixture, stopOrder, waitingOrder } from '../features/trade/risk/__fixtures__/hurt-fixture';
-import type { OwnRisk, VenueOrder } from '../features/trade';
+import type { OwnRisk } from '../features/trade';
 import { searchAnswerCopy } from './search-answer-copy';
 import type { AnswerRow } from './search-answers';
 import { readAsk } from './search-ask';
 import { answerRisk, type RiskWorld } from './search-hurt';
 import { searchHurtCopy } from './search-hurt-copy';
 
-type Own = { orders?: readonly VenueOrder[] | null; protections?: OwnRisk['account']['protections'] } & Partial<OwnRisk>;
+type Account = OwnRisk['account'];
+type Own = Partial<Pick<Account, 'orders' | 'protections' | 'markets'>> & Partial<OwnRisk>;
 
 function ask(name: Parameters<typeof hurtFixture>[0] | 'nothing', typed: string, over: Own & { hidden?: boolean; all?: boolean } = {}) {
-  const { hidden = false, all = false, orders = [], protections = [], ...own } = over;
   const base = hurtFixture(name === 'nothing' ? 'isolated' : name);
-  const account = { ...base, orders, protections, positions: name === 'nothing' ? [] : base.positions };
+  const { hidden = false, all = false, orders = [], protections = [], markets: listing = base.markets, ...own } = over;
+  const account = { ...base, orders, protections, markets: listing, positions: name === 'nothing' ? [] : base.positions };
   const markets = base.markets!.map(({ symbol }) => {
     const coin = symbol.replace(/^xyz:|-PERP$/g, '');
     return { symbol, name: symbol, coin, coinName: coin, perp: true, last: '1', lot: '0.001', desk: `/trade/futures/${symbol}` };
@@ -162,6 +163,51 @@ it('going offline: what waits at the exchange, what needs our server, and what a
   expect(said['CRCL short: stop at 95.000']).toContain('Waits at the exchange');
   expect(said['ETH short: stop at 1,900.00']).toContain('only works while our server follows the price');
   expect(said['GOLD short has no stop']).toContain('Nothing closes it while you are away');
+});
+
+// Catches: a read that failed said as good news: nothing follows an outside price, nothing is held, nothing would close.
+describe('what didn’t load is never said to be nothing', () => {
+  it('the weekend, without the orders or without the list of markets', () => {
+    expect(ask('nothing', 'weekend').note).toContain('Nothing you hold or have waiting follows an outside price');
+    expect(ask('nothing', 'weekend', { orders: null })).toMatchObject({
+      rows: [],
+      note: 'Your waiting orders didn’t load, so they are not in this answer.',
+    });
+    expect(ask('sharedStocks', 'weekend', { markets: null })).toMatchObject({
+      rows: [],
+      note: 'The list of markets didn’t load, so when an outside price stops is not known.',
+    });
+    expect(ask('sharedStocks', 'what can hurt me', { markets: null }).note).toContain('when an outside price stops is not known');
+    expect(ask('nothing', 'weekend', { orders: null, markets: null, reading: true }).note).toBe('Still reading the rest.');
+  });
+
+  it('a move of stocks or coins, when the list of markets doesn’t say which is which', () => {
+    const { rows, note } = ask('isolated', 'what if stocks fall 5%', { markets: null });
+    expect([rows, note]).toEqual([[], 'Whether these are stocks is not known, so they are not counted: HOOD short.']);
+    expect(ask('isolated', 'what if stocks fall 5%', { markets: null, reading: true }).note).toBe('Still reading the rest.');
+    expect(ask('isolated', 'what if crypto falls 5%').note).toBe('You have no open position in coins.');
+    const some = ask('sharedStocks', 'what if stocks rise 1%', {
+      markets: hurtFixture('sharedStocks').markets!.filter(({ symbol }) => symbol !== 'xyz:TSLA-PERP'),
+    });
+    expect(some.note).toContain('Whether these are stocks is not known, so they are not counted: TSLA short.');
+  });
+
+  it('a move, when the stops didn’t load: nothing is said to stay open or to close nothing', () => {
+    const unread = { orders: null, protections: null };
+    const { rows, note } = ask('sharedStocks', 'what if nvda rises 1%', unread);
+    expect(note).toContain('Your stops and waiting orders didn’t load');
+    expect(rows[0]!.hint).not.toContain('Stays open');
+    const all = ask('sharedStocks', 'what can hurt me', unread).rows;
+    expect(all.find((row) => row.key === 'crash:5')!.hint).toMatch(/Your stops didn’t load\.$/);
+    expect(JSON.stringify(all)).not.toContain('Closes nothing');
+  });
+
+  it('going offline, without the auto-cancel or the spot orders', () => {
+    const orders = [stopOrder('xyz:HOOD-PERP', 'buy', '89', '0')];
+    const row = ask('isolated', 'what can hurt me', { orders, cancelsAt: undefined }).rows.find((one) => one.key === 'offline');
+    expect(row!.hint).toBe('1 stop at the exchange keeps working. Whether auto-cancel is on didn’t load.');
+    expect(ask('nothing', 'what if i go offline', { spotOrders: null }).note).toContain('Your spot orders didn’t load.');
+  });
 });
 
 it('no word here promises that somebody is safe', () => {

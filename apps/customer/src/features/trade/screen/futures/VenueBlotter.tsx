@@ -244,16 +244,23 @@ export function Blotter({
       {t('All venues')}
     </Button>
   ) : null;
+  // Summit's panel is as wide as the screen, so its head holds this key. The other desks' panel is narrow: there it stands on the title's line,
+  // and on a phone on a line of its own.
   const hurtKey =
     only || (tab !== 'positions' && tab !== 'venues') ? null : (
-      <Button tone="bare" size="sm" onClick={() => void openSearch('what can hurt me')} data-testid="perps-what-can-hurt-me">
+      <Button
+        tone={summit ? 'bare' : 'secondary'}
+        size="sm"
+        onClick={() => void openSearch('what can hurt me')}
+        data-testid="perps-what-can-hurt-me"
+      >
         {t('What can hurt me')}
       </Button>
     );
   const headed =
-    hurtKey || venuesKey ? (
+    (summit && hurtKey) || venuesKey ? (
       <>
-        {hurtKey}
+        {summit ? hurtKey : null}
         {venuesKey}
       </>
     ) : null;
@@ -286,6 +293,7 @@ export function Blotter({
           label={t('Positions')}
         />
       )}
+      {summit ? null : hurtKey}
       {summit && !only ? <div className="pd-tabs-side" ref={setSide} /> : null}
       {headed && headKeys ? createPortal(headed, headKeys) : headKeys === undefined ? headed : null}
       {tab === 'venues' ? desk.allVenues : null}

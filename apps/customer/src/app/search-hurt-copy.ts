@@ -45,6 +45,9 @@ export const searchHurtCopy = defineCopy('customer.search-hurt', {
   Slip: 'In a fast move a stop can fill up to 10% past its price.',
   'Stops unread': 'Your stops and waiting orders didn’t load, so what they would do is not known.',
   'Stops unread short': 'Your stops didn’t load.',
+  'Orders unread': 'Your waiting orders didn’t load, so they are not in this answer.',
+  'Markets unread': 'The list of markets didn’t load, so when an outside price stops is not known.',
+  'Kind unknown': 'Whether these are {what} is not known, so they are not counted: {names}.',
   'Orders add': {
     one: 'A waiting order can still add to your positions',
     other: '{count} waiting orders can still add to your positions',
@@ -78,8 +81,10 @@ export const searchHurtCopy = defineCopy('customer.search-hurt', {
   'Orders can fill': { one: '{count} waiting order can still fill.', other: '{count} waiting orders can still fill.' },
   'Weekend none': 'Nothing you hold or have waiting follows an outside price that closes for a day or longer.',
   'Weekend unknown': 'When the outside price stops and comes back is not known for: {names}.',
-  'Band once': 'At first the price can move {band} from the last outside price, and that limit can move once.',
-  'Band more': 'At first the price can move {band} from the last outside price, and that limit can move {count} times.',
+  'Band moves': {
+    one: 'At first the price can move {band} from the last outside price, and that limit can move once.',
+    other: 'At first the price can move {band} from the last outside price, and that limit can move {count} times.',
+  },
   'Band fixed': 'The price can move {band} from the last outside price.',
   'Liquidation near': 'Liquidation at {price} is nearer than that.',
   'Stop can fill': 'Your stop at {price} can still fill.',

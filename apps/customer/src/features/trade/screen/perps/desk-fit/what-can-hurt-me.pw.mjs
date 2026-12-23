@@ -1,4 +1,4 @@
-import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, openTradeDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { openWindow, row, venueAnswers } from '../testing/command-window.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW } from '../../../../../../tests/demo-world/index.mjs';
@@ -110,14 +110,33 @@ test('"what can hurt me" names the late stop, agrees with the desk, and opens th
   expect(sent).toEqual([]);
 });
 
+// Catches: the button's words drawn over the chart above a narrow panel, or over the panel's own title and tabs.
+test('in the narrow panel of the Trade layout the button stands on the title’s line, clear of everything', async ({ page }) => {
+  await openTradeDesk(page, 1440, 900, () => held(page));
+  const panel = page.locator('section.pd-panel[data-type="positions"]');
+  const button = panel.getByTestId('perps-what-can-hurt-me');
+  await expect(button).toBeVisible();
+  await picture(page, 'trade-layout-1440');
+  const [mine, body, tabs] = await Promise.all(
+    [button, panel.locator('.pd-panel-body'), panel.getByRole('group', { name: 'Positions' })].map((one) => one.boundingBox()),
+  );
+  const title = await panel.locator('[data-panel-title]').evaluate((el) => {
+    const words = document.createRange();
+    words.selectNodeContents(el);
+    return words.getBoundingClientRect().right;
+  });
+  expect(mine.x).toBeGreaterThan(title);
+  expect(mine.x + mine.width).toBeLessThanOrEqual(body.x + body.width);
+  expect(mine.y).toBeGreaterThanOrEqual(body.y);
+  expect(mine.y + mine.height).toBeLessThanOrEqual(tabs.y);
+});
+
 // Catches: a phone where the button is missing, the lines are cut off, or the fix opens nothing.
 test('on a phone the button above the positions gives the same answer and the same review', async ({ page }) => {
   await openDesk(page, 390, 844, () => held(page));
   await showPart(page, 'Positions');
   const button = page.getByTestId('perps-what-can-hurt-me');
   await expect(button).toBeVisible();
-  const [mine, next] = await Promise.all([button.boundingBox(), page.getByTestId('perps-blotter-venues').boundingBox()]);
-  expect(next.x - (mine.x + mine.width), 'the two keys stand apart').toBeGreaterThanOrEqual(6);
   await picture(page, 'button-390');
   await button.click();
   await reads(page);

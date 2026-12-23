@@ -8,6 +8,7 @@ import {
   exitsOf,
   firstOut,
   isLive,
+  kindOf,
   liquidationDistance,
   moveBy,
   percentCosts,
@@ -15,7 +16,6 @@ import {
   stopToOffer,
   weekendOf,
   type Cover,
-  type HurtMarket,
   type LongClose,
   type MoveResult,
   type OwnRisk,
@@ -217,7 +217,8 @@ function withoutStop(world: World): VenuePosition[] {
     .sort((a, b) => (costs(b) > costs(a) ? 1 : costs(b) < costs(a) ? -1 : 0));
 }
 
-const stopsUnread = ({ own }: World) => !own.reading && (own.account.orders === null || own.account.protections === null);
+const stopsMissing = ({ own }: World) => own.account.orders === null || own.account.protections === null;
+const stopsUnread = (world: World) => !world.own.reading && stopsMissing(world);
 const stopsNote = (world: World, bare: readonly VenuePosition[]) =>
   stopsUnread(world) ? world.t('Stops unread') : !bare.length && !world.own.reading && world.t('All have stops');
 const slipNote = (world: World) =>
@@ -261,7 +262,7 @@ function waitingRow(world: World): AnswerRow[] {
 // The whole answer: a line for each thing that could cost the most, worst first.
 
 function everything(world: World): Answer {
-  const { t } = world;
+  const { t, own } = world;
   const bare = withoutStop(world);
   const first = firstRow(world);
   const others = bare.filter((position) => position !== first.position);
@@ -297,6 +298,7 @@ function everything(world: World): Answer {
       ten.liquidates && t('All it holds'),
       unknownNote(world, ten.result, '10%'),
       passedNote(world, ten.result),
+      hoursNote(world, weekendOf(own.account).unknown),
       t('All source'),
     ),
     choose: true,
@@ -367,6 +369,14 @@ function weekendRow(world: World): AnswerRow[] {
   ];
 }
 
+/** The markets whose hours nobody can say, named; every one of them when the list of markets didn't load. */
+function hoursNote(world: World, unknown: readonly string[]): string | false {
+  const { t, own } = world;
+  if (own.account.markets === null) return !own.reading && t('Markets unread');
+  const names = unknown.map((symbol) => coinOf(world, symbol));
+  return names.length > 0 && t('Weekend unknown', { names: namesOf(names, t) });
+}
+
 function weekend(world: World): Answer {
   const { t, own, window } = world;
   const { positions, orders, unknown } = weekendOf(own.account);
@@ -381,11 +391,7 @@ function weekend(world: World): Answer {
       label: nameOf(world, position),
       hint: sentence(
         from(close),
-        close.bandMoves === 0
-          ? t('Band fixed', { band })
-          : close.bandMoves === 1
-            ? t('Band once', { band })
-            : t('Band more', { band, count: close.bandMoves }),
+        close.bandMoves === 0 ? t('Band fixed', { band }) : t('Band moves', { band, count: close.bandMoves }),
         inside &&
           position.liquidationPrice.known &&
           t('Liquidation near', { price: priceOf(world, position.symbol, position.liquidationPrice.value) }),
@@ -409,14 +415,9 @@ function weekend(world: World): Answer {
     rows: [...held, ...waiting],
     note: sentence(
       shared,
-      !positions.length && !orders.length && !unknown.length && !own.reading && t('Weekend none'),
-      unknown.length > 0 &&
-        t('Weekend unknown', {
-          names: namesOf(
-            unknown.map((symbol) => coinOf(world, symbol)),
-            t,
-          ),
-        }),
+      !own.reading && own.account.orders === null && t('Orders unread'),
+      !own.reading && own.account.orders !== null && !positions.length && !orders.length && !unknown.length && t('Weekend none'),
+      hoursNote(world, unknown),
     ),
     choose: true,
   };
@@ -448,13 +449,13 @@ function closesWords(world: World, { closes, unknown }: MoveResult): string {
   const by = (what: MoveResult['closes'][number]['by']) =>
     closes.filter((one) => one.by === what).map((one) => nameOf(world, one.position));
   const [out, stopped, reached] = [by('liquidation'), by('stop'), by('target')];
-  return (
-    sentence(
-      out.length > 0 && t('Liquidates', { names: namesOf(out, t) }),
-      stopped.length > 0 && t('Stops close', { names: namesOf(stopped, t) }),
-      reached.length > 0 && t('Targets close', { names: namesOf(reached, t) }),
-    ) || t(unknown.length ? 'Closing unknown' : 'Closes nothing')
+  const said = sentence(
+    out.length > 0 && t('Liquidates', { names: namesOf(out, t) }),
+    stopped.length > 0 && t('Stops close', { names: namesOf(stopped, t) }),
+    reached.length > 0 && t('Targets close', { names: namesOf(reached, t) }),
   );
+  const nothing = unknown.length ? t('Closing unknown') : !stopsMissing(world) && t('Closes nothing');
+  return sentence(said || nothing, stopsUnread(world) && t('Stops unread short'));
 }
 
 function crashRow(world: World, percent: string): { row: AnswerRow; result: MoveResult; liquidates: boolean } {
@@ -478,23 +479,29 @@ function crashRow(world: World, percent: string): { row: AnswerRow; result: Move
 
 type MoveAsk = Extract<RiskAsk, { about: 'move' }>;
 
-const isStock = (market: HurtMarket | undefined) =>
-  market?.session.known === true && ['stocks', 'indices'].includes(market.session.value.schedule?.covers ?? '');
-const isCoin = (market: HurtMarket | undefined) =>
-  market !== undefined && !(market.listedBy.known && market.listedBy.value.kind === 'hip3');
-
 function moved(ask: MoveAsk, world: World): Answer {
   const { t, own, window } = world;
   const { account } = own;
-  const marketOf = (symbol: string) => account.markets?.find((one) => one.symbol === symbol);
+  const group = ask.group === 'all' ? null : ask.group;
   const moves = (symbol: string): boolean => {
     if (ask.group === 'all') return true;
-    if (ask.group) return ask.group === 'stocks' ? isStock(marketOf(symbol)) : isCoin(marketOf(symbol));
-    return listed(world, symbol)?.coin === ask.coin;
+    return group ? kindOf(account, symbol) === group : listed(world, symbol)?.coin === ask.coin;
   };
   const coin = ask.coin ? (window.markets.find((one) => one.coin === ask.coin)?.coinName ?? ask.coin) : '';
   const held = account.positions.filter((position) => moves(position.symbol));
-  if (!held.length) return say(t('No position in', { what: ask.coin ? coin : t(ask.group === 'stocks' ? 'stocks' : 'coins') }));
+  const what = ask.coin ? coin : t(group === 'stocks' ? 'stocks' : 'coins');
+  const unsorted = group ? account.positions.filter(({ symbol }) => kindOf(account, symbol) === null) : [];
+  const kindNote =
+    unsorted.length > 0 &&
+    !(own.reading && account.markets === null) &&
+    t('Kind unknown', {
+      what,
+      names: namesOf(
+        unsorted.map((one) => nameOf(world, one)),
+        t,
+      ),
+    });
+  if (!held.length) return say(unsorted.length ? kindNote || '' : t('No position in', { what }));
   const now = dec(held[0]!.markPrice);
   const target = 'price' in ask.by ? dec(ask.by.price) : null;
   const goes = target !== null && now !== null ? ratio(sub(target, now), now) : null;
@@ -502,7 +509,7 @@ function moved(ask: MoveAsk, world: World): Answer {
   const by = 'percent' in ask.by ? percentMove(ask.by.percent, ask.falls) : goes!;
   const result = moveBy(account, (symbol) => (moves(symbol) ? by : null));
   const percent = 'percent' in ask.by ? `${ask.by.percent}%` : '';
-  const what =
+  const move =
     'price' in ask.by
       ? t('Coin to', { coin, price: num.price(ask.by.price) })
       : t(`${ask.group ? GROUP_WORDS[ask.group] : 'Coin'} ${ask.falls ? 'falls' : 'rises'}`, { coin, percent });
@@ -520,7 +527,7 @@ function moved(ask: MoveAsk, world: World): Answer {
         hint: sentence(
           ...closes.map((one) => closingWords(world, one)),
           unsure && moves(position.symbol) ? unsureWords(world, position, by) : unsure && t('Ends unknown'),
-          !unsure && !closes.length && hurts && t('Stays open'),
+          !unsure && !closes.length && hurts && !stopsMissing(world) && t('Stays open'),
         ),
         icon: 'pulse',
         ...(change === null ? {} : { value: aboutOf(world, change) }),
@@ -530,8 +537,10 @@ function moved(ask: MoveAsk, world: World): Answer {
   return {
     rows,
     note: sentence(
-      t('Move total', { what, money: aboutOf(world, result.change).text }),
+      t('Move total', { what: move, money: aboutOf(world, result.change).text }),
       result.closes.some((one) => one.by === 'liquidation') && t('All it holds'),
+      stopsUnread(world) && t('Stops unread'),
+      kindNote,
       unknownNote(world, result),
       passedNote(world, result),
       result.reached.length > 0 && t('Orders on the way', { count: result.reached.length }),
@@ -579,6 +588,7 @@ function offlineRow(world: World): AnswerRow {
     hint: sentence(
       at('counts') > 0 && t('At exchange', { count: at('counts') }),
       at('counts') > 0 && Boolean(own.cancelsAt) && t('Cancel at', { time: when(own.cancelsAt!) }),
+      at('counts') > 0 && !own.reading && own.cancelsAt === undefined && t('Cancel unread'),
       at('server') > 0 && t('On server', { count: at('server') }),
       bare > 0 && t('Without stop', { count: bare }),
       stopsUnread(world) && t('Stops unread short'),
@@ -594,7 +604,12 @@ function offline(world: World): Answer {
   const { positions, orders } = own.account;
   const waits = orders?.some(isLive) ?? false;
   const spot = (own.spotOrders ?? []).filter((one) => one.triggerPrice !== null && (one.status === 'armed' || one.status === 'open'));
-  if (!positions.length && !spot.length && !waits) return say(t('No positions'));
+  const unread = sentence(
+    stopsUnread(world) && t('Stops unread'),
+    !own.reading && own.cancelsAt === undefined && t('Cancel unread'),
+    !own.reading && own.spotOrders === null && t('Spot unread'),
+  );
+  if (!positions.length && !spot.length && !waits) return say(sentence(t('No positions'), unread));
   const cancels: AnswerRow[] =
     own.cancelsAt && waits
       ? [
@@ -650,11 +665,7 @@ function offline(world: World): Answer {
   }));
   return {
     rows: [...cancels, ...held, ...onSpot],
-    note: sentence(
-      stopsUnread(world) && t('Stops unread'),
-      !own.reading && own.cancelsAt === undefined && t('Cancel unread'),
-      !own.reading && own.spotOrders === null && t('Spot unread'),
-    ),
+    note: unread,
     choose: true,
   };
 }

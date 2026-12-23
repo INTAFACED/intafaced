@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SCALE, dec } from '../../../data/decimal';
 import type { VenuePosition } from '../venue-api';
 import { followedStop, hurtFixture as account, stopOrder, waitingOrder } from './__fixtures__/hurt-fixture';
-import { addingOrders, coverOf, firstOut, moveBy, percentMove, stopToOffer, weekendOf, type HurtAccount } from './hurt';
+import { addingOrders, coverOf, firstOut, kindOf, moveBy, percentMove, stopToOffer, weekendOf, type HurtAccount } from './hurt';
 
 /** The one market moves this share of the way to the liquidation price the exchange reports; 1004 is just past it. */
 const toward = (position: VenuePosition, permille: bigint) => (symbol: string) => {
@@ -202,4 +202,30 @@ it('a missing stop is offered 3% away, or half way to the liquidation when that 
   expect(stopToOffer(btc({ liquidationPrice: { known: true, value: '96' } }))).toBe('98');
   expect(stopToOffer(btc({ side: 'short', liquidationPrice: { known: true, value: '110' } }))).toBe('103');
   expect(stopToOffer(btc({ liquidationPrice: { known: true, value: '101' } }))).toBeNull();
+});
+
+// Catches: a read that failed turned into a fact about the account.
+it('without the account’s mode, stocks and coins that may share a margin are named as unknown', () => {
+  const shared = (held: HurtAccount) => held.positions.filter((position) => position.marginMode === 'cross');
+  const unread = account('noPrice', { mode: null });
+  expect(moveBy(unread, falls('10'))).toMatchObject({ unknown: shared(unread), closes: [] });
+  expect(moveBy(account('noPrice', { mode: 'portfolio_margin' }), falls('10')).unknown).toHaveLength(8);
+  // The exchange's own markets share one margin in every mode.
+  const coins = account('mixed', { mode: null });
+  const own = { ...coins, positions: coins.positions.filter(({ symbol }) => !symbol.startsWith('xyz:')) };
+  expect(moveBy(own, falls('10')).unknown).toEqual(moveBy({ ...own, mode: 'unified' }, falls('10')).unknown);
+});
+
+it('a list of markets that didn’t load leaves the hours and the kind of every position unknown', () => {
+  const held = account('mixed', { markets: null });
+  const symbols = held.positions.map(({ symbol }) => symbol);
+  expect(weekendOf(held)).toMatchObject({ positions: [], orders: [], unknown: symbols });
+  expect(symbols.map((symbol) => kindOf(held, symbol))).toEqual(symbols.map(() => null));
+  // With the list, only gold is left: nobody publishes its hours.
+  expect(weekendOf(account('mixed')).unknown).toEqual(['xyz:GOLD-PERP']);
+  expect(['DOGE-PERP', 'xyz:NVDA-PERP', 'xyz:GOLD-PERP'].map((symbol) => kindOf(account('mixed'), symbol))).toEqual([
+    'crypto',
+    'stocks',
+    'other',
+  ]);
 });

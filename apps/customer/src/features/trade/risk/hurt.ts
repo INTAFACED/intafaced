@@ -30,6 +30,9 @@ const BPS = SCALE / 10_000n;
 const abs = (value: Scaled): Scaled => (value < ZERO ? -value : value);
 const smaller = (a: Scaled, b: Scaled): Scaled => (a < b ? a : b);
 
+/** Listed by somebody other than the exchange. The exchange names nobody for a market of its own. */
+const byOperator = ({ listedBy }: HurtMarket): boolean => listedBy.known && listedBy.value.kind === 'hip3';
+
 const marketOf = ({ markets }: Pick<HurtAccount, 'markets'>, symbol: string): HurtMarket | null =>
   markets?.find((one) => one.symbol === symbol) ?? null;
 
@@ -84,6 +87,19 @@ function memberOf(position: VenuePosition, market: HurtMarket | null): Member | 
   return { position, size: signed, mark, value: times(signed, mark), tiers: tiersOf(market), step: dec(market?.tickSize) ?? 1n };
 }
 
+/**
+ * Whether the account's mode is enough to say which positions share a margin. The exchange's own markets share one in every mode;
+ * another operator's depend on it, and in portfolio margin the margin rates don't say when the account runs out.
+ */
+const poolsKnown = ({ mode }: HurtAccount, members: readonly Member[], markets: HurtAccount['markets']): boolean =>
+  mode === 'standard' ||
+  mode === 'unified' ||
+  (mode === null &&
+    members.every(({ position }) => {
+      const market = marketOf({ markets }, position.symbol);
+      return market !== null && !byOperator(market);
+    }));
+
 const keeps = (member: Member, value: Scaled): Scaled => maintenanceMarginOf(member.tiers ?? [], abs(value));
 
 function liquidationWith(member: Member, spare: Scaled): Scaled | null {
@@ -132,6 +148,8 @@ function poolsOf(account: HurtAccount): Pool[] {
     const key = poolOf(position, market, account.mode);
     byKey.set(key, [...(byKey.get(key) ?? []), member]);
   }
+  const shared = [...byKey].flatMap(([key, members]) => (key.startsWith('own:') ? [] : members));
+  const known = poolsKnown(account, shared, account.markets);
   return [...byKey].map(([key, members]): Pool => {
     const only = members[0]!;
     if (key.startsWith('own:')) {
@@ -139,7 +157,7 @@ function poolsOf(account: HurtAccount): Pool[] {
       const result = dec(only.position.unrealisedPnl);
       return { shared: false, members, equity: posted === null || result === null ? null : add(posted, result) };
     }
-    const spare = spareOf(members, key === MAIN ? dec(account.crossAvailable) : null);
+    const spare = known ? spareOf(members, key === MAIN ? dec(account.crossAvailable) : null) : null;
     return {
       shared: true,
       members,
@@ -464,10 +482,18 @@ const closeOf = (market: HurtMarket | null): LongClose | null => {
   return market && close ? { symbol: market.symbol, ...close } : null;
 };
 
-/** A market that follows an outside price: it has published hours, or somebody other than the exchange runs it. */
-const followsOutside = (market: HurtMarket | null): boolean =>
-  market !== null &&
-  ((market.session.known && Boolean(market.session.value.schedule)) || (market.listedBy.known && market.listedBy.value.kind === 'hip3'));
+/** Whether a market may follow an outside price: it has published hours, an operator runs it, or it isn't in the list of markets. */
+const mayFollowOutside = (market: HurtMarket | null): boolean =>
+  market === null || (market.session.known && Boolean(market.session.value.schedule)) || byOperator(market);
+
+/** What a market is about, from its listing. Null when it isn't in the list of markets, or its operator doesn't say. */
+export function kindOf(account: Pick<HurtAccount, 'markets'>, symbol: string): 'stocks' | 'crypto' | 'other' | null {
+  const market = marketOf(account, symbol);
+  if (market === null) return null;
+  const covers = market.session.known ? market.session.value.schedule?.covers : undefined;
+  if (covers) return covers === 'stocks' || covers === 'indices' ? 'stocks' : 'other';
+  return byOperator(market) ? null : 'crypto';
+}
 
 export interface Weekend {
   readonly positions: readonly {
@@ -478,7 +504,7 @@ export interface Weekend {
     readonly inside: boolean;
   }[];
   readonly orders: readonly { readonly order: VenueOrder; readonly close: LongClose }[];
-  /** Held or ordered in a market whose hours nobody publishes. */
+  /** Held or ordered in a market whose hours nobody publishes, or that isn't in the list of markets. */
   readonly unknown: readonly string[];
 }
 
@@ -499,7 +525,7 @@ export function weekendOf(account: HurtAccount): Weekend {
     }),
     unknown: symbols.filter((symbol) => {
       const market = marketOf(account, symbol);
-      return followsOutside(market) && closeOf(market) === null;
+      return mayFollowOutside(market) && closeOf(market) === null;
     }),
   };
 }
