@@ -74,6 +74,8 @@ export const LEDGER_POST_ALLOWLIST = {
     escrowRefund: g('p2p', 'services/svc-p2p/src/p2p-service.ts'),
     escrowRelease: g('p2p', 'services/svc-p2p/src/p2p-service.ts'),
   },
+  // Posts nothing any more and opens no door. It stays named, so the recorded cases show every refusal.
+  'svc-pay': {},
   'svc-token': {
     stake: g('token', 'services/svc-token/src/token-service.ts'),
     unstake: g('token', 'services/svc-token/src/token-service.ts'),

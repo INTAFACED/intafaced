@@ -59,7 +59,7 @@ A new browser asks for a code "mailed" to `email-outbox.log` in the state folder
 
 ## Local test stand-ins
 
-No agreement or quiz gates a futures open (owner decision 2026-10-27); `TEST_FUTURES_OI_LIMITS` in `local-test-gates.mjs` sets open-interest limits, and an open on a market with none refuses. Without the `terms`, `assets` and `deposit-terms` gates, Pay sends refuse `bank.personal_transfer_terms_unset` and the address book `bank.withdraw_network_unsupported`. `INTAFACED_SCREENING_FAIL_CLOSED=off` lets the TEST screening fixture count as "a list exists".
+No agreement or quiz gates a futures open (owner decision 2026-10-27); `TEST_FUTURES_OI_LIMITS` in `local-test-gates.mjs` sets open-interest limits, and an open on a market with none refuses. Without the `terms` and `assets` gates, Pay sends refuse `bank.personal_transfer_terms_unset` and the address book `bank.withdraw_network_unsupported`. `INTAFACED_SCREENING_FAIL_CLOSED=off` lets the TEST screening fixture count as "a list exists".
 
 Screening: Edge refuses every `/api/*` call with `edge.screening_unset` (503) until a sanctions list is set; the stack never invents one. A machine may hold the owner's approved TEST fixture at `~/.intafaced/local-test-stack/screening.local.json`: not counsel's list, never copied to staging or production.
 

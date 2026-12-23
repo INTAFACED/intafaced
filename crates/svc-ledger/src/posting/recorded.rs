@@ -1043,7 +1043,7 @@ pub const CATALOG: [Row; 108] = [
 ];
 
 /// `LEDGER_POST_ALLOWLIST`: `(service, [(recipe, module)])`, in the gate's order.
-pub const ALLOWLIST: [(&str, &[(&str, &str)]); 10] = [
+pub const ALLOWLIST: [(&str, &[(&str, &str)]); 11] = [
     (
         "svc-academy",
         &[
@@ -1124,6 +1124,7 @@ pub const ALLOWLIST: [(&str, &[(&str, &str)]); 10] = [
             ("escrowRelease", "p2p"),
         ],
     ),
+    ("svc-pay", &[]),
     ("svc-token", &[("stake", "token"), ("unstake", "token")]),
     (
         "svc-trade",

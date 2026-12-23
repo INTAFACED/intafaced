@@ -8,6 +8,7 @@
     "svc-mining-pool",
     "svc-ops",
     "svc-p2p",
+    "svc-pay",
     "svc-token",
     "svc-trade",
     "svc-unknown"

@@ -93,7 +93,7 @@ it('lets a message lead to a Web3 room, but never to the Team desk, and never ma
 // Catches: a notice, push or email that leads to a page that left the app or was never in it, to the Team desk, the sign-in page or another website, or to the wrong tab; svc-notify writes its links as text, so no type ties them to the room table.
 it('every link svc-notify writes opens a page the app has', () => {
   const asking = new Set<string>();
-  for (const file of ['events.ts', 'market-halt-notice.ts', 'alerts/service.ts', 'alerts/waits.ts', 'merchant-email/merchant-email.ts']) {
+  for (const file of ['events.ts', 'market-halt-notice.ts', 'alerts/service.ts', 'alerts/waits.ts']) {
     const source = readFileSync(new URL(`../../../../services/svc-notify/src/${file}`, import.meta.url), 'utf8');
     const links = [...source.matchAll(/\bhref: (?:'([^'\n]*)'|`([^`\n]*)`)|'(\/[^'\n]*)'|`(\/[^`\n]*)`/g)].map((found) =>
       found

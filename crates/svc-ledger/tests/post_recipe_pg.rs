@@ -3005,10 +3005,15 @@ fn pay_capture_outside_fees_and_refunds_book_once_each_and_unfunded_blank_rate_a
         "{}",
         body.compact()
     );
-    let (status, body) = pay(
-        &k,
-        &pay_merchant_fee("trade", "pay-mod-1", "100", Some(100)),
+    let wrong_module = pay_merchant_fee("trade", "pay-mod-1", "100", Some(100));
+    let (status, body) = pay(&k, &wrong_module);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.recipe_required")),
+        "{}",
+        body.compact()
     );
+    let (status, body) = k.keyed("svc-bank", "/trpc/postRecipe", &wrong_module);
     assert_eq!(
         (status, code(&body).as_deref()),
         (403, Some(CALLER_FORBIDDEN)),

@@ -7,7 +7,7 @@ Merchant payments, deposits, withdrawals, settlement, payouts, refunds, chargeba
 ## Who asks it what
 
 - **The app**: `withdrawal.limits` and `withdrawal.tierLimits`, Home's `workItems.list`, and the TEST money of a developer sandbox (`sandboxFunds.*`).
-- **Founders**: `founderAdmin.limits.*` publishes the withdrawal limits (setting or raising one needs a second founder; a limit nobody set refuses by name) and `accountControls.*` with `merchantState.*` freezes a business. Both need the signed founder, live identity entitlement and an interactive session with a second factor.
+- **Founders**: `founderAdmin.limits.*` publishes the withdrawal limits (setting or raising one needs a second founder; a limit nobody set refuses by name). The check a withdrawal has to pass (`limits/guards.ts`) waits here with its tests; no withdraw path is in the code. `accountControls.*` with `merchantState.*` freezes a business. Both need the signed founder, live identity entitlement and an interactive session with a second factor.
 - **svc-identity**: which payment permissions an owner or a team member holds, whether a business asks for a second factor, step-up grants, invitations sent to an email, and what is still open before an account closes. A failed read is a 503, never an empty list.
 - **svc-support, svc-ops, svc-bank, svc-ledger, svc-agents**: whose a record is, where a withdrawal went, the restore watermark, withdrawal addresses, deposits already recorded, custody items still open, and a business's refund and dispute counts.
 
