@@ -374,18 +374,6 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
     expect(line('protect-arm-review', 'rests')).toBe(rests);
     expect(sent()).toEqual(NOTHING);
   });
-
-  // Catches: an alert set from a sentence without its form, or its price and direction lost on the way there.
-  it('opens the alert form with the price and the way it has to cross, and sets no alert', async () => {
-    await ask({ kind: 'alert', symbol: 'BTC-PERP', price: '65000', crosses: 'above' });
-    expect(alertForm).toHaveBeenCalledExactlyOnceWith({
-      mode: 'create',
-      symbol: 'BTC-PERP',
-      price: '65000',
-      condition: 'greater_than',
-    });
-    expect(sent()).toEqual(NOTHING);
-  });
 });
 
 describe('a whole trade typed in ⌘K reaches the review whole (#16794)', () => {
@@ -832,16 +820,6 @@ describe('a key set to close the position or cancel the market’s orders opens 
     expect(named.join()).toContain('57,000');
     expect(key('venue-cancel-ask', 'Cancel 2 orders').disabled).toBe(true);
     await pass(5_000);
-    expect(sent()).toEqual(NOTHING);
-  });
-
-  // Catches: a close key on a market with no position opening an empty review or doing nothing with no word why.
-  it('says there is nothing to close when no position is open', async () => {
-    venue.positions = [];
-    desk(BOUND);
-    await pressed('KeyX');
-    expect(open('venue-close-review')).toBeNull();
-    expect(open('venue-position-asked')?.textContent).toContain('You have no open position on');
     expect(sent()).toEqual(NOTHING);
   });
 

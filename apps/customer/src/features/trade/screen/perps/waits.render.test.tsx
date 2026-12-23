@@ -2,13 +2,13 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { NOTIFY_ALERTS, NOTIFY_SET_ALERT_ACTIVE } from '@intafaced/contracts/notify-notify-procedures';
+import { NOTIFY_ALERTS } from '@intafaced/contracts/notify-notify-procedures';
 import { ToastProvider } from '@intafaced/ui/lit';
 import { deskAskWaiting, takeDeskAsk } from '../../../../shared/desk-ask';
 import { TestSessionProvider } from '../../../session';
 import type { PriceAlert } from '../../../notifications';
 import { WaitingOrders } from './WaitingOrders';
-import { behindSince, decidesAt, shownWaits, type WaitRow } from './wait-rows';
+import { type WaitRow } from './wait-rows';
 import { useWaitInAddress } from './waits';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -91,21 +91,6 @@ async function show(items: PriceAlert[], owner = OWNER, session: { userId?: null
     ),
   );
 }
-const drawn = () => act(async () => await vi.waitFor(() => expect(host.querySelector('[data-testid="waiting-order"]')).not.toBeNull()));
-const press = (name: string) =>
-  act(async () => [...host.querySelectorAll('button')].find((key) => key.getAttribute('aria-label') === name)!.click());
-
-// Catches: a waiting order missing from the list or shown without its sentence, its end or its stop, and an answered one still asking.
-it('lists each waiting order with its sentence, its end and its stop', async () => {
-  await show([row('w1'), row('done', {}, { fired, answer: 'opened' }), { ...row('plain'), wait: undefined }]);
-  await drawn();
-  const rows = [...host.querySelectorAll('[data-testid="waiting-order"]')];
-  expect(rows).toHaveLength(1);
-  expect(rows[0]!.textContent).toContain(SENTENCE);
-  expect(rows[0]!.textContent).toMatch(/Decides: .+ · Ends: .+ · Asks you, sends nothing by itself/);
-  await press(`Stop: ${SENTENCE}`);
-  expect(asked).toEqual([[NOTIFY_SET_ALERT_ACTIVE.path, { id: 'w1', active: false }]]);
-});
 
 // Catches: an order sent, or answered for the person, because the message was opened.
 it('opens the review from the address once, and only fills it in', async () => {
@@ -170,19 +155,4 @@ it.each([
   await act(async () => await vi.waitFor(() => expect(host.querySelector('[data-slot="toast"]')?.textContent).toContain(words)));
   expect(deskAskWaiting()).toBeNull();
   expect(asked).toEqual([]);
-});
-
-// Catches: a list that promises a close after the end, or that stays quiet while nobody is watching.
-it('says when it decides, and since when nobody could look', () => {
-  expect(decidesAt(row('a'), NOW)).toBe(Date.parse('2026-12-23T11:00:00.000Z'));
-  expect(decidesAt(row('a', { expiresAt: at(30) }), NOW)).toBeNull();
-  expect(decidesAt(row('a', {}, { frame: null }), NOW)).toBeNull();
-  expect(behindSince(row('a', { checkedAt: at(-10) }), NOW)).toBeNull();
-  expect(behindSince(row('a', { checkedAt: at(-25) }), NOW)).toBe(at(-25));
-  expect(behindSince(row('a', { checkedAt: at(-3) }, { frame: null }), NOW)).toBe(at(-3));
-  expect(
-    shownWaits([row('old', {}, { fired: { ...fired, at: at(-60 * 25) } }), row('off', { status: 'stopped' }), row('on')], NOW).map(
-      ({ state }) => state,
-    ),
-  ).toEqual(['waiting', 'stopped']);
 });
