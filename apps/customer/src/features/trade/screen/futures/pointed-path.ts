@@ -7,6 +7,8 @@ import { netAt, type FeeBasis } from './exit-figures';
 export interface PathResult {
   /** Null when it can't be known. A whole exit counts everything as closed at the price; a part, only what is closed by then. */
   readonly net: string | null;
+  /** How much of the position that result counts as closed: this exit, and what the orders on the way close before it. */
+  readonly closes: string | null;
   /** The orders that fill on the way, nearest first. */
   readonly met: readonly VenueOrder[];
   /** What this exit leaves open because of them. */
@@ -48,6 +50,7 @@ class Walked {
   private cost: bigint;
   private fees: bigint;
   private made = 0n;
+  closed: Scaled = ZERO;
 
   constructor(side: 'long' | 'short', whole: Scaled, entry: Scaled, basis: Basis) {
     this.held = side === 'long' ? whole : -whole;
@@ -71,6 +74,7 @@ class Walked {
       this.cost -= cost;
       this.fees -= fees;
       this.held += way * closes;
+      this.closed += closes;
     }
     const opens = amount - closes;
     this.held += way * opens;
@@ -102,6 +106,7 @@ export function onTheWay({
   const [from, price, whole, entry, closes] = [dec(mark), dec(to), dec(position.size), dec(position.entryPrice), dec(asked)];
   const plain: PathResult = {
     net: basis && asked !== null ? netAt(position, to, basis, { size: asked, before: '0' }) : null,
+    closes: asked,
     met: [],
     left: null,
   };
@@ -146,5 +151,6 @@ export function onTheWay({
   const left = walk.open === 0n ? null : { side: walk.open > 0n ? ('long' as const) : ('short' as const), size: str(size(walk.open)) };
   if (closes !== null && closes >= whole && left)
     walk.fill(left.side === 'long' ? 'sell' : 'buy', size(walk.open), price, rates.closeFeeBps);
-  return { net: basis?.ok && closes !== null && !guessed ? walk.net : null, met, left };
+  const closed = walk.closed < whole ? walk.closed : whole;
+  return { net: basis?.ok && closes !== null && !guessed ? walk.net : null, closes: closes === null ? null : str(closed), met, left };
 }

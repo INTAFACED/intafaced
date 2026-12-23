@@ -1,6 +1,6 @@
 import { displayAmount } from '../../../../shared/money';
 import { deskName } from '../../venue/desk-name';
-import { amountWithCoin } from '../../venue/own-step';
+import { amountWithCoin, averageAtStep } from '../../venue/own-step';
 import type { SendReview } from '../../venue/use-send-review';
 import { orderPrice, word } from '../../venue/VenueKit';
 import type { VenueOrder, VenuePreview } from '../../venue-api';
@@ -31,7 +31,7 @@ export function KeepSizesReview({
   const fee = (value: VenuePreview['venueFee'] | undefined) =>
     value?.known ? amountWithCoin(value.value.amount, value.value.asset, amount) : v('Not known');
   const line = (leg: KeepLeg) => {
-    const { position, market, intent, ask, part, quote, exits, opens } = leg;
+    const { position, market, intent, ask, part, quote, average, exits, opens } = leg;
     const coin = deskName(market.baseAsset);
     const goes = [...opens.filter((order) => order.venueClientOrderId !== null), ...exits];
     const stays = opens.filter((order) => order.venueClientOrderId === null);
@@ -72,7 +72,8 @@ export function KeepSizesReview({
           <span>{f('Flatten review our fee', { fee: fee(fees?.builderFee) })}</span>
         </span>
         <span className="lt-hint lt-num" data-line="result">
-          {t('Review result')}: {resultOf(leg)}
+          {average === null ? t('Review result worst') : t('Review result', { price: averageAtStep(average, [market.tickSize]) })}:{' '}
+          {resultOf(leg)}
         </span>
         {goes.map((order) => (
           <span key={order.venueClientOrderId} className="lt-hint lt-num" data-review-cancel={order.venueClientOrderId}>

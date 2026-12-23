@@ -12,6 +12,7 @@ import type { StartTrade } from './PointedTrade';
 import { acceptedMoves } from './accepted-moves';
 import { feeBasis, type FeeBasis } from './exit-figures';
 import { dec, str } from '../../../../data/decimal';
+import { displayAmount } from '../../../../shared/money';
 import { fakeHost } from './exit-lines-host.test-util';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 
@@ -133,6 +134,7 @@ function render(
                 owner={owner}
                 position={at}
                 openOrders={orders}
+                account={{ positions: held.positions, markets: [market] }}
                 basis={basis}
                 breakeven={vi.fn()}
                 breakevenBusy={false}
@@ -184,11 +186,11 @@ describe('a result at a price counts the orders that fill before the market gets
   });
   const pointed = () => document.querySelector<HTMLElement>('[data-testid="pointed-price"]');
   /** Puts the pointer on a price of the chart, as the chart itself reports it. */
-  function pointAt(orders: VenueOrder[], price: number) {
+  function pointAt(orders: VenueOrder[], price: number, more: { at?: VenuePosition; basis?: FeeBasis } = {}) {
     const heard: Parameters<typeof chart.chart.subscribeCrosshairMove>[0][] = [];
     chart = fakeHost();
     chart.chart.subscribeCrosshairMove = (hear) => void heard.push(hear);
-    render(orders, { startTrade: vi.fn() });
+    render(orders, { startTrade: vi.fn(), ...more });
     act(() => heard.forEach((hear) => hear({ point: { x: 200, y: 4000 - price }, seriesData: new Map() } as never)));
     return [pointed()?.dataset.net, pointed()?.textContent ?? null];
   }
@@ -208,6 +210,51 @@ describe('a result at a price counts the orders that fill before the market gets
     act(() => keyNamed('Move it here')!.click());
     await pass(10);
     expect([value('from'), value('to'), value('result')]).toEqual(['2900', '2800', '-100']);
+  });
+
+  // Catches: a stop offered, or a smaller loss promised, at a price the exchange liquidates the position before; every figure in it is a valid one.
+  it.each([
+    ['long', '50', '2800', { good: '2900', late: '2750', between: 2780, past: 2700 }, '200'],
+    ['short', '-50', '3400', { good: '3300', late: '3500', between: 3450, past: 3600 }, '100'],
+  ] as const)('past the liquidation of a %s the tag says so with what it costs, and offers no stop there', (side, made, end, to, takes) => {
+    const at = { ...position, side, marginMode: 'isolated', margin: '150', unrealisedPnl: made } as const;
+    const held = { ...at, liquidationPrice: { known: true, value: end } } as VenuePosition;
+    const stopAt = (price: string) => ({ ...exit('stop_loss', price), side: side === 'long' ? 'sell' : 'buy' }) as VenueOrder;
+    const said = ['', `Liquidated at ${displayAmount(end)} first · takes its whole margin, ${takes}.00 USDC`];
+    expect(pointAt([], to.past, { at: held })).toEqual(said);
+    expect(pointAt([stopAt(to.late)], to.past, { at: held })).toEqual(said);
+    expect(pointAt([stopAt(to.late)], to.between, { at: held })).toEqual(said);
+    expect(pointed()!.querySelectorAll('button')).toHaveLength(0);
+    expect(pointAt([stopAt(to.late)], Number(to.good), { at: held })[1]).toContain(`Stop here ${displayAmount(to.good)}`);
+    const [, first] = pointAt([stopAt(to.good)], to.past, { at: held });
+    expect(first).toMatch(new RegExp(`^Your stop at ${displayAmount(to.good)} comes first · \\S+ USDC$`));
+  });
+
+  // Catches: the loss at a liquidation given for a position that an order on the way makes another one, with another liquidation.
+  it('with an order that fills before the liquidation, the tag says that the result is not known', () => {
+    const at = { ...position, marginMode: 'isolated', liquidationPrice: { known: true, value: '2800' } } as VenuePosition;
+    expect(pointAt([waits('0xdip', 'buy', '2950')], 2700, { at })).toEqual([
+      '',
+      'Liquidation at 2,800 now · not known with your buy at 2,950',
+    ]);
+  });
+
+  // Catches: one result with two different R: the dollars count the order that fills on the way, the risk only what is sold here.
+  it('a half counts its R over all that is closed by then, and from no stop behind the liquidation', async () => {
+    const basis: FeeBasis = { ...NO_FEES, trade: '2026-12-19T09:00:00.000Z' };
+    const orders = [exit('stop_loss', '2900'), waits('0xtrim', 'sell', '3200', '0.25')];
+    const takes = async (key: RegExp, at: VenuePosition) => {
+      pointAt(orders, 3300, { at, basis });
+      act(() => [...pointed()!.querySelectorAll('button')].find((one) => key.test(one.textContent!))!.click());
+      await pass(10);
+      const says = review()!.querySelector('[data-line="result"]')!.textContent;
+      act(() => keyNamed('Cancel')!.click());
+      return says;
+    };
+    const near = { ...position, liquidationPrice: { known: true, value: '2500' } } as VenuePosition;
+    expect([await takes(/Take profit/, near), await takes(/Take half/, near)]).toEqual(['+125.00 USDC · +2.50R', '+125.00 USDC · +2.50R']);
+    const late = { ...position, liquidationPrice: { known: true, value: '2950' } } as VenuePosition;
+    expect(await takes(/Take half/, late)).toBe('+125.00 USDC · R not known');
   });
 
   // Catches: a review that repeats the figure of the tag without the order it counts, or sends on a figure that order has changed since.
