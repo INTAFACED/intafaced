@@ -142,14 +142,19 @@ export async function readBackLostCloses(venue: VenueApi, owner: string, row: Ro
   return settled.includes(true);
 }
 
+export async function quoteOf(venue: VenueApi, owner: string, intent: OrderIntent): Promise<CloseQuote | null> {
+  const quote = await orNull(venue.preview(owner, intent, { maxMs: 0 }), QUOTE_MAX_MS);
+  if (quote?.ok) return { fees: quote.data.value };
+  return quote && heldReadSeconds(quote) === null && quote.code ? { refuses: quote.message } : null;
+}
+
 export async function quotesOf(venue: VenueApi, owner: string, legs: readonly FlattenLeg[]): Promise<ReadonlyMap<string, CloseQuote>> {
   const quotes = new Map<string, CloseQuote>();
   await Promise.all(
     legs.map(async (leg) => {
       if (leg.kind === 'cancel' || leg.checking) return;
-      const quote = await orNull(venue.preview(owner, closeIntent(leg), { maxMs: 0 }), QUOTE_MAX_MS);
-      if (quote?.ok) quotes.set(leg.id, { fees: quote.data.value });
-      else if (quote && heldReadSeconds(quote) === null && quote.code) quotes.set(leg.id, { refuses: quote.message });
+      const quote = await quoteOf(venue, owner, closeIntent(leg));
+      if (quote) quotes.set(leg.id, quote);
     }),
   );
   return quotes;

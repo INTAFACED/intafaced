@@ -14,8 +14,9 @@ export {
   useVenueMarketStates,
   venueListingStatuses,
   venueMarketRow,
+  withDayRange as withRange,
 } from '../../../../data';
-export type { Decimal, Loadable, MarketRow as MarketData, TickerRow, VenueDay } from '../../../../data';
+export type { Decimal, Loadable, MarketRow as MarketData, TickerRow, DayRange, VenueDay } from '../../../../data';
 
 export { isHiddenPath } from '../../../../app/feature-registry';
 export { navigate } from '../../../../app/location';

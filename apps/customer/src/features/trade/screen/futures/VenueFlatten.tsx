@@ -2,6 +2,7 @@ import { useSummit } from '../summit/summit-context';
 import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../../shared/money';
+import { useWhenSet } from '../../../../shared/outside';
 import { priceAtTick } from '../../venue/own-step';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
@@ -79,6 +80,8 @@ export function FlattenHold({
   const venue = useVenueApi();
   const signing = useDeskSigning();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const press = useRef<{ only: string | null; at: number } | null>(null);
+  const pressedOver = useRef<DOMRect | null>(null);
   const running = useRef(false);
   const [holding, setHolding] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -271,27 +274,46 @@ export function FlattenHold({
   const retry = (leg: FlattenLeg) =>
     leg.kind === 'close' ? review.open({ only: onlyMarket.current, retry: leg }) : guarded(() => send(leg));
 
-  const beginHold = (only: string | null) => {
-    if (running.current || timer.current || positions === null || review.shown || review.stage !== 'idle') return;
-    if (only === null ? !anything : !positions.some((p) => p.symbol === only) && !orders.some((o) => o.symbol === only)) return;
-    setHolding(true);
-    timer.current = setTimeout(() => {
-      timer.current = null;
-      setHolding(false);
-      void review.open({ only, retry: null });
-    }, FLATTEN_HOLD_MS);
+  const openHeld = (only: string | null) => {
+    letGo();
+    void review.open({ only, retry: null });
   };
-  const stop = () => {
+  const beginHold = (only: string | null, at = performance.now()) => {
+    if (running.current || timer.current || review.shown || review.stage !== 'idle') return;
+    press.current = { only, at };
+    // The positions aren't read yet: the press waits, and its hold starts with the read if it is still down.
+    if (positions === null) return;
+    if (only === null ? !anything : !positions.some((p) => p.symbol === only) && !orders.some((o) => o.symbol === only)) return letGo();
+    setHolding(true);
+    timer.current = setTimeout(() => openHeld(only), FLATTEN_HOLD_MS);
+  };
+  const letGo = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
+    press.current = null;
+    pressedOver.current = null;
     setHolding(false);
+  };
+  useWhenSet(unread ? null : 'read', () => {
+    if (press.current && !timer.current) beginHold(press.current.only);
+  });
+  // A busy browser can handle the release before the timer that was due first, so the events' own times decide.
+  const release = (at: number) => {
+    const held = press.current;
+    if (held && timer.current && at - held.at >= FLATTEN_HOLD_MS) openHeld(held.only);
+    else letGo();
+  };
+  // The desk can still move the key while it fills in. Only the person moving off where they pressed lets go.
+  const pointerMoved = (e: React.PointerEvent<HTMLElement>) => {
+    const over = (r: DOMRect) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (pressedOver.current && !over(pressedOver.current) && !over(e.currentTarget.getBoundingClientRect())) letGo();
   };
   const pct = closeSlippageBps === null ? null : String(closeSlippageBps / 100);
   useImperativeHandle(handle, () => ({
     start(symbol: string) {
       if (symbol) beginHold(symbol);
     },
-    stop,
+    stop: letGo,
   }));
   if (!anything && legs.length === 0 && !review.shown) return null;
 
@@ -303,17 +325,25 @@ export function FlattenHold({
         data-holding={holding || undefined}
         aria-disabled={busy || !anything || unread || undefined}
         aria-describedby="venue-flatten-how"
-        onPointerDown={() => beginHold(null)}
-        onPointerUp={stop}
-        onPointerLeave={stop}
-        onPointerCancel={stop}
+        onPointerDown={(e) => {
+          pressedOver.current = e.currentTarget.getBoundingClientRect();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          beginHold(null, e.timeStamp);
+        }}
+        onPointerMove={pointerMoved}
+        onPointerUp={(e) => release(e.timeStamp)}
+        onPointerCancel={letGo}
         onKeyDown={(e) => {
           if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
             e.preventDefault();
-            beginHold(null);
+            beginHold(null, e.timeStamp);
           }
         }}
-        onKeyUp={stop}
+        onKeyUp={(e) => release(e.timeStamp)}
+        onBlur={() => {
+          // A key let go elsewhere is never heard here.
+          if (!pressedOver.current) letGo();
+        }}
       >
         {busy ? t('Flattening') : t('Flatten')}
       </Button>
