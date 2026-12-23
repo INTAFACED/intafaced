@@ -614,7 +614,9 @@ export abstract class HyperliquidCore {
             : reason === 'account_share_spent'
               ? "this account's share of the box's venue weight is spent"
               : "the box's venue weight is spent";
-        throw refusal(this.venue.id, 'venue_down', `info ${type} not sent: ${words} for ${Math.ceil(retryInMs / 1000)} s more`);
+        const retryAfterSeconds = Math.max(1, Math.ceil(retryInMs / 1000));
+        const detail = `info ${type} not sent: ${words} for ${retryAfterSeconds} s more`;
+        throw new VenueRefusalError({ venueId: this.venue.id, code: 'venue_down', detail, retryAfterSeconds });
       }
     }
     onRoom?.();
