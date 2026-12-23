@@ -3,6 +3,7 @@ use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
 use service_kit::pg::Pool;
 
+use super::super::confirm::{Asked, Change, still};
 use super::super::evals::in_transaction;
 use super::super::store::is_uuid;
 use super::super::{OwnError, OwnRefusal};
@@ -119,44 +120,68 @@ pub fn get(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<LimitsView, Ow
     Ok(view(&row)?)
 }
 
+struct Limits {
+    per_call: Amount,
+    per_session: Amount,
+    per_period: Amount,
+}
+
+/// What these limits change on the agent as it stands, or why they can't apply to it.
+fn changes(row: Option<&Row>, to: &Limits) -> Result<Result<Vec<Change>, OwnRefusal>, StoreError> {
+    let Some(row) = row else {
+        return Ok(Err(OwnRefusal::new("agents.own.not_found")));
+    };
+    let Some(cap) = &row.agent_cap else {
+        return Ok(Err(OwnRefusal::new("agents.spend.cap_unset")));
+    };
+    let cap = amount(cap)?;
+    if to.per_session > cap || to.per_call > cap {
+        return Ok(Err(OwnRefusal::with(
+            "agents.spend.above_agent_cap",
+            [("cap", format_amount(cap))],
+        )));
+    }
+    if to.per_call > to.per_session {
+        return Ok(Err(OwnRefusal::new("agents.spend.per_call_above_session")));
+    }
+    let stands = |text: &Option<String>| text.as_deref().map(amount).transpose();
+    Ok(Ok(vec![
+        Change::raised("perCall", stands(&row.per_call)?, to.per_call),
+        Change::raised("perSession", stands(&row.per_session)?, to.per_session),
+        Change::raised("perPeriod", stands(&row.per_period)?, to.per_period),
+    ]))
+}
+
 pub fn set(
     pool: &Pool,
-    owner_id: &str,
+    asked: &Asked<'_>,
     agent_id: &str,
     per_call: Option<&str>,
     per_session: Option<&str>,
     per_period: Option<&str>,
 ) -> Result<LimitsView, OwnError> {
-    let per_call = parse_limit(per_call)?;
-    let per_session = parse_limit(per_session)?;
-    let per_period = parse_limit(per_period)?;
+    let owner_id = asked.user_id;
+    let to = Limits {
+        per_call: parse_limit(per_call)?,
+        per_session: parse_limit(per_session)?,
+        per_period: parse_limit(per_period)?,
+    };
+    let row = db::with_client(pool, |c| read_row(c, owner_id, agent_id))?;
+    let confirmed = asked.confirm(agent_id, &changes(row.as_ref(), &to)??)?;
     in_transaction(pool, |tx| {
         if !is_uuid(agent_id) {
             return Ok(Err(OwnRefusal::new("agents.own.not_found").into()));
         }
-        let agents = tx.query(
-            "SELECT per_session_cap::text FROM agents.own_agents
+        tx.query(
+            "SELECT 1::int FROM agents.own_agents
               WHERE owner_id = $1::text AND id = $2::text::uuid FOR UPDATE",
             &[&owner_id, &agent_id],
         )?;
-        let Some(agent) = agents.first() else {
-            return Ok(Err(OwnRefusal::new("agents.own.not_found").into()));
-        };
-        let Some(cap) = agent.try_get::<_, Option<String>>(0)? else {
-            return Ok(Err(OwnRefusal::new("agents.spend.cap_unset").into()));
-        };
-        let cap = amount(&cap)?;
-        if per_session > cap || per_call > cap {
-            return Ok(Err(OwnRefusal::with(
-                "agents.spend.above_agent_cap",
-                [("cap", format_amount(cap))],
-            )
-            .into()));
-        }
-        if per_call > per_session {
-            return Ok(Err(
-                OwnRefusal::new("agents.spend.per_call_above_session").into()
-            ));
+        let row = read_row(tx, owner_id, agent_id)?;
+        if let Err(refusal) = changes(row.as_ref(), &to)?
+            .and_then(|changes| still(confirmed.as_ref(), agent_id, &changes))
+        {
+            return Ok(Err(refusal.into()));
         }
         tx.execute(
             "INSERT INTO agents.own_agent_limits (agent_id, owner_id, per_call, per_session, per_period, period)
@@ -169,9 +194,9 @@ pub fn set(
             &[
                 &agent_id,
                 &owner_id,
-                &format_amount(per_call),
-                &format_amount(per_session),
-                &format_amount(per_period),
+                &format_amount(to.per_call),
+                &format_amount(to.per_session),
+                &format_amount(to.per_period),
             ],
         )?;
         let Some(row) = read_row(tx, owner_id, agent_id)? else {
