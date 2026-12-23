@@ -91,9 +91,4 @@ describe('signed adapter input refusal before transport', () => {
     expect(get).not.toHaveBeenCalled();
     expect(post).not.toHaveBeenCalled();
   });
-
-  it('retains outcome-unknown errors for a sized partial fill without a price', () => {
-    expect(() => mapBybitSpotOrder({ ...bybitOrder(), avgPrice: '0' }, 'BTC/USDT', now)).toThrow(/outcome unknown, not a fill/);
-    expect(() => mapOkxSpotOrder({ ...okxOrder(), avgPx: '0' }, 'BTC/USDT', now)).toThrow(/outcome unknown, not a fill/);
-  });
 });

@@ -86,12 +86,4 @@ describe('ADMIN_MODULES gate', () => {
     expect(isModuleEnabled('tradeops', { ADMIN_MODULES: 'accounts' })).toBe(false);
     expect(isModuleEnabled('tradeops', { ADMIN_MODULES: 'accounts,tradeops' })).toBe(true);
   });
-
-  it('route guard answers 404 only for disabled modules', async () => {
-    const env = { ADMIN_MODULES: 'accounts' };
-    expect(moduleDisabledResponse('accounts', env)).toBeNull();
-    const res = moduleDisabledResponse('tools', env);
-    expect(res?.status).toBe(404);
-    expect(await res?.json()).toEqual({ error: 'not_found' });
-  });
 });

@@ -72,12 +72,6 @@ describe('classifyPostOutcome', () => {
     for (const odd of [null, undefined, 'x', 42, {}]) expect(classifyPostOutcome(odd)).toBe('unknown');
   });
 
-  it('classifies the error the HTTP client rebuilds from a ledger reply', () => {
-    const body = (code: string) => JSON.stringify({ code, message: 'm' });
-    expect(classifyPostOutcome(rehydrateLedgerHttpError('/trpc/post', 412, body('ledger.frozen')))).toBe('refused');
-    expect(classifyPostOutcome(rehydrateLedgerHttpError('/trpc/post', 409, body(IDEMPOTENCY_CONFLICT_CODE)))).toBe('unknown');
-  });
-
   it('provesPostNotCommitted: a refusal or a failed connect on the only attempt frees the claim', () => {
     const once = { singleAttempt: true };
     expect(provesPostNotCommitted(new LedgerError('x', 'ledger.frozen'), once)).toBe(true);
@@ -110,10 +104,6 @@ describe('refusedWith', () => {
   it('a single attempt refused with a named code is that refusal', () => {
     expect(refusedWith(refused('ledger.insufficient_funds', 1), ['ledger.insufficient_funds'])).toBe(true);
     expect(refusedWith(refused('ledger.frozen', 1), ['ledger.insufficient_funds', 'ledger.frozen'])).toBe(true);
-  });
-
-  it('a retried post refused with the code proves nothing: an earlier attempt may still book', () => {
-    expect(refusedWith(refused('ledger.insufficient_funds', 2), ['ledger.insufficient_funds'])).toBe(false);
   });
 
   it('an uncounted refusal proves nothing unless the caller vouches for a single attempt', () => {

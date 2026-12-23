@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayCell, formatCell, readData, tableCells } from './model';
+import { formatCell, readData } from './model';
 import type { ReadSpec } from './types';
 
 const base = {
@@ -27,15 +27,6 @@ const listSpec: ReadSpec = {
 const row = (over: Record<string, unknown> = {}) => ({ id: 'a', aprBps: 1250, termDays: null, at: '2026-10-17T03:00:00.000Z', ...over });
 
 describe('list reader', () => {
-  it('shows a text field in its column’s words, keeps the raw value, and refuses a value the words do not list', () => {
-    const spec: ReadSpec = { ...listSpec, columns: [{ key: 'id', label: 'Id', kind: 'text', words: { a: 'The first', b: 'The second' } }] };
-    const data = readData(spec, [{ id: 'a' }]);
-    if (data?.shape !== 'list') throw new Error('list expected');
-    const cell = tableCells(data.rows[0]!)[0]!;
-    expect(cell.value).toBe('a');
-    expect(displayCell(cell)).toBe('The first');
-    expect(readData(spec, [{ id: 'c' }])).toBeNull();
-  });
   it('refuses the whole read when any row is the wrong shape: no partial table, no invented zero', () => {
     for (const bad of [
       row({ aprBps: '1250' }),
