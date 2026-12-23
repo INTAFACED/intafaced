@@ -11,6 +11,7 @@ import { visibleOnPublicBoard } from './spot/market-reads.js';
 import { badRequest, badSymbol, notSupported, toCcxtError, type CcxtErrorResponse } from './ccxt-errors.js';
 import { fxNamedDegrade, isFxProduct } from './spot/fx-product.js';
 import type { Candle, Market, PublicTapePrint } from './spot/types.js';
+import { isPaperOption } from './market-lifecycle.js';
 import { publicMarketLifecycle } from './public-market-lifecycle.js';
 import type { MarketMaintenanceBoard } from './market-maintenance-read.js';
 import { PAIR_RULE_NOT_SET, type PairHalt, type PairRisk, type PairRules } from './spot/pair-rules.js';
@@ -242,8 +243,8 @@ export function presentCcxtMarket(
     zone: market.zone === 'higher_risk' ? ('higher_risk' as const) : null,
     zoneOrderCap:
       market.zone === 'higher_risk' && market.zoneOrderCap != null ? formatAmount(market.zoneOrderCap) : (null as string | null),
-    // Screens read this as "listed and open" (the alert picker, the market list). No market of ours takes an order: POST /api/v1/orders refuses.
-    orderable: isSpot && market.status === 'active' && !isFxProduct(market),
+    // Screens read this as "listed and open" (the alert picker, the market list). Only a paper option takes an order here.
+    orderable: market.status === 'active' && (isPaperOption(market) || (isSpot && !isFxProduct(market))),
     paper: market.paper === true,
     test: market.test === true,
     displayName: market.displayName ?? market.symbol,

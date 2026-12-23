@@ -59,7 +59,7 @@ export const CCXT_REFUSE_ARMS: readonly CcxtRefuseArm[] = [
     ccxtCode: 'OnMaintenance',
     intafacedCode: 'trade.spot_disabled',
     wireShape: 'ccxt',
-    when: 'always: we run no order book of our own; orders go to your own venue account through /api/v1/venue',
+    when: 'the market is not a paper option: we run no order book of our own; orders go to your own venue account through /api/v1/venue',
   },
 ] as const;
 
@@ -116,13 +116,29 @@ export const CCXT_CAPABILITY_MATRIX: readonly CcxtCapabilityRow[] = [
 
   route('fetchTradingFees', 'supported', [], 'Per-market maker/taker fee rates'),
   route('fetchBalance', 'supported', [], 'Ledger balances for principal'),
-  route('createOrder', 'refuse', refuseIds('createOrderOwnBook'), 'Mounted, always refused: place orders with /api/v1/venue'),
+  route(
+    'createOrder',
+    'supported',
+    refuseIds('createOrderOwnBook'),
+    'Paper options only, as a limit order with practice money; every other market refuses: place those with /api/v1/venue',
+  ),
+  route('cancelOrder', 'supported', [], 'Cancel one open paper option order by id'),
   route('fetchOrder', 'supported', [], 'One order by id'),
   route('fetchOpenOrders', 'supported', [], 'Open orders; optional symbol'),
   route('fetchClosedOrders', 'supported', [], 'Closed orders; optional symbol/since/limit'),
   route('fetchMyTrades', 'supported', [], 'Account fills; optional symbol/since/limit'),
   route('fetchPositions', 'supported', [], 'Open/closing futures rows; [] when none; null markSource proves no list-time valuation'),
 
+  {
+    name: 'previewOrder',
+    method: 'POST',
+    path: '/api/v1/orders/preview',
+    auth: 'private',
+    scope: 'trade:read',
+    kind: 'supported',
+    refuseArmIds: [],
+    notes: 'What a paper option order would cost and why it would be refused (decimal strings). Places nothing and posts nothing.',
+  },
   {
     name: 'fetchLedger',
     method: 'GET',

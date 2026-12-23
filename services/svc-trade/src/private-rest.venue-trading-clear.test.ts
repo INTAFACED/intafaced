@@ -54,6 +54,8 @@ function deps(): PrivateRestDeps {
     adminOpenOrders: async () => [],
     orderHistory: async () => [],
     getOrder: never('getOrder'),
+    placeOrder: never('placeOrder'),
+    cancelOrder: never('cancelOrder'),
     myFills: async () => [],
     marketBySymbol: async (symbol) => (symbol === market.symbol ? market : null),
     marketById: async (id) => (id === market.id ? market : null),

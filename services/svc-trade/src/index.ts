@@ -19,6 +19,7 @@ import { busCopyNotices } from './copy/copy-notices.js';
 import { assertNoLocalTestFixtures, edgeTrustFromEnv } from '@intafaced/config';
 import { env } from './env.js';
 import { parseOptionTestQuotes } from './spot/options-test-quotes.js';
+import { registerPaperOptionPreviewRest } from './spot/paper-option-preview-rest.js';
 import { parsePaperOptionTestMarks, parsePaperOptionsStartBalance } from './spot/paper-options.js';
 import { TradeService } from './spot/trade-service.js';
 import { readOcoIntents } from './spot/oco-intent.js';
@@ -251,6 +252,9 @@ const trade = new TradeService(sql, {
   optionsQuoteSource: optionQuoteSource(env.TRADE_OPTIONS_QUOTE_SOURCE),
   paperOptionsStartBalance: parsePaperOptionsStartBalance(env.TRADE_PAPER_OPTIONS_START_BALANCE),
   paperOptionMarks: parsePaperOptionTestMarks(env.TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS, process.env.APP_ENV),
+  spotEnabled: env.TRADE_SPOT_ENABLED,
+  futuresEnabled: env.TRADE_FUTURES_ENABLED,
+  bus,
   feeSchedule,
 });
 const copyFeeShareLaw = parseCopyFeeShareLawJson(env.TRADE_COPY_FEE_SHARE_LAW);
@@ -1112,6 +1116,17 @@ registerPrivateRest(app, {
   orderLinks: (ids) => readOrderLinks(sql, ids),
   orderHolds: (orders) => readOrderHolds(sql, orders),
   findClientOrder: (principal, input) => trade.findClientOrder(principal, input),
+  placeOrder: (principal, input) => trade.placeOrder(principal, input),
+  cancelOrder: (principal, orderId) => trade.cancelOrder(principal, orderId),
+});
+registerPaperOptionPreviewRest(app, {
+  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
+  edgeTrust: edgeTrustFromEnv(env),
+  serviceName: env.SERVICE_NAME,
+  marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
+  refusals: (market, order) => trade.paperOrders.refusals(market, order),
+  feeScheduleNow: () => feeScheduleAt(sql, feeSchedule, new Date()),
+  feeDiscountBps: async (userId) => (await perks.perksOf(userId)).feeDiscountBps,
 });
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',

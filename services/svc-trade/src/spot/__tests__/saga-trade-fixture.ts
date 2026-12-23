@@ -56,11 +56,11 @@ export async function resetAndListMarket(db: TestDatabase): Promise<Market> {
 
 export async function insertMarket(sql: Sql, market: Market): Promise<void> {
   await sql`
-    INSERT INTO trade.markets (id, symbol, base_asset, quote_asset, kind, tick_size, lot_size, min_qty, max_qty, min_notional,
-      maker_bps, taker_bps, status, asset_class, schedule, paper)
-    VALUES (${market.id}, ${market.symbol}, ${market.baseAsset}, ${market.quoteAsset}, ${market.kind},
+    INSERT INTO trade.markets (id, symbol, display_name, base_asset, quote_asset, kind, tick_size, lot_size, min_qty, max_qty, min_notional,
+      maker_bps, taker_bps, status, listed_at, asset_class, schedule, paper)
+    VALUES (${market.id}, ${market.symbol}, ${market.displayName ?? market.symbol}, ${market.baseAsset}, ${market.quoteAsset}, ${market.kind},
       ${formatAmount(market.tickSize)}, ${formatAmount(market.lotSize)}, ${formatAmount(market.minQty)},
       ${market.maxQty === null ? null : formatAmount(market.maxQty)}, ${formatAmount(market.minNotional)},
-      ${market.makerBps}, ${market.takerBps}, ${market.status}, ${market.assetClass}, ${market.schedule}, ${market.paper})
+      ${market.makerBps}, ${market.takerBps}, ${market.status}, ${market.listedAt ?? (market.status === 'active' ? new Date() : null)}, ${market.assetClass}, ${market.schedule}, ${market.paper})
   `;
 }

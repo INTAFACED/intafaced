@@ -1,6 +1,7 @@
 import { NO_PAUSES, type PauseSnapshot } from '../copy/platform-pauses.js';
 import type { Sql } from 'postgres';
 import { TradingControlError, type TradingAdmissionPort } from '../controls/trading-controls.js';
+import type { EventBus } from '@intafaced/events';
 import type { Timeframe } from '@intafaced/exchange-contract';
 import { requireScope, type Principal } from '@intafaced/auth';
 import type { Amount } from '@intafaced/ledger-client';
@@ -14,6 +15,7 @@ import {
   type PaperOptionPosition,
   type PaperOptionsAccount,
 } from './paper-options.js';
+import { PaperOptionOrders, type PlaceOrderInput } from './paper-option-orders.js';
 import { UNPUBLISHED_FEE_SCHEDULE, type OwnerFeeSchedule } from './fee-schedule.js';
 import { feeScheduleAt } from './fee-schedule-store.js';
 import { feeTierAt } from './fee-tier-store.js';
@@ -35,6 +37,9 @@ export interface TradeServiceOptions {
   optionsQuoteSource?: OptionQuoteSource | null;
   paperOptionsStartBalance?: Amount | null;
   paperOptionMarks?: PaperOptionMarkSource;
+  spotEnabled?: boolean;
+  futuresEnabled?: boolean;
+  bus?: EventBus;
   feeSchedule?: OwnerFeeSchedule;
   now?: () => Date;
 }
@@ -59,7 +64,7 @@ function publishedMarketsLimit(value: number | undefined | null): number {
   return value;
 }
 
-/** Reads of the markets and orders svc-trade holds, and the admission every venue order asks for. It places no order. */
+/** Reads of the markets and orders svc-trade holds, and the admission every venue order asks for. The only orders it places are paper options. */
 export class TradeService {
   readonly now: () => Date;
   private readonly accountAdmission: TradingAdmissionPort | undefined;
@@ -69,6 +74,7 @@ export class TradeService {
   private readonly optionsTestQuotes: OptionTestQuotes | undefined;
   private readonly optionsQuoteSource: OptionQuoteSource | null;
   private readonly paperOptions: PaperOptionsBook;
+  readonly paperOrders: PaperOptionOrders;
   private readonly feeSchedule: OwnerFeeSchedule;
   private readPlatformPauses: () => Promise<PauseSnapshot> = async () => NO_PAUSES;
 
@@ -90,6 +96,18 @@ export class TradeService {
     });
     this.feeSchedule = options.feeSchedule ?? UNPUBLISHED_FEE_SCHEDULE;
     this.now = options.now ?? (() => new Date());
+    this.paperOrders = new PaperOptionOrders({
+      sql,
+      book: this.paperOptions,
+      bus: options.bus,
+      marketLifecycle: options.marketLifecycle,
+      ordersEnabled: options.spotEnabled === true || options.futuresEnabled === true,
+      now: this.now,
+      feeSchedule: () => feeScheduleAt(sql, this.feeSchedule, this.now()),
+      marketById: (id) => this.marketById(id),
+      marketBySymbol: (symbol) => this.marketBySymbol(symbol),
+      findOrder: (id) => this.findOrder(id),
+    });
   }
 
   async marketLifecycleSnapshot(market: Market) {
@@ -159,6 +177,14 @@ export class TradeService {
   async paperOptionsPositions(principal: Principal): Promise<PaperOptionPosition[]> {
     requireScope(principal, 'trade:read');
     return this.paperOptions.positions(principal.userId);
+  }
+
+  placeOrder(principal: Principal, input: PlaceOrderInput): Promise<OrderRecord> {
+    return this.paperOrders.place(principal, input);
+  }
+
+  cancelOrder(principal: Principal, orderId: string): Promise<OrderRecord> {
+    return this.paperOrders.cancel(principal, orderId);
   }
 
   settlePaperOptions(now: Date = this.now()) {

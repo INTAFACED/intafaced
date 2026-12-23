@@ -695,7 +695,7 @@ export function createTradeRouter(
             const { agentAccountId, ...rest } = input;
             return agentAccountId
               ? copy.startVenueFollow(ctx.principal, { ...rest, agentAccountId: agentAccountId.toLowerCase() })
-              : Promise.reject(new CopyError('A copy needs your own account on the venue', 'trade.copy_unavailable'));
+              : copy.startFollow(ctx.principal, rest);
           }),
         tradeRefusal,
       ),
