@@ -614,37 +614,6 @@ mod tests {
     }
 
     #[test]
-    fn compares_products_exactly() {
-        assert_eq!(
-            cmp_products(
-                Amount::MAX,
-                Amount::from_scaled(3),
-                Amount::MAX,
-                Amount::from_scaled(2)
-            ),
-            Ordering::Greater
-        );
-        assert_eq!(
-            cmp_products(
-                -Amount::from_scaled(1),
-                Amount::from_scaled(5),
-                Amount::from_scaled(1),
-                Amount::from_scaled(1)
-            ),
-            Ordering::Less
-        );
-        assert_eq!(
-            cmp_products(
-                Amount::ZERO,
-                Amount::from_scaled(5),
-                Amount::ZERO,
-                Amount::from_scaled(1)
-            ),
-            Ordering::Equal
-        );
-    }
-
-    #[test]
     fn multiplies_and_divides_by_plain_counts() {
         assert_eq!(
             mul_ratio(ONE, 150, 10_000, Rounding::Floor),

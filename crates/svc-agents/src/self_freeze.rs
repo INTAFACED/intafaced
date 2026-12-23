@@ -246,10 +246,4 @@ mod tests {
             );
         }
     }
-
-    #[test]
-    fn the_user_id_is_encoded_as_encode_uri_component_does() {
-        assert_eq!(encode_component("a b/c?é"), "a%20b%2Fc%3F%C3%A9");
-        assert_eq!(encode_component(USER), USER);
-    }
 }

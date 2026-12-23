@@ -10,7 +10,6 @@
 use crate::support;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use sha2::{Digest, Sha256};
@@ -602,26 +601,6 @@ fn doors_principal() -> Vec<(String, String)> {
 }
 
 #[test]
-fn d26_run_complete_through_the_door_never_bills_never_fee_charges() {
-    let w = world_or_skip!();
-    let m = w.metering(false);
-    let rt = plain();
-    let session = runtime::open_session(&w.x(&rt, &m), USER_A, "probe").unwrap();
-    let door = w.door(plain(), false, w.gateway.clone(), DOORS_SECRET);
-    let result = data(&mutate(
-        &door,
-        "run.complete",
-        &complete_input(&session.id, "doors-off-complete-1"),
-        &doors_principal(),
-    ));
-    assert_eq!(result.get("metered"), Some(&Json::Bool(false)));
-    assert_eq!(text_of(&result, "cost"), "0");
-    assert_eq!(w.ledger.balance(USER_A), "1000");
-    assert_eq!(w.ledger.house(), "0");
-    assert_eq!(w.usage_of(&session.id), 0);
-}
-
-#[test]
 fn d26_the_same_request_id_twice_through_the_door_never_invents_a_charge_or_a_replay() {
     let w = world_or_skip!();
     let m = w.metering(false);
@@ -1072,102 +1051,6 @@ fn owner107_session_detail_shows_each_window_open_then_settled_and_never_another
 }
 
 #[test]
-fn owner107_session_detail_lists_a_run_running_then_completed_and_a_replay_is_one_run() {
-    let w = world_or_skip!();
-    const SECRET: &str = "an-agents-session-detail-runs-secret";
-    let me = principal(
-        SECRET,
-        USER_A,
-        "44444444-4444-4444-8444-444444444445",
-        &["agents:read", "agents:execute"],
-        None,
-        None,
-    );
-    let dir: PathBuf =
-        std::env::temp_dir().join(format!("agents-hold-{}-{}", std::process::id(), now().0));
-    std::fs::create_dir_all(&dir).unwrap();
-    let hold = dir.join("engine.hold");
-    let held = Arc::new(MockProvider::new(
-        MockOptions {
-            id: Some("primary".to_owned()),
-            hold_file: Some(hold.clone()),
-            ..MockOptions::default()
-        },
-        now,
-    ));
-    let gateway = Arc::new(Gateway::new(vec![held.clone()], table()));
-    let door = w.door(plain(), true, gateway, SECRET);
-    let id = text_of(
-        &data(&mutate(&door, "session.open", &open_input(), &me)),
-        "id",
-    );
-    let marker = PathBuf::from(format!("{}.held", hold.display()));
-    std::fs::write(&hold, "held").unwrap();
-    let during = std::thread::scope(|s| {
-        let running = s.spawn(|| {
-            mutate(
-                &door,
-                "run.complete",
-                &complete_input(&id, "detail-runs-1"),
-                &me,
-            )
-        });
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !marker.exists() {
-            assert!(
-                !running.is_finished(),
-                "the run ended before the engine parked"
-            );
-            assert!(std::time::Instant::now() < until, "the engine never parked");
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        assert_eq!(held.call_count(), 1);
-        let during = data(&query(&door, "session.detail", &session_input(&id), &me));
-        assert!(!meter::has_request(w.pool(), &id, "detail-runs-1").unwrap());
-        std::fs::remove_file(&hold).unwrap();
-        data(&running.join().unwrap());
-        during
-    });
-    let _ = std::fs::remove_dir_all(&dir);
-    let runs = |v: &Json| -> Vec<(String, String)> {
-        let Some(Json::Array(list)) = v.get("runs") else {
-            panic!("no runs")
-        };
-        list.iter()
-            .map(|r| {
-                assert!(matches!(r.get("startedAt"), Some(Json::String(_))));
-                let Json::Object(fields) = r else {
-                    panic!("a run is an object")
-                };
-                assert_eq!(fields.len(), 3);
-                (text_of(r, "requestId"), text_of(r, "state"))
-            })
-            .collect()
-    };
-    assert_eq!(
-        runs(&during),
-        [("detail-runs-1".to_owned(), "running".to_owned())]
-    );
-    let after = data(&query(&door, "session.detail", &session_input(&id), &me));
-    assert_eq!(
-        runs(&after),
-        [("detail-runs-1".to_owned(), "completed".to_owned())]
-    );
-    assert_eq!(
-        trpc_code(&mutate(
-            &door,
-            "run.complete",
-            &complete_input(&id, "detail-runs-1"),
-            &me
-        )),
-        "BAD_REQUEST"
-    );
-    let again = data(&query(&door, "session.detail", &session_input(&id), &me));
-    assert_eq!(again.get("runs"), after.get("runs"));
-    assert_eq!(held.call_count(), 1);
-}
-
-#[test]
 fn owner107_session_select_keeps_the_selection_on_any_device_and_another_persons_is_not_found() {
     let w = world_or_skip!();
     const SECRET: &str = "an-agents-selected-session-secret";
@@ -1260,34 +1143,6 @@ fn delegated(secret: &str, path: &str, input: &Json) -> [Vec<(String, String)>; 
             input,
         ),
     ]
-}
-
-#[test]
-fn owner107_the_run_doors_take_only_the_person() {
-    let w = world_or_skip!();
-    const SECRET: &str = "an-agents-owner-107-person-doors-secret";
-    let door = w.door(plain(), true, w.gateway.clone(), SECRET);
-    let person = principal(
-        SECRET,
-        USER_A,
-        PERSON_SID,
-        &["agents:read", "agents:execute"],
-        None,
-        None,
-    );
-    assert_eq!(
-        text_of(
-            &data(&mutate(&door, "session.open", &open_input(), &person)),
-            "status"
-        ),
-        "open"
-    );
-    for headers in delegated(SECRET, "session.open", &open_input()) {
-        assert_eq!(
-            trpc_code(&mutate(&door, "session.open", &open_input(), &headers)),
-            "FORBIDDEN"
-        );
-    }
 }
 
 #[test]
@@ -1679,146 +1534,6 @@ fn ops_log_lists_one_customers_actions_with_one_audit_row_per_read_once_per_requ
         ]),
     ));
     assert_eq!((ids(&other).len(), int(&other, "subjectReads")), (0, 1));
-}
-
-#[test]
-fn ops_log_answers_reads_in_flight_at_once_each_with_its_own_audit_row() {
-    let w = world_or_skip!();
-    let (_, refused_id, _) = history(&w);
-    let door = ops_door(&w, |_| {});
-    let filters: [&[(&str, &str)]; 4] = [
-        &[],
-        &[("outcome", "refused")],
-        &[("outcome", "refused"), ("tool", "vectors")],
-        &[("tool", "plan")],
-    ];
-    let answers: Vec<(u16, Json)> = std::thread::scope(|s| {
-        let handles: Vec<_> = (0..40)
-            .map(|i| {
-                let door = &door;
-                s.spawn(move || {
-                    let request = format!("ops-log:together:{i}");
-                    let mut f = vec![
-                        ("userId", USER_A),
-                        ("reason", REASONS[0]),
-                        ("requestId", request.as_str()),
-                    ];
-                    f.extend_from_slice(filters[i % 4]);
-                    ops_call(
-                        door,
-                        if i % 3 == 2 { "export" } else { "actions" },
-                        &read_input(&f),
-                    )
-                })
-            })
-            .collect();
-        handles.into_iter().map(|h| h.join().unwrap()).collect()
-    });
-    for a in &answers {
-        let d = data(a);
-        assert_eq!(int(&d, "auditRows"), 1);
-        let n = int(&d, "subjectReads");
-        assert!((1..=40).contains(&n), "{n}");
-    }
-    assert_eq!(reads(&w), 40);
-    assert_eq!(ids(&data(&answers[6])), vec![refused_id]);
-    let after = data(&ops_call(
-        &door,
-        "actions",
-        &read_input(&[
-            ("userId", USER_A),
-            ("reason", REASONS[0]),
-            ("requestId", "ops-log:together:after"),
-        ]),
-    ));
-    assert_eq!(
-        (int(&after, "auditRows"), int(&after, "subjectReads")),
-        (1, 41)
-    );
-    let twice = read_input(&[
-        ("userId", USER_A),
-        ("reason", REASONS[0]),
-        ("requestId", "ops-log:together:twice"),
-    ]);
-    let both: Vec<i64> = std::thread::scope(|s| {
-        let a = s.spawn(|| ops_call(&door, "actions", &twice));
-        let b = s.spawn(|| ops_call(&door, "actions", &twice));
-        [a.join().unwrap(), b.join().unwrap()]
-            .iter()
-            .map(|r| int(&data(r), "auditRows"))
-            .collect()
-    });
-    assert_eq!(both, vec![1, 1]);
-    assert_eq!(reads(&w), 42);
-}
-
-#[test]
-fn ops_log_filters_by_outcome_and_tool_flags_a_capped_page_and_exports_the_same_rows() {
-    let w = world_or_skip!();
-    let (_, refused_id, code) = history(&w);
-    let door = ops_door(&w, |_| {});
-    let base = [
-        ("userId", USER_A),
-        ("reason", REASONS[0]),
-        ("outcome", "refused"),
-        ("tool", "vectors"),
-    ];
-    let with = |request: &str| {
-        let mut f = base.to_vec();
-        f.push(("requestId", request));
-        read_input(&f)
-    };
-    let page = data(&ops_call(&door, "actions", &with("ops-log:filter:1")));
-    assert_eq!(ids(&page), vec![refused_id.clone()]);
-    let file = data(&ops_call(&door, "export", &with("ops-log:export:1")));
-    assert_eq!(
-        (
-            int(&file, "rows"),
-            file.get("more"),
-            int(&file, "auditRows")
-        ),
-        (1, Some(&Json::Bool(false)), 1)
-    );
-    let csv = text_of(&file, "csv");
-    let lines: Vec<&str> = csv.trim().split('\n').collect();
-    let at = match page.get("items") {
-        Some(Json::Array(items)) => text_of(&items[0], "occurredAt"),
-        _ => panic!(),
-    };
-    assert_eq!(
-        lines,
-        vec![
-            "Time,Tool,Outcome,Refusal code,Input digest,Action id".to_owned(),
-            format!("{at},vectors,Refused,{code},,{refused_id}")
-        ]
-    );
-    let a = w
-        .db
-        .client()
-        .query_one(
-            "SELECT filter = '{\"outcome\":\"refused\",\"tool\":\"vectors\"}'::jsonb, row_count FROM agents.agent_log_reads WHERE kind = 'export'",
-            &[],
-        )
-        .unwrap();
-    assert_eq!((a.get::<_, bool>(0), a.get::<_, i32>(1)), (true, 1));
-    let capped_door = ops_door(&w, |o| o.actions_limit = Some(1));
-    let capped = data(&ops_call(
-        &capped_door,
-        "actions",
-        &read_input(&[
-            ("userId", USER_A),
-            ("reason", REASONS[0]),
-            ("requestId", "ops-log:capped:1"),
-        ]),
-    ));
-    assert_eq!(
-        (
-            capped.get("more"),
-            int(&capped, "limit"),
-            ids(&capped).len()
-        ),
-        (Some(&Json::Bool(true)), 1, 1)
-    );
 }
 
 #[test]

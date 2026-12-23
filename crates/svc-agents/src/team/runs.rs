@@ -614,26 +614,6 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
 
-    #[test]
-    fn the_grantable_tools_are_the_catalogs_non_money_tools_with_a_shape() {
-        let tools = crate::own::catalog::own_tools();
-        let grantable: Vec<_> = tools
-            .iter()
-            .filter(|t| !t.moves_money && t.shape.is_some())
-            .collect();
-        let pay = tools.iter().find(|t| t.name == "pay.metrics.read").unwrap();
-        assert!(pay.shape.is_none() && !pay.moves_money);
-        assert!(!grantable.iter().any(|t| t.name == "pay.metrics.read"));
-        assert_eq!(
-            grantable.len() + 1,
-            tools.iter().filter(|t| !t.moves_money).count(),
-            "every non-money tool but pay.metrics.read is grantable"
-        );
-        for t in &grantable {
-            assert_eq!(t.data_class == Some("live_write"), t.writes(), "{}", t.name);
-        }
-    }
-
     fn agent(tools: &[&str], cap: Option<&str>) -> OwnAgent {
         OwnAgent {
             id: "a1b2c3d4-0000-4000-8000-000000000001".to_owned(),

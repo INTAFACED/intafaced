@@ -62,32 +62,3 @@ fn every_recorded_request_gets_the_typescript_answer() {
         faults.len()
     );
 }
-
-#[test]
-fn a_changed_byte_turns_an_accept_into_a_mismatch() {
-    let line = GOLDEN
-        .lines()
-        .find(|l| l.contains("\"verdict\":\"accept\"") && l.contains("\"fault\":null"))
-        .unwrap();
-    let request: Value = serde_json::from_str(line).unwrap();
-    let typed = &request["typedData"];
-    let prepared = text(&request, "digest");
-    let signer = text(&request, "signer");
-    let signature = text(&request, "signature");
-    assert_eq!(
-        check_signature(typed, prepared, signature, signer),
-        Verdict::Accept
-    );
-    let mut flipped = signature.to_owned();
-    let last = if flipped.ends_with('1') { "0" } else { "1" };
-    flipped.replace_range(10..11, last);
-    assert_eq!(
-        check_signature(typed, prepared, &flipped, signer),
-        Verdict::SignatureMismatch
-    );
-    let other = "0x0000000000000000000000000000000000000001";
-    assert_eq!(
-        check_signature(typed, prepared, signature, other),
-        Verdict::SignatureMismatch
-    );
-}

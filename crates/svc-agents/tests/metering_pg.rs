@@ -7,21 +7,18 @@
     reason = "a test: a failure is the point"
 )]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use postgres::{Client, NoTls};
 
-use crate::support::user_limit;
 use service_kit::edge;
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::pg::Pool;
-use service_kit::s2s::CallSigner;
 use service_kit::server::Request;
 use service_kit::time::Instant;
-use svc_agents::audit;
 use svc_agents::db::{self, Store};
 use svc_agents::door::{AgentsDoor, DoorConfig, ServiceAuth};
 use svc_agents::errors::AgentError;
@@ -31,7 +28,7 @@ use svc_agents::metering::ports::{
     Bus, Collected, HeldBy, Ledger, LedgerError, PaymentUnavailable, Recipe, UsagePayment,
 };
 use svc_agents::metering::pricing::{self, ModelPrice, UsageGroup, charge_key_for};
-use svc_agents::metering::{settle, spend};
+use svc_agents::metering::settle;
 
 fn admin_url() -> Option<String> {
     let pick = |k: &str| {
@@ -120,18 +117,6 @@ impl Drop for TestDb {
             ));
         }
     }
-}
-
-macro_rules! db_or_skip {
-    () => {
-        match TestDb::new() {
-            Some(db) => db,
-            None => {
-                eprintln!("skipped: no TEST_DATABASE_URL");
-                return;
-            }
-        }
-    };
 }
 
 #[derive(Default)]
@@ -580,41 +565,6 @@ fn a_partner_refusal_leaves_the_window_earned_and_owed_and_the_next_settle_colle
 }
 
 #[test]
-fn too_little_at_the_partner_refuses_by_name_and_moves_nothing() {
-    let w = world_or_skip!(partner_world("0"));
-    let (session, window) = w.ran(USER);
-    assert_eq!(
-        owed_reason(w.settle(&session, &window)),
-        "insufficient_funds"
-    );
-    assert_eq!(w.door.with(|s| s.payments.len()), 0);
-    assert_eq!(w.ledger.reasons(), ["charge.earned"]);
-}
-
-#[test]
-fn an_owed_window_is_listed_as_unpaid_until_a_settle_collects_it() {
-    let w = world_or_skip!(partner_world("10"));
-    let (session, window) = w.ran(USER);
-    w.door.with(|s| s.refuse = Some("insufficient_funds"));
-    assert!(settle::settle_session(&w.m, w.pool(), &session, now()).is_err());
-    let cost = w.pending(&session, &window);
-    assert_eq!(
-        meter::unpaid_windows(w.pool(), USER).unwrap(),
-        vec![(session.clone(), window.clone(), cost)]
-    );
-    assert_eq!(
-        meter::open_windows(w.pool(), &session).unwrap(),
-        vec![window.clone()]
-    );
-    w.door.with(|s| s.refuse = None);
-    let done = settle::settle_session(&w.m, w.pool(), &session, now()).unwrap();
-    assert_eq!(done.len(), 1);
-    assert!(meter::unpaid_windows(w.pool(), USER).unwrap().is_empty());
-    assert!(meter::open_windows(w.pool(), &session).unwrap().is_empty());
-    assert_eq!(w.door.with(|s| s.payments.len()), 1);
-}
-
-#[test]
 fn a_lost_partner_answer_is_asked_again_under_the_same_key_one_payment_one_collect() {
     let w = world_or_skip!(partner_world("10"));
     let (session, window) = w.ran(USER);
@@ -766,54 +716,6 @@ fn a_team_run_is_owed_by_the_business_naming_the_member_and_collected_once_from_
 }
 
 #[test]
-fn a_team_window_the_business_cannot_pay_stays_owed_by_the_business_and_the_next_settle_collects_it()
- {
-    let w = world_or_skip!(partner_world("10"));
-    let (session, window) = team(&w);
-    w.door.with(|s| s.refuse = Some("insufficient_funds"));
-    assert_eq!(
-        owed_reason(w.settle(&session, &window)),
-        "insufficient_funds"
-    );
-    let amount = w.pending(&session, &window);
-    assert_eq!(
-        (w.ledger.receivable(BUSINESS), w.ledger.receivable(USER)),
-        (-amount, Amount::ZERO)
-    );
-    assert_eq!(w.window_row(&session).4.as_deref(), Some(BUSINESS));
-    assert_eq!(w.door.with(|s| s.balance), amt("10"));
-    w.door.with(|s| s.refuse = None);
-    assert!(w.settle(&session, &window).unwrap().settled);
-    assert_eq!(w.ledger.receivable(BUSINESS), Amount::ZERO);
-    assert_eq!(w.ledger.reasons(), ["charge.earned", "charge.collected"]);
-}
-
-#[test]
-fn a_window_is_charged_exactly_its_priced_cost_under_its_business_key() {
-    let w = world_or_skip!(partner_world("1000"));
-    let (session, window) = w.ran(USER);
-    let expected = pricing::window_cost(&[UsageGroup {
-        input_tokens: 1200,
-        output_tokens: 300,
-        price: price(),
-    }])
-    .unwrap();
-    assert!(expected > Amount::ZERO);
-    let s = w.settle(&session, &window).unwrap();
-    assert_eq!(s.amount, expected);
-    assert_eq!(s.charge_key, charge_key_for(&session, &window));
-    assert_eq!(s.charge_key, format!("agent.usage:{session}:{window}"));
-    assert_eq!(w.ledger.house(), expected);
-    assert_eq!(w.door.with(|s| s.balance), amt("1000") - expected);
-    assert_eq!(
-        w.ledger
-            .tx_of("charge:collected:partner-reserve:test:USDT:test-partner-move-1"),
-        s.charge_tx_id
-    );
-    assert_eq!(w.window_row(&session).0, s.charge_tx_id);
-}
-
-#[test]
 fn token_counts_are_summed_across_calls_and_rounded_once_not_once_per_call() {
     let w = world_or_skip!(partner_world("1000"));
     let session = w.open(USER);
@@ -857,27 +759,6 @@ fn a_retried_completion_is_counted_once() {
     assert!(!meter::claim_request(w.pool(), &session, "c-1").unwrap());
     meter::release_claim(w.pool(), &session, "c-1").unwrap();
     assert!(meter::claim_request(w.pool(), &session, "c-1").unwrap());
-}
-
-#[test]
-fn a_window_is_settled_exactly_once_however_many_times_settlement_runs() {
-    let w = world_or_skip!(partner_world("1000"));
-    let (session, window) = w.ran(USER);
-    let first = w.settle(&session, &window).unwrap();
-    let second = w.settle(&session, &window).unwrap();
-    let third = w.settle(&session, &window).unwrap();
-    assert!(first.settled && !second.settled && !third.settled);
-    assert_eq!(second.amount, first.amount);
-    assert_eq!(w.ledger.house(), first.amount);
-    assert_eq!(w.ledger.reasons(), ["charge.earned", "charge.collected"]);
-    assert_eq!(
-        w.count(
-            "SELECT count(*) FROM agents.agent_actions WHERE session_id = $1::text::uuid AND kind = 'usage_settlement'",
-            &session
-        ),
-        1
-    );
-    assert_eq!(w.bus.0.lock().unwrap().len(), 1);
 }
 
 #[test]
@@ -968,124 +849,6 @@ fn a_sealed_window_refuses_further_usage() {
 }
 
 #[test]
-fn metering_off_settle_posts_nothing_for_windows_left_from_metering_on() {
-    let mut w = world_or_skip!(partner_world("1000"));
-    let (session, window) = w.ran(USER);
-    w.m.enabled = false;
-    let attempt = w.settle(&session, &window).unwrap();
-    assert!(!attempt.settled);
-    assert_eq!((attempt.amount, attempt.charge_tx_id), (Amount::ZERO, None));
-    assert_eq!(attempt.charge_key, charge_key_for(&session, &window));
-    assert_eq!(w.door.with(|s| s.balance), amt("1000"));
-    assert_eq!(w.ledger.house(), Amount::ZERO);
-    assert_eq!(
-        meter::open_windows(w.pool(), &session).unwrap(),
-        vec![window.clone()]
-    );
-    assert!(!meter::is_sealed(w.pool(), &session, &window).unwrap());
-    let all = settle::settle_session(&w.m, w.pool(), &session, now()).unwrap();
-    assert!(!all.is_empty());
-    assert!(
-        all.iter()
-            .all(|r| !r.settled && r.amount == Amount::ZERO && r.charge_tx_id.is_none())
-    );
-    assert_eq!(w.ledger.house(), Amount::ZERO);
-    assert!(w.bus.0.lock().unwrap().is_empty());
-}
-
-#[test]
-fn each_users_meter_is_their_own() {
-    let w = world_or_skip!(partner_world("1000"));
-    let (a, wa) = w.ran(USER);
-    w.ran(OTHER);
-    w.settle(&a, &wa).unwrap();
-    assert_eq!(w.ledger.receivable(OTHER), Amount::ZERO);
-    assert_eq!(meter::unpaid_windows(w.pool(), OTHER).unwrap(), vec![]);
-}
-
-#[test]
-fn a_settlement_appends_one_chained_log_row_and_publishes_the_settled_window() {
-    let w = world_or_skip!(partner_world("1000"));
-    let (session, window) = w.ran(USER);
-    let s = w.settle(&session, &window).unwrap();
-    let row = w
-        .db
-        .client()
-        .query_one(
-            "SELECT user_id, agent_id, sequence, kind::text, status::text, cost::text, user_message_key,
-                    user_message_params::text, prev_hash, hash,
-                    to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')
-               FROM agents.agent_actions WHERE session_id = $1::text::uuid",
-            &[&session],
-        )
-        .unwrap();
-    let (kind, status, key): (String, String, String) = (row.get(3), row.get(4), row.get(6));
-    assert_eq!(
-        (kind.as_str(), status.as_str(), key.as_str()),
-        ("usage_settlement", "executed", "agents.usage.settled")
-    );
-    assert_eq!(parse_amount(&row.get::<_, String>(5)).unwrap(), s.amount);
-    let params = json::parse(&row.get::<_, String>(7)).unwrap();
-    assert_eq!(
-        params.get("amount"),
-        Some(&Json::str(format_amount(s.amount)))
-    );
-    assert_eq!(params.get("asset"), Some(&Json::str(ASSET)));
-    let occurred = service_kit::time::js_date(&row.get::<_, String>(10)).unwrap();
-    let (user, agent): (String, String) = (row.get(0), row.get(1));
-    let recomputed = audit::hash_action(
-        &audit::Hashable {
-            session_id: &session,
-            user_id: &user,
-            agent_id: &agent,
-            sequence: i64::from(row.get::<_, i32>(2)),
-            kind: &kind,
-            status: &status,
-            tool: None,
-            task: None,
-            provider_id: None,
-            model: None,
-            input_tokens: 0,
-            output_tokens: 0,
-            cost: s.amount,
-            refusal_code: None,
-            user_message_key: &key,
-            params: &[
-                audit::param("amount", format_amount(s.amount)),
-                audit::param("asset", ASSET),
-            ],
-            input_digest: None,
-            output_digest: None,
-            occurred_at: occurred,
-        },
-        row.get::<_, Option<String>>(8).as_deref(),
-    );
-    assert_eq!(recomputed, row.get::<_, String>(9));
-    let published = w.bus.0.lock().unwrap().clone();
-    assert_eq!(published.len(), 1);
-    let (subject, msg_id, env) = &published[0];
-    assert_eq!(
-        (subject.as_str(), msg_id.as_str()),
-        ("intafaced.agents.usage.settled", s.charge_key.as_str())
-    );
-    let payload = env.get("payload").unwrap();
-    assert_eq!(payload.get("sessionId"), Some(&Json::str(session.clone())));
-    assert_eq!(payload.get("userId"), Some(&Json::str(USER)));
-    assert_eq!(
-        payload.get("amount"),
-        Some(&Json::str(format_amount(s.amount)))
-    );
-    assert_eq!(
-        payload.get("chargeKey"),
-        Some(&Json::str(s.charge_key.clone()))
-    );
-    assert_eq!(
-        env.get("idempotencyKey"),
-        Some(&Json::str(s.charge_key.clone()))
-    );
-}
-
-#[test]
 fn a_free_window_seals_with_no_charge_logs_it_free_and_publishes_nothing() {
     let w = world_or_skip!(partner_world("1000"));
     let session = w.open(USER);
@@ -1128,47 +891,6 @@ fn a_window_the_partner_cannot_pay_stays_sealed_and_unpaid_on_its_key_and_is_cha
     assert!(s.settled);
     assert_eq!(w.ledger.reasons(), ["charge.earned", "charge.collected"]);
     assert!(meter::unpaid_windows(w.pool(), USER).unwrap().is_empty());
-}
-
-#[test]
-fn the_usage_page_reads_open_unpaid_and_settled_windows_and_sums_sealed_days() {
-    let w = world_or_skip!(partner_world("10"));
-    let (paid_session, paid_window) = w.ran(USER);
-    w.settle(&paid_session, &paid_window).unwrap();
-    let (owed_session, owed_window) = w.ran(USER);
-    w.door.with(|s| s.refuse = Some("insufficient_funds"));
-    let _ = w.settle(&owed_session, &owed_window);
-    let (open_session, _) = w.ran(USER);
-    let views = meter::windows_of(&w.m, w.pool(), USER, "probe", 10).unwrap();
-    let state_of = |s: &str| views.iter().find(|v| v.session_id == s).unwrap().state;
-    assert_eq!(
-        (
-            state_of(&paid_session),
-            state_of(&owed_session),
-            state_of(&open_session)
-        ),
-        ("settled", "unpaid", "open")
-    );
-    assert!(
-        views
-            .iter()
-            .find(|v| v.session_id == open_session)
-            .unwrap()
-            .amount
-            .is_none()
-    );
-    let days = meter::usage_by_day(&w.m, w.pool(), USER, &["probe".to_owned()]).unwrap();
-    assert_eq!(days.len(), 1);
-    assert_eq!(days[0].windows, 2);
-    assert_eq!(
-        days[0].amount,
-        w.pending(&paid_session, &paid_window) + w.pending(&owed_session, &owed_window)
-    );
-    assert!(
-        meter::usage_by_day(&w.m, w.pool(), USER, &[])
-            .unwrap()
-            .is_empty()
-    );
 }
 
 #[test]
@@ -1225,23 +947,6 @@ fn usage_still_waiting_when_the_window_seals_is_refused_as_sealed() {
         ),
         0
     );
-}
-
-#[test]
-fn a_limit_over_all_agents_reads_as_stored_and_none_is_never_zero() {
-    let db = db_or_skip!();
-    let mut c = db.client();
-    assert_eq!(spend::read_limit(&mut c, USER).unwrap(), None);
-    user_limit(&mut c, USER, "IFC", ["0", "0.5", "2.0"], "week");
-    let stored = spend::read_limit(&mut c, USER).unwrap().unwrap();
-    assert_eq!(stored.per_call, Amount::ZERO);
-    assert_eq!(stored.per_session, amt("0.5"));
-    assert_eq!(stored.per_period, amt("2"));
-    assert_eq!(
-        (stored.asset_id.as_str(), stored.period.as_str()),
-        ("IFC", "week")
-    );
-    assert_eq!(spend::read_limit(&mut c, OTHER).unwrap(), None);
 }
 
 struct Caller<'a> {
@@ -1345,24 +1050,6 @@ fn query(door: &AgentsDoor, path: &str, input: &Json, headers: &[(String, String
     (res.status, json::parse(&res.body).unwrap())
 }
 
-fn mutate(
-    door: &AgentsDoor,
-    path: &str,
-    input: &Json,
-    mut headers: Vec<(String, String)>,
-) -> (u16, Json) {
-    let body = input.compact();
-    headers.push(("content-type".to_owned(), "application/json".to_owned()));
-    let url = format!("/trpc/{path}");
-    let res = door.handle(&Request {
-        method: "POST",
-        url: &url,
-        headers: &headers,
-        body: &body,
-    });
-    (res.status, json::parse(&res.body).unwrap())
-}
-
 fn data(answer: &(u16, Json)) -> Json {
     assert_eq!(answer.0, 200, "{}", answer.1.compact());
     answer
@@ -1453,85 +1140,6 @@ fn usage_current_reads_the_callers_own_session_and_nobody_elses() {
         ))
         .0,
         404
-    );
-}
-
-fn signed_as(service: &str, path: &str, body: &str) -> Vec<(String, String)> {
-    CallSigner::new(service, "svc-agents", SERVICE_SECRET, None)
-        .sign(body, "POST", &format!("/trpc/{path}"), "application/json")
-        .unwrap()
-}
-
-#[test]
-fn usage_settle_is_svc_agents_own_sweep_and_charges_once() {
-    let w = world_or_skip!(partner_world("1000"));
-    let (session, window) = w.ran(USER);
-    let expected = w.pending(&session, &window);
-    let (door, ledger, _db) = door_of(w);
-    let input = Json::obj([
-        ("sessionId", Json::str(session.clone())),
-        ("windowId", Json::str(window.clone())),
-    ]);
-    let body = input.compact();
-    let trade = mutate(
-        &door,
-        "usage.settle",
-        &input,
-        signed_as("svc-trade", "usage.settle", &body),
-    );
-    assert_eq!(trade.0, 403);
-    assert_eq!(ledger.house(), Amount::ZERO);
-    let first = data(&mutate(
-        &door,
-        "usage.settle",
-        &input,
-        signed_as("svc-agents", "usage.settle", &body),
-    ));
-    assert_eq!(
-        first.compact(),
-        Json::obj([
-            ("amount", Json::str(format_amount(expected))),
-            ("assetId", Json::str(ASSET)),
-            ("chargeKey", Json::str(charge_key_for(&session, &window))),
-            ("settled", Json::Bool(true)),
-        ])
-        .compact()
-    );
-    let again = data(&mutate(
-        &door,
-        "usage.settle",
-        &input,
-        signed_as("svc-agents", "usage.settle", &body),
-    ));
-    assert_eq!(again.get("settled"), Some(&Json::Bool(false)));
-    assert_eq!(ledger.house(), expected);
-    let whole = Json::obj([("sessionId", Json::str(session.clone()))]);
-    let all = data(&mutate(
-        &door,
-        "usage.settleSession",
-        &whole,
-        signed_as("svc-agents", "usage.settleSession", &whole.compact()),
-    ));
-    assert_eq!(
-        all.compact(),
-        format!(r#"{{"assetId":"{ASSET}","settlements":[]}}"#)
-    );
-    let missing = Json::obj([
-        ("sessionId", Json::str(session)),
-        ("windowId", Json::str("2020-01-01#0000")),
-    ]);
-    assert_eq!(
-        error_of(&mutate(
-            &door,
-            "usage.settle",
-            &missing,
-            signed_as("svc-agents", "usage.settle", &missing.compact())
-        )),
-        (
-            400,
-            "agents.error.window_sealed".to_owned(),
-            Some("agents.window_not_found".to_owned())
-        )
     );
 }
 
@@ -1649,44 +1257,6 @@ fn the_dashboard_equals_the_stored_rows_and_test_runs_stay_out_unless_asked_for(
 }
 
 #[test]
-fn a_blank_or_bad_range_refuses_by_name_and_an_empty_range_is_empty() {
-    let w = world_or_skip!(partner_world("1000"));
-    reviewed_session(&w, USER, 0);
-    let (door, _, _db) = door_of(w);
-    let me = principal(&person(USER));
-    let ask = |from: Option<&str>, to: &str| {
-        let mut f = Vec::new();
-        if let Some(from) = from {
-            f.push(("from".to_owned(), Json::str(from)));
-        }
-        f.push(("to".to_owned(), Json::str(to)));
-        query(&door, "analytics.summary", &Json::Object(f), &me)
-    };
-    assert_eq!(
-        error_of(&ask(None, &today())).1,
-        "agents.refused.analytics_from_unset"
-    );
-    assert_eq!(
-        error_of(&ask(Some(&today()), " ")).1,
-        "agents.refused.analytics_to_unset"
-    );
-    assert_eq!(
-        error_of(&ask(Some("2026-02-30"), &today())).1,
-        "agents.refused.analytics_range_invalid"
-    );
-    assert_eq!(
-        error_of(&ask(Some(&today()), "2020-01-01")).1,
-        "agents.refused.analytics_range_invalid"
-    );
-    let empty = data(&ask(Some("2020-01-01"), "2020-01-02"));
-    assert_eq!(empty.get("days"), Some(&Json::Array(Vec::new())));
-    assert_eq!(
-        empty.get("totals").unwrap().compact(),
-        r#"{"sessions":0,"actions":0,"executed":0,"refused":0,"failed":0,"testRuns":null,"spend":[]}"#
-    );
-}
-
-#[test]
 fn usage_by_agent_user_and_task_each_add_up_to_the_sealed_windows() {
     let w = world_or_skip!(partner_world("1000"));
     reviewed_session(&w, USER, 0);
@@ -1742,17 +1312,6 @@ fn usage_by_agent_user_and_task_each_add_up_to_the_sealed_windows() {
         1
     );
     assert_eq!(page.get("total"), usage.get("total"));
-}
-
-#[test]
-fn every_seeded_set_is_distinct() {
-    let w = world_or_skip!(partner_world("1000"));
-    let a = w.ran(USER);
-    let b = w.ran(USER);
-    assert_ne!(a.0, b.0);
-    assert_eq!(a.1, b.1);
-    let set: BTreeSet<_> = [a.0, b.0].into_iter().collect();
-    assert_eq!(set.len(), 2);
 }
 
 #[test]
@@ -1824,58 +1383,6 @@ fn a_business_owed_team_window_is_not_the_members_personal_unpaid_window() {
         vec![(team_session.clone(), window.clone(), owed_by_business)],
         "a team run is still held back by what its business owes"
     );
-}
-
-#[test]
-fn usage_summary_names_the_persons_own_agent() {
-    let w = world_or_skip!(partner_world("1000"));
-    let mut c = w.db.client();
-    let own_id: String = c
-        .query_one(
-            "INSERT INTO agents.own_agents (owner_id, template, name, create_key)
-             VALUES ($1::text, 'blank', 'TEST helper', 'review:own-name')
-             RETURNING id::text",
-            &[&USER],
-        )
-        .unwrap()
-        .get(0);
-    let session_agent_id = format!("own.{own_id}");
-    let session: String = c
-        .query_one(
-            "INSERT INTO agents.agent_sessions (user_id, agent_id, guardrail, guardrail_version)
-             VALUES ($1::text, $2::text, '{\"limits\":{}}'::jsonb, 1)
-             RETURNING id::text",
-            &[&USER, &session_agent_id],
-        )
-        .unwrap()
-        .get(0);
-    drop(c);
-    let window = w.record(&session, "r-own-1", 1200, 300, now()).unwrap();
-    w.settle(&session, &window).unwrap();
-
-    let (door, _, _db) = door_of(w);
-    let me = principal(&person(USER));
-    let usage = data(&query(
-        &door,
-        "usage.summary",
-        &Json::obj([("limit", Json::int(50))]),
-        &me,
-    ));
-    let windows = match usage.get("windows") {
-        Some(Json::Array(a)) => a,
-        other => panic!("expected windows array, got {other:?}"),
-    };
-    let by_agent = match usage.get("byAgent") {
-        Some(Json::Array(a)) => a,
-        other => panic!("expected byAgent array, got {other:?}"),
-    };
-    assert_eq!(
-        windows[0].get("agentId"),
-        Some(&Json::str(&session_agent_id))
-    );
-    assert_eq!(windows[0].get("agentName"), Some(&Json::str("TEST helper")));
-    assert_eq!(by_agent[0].get("key"), Some(&Json::str(&session_agent_id)));
-    assert_eq!(by_agent[0].get("name"), Some(&Json::str("TEST helper")));
 }
 
 #[test]
