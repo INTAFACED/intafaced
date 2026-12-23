@@ -295,37 +295,12 @@ export type PayErrorCode =
   | 'pay.destination_api_key_refused'
   | 'pay.destination_session_required'
   | 'pay.destination_role_forbidden'
-  | 'pay.subscription_not_found'
-  | 'pay.subscription_mandate_list_limit_unset'
-  | 'pay.subscription_list_limit_unset'
-  | 'pay.subscription_execution_list_limit_unset'
-  | 'pay.subscription_cycle_list_limit_unset'
-  | 'pay.due_subscriptions_batch_limit_unset'
   | 'pay.due_webhook_deliveries_batch_limit_unset'
-  | 'pay.mandate_not_found'
-  | 'pay.subscription_reconsent_required'
-  | 'pay.subscription_inactive'
-  | 'pay.mandate_inactive'
-  | 'pay.subscription_invalid'
-  | 'pay.subscription_driver_absent'
-  | 'pay.mandate_rail_absent'
-  | 'pay.precharge_notify_unpublished'
-  | 'pay.subscription_notify_unwired'
-  | 'pay.subscription_notify_failed'
-  | 'pay.subscription_exceeds_mandate'
-  | 'pay.subscription_fee_unpublished'
-  | 'pay.subscription_invoice_unpaid'
-  | 'pay.subscription_due_pass_fault'
-  | 'pay.subscription_resume_exceeds_mandate'
   | 'pay.idempotency_required'
   | 'pay.idempotency_conflict'
-  | 'pay.subscription_mandate_open'
-  | 'pay.subscription_legacy_identity_unknown'
-  | 'pay.subscription_identity_mismatch'
   | 'pay.price_not_found'
   | 'pay.price_archived'
   | 'pay.product_archived'
-  | 'pay.subscription_price_terms_differ'
   | 'pay.link_price_not_one_time'
   | 'pay.link_price_terms_differ';
 
@@ -415,55 +390,6 @@ export function assertWebhookEndpointListLimit(limit: number | undefined): numbe
     200,
     'webhook-endpoints page size is unset. Blank refuses — never 50. Pass a positive integer (50 is allowed if explicit).',
   );
-}
-
-export function assertMandateListLimit(limit: number | undefined): number {
-  return assertOwnerPageLimit(
-    limit,
-    'pay.subscription_mandate_list_limit_unset',
-    200,
-    'mandate.list page size is unset. Blank refuses — never 50. Pass a positive integer (50 is allowed if explicit).',
-  );
-}
-
-export function assertSubscriptionListLimit(limit: number | undefined): number {
-  return assertOwnerPageLimit(
-    limit,
-    'pay.subscription_list_limit_unset',
-    200,
-    'subscription.list page size is unset. Blank refuses — never 50. Pass a positive integer (50 is allowed if explicit).',
-  );
-}
-
-export function assertExecutionListLimit(limit: number | undefined): number {
-  return assertOwnerPageLimit(
-    limit,
-    'pay.subscription_execution_list_limit_unset',
-    200,
-    'subscription.listExecutions page size is unset. Blank refuses — never 50. Pass a positive integer (50 is allowed if explicit).',
-  );
-}
-
-export function assertCycleListLimit(limit: number | undefined): number {
-  return assertOwnerPageLimit(
-    limit,
-    'pay.subscription_cycle_list_limit_unset',
-    200,
-    'subscription.cycles page size is unset. Blank refuses — never 50. Pass a positive integer (50 is allowed if explicit).',
-  );
-}
-
-export function assertDueSubscriptionsBatchLimit(limit: number | undefined): number {
-  if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
-    throw new PayError(
-      'runDueSubscriptions batch size is unset. Blank refuses — never 50. Pass a positive integer (50 is allowed if explicit).',
-      'pay.due_subscriptions_batch_limit_unset',
-    );
-  }
-  if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
-    throw new PayError(`limit must be an integer 1..500, got ${limit}`, 'pay.validation_failed');
-  }
-  return limit;
 }
 
 export function assertDueWebhookDeliveriesBatchLimit(limit: number | undefined): number {

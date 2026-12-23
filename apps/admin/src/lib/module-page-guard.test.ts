@@ -40,7 +40,6 @@ const PAGES: Record<ModuleId, () => Promise<{ default: Page }>> = {
   support: () => import('@/app/(console)/support/page'),
   notify: () => import('@/app/(console)/notify/page'),
   'bank-ops': () => import('@/app/(console)/bank-ops/page'),
-  'pay-ops': () => import('@/app/(console)/pay-ops/page'),
   'p2p-ops': () => import('@/app/(console)/p2p-ops/page'),
   'more-ops': () => import('@/app/(console)/more-ops/agents/page'),
   tradeops: () => import('@/app/(console)/trade-ops/page'),

@@ -6,12 +6,9 @@ import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, mergeRouters, signPrincipalHeader } from '@intafaced/contracts';
 import { InvalidEntryError, MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import { createPayRouter } from './router.js';
-import { createSubscriptionRouter } from './subscription-router.js';
 import { createSubMerchantRouter } from './submerchant-router.js';
 import { PayError, type PayService } from './payment-service.js';
 import { SubMerchantError, type SubMerchantService } from './submerchants.js';
-import type { MandateRecord, SubscriptionRecord, SubscriptionService } from './subscriptions/subscription-service.js';
-import { registerSubscriptionCycleRoutes } from './subscriptions/internal-cycle-routes.js';
 import type { UserMoneyService } from './user-money-service.js';
 import { RailRegistry } from './rails/registry.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
@@ -26,14 +23,11 @@ afterEach(() => {
 });
 
 const EDGE_SECRET = 'pay-promise-falsify-public-doors-edge-secret-32';
-const INTERNAL_SECRET = 'pay-promise-falsify-public-doors-internal-secret';
 const USER = '11111111-1111-4111-8111-111111111111';
 const STRANGER = '22222222-2222-4222-8222-222222222222';
 const MERCHANT = '55555555-5555-4555-8555-555555555555';
 const OTHER_MERCHANT = '66666666-6666-4666-8666-666666666666';
 const SUB_MERCHANT = '77777777-7777-4777-8777-777777777777';
-const MANDATE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-const SUB = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const SETTLEMENT = '33333333-3333-4333-8333-333333333333';
 
 const edgeContext = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-pay' });
@@ -66,48 +60,6 @@ type WireBody = {
   error?: { message?: string; data?: { code?: string } };
 };
 
-function mandateRecord(overrides: Partial<MandateRecord> = {}): MandateRecord {
-  return {
-    id: MANDATE,
-    merchantId: MERCHANT,
-    customerId: 'cust-1',
-    assetId: 'USDT',
-    amount: amt('10'),
-    ceiling: null,
-    cadence: 'monthly' as const,
-    startsAt: new Date('2026-01-01T00:00:00.000Z'),
-    endsAt: null,
-    railAdapter: 'card',
-    railMandateRef: null,
-    status: 'active' as const,
-    cancelledAt: null,
-    createdAt: new Date('2026-01-01T00:00:00.000Z'),
-    ...overrides,
-  };
-}
-
-function subRecord(overrides: Partial<SubscriptionRecord> = {}): SubscriptionRecord {
-  return {
-    id: SUB,
-    mandateId: MANDATE,
-    merchantId: MERCHANT,
-    customerId: 'cust-1',
-    nextRunAt: new Date('2026-01-01T00:00:00.000Z'),
-    status: 'active' as const,
-    cancelledAt: null,
-    path: 'card',
-    createdAt: new Date('2026-01-01T00:00:00.000Z'),
-    anchorAt: null,
-    anchorOccurrence: 0,
-    pausedAt: null,
-    resumedAt: null,
-    stalledAt: null,
-    stallReason: null,
-    priceId: null,
-    ...overrides,
-  };
-}
-
 interface PayStubs {
   settleWindow?: Mock<PayService['settleWindow']>;
   getSettlement?: Mock<PayService['getSettlement']>;
@@ -116,16 +68,11 @@ interface PayStubs {
   openCheckoutSession?: Mock<PayService['openCheckoutSession']>;
 }
 
-interface SubStubs {
-  createMandate?: Mock<SubscriptionService['createMandate']>;
-  getMandate?: Mock<SubscriptionService['getMandate']>;
-  createSubscription?: Mock<SubscriptionService['createSubscription']>;
-  getSubscription?: Mock<SubscriptionService['getSubscription']>;
+interface TreeStubs {
   grantPermission?: Mock<SubMerchantService['grantPermission']>;
-  runDueSubscriptions?: Mock<SubscriptionService['runDueSubscriptions']>;
 }
 
-async function mountDoors(opts: { pay?: PayStubs; subs?: SubStubs; trees?: SubMerchantService | null } = {}) {
+async function mountDoors(opts: { pay?: PayStubs; grants?: TreeStubs; trees?: SubMerchantService | null } = {}) {
   const settleWindow =
     opts.pay?.settleWindow ??
     vi.fn<PayService['settleWindow']>(async (_input: { merchantId: string; window: string; assetId: string }) => {
@@ -174,48 +121,8 @@ async function mountDoors(opts: { pay?: PayStubs; subs?: SubStubs; trees?: SubMe
     availableBalance: async () => 0n,
   });
 
-  const createMandate =
-    opts.subs?.createMandate ??
-    vi.fn<SubscriptionService['createMandate']>(async () => {
-      throw new PayError('Mandate inactive', 'pay.mandate_inactive');
-    });
-  const getMandate = opts.subs?.getMandate ?? vi.fn<SubscriptionService['getMandate']>(async () => mandateRecord());
-  const createSubscription =
-    opts.subs?.createSubscription ??
-    vi.fn<SubscriptionService['createSubscription']>(async () => {
-      throw new PayError('Mandate inactive', 'pay.mandate_inactive');
-    });
-  const getSubscription = opts.subs?.getSubscription ?? vi.fn<SubscriptionService['getSubscription']>(async () => subRecord());
-
-  const subscriptions = partial<SubscriptionService>({
-    createMandate,
-    getMandate,
-    listMandates: async () => ({ items: [], nextCursor: null }),
-    cancelMandate: async () => mandateRecord({ status: 'cancelled' }),
-    createSubscription,
-    getSubscription,
-    listSubscriptions: async () => ({ items: [], nextCursor: null }),
-    listExecutions: async () => [],
-    cancelSubscription: async () => subRecord({ status: 'cancelled' }),
-    pauseSubscription: async () => subRecord({ status: 'paused', stallReason: 'operator_pause' }),
-    resumeSubscription: async () => ({
-      subscription: subRecord(),
-      projectedEnd: new Date('2026-12-01T00:00:00.000Z'),
-    }),
-    listCycles: async () => [],
-    runDueSubscriptions:
-      opts.subs?.runDueSubscriptions ??
-      vi.fn<SubscriptionService['runDueSubscriptions']>(async () => ({
-        examined: 1,
-        fired: 0,
-        retried: 0,
-        stalled: 0,
-        outcomes: [{ subscriptionId: SUB, occurrence: 1, outcome: 'rejected' as const, rejectionCode: 'pay.mandate_rail_absent' }],
-      })),
-  });
-
   const grantPermission =
-    opts.subs?.grantPermission ??
+    opts.grants?.grantPermission ??
     vi.fn<SubMerchantService['grantPermission']>(async () => {
       throw new SubMerchantError(
         'A merchant already holds every area over its own node; a grant to itself would be a row that can be revoked without taking anything away.',
@@ -241,11 +148,7 @@ async function mountDoors(opts: { pay?: PayStubs; subs?: SubStubs; trees?: SubMe
       },
     });
 
-  const router = mergeRouters(
-    createPayRouter(pay, rails, money, null),
-    createSubMerchantRouter(trees, pay),
-    createSubscriptionRouter(subscriptions, pay, null),
-  );
+  const router = mergeRouters(createPayRouter(pay, rails, money, null), createSubMerchantRouter(trees, pay));
 
   const app = Fastify({ logger: false });
   await app.register(fastifyTRPCPlugin, {
@@ -255,21 +158,12 @@ async function mountDoors(opts: { pay?: PayStubs; subs?: SubStubs; trees?: SubMe
       createContext: ({ req }) => edgeContext(req),
     } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
   });
-  registerSubscriptionCycleRoutes(app, {
-    internalSecret: INTERNAL_SECRET,
-    subscriptions,
-  });
   await app.ready();
 
   return {
     app,
     settleWindow,
-    createMandate,
-    createSubscription,
     grantPermission,
-    getMandate,
-    getSubscription,
-    runDue: subscriptions.runDueSubscriptions as ReturnType<typeof vi.fn>,
   };
 }
 
@@ -377,7 +271,7 @@ describe('D26-P2-01b public doors — grant refuse invent authority', () => {
       void input;
       throw new SubMerchantError('A merchant already holds every area over its own node', 'pay.submerchant_grant_self');
     });
-    const { app } = await mountDoors({ subs: { grantPermission } });
+    const { app } = await mountDoors({ grants: { grantPermission } });
 
     const { statusCode, body } = await post(app, 'submerchantPermission.grant', {
       granteeMerchantId: MERCHANT,
@@ -396,7 +290,7 @@ describe('D26-P2-01b public doors — grant refuse invent authority', () => {
     const grantPermission = vi.fn<SubMerchantService['grantPermission']>(async () => {
       throw new SubMerchantError('Authority does not flow sideways between siblings', 'pay.submerchant_grant_lateral');
     });
-    const { app } = await mountDoors({ subs: { grantPermission } });
+    const { app } = await mountDoors({ grants: { grantPermission } });
 
     const { statusCode, body } = await post(app, 'submerchantPermission.grant', {
       granteeMerchantId: OTHER_MERCHANT,
@@ -413,7 +307,7 @@ describe('D26-P2-01b public doors — grant refuse invent authority', () => {
 
   it('unknown permission area is refused at the schema before the service invents one', async () => {
     const grantPermission = vi.fn<SubMerchantService['grantPermission']>();
-    const { app } = await mountDoors({ subs: { grantPermission } });
+    const { app } = await mountDoors({ grants: { grantPermission } });
 
     const { statusCode } = await post(app, 'submerchantPermission.grant', {
       granteeMerchantId: OTHER_MERCHANT,
@@ -429,7 +323,7 @@ describe('D26-P2-01b public doors — grant refuse invent authority', () => {
 
   it('forged principal cannot invent a grant — unsigned header never reaches grantPermission', async () => {
     const grantPermission = vi.fn<SubMerchantService['grantPermission']>();
-    const { app } = await mountDoors({ subs: { grantPermission } });
+    const { app } = await mountDoors({ grants: { grantPermission } });
     const raw = encodePrincipal(principal({ scopes: ['pay:write', 'admin:treasury'] }));
 
     const { statusCode } = await post(

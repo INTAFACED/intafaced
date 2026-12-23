@@ -191,22 +191,25 @@
   padding: 0;
   list-style: none;
 }
-/* The hold fills from the start edge over the 0.65 s, so the person sees how long is left; letting go empties it. */
-.xd-hold {
+/* The hold fills from the start edge over the 0.65 s, so the person sees how long is left; letting go empties it. The class
+   is repeated so that the desk's own filled keys, which set their whole background, don't paint over it. */
+.xd-hold.xd-hold.xd-hold.xd-hold[data-holding]:enabled {
   background-image: linear-gradient(
     color-mix(in srgb, var(--lit-down) 45%, transparent),
     color-mix(in srgb, var(--lit-down) 45%, transparent)
   );
   background-repeat: no-repeat;
-  background-size: 0% 100%;
-}
-.xd-hold[data-holding] {
   background-size: 100% 100%;
-  transition: background-size 650ms linear;
+  animation: xd-hold-fills 650ms linear;
+}
+@keyframes xd-hold-fills {
+  from {
+    background-size: 0% 100%;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .xd-hold[data-holding] {
-    transition: none;
+  .xd-hold.xd-hold.xd-hold.xd-hold[data-holding]:enabled {
+    animation: none;
     box-shadow: inset 0 0 0 2px var(--lit-down);
   }
 }

@@ -60,7 +60,7 @@ pub fn margin_item(row: &MarginRow) -> Result<Json, Refusal> {
                 "bank.margin.liquidating"
             }),
         ),
-        ("link", Json::str("/bank/loans")),
+        ("link", Json::str("/bank")),
         ("dueAt", Json::str(row.grace_expires_at.iso())),
         (
             "amount",
@@ -81,7 +81,7 @@ pub fn margin_warning_item(loan_id: &str, ltv_bps: i64) -> Result<Json, Refusal>
         ("source", Json::str("bank")),
         ("severity", Json::str("warning")),
         ("titleKey", Json::str("bank.margin.warning")),
-        ("link", Json::str("/bank/loans")),
+        ("link", Json::str("/bank")),
         ("ratio", Json::str(bps_ratio(ltv_bps)?)),
     ]))
 }

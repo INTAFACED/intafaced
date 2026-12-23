@@ -11,7 +11,6 @@ export function CardsRoom({ open }: { open: (spec: ActionSpec) => void }) {
   const { t } = cardCopy.useCopy();
   return (
     <BankSettingsRoom
-      room="Cards"
       title={copyText('nav.cards')}
       description={copyText('rooms.issuer.connectivity.and.card.outcomes.are.separate')}
       state={READY}

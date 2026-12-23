@@ -38,7 +38,7 @@ export async function crossSearch(
     const outcome = await readLedgerLookup(founder, plan.ledger.query);
     return { kind: 'lookup', outcome, readAt: new Date().toISOString() };
   };
-  const payments: SearchAnswer['payments'] = isModuleEnabled('pay-ops') ? plan.payments : { kind: 'module-off', module: 'pay-ops' };
+  const payments: SearchAnswer['payments'] = isModuleEnabled('bank-ops') ? plan.payments : { kind: 'module-off', module: 'bank-ops' };
   const [a, l] = await Promise.all([accounts(), ledger()]);
   return { plan, accounts: a, ledger: l, payments };
 }

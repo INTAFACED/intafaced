@@ -4,11 +4,11 @@ import { readAdminJson } from '@/lib/admin-json';
 import { explainRefusal, handleStep, refusalResponse, stepResponse } from '@/lib/desk';
 import { AdminSessionError, adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
-import { DESKS, readSpecFor } from './catalog';
+import { DESKS } from './catalog';
 import { readDirectRequest } from './direct-model';
 import { runDirect } from './direct';
 import { opsExecute } from './execute';
-import { loadCustomerBalances, loadCustomerEntries, loadDesk, loadDisputeFile, loadPage, loadTransferDetail } from './server';
+import { loadCustomerBalances, loadCustomerEntries, loadDesk, loadDisputeFile, loadTransferDetail } from './server';
 import { transferIdOf } from '@/lib/transfer-id';
 import type { OpsDeskId } from './types';
 
@@ -78,10 +78,8 @@ export async function disputeRulingGet(request: Request): Promise<Response> {
   return Response.json(await loadDisputeFile(session, tradeId), { headers: NO_STORE });
 }
 
-const PAGE_CURSOR = /^[A-Za-z0-9_-]{1,512}$/;
-
-export async function payTransferGet(request: Request): Promise<Response> {
-  const disabled = moduleDisabledResponse(DESKS.pay.module);
+export async function bankTransferGet(request: Request): Promise<Response> {
+  const disabled = moduleDisabledResponse(DESKS.bank.module);
   if (disabled) return disabled;
   const site = request.headers.get('sec-fetch-site');
   if (site !== null && site !== 'same-origin') return Response.json({ error: 'not_same_origin' }, { status: 403, headers: NO_STORE });
@@ -90,22 +88,6 @@ export async function payTransferGet(request: Request): Promise<Response> {
   const id = transferIdOf(new URL(request.url).searchParams.get('id'));
   if (id === null) return Response.json({ error: 'transfer_id_invalid' }, { status: 400, headers: NO_STORE });
   return Response.json(await loadTransferDetail(session, id), { headers: NO_STORE });
-}
-
-export async function payPageGet(request: Request): Promise<Response> {
-  const disabled = moduleDisabledResponse(DESKS.pay.module);
-  if (disabled) return disabled;
-  const session = await adminBffSession(request);
-  if (session instanceof Response) return session;
-  const params = new URL(request.url).searchParams;
-  const cursor = params.get('cursor') ?? '';
-  const readId = params.get('read') ?? '';
-  const spec = readSpecFor('pay', readId);
-  if (!PAGE_CURSOR.test(cursor) || spec === undefined || spec.cursorKey === undefined) {
-    return Response.json({ error: 'page_invalid' }, { status: 400, headers: NO_STORE });
-  }
-  const outcome = await loadPage(session, 'pay', readId, cursor);
-  return Response.json(outcome, { headers: NO_STORE });
 }
 
 const CUSTOMER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

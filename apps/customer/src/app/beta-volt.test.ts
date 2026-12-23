@@ -7,13 +7,12 @@ import betaScreens from './beta-screens.json';
 import betaProofHeld from '../../../../tooling/ci/beta-proof-held.json';
 // @ts-expect-error: a plain .mjs script with no type declarations
 import { CATALOGUE_WALKS, orderOneScreens, roomsOf } from '../../scripts/beta-screens.mjs';
-import { shownBankRooms } from '../features/money/bank-frame/bank-rooms';
 import { allServices, visibleSections } from '../features/more/screen/tiles';
 
 const shownRooms = new Set(betaScreens.rooms);
 const pathOf = (href: string) => href.split(/[?#]/)[0]!;
 const links = () => appMenuLinks();
-const ACCOUNT_ROWS = ['/view', '/uc/account', '/uc/safe', '/verification', '/developers', '/pay/onboarding'];
+const ACCOUNT_ROWS = ['/view', '/uc/account', '/uc/safe', '/verification', '/developers'];
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -260,19 +259,12 @@ describe("the beta's menus", () => {
     expect(Object.keys(APP_LINKS)).toEqual(['home', 'trade', 'money', 'account']);
     expect(links().filter((href) => isHiddenPath(pathOf(href)))).toEqual([]);
     expect(ACCOUNT_ROWS.filter((href) => isHiddenPath(href))).toEqual([]);
-    expect(['/pay/scheduled', '/trade/positions', '/pay/team', '/pay/merchant'].filter(isHiddenPath)).toEqual([]);
+    expect(['/bank/ramps/new', '/trade/positions', '/pay/developer'].filter(isHiddenPath)).toEqual([]);
   });
 });
 
 describe("the beta's menus, by what the build switches on and the account can use (#10300, #10301)", () => {
-  const SWITCHED = ['/pay/scheduled', '/pay/team', '/pay/merchant', '/bank/ramps'];
-  const on = () => vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList([...betaScreens.rooms, ...SWITCHED], rooms));
-
-  it('leave out a shown room whose feature this build switches off (#10300: Scheduled payments)', () => {
-    on();
-    expect(isHiddenPath('/pay/scheduled')).toBe(true);
-    expect(betaOffFeatureFor('/pay/scheduled')?.status).toBe('blocked');
-  });
+  const on = () => vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
 
   it('leave out the venue rooms while the venue door is off, and bring them back when it is on (#10300: Positions)', () => {
     on();
@@ -282,27 +274,14 @@ describe("the beta's menus, by what the build switches on and the account can us
     expect(isHiddenPath('/trade/positions')).toBe(false);
   });
 
-  it('give a personal account no business room, and a business account its rooms (#10301: Team and roles)', () => {
+  it('give a personal account no business room, and a business account its rooms (#10301)', () => {
     on();
     const businessRows = () => links().filter((href) => betaOffFeatureFor(pathOf(href))?.needs === 'business');
-    expect(isHiddenPath('/pay/team')).toBe(true);
-    expect(isHiddenPath('/pay/merchant')).toBe(true);
-    expect(links().map(pathOf)).not.toContain('/pay/merchant');
+    expect(isHiddenPath('/pay/developer')).toBe(true);
+    expect(links().map(pathOf)).not.toContain('/pay/developer');
     expect(businessRows()).toEqual([]);
     setBetaAccess({ business: true, venue: false });
-    expect(isHiddenPath('/pay/team')).toBe(false);
-  });
-
-  it("leave a switched-off room out of the Bank's own tabs, except the one open (#10300: Cash and crypto)", () => {
-    expect(shownBankRooms()).toContain('Ramps');
-    on();
-    expect(shownBankRooms()).not.toContain('Ramps');
-    expect(shownBankRooms('Ramps')).toContain('Ramps');
-  });
-
-  it('never treat opening a business account as a business room', () => {
-    on();
-    expect(betaOffFeatureFor('/pay/onboarding')).toBeUndefined();
+    expect(isHiddenPath('/pay/developer')).toBe(false);
   });
 });
 
@@ -365,7 +344,7 @@ describe('beta-screens.json, the rooms the launch walks showed (scripts/beta-scr
   it('leaves out every room the proof count holds off the beta, so no beta door opens a room no step there can count (#12352)', () => {
     expect(betaScreens.rooms.filter((route) => betaProofHeld.rooms.includes(route))).toEqual([]);
     const screens = new Map([
-      ['/bank/transfers', new Set(['J-a-01'])],
+      ['/uc/recharge', new Set(['J-a-01'])],
       ['/bank/spaces', new Set(['J-a-01'])],
     ]);
     expect(roomsOf(screens, findRoom, betaProofHeld.rooms)).toEqual(['/bank/spaces']);
@@ -397,7 +376,7 @@ describe('betaHides', () => {
     expect(betaHides('/trade/futures/BTC-PERP', desk(false))).toBe(true);
   });
 
-  it('never hides sign-in, the public pages or the merchant portal pages', () => {
+  it('never hides sign-in or the public pages', () => {
     const list = betaRoomList(betaScreens.rooms, rooms);
     expect(betaHides('/login', list)).toBe(false);
     expect(betaHides('/register', list)).toBe(false);

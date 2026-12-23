@@ -2076,11 +2076,6 @@ export function toTrpcError(err: unknown): unknown {
       case 'pay.withdrawal_list_limit_unset':
       case 'pay.webhook_delivery_list_limit_unset':
       case 'pay.webhook_endpoint_list_limit_unset':
-      case 'pay.subscription_mandate_list_limit_unset':
-      case 'pay.subscription_list_limit_unset':
-      case 'pay.subscription_execution_list_limit_unset':
-      case 'pay.subscription_cycle_list_limit_unset':
-      case 'pay.due_subscriptions_batch_limit_unset':
       case 'pay.due_webhook_deliveries_batch_limit_unset':
       case 'pay.capture_reconcile_disabled':
       case 'pay.capture_reconcile_batch_limit_unset':

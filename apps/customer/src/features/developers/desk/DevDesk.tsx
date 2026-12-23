@@ -156,8 +156,6 @@ const COUNTS: Readonly<Record<string, string>> = {
   permissions: String(permissionTable().length),
 };
 
-const SHOWN_ELSEWHERE = new Set(['business-cards']);
-
 function useRailGroups(keys: number | null): RailGroup[] {
   const { t } = developersCopy.useCopy();
   const { t: home } = homeCopy.useCopy();
@@ -172,9 +170,7 @@ function useRailGroups(keys: number | null): RailGroup[] {
     ...(section.published && !section.published.href.startsWith('/developers') ? { out: true } : {}),
   });
   const of = (...audiences: Audience[]) =>
-    SECTIONS.filter(
-      (section) => audiences.includes(section.audience) && section.id !== 'quickstart' && !SHOWN_ELSEWHERE.has(section.id),
-    ).map(item);
+    SECTIONS.filter((section) => audiences.includes(section.audience) && section.id !== 'quickstart').map(item);
   const exchange = of('exchange').flatMap((entry) =>
     entry.id === 'errors'
       ? [entry, { id: 'errors-auth', href: '/developers/errors/auth', label: desk('railAuthErrors'), meta: COUNTS['errors-auth'] }]

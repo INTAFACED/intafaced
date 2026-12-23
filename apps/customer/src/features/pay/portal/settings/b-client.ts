@@ -2,16 +2,12 @@ import { useMemo } from 'react';
 import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { ApiClient, ApiResult, AppProcedure } from '../../../../shared/api';
 import { useSession } from '../../../session';
-import { portalTools } from '../api-tools';
 import { portalRefusal, refusalText } from '../refusal';
-import { analyticsApi } from './analytics/client';
 import { developersApi } from './developers/client';
-import { reportsApi } from './reports/client';
 
 type IdentityRecord = AppProcedure & { readonly module: 'identity' };
 
-export function settingsBTools(api: ApiClient, userId: string | null) {
-  const pay = portalTools(api, userId);
+function settingsBTools(api: ApiClient, userId: string | null) {
   const denied = () => (userId ? null : portalRefusal('signInRequired', 'unauthorized'));
   async function identityQueryRecord<R extends IdentityRecord>(
     record: R,
@@ -29,13 +25,12 @@ export function settingsBTools(api: ApiClient, userId: string | null) {
     const result = await api.call(record, input);
     return result.ok ? result : { ...result, message: refusalText(result) };
   }
-  return { ...pay, identityQueryRecord, identityMutateRecord };
+  return { identityQueryRecord, identityMutateRecord };
 }
 export type SettingsBTools = ReturnType<typeof settingsBTools>;
 
 export function settingsBApi(api: ApiClient, userId: string | null) {
-  const tools = settingsBTools(api, userId);
-  return { ...developersApi(tools), ...reportsApi(tools), ...analyticsApi(tools) };
+  return developersApi(settingsBTools(api, userId));
 }
 export type SettingsBApi = ReturnType<typeof settingsBApi>;
 

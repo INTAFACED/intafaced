@@ -1,7 +1,7 @@
 import type { MemberRole, MerchantRecord } from '../schemas';
 import { ROLE_CAPABILITIES, type Capability } from './capabilities';
 
-export type Derived = {
+type Derived = {
   source: 'owner-record' | 'team-member';
   merchantId: string;
   role: MemberRole;
