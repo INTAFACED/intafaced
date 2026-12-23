@@ -433,6 +433,8 @@ export function SupportAnswers({
           value={draft}
           onChange={(event) => onDraft(event.target.value)}
           maxLength={200}
+          autoComplete="off"
+          spellCheck={false}
         />
         <Key variant="grey" type="submit">
           {desk.t('search')}

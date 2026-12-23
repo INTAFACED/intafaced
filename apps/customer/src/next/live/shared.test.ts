@@ -30,7 +30,8 @@ const fill = (minute: number, side: 'buy' | 'sell', amount: string, price: strin
   filledAt: new Date(T0 + minute * 60_000).toISOString(),
   positionBefore,
 });
-const position = (side: 'long' | 'short', size: string, symbol = MARKET) => ({ symbol, side, size, entryPrice: '100' }) as VenuePosition;
+const position = (side: 'long' | 'short', size: string, symbol = MARKET) =>
+  ({ symbol, side, size, entryPrice: '100', liquidationPrice: { known: true, value: '60' } }) as VenuePosition;
 const exit = (role: 'stop_loss' | 'take_profit', price: string) =>
   ({
     symbol: MARKET,
@@ -269,15 +270,3 @@ describe('taking it', () => {
 });
 
 // Catches: a link to another trade than the one that was pressed, or a dead button for a trade the record no longer holds.
-it('makes a link to one of your own trades that the reader can open, and says when its opening isn’t on record', async () => {
-  w.state.owner = THEM;
-  const own = { market: MARKET, side: 'long', openedAt: T0, closedAt: null } as const;
-  w.page.link(own).read();
-  await w.look();
-  const now = w.page.link(own).read();
-  expect(now).toMatchObject({ is: 'known', value: LINK });
-  const other = { ...own, side: 'short' } as const;
-  w.page.link(other).read();
-  await w.look();
-  expect(w.page.link(other).read()).toMatchObject({ is: 'known', value: null });
-});

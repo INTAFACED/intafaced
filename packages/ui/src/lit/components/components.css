@@ -1699,8 +1699,8 @@ button.lt-menu-item:focus-visible {
   background: color-mix(in srgb, currentColor 12%, transparent);
   box-shadow: inset 0 0 0 1px currentColor;
 }
-/* Over a sheet the first key would take the sheet's white fill, which is also the toast's own. */
-.lit-toasts[popover] .lit-toast [data-part='actions'] .lit-button[data-tone='primary'] {
+/* Over a sheet, and on the desk, the first key would take the room's own white fill, which is also the toast's. */
+.lit-toasts:is([popover], [data-stack]) .lit-toast.lit-toast [data-part='actions'] .lit-button[data-tone='primary'] {
   background: var(--lit-page);
   color: var(--lit-text-1);
 }

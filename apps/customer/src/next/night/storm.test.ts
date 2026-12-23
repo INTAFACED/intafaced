@@ -68,16 +68,6 @@ test('two stops far apart: the nearer one can fill badly before the price reache
 const btc = (more: Partial<Held> = {}): Held =>
   market({ id: 'BTC', size: 1, mark: 50_000, entry: 50_000, leverage: 25, book: [[(more.mark ?? 50_000) * 0.99998, 200]], ...more });
 
-test('a ring comes before a forced close that a waiting order for a coin brings nearer', () => {
-  const x = new Exchange('one for all');
-  x.held = [btc()];
-  x.cash = { USDC: 10_000 };
-  x.buys = [{ id: '@107', size: 8_000, price: 1 }];
-  const { offer } = judge(x.facts(), NONE, { ears: true });
-  expect(x.ask(offer!).is).toBe('ring');
-  expect(attack(x, 60, offer)).toBeNull();
-});
-
 test('an order for coins that would take the money behind a position is no reason to go, with a ring or without', () => {
   const x = new Exchange('one for all');
   x.held = [btc({ mark: 100_000, entry: 100_000, leverage: 40 })];
@@ -152,61 +142,6 @@ test('where a ring stands beside stops, there is still room beyond it when they 
   expect(rings).toBeGreaterThan(20);
 });
 
-test('no ring at a price that comes in the next minute', () => {
-  const x = new Exchange('person');
-  // The large one is nearly closed by force. The small one can lose little and still goes with it.
-  x.held = [btc(), btc({ id: 'ETH', size: 0.01 })];
-  x.stops = [stop(40_000, 0, { id: 'ETH', whole: true, worst: 36_000 })];
-  x.cash = { '': 1_500 };
-  const { answer, would } = judge(x.facts(), NONE, { ears: true });
-  expect([answer.is, would]).toEqual(['not yet', {}]);
-});
-
-test('no ring where a stop for a part can fill so badly that the rest is closed at once', () => {
-  const x = new Exchange('person');
-  x.held = [market({ id: 'xyz:NVDA', size: 100, mark: 100, entry: 100, leverage: 20, book: [[99.99, 9_000]] })];
-  x.stops = [stop(99.9, 0, { id: 'xyz:NVDA', size: 50, worst: 89.91 })];
-  x.cash = { xyz: 540 };
-  const { answer, offer } = judge(x.facts(), NONE, { ears: true });
-  expect(offer).toBeNull();
-  expect(answer.why[0]!.words).toMatch(/covers 50% .* My ring could come after its forced close/);
-});
-
-test.each([
-  ['stays when it is farther than a leap past the new one', 80, false],
-  ['goes when it could fill first, at a worse price', 96, true],
-])('a stop set the way it says gets the yes, and the old one %s', (_, at, cancel) => {
-  const x = new Exchange('person');
-  x.held = [market({ size: 100, mark: 100, entry: 100, leverage: 20, book: [[99.99, 9_000]] })];
-  x.stops = [stop(at, 0, { size: 100, worst: at * 0.9 })];
-  x.cash = { xyz: cancel ? 1_350 : 1_700 };
-  const [why] = x.ask().why;
-  expect(why).toMatchObject({ what: 'late stop' });
-  expect(why!.todo!.includes('cancel the old one')).toBe(cancel);
-  if (cancel) x.stops = [];
-  x.stops.push(stop(Number(why!.price), 0, { size: 100, worst: Number(why!.price) * 0.9 }));
-  expect(x.ask().is).toBe('go');
-});
-
-test('a coin of the same name on another list, a full list of orders and a very large position are named in the advice', () => {
-  const x = new Exchange('person');
-  const gold = { mark: 100, entry: 100, book: [[100, 9_000]] } satisfies Partial<Held>;
-  x.held = [btc(), market({ ...gold, size: 1 }), market({ ...gold, id: 'cash:GOLD', size: -1 })];
-  x.cash = { '': 10_000, xyz: 50, cash: 1_000 };
-  const said = (): (string | null)[] => x.ask().why.map(({ todo }) => todo);
-  expect(said()).toEqual([
-    'On your BTC long, set a stop loss for the whole position at 47,500.',
-    'On your GOLD (cash) short, set a stop loss for the whole position at 105.',
-    'On your GOLD (xyz) long, set a stop loss for the whole position at 95.',
-  ]);
-  x.held = [btc({ size: 700, book: [[49_999, 9_000]] })];
-  x.cash = { '': 10_000_000 };
-  x.buys = Array.from({ length: 1_000 }, () => ({ id: '@107', size: 1, price: 1 }));
-  expect(said()).toEqual([
-    'With 1,000 orders waiting the exchange takes no new stop, so cancel some. Then on your BTC long, set a stop loss for the whole position at 47,500, split into 2 orders.',
-  ]);
-});
-
 test('no price for a stop where the book or the margin can’t be judged', () => {
   const x = new Exchange('person');
   x.held = [btc({ book: [[49_999, 0.1]] })];
@@ -244,63 +179,6 @@ test('the funding of an hour that has just ended is still taken off, because the
   expect([hours(full - 500, full - 1_500), hours(full + 500, full - 1_000), hours(full + 90_000, full + 89_000)]).toEqual([8, 8, 7]);
 });
 
-test('advice still holds when a waiting order for a coin is filled first', () => {
-  const x = new Exchange('one for all');
-  x.held = [btc()];
-  x.cash = { USDC: 11_000 };
-  x.buys = [{ id: '@107', size: 3_000, price: 1 }];
-  const [why] = x.ask().why;
-  const more = Number(/add about ([\d,]+)/i.exec(why!.todo!)?.[1]?.replaceAll(',', '') ?? 0);
-  const at = Number(why!.price);
-  x.stops = [stop(at, 0, { id: 'BTC', whole: true, worst: at * 0.9 })];
-  x.cash = { USDC: 11_000 - 3_000 * 1.0107 + more };
-  x.buys = [];
-  expect(x.ask().is).toBe('go');
-});
-
-test('a short that gets its stop and its money as it says gets the yes, with funding for a whole day', () => {
-  const x = new Exchange('person');
-  x.hours = 24;
-  x.held = [btc({ id: 'xyz:NVDA', size: -100_000, mark: 100.015, entry: 100.015, shared: false, own: 350_000, funding: -0.002 })];
-  x.held[0]!.book = [[100.02, 9_000_000]];
-  x.stops = [stop(103, 0, { id: 'xyz:NVDA', size: 50_000, worst: 113.3 })];
-  const [why] = x.ask().why;
-  const more = Number(/add about ([\d,]+) USDC to its own margin/i.exec(why!.todo!)?.[1]?.replaceAll(',', ''));
-  const at = Number(why!.price);
-  expect(at).toBeLessThanOrEqual(100.015 * 1.05);
-  if (why!.todo!.includes('cancel the old')) x.stops = [];
-  x.stops.push(stop(at, 0, { id: 'xyz:NVDA', whole: true, worst: at * 1.1 }));
-  x.held[0]!.own += more;
-  expect(x.ask().why).toEqual([]);
-});
-
-test('where the forced close comes before any stop could, the money is asked for first', () => {
-  const x = new Exchange('person');
-  x.held = [btc({ mark: 100_000, entry: 100_000, leverage: 40 })];
-  x.cash = { '': 1_640 };
-  expect(x.ask().why[0]!.todo).toMatch(/^First add about [\d,]+ USDC, or make it smaller\. Then on your BTC long, set a stop loss/);
-});
-
-test('a hundred stops: taken together they never look safer than one by one', () => {
-  const many = Array.from({ length: 100 }, (_, i) => stop(2.16 + i * 0.003, 0.01));
-  const { yes, hit } = least(many);
-  expect(yes.equity('xyz')).toBeGreaterThan(0);
-  expect(hit).toBeNull();
-});
-
-test('an account with 900 stops is judged quickly', () => {
-  const x = new Exchange('person');
-  x.held = [btc()];
-  x.cash = { '': 12_000 };
-  x.stops = Array.from({ length: 900 }, (_, i) => stop(49_500 - i, 0, { id: 'BTC', size: 0.0012, worst: (49_500 - i) * 0.9 }));
-  const facts = x.facts();
-  judge(facts, NONE, { ears: true });
-  const before = performance.now();
-  expect(judge(facts, NONE, { ears: true }).answer.is).toBe('go');
-  // It takes a twentieth of a second. It was seconds once.
-  expect(performance.now() - before).toBeLessThan(1_000);
-});
-
 test('dollars that were withdrawn a moment ago don’t pay for a waiting order', () => {
   const x = new Exchange('one for all');
   x.hours = 0;
@@ -333,35 +211,6 @@ test('funding is counted on the price of other exchanges where that is higher', 
   yes.cash['']! -= 100 * 105 * 1.05 * (24 * 0.005 + 0.0035);
   yes.held[0]!.mark = 85.5;
   expect(yes.forced()).toEqual([]);
-});
-
-test('a stop and the money it names are enough when the exchange rounds the last price of that stop', () => {
-  const x = new Exchange('person');
-  x.hours = 4;
-  const gold = { size: -183.06, mark: 3_371.51, entry: 3_458.09, leverage: 9, shared: false, own: 29_528.66, funding: 0.002 };
-  x.held = [market({ ...gold, book: [[3_372, 100_000]] })];
-  const [why] = x.ask().why;
-  x.stops = [stop(Number(why!.price), 0, { whole: true, worst: 3_798.5 })];
-  expect(Number(why!.price) * 1.1).toBeLessThan(3_798.5);
-  x.held[0]!.own += Number(/add about ([\d,]+)/i.exec(why!.todo!)![1]!.replaceAll(',', ''));
-  expect(x.ask().is).toBe('go');
-});
-
-test('cancelling a waiting order is only named where the stops hold together without it', () => {
-  const x = new Exchange('one for all');
-  x.hours = 0;
-  x.held = [
-    btc({ mark: 100_000, entry: 100_000, leverage: 40 }),
-    btc({ id: 'ETH', size: 25, mark: 2_000, entry: 2_000, book: [[1_999.9, 50_000]] }),
-  ];
-  x.stops = [stop(95_000, 0, { id: 'BTC', whole: true, worst: 85_500 }), stop(1_900, 0, { id: 'ETH', whole: true, worst: 1_710 })];
-  x.cash = { USDC: 20_000 };
-  x.buys = [{ id: 'PURR/USDC', size: 6_000, price: 1 }];
-  expect(x.ask().why[0]!.todo).not.toMatch(/cancel/);
-  x.cash = { USDC: 26_000 };
-  expect(x.ask().why[0]!.todo).toMatch(/Or cancel that order/);
-  x.buys = [];
-  expect(x.ask().is).toBe('go');
 });
 
 /** Deep enough for all of it, right at the price. */

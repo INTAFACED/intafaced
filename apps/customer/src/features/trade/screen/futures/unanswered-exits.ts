@@ -17,13 +17,19 @@ export const exitSignatures = new Map<string, KeptSignature>();
 const isTarget = (kind: ProtectionRequest['kind']) => kind === 'take_profit' || kind === 'take_profit_limit';
 const placeOf = ({ owner, symbol, kind }: ExitPlace) => `${owner}:${symbol}:${isTarget(kind) ? 'target' : 'stop'}`.toLowerCase();
 
-export const sameExitTerms = (a: ProtectionRequest, b: ProtectionRequest) => TERMS.every((term) => (a[term] ?? null) === (b[term] ?? null));
+export const sameExitTerms = (a: ProtectionRequest, b: ProtectionRequest) =>
+  TERMS.every((term) => String(a[term] ?? '') === String(b[term] ?? ''));
 
 export function exitUnanswered(input: ProtectionRequest, signed: Signed | null): void {
   unanswered.set(placeOf(input), { input, signed, sentAt: Date.now() });
 }
 
 export const exitAnswered = (input: ExitPlace): void => void unanswered.delete(placeOf(input));
+
+/** It was found to have arrived nowhere, and it never will: the next one needn't wait for it. */
+export function exitNeverArrived(clientOrderId: string): void {
+  for (const [place, { input }] of unanswered) if (input.clientOrderId === clientOrderId) unanswered.delete(place);
+}
 
 async function readBack(venue: VenueApi, { input, signed, sentAt }: Sent): Promise<Found> {
   if (signed !== null && signed.venueClientOrderId !== null) {

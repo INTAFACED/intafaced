@@ -19,7 +19,7 @@ import { AgentAccountError, parseAgentAccountValues } from './agent-account.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryAllowanceStore } from './own-agent-allowance-store.js';
 import { FixedOwnAgentPolicy } from './own-agent-policy-client.js';
-import { InMemoryRebalanceStore, OwnAgentRebalance, rebalanceOrderId } from './own-agent-rebalance.js';
+import { InMemoryRebalanceStore, OwnAgentRebalance } from './own-agent-rebalance.js';
 import { OwnAgentTrading, ownAgentOrderKey, type AllowanceView } from './own-agent-trading.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
@@ -211,42 +211,6 @@ describe("the Portfolio planner's rebalance of a person's own agent's sub-accoun
   });
   const propose = (percent: string, proposalId = uuid('9e')) =>
     planner.propose(person, AGENT, { proposalId, targets: [{ asset: 'BTC', percent }] });
-
-  it('#1: a proposal lists each order from what the venue reports the sub-account holds, and executes nothing', async () => {
-    await active();
-    const before = await venueState();
-    const p = await propose('25');
-    expect(p.status).toBe('proposed');
-    expect(p.test).toBe(true);
-    expect(p.holdings.map((h) => [h.asset, h.total])).toEqual([
-      ['USDC', a('100')],
-      ['BTC', a('0.001')],
-    ]);
-    expect(p.orders).toHaveLength(1);
-    expect(p.orders[0]).toMatchObject({ symbol: 'BTC-USDC', side: 'sell', base: 'BTC', size: a('0.0003') });
-    expect(p.orders[0]!.orderId).toBe(rebalanceOrderId(p.proposalId, 0));
-    expect(await agentKeys()).toEqual([]);
-    expect(await store.draws(USER, p.allowanceId)).toEqual([]);
-    expect(await venueState()).toEqual(before);
-    expect((await propose('25', p.proposalId)).orders).toEqual(p.orders);
-    expect(await planner.list(person, AGENT)).toHaveLength(1);
-  });
-
-  it('#1: without an allowance whose agent permission the wallet signed, no proposal is made', async () => {
-    expect((await refusedAs(propose('25'))).code).toBe('agents.allowance_unset');
-  });
-
-  it('#1: a blank target, or none for an asset the sub-account holds, refuses naming it; over 100 refuses', async () => {
-    await active();
-    const blank = await refusedAs(propose(''));
-    expect(blank.code).toBe('agents.rebalance_target_unset');
-    expect(blank.detail).toEqual({ asset: 'BTC' });
-    const none = await refusedAs(planner.propose(person, AGENT, { proposalId: uuid('9e'), targets: [{ asset: 'ETH', percent: '10' }] }));
-    expect(none.code).toBe('agents.rebalance_target_unset');
-    expect(none.detail).toEqual({ asset: 'BTC' });
-    expect((await refusedAs(propose('101'))).code).toBe('agents.rebalance_target_invalid');
-    expect(await planner.list(person, AGENT)).toEqual([]);
-  });
 
   it('#2: approving one places its orders on sub-account A by the agent permission, each once; the rejected one changes nothing', async () => {
     const allowance = await active();

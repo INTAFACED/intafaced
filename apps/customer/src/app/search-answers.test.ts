@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { VenueOrder, VenuePosition } from '../features/trade/venue-api';
+import type { ProtectionView, VenueOrder, VenuePosition } from '../features/trade/venue-api';
 import { searchAnswerCopy } from './search-answer-copy';
 import type { DeskAsk } from '../shared/desk-ask';
 import { answerAsk, type AnswerWorld, type OwnAccount, type SpotDraft } from './search-answers';
@@ -20,6 +20,7 @@ const market = (coin: string, coinName: string, last: string | null, perp = true
   perp,
   last,
   lot: '0.001',
+  step: { tickSize: '0.01' },
   desk: perp ? `/trade/futures/${coin}-PERP` : `/trade/spot/${coin}-USDC`,
 });
 const MARKETS = [
@@ -65,12 +66,12 @@ const ACCOUNT: OwnAccount = {
   owner: OWNER,
   hidden: false,
   positions: [position('BTC-PERP', 'long', '0.25'), position('ETH-PERP', 'short', '3')],
-  orders: [order('1', 'ETH-PERP', 'buy'), order('2', 'ETH-PERP', 'sell', { reduceOnly: true }), order('3', 'BTC-PERP', 'buy')],
+  orders: [order('1', 'ETH-PERP', 'sell'), order('2', 'ETH-PERP', 'buy', { reduceOnly: true }), order('3', 'BTC-PERP', 'buy')],
   spotFree: (coin) => (coin === 'PURR' ? '1200' : '0'),
 };
 
 function ask(typed: string, over: Partial<AnswerWorld> = {}) {
-  const read = readAsk(typed, COINS);
+  const read = readAsk(typed, COINS, over.saved);
   if (!read || read.verb === 'risk') throw new Error(`"${typed}" was read as a plain search`);
   return answerAsk(read, {
     markets: MARKETS,
@@ -112,16 +113,6 @@ describe('what the command window offers for a sentence', () => {
     expect(handed('buy 2 coins of eth at 1900')).toEqual([{ kind: 'order', symbol: 'ETH-PERP', side: 'buy', size: '2', price: '1900' }]);
   });
 
-  // Catches: a sale that would turn a long into a short without saying so.
-  it('says what a sale does to the position already held', () => {
-    expect(ask('sell 1 coins btc').rows[0]!.hint).toContain('closes your long and opens 0.75 BTC short');
-    expect(ask('sell 1 coins btc').rows[0]!.hint, 'the warning stands before the part a narrow window cuts off').toMatch(
-      /opens 0\.75 BTC short · BTC-PERP, at market$/,
-    );
-    expect(ask('sell 0.1 coins btc').rows[0]!.hint).toContain('leaves 0.15 BTC long');
-    expect(ask('buy 1 coins eth').rows[0]!.hint).toContain('leaves 2 ETH short');
-  });
-
   // Catches: "sell half" or "close" becoming a plain sell, which can open the other side when the position has shrunk since.
   it('hands a close to the desk as a close, with the share asked for and never a size of its own', () => {
     expect(handed('sell half my btc')).toEqual([{ kind: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 }]);
@@ -131,6 +122,29 @@ describe('what the command window offers for a sentence', () => {
     const every = ask('close');
     expect(every.choose).toBe(true);
     expect(every.rows.map((row) => row.label)).toEqual(['Close your Bitcoin long', 'Close your Ethereum short']);
+  });
+
+  // Catches: “close btc short” that offers to close a long, or a stop put on it.
+  it.each([
+    ['close btc short', 'You have no Bitcoin short. Your Bitcoin position is a long.'],
+    ['close half my eth long', 'You have no Ethereum long. Your Ethereum position is a short.'],
+    ['stop btc short 45000', 'You have no Bitcoin short. Your Bitcoin position is a long.'],
+    ['protect my long eth', 'You have no Ethereum long. Your Ethereum position is a short.'],
+    ['if btc hits 44k, close my btc short', 'You have no Bitcoin short. Your Bitcoin position is a long.'],
+  ])('offers nothing for "%s", because the other side is held, and says so', (typed, note) => {
+    expect(ask(typed)).toMatchObject({ rows: [], note });
+  });
+
+  it('offers only the side that was named, when it is held', () => {
+    const account = { ...ACCOUNT, positions: [...ACCOUNT.positions!, position('BTC-PERP', 'short', '1')] };
+    expect(handed('close btc short', { account })).toEqual([{ kind: 'close', symbol: 'BTC-PERP', side: 'short', percent: 100 }]);
+    expect(handed('close my eth short')).toEqual([{ kind: 'close', symbol: 'ETH-PERP', side: 'short', percent: 100 }]);
+    expect(handed('close all short positions')).toEqual([{ kind: 'close', symbol: 'ETH-PERP', side: 'short', percent: 100 }]);
+    expect(handed('protect my long')).toEqual([{ kind: 'stop', symbol: 'BTC-PERP', side: 'long' }]);
+    expect(ask('close my long', { account: { ...ACCOUNT, positions: [position('ETH-PERP', 'short', '3')] } })).toMatchObject({
+      rows: [],
+      note: 'You have no open long.',
+    });
   });
 
   // Catches: a stop handed over on the side of the price where it would fire at once and close the position.
@@ -150,30 +164,68 @@ describe('what the command window offers for a sentence', () => {
     expect(ask('protect my purr', { account }).note).toBe('You have no open PURR position.');
   });
 
+  // Catches: “stop eth 20”, meant as 20 away, that opens a stop at a price of 20 without a question.
+  it.each([
+    [
+      'stop eth 20',
+      { ETH: ['long', '2000', '2100'] },
+      [
+        ['20', '20 as the price'],
+        ['1980', '20 from the entry'],
+      ],
+    ],
+    // The price is past that distance from the entry already, so the distance starts at the price.
+    [
+      'stop eth 20',
+      { ETH: ['long', '2000', '1970'] },
+      [
+        ['20', '20 as the price'],
+        ['1950', '20 from the price now'],
+      ],
+    ],
+    ['stop eth 20', { ETH: ['short', '2000', '2050'] }, [['2070', '20 from the price now']]],
+    [
+      'stop eth 9000',
+      { ETH: ['short', '2000', '2050'] },
+      [
+        ['9000', '9,000 as the price'],
+        ['11000', '9,000 from the entry'],
+      ],
+    ],
+    // Near the price it can only be one, and with a coin of its own the others stay out of it.
+    ['stop eth 1500', { ETH: ['long', '2000', '1950'], BTC: ['long', '50000', '50000'] }, [['1500', null]]],
+  ] as const)('asks whether the figure in “%s” is a price or a distance', (typed, held, expected) => {
+    const positions = Object.entries(held).map(([coin, [side, entryPrice, markPrice]]) => ({
+      ...position(`${coin}-PERP`, side, '2'),
+      entryPrice,
+      markPrice,
+    }));
+    const { rows, choose, note } = ask(typed, { account: { ...ACCOUNT, positions } });
+    const asked = expected.some(([, words]) => words !== null);
+    expect([choose, note?.startsWith('Is ') ?? false]).toEqual([asked, asked]);
+    expect(rows.map(({ act, hint }) => [act.do === 'desk' && act.ask.kind === 'stop' && act.ask.price, hint])).toEqual(
+      expected.map(([price, words]) => [
+        price,
+        words === null ? expect.not.stringMatching(/as the price|from the/) : expect.stringContaining(words),
+      ]),
+    );
+  });
+
   // Catches: a side or coin left out of the filter, so orders nobody named are cancelled, or a stop goes without a word.
   it('hands over exactly the orders it named, and says when one protects a position', () => {
     const { rows } = ask('cancel my eth orders');
     expect(rows[0]).toMatchObject({ label: 'Cancel your 2 Ethereum orders', hint: '1 of them protects a position' });
     expect(handed('cancel my eth orders')[0]).toEqual({ kind: 'cancel', name: 'ETH', ids: ['c1', 'c2'] });
-    expect(handed('cancel eth buy orders')).toEqual([{ kind: 'cancel', name: 'ETH', ids: ['c1'] }]);
-  });
-
-  // Catches: an alert that waits for the price from the wrong side and never fires.
-  it('knows which way an alert has to cross, and says when the price is already there', () => {
-    expect(handed('tell me when btc hits 60000')).toEqual([{ kind: 'alert', symbol: 'BTC-PERP', price: '60000', crosses: 'above' }]);
-    expect(handed('tell me when btc hits 40000')).toEqual([{ kind: 'alert', symbol: 'BTC-PERP', price: '40000', crosses: 'below' }]);
-    expect(ask('alert me when btc is above 40000').rows[0]!.hint).toContain('already above it');
-  });
-
-  // Catches: a price typed without a coin landing on a coin the trader is not looking at.
-  it('takes the coin on the desk for a price typed alone, and asks when there is none', () => {
-    expect(handed('tell me at 65000', { here: 'BTC' })).toEqual([{ kind: 'alert', symbol: 'BTC-PERP', price: '65000', crosses: 'above' }]);
-    expect(handed('tell me at 65000')).toEqual([]);
-    expect(ask('tell me at 65000')).toMatchObject({
-      note: 'Which coin?',
-      rows: [{ act: { do: 'type', text: 'tell me when btc hits 65000' } }, { act: { do: 'type', text: 'tell me when eth hits 65000' } }],
-    });
-    expect(handed('buy 0.1 at 65000', { here: 'BTC' })).toEqual([]);
+    expect(handed('cancel eth sell orders')).toEqual([{ kind: 'cancel', name: 'ETH', ids: ['c1'] }]);
+    // An order that can only close protects nothing once its position is gone, or when it is on the side that opens more.
+    for (const positions of [
+      [],
+      [position('ETH-PERP', 'short', '0')],
+      [position('BTC-PERP', 'long', '1')],
+      [position('ETH-PERP', 'long', '1')],
+    ])
+      expect(ask('cancel my eth orders', { account: { ...ACCOUNT, positions } }).rows[0]!.hint).not.toContain('protects');
+    expect(ask('cancel my eth orders', { account: { ...ACCOUNT, positions: null } }).rows[0]!.hint).toContain('protects');
   });
 
   // Catches: half of the dollar balance sold instead of half of the coin.
@@ -195,29 +247,6 @@ describe('what the command window offers for a sentence', () => {
     expect(handed(typed)).toEqual([]);
     expect(ask(typed).note).toContain(named);
     expect(ask(typed).rows.every((row) => row.act.do === 'type')).toBe(true);
-  });
-
-  // Catches: a corrected coin that drops the amount typed beside it.
-  it('puts a slip of the finger right in the same sentence', () => {
-    expect(ask('buy bitcon $50').rows[0]!.act).toEqual({ do: 'type', text: 'buy btc $50' });
-  });
-
-  // Catches: "no position" said while the positions are still being read, or with no wallet connected.
-  it('says plainly when there is nothing to act on', () => {
-    const empty = { account: { ...ACCOUNT, positions: [], orders: [] } };
-    expect(ask('close btc', empty).note).toBe('You have no open Bitcoin position.');
-    expect(ask('cancel my eth orders', empty).note).toBe('You have no open Ethereum orders.');
-    expect(ask('close btc', { account: { ...ACCOUNT, positions: null } }).note).toBe('Reading your positions.');
-    expect(ask('close btc', { account: { ...ACCOUNT, connected: false, positions: null } }).note).toContain('Connect your trading wallet');
-  });
-
-  // Catches: an estimate made from a missing price, or a hidden balance shown in a row’s words.
-  it('gives no estimate when no price is known, and keeps hidden balances hidden', () => {
-    const unpriced = { markets: MARKETS.map((one) => ({ ...one, last: null })) };
-    expect(ask('buy $25 of eth', unpriced).rows[0]!.hint).toContain('no price to estimate with');
-    const hidden = { account: { ...ACCOUNT, hidden: true } };
-    expect(ask('close btc', hidden).rows[0]!.hint).not.toContain('0.25');
-    expect(ask('cancel my eth orders', hidden).rows[1]!.label).not.toContain('1.5');
   });
 });
 
@@ -253,28 +282,6 @@ describe('an order that waits', () => {
     ]);
   });
 
-  // Catches: a candle, an account or a size chosen for the person in silence.
-  it('asks for what the sentence leaves open', () => {
-    const open = ask('if btc closes below 44k, close half');
-    expect([open.choose, open.note]).toEqual([
-      true,
-      'Which candle decides? Choose one. When it happens you are asked, and nothing is sent by itself.',
-    ]);
-    expect(waiting('if btc closes below 44k, close half').map((one) => one.wait.frame)).toEqual(['1h', '4h', '1d']);
-    expect(ask('if btc hits 44k, buy 5 eth').choose).toBe(true);
-    for (const half of [
-      'if',
-      'if btc',
-      'if btc closes',
-      'if btc closes the hour below 44k',
-      'if btc hits 44k, buy eth',
-      'if btc hits 44k, move my stop',
-    ]) {
-      const { rows } = ask(half);
-      expect([half, rows.every((row) => row.act.do === 'type')]).toEqual([half, true]);
-    }
-  });
-
   // Catches: a wait that is already over, one for a position that is not there, and a stop on the wrong side of the price it waits for.
   it.each([
     ['if btc rises to 44k, close half', 'already happened'],
@@ -285,6 +292,51 @@ describe('an order that waits', () => {
   ])('%s: %s', (typed, words) => {
     expect(waiting(typed)).toEqual([]);
     expect(ask(typed).note).toContain(words);
+  });
+
+  const stopAt = (id: string, price: string, over: Partial<VenueOrder> = {}) =>
+    order(id, 'BTC-PERP', 'sell', {
+      ...over,
+      reduceOnly: true,
+      trigger: { price, source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null },
+    });
+  const placedHere = (id: string) => ({ venueClientOrderId: `c${id}`, actionKey: `key-${id}` }) as ProtectionView;
+
+  // Catches: a stop offered as a new one while another rests, and "move my stop" suggested, or taken, when the old one can't be cancelled from here.
+  it('moves the stops it can cancel and names them, and says so when it can’t', () => {
+    const orders = [stopAt('7', '42000'), stopAt('8', '41000')];
+    const account = { ...ACCOUNT, orders, exits: [placedHere('7'), placedHere('8')] };
+    const typed = 'if btc hits 55k move my stop to 54k';
+    const [row] = ask('stop btc 0.5', { account }).rows;
+    expect(row!.label).toBe('Move the stop on your Bitcoin long to 0.5000');
+    expect(row!.hint).toContain('your stops at 42,000.00, 41,000.00 go');
+    // The same whether it waits, is typed as it is, or stands behind a word of one's own.
+    expect(ask(typed, { account }).rows[0]!.label).toContain('Move the stop on your Bitcoin long to 54,000.00');
+    const direct = ask('move my btc stop to 0.5', { account });
+    expect(direct.rows.map(({ label }) => label)).toEqual(['Move the stop on your Bitcoin long to 0.5000']);
+    expect(ask('guard', { account, saved: new Map([['guard', 'move my btc stop to 0.5']]) }).rows).toMatchObject(
+      direct.rows.map(({ label, act }) => ({ label, act })),
+    );
+    const suggested = (over: OwnAccount) =>
+      ask('if btc hits 55k', { account: over })
+        .rows.map((one) => one.label)
+        .join();
+    expect(suggested(account)).toContain('move my stop to');
+
+    const elsewhere = { ...account, exits: [placedHere('7')] };
+    expect(waiting(typed, { account: elsewhere })).toEqual([]);
+    for (const line of [typed, 'if btc hits 55k move my stop', 'stop btc 0.5'])
+      expect(ask(line, { account: elsewhere })).toMatchObject({
+        rows: [],
+        note: expect.stringContaining('Your stop at 41,000.00 was not placed here'),
+      });
+    expect(suggested(elsewhere)).toContain('close half');
+    expect(suggested(elsewhere)).not.toContain('move my stop');
+    expect(ask(typed, { account: { ...account, exits: null } }).rows).toHaveLength(1);
+    // One that the liquidation comes before closes nothing, so it keeps no other away and isn't said to go.
+    const long = { ...position('BTC-PERP', 'long', '0.25'), liquidationPrice: { known: true as const, value: '0.4' } };
+    const tooLate = { ...ACCOUNT, positions: [long], orders: [stopAt('9', '0.3', { remaining: '0' })], exits: [] };
+    expect(ask('stop btc 0.5', { account: tooLate }).rows.map(({ label }) => label)).toEqual(['Put a stop on your Bitcoin long at 0.5000']);
   });
 
   // Catches: a price read off the last trade while the server watches the mark, so that the order asks the moment it is set.

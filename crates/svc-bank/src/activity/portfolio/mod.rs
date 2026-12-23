@@ -231,7 +231,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, TrpcError>> {
             )
             .map(|v| v.json())
             .map_err(guard),
-        "portfolio.balanceAccounts" => svc.accounts(user).map_err(guard),
         "portfolio.balanceBreakdown" => svc
             .balance_breakdown(
                 user,

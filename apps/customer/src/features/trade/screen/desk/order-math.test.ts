@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { parseAmount } from '../../../../shared/money';
 import { holdShort } from './form-logic';
-import { amountForValue, maxAmount, scaled } from './order-math';
+import { amountForValue, flattenSplit, maxAmount, scaled } from './order-math';
 
 const market = { tickSize: '0.01', lotSize: '0.00001', minAmount: '0.00001', minCost: '5', taker: '0.002', maker: '0.001' };
 
@@ -24,4 +25,11 @@ it('a market buy sized from a typed spend never holds more than that spend', () 
 it('an order whose hold is above the balance is short, one that uses all of it is not', () => {
   const short = (holdAmount: string) => holdShort({ holdAsset: 'USDT', holdAmount }, 'USDT', '1000');
   expect([short('1000.000000000000000001'), short('1000')]).toEqual([true, false]);
+});
+
+// Catches: flattenSplit rounding up past the free balance or misstating the leftover dust.
+it('flattenSplit sells every whole lot and leaves the part under one lot; the two add up to the free balance', () => {
+  const split = flattenSplit('0.2504', '0.001');
+  expect(split).toEqual({ sell: '0.25', left: '0.0004' });
+  expect(parseAmount(split!.sell) + parseAmount(split!.left!)).toBe(parseAmount('0.2504'));
 });

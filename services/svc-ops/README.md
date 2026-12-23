@@ -1,27 +1,27 @@
 # svc-ops
 
-The invitation page's enquiries, Home's owner values, the published valuation prices, and the staff desks for holds, reversals, restore, reconciliation alerts, compliance cases and the console mode. Not a second money book.
+The invitation page's enquiries, Home's owner values, the published valuation prices, and the staff desks for reversals, restore, reconciliation alerts, compliance cases and the console mode. Not a second money book.
 
 Module `core-ops`, edge prefix `/api/ops`, port `4022`.
 
 ## API
 
-- Ledger read doors: `reconciliationEvaluations`, `txByKey` (staff holds).
+- Ledger read door: `reconciliationEvaluations`.
 - `valuation.prices` answers `published: false` because the price source is the owner's decision; `OPS_VALUATION_TEST_PRICES` is TEST-only (boot refuses outside APP_ENV dev/test or with NODE_ENV=production).
 - `home.config` values (`OPS_HOME_*`) stay blank until the owner sets them; a malformed value refuses boot.
 
 ## Events
 
-Alert and restore events go to outbox tables only; subjects are in `packages/events/src/catalog.ts`. Staff holds publish none.
+Alert and restore events go to outbox tables only; subjects are in `packages/events/src/catalog.ts`.
 
 ## Ledger
 
-No recipes and no `post`; staff holds and reversals call svc-ledger `postRecipe`, `txByKey`, `operatorReverse`.
+No recipes and no `post`; reversals call svc-ledger `operatorReverse`. Holding a customer's balance left the code (project-state decision PR #5488); the rows of old holds stay.
 
-## Holds, restore, alerts
+## Reversals, restore, alerts
 
-- Staff holds, restore stamps and reversals need a second founder's approval; a crash after identity spends it makes the retry refuse `action_approval.not_founders` (no value moved; issue a fresh one). Blank owner settings: `OPS_STAFF_HOLD_CONFIRM_ACCOUNT` (confirm refuses `owner.decision`), `OPS_STAFF_HOLD_EXPIRY_MAX_HOURS` (`ops.hold_expiry_unset`), `OPS_RESTORE_TARGET` (`ops.restore_target_unset`).
-- A movement in doubt is never re-sent; a `ledger.post_lost` key is re-read every 10 minutes for a day. A refused expiry release is not retried; a founder release is the way out. The ledger's custody switch refuses customer reversals at launch (`ledger.custody_layer_off`). While a movement is `settling` or `pending_retry` the hold takes no other action (`ops.hold_state_illegal`), so a release and a confirm never both post.
+- Restore stamps and reversals need a second founder's approval; a crash after identity spends it makes the retry refuse `action_approval.not_founders` (no value moved; issue a fresh one). Blank owner setting: `OPS_RESTORE_TARGET` (`ops.restore_target_unset`).
+- The ledger refuses a reversal that would touch a customer's balance (`ledger.custody_layer_off`).
 - Joint restore compares bank, pay and identity live row counts only while svc-ledger's posting freeze is on (`LEDGER_URL` `/health` `postingEnabled`).
 - Alerts: blank `OPS_RECON_ALERT_REPEAT_SECONDS` means no re-send (`repeat_unset`). A check with no data or an error is `alerting`.
 

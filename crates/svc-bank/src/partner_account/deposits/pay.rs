@@ -5,7 +5,7 @@ use service_kit::json::{self, Json};
 use service_kit::s2s::{legacy_headers, system_seconds};
 use service_kit::time::zod_datetime;
 
-use crate::partner_account::recovery::env_value;
+use crate::partner_account::wire::env_value;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Network {
@@ -627,7 +627,7 @@ impl Custody for HttpPay {
 }
 
 pub struct HttpRegistry {
-    pub reads: super::super::recovery::ledger::HttpLedger,
+    pub reads: super::super::ledger::HttpLedger,
 }
 
 pub fn parse_registry(v: &Json) -> Result<Vec<RegistryAsset>, String> {
@@ -685,7 +685,7 @@ impl Registry for HttpRegistry {
 pub type Ports = (Box<dyn Custody>, Box<dyn Registry>);
 
 pub fn from_env(env: &BTreeMap<String, String>) -> Result<Ports, String> {
-    let Some(signer) = super::super::recovery::call_signer(env, "svc-ledger")? else {
+    let Some(signer) = super::super::wire::call_signer(env, "svc-ledger")? else {
         return Ok((Box::new(Unwired), Box::new(Unwired)));
     };
     let pay = HttpPay {
@@ -696,13 +696,13 @@ pub fn from_env(env: &BTreeMap<String, String>) -> Result<Ports, String> {
         fetch: Box::new(UreqFetch::new()),
     };
     let registry = HttpRegistry {
-        reads: super::super::recovery::ledger::HttpLedger {
+        reads: super::super::ledger::HttpLedger {
             base: env_value(env, "LEDGER_URL")
                 .unwrap_or("http://localhost:4001")
                 .to_owned(),
+            post: None,
             signer,
             fetch: Box::new(UreqFetch::new()),
-            post: None,
         },
     };
     Ok((Box::new(pay), Box::new(registry)))

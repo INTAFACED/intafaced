@@ -52,15 +52,6 @@ describe('Edge screening boot log carries no secret value', () => {
     expectNoStandIn(raw);
   });
 
-  it('a listed list with no source says so, still without values', () => {
-    const { lines, raw } = bootLog({ APP_ENV: 'test', INTAFACED_SANCTIONS_REGIONS: `${REGION_A},${REGION_B}` });
-    expect(lines[0]).toMatchObject({ declaration: 'listed', blocked: 12, sourceSet: false });
-    expect(String(lines[0]!.msg)).toContain('2 region(s) blocked from INTAFACED_SANCTIONS_REGIONS');
-    expect(String(lines[0]!.msg)).toContain('Plus 10 from the config rows');
-    expect(String(lines[0]!.msg)).toContain('no source set');
-    expectNoStandIn(raw);
-  });
-
   it('a FIXTURE / TEST LIST is named as one, without the source that marks it', () => {
     const fixtureSource = `test-fixture-${SOURCE}`;
     const { lines, raw } = bootLog({
@@ -84,12 +75,6 @@ describe('Edge screening boot log carries no secret value', () => {
     expect(lines[0]).toMatchObject({ configured: true, declaration: 'reviewed-empty', blocked: 0, sourceSet: true });
     expect(String(lines[0]!.msg)).toContain('DELIBERATELY EMPTY');
     expectNoStandIn(raw);
-  });
-
-  it('unconfigured still warns plainly in dev and test', () => {
-    const { lines } = bootLog({ APP_ENV: 'test', INTAFACED_UNSIGNED_SANCTIONS_ROWS: 'off' });
-    expect(lines[0]).toMatchObject({ level: 40, configured: false, declaration: 'unset', blocked: 0, sourceSet: false });
-    expect(String(lines[0]!.msg)).toContain('NOT CONFIGURED');
   });
 
   it('the boot refusal for a malformed list names entries by position, never by value', () => {

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+use service_kit::approvals::IdentityClient;
 use service_kit::edge::{EdgeKey, MIN_SECRET_LENGTH};
 use service_kit::http::{Fetch, UreqFetch};
 use service_kit::json::Json;
@@ -668,6 +669,10 @@ fn own(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Own, String> {
                 signer("svc-identity"),
                 fetch.clone(),
             )) as Arc<dyn svc_agents::navigator::onchain::ports::LinkedWallets>
+        }),
+        confirmations: identity.map(|url| {
+            IdentityClient::new("svc-agents", url, &secret, fetch.clone(), system_seconds)
+                .with_key(keyed.clone())
         }),
     })
 }

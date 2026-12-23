@@ -11,6 +11,7 @@ import {
   type VenueIntent,
   type VenueOutcome,
 } from '../venue-api';
+import { freeAgain, holdMarket, type HeldMarket } from './give-back';
 import { isLeave, type LeaveToSend, type SendMemory } from './send-memory';
 import { orderSettled } from './account-moves';
 import { chooseSigner, signedKindOf, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
@@ -24,6 +25,17 @@ export type ActionResult =
   | { kind: 'waiting' }
   | { kind: 'wallet_failed'; message: string };
 
+/** Somebody said no before it could take effect: the venue, our own check, or the person in their wallet. */
+export const surelyNotSent = (answer: ActionResult): boolean =>
+  answer.kind === 'outcome' ? !answer.outcome.accepted : answer.kind !== 'unknown' && answer.kind !== 'waiting';
+
+/** Goes around the step in which an order leaves, after everything that can still refuse it. An order that waited is taken there first. */
+export type AroundSend = (send: () => Promise<ActionResult>, proof: Proof) => Promise<ActionResult>;
+
+/** It holds its market for nothing: no answer of the venue will ever free it. Not while another request sends that same one. */
+const neverSent = (answer: ActionResult): boolean =>
+  answer.kind === 'refused' ? answer.code !== 'idempotency.in_progress' : answer.kind === 'rejected' || answer.kind === 'wallet_failed';
+
 export type RunAction = (
   intent: VenueIntent,
   opts?: {
@@ -32,12 +44,19 @@ export type RunAction = (
     venueId?: string;
     retryRefused?: boolean;
     removesStop?: boolean;
+    /** The venue's client id of the stop that took the place of the one this cancels. The service lets the old one go only while it rests. */
+    replacedBy?: string;
     instant?: boolean;
     /** The largest order this press may send without a review. The service holds it to the owner's own largest too. */
     instantMaxQuote?: string;
     /** When the person opened the review this order comes from: the same order signed after that is never sent again. */
     reviewedAt?: string;
     onSigned?: () => void;
+    /** Asked in the step in which it leaves, after everything that can still refuse it. False takes it back: nothing goes out. */
+    leaves?: () => boolean;
+    around?: AroundSend | undefined;
+    /** The person gave it up. What isn't on its way yet never goes, and its market is free for the next press. */
+    givenUp?: AbortSignal;
     resendLostWithSameSignature?: boolean;
     /** It closes a whole position, so no order that is still unanswered stands in its way. */
     whole?: boolean;
@@ -80,7 +99,7 @@ export interface Acting {
   readonly owner: string | null;
   /** The connected wallet can't sign for that owner: it is another one, or it stands on another network. */
   readonly stranger?: boolean;
-  readonly venue: Pick<VenueApi, 'prepare' | 'submit'>;
+  readonly venue: Pick<VenueApi, 'prepare' | 'submit' | 'release'>;
   readonly sign: (request: SignRequest) => Promise<SignResult>;
   readonly connect: (address: string) => Promise<WalletConnected>;
   /** Read again while an action runs: the key may be replaced or dropped in between. */
@@ -92,7 +111,7 @@ export interface Acting {
 export type ActionWords =
   'Connect declined' | 'Signer not on venue network' | 'Session needed' | 'Session key gone' | 'Approve our fee' | 'Prepare unread';
 
-type ResendOptions = { actionKey?: string; venueId?: string; signature?: KeptSignature };
+type ResendOptions = { actionKey?: string; venueId?: string; signature?: KeptSignature; around?: AroundSend | undefined };
 export interface VenueActions {
   readonly run: RunAction;
   readonly resend: (intent: VenueIntent, opts?: ResendOptions) => Promise<ActionResult>;
@@ -105,15 +124,20 @@ export interface SendPreparedOptions {
   readonly intent: SentOrder | null;
   readonly onSigned?: () => void;
   readonly signatures?: Map<string, KeptSignature>;
+  readonly around?: AroundSend | undefined;
 }
 type PreparedElsewhere = Pick<PreparedAnswer, 'actionKey' | 'prepared'> & Partial<Pick<PreparedAnswer, 'signed' | 'lastOutcome'>>;
 
-/** What the exchange shows an order under. Of several sent as one, that is the first one that isn't an exit. */
+/**
+ * What the exchange shows an order under. Of several sent as one, that is the first one that isn't an exit. A cancel names the order it
+ * takes away, which says nothing about the cancel itself.
+ */
 function proofOf(
   { action: { intent, venueId: on } }: LeaveToSend,
   actionKey: string,
   { venueId, venueClientOrderId: id }: PreparedAnswer['prepared'],
 ): Proof {
+  if (isCancel(intent)) return { by: 'answer', key: actionKey };
   const entry = intent?.kind === 'place_orders' ? intent.orders.find((order) => !isExit(order)) : undefined;
   const shown = entry ? venueClientOrderId(venueId, entry.clientOrderKey) : id;
   return shown ? { by: 'order', id: shown, key: actionKey, ...(on ? { venue: on } : {}) } : { by: 'answer', key: actionKey };
@@ -211,11 +235,13 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     actionKey: string,
     prepared: PreparedAnswer['prepared'],
     signature: KeptSignature,
+    { leaves = () => true, around = (send) => send() }: Pick<NonNullable<Parameters<RunAction>[1]>, 'leaves' | 'around'> = {},
   ): Promise<ActionResult> => {
     const { intent } = leave.action;
-    return memory.leaving(leave, proofOf(leave, actionKey, prepared), () =>
-      submitSigned(now, actionKey, prepared, signature, isCancel(intent)),
-    );
+    const send = async (): Promise<ActionResult> =>
+      leaves() ? submitSigned(now, actionKey, prepared, signature, isCancel(intent)) : { kind: 'rejected' };
+    const proof = proofOf(leave, actionKey, prepared);
+    return memory.leaving(leave, proof, () => around(send, proof));
   };
 
   const run: RunAction = (intent, opts = {}) => {
@@ -225,6 +251,14 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     if (running) return running;
     const now = acting();
     const { owner, venue, connect, say } = now;
+    let market: HeldMarket | null = null;
+    let left = false;
+    const leaves = () => {
+      if (opts.givenUp?.aborted || opts.leaves?.() === false) return false;
+      left = true;
+      market?.leaves();
+      return true;
+    };
     const job = (async (): Promise<ActionResult> => {
       if (!owner) return { kind: 'wallet_failed', message: say('Signer not on venue network') };
       const refusal = now.refusal?.(intent);
@@ -234,6 +268,9 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       const signer = choice.signer;
       const leave = await memory.before({ intent, key, whole: opts.whole, venueId: opts.venueId });
       if (!isLeave(leave)) return leave;
+      await freeAgain(intent);
+      if (opts.givenUp?.aborted) return { kind: 'rejected' };
+      market = holdMarket(intent, key, { venue, signal: opts.givenUp });
       const prepared = await whenConnected({ connect, owner }, () =>
         venue.prepare({
           owner,
@@ -244,15 +281,20 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
           ...(opts.venueId ? { venueId: opts.venueId } : {}),
           ...(opts.retryRefused ? { retryRefused: true } : {}),
           ...(opts.removesStop ? { removesStop: true } : {}),
+          ...(opts.replacedBy ? { replacedBy: opts.replacedBy } : {}),
           ...(opts.instant ? { instant: true } : {}),
           ...(opts.instantMaxQuote ? { instantMaxQuote: opts.instantMaxQuote } : {}),
           ...(opts.reviewedAt ? { reviewedAt: opts.reviewedAt } : {}),
         }),
       );
+      // A refusal that was read holds nothing. Without an answer it may.
+      if ('kind' in prepared || (!prepared.ok && !unanswered(prepared))) market.over(false);
       if ('kind' in prepared) return { kind: 'wallet_failed', message: prepared.detail ?? say('Connect declined') };
       if (!prepared.ok) return notPrepared(now, key, prepared);
       const answer = prepared.data;
       const p = answer.prepared;
+      market.named(answer.actionKey);
+      if (opts.givenUp?.aborted) return { kind: 'rejected' };
       signers.set(key, signer);
       const next = preparedStep(answer, {
         kept: signatures.get(answer.actionKey),
@@ -267,13 +309,13 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
           const kept = signatures.get(answer.actionKey);
           if (opts.resendLostWithSameSignature && kept) {
             opts.onSigned?.();
-            return sendSigned(now, leave, answer.actionKey, p, kept);
+            return sendSigned(now, leave, answer.actionKey, p, kept, { leaves, around: opts.around });
           }
           return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce, ...(cancel ? { cancel } : {}) };
         }
         case 'resend':
           opts.onSigned?.();
-          return sendSigned(now, leave, answer.actionKey, p, next.signature);
+          return sendSigned(now, leave, answer.actionKey, p, next.signature, { leaves, around: opts.around });
         case 'wait':
           if (signer.role === 'agent') break;
           promptedHere.add(answer.actionKey);
@@ -286,8 +328,18 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       if ('kind' in signature) return signature;
       signatures.set(answer.actionKey, signature);
       opts.onSigned?.();
-      return sendSigned(now, leave, answer.actionKey, p, signature);
-    })().then((result) => noted(key, result));
+      return sendSigned(now, leave, answer.actionKey, p, signature, { leaves, around: opts.around });
+    })().then(
+      (result) => {
+        noted(key, result);
+        market?.over(neverSent(result) && !lost.has(key));
+        return result;
+      },
+      (error: unknown) => {
+        market?.over(!left);
+        throw error;
+      },
+    );
     inFlight.set(key, job);
     void job.finally(() => inFlight.delete(key));
     return job;
@@ -311,10 +363,10 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
         return lost.get(key) ?? { kind: 'unknown', clientOrderId: null, nonce: null, ...(isCancel(intent) ? { cancel: true } : {}) };
       return notPrepared(now, key, prepared);
     }
-    return noted(key, await sendSigned(now, leave, key, prepared.data.prepared, kept));
+    return noted(key, await sendSigned(now, leave, key, prepared.data.prepared, kept, opts));
   };
 
-  const sendPrepared: VenueActions['sendPrepared'] = async (answer, { intent, onSigned, signatures: known = signatures }) => {
+  const sendPrepared: VenueActions['sendPrepared'] = async (answer, { intent, onSigned, signatures: known = signatures, around }) => {
     const now = acting();
     const { actionKey, prepared: p } = answer;
     const kept = known.get(actionKey);
@@ -333,7 +385,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     if ('kind' in signature) return signature;
     known.set(actionKey, signature);
     onSigned?.();
-    return sendSigned(now, leave, actionKey, p, signature);
+    return sendSigned(now, leave, actionKey, p, signature, { around });
   };
 
   return { run, resend, keptSignature: (key) => signatures.get(key), sendPrepared };

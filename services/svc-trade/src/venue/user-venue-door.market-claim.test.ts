@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent, UserVenue, VenueIntent } from '@intafaced/venue-contracts';
 import { ethPerp, TestVenueDoor } from './test-venue-door.testkit.js';
@@ -22,7 +22,10 @@ describe('one action at a time may change a position on a market', () => {
     tab = kit.door();
     otherTab = kit.door();
   });
-  afterEach(() => kit.stop());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    return kit.stop();
+  });
 
   async function unanswered(intent: VenueIntent, wire: TestVenueDoor['wire'] = 'never arrives') {
     const { actionKey, prepared } = await kit.prepare(tab, intent);
@@ -42,13 +45,6 @@ describe('one action at a time may change a position on a market', () => {
     kit.setClock(prepared.signedExpiryMs! + 60_000);
     expect(await kit.send(otherTab, market('order:claim:sell', 'sell', '0.4'))).toMatchObject({ accepted: true });
     expect(await kit.positions()).toEqual([`long ${a('0.6')}`]);
-  });
-
-  // Catches: a close that did land, with its answer lost, still holding the market after the venue shows its record.
-  it("frees the market as soon as the venue's own record answers", async () => {
-    await unanswered(close('close:claim:landed', '1'), 'answer lost');
-    expect(await kit.send(otherTab, market('order:claim:next', 'buy', '0.3'))).toMatchObject({ accepted: true });
-    expect(await kit.positions()).toEqual([`long ${a('0.3')}`]);
   });
 
   // Catches: two tabs, or a phone and a desk, that both send a close of the same position.
@@ -130,14 +126,6 @@ describe('one action at a time may change a position on a market', () => {
     expect(await kit.positions()).toEqual([]);
   });
 
-  // Catches: a part close with no answer that locks a person in, or a full close that slips past another one.
-  it('lets a full close go past an unanswered part close, and only one of them', async () => {
-    await unanswered(close('close:claim:part', '0.4'));
-    await expect(kit.prepare(otherTab, close('close:claim:part-2', '0.4'))).rejects.toMatchObject(BUSY);
-    await unanswered(close('close:claim:whole', '1'));
-    await expect(kit.prepare(otherTab, close('close:claim:again', '1'))).rejects.toMatchObject(BUSY);
-  });
-
   // Catches: the full close let through on a venue that has not said it holds an order to reduce-only.
   it('keeps a full close waiting where the venue does not say how it treats an oversized reduce-only order', async () => {
     const connect = async (): Promise<UserVenue> => {
@@ -196,11 +184,129 @@ describe('one action at a time may change a position on a market', () => {
     expect(await kit.send(otherTab, ethPerp('order:claim:after'))).toMatchObject({ accepted: true });
   });
 
-  // Catches: the block reaching further than the market the unknown is on, or slowing orders that each have their answer.
-  it('blocks nothing on another market, and nothing after an answer', async () => {
-    for (const n of ['1', '2', '3']) expect(await kit.send(tab, ethPerp(`order:claim:rung-${n}`))).toMatchObject({ accepted: true });
-    await unanswered(market('order:claim:unknown', 'buy', '0.5'));
-    const spot = ethPerp('order:claim:spot', { symbol: 'BTC-USDC', amount: a('0.01'), price: a('30000') });
-    expect(await kit.send(tab, spot)).toMatchObject({ accepted: true });
+  describe('an action the person gave up before it was sent', () => {
+    const UNKNOWN = { code: 'trade.venue_action_unknown' };
+    const FREE = { state: 'free' };
+
+    /** The person's own trading session, started in this sign-in. */
+    beforeEach(async () => {
+      const approve = {
+        kind: 'approve_agent',
+        agentAddress: kit.agent.address.toLowerCase(),
+        agentName: 'TEST',
+        validUntil: null,
+      } as const;
+      const approval = await kit.sim.prepare(kit.account, { role: 'owner', address: kit.owner }, approve);
+      const key = `session-key:${kit.principal.userId}:TEST:${kit.principal.fam}.1`;
+      await kit.store.insertOnce(kit.principal.userId, key, approval, new Date(kit.clock));
+    });
+
+    // Catches: a close taken back at the last moment that keeps every other close of the same position waiting for fifteen seconds.
+    it('frees its market at once, for the next close and for any other order', async () => {
+      const taken = await kit.prepare(tab, close('close:free:back', '1'));
+      await expect(kit.prepare(otherTab, close('close:free:again', '1'))).rejects.toMatchObject(BUSY);
+      expect(await otherTab.releaseUnsent(kit.principal, taken.actionKey)).toEqual(FREE);
+      expect(await tab.releaseUnsent(kit.principal, taken.actionKey)).toEqual(FREE);
+      expect(await kit.send(otherTab, close('close:free:again', '1'))).toMatchObject({ accepted: true });
+      expect(await kit.positions()).toEqual([]);
+      expect(kit.sends).toBe(1);
+    });
+
+    // Catches: a person who lets go, or leaves the page, before the claim is even there: it would then be taken for an action nobody wants any more.
+    it('frees its market also when it is given up while it is still being made ready', async () => {
+      let ready = () => {};
+      const madeReady = new Promise<void>((resolve) => (ready = resolve));
+      const connect = async (): Promise<UserVenue> => {
+        const venue = await kit.connect();
+        const prepare: UserVenue['prepare'] = async (...asked) => madeReady.then(() => venue.prepare(...asked));
+        return new Proxy(venue, { get: (target, prop) => (prop === 'prepare' ? prepare : Reflect.get(target, prop)) });
+      };
+      const slow = kit.prepare(kit.door({ connect }), close('close:free:slow', '1'));
+      const looks = [() => {}, ready, async () => void (await slow)];
+      const givingUp = kit.door({ wait: async () => void (await looks.shift()?.()) });
+      expect(await givingUp.releaseUnsent(kit.principal, 'close:free:slow')).toEqual(FREE);
+      expect(looks).toEqual([]);
+      expect(await kit.send(otherTab, close('close:free:next', '1'))).toMatchObject({ accepted: true });
+    });
+
+    // Catches: a market given back while an order may be at the exchange, so that a second one goes out beside it.
+    it.each(['never arrives', 'answer lost'] as const)('keeps the market of one that was sent, when its answer %s', async (wire) => {
+      const { actionKey } = await unanswered(market('order:free:sent', 'buy', '0.5'), wire);
+      expect(await tab.releaseUnsent(kit.principal, actionKey)).toEqual({ state: 'sent' });
+      const held = (await kit.store.marketHolders([`${kit.sim.venue.id}|${kit.owner}||ETH-PERP`])).map((h) => [h.businessKey, h.until]);
+      expect(held).toEqual([[actionKey, null]]);
+      if (wire === 'never arrives') await expect(kit.prepare(otherTab, close('close:free:half', '0.5'))).rejects.toMatchObject(BUSY);
+    });
+
+    // Catches: the same while the exchange is still being asked, before anything is known about the answer.
+    it('keeps the market of one that is being sent at this moment', async () => {
+      let answers = () => {};
+      const answered = new Promise<void>((resolve) => (answers = resolve));
+      let asked = () => {};
+      const atTheVenue = new Promise<void>((resolve) => (asked = resolve));
+      const connect = async (): Promise<UserVenue> => {
+        const venue = await kit.connect();
+        const submit: UserVenue['submit'] = async (...sent) => {
+          asked();
+          await answered;
+          return venue.submit(...sent);
+        };
+        return new Proxy(venue, { get: (target, prop) => (prop === 'submit' ? submit : Reflect.get(target, prop)) });
+      };
+      const slow = kit.door({ connect });
+      const { actionKey, prepared } = await kit.prepare(slow, close('close:free:going', '0.4'));
+      const going = slow.submit(kit.principal, actionKey, await kit.sign(prepared));
+      await atTheVenue;
+      expect(await tab.releaseUnsent(kit.principal, actionKey)).toEqual({ state: 'sent' });
+      await expect(kit.prepare(otherTab, close('close:free:beside', '0.4'))).rejects.toMatchObject(BUSY);
+      answers();
+      expect((await going).outcome).toMatchObject({ accepted: true });
+      expect(await kit.positions()).toEqual([`long ${a('0.6')}`]);
+    });
+
+    // Catches: a signature that arrives after its market was given back and goes out beside the order that took its place, or the other way round.
+    it('is refused beside the order that took its place, and takes the market again when none did', async () => {
+      const late = await kit.prepare(tab, market('order:free:late', 'buy', '0.2'));
+      await tab.releaseUnsent(kit.principal, late.actionKey);
+      await unanswered(market('order:free:other', 'buy', '0.3'));
+      await expect(tab.submit(kit.principal, late.actionKey, await kit.sign(late.prepared))).rejects.toMatchObject(BUSY);
+      expect(kit.sends).toBe(1);
+      expect(await kit.positions()).toEqual([`long ${a('1')}`]);
+
+      kit.setClock(late.prepared.signedExpiryMs! + 120_000);
+      const alone = await kit.prepare(tab, market('order:free:alone', 'buy', '0.2'));
+      await tab.releaseUnsent(kit.principal, alone.actionKey);
+      kit.wire = 'never arrives';
+      await tab.submit(kit.principal, alone.actionKey, await kit.sign(alone.prepared));
+      kit.wire = 'through';
+      await expect(kit.prepare(otherTab, market('order:free:after', 'buy', '0.2'))).rejects.toMatchObject(BUSY);
+    });
+
+    // Catches: somebody else, or a request of the person, that gives back the market an engine of ours holds for its own exit.
+    it("is given up by its own holder only: not by another account, and never one of our engines' actions", async () => {
+      const mine = await kit.prepare(tab, close('close:free:mine', '1'));
+      const other = { ...kit.principal, sub: 'x', userId: '11111111-1111-4111-8111-1111111e0918' } as typeof kit.principal;
+      const door = kit.door({ wait: async () => undefined });
+      await expect(door.releaseUnsent(other, mine.actionKey)).rejects.toMatchObject(UNKNOWN);
+      await expect(door.releaseUnsent(kit.principal, 'close:free:nobody')).rejects.toMatchObject(UNKNOWN);
+      await expect(kit.prepare(otherTab, close('close:free:theirs', '1'))).rejects.toMatchObject(BUSY);
+
+      const engine = { ...mine.prepared, signer: { role: 'agent' as const, address: '0x00000000000000000000000000000000000000e1' } };
+      await kit.store.insertOnce(kit.principal.userId, 'protection:free:engine', engine, new Date(kit.clock));
+      const abandoned = vi.spyOn(kit.store, 'abandonMarkets');
+      await expect(door.releaseUnsent(kit.principal, 'protection:free:engine')).rejects.toMatchObject(UNKNOWN);
+      expect(abandoned).not.toHaveBeenCalled();
+    });
+
+    // Catches: a confirmed order that our own checks refuse, and that then keeps the market although it never left.
+    it('frees its market when it is refused before it is signed, or can not be kept', async () => {
+      const refused = await kit.prepare(tab, close('close:free:refused', '1'));
+      const signature = await kit.sign(refused.prepared, kit.wallet);
+      await expect(tab.submit(kit.principal, refused.actionKey, signature)).rejects.toBeInstanceOf(Error);
+      vi.spyOn(kit.store, 'insertOnce').mockRejectedValueOnce(new Error('TEST: the store is away'));
+      await expect(kit.prepare(tab, close('close:free:unkept', '1'))).rejects.toThrow('TEST: the store is away');
+      expect(await kit.send(otherTab, close('close:free:then', '1'))).toMatchObject({ accepted: true });
+      expect(kit.sends).toBe(1);
+    });
   });
 });

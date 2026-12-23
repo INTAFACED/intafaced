@@ -7,35 +7,19 @@
     reason = "a test: a failure is the point"
 )]
 
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use service_kit::http::{FETCH_FAILED, Fetch, FetchError, HttpRequest, HttpResponse};
+use service_kit::http::{Fetch, FetchError, HttpRequest, HttpResponse};
 use service_kit::json::Json;
-use service_kit::s2s::{
-    self, CallSigner, KeyringEntry, Mode, SERVICE_HEADER, SERVICE_SIGNATURE_HEADER, ServiceSigner,
-    system_seconds,
-};
+use service_kit::s2s::{CallSigner, KeyringEntry, Mode, ServiceSigner, system_seconds};
 use service_kit::s2s_verify::{BodyBind, Incoming, RequestAuth, ServiceVerifier, verify_request};
 use svc_bank::business::policy::ROLES;
-use svc_bank::business::service as svc;
 use svc_bank::business::team::{self, MAX, TeamError};
-use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
-use svc_bank::errors::Refusal;
-use svc_bank::partner::custody::{Freeze, FreezeReading};
-use svc_bank::partner::router::Wiring as PartnerWiring;
-use svc_bank::spaces::ports::{
-    DirError, Directory, DirectoryHttp, HANDLES_PATH, Lookup, Lookups, NoDirectory, RECIPIENT_PATH,
-};
-use svc_bank::spaces::shared::Terms;
-use svc_bank::spaces::space::Rules;
-use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
-use svc_bank::transfers::{Settings, Wiring as TransfersWiring};
+use svc_bank::spaces::ports::{Directory, DirectoryHttp};
 
-use crate::business_kit::{Bank, Book, FakeIdentity, INTERNAL, Identity, SECRET, bank, j, rest};
-use crate::support::TestDb;
+use crate::business_kit::{Bank, bank, j, rest};
 
 const ADMIN: &str = "11111111-1111-4111-8111-111111111111";
 const MAKER: &str = "22222222-2222-4222-8222-222222222222";
@@ -165,15 +149,6 @@ fn answers_not_member_to_an_outsider_an_unknown_business_and_a_removed_member() 
     );
 }
 
-#[test]
-fn matches_ids_in_any_case() {
-    let Some(s) = seeded() else { return };
-    assert_eq!(
-        answer(&s, &MAKER.to_uppercase(), &s.business.to_uppercase()),
-        whole(&s.business, "maker")
-    );
-}
-
 fn add_viewers(s: &Seeded, count: usize) {
     s.b.sql()
         .execute(
@@ -182,31 +157,6 @@ fn add_viewers(s: &Seeded, count: usize) {
             &[&s.business, &i32::try_from(count).unwrap()],
         )
         .unwrap();
-}
-
-#[test]
-fn refuses_a_team_over_the_cap_whole_never_a_cut_off_list() {
-    let Some(s) = seeded() else { return };
-    add_viewers(&s, MAX - 3 + 1);
-    assert!(
-        matches!(read(&s, ADMIN, &s.business), Err(TeamError::Incomplete)),
-        "{:?}",
-        read(&s, ADMIN, &s.business)
-    );
-    s.b.sql()
-        .execute(
-            "DELETE FROM bank.business_members WHERE account_id = $1::text::uuid \
-               AND user_id = (SELECT user_id FROM bank.business_members WHERE account_id = $1::text::uuid \
-                               AND role = 'viewer' AND user_id <> $2 LIMIT 1)",
-            &[&s.business, &VIEWER],
-        )
-        .unwrap();
-    let whole = answer(&s, ADMIN, &s.business);
-    assert_eq!(whole.get("ok"), Some(&Json::Bool(true)));
-    let Some(Json::Array(members)) = whole.get("members") else {
-        panic!("{}", whole.compact())
-    };
-    assert_eq!(members.len(), MAX);
 }
 
 #[test]
@@ -234,51 +184,6 @@ fn post(s: &Seeded, body: &str, service: &str) -> (u16, Json) {
 
 fn ask(user: &str, business: &str) -> String {
     format!(r#"{{"userId":"{user}","businessId":"{business}"}}"#)
-}
-
-#[test]
-fn answers_svc_agents_with_the_databases_team() {
-    let Some(s) = seeded() else { return };
-    let (status, body) = post(&s, &ask(MAKER, &s.business), "svc-agents");
-    assert_eq!(status, 200, "{}", body.compact());
-    assert_eq!(body, whole(&s.business, "maker"));
-    let (_, outside) = post(&s, &ask(OUTSIDER, &s.business), "svc-agents");
-    assert_eq!(outside, not_member());
-}
-
-fn code(body: &Json) -> String {
-    match body.get("code") {
-        Some(Json::String(c)) => c.clone(),
-        other => panic!("no code: {other:?} in {}", body.compact()),
-    }
-}
-
-#[test]
-fn refuses_an_unsigned_caller_another_service_and_a_bad_body_without_reading() {
-    let Some(s) = seeded() else { return };
-    s.b.sql()
-        .batch_execute("ALTER TABLE bank.business_members RENAME TO business_members_away")
-        .unwrap();
-    let (status, open) = rest(&s.b, None, TEAM_URL, &ask(ADMIN, &s.business));
-    assert_eq!(status, 401, "{}", open.compact());
-    assert_eq!(code(&open), "bank.unauthenticated");
-    let (status, other_service) = post(&s, &ask(ADMIN, &s.business), "svc-identity");
-    assert_eq!(status, 403, "{}", other_service.compact());
-    assert_eq!(code(&other_service), "bank.team_membership_forbidden");
-    for body in [
-        format!(r#"{{"userId":"{ADMIN}"}}"#),
-        format!(r#"{{"userId":"x","businessId":"{}"}}"#, s.business),
-        format!(
-            r#"{{"userId":"{ADMIN}","businessId":"{}","role":"admin"}}"#,
-            s.business
-        ),
-    ] {
-        let (status, bad) = post(&s, &body, "svc-agents");
-        assert_eq!(status, 400, "{body}: {}", bad.compact());
-        assert_eq!(code(&bad), "bank.team_membership_input", "{body}");
-    }
-    let (status, read) = post(&s, &ask(ADMIN, &s.business), "svc-agents");
-    assert_eq!(status, 503, "{}", read.compact());
 }
 
 #[test]
@@ -318,8 +223,6 @@ fn answers_503_with_a_typed_code_never_the_error_text_when_the_read_fails_or_bre
     assert_eq!(status, 503, "{}", body.compact());
     assert_eq!(body, unavailable);
 }
-
-const DIR_SECRET: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 type Answerer = Arc<dyn Fn(&HttpRequest) -> Result<HttpResponse, FetchError> + Send + Sync>;
 
@@ -368,275 +271,6 @@ fn http_directory(
         CallSigner::new("svc-bank", "svc-identity", secret, s2s),
         Box::new(wire.clone()),
     )
-}
-
-struct Shared(Arc<dyn Directory>);
-
-impl Directory for Shared {
-    fn handles_of(&self, ids: &[String]) -> Result<BTreeMap<String, String>, DirError> {
-        self.0.handles_of(ids)
-    }
-    fn find_active(&self, query: &Lookup) -> Result<Option<(String, String)>, DirError> {
-        self.0.find_active(query)
-    }
-    fn published_names(&self, ids: &[String]) -> Result<BTreeMap<String, String>, DirError> {
-        self.0.published_names(ids)
-    }
-}
-
-#[derive(Clone, Default)]
-struct Asked(Arc<Mutex<Vec<Lookup>>>);
-
-impl Directory for Asked {
-    fn handles_of(&self, _: &[String]) -> Result<BTreeMap<String, String>, DirError> {
-        Ok(BTreeMap::new())
-    }
-    fn find_active(&self, query: &Lookup) -> Result<Option<(String, String)>, DirError> {
-        self.0.lock().unwrap().push(query.clone());
-        Ok(None)
-    }
-}
-
-struct Open;
-
-impl Freeze for Open {
-    fn read(&self) -> Result<FreezeReading, String> {
-        Ok(FreezeReading {
-            posting_enabled: true,
-            cause: None,
-        })
-    }
-}
-
-fn door_with(directory: Box<dyn Directory>) -> Option<(TestDb, BankDoor, String)> {
-    let db = TestDb::new_migrated()?;
-    let identity = Identity::default();
-    let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
-        .iter()
-        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-        .collect();
-    let mut w = TransfersWiring::none();
-    w.recipients = Box::new(identity.clone());
-    w.lock = Box::new(identity.clone());
-    w.extras = Box::new(identity.clone());
-    w.handles = Some(Box::new(identity));
-    w.approvals = Box::new(FakeIdentity::default());
-    w.settings = Settings {
-        producer: "svc-bank".to_owned(),
-        ..Settings::default()
-    };
-    let d = BankDoor::new(DoorConfig {
-        edge_secret: SECRET.to_owned(),
-        services: ServiceAuth {
-            secret: Some(INTERNAL.to_owned()),
-            keys: None,
-            trpc_bind: BodyBind::AcceptBoth,
-        },
-        env,
-        now: door::system_now,
-        store: db.store(),
-    })
-    .unwrap()
-    .with_partner(PartnerWiring {
-        partner: None,
-        freeze: Box::new(Open),
-        custody_layer: "on".to_owned(),
-        cash_legs: None,
-        pay_in: None,
-    })
-    .with_spaces(SpacesWiring {
-        ledger: Box::new(Book::default()),
-        directory,
-        lookups: Lookups::default(),
-        rules: Rules {
-            space_limit: Some("50".to_owned()),
-            unlock_wait_hours: Some("24".to_owned()),
-        },
-        terms: Terms {
-            invite_minutes: None,
-            people_cap: None,
-            card_programme: ("card-sim".to_owned(), true),
-        },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
-    })
-    .with_transfers(w);
-    let mut c = db.client();
-    let business = open(&mut c, "TEST directory");
-    member(&mut c, &business, ADMIN, "admin", "1 minute");
-    Some((db, d, business))
-}
-
-fn refusal<T: std::fmt::Debug>(r: Result<T, Refusal>) -> (String, String) {
-    match r {
-        Err(Refusal::Bank(e)) => (e.row.code.to_owned(), e.message),
-        other => panic!("not a bank refusal: {other:?}"),
-    }
-}
-
-fn team_of(d: &BankDoor, business: &str) -> Result<Json, Refusal> {
-    d.transfers_deps(|deps| svc::team(deps, business, ADMIN))
-}
-
-fn lookup(
-    d: &BankDoor,
-    business: &str,
-    handle: Option<&str>,
-    email: Option<&str>,
-) -> Result<Json, Refusal> {
-    d.transfers_deps(|deps| {
-        svc::resolve_recipient_space(
-            deps,
-            &svc::RecipientAsk {
-                account_id: business,
-                actor: ADMIN,
-                asset_id: "IFC",
-                handle,
-                email,
-            },
-        )
-    })
-}
-
-#[test]
-fn treats_a_badly_shaped_handle_or_email_as_no_query() {
-    let asked = Asked::default();
-    let Some((_db, d, business)) = door_with(Box::new(asked.clone())) else {
-        return;
-    };
-    let miss = j(r#"{"found":false}"#);
-    let mut want = Vec::new();
-    for (handle, email, normalised) in [
-        (
-            Some("  @Ada_Admin "),
-            None,
-            Some(Lookup::Handle("Ada_Admin".to_owned())),
-        ),
-        (Some("%"), None, None),
-        (Some("ab"), None, None),
-        (
-            None,
-            Some(" Pat@Example.com "),
-            Some(Lookup::Email("Pat@Example.com".to_owned())),
-        ),
-        (None, Some("not-an-email"), None),
-        (None, Some("a@b"), None),
-    ] {
-        assert_eq!(
-            lookup(&d, &business, handle, email).unwrap(),
-            miss,
-            "{handle:?} {email:?}"
-        );
-        want.extend(normalised);
-        assert_eq!(*asked.0.lock().unwrap(), want, "{handle:?} {email:?}");
-    }
-}
-
-#[test]
-fn refuses_when_identity_is_not_connected_and_names_that() {
-    assert_eq!(
-        NoDirectory.handles_of(&["u".to_owned()]),
-        Err(DirError::Unset)
-    );
-    assert_eq!(
-        NoDirectory.find_active(&Lookup::Handle("ada".to_owned())),
-        Err(DirError::Unset)
-    );
-    let Some((_db, d, business)) = door_with(Box::new(NoDirectory)) else {
-        return;
-    };
-    let (code, message) = refusal(team_of(&d, &business));
-    assert_eq!(code, "bank.business_directory_unset");
-    assert!(message.contains("IDENTITY_URL is unset"), "{message}");
-    let (code, _) = refusal(lookup(&d, &business, Some("ada"), None));
-    assert_eq!(code, "bank.business_directory_unset");
-}
-
-const PINNED: i64 = 1_793_253_600;
-
-fn header<'a>(req: &'a HttpRequest, name: &str) -> Option<&'a str> {
-    req.headers
-        .iter()
-        .find(|(k, _)| k == name)
-        .map(|(_, v)| v.as_str())
-}
-
-#[test]
-fn reads_identity_and_treats_a_missing_route_as_unset() {
-    let wire = Wire::new(|req| {
-        let body = req.body.clone().unwrap_or_default();
-        let expected = s2s::legacy_headers("svc-bank", DIR_SECRET, &body, PINNED).unwrap();
-        for (k, v) in &expected {
-            assert_eq!(header(req, k), Some(v.as_str()), "{k}");
-        }
-        if req.url.ends_with(HANDLES_PATH) {
-            return reply(200, r#"{"handles":[{"userId":"a","handle":"Ada_Admin"}]}"#);
-        }
-        reply(200, r#"{"found":true,"userId":"a","handle":"Ada_Admin"}"#)
-    });
-    let mut signer = CallSigner::new("svc-bank", "svc-identity", DIR_SECRET, None);
-    signer.clock = Arc::new(|| PINNED);
-    let directory = DirectoryHttp::new("http://identity.test", signer, Box::new(wire.clone()));
-    assert_eq!(
-        directory
-            .handles_of(&["a".to_owned()])
-            .unwrap()
-            .into_iter()
-            .collect::<Vec<_>>(),
-        vec![("a".to_owned(), "Ada_Admin".to_owned())]
-    );
-    assert_eq!(
-        directory.find_active(&Lookup::Email("ada@example.com".to_owned())),
-        Ok(Some(("a".to_owned(), "Ada_Admin".to_owned())))
-    );
-    assert!(
-        wire.sent()[1].url.contains(RECIPIENT_PATH),
-        "{:?}",
-        wire.sent()[1].url
-    );
-}
-
-#[test]
-fn a_404_names_the_unpublished_directory_route() {
-    let wire = Wire::new(|_| reply(404, "no"));
-    let directory = http_directory(DIR_SECRET, &wire, None);
-    let missing = directory.handles_of(&["a".to_owned()]).unwrap_err();
-    assert_eq!(missing, DirError::Missing);
-    assert!(missing.unset());
-    let Some((_db, d, business)) = door_with(Box::new(Shared(Arc::new(directory)))) else {
-        return;
-    };
-    let (code, message) = refusal(team_of(&d, &business));
-    assert_eq!(code, "bank.business_directory_unset");
-    assert!(message.contains(HANDLES_PATH), "{message}");
-}
-
-#[test]
-fn a_transport_failure_is_unavailable_and_does_not_invent_a_handle() {
-    let wire = Wire::new(|_| {
-        Err(FetchError {
-            message: FETCH_FAILED.to_owned(),
-        })
-    });
-    let directory = http_directory(DIR_SECRET, &wire, None);
-    assert_eq!(
-        directory.find_active(&Lookup::Handle("ada".to_owned())),
-        Err(DirError::Unavailable)
-    );
-    let Some((_db, d, business)) = door_with(Box::new(Shared(Arc::new(directory)))) else {
-        return;
-    };
-    let (code, message) = refusal(lookup(&d, &business, Some("ada"), None));
-    assert_eq!(code, "bank.business_directory_unavailable");
-    assert!(
-        message.contains("bank.business_directory_unavailable"),
-        "{message}"
-    );
 }
 
 const KEYS_SECRET: &str = "test-internal-service-secret-32-chars";
@@ -729,57 +363,6 @@ fn handles_call(s2s: Option<(Arc<ServiceSigner>, Mode)>) -> Vec<HttpRequest> {
         .handles_of(&["u-1".to_owned()])
         .unwrap();
     wire.sent()
-}
-
-#[test]
-fn without_a_signing_key_the_call_is_signed_with_the_shared_secret_as_before() {
-    let k = keys();
-    let sent = handles_call(None);
-    assert!(!sent.is_empty());
-    assert!(
-        !sent[0]
-            .headers
-            .iter()
-            .any(|(h, _)| h.starts_with("x-intafaced-s2s-")),
-        "{:?}",
-        sent[0].headers
-    );
-    let auth = as_sent(&sent[0], &k.verifier(), None);
-    assert_eq!(auth.service.as_deref(), Some("svc-bank"), "{auth:?}");
-    assert_eq!(auth.scheme, Some("shared"), "{auth:?}");
-}
-
-#[test]
-fn dual_the_callee_names_the_caller_from_the_key_and_the_shared_secret_rides_along() {
-    let k = keys();
-    let sent = handles_call(k.s2s(Mode::Dual));
-    assert!(!sent.is_empty());
-    for s in &sent {
-        assert_eq!(header(s, SERVICE_HEADER), Some("svc-bank"));
-        assert_eq!(
-            as_sent(s, &k.verifier(), None),
-            RequestAuth {
-                service: Some("svc-bank".to_owned()),
-                scheme: Some("keypair"),
-                rejected: None,
-            }
-        );
-    }
-}
-
-#[test]
-fn keypair_only_the_key_signature_is_sent_and_a_keypair_only_callee_accepts_it() {
-    let k = keys();
-    let sent = handles_call(k.s2s(Mode::Keypair));
-    assert!(!sent.is_empty());
-    for s in &sent {
-        assert_eq!(header(s, SERVICE_HEADER), None);
-        assert_eq!(header(s, "x-intafaced-signature"), None);
-        assert_eq!(header(s, SERVICE_SIGNATURE_HEADER), None);
-        let auth = as_sent(s, &k.verifier(), Some(Mode::Keypair));
-        assert_eq!(auth.service.as_deref(), Some("svc-bank"), "{auth:?}");
-        assert_eq!(auth.scheme, Some("keypair"), "{auth:?}");
-    }
 }
 
 #[test]

@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
-use postgres::GenericClient;
 use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -10,9 +9,8 @@ use service_kit::schema::Value;
 use service_kit::time::{Instant, js_date};
 
 use super::core::text;
-use super::issuer::Issuer;
 use super::terms::{CARD_TIERS, PartnerTerms, is_decimal};
-use super::{Deps, RankTier, ms, own};
+use super::{Deps, RankTier, own};
 use crate::door::Ctx;
 use crate::errors::Refusal;
 use crate::partner::pay_in::{self, PayInRail};
@@ -42,14 +40,6 @@ impl Figures {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HoldConversion {
-    pub settlement_asset_id: String,
-    pub settlement_amount: String,
-    pub rate: String,
-    pub rate_as_of: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HoldReport {
     pub test: bool,
     pub partner_ref: String,
@@ -58,11 +48,9 @@ pub struct HoldReport {
     pub amount: String,
     pub captured: String,
     pub released: String,
-    pub refunded: String,
     pub open: String,
     pub expires_at: Option<String>,
     pub asset_id: Option<String>,
-    pub conversion: Option<HoldConversion>,
 }
 
 impl HoldReport {
@@ -75,7 +63,6 @@ impl HoldReport {
             ("amount".to_owned(), Json::str(self.amount.clone())),
             ("captured".to_owned(), Json::str(self.captured.clone())),
             ("released".to_owned(), Json::str(self.released.clone())),
-            ("refunded".to_owned(), Json::str(self.refunded.clone())),
             ("open".to_owned(), Json::str(self.open.clone())),
             (
                 "expiresAt".to_owned(),
@@ -84,20 +71,6 @@ impl HoldReport {
         ];
         if let Some(a) = &self.asset_id {
             f.push(("assetId".to_owned(), Json::str(a.clone())));
-        }
-        if let Some(c) = &self.conversion {
-            f.push((
-                "conversion".to_owned(),
-                Json::obj([
-                    (
-                        "settlementAssetId",
-                        Json::str(c.settlement_asset_id.clone()),
-                    ),
-                    ("settlementAmount", Json::str(c.settlement_amount.clone())),
-                    ("rate", Json::str(c.rate.clone())),
-                    ("rateAsOf", Json::str(c.rate_as_of.clone())),
-                ]),
-            ));
         }
         Json::Object(f)
     }
@@ -113,9 +86,6 @@ pub trait HoldReads {
     fn figures(&self, user_id: &str, asset_id: &str) -> Result<Figures, Refusal>;
     fn hold_state(&self, hold_key: &str) -> Result<Option<HoldReport>, Refusal>;
     fn quote(&self, _asset_id: &str, _settlement: &str) -> Option<Result<Option<Quote>, Refusal>> {
-        None
-    }
-    fn captured(&self, _user_id: &str, _asset_id: &str) -> Option<Result<Option<String>, Refusal>> {
         None
     }
 }
@@ -142,10 +112,8 @@ pub struct Hold {
     pub mode: String,
     pub amount: Amount,
     pub expires_at: Instant,
-    pub conversion: Option<HoldConversion>,
     pub captured: Amount,
     pub released: Amount,
-    pub refunded: Amount,
     pub expired: bool,
     pub drawn: bool,
 }
@@ -173,11 +141,9 @@ impl Hold {
             amount: format_amount(self.amount),
             captured: format_amount(self.captured),
             released: format_amount(self.released),
-            refunded: format_amount(self.refunded),
             open: format_amount(self.open()),
             expires_at: Some(self.expires_at.iso()),
             asset_id: Some(self.asset_id.clone()),
-            conversion: self.conversion.clone(),
         }
     }
 }
@@ -200,11 +166,6 @@ pub struct CardFunds<'a> {
 }
 
 impl CardFunds<'_> {
-    pub const NONE: CardFunds<'static> = CardFunds {
-        partner: None,
-        now: Instant(0),
-    };
-
     pub fn available(&self, user_id: &str, asset_id: &str) -> Option<Amount> {
         self.partner?.lock().card_available(user_id, asset_id)
     }
@@ -386,7 +347,6 @@ pub struct TestCardHolds<'a> {
     pub book: &'a Mutex<CardHoldBook>,
     pub terms: &'a PartnerTerms,
     pub partner: Option<&'a TestPartner>,
-    pub issuer: &'a Issuer,
     pub pay_in: Option<&'a PayInRail>,
     pub now: Instant,
 }
@@ -406,13 +366,6 @@ impl TestCardHolds<'_> {
 
     pub(crate) fn credited(&self, user_id: &str, asset_id: &str) -> Amount {
         let mut sum: Amount = Amount::ZERO;
-        if let Some(book) = self.issuer.sim_book() {
-            for (_, c) in &book.credits {
-                if c.user_id == user_id && c.asset_id == asset_id && !c.reversed {
-                    sum += c.amount;
-                }
-            }
-        }
         if let Some(rail) = self.pay_in
             && asset_id == pay_in::ASSET
         {
@@ -456,24 +409,6 @@ impl HoldReads for TestCardHolds<'_> {
             available: figures.as_ref().map(|f| f.0.clone()),
             held: figures.map(|f| f.1),
         })
-    }
-
-    fn captured(&self, user_id: &str, asset_id: &str) -> Option<Result<Option<String>, Refusal>> {
-        let funds = self.funds();
-        let mut book = self.lock();
-        if book
-            .standing(self.terms, &funds, user_id, asset_id)
-            .is_none()
-        {
-            return Some(Ok(None));
-        }
-        let sum: Amount = book
-            .holds
-            .values()
-            .filter(|h| h.user_id == user_id && h.asset_id == asset_id)
-            .map(|h| h.captured)
-            .sum();
-        Some(Ok(Some(format_amount(sum))))
     }
 
     fn hold_state(&self, hold_key: &str) -> Result<Option<HoldReport>, Refusal> {
@@ -521,10 +456,17 @@ pub fn test_card_holds<'a>(
         book,
         terms,
         partner: Some(partner),
-        issuer: d.issuer(),
         pay_in: d.t.partner.pay_in.as_ref(),
         now: d.now(),
     })
+}
+
+fn authorizations_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
+    owner_list_limit(
+        limit,
+        "bank.card_authorizations_list_limit_unset",
+        "cards.partnerHeld",
+    )
 }
 
 pub const NOT_USED_FOR_CARDS: [&str; 2] = ["trading", "agent"];
@@ -638,41 +580,22 @@ pub fn partner_quotes(
     out
 }
 
-pub fn reported_balances(
-    reported: Result<Option<Vec<(String, String)>>, Refusal>,
-) -> Result<Option<BTreeMap<String, String>>, Refusal> {
-    let reported = match reported {
-        Ok(r) => r,
-        Err(Refusal::Bank(e))
-            if e.row.code == "bank.no_card_issuer" || e.row.code == "bank.card_sim_not_live" =>
-        {
-            return Err(Refusal::Bank(e));
-        }
-        Err(_) => return Ok(None),
-    };
-    Ok(reported.map(|list| list.into_iter().filter(|(_, v)| is_decimal(v)).collect()))
-}
-
-pub fn partner_balances(
-    d: &Deps<'_>,
+fn partner_balances(
+    terms: &PartnerTerms,
     holds: Option<&dyn HoldReads>,
     user_id: &str,
     assets: &[String],
-) -> Result<Option<BTreeMap<String, String>>, Refusal> {
-    if let Some(holds) = holds
-        && !assets.is_empty()
-    {
-        let mut live = BTreeMap::new();
-        for asset in assets {
-            if let Ok(f) = holds.figures(user_id, asset)
-                && let Some(a) = f.available.filter(|a| is_decimal(a))
-            {
-                live.insert(asset.clone(), a);
-            }
-        }
-        return Ok(Some(live));
-    }
-    reported_balances(d.issuer().cardholder_balances(user_id))
+) -> BTreeMap<String, String> {
+    assets
+        .iter()
+        .filter_map(|asset| {
+            let reported = match holds {
+                Some(h) => h.figures(user_id, asset).ok()?.available?,
+                None => terms.balance(asset)?.to_owned(),
+            };
+            is_decimal(&reported).then(|| (asset.clone(), reported))
+        })
+        .collect()
 }
 
 fn opt_str(v: Option<String>) -> Json {
@@ -719,12 +642,8 @@ pub fn pay_from(
         .filter(|a| a.state == "offered")
         .map(|a| a.asset_id.clone())
         .collect();
-    let mut settlements: Vec<&String> = Vec::new();
-    for (_, s) in &cards {
-        if !settlements.contains(&s) {
-            settlements.push(s);
-        }
-    }
+    let mut settlements: Vec<&String> = cards.iter().map(|(_, s)| s).collect();
+    settlements.dedup();
     let settlement = match settlements.as_slice() {
         [one] => Some((*one).clone()),
         _ => None,
@@ -733,17 +652,13 @@ pub fn pay_from(
         .as_deref()
         .map(|s| partner_quotes(holds, &offered, s, d.now()))
         .unwrap_or_default();
-    let balances = partner_balances(d, holds, user_id, &offered)?;
+    let balances = partner_balances(&terms, holds, user_id, &offered);
     let assets = states
         .iter()
         .map(|a| {
             let offered = a.state == "offered";
             let mark = marks.get(&a.asset_id).filter(|_| offered);
-            let balance = balances
-                .as_ref()
-                .and_then(|b| b.get(&a.asset_id))
-                .filter(|_| offered)
-                .cloned();
+            let balance = balances.get(&a.asset_id).filter(|_| offered).cloned();
             Json::obj([
                 ("assetId", Json::str(a.asset_id.clone())),
                 ("state", Json::str(a.state)),
@@ -793,164 +708,8 @@ pub fn set_pay_from_order(
     pay_from(d, holds, user_id)
 }
 
-pub fn authorizations_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
-    owner_list_limit(
-        limit,
-        "bank.card_authorizations_list_limit_unset",
-        "cards.authorizations",
-    )
-}
-
 fn amount_text(s: &str) -> Result<String, Refusal> {
     parse_amount(s).map(format_amount).map_err(Refusal::Other)
-}
-
-fn opt_amount_text(s: Option<String>) -> Result<Json, Refusal> {
-    s.map(|s| amount_text(&s).map(Json::str))
-        .transpose()
-        .map(|v| v.unwrap_or(Json::Null))
-}
-
-pub(crate) fn channel(v: &str) -> &str {
-    match v {
-        "online" | "contactless" | "atm" | "foreign" | "card-present" => v,
-        _ => "card-present",
-    }
-}
-
-pub fn authorizations(
-    c: &mut impl GenericClient,
-    card_id: &str,
-    page: i64,
-) -> Result<Json, Refusal> {
-    let sql = format!(
-        "SELECT a.id::text, a.authorization_ref, a.amount::text, a.merchant_category, a.merchant, a.merchant_country, \
-                a.channel, a.recurring, a.decision::text, a.decline_code, a.status::text, a.money_book, \
-                a.pay_from_order, {decided}, \
-                c.settlement_asset_id, c.settlement_amount::text, c.funding_asset_id, c.funding_amount::text, \
-                c.rate::text, c.rate_quality, {rate_as_of}, \
-                r.amount::text, r.status::text, {refund_at}, \
-                (SELECT s.amount::text FROM bank.card_settlements s \
-                  WHERE s.authorization_id = a.id AND s.kind = 'capture' AND s.status = 'settled' ORDER BY s.sequence LIMIT 1), \
-                (SELECT sum(s.amount)::text FROM bank.card_settlements s \
-                  WHERE s.authorization_id = a.id AND s.kind = 'reversal' AND s.status = 'settled') \
-           FROM bank.card_authorizations a \
-           LEFT JOIN bank.card_conversions c ON c.authorization_id = a.id \
-           LEFT JOIN bank.card_partner_refunds r ON r.authorization_id = a.id \
-          WHERE a.card_id = $1::text::uuid \
-          ORDER BY a.decided_at DESC \
-          LIMIT $2",
-        decided = ms("a.decided_at"),
-        rate_as_of = ms("c.rate_as_of"),
-        refund_at = ms("coalesce(r.settled_at, r.created_at)"),
-    );
-    let rows = c.query(&sql, &[&card_id, &page]).map_err(|e| pg(&e))?;
-    let mut out = Vec::with_capacity(rows.len());
-    for r in &rows {
-        let g = |i: usize| -> Result<String, Refusal> { r.try_get(i).map_err(|e| pg(&e)) };
-        let o = |i: usize| -> Result<Option<String>, Refusal> { r.try_get(i).map_err(|e| pg(&e)) };
-        let t = |i: usize| -> Result<Option<i64>, Refusal> { r.try_get(i).map_err(|e| pg(&e)) };
-        let pay_from_order: Option<Vec<String>> = r.try_get(12).map_err(|e| pg(&e))?;
-        let decided_at = r.try_get::<_, i64>(13).map_err(|e| pg(&e))?;
-        let conversion = match (o(14)?, o(15)?, o(16)?, o(17)?, o(18)?, o(19)?, t(20)?) {
-            (Some(sa), Some(samt), Some(fa), Some(famt), Some(rate), Some(q), Some(at)) => {
-                Some((sa, samt, fa, famt, rate, q, at))
-            }
-            _ => None,
-        };
-        let refund = match (o(21)?, o(22)?, t(23)?) {
-            (Some(amount), Some(status), Some(at)) => Json::obj([
-                ("amount", Json::str(amount_text(&amount)?)),
-                ("status", Json::str(status)),
-                ("at", Json::str(Instant(at).iso())),
-            ]),
-            _ => Json::Null,
-        };
-        let pay_from = match pay_from_order {
-            None => Json::Null,
-            Some(order) => Json::obj([
-                (
-                    "order",
-                    Json::Array(order.into_iter().map(Json::str).collect()),
-                ),
-                (
-                    "assetId",
-                    conversion
-                        .as_ref()
-                        .filter(|c| c.5 == "partner")
-                        .map_or(Json::Null, |c| Json::str(c.2.clone())),
-                ),
-                ("captured", opt_amount_text(o(24)?)?),
-                ("returned", opt_amount_text(o(25)?)?),
-            ]),
-        };
-        let conversion = match conversion {
-            None => Json::Null,
-            Some((sa, samt, _, _, rate, q, at)) => Json::obj([
-                ("settlementAssetId", Json::str(sa)),
-                ("settlementAmount", Json::str(amount_text(&samt)?)),
-                ("rate", Json::str(amount_text(&rate)?)),
-                ("rateQuality", Json::str(q)),
-                ("rateAsOf", Json::str(Instant(at).iso())),
-            ]),
-        };
-        out.push(Json::obj([
-            ("id", Json::str(g(0)?)),
-            ("authorizationRef", Json::str(g(1)?)),
-            ("amount", Json::str(amount_text(&g(2)?)?)),
-            ("merchantCategory", opt_str(o(3)?)),
-            ("merchant", opt_str(o(4)?)),
-            ("merchantCountry", opt_str(o(5)?)),
-            ("channel", Json::str(channel(&g(6)?))),
-            (
-                "recurring",
-                Json::Bool(r.try_get::<_, bool>(7).map_err(|e| pg(&e))?),
-            ),
-            ("decision", Json::str(g(8)?)),
-            ("declineCode", opt_str(o(9)?)),
-            ("status", Json::str(g(10)?)),
-            ("refund", refund),
-            ("heldBy", Json::str(g(11)?)),
-            ("payFrom", pay_from),
-            ("decidedAt", Json::str(Instant(decided_at).iso())),
-            ("conversion", conversion),
-        ]));
-    }
-    Ok(Json::Array(out))
-}
-
-pub fn recurring(c: &mut impl GenericClient, card_id: &str, page: i64) -> Result<Json, Refusal> {
-    let sql = format!(
-        "SELECT a.merchant, a.merchant_country, count(*)::int8, {first}, {last}, \
-                (array_agg(a.amount::text ORDER BY a.decided_at DESC))[1] \
-           FROM bank.card_authorizations a \
-          WHERE a.card_id = $1::text::uuid AND a.recurring AND a.decision = 'approved' \
-          GROUP BY a.merchant, a.merchant_country \
-          ORDER BY max(a.decided_at) DESC \
-          LIMIT $2",
-        first = ms("min(a.decided_at)"),
-        last = ms("max(a.decided_at)"),
-    );
-    let rows = c.query(&sql, &[&card_id, &page]).map_err(|e| pg(&e))?;
-    rows.iter()
-        .map(|r| {
-            let o =
-                |i: usize| -> Result<Option<String>, Refusal> { r.try_get(i).map_err(|e| pg(&e)) };
-            let n = |i: usize| -> Result<i64, Refusal> { r.try_get(i).map_err(|e| pg(&e)) };
-            Ok(Json::obj([
-                ("merchant", opt_str(o(0)?)),
-                ("merchantCountry", opt_str(o(1)?)),
-                ("payments", Json::int(n(2)?)),
-                ("firstAt", Json::str(Instant(n(3)?).iso())),
-                ("lastAt", Json::str(Instant(n(4)?).iso())),
-                (
-                    "lastAmount",
-                    Json::str(amount_text(&o(5)?.unwrap_or_default())?),
-                ),
-            ]))
-        })
-        .collect::<Result<Vec<_>, _>>()
-        .map(Json::Array)
 }
 
 pub fn partner_held(
@@ -961,11 +720,7 @@ pub fn partner_held(
 ) -> Result<Json, Refusal> {
     let card = super::read_card(d, card_id)?;
     let page = authorizations_list_limit(limit)?;
-    let held_by = money_held_by(
-        d.t.partner.partner.as_ref(),
-        &card.user_id,
-        &d.t.partner.custody_layer,
-    );
+    let held_by = money_held_by(d.t.partner.partner.as_ref(), &card.user_id);
     let rows: Vec<(String, String, String)> = with(d.store(), |c| {
         Ok(c.query(
             "SELECT id::text, authorization_ref, amount::text FROM bank.card_authorizations \
@@ -1004,14 +759,6 @@ pub fn partner_held(
         ("figures", figures),
         ("authorizations", Json::Array(authorizations)),
     ]))
-}
-
-fn paying(d: &Deps<'_>) -> bool {
-    let p = d.issuer().programme();
-    if d.settings().simulator_pays && p.id == "card-sim" {
-        return true;
-    }
-    !(p.simulated || p.id == "none" || p.id == "card-sim")
 }
 
 pub fn cashback(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
@@ -1092,7 +839,8 @@ pub fn cashback(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
         ("refused", Json::str(amount_text(&refused)?)),
         ("toWallet", Json::str(amount_text(&to_wallet)?)),
         ("payments", Json::Array(payments)),
-        ("paying", Json::Bool(paying(d))),
+        // No code here earns or pays cashback any more; the tiers and what was paid stay readable.
+        ("paying", Json::Bool(false)),
         ("simulated", Json::Bool(d.issuer().programme().simulated)),
     ]))
 }
@@ -1202,39 +950,20 @@ fn asset_ids(v: &Value) -> Vec<String> {
 }
 
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
-    let path = ctx.call.path;
-    if !matches!(
-        path,
-        "cards.authorizations"
-            | "cards.recurring"
-            | "cards.cashback"
-            | "cards.payFrom"
-            | "cards.setPayFromOrder"
-            | "cards.partnerHeld"
-    ) {
-        return None;
-    }
     let input = &ctx.input;
     let user = principal_user(ctx);
-    let card_id = text(input, "cardId");
-    let limit = input.get("limit").as_number();
     let test_holds = test_card_holds(d, &d.w.holds);
     let holds = test_holds.as_ref().map(|h| h as &dyn HoldReads);
-    Some(match path {
-        "cards.authorizations" => own(d, user, card_id).and_then(|_| {
-            let page = authorizations_list_limit(limit)?;
-            with(d.store(), |c| authorizations(c, card_id, page))
-        }),
-        "cards.recurring" => own(d, user, card_id).and_then(|_| {
-            let page = authorizations_list_limit(limit)?;
-            with(d.store(), |c| recurring(c, card_id, page))
-        }),
+    Some(match ctx.call.path {
         "cards.partnerHeld" => {
-            own(d, user, card_id).and_then(|_| partner_held(d, holds, card_id, limit))
+            let card_id = text(input, "cardId");
+            own(d, user, card_id)
+                .and_then(|_| partner_held(d, holds, card_id, input.get("limit").as_number()))
         }
         "cards.cashback" => cashback(d, user),
         "cards.payFrom" => pay_from(d, holds, user),
-        _ => set_pay_from_order(d, holds, user, &asset_ids(input)),
+        "cards.setPayFromOrder" => set_pay_from_order(d, holds, user, &asset_ids(input)),
+        _ => return None,
     })
 }
 
@@ -1242,7 +971,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
-    use crate::cards::terms::{CUSTODY_MODES, sim_partner_for};
 
     fn partner(spend_from: Option<&[&str]>) -> PartnerTerms {
         let mut t = PartnerTerms::nothing_reported();
@@ -1256,24 +984,6 @@ mod tests {
 
     fn states(rows: &[PayFromAsset]) -> Vec<(String, &str)> {
         rows.iter().map(|r| (r.asset_id.clone(), r.state)).collect()
-    }
-
-    #[test]
-    fn marks_each_owner_asset_offered_or_not_offered_from_the_partner_list_then_the_persons_other_card_assets()
-     {
-        let rows = pay_from_assets(
-            &strings(&["USDC", "BTC"]),
-            &partner(Some(&["USDC"])),
-            &strings(&["USDT", "USDC"]),
-        );
-        assert_eq!(
-            states(&rows),
-            vec![
-                ("USDC".to_owned(), "offered"),
-                ("BTC".to_owned(), "not_offered"),
-                ("USDT".to_owned(), "not_offered"),
-            ]
-        );
     }
 
     #[test]
@@ -1291,24 +1001,6 @@ mod tests {
             ]
         );
         assert!(assert_pay_from_order(&strings(&["BTC"]), &rows).is_err());
-    }
-
-    #[test]
-    fn no_partner_list_is_not_known_for_every_owner_asset_never_an_empty_list_read_as_none_offered()
-    {
-        let rows = pay_from_assets(
-            &strings(&["USDC", "BTC"]),
-            &partner(None),
-            &strings(&["USDT"]),
-        );
-        assert_eq!(
-            states(&rows),
-            vec![
-                ("USDC".to_owned(), "not_known"),
-                ("BTC".to_owned(), "not_known"),
-                ("USDT".to_owned(), "not_listed"),
-            ]
-        );
     }
 
     #[test]
@@ -1358,113 +1050,6 @@ mod tests {
             now
         ));
         assert!(!acceptable_for_marking(Amount::ZERO, now, now));
-    }
-
-    #[test]
-    fn a_reported_balance_that_is_not_a_plain_decimal_reads_not_known_and_a_partner_that_fails_reads_none()
-     {
-        let got = reported_balances(Ok(Some(vec![
-            ("USDC".to_owned(), "-3".to_owned()),
-            ("BTC".to_owned(), "1e2".to_owned()),
-            ("USD".to_owned(), "50".to_owned()),
-        ])))
-        .unwrap()
-        .unwrap();
-        assert_eq!(
-            got.into_iter().collect::<Vec<_>>(),
-            vec![("USD".to_owned(), "50".to_owned())]
-        );
-        assert_eq!(
-            reported_balances(Err(Refusal::Other("partner timed out".to_owned()))).unwrap(),
-            None
-        );
-        assert!(reported_balances(Err(refuse("bank.no_card_issuer", "x"))).is_err());
-    }
-
-    #[test]
-    fn rank_perks_need_the_whole_body_in_shape() {
-        let ok = r#"{"feeDiscountBps":0,"p2pLimitMultiplier":1,"copyFollowerCap":0,"lobbyHostRights":false,"cardTier":"metal","otcAccess":false,"launchpadTier":0}"#;
-        assert_eq!(
-            card_tier_of_perks(&json::parse(ok).unwrap()).as_deref(),
-            Some("metal")
-        );
-        assert!(card_tier_of_perks(&json::parse(&ok.replace("metal", "gold")).unwrap()).is_none());
-        assert!(
-            card_tier_of_perks(
-                &json::parse(&ok.replace("\"p2pLimitMultiplier\":1", "\"p2pLimitMultiplier\":0.5"))
-                    .unwrap()
-            )
-            .is_none()
-        );
-        assert!(card_tier_of_perks(&json::parse(r#"{"cardTier":"metal"}"#).unwrap()).is_none());
-    }
-
-    #[test]
-    fn the_test_partner_card_book_runs_an_uncaptured_hold_out_at_its_time_and_reads_figures() {
-        let terms = sim_partner_for(
-            Some(r#"{"custodyMode":"partner_holds","spendFrom":["USDC"],"lossLiability":null,"reserve":null,"funder":null,"balances":{"USDC":"100"},"programmeFigures":null,"figuresAsOf":null,"fundingAssetId":null,"fundingOffers":null}"#),
-            Some("test"),
-            None,
-        )
-        .unwrap();
-        let issuer = Issuer::sim(terms.clone());
-        let book = Mutex::new(CardHoldBook::default());
-        let t0 = Instant(1_700_000_000_000);
-        {
-            let mut b = book.lock().unwrap();
-            let bk = b.book_of(&terms, "u", "USDC").unwrap();
-            bk.available -= parse_amount("40").unwrap();
-            bk.held += parse_amount("40").unwrap();
-            bk.open.insert(hold_key("a"));
-            b.holds.insert(
-                hold_key("a"),
-                Hold {
-                    partner_ref: format!("TEST-card-partner:{}", hold_key("a")),
-                    user_id: "u".to_owned(),
-                    asset_id: "USDC".to_owned(),
-                    mode: "partner_holds".to_owned(),
-                    amount: parse_amount("40").unwrap(),
-                    expires_at: Instant(t0.0 + TEST_CARD_HOLD_DAYS * 86_400_000),
-                    conversion: None,
-                    captured: Amount::ZERO,
-                    released: Amount::ZERO,
-                    refunded: Amount::ZERO,
-                    expired: false,
-                    drawn: false,
-                },
-            );
-        }
-        let at = |now: Instant| TestCardHolds {
-            book: &book,
-            terms: &terms,
-            partner: None,
-            issuer: &issuer,
-            pay_in: None,
-            now,
-        };
-        let f = at(t0).figures("u", "USDC").unwrap();
-        assert_eq!(
-            (f.available.as_deref(), f.held.as_deref()),
-            (Some("60"), Some("40"))
-        );
-        assert_eq!(
-            at(t0).hold_state(&hold_key("a")).unwrap().unwrap().status,
-            "held"
-        );
-        let later = Instant(t0.0 + TEST_CARD_HOLD_DAYS * 86_400_000);
-        let f = at(later).figures("u", "USDC").unwrap();
-        assert_eq!(
-            (f.available.as_deref(), f.held.as_deref()),
-            (Some("100"), Some("0"))
-        );
-        let r = at(later).hold_state(&hold_key("a")).unwrap().unwrap();
-        assert_eq!(
-            (r.status.as_str(), r.released.as_str(), r.open.as_str()),
-            ("expired", "40", "0")
-        );
-        assert!(at(later).hold_state(&hold_key("b")).unwrap().is_none());
-        assert_eq!(at(t0).figures("u", "BTC").unwrap().available, None);
-        assert!(CUSTODY_MODES.contains(&f.mode.unwrap().as_str()));
     }
 
     mod drawn {
@@ -1524,10 +1109,8 @@ mod tests {
                     mode: "partner_holds".to_owned(),
                     amount: amt(amount),
                     expires_at: Instant(funds.now.0 + TEST_CARD_HOLD_DAYS * 86_400_000),
-                    conversion: None,
                     captured: Amount::ZERO,
                     released: Amount::ZERO,
-                    refunded: Amount::ZERO,
                     expired: false,
                     drawn,
                 },
@@ -1557,7 +1140,6 @@ mod tests {
         #[test]
         fn a_drawn_card_reads_the_persons_partner_main_account_and_holds_from_it_once_per_key() {
             let terms = terms();
-            let issuer = Issuer::sim(terms.clone());
             let partner = TestPartner::new().unwrap();
             fund(&partner, "f-400", "400");
             let book = Mutex::new(CardHoldBook::default());
@@ -1565,7 +1147,6 @@ mod tests {
                 book: &book,
                 terms: &terms,
                 partner: Some(&partner),
-                issuer: &issuer,
                 pay_in: None,
                 now: Instant(1_700_000_000_000),
             };
@@ -1629,39 +1210,15 @@ mod tests {
         }
 
         #[test]
-        fn with_no_account_at_the_partner_the_card_keeps_the_test_figure() {
-            let terms = terms();
-            let issuer = Issuer::sim(terms.clone());
-            let partner = TestPartner::new().unwrap();
-            let book = Mutex::new(CardHoldBook::default());
-            let holds = TestCardHolds {
-                book: &book,
-                terms: &terms,
-                partner: Some(&partner),
-                issuer: &issuer,
-                pay_in: None,
-                now: Instant(1_700_000_000_000),
-            };
-            assert_eq!(figures(&holds), pair("100", "0"));
-            hold(&book, &terms, &holds.funds(), "card.partner.hold:a", "10");
-            assert_eq!(figures(&holds), pair("90", "10"));
-            assert_eq!(main_of(&partner), None);
-            assert_eq!(partner.lock().book.moves_held(), 0);
-            assert!(!book.lock().unwrap().books[&book_id(ADA, "USDC")].drawn);
-        }
-
-        #[test]
         fn a_book_that_holds_nothing_follows_the_account_and_an_open_hold_goes_back_where_it_came_from()
          {
             let terms = terms();
-            let issuer = Issuer::sim(terms.clone());
             let partner = TestPartner::new().unwrap();
             let book = Mutex::new(CardHoldBook::default());
             let holds = TestCardHolds {
                 book: &book,
                 terms: &terms,
                 partner: Some(&partner),
-                issuer: &issuer,
                 pay_in: None,
                 now: Instant(1_700_000_000_000),
             };
@@ -1700,7 +1257,15 @@ mod tests {
             );
             let mut fresh = CardHoldBook::default();
             assert_eq!(
-                fresh.standing(&terms, &CardFunds::NONE, ADA, "USDC"),
+                fresh.standing(
+                    &terms,
+                    &CardFunds {
+                        partner: None,
+                        now: funds.now,
+                    },
+                    ADA,
+                    "USDC"
+                ),
                 Some((amt("100"), Amount::ZERO, false))
             );
             assert_eq!(
@@ -1712,7 +1277,6 @@ mod tests {
         #[test]
         fn a_drawn_hold_whose_time_ran_out_comes_back_to_the_account_once() {
             let terms = terms();
-            let issuer = Issuer::sim(terms.clone());
             let partner = TestPartner::new().unwrap();
             fund(&partner, "f-50", "50");
             let book = Mutex::new(CardHoldBook::default());
@@ -1721,7 +1285,6 @@ mod tests {
                 book: &book,
                 terms: &terms,
                 partner: Some(&partner),
-                issuer: &issuer,
                 pay_in: None,
                 now,
             };

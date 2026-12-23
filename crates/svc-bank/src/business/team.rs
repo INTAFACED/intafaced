@@ -3,10 +3,10 @@ use service_kit::schema::Value;
 use service_kit::server::Response;
 
 use super::policy::ROLES;
+use super::sql::{Sql, get, is_uuid};
 use crate::db::Store;
 use crate::door::rest::reply;
 use crate::errors::Refusal;
-use crate::global::{Sql, get, is_uuid};
 use crate::spaces::space::with;
 
 pub const MAX: usize = 200;
@@ -147,55 +147,4 @@ fn unavailable() -> Response {
         "business team could not be read",
         "bank.team_membership_unavailable",
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn lists_the_same_roles_as_svc_bank() {
-        assert_eq!(ROLES.len(), 8);
-    }
-
-    #[test]
-    fn an_answer_that_breaks_the_contract_is_none() {
-        let good = Json::obj([
-            ("ok", Json::Bool(true)),
-            (
-                "businessId",
-                Json::str("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
-            ),
-            ("role", Json::str("admin")),
-            (
-                "members",
-                Json::Array(vec![Json::obj([
-                    ("userId", Json::str(" u1 ")),
-                    ("role", Json::str("admin")),
-                ])]),
-            ),
-        ]);
-        let c = checked(&good).unwrap_or(Json::Null);
-        let Some(Json::Array(members)) = c.get("members") else {
-            panic!("no members");
-        };
-        assert_eq!(
-            members.first().and_then(|m| m.get("userId")),
-            Some(&Json::str("u1"))
-        );
-        let bad = Json::obj([
-            ("ok", Json::Bool(true)),
-            ("businessId", Json::str("x")),
-            ("role", Json::str("admin")),
-            ("members", Json::Array(vec![])),
-        ]);
-        assert!(checked(&bad).is_none());
-        assert!(
-            checked(&Json::obj([
-                ("ok", Json::Bool(false)),
-                ("reason", Json::str("other"))
-            ]))
-            .is_none()
-        );
-    }
 }

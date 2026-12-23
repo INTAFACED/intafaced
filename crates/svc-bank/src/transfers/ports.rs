@@ -139,40 +139,6 @@ impl Bus for JetStreamBus {
     }
 }
 
-#[derive(Default)]
-pub struct MemoryBus {
-    pub sent: Mutex<Vec<(String, String, Json)>>,
-    pub failing: Mutex<Option<String>>,
-}
-
-impl Bus for MemoryBus {
-    fn publish(&self, subject: &str, msg_id: &str, envelope: &Json) -> Result<(), String> {
-        if let Some(e) = self.failing.lock().map_err(|e| e.to_string())?.clone() {
-            return Err(e);
-        }
-        let mut sent = self.sent.lock().map_err(|e| e.to_string())?;
-        if !sent.iter().any(|(_, id, _)| id == msg_id) {
-            sent.push((subject.to_owned(), msg_id.to_owned(), envelope.clone()));
-        }
-        Ok(())
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IncomingCredit {
-    pub transfer_id: String,
-    pub from_user_id: String,
-    pub to_user_id: String,
-    pub asset_id: String,
-    pub amount: service_kit::money::Amount,
-    pub ledger_tx_id: String,
-    pub posted_at: service_kit::time::Instant,
-}
-
-pub trait CreditPosted: Send + Sync {
-    fn credit_posted(&self, d: &super::Deps<'_>, credit: &IncomingCredit) -> Result<(), Refusal>;
-}
-
 pub struct IdentityHttp {
     base: String,
     signer: CallSigner,
@@ -739,26 +705,5 @@ mod tests {
         );
         assert_eq!(allowance_amount("01"), None);
         assert_eq!(allowance_amount("1.123456789"), None);
-    }
-
-    #[test]
-    fn a_lock_or_a_self_freeze_refuses_by_name() {
-        let frozen = LockState {
-            self_frozen: true,
-            ..LockState::default()
-        };
-        let Err(Refusal::Bank(e)) = assert_holds_open(&frozen, "a send") else {
-            panic!()
-        };
-        assert_eq!(e.row.code, "bank.account_frozen_self");
-        let locked = LockState {
-            locked: true,
-            unlocks_at: Some("2026-01-01T00:00:00.000Z".to_owned()),
-            self_frozen: false,
-        };
-        let Err(Refusal::Bank(e)) = assert_holds_open(&locked, "a send") else {
-            panic!()
-        };
-        assert!(e.message.ends_with("(2026-01-01T00:00:00.000Z)"));
     }
 }

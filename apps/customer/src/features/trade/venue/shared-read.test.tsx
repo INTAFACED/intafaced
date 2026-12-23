@@ -4,11 +4,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import { PAINT_GAP_MS } from '../../../data/paint-pace';
+import { setAccountStreamLive } from './account-moves';
 import { VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
 import {
   READ_STALE,
   forgetLastAnswers,
   readAhead,
+  useAccountBalancePollMs,
   useAccountPollMs,
   useFreshAsOf,
   useVenueRead,
@@ -767,6 +769,72 @@ describe('visibility pause and adaptive account polling', () => {
 
     await tick();
     expect(loadOrders).toHaveBeenCalledTimes(3);
+  });
+
+  // Catches: a flat account without a live push stream looking at a stale balance for 15 s after an external fill or deposit.
+  it('keeps balances at 2 s without a live account stream, slows only while live, and cascades balance changes immediately', async () => {
+    const owner = '0xflatbalance';
+    let balance = '100';
+    let summaryCalls = 0;
+    let positionCalls = 0;
+    let orderCalls = 0;
+    let fillCalls = 0;
+    let balanceCalls = 0;
+    let balanceMs = 0;
+
+    const loadBalances = vi.fn(async () => {
+      balanceCalls += 1;
+      return { ok: true as const, data: { asOf: new Date(Date.now()).toISOString(), value: [{ asset: 'USDC', total: balance }] } };
+    });
+    const loadSummary = vi.fn(async () => {
+      summaryCalls += 1;
+      return { ok: true as const, data: { asOf: new Date(Date.now()).toISOString(), value: { accountValue: balance } } };
+    });
+    const loadOrders = vi.fn(async () => {
+      orderCalls += 1;
+      return { ok: true as const, data: { asOf: new Date(Date.now()).toISOString(), value: [] } };
+    });
+    const loadPositions = vi.fn(async () => {
+      positionCalls += 1;
+      return { ok: true as const, data: { asOf: new Date(Date.now()).toISOString(), value: [] } };
+    });
+    const loadFills = vi.fn(async () => {
+      fillCalls += 1;
+      return { ok: true as const, data: { asOf: new Date(Date.now()).toISOString(), value: [] } };
+    });
+
+    function Probe() {
+      const pollMs = useAccountPollMs(owner);
+      balanceMs = useAccountBalancePollMs(owner);
+      useVenueRead(loadBalances, `b:${owner}`, balanceMs, undefined, VENUE_POLL_MS);
+      useVenueRead(loadSummary, `perps-account-summary:${owner}`, pollMs, undefined, VENUE_POLL_MS);
+      useVenueRead(loadOrders, `o:${owner}`, pollMs, undefined, VENUE_POLL_MS);
+      useVenueRead(loadPositions, `p:${owner}:true`, pollMs, undefined, VENUE_POLL_MS);
+      useVenueRead(loadFills, `f:${owner}`, pollMs, undefined, VENUE_POLL_MS);
+      return null;
+    }
+
+    try {
+      await act(async () => root.render(<Probe />));
+      await flush();
+      expect(balanceMs).toBe(VENUE_POLL_MS);
+      expect([balanceCalls, summaryCalls, orderCalls, positionCalls, fillCalls]).toEqual([1, 1, 1, 1, 1]);
+
+      balance = '250';
+      await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS)));
+      expect(balanceCalls).toBe(2);
+      expect(summaryCalls).toBe(2);
+      expect(orderCalls).toBe(2);
+      expect(positionCalls).toBe(2);
+      expect(fillCalls).toBe(2);
+
+      await act(async () => setAccountStreamLive(owner, true));
+      expect(balanceMs).toBe(VENUE_IDLE_POLL_MS);
+      await act(async () => setAccountStreamLive(owner, false));
+      expect(balanceMs).toBe(VENUE_POLL_MS);
+    } finally {
+      setAccountStreamLive(owner, false);
+    }
   });
 });
 

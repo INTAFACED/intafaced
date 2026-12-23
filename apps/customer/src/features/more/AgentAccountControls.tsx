@@ -30,7 +30,7 @@ import {
   type RevokeWaiting,
 } from './agent-connect-api';
 import { agentConnectCopy as copy } from './agent-connect-copy';
-import { STEP_KEY, STEP_UP_REQUIRED, isUnlinked, refusalText, refusedNote, stepUpWords, type Note } from './agent-connect-shared';
+import { STEP_KEY, STEP_UP_REQUIRED, refusalText, refusedNote, stepUpWords, type Note } from './agent-connect-shared';
 import { downloadCsv, toCsv } from './depth-csv';
 
 type Signed = { ok: true; signature: { digest: string; signature: string; signedBy: string } } | { ok: false; why: string };
@@ -56,7 +56,7 @@ export function Said({ note }: { note: Note | null }) {
   if (!note) return null;
   const toneClass = note.failed ? 'lt-refusal' : 'lt-muted';
   return (
-    <p className={toneClass} role={note.failed ? 'alert' : 'status'} data-testid="agent-connect__said">
+    <p className={toneClass} role={note.failed ? 'alert' : 'status'} data-testid="agent-connect__said" data-code={note.code}>
       {note.text}
       {note.unlinked && (
         <>
@@ -130,8 +130,7 @@ export function AccountControls({ account, reload }: { account: AgentAccount; re
       sentKey = next.actionKey;
       view = sent.data;
     }
-    if (view.held)
-      return { text: t('moveHeld', { message: refusalText(t, view.held) }), failed: true, unlinked: isUnlinked(view.held.code) };
+    if (view.held) return { ...refusedNote(t, view.held), text: t('moveHeld', { message: refusalText(t, view.held) }) };
     if (view.moves?.some((m) => m.actionKey === sentKey && m.state === 'refused')) return { text: t('moveRefused'), failed: true };
     if (view.next) return { text: t('notFinished'), failed: true };
     return { text: t('moved', { balance: venueTotal(view) ?? '0', asset }), failed: false };
@@ -168,7 +167,7 @@ export function AccountControls({ account, reload }: { account: AgentAccount; re
       const unconfirmed = !set.ok && (set.code === STEP_UP_REQUIRED || set.code === 'identity.step_up_unavailable');
       setLoosen(unconfirmed ? ask : null);
       if (set.ok) return { text: 'cap' in ask ? t('capSet', { cap: set.data.cap, asset }) : t('limitsSet'), failed: false };
-      if (!unconfirmed) return { text: refusalText(t, set), failed: true };
+      if (!unconfirmed) return refusedNote(t, set);
       if (set.code !== STEP_UP_REQUIRED) return { text: t('loosenUnchecked'), failed: true };
       return stepUpApprovalId ? { text: t('loosenNotTaken'), failed: true } : null;
     });
@@ -193,7 +192,7 @@ export function AccountControls({ account, reload }: { account: AgentAccount; re
   const close = () =>
     void run(async () => {
       const closed = await closeAgentAccount(api, accountId);
-      return closed.ok ? { text: t('closed'), failed: false } : { text: refusalText(t, closed), failed: true };
+      return closed.ok ? { text: t('closed'), failed: false } : refusedNote(t, closed);
     });
 
   const confirmation = (ask: AgentLimitsAsk) => (
@@ -406,7 +405,7 @@ export function Connections({
     const signed = await sign(view.next, owner);
     if (!signed.ok) return { text: t('revokedVenueWaits', { why: signed.why }), failed: true };
     const sent = await revokeAssistant(api, keyId, { actionKey: view.next.actionKey, signature: signed.signature });
-    if (!sent.ok) return { text: t('revokedVenueWaits', { why: refusalText(t, sent) }), failed: true };
+    if (!sent.ok) return { ...refusedNote(t, sent), text: t('revokedVenueWaits', { why: refusalText(t, sent) }) };
     if (sent.data.next) return { text: t('revokedVenueWaits', { why: t('notFinished') }), failed: true };
     return revokedNote(sent.data);
   }
@@ -426,9 +425,9 @@ export function Connections({
   const revoke = (c: AgentConnection) =>
     void run(async () => {
       const off = await revokeAssistantKey(api, c.keyId);
-      if (!off.ok) return { text: refusalText(t, off), failed: true };
+      if (!off.ok) return refusedNote(t, off);
       const ended = await revokeAssistant(api, c.keyId);
-      if (!ended.ok) return { text: refusalText(t, ended), failed: true };
+      if (!ended.ok) return refusedNote(t, ended);
       const owner = accounts.find((a) => a.accountId === c.accountId)?.owner ?? '';
       return signVenueRevoke(c.keyId, owner, ended.data);
     });
@@ -436,7 +435,7 @@ export function Connections({
   const signWaiting = (w: RevokeWaiting) =>
     void run(async () => {
       const view = await revokeAssistant(api, w.keyId);
-      if (!view.ok) return { text: t('revokedVenueWaits', { why: refusalText(t, view) }), failed: true };
+      if (!view.ok) return { ...refusedNote(t, view), text: t('revokedVenueWaits', { why: refusalText(t, view) }) };
       const owner = accounts.find((a) => a.accountId === w.accountId)?.owner ?? '';
       return signVenueRevoke(w.keyId, owner, view.data);
     });

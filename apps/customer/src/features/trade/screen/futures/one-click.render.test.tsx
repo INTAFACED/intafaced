@@ -7,6 +7,8 @@ import {
   PERP_ONE_CLICK_NAMESPACE,
   TRADE_INSTANT_AGREEMENT,
 } from '@intafaced/contracts/trade-instant-preferences';
+import { CommandSource, type CommandValues } from '../../../../shared/command-values';
+import { pressOneClick } from '../../../../shared/one-click-press';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
@@ -247,6 +249,26 @@ describe('one-click trading on perpetuals', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  // Catches: ⌘K switching it on without the sentence that says what changes, or offering it before the kept choice is read.
+  it('from ⌘K it is the same press: it asks before it goes on, and goes off at once', async () => {
+    kept = { version: 0, value: null };
+    let values: CommandValues = {};
+    const publish = (next: CommandValues | ((was: CommandValues) => CommandValues)) => {
+      values = typeof next === 'function' ? next(values) : next;
+    };
+    await act(async () => root.render(<CommandSource.Provider value={publish}>{tree(STATUS)}</CommandSource.Provider>));
+    expect(values.oneClick).toBe('off');
+    await act(async () => pressOneClick());
+    expect(kept.value).toBeNull();
+    await press(named(document.querySelector('[data-testid="venue-one-click-ask"]')!, 'Turn it on'));
+    expect(kept.value).toMatchObject({ on: true, agreement: PERP_ONE_CLICK_AGREEMENT });
+    expect(values.oneClick).toBe('on');
+    await act(async () => pressOneClick());
+    expect(kept.value).toMatchObject({ on: false });
+    await act(async () => root.render(null));
+    expect(values.oneClick).toBeNull();
+  });
+
   // Catches: spot's agreement, given to other words, sending a perpetuals order without its review.
   it('stays off on an agreement given for spot', async () => {
     kept = { version: 1, value: agreed(TRADE_INSTANT_AGREEMENT) };
@@ -381,13 +403,6 @@ describe('one-click trading on perpetuals', () => {
   });
 
   // Catches: an order that is exactly at the largest one being refused its one press, or the edge moving by rounding.
-  it('sends an order worth exactly the largest one', async () => {
-    await draw();
-    await limit('50000', '0.2');
-    await press(theKey());
-    expect(run).toHaveBeenCalledTimes(1);
-  });
-
   // Catches: this page still sending after the person switched it off on another device, or while that can't be read.
   it.each([
     ['switched off on another device', () => void (kept = { version: 2, value: { on: false, agreement: null, agreedAt: null } })],

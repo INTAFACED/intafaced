@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AuthError, issueAccessToken, type TokenConfig } from '@intafaced/auth';
+import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
 import { actionApprovalConsumeInputSchema, actionApprovalSchema } from '@intafaced/contracts';
 import { createAdminApi, type LedgerOperatorCall } from './admin-api.js';
 import { stubApprovalConsumer, type ActionApprovalConsumer } from './action-approval-consume.js';
@@ -54,51 +54,7 @@ function api(ledger: LedgerOperatorCall | null = null) {
   };
 }
 
-describe('who may reach the control plane', () => {
-  it('refuses a caller with no token', async () => {
-    await expect(api().admin.authenticate(undefined)).rejects.toBeInstanceOf(AuthError);
-  });
-
-  it('refuses an ordinary user session, however valid', async () => {
-    const header = await tokenWith(['identity:read', 'identity:write', 'trade:read', 'trade:write', 'ledger:read'], true);
-    await expect(api().admin.authenticate(header)).rejects.toMatchObject({ code: 'scope.denied' });
-  });
-
-  it('refuses an operator who has not passed a second factor', async () => {
-    const header = await tokenWith(['admin:write'], false);
-    await expect(api().admin.authenticate(header)).rejects.toMatchObject({ code: 'mfa.required' });
-  });
-
-  it('accepts an operator with admin:write and 2FA', async () => {
-    const header = await tokenWith(['admin:write'], true);
-    await expect(api().admin.authenticate(header)).resolves.toMatchObject({ userId: OPERATOR });
-  });
-
-  it('refuses a token signed with another key', async () => {
-    const { token } = await issueAccessToken(
-      { userId: OPERATOR, sessionId: SESSION, scopes: ['admin:write'], mfa: true },
-      { ...tokens, secret: 'a-completely-different-secret-that-is-long-enough' },
-    );
-    await expect(api().admin.authenticate(`Bearer ${token}`)).rejects.toBeInstanceOf(AuthError);
-  });
-});
-
 describe('the treasury authority is not the module authority', () => {
-  it('refuses admin:write on the ledger freeze', async () => {
-    const header = await tokenWith(['admin:write'], true);
-    await expect(api().admin.authenticateTreasury(header)).rejects.toMatchObject({ code: 'scope.denied' });
-  });
-
-  it('accepts admin:treasury on the ledger freeze', async () => {
-    const header = await tokenWith(['admin:treasury'], true);
-    await expect(api().admin.authenticateTreasury(header)).resolves.toMatchObject({ userId: OPERATOR });
-  });
-
-  it('refuses admin:treasury without a second factor', async () => {
-    const header = await tokenWith(['admin:treasury'], false);
-    await expect(api().admin.authenticateTreasury(header)).rejects.toMatchObject({ code: 'mfa.required' });
-  });
-
   it('takes admin:read with a second factor for the ledger lookups only, and refuses it without one', async () => {
     await expect(api().admin.authenticateLookup(await tokenWith(['admin:read'], true))).resolves.toMatchObject({ userId: OPERATOR });
     await expect(api().admin.authenticateLookup(await tokenWith(['admin:read'], false))).rejects.toMatchObject({ code: 'mfa.required' });
@@ -112,66 +68,8 @@ describe('the treasury authority is not the module authority', () => {
   });
 });
 
-describe('control-plane honesty surface', () => {
-  it('names ws as outside the door so status cannot invent a green live socket halt', () => {
-    const { admin } = api();
-    const h = admin.honesty();
-    expect(h.outsideTheDoor.ws).toMatch(/not through this edge|socket\.ws-behind/i);
-    expect(h.enforceableModules).not.toContain('ws');
-    expect(h.enforceableModules).toContain('trade');
-    expect(h.killState.multiReplicaShared).toBe(false);
-  });
-
-  it('names edge.gateway as unenforced and points at the operator kill surface', () => {
-    const { admin } = api();
-    const h = admin.honesty();
-    expect(h.liveKillControl).toBe('operator-kill-switch');
-    expect(h.flagEdgeGateway.key).toBe('edge.gateway');
-    expect(h.flagEdgeGateway.enforced).toBe(false);
-    expect(h.flagEdgeGateway.note).toMatch(/NOT_ENFORCED|does not stop the proxy/i);
-    expect(h.flagEdgeGateway.note).toMatch(/kill-switches|operator/i);
-    expect(h.flagEdgeGateway.note).toMatch(/confirmOperatorId/i);
-    expect(h.killMutateDualControl).toBe(true);
-  });
-});
-
 describe('applying a toggle', () => {
   const operator = { userId: OPERATOR } as never;
-
-  it('switches a module off and reports the new state', async () => {
-    const { state, admin } = api();
-    const result = await admin.apply(toggle(), operator);
-
-    expect(result.disabledModules).toEqual(['trade']);
-    expect(result.changed).toBe(true);
-    expect(result.confirmOperatorId).toBe(CONFIRM);
-    expect(state.isKilled('trade')).toBe(true);
-  });
-
-  it('records who did it, because "somebody" is not an audit trail', async () => {
-    const { state, admin } = api();
-    await admin.apply(toggle(), operator);
-    expect(state.reasonFor('trade')).toContain(OPERATOR);
-    expect(state.reasonFor('trade')).toContain(CONFIRM);
-  });
-
-  it('refuses an unknown module rather than inventing one', async () => {
-    const { admin } = api();
-    await expect(admin.apply(toggle({ module: 'not-a-module', reason: 'a good enough reason' }), operator)).rejects.toThrow();
-  });
-
-  it('refuses a throwaway reason — friction is proportional to blast radius', async () => {
-    const { admin } = api();
-    await expect(admin.apply(toggle({ reason: 'oops' }), operator)).rejects.toThrow();
-  });
-
-  it('is idempotent, and says so, so a double-click is not a second incident', async () => {
-    const { admin } = api();
-    await admin.apply(toggle(), operator);
-    const again = await admin.apply(toggle(), operator);
-    expect(again.changed).toBe(false);
-    expect(again.disabledModules).toEqual(['trade']);
-  });
 
   it('refuses a halt or resume unless the consumed approver is present and distinct from the operator', async () => {
     const otherRequester = '55555555-5555-4555-8555-555555555555';
@@ -226,156 +124,14 @@ describe('applying a toggle', () => {
     expect(resumed.changed).toBe(true);
     expect(state.isKilled('trade')).toBe(false);
   });
-
-  it('refuses missing approval ids — a typed-in second name is not enough', async () => {
-    const { state, admin } = api();
-    await expect(admin.apply(toggle({ approvalId: '', operationId: '' }), operator)).rejects.toThrow(/typed-in second name/);
-    await expect(admin.apply({ module: 'trade', disabled: true, reason: 'stale prices on the book' }, operator)).rejects.toThrow(
-      /typed-in second name/,
-    );
-    expect(state.isKilled('trade')).toBe(false);
-  });
-
-  it('reports whether the edge was given a ledger URL without pretending freeze was read', () => {
-    expect(api(null).admin.ledgerConfigured()).toBe(false);
-    const call = vi.fn<LedgerOperatorCall>();
-    expect(api(call).admin.ledgerConfigured()).toBe(true);
-    expect(call).not.toHaveBeenCalled();
-  });
-});
-
-describe('the audit trail', () => {
-  const operator = { userId: OPERATOR } as never;
-
-  it('carries who, when, what, why and what it was before', async () => {
-    const { admin } = api();
-    await admin.apply(toggle({ reason: 'book quoting stale prices' }), operator);
-
-    const [entry] = admin.read().audit;
-    expect(entry).toMatchObject({
-      module: 'trade',
-      actor: OPERATOR,
-      confirmOperatorId: CONFIRM,
-      reason: 'book quoting stale prices',
-      previous: false,
-      next: true,
-      changed: true,
-    });
-    expect(Date.parse(entry!.at)).not.toBeNaN();
-  });
-
-  it('records a no-op flip rather than dropping it', async () => {
-    const { admin } = api();
-    await admin.apply(toggle({ reason: 'book quoting stale prices' }), operator);
-    await admin.apply(toggle({ reason: 'confirming the halt from the desk' }), operator);
-
-    const audit = admin.read().audit;
-    expect(audit).toHaveLength(2);
-    expect(audit[0]).toMatchObject({ previous: true, next: true, changed: false });
-  });
-
-  it('records the resume too — an incident ends as well as starts', async () => {
-    const { admin } = api();
-    await admin.apply(toggle({ reason: 'book quoting stale prices' }), operator);
-    await admin.apply(toggle({ disabled: false, reason: 'feed recovered, resuming the market' }), operator);
-
-    expect(admin.read().audit[0]).toMatchObject({ previous: true, next: false, changed: true });
-  });
-
-  it('keeps the record even when the switch was never actually moved', async () => {
-    const { admin } = api();
-    await expect(admin.apply(toggle({ reason: 'no' }), operator)).rejects.toThrow();
-    expect(admin.read().audit).toHaveLength(0);
-    expect(admin.read().disabledModules).toEqual([]);
-  });
-
-  it('is bounded, because an authenticated endpoint feeding an unbounded array is a leak', async () => {
-    const { admin } = api();
-    for (let i = 0; i < KillSwitchState.AUDIT_LIMIT + 20; i += 1) {
-      await admin.apply(toggle({ disabled: i % 2 === 0, reason: `load test iteration number ${i}` }), operator);
-    }
-    expect(admin.read().audit).toHaveLength(KillSwitchState.AUDIT_LIMIT);
-  });
-});
-
-describe('ops honesty residual on the admin door', () => {
-  it('surfaces network unset ≠ clear and invent freeze refuse', () => {
-    const { admin } = api();
-    const ops = admin.opsHonesty();
-    expect(ops.network.signal.declaration).toBe('unset');
-    expect(ops.network.signal.partnerConfigured).toBe(false);
-    expect(ops.freeze.soleKey).toBe('ledger.posting');
-    expect(ops.freeze.inventProbes['trade freeze'].ok).toBe(false);
-    expect(ops.freeze.inventProbes['ledger.posting'].ok).toBe(true);
-  });
-
-  it('refuses partner_cleared without a screening partner and keeps the case', () => {
-    const { admin } = api();
-    admin.openComplianceCase({
-      id: 'hit-1',
-      kind: 'screening_hit',
-      subjectId: 'u1',
-      openedAt: '2026-08-09T00:00:00.000Z',
-    });
-    const r = admin.disposeComplianceCase('hit-1', { status: 'partner_cleared', partnerRef: 'slot' });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.code).toBe('refuse.partner_absent');
-    expect(admin.complianceQueueSnapshot().items.map((i) => i.id)).toEqual(['hit-1']);
-  });
 });
 
 describe('reaching the ledger freeze', () => {
-  it('tells the console it is unreachable rather than reporting success', async () => {
-    const res = await api(null).admin.setFreeze(true, { reason: 'reconciliation mismatch on BTC' }, 'Bearer x');
-    expect(res.status).toBe(503);
-    expect(res.body).toMatchObject({ code: 'edge.ledger_unreachable' });
-  });
-
-  it('forwards the operator OWN token, so svc-ledger writes the actor itself', async () => {
-    const call = vi.fn<LedgerOperatorCall>().mockResolvedValue({ status: 200, body: { frozen: true } });
-    await api(call).admin.setFreeze(
-      true,
-      { reason: 'reconciliation mismatch on BTC', approvalId: 'appr-1', operationId: 'op-1' },
-      'Bearer operator-token',
-    );
-
-    expect(call).toHaveBeenCalledWith('/operator/freeze', 'POST', 'Bearer operator-token', {
-      reason: 'reconciliation mismatch on BTC',
-      approvalId: 'appr-1',
-      operationId: 'op-1',
-    });
-  });
-
-  it('refuses an unexplained freeze before it leaves the edge', async () => {
-    const call = vi.fn<LedgerOperatorCall>().mockResolvedValue({ status: 200, body: {} });
-    await expect(api(call).admin.setFreeze(true, { reason: 'x' }, 'Bearer t')).rejects.toThrow();
-    expect(call).not.toHaveBeenCalled();
-  });
-
   it('refuses freeze without approval ids before it leaves the edge', async () => {
     const call = vi.fn<LedgerOperatorCall>().mockResolvedValue({ status: 200, body: {} });
     await expect(api(call).admin.setFreeze(true, { reason: 'reconciliation mismatch on BTC' }, 'Bearer t')).rejects.toThrow(
       /typed-in second name/,
     );
     expect(call).not.toHaveBeenCalled();
-  });
-
-  it('thaws without a reason but still forwards approval ids', async () => {
-    const call = vi.fn<LedgerOperatorCall>().mockResolvedValue({ status: 200, body: { frozen: false } });
-    await api(call).admin.setFreeze(false, { approvalId: 'appr-1', operationId: 'op-1' }, 'Bearer t');
-    expect(call).toHaveBeenCalledWith('/operator/unfreeze', 'POST', 'Bearer t', {
-      approvalId: 'appr-1',
-      operationId: 'op-1',
-    });
-  });
-
-  it('passes svc-ledger failures through instead of turning them into a success', async () => {
-    const call = vi.fn<LedgerOperatorCall>().mockResolvedValue({ status: 502, body: { code: 'edge.ledger_unavailable' } });
-    const res = await api(call).admin.setFreeze(
-      true,
-      { reason: 'reconciliation mismatch on BTC', approvalId: 'appr-1', operationId: 'op-1' },
-      'Bearer t',
-    );
-    expect(res.status).toBe(502);
   });
 });

@@ -75,6 +75,12 @@ export const venueCopy = defineCopy('trade.venue', {
   'Review changed':
     'This changed while the review was open, so nothing was sent. These are the figures now: check them, then confirm again.',
   'Review read again': 'These figures were over 30 seconds old, so nothing was sent and they were read again. Check them, then confirm.',
+  'Review too early':
+    'Nothing was sent: these figures are over 30 seconds old and are being read again. Confirm once the new ones are here.',
+  'Enter sent nothing': 'Nothing was sent. Read what is written here first, then press “{confirm}”.',
+  'Enter session first': 'Nothing was sent. Start your trading session first, then press “{confirm}”.',
+  'Enter too early': 'Nothing was sent, because Enter came before this could be read. Check it, then press “{confirm}”.',
+  'Enter while renewing': 'Nothing was sent, because the price was being read again. Check it, then press “{confirm}”.',
   'Review reads again': 'Reading the figures again. Confirm waits for them.',
   'Review waits for a read': 'You can confirm once a new read allows it.',
   Edit: 'Edit',
@@ -173,6 +179,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome sign in renewed': 'Your sign-in was being renewed, so nothing was sent. Press again.',
   'Outcome id conflict':
     'Refused before your wallet was asked: this client order id was already used for a different order. That order is untouched; nothing was signed or sent.',
+  'Never arrived': 'It never reached the venue, so nothing was sent.',
   'Outcome unknown': 'Not known: the venue gave no definite answer. It is being read back by its client id; nothing is sent again.',
   'Order unanswered':
     'The order you sent in {market} at {time} is still without an answer, and we are asking the venue. This one was not sent. Try again in a moment.',

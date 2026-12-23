@@ -211,11 +211,37 @@ describe('the position when it happens', () => {
     expect(await look(33)).toBe(1);
     expect((await messages()).map((one) => one.body)).toEqual([expect.stringContaining('BTC reached 43999.')]);
     expect((await alerts.get(USER, id))?.wait?.fired?.price).toBe('43999');
+    expect(await alerts.answerWait('someone-else', id, { answer: 'opened', by: 'first' })).toBeNull();
+  });
 
-    expect((await alerts.answerWait(USER, id, 'passed'))?.wait?.answer).toBe('passed');
-    expect((await alerts.answerWait(USER, id, 'opened'))?.wait?.answer).toBe('opened');
-    expect((await alerts.answerWait(USER, id, 'passed'))?.wait?.answer).toBe('opened');
-    expect(await alerts.answerWait('someone-else', id, 'opened')).toBeNull();
+  // Catches: one waiting order sent from two tabs or two devices, sent after the person said no, or lost for good because the exchange
+  // refused it.
+  it('is one try’s to send, asks again only when that try sent nothing, and a no is final', async () => {
+    const { alerts, world, make, look } = rig();
+    const { id } = await make(REACHED);
+    world.price = '43999';
+    await look(30);
+    const answer = async () => (await alerts.get(USER, id))?.wait?.answer ?? null;
+    const takes = (by: string | null = null) => alerts.answerWait(USER, id, { answer: 'opened', by });
+    const says = () => alerts.answerWait(USER, id, { answer: 'passed', by: null });
+    await takes('first');
+    await takes('first');
+    await expect(takes('second')).rejects.toThrow('alert.wait_answered');
+    await expect(takes()).rejects.toThrow('alert.wait_answered');
+    expect((await says())?.wait?.answer).toBe('opened');
+    await alerts.giveBackWait(USER, id, 'second');
+    await alerts.giveBackWait('someone-else', id, 'first');
+    expect(await answer()).toBe('opened');
+    await alerts.giveBackWait(USER, id, 'first');
+    expect(await answer()).toBeNull();
+    await takes('second');
+    // The first try's message arrives a second time, late.
+    await alerts.giveBackWait(USER, id, 'first');
+    expect(await answer()).toBe('opened');
+    await alerts.giveBackWait(USER, id, 'second');
+    await says();
+    await expect(takes('third')).rejects.toThrow('alert.wait_answered');
+    expect(await answer()).toBe('passed');
   });
 });
 

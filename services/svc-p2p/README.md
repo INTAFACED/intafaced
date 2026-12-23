@@ -1,14 +1,13 @@
 # svc-p2p
 
-**Peer-to-peer trading with escrow.** Maker/taker fiat trades with ledger-backed escrow, moderated disputes and a reputation record feeding the XP graph.
+**Peer-to-peer trading with escrow.** Maker/taker fiat trades whose coins a contract on the chain holds, moderated disputes and a reputation record.
 
-- No balances: `p2p_trades.amount` is the locked quantity; value lives in svc-ledger's `escrow` account kind. The seller's payment instrument is the only personal data, disclosed only while escrow is held, never unlogged. A trade freezes the seller's destination at take, so a later edit or removal cannot redirect the buyer mid-trade (account-swap scam).
-- Decide, then post: the decision is committed to `p2p_trades.resolution` before the ledger post; `sweepSettlements()` re-posts rows with `resolved_at IS NOT NULL AND settled_at IS NULL`. "Did the lock post?" is answered by calling `escrowLock` again; the ledger client has no raw `post`.
-- A `created` trade has an uncertain lock. Only a complete HTTP 400 `ledger.insufficient_funds` on the first durably claimed attempt, with matching shortage and a verified balance lookup, permits a void. Transport errors, timeouts or incomplete acknowledgements keep it uncertain; refund is unreachable from `created`. The attempt is committed in its own transaction before every remote lock request; the 15,000 ms HTTP budget is not a business deadline.
+- No balances and no ledger: INTAFACED holds no customer coins, so an order without the escrow contract refuses `p2p.ledger_escrow_off` (`project-state decision PR #5488`). `p2p_trades.amount` is the size of the deal. The seller's payment instrument is the only personal data, disclosed only while escrow is held, never unlogged. A trade freezes the seller's destination at take, so a later edit or removal cannot redirect the buyer mid-trade (account-swap scam).
+- The contract decides and this service follows: `attachContractDeal` accepts only a deal that carries exactly the order's terms, `syncContractDeal` moves the order to what the chain says. Paying, releasing, cancelling a funded order and opening a dispute happen on the contract, from the person's own wallet; those doors here refuse `p2p.escrow_contract_held`.
 - NULL terms claim (legacy): escrow actions and disclosure refuse `p2p.escrow_terms_unproven`.
-- `disputed` never terminates on a clock: past its SLA it escalates and escrow does not move; `p2p_trades_disputed_needs_ruling_trg` requires a resolved dispute by a non-`system:` moderator. `fiat_sent` never auto-releases; its clock opens a dispute. Auto-ruling is forbidden.
-- `P2P_TRADING_ENABLED=false` stops new offers and takes only; release, refund, dispute resolution and both sweeps keep running.
-- The fee comes out of the escrowed amount in the release post; none on a refund. Money crosses the API as decimal strings.
+- `disputed` never terminates on a clock: past its SLA it escalates and escrow does not move; `p2p_trades_disputed_needs_ruling_trg` requires a resolved dispute by a non-`system:` moderator. `fiat_sent` never auto-releases. Auto-ruling is forbidden.
+- `P2P_TRADING_ENABLED=false` stops new offers and takes only; following a contract, dispute resolution and both sweeps keep running.
+- A contract order carries no fee. Money crosses the API as decimal strings.
 
 ## Trade state machine
 
@@ -16,14 +15,14 @@ Source: `src/state.ts`. `ESCROW_HOLDING_STATUSES` are exactly the states where t
 
 | State       | Deadline                | Clock                                  |
 | ----------- | ----------------------- | -------------------------------------- |
-| `created`   | owner-published integer | re-drive the lock, then refund or void |
-| `escrowed`  | owner-published integer | refund                                 |
-| `fiat_sent` | owner-published integer | open a dispute                         |
+| `created`   | owner-published integer | void: the seller never funded the deal |
+| `escrowed`  | the contract's own      | none here: the contract refunds        |
+| `fiat_sent` | owner-published integer | none here: a party opens a dispute     |
 | `disputed`  | owner-published integer | escalate and re-arm                    |
 
 The four clocks are owner-published integers; a blank env throws `p2p.escrow_deadline_unset`, `p2p.payment_deadline_unset`, `p2p.release_deadline_unset` or `p2p.dispute_sla_unset`. The payment and release clocks keep a 60-second floor. `P2P_SWEEP_INTERVAL_SECONDS` and `P2P_INSTRUMENT_RETENTION_DAYS` are owner-published too (blank refuses, never a default); retention must be at least the dispute SLA.
 
-Crash after the inventory reserve, before `escrowLock`: nothing is locked; `created` expires on the escrow clock and voids, or refuses when blank.
+A crash after the inventory reserve holds nobody's coins: `created` expires on the escrow clock and voids.
 
 ## API
 
@@ -37,11 +36,11 @@ Procedures and error codes: `src/router.ts`.
 - Blank owner-published settings refuse `p2p.config_unset` naming the setting, never "no cap"; `P2P_FEE_BPS` unset refuses `p2p.fee_bps_unset`.
 - No risk notice gates a take (owner decision 2026-10-27, until launch prep); `p2p.risk_acceptances` stays in the schema and `data.export`/`data.erase` cover it.
 - The buying pause counts a rolling window; per-day counting waits for an owner decision.
-- A `P2P_POSTING_THRESHOLDS` fiat with `minCompletionRatePct` refuses every advertiser with no finished order. The free-balance check at post is advisory; escrow locks per order at take.
+- A `P2P_POSTING_THRESHOLDS` fiat with `minCompletionRatePct` refuses every advertiser with no finished order.
 - Floating ads need a market reference (`p2p.reference_price_unavailable`); no feed is wired, so they are refused outside a test stack. `trades.validatePayment` refuses `rail.bank`.
 - Method ids compare case- and padding-insensitively (`methodIdKey`). Sell offers list only methods the maker has a live destination for; create refuses the rest.
 - `reputation.get` returns `p2p.public_profile_unwired` without `IDENTITY_URL`. Identity owns rank and the key/scope/revocation plane.
-- `GET /internal/escrow-integrity` returns 500 on drift. The three sweeps (timeout, settlement, retention) start before the HTTP listener.
+- The two sweeps (timeout, retention) start before the HTTP listener.
 - With `S2S_AUTH_MODE`, `S2S_KEYRING` and the signing pair set, internal GET doors and the closure check use service keys; a failed key-signed call is never retried on the shared secret. Setup: `crates/svc-ledger/CALLER-BINDING.md`.
 
 ### Payment instruments
@@ -56,6 +55,6 @@ Procedures and error codes: `src/router.ts`.
 
 `data.erase` refuses while any trade is open or unsettled, and no kept-reason may be the word "compliance". Neither export nor erase takes a `userId`: the caller is always the subject. Settled trades are retained, not pseudonymised; that needs the owner's answer on how long a settled trade must stay attributable. No event reaches svc-p2p, so no account-deletion signal does either.
 
-## Events and ledger
+## Events
 
-Subjects: `packages/events`; `intafaced.p2p.dispute.resolved` carries `automatic` always `false`. Every publish carries a business idempotency key (svc-identity's XP dedupe relies on it). Consumes nothing. Recipes `escrowLock`, `escrowRelease`, `escrowRefund` (`packages/ledger-client`) use keys `p2p.escrow.<lock|release|refund>:<tradeId>`, never overridden.
+Subjects: `packages/events`; `intafaced.p2p.dispute.resolved` carries `automatic` always `false`. Every publish carries a business idempotency key (svc-identity's XP dedupe relies on it). Consumes nothing.

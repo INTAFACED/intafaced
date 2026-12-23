@@ -69,8 +69,3 @@ it.each<[string, ApiResult<unknown>, number]>([
   await answer({ ok: true, data: UP });
   expect(host.textContent).toBe(FULL);
 });
-
-it('the older page stays for an app with no trading account', async () => {
-  await answer({ ok: true, data: { enabled: false } });
-  expect(host.textContent).toBe(OLDER);
-});

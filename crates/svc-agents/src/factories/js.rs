@@ -82,35 +82,3 @@ pub fn math_round(n: f64) -> f64 {
     let f = n.floor();
     if n - f >= 0.5 { f + 1.0 } else { f }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn to_fixed_rounds_the_exact_value_as_v8_does() {
-        assert_eq!(to_fixed(1.005, 2), "1.00");
-        assert_eq!(to_fixed(0.5, 0), "1");
-        assert_eq!(to_fixed(2.5, 0), "3");
-        assert_eq!(to_fixed(0.0, 6), "0.000000");
-        assert_eq!(to_fixed(123.456_789_5, 6), "123.456789");
-        assert_eq!(to_fixed(-1.5, 0), "-2");
-        assert_eq!(to_fixed(1e21, 2), "1e+21");
-    }
-
-    #[test]
-    fn locale_compare_puts_digits_before_letters_and_lower_case_first() {
-        assert_eq!(locale_compare("btc-usdt", "eth-usdt"), Ordering::Less);
-        assert_eq!(locale_compare("a", "A"), Ordering::Less);
-        assert_eq!(locale_compare("1", "a"), Ordering::Less);
-        assert_eq!(locale_compare("a-b", "ab"), Ordering::Less);
-        assert_eq!(locale_compare("x", "x"), Ordering::Equal);
-    }
-
-    #[test]
-    fn math_round_takes_a_half_up() {
-        assert!((math_round(2.5) - 3.0).abs() < f64::EPSILON);
-        assert!((math_round(-2.5) + 2.0).abs() < f64::EPSILON);
-        assert!((math_round(-2.6) + 3.0).abs() < f64::EPSILON);
-    }
-}

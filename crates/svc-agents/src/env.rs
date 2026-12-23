@@ -484,48 +484,6 @@ mod tests {
     }
 
     #[test]
-    fn spend_hold_max_age_is_blank_as_absent_and_validates_non_negative_seconds() {
-        let env = load(&base_env()).unwrap();
-        assert_eq!(env.str("AGENTS_SPEND_HOLD_MAX_AGE_SECONDS"), None);
-
-        let mut blank = base_env();
-        blank.insert(
-            "AGENTS_SPEND_HOLD_MAX_AGE_SECONDS".to_owned(),
-            "   ".to_owned(),
-        );
-        assert_eq!(
-            load(&blank)
-                .unwrap()
-                .str("AGENTS_SPEND_HOLD_MAX_AGE_SECONDS"),
-            None
-        );
-
-        for good in ["0", "300", "3600", "0.5", " 60 "] {
-            let mut m = base_env();
-            m.insert(
-                "AGENTS_SPEND_HOLD_MAX_AGE_SECONDS".to_owned(),
-                good.to_owned(),
-            );
-            assert_eq!(
-                load(&m).unwrap().str("AGENTS_SPEND_HOLD_MAX_AGE_SECONDS"),
-                Some(good.trim())
-            );
-        }
-
-        for bad in ["-1", "nope", "1.2.3", ".5", "5."] {
-            let mut m = base_env();
-            m.insert(
-                "AGENTS_SPEND_HOLD_MAX_AGE_SECONDS".to_owned(),
-                bad.to_owned(),
-            );
-            assert!(
-                load(&m).is_err(),
-                "expected AGENTS_SPEND_HOLD_MAX_AGE_SECONDS={bad:?} to refuse"
-            );
-        }
-    }
-
-    #[test]
     fn refuses_local_test_fixtures_for_staging_prod_unset_and_empty_app_env() {
         for app_env in [Some("staging"), Some("prod"), None, Some("")] {
             for stand_in in [
@@ -540,6 +498,47 @@ mod tests {
                 let err = load(&m).unwrap_err();
                 assert!(err.message.contains(LOCAL_TEST_FIXTURE_REFUSE_CODE));
             }
+        }
+    }
+
+    #[test]
+    fn refuses_unset_or_invalid_billing_settings_by_name() {
+        let cases: &[(&str, Option<&str>, &str)] = &[
+            ("AGENTS_FEE_ASSET_ID", None, "AGENTS_FEE_ASSET_ID"),
+            ("AGENTS_FEE_ASSET_ID", Some("   "), "AGENTS_FEE_ASSET_ID"),
+            (
+                "AGENTS_METERING_ENABLED",
+                None,
+                "agents.metering_enabled_unset",
+            ),
+            (
+                "AGENTS_METERING_ENABLED",
+                Some("   "),
+                "agents.metering_enabled_unset",
+            ),
+            (
+                "AGENTS_USAGE_WINDOW_MINUTES",
+                Some("7"),
+                "AGENTS_USAGE_WINDOW_MINUTES",
+            ),
+        ];
+        for (key, value, want) in cases {
+            let mut m = base_env();
+            match value {
+                None => {
+                    m.remove(*key);
+                }
+                Some(v) => {
+                    m.insert((*key).to_owned(), (*v).to_owned());
+                }
+            }
+            let err = load(&m).unwrap_err();
+            assert!(
+                err.message.contains(want) || err.issues.iter().any(|i| i.contains(want)),
+                "expected {key}={value:?} refusal naming {want:?}, got message={:?} issues={:?}",
+                err.message,
+                err.issues
+            );
         }
     }
 }

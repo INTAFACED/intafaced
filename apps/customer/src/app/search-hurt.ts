@@ -147,7 +147,7 @@ function stopFix(world: World, position: VenuePosition, price: string | null = s
   const { symbol, side } = position;
   return {
     tag: price === null ? t('Put a stop') : t('Stop at', { price: num.exactPrice(price) }),
-    act: { do: 'desk', desk: market.desk, ask: { kind: 'stop', symbol, side, ...(price === null ? {} : { price }) } },
+    act: { do: 'desk', desk: market.desk, ask: { kind: 'stop', symbol, side, ...(price === null ? {} : { price, beside: true }) } },
   };
 }
 

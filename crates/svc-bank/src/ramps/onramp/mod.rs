@@ -4,7 +4,6 @@ pub mod payin;
 pub mod ports;
 pub mod quotes;
 pub mod rails;
-pub mod service;
 pub mod shape;
 pub mod sim;
 
@@ -19,24 +18,18 @@ use crate::errors::Refusal;
 pub use super::Deps;
 
 pub struct Wiring {
-    pub programme: rails::Programme,
-    pub pay_fiat: Box<dyn rails::PayFiat>,
     pub quotes: Option<Box<dyn ports::QuoteSource>>,
     pub stand_in: Option<sim::OnrampSim>,
     pub payments: Option<Box<dyn ports::PaymentPort>>,
-    pub fees: Option<Box<dyn ports::FeeSource>>,
     pub partner: Option<payin::PayinSim>,
 }
 
 impl Wiring {
     pub fn none() -> Wiring {
         Wiring {
-            programme: rails::NONE,
-            pay_fiat: Box::new(rails::EmptyPayFiat),
             quotes: None,
             stand_in: None,
             payments: None,
-            fees: None,
             partner: None,
         }
     }
@@ -47,10 +40,6 @@ pub struct Onramp<'a> {
 }
 
 impl Onramp<'_> {
-    pub fn programme(&self) -> rails::Programme {
-        self.w.programme
-    }
-
     pub fn payments(&self) -> Option<&dyn ports::PaymentPort> {
         self.w.payments.as_deref().or_else(|| {
             self.w
@@ -77,46 +66,6 @@ fn customer(
     input: &Value,
 ) -> Option<Result<Json, Refusal>> {
     Some(match path {
-        "ramps.programme" => Ok(o.programme().json()),
-        "ramps.live" => Err(rails::live_ramp_unset()),
-        "ramps.fiatSettle" => service::fiat_settle(o),
-        "ramps.onramps" => service::onramps_of(d, user, input.get("limit").as_number())
-            .map(|rows| Json::Array(rows.iter().map(service::Credit::list_json).collect())),
-        "ramps.offramps" => {
-            service::offramps_of(d, user, input.get("limit").as_number()).map(Json::Array)
-        }
-        "ramps.onrampQuote" => quotes::quote_onramp(
-            d,
-            o,
-            &quotes::OnrampAsk {
-                user_id: user,
-                asset_id: text(input, "assetId"),
-                amount: text(input, "amount"),
-                method: text(input, "method"),
-                country: text(input, "country"),
-            },
-        )
-        .map(|q| q.json()),
-        "ramps.onrampCreate" => quotes::create_onramp(
-            d,
-            o,
-            &quotes::CreateAsk {
-                user_id: user,
-                onramp_id: text(input, "onrampId"),
-                quote_id: text(input, "quoteId"),
-                method: text(input, "method"),
-                wallet_address: None,
-            },
-        )
-        .map(|r| r.create_json()),
-        "ramps.offrampQuote" => quotes::quote_offramp(
-            d,
-            o,
-            text(input, "assetId"),
-            text(input, "amount"),
-            text(input, "kind"),
-            text(input, "destinationRef"),
-        ),
         "addMoney.methods" => add_money::methods(
             d,
             o,
@@ -159,8 +108,8 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcEr
         .map(|p| p.user_id.as_str())
         .unwrap_or_default();
     let path = ctx.call.path;
-    let res = customer(d, &o, user, path, &ctx.input)
-        .or_else(|| ops::answer(d, &o, user, path, &ctx.input))?;
+    let res =
+        customer(d, &o, user, path, &ctx.input).or_else(|| ops::answer(d, path, &ctx.input))?;
     Some(res.map(Some).map_err(|e| {
         crate::errors::to_trpc(e, || {
             service_kit::approvals::random_uuid().unwrap_or_default()

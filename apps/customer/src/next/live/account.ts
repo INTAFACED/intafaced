@@ -1,5 +1,5 @@
-import { add, dec, decOrNull, ratio, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
-import { closableSize, exitOf, restingExits } from '../../features/trade/screen/futures/exit-figures';
+import { add, dec, decOrNull, ratio, str, sub, sumOf, ZERO, type Scaled } from '../../data/decimal';
+import { closableSize, restingExits } from '../../features/trade/screen/futures/exit-figures';
 import { positionValue } from '../../features/trade/screen/futures/position-figures';
 import { withOwnRates } from '../../features/trade/screen/futures/own-rates';
 import type { HurtAccount } from '../../features/trade/risk/hurt';
@@ -21,9 +21,10 @@ import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import { createVenueAccountApi } from '../../features/protocol/venue-wallet/venue-account-api';
 import { PAR_ASSETS } from '../../features/money/screen/standing';
 import type { ApiResult } from '../../shared/api';
-import type { Account, Event, Exit, Fill, Guard, Holding, Known, Live, Order, Past, Point, Position, Range, Who } from '../plug';
+import type { Account, Event, Fill, Guard, Holding, Known, Live, Order, Past, Point, Position, Range, Who } from '../plug';
 import { quotes } from './market';
-import { leaves, soFar, wayOutBps, wholeAt, type SoFar } from './orders/so-far';
+import { exitTold, type Trade } from './figures';
+import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Whole } from './orders/plans';
 import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
@@ -239,35 +240,8 @@ const KINDS = { stop_loss: 'stop', take_profit: 'target' } as const;
 export const orderId = (one: Pick<VenueOrder, 'venueClientOrderId' | 'venueOrderId'>): string =>
   one.venueClientOrderId ?? one.venueOrderId ?? '';
 
-/** What leaving costs in hundredths of a percent, and what the trade paid and closed until now. Null: not known. */
-interface Trade {
-  readonly sum: SoFar | null;
-  readonly bps: Scaled | null;
-}
-
 /** The exchange writes an exit on the whole position, whatever its size becomes, with size 0. */
 const closes = (order: VenueOrder, position: VenuePosition) => closableSize((dec(order.remaining) ?? ZERO) > ZERO ? order : null, position);
-
-function exit(position: VenuePosition, orders: readonly VenueOrder[], role: 'stop_loss' | 'take_profit', { sum, bps }: Trade): Exit | null {
-  // the exit we placed first; one that was placed elsewhere protects just as well
-  const all = restingExits(position, orders, role);
-  const order = exitOf(position, orders, role) ?? all[0];
-  if (!order?.trigger) return null;
-  const at = order.trigger.price;
-  const size = dec(position.size) ?? ZERO;
-  const whole = closes(order, position) === closableSize(null, position);
-  const covered = sumOf(all.map((one) => dec(closes(one, position)) ?? ZERO));
-  const moved = sub(dec(at) ?? ZERO, dec(position.entryPrice) ?? ZERO);
-  return {
-    orderId: orderId(order),
-    trigger: at,
-    result: whole && sum && bps !== null ? str(wholeAt(position, sum, at, bps)) : null,
-    open: str(times(position.side === 'long' ? moved : -moved, size)),
-    ...(whole && sum?.parted && bps !== null ? { rest: str(leaves(position, position.size, at, bps)) } : {}),
-    // rounded down: never said to cover more than it does
-    ...(covered < size ? { covers: str((covered * SCALE) / size) } : {}),
-  };
-}
 
 /** Every stop and target that rests at the venue for this position, ours or placed elsewhere. */
 function guardsOf(position: VenuePosition, orders: readonly VenueOrder[]): Guard[] {
@@ -322,9 +296,10 @@ function positionOf(
     marginMode: one.marginMode,
     liquidation,
     ...(!one.liquidationPrice.known && one.liquidationPrice.none ? { noLiquidation: true } : {}),
+    ...(sum && market && trade.bps !== null ? { breakEven: evenAt(one, sum, market, trade.bps) } : {}),
     room: gap === null ? null : decOrNull(ratio(gap < ZERO ? -gap : gap, mark)),
-    stop: orders ? exit(one, orders, 'stop_loss', trade) : null,
-    target: orders ? exit(one, orders, 'take_profit', trade) : null,
+    stop: orders ? exitTold(one, orders, 'stop_loss', trade) : null,
+    target: orders ? exitTold(one, orders, 'take_profit', trade) : null,
     guards: orders ? guardsOf(one, orders) : [],
     guardsRead: !has(open) ? 'unknown' : open.late ? 'old' : 'known',
     paid,

@@ -246,48 +246,6 @@ mod tests {
     }
 
     #[test]
-    fn posts_the_persons_id_and_the_business_signed_as_svc_agents_and_returns_svc_banks_answer() {
-        let (p, seen) = port(Ok((200, team_body(BUSINESS))));
-        assert_eq!(
-            p.read(USER, BUSINESS).unwrap(),
-            Membership::Team {
-                business_id: BUSINESS.to_owned(),
-                role: "admin".to_owned(),
-                members: vec![Member {
-                    user_id: USER.to_owned(),
-                    role: "admin".to_owned()
-                }],
-            }
-        );
-        let seen = seen.seen.lock().unwrap();
-        assert_eq!(
-            seen[0].url,
-            "http://bank.test/internal/agents/team-membership"
-        );
-        assert_eq!(
-            seen[0].body.as_deref(),
-            Some(format!(r#"{{"userId":"{USER}","businessId":"{BUSINESS}"}}"#).as_str())
-        );
-        assert!(
-            seen[0]
-                .headers
-                .iter()
-                .any(|(_, v)| v.contains("svc-agents"))
-        );
-    }
-
-    #[test]
-    fn passes_not_member_and_business_closed_through_as_svc_bank_said_them() {
-        for (reason, want) in [
-            ("not_member", Membership::NotMember),
-            ("business_closed", Membership::BusinessClosed),
-        ] {
-            let (p, _) = port(Ok((200, format!(r#"{{"ok":false,"reason":"{reason}"}}"#))));
-            assert_eq!(p.read(USER, BUSINESS).unwrap(), want);
-        }
-    }
-
-    #[test]
     fn refuses_membership_unavailable_on_a_network_failure_a_non_200_an_off_contract_body_or_another_business()
      {
         for answer in [

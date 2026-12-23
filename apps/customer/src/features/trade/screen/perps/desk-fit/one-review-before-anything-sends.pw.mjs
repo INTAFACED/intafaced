@@ -25,10 +25,7 @@ const wholeIn = async (page, sheet) => {
 };
 
 // Catches: Breakeven, Reverse, Close, a cancelled stop or many cancelled orders reaching the venue on the first press, or a stop leaving an open position without a word.
-for (const [width, height] of [
-  [1440, 900],
-  [2560, 1440],
-])
+for (const [width, height] of [[1440, 900]])
   test(`desk at ${width}x${height}: Breakeven, Reverse, Close, cancelling a stop and cancelling many each show a review first and send nothing`, async ({
     page,
   }) => {

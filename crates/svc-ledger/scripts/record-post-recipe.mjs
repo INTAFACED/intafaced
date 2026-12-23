@@ -113,8 +113,6 @@ const BANK_RECIPES_2 = [
   'withdrawHold',
   'withdrawSettle',
   'withdrawReverse',
-  'rewardPay',
-  'sweepFeesToRewards',
 ];
 const OPS_RECIPES = ['staffHoldPlace', 'staffHoldRelease', 'staffHoldConfirm'];
 const TOKEN_RECIPES = ['stake', 'unstake', 'burn', 'mintEmission'];
@@ -126,10 +124,11 @@ const CAMPAIGNS_RECIPES = [
   'rewardOwe',
   'rewardPayOut',
   'rewardReclaim',
+  'sweepFeesToRewards',
 ];
 const P2P_RECIPES = ['escrowLock', 'escrowRelease', 'escrowRefund'];
 const MARKET_RECIPES = ['marketPurchase', 'marketPurchaseHold', 'marketPurchaseRefund', 'marketPurchaseRelease'];
-const TRADE_RECIPES = ['builderFeeEarn', 'builderFeeReceive', 'ownFundsMove', 'feeShareBudgetFund', 'feeShareOwe'];
+const TRADE_RECIPES = ['builderFeeEarn', 'builderFeeReceive', 'ownFundsMove', 'feeShareBudgetFund', 'feeShareOwe', 'rewardPay'];
 const TRADE_RECIPES_6 = [
   'orderHold',
   'orderHoldRelease',
@@ -1415,6 +1414,7 @@ for (const [recipe, base] of [
   ['ownFundsMove', MOVE],
   ['feeShareBudgetFund', SHARE_FUND],
   ['feeShareOwe', OWE_SHARE],
+  ['rewardPay', REWARD],
 ]) {
   fuzz(TRADE_BODIES, recipe, base);
 }
@@ -2095,7 +2095,7 @@ function kindOf(asked, said) {
   });
   return { key: JSON.stringify([recipe, kinds, word ?? null]), most: said.some((a) => a.startsWith('{"post"')) ? 2 : 1 };
 }
-// The code that posted these left (project-state decision PR #5314 and PR #5488). A door without service keys still shows what they book.
+// The code that posted these left (project-state decision PRs #5314 and #5488). A door without service keys still shows what they book.
 const NO_SERVICE_POSTS = new Set([
   'buybackOrderHold',
   'buybackOrderHoldRelease',
@@ -2107,6 +2107,55 @@ const NO_SERVICE_POSTS = new Set([
   'marketPurchaseHold',
   'marketPurchaseRefund',
   'marketPurchaseRelease',
+  'earnPoolFund',
+  'loanCollateralLock',
+  'loanCollateralRelease',
+  'loanDraw',
+  'loanRepay',
+  'loanReserveFund',
+  'loanLiquidate',
+  'loanBadDebt',
+  'businessApprovalHold',
+  'businessApprovalRelease',
+  'businessApprovalSettle',
+  'businessPayroll',
+  'payReceivedHold',
+  'payReceivedRelease',
+  'payReceivedReturn',
+  'earnDeposit',
+  'earnWithdraw',
+  'earnInterest',
+  'deposit',
+  'withdrawHold',
+  'withdrawSettle',
+  'withdrawReverse',
+  'escrowLock',
+  'escrowRelease',
+  'escrowRefund',
+  'stake',
+  'unstake',
+  'staffHoldPlace',
+  'staffHoldRelease',
+  'staffHoldConfirm',
+  'campaignRewardUnlock',
+  'rewardPay',
+  'feeCharge',
+  'futuresFundingPay',
+  'futuresMarginAdd',
+  'futuresMarginLock',
+  'futuresMarginRelease',
+  'futuresOrderMarginApply',
+  'futuresOrderMarginHold',
+  'futuresOrderMarginRelease',
+  'futuresRealizeLoss',
+  'futuresRealizeProfit',
+  'marketMakerMakerFill',
+  'marketMakerOrderHold',
+  'marketMakerOrderHoldRelease',
+  'orderHold',
+  'orderHoldRelease',
+  'tradeFill',
+  'tradeFillMakerRebate',
   'depositReverse',
   'withdrawReturned',
   'paymentCapture',

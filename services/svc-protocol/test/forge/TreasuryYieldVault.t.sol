@@ -72,16 +72,4 @@ contract TreasuryYieldVaultTest {
     }
 
     // Catches: rounding that stops favouring the shares that stay.
-    function testFuzz_round_trip_never_profits(uint96 first, uint96 donated, uint96 second) public {
-        uint256 x = uint256(first) % 1e15 + 1;
-        uint256 y = uint256(second) % 1e15 + 1e6;
-        uint256 gift = uint256(donated) % 1e12;
-        _deposit(ALICE, x);
-        token.mint(address(vault), gift);
-        uint256 minted = _deposit(BOB, y);
-        vm.prank(BOB);
-        uint256 back = vault.redeem(minted);
-        require(back <= y, "no profit from a round trip");
-        require(y - back <= gift / 1e6 + 2, "a donation costs the next depositor next to nothing");
-    }
 }

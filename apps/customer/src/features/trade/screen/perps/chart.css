@@ -397,13 +397,16 @@
   display: flex;
   flex-direction: column;
 }
-.vr-missing:has(+ .chart-body) {
+:is(.vr-missing, [data-testid='venue-read-held']):has(+ .chart-body) {
   position: relative;
   inset-block-start: 2lh;
   z-index: 2;
   block-size: 1lh;
   margin: 0 0 -1lh;
   padding-inline: var(--lit-gap-item);
+}
+[data-testid='venue-read-held']:has(+ .chart-body) {
+  text-align: center;
 }
 .chart-body > .lt-stack-tight {
   flex: 1;
@@ -520,7 +523,7 @@
     padding: 0;
     pointer-events: none;
   }
-  .pdc-main > :is([data-testid='venue-read-problem'], .pdc-spot) {
+  .pdc-main > :is([data-testid='venue-read-problem'], [data-testid='venue-read-held']:not(:has(+ .chart-body)), .pdc-spot) {
     margin-block-start: 2.5rem;
   }
   .pdc-main

@@ -17,7 +17,7 @@ import { AuthError, isApiKeyPrincipal, requireTradeTier, TIER_ORDER, tradeTier, 
 import type { StepUpCheck } from '@intafaced/contracts';
 import { isRecord } from '@intafaced/contracts/guards';
 import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance';
-import type { VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
+import type { VenueActionReleased, VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
 import type { DayLinesReader } from './venue-day-lines.js';
 import { venueBoundPrice } from './venue-price.js';
@@ -75,6 +75,7 @@ import {
   type VenueIntent,
   type VenueRefusal,
   type VenueBook,
+  type VenueBookFigures,
   type AsOf,
   type VenueBookListener,
   type VenuePrint,
@@ -539,6 +540,9 @@ const ORDER_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set([
   'move_position',
 ]);
 const UNSIGNED_HOLD_MS = 15_000;
+/** An action can be given up while it is still being made ready: it is looked for this often, and this long in between. */
+const RELEASE_LOOKS = 5;
+const RELEASE_LOOK_MS = 400;
 const LAPSED: VenueActionSettled = { state: 'lapsed', detail: null };
 
 type AcceptedAction = Extract<VenueSubmitOutcome, { definite: true; accepted: true }>;
@@ -778,6 +782,8 @@ export interface PrepareRequest {
   readonly requestDeadline?: string | null;
   readonly retryRefused?: boolean;
   readonly removesStop?: boolean;
+  /** The venue's client id of the stop that took the place of the one this cancels. Only when it rests may the old one go. */
+  readonly replacedBy?: string | null;
   readonly instant?: boolean | null;
   readonly instantMaxQuote?: string | null;
   readonly slippageBps?: number | null;
@@ -1794,6 +1800,14 @@ export class UserVenueDoor {
     return { ...(await venue.book(symbol, depth)), test: isTestVenue(venue.venue) };
   }
 
+  /** What rests far from the price, for looking at: an order is always judged on `marketBook`. */
+  async marketWideBook(symbol: string, figures: VenueBookFigures) {
+    const venue = await this.listedVenue(symbol);
+    if (!venue.wideBook)
+      throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue joins its book in no wide steps' });
+    return { ...(await venue.wideBook(symbol, figures)), test: isTestVenue(venue.venue) };
+  }
+
   async marketTrades(symbol: string, limit: number) {
     const venue = await this.listedVenue(symbol);
     if (!venue.trades)
@@ -2426,7 +2440,7 @@ export class UserVenueDoor {
   private async assertStopKept(
     venue: UserVenue,
     account: UserVenueAccount,
-    { userId, intent }: { userId: string; intent: VenueIntent },
+    { userId, intent, replacedBy }: { userId: string; intent: VenueIntent; replacedBy: string | null },
   ): Promise<void> {
     const gone = new Set<string>();
     if (intent.kind === 'cancel_orders') for (const o of intent.orders) gone.add(o.venueClientOrderId.toLowerCase());
@@ -2446,12 +2460,15 @@ export class UserVenueDoor {
           exitProtectsNow(o) &&
           (o.side === 'sell') === (position.side === 'long'),
       );
-      const leaving = (o: UserVenueOrder) => o.venueClientOrderId !== null && gone.has(o.venueClientOrderId.toLowerCase());
+      const idOf = (o: UserVenueOrder) => o.venueClientOrderId?.toLowerCase() ?? null;
+      const leaving = (o: UserVenueOrder) => gone.has(idOf(o) ?? '');
+      // A moved stop rests beside the old one for a moment. The two are one stop, so the old one is held against what rested before.
+      const newer = replacedBy === null || gone.has(replacedBy) ? null : replacedBy;
       const covered = (orders: readonly UserVenueOrder[]) => {
         const sum = orders.reduce((total, o) => total + o.remaining, 0n);
         return sum < position.size ? sum : position.size;
       };
-      if (covered(stops.filter((o) => !leaving(o))) >= covered(stops)) continue;
+      if (covered(stops.filter((o) => !leaving(o))) >= covered(stops.filter((o) => newer === null || idOf(o) !== newer))) continue;
       throw new UserVenueDoorError(
         `cancelling this would leave the ${position.side} position on ${position.symbol} with less stop than it has now: place the new stop first, or send removesStop to take it off. Nothing was sent`,
         'trade.venue_stop_left_open',
@@ -2828,7 +2845,11 @@ export class UserVenueDoor {
         : null;
     const existing = await this.deps.store.find(principal.userId, key);
     if (!existing?.signature && req.removesStop !== true && !opts.agentAccount && !isApiKeyPrincipal(principal))
-      await this.assertStopKept(venue, account, { userId: principal.userId, intent: finalIntent });
+      await this.assertStopKept(venue, account, {
+        userId: principal.userId,
+        intent: finalIntent,
+        replacedBy: typeof req.replacedBy === 'string' ? req.replacedBy.toLowerCase() : null,
+      });
     if (finalIntent.kind === 'schedule_cancel')
       finalIntent = this.scheduleCancelIntent(venue, finalIntent, existing?.prepared.intent ?? null);
     if (existing) {
@@ -2865,6 +2886,7 @@ export class UserVenueDoor {
 
     await this.holdMarkets(venue, { userId: principal.userId, businessKey: key, prepared: { account, intent: finalIntent } }, caller);
     let prepared: PreparedVenueAction;
+    let stored: StoredVenueAction;
     try {
       if (!opts.ownWorstPrice)
         finalIntent = await eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order, req.slippageBps));
@@ -2883,15 +2905,15 @@ export class UserVenueDoor {
       const landBy = await this.landBy(venue, { intent: finalIntent, signer, caller, deadlineAt });
       if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
       prepared = await venue.prepare(account, signer, finalIntent, landBy);
+      stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now(), {
+        builderFeeBases: feeBases,
+        guard,
+        reviewedAt,
+      });
     } catch (error) {
       await this.abandon(principal, key);
       throw saidOnce(error);
     }
-    const stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now(), {
-      builderFeeBases: feeBases,
-      guard,
-      reviewedAt,
-    });
     if (stored.prepared.digest !== prepared.digest) return this.reuse(stored, account, signer, finalIntent);
     return {
       actionKey: key,
@@ -3389,6 +3411,25 @@ export class UserVenueDoor {
     return over && stands !== null ? LAPSED : { state: 'waiting', detail: null };
   }
 
+  /**
+   * The person gave this action up, so its market is free at once. Only one that was never signed can give it back: after that
+   * the exchange may have it, and only its answer frees the market. Signing one later takes the market again, or is refused.
+   */
+  async releaseUnsent(principal: Principal, actionKey: string): Promise<VenueActionReleased> {
+    const key = (actionKey ?? '').trim();
+    const find = () => (key ? this.deps.store.find(principal.userId, key) : null);
+    const wait = this.deps.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    let row = await find();
+    for (let look = 1; !row && look < RELEASE_LOOKS; look++) {
+      await wait(RELEASE_LOOK_MS);
+      row = await find();
+    }
+    if (!row || !(await this.signedByThePerson(principal, row.prepared)))
+      throw new UserVenueDoorError(`no action of yours under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);
+    await this.abandon(principal, key);
+    return { state: (await find())?.signature ? 'sent' : 'free' };
+  }
+
   /** Whether the venue shows one of the orders sent as one action. Null: it can't be asked now. */
   private async anyLegStands({ intent, venueId, account }: PreparedVenueAction): Promise<boolean | null> {
     if (intent.kind !== 'place_orders') return false;
@@ -3543,6 +3584,8 @@ export class UserVenueDoor {
           this.deps.store.signOnce(principal.userId, key, signature, this.deps.now(), held, admitted);
         signed = claim ? await this.onMarkets({ venue, account: row.prepared.account, claim }, sign) : await sign(null);
       } catch (error) {
+        // It was refused before it was signed, so nothing went out and its market is free. If this fails, the hold ends by itself.
+        await this.abandon(principal, key).catch(() => undefined);
         throw markedBeforeSending(saidOnce(error));
       }
       await this.assertStandsBeforeSending(signed);

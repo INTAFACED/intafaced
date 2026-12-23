@@ -3,44 +3,6 @@ import { type Amount, ZERO, formatAmount, parseAmount } from '@intafaced/ledger-
 
 export type StakeTier = 'flex' | 'm3' | 'm12';
 
-export interface StakeTierSpec {
-  readonly lockDays: number;
-  readonly multiplierBps: number;
-  readonly label: string;
-}
-
-export const STAKE_TIERS: Readonly<Record<StakeTier, StakeTierSpec>> = {
-  flex: { lockDays: 0, multiplierBps: 10_000, label: 'Flexible' },
-  m3: { lockDays: 90, multiplierBps: 15_000, label: '3-Month Lock' },
-  m12: { lockDays: 365, multiplierBps: 25_000, label: '12-Month Lock' },
-};
-
-const MS_PER_DAY = 86_400_000;
-
-function specFor(tier: StakeTier): StakeTierSpec {
-  const spec = STAKE_TIERS[tier];
-  if (!spec) throw new RangeError(`Unknown stake tier "${tier}"`);
-  return spec;
-}
-
-function assertValidDate(date: Date, label: string): void {
-  if (!(date instanceof Date) || Number.isNaN(date.getTime())) throw new RangeError(`${label} must be a valid Date`);
-}
-
-export function unlockDate(tier: StakeTier, startedAt: Date): Date | null {
-  const spec = specFor(tier);
-  assertValidDate(startedAt, 'startedAt');
-  if (spec.lockDays === 0) return null;
-  return new Date(startedAt.getTime() + spec.lockDays * MS_PER_DAY);
-}
-
-export function isUnlocked(tier: StakeTier, startedAt: Date, now: Date): boolean {
-  const unlocksAt = unlockDate(tier, startedAt);
-  assertValidDate(now, 'now');
-  if (unlocksAt === null) return true;
-  return now.getTime() >= unlocksAt.getTime();
-}
-
 export interface AccessTier {
   readonly name: string;
   readonly minStake: Amount;

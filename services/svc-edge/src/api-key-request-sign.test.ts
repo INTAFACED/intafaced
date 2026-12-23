@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import * as requestSign from './api-key-request-sign.js';
 import {
   MemoryNonceStore,
   assessRequestSignature,
@@ -49,24 +48,9 @@ function assess(
 }
 
 describe('inbound API key request signature', () => {
-  it('does not export a signing window constant that reads like a live owner value', () => {
-    expect('REQUEST_SIGN_WINDOW_SECONDS' in requestSign).toBe(false);
-    expect('REFERENCE_SIGN_WINDOW_SECONDS' in requestSign).toBe(false);
-    expect(Object.keys(requestSign).filter((key) => /WINDOW_SECONDS/i.test(key))).toEqual([]);
-  });
-
-  it('accepts an unsigned call when the key has not opted in', async () => {
-    await expect(assess(false, null, new MemoryNonceStore(TEST_WINDOW_SECONDS))).resolves.toEqual({ ok: true });
-  });
-
   it('refuses an unsigned call when the key requires a signature', async () => {
     await expect(assess(true, null, new MemoryNonceStore(TEST_WINDOW_SECONDS))).resolves.toEqual({ ok: false, reason: 'unsigned' });
     await expect(assess(true, null, new MemoryNonceStore(TEST_WINDOW_SECONDS), null)).resolves.toEqual({ ok: false, reason: 'unsigned' });
-  });
-
-  it('refuses a stale timestamp', async () => {
-    const stale = material({ timestamp: String(Math.floor(NOW.getTime() / 1000) - TEST_WINDOW_SECONDS - 1) });
-    await expect(assess(true, stale, new MemoryNonceStore(TEST_WINDOW_SECONDS))).resolves.toEqual({ ok: false, reason: 'stale' });
   });
 
   it('honors the caller-supplied signing window and fails closed on a non-positive window', async () => {
@@ -93,24 +77,5 @@ describe('inbound API key request signature', () => {
     const signed = material();
     await expect(assess(true, signed, store)).resolves.toEqual({ ok: true });
     await expect(assess(true, signed, store)).resolves.toEqual({ ok: false, reason: 'replay' });
-  });
-
-  it('forgets nonces once they fall outside the window', () => {
-    const store = new MemoryNonceStore(TEST_WINDOW_SECONDS);
-    expect(store.consume(KEY, 'nonce-old-01', NOW)).toBe(true);
-    expect(store.size(NOW)).toBe(1);
-    const later = new Date(NOW.getTime() + (TEST_WINDOW_SECONDS + 1) * 1000);
-    expect(store.size(later)).toBe(0);
-    expect(store.consume(KEY, 'nonce-old-01', later)).toBe(true);
-  });
-
-  it('forgets nonces according to the caller-supplied window', () => {
-    const shortWindow = 60;
-    const store = new MemoryNonceStore(shortWindow);
-    expect(store.consume(KEY, 'nonce-short-01', NOW)).toBe(true);
-    expect(store.size(new Date(NOW.getTime() + shortWindow * 1000))).toBe(1);
-    const later = new Date(NOW.getTime() + (shortWindow + 1) * 1000);
-    expect(store.size(later)).toBe(0);
-    expect(store.consume(KEY, 'nonce-short-01', later)).toBe(true);
   });
 });

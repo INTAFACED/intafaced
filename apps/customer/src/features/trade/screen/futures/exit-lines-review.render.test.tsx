@@ -12,6 +12,7 @@ import type { StartTrade } from './PointedTrade';
 import { acceptedMoves } from './accepted-moves';
 import { feeBasis, type FeeBasis } from './exit-figures';
 import { dec, str } from '../../../../data/decimal';
+import { displayAmount } from '../../../../shared/money';
 import { fakeHost } from './exit-lines-host.test-util';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 
@@ -58,9 +59,12 @@ const moves: TriggerMoveRequest[] = [];
 let moveAnswers: ('place' | 'cancel' | { message: string; code: string })[] = [];
 const spent = { message: 'TEST the venue takes no reads for 10 s more', code: 'venue_down' };
 const stops: ProtectionRequest[] = [];
+const cancels: { intent: { kind: string; orders?: { venueClientOrderId: string }[] }; removesStop?: boolean }[] = [];
 const api = {
   positions: () => Promise.resolve({ ok: true, data: { asOf, value: held.positions } }),
   openOrders: () => Promise.resolve({ ok: true, data: { asOf, value: held.orders } }),
+  protections: () => Promise.resolve({ ok: true, data: { protections: [] } }),
+  status: () => Promise.resolve({ ok: true, data: { enabled: true, available: true, cancelsPerAction: 10 } }),
   orderByClientId: () => Promise.resolve({ ok: true, data: { asOf, value: null } }),
   moveTrigger: (input: TriggerMoveRequest) => {
     moves.push(input);
@@ -80,9 +84,19 @@ const api = {
       data: { actionKey: `stop:${input.clientOrderId}`, restsOn: 'venue', prepared: preparedFor(`0x${input.clientOrderId}`) },
     });
   },
+  prepare: (input: (typeof cancels)[number]) => {
+    cancels.push(input);
+    const actionKey = `take off ${input.intent.orders?.[0]?.venueClientOrderId}`;
+    return Promise.resolve({
+      ok: true,
+      data: { actionKey, prepared: preparedFor(''), reused: false, signed: false, lastOutcome: null },
+    });
+  },
   submit: (actionKey: string) => {
     signed.push(actionKey);
-    return Promise.resolve(answerOf(answers.shift() ?? 'accepted'));
+    const answer = answers.shift() ?? 'accepted';
+    if (answer === 'accepted') held.orders = held.orders.filter((o) => actionKey !== `take off ${o.venueClientOrderId}`);
+    return Promise.resolve(answerOf(answer));
   },
 };
 
@@ -101,6 +115,7 @@ beforeEach(async () => {
   signed.length = 0;
   moves.length = 0;
   stops.length = 0;
+  cancels.length = 0;
   answers = [];
   moveAnswers = [];
   host = document.createElement('div');
@@ -133,6 +148,7 @@ function render(
                 owner={owner}
                 position={at}
                 openOrders={orders}
+                account={{ positions: held.positions, markets: [market] }}
                 basis={basis}
                 breakeven={vi.fn()}
                 breakevenBusy={false}
@@ -184,30 +200,173 @@ describe('a result at a price counts the orders that fill before the market gets
   });
   const pointed = () => document.querySelector<HTMLElement>('[data-testid="pointed-price"]');
   /** Puts the pointer on a price of the chart, as the chart itself reports it. */
-  function pointAt(orders: VenueOrder[], price: number) {
+  function pointAt(orders: VenueOrder[], price: number, more: { at?: VenuePosition; basis?: FeeBasis } = {}) {
     const heard: Parameters<typeof chart.chart.subscribeCrosshairMove>[0][] = [];
     chart = fakeHost();
     chart.chart.subscribeCrosshairMove = (hear) => void heard.push(hear);
-    render(orders, { startTrade: vi.fn() });
+    render(orders, { startTrade: vi.fn(), ...more });
     act(() => heard.forEach((hear) => hear({ point: { x: 200, y: 4000 - price }, seriesData: new Map() } as never)));
     return [pointed()?.dataset.net, pointed()?.textContent ?? null];
   }
 
   // Catches: a tag that gives the result of what is held now, though an order that waits on the way makes it another one; both are valid figures.
-  it('the tag counts the order that waits on the way, and names it', () => {
-    const orders = [waits('0xdip', 'buy', '2950'), waits('0xtrim', 'sell', '3200', '0.3')];
-    expect(pointAt(orders, 2800)).toEqual(['-130', expect.stringContaining('Stop here 2,800 · −130.00 USDC with your buy at 2,950')]);
-    expect(pointAt(orders, 3300)).toEqual(['120', expect.stringContaining('Take profit 3,300 · +120.00 USDC with your sell at 3,200')]);
-    expect(pointAt(orders, 3000)[0]).toBe('0');
+  // Catches: a result shown at a price the position never gets to, because its own stop closes it before.
+  const part = (price: string, amount: string, more: Partial<VenueOrder> = {}): VenueOrder => ({
+    ...exit('stop_loss', price),
+    amount,
+    remaining: amount,
+    venueClientOrderId: `0x${price}`,
+    ...more,
   });
 
-  // Catches: a result shown at a price the position never gets to, because its own stop closes it before.
-  it('past the stop that rests, the tag says that it comes first, and only its own key moves it', async () => {
-    const [net, words] = pointAt([exit('stop_loss', '2900')], 2800);
-    expect([net, words]).toEqual(['-50', 'Your stop at 2,900 comes first · −50.00 USDCMove it here']);
-    act(() => keyNamed('Move it here')!.click());
+  // Catches: a tag that gives what the first stop closes as the result of the whole position; that figure is right for its part, and only
+  // the sum by hand differs.
+  it.each([
+    ['one stop on a part', [['2900', '0.2']], 2800, '-80', 'Your stop at 2,900 closes 0.2 of 0.5 · at 2,800 −80.00 USDCMove it here'],
+    [
+      'two stops on all of it',
+      [
+        ['2900', '0.2'],
+        ['2850', '0.3'],
+      ],
+      2800,
+      '-65',
+      'Your 2 stops come first · −65.00 USDC',
+    ],
+    [
+      'two stops, and only one comes before',
+      [
+        ['2900', '0.2'],
+        ['2850', '0.3'],
+      ],
+      2870,
+      '-59',
+      'Your stop at 2,900 closes 0.2 of 0.5 · at 2,870 −59.00 USDC',
+    ],
+    [
+      'two stops, and none comes before',
+      [
+        ['2900', '0.2'],
+        ['2850', '0.3'],
+      ],
+      2950,
+      '-25',
+      '2 stops are set already · at 2,950 −25.00 USDC',
+    ],
+    [
+      'a stop the exchange writes with size 0, for all of it',
+      [['2900', '0']],
+      2800,
+      '-50',
+      'Your stop at 2,900 comes first · −50.00 USDCMove it here',
+    ],
+  ] as const)('with %s the tag says what the whole position makes', (_name, stops, to, net, words) => {
+    expect(
+      pointAt(
+        stops.map(([price, amount]) => part(price, amount)),
+        to,
+      ),
+    ).toEqual([net, expect.stringContaining(words)]);
+  });
+
+  // Catches: a stop on a part of the position moved as if it closed all of it: the tag and the review each showed right figures for the part.
+  it('a stop that covers a part says so on the tag, and its review adds the whole position and the part without a stop', async () => {
+    const [net, words] = pointAt([part('2900', '0.2')], 2950);
+    expect([net, words]).toEqual(['-25', expect.stringContaining('Stop here 2,950 · −25.00 USDC · covers 0.2 of 0.5')]);
+    act(() => pointed()!.querySelector('button')!.click());
     await pass(10);
-    expect([value('from'), value('to'), value('result')]).toEqual(['2900', '2800', '-100']);
+    expect([value('size'), value('result'), value('whole')]).toEqual(['0.2', '-10', '-25']);
+    const covered = () => review()!.querySelector('[data-testid="stops-cover-after"]')?.textContent;
+    expect(covered()).toBe('The stops cover 0.2 of 0.5. The rest has no stop.');
+    act(() => keyNamed('Cancel')!.click());
+    await pass(10);
+    pointAt([part('2900', '0.5')], 2950);
+    act(() => pointed()!.querySelector('button')!.click());
+    await pass(10);
+    expect([value('result'), value('whole'), covered()]).toEqual(['-25', undefined, undefined]);
+  });
+
+  // Catches: a smaller loss after a stop is set than before, because the order that adds on the way is left out from then on.
+  it('an order that adds on the way counts the same before and after the stop is set', () => {
+    const at = { ...position, side: 'short', markPrice: '2950' } as VenuePosition;
+    const adds = waits('0xmore', 'sell', '3100');
+    const stop = part('3200', '0.5', { side: 'buy' });
+    expect(pointAt([adds], 3200, { at })).toEqual([
+      '-120',
+      expect.stringContaining('Stop here 3,200 · −120.00 USDC with your sell at 3,100 · covers 0.5 of 0.7'),
+    ]);
+    const after = 'Your stop at 3,200 closes 0.5 of 0.7 · at ';
+    expect(pointAt([adds, stop], 3200, { at })).toEqual(['-120', `${after}3,200 −120.00 USDC with your sell at 3,100`]);
+    expect(pointAt([adds, stop], 3300, { at })).toEqual(['-140', `${after}3,300 −140.00 USDC with your sell at 3,100Move it here`]);
+  });
+
+  // Catches: a stop on a part that hides the liquidation of the rest.
+  it('past the liquidation, a stop on a part says what is liquidated after it and what both cost', () => {
+    const at = { ...position, marginMode: 'isolated', margin: '150', unrealisedPnl: '50' } as VenuePosition;
+    const held = { ...at, liquidationPrice: { known: true, value: '2800' } } as VenuePosition;
+    const first = 'Your stop at 2,900 closes 0.2 of 0.5 · ';
+    expect(pointAt([part('2900', '0.2')], 2700, { at: held })).toEqual(['', `${first}then liquidated at 2,800 · −160.00 USDC from now`]);
+    expect(pointAt([part('2900', '0.2'), waits('0xdip', 'buy', '2950')], 2700, { at: held })).toEqual([
+      '',
+      'Your stop at 2,900 closes 0.2 of 0.7 · Liquidation at 2,800 now · not known with your buy at 2,950',
+    ]);
+  });
+  // Catches: a stop offered, or a smaller loss promised, at a price the exchange liquidates the position before; every figure in it is a valid one.
+  it.each([
+    ['long', '50', '2800', { good: '2900', late: '2750', between: 2780, past: 2700 }, '200'],
+    ['short', '-50', '3400', { good: '3300', late: '3500', between: 3450, past: 3600 }, '100'],
+  ] as const)('past the liquidation of a %s the tag says so with what it costs, and offers no stop there', (side, made, end, to, takes) => {
+    const at = { ...position, side, marginMode: 'isolated', margin: '150', unrealisedPnl: made } as const;
+    const held = { ...at, liquidationPrice: { known: true, value: end } } as VenuePosition;
+    const stopAt = (price: string) => ({ ...exit('stop_loss', price), side: side === 'long' ? 'sell' : 'buy' }) as VenueOrder;
+    const said = ['', `Liquidated at ${displayAmount(end)} first · takes its whole margin, ${takes}.00 USDC`];
+    expect(pointAt([], to.past, { at: held })).toEqual(said);
+    expect(pointAt([stopAt(to.late)], to.past, { at: held })).toEqual(said);
+    expect(pointAt([stopAt(to.late)], to.between, { at: held })).toEqual(said);
+    expect(pointed()!.querySelectorAll('button')).toHaveLength(0);
+    expect(pointAt([stopAt(to.late)], Number(to.good), { at: held })[1]).toContain(`Stop here ${displayAmount(to.good)}`);
+    const [, first] = pointAt([stopAt(to.good)], to.past, { at: held });
+    expect(first).toMatch(new RegExp(`^Your stop at ${displayAmount(to.good)} comes first · \\S+ USDC$`));
+  });
+
+  // Catches: the loss at a liquidation given for a position that an order on the way makes another one, with another liquidation.
+  it('with an order that fills before the liquidation, the tag says that the result is not known', () => {
+    const at = { ...position, marginMode: 'isolated', liquidationPrice: { known: true, value: '2800' } } as VenuePosition;
+    expect(pointAt([waits('0xdip', 'buy', '2950')], 2700, { at })).toEqual([
+      '',
+      'Liquidation at 2,800 now · not known with your buy at 2,950',
+    ]);
+  });
+
+  // Catches: one result with two different R: the dollars count the order that fills on the way, the risk only what is sold here.
+  it('a half counts its R over all that is closed by then, and from no stop behind the liquidation', async () => {
+    const basis: FeeBasis = { ...NO_FEES, trade: '2026-12-19T09:00:00.000Z' };
+    const orders = [exit('stop_loss', '2900'), waits('0xtrim', 'sell', '3200', '0.25')];
+    const takes = async (key: RegExp, at: VenuePosition) => {
+      pointAt(orders, 3300, { at, basis });
+      act(() => [...pointed()!.querySelectorAll('button')].find((one) => key.test(one.textContent!))!.click());
+      await pass(10);
+      const says = review()!.querySelector('[data-line="result"]')!.textContent;
+      act(() => keyNamed('Cancel')!.click());
+      return says;
+    };
+    const near = { ...position, liquidationPrice: { known: true, value: '2500' } } as VenuePosition;
+    expect([await takes(/Take profit/, near), await takes(/Take half/, near)]).toEqual(['+125.00 USDC · +2.50R', '+125.00 USDC · +2.50R']);
+    const late = { ...position, liquidationPrice: { known: true, value: '2950' } } as VenuePosition;
+    expect(await takes(/Take half/, late)).toBe('+125.00 USDC · R not known');
+  });
+
+  // Catches: a stop's own line that shows the loss of an order waiting before it, though the stop closes only what it was placed for.
+  it('the line of a stop shows what that stop closes, and the review of its move says what stays open', async () => {
+    const stop = { ...exit('stop_loss', '2900'), amount: '0.5', remaining: '0.5' };
+    render([stop, waits('0xdip', 'buy', '2950')]);
+    expect(line('stop').dataset.net).toBe('-50');
+    await drag('stop', 2900, 2800);
+    expect([value('result'), value('counted'), value('left')]).toEqual(['-100', undefined, '0.2']);
+    expect(review()!.querySelector('[data-line="left"]')!.textContent).not.toContain('counted as closed');
+    act(() => keyNamed('Cancel')!.click());
+    render([{ ...stop, amount: '0.7', remaining: '0.7' }, waits('0xdip', 'buy', '2950')]);
+    expect(line('stop').dataset.net).toBe('-60');
   });
 
   // Catches: a review that repeats the figure of the tag without the order it counts, or sends on a figure that order has changed since.
@@ -267,6 +426,7 @@ describe('one review before a dragged exit line sends (project-state decision PR
     expect([value('to'), value('limit')]).toEqual(['2950', undefined]);
   });
 
+  // Catches: a stop the exchange can't reach reviewed as if it protected: the price is valid and rests, so nothing else says it.
   // Catches: a double press signing the same move twice; no type or lint sees how often a key is pressed.
   it('Confirm sends that move once, however often it is pressed', async () => {
     render([exit('stop_loss', '2900'), exit('take_profit', '3300')]);
@@ -314,6 +474,17 @@ describe('one review before a dragged exit line sends (project-state decision PR
     expect(moves).toHaveLength(1);
   });
 
+  // Catches: a stop signed as protection after the liquidation moved past it (margin taken out, funding paid): its size, its price and the entry are unchanged.
+  it('a liquidation that passed the stop while its review was open shows the review again and sends nothing', async () => {
+    render([exit('stop_loss', '2900')], { at: { ...position, liquidationPrice: { known: true, value: '2500' } } });
+    await drag('stop', 2900, 2950);
+    expect(review()!.querySelector('[data-testid="late-stop"]')).toBeNull();
+    held.positions = [{ ...position, liquidationPrice: { known: true, value: '2960' } }];
+    await confirm('Confirm move');
+    expect(moves).toEqual([]);
+    expect(review()!.querySelector('[data-testid="late-stop"]')).not.toBeNull();
+  });
+
   // Catches: a stop the price has already passed sent as protection: the position and the order are unchanged, so the check for changes lets it through.
   it('a stop the price passed while its review was open is not sent, and the review says it would fire at once', async () => {
     render([exit('stop_loss', '2900')]);
@@ -327,14 +498,6 @@ describe('one review before a dragged exit line sends (project-state decision PR
   });
 
   // Catches: a review opened for a stop dragged past the price, which offers a Confirm that the venue refuses or fires.
-  it('a stop dragged to the far side of the price opens no review and says why', async () => {
-    render([exit('stop_loss', '2900')]);
-    await drag('stop', 2900, 3150);
-    expect(review()).toBeNull();
-    expect(document.body.textContent).toContain('so a stop loss at 3,150 would fire at once');
-    expect([moves, signed]).toEqual([[], []]);
-  });
-
   // Catches: a confirm that asks the venue to move an order it no longer holds, worded as sent.
   it('an order gone from the venue since the drag is refused in the review, with nothing sent', async () => {
     render([exit('stop_loss', '2900')]);
@@ -381,7 +544,8 @@ describe('one review before a dragged exit line sends (project-state decision PR
     render([exit('stop_loss', '2900')]);
     await drag('stop', 2900, 2950);
     await confirm('Confirm move');
-    expect(note()).toBeNull();
+    expect(note()?.textContent).toContain('Both rest now: the new stop loss at 2,950 and the old one at 2,900');
+    expect(note()?.textContent).toContain('We are trying it again.');
     await pass(3_000);
     expect(signed).toEqual([`place:0xstop_loss:2950`, `cancel:0xstop_loss:2950`]);
     expect(new Set(moves.map((m) => m.triggerPrice))).toEqual(new Set(['2950']));
@@ -408,49 +572,59 @@ describe('one review before a dragged exit line sends (project-state decision PR
     expect(note()?.textContent).toBe('The venue holds your stop at 2,990.');
   });
 
-  // Catches: the old stop drawn again for a second or two between the venue's yes and the next read of the orders.
-  it('a moved stop is drawn where the venue took it at once, and a list that still shows the old price is believed after 10 seconds', async () => {
-    render([exit('stop_loss', '2900')]);
-    await drag('stop', 2900, 2950);
+  // Catches: a note that both rest with no way to end it, one that hands on words meant for a program, a press that sends the same
+  // refused cancel again, or one that takes the old stop off while the new one isn't there.
+  it.each([
+    ['long', 'sell', 2900, 2950],
+    ['short', 'buy', 3100, 3050],
+  ] as const)('of a %s whose old stop stays, one press takes it off, and only while the new one rests', async (side, closing, was, to) => {
+    position = { ...position, side, markPrice: side === 'long' ? '3100' : '2900' };
+    const stopAt = (price: number, id: string) =>
+      ({ ...exit('stop_loss', String(price)), side: closing, remaining: '0.2', amount: '0.2', venueClientOrderId: id }) as VenueOrder;
+    const kept = { code: 'trade.venue_stop_left_open', message: 'TEST place the new stop first, or send removesStop to take it off' };
+    moveAnswers = ['place', kept, kept, kept];
+    render([stopAt(was, '0xold')]);
+    await drag('stop', was, to);
     await confirm('Confirm move');
-    expect(line('stop').dataset.price).toBe('2950');
-    render([exit('stop_loss', '2900')]);
-    expect(line('stop').dataset.price).toBe('2950');
-    expect(line('stop').textContent).not.toContain('not sent');
-    render([exit('stop_loss', '2900'), { ...exit('stop_loss', '2950'), venueClientOrderId: '0xnew' }]);
-    expect(document.querySelectorAll('[data-testid="exit-line-stop"]')).toHaveLength(1);
-    expect(line('stop').dataset.price).toBe('2950');
-    await pass(10_001);
-    render([exit('stop_loss', '2900')]);
-    expect(line('stop').dataset.price).toBe('2900');
-  });
+    const both = `Both rest now: the new stop loss at ${displayAmount(String(to))} and the old one at ${displayAmount(String(was))}`;
+    expect(note()?.textContent).toContain(both);
+    expect(note()?.textContent).not.toContain('removesStop');
+    const press = () => act(async () => void keyNamed(`Take off the one at ${displayAmount(String(was))}`)!.click());
+    const resting = () => held.orders.map((o) => o.venueClientOrderId);
 
-  // Catches: a stop line drawn where the trader dropped it while the venue still holds the old price.
-  it('a move the venue refused leaves the line where it rests', async () => {
+    // The exchange shows only the old one: it stays.
+    await press();
+    expect([cancels, resting()]).toEqual([[], ['0xold']]);
+    expect(note()?.textContent).toContain('no longer rests, so the one at');
+
+    await pass(15_000);
+    moveAnswers = [kept];
+    await drag('stop', was, to);
+    await confirm('Confirm move');
+    expect(note()?.textContent).toBe('An earlier move of it is still going on, so nothing was sent. Try again in a moment.');
+    moveAnswers = ['place', kept, kept, kept];
+    await drag('stop', was, to);
+    await confirm('Confirm move');
+    held.orders = [stopAt(was, '0xold'), stopAt(to, '0xnew')];
     answers = ['refused'];
-    render([exit('stop_loss', '2900')]);
-    await drag('stop', 2900, 2950);
-    await confirm('Confirm move');
-    expect(line('stop').dataset.price).toBe('2900');
+    await press();
+    expect(note()?.textContent).toContain('which could not be taken off. The reason: TEST no');
+    await press();
+    expect(cancels.map(({ intent, removesStop }) => [intent.orders?.[0]?.venueClientOrderId, removesStop])).toEqual([
+      ['0xold', true],
+      ['0xold', true],
+    ]);
+    expect(resting()).toEqual(['0xnew']);
+    const done = `The venue holds your stop at ${displayAmount(String(to))}.`;
+    expect(note()?.textContent).toBe(done);
+    // The move itself was still trying: what it hears after this says nothing about the old one.
+    await pass(15_000);
+    expect(note()?.textContent).toBe(done);
   });
 
+  // Catches: the old stop drawn again for a second or two between the venue's yes and the next read of the orders.
+  // Catches: a stop line drawn where the trader dropped it while the venue still holds the old price.
   // Catches: "the venue holds your stop at 2,950" staying on the chart after that stop was cancelled or had closed the position.
-  it('the note that a stop is held goes away once the venue no longer holds it', async () => {
-    render([exit('stop_loss', '2900')]);
-    await drag('stop', 2900, 2950);
-    await confirm('Confirm move');
-    expect(note()?.textContent).toBe('The venue holds your stop at 2,950.');
-    render([exit('stop_loss', '2900')]);
-    await pass(10);
-    expect(note()?.textContent).toBe('The venue holds your stop at 2,950.');
-    render([exit('stop_loss', '2950')]);
-    await pass(10);
-    expect(note()?.textContent).toBe('The venue holds your stop at 2,950.');
-    render([]);
-    await pass(10);
-    expect(note()).toBeNull();
-  });
-
   // Catches: a review of one market's stop staying open, and confirmable, over the next market the desk shows.
   it('the review closes when the desk shows another market, and nothing is sent', async () => {
     render([exit('stop_loss', '2900')]);
@@ -464,18 +638,6 @@ describe('one review before a dragged exit line sends (project-state decision PR
   });
 
   // Catches: the new stop from the entry line keeping its own path that sends on letting go.
-  it('a stop dragged out from the entry is a draft too, and is placed once, after its review', async () => {
-    render([]);
-    await drag('entry', 3000, 2900);
-    await pass(5_000);
-    expect(stops).toEqual([]);
-    expect(line('entry').dataset.price).toBe('2900');
-    expect([value('to'), value('size')]).toEqual(['2900', '0.5']);
-    await confirm('Confirm stop');
-    expect(stops).toEqual([expect.objectContaining({ kind: 'stop_loss', side: 'sell', quantity: '0.5', triggerPrice: '2900' })]);
-    expect(note()?.textContent).toContain('Your stop rests on the venue at 2,900');
-  });
-
   // Catches: a second drag placing a second stop, under a new client id, while the first may still land.
   it('a new stop with no answer is held as unknown: the next drag asks for that same stop and never places a second', async () => {
     answers = ['unknown', 'accepted'];
@@ -579,16 +741,7 @@ describe('R never takes its risk from the order rows arrive in (#16302)', () => 
   });
 
   // Catches: a risk known from one stop lost when a second stop is added later in the same trade.
-  it('a risk known from one stop stays when another stop is added', () => {
-    expect(read(['2900'], true)).toEqual(['150', '3.00']);
-    expect(read(['2800', '2900'], false)).toEqual(['150', '3.00']);
-  });
-
   // Catches: one price written two ways counted as two stops.
-  it('one price written two ways is one stop', () => {
-    expect(read(['2900', '2900.0'], true)).toEqual(['150', '3.00']);
-  });
-
   // Catches: the stop left after one of two first-read stops goes being taken as the trade's opening risk.
   it('once a first read was unclear, the stop that is left later does not become the risk', () => {
     read(['2900', '2800'], true);

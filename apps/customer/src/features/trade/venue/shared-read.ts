@@ -3,7 +3,7 @@ import type { ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
 import { useWhenSet } from '../../../shared/outside';
-import { watchAccountMoves, type AccountPart } from './account-moves';
+import { accountMoved, isAccountStreamLive, watchAccountMoves, watchAccountStreamLive, type AccountPart } from './account-moves';
 import { READ_STALE, READS_HELD, VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
 import { isNotOffered } from '../venue-api';
@@ -93,6 +93,28 @@ export function useAccountPollMs(owner: string | null): number {
     () => false,
   );
   return flat ? VENUE_IDLE_POLL_MS : VENUE_POLL_MS;
+}
+
+const watchBalanceCadence = (watcher: () => void) => {
+  const stopActivity = watchActivity(watcher);
+  const stopLive = watchAccountStreamLive(watcher);
+  return () => {
+    stopActivity();
+    stopLive();
+  };
+};
+
+/**
+ * Balances drop to the idle cadence only while a live venue account stream is pushing clearinghouse/spot/fill updates.
+ * Without a live stream, balances stay at VENUE_POLL_MS (2 s) so external fills and incoming funds are never delayed.
+ */
+export function useAccountBalancePollMs(owner: string | null): number {
+  const slow = useSyncExternalStore(
+    watchBalanceCadence,
+    () => isAccountFlat(owner) && isAccountStreamLive(owner),
+    () => false,
+  );
+  return slow ? VENUE_IDLE_POLL_MS : VENUE_POLL_MS;
 }
 
 const pageHidden = (): boolean => typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -355,9 +377,12 @@ const SHOWN_BY: Readonly<Record<AccountPart, readonly string[]>> = {
   fills: ['f:'],
 };
 
+let skippingKey: string | null = null;
+
 function readMoved(owner: string, part: AccountPart) {
   const who = owner.toLowerCase();
   for (const entry of entries.values()) {
+    if (entry.key === skippingKey) continue;
     if (SHOWN_BY[part].some((shown) => `${entry.key.toLowerCase()}:`.startsWith(`${shown}${who}:`))) restart(entry);
   }
 }
@@ -564,6 +589,19 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   for (const listener of entry.listeners) listener();
   for (const clock of entry.clocks) clock();
   notifyActivity(entry.key);
+  if (entry.key.startsWith('b:') && before.data !== null && next !== null && next !== before.data) {
+    const owner = entry.key.slice(2);
+    if (owner && owner !== 'null') {
+      skippingKey = entry.key;
+      try {
+        accountMoved(owner, 'state');
+        accountMoved(owner, 'orders');
+        accountMoved(owner, 'fills');
+      } finally {
+        skippingKey = null;
+      }
+    }
+  }
 }
 
 function stampWith(entry: Entry, stamp: string | null) {

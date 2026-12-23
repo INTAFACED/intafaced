@@ -1,6 +1,8 @@
 import type { WaitFrame } from '@intafaced/contracts/alert-wait';
 import { movableAmount, type MoveAsk, type MoveAskTab } from '../shared/move-ask';
+import { readConvert, type ConvertAsk } from './search-convert';
 import {
+  isPlanWord,
   readBehindName,
   readForget,
   readNumber,
@@ -17,6 +19,8 @@ export { readNumber, type CoinWords };
 export type AskedAmount =
   { in: 'dollars'; amount: string } | { in: 'coins'; amount: string } | { in: 'either'; amount: string } | { in: 'share'; percent: number };
 export type AskedVenue = 'any' | 'futures' | 'spot';
+/** "My btc short": the side of the position that was named. Another one is never taken for it. */
+export type HeldSide = 'long' | 'short';
 
 export type SearchAsk =
   | {
@@ -27,13 +31,16 @@ export type SearchAsk =
       limit: string | null;
       unread: readonly string[];
     }
-  | { verb: 'close'; coin: string | null; percent: number; unread: readonly string[] }
-  | { verb: 'stop'; coin: string | null; price: string | null; unread: readonly string[] }
-  | { verb: 'cancel'; coin: string | null; side: 'buy' | 'sell' | null; unread: readonly string[] }
+  /** `every`: "all" or "everything" was said, and no side or coin that leaves some of it out. */
+  | { verb: 'close'; coin: string | null; percent: number; side?: HeldSide; every?: true; unread: readonly string[] }
+  | { verb: 'stop'; coin: string | null; price: string | null; side?: HeldSide; unread: readonly string[] }
+  /** `limits`: only limit orders were named, so no stop goes along. `one`: "my order", and not "my orders". */
+  | { verb: 'cancel'; coin: string | null; side: 'buy' | 'sell' | null; limits?: true; one?: true; unread: readonly string[] }
   | { verb: 'alert'; coin: string | null; price: string | null; crosses: 'above' | 'below' | null; unread: readonly string[] }
   | WaitAsk
   | PlannedAsk
-  | RiskAsk;
+  | RiskAsk
+  | ConvertAsk;
 
 /** An order that waits: what has to happen, and what to prepare then. Whatever is still missing is null. */
 export interface WaitAsk {
@@ -69,6 +76,7 @@ const words = (list: string): ReadonlySet<string> => new Set(list.split(' '));
 const BUY = words('buy long purchase');
 const SELL = words('sell short');
 const FUTURES_ONLY = words('long short');
+const EVERYTHING = words('all everything');
 const CLOSE = words('close exit flatten');
 const CANCEL = words('cancel');
 const STOP = words('stop protect stop-loss stoploss');
@@ -88,9 +96,10 @@ const SHARES: ReadonlyMap<string, number> = new Map([
   ['whole', 100],
   ['full', 100],
 ]);
-const POLITE = 'my me i of the a an some please to for with in on want can you now';
+const POLITE = 'my me i of the a an please to for with in on want can you now';
 const FILLER = {
-  trade: words(`${POLITE} market`),
+  /** "Some" leaves the amount open, which the ticket asks for. Of a position or of orders it is a part nobody named. */
+  trade: words(`${POLITE} some market`),
   close: words(`${POLITE} position positions trade trades long short open market`),
   stop: words(`${POLITE} put set add move place loss position trade long short it at if when hits falls drops rises price order`),
   cancel: words(`${POLITE} order orders open all every everything resting waiting limit limits`),
@@ -102,6 +111,11 @@ const ALSO_PLAIN_WORDS: ReadonlySet<string> = new Set(
     ...set,
   ]),
 );
+
+const ADDS = words('add place');
+const NAMES_ONE = words('a an the my');
+/** Said in words that mean nothing by themselves. Nothing here waits for a market to open, so then nothing goes now either. */
+const AT_THE_OPEN = /\b(?:at|on|by|before|after|until|till) (?:the )?open\b(?! (?:position|trade|long|short|order)s?\b)/;
 
 const NAME_WORDS_MOST = 3;
 const ZERO_SO_FAR = /^[$@]?0*\.?0*$/;
@@ -173,7 +187,7 @@ function pieceOf(token: string, coins: CoinWords): Piece[] {
   return [{ is: 'word', text: token }];
 }
 
-type PlainAsk = Exclude<SearchAsk, WaitAsk | PlannedAsk | RiskAsk>;
+type PlainAsk = Exclude<SearchAsk, WaitAsk | PlannedAsk | RiskAsk | ConvertAsk>;
 type Verb = PlainAsk['verb'];
 function verbOf(pieces: readonly Piece[]): { verb: Verb; at: number } | null {
   const find = (set: ReadonlySet<string>) => pieces.findIndex((piece) => piece.is === 'word' && set.has(piece.text));
@@ -280,9 +294,21 @@ function readRisk(typed: string, coins: CoinWords): RiskAsk | null {
 const NOTHING_SAVED: SavedLines = new Map();
 const isPlain = (word: string) => WAIT_WORDS.has(word) || MOVES.has(word) || word === 'save' || word === 'forget';
 
-export function readAsk(text: string, coins: CoinWords, saved: SavedLines = NOTHING_SAVED): SearchAsk | null {
+/** `opens`: whether a word already opens something else here, a page for one, so that no line can be kept under it. */
+export function readAsk(
+  text: string,
+  coins: CoinWords,
+  saved: SavedLines = NOTHING_SAVED,
+  opens: (word: string) => boolean = () => false,
+): SearchAsk | null {
   const read = (line: string) => readLine(line, coins);
-  return readSave(text, coins, isPlain, read) ?? readForget(text, saved) ?? readByName(text, coins, saved, read) ?? read(text);
+  return (
+    readSave(text, coins, (word) => isPlain(word) || opens(word), read) ??
+    readForget(text, saved) ??
+    readByName(text, coins, saved, read) ??
+    read(text) ??
+    readConvert(text, coins)
+  );
 }
 
 /** "scalp eth 500": the line kept under that name, for another coin or with another figure. Anything that doesn't fit makes it nothing. */
@@ -300,7 +326,7 @@ function readByName(text: string, coins: CoinWords, saved: SavedLines, read: (li
     !figure ? said : { in: figure.dollars ? 'dollars' : said && said.in !== 'share' ? said.in : 'either', amount: figure.amount };
   switch (ask.verb) {
     case 'plan': {
-      const priced = ask.entry !== null || ask.bare !== null || ask.stop?.unit === 'price' || ask.target?.unit === 'price';
+      const priced = ask.entry !== null || ask.bare !== null || (ask.stop && ask.stop.unit !== 'percent') || ask.target?.unit === 'price';
       if (elsewhere && priced) return no('prices');
       if (percent !== null) return no('figure');
       if (!figure) return { ...ask, coin: on };
@@ -330,6 +356,12 @@ function readByName(text: string, coins: CoinWords, saved: SavedLines, read: (li
 }
 
 function readLine(text: string, coins: CoinWords): SearchAsk | null {
+  const ask = readWords(text, coins);
+  const later = AT_THE_OPEN.exec(text.toLowerCase())?.[0];
+  return ask && later && !ask.unread.length && ask.verb !== 'risk' ? { ...ask, unread: [later] } : ask;
+}
+
+function readWords(text: string, coins: CoinWords): SearchAsk | null {
   const waits = readWait(text, coins);
   if (waits !== 'no condition') return waits;
   const risk = readRisk(text, coins);
@@ -362,6 +394,11 @@ function readPieces(pieces: readonly Piece[]): PlainAsk | null {
   let side: 'buy' | 'sell' | null = null;
   const unread: string[] = [];
   const filler = FILLER[verb === 'buy' || verb === 'sell' ? 'trade' : verb];
+  /** "Add a stop to my btc" is about the stop. "Add to my btc, stop 1500" and "place btc long stop 1500" ask for a trade as well. */
+  const aboutTrade = (at: number): boolean => {
+    const stop = pieces.findIndex((later, j) => j > at && later.is === 'word' && STOP.has(later.text));
+    return stop < 0 || pieces.slice(at + 1, stop).some((one) => one.is !== 'coin' && !(one.is === 'word' && NAMES_ONE.has(one.text)));
+  };
   const trading = verb === 'buy' || verb === 'sell';
   const priced = verb === 'alert' || verb === 'stop';
 
@@ -402,23 +439,37 @@ function readPieces(pieces: readonly Piece[]): PlainAsk | null {
         else unread.push(word);
       } else if (trading && FUTURES.has(word)) venue = 'futures';
       else if (trading && word === 'spot') venue = 'spot';
-      else if (verb === 'cancel' && (BUY.has(word) || SELL.has(word))) side = BUY.has(word) ? 'buy' : 'sell';
+      // An order buys or sells. "My short" is a position, and the stop of a long sells as well.
+      else if (verb === 'cancel' && !FUTURES_ONLY.has(word) && (BUY.has(word) || SELL.has(word))) side = BUY.has(word) ? 'buy' : 'sell';
       else if (verb === 'alert' && (ABOVE.has(word) || BELOW.has(word))) crosses = ABOVE.has(word) ? 'above' : 'below';
+      else if (verb === 'stop' && ADDS.has(word) && aboutTrade(i)) unread.push(word);
       else if (!filler.has(word) && !(verb === 'stop' && STOP.has(word))) unread.push(word);
     }
   }
 
+  const said = (word: string) => pieces.some((piece) => piece.is === 'word' && piece.text === word);
+  const [long, short] = [said('long'), said('short')];
+  const named = long === short ? {} : { side: long ? ('long' as const) : ('short' as const) };
+  if (long && short && !unread.length && (verb === 'close' || verb === 'stop')) unread.push('long short');
   switch (verb) {
-    case 'cancel':
-      return { verb, coin, side, unread };
-    case 'close':
-      return { verb, coin, percent: percent ?? 100, unread };
+    case 'cancel': {
+      const limits = said('limit') || said('limits');
+      const one = said('order') && !['orders', 'every', ...EVERYTHING].some(said);
+      return { verb, coin, side, ...(limits ? { limits } : {}), ...(one ? { one } : {}), unread };
+    }
+    case 'close': {
+      const every = coin === null && percent === 100 && [...EVERYTHING].some(said) && !long && !short;
+      return { verb, coin, percent: percent ?? 100, ...named, ...(every ? { every } : {}), unread };
+    }
     case 'alert':
       return { verb, coin, price: amount?.amount ?? null, crosses, unread };
     case 'stop':
-      return { verb, coin, price: amount?.amount ?? null, unread };
+      return { verb, coin, price: amount?.amount ?? null, ...named, unread };
     case 'buy':
     case 'sell':
+      // Selling half is getting out of half. A short is a new trade, and half of nothing says no size.
+      if (percent !== null && said('some')) unread.push('some');
+      if (percent !== null && verbWord?.is === 'word' && verbWord.text === 'short') unread.push(`${verbWord.text} ${percent}%`);
       return {
         verb,
         venue,
@@ -441,6 +492,8 @@ const WAIT_FILLER = words(
   `${POLITE} price candle candles bar bars it its it's is are be goes go gets get trades moves at than usd usdc dollar dollars $`,
 );
 const JOINS = words(', then and ask');
+/** What may stand before "when" in a sentence that starts with it. "Some of my" may not: it is a part of what follows. */
+const BEFORE_IF = words(`${POLITE} market ,`);
 const ACTS: ReadonlySet<string> = new Set(
   [BUY, SELL, CLOSE, STOP, CANCEL, ALERT, words('put set move add place let')].flatMap((set) => [...set]),
 );
@@ -476,7 +529,7 @@ function readWait(text: string, coins: CoinWords): SearchAsk | null | 'no condit
   for (const [name, frame] of FRAMES) said = said.replaceAll(name, ` ${FRAME_MARK}${frame} `);
   said = said.replaceAll(/[<>]=?|[≤≥]/g, ' $& ').replaceAll(/[,;:.!?…]+(?=\s|$)|,(?=[a-z])/g, ' , ');
   const pieces = piecesOf(said, coins, false, WAIT_WORDS);
-  const start = pieces.findIndex((piece) => !(piece.is === 'word' && (FILLER.trade.has(piece.text) || piece.text === ',')));
+  const start = pieces.findIndex((piece) => !(piece.is === 'word' && BEFORE_IF.has(piece.text)));
   const at = pieces.findIndex((piece) => IF.has(wordOf(piece) ?? ''));
   if (at < 0) return 'no condition';
   if (at === start) return conditionThenAct(pieces.slice(at + 1));
@@ -580,10 +633,15 @@ export function namedCoin(text: string, coins: CoinWords): string | null {
 }
 
 const NEAR_LETTERS = 3;
+/**
+ * The coin a word was meant to be, when it is one slip away from its name. A word this box knows is not a slip ("save" is not Aave), and
+ * neither is one that starts with another letter: that is the letter people get right, and "make" is not Cake.
+ */
 export function nearestCoin(text: string, coins: CoinWords): string | null {
   const typed = text.trim().toLowerCase();
-  if (typed.length < NEAR_LETTERS) return null;
-  for (const [word, coin] of coins) if (word.length >= NEAR_LETTERS && oneSlipApart(typed, word)) return coin;
+  if (typed.length < NEAR_LETTERS || coins.has(typed) || isPlain(typed) || isPlanWord(typed)) return null;
+  for (const [word, coin] of coins)
+    if (word.length >= NEAR_LETTERS && (typed[0] === word[0] || typed[0] === word[1]) && oneSlipApart(typed, word)) return coin;
   return null;
 }
 

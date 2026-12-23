@@ -101,6 +101,7 @@ export const SERVED_ROUTES: readonly string[] = [
   'GET /api/v1/venue/agent-accounts/:id private trade:read',
   'GET /api/v1/venue/agent-accounts/connections private trade:read',
   'GET /api/v1/venue/agent-accounts/connections/:keyId/activity private trade:read',
+  'GET /api/v1/venue/agent-accounts/opening private trade:read',
   'GET /api/v1/venue/agent-accounts/terms private trade:read',
   'GET /api/v1/venue/agents private trade:read',
   'GET /api/v1/venue/analytics public trade:read',

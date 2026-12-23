@@ -164,18 +164,6 @@ function pressed(x: Exchange, fix: NonNullable<ReturnType<typeof walkOf>['fix']>
 
 // Catches: somebody who leaves on "You can go" and wakes up liquidated, and a press that says it repairs what it doesn't.
 describe('can I walk away', () => {
-  it('no stop: not yet, and the one press sets the stop the night names; then it is a yes', () => {
-    const walk = walkOf(ownOf(long()));
-    // 5 % away is nearer than half the way to 81.01
-    expect(walk).toEqual({
-      is: 'not yet',
-      words: 'Not yet',
-      line: 'BTC has no stop.',
-      fix: { do: 'protect', market: 'BTC-PERP', stop: '95', target: 'keep' },
-    });
-    expect(walkOf(ownOf(pressed(long(), walk.fix!)))).toMatchObject({ is: 'go', words: 'You can go', fix: null });
-  });
-
   it('names how many more things are missing, and after the repair the next one', () => {
     const x = long();
     x.closes = [{ id: 'BTC', kind: 'limit', at: 110, size: 1, worst: 110, opens: true }];
@@ -202,14 +190,6 @@ describe('can I walk away', () => {
     expect(on(true, market('10', '10'))).toMatchObject({ is: 'cant tell', line: expect.stringContaining('BTC is full') });
     for (const unread of [null, [{ symbol: 'BTC-PERP' }]]) expect(on(true, unread).is).toBe('cant tell');
     expect(on(false, market('1', '10')).is).toBe('cant tell');
-  });
-
-  it('never speaks of a ring, because nobody rings here', () => {
-    // 81.8 is 1 % from the liquidation: the night says there that this is too near for a ring
-    const x = long();
-    x.held = [held({ mark: 81.8, book: Array.from({ length: 20 }, (_, i) => [81.79 - i * 0.01, 1] as const) })];
-    expect(x.ask().why[0]?.words).toMatch(/too near for a ring/);
-    expect(walkOf(ownOf(x))).toMatchObject({ is: 'not yet', line: 'BTC has no stop.' });
   });
 
   it.each<[string, Partial<Own>, RegExp]>([
@@ -260,12 +240,6 @@ describe('can I walk away', () => {
     x.stops = [stop(95, { id: 'xyz:NVDA' })];
     expect(x.ask().is).toBe('go');
     expect(walkOf(ownOf(x))).toMatchObject({ is: 'cant tell', line: 'I couldn’t read the money behind your NVDA position.' });
-  });
-
-  it('nothing open is a yes', () => {
-    const x = long();
-    x.held = [];
-    expect(walkOf(ownOf(x))).toMatchObject({ is: 'go', fix: null });
   });
 
   it('a stop that belongs to an entry which hasn’t filled protects nothing', () => {

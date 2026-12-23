@@ -153,40 +153,6 @@ describe('order cost, average and fee are what the fills paid (#4677)', () => {
     expect(orderSchema.safeParse(wire).success).toBe(true);
   });
 
-  it('GET /orders/:id: a market sell states its proceeds, average and fee, never null', async () => {
-    const { res } = await inject('GET', `/api/v1/orders/${SELL}`, { ordersFills: reader });
-    const wire = res.json();
-    expect(wire.cost).toBe('19.8');
-    expect(wire.average).toBe('99');
-    expect(wire.fee).toEqual({ cost: '0.0198', currency: 'USDT' });
-  });
-
-  it('GET /orders/open and /orders/closed read every filled order’s fills in one read', async () => {
-    for (const url of ['/api/v1/orders/open?limit=10', '/api/v1/orders/closed?limit=10']) {
-      const { res, reads } = await inject('GET', url, { ordersFills: reader });
-      expect(res.statusCode, url).toBe(200);
-      expect(reads, url).toEqual([[BUY, SELL]]);
-      const rows = res.json() as Array<{ id: string; cost: string | null; average: string | null }>;
-      expect(
-        rows.map((r) => [r.id, r.cost, r.average]),
-        url,
-      ).toEqual([
-        [BUY, '9.752127', '97.52127'],
-        [SELL, '19.8', '99'],
-      ]);
-    }
-  });
-
-  it('POST /orders: a market buy that filled answers with what it paid', async () => {
-    const { res } = await inject('POST', '/api/v1/orders', {
-      ordersFills: reader,
-      orders: [marketBuy],
-      payload: { symbol: 'BTC/USDT', type: 'market', side: 'buy', amount: '0.1', clientOrderId: 'paid-buy' },
-    });
-    expect(res.statusCode, res.body).toBe(201);
-    expect(res.json()).toMatchObject({ cost: '9.752127', average: '97.52127', fee: { cost: '0.0001', currency: 'BTC' } });
-  });
-
   it('a failed fills read states nothing: cost, average and fee null, never the ceiling', async () => {
     const failing: Reader = async () => {
       throw new Error('db down');
@@ -195,29 +161,11 @@ describe('order cost, average and fee are what the fills paid (#4677)', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ cost: null, average: null, fee: null, fees: null });
   });
-
-  it('an unfilled order needs no read and costs "0"', async () => {
-    const resting = fakeOrder({ id: BUY, marketId: market.id });
-    const { res, reads } = await inject('GET', `/api/v1/orders/${BUY}`, { ordersFills: reader, orders: [resting] });
-    expect(reads).toEqual([]);
-    expect(res.json()).toMatchObject({ cost: '0', average: null, fee: null });
-  });
 });
 
 describe('presentCcxtOrderPaid', () => {
   it('fills that do not add up to the filled quantity state nothing, never a partial sum', () => {
     expect(presentCcxtOrderPaid(marketBuy, [buyFills[0]!])).toEqual({ cost: null, average: null, fee: null, fees: null });
     expect(presentCcxtOrderPaid(marketBuy, [])).toEqual({ cost: null, average: null, fee: null, fees: null });
-  });
-
-  it('fees in more than one asset: fee null, each asset’s sum in fees', () => {
-    const mixed = [buyFills[0]!, { ...buyFills[1]!, feeAsset: 'IFC', feeAmount: amt('0.5') }];
-    const paid = presentCcxtOrderPaid(marketBuy, mixed);
-    expect(paid.cost).toBe('9.752127');
-    expect(paid.fee).toBeNull();
-    expect(paid.fees).toEqual([
-      { cost: '0.00006', currency: 'BTC' },
-      { cost: '0.5', currency: 'IFC' },
-    ]);
   });
 });

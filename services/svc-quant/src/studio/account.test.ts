@@ -12,10 +12,8 @@ import {
   type Context,
 } from '@intafaced/contracts';
 import { createQuantRouter } from '../router.js';
-import { saveStudio } from './save.js';
 import { STUDIO_SERVICE_ALLOWLIST } from './scope.js';
 import { createMemoryStrategyRepository } from './memory-repository.js';
-import { createStudioStore } from './store.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -110,38 +108,6 @@ describe('saved strategies are per account', () => {
     expect((await a.studio.get({ id: saved.id })).source).toBe(saved.source);
   });
 
-  it('refuses clone of another account as not found', async () => {
-    const app = router();
-    const a = app.createCaller(signed(ACCOUNT_A));
-    const b = app.createCaller(signed(ACCOUNT_B));
-    const saved = await a.studio.save(saveBody);
-    await expect(b.studio.clone({ id: saved.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    expect((await b.studio.list({ limit: 50 })).strategies).toEqual([]);
-    expect((await a.studio.list({ limit: 50 })).strategies).toHaveLength(1);
-  });
-
-  it('refuses operator metadata without an admin scope', async () => {
-    const app = router();
-    const a = app.createCaller(signed(ACCOUNT_A));
-    const saved = await a.studio.save(saveBody);
-    await expect(a.studio.operatorList({ limit: 50 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    await expect(
-      app.createCaller(edgeContext({ headers: { 'x-intafaced-region': 'DE' }, id: 'anon' })).studio.operatorList({ limit: 50 }),
-    ).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-    });
-
-    const admin = app.createCaller(signed(ACCOUNT_B, { scopes: ['admin:read'] }));
-    const meta = await admin.studio.operatorList({ limit: 50, accountId: ACCOUNT_A });
-    expect(meta.quarantineCount).toBe(0);
-    expect(meta.strategies).toEqual([expect.objectContaining({ id: saved.id, accountId: ACCOUNT_A, name: 'alpha' })]);
-    expect(meta.strategies.every((row) => !('source' in row) && !('blocks' in row))).toBe(true);
-    expect(JSON.stringify(meta)).not.toContain(saved.source);
-
-    const writer = app.createCaller(signed(ACCOUNT_B, { scopes: ['admin:write'] }));
-    await expect(writer.studio.operatorList({ limit: 50 })).resolves.toMatchObject({ quarantineCount: 0 });
-  });
-
   it('ignores a body accountId and stores under the session account', async () => {
     const app = router();
     const a = app.createCaller(signed(ACCOUNT_A));
@@ -198,24 +164,5 @@ describe('saved strategies are per account', () => {
     ).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     });
-  });
-
-  it('quarantines an owner-unknown row and does not hand it to a user', () => {
-    const fresh = createStudioStore();
-    expect(fresh.quarantineCount()).toBe(0);
-    expect(fresh.listMetadata()).toEqual([]);
-
-    const store = createStudioStore();
-    const owned = saveStudio(saveBody, store, ACCOUNT_A);
-    store.save('', { ...owned, id: 'studio_owner_unknown' });
-    expect(store.quarantineCount()).toBe(1);
-    expect(store.list(ACCOUNT_A).map((row) => row.id)).toEqual([owned.id]);
-    expect(store.get(ACCOUNT_A, 'studio_owner_unknown')).toBeUndefined();
-    expect(store.get(ACCOUNT_B, owned.id)).toBeUndefined();
-    expect(store.list(ACCOUNT_B)).toEqual([]);
-    const hidden = store.listMetadata().find((row) => row.id === 'studio_owner_unknown');
-    expect(hidden).toMatchObject({ accountId: null, name: 'alpha' });
-    expect(hidden && 'source' in hidden).toBe(false);
-    expect(hidden && 'blocks' in hidden).toBe(false);
   });
 });

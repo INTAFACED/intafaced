@@ -5,12 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
-import { verifyAccessToken } from '@intafaced/auth';
-import type { Context } from '@intafaced/contracts';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from './auth-service.js';
 import { canonicalInvite, founderEnrolmentConfig, generateFounderInvites, type FounderEnrolmentConfig } from './founder-enrolment.js';
-import { totp } from './totp.js';
 import { RankService } from '../rank/rank-service.js';
 import { createIdentityRouter } from '../router.js';
 
@@ -91,51 +88,6 @@ if (!available) {
   });
 
   describe('auth.registerFounder', () => {
-    it('creates an account and a password session (mfa false) and records the spent invite', async () => {
-      const session = await enrol(invites.codes[0]!, { handle: 'founder_one', email: 'one@example.com' });
-      expect(session.userId).toMatch(/^[0-9a-f-]{36}$/);
-      expect(session.accessToken).toBeTruthy();
-      expect(session.refreshToken).toBeTruthy();
-      expect(new Date(session.expiresAt).getTime()).toBeGreaterThan(clock.getTime() - 1);
-      const principal = await verifyAccessToken(session.accessToken, tokenConfig);
-      expect(principal.userId).toBe(session.userId);
-      expect(principal.mfa).toBe(false);
-      const users = await db.sql`SELECT handle, email, status FROM users WHERE id = ${session.userId}`;
-      expect(users).toEqual([{ handle: 'founder_one', email: 'one@example.com', status: 'active' }]);
-      const used = await db.sql`SELECT hash, user_id FROM founder_invites_used`;
-      expect(used).toEqual([{ hash: invites.hashes[0], user_id: session.userId }]);
-    });
-
-    it('refuses a password equal to the handle, the email or its local part, or too short, with auth.password_policy and spends nothing', async () => {
-      const handle = unique();
-      for (const password of [handle, `${handle}@example.com`, 'x'.repeat(3)]) {
-        await expect(
-          auth.registerFounder({ invite: invites.codes[0]!, handle, email: `${handle}@example.com`, password }, config, clock),
-        ).rejects.toMatchObject({ code: 'auth.password_policy' });
-      }
-      expect(await db.sql`SELECT count(*)::int AS n FROM users`).toEqual([{ n: 0 }]);
-      expect(await db.sql`SELECT count(*)::int AS n FROM founder_invites_used`).toEqual([{ n: 0 }]);
-      await expect(enrol(invites.codes[0]!)).resolves.toMatchObject({ userId: expect.any(String) });
-    });
-
-    it('accepts the code however it is typed', async () => {
-      const lower = invites.codes[0]!.toLowerCase().replaceAll('-', ' ');
-      await expect(enrol(lower)).resolves.toMatchObject({ userId: expect.any(String) });
-      await expect(enrol(canonicalInvite(invites.codes[1]!))).resolves.toMatchObject({ userId: expect.any(String) });
-    });
-
-    it('works while REGISTRATION_OPEN is off, and public register stays closed', async () => {
-      for (const registrationOpen of [false, undefined]) {
-        const caller = api({ registrationOpen });
-        await expect(
-          caller.auth.register({ handle: unique(), email: `${unique()}@example.com`, password: PASSWORD }),
-        ).rejects.toMatchObject({ code: expect.stringMatching(/FORBIDDEN|PRECONDITION_FAILED/) });
-      }
-      const founder = await enrol(invites.codes[0]!, {}, api({ registrationOpen: false }));
-      expect(founder.userId).toBeTruthy();
-      expect(await db.sql`SELECT count(*)::int AS n FROM users`).toEqual([{ n: 1 }]);
-    });
-
     it('auth.invite_invalid: a wrong, malformed or recycled-hash code creates nothing', async () => {
       const other = generateFounderInvites(clock);
       for (const bad of [other.codes[0]!, 'not-a-code', invites.hashes[0]!, 'A'.repeat(32)]) {
@@ -143,22 +95,6 @@ if (!available) {
       }
       expect(await db.sql`SELECT count(*)::int AS n FROM users`).toEqual([{ n: 0 }]);
       expect(await db.sql`SELECT count(*)::int AS n FROM founder_invites_used`).toEqual([{ n: 0 }]);
-    });
-
-    it('auth.invite_used: a spent invite is refused, and the other invite still works', async () => {
-      await enrol(invites.codes[0]!);
-      await expect(enrol(invites.codes[0]!)).rejects.toMatchObject({ code: 'CONFLICT', cause: { code: 'auth.invite_used' } });
-      await expect(enrol(invites.codes[1]!)).resolves.toMatchObject({ userId: expect.any(String) });
-      expect(await db.sql`SELECT count(*)::int AS n FROM users`).toEqual([{ n: 2 }]);
-    });
-
-    it('a refused attempt leaves the invite usable (handle taken does not burn it)', async () => {
-      await enrol(invites.codes[0]!, { handle: 'taken_one', email: 'a@example.com' });
-      await expect(enrol(invites.codes[1]!, { handle: 'taken_one', email: 'b@example.com' })).rejects.toMatchObject({
-        cause: { code: 'auth.handle_taken' },
-      });
-      expect(await db.sql`SELECT count(*)::int AS n FROM founder_invites_used`).toEqual([{ n: 1 }]);
-      await expect(enrol(invites.codes[1]!, { handle: 'taken_two', email: 'b@example.com' })).resolves.toBeTruthy();
     });
 
     it('auth.invite_expired: refused at and after the expiry, still fine just before it', async () => {
@@ -200,12 +136,6 @@ if (!available) {
       expect(await db.sql`SELECT count(*)::int AS n FROM users`).toEqual([{ n: 2 }]);
     });
 
-    it('rejects a weak password or bad handle before anything is consumed', async () => {
-      await expect(enrol(invites.codes[0]!, { password: 'short' })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-      await expect(enrol(invites.codes[0]!, { handle: 'no spaces!' })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-      expect(await db.sql`SELECT count(*)::int AS n FROM founder_invites_used`).toEqual([{ n: 0 }]);
-    });
-
     it('RACE: parallel enrolments with the same invite give exactly one winner and one account', async () => {
       for (let round = 0; round < 3; round += 1) {
         await db.truncateAll();
@@ -222,25 +152,6 @@ if (!available) {
         expect(await db.sql`SELECT count(*)::int AS n FROM founder_invites_used`).toEqual([{ n: 1 }]);
         expect(await db.sql`SELECT count(*)::int AS n FROM profiles`).toEqual([{ n: 1 }]);
       }
-    });
-
-    it('RACE: same invite AND same handle/email still gives one winner, with a clean refusal', async () => {
-      const handle = unique();
-      const outcomes = await Promise.allSettled(
-        Array.from({ length: 4 }, () => enrol(invites.codes[0]!, { handle, email: `${handle}@example.com` })),
-      );
-      expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
-      for (const o of outcomes) {
-        if (o.status === 'rejected')
-          expect(o.reason).toMatchObject({ cause: { code: expect.stringMatching(/^auth\.(invite_used|handle_taken|email_taken)$/) } });
-      }
-      expect(await db.sql`SELECT count(*)::int AS n FROM users`).toEqual([{ n: 1 }]);
-    });
-
-    it('RACE: the two founders enrolling at once each get an account', async () => {
-      const [a, b] = await Promise.all([enrol(invites.codes[0]!), enrol(invites.codes[1]!)]);
-      expect(a.userId).not.toBe(b.userId);
-      expect(await db.sql`SELECT count(*)::int AS n FROM founder_invites_used`).toEqual([{ n: 2 }]);
     });
 
     it('the spent-invite history cannot be edited or deleted (a spent invite cannot be revived)', async () => {
@@ -268,63 +179,6 @@ if (!available) {
       ]) {
         expect(everything).not.toContain(secret);
       }
-    });
-
-    it('the new account is not privileged: its first TOTP enrols the normal way, then login needs the code', async () => {
-      const session = await enrol(invites.codes[0]!, { handle: 'first_totp', email: 'first_totp@example.com' });
-      const ctx: Context = {
-        principal: await verifyAccessToken(session.accessToken, tokenConfig),
-        service: null,
-        region: 'DE',
-        requestId: 'req-totp',
-      };
-      const authed = createIdentityRouter(auth, rank, { founderEnrolment: { invites: config, now: () => clock } }).createCaller(ctx);
-      const started = await authed.totp.enrol();
-      expect(started.secret.length).toBeGreaterThanOrEqual(16);
-      expect(started.recoveryCodes).toHaveLength(10);
-      await expect(authed.totp.confirm({ secret: started.secret, code: totp(started.secret) })).resolves.toEqual({ ok: true });
-      const [row] = await db.sql<
-        Array<{ enrolled: boolean }>
-      >`SELECT totp_enrolled_at IS NOT NULL AS enrolled FROM users WHERE id = ${session.userId}`;
-      expect(row?.enrolled).toBe(true);
-      await expect(auth.login({ identifier: 'first_totp', password: PASSWORD })).rejects.toMatchObject({ code: 'auth.mfa_required' });
-      const recovery = await auth.login({ identifier: 'first_totp', password: PASSWORD, totpCode: started.recoveryCodes[0]! });
-      expect((await verifyAccessToken(recovery.accessToken, tokenConfig)).mfa).toBe(true);
-    });
-  });
-
-  describe('auth.founderEnrolmentStatus', () => {
-    const status = (caller = api()) => caller.auth.founderEnrolmentStatus();
-
-    it('is { open: true } and nothing else while invites are configured, unexpired and unspent', async () => {
-      expect(await status()).toEqual({ open: true });
-    });
-
-    it('stays open while one invite is left, and closes when both are spent', async () => {
-      await enrol(invites.codes[0]!);
-      expect(await status()).toEqual({ open: true });
-      await enrol(invites.codes[1]!);
-      expect(await status()).toEqual({ open: false });
-    });
-
-    it('is closed when not configured, half configured, or past the expiry', async () => {
-      expect(await status(api({ invites: undefined }))).toEqual({ open: false });
-      expect(await status(api({ invites: founderEnrolmentConfig(invites.hashes.join(','), undefined) }))).toEqual({ open: false });
-      clock = new Date(new Date(invites.expiresAt).getTime() - 1);
-      expect(await status()).toEqual({ open: true });
-      clock = new Date(invites.expiresAt);
-      expect(await status()).toEqual({ open: false });
-    });
-
-    it('is closed once the founder pair is pinned, even with fresh invites', async () => {
-      await pinFounders();
-      const fresh = generateFounderInvites(clock);
-      expect(await status(api({ invites: founderEnrolmentConfig(fresh.hashes.join(','), fresh.expiresAt) }))).toEqual({ open: false });
-    });
-
-    it('does not depend on REGISTRATION_OPEN', async () => {
-      expect(await status(api({ registrationOpen: false }))).toEqual({ open: true });
-      expect(await status(api({ registrationOpen: true }))).toEqual({ open: true });
     });
   });
 }

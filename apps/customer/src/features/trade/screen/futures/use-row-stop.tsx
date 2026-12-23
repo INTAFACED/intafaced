@@ -15,7 +15,7 @@ import { useSummit } from '../summit/summit-context';
 import { movedOrder, withAcceptedMoves } from './accepted-moves';
 import { useAtMarks } from './at-mark';
 import { useBalance } from './desk-view';
-import { closableSize, feeBasis, netAt, restingExits } from './exit-figures';
+import { closableSize, feeBasis, lateStop, netAt, restingExits } from './exit-figures';
 import { ExitLineReview, type ExitReview } from './ExitLineReview';
 import { exitLinesCopy } from './exit-lines-copy';
 import { lostStop } from './lost-stop';
@@ -29,7 +29,6 @@ import {
   entryStop,
   nearestFirst,
   openingStopPrice,
-  pastLiquidation,
   stepOf,
   stepped,
   type PickedStop,
@@ -38,6 +37,7 @@ import { signedText } from './signed';
 import { distanceWhenSet } from './stop-distance';
 import { useExitFacts, type ExitDraft } from './use-exit-facts';
 import { useExitSend } from './use-exit-send';
+import { OldExitKey } from './use-old-exit';
 
 type Held = { readonly stop: PickedStop; readonly cameFrom: string | null };
 
@@ -290,7 +290,7 @@ export function useRowStop({
     const liquidation = position?.liquidationPrice.known ? position.liquidationPrice.value : null;
     const warns = passed
       ? t('Price passed', { ...of, price: price(to) })
-      : position && liquidation !== null && pastLiquidation(position, to)
+      : position && liquidation !== null && lateStop(position, to)
         ? t('Past liquidation', { ...of, price: price(liquidation) })
         : wider && asked
           ? t('Wider asks')
@@ -330,9 +330,11 @@ export function useRowStop({
     const text = problem ?? said ?? sent.note?.text;
     if (!text) return null;
     const good = !problem && !said && sent.note?.tone === 'good';
+    const old = !problem && !said ? sent.note?.old : undefined;
     return (
       <p className={`lt-note ${good ? 'lt-note-good' : 'lt-note-bad'} pd-stop-said`} role="status" data-testid="row-stop-note">
         {text}
+        {old ? <OldExitKey old={old} takeOff={sent.takeOldOff} /> : null}
       </p>
     );
   }

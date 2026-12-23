@@ -1,6 +1,7 @@
 import { useCallback, useContext, useMemo, useState } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
 import { navigate } from '../../../../app/location';
+import { movedOn } from '../../../../shared/asked-now';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useWhenSet } from '../../../../shared/outside';
 import { VerifyFirstNote } from '../../../../shared/verify-first';
@@ -37,6 +38,8 @@ import { deskCopy } from './desk-copy';
 import { TicketPreview } from './TicketPreview';
 import { EntryExits } from './EntryExits';
 import { FiredExits } from './FiredExits';
+import { BEFORE_WALLET } from './access-draft';
+import { KeptOrder } from './KeptOrder';
 import type { TicketFill } from './VenueTicket';
 import { limitTimeInForce, ticketTimeInForce, useDeskView, type DeskEvents } from './desk-view';
 import type { AccountNow, ChartLayers, DeskFrame } from './desk-parts';
@@ -224,7 +227,7 @@ export function Contracts({
             chooseTif={(tif) => chooseTifOn({ symbol: market.symbol, tif })}
             approval={
               owner && needsSession
-                ? (cancel) => <ApproveDeskSheet session={session} owner={owner} status={status} onClose={cancel} />
+                ? (cancel, byKey) => <ApproveDeskSheet session={session} owner={owner} status={status} byKey={byKey} onClose={cancel} />
                 : null
             }
             feeWait={feeWait}
@@ -309,7 +312,10 @@ export function Contracts({
           status,
           market,
           perps,
-          choose,
+          choose: (symbol) => {
+            movedOn();
+            choose(symbol);
+          },
           header,
           alerts: (
             <>
@@ -317,6 +323,7 @@ export function Contracts({
               {unlistedNotice}
               {entryExits}
               {owner && desktop ? <FiredExits owner={owner} /> : null}
+              {desktop ? <KeptOrder owner={owner ?? BEFORE_WALLET} venue={status.venue} symbol={market.symbol} /> : null}
             </>
           ),
           listing,

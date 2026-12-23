@@ -11,42 +11,12 @@ export type ActionApprovalKind = z.infer<typeof actionApprovalKindSchema>;
 export const SAME_PERSON_ACTION_TYPES = [
   'bank.step_up.transfers.toUser',
   'bank.step_up.transfers.create',
-  'bank.step_up.transfers.scheduleToUser',
   'bank.step_up.transfers.schedule',
-  'bank.step_up.business.runPayroll',
-  'bank.step_up.business.proposeTransfer',
-  'bank.step_up.business.approve',
-  'bank.step_up.business.addMember',
-  'bank.step_up.business.removeMember',
-  'bank.step_up.business.setMemberRole',
-  'bank.step_up.businessTeam.propose',
-  'bank.step_up.businessTeam.approve',
-  'bank.step_up.businessTeam.invite',
-  'bank.step_up.businessTeam.acceptInvite',
-  'bank.step_up.businessTeam.assignRole',
-  'bank.step_up.businessBills.pay',
-  'bank.step_up.businessPayouts.confirmRun',
-  'bank.step_up.businessPayouts.approveRun',
-  'bank.step_up.businessPayouts.payBatch',
-  'bank.step_up.businessCards.approveAndPay',
-  'bank.step_up.businessBooks.exportStatement',
   'bank.step_up.cards.unfreeze',
   'bank.step_up.cards.issue',
-  'bank.step_up.cards.setLimits',
-  'bank.step_up.cards.reveal',
-  'bank.step_up.cards.pinReveal',
-  'bank.step_up.cards.pinSet',
-  'bank.step_up.cards.activate',
-  'bank.step_up.cards.order',
-  'bank.step_up.cards.updateShipping',
-  'bank.step_up.ramps.offramp',
   'bank.step_up.ownMoves.toWallet',
-  'bank.step_up.ramps.setWithdrawDestination',
   'pay.step_up.payoutDestination.set',
   'pay.step_up.receivingWallet.save',
-  'bank.step_up.bills.pay',
-  'bank.step_up.bills.recurring',
-  'bank.step_up.global.send',
   'identity.step_up.email_change',
   'identity.step_up.phone_change',
   'identity.step_up.phone_remove',
@@ -84,13 +54,15 @@ export const SAME_PERSON_ACTION_TYPES = [
   'trade.step_up.venue.agentConnect',
   'trade.step_up.venue.agentLimits',
   'token.step_up.governance.setRole',
+  'agents.step_up.own.limits',
 ] as const;
 
 export function samePersonTargetService(
   actionType: string,
-): 'svc-bank' | 'svc-pay' | 'svc-identity' | 'svc-p2p' | 'svc-trade' | 'svc-token' {
+): 'svc-bank' | 'svc-pay' | 'svc-identity' | 'svc-p2p' | 'svc-trade' | 'svc-token' | 'svc-agents' {
   if (actionType.startsWith('pay.step_up.')) return 'svc-pay';
   if (actionType.startsWith('token.step_up.')) return 'svc-token';
+  if (actionType.startsWith('agents.step_up.')) return 'svc-agents';
   if (actionType.startsWith('trade.step_up.')) return 'svc-trade';
   if (actionType.startsWith('p2p.step_up.')) return 'svc-p2p';
   if (actionType.startsWith('identity.step_up.')) return 'svc-identity';

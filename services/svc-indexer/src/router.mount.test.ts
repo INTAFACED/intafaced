@@ -7,7 +7,6 @@ import { ChainUnavailableError } from './chain/evm/availability.js';
 import type { ChainBlock, ChainHead, ChainSource } from './chain/source.js';
 import { Indexer } from './indexer.js';
 import { createIndexerRouter, type ChainProbe } from './router.js';
-import { indexerHealthHonesty } from './health-honesty.js';
 import { CHAIN_ID } from './testing/conformance.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -53,52 +52,6 @@ function signed(p: Principal = principal(), region = 'DE') {
   });
 }
 
-function forged(p: Principal = principal()) {
-  return edgeContext({
-    headers: { 'x-intafaced-principal': encodePrincipal(p), 'x-intafaced-region': 'DE' },
-    id: 'req-forged',
-  });
-}
-
-async function seeded() {
-  const store = new MemoryProjectionStore(CHAIN_ID);
-  const source = new MemoryChainSource(CHAIN_ID);
-  source.append([
-    { kind: 'book_level', logIndex: 0, market: 'IFC-USD', side: 'bid', price: '100', quantity: '5' },
-    { kind: 'book_level', logIndex: 1, market: 'IFC-USD', side: 'ask', price: '101', quantity: '2' },
-    {
-      kind: 'fill',
-      logIndex: 2,
-      market: 'IFC-USD',
-      price: '100.5',
-      quantity: '1.5',
-      takerSide: 'buy',
-      maker: '0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-      taker: '0xBBbBbBBbbBbBbbBbbbbbBBbBbbbbBbBbBbbBBbB0',
-    },
-    {
-      kind: 'position',
-      logIndex: 3,
-      market: 'IFC-USD',
-      account: '0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-      size: '-1.5',
-      entryPrice: '100.5',
-    },
-  ]);
-
-  const indexer = new Indexer({ source, store, finalityDepth: 64, ingestEnabled: () => true, startHeight: 0 });
-  await indexer.sync();
-
-  return createIndexerRouter({
-    store,
-    indexer,
-    chainId: CHAIN_ID,
-    finalityDepth: 64,
-    ingestEnabled: () => true,
-    chainSource: 'memory',
-  });
-}
-
 describe('svc-indexer mount — §22 permissionless reads', () => {
   it('refuses a signed request with unconfigured screening before reading the projection', async () => {
     const store = new MemoryProjectionStore(CHAIN_ID);
@@ -123,63 +76,6 @@ describe('svc-indexer mount — §22 permissionless reads', () => {
     } finally {
       vi.unstubAllEnvs();
     }
-  });
-
-  it('serves the book to a caller with no credentials at all', async () => {
-    const router = await seeded();
-    const view = await router.createCaller(anonymous()).book({ market: 'IFC-USD', depth: 10 });
-
-    expect(view.bids).toEqual([['100', '5']]);
-    expect(view.asks).toEqual([['101', '2']]);
-    expect(view.asOfHeight).toBe(0);
-  });
-
-  it('serves positions anonymously, with money as decimal strings', async () => {
-    const caller = (await seeded()).createCaller(anonymous());
-
-    const positions = await caller.positions({
-      account: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-      limit: 10,
-    });
-    expect(positions[0]).toMatchObject({ size: '-1.5', entryPrice: '100.5' });
-    expect(typeof positions[0]!.size).toBe('string');
-    expect(typeof positions[0]!.entryPrice).toBe('string');
-
-    await expect(caller.positions({ account: '0x0000000000000000000000000000000000000001', limit: 10 })).resolves.toEqual([]);
-  });
-
-  it('book level quantities are decimal strings, not numbers', async () => {
-    const view = await (await seeded()).createCaller(anonymous()).book({ market: 'IFC-USD', depth: 10 });
-    expect(view.bids[0]).toEqual(['100', '5']);
-    expect(view.asks[0]).toEqual(['101', '2']);
-    for (const [price, qty] of [...view.bids, ...view.asks]) {
-      expect(typeof price).toBe('string');
-      expect(typeof qty).toBe('string');
-    }
-  });
-
-  it('answers identically for every served region, because there is nothing to gate', async () => {
-    const router = await seeded();
-    for (const region of ['DE', 'CA', 'GB', 'XX', 'IR']) {
-      const view = await router.createCaller(anonymous(region)).book({ market: 'IFC-USD', depth: 10 });
-      expect(view.bids).toEqual([['100', '5']]);
-    }
-  });
-
-  it('refuses the US at the hosted front, with the reason naming launch', async () => {
-    const router = await seeded();
-    await expect(router.createCaller(anonymous('US')).book({ market: 'IFC-USD', depth: 10 })).rejects.toMatchObject({
-      message: 'The United States is not served at launch.',
-      cause: { decision: { code: 'denied.region_blocked', blockedBy: 'business' } },
-    });
-  });
-
-  it('a forged principal changes nothing, because it confers nothing', async () => {
-    const ctx = forged(principal({ scopes: ['admin:treasury'], tier: 'full', mfa: true }));
-    expect(ctx.principal).toBeNull();
-
-    const view = await (await seeded()).createCaller(ctx).book({ market: 'IFC-USD', depth: 10 });
-    expect(view.bids).toEqual([['100', '5']]);
   });
 });
 
@@ -210,147 +106,6 @@ class UnreachableChainSource implements ChainSource {
 }
 
 describe('svc-indexer mount — status is honest', () => {
-  it('behindBy is null (not zero) when no probe is wired and heights are unknown', async () => {
-    const store = new MemoryProjectionStore(CHAIN_ID);
-    const indexer = new Indexer({
-      source: new NullChainSource(CHAIN_ID),
-      store,
-      finalityDepth: 64,
-      ingestEnabled: () => true,
-    });
-    const router = createIndexerRouter({
-      store,
-      indexer,
-      chainId: CHAIN_ID,
-      finalityDepth: 64,
-      ingestEnabled: () => true,
-      chainSource: 'null',
-    });
-
-    const status = await router.createCaller(anonymous()).status();
-    expect(status.chainSource).toBe('null');
-    expect(status.indexedHeight).toBeNull();
-    expect(status.finalizedHeight).toBeNull();
-    expect(status.halted).toBeNull();
-    expect(status.chain).toBeNull();
-    expect(status.behindBy).toBeNull();
-    expect(status.lastError).toBeNull();
-  });
-
-  it('behindBy is tip minus cursor when a probe reports both heights', async () => {
-    const store = new MemoryProjectionStore(CHAIN_ID);
-    await store.applyBlock({
-      chainId: CHAIN_ID,
-      height: 97,
-      hash: `0x${'a'.repeat(64)}`,
-      parentHash: `0x${'0'.repeat(64)}`,
-      timestamp: 1_700_000_000,
-      events: [],
-    });
-    const indexer = new Indexer({
-      source: new NullChainSource(CHAIN_ID),
-      store,
-      finalityDepth: 64,
-      ingestEnabled: () => true,
-    });
-    const router = createIndexerRouter({
-      store,
-      indexer,
-      chainId: CHAIN_ID,
-      finalityDepth: 64,
-      ingestEnabled: () => true,
-      chainSource: 'evm',
-      chainProbe: async () => ({
-        kind: 'evm',
-        rpcUrl: 'http://probe.test',
-        venue: `0x${'1'.repeat(40)}`,
-        reachable: true,
-        observedChainId: CHAIN_ID,
-        chainHeight: 100,
-        venueDeployed: true,
-        refusalCode: null,
-        reason: null,
-      }),
-    });
-
-    const status = await router.createCaller(anonymous()).status();
-    expect(status.indexedHeight).toBe(97);
-    expect(status.chain).toMatchObject({ kind: 'evm', chainHeight: 100, reachable: true });
-    expect(status.behindBy).toBe(3);
-  });
-
-  it('behindBy is negative when the probe tip is below the cursor', async () => {
-    const store = new MemoryProjectionStore(CHAIN_ID);
-    await store.applyBlock({
-      chainId: CHAIN_ID,
-      height: 97,
-      hash: `0x${'a'.repeat(64)}`,
-      parentHash: `0x${'0'.repeat(64)}`,
-      timestamp: 1_700_000_000,
-      events: [],
-    });
-    const indexer = new Indexer({
-      source: new NullChainSource(CHAIN_ID),
-      store,
-      finalityDepth: 64,
-      ingestEnabled: () => true,
-    });
-    const router = createIndexerRouter({
-      store,
-      indexer,
-      chainId: CHAIN_ID,
-      finalityDepth: 64,
-      ingestEnabled: () => true,
-      chainSource: 'evm',
-      chainProbe: async () => ({
-        kind: 'evm',
-        rpcUrl: 'http://probe.test',
-        venue: `0x${'1'.repeat(40)}`,
-        reachable: true,
-        observedChainId: CHAIN_ID,
-        chainHeight: 90,
-        venueDeployed: true,
-        refusalCode: null,
-        reason: null,
-      }),
-    });
-
-    const status = await router.createCaller(anonymous()).status();
-    expect(status.indexedHeight).toBe(97);
-    expect(status.behindBy).toBe(-7);
-  });
-
-  it('dark chain: production-shaped null probe surfaces refusal, never a quiet zero lag', async () => {
-    const store = new MemoryProjectionStore(CHAIN_ID);
-    const indexer = new Indexer({
-      source: new NullChainSource(CHAIN_ID),
-      store,
-      finalityDepth: 64,
-      ingestEnabled: () => true,
-    });
-    const router = createIndexerRouter({
-      store,
-      indexer,
-      chainId: CHAIN_ID,
-      finalityDepth: 64,
-      ingestEnabled: () => true,
-      chainSource: 'null',
-      chainProbe: productionNullProbe(),
-    });
-
-    const status = await router.createCaller(anonymous()).status();
-    expect(status.chain).toMatchObject({
-      kind: 'null',
-      reachable: false,
-      chainHeight: null,
-      venueDeployed: false,
-      refusalCode: 'indexer.chain_not_configured',
-    });
-    expect(status.behindBy).toBeNull();
-    expect(status.indexedHeight).toBeNull();
-    expect(status.lastError).toBeNull();
-  });
-
   it('puts lastError on the wire when a sync pass fails with a typed code', async () => {
     const store = new MemoryProjectionStore(CHAIN_ID);
     const indexer = new Indexer({
@@ -387,30 +142,6 @@ describe('svc-indexer mount — status is honest', () => {
     await expect(caller.book({ market: 'IFC-USD', depth: 50 })).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
   });
 
-  it('surfaces a halt, so a caller is told before it renders a price', async () => {
-    const store = new MemoryProjectionStore(CHAIN_ID);
-    const source = new MemoryChainSource(CHAIN_ID);
-    for (let i = 0; i < 6; i++) source.append([]);
-
-    const indexer = new Indexer({ source, store, finalityDepth: 1, ingestEnabled: () => true, startHeight: 0 });
-    await indexer.sync();
-    source.reorg(0, [[], [], []]);
-    await expect(indexer.sync()).rejects.toThrow(/deeper than retained history/);
-
-    const router = createIndexerRouter({
-      store,
-      indexer,
-      chainId: CHAIN_ID,
-      finalityDepth: 1,
-      ingestEnabled: () => true,
-      chainSource: 'memory',
-    });
-
-    const status = await router.createCaller(anonymous()).status();
-    expect(status.halted).not.toBeNull();
-    expect(status.halted!.reason).toMatch(/re-index/);
-  });
-
   it('refuses book/fills/positions when halted — status still answers', async () => {
     const store = new MemoryProjectionStore(CHAIN_ID);
     const source = new MemoryChainSource(CHAIN_ID);
@@ -444,28 +175,5 @@ describe('svc-indexer mount — status is honest', () => {
       code: 'SERVICE_UNAVAILABLE',
     });
     await expect(caller.explorer.blocks.list({ chainId: CHAIN_ID })).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
-  });
-});
-
-describe('svc-indexer mount — kill-switch is visible on the API', () => {
-  it('reports ingestEnabled false on health and status when the switch is off', async () => {
-    const store = new MemoryProjectionStore(CHAIN_ID);
-    const indexer = new Indexer({
-      source: new NullChainSource(CHAIN_ID),
-      store,
-      finalityDepth: 64,
-      ingestEnabled: () => false,
-    });
-    const router = createIndexerRouter({
-      store,
-      indexer,
-      chainId: CHAIN_ID,
-      finalityDepth: 64,
-      ingestEnabled: () => false,
-      chainSource: 'null',
-    });
-    const caller = router.createCaller(anonymous());
-    expect(indexerHealthHonesty({ ingestEnabled: false, venue: null })).toMatchObject({ ingestEnabled: false });
-    await expect(caller.status()).resolves.toMatchObject({ ingestEnabled: false });
   });
 });

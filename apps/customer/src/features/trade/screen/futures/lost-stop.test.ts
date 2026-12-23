@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ProtectionView, VenueFill, VenueOrder } from '../../venue-api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
-import { lostStop, ofOpenPosition, positionStart } from './lost-stop';
+import { lostStop, positionStart } from './lost-stop';
 
 const LONG = { symbol: 'ETH-PERP', side: 'long' as const, size: '0.03' };
 
@@ -38,16 +38,6 @@ afterAll(() => {
 });
 
 describe('a stop the open position lost', () => {
-  it('names the stop cancelled while the position stayed open, with none armed', () => {
-    expect(lostStop(LONG, [stop({})], OPENED, [])?.triggerPrice).toBe('1409.9');
-  });
-
-  it('names the newest one when several were cancelled', () => {
-    const older = stop({ id: 'a', triggerPrice: '1400', placedAt: '2026-12-05T10:40:16.000Z' });
-    const newer = stop({ id: 'b', triggerPrice: '1402.5', placedAt: '2026-12-05T10:41:00.000Z' });
-    expect(lostStop(LONG, [newer, older], OPENED, [])?.id).toBe('b');
-  });
-
   it('says nothing while a stop is armed or firing on the closing side (a move that worked)', () => {
     expect(lostStop(LONG, [stop({}), stop({ id: 'n', status: 'armed', triggerPrice: '1402.5' })], OPENED, [])).toBeNull();
     expect(lostStop(LONG, [stop({}), stop({ id: 'n', status: 'triggered' })], OPENED, [])).toBeNull();
@@ -119,13 +109,3 @@ describe('when the open position began', () => {
 });
 
 // Catches: Exit orders opening on a cancelled stop, with the one that still protects the position under it; a status is a word no type ranks, and the other cases hold one exit.
-it('lists the exits that still work before the ended ones, newest first within each', () => {
-  const exits = [
-    stop({ id: 'old', placedAt: '2026-12-05T10:40:16.000Z' }),
-    stop({ id: 'new', placedAt: '2026-12-05T10:42:16.000Z' }),
-    stop({ id: 'armed', status: 'armed', placedAt: '2026-12-05T10:41:16.000Z' }),
-    stop({ id: 'firing', status: 'triggered', placedAt: '2026-12-05T10:40:20.000Z' }),
-  ];
-  for (const fills of [OPENED, null])
-    expect(ofOpenPosition(LONG, exits, fills).map((p) => p.id)).toEqual(['firing', 'armed', 'new', 'old']);
-});

@@ -14,12 +14,11 @@ use crate::db::Store;
 use crate::door::Ctx;
 use crate::errors::{Refusal, to_trpc};
 use crate::ops_approval;
-use crate::partner::custody::read_freeze;
 use crate::partner::refuse;
 use crate::partner::router::Wiring as PartnerWiring;
 use crate::spaces::space::with;
 use crate::transfers::terms::{self, TermsRow};
-use crate::transfers::{Deps, Wiring, limits, personal};
+use crate::transfers::{Deps, Wiring, personal};
 
 fn text<'v>(v: &'v Value, key: &str) -> &'v str {
     v.get(key).as_str().unwrap_or_default()
@@ -97,20 +96,6 @@ fn publish_transfer_terms(d: &Deps<'_>, input: &Value) -> Result<Json, Refusal> 
     let mut out = published.fields();
     out.push(("approvedBy".to_owned(), Json::str(approved.approver_id)));
     Ok(Json::Object(out))
-}
-
-fn decide_limit_request(d: &Deps<'_>, user: &str, input: &Value) -> Result<Json, Refusal> {
-    let granted = opt_text(input, "granted").map(amount).transpose()?;
-    let decision = limits::Decision {
-        request_id: text(input, "requestId"),
-        approve: text(input, "decision") == "approve",
-        granted,
-        note: text(input, "note"),
-        decider_id: user,
-    };
-    limits::check_decision(&decision)?;
-    let (r, replayed) = with(d.store, |c| limits::decide(c, &decision))?;
-    Ok(r.json_replayed(replayed))
 }
 
 fn asset_pauses(d: &Deps<'_>, input: &Value) -> Result<Json, Refusal> {
@@ -221,65 +206,6 @@ fn set_partner_stop(d: &Deps<'_>, input: &Value) -> Result<Json, Refusal> {
     Ok(state.json_replayed(replayed))
 }
 
-fn partner_refusals(d: &Deps<'_>, input: &Value) -> Result<Json, Refusal> {
-    let reading = read_freeze(d.partner.freeze.as_ref());
-    let days = i32::try_from(int_of(input, "days").unwrap_or(0)).unwrap_or(0);
-    let partners = with(d.store, stops::list)?;
-    let (first_day, counts) = with(d.store, |c| stops::recent_refusals(c, days))?;
-    let k = |k: &str, v: Json| (k.to_owned(), v);
-    Ok(Json::Object(vec![
-        k(
-            "freeze",
-            Json::Object(vec![
-                k("postingEnabled", Json::Bool(reading.posting_enabled)),
-                k("cause", reading.cause.map_or(Json::Null, Json::str)),
-                k("owner", Json::str("svc-ledger")),
-            ]),
-        ),
-        k(
-            "stops",
-            Json::Array(
-                partners
-                    .iter()
-                    .map(|s| {
-                        Json::Object(vec![
-                            k("partnerId", Json::str(s.partner_id.clone())),
-                            k(
-                                "stoppedKinds",
-                                Json::Array(
-                                    s.stopped_kinds
-                                        .iter()
-                                        .map(|x| Json::str(x.clone()))
-                                        .collect(),
-                                ),
-                            ),
-                            k("revision", Json::int(s.revision)),
-                        ])
-                    })
-                    .collect(),
-            ),
-        ),
-        k("firstDay", first_day.map_or(Json::Null, Json::str)),
-        k(
-            "counts",
-            Json::Array(
-                counts
-                    .into_iter()
-                    .map(|c| {
-                        Json::Object(vec![
-                            k("day", Json::str(c.day)),
-                            k("refusedBy", Json::str(c.refused_by)),
-                            k("cause", Json::str(c.cause)),
-                            k("kind", Json::str(c.kind)),
-                            k("count", Json::str(c.count)),
-                        ])
-                    })
-                    .collect(),
-            ),
-        ),
-    ]))
-}
-
 fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let user = ctx
         .principal
@@ -290,52 +216,18 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         "ops.heldSends" => held_sends(d, input),
         "ops.releaseHeldSend" => (|| {
             let transfer_id = text(input, "transferId");
-            let approved = ops_approval::consume(
+            ops_approval::consume(
                 d.w.approvals.as_ref(),
                 input,
                 "bank.release_held_send",
                 &[f("transferId", transfer_id)],
             )?;
-            personal::release_held(d, transfer_id, &approved.approver_id).map(|v| v.json())
+            personal::release_held(d, transfer_id).map(|v| v.json())
         })(),
         "ops.rejectHeldSend" => {
             personal::reject_held(d, text(input, "transferId"), user).map(|v| v.json())
         }
-        "ops.limitRequests" => (|| {
-            let limit = int_of(input, "limit").ok_or_else(limits::list_limit_unset)?;
-            let rows = with(d.store, |c| limits::queue(c, Some(limit)))?;
-            Ok(Json::Array(
-                rows.iter()
-                    .map(limits::LimitRequest::json_with_user)
-                    .collect(),
-            ))
-        })(),
-        "ops.decideLimitRequest" => decide_limit_request(d, user, input),
         "ops.publishTransferTerms" => publish_transfer_terms(d, input),
-        "ops.transferHealth" => transfer_reads::window_hours(
-            input.get("windowHours").as_number(),
-            "bank.transfer_health_window_unset",
-            "Transfer health",
-        )
-        .and_then(|hours| with(d.store, |c| transfer_reads::health(c, hours, d.now))),
-        "ops.failedTransfers" => (|| {
-            let hours = transfer_reads::window_hours(
-                input.get("windowHours").as_number(),
-                "bank.failed_transfers_window_unset",
-                "Failed transfers",
-            )?;
-            let limit = transfer_reads::failed_limit(input.get("limit").as_number())?;
-            with(d.store, |c| {
-                transfer_reads::failed(
-                    c,
-                    d.w.handles.as_deref(),
-                    hours,
-                    limit,
-                    opt_text(input, "cursor"),
-                    d.now,
-                )
-            })
-        })(),
         "ops.transferDetail" => {
             let id = text(input, "id");
             transfer_reads::detail_audit(user, id)
@@ -396,7 +288,6 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         })(),
         "ops.partnerStops" => partner_stops(d, input),
         "ops.setPartnerStop" => set_partner_stop(d, input),
-        "ops.partnerRefusals" => partner_refusals(d, input),
         _ => return None,
     })
 }
@@ -414,7 +305,6 @@ pub fn answer(
         ledger: spaces.ledger.as_ref(),
         custody: &custody,
         partner,
-        spaces,
         w,
         now: ctx.now,
     };

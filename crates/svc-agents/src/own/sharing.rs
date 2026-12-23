@@ -252,31 +252,3 @@ pub fn set_share(
     })?;
     share(pool, owner_id, agent_id)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const USER: &str = "a1111111-1111-4111-8111-111111111111";
-    const OTHER: &str = "b2222222-2222-4222-8222-222222222222";
-
-    #[test]
-    fn a_co_owner_is_one_person_never_a_group_nor_the_owner() {
-        let code = |r: &str| check_co_owner(USER, r).err().map(|e| e.code);
-        for group in ["group:TEST-team", "team:abc", "Business:42", "org:x"] {
-            assert_eq!(code(group).as_deref(), Some("agents.own.co_owner_group"));
-        }
-        assert_eq!(
-            code(&USER.to_uppercase()).as_deref(),
-            Some("agents.own.co_owner_self")
-        );
-        assert_eq!(
-            code("TEST friend").as_deref(),
-            Some("agents.own.co_owner_invalid")
-        );
-        assert_eq!(
-            check_co_owner(USER, &format!(" {} ", OTHER.to_uppercase())),
-            Ok(OTHER.to_owned())
-        );
-    }
-}

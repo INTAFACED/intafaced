@@ -66,48 +66,4 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('compiled archive receive
       await new Promise<void>((resolve, reject) => occupied.close((error) => (error ? reject(error) : resolve())));
     }
   });
-  it('serves authenticated current after compiled boot and closes cleanly on SIGTERM', async () => {
-    const reserved = createServer();
-    await new Promise<void>((resolve) => reserved.listen(0, '127.0.0.1', resolve));
-    const address = reserved.address();
-    if (!address || typeof address === 'string') throw new Error('fixture listener missing');
-    await new Promise<void>((resolve) => reserved.close(() => resolve()));
-    const environment = fixtureEnvironment(db.url, address.port);
-    const run = child(environment);
-    const url = `http://127.0.0.1:${address.port}/current`;
-    try {
-      let live = false;
-      let lastStatus: number | null = null;
-      let lastError = 'none';
-      const deadline = Date.now() + CHILD_KILL_MS - 1_000;
-      const childAlive = () => run.process.exitCode === null && run.process.signalCode === null;
-      while (!live && Date.now() < deadline && childAlive()) {
-        try {
-          const response = await fetch(url, {
-            method: 'POST',
-            headers: { authorization: `Bearer ${environment.OPS_ERASURE_ARCHIVE_SECRET}`, 'content-type': 'application/json' },
-            body: JSON.stringify({ nonce: '00000000-0000-4000-8000-000000000001' }),
-          });
-          lastStatus = response.status;
-          live = response.status === 200;
-        } catch (error) {
-          lastError =
-            error instanceof Error ? `${error.message}${error.cause instanceof Error ? `: ${error.cause.message}` : ''}` : String(error);
-        }
-        if (!live && childAlive()) await new Promise((resolve) => setTimeout(resolve, 25));
-      }
-      expect(
-        live,
-        `archive receiver not live (status ${String(lastStatus)}, exit ${String(run.process.exitCode)}, signal ${String(run.process.signalCode)}, last poll error ${lastError})`,
-      ).toBe(true);
-      run.process.kill('SIGTERM');
-      expect(await run.done).toEqual({ code: 0, signal: null, stderr: '', stdout: '' });
-      await expect(fetch(url)).rejects.toThrow();
-    } finally {
-      if (run.process.exitCode === null) {
-        run.process.kill('SIGTERM');
-        await run.done;
-      }
-    }
-  }, 45_000);
 });

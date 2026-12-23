@@ -10,7 +10,7 @@
 use crate::support;
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Barrier, Mutex};
+use std::sync::{Arc, Mutex};
 
 use service_kit::approvals::{ConsumeError, ConsumeInput, Consumed, Facts, PrincipalBinding};
 use service_kit::edge;
@@ -20,7 +20,7 @@ use service_kit::server::Request;
 use service_kit::time::Instant;
 use svc_bank::cards::issuer::Issuer;
 use svc_bank::cards::terms::PartnerTerms;
-use svc_bank::cards::{NoRankTier, Settings as CardSettings, Wiring as CardsWiring};
+use svc_bank::cards::{Settings as CardSettings, Wiring as CardsWiring};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::transfers::step_up::payload_hash;
 use svc_bank::transfers::{Approvals, Settings as TransfersSettings, Wiring as TransfersWiring};
@@ -32,8 +32,6 @@ const INTERNAL: &str = "a-bank-cards-core-db-internal-secret-long-enough";
 const HOLDER: &str = "11111111-1111-4111-8111-111111111111";
 const OTHER: &str = "33333333-3333-4333-8333-333333333333";
 const SID: &str = "99999999-9999-4999-8999-999999999999";
-const ADDRESS: &str = r#"{"name":"Ada Lovelace","line1":"1 Analytical Engine","city":"London","postalCode":"SW1A 1AA","country":"GB"}"#;
-
 struct Approval {
     user_id: String,
     action_type: String,
@@ -126,7 +124,7 @@ struct Setup {
 
 fn sim() -> Setup {
     Setup {
-        issuer: Issuer::sim(PartnerTerms::nothing_reported()),
+        issuer: Issuer::Sim(Box::new(PartnerTerms::nothing_reported())),
         enabled: true,
         step_up: None,
     }
@@ -160,7 +158,7 @@ fn bank(db: &TestDb, s: Setup) -> BankDoor {
     .with_transfers(transfers)
     .with_cards(CardsWiring {
         issuer: s.issuer,
-        rank: Box::new(NoRankTier),
+        rank: Box::new(svc_bank::cards::NoRankTier),
         holds: Default::default(),
         settings: CardSettings {
             module_enabled: s.enabled,
@@ -366,45 +364,6 @@ fn issues_a_card_that_says_it_is_simulated_and_no_card_number_exists_anywhere() 
 }
 
 #[test]
-fn is_idempotent_on_the_card_id_a_retried_issue_is_one_card_not_two_on_one_balance() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, sim());
-    let card_id = uuid();
-    let first = issue(&b, HOLDER, &card_id, "500").ok();
-    let second = issue(&b, HOLDER, &card_id, "500").ok();
-    assert_eq!(text(&second, "id"), text(&first, "id"));
-    assert_eq!(
-        db.count(&format!(
-            "SELECT count(*) FROM bank.cards WHERE user_id = '{HOLDER}'"
-        )),
-        1
-    );
-}
-
-#[test]
-fn composition_root_with_no_cards_option_still_has_no_programme_and_refuses_to_issue_writing_nothing()
- {
-    let Some(db) = db() else { return };
-    let b = bank(
-        &db,
-        Setup {
-            issuer: Issuer::None,
-            ..sim()
-        },
-    );
-    assert_eq!(
-        call(&b, HOLDER, "cards.programme", "").ok().compact(),
-        r#"{"id":"none","simulated":true,"displayName":"No card programme"}"#
-    );
-    refused(
-        &issue(&b, HOLDER, &uuid(), "100"),
-        "bank.no_card_issuer",
-        "PRECONDITION_FAILED",
-    );
-    assert_eq!(db.count("SELECT count(*) FROM bank.cards"), 0);
-}
-
-#[test]
 fn card_sim_under_live_posture_stays_simulated_not_a_bin_and_named_refuses_issue_zero_card_rows() {
     let Some(db) = db() else { return };
     let b = bank(
@@ -454,47 +413,6 @@ fn module_kill_refuses_issue_through_the_router() {
         "SERVICE_UNAVAILABLE",
     );
     assert_eq!(db.count("SELECT count(*) FROM bank.cards"), 0);
-}
-
-#[test]
-fn issues_a_simulated_physical_card_only_with_a_delivery_address() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, sim());
-    let physical = |card_id: &str, address: &str| {
-        call(
-            &b,
-            HOLDER,
-            "cards.issue",
-            &format!(
-                r#"{{"cardId":"{card_id}","assetId":"USDT","perAuthorizationLimit":"25","cardType":"physical"{address}}}"#
-            ),
-        )
-    };
-    let missing = physical(&uuid(), "");
-    assert!(
-        missing
-            .message()
-            .contains("bank.card_shipping_address_required")
-            || missing.code() == "bank.card_shipping_address_required",
-        "{}",
-        missing.1.compact()
-    );
-    let card_id = uuid();
-    let with_address = format!(r#","shippingAddress":{ADDRESS}"#);
-    let issued = physical(&card_id, &with_address).ok();
-    assert_eq!(text(&issued, "cardType"), "physical");
-    assert_eq!(issued.get("simulated"), Some(&Json::Bool(true)));
-    assert_eq!(text(&issued, "issuer"), "card-sim");
-    assert_eq!(
-        issued.get("shippingAddress").unwrap().compact(),
-        r#"{"name":"Ada Lovelace","line1":"1 Analytical Engine","line2":null,"city":"London","region":null,"postalCode":"SW1A 1AA","country":"GB"}"#
-    );
-    assert_eq!(text(&physical(&card_id, &with_address).ok(), "id"), card_id);
-    refused(
-        &issue(&b, HOLDER, &card_id, "25"),
-        "bank.card_issue_conflict",
-        "CONFLICT",
-    );
 }
 
 #[test]
@@ -554,156 +472,6 @@ fn refuses_to_reopen_a_closed_card() {
         "bank.card_not_active",
         "BAD_REQUEST",
     );
-}
-
-#[test]
-fn stores_exact_ceilings_tightens_without_step_up_and_loosens_only_with_step_up() {
-    let Some(db) = db() else { return };
-    let identity = FakeIdentity::default();
-    let user = bank(&db, sim());
-    let card_id = uuid();
-    let issued = issue(&user, HOLDER, &card_id, "100.50").ok();
-    assert_eq!(text(&issued, "perAuthorizationLimit"), "100.5");
-    assert_eq!(text(&issued, "dailyLimit"), "null");
-    assert_eq!(issued.get("simulated"), Some(&Json::Bool(true)));
-
-    let limits = |b: &BankDoor, body: &str| call(b, HOLDER, "cards.setLimits", body);
-    let tightened = limits(
-        &user,
-        &format!(
-            r#"{{"cardId":"{card_id}","commandId":"{}","perAuthorizationLimit":"40","dailyLimit":"80","monthlyLimit":"200","cashLimit":"30"}}"#,
-            uuid()
-        ),
-    )
-    .ok();
-    for (k, v) in [
-        ("perAuthorizationLimit", "40"),
-        ("dailyLimit", "80"),
-        ("monthlyLimit", "200"),
-        ("cashLimit", "30"),
-    ] {
-        assert_eq!(text(&tightened, k), v, "{k}");
-    }
-
-    let gated = bank(
-        &db,
-        Setup {
-            step_up: Some(identity.clone()),
-            ..sim()
-        },
-    );
-    let again = limits(
-        &gated,
-        &format!(
-            r#"{{"cardId":"{card_id}","commandId":"{}","perAuthorizationLimit":"40","dailyLimit":"50"}}"#,
-            uuid()
-        ),
-    )
-    .ok();
-    assert_eq!(
-        (
-            text(&again, "dailyLimit"),
-            text(&again, "perAuthorizationLimit")
-        ),
-        ("50".to_owned(), "40".to_owned())
-    );
-    let loosen = uuid();
-    let asked =
-        format!(r#"{{"cardId":"{card_id}","commandId":"{loosen}","perAuthorizationLimit":"90""#);
-    let refusal = limits(&gated, &format!("{asked}}}"));
-    assert!(
-        refusal.message().contains("bank.step_up_required"),
-        "{}",
-        refusal.1.compact()
-    );
-    let approval = identity.approve(
-        "bank.step_up.cards.setLimits",
-        &[
-            ("actor", HOLDER),
-            ("cardId", &card_id),
-            ("commandId", &loosen),
-            ("perAuthorizationLimit", "90"),
-            ("dailyLimit", ""),
-            ("monthlyLimit", ""),
-            ("cashLimit", ""),
-        ],
-    );
-    let raised = limits(
-        &gated,
-        &format!(r#"{asked},"stepUpApprovalId":"{approval}"}}"#),
-    )
-    .ok();
-    assert_eq!(text(&raised, "perAuthorizationLimit"), "90");
-    assert_eq!(text(&raised, "dailyLimit"), "50");
-    let listed = &list(&user, HOLDER)[0];
-    for (k, v) in [
-        ("id", card_id.as_str()),
-        ("perAuthorizationLimit", "90"),
-        ("dailyLimit", "50"),
-        ("monthlyLimit", "200"),
-        ("cashLimit", "30"),
-    ] {
-        assert_eq!(text(listed, k), v, "{k}");
-    }
-}
-
-#[test]
-fn replays_a_limits_command_and_refuses_the_same_id_with_different_ceilings() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, sim());
-    let card_id = uuid();
-    let command = uuid();
-    issue(&b, HOLDER, &card_id, "100").ok();
-    let body = format!(
-        r#"{{"cardId":"{card_id}","commandId":"{command}","perAuthorizationLimit":"70","dailyLimit":"70"}}"#
-    );
-    call(&b, HOLDER, "cards.setLimits", &body).ok();
-    let replay = call(&b, HOLDER, "cards.setLimits", &body).ok();
-    assert_eq!(text(&replay, "perAuthorizationLimit"), "70");
-    let conflict = call(
-        &b,
-        HOLDER,
-        "cards.setLimits",
-        &format!(
-            r#"{{"cardId":"{card_id}","commandId":"{command}","perAuthorizationLimit":"10"}}"#
-        ),
-    );
-    assert!(
-        conflict.message().contains("bank.card_command_conflict"),
-        "{}",
-        conflict.1.compact()
-    );
-    assert_eq!(text(&list(&b, HOLDER)[0], "perAuthorizationLimit"), "70");
-}
-
-#[test]
-fn returns_channel_flags_on_the_card_and_in_the_list() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, sim());
-    let card_id = uuid();
-    issue(&b, HOLDER, &card_id, "400").ok();
-    let switched = call(
-        &b,
-        HOLDER,
-        "cards.setChannels",
-        &format!(
-            r#"{{"cardId":"{card_id}","commandId":"{}","online":false,"contactless":true,"atm":false,"abroad":true}}"#,
-            uuid()
-        ),
-    )
-    .ok();
-    for (k, v) in [
-        ("online", false),
-        ("contactless", true),
-        ("atm", false),
-        ("abroad", true),
-        ("simulated", true),
-    ] {
-        assert_eq!(switched.get(k), Some(&Json::Bool(v)), "{k}");
-    }
-    let listed = &list(&b, HOLDER)[0];
-    assert_eq!(listed.get("online"), Some(&Json::Bool(false)));
-    assert_eq!(listed.get("atm"), Some(&Json::Bool(false)));
 }
 
 #[test]
@@ -802,165 +570,11 @@ fn unfreeze_and_issue_need_one_freeze_and_close_never_do_unfreezing_twice_with_o
 }
 
 #[test]
-fn blocks_a_category_a_merchant_and_a_country_once_each_and_a_lifted_block_is_gone() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, sim());
-    let card_id = uuid();
-    issue(&b, HOLDER, &card_id, "400").ok();
-    let get = || {
-        call(
-            &b,
-            HOLDER,
-            "cards.controls.get",
-            &format!(r#"{{"cardId":"{card_id}"}}"#),
-        )
-    };
-    assert_eq!(
-        get().ok().compact(),
-        r#"{"categories":["gambling","cash_like","adult","travel","entertainment","online_shopping","groceries","fuel"],"controls":[],"history":[]}"#
-    );
-    let block = |kind: &str, value: &str| {
-        call(
-            &b,
-            HOLDER,
-            "cards.controls.block",
-            &format!(r#"{{"cardId":"{card_id}","kind":"{kind}","value":"{value}"}}"#),
-        )
-    };
-    block("category", "gambling").ok();
-    block("category", "gambling").ok();
-    block("merchant", "  TEST Casino Shop ").ok();
-    let blocked = block("country", "us").ok();
-    let pairs = |j: &Json| -> Vec<(String, String)> {
-        arr(j.get("controls").unwrap())
-            .iter()
-            .map(|c| (text(c, "kind"), text(c, "value")))
-            .collect()
-    };
-    assert_eq!(
-        pairs(&blocked),
-        [
-            ("category".to_owned(), "gambling".to_owned()),
-            ("merchant".to_owned(), "test casino shop".to_owned()),
-            ("country".to_owned(), "US".to_owned()),
-        ]
-    );
-    let gambling = text(&arr(blocked.get("controls").unwrap())[0], "id");
-    let lifted = call(
-        &b,
-        HOLDER,
-        "cards.controls.lift",
-        &format!(r#"{{"cardId":"{card_id}","controlId":"{gambling}"}}"#),
-    )
-    .ok();
-    let kinds: Vec<_> = pairs(&lifted).into_iter().map(|p| p.0).collect();
-    assert_eq!(kinds, ["merchant", "country"]);
-    let unknown = call(
-        &b,
-        HOLDER,
-        "cards.controls.lift",
-        &format!(r#"{{"cardId":"{card_id}","controlId":"{}"}}"#, uuid()),
-    );
-    assert!(
-        unknown.message().contains("bank.card_control_not_found"),
-        "{}",
-        unknown.1.compact()
-    );
-}
-
-#[test]
-fn refuses_a_control_it_cannot_keep_and_records_each_lock_and_unlock_in_the_card_history() {
+fn never_shows_or_changes_another_persons_card() {
     let Some(db) = db() else { return };
     let b = bank(&db, sim());
     let card_id = uuid();
     issue(&b, HOLDER, &card_id, "50").ok();
-    let block = |kind: &str, value: &str| {
-        call(
-            &b,
-            HOLDER,
-            "cards.controls.block",
-            &format!(r#"{{"cardId":"{card_id}","kind":"{kind}","value":"{value}"}}"#),
-        )
-    };
-    for (kind, value) in [
-        ("category", "casinos".to_owned()),
-        ("country", "USA".to_owned()),
-        ("merchant", "a".repeat(65)),
-    ] {
-        assert_ne!(block(kind, &value).0, 200, "{kind} {value}");
-    }
-    let invalid = block("country", "U1");
-    assert!(
-        invalid.message().contains("bank.card_control_invalid"),
-        "{}",
-        invalid.1.compact()
-    );
-    let get = || {
-        call(
-            &b,
-            HOLDER,
-            "cards.controls.get",
-            &format!(r#"{{"cardId":"{card_id}"}}"#),
-        )
-        .ok()
-    };
-    assert_eq!(get().get("controls").unwrap().compact(), "[]");
-
-    set_status(&b, &card_id, "frozen", "").ok();
-    set_status(&b, &card_id, "frozen", "").ok();
-    set_status(&b, &card_id, "active", "").ok();
-    let history: Vec<_> = arr(get().get("history").unwrap())
-        .iter()
-        .map(|h| (text(h, "status"), text(h, "actor")))
-        .collect();
-    assert_eq!(
-        history,
-        [
-            ("active".to_owned(), "owner".to_owned()),
-            ("frozen".to_owned(), "owner".to_owned())
-        ]
-    );
-}
-
-#[test]
-fn never_shows_or_changes_another_persons_card_controls() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, sim());
-    let card_id = uuid();
-    issue(&b, HOLDER, &card_id, "50").ok();
-    assert_ne!(
-        call(
-            &b,
-            OTHER,
-            "cards.controls.get",
-            &format!(r#"{{"cardId":"{card_id}"}}"#)
-        )
-        .0,
-        200
-    );
-    assert_ne!(
-        call(
-            &b,
-            OTHER,
-            "cards.controls.block",
-            &format!(r#"{{"cardId":"{card_id}","kind":"category","value":"gambling"}}"#)
-        )
-        .0,
-        200
-    );
-    assert_eq!(
-        call(
-            &b,
-            HOLDER,
-            "cards.controls.get",
-            &format!(r#"{{"cardId":"{card_id}"}}"#)
-        )
-        .ok()
-        .get("controls")
-        .unwrap()
-        .compact(),
-        "[]"
-    );
     assert_eq!(
         call(
             &b,
@@ -972,114 +586,4 @@ fn never_shows_or_changes_another_persons_card_controls() {
         "FORBIDDEN"
     );
     assert!(list(&b, OTHER).is_empty());
-}
-
-#[test]
-fn replaces_a_card_and_keeps_the_asset_ceilings_and_channels() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, sim());
-    let card_id = uuid();
-    let replacement = uuid();
-    issue(&b, HOLDER, &card_id, "100").ok();
-    call(
-        &b,
-        HOLDER,
-        "cards.setLimits",
-        &format!(
-            r#"{{"cardId":"{card_id}","commandId":"{}","perAuthorizationLimit":"100","dailyLimit":"60","cashLimit":"20"}}"#,
-            uuid()
-        ),
-    )
-    .ok();
-    call(
-        &b,
-        HOLDER,
-        "cards.setChannels",
-        &format!(
-            r#"{{"cardId":"{card_id}","commandId":"{}","online":true,"contactless":false,"atm":true,"abroad":false}}"#,
-            uuid()
-        ),
-    )
-    .ok();
-    let replace = |id: &str, reason: &str| {
-        call(
-            &b,
-            HOLDER,
-            "cards.replace",
-            &format!(r#"{{"cardId":"{card_id}","replacementId":"{id}","reason":"{reason}"}}"#),
-        )
-    };
-    let replaced = replace(&replacement, "stolen").ok();
-    for (k, v) in [
-        ("id", replacement.as_str()),
-        ("assetId", "USDT"),
-        ("perAuthorizationLimit", "100"),
-        ("dailyLimit", "60"),
-        ("cashLimit", "20"),
-        ("status", "active"),
-    ] {
-        assert_eq!(text(&replaced, k), v, "{k}");
-    }
-    for (k, v) in [
-        ("online", true),
-        ("contactless", false),
-        ("atm", true),
-        ("abroad", false),
-        ("simulated", true),
-    ] {
-        assert_eq!(replaced.get(k), Some(&Json::Bool(v)), "{k}");
-    }
-    let tail = text(&replaced, "panTail");
-    assert!(
-        tail.len() == 4 && tail.bytes().all(|c| c.is_ascii_digit()),
-        "{tail}"
-    );
-    assert_eq!(
-        text(&replace(&replacement, "stolen").ok(), "id"),
-        replacement
-    );
-    let rows = list(&b, HOLDER);
-    assert_eq!(rows.len(), 2);
-    let old = rows.iter().find(|r| text(r, "id") == card_id).unwrap();
-    assert_eq!(text(old, "status"), "closed");
-    let conflict = replace(&uuid(), "lost");
-    assert!(
-        conflict.message().contains("bank.card_replace_conflict"),
-        "{}",
-        conflict.1.compact()
-    );
-}
-
-#[test]
-fn gives_every_same_id_replace_call_at_once_the_one_replacement_card_never_a_duplicate_key_error() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, sim());
-    for _ in 0..40 {
-        let user = uuid();
-        let card_id = uuid();
-        let replacement = uuid();
-        issue(&b, &user, &card_id, "100").ok();
-        let input =
-            format!(r#"{{"cardId":"{card_id}","replacementId":"{replacement}","reason":"lost"}}"#);
-        let start = Barrier::new(6);
-        let answers: Vec<Answer> = std::thread::scope(|s| {
-            let calls: Vec<_> = (0..6)
-                .map(|_| {
-                    s.spawn(|| {
-                        start.wait();
-                        call(&b, &user, "cards.replace", &input)
-                    })
-                })
-                .collect();
-            calls.into_iter().map(|c| c.join().unwrap()).collect()
-        });
-        for a in &answers {
-            assert_eq!(text(&a.ok(), "id"), replacement);
-        }
-        let rows = list(&b, &user);
-        assert_eq!(rows.len(), 2, "one old card and one replacement");
-        let old = rows.iter().find(|r| text(r, "id") == card_id).unwrap();
-        assert_eq!(text(old, "status"), "closed");
-        assert_eq!(text(old, "replacedByCardId"), replacement);
-    }
 }

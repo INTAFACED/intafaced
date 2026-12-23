@@ -15,7 +15,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use postgres::{Client, NoTls};
 
+use service_kit::json::Json;
+use service_kit::money::{Amount, format_amount, parse_amount};
+use service_kit::time::Instant;
 use svc_bank::db::{self, Store};
+use svc_bank::partner::{AccountRef, Move, TestPartner};
+use svc_bank::spaces::ports::{Ledger, LedgerAccount, LedgerBalance, LedgerTx};
 
 fn admin_url() -> Option<String> {
     let pick = |k: &str| {
@@ -155,5 +160,136 @@ impl Drop for TestDb {
                 self.name
             ));
         }
+    }
+}
+
+/// Our own ledger as the bank meets it at launch: it answers, and nobody holds anything in it.
+pub struct EmptyLedger;
+
+impl Ledger for EmptyLedger {
+    fn balance(&self, _: &LedgerAccount) -> Result<Amount, String> {
+        Ok(Amount::ZERO)
+    }
+    fn balances(&self, _: &str, _: &str) -> Result<Vec<LedgerBalance>, String> {
+        Ok(Vec::new())
+    }
+    fn assets(&self) -> Result<Vec<Json>, String> {
+        Err("no registry".to_owned())
+    }
+    fn tx_by_id(&self, _: &str) -> Result<Option<LedgerTx>, String> {
+        Ok(None)
+    }
+    fn tx_by_key(&self, _: &str) -> Result<Option<LedgerTx>, String> {
+        Ok(None)
+    }
+}
+
+/// A TEST partner bank that holds the money of these people.
+pub fn partner_of(users: &[&str]) -> TestPartner {
+    let partner = TestPartner::new().unwrap();
+    for user in users {
+        switch(&partner, user, |s| "off".clone_into(&mut s.custody));
+    }
+    partner
+}
+
+pub fn switch(
+    partner: &TestPartner,
+    user: &str,
+    change: impl FnOnce(&mut svc_bank::partner::switches::Switches),
+) {
+    let mut state = partner.lock();
+    let mut now = state.board.get(user);
+    change(&mut now);
+    state.board.set(user, now);
+}
+
+/// What the TEST partner holds and moved, as the suites read it.
+#[derive(Clone, Copy)]
+pub struct Money<'a>(pub &'a TestPartner);
+
+impl Money<'_> {
+    pub fn account(user: &str, space: Option<&str>, asset: &str) -> AccountRef {
+        AccountRef {
+            user_id: user.to_owned(),
+            asset_id: asset.to_owned(),
+            space_id: space.map(str::to_owned),
+        }
+    }
+
+    pub fn fund(&self, user: &str, space: Option<&str>, asset: &str, amount: &str) {
+        self.0
+            .lock()
+            .book
+            .add(
+                &Money::account(user, space, asset),
+                parse_amount(amount).unwrap(),
+            )
+            .unwrap();
+    }
+
+    pub fn holds(&self, user: &str, space: Option<&str>, asset: &str) -> String {
+        format_amount(
+            self.0
+                .lock()
+                .book
+                .amount(&Money::account(user, space, asset)),
+        )
+    }
+
+    /// USDT in a person's own account.
+    pub fn available(&self, user: &str) -> String {
+        self.holds(user, None, "USDT")
+    }
+
+    /// USDT in one space, whoever owns it.
+    pub fn pot(&self, space: &str) -> String {
+        let state = self.0.lock();
+        let held = state
+            .book
+            .accounts()
+            .iter()
+            .find(|(a, _)| a.space_id.as_deref() == Some(space) && a.asset_id == "USDT");
+        format_amount(held.map_or(Amount::ZERO, |(_, amount)| *amount))
+    }
+
+    /// Every move under a key that starts like this, oldest first.
+    pub fn moves(&self, prefix: &str) -> Vec<Move> {
+        let mut out = self.0.lock().book.moves_with_prefix_in_period(
+            prefix,
+            Instant(i64::MIN),
+            Instant(i64::MAX),
+        );
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
+    }
+
+    pub fn keys(&self) -> Vec<String> {
+        self.moves("").into_iter().map(|m| m.key).collect()
+    }
+
+    pub fn posts(&self) -> usize {
+        self.0.lock().book.moves_held()
+    }
+
+    /// What everybody holds together, for one asset: a move never changes it.
+    pub fn total(&self, asset: &str) -> String {
+        let state = self.0.lock();
+        let mut sum = Amount::ZERO;
+        for (account, amount) in state.book.accounts() {
+            if account.asset_id == asset {
+                sum += *amount;
+            }
+        }
+        format_amount(sum)
+    }
+
+    pub fn down(&self, user: &str, down: bool) {
+        switch(self.0, user, |s| s.down = down);
+    }
+
+    /// The partner makes the next move and its answer never arrives.
+    pub fn lose_next_reply(&self, user: &str) {
+        switch(self.0, user, |s| "lost".clone_into(&mut s.next_reply));
     }
 }

@@ -36,9 +36,8 @@ const beta = (extra: Env = {}): Env => ({
   PROTOCOL_RPC_URL: 'https://eth-sepolia.g.alchemy.com/v2/k',
   TRADE_USER_VENUE_URL: 'https://api.hyperliquid-testnet.xyz',
   BANK_CARD_ISSUER: 'card-sim',
-  BANK_PAYOUT_PARTNER: 'payout-sim',
+  BANK_ONRAMP_PARTNER: 'payin-sim',
   BANK_TEST_PARTNER: 'off',
-  BANK_DD_SCHEME: 'none',
   [SANCTIONS_REGIONS_ENV]: 'ZZ:TEST sanctions list stand-in',
   [SANCTIONS_SOURCE_ENV]: 'TEST fixture',
   ...extra,
@@ -69,7 +68,7 @@ describe('the same posture refuses one planted mainnet, real bank or real card r
       'TRADE_USER_VENUE_URLS',
     ],
     ['a real card issuer', { BANK_CARD_ISSUER: 'acme-issuing' }, 'BANK_CARD_ISSUER'],
-    ['a real payout partner', { BANK_PAYOUT_PARTNER: 'acme-bank' }, 'BANK_PAYOUT_PARTNER'],
+    ['a real pay-in partner', { BANK_ONRAMP_PARTNER: 'acme-bank' }, 'BANK_ONRAMP_PARTNER'],
   ] as const)('%s', (_label, planted, key) => {
     const env = beta(planted);
     expect(betaPostureIssues(env)).toHaveLength(1);
@@ -117,18 +116,10 @@ describe("staging's refusals still hold, in the beta posture and without it", ()
     expect(betaPostureIssues(env).join()).toContain('PROTOCOL_CHAIN_ID');
   });
 
-  it('a dev-only secret refuses the beta posture', () => {
-    expect(() => loadEnv(schema, beta({ INTERNAL_SERVICE_SECRET: 'dev-only-secret' }))).toThrow(ProductionPostureError);
-  });
-
   it('screening stays fail-closed: an explicit off refuses the beta posture and is ignored by the switch', () => {
     const env = beta({ [SCREENING_FAIL_CLOSED_ENV]: 'off' });
     expect(() => assertNoLocalTestFixtures(env)).toThrow(LocalTestFixtureError);
     expect(screeningFailClosedFromEnv(env)).toBe(true);
-  });
-
-  it('a TEST KMS key still refuses the beta posture', () => {
-    expect(() => assertNoLocalTestFixtures(beta({ LOCAL_TEST_KMS: 'x' }))).toThrow(LocalTestFixtureError);
   });
 
   it('plain staging, with no switch, still refuses the TEST sanctions list and opens no TEST network', () => {

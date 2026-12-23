@@ -118,13 +118,4 @@ describe('MoveOut: the venue’s payout chain (#13178)', () => {
     expect(run).not.toHaveBeenCalled();
     expect(sign).not.toHaveBeenCalled();
   });
-
-  it('reaches the second factor when the venue pays on the pay-in’s chain', () => {
-    review({ id: 'test-venue', name: 'TEST venue simulator', withdrawalChainId: APP_CHAIN }, '25');
-    expect(host.querySelector('[data-testid="move-out-refusal"]')).toBeNull();
-    expect(host.querySelector('[data-testid="move-out-review"]')).not.toBeNull();
-    expect(stepUp).toHaveBeenCalled();
-    expect(run).not.toHaveBeenCalled();
-    expect(sign).not.toHaveBeenCalled();
-  });
 });

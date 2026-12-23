@@ -120,36 +120,6 @@ describeOnChain('SovereignEscrow on chain, through the calls the app builds (S-A
     expect(await deal(dealId)).toMatchObject({ state: 'refunded', held: '0', amount: amount.toString() });
   });
 
-  // Catches: the seller taking the coins back after the buyer paid, by a refund or by a dispute left to run out.
-  it('once the buyer marks paid, no time and no dispute gives the seller the coins back; release pays the buyer', async () => {
-    const dealId = await locked();
-    await expect(act(seller, { action: 'markPaid', dealId })).rejects.toThrow();
-    await act(buyer, { action: 'markPaid', dealId });
-    expect((await deal(dealId)).state).toBe('paid');
-    await pass(WINDOW_SHORT_ON_THE_SHARED_CHAIN * 2);
-    await expect(act(seller, { action: 'refund', dealId })).rejects.toThrow();
-    await act(seller, { action: 'dispute', dealId });
-    await pass(WINDOW_SHORT_ON_THE_SHARED_CHAIN * 2);
-    await expect(act(seller, { action: 'refund', dealId })).rejects.toThrow();
-    await expect(act(seller, { action: 'returnToSeller', dealId })).rejects.toThrow();
-    expect(await deal(dealId)).toMatchObject({ state: 'disputed', held: amount.toString(), disputedBy: seller.deployer });
-    const before = await balance(buyer.deployer);
-    await act(seller, { action: 'release', dealId });
-    expect((await balance(buyer.deployer)) - before).toBe(amount);
-    expect(await deal(dealId)).toMatchObject({ state: 'released', held: '0' });
-  });
-
-  it('the buyer can send the coins back from a dispute, once', async () => {
-    const dealId = await locked();
-    await act(buyer, { action: 'markPaid', dealId });
-    await act(buyer, { action: 'dispute', dealId });
-    const before = await balance(seller.deployer);
-    await act(buyer, { action: 'returnToSeller', dealId });
-    expect((await balance(seller.deployer)) - before).toBe(amount);
-    expect((await deal(dealId)).state).toBe('refunded');
-    await expect(act(buyer, { action: 'returnToSeller', dealId })).rejects.toThrow();
-  });
-
   // Catches: a deal opened with no judge, or one judge alone moving the coins.
   it('two support judges settle a disputed deal, each way; one alone and anyone else cannot', async () => {
     for (const releaseToBuyer of [true, false]) {

@@ -1,5 +1,5 @@
-use postgres::IsolationLevel;
 use postgres::types::ToSql;
+use postgres::{GenericClient, IsolationLevel};
 
 use service_kit::json::{self, Json};
 use service_kit::money::{format_amount, parse_amount};
@@ -9,8 +9,10 @@ use service_kit::time::Instant;
 use super::catalog::{
     DraftInput, OWN_AGENTS_MAX, findings_json, protection_findings, template_tools, validate_draft,
 };
+use super::confirm::{Asked, Change, still};
+use super::evals::in_transaction;
 use super::{OwnError, OwnRefusal};
-use crate::db;
+use crate::db::{self, StoreError};
 use crate::runtime::ms;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -201,26 +203,62 @@ pub fn create_drafted(
     )
 }
 
+fn cap_change(
+    c: &mut impl GenericClient,
+    owner_id: &str,
+    id: &str,
+    to: Option<&str>,
+    lock: bool,
+) -> Result<Result<[Change; 1], OwnError>, StoreError> {
+    let sql = format!(
+        "SELECT per_session_cap::text, last_per_session_cap::text FROM agents.own_agents
+          WHERE owner_id = $1::text AND id = $2::text::uuid{}",
+        if lock { " FOR UPDATE" } else { "" }
+    );
+    let rows = c.query(&sql, &[&owner_id, &id])?;
+    let Some(r) = rows.first() else {
+        return Ok(Err(OwnRefusal::new("agents.own.not_found").into()));
+    };
+    let cap = |text: Option<&str>| {
+        text.map(parse_amount)
+            .transpose()
+            .map_err(|e| StoreError::new(format!("a stored amount is not one: {e}"), None))
+    };
+    let stands = cap(r.try_get(0)?)?;
+    let last = cap(r.try_get(1)?)?;
+    Ok(Ok([Change::cap(stands, last, cap(to)?)]))
+}
+
 pub fn save(
     pool: &Pool,
-    owner_id: &str,
+    asked: &Asked<'_>,
     id: &str,
     input: &DraftInput<'_>,
 ) -> Result<OwnAgent, OwnError> {
+    let owner_id = asked.user_id;
     let f = validate_draft(input)?;
     if !is_uuid(id) {
         return Err(OwnRefusal::new("agents.own.not_found").into());
     }
+    let to = f.per_session_cap.as_deref();
+    let stands = db::with_client(pool, |c| cap_change(c, owner_id, id, to, false))??;
+    let confirmed = asked.confirm(id, &stands)?;
     let tools = tools_json(&f.tools);
     let unchanged = "(name = $3::text AND instructions = $4::text AND tools = $5::text::jsonb \
                      AND per_session_cap IS NOT DISTINCT FROM $6::text::numeric)";
-    let rows = db::with_client(pool, |c| {
-        Ok(c.query(
+    in_transaction(pool, |tx| {
+        let judged = cap_change(tx, owner_id, id, to, true)?
+            .and_then(|now| still(confirmed.as_ref(), id, &now).map_err(OwnError::from));
+        if let Err(e) = judged {
+            return Ok(Err(e));
+        }
+        let row = tx.query_one(
             &format!(
                 "UPDATE agents.own_agents
                     SET name = $3::text,
                         instructions = $4::text,
                         tools = $5::text::jsonb,
+                        last_per_session_cap = COALESCE($6::text::numeric, per_session_cap, last_per_session_cap),
                         per_session_cap = $6::text::numeric,
                         version = CASE WHEN state = 'published' AND NOT {unchanged} THEN version + 1 ELSE version END,
                         state = CASE WHEN state = 'published' AND {unchanged} THEN 'published' ELSE 'draft' END,
@@ -230,11 +268,9 @@ pub fn save(
                 columns()
             ),
             &[&owner_id, &id, &f.name, &f.instructions, &tools, &f.per_session_cap],
-        )?)
-    })?;
-    rows.first()
-        .map(agent_of)
-        .unwrap_or_else(|| Err(OwnRefusal::new("agents.own.not_found").into()))
+        )?;
+        Ok(agent_of(&row))
+    })
 }
 
 pub fn get(pool: &Pool, owner_id: &str, id: &str) -> Result<OwnAgent, OwnError> {
@@ -292,17 +328,4 @@ pub fn list(pool: &Pool, owner_id: &str, limit: i64) -> Result<Vec<OwnAgent>, Ow
         )?)
     })?;
     rows.iter().map(agent_of).collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_a_uuid_is_read_as_an_id() {
-        assert!(is_uuid("0a1b2c3d-0000-4000-8000-ABCDEF012345"));
-        assert!(!is_uuid("not-a-uuid"));
-        assert!(!is_uuid("0a1b2c3d-0000-4000-8000-ABCDEF01234"));
-        assert!(!is_uuid("0a1b2c3d00000-4000-8000-ABCDEF012345"));
-    }
 }

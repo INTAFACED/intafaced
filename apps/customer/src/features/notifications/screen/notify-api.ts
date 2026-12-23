@@ -35,6 +35,7 @@ import {
   watchRuleSchema,
   webhookAttemptSchema,
 } from '@intafaced/contracts/notify-room';
+import { WAIT_ANSWERED } from '@intafaced/contracts/alert-wait';
 import { z } from 'zod';
 import { parsesAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import {
@@ -377,12 +378,36 @@ export function setPriceAlertActive(
   );
 }
 
-/** Its detail is the order somebody just answered, if that is what changed. */
+/** Its detail is the order whose review just opened, or that somebody just answered, if that is what changed. */
 export const WAITS_CHANGED = 'intafaced:waits-changed';
 const announced = <T>(result: ApiResult<T>, answered: string | null = null): ApiResult<T> => {
   if (result.ok) window.dispatchEvent(new CustomEvent(WAITS_CHANGED, { detail: answered }));
   return result;
 };
+
+/**
+ * Takes an order that waited, to send it. Our service gives it to one try only, and `by` is that try's name. Unread: nobody can say who has
+ * it, so nothing may go out.
+ */
+export async function takeWait(api: ApiClient, id: string, by: string): Promise<'taken' | 'answered' | 'unread'> {
+  const input = { id, answer: 'opened', by } as const;
+  const taken = announced(
+    await api.call(NOTIFY_ANSWER_WAIT, input, { accept: ({ alert }) => alert.wait?.answer === 'opened' && alert.wait.by === by }),
+    id,
+  );
+  if (taken.ok) return 'taken';
+  const said = `${taken.code ?? ''} ${taken.message}`;
+  return said.includes(WAIT_ANSWERED) || said.includes('alert.not_found') ? 'answered' : 'unread';
+}
+/** That try sent nothing, so the order asks again. One that our service keeps no more isn't that try's either. */
+export async function tellNotSent(api: ApiClient, id: string, by: string): Promise<ApiResult<unknown>> {
+  const said = announced(await api.call(NOTIFY_ANSWER_WAIT, { id, answer: 'not_sent', by }));
+  return !said.ok && `${said.code ?? ''} ${said.message}`.includes('alert.not_found') ? { ok: true, data: null } : said;
+}
+export const giveBackWait = async (api: ApiClient, id: string, by: string): Promise<boolean> => (await tellNotSent(api, id, by)).ok;
+
+/** Its review is open here, so its message stops asking. The order itself stays on the list until it is answered. */
+export const waitReviewOpens = (id: string): void => void window.dispatchEvent(new CustomEvent(WAITS_CHANGED, { detail: id }));
 
 export type NewWait = ProcedureInput<typeof NOTIFY_CREATE_WAIT>;
 /** An order that waits: a price alert that carries what to prepare. */

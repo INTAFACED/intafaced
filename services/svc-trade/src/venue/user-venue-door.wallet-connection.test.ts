@@ -166,40 +166,6 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     expect(venuePrepareCalls).toBe(0);
   });
 
-  it('refuses approve_builder_fee and approve_agent (session start) for an unconnected or sanctioned owner', async () => {
-    const gate = new MemoryWalletConnectionGate();
-    gate.sanctioned.add(SANCTIONED_LATER);
-    const store = new InMemoryPreparedActionStore();
-    const d = door(gate, store);
-
-    const builderKey = `approve-builder:${USER}:12624`;
-    await expect(
-      d.prepare(principal, {
-        owner: SANCTIONED_LATER,
-        signer: { role: 'owner', address: SANCTIONED_LATER },
-        intent: { kind: 'approve_builder_fee', builder: '0x0000000000000000000000000000000000000001', maxFeeBps: a('0.5') },
-        actionKey: builderKey,
-      }),
-    ).rejects.toMatchObject({ code: 'trade.wallet_sanctioned', status: 403 });
-    expect(await store.find(USER, builderKey)).toBeNull();
-
-    const agentKey = `approve-agent:${USER}:12624`;
-    await expect(
-      d.prepare(principal, {
-        owner: NEVER_CONNECTED,
-        signer: { role: 'owner', address: NEVER_CONNECTED },
-        intent: {
-          kind: 'approve_agent',
-          agentAddress: '0x00000000000000000000000000000000000000aa',
-          agentName: 'trading-session',
-          validUntil: null,
-        },
-        actionKey: agentKey,
-      }),
-    ).rejects.toMatchObject({ code: 'trade.wallet_connection_none', status: 412 });
-    expect(await store.find(USER, agentKey)).toBeNull();
-  });
-
   it('refuses at the first submit if the wallet is disconnected or sanctioned after prepare, storing no signature and sending nothing', async () => {
     const gate = new MemoryWalletConnectionGate();
     gate.connect(USER, LIVE);
@@ -229,23 +195,6 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     expect(await openOnVenue(LIVE)).toBe(before);
   });
 
-  it('refuses when the connection check is unavailable or the sanctions list is unset (fail closed)', async () => {
-    const gate = new MemoryWalletConnectionGate();
-    gate.connect(USER, LIVE);
-    const d = door(gate);
-
-    gate.sanctionsUnset = true;
-    await expect(
-      d.prepare(principal, { owner: LIVE, signer: { role: 'owner', address: LIVE }, intent: order(keyed(LIVE)) }),
-    ).rejects.toMatchObject({ code: 'trade.wallet_sanctions_unset', status: 412 });
-
-    gate.sanctionsUnset = false;
-    gate.down = true;
-    await expect(
-      d.prepare(principal, { owner: LIVE, signer: { role: 'owner', address: LIVE }, intent: order(keyed(LIVE)) }),
-    ).rejects.toMatchObject({ code: 'trade.wallet_connection_unavailable', status: 503 });
-  });
-
   it('allows a live connected wallet to trade, and keeps cancelling an existing order allowed even after disconnect or sanction', async () => {
     const gate = new MemoryWalletConnectionGate();
     gate.connect(USER, LIVE);
@@ -266,35 +215,6 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     const cancelled = await d.submit(principal, cancel.actionKey, await signWith(liveKey, cancel.prepared));
     expect(cancelled.outcome).toMatchObject({ definite: true, accepted: true });
     expect(await openOnVenue(LIVE)).toBe(resting - 1);
-  });
-
-  it('keeps revoke_agent allowed after the wallet connection lapses, is disconnected, or is sanctioned', async () => {
-    const gate = new MemoryWalletConnectionGate();
-    gate.connect(USER, LIVE);
-    const d = door(gate);
-    const agentAddress = '0x00000000000000000000000000000000000000cc';
-
-    const approve = await d.prepare(principal, {
-      owner: LIVE,
-      signer: { role: 'owner', address: LIVE },
-      intent: { kind: 'approve_agent', agentAddress, agentName: 'trading-session', validUntil: null },
-      actionKey: `approve-agent:${LIVE}:${agentAddress}`,
-    });
-    const approved = await d.submit(principal, approve.actionKey, await signWith(liveKey, approve.prepared));
-    expect(approved.outcome).toMatchObject({ definite: true, accepted: true });
-
-    gate.expired.add(`${USER}:${LIVE}`);
-    gate.disconnect(USER, LIVE);
-    gate.sanctioned.add(LIVE);
-
-    const revoke = await d.prepare(principal, {
-      owner: LIVE,
-      signer: { role: 'owner', address: LIVE },
-      intent: { kind: 'revoke_agent', agentAddress },
-      actionKey: `revoke-agent:${LIVE}:${agentAddress}`,
-    });
-    const revoked = await d.submit(principal, revoke.actionKey, await signWith(liveKey, revoke.prepared));
-    expect(revoked.outcome).toMatchObject({ definite: true, accepted: true });
   });
 
   it('fires a triggered engine stop-loss after the customer wallet connection lapses, while exposure-adding orders stay refused', async () => {

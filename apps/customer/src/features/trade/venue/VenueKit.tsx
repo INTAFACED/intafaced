@@ -1,4 +1,4 @@
-import { reloadVenueReads, useAccountPollMs, useFreshAsOf, useVenueRead } from './shared-read';
+import { reloadVenueReads, useAccountBalancePollMs, useAccountPollMs, useFreshAsOf, useVenueRead } from './shared-read';
 import { orderSettled } from './account-moves';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
@@ -21,6 +21,7 @@ import {
 } from '../venue-api';
 import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
+import type { Unsent } from './keyboard-start';
 import { LastSaidLine } from './LastSaidLine';
 import { ReadProblem } from '../screen/perps/read-problem';
 import { VenueOutageProvider } from './venue-outage';
@@ -68,6 +69,23 @@ export function AsOfLine({ asOf, of }: { asOf?: string | null; of?: { asOf: stri
   return (
     <p className="lt-quiet" data-testid="venue-as-of">
       {text(at)}
+    </p>
+  );
+}
+
+const UNSENT_WORDS = {
+  'read first': 'Enter sent nothing',
+  renewing: 'Enter while renewing',
+  'session first': 'Enter session first',
+  'too early': 'Enter too early',
+} as const satisfies Record<Unsent, string>;
+
+/** What a review that a typed line opened says after an Enter that sent nothing. */
+export function UnsentNote({ why, confirm }: { why: Unsent | null; confirm: string }) {
+  const { t } = venueCopy.useCopy();
+  return why === null ? null : (
+    <p className="lt-callout lt-callout-warn" role="alert" data-testid="review-unsent">
+      {t(UNSENT_WORDS[why], { confirm })}
     </p>
   );
 }
@@ -186,10 +204,11 @@ export function useVenueAccount(owner: string | null, { positions = false }: { p
   const since = useRef(new Date(Date.now() - FILLS_WINDOW_MS).toISOString()).current;
   const key = accountKeys(owner, positions);
   const pollMs = useAccountPollMs(owner);
+  const balancePollMs = useAccountBalancePollMs(owner);
   const balances = useVenueRead(
     (signal) => (owner ? venue.balances(owner, signal) : Promise.resolve(null)),
     key.balances,
-    pollMs,
+    balancePollMs,
     undefined,
     VENUE_POLL_MS,
   );

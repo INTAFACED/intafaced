@@ -10,7 +10,7 @@ import { mul, ONE, parse, type Look, type Mine } from './seen';
 
 type Loose = Record<string, unknown>;
 interface Here {
-  as?: 'visitor' | 'new' | 'full';
+  as?: 'visitor' | 'new' | 'full' | 'owner';
   here?: MarketId;
   pasted?: boolean;
   lastRisk?: boolean;
@@ -87,7 +87,7 @@ function account({ as = 'full', first = [], lastRisk }: Here): Mine {
   const money = { equity: parse(as === 'full' ? '29212.63' : '10000'), free: parse(as === 'full' ? '22051.96' : '10000') };
   return {
     pos,
-    coins: as === 'full' ? [coin] : [],
+    coins: as === 'full' || as === 'owner' ? [coin] : [],
     orders: as === 'full' ? [{ market: 'BTC-PERP' }] : [],
     watch: ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'],
     setting: () => ({ lev: 5n * ONE, mode: 'cross' }),
@@ -221,6 +221,36 @@ describe('must not act on a misreading', () => {
   refuses('reduce btc at 46000', /how much/i);
   refuses('reduce everything', /how much/i);
   reads('trim btc 25%', { do: 'close', market: 'BTC-PERP', share: '0.25', kind: 'market' });
+  // A side in a close names what is held. The other side is never closed for it, and two things in one line stay refused.
+  reads('close btc long', { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
+  reads('close half eth short', { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' });
+  refuses('close btc short', /no BTC short.*is a long/);
+  refuses('close half eth long', /no ETH long.*is a short/);
+  refuses('close btc, long eth', /one|two/i);
+  refuses('close btc and long', /one/i);
+  // With "all" it is every one of that side, and the other side stays.
+  reads('close all long', { do: 'close all', only: ['BTC-PERP', 'SOL-PERP', 'LINK-PERP', 'AVAX-PERP'] });
+  reads('close everything short', { do: 'close all', only: ['ETH-PERP', 'HYPE-PERP'] });
+  refuses('close all except btc long', /one/i);
+  refuses('close everything except eth short', /one/i);
+  refuses('close all longs short', /one/i);
+  refuses('close all btc long', /everything|keep one/i);
+  refuses('sell half btc short', /no BTC short.*is a long/);
+  reads('sell half eth short', { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' });
+  // The orders are meant, not the position.
+  refuses('close btc orders', /orders are cancelled/i, [
+    { do: 'cancel', market: 'BTC-PERP' },
+    { do: 'close', market: 'BTC-PERP' },
+  ]);
+  refuses('close all orders', /orders are cancelled/i, [{ do: 'cancel', orders: 'all' }, { do: 'close all' }]);
+  refuses('exit btc order', /orders are cancelled/i);
+  reads('close btc with a market order', { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
+  // This threw: against a long, a sale has no entry of its own to put its stop at.
+  refuses('sell 0.1 btc stop to entry', /say close/, [{ do: 'close', share: '0.5', stopTo: 'entry' }], { here: 'BTC-PERP' });
+  // Somebody who owns the coin and holds no position in it.
+  refuses('close hype short', /no HYPE.* short/, [], { as: 'owner' });
+  refuses('close hype long', /no HYPE.* long/, [], { as: 'owner' });
+  reads('close hype', { do: 'close', market: 'HYPE-USDC', share: '1', kind: 'market' }, { as: 'owner' });
   // Cancel takes both sides of a market, so one side alone is refused.
   refuses('cancel shorts', /all of them/i);
   refuses('cancel all longs', /all of them/i);
@@ -568,6 +598,18 @@ describe('is right, and has to stay right', () => {
     stop: '44200',
     target: '46747',
   });
+  // Catches: the r of a target and the leverage behind it read as one word, so that a whole trade is refused.
+  for (const line of ['long btc risk $200 stop 44200 target 2r 5x', 'long btc 5x risk $200 stop 44200 target 2r'])
+    reads(line, {
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'risk', amount: '200' },
+      kind: 'market',
+      stop: '44200',
+      target: '46747',
+      leverage: '5',
+    });
   reads('btc half off, stop to entry', { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market', stopTo: 'entry' });
   reads('flip btc', { do: 'flip', market: 'BTC-PERP' });
   refuses('if btc closes the hour below 44k, close half', /if/i);
@@ -740,15 +782,6 @@ describe('is right, and has to stay right', () => {
     target: '46200',
   });
   refuses('long btc 500', /stop/i);
-  reads('long btc 5 stop 44100', {
-    do: 'open',
-    market: 'BTC-PERP',
-    side: 'long',
-    size: { in: 'base', amount: '5' },
-    kind: 'market',
-    stop: '44100',
-    target: 'none',
-  });
   refuses('btc long', /how much/i);
   reads('eth stop 1600', { do: 'protect', market: 'ETH-PERP', stop: '1600', target: 'keep' });
   reads('eth stop to entry', { do: 'protect', market: 'ETH-PERP', stop: entry, target: 'keep' });
@@ -1056,6 +1089,50 @@ describe('read against the account the exchange gives', () => {
       draft: null,
       problems: [{ words: expect.stringMatching(/can’t be read/) }],
     });
+  });
+
+  // Catches: a bare number read as dollars, or as coins, without asking, because it is small or the other way is under the smallest order.
+  it.each([
+    ['short doge 13 stop 0.05205', '$13, or 13 DOGE for 0.62 USDC.', { in: 'quote', amount: '13' }, { in: 'base', amount: '13' }],
+    ['long sol 9 stop 57', '$9, or 9 SOL for 517.52 USDC.', { in: 'quote', amount: '9' }, { in: 'base', amount: '9' }],
+    ['long btc 5 stop 44100', '$5, or 5 BTC for 225,240.00 USDC.', { in: 'quote', amount: '5' }, { in: 'base', amount: '5' }],
+  ])('asks whether the number in “%s” is dollars or coins, and either way goes on once', (line, words, dollars, coins) => {
+    const type = (typed: string) => createSay({ ...deps, positions: now([]) })(typed, null);
+    const { draft, problems, next } = type(line);
+    expect(draft).toBeNull();
+    expect(problems.map((one) => one.words)).toEqual([`Dollars or coins? ${words}`]);
+    expect(next.map((one) => type(one).draft)).toMatchObject([{ size: dollars }, { size: coins }]);
+  });
+
+  it.each([
+    ['short doge $13 stop 0.05205', { in: 'quote', amount: '13' }],
+    ['short doge 13 usd stop 0.05205', { in: 'quote', amount: '13' }],
+    ['short 13 doge stop 0.05205', { in: 'base', amount: '13' }],
+    ['long btc 0.5 stop 44100', { in: 'base', amount: '0.5' }],
+  ])('asks nothing about “%s”', (line, size) => {
+    expect(createSay({ ...deps, positions: now([]) })(line, null).draft).toMatchObject({ size });
+  });
+
+  // Catches: an entry above the price on a long, meant as “once it gets there”, that buys at once without a word about it.
+  it.each([
+    [
+      'long btc entry 47000 risk 200 stop 44200',
+      '47,000 is above the price, so this buys at once, at about 45,048. It doesn’t wait for 47,000.',
+    ],
+    [
+      'long btc limit 47000 risk 200 stop 44200',
+      '47,000 is above the price, so this buys at once, at about 45,048. It doesn’t wait for 47,000.',
+    ],
+    [
+      'short btc risk 200 at 43000 stop 46000',
+      '43,000 is below the price, so this sells at once, at about 45,048. It doesn’t wait for 43,000.',
+    ],
+    ['long btc entry 45048 risk 200 stop 44200', null],
+    ['long btc entry 45000 risk 200 stop 44200', null],
+  ])('says whether “%s” waits', (line, words) => {
+    const { draft, problems } = createSay({ ...deps, positions: now([]) })(line, null);
+    expect(draft).toMatchObject({ do: 'open', kind: 'limit' });
+    expect(problems).toEqual(words === null ? [] : [{ field: 'price', words, weight: 'warns' }]);
   });
 
   // Catches: a size in dollars taken for granted where the exchange doesn't say how large a trade can be at all.

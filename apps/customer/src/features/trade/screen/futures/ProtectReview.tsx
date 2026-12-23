@@ -2,10 +2,12 @@ import { num } from '../../../../data/figures';
 import type { ProtectionRequest, ProtectionView, VenueMarket, VenuePosition } from '../../venue-api';
 import { SendReviewSheet } from '../desk/SendReviewSheet';
 import type { SendReview } from '../../venue/use-send-review';
+import { lateStop } from './exit-figures';
+import { LateStop } from './late-stop';
 import { LostStops } from './LostStops';
 import type { CancelTerms, StopLost } from './stop-cover';
 import { venueProtectCopy } from './venue-protect-copy';
-import { coverage } from './venue-protect-logic';
+import { coverage, stopStandsAt } from './venue-protect-logic';
 import { deskName } from '../../venue/desk-name';
 
 export type ReviewRow = readonly [line: string, label: string, value: string, data?: string];
@@ -15,6 +17,15 @@ export interface ArmFacts {
   readonly where: 'venue' | 'engine';
   readonly position: VenuePosition | null;
   readonly readAt: string;
+  /** The stops this one takes the place of. Each is cancelled once it rests. */
+  readonly goes?: readonly ProtectionView[];
+  /** The one asked for rests already, so only `goes` are left to cancel. */
+  readonly stands?: boolean;
+  /** The venue's client id of the one that rests already. */
+  readonly standsAs?: string | null;
+  /** The prices of the stops that were placed somewhere else and rest beside this one. */
+  readonly stays?: readonly string[];
+  readonly beside?: boolean;
 }
 
 export interface MoveFacts {
@@ -55,7 +66,7 @@ export function ReviewRows({ rows }: { rows: readonly ReviewRow[] }) {
 
 type PT = ReturnType<typeof venueProtectCopy.useCopy>['t'];
 
-export type ReviewedMarket = Pick<VenueMarket, 'symbol' | 'baseAsset' | 'quoteAsset'>;
+export type ReviewedMarket = Pick<VenueMarket, 'symbol' | 'baseAsset' | 'quoteAsset'> & Partial<Pick<VenueMarket, 'tickSize'>>;
 
 function useWords(market: ReviewedMarket) {
   const { t } = venueProtectCopy.useCopy();
@@ -86,8 +97,9 @@ export function ArmReview<A>({
   market: ReviewedMarket;
   note?: string;
 }) {
-  const { t, price, order, held, mark } = useWords(market);
-  const { request, position, where } = shown;
+  const { t, price, size, order, held, mark } = useWords(market);
+  const { request, position, where, goes = [], stands = false, stays = [] } = shown;
+  const stop = stopStandsAt(request, position);
   const covers = position ? coverage(request.quantity, position.size) : null;
   const rows: ReviewRow[] = [
     ['kind', t('Review kind'), t(`kind_${request.kind}`), request.kind],
@@ -110,18 +122,30 @@ export function ArmReview<A>({
           ] as const,
         ]
       : []),
+    ...goes.map((old): ReviewRow => {
+      const at = old.triggerPrice ?? old.currentTrigger;
+      const words = { size: size(old.quantity), price: at ? price(at) : t(`kind_${old.kind}`).toLowerCase() };
+      return [`goes:${old.id}`, t('Review goes'), t(at ? 'Review goes value' : 'Review goes other', words), at ?? ''];
+    }),
+    ...(stays.length > 0
+      ? [['stays', t('Review stays'), t('Review stays value', { prices: stays.map(price).join(', ') }), stays.join()] as const]
+      : []),
     ...mark(position),
   ];
+  const moves = goes.length > 0;
+  const words = { kind: t(`kind_${request.kind}`), symbol: deskName(market.symbol) };
   return (
     <SendReviewSheet
       review={review}
       testId="protect-arm-review"
-      title={t('Arm review title', { kind: t(`kind_${request.kind}`), symbol: deskName(market.symbol) })}
-      confirmLabel={t('Arm confirm')}
+      title={t(moves ? 'Move review title' : 'Arm review title', words)}
+      confirmLabel={t(moves ? 'Move confirm' : 'Arm confirm')}
       asOf={shown.readAt}
-      note={note}
+      note={moves ? t(stands ? 'Stands review note' : 'Move review note', { count: goes.length }) : note}
       signedBy={signerWhere(where)}
+      warned={position !== null && lateStop(position, stop)}
     >
+      <LateStop held={position} stop={stop} tick={market.tickSize} />
       <ReviewRows rows={rows} />
     </SendReviewSheet>
   );
@@ -148,8 +172,9 @@ export function MoveReview<A>({ review, shown, market }: { review: SendReview<A,
       title={t('Move review title', { kind: t(`kind_${p.kind}`), symbol: deskName(market.symbol) })}
       confirmLabel={t('Move confirm')}
       asOf={shown.readAt}
-      note={t('Move review note')}
+      note={t('Move review note', { count: 1 })}
     >
+      <LateStop held={position} stop={stopStandsAt(request, position)} tick={market.tickSize} />
       <ReviewRows rows={rows} />
     </SendReviewSheet>
   );

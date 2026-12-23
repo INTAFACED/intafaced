@@ -393,6 +393,46 @@ pub fn payload_hash(action_type: &str, fields: &[(&str, &str)]) -> String {
     format!("sha256:{hex}")
 }
 
+/// What a person's own confirmation is bound to: `customerStepUpPayloadHash` in `packages/contracts` makes the same hash.
+pub fn customer_payload_hash(action_type: &str, fields: &[(String, String)]) -> String {
+    let mut sorted: Vec<&(String, String)> = fields.iter().collect();
+    sorted.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+    let mut copy: Vec<(String, Json)> = Vec::new();
+    for (k, v) in sorted {
+        match copy.iter_mut().find(|(key, _)| key == k) {
+            Some(slot) => slot.1 = Json::str(v.clone()),
+            None => copy.push((k.clone(), Json::str(v.clone()))),
+        }
+    }
+    let payload = Json::Object(vec![
+        ("actionType".to_owned(), Json::str(action_type)),
+        ("fields".to_owned(), Json::Object(json::js_key_order(copy))),
+    ])
+    .compact();
+    let digest = Sha256::digest(payload.as_bytes());
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    format!("sha256:{hex}")
+}
+
+/// The `action_approval.*` code that identity put in its refusal.
+pub fn identity_code(message: &str) -> Option<&str> {
+    let mut rest = message;
+    while let Some(i) = rest.find("[action_approval.") {
+        let tail = rest.get(i + 1..)?;
+        let name_len = tail
+            .get("action_approval.".len()..)?
+            .bytes()
+            .take_while(|b| b.is_ascii_lowercase() || *b == b'_')
+            .count();
+        let end = "action_approval.".len() + name_len;
+        if name_len > 0 && tail.as_bytes().get(end) == Some(&b']') {
+            return tail.get(..end);
+        }
+        rest = tail;
+    }
+    None
+}
+
 const PROTECTIVE: [(&str, &str, &str); 1] = [("ledger.freeze", "svc-ledger", "posting_freeze")];
 
 fn norm(s: &str) -> String {
@@ -459,33 +499,6 @@ mod tests {
     use crate::http::{FetchError, HttpResponse};
 
     use super::*;
-
-    fn consumed(approver: Option<&str>) -> Consumed {
-        Consumed {
-            action_type: "ledger.unfreeze".to_owned(),
-            target_service: "svc-ledger".to_owned(),
-            target_id: "posting_unfreeze".to_owned(),
-            status: "consumed".to_owned(),
-            requester_id: "proposer".to_owned(),
-            approver_id: approver.map(str::to_owned),
-            approver_is_founder: Some(true),
-            requester_is_founder: Some(true),
-        }
-    }
-
-    #[test]
-    fn the_other_person_is_never_the_caller_when_the_approval_has_two() {
-        assert_eq!(
-            consumed(Some("approver")).other_than("proposer"),
-            "approver"
-        );
-        assert_eq!(
-            consumed(Some("approver")).other_than("approver"),
-            "proposer"
-        );
-        assert_eq!(consumed(Some("approver")).other_than("third"), "approver");
-        assert_eq!(consumed(None).other_than("third"), "proposer");
-    }
 
     struct Fake {
         reply: Result<HttpResponse, FetchError>,

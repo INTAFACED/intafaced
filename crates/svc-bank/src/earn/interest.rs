@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use service_kit::money::{Amount, Rounding, mul_ratio};
 use service_kit::time::Instant;
 
@@ -24,52 +22,6 @@ pub fn daily_interest(principal: Amount, apr_bps: i64, days_per_year: i64) -> Op
         i128::from(days_per_year),
         Rounding::Floor,
     ))
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Accruing {
-    pub position_id: String,
-    pub user_id: String,
-    pub principal: Amount,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Payout {
-    pub user_id: String,
-    pub amount: Amount,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Plan {
-    pub payouts: Vec<Payout>,
-    pub total: Amount,
-    pub dust: usize,
-}
-
-pub fn plan_accrual(positions: &[Accruing], apr_bps: i64, days_per_year: i64) -> Option<Plan> {
-    let mut per_user: BTreeMap<Vec<u16>, (String, Amount)> = BTreeMap::new();
-    let mut dust = 0;
-    for p in positions {
-        let interest = daily_interest(p.principal, apr_bps, days_per_year)?;
-        if interest <= Amount::ZERO {
-            dust += 1;
-            continue;
-        }
-        let slot = per_user
-            .entry(p.user_id.encode_utf16().collect())
-            .or_insert_with(|| (p.user_id.clone(), Amount::ZERO));
-        slot.1 += interest;
-    }
-    let payouts: Vec<Payout> = per_user
-        .into_values()
-        .map(|(user_id, amount)| Payout { user_id, amount })
-        .collect();
-    let total = payouts.iter().map(|p| p.amount).sum();
-    Some(Plan {
-        payouts,
-        total,
-        dust,
-    })
 }
 
 pub fn accrual_date(at: Instant) -> String {
@@ -113,47 +65,5 @@ mod tests {
             daily_interest(Amount::from_scaled(1), 1, DAYS_PER_YEAR),
             Some(Amount::ZERO)
         );
-    }
-
-    #[test]
-    fn a_plan_pays_each_person_once_in_id_order_and_counts_dust() {
-        let p = |id: &str, user: &str, amount: &str| Accruing {
-            position_id: id.to_owned(),
-            user_id: user.to_owned(),
-            principal: a(amount),
-        };
-        let plan = plan_accrual(
-            &[
-                p("1", "u-b", "365"),
-                p("2", "u-a", "365"),
-                p("3", "u-b", "365"),
-                p("4", "u-c", "0.000000000000000001"),
-            ],
-            10_000,
-            DAYS_PER_YEAR,
-        )
-        .unwrap();
-        assert_eq!(
-            plan.payouts,
-            vec![
-                Payout {
-                    user_id: "u-a".to_owned(),
-                    amount: a("1")
-                },
-                Payout {
-                    user_id: "u-b".to_owned(),
-                    amount: a("2")
-                },
-            ]
-        );
-        assert_eq!((plan.total, plan.dust), (a("3"), 1));
-    }
-
-    #[test]
-    fn the_day_and_its_boundary_are_utc() {
-        let at = service_kit::time::js_date("2026-03-04T23:59:59.999Z").unwrap();
-        assert_eq!(accrual_date(at), "2026-03-04");
-        assert_eq!(accrual_boundary(at).iso(), "2026-03-04T00:00:00.000Z");
-        assert_eq!(day_start("2026-03-04"), Some(accrual_boundary(at)));
     }
 }

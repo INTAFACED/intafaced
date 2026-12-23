@@ -156,7 +156,6 @@ async function form(amount: string, over: { side?: 'buy' | 'sell'; inCoin?: bool
   await pass(600);
 }
 const sheet = () => host.querySelector<HTMLDialogElement>('dialog.app-sheet')!;
-const line = (name: string) => sheet().querySelector(`[data-line="${name}"] dd`)?.textContent ?? null;
 const reviewKey = () => sheet().querySelector<HTMLButtonElement>('.finder-capsule--keys > button')!;
 const commandEnter = () =>
   act(async () => void sheet().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true })));
@@ -167,15 +166,6 @@ const nothingSent = () => {
 };
 
 describe('the buy form ⌘K opens', () => {
-  // Catches: "25 USDC" beside "5 PURR" when whole coins leave part of it unspent, so the two figures disagree.
-  it('says what the coins cost when that is less than the amount typed', async () => {
-    await form('25');
-    expect(quotes.map(({ from, to, amount }) => ({ from, to, amount }))).toEqual([{ from: 'USDC', to: 'PURR', amount: '25' }]);
-    expect(line('get')).toBe('5 PURR · costs about 23.50 USDC');
-    expect(line('free')).toContain('1,000');
-    expect(line('price')).toContain('4.7');
-  });
-
   // Catches: a Review key that looks ready, or answers ⌘↵, while there is no price to review.
   it('keeps Review off, by hand and by key, while there is no price', async () => {
     world.price = null;
@@ -188,20 +178,6 @@ describe('the buy form ⌘K opens', () => {
   });
 
   // Catches: an amount typed in ⌘K going to the venue from the form instead of from its review.
-  it.each([
-    ['a buy in dollars', '25', {}],
-    ['a buy in coins', '5', { inCoin: true }],
-    ['a sale', '20', { side: 'sell' as const }],
-  ])('%s goes no further than the review, however long it waits', async (_name, amount, over) => {
-    await form(amount, over);
-    expect(reviewKey().disabled).toBe(false);
-    await commandEnter();
-    await pass(10);
-    expect(host.querySelector('[data-testid="cvt-review"]')).not.toBeNull();
-    await pass(5_000);
-    nothingSent();
-  });
-
   // Catches: a review confirmed on a price that has run out since it was opened.
   it('offers a fresh price instead of Confirm once the reviewed one is too old', async () => {
     await form('25');

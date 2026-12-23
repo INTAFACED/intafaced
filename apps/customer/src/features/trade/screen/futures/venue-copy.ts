@@ -78,9 +78,9 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Margin at unsigned': 'Margin at {times}x, once you sign it',
   'Liquidation at unsigned': 'At {times}x, once you sign it',
   'Stop past liquidation long':
-    'Your stop loss at {stop} is at or below the estimated liquidation price, {liquidation}: the venue would liquidate this long before the stop triggers.',
+    'Your stop loss at {stop} is at or below the estimated liquidation price, {liquidation}: the venue would liquidate this long before the stop triggers. You can then lose all the margin behind it, not only what the stop says.',
   'Stop past liquidation short':
-    'Your stop loss at {stop} is at or above the estimated liquidation price, {liquidation}: the venue would liquidate this short before the stop triggers.',
+    'Your stop loss at {stop} is at or above the estimated liquidation price, {liquidation}: the venue would liquidate this short before the stop triggers. You can then lose all the margin behind it, not only what the stop says.',
   'Venue fee': 'Venue fee',
   'Venue fee maker': 'Venue fee, as maker {pct}%',
   'Venue fee taker': 'Venue fee, as taker {pct}%',
@@ -136,6 +136,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Exit fired closed': 'The position is closed.',
   'Exit fired open': '{size} is still open.',
   'Exit fired unsaid': 'The venue did not say what is still open: look at Positions.',
+  'Order kept': 'Your {symbol} order is kept',
+  'Order kept how': 'It’s as you left it when you go back to {symbol}.',
   'Exits fired more': 'More of your stops and targets filled: {count}',
   'Exits fired where': 'They are in History, each with the time it fired.',
   'Liquidation gap none': 'None at this size: the position’s margin covers it',
@@ -221,6 +223,17 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Sized from risk':
     'Size {size} {base}, worked out from a loss of {risk} {asset} at a stop of {stop} {asset} and rounded down to the venue’s step of {lot} {base}. At the stop it loses {loss} {asset}, after the venue’s fee and our builder fee on the way in and out.',
   risk_size_no_risk: 'Enter the most you would lose at the stop',
+  risk_size_unreadable: 'Type an amount, such as 50, or a part of your account, such as 1%. Nothing was sent.',
+  risk_size_share_over: 'That is more than your whole account: a percentage goes up to 100%. Nothing was sent.',
+  risk_size_share_unread:
+    'A percentage counts from your account value, and that is not read now. Type an amount, or try again in a moment. Nothing was sent.',
+  risk_size_share_unknown:
+    'A percentage counts from your account value, and the venue gives no such figure for this account. Type an amount. Nothing was sent.',
+  risk_size_share_asset:
+    'A percentage counts from your account value, which is not in {asset}. Type an amount in {asset}. Nothing was sent.',
+  risk_size_share_none: 'A percentage counts from your account value, and that leaves no whole cent to risk. Nothing was sent.',
+  'Risk share says': '{share} of your account value, {equity} {asset}, is {amount} {asset}.',
+  'Own size key': 'Type my own size',
   risk_size_no_entry: 'Enter a price first: the size needs an entry',
   risk_size_no_stop: 'Enter a stop loss below: the size is measured to it',
   risk_size_fee_unpublished: 'The size can’t be worked out: the venue’s fee or our builder fee is not published. Nothing was sent.',
@@ -255,6 +268,9 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Loss at stop value': '{loss} {asset} at {stop} {asset}, no more than your {risk} {asset}',
   'Loss at stop now': 'If it fills at the price now',
   'Loss at stop now value': '{loss} {asset}, filled at {price} {asset}',
+  'Gain at target': 'Gain at the target, fees both ways',
+  'Exit result value': '{money} {asset} at {at} {asset}',
+  'Exit result waits': 'Not known: {venue} has not answered with your fee',
   'Planned stop kept': 'Kept as this trade’s planned stop: {stop} {asset}.',
   'Open result': 'Open P&L after fees',
   'Stops compact': 'At stops',
@@ -379,6 +395,14 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   Price: 'Price',
   'Review another order': 'The venue replied for a different order. Review this order again.',
   'Review another market': 'The venue replied for a different market. Review this order again.',
+  entry_passed_now_buy:
+    'The price is already below {price} {asset}. This buys now, at about {now}, and doesn’t wait for the price to come there.',
+  entry_passed_now_sell:
+    'The price is already above {price} {asset}. This sells now, at about {now}, and doesn’t wait for the price to come there.',
+  entry_passed_only_waits_buy:
+    'The price is already below {price} {asset}, at {now}. This order may only wait in the book (post only), so the venue will turn it down.',
+  entry_passed_only_waits_sell:
+    'The price is already above {price} {asset}, at {now}. This order may only wait in the book (post only), so the venue will turn it down.',
   'Quote expired': 'The price is out of date. Review the order again for a fresh price.',
   'Price renewing': 'The price is out of date. A fresh one is being read, and you can confirm once it shows.',
   'Price not renewed':
@@ -479,15 +503,28 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Close review worst': 'Worst price',
   'Close review note': 'Nothing is sent until you confirm. The venue fills what it can no worse than this price and cancels the rest.',
   'Close confirm': 'Confirm close',
-  'Hold hint': 'Tap to review first. Hold to send without a review.',
+  'Hold hint': 'Opens the review. Held down with a mouse or a finger, it sends without one.',
+  'Hold hint review': 'Opens the review.',
+  'Hold hint other': 'Opens the review. Only 50% or 100% can be held down to send.',
+  'Hold shares': 'Hold to send: 50% or 100%',
   'Hold reading': 'Reading the price. Keep holding, or let go to cancel.',
-  'Hold sends': 'Keep holding: {side} {amount} {asset} at the market, never worse than {price}. Let go to cancel.',
+  'Hold sends': '{side} {amount} {asset}, never worse than {price}. Let go to cancel.',
   'Hold sending': 'Sending the close.',
-  'Hold let go': 'You let go, so nothing was sent.',
+  'Hold still sending': 'The close is still being sent. This press did nothing.',
+  'Hold stopped': 'Not held to the end, so nothing was sent.',
+  'Hold changed': 'The position changed while you held, so nothing was sent. These are the figures now.',
   'Hold price passed': 'The price moved past {price} while you held, so nothing was sent.',
   'Hold price unread': 'The price could not be read while you held, so nothing was sent.',
   'Close part small':
     '{size} {base} is worth about {worth} {quote}, under this venue’s smallest order of {least} {quote}, so the venue would refuse it. Nothing is signed or sent. You can close all {whole} {base} instead.',
+  'Close agreed small':
+    '{size} {base} is worth about {worth} {quote}, under this venue’s smallest order of {least} {quote}, so the venue would refuse it. Nothing is signed or sent.',
+  'Close grew':
+    'Your position grew from {from} to {to} {base} since you wrote this. It closes {size} {base}: {percent}% of the {from} you held then.',
+  'Close grew whole':
+    'Your position grew from {from} to {to} {base} since you wrote this. It closes the {size} {base} you held then, and the rest stays open.',
+  'Close earlier first':
+    'The venue has not answered an earlier close of this position, so nothing was sent. Its row in your positions shows it.',
   'Close whole small':
     'This whole position is worth about {worth} {quote}, under this venue’s smallest order of {least} {quote}. The venue’s rules name no exception for a close, so it may refuse this one.',
   'Close whole instead': 'Close all of it',
@@ -496,6 +533,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Close none': 'You have no open position on {symbol}, so there is nothing to close.',
   'Close gone': 'This position is no longer open on this side, so nothing was sent.',
   'Close unread': 'Your position could not be read again, so nothing was sent. Try again in a moment.',
+  'Close price unread': 'The venue’s prices could not be read, so nothing was sent. Try again in a moment.',
   'Close refused': 'The close was not sent: {detail}',
   'Close reading': 'Reading the venue’s prices for the close review. Nothing is sent until you confirm.',
   'Close waiting': {

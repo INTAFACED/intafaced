@@ -7,9 +7,11 @@ import type { SendReview } from '../../venue/use-send-review';
 import { orderPrice, word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { resultWords, rWords } from './exit-line-words';
+import { lateStop, samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
+import { LateStop } from './late-stop';
+import { StopsCover, type StopsPart } from './stops-cover-after';
 import type { PathResult } from './pointed-path';
-import { samePrice } from './exit-figures';
 import { closingSide } from './venue-protect-logic';
 import type { TakeShare } from './point-price';
 import { deskName } from '../../venue/desk-name';
@@ -34,13 +36,17 @@ export function ExitLineReview<A>({
   shown,
   market,
   figures,
+  covers = null,
   warning = null,
   byKeyboard = false,
 }: {
   review: SendReview<A, ExitReview>;
   shown: ExitReview;
   market: VenueMarket;
-  figures: ({ net: string | null; r?: string | null } & Partial<Pick<PathResult, 'met' | 'left'>>) | null;
+  /** `whole`: what the whole position makes there, for an exit that closes a part of it. */
+  figures: ({ net: string | null; r?: string | null; whole?: string | null } & Partial<Pick<PathResult, 'met' | 'left'>>) | null;
+  /** What the stops cover once this one stands, where that is less than all of it. */
+  covers?: StopsPart | null;
   warning?: string | null;
   byKeyboard?: boolean;
 }) {
@@ -48,6 +54,8 @@ export function ExitLineReview<A>({
   const v = venueCopy.useCopy().t;
   const { kind, to, size, position, order, readAt } = shown;
   const from = order?.trigger?.price ?? null;
+  const stop = kind === 'stop' || kind === 'entry' ? to : null;
+  const late = lateStop(position, stop);
   const side = closingSide(position.side);
   const limit =
     order?.type === 'limit' && from !== null ? movedLimitPrice(side, { limit: order.price, from, to, tick: market.tickSize }) : null;
@@ -58,9 +66,11 @@ export function ExitLineReview<A>({
       title={t(`Exit review ${kind}`, { symbol: deskName(market.symbol) })}
       confirmLabel={t(order ? 'Confirm move' : kind === 'take' ? 'Confirm target' : 'Confirm stop')}
       asOf={readAt}
-      startsOnConfirm={byKeyboard && warning === null}
+      startsOnConfirm={byKeyboard && warning === null && !late}
     >
-      {warning !== null ? (
+      <LateStop held={position} stop={stop} tick={market.tickSize} />
+      <StopsCover part={covers} className="lt-callout lt-callout-warn" />
+      {warning !== null && !late ? (
         <p className="lt-callout lt-callout-warn" role="alert" data-testid="exit-line-review-warning">
           {warning}
         </p>
@@ -119,6 +129,14 @@ export function ExitLineReview<A>({
             </dd>
           </div>
         ) : null}
+        {figures?.whole ? (
+          <div>
+            <dt>{t('Exit review whole')}</dt>
+            <dd className="lt-num" data-line="whole" data-value={figures.whole}>
+              {resultWords(t, figures.whole, market.quoteAsset)}
+            </dd>
+          </div>
+        ) : null}
         {figures?.met?.length ? (
           <div>
             <dt>{t('Exit review counted')}</dt>
@@ -140,7 +158,7 @@ export function ExitLineReview<A>({
           <div>
             <dt>{t('Exit review left')}</dt>
             <dd className="lt-num" data-line="left" data-value={figures.left.size}>
-              {t(samePrice(size, position.size) ? 'Exit review left closed' : 'Exit review left value', {
+              {t(order === null && samePrice(size, position.size) ? 'Exit review left closed' : 'Exit review left value', {
                 side: word(v, 'side', figures.left.side),
                 size: displayAmount(figures.left.size),
                 base: deskName(market.baseAsset),

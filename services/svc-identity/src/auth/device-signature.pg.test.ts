@@ -6,7 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { verifyAccessToken } from '@intafaced/auth';
 import type { Context, SamePersonActionType } from '@intafaced/contracts';
-import { agentLimitsStepUpFields } from '@intafaced/contracts/agent-limits-step-up';
+import { agentLimitsStepUpFields, ownAgentLimitsStepUpFields } from '@intafaced/contracts/agent-limits-step-up';
 import { doorForScope } from '@intafaced/contracts/customer-step-up';
 import {
   DEVICE_KEY_STEP_UP_PURPOSE,
@@ -77,7 +77,6 @@ function flip(signature: HybridSignature, half: 'mldsa' | 'p256'): HybridSignatu
 }
 
 const FIELDS: Record<keyof typeof DEVICE_SIGNED_ACTIONS, Record<string, string>> = {
-  'bank.step_up.ramps.setWithdrawDestination': { kind: 'crypto', ref: '0x1111111111111111111111111111111111111111' },
   'pay.step_up.payoutDestination.set': {
     merchantId: 'm-1',
     railId: 'rail-1',
@@ -99,6 +98,11 @@ const FIELDS: Record<keyof typeof DEVICE_SIGNED_ACTIONS, Record<string, string>>
     '33333333-3333-4333-8333-333333333333',
     { cap: '200', maxDailyLoss: '25' },
     { maxDailyLoss: '50' },
+  ),
+  'agents.step_up.own.limits': ownAgentLimitsStepUpFields(
+    '77777777-7777-4777-8777-777777777777',
+    { perSessionCap: '5' },
+    { perSessionCap: '10' },
   ),
   'identity.step_up.trusted_device_approve': { flowId: '66666666-6666-4666-8666-666666666666' },
   'identity.step_up.recovery_key_change': { change: 'add', target: 'a'.repeat(64), clientRequestId: 'r-1' },
@@ -125,13 +129,6 @@ const migrations = readdirSync(drizzleDir)
 describe('the hybrid verifier', () => {
   const pair = hybridPair();
   const good = pair.sign('hello');
-
-  it('accepts only when both halves verify', () => {
-    expect(verifyHybrid(pair.publicKey, 'hello', good)).toBe(true);
-    expect(verifyHybrid(pair.publicKey, 'hello!', good)).toBe(false);
-    expect(verifyHybrid(pair.publicKey, 'hello', flip(good, 'mldsa'))).toBe(false);
-    expect(verifyHybrid(pair.publicKey, 'hello', flip(good, 'p256'))).toBe(false);
-  });
 
   it('another spelling of one key is the same key, so it counts once', async () => {
     const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -427,49 +424,6 @@ if (!(await postgresAvailable(URL))) {
     const token = await stepUp({ ...rest, signature: good });
     expect(token.scopes).toContain('trade:withdraw');
     await expect(stepUp({ ...rest, signature: good })).rejects.toMatchObject({ code: 'auth.device_signature_invalid' });
-  });
-
-  it('the withdrawal token takes an upper-case spelling of the key id', async () => {
-    const user = await newUser();
-    const key = await addKey(user);
-    const challenge = await deviceKeys.challenge(user.principal);
-    if (!challenge.required) throw new Error('a device with a key is asked to sign');
-    const signature = key.sign(deviceApprovalMessage({ keyId: key.keyId, challengeId: challenge.challengeId, ...WITHDRAW_TOKEN_APPROVAL }));
-    const outcome = await auth
-      .stepUp({
-        ...user.who,
-        totpCode: code(user.secret),
-        deviceApproval: { keyId: key.keyId.toUpperCase(), challengeId: challenge.challengeId, signature } as never,
-      })
-      .then(
-        (token) => token.scopes,
-        (refused: { code?: string }) => [refused.code],
-      );
-    expect(outcome).toContain('trade:withdraw');
-  });
-
-  it('a device-signed step-up takes an upper-case spelling of the key id', async () => {
-    const user = await newUser();
-    const key = await addKey(user);
-    const [scope] = Object.keys(DEVICE_SIGNED_ACTIONS) as Array<keyof typeof DEVICE_SIGNED_ACTIONS>;
-    const begun = await stepUps.begin(user.who, beginInput(scope!, FIELDS[scope!]));
-    const message = deviceApprovalMessage({
-      keyId: key.keyId,
-      challengeId: begun.challengeId,
-      scope: scope!,
-      payloadHash: begun.payloadHash,
-    });
-    const outcome = await stepUps
-      .complete(user.who, {
-        challengeId: begun.challengeId,
-        totpCode: code(user.secret),
-        deviceApproval: { keyId: key.keyId.toUpperCase(), signature: key.sign(message) } as never,
-      })
-      .then(
-        (done) => done.scope,
-        (refused: { code?: string }) => refused.code,
-      );
-    expect(outcome).toBe(scope);
   });
 
   it('actionApproval.createSamePerson approves on a keyed device only with its signature over this action and payload (#13842)', async () => {

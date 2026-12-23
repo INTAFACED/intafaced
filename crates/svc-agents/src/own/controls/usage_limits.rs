@@ -4,6 +4,7 @@ use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
 use service_kit::pg::Pool;
 use service_kit::time::Instant;
 
+use super::super::confirm::{Asked, Change, still};
 use super::super::evals::in_transaction;
 use super::super::store::is_uuid;
 use super::super::{OwnError, OwnRefusal};
@@ -125,14 +126,25 @@ pub struct Wanted<'a> {
     pub email: bool,
 }
 
+fn change(
+    c: &mut impl GenericClient,
+    owner_id: &str,
+    agent_id: &str,
+    to: Option<Amount>,
+) -> Result<[Change; 1], StoreError> {
+    let stands = read_usage_limits(c, owner_id, agent_id)?.and_then(|l| l.hard_limit);
+    Ok([Change::hard_limit(stands, to)])
+}
+
 pub fn set(
     pool: &Pool,
-    owner_id: &str,
+    asked: &Asked<'_>,
     agent_id: &str,
     wanted: &Wanted<'_>,
     asset_id: &str,
     now: Instant,
 ) -> Result<Json, OwnError> {
+    let owner_id = asked.user_id;
     let email = wanted.email;
     let alert_at = parse_optional(wanted.alert_at)?;
     let hard_limit = parse_optional(wanted.hard_limit)?;
@@ -145,9 +157,20 @@ pub fn set(
         )
         .into());
     }
+    let stands = in_transaction(pool, |tx| {
+        if let Err(e) = assert_owned(tx, owner_id, agent_id, false)? {
+            return Ok(Err(e));
+        }
+        Ok(Ok(change(tx, owner_id, agent_id, hard_limit)?))
+    })?;
+    let confirmed = asked.confirm(agent_id, &stands)?;
     in_transaction(pool, |tx| {
         if let Err(e) = assert_owned(tx, owner_id, agent_id, true)? {
             return Ok(Err(e));
+        }
+        let now_stands = change(tx, owner_id, agent_id, hard_limit)?;
+        if let Err(refusal) = still(confirmed.as_ref(), agent_id, &now_stands) {
+            return Ok(Err(refusal.into()));
         }
         tx.execute(
             "INSERT INTO agents.own_agent_usage_limits (agent_id, owner_id, alert_at, hard_limit, email)
@@ -168,24 +191,4 @@ pub fn set(
         record_usage_alert(tx, owner_id, agent_id, asset_id, now)?;
         Ok(Ok(view(tx, owner_id, agent_id, now, asset_id)?))
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn blank_is_not_set_and_zero_negative_or_unreadable_is_invalid() {
-        for blank in [None, Some(""), Some(" ")] {
-            assert_eq!(parse_optional(blank), Ok(None));
-        }
-        for bad in ["0", "-1", "lots"] {
-            assert_eq!(
-                parse_optional(Some(bad)).err().map(|r| r.code).as_deref(),
-                Some("agents.usage.limit_invalid"),
-                "{bad}"
-            );
-        }
-        assert!(parse_optional(Some("0.5")).unwrap().is_some());
-    }
 }

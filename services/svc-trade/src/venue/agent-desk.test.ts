@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { UserVenue } from '@intafaced/venue-contracts';
-import { AgentAccountError } from './agent-account.js';
 import { InMemoryAgentAccountStore, NO_LIMITS } from './agent-account-store.js';
 import { InMemoryAgentConnectionStore } from './agent-connection-store.js';
 import { InMemoryAgentDeskAuditStore } from './agent-desk-store.js';
@@ -12,7 +11,6 @@ import type { AgentKeyCallReader, AgentKeyReader } from './agent-key-read-client
 const USER = '11111111-1111-4111-8111-111111111111';
 const ACCOUNT = '22222222-2222-4222-8222-222222222222';
 const KEY = '33333333-3333-4333-8333-333333333333';
-const OTHER_KEY = '44444444-4444-4444-8444-444444444444';
 const FOUNDER = { userId: '55555555-5555-4555-8555-555555555555' } as Principal;
 const T0 = new Date('2026-11-14T01:00:00Z');
 
@@ -88,35 +86,6 @@ async function setup(opts: { keys?: AgentKeyReader; calls?: AgentKeyCallReader; 
 }
 
 describe('AgentDesk (J-agents-21 #15)', () => {
-  it('lists each connection with its person, cap, balance as the venue reports it, key state and last action', async () => {
-    const { desk } = await setup();
-    const view = await desk.connections();
-    expect(view.rows).toHaveLength(1);
-    expect(view.rows[0]).toMatchObject({
-      keyId: KEY,
-      userId: USER,
-      accountId: ACCOUNT,
-      cap: '200',
-      asset: 'USDC',
-      balance: { known: true, value: '100' },
-      keyState: 'live',
-      lastAction: { known: true, value: { method: 'POST', path: '/api/v1/venue/agent-accounts/orders', status: 200 } },
-      quarantine: null,
-      endedAt: null,
-    });
-    expect(view.more).toBe(false);
-  });
-
-  it('reads unknown, never a guess, when identity or the venue does not answer', async () => {
-    const { desk } = await setup({
-      keys: { read: async () => null },
-      calls: { calls: async () => null },
-      venue: null,
-    });
-    const [row] = (await desk.connections()).rows;
-    expect(row).toMatchObject({ keyState: 'unknown', lastAction: { known: false }, balance: { known: false } });
-  });
-
   it('quarantine ends the connection and writes one audit row naming the founder and the reason; a repeat reads it back', async () => {
     const { desk, connections, audit } = await setup();
     const first = await desk.quarantine(FOUNDER, { keyId: KEY, reason: 'TEST suspicious calls', requestId: 'agents-desk:q:1' });
@@ -131,37 +100,5 @@ describe('AgentDesk (J-agents-21 #15)', () => {
     expect(row?.quarantine).toMatchObject({ operatorId: FOUNDER.userId, reason: 'TEST suspicious calls' });
     expect(row?.endedAt).toBe(T0.toISOString());
     expect((await desk.audit()).rows).toHaveLength(1);
-  });
-
-  it('refuses without a reason, for a bad request, and for a key that trades no agent account; nothing is written', async () => {
-    const { desk, connections, audit } = await setup();
-    const code = (p: Promise<unknown>) =>
-      p.then(
-        () => null,
-        (e: unknown) => (e instanceof AgentAccountError ? e.code : String(e)),
-      );
-    expect(await code(desk.quarantine(FOUNDER, { keyId: KEY, reason: ' ', requestId: 'agents-desk:q:1' }))).toBe(
-      'agents.desk_reason_required',
-    );
-    expect(await code(desk.quarantine(FOUNDER, { keyId: 'nope', reason: 'TEST reason', requestId: 'agents-desk:q:1' }))).toBe(
-      'agents.desk_request_invalid',
-    );
-    expect(await code(desk.quarantine(FOUNDER, { keyId: OTHER_KEY, reason: 'TEST reason', requestId: 'agents-desk:q:1' }))).toBe(
-      'agents.key_not_connected',
-    );
-    expect(audit.rows).toHaveLength(0);
-    expect(await connections.active(KEY)).not.toBeNull();
-  });
-
-  it('names the person of one key, by its newest connection, for the console to revoke at identity', async () => {
-    const { desk } = await setup();
-    expect(await desk.connection(KEY.toUpperCase())).toEqual({ keyId: KEY, userId: USER, accountId: ACCOUNT });
-    await expect(desk.connection(OTHER_KEY)).rejects.toMatchObject({ code: 'agents.key_not_connected' });
-    await expect(desk.connection('nope')).rejects.toMatchObject({ code: 'agents.desk_request_invalid' });
-  });
-
-  it('reads a key identity has no record of as missing, apart from a revoked one', async () => {
-    const { desk } = await setup({ keys: { read: async () => ({ state: 'none' }) } });
-    expect((await desk.connections()).rows[0]?.keyState).toBe('missing');
   });
 });

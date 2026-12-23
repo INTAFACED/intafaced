@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeSocket, OWN_CTXS, fakeFetch, type Answers } from './fake-exchange.testkit.js';
+import { FakeSocket, OWN_CTXS, fakeFetch, listings, type Answers } from './fake-exchange.testkit.js';
 import { MarketReader } from './index.js';
 
 const START = 1_797_960_000_000;
@@ -132,5 +132,30 @@ describe('the price is away', () => {
   });
 });
 
-// Catches: a few open charts spending all the reads one address may make, a chart whose price stands still between two reads,
-// and a bar that lost the trades made while the connection was gone.
+// Catches: every open desk spending reads of its own on the book far from the price, and one market's book shown as another's.
+it('the book in wide steps is one read for everybody who looks within five seconds', async () => {
+  let coin = 'BTC';
+  const asked: unknown[] = [];
+  const { reader } = await following(['BTC'], [], (body) => {
+    if (body.type !== 'l2Book') return listings(body);
+    asked.push([body.coin, body.nSigFigs]);
+    return book(coin, [['99.0', '40.0']], [['100.0', '7.0']], START).s;
+  });
+  const look = (figures: 3 | 4 = 3) => reader.wideBook({ coin: 'BTC', figures });
+  const [one, two] = await Promise.all([look(), look()]);
+  expect(one).toEqual({ coin: 'BTC', timeMs: START, bids: [{ px: '99.0', sz: '40.0' }], asks: [{ px: '100.0', sz: '7.0' }] });
+  expect(two).toBe(one);
+  await look(4);
+  await vi.advanceTimersByTimeAsync(4_999);
+  await look();
+  expect(asked).toEqual([
+    ['BTC', 3],
+    ['BTC', 4],
+  ]);
+  await vi.advanceTimersByTimeAsync(1);
+  coin = 'ETH';
+  await expect(look()).rejects.toMatchObject({ code: 'down' });
+  coin = 'BTC';
+  await expect(look()).resolves.toMatchObject({ coin: 'BTC' });
+  expect(asked).toHaveLength(4);
+});

@@ -20,12 +20,12 @@ import {
   type RewardCeiling,
   stampPostAttempts,
 } from '@intafaced/ledger-client';
+import { bookOwnFees } from '@intafaced/ledger-client/testing/own-fees';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput, CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
 import { PAYOUT_UNAVAILABLE, PayoutSaga, ledgerRewardId } from './payouts.js';
 import { TaskService, rewardKeyOf } from './tasks.js';
-import { ageReward } from './test-age-door.js';
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
@@ -48,7 +48,6 @@ const A = 'operator-a';
 const B = 'operator-b';
 const ME = '00000000-0000-4000-8000-0000000000a1';
 const YOU = '00000000-0000-4000-8000-0000000000b2';
-const FUNDER = '00000000-0000-4000-8000-0000000000c3';
 const BASE_NOW = new Date('2020-06-01T00:00:00.000Z');
 const CEILING: RewardCeiling = { perCampaign: parseAmount('15'), total: parseAmount('25') };
 
@@ -144,10 +143,7 @@ function wireUp(ceiling: RewardCeiling | undefined) {
 let seeds = 0;
 async function seedRewardsEngine(amount: string) {
   const ref = `seed-${(seeds += 1)}`;
-  await book.post(recipes.deposit({ userId: FUNDER, assetId: 'USDC', amount: parseAmount(amount), rail: 'test', railRef: ref }));
-  await book.post(
-    recipes.feeCharge({ chargeId: ref, userId: FUNDER, module: 'trade', mode: 'asset', assetId: 'USDC', amount: parseAmount(amount) }),
-  );
+  await bookOwnFees(book, { module: 'trade', assetId: 'USDC', amount: amount, ref });
   await book.post(recipes.sweepFeesToRewards({ windowId: ref, sourceModule: 'trade', assetId: 'USDC', amount: parseAmount(amount) }));
 }
 
@@ -205,49 +201,6 @@ if (!db) {
       wire = custodyOff(book);
       clock = null;
       wireUp(CEILING);
-    });
-
-    it('owes a claimed USDC reward once from its campaign budget, never to the customer, and says why it is not in the wallet', async () => {
-      await seedRewardsEngine('50');
-      const c = await joined();
-      await complete(c.id);
-      const claimed = await tasks.claim({ campaignId: c.id, accountId: ME });
-      expect(claimed.reward).toMatchObject({ state: 'owed', reason: PAYOUT_UNAVAILABLE, ledgerTxId: null, form: 'paid' });
-      expect(claimed.reward.owed?.txId).toBeTruthy();
-      expect((await tasks.claim({ campaignId: c.id, accountId: ME })).created).toBe(false);
-      await reconcileLater();
-      await reconcileLater();
-      expect(await owedOnBook(claimed.reward.rewardKey)).toBe(parseAmount('10'));
-      expect((await book.balance(rewardsEngine('USDC'))).amount).toBe(parseAmount('40'));
-      const mine = await tasks.myRewards({ accountId: ME });
-      expect(mine.rewards.map((r) => r.status)).toEqual(['owed']);
-      expect(mine.totals).toEqual([{ status: 'owed', asset: 'USDC', amount: '10', count: 1 }]);
-      const progress = await tasks.progress({ campaignId: c.id, accountId: ME });
-      expect(progress.reward?.attempts.filter((a) => a.outcome === 'owed')).toHaveLength(1);
-      expect(await reconciles()).toBe(parseAmount('10'));
-    });
-
-    it('owes a held reward at its claim: it reads on hold until the hold ends, then owed and released for payment once', async () => {
-      await seedRewardsEngine('50');
-      const c = await joined({ tasks: { ...STEPS, holdSeconds: 3600 } });
-      await complete(c.id);
-      const claimed = await tasks.claim({ campaignId: c.id, accountId: ME });
-      expect(claimed.reward.state).toBe('owed');
-      expect(claimed.reward.holdUntil).not.toBeNull();
-      let mine = await tasks.myRewards({ accountId: ME });
-      expect(mine.rewards[0]!.status).toBe('on_hold');
-      expect(mine.totals).toEqual([{ status: 'on_hold', asset: 'USDC', amount: '10', count: 1 }]);
-      clock = new Date('2090-01-01T00:00:00.000Z');
-      const posts = wire.mode.posts.length;
-      expect(await tasks.releaseHolds()).toBe(0);
-      await tasks.releaseHolds();
-      mine = await tasks.myRewards({ accountId: ME });
-      expect(mine.rewards[0]).toMatchObject({ status: 'owed', state: 'owed', reason: PAYOUT_UNAVAILABLE });
-      const attempts = (await tasks.progress({ campaignId: c.id, accountId: ME })).reward!.attempts;
-      expect(attempts.filter((a) => a.outcome === 'released')).toHaveLength(1);
-      expect(attempts.filter((a) => a.outcome === 'withheld')).toEqual([]);
-      expect(wire.mode.posts.length).toBe(posts);
-      expect(await reconciles()).toBe(parseAmount('10'));
     });
 
     it('withholds the payment of an owed reward whose account is frozen when its hold ends: it stays owed, nothing moves, and it is released once the account is active', async () => {
@@ -311,36 +264,6 @@ if (!db) {
       expect(await reconciles()).toBe(parseAmount('10'));
     });
 
-    it('waits for the rewards engine to hold enough, and owes it once it does', async () => {
-      const c = await joined();
-      await complete(c.id);
-      const claimed = await tasks.claim({ campaignId: c.id, accountId: ME });
-      expect(claimed.reward).toMatchObject({ state: 'pending_funding', reason: 'ledger.insufficient_funds' });
-      await seedRewardsEngine('10');
-      await reconcileLater();
-      expect((await tasks.progress({ campaignId: c.id, accountId: ME })).reward?.state).toBe('owed');
-      expect((await book.balance(rewardsEngine('USDC'))).amount).toBe(0n);
-      expect(await reconciles()).toBe(parseAmount('10'));
-    });
-
-    it('stays open under the posting freeze and is owed once after it lifts', async () => {
-      await seedRewardsEngine('50');
-      const c = await joined();
-      await complete(c.id);
-      wire.mode.frozen = true;
-      const claimed = await tasks.claim({ campaignId: c.id, accountId: ME });
-      expect(claimed.reward).toMatchObject({ state: 'pending_retry', reason: 'ledger.frozen' });
-      await reconcileLater();
-      expect((await tasks.progress({ campaignId: c.id, accountId: ME })).reward?.state).toBe('pending_retry');
-      wire.mode.frozen = false;
-      await reconcileLater();
-      await reconcileLater();
-      const reward = (await tasks.progress({ campaignId: c.id, accountId: ME })).reward!;
-      expect(reward.state).toBe('owed');
-      expect(reward.attempts.filter((a) => a.outcome === 'owed')).toHaveLength(1);
-      expect(await reconciles()).toBe(parseAmount('10'));
-    });
-
     it('a lost answer after the Owe booked is read back by posting the same key: owed once, with the first transaction', async () => {
       await seedRewardsEngine('50');
       const c = await joined();
@@ -363,35 +286,13 @@ if (!db) {
       expect(await reconciles()).toBe(parseAmount('10'));
     });
 
-    it('the TEST age door: an owed reward made a hold earlier is released for payment once by the next pass at the real time', async () => {
-      await seedRewardsEngine('50');
-      const c = await joined({ tasks: { ...STEPS, holdSeconds: 3600 } });
-      await complete(c.id);
-      const claimed = await tasks.claim({ campaignId: c.id, accountId: ME });
-      expect(claimed.reward.state).toBe('owed');
-      const posts = wire.mode.posts.length;
-      await tasks.releaseHolds();
-      expect((await tasks.myRewards({ accountId: ME })).rewards[0]!.status).toBe('on_hold');
-      const aged = await ageReward(db!.sql)(claimed.reward.rewardKey, 3_601_000);
-      expect(aged).toMatchObject({ state: 'owed' });
-      expect(Date.parse(aged!.holdUntil!)).toBe(Date.parse(claimed.reward.holdUntil!) - 3_601_000);
-      expect(clock).toBeNull();
-      await tasks.releaseHolds();
-      await tasks.releaseHolds();
-      const mine = await tasks.myRewards({ accountId: ME });
-      expect(mine.rewards[0]).toMatchObject({ status: 'owed', state: 'owed' });
-      const attempts = (await tasks.progress({ campaignId: c.id, accountId: ME })).reward!.attempts;
-      expect(attempts.filter((a) => a.outcome === 'released')).toHaveLength(1);
-      expect(wire.mode.posts.length).toBe(posts);
-      expect(await reconciles()).toBe(parseAmount('10'));
-    });
-
-    it('keeps a USDT reward on the custodial recipes: with custody off it is refused and nothing is owed', async () => {
+    it('a reward in another asset than USDC fails by name: nothing is owed and the ledger is never asked', async () => {
       const c = await joined({ budget: { asset: 'USDT', limit: '100' }, reward: { asset: 'USDT', amount: '10' } });
       await complete(c.id);
       const claimed = await tasks.claim({ campaignId: c.id, accountId: ME });
-      expect(claimed.reward.state).not.toBe('owed');
-      expect(claimed.reward.owed).toBeNull();
+      expect(claimed.reward).toMatchObject({ state: 'failed', reason: CUSTODY_LAYER_OFF_CODE, owed: null });
+      await reconcileLater();
+      expect((await tasks.progress({ campaignId: c.id, accountId: ME })).reward?.state).toBe('failed');
       expect(wire.mode.posts).toEqual([]);
     });
   });

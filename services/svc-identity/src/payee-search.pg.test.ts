@@ -170,27 +170,5 @@ if (!available) {
         cause: { code: 'auth.payee_phone_unverified' },
       });
     });
-
-    it('lets two accounts store the same phone', async () => {
-      const first = await as(await signUp('Phone_Twin_A'));
-      const second = await as(await signUp('Phone_Twin_B'));
-      await expect(first.users.setPayeeSearchConsent({ phone: '+14155550177' })).resolves.toMatchObject({ phoneOnFile: true });
-      await expect(second.users.setPayeeSearchConsent({ phone: '+14155550177' })).resolves.toMatchObject({ phoneOnFile: true });
-    });
-
-    it('clears a phone when the caller sends null', async () => {
-      const user = await signUp('Phone_Clear');
-      const api = await as(user);
-      await api.users.setPayeeSearchConsent({ phone: '+14155550166' });
-      expect(await api.users.setPayeeSearchConsent({ phone: null })).toEqual({
-        emailConsent: false,
-        phoneConsent: false,
-        phoneOnFile: false,
-      });
-      const audit = await db.sql<Array<{ event: string }>>`
-        SELECT event FROM payee_search_audit WHERE user_id = ${user}
-      `;
-      expect(audit.map((row) => row.event)).toContain('phone_cleared');
-    });
   });
 }

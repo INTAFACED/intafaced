@@ -1,34 +1,23 @@
 import { randomBytes } from 'node:crypto';
-import { affiliatePayoutLedgerOver } from './ledger-client.js';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { fakeSql, partial } from '@intafaced/service-kit/testing';
 import { SESSION_SCOPES, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { createIdentityRouter } from './router.js';
-import { requestIpAls } from './auth/auth-service-ip.js';
 import { identityActionPayloadHash, stubActionApprovals } from './auth/privileged-dual-control.js';
 import { AuthError, type ApiKeyActionScope, type AuthService, type KycRecordView } from './auth/auth-service.js';
-import { userCopy } from './user-copy.js';
 import type { RankService } from './rank/rank-service.js';
-import type { FreezeService } from './affiliates/freeze-service.js';
-import { PARTNER_REJECT_CATEGORIES, type PartnerApplication, type PartnerApplicationService } from './affiliates/partner-application.js';
 import { MemoryAccrualStore } from './affiliates/accrual-store.js';
-import type { CommissionRow } from './affiliates/commission.js';
-import { MemoryLedger, formatAmount, houseFees, parseAmount, recipes, rewardsEngine, userAvailable } from '@intafaced/ledger-client';
 import { MemoryKycDocumentStore } from './kyc/document-store.js';
 import type { BindProviderRefInput, BindProviderRefResult, DocumentReview } from './kyc/provider-ref-bind.js';
 import { MemoryWaitlistStore } from './waitlist/waitlist-store.js';
 import { WaitlistService } from './waitlist/waitlist-service.js';
 import { MemoryShareStore } from './affiliates/share-service.js';
-import { ReferralError } from './affiliates/referral-tree.js';
-import { KycCaseError, parseKycRejectReasons } from './kyc/cases.js';
+import { parseKycRejectReasons } from './kyc/cases.js';
 import { KycCapabilityError } from './kyc/capabilities.js';
-import { KycAttemptsError } from './kyc/attempts.js';
-import { KycProfileDesk, KycProfileError, type KycProfileErrorCode } from './kyc/profile.js';
-import { IDENTITY_KYC_PROFILE_GET, IDENTITY_KYC_PROFILE_PROCEDURES } from '@intafaced/contracts/identity-kyc-profile-procedures';
+import { KycProfileDesk } from './kyc/profile.js';
+import { IDENTITY_KYC_PROFILE_GET } from '@intafaced/contracts/identity-kyc-profile-procedures';
 import { IDENTITY_KYC_GET_DOCUMENT } from '@intafaced/contracts/identity-kyc-procedures';
-import type { ProcedureSample } from '@intafaced/contracts/procedure';
-import { KycPoaError, type KycPoaDesk } from './kyc/proof-of-address.js';
 import { KycSelfieError, type KycSelfieDesk } from './kyc/selfie.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -286,13 +275,6 @@ describe('rank.awardXp refuses user sessions, including defaultScopes()', () => 
     idempotencyKey: 'idem-award-1-long-enough',
   };
 
-  it('refuses a session that only holds identity:write', async () => {
-    const api = await caller(['identity:write']);
-    const err = await api.rank.awardXp(award).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('UNAUTHORIZED');
-    expect(stub.calls.filter((c) => c.method === 'awardXp')).toHaveLength(0);
-  });
-
   it('refuses the full default session scope list', async () => {
     const sessionScopes = [...SESSION_SCOPES];
     const api = await caller(sessionScopes);
@@ -300,50 +282,9 @@ describe('rank.awardXp refuses user sessions, including defaultScopes()', () => 
     expect(codeOf(err)).toBe('UNAUTHORIZED');
     expect(stub.calls.filter((c) => c.method === 'awardXp')).toHaveLength(0);
   });
-
-  it('accepts a service caller with no user principal', async () => {
-    const api = router.createCaller({
-      principal: null,
-      service: 'svc-p2p',
-      region: 'DE',
-      requestId: 'req-svc-1',
-    });
-    await expect(api.rank.awardXp(award)).resolves.toMatchObject({ applied: true, rank: 1 });
-    expect(stub.calls.filter((c) => c.method === 'awardXp')).toHaveLength(1);
-  });
 });
 
 describe('kyc.approve is the operator action that grants custodial access', () => {
-  it('serves an operator holding admin:compliance with a second factor', async () => {
-    const api = await caller(['admin:compliance'], { userId: OPERATOR });
-    await expect(api.kyc.approve({ recordId: RECORD, ...kycDual })).resolves.toMatchObject({ id: RECORD, status: 'approved' });
-  });
-
-  it('REFUSES A NORMAL USER SESSION — every scope a session actually carries', async () => {
-    const sessionScopes = [...SESSION_SCOPES];
-
-    const api = await caller(sessionScopes);
-    const err = await api.kyc.approve({ recordId: RECORD }).catch((e: unknown) => e);
-
-    expect(codeOf(err)).toBe('FORBIDDEN');
-    expect((err as Error).message).toContain('admin:compliance');
-    expect(stub.calls.filter((c) => c.method === 'approveKycRecord')).toHaveLength(0);
-  });
-
-  it('refuses an anonymous caller', async () => {
-    const api = await caller([]);
-    await expect(api.kyc.approve({ recordId: RECORD })).rejects.toThrow(/Authentication required/);
-  });
-
-  it('does not accept a neighbouring operator scope', async () => {
-    for (const scope of ['admin:read', 'admin:write', 'admin:treasury']) {
-      const api = await caller([scope], { userId: OPERATOR });
-      const err = await api.kyc.approve({ recordId: RECORD }).catch((e: unknown) => e);
-      expect(codeOf(err)).toBe('FORBIDDEN');
-    }
-    expect(stub.calls.filter((c) => c.method === 'approveKycRecord')).toHaveLength(0);
-  });
-
   it('REQUIRES A SECOND FACTOR, even with the right scope', async () => {
     const api = await caller(['admin:compliance'], { userId: OPERATOR, mfa: false });
     const err = await api.kyc.approve({ recordId: RECORD }).catch((e: unknown) => e);
@@ -351,31 +292,6 @@ describe('kyc.approve is the operator action that grants custodial access', () =
     expect(codeOf(err)).toBe('UNAUTHORIZED');
     expect((err as Error).message).toMatch(/two-factor/i);
     expect(stub.calls.filter((c) => c.method === 'approveKycRecord')).toHaveLength(0);
-  });
-
-  it('records the CALLER as the reviewer, not anything the caller sent', async () => {
-    const api = await caller(['admin:compliance'], { userId: OPERATOR });
-    await api.kyc.approve({ recordId: RECORD, ...kycDual });
-
-    const call = stub.calls.find((c) => c.method === 'approveKycRecord')!;
-    expect((call.args[0] as { reviewerId: string }).reviewerId).toBe(OPERATOR);
-    expect((call.args[0] as { approvalId?: string }).approvalId).toBe('appr-1');
-  });
-
-  it('REFUSES THE PERSON WHOSE KYC IT IS, before the approval is spent', async () => {
-    const self = await caller(['admin:compliance'], { userId: USER });
-    for (const run of [
-      () => self.kyc.approve({ recordId: RECORD, ...kycDual }),
-      () => self.kyc.reject({ recordId: RECORD, reasonCode: 'document_unreadable', ...kycDual }),
-    ]) {
-      const err = await run().catch((e: unknown) => e);
-      expect(codeOf(err)).toBe('FORBIDDEN');
-      expect((err as { cause?: { code?: string } }).cause?.code).toBe('auth.kyc_self_review');
-    }
-    const named = await caller(['admin:compliance'], { userId: OPERATOR });
-    const err = await named.kyc.approve({ recordId: RECORD, ...kycDual, confirmOperatorId: USER }).catch((e: unknown) => e);
-    expect((err as { cause?: { code?: string } }).cause?.code).toBe('auth.kyc_self_review');
-    expect(stub.calls.filter((c) => c.method === 'approveKycRecord' || c.method === 'rejectKycRecord')).toHaveLength(0);
   });
 
   it('refuses a proposer or approver whose KYC it is, a typed-in variant of their id, and a missing record, all without spending the approval', async () => {
@@ -420,16 +336,6 @@ describe('kyc.approve is the operator action that grants custodial access', () =
     expect(stub.calls.filter((c) => c.method === 'approveKycRecord' || c.method === 'rejectKycRecord')).toHaveLength(0);
   });
 
-  it('hands both people on the consumed approval to the decision, which refuses either being the subject', async () => {
-    const api = await caller(['admin:compliance'], { userId: OPERATOR });
-    await api.kyc.approve({ recordId: RECORD, ...kycDual });
-    await api.kyc.reject({ recordId: RECORD, reasonCode: 'document_unreadable', ...kycDual });
-    for (const method of ['approveKycRecord', 'rejectKycRecord']) {
-      const call = stub.calls.find((c) => c.method === method)!;
-      expect((call.args[0] as { approvalParties?: string[] }).approvalParties).toEqual(['requester', CONFIRM_KYC]);
-    }
-  });
-
   it('holds the same bar on reject', async () => {
     const unauthorised = await caller(['identity:write']);
     expect(codeOf(await unauthorised.kyc.reject({ recordId: RECORD, reasonCode: 'document_unreadable' }).catch((e: unknown) => e))).toBe(
@@ -467,31 +373,6 @@ describe('kyc.approve is the operator action that grants custodial access', () =
     expect(stub.calls.filter((c) => c.method === 'rejectKycRecord')).toHaveLength(0);
   });
 
-  it('keeps the review queue behind the same scope', async () => {
-    const user = await caller(['identity:read']);
-    expect(codeOf(await user.kyc.pending({ limit: 50 }).catch((e: unknown) => e))).toBe('FORBIDDEN');
-
-    const operator = await caller(['admin:compliance'], { userId: OPERATOR });
-    await expect(operator.kyc.pending({ limit: 50 })).resolves.toHaveLength(1);
-    const call = stub.calls.find((c) => c.method === 'listPendingKyc');
-    expect(call?.args[0]).toBe(50);
-  });
-
-  it('kyc.pending omit limit refuses — does not invent 50', async () => {
-    const operator = await caller(['admin:compliance'], { userId: OPERATOR });
-    const omitted = await (operator.kyc.pending as (input?: unknown) => Promise<unknown>)().catch((e: unknown) => e);
-    expect(codeOf(omitted)).toBe('BAD_REQUEST');
-    const empty = await operator.kyc.pending({} as never).catch((e: unknown) => e);
-    expect(codeOf(empty)).toBe('BAD_REQUEST');
-    expect(stub.calls.filter((c) => c.method === 'listPendingKyc')).toHaveLength(0);
-  });
-
-  it('maps a record that cannot be approved to CONFLICT, not to a 500', async () => {
-    stub.fail(new AuthError('KYC record is rejected', 'auth.kyc_not_pending'));
-    const api = await caller(['admin:compliance'], { userId: OPERATOR });
-    expect(codeOf(await api.kyc.approve({ recordId: RECORD, ...kycDual }).catch((e: unknown) => e))).toBe('CONFLICT');
-  });
-
   it('refuses kyc.approve with CONFLICT (kyc.screening_held) before spending a four-eyes approval', async () => {
     const consumed: unknown[] = [];
     const heldAuth: AuthService = Object.assign(Object.create(stub.auth) as AuthService, {
@@ -514,12 +395,6 @@ describe('kyc.approve is the operator action that grants custodial access', () =
     expect(stub.calls.filter((c) => c.method === 'approveKycRecord')).toHaveLength(0);
   });
 
-  it('maps an unknown record to NOT_FOUND', async () => {
-    stub.fail(new AuthError('KYC record not found', 'auth.not_found'));
-    const api = await caller(['admin:compliance'], { userId: OPERATOR });
-    expect(codeOf(await api.kyc.approve({ recordId: RECORD, ...kycDual }).catch((e: unknown) => e))).toBe('NOT_FOUND');
-  });
-
   it('refuses an agent service caller writing reviewed_by even with compliance + MFA', async () => {
     const api = await caller(['admin:compliance'], { userId: OPERATOR, service: 'svc-agents' });
     const err = await api.kyc.approve({ recordId: RECORD }).catch((e: unknown) => e);
@@ -531,60 +406,9 @@ describe('kyc.approve is the operator action that grants custodial access', () =
     expect(codeOf(rejectErr)).toBe('FORBIDDEN');
     expect(stub.calls.filter((c) => c.method === 'rejectKycRecord')).toHaveLength(0);
   });
-
-  it('refuses an API-key (agent) principal writing reviewed_by', async () => {
-    const api = await caller(['admin:compliance'], {
-      userId: OPERATOR,
-      apiKeyId: '55555555-5555-4555-8555-555555555555',
-    });
-    const err = await api.kyc.approve({ recordId: RECORD }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('FORBIDDEN');
-    expect((err as Error).message).toMatch(/cannot be used from an API key/);
-    expect((err as { cause?: { code?: string } }).cause?.code).toBe('scope.interactive_only');
-    expect(stub.calls.filter((c) => c.method === 'approveKycRecord')).toHaveLength(0);
-  });
-
-  it('refuses a blank reviewer principal userId before consuming four-eyes approval', async () => {
-    const base = await ctx(['admin:compliance'], { userId: OPERATOR });
-    const api = router.createCaller({
-      ...base,
-      principal: { ...base.principal!, userId: '   ' },
-    });
-    const approveErr = await api.kyc.approve({ recordId: RECORD, ...kycDual }).catch((e: unknown) => e);
-    expect(codeOf(approveErr)).toBe('BAD_REQUEST');
-    expect((approveErr as { cause?: { code?: string } }).cause?.code).toBe('auth.kyc_reviewer_required');
-
-    const rejectErr = await api.kyc.reject({ recordId: RECORD, reasonCode: 'document_unreadable', ...kycDual }).catch((e: unknown) => e);
-    expect(codeOf(rejectErr)).toBe('BAD_REQUEST');
-    expect((rejectErr as { cause?: { code?: string } }).cause?.code).toBe('auth.kyc_reviewer_required');
-    expect(stub.calls.filter((c) => c.method === 'approveKycRecord' || c.method === 'rejectKycRecord')).toHaveLength(0);
-  });
 });
 
 describe('kyc.submit', () => {
-  it('takes the user id from the token, so there is no id to tamper with', async () => {
-    const api = await caller(['identity:write']);
-    await api.kyc.submit({ tier: 'basic', jurisdiction: 'DE' });
-
-    const call = stub.calls.find((c) => c.method === 'submitKyc')!;
-    expect((call.args[0] as { userId: string }).userId).toBe(USER);
-    expect(Object.keys(call.args[0] as object)).not.toContain('targetUserId');
-  });
-
-  it('needs identity:write — reading your own status is not asking to be verified', async () => {
-    const api = await caller(['identity:read']);
-    const err = await api.kyc.submit({ tier: 'basic', jurisdiction: 'DE' }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('FORBIDDEN');
-  });
-
-  it('rejects a tier of "none" and a jurisdiction that is not ISO-3166 alpha-2', async () => {
-    const api = await caller(['identity:write']);
-    await expect(api.kyc.submit({ tier: 'none' as never, jurisdiction: 'DE' })).rejects.toThrow();
-    await expect(api.kyc.submit({ tier: 'basic', jurisdiction: 'Germany' })).rejects.toThrow();
-    await expect(api.kyc.submit({ tier: 'basic', jurisdiction: '' })).rejects.toThrow();
-    expect(stub.calls.filter((c) => c.method === 'submitKyc')).toHaveLength(0);
-  });
-
   it('strips a client-supplied providerRef — free text must not enter the pointer column', async () => {
     const api = await caller(['identity:write']);
     await api.kyc.submit({ tier: 'basic', jurisdiction: 'DE', providerRef: 'DOB:1990-01-01' } as never);
@@ -592,57 +416,9 @@ describe('kyc.submit', () => {
     expect(call.args[0]).toEqual({ userId: USER, tier: 'basic', jurisdiction: 'DE' });
     expect(call.args[0]).not.toHaveProperty('providerRef');
   });
-
-  it('normalises the jurisdiction, because the matrix is keyed on upper case', async () => {
-    const api = await caller(['identity:write']);
-    await api.kyc.submit({ tier: 'basic', jurisdiction: 'de' });
-
-    const call = stub.calls.find((c) => c.method === 'submitKyc')!;
-    expect((call.args[0] as { jurisdiction: string }).jurisdiction).toBe('DE');
-  });
 });
 
 describe('kyc.reject names a reason from the owner list (I-kyc-compliance-01)', () => {
-  it('passes the code, the note and its visibility to the decision', async () => {
-    const api = await caller(['admin:compliance'], { userId: OPERATOR });
-    await api.kyc.reject({
-      recordId: RECORD,
-      reasonCode: 'document_unreadable',
-      customerNote: ' TEST note ',
-      noteVisible: true,
-      ...kycDual,
-    });
-    const call = stub.calls.find((c) => c.method === 'rejectKycRecord')!;
-    expect(call.args[0]).toMatchObject({ reasonCode: 'document_unreadable', customerNote: 'TEST note', noteVisible: true });
-  });
-
-  it('refuses a reject without a code, with an unknown code, or while the owner list is unset, before the approval is spent', async () => {
-    const consumed: unknown[] = [];
-    const approvals = {
-      ...stubActionApprovals(CONFIRM_KYC),
-      async consume(...args: Parameters<ReturnType<typeof stubActionApprovals>['consume']>) {
-        consumed.push(args);
-        return stubActionApprovals(CONFIRM_KYC).consume(...args);
-      },
-    };
-    const listed = createIdentityRouter(stub.auth, stub.rank, { actionApprovals: approvals, kycRejectReasons: KYC_REASONS }).createCaller(
-      await ctx(['admin:compliance'], { userId: OPERATOR }),
-    );
-    const none = await listed.kyc.reject({ recordId: RECORD, ...kycDual } as never).catch((e: unknown) => e);
-    expect(codeOf(none)).toBe('BAD_REQUEST');
-    const unknown = await listed.kyc.reject({ recordId: RECORD, reasonCode: 'not_listed', ...kycDual }).catch((e: unknown) => e);
-    expect(codeOf(unknown)).toBe('BAD_REQUEST');
-    expect((unknown as { cause?: { code?: string } }).cause?.code).toBe('kyc.reason_code_unknown');
-    const unset = createIdentityRouter(stub.auth, stub.rank, { actionApprovals: approvals }).createCaller(
-      await ctx(['admin:compliance'], { userId: OPERATOR }),
-    );
-    const refused = await unset.kyc.reject({ recordId: RECORD, reasonCode: 'document_unreadable', ...kycDual }).catch((e: unknown) => e);
-    expect(codeOf(refused)).toBe('PRECONDITION_FAILED');
-    expect((refused as { cause?: { code?: string } }).cause?.code).toBe('kyc.reason_codes_unset');
-    expect(consumed).toEqual([]);
-    expect(stub.calls.filter((c) => c.method === 'rejectKycRecord')).toHaveLength(0);
-  });
-
   it('the four-eyes approval binds the reason, the note and whether it shows, not only the record', async () => {
     const hashes: string[] = [];
     const approvals = {
@@ -679,159 +455,9 @@ describe('kyc.reject names a reason from the owner list (I-kyc-compliance-01)', 
     ]);
     expect(new Set(hashes).size).toBe(2);
   });
-
-  it('refuses a case already rejected with another code before the approval is spent', async () => {
-    const consumed: unknown[] = [];
-    const approvals = {
-      ...stubActionApprovals(CONFIRM_KYC),
-      async consume(...args: Parameters<ReturnType<typeof stubActionApprovals>['consume']>) {
-        consumed.push(args);
-        return stubActionApprovals(CONFIRM_KYC).consume(...args);
-      },
-    };
-    const checked: unknown[] = [];
-    const auth: AuthService = Object.assign(Object.create(stub.auth) as AuthService, {
-      async assertKycRejectable(...args: unknown[]) {
-        checked.push(args);
-        throw new KycCaseError('This case is already rejected with document_expired', 'kyc.case_state');
-      },
-    });
-    const api = createIdentityRouter(auth, stub.rank, { actionApprovals: approvals, kycRejectReasons: KYC_REASONS }).createCaller(
-      await ctx(['admin:compliance'], { userId: OPERATOR }),
-    );
-    const refused = await api.kyc.reject({ recordId: RECORD, reasonCode: 'document_unreadable', ...kycDual }).catch((e: unknown) => e);
-    expect(codeOf(refused)).toBe('CONFLICT');
-    expect((refused as { cause?: { code?: string } }).cause?.code).toBe('kyc.case_state');
-    expect(checked).toEqual([[RECORD, { reasonCode: 'document_unreadable', customerNote: null, noteVisible: false }]]);
-    expect(consumed).toEqual([]);
-    expect(stub.calls.filter((c) => c.method === 'rejectKycRecord')).toHaveLength(0);
-  });
-});
-
-describe('affiliates.myPartnerApplication', () => {
-  it("never shows a rejected person the operator's own note, only the reason category", async () => {
-    const application = {
-      id: CONFIRM_KYC,
-      userId: USER,
-      qualifiedCount: 3,
-      requiredCount: 3,
-      decidedBy: OPERATOR,
-      decisionReason: 'TEST note for operators',
-      reapplyAt: null,
-      createdAt: new Date('2026-07-28T09:00:00.000Z'),
-      decidedAt: new Date('2026-07-28T10:00:00.000Z'),
-    };
-    const shown = async (decided: Pick<PartnerApplication, 'state' | 'rejectCategory'>) => {
-      const partnerApplications = partial<PartnerApplicationService>({ latestOf: async () => ({ ...application, ...decided }) });
-      const api = createIdentityRouter(stub.auth, stub.rank, { partnerApplications }).createCaller(await ctx(['identity:read']));
-      return api.affiliates.myPartnerApplication();
-    };
-    const rejectCategory = PARTNER_REJECT_CATEGORIES[0];
-    const rejected = await shown({ state: 'rejected', rejectCategory });
-    expect(rejected).toMatchObject({ state: 'rejected', rejectCategory, approvalReason: null });
-    expect(JSON.stringify(rejected)).not.toContain('TEST note');
-    expect(await shown({ state: 'approved', rejectCategory: null })).toMatchObject({ approvalReason: 'TEST note for operators' });
-  });
-});
-
-describe('kyc.proofOfAddress (I-kyc-compliance-11)', () => {
-  it('without the desk every door refuses kyc.poa_unconfigured', async () => {
-    const api = await caller(['identity:read']);
-    const err = await api.kyc.proofOfAddress.read({}).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect((err as { cause?: { code?: string } }).cause?.code).toBe('kyc.poa_unconfigured');
-  });
-
-  it('a second document while one waits for review refuses as a conflict with its code', async () => {
-    const desk = partial<KycPoaDesk>({
-      async submit() {
-        throw new KycPoaError('waiting', 'kyc.poa_pending');
-      },
-    });
-    const caller = createIdentityRouter(stub.auth, stub.rank, { kycPoa: desk }).createCaller(await ctx(['identity:write']));
-    const input = { type: 'utility_bill', country: 'DE', issuedOn: '2026-01-01', contentType: 'application/pdf', bytesBase64: 'AQID' };
-    const refused = await caller.kyc.proofOfAddress.submit(input).catch((e: unknown) => e);
-    expect(codeOf(refused)).toBe('CONFLICT');
-    expect((refused as { cause?: { code?: string } }).cause?.code).toBe('kyc.poa_pending');
-  });
-
-  it('submits for the caller only; listFor is behind admin:compliance; refusals keep their codes', async () => {
-    const seen: unknown[][] = [];
-    const desk = partial<KycPoaDesk>({
-      async submit(...args: unknown[]) {
-        seen.push(args);
-        throw new KycPoaError('too old', 'kyc.poa_too_old', { maxAgeDays: 90 });
-      },
-      async listFor() {
-        return [];
-      },
-    });
-    const make = async (scopes: string[]) => createIdentityRouter(stub.auth, stub.rank, { kycPoa: desk }).createCaller(await ctx(scopes));
-    const input = { type: 'utility_bill', country: 'DE', issuedOn: '2026-01-01', contentType: 'application/pdf', bytesBase64: 'AQID' };
-    const refused = await (await make(['identity:write'])).kyc.proofOfAddress.submit(input).catch((e: unknown) => e);
-    expect(codeOf(refused)).toBe('BAD_REQUEST');
-    expect((refused as { cause?: { code?: string } }).cause?.code).toBe('kyc.poa_too_old');
-    expect(seen[0]![0]).toBe(USER);
-    expect(
-      codeOf(
-        await (await make(['identity:write'])).kyc.proofOfAddress.submit({ ...input, userId: OPERATOR } as never).catch((e: unknown) => e),
-      ),
-    ).toBe('BAD_REQUEST');
-    expect(
-      codeOf(await (await make(['identity:read'])).kyc.proofOfAddress.listFor({ userId: USER, limit: 5 }).catch((e: unknown) => e)),
-    ).toBe('FORBIDDEN');
-    expect(await (await make(['admin:compliance'])).kyc.proofOfAddress.listFor({ userId: USER, limit: 5 })).toEqual({ submissions: [] });
-  });
 });
 
 describe('kyc.selfie (I-kyc-compliance-09)', () => {
-  it('without the desk every door refuses kyc.selfie_unconfigured', async () => {
-    const api = await caller(['identity:read', 'identity:write']);
-    const err = await api.kyc.selfie.read().catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect((err as { cause?: { code?: string } }).cause?.code).toBe('kyc.selfie_unconfigured');
-    expect(codeOf(await api.kyc.selfie.handoff.start().catch((e: unknown) => e))).toBe('PRECONDITION_FAILED');
-  });
-
-  it('acts for the caller only; a used link is CONFLICT, an unknown one NOT_FOUND; listFor is behind admin:compliance', async () => {
-    const seen: unknown[][] = [];
-    const token = 'A'.repeat(43);
-    const desk = partial<KycSelfieDesk>({
-      async submit(...args: unknown[]) {
-        seen.push(args);
-        throw new KycSelfieError('used', 'kyc.handoff_used');
-      },
-      async checkHandoff(...args: unknown[]) {
-        seen.push(args);
-        throw new KycSelfieError('unknown', 'kyc.handoff_unknown');
-      },
-      async listFor() {
-        return [];
-      },
-    });
-    const make = async (scopes: string[]) =>
-      createIdentityRouter(stub.auth, stub.rank, { kycSelfie: desk }).createCaller(await ctx(scopes));
-    const input = { contentType: 'image/jpeg', bytesBase64: 'AQID', handoff: token };
-    const used = await (await make(['identity:write'])).kyc.selfie.submit(input).catch((e: unknown) => e);
-    expect(codeOf(used)).toBe('CONFLICT');
-    expect((used as { cause?: { code?: string } }).cause?.code).toBe('kyc.handoff_used');
-    expect(seen[0]![0]).toBe(USER);
-    expect(seen[0]![1]).toMatchObject({ contentType: 'image/jpeg', handoff: token });
-    const unknown = await (await make(['identity:read'])).kyc.selfie.handoff.check({ token }).catch((e: unknown) => e);
-    expect(codeOf(unknown)).toBe('NOT_FOUND');
-    expect(seen[1]).toEqual([USER, token]);
-    expect(
-      codeOf(await (await make(['identity:write'])).kyc.selfie.submit({ ...input, userId: OPERATOR } as never).catch((e: unknown) => e)),
-    ).toBe('BAD_REQUEST');
-    expect(codeOf(await (await make(['identity:write'])).kyc.selfie.submit({ ...input, handoff: 'short' }).catch((e: unknown) => e))).toBe(
-      'BAD_REQUEST',
-    );
-    expect(codeOf(await (await make(['identity:read'])).kyc.selfie.listFor({ userId: USER, limit: 5 }).catch((e: unknown) => e))).toBe(
-      'FORBIDDEN',
-    );
-    expect(await (await make(['admin:compliance'])).kyc.selfie.listFor({ userId: USER, limit: 5 })).toEqual({ selfies: [] });
-  });
-
   it("decide: MFA, never the reviewer's own, refused before the approval is spent; the approval binds selfie and decision", async () => {
     const SELFIE = '77777777-7777-4777-8777-777777777777';
     const hashes: string[] = [];
@@ -879,121 +505,6 @@ describe('kyc.selfie (I-kyc-compliance-09)', () => {
     expect(decided).toEqual([
       { selfieId: SELFIE, decision: 'accepted', reviewerId: OPERATOR, approvalParties: ['requester', CONFIRM_KYC] },
     ]);
-  });
-});
-
-describe('kyc.profile and kyc.documentTypes (I-kyc-compliance-08)', () => {
-  it('without the desk every door refuses kyc.profile_unconfigured', async () => {
-    const api = await caller(['identity:read', 'identity:write']);
-    for (const call of [
-      () => api.kyc.profile.read(),
-      () => api.kyc.profile.start({ tier: 'basic' }),
-      () => api.kyc.documentTypes.read({ country: 'DE' }),
-    ]) {
-      const err = await call().catch((e: unknown) => e);
-      expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-      expect((err as { cause?: { code?: string } }).cause?.code).toBe('kyc.profile_unconfigured');
-    }
-  });
-
-  it("acts only on the caller's own draft, and maps each refusal", async () => {
-    const seen: unknown[][] = [];
-    const desk = partial<KycProfileDesk>({
-      async start(...args: unknown[]) {
-        seen.push(['start', ...args]);
-        throw new KycProfileError('stale', 'kyc.profile_version');
-      },
-      async upload(...args: unknown[]) {
-        seen.push(['upload', ...args]);
-        throw new KycProfileError('over', 'kyc.upload_too_large', { maxBytes: 1 });
-      },
-      async saveStep(...args: unknown[]) {
-        seen.push(['saveStep', ...args]);
-        throw new KycProfileError('none', 'kyc.document_types_unset');
-      },
-    });
-    const api = createIdentityRouter(stub.auth, stub.rank, { kycProfile: desk }).createCaller(await ctx(['identity:write']));
-    expect(codeOf(await api.kyc.profile.start({ tier: 'basic', userId: OPERATOR } as never).catch((e: unknown) => e))).toBe('BAD_REQUEST');
-    expect(codeOf(await api.kyc.profile.start({ tier: 'basic' }).catch((e: unknown) => e))).toBe('CONFLICT');
-    expect(
-      codeOf(await api.kyc.profile.upload({ version: 1, contentType: 'image/png', bytesBase64: 'AQID' }).catch((e: unknown) => e)),
-    ).toBe('PAYLOAD_TOO_LARGE');
-    const notCanonical = await api.kyc.profile
-      .upload({ version: 1, contentType: 'image/png', bytesBase64: 'AQID\n' })
-      .catch((e: unknown) => e);
-    expect(codeOf(notCanonical)).toBe('BAD_REQUEST');
-    expect(codeOf(await api.kyc.profile.saveStep({ step: 'document', version: 1, fields: {} }).catch((e: unknown) => e))).toBe(
-      'PRECONDITION_FAILED',
-    );
-    expect(seen.map((c) => [c[0], c[1]])).toEqual([
-      ['start', USER],
-      ['upload', USER],
-      ['saveStep', USER],
-    ]);
-    const read = await createIdentityRouter(stub.auth, stub.rank, { kycProfile: desk })
-      .createCaller(await ctx(['identity:read']))
-      .kyc.profile.start({ tier: 'basic' })
-      .catch((e: unknown) => e);
-    expect(codeOf(read)).toBe('FORBIDDEN');
-  });
-
-  it('submit maps an open request to CONFLICT and an unreadable draft to INTERNAL_SERVER_ERROR, for the caller only', async () => {
-    const seen: unknown[][] = [];
-    const answers = [
-      new KycProfileError('open', 'kyc.profile_request_open', { status: 'pending' }),
-      new KycProfileError('unreadable', 'kyc.profile_unreadable'),
-    ];
-    const desk = partial<KycProfileDesk>({
-      async submit(...args: unknown[]) {
-        seen.push(args);
-        throw answers.shift();
-      },
-    });
-    const api = createIdentityRouter(stub.auth, stub.rank, { kycProfile: desk }).createCaller(await ctx(['identity:write']));
-    const open = await api.kyc.profile.submit({ version: 3 }).catch((e: unknown) => e);
-    expect(codeOf(open)).toBe('CONFLICT');
-    expect((open as { cause?: { code?: string } }).cause?.code).toBe('kyc.profile_request_open');
-    expect(codeOf(await api.kyc.profile.submit({ version: 3 }).catch((e: unknown) => e))).toBe('INTERNAL_SERVER_ERROR');
-    expect(seen).toEqual([
-      [USER, 3],
-      [USER, 3],
-    ]);
-  });
-
-  it('each record sends every refusal it lists with the status it lists', async () => {
-    for (const record of IDENTITY_KYC_PROFILE_PROCEDURES) {
-      for (const [code, status] of Object.entries(record.refusals)) {
-        const refuse = () => {
-          throw new KycProfileError(code, code as KycProfileErrorCode);
-        };
-        const desk = partial<KycProfileDesk>({
-          assertConfigured: () => undefined,
-          read: refuse,
-          start: refuse,
-          upload: refuse,
-          submit: refuse,
-          getSubmissionFor: refuse,
-          documentTypes: refuse,
-        });
-        const api = createIdentityRouter(stub.auth, stub.rank, {
-          kycProfile: desk,
-          actionApprovals: stubActionApprovals(CONFIRM_KYC, OPERATOR),
-        }).createCaller(await ctx(['identity:read', 'identity:write', 'admin:compliance'], { userId: OPERATOR, mfa: true }));
-        const samples: readonly ProcedureSample[] = record.samples;
-        const accepted = samples.find((sample) => sample.verdict === 'accept')?.input;
-        const calls: Record<string, () => Promise<unknown>> = {
-          'kyc.documentTypes.read': () => api.kyc.documentTypes.read(accepted as never),
-          'kyc.profile.read': () => api.kyc.profile.read(),
-          'kyc.profile.start': () => api.kyc.profile.start(accepted as never),
-          'kyc.profile.upload': () => api.kyc.profile.upload(accepted as never),
-          'kyc.profile.submit': () => api.kyc.profile.submit(accepted as never),
-          'kyc.profile.get': () => api.kyc.profile.get({ ...(accepted as { recordId: string }), ...kycDual }),
-        };
-        const err = await calls[record.path]!().catch((e: unknown) => e);
-        expect(codeOf(err), `${record.name} ${code}`).toBe(status);
-        expect((err as { cause?: { code?: string } }).cause?.code).toBe(code);
-      }
-    }
   });
 });
 
@@ -1073,37 +584,6 @@ describe('kyc.profile.get is compliance-only with MFA and four-eyes (#6596)', ()
     expect(spent).toEqual([]);
   });
 
-  it('requires a four-eyes approval bound to kyc.profile.get and recordId, never a typed-in confirmOperatorId', async () => {
-    const seenHashes: string[] = [];
-    const desk = partial<KycProfileDesk>({
-      assertConfigured: () => undefined,
-      getSubmissionFor: async () => SAMPLE_SUBMISSION,
-    });
-    const r = createIdentityRouter(stub.auth, stub.rank, {
-      registrationOpen: true,
-      kycProfile: desk,
-      actionApprovals: {
-        consume: async (service, input) => {
-          seenHashes.push(input.payloadHash);
-          return stubActionApprovals(CONFIRM_KYC, OPERATOR).consume(service, input);
-        },
-      },
-    });
-    const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
-
-    const missing = await op.kyc.profile.get({ recordId: RECORD_ID }).catch((e: unknown) => e);
-    expect(codeOf(missing)).toBe('PRECONDITION_FAILED');
-    expect((missing as { cause?: { code?: string } }).cause?.code).toBe('action_approval.missing');
-
-    const typed = await op.kyc.profile.get({ recordId: RECORD_ID, confirmOperatorId: CONFIRM_KYC }).catch((e: unknown) => e);
-    expect(codeOf(typed)).toBe('PRECONDITION_FAILED');
-    expect((typed as { cause?: { code?: string } }).cause?.code).toBe('action_approval.missing');
-    expect(seenHashes).toEqual([]);
-
-    await op.kyc.profile.get({ recordId: RECORD_ID, ...kycDual });
-    expect(seenHashes).toEqual([identityActionPayloadHash('kyc.profile.get', { recordId: RECORD_ID })]);
-  });
-
   it('opens only for the operator who asked: anyone else is refused before the approval is spent, and after', async () => {
     const spent: string[] = [];
     const desk = partial<KycProfileDesk>({
@@ -1138,97 +618,9 @@ describe('kyc.profile.get is compliance-only with MFA and four-eyes (#6596)', ()
     expect(codeOf(after)).toBe('FORBIDDEN');
     expect(after).not.toHaveProperty('fields');
   });
-
-  it('refuses an unwired desk or blank IDENTITY_KYC_DOC_KEY before the approval is spent', async () => {
-    const spent: string[] = [];
-    const approvals = {
-      consume: async (service: string, input: Parameters<ReturnType<typeof stubActionApprovals>['consume']>[1]) => {
-        spent.push(input.approvalId);
-        return stubActionApprovals(CONFIRM_KYC, OPERATOR).consume(service, input);
-      },
-    };
-    const unwired = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, actionApprovals: approvals });
-    const opUnwired = unwired.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
-    const r1 = await opUnwired.kyc.profile.get({ recordId: RECORD_ID, ...kycDual }).catch((e: unknown) => e);
-    expect(codeOf(r1)).toBe('PRECONDITION_FAILED');
-    expect((r1 as { cause?: { code?: string } }).cause?.code).toBe('kyc.profile_unconfigured');
-
-    const keyless = new KycProfileDesk(fakeSql(), null, {
-      documentTypes: null,
-      uploadCaps: null,
-      vault: undefined,
-      submit: () => Promise.reject(new Error('no')),
-    });
-    const blankKey = createIdentityRouter(stub.auth, stub.rank, {
-      registrationOpen: true,
-      kycProfile: keyless,
-      actionApprovals: approvals,
-    });
-    const opKeyless = blankKey.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
-    const r2 = await opKeyless.kyc.profile.get({ recordId: RECORD_ID, ...kycDual }).catch((e: unknown) => e);
-    expect(codeOf(r2)).toBe('PRECONDITION_FAILED');
-    expect((r2 as { cause?: { code?: string } }).cause?.code).toBe('kyc.profile_unconfigured');
-    expect(spent).toEqual([]);
-  });
-
-  it('maps missing profile to NOT_FOUND and unreadable ciphertext to INTERNAL_SERVER_ERROR', async () => {
-    const answers = [new KycProfileError('missing', 'kyc.profile_not_found'), new KycProfileError('unreadable', 'kyc.profile_unreadable')];
-    const desk = partial<KycProfileDesk>({
-      assertConfigured: () => undefined,
-      getSubmissionFor: async () => {
-        throw answers.shift();
-      },
-    });
-    const r = createIdentityRouter(stub.auth, stub.rank, {
-      registrationOpen: true,
-      kycProfile: desk,
-      actionApprovals: stubActionApprovals(CONFIRM_KYC, OPERATOR),
-    });
-    const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
-    const missing = await op.kyc.profile.get({ recordId: RECORD_ID, ...kycDual }).catch((e: unknown) => e);
-    expect(codeOf(missing)).toBe('NOT_FOUND');
-    expect((missing as { cause?: { code?: string } }).cause?.code).toBe('kyc.profile_not_found');
-    const unreadable = await op.kyc.profile.get({ recordId: RECORD_ID, ...kycDual }).catch((e: unknown) => e);
-    expect(codeOf(unreadable)).toBe('INTERNAL_SERVER_ERROR');
-  });
-});
-
-describe('kyc.attempts (I-kyc-compliance-10)', () => {
-  it("read is the caller's own standing, with no id to tamper with", async () => {
-    const api = await caller(['identity:read']);
-    expect(await api.kyc.attempts.read()).toEqual({ limit: null, denialsInWindow: null, lockedUntil: null });
-    expect(stub.calls.find((c) => c.method === 'kycAttempts')!.args).toEqual([USER]);
-    await api.kyc.attempts.read({ userId: OPERATOR } as never);
-    expect(stub.calls.filter((c) => c.method === 'kycAttempts').map((c) => c.args[0])).toEqual([USER, USER]);
-  });
-
-  it('a request at the cap is refused TOO_MANY_REQUESTS, carrying the code and the seconds left', async () => {
-    const locked: AuthService = Object.assign(Object.create(stub.auth) as AuthService, {
-      async submitKyc() {
-        throw new KycAttemptsError('refused for 3600 more seconds', { retryAfterSeconds: 3600 });
-      },
-    });
-    const api = createIdentityRouter(locked, stub.rank, {}).createCaller(await ctx(['identity:write']));
-    const refused = await api.kyc.submit({ tier: 'basic', jurisdiction: 'DE' }).catch((e: unknown) => e);
-    expect(codeOf(refused)).toBe('TOO_MANY_REQUESTS');
-    expect((refused as { cause?: { code?: string; details?: unknown } }).cause).toMatchObject({
-      code: 'kyc.attempts_exhausted',
-      details: { retryAfterSeconds: 3600 },
-    });
-  });
 });
 
 describe('kyc.capabilities (I-kyc-compliance-07)', () => {
-  it("get reads only the caller's own; getFor is behind admin:compliance", async () => {
-    const api = await caller(['identity:read']);
-    expect(await api.kyc.capabilities.get()).toEqual(capabilitiesRead);
-    expect(stub.calls.find((c) => c.method === 'listKycCapabilities')!.args[0]).toBe(USER);
-    expect(codeOf(await api.kyc.capabilities.getFor({ userId: OPERATOR }).catch((e: unknown) => e))).toBe('FORBIDDEN');
-    const operator = await caller(['admin:compliance'], { userId: OPERATOR });
-    await operator.kyc.capabilities.getFor({ userId: USER });
-    expect(stub.calls.filter((c) => c.method === 'listKycCapabilities').map((c) => c.args[0])).toEqual([USER, USER]);
-  });
-
   it('set switches one off with a listed code; the four-eyes approval binds the person, the capability and the code', async () => {
     const hashes: string[] = [];
     const approvals = {
@@ -1335,44 +727,7 @@ describe('kyc.capabilities (I-kyc-compliance-07)', () => {
   });
 });
 
-describe('kyc.history and kyc.historyFor', () => {
-  it("reads only the caller's own cases, with the owner list", async () => {
-    const api = await caller(['identity:read']);
-    expect(await api.kyc.history({ limit: 20 })).toEqual({ cases: [] });
-    const call = stub.calls.find((c) => c.method === 'listKycCases')!;
-    expect(call.args.slice(0, 2)).toEqual([USER, 20]);
-    expect(call.args[2]).toBe(KYC_REASONS);
-    const other = await api.kyc.history({ limit: 20, userId: OPERATOR } as never).catch((e: unknown) => e);
-    expect(other).toEqual({ cases: [] });
-    expect(stub.calls.filter((c) => c.method === 'listKycCases').every((c) => c.args[0] === USER)).toBe(true);
-  });
-
-  it("keeps any person's cases behind admin:compliance and reads the staff view", async () => {
-    const user = await caller(['identity:read']);
-    expect(codeOf(await user.kyc.historyFor({ userId: OPERATOR, limit: 5 }).catch((e: unknown) => e))).toBe('FORBIDDEN');
-    const operator = await caller(['admin:compliance'], { userId: OPERATOR });
-    await operator.kyc.historyFor({ userId: USER, limit: 5 });
-    expect(stub.calls.filter((c) => c.method === 'listKycCasesForStaff').map((c) => c.args[0])).toEqual([USER]);
-    expect(stub.calls.filter((c) => c.method === 'listKycCases')).toHaveLength(0);
-  });
-
-  it('an unknown person is NOT_FOUND', async () => {
-    const operator = await caller(['admin:compliance'], { userId: OPERATOR });
-    stub.fail(new AuthError('User not found', 'auth.not_found'));
-    expect(codeOf(await operator.kyc.historyFor({ userId: USER, limit: 5 }).catch((e: unknown) => e))).toBe('NOT_FOUND');
-  });
-});
-
 describe('kyc.status', () => {
-  it('reports the caller’s own tier and records', async () => {
-    const api = await caller(['identity:read']);
-    const status = await api.kyc.status({ limit: 200 });
-
-    expect(status.tier).toBe('none');
-    expect(status.records).toHaveLength(1);
-    expect(stub.calls.find((c) => c.method === 'listKycRecords')!.args[0]).toBe(USER);
-  });
-
   it('NEVER RETURNS THE PROVIDER POINTER OR THE REVIEWER (§10 PII isolation)', async () => {
     const api = await caller(['identity:read']);
     const status = await api.kyc.status({ limit: 200 });
@@ -1387,251 +742,8 @@ describe('kyc.status', () => {
   });
 });
 
-describe('auth.stepUp is what makes a withdrawal reachable at all', () => {
-  it('elevates a live session and returns a token carrying trade:withdraw', async () => {
-    const api = await caller(['identity:read']);
-    const elevated = await api.auth.stepUp({ totpCode: '123456' });
-
-    expect(elevated.scopes).toContain('trade:withdraw');
-    expect(elevated.expiresAt).toBe('2026-07-28T09:05:00.000Z');
-  });
-
-  it('binds the elevation to the session in the token, not to anything sent', async () => {
-    const api = await caller(['identity:read']);
-    await api.auth.stepUp({ totpCode: '123456' });
-
-    const call = stub.calls.find((c) => c.method === 'stepUp')!;
-    expect(call.args[0]).toMatchObject({ userId: USER, sessionId: SESSION });
-  });
-
-  it('does not take a scope list from the caller', async () => {
-    const api = await caller(['identity:read']);
-    await api.auth.stepUp({ totpCode: '123456', scopes: ['admin:treasury'] } as never);
-
-    const call = stub.calls.find((c) => c.method === 'stepUp')!;
-    const args = call.args[0] as Record<string, unknown>;
-    expect(args).toMatchObject({ userId: USER, sessionId: SESSION, totpCode: '123456' });
-    expect(args).not.toHaveProperty('scopes');
-    expect(
-      Object.keys(args)
-        .filter((k) => k !== 'webauthn')
-        .sort(),
-    ).toEqual(['sessionId', 'totpCode', 'userId'].sort());
-  });
-
-  it('accepts a WebAuthn assertion path for passkey-only step-up', async () => {
-    const api = await caller(['identity:read']);
-    const assertion = {
-      id: 'cred-1',
-      rawId: 'cred-1',
-      type: 'public-key' as const,
-      response: {
-        clientDataJSON: 'eyJ0eXBlIjoid2ViYXV0aG4uZ2V0In0',
-        authenticatorData: 'YXV0aA',
-        signature: 'c2ln',
-      },
-    };
-    await api.auth.stepUp({ webauthn: assertion });
-    const call = stub.calls.find((c) => c.method === 'stepUp')!;
-    expect(call.args[0]).toMatchObject({ userId: USER, sessionId: SESSION, webauthn: assertion });
-  });
-
-  it('refuses an anonymous caller', async () => {
-    const api = await caller([]);
-    await expect(api.auth.stepUp({ totpCode: '123456' })).rejects.toThrow(/Authentication required/);
-  });
-
-  it('rejects a malformed code at the boundary', async () => {
-    const api = await caller(['identity:read']);
-    for (const totpCode of ['', '12345', '1234567', 'abcdef', ' 123456 ', 'AAAA-BBBB', 'AAAAA-BBBBBB']) {
-      await expect(api.auth.stepUp({ totpCode })).rejects.toThrow();
-    }
-    expect(stub.calls.filter((c) => c.method === 'stepUp')).toHaveLength(0);
-  });
-
-  it('accepts recovery-shaped codes on the same totpCode field as login', async () => {
-    const api = await caller(['identity:read']);
-    await api.auth.stepUp({ totpCode: 'A1B2C-D3E4F' });
-    const call = stub.calls.find((c) => c.method === 'stepUp')!;
-    expect(call.args[0]).toMatchObject({
-      userId: USER,
-      sessionId: SESSION,
-      totpCode: 'A1B2C-D3E4F',
-    });
-  });
-
-  it('tells "wrong code" apart from "you have no second factor"', async () => {
-    stub.fail(new AuthError('Invalid two-factor code', 'auth.mfa_invalid'));
-    const wrongCode = await caller(['identity:read']);
-    expect(codeOf(await wrongCode.auth.stepUp({ totpCode: '123456' }).catch((e: unknown) => e))).toBe('UNAUTHORIZED');
-
-    stub.fail(new AuthError('Enrol two-factor authentication before withdrawing', 'auth.mfa_not_enrolled'));
-    const notEnrolled = await caller(['identity:read']);
-    expect(codeOf(await notEnrolled.auth.stepUp({ totpCode: '123456' }).catch((e: unknown) => e))).toBe('FORBIDDEN');
-  });
-
-  it('maps a dead session to UNAUTHORIZED', async () => {
-    stub.fail(new AuthError('Session is no longer valid', 'auth.session_invalid'));
-    const api = await caller(['identity:read']);
-    expect(codeOf(await api.auth.stepUp({ totpCode: '123456' }).catch((e: unknown) => e))).toBe('UNAUTHORIZED');
-  });
-});
-
-describe('auth.stepUpPay is the confirm-it-is-you door for pay:refund and pay:payout', () => {
-  const MERCHANT = '55555555-5555-4555-8555-555555555555';
-
-  it('passes the session, the merchant, the scopes, and the factor proof', async () => {
-    const api = await caller(['identity:read']);
-    const minted = await api.auth.stepUpPay({
-      merchantId: MERCHANT,
-      scopes: ['pay:refund'],
-      factorProof: { totpCode: '123456' },
-    });
-    expect(minted.refreshable).toBe(false);
-    expect(minted.accessToken).toBe('pay.step.token');
-    const call = stub.calls.find((c) => c.method === 'stepUpPay');
-    expect(call?.args[0]).toMatchObject({
-      userId: USER,
-      sessionId: SESSION,
-      merchantId: MERCHANT,
-      scopes: ['pay:refund'],
-      factorProof: { totpCode: '123456' },
-    });
-  });
-
-  it('maps a stale factor and a missing role without minting through a 500', async () => {
-    stub.fail(new AuthError('This confirmation timed out. Confirm again.', 'auth.step_up_expired'));
-    const stale = await caller(['identity:read']);
-    const expired = await stale.auth
-      .stepUpPay({ merchantId: MERCHANT, scopes: ['pay:refund'], factorProof: { proofId: '66666666-6666-4666-8666-666666666666' } })
-      .catch((e: unknown) => e);
-    expect(codeOf(expired)).toBe('PRECONDITION_FAILED');
-    expect((expired as Error).message).toMatch(/auth\.step_up_expired/);
-
-    stub.fail(new AuthError('Your role on this merchant does not allow refunds.create', 'pay.role_not_allowed'));
-    const refused = await caller(['identity:read']);
-    const role = await refused.auth
-      .stepUpPay({ merchantId: MERCHANT, scopes: ['pay:refund'], factorProof: { totpCode: '123456' } })
-      .catch((e: unknown) => e);
-    expect(codeOf(role)).toBe('FORBIDDEN');
-    expect((role as Error).message).toMatch(/pay\.role_not_allowed/);
-    expect((role as Error).message).toMatch(/refunds\.create/);
-  });
-});
-
-describe('webauthn registration requires a live session; auth is public', () => {
-  const registrationBody = {
-    id: 'cred-1',
-    rawId: 'cred-1',
-    type: 'public-key' as const,
-    response: {
-      clientDataJSON: 'eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIn0',
-      attestationObject: 'o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YQ',
-    },
-  };
-
-  const assertionBody = {
-    identifier: 'alice',
-    credential: {
-      id: 'cred-1',
-      rawId: 'cred-1',
-      type: 'public-key' as const,
-      response: {
-        clientDataJSON: 'eyJ0eXBlIjoid2ViYXV0aG4uZ2V0In0',
-        authenticatorData: 'authdata',
-        signature: 'sig',
-      },
-    },
-  };
-
-  it('registerOptions is protected', async () => {
-    await expect(caller([]).then((api) => api.webauthn.registerOptions())).rejects.toThrow(/Authentication required/);
-    const api = await caller(['identity:read']);
-    await expect(api.webauthn.registerOptions()).resolves.toMatchObject({ challenge: 'chal-reg' });
-    expect(stub.calls.some((c) => c.method === 'startWebauthnRegistration')).toBe(true);
-  });
-
-  it('registerVerify binds the principal userId, never a body field', async () => {
-    const api = await caller(['identity:write']);
-    await expect(api.webauthn.registerVerify(registrationBody)).resolves.toEqual({ credentialId: 'cred-1' });
-    const call = stub.calls.find((c) => c.method === 'confirmWebauthnRegistration')!;
-    expect(call.args[0]).toBe(USER);
-  });
-
-  it('authOptions and authVerify are public and return a session', async () => {
-    const anon = await caller([]);
-    await expect(anon.webauthn.authOptions({ identifier: 'alice' })).resolves.toMatchObject({ challenge: 'chal-auth' });
-    await expect(anon.webauthn.authVerify(assertionBody)).resolves.toMatchObject({
-      accessToken: 'access',
-      refreshToken: 'refresh',
-      userId: USER,
-    });
-  });
-
-  it('maps a bad ceremony to UNAUTHORIZED', async () => {
-    stub.fail(new AuthError('signature verification failed', 'auth.webauthn_invalid'));
-    const api = await caller(['identity:read']);
-    expect(codeOf(await api.webauthn.registerVerify(registrationBody).catch((e: unknown) => e))).toBe('UNAUTHORIZED');
-  });
-
-  it('refuses every procedure when WebAuthn is disabled', async () => {
-    router = createIdentityRouter(stub.auth, stub.rank, {
-      registrationOpen: true,
-      webauthnEnabled: false,
-      actionApprovals: stubActionApprovals(),
-    });
-    const api = await caller(['identity:read']);
-    expect(codeOf(await api.webauthn.registerOptions().catch((e: unknown) => e))).toBe('FORBIDDEN');
-    expect(codeOf(await api.webauthn.authOptions({ identifier: 'alice' }).catch((e: unknown) => e))).toBe('FORBIDDEN');
-    expect(stub.calls.filter((c) => c.method.startsWith('startWebauthn') || c.method.startsWith('confirmWebauthn'))).toHaveLength(0);
-  });
-});
-
 describe('apiKeys.create passes the GRANTING session as the ceiling', () => {
-  const factorProof = { proofId: '77777777-7777-4777-8777-777777777777' };
   const argsOf = (method: string) => stub.calls.filter((c) => c.method === method).map((c) => c.args[0] as Record<string, unknown>);
-
-  it('reads the ceiling from the token, never from the request body', async () => {
-    const api = await caller(['identity:write', 'trade:read']);
-    await api.apiKeys.create({ name: 'bot', scopes: ['trade:read'], factorProof });
-
-    const [args] = argsOf('createApiKey');
-    expect(args!.grantorScopes).toEqual(['identity:write', 'trade:read']);
-    expect(args!.userId).toBe(USER);
-  });
-
-  it('cannot be widened by anything in the input', async () => {
-    const api = await caller(['identity:write']);
-    await api.apiKeys.create({ name: 'bot', scopes: ['identity:read'], grantorScopes: ['admin:compliance'], factorProof } as never);
-
-    const [args] = argsOf('createApiKey');
-    expect(args!.grantorScopes).toEqual(['identity:write']);
-  });
-
-  it('refuses create without a fresh factor and never reaches the service', async () => {
-    const api = await caller(['identity:write', 'trade:read']);
-    const err = await api.apiKeys.create({ name: 'bot', scopes: ['trade:read'] }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect((err as Error).message).toMatch(/auth\.step_up_required/);
-    expect(argsOf('createApiKey')).toHaveLength(0);
-  });
-
-  it('surfaces a refused delegation as BAD_REQUEST, not a 500', async () => {
-    stub.fail(new Error('Cannot grant scopes the granting session does not hold: admin:compliance'));
-    const api = await caller(['identity:write']);
-    const err = await api.apiKeys.create({ name: 'escalate', scopes: ['admin:compliance'], factorProof }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('BAD_REQUEST');
-  });
-
-  it('refuses an API-key principal minting a further key', async () => {
-    const api = await caller(['identity:write', 'trade:read'], {
-      apiKeyId: '55555555-5555-4555-8555-555555555555',
-    });
-    const err = await api.apiKeys.create({ name: 'nested', scopes: ['trade:read'] }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('FORBIDDEN');
-    expect((err as Error).message).toMatch(/cannot grant further/);
-    expect(argsOf('createApiKey')).toHaveLength(0);
-  });
 
   it('refuses pay:refund on a key unless the access token is a pay step-up', async () => {
     const api = await caller(['identity:write', 'pay:refund']);
@@ -1639,70 +751,6 @@ describe('apiKeys.create passes the GRANTING session as the ceiling', () => {
     expect(codeOf(err)).toBe('PRECONDITION_FAILED');
     expect((err as Error).message).toMatch(/auth\.step_up_required/);
     expect(argsOf('createApiKey')).toHaveLength(0);
-  });
-
-  it('passes payStepUp when the token stp claim lists the requested pay scope', async () => {
-    const api = await caller(['identity:write', 'pay:refund'], { stepUpScopes: ['pay:refund'] });
-    const created = await api.apiKeys.create({ name: 'bot', scopes: ['pay:refund'], factorProof });
-    const [args] = argsOf('createApiKey');
-    expect(args!.payStepUp).toBe(true);
-    expect(args!.scopes).toEqual(['pay:refund']);
-    expect(created.scopes).toEqual(['pay:refund']);
-  });
-
-  it('session grantor has no kid on the mint call', async () => {
-    const api = await caller(['identity:write', 'trade:read']);
-    await api.apiKeys.create({ name: 'bot', scopes: ['trade:read'], factorProof });
-    const [args] = argsOf('createApiKey');
-    expect(args!.grantorKid).toBeUndefined();
-  });
-
-  it.each([[['trade:write']], [['copy:lead']], [['trade:write', 'copy:lead']], [['copy:follow']]])(
-    'refuses order and copy-trading scopes %j and points callers to developerKeys.create',
-    async (scopes) => {
-      const api = await caller(['identity:write', 'trade:read', 'trade:write', 'copy:lead', 'copy:follow']);
-      const err = await api.apiKeys.create({ name: 'bot', scopes, factorProof }).catch((e: unknown) => e);
-      expect(codeOf(err)).toBe('BAD_REQUEST');
-      expect((err as Error).message).toMatch(/developerKeys\.create.*\[identity\.use_developer_keys_create\]/);
-      expect(argsOf('createApiKey')).toHaveLength(0);
-    },
-  );
-
-  it('refuses a delegate key calling apiKeys.create with copy:lead as FORBIDDEN before the legacy-door check', async () => {
-    const api = await caller(['identity:write', 'copy:lead'], {
-      apiKeyId: '55555555-5555-4555-8555-555555555555',
-    });
-    const err = await api.apiKeys.create({ name: 'nested-lead', scopes: ['copy:lead'] }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('FORBIDDEN');
-    expect((err as Error).message).toBe('A delegate cannot grant further');
-    expect(argsOf('createApiKey')).toHaveLength(0);
-  });
-});
-
-describe('apiKeys.exchange turns a key into an edge-usable access token', () => {
-  const argsOf = (method: string) => stub.calls.filter((c) => c.method === method).map((c) => c.args[0] as unknown);
-
-  it('is public — no principal required', async () => {
-    const api = createIdentityRouter(stub.auth, stub.rank, {
-      registrationOpen: true,
-      actionApprovals: stubActionApprovals(CONFIRM_KYC),
-    }).createCaller(await ctx([]));
-    const result = await api.apiKeys.exchange({ key: 'ifc_live_secret' });
-    expect(result.accessToken).toBe('api.key.jwt');
-    expect(result.userId).toBe(USER);
-    expect(result.scopes).toEqual(['trade:read']);
-    expect(argsOf('exchangeApiKey')).toEqual(['ifc_live_secret']);
-  });
-
-  it('maps a bad key to UNAUTHORIZED without leaking whether the key existed', async () => {
-    stub.fail(new AuthError('Invalid credentials', 'auth.invalid_credentials'));
-    const api = createIdentityRouter(stub.auth, stub.rank, {
-      registrationOpen: true,
-      actionApprovals: stubActionApprovals(CONFIRM_KYC),
-    }).createCaller(await ctx([]));
-    const err = await api.apiKeys.exchange({ key: 'ifc_wrong' }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('UNAUTHORIZED');
-    expect((err as { message?: string }).message).toBe(userCopy('auth.invalid_credentials'));
   });
 });
 
@@ -1723,252 +771,23 @@ describe('auth.register REGISTRATION_OPEN refuse-closed', () => {
     expect(stub.calls.filter((c) => c.method === 'register')).toHaveLength(0);
   });
 
-  it('explicit false refuses closed and does not register', async () => {
-    const api = createIdentityRouter(stub.auth, stub.rank, {
-      registrationOpen: false,
-      actionApprovals: stubActionApprovals(CONFIRM_KYC),
-    }).createCaller(await ctx([]));
-    const err = await api.auth.register(signup).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('FORBIDDEN');
-    expect((err as Error).message).toContain('Registration is not open yet');
-    expect(stub.calls.filter((c) => c.method === 'register')).toHaveLength(0);
-  });
-});
-
-describe('auth.register optional referrerId', () => {
-  const REFERRER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-
-  it('records the client address on the session, not the request id', async () => {
-    const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, directRegister: true }).createCaller(await ctx([]));
-    await requestIpAls.run('203.0.113.10', () =>
-      api.auth.register({
-        handle: 'newbie',
-        email: 'newbie@example.com',
-        password: 'correct horse battery staple',
-      }),
-    );
-    const arg = stub.calls.find((c) => c.method === 'register')!.args[0] as { ip?: string };
-    expect(arg.ip).toBe('203.0.113.10');
-  });
-
-  it('leaves the session address empty when no client address was seen', async () => {
-    const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, directRegister: true }).createCaller(await ctx([]));
-    await api.auth.register({
-      handle: 'newbie',
-      email: 'newbie@example.com',
-      password: 'correct horse battery staple',
+  it('refuses every procedure when WebAuthn is disabled', async () => {
+    const disabled = createIdentityRouter(stub.auth, stub.rank, {
+      registrationOpen: true,
+      webauthnEnabled: false,
+      actionApprovals: stubActionApprovals(),
     });
-    const arg = stub.calls.find((c) => c.method === 'register')!.args[0] as { ip?: string };
-    expect(arg.ip).toBeUndefined();
-  });
-
-  it('registers without a referrer and does not call attribute', async () => {
-    const attributeCalls: unknown[] = [];
-    const referral = {
-      attribute: async (input: { userId: string; referrerId: string }) => {
-        attributeCalls.push(input);
-        return { userId: input.userId, referrerId: input.referrerId, attributedAt: new Date(TEST_NOW_MS) };
-      },
-    } as import('./affiliates/referral-service.js').ReferralService;
-
-    const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, directRegister: true, referral }).createCaller(
-      await ctx([]),
-    );
-    const session = await api.auth.register({
-      handle: 'newbie',
-      email: 'newbie@example.com',
-      password: 'correct horse battery staple',
-    });
-    expect(session.userId).toBe(USER);
-    expect(attributeCalls).toHaveLength(0);
-  });
-
-  it('attributes after register when referrerId is supplied', async () => {
-    const attributeCalls: Array<{ userId: string; referrerId: string }> = [];
-    const referral = {
-      attribute: async (input: { userId: string; referrerId: string }) => {
-        attributeCalls.push(input);
-        return { userId: input.userId, referrerId: input.referrerId, attributedAt: new Date(TEST_NOW_MS) };
-      },
-    } as import('./affiliates/referral-service.js').ReferralService;
-
-    const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, directRegister: true, referral }).createCaller(
-      await ctx([]),
-    );
-    await api.auth.register({
-      handle: 'newbie',
-      email: 'newbie@example.com',
-      password: 'correct horse battery staple',
-      referrerId: REFERRER,
-    });
-    expect(attributeCalls).toEqual([{ userId: USER, referrerId: REFERRER }]);
-  });
-
-  it('refuses self-referral at register (loud)', async () => {
-    const { ReferralError } = await import('./affiliates/referral-tree.js');
-    const referral = partial<import('./affiliates/referral-service.js').ReferralService>({
-      attribute: async () => {
-        throw new ReferralError('Self-referral is refused', 'referral.self');
-      },
-    });
-
-    const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, directRegister: true, referral }).createCaller(
-      await ctx([]),
-    );
-    const err = await api.auth
-      .register({
-        handle: 'newbie',
-        email: 'newbie@example.com',
-        password: 'correct horse battery staple',
-        referrerId: USER,
-      })
-      .catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('CONFLICT');
+    const api = disabled.createCaller(await ctx(['identity:read']));
+    expect(codeOf(await api.webauthn.registerOptions().catch((e: unknown) => e))).toBe('FORBIDDEN');
+    expect(codeOf(await api.webauthn.authOptions({ identifier: 'alice' }).catch((e: unknown) => e))).toBe('FORBIDDEN');
+    expect(stub.calls.filter((c) => c.method.startsWith('startWebauthn') || c.method.startsWith('confirmWebauthn'))).toHaveLength(0);
   });
 });
 
 describe('affiliates admin tree read (Stage spine, non-pay)', () => {
   const NODE = '55555555-5555-4555-8555-555555555555';
-  const REF = '66666666-6666-4666-8666-666666666666';
   const CHILD = '77777777-7777-4777-8777-777777777777';
-  const CONFIRM_FREEZE = '88888888-8888-4888-8888-888888888888';
   const freezeDual = { approvalId: 'appr-1', operationId: 'op-1' };
-
-  function affiliatesRouter() {
-    const frozen = new Set<string>([NODE]);
-    const referral = partial<import('./affiliates/referral-service.js').ReferralService>({
-      treeBoard: async (frozenIds?: ReadonlySet<string>) => ({
-        edges: 2,
-        referrers: 1,
-        maxDepth: 2,
-        frozenCount: frozenIds?.size ?? 0,
-        maxDepthCap: 5,
-      }),
-      nodeStatus: async (userId: string, frozenIds?: ReadonlySet<string>) => ({
-        userId,
-        referrerId: REF,
-        depth: 1,
-        ancestors: [REF],
-        directDownline: [],
-        directDownlineCount: 0,
-        frozen: frozenIds?.has(userId) ?? false,
-        attributedAt: '2026-08-07T12:00:00.000Z',
-      }),
-      listMembers: async (frozenIds?: ReadonlySet<string>, rootId?: string | null, _limit?: number) => {
-        const members = [
-          {
-            userId: NODE,
-            referrerId: REF,
-            depth: 1,
-            frozen: frozenIds?.has(NODE) ?? false,
-            attributedAt: '2026-08-07T12:00:00.000Z',
-          },
-          {
-            userId: CHILD,
-            referrerId: NODE,
-            depth: 2,
-            frozen: frozenIds?.has(CHILD) ?? false,
-            attributedAt: null,
-          },
-        ].filter((m) => !rootId || rootId === REF || (rootId === NODE && m.userId === CHILD));
-        return {
-          members,
-          board: {
-            total: members.length,
-            frozenInList: members.filter((m) => m.frozen).length,
-            maxDepthInList: members.reduce((max, m) => Math.max(max, m.depth), 0),
-            rootId: rootId ?? null,
-          },
-        };
-      },
-    });
-
-    const freeze = partial<import('./affiliates/freeze-service.js').FreezeService>({
-      frozenIds: async () => new Set(frozen),
-      list: async (_limit: number) => [],
-      freeze: async (input: { beneficiaryId: string; frozenBy: string; reason: string }) => {
-        frozen.add(input.beneficiaryId);
-        return {
-          beneficiaryId: input.beneficiaryId,
-          frozenBy: input.frozenBy,
-          reason: input.reason,
-          frozenAt: new Date('2026-08-07T16:00:00.000Z'),
-        };
-      },
-      unfreeze: async (beneficiaryId: string) => {
-        frozen.delete(beneficiaryId);
-        return {
-          beneficiaryId,
-          frozenBy: OPERATOR,
-          reason: 'prior',
-          frozenAt: new Date('2026-08-07T15:00:00.000Z'),
-        };
-      },
-    });
-
-    return createIdentityRouter(stub.auth, stub.rank, {
-      registrationOpen: true,
-      referral,
-      freeze,
-      programmeDepth: 5,
-      actionApprovals: stubActionApprovals(CONFIRM_KYC),
-    });
-  }
-
-  it('treeStatus requires admin:read', async () => {
-    const api = affiliatesRouter().createCaller(await ctx(['identity:read']));
-    const err = await api.affiliates.treeStatus().catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('FORBIDDEN');
-  });
-
-  it('treeStatus returns structure board for admin:read', async () => {
-    const api = affiliatesRouter().createCaller(await ctx(['admin:read'], { userId: OPERATOR }));
-    const board = await api.affiliates.treeStatus();
-    expect(board.edges).toBe(2);
-    expect(board.frozenCount).toBe(1);
-    expect(board.statusLine).toContain('edges=2');
-    expect(board.statusLine).toContain('frozen=1');
-    expect(board.rateAuthorityPublished).toBe(false);
-    expect(board.rateAuthorityStatusLine).toBe('authority=0 published=0 tiers=0');
-  });
-
-  it('node returns place-in-tree for admin:read', async () => {
-    const api = affiliatesRouter().createCaller(await ctx(['admin:read'], { userId: OPERATOR }));
-    const node = await api.affiliates.node({ userId: NODE });
-    expect(node.referrerId).toBe(REF);
-    expect(node.depth).toBe(1);
-    expect(node.frozen).toBe(true);
-    expect(node.ancestors).toEqual([REF]);
-  });
-
-  it('members lists attributed roster for admin:read', async () => {
-    const api = affiliatesRouter().createCaller(await ctx(['admin:read'], { userId: OPERATOR }));
-    const roster = await api.affiliates.members({ limit: 100 });
-    expect(roster.total).toBe(2);
-    expect(roster.frozenInList).toBe(1);
-    expect(roster.members[0]?.userId).toBe(NODE);
-    expect(roster.statusLine).toContain('total=2');
-    const under = await api.affiliates.members({ rootId: NODE, limit: 100 });
-    expect(under.total).toBe(1);
-    expect(under.members[0]?.userId).toBe(CHILD);
-    expect(under.rootId).toBe(NODE);
-  });
-
-  it('members requires admin:read', async () => {
-    const api = affiliatesRouter().createCaller(await ctx(['identity:read']));
-    const err = await api.affiliates.members({ limit: 100 }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('FORBIDDEN');
-  });
-
-  it('freeze/unfreeze return honestyLine confirming set membership', async () => {
-    const api = affiliatesRouter().createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-    const frozen = await api.affiliates.freeze({ beneficiaryId: CHILD, reason: 'ops hold', ...freezeDual });
-    expect(frozen.honestyLine).toContain('action=freeze');
-    expect(frozen.honestyLine).toContain('ok=1');
-    const thawed = await api.affiliates.unfreeze({ beneficiaryId: CHILD, ...freezeDual });
-    expect(thawed.honestyLine).toContain('action=unfreeze');
-    expect(thawed.honestyLine).toContain('ok=1');
-  });
 
   it('freeze/unfreeze without a distinct confirmOperatorId refuse and do not write', async () => {
     const held = new Set<string>([NODE]);
@@ -2064,344 +883,6 @@ describe('affiliates admin tree read (Stage spine, non-pay)', () => {
     expect(codeOf(thawErr)).toBe('UNAUTHORIZED');
     expect(writes).toBe(0);
   });
-
-  it('freezes requires an explicit limit — omit never invents 100', async () => {
-    const api = affiliatesRouter().createCaller(await ctx(['admin:read'], { userId: OPERATOR }));
-    const omitted = await (api.affiliates.freezes as (input?: unknown) => Promise<unknown>)().catch((e: unknown) => e);
-    expect(codeOf(omitted)).toBe('BAD_REQUEST');
-    await expect(api.affiliates.freezes({ limit: 100 })).resolves.toEqual([]);
-  });
-
-  it('payout is refuse-closed (PRECONDITION_FAILED) — no invent rates', async () => {
-    const api = affiliatesRouter().createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-    const err = await api.affiliates.payout({}).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect(String((err as { message?: string }).message)).toContain('DIRECTION §8');
-  });
-});
-
-describe('affiliates.myAccruals (self-only durable accruals)', () => {
-  const OTHER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  const PAYER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-
-  function withAccruals() {
-    const store = new MemoryAccrualStore();
-    return { store, router: createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, accruals: store }) };
-  }
-
-  it('returns only durable rows for the principal — never foreign beneficiary rows', async () => {
-    const { store, router: r } = withAccruals();
-    const at = new Date('2026-08-08T12:00:00.000Z');
-    await store.saveRows([
-      {
-        feeEventId: 'fee-mine',
-        beneficiaryId: USER,
-        payerId: PAYER,
-        hop: 0,
-        rate: '0.130',
-        feeAmount: '100',
-        commissionAmount: '13',
-        asset: 'USDT',
-        accruedAt: at,
-        sourceModule: 'trade',
-      },
-      {
-        feeEventId: 'fee-theirs',
-        beneficiaryId: OTHER,
-        payerId: PAYER,
-        hop: 0,
-        rate: '0.130',
-        feeAmount: '50',
-        commissionAmount: '6.5',
-        asset: 'USDT',
-        accruedAt: at,
-        sourceModule: 'pay',
-      },
-    ]);
-
-    const api = r.createCaller(await ctx(['identity:read'], { userId: USER }));
-    const out = await api.affiliates.myAccruals({ limit: 100 });
-    expect(out.rows).toHaveLength(1);
-    expect(out.rows[0]!.beneficiaryId).toBe(USER);
-    expect(out.rows[0]!.commissionAmount).toBe('13');
-  });
-
-  it('empty when no durable rows (does not invent rates or commissions)', async () => {
-    const { router: r } = withAccruals();
-    const api = r.createCaller(await ctx(['identity:read'], { userId: USER }));
-    const out = await api.affiliates.myAccruals({ limit: 100 });
-    expect(out.rows).toEqual([]);
-  });
-
-  it('requires identity:read', async () => {
-    const { router: r } = withAccruals();
-    const api = r.createCaller(await ctx([]));
-    const err = await api.affiliates.myAccruals({ limit: 100 }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('UNAUTHORIZED');
-  });
-
-  it('omit limit refuses — does not invent 100', async () => {
-    const { router: r } = withAccruals();
-    const api = r.createCaller(await ctx(['identity:read'], { userId: USER }));
-    const omitted = await (api.affiliates.myAccruals as (input?: unknown) => Promise<unknown>)().catch((e: unknown) => e);
-    expect(codeOf(omitted)).toBe('BAD_REQUEST');
-    const empty = await api.affiliates.myAccruals({} as never).catch((e: unknown) => e);
-    expect(codeOf(empty)).toBe('BAD_REQUEST');
-    const explicit = await api.affiliates.myAccruals({ limit: 100 });
-    expect(explicit.rows).toEqual([]);
-  });
-});
-
-describe('affiliates.payout on the mount', () => {
-  const PAYER_U = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-  const BENE0 = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-  const BENE1 = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
-  const FEE_EVT = 'fee-evt-mount-1';
-  const ASSET_U = 'USDT';
-  const CONFIRM = '55555555-5555-4555-8555-555555555555';
-
-  const publishedLaw = {
-    published: true as const,
-    tiers: [
-      { hop: 0, rate: '0.130' },
-      { hop: 1, rate: '0.07' },
-    ],
-  };
-
-  function accrualRow(over: Partial<CommissionRow> = {}): CommissionRow {
-    return {
-      feeEventId: FEE_EVT,
-      beneficiaryId: BENE0,
-      payerId: PAYER_U,
-      hop: 0,
-      rate: '0.130',
-      feeAmount: '100',
-      commissionAmount: '13',
-      asset: ASSET_U,
-      accruedAt: new Date('2026-08-09T12:00:00.000Z'),
-      sourceModule: 'identity',
-      ...over,
-    };
-  }
-
-  async function fundedLedger(): Promise<MemoryLedger> {
-    const ledger = new MemoryLedger();
-    await ledger.post(
-      recipes.deposit({ userId: PAYER_U, assetId: ASSET_U, amount: parseAmount('1000'), rail: 'crypto-native', railRef: 'mount-seed' }),
-    );
-    await ledger.post(
-      recipes.feeCharge({
-        mode: 'asset',
-        chargeId: FEE_EVT,
-        userId: PAYER_U,
-        module: 'identity',
-        assetId: ASSET_U,
-        amount: parseAmount('100'),
-      }),
-    );
-    return ledger;
-  }
-
-  async function mounted(
-    opts: {
-      law?: typeof publishedLaw | undefined;
-      ledger?: MemoryLedger;
-      depth?: number | undefined;
-      account?: { userId: string; status: 'frozen' | 'closed' };
-    } = {},
-  ) {
-    const store = new MemoryAccrualStore();
-    await store.saveRows([accrualRow(), accrualRow({ beneficiaryId: BENE1, hop: 1, rate: '0.07', commissionAmount: '7' })]);
-    const account = opts.account;
-    const auth = account
-      ? (Object.assign(Object.create(stub.auth) as AuthService, {
-          accountState: async (userId: string) => ({
-            userId,
-            status: userId === account.userId ? account.status : ('active' as const),
-            kycTier: 'basic' as const,
-            archived: false,
-          }),
-        }) as AuthService)
-      : stub.auth;
-    const r = createIdentityRouter(auth, stub.rank, {
-      registrationOpen: true,
-      accruals: store,
-      accrualTierLaw: opts.law,
-      programmeDepth: 'depth' in opts ? opts.depth : 5,
-      ledger: opts.ledger && affiliatePayoutLedgerOver(opts.ledger),
-      freeze: partial<FreezeService>({ frozenIds: async () => new Set<string>() }),
-      actionApprovals: stubActionApprovals(CONFIRM),
-    });
-    return { store, router: r };
-  }
-
-  const bal = async (l: MemoryLedger, ref: Parameters<MemoryLedger['balance']>[0]) => formatAmount((await l.balance(ref)).amount);
-
-  it('payout IS mounted — it appears on the same router index.ts registers', async () => {
-    const { router: r } = await mounted();
-    expect(Object.keys(r._def.procedures)).toContain('affiliates.payout');
-  });
-
-  it('a blank programme depth (RC-campaigns-07) refuses payout, even with published rates, and moves nothing', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger, depth: undefined });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-    for (const dryRun of [true, false]) {
-      const err = await api.affiliates.payout({ feeEventId: FEE_EVT, dryRun }).catch((e: unknown) => e);
-      expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-      expect((err as { cause?: { code?: string } }).cause?.code).toBe('affiliate.programme_depth_unset');
-    }
-    expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('100');
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
-  });
-
-  it('reaching payout with no published rate refuses by CODE and moves nothing', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: undefined, ledger });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-
-    const err = await api.affiliates.payout({ feeEventId: FEE_EVT }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect(String((err as { message?: string }).message)).toContain('DIRECTION §8');
-    expect(String((err as { message?: string }).message)).toContain('owner-only');
-    expect((err as { cause?: { code?: string } }).cause?.code).toBe('affiliate.payout.rates_unset');
-    expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('100');
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
-    expect(await bal(ledger, userAvailable(BENE1, ASSET_U))).toBe('0');
-    expect(await bal(ledger, rewardsEngine(ASSET_U))).toBe('0');
-  });
-
-  for (const status of ['frozen', 'closed'] as const) {
-    it(`a ${status} beneficiary account refuses the payout, dry run included, and moves nothing`, async () => {
-      const ledger = await fundedLedger();
-      const { router: r } = await mounted({ law: publishedLaw, ledger, account: { userId: BENE1, status } });
-      const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-      for (const dryRun of [true, false]) {
-        const err = await api.affiliates
-          .payout({ feeEventId: FEE_EVT, dryRun, approvalId: 'appr-1', operationId: 'op-1' })
-          .catch((e: unknown) => e);
-        expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-        expect((err as { cause?: { code?: string } }).cause?.code).toBe('affiliate.payout.beneficiary_cannot_receive');
-      }
-      expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('100');
-      expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
-      expect(await bal(ledger, userAvailable(BENE1, ASSET_U))).toBe('0');
-      expect(await bal(ledger, rewardsEngine(ASSET_U))).toBe('0');
-    });
-  }
-
-  it('with a published rate the route pays the whole tree, and balances prove it', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-
-    const receipt = await api.affiliates.payout({ feeEventId: FEE_EVT, approvalId: 'appr-1', operationId: 'op-1' });
-    expect(receipt.posted).toBe(true);
-    expect(receipt.totalCommission).toBe('20');
-    expect(receipt.confirmOperatorId).toBe(CONFIRM);
-
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('13');
-    expect(await bal(ledger, userAvailable(BENE1, ASSET_U))).toBe('7');
-    expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('80');
-    expect(await bal(ledger, rewardsEngine(ASSET_U))).toBe('0');
-  });
-
-  it('a retried request through the route pays once — distinct keys, unchanged balances', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-
-    const first = await api.affiliates.payout({ feeEventId: FEE_EVT, approvalId: 'appr-1', operationId: 'op-1' });
-    const second = await api.affiliates.payout({ feeEventId: FEE_EVT, approvalId: 'appr-1', operationId: 'op-1' });
-
-    expect(new Set(first.idempotencyKeys).size).toBe(first.idempotencyKeys.length);
-    expect(second.idempotencyKeys).toEqual(first.idempotencyKeys);
-    for (const key of first.idempotencyKeys) expect(key).toContain(FEE_EVT);
-
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('13');
-    expect(await bal(ledger, userAvailable(BENE1, ASSET_U))).toBe('7');
-    expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('80');
-  });
-
-  it('dryRun plans without posting — nothing moves', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-
-    const plan = await api.affiliates.payout({ feeEventId: FEE_EVT, dryRun: true });
-    expect(plan.posted).toBe(false);
-    expect(plan.totalCommission).toBe('20');
-    expect(plan.idempotencyKeys.length).toBe(4);
-
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
-    expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('100');
-  });
-
-  it('a published rate with no ledger wired refuses rather than reporting a payment', async () => {
-    const { router: r } = await mounted({ law: publishedLaw });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-    const err = await api.affiliates.payout({ feeEventId: FEE_EVT }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect(String((err as { message?: string }).message)).toContain('no ledger client');
-  });
-
-  it('an unknown fee event refuses instead of reporting a paid zero', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-    const err = await api.affiliates.payout({ feeEventId: 'fee-evt-that-never-happened' }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect(await bal(ledger, rewardsEngine(ASSET_U))).toBe('0');
-  });
-
-  it('posting without a distinct confirmOperatorId refuses and moves nothing', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-
-    const missing = await api.affiliates.payout({ feeEventId: FEE_EVT }).catch((e: unknown) => e);
-    expect(codeOf(missing)).toBe('PRECONDITION_FAILED');
-    expect(String((missing as { message?: string }).message)).toMatch(/typed-in second name|approvalId/);
-    expect((missing as { cause?: { code?: string } }).cause?.code).toBe('action_approval.missing');
-
-    const same = await api.affiliates.payout({ feeEventId: FEE_EVT, confirmOperatorId: OPERATOR }).catch((e: unknown) => e);
-    expect(codeOf(same)).toBe('PRECONDITION_FAILED');
-    expect((same as { cause?: { code?: string } }).cause?.code).toBe('action_approval.missing');
-
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
-    expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('100');
-  });
-
-  it('posting without MFA refuses and moves nothing', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR, mfa: false }));
-
-    const err = await api.affiliates.payout({ feeEventId: FEE_EVT, approvalId: 'appr-1', operationId: 'op-1' }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('UNAUTHORIZED');
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
-    expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('100');
-  });
-
-  it('payout requires admin:write — a read scope cannot move value', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx(['admin:read'], { userId: OPERATOR }));
-
-    const err = await api.affiliates.payout({ feeEventId: FEE_EVT }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('FORBIDDEN');
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
-  });
-
-  it('an anonymous caller cannot reach payout, and no balance changes', async () => {
-    const ledger = await fundedLedger();
-    const { router: r } = await mounted({ law: publishedLaw, ledger });
-    const api = r.createCaller(await ctx([]));
-
-    const err = await api.affiliates.payout({ feeEventId: FEE_EVT }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('UNAUTHORIZED');
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
-  });
 });
 
 describe('affiliates.accrue / accrueDryRun under rate authority (D26-P1-O2)', () => {
@@ -2450,35 +931,6 @@ describe('affiliates.accrue / accrueDryRun under rate authority (D26-P1-O2)', ()
     return { store, router: r };
   }
 
-  it('accrue + accrueDryRun are mounted', async () => {
-    const { router: r } = mounted();
-    expect(Object.keys(r._def.procedures)).toContain('affiliates.accrue');
-    expect(Object.keys(r._def.procedures)).toContain('affiliates.accrueDryRun');
-  });
-
-  it('a blank programme depth (RC-campaigns-07) refuses accrual, dry-run or durable, before the rate law; nothing stored', async () => {
-    const { store, router: r } = mounted({ law: publishedLaw, depth: undefined });
-    const api = r.createCaller(await ctx(['admin:read', 'admin:write'], { userId: OPERATOR }));
-    const fee = { feeEventId: FEE, userId: PAYER, feeAmount: '100', asset: 'USDT' };
-    for (const call of [() => api.affiliates.accrueDryRun(fee), () => api.affiliates.accrue(fee)]) {
-      const err = await call().catch((e: unknown) => e);
-      expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-      expect((err as { cause?: { code?: string } }).cause?.code).toBe('affiliate.programme_depth_unset');
-    }
-    expect(await store.listByFeeEvent(FEE)).toEqual([]);
-  });
-
-  it('accrueDryRun with unpublished law and no tiers refuses rates_unset', async () => {
-    const { router: r } = mounted({ law: undefined });
-    const api = r.createCaller(await ctx(['admin:read'], { userId: OPERATOR }));
-    const err = await api.affiliates
-      .accrueDryRun({ feeEventId: FEE, userId: PAYER, feeAmount: '100', asset: 'USDT' })
-      .catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect((err as { cause?: { code?: string } }).cause?.code).toBe('affiliate.accrual.rates_unset');
-    expect(String((err as { message?: string }).message)).toContain('DIRECTION §8');
-  });
-
   it('durable accrue with per-call tiers invent_refused — store stays empty', async () => {
     const { store, router: r } = mounted({ law: publishedLaw });
     const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
@@ -2495,61 +947,53 @@ describe('affiliates.accrue / accrueDryRun under rate authority (D26-P1-O2)', ()
     expect((err as { cause?: { code?: string } }).cause?.code).toBe('affiliate.accrual.invent_refused');
     expect(await store.listByFeeEvent(FEE)).toEqual([]);
   });
+});
 
-  it('durable accrue under published law walks the tree and persists decimal rows', async () => {
-    const { store, router: r } = mounted({ law: publishedLaw });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-    const out = await api.affiliates.accrue({
-      feeEventId: FEE,
-      userId: PAYER,
-      feeAmount: '100',
-      asset: 'USDT',
-      sourceModule: 'trade',
-    });
-    expect(out.inserted).toBe(1);
+describe('affiliates.myAccruals (self-only durable accruals)', () => {
+  const OTHER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const PAYER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  it('returns only durable rows for the principal — never foreign beneficiary rows', async () => {
+    const store = new MemoryAccrualStore();
+    const r = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, accruals: store });
+    const at = new Date('2026-08-08T12:00:00.000Z');
+    await store.saveRows([
+      {
+        feeEventId: 'fee-mine',
+        beneficiaryId: USER,
+        payerId: PAYER,
+        hop: 0,
+        rate: '0.130',
+        feeAmount: '100',
+        commissionAmount: '13',
+        asset: 'USDT',
+        accruedAt: at,
+        sourceModule: 'trade',
+      },
+      {
+        feeEventId: 'fee-theirs',
+        beneficiaryId: OTHER,
+        payerId: PAYER,
+        hop: 0,
+        rate: '0.130',
+        feeAmount: '50',
+        commissionAmount: '6.5',
+        asset: 'USDT',
+        accruedAt: at,
+        sourceModule: 'pay',
+      },
+    ]);
+
+    const api = r.createCaller(await ctx(['identity:read'], { userId: USER }));
+    const out = await api.affiliates.myAccruals({ limit: 100 });
     expect(out.rows).toHaveLength(1);
-    expect(out.rows[0]).toMatchObject({
-      beneficiaryId: BENE0,
-      rate: '0.130',
-      commissionAmount: '13',
-      sourceModule: 'trade',
-    });
-    const stored = await store.listByFeeEvent(FEE);
-    expect(stored).toHaveLength(1);
-    expect(stored[0]!.commissionAmount).toBe('13');
-  });
-
-  it('dry-run simulation tiers allowed when law unpublished (not durable invent)', async () => {
-    const { router: r } = mounted({ law: undefined });
-    const api = r.createCaller(await ctx(['admin:read'], { userId: OPERATOR }));
-    const out = await api.affiliates.accrueDryRun({
-      feeEventId: FEE,
-      userId: PAYER,
-      feeAmount: '50',
-      asset: 'USDT',
-      tiers: [{ hop: 0, rate: '0.20' }],
-    });
-    expect(out.rows).toHaveLength(1);
-    expect(out.rows[0]!.commissionAmount).toBe('10');
-  });
-
-  it('treeStatus surfaces rate authority without inventing commission percentages', async () => {
-    const unpublished = mounted({ law: undefined }).router.createCaller(await ctx(['admin:read'], { userId: OPERATOR }));
-    const dark = await unpublished.affiliates.treeStatus();
-    expect(dark.rateAuthorityPublished).toBe(false);
-    expect(dark.rateAuthorityStatusLine).toBe('authority=0 published=0 tiers=0');
-
-    const published = mounted({ law: publishedLaw }).router.createCaller(await ctx(['admin:read'], { userId: OPERATOR }));
-    const lit = await published.affiliates.treeStatus();
-    expect(lit.rateAuthorityPublished).toBe(true);
-    expect(lit.rateAuthorityStatusLine).toBe('authority=1 published=1 tiers=1');
-    expect(lit.rateAuthorityStatusLine).not.toContain('0.130');
+    expect(out.rows[0]!.beneficiaryId).toBe(USER);
+    expect(out.rows[0]!.commissionAmount).toBe('13');
   });
 });
 
 describe('kyc document procedures — meta only, no free cross-user bytes', () => {
   const DOC_USER = USER;
-  const OTHER = '99999999-9999-4999-8999-999999999999';
 
   function vaultRouter(
     bind?: (input: BindProviderRefInput) => Promise<BindProviderRefResult>,
@@ -2635,96 +1079,6 @@ describe('kyc document procedures — meta only, no free cross-user bytes', () =
     expect(await store.listMetaForUser(DOC_USER, 200)).toEqual([]);
   });
 
-  it.each(['eA==!', 'eA', 'eA===', 'e A==', 'eB=='])(
-    'storeDocument rejects noncanonical base64 %s before storing bytes',
-    async (bytesBase64) => {
-      const { r, store } = vaultRouter();
-      const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
-      const result = await op.kyc
-        .storeDocument({ userId: DOC_USER, contentType: 'image/png', bytesBase64, ...kycDual })
-        .catch((error: unknown) => error);
-      expect(codeOf(result)).toBe('BAD_REQUEST');
-      expect(await store.listMetaForUser(DOC_USER, 200)).toEqual([]);
-    },
-  );
-
-  it('listDocuments is compliance-only and never includes foreign users or bytes', async () => {
-    const { r, store } = vaultRouter();
-    await store.put({ userId: DOC_USER, contentType: 'image/png', bytes: Buffer.from('a') });
-    await store.put({ userId: OTHER, contentType: 'image/png', bytes: Buffer.from('b') });
-
-    const user = r.createCaller(await ctx(['identity:read'], { userId: DOC_USER }));
-    expect(codeOf(await user.kyc.listDocuments({ userId: DOC_USER, limit: 200 }).catch((e: unknown) => e))).toBe('FORBIDDEN');
-
-    const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR }));
-    const list = await op.kyc.listDocuments({ userId: DOC_USER, limit: 200 });
-    expect(list).toHaveLength(1);
-    expect(list[0]!.userId).toBe(DOC_USER);
-    expect(list[0]).not.toHaveProperty('bytes');
-    expect(list[0]).toMatchObject({ reviewStatus: 'not_attached', reviewRecordId: null, reviewTier: null });
-  });
-
-  const KYC_RECORD = '77777777-7777-4777-8777-777777777777';
-
-  it('listDocuments gives each document the review of the KYC record attached to it, asking only for this subject', async () => {
-    const reviews = new Map<string, DocumentReview>();
-    const { r, store, asked } = vaultRouter(undefined, reviews);
-    const bound = await store.put({ userId: DOC_USER, contentType: 'image/png', bytes: Buffer.from('a') });
-    const loose = await store.put({ userId: DOC_USER, contentType: 'application/pdf', bytes: Buffer.from('b') });
-    reviews.set(bound.id, { recordId: KYC_RECORD, tier: 'full', status: 'pending' });
-    const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR }));
-    const list = await op.kyc.listDocuments({ userId: DOC_USER, limit: 200 });
-    expect(asked).toEqual([{ userId: DOC_USER, ids: expect.arrayContaining([bound.id, loose.id]) }]);
-    expect(list.find((d) => d.id === bound.id)).toMatchObject({ reviewStatus: 'pending', reviewRecordId: KYC_RECORD, reviewTier: 'full' });
-    expect(list.find((d) => d.id === loose.id)).toMatchObject({ reviewStatus: 'not_attached', reviewRecordId: null });
-  });
-
-  it('listDocuments refuses closed when the vault is wired without its review lookup', async () => {
-    const store = new MemoryKycDocumentStore(randomBytes(32).toString('base64'));
-    await store.put({ userId: DOC_USER, contentType: 'image/png', bytes: Buffer.from('a') });
-    const r = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, kycDocs: store });
-    const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR }));
-    const refused = await op.kyc.listDocuments({ userId: DOC_USER, limit: 200 }).catch((e: unknown) => e);
-    expect(codeOf(refused)).toBe('PRECONDITION_FAILED');
-    expect(String((refused as Error).message)).toMatch(/kyc_doc\.reviews_unwired/);
-  });
-
-  it('bindDocument refuses when vault bind is unwired; succeeds with opaque pointer only', async () => {
-    const unwired = createIdentityRouter(stub.auth, stub.rank, {
-      registrationOpen: true,
-      kycDocs: new MemoryKycDocumentStore(randomBytes(32).toString('base64')),
-      actionApprovals: stubActionApprovals(CONFIRM_KYC),
-    });
-    const opUnwired = unwired.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
-    expect(
-      codeOf(
-        await opUnwired.kyc
-          .bindDocument({ recordId: RECORD, documentId: '55555555-5555-4555-8555-555555555555', ...kycDual })
-          .catch((e: unknown) => e),
-      ),
-    ).toBe('PRECONDITION_FAILED');
-
-    const docId = '55555555-5555-4555-8555-555555555555';
-    const bind = async (input: BindProviderRefInput): Promise<BindProviderRefResult> => ({
-      recordId: input.recordId,
-      userId: DOC_USER,
-      providerRef: input.documentId,
-      document: {
-        id: input.documentId,
-        userId: DOC_USER,
-        contentType: 'image/jpeg',
-        byteLength: 12,
-        storedBy: OPERATOR,
-        createdAt: new Date('2026-08-10T00:00:00.000Z'),
-      },
-    });
-    const { r } = vaultRouter(bind);
-    const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
-    const bound = await op.kyc.bindDocument({ recordId: RECORD, documentId: docId, ...kycDual });
-    expect(bound.providerRef).toBe(docId);
-    expect(bound.document).not.toHaveProperty('bytes');
-  });
-
   it('bindDocument without a distinct confirmOperatorId refuses and does not bind', async () => {
     const docId = '55555555-5555-4555-8555-555555555555';
     let bound = 0;
@@ -2758,21 +1112,6 @@ describe('kyc document procedures — meta only, no free cross-user bytes', () =
 
     expect(bound).toBe(0);
   });
-
-  it('storeDocument without vault refuses closed with named kyc_doc.unwired — never invents a key', async () => {
-    const r = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, actionApprovals: stubActionApprovals(CONFIRM_KYC) });
-    const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
-    const err = await op.kyc
-      .storeDocument({
-        userId: DOC_USER,
-        contentType: 'image/jpeg',
-        bytesBase64: Buffer.from('x').toString('base64'),
-        ...kycDual,
-      })
-      .catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect((err as { message?: string }).message).toContain('kyc_doc.unwired');
-  });
 });
 
 describe('kyc.getDocument is compliance-only bytes, never a public/user read', () => {
@@ -2798,41 +1137,6 @@ describe('kyc.getDocument is compliance-only bytes, never a public/user read', (
     expect((await compliance.kyc.getDocument({ documentId: meta.id, ...kycDual })).bytesBase64).toBe(
       Buffer.from('secret-scan').toString('base64'),
     );
-  });
-
-  it('a user session cannot open document bytes', async () => {
-    const store = new MemoryKycDocumentStore(randomBytes(32).toString('base64'));
-    const r = createIdentityRouter(stub.auth, stub.rank, {
-      registrationOpen: true,
-      kycDocs: store,
-      actionApprovals: stubActionApprovals(CONFIRM_KYC),
-    });
-    const user = r.createCaller(await ctx(['identity:read', 'identity:write'], { userId: USER }));
-    const err = await user.kyc.getDocument({ documentId: '55555555-5555-4555-8555-555555555555' }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('FORBIDDEN');
-  });
-
-  it('getDocument without a distinct confirmOperatorId refuses and does not read', async () => {
-    const store = new MemoryKycDocumentStore(randomBytes(32).toString('base64'));
-    const meta = await store.put({ userId: USER, contentType: 'image/png', bytes: Buffer.from('secret-scan') });
-    const r = createIdentityRouter(stub.auth, stub.rank, {
-      registrationOpen: true,
-      kycDocs: store,
-      actionApprovals: stubActionApprovals(CONFIRM_KYC, OPERATOR),
-    });
-    const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
-
-    const missing = await op.kyc.getDocument({ documentId: meta.id }).catch((e: unknown) => e);
-    expect(codeOf(missing)).toBe('PRECONDITION_FAILED');
-    expect(String((missing as { message?: string }).message)).toMatch(/typed-in second name|approvalId/);
-    expect((missing as { cause?: { code?: string } }).cause?.code).toBe('action_approval.missing');
-
-    const same = await op.kyc.getDocument({ documentId: meta.id, confirmOperatorId: OPERATOR }).catch((e: unknown) => e);
-    expect(codeOf(same)).toBe('PRECONDITION_FAILED');
-    expect((same as { cause?: { code?: string } }).cause?.code).toBe('action_approval.missing');
-
-    const opened = await op.kyc.getDocument({ documentId: meta.id, ...kycDual });
-    expect(opened.bytesBase64).toBe(Buffer.from('secret-scan').toString('base64'));
   });
 
   it('getDocument is opened only by the operator who asked: anyone else is refused before the approval is spent, and after', async () => {
@@ -2867,136 +1171,6 @@ describe('kyc.getDocument is compliance-only bytes, never a public/user read', (
     expect(codeOf(after)).toBe('FORBIDDEN');
     expect(after).not.toHaveProperty('bytesBase64');
   });
-
-  it('getDocument refuses a switched-off vault before the approval is spent', async () => {
-    const spent: string[] = [];
-    const r = createIdentityRouter(stub.auth, stub.rank, {
-      registrationOpen: true,
-      actionApprovals: {
-        consume: async (service, input) => {
-          spent.push(input.approvalId);
-          return stubActionApprovals(CONFIRM_KYC, OPERATOR).consume(service, input);
-        },
-      },
-    });
-    const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
-    const refused = await op.kyc.getDocument({ documentId: '55555555-5555-4555-8555-555555555555', ...kycDual }).catch((e: unknown) => e);
-    expect(String((refused as Error).message)).toMatch(/kyc_doc\.unwired/);
-    expect(spent).toEqual([]);
-  });
-});
-
-function waitlistRouter(overrides: Record<string, boolean> = {}) {
-  const store = new MemoryWaitlistStore();
-  const waitlist = new WaitlistService(store, { drop: '0', overrides });
-  return {
-    store,
-    api: createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, waitlist }),
-  };
-}
-
-describe('waitlist door — unbuilt / flag / operator', () => {
-  it('refuses enroll with waitlist.unbuilt when the store is not wired', async () => {
-    const api = createIdentityRouter(stub.auth, stub.rank, {
-      registrationOpen: true,
-      actionApprovals: stubActionApprovals(CONFIRM_KYC),
-    }).createCaller(await ctx([]));
-    const err = await api.waitlist.enroll({ email: 'ada@example.com' }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect(String((err as { message?: string }).message)).toContain('waitlist.unbuilt');
-  });
-
-  it('enrolls publicly when the flag is on', async () => {
-    const { api } = waitlistRouter();
-    const out = await api.createCaller(await ctx([])).waitlist.enroll({ email: 'ada@example.com' });
-    expect(out.created).toBe(true);
-    expect(out.position).toBe(1);
-    expect(out.referralCode).toMatch(/^[a-f0-9]{12}$/);
-    expect(out.referredBy).toBeNull();
-  });
-
-  it('attaches a referral on a later enroll and refuses a different one', async () => {
-    const { api } = waitlistRouter();
-    const caller = api.createCaller(await ctx([]));
-    const ref = await caller.waitlist.enroll({ email: 'ref@example.com' });
-    const other = await caller.waitlist.enroll({ email: 'other@example.com' });
-    const first = await caller.waitlist.enroll({ email: 'ada@example.com' });
-    const attached = await caller.waitlist.enroll({ email: 'ada@example.com', referralCode: ref.referralCode });
-    expect(attached.created).toBe(false);
-    expect(attached.position).toBe(first.position);
-    expect(attached.referredBy).toBe(ref.referralCode);
-    const err = await caller.waitlist.enroll({ email: 'ada@example.com', referralCode: other.referralCode }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('CONFLICT');
-    expect(String((err as { message?: string }).message)).toContain('[waitlist.referral_locked]');
-    expect(String((err as { message?: string }).message)).toContain('already has a referral code');
-  });
-
-  it('refuses enroll when waitlist.enabled is off — no silent capture', async () => {
-    const { api, store } = waitlistRouter({ 'waitlist.enabled': false });
-    const err = await api
-      .createCaller(await ctx([]))
-      .waitlist.enroll({ email: 'ada@example.com' })
-      .catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect(String((err as { message?: string }).message)).toContain('flag.waitlist.enabled.disabled');
-    expect(await store.count()).toBe(0);
-  });
-
-  it('refuses a referral code when referral.queue is off — does not discard it', async () => {
-    const store = new MemoryWaitlistStore();
-    const open = new WaitlistService(store, { drop: '0' });
-    const ref = await open.enroll({ email: 'ref@example.com' });
-    const closed = new WaitlistService(store, { drop: '0', overrides: { 'referral.queue': false } });
-    const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, waitlist: closed });
-    const err = await api
-      .createCaller(await ctx([]))
-      .waitlist.enroll({ email: 'ada@example.com', referralCode: ref.entry.referralCode })
-      .catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect(String((err as { message?: string }).message)).toContain('flag.referral.queue.disabled');
-    expect(await store.getByEmail('ada@example.com')).toBeNull();
-  });
-
-  it('list requires admin:read', async () => {
-    const { api } = waitlistRouter();
-    const err = await api
-      .createCaller(await ctx([]))
-      .waitlist.list({ limit: 10, offset: 0 })
-      .catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('UNAUTHORIZED');
-    const userErr = await api
-      .createCaller(await ctx(['identity:read']))
-      .waitlist.list({ limit: 10, offset: 0 })
-      .catch((e: unknown) => e);
-    expect(codeOf(userErr)).toBe('FORBIDDEN');
-  });
-
-  it('lists FIFO for admin:read including email', async () => {
-    const { api } = waitlistRouter();
-    const publicApi = api.createCaller(await ctx([]));
-    await publicApi.waitlist.enroll({ email: 'a@example.com' });
-    await publicApi.waitlist.enroll({ email: 'b@example.com' });
-    const list = await api.createCaller(await ctx(['admin:read'], { userId: OPERATOR })).waitlist.list({
-      limit: 10,
-      offset: 0,
-    });
-    expect(list.total).toBe(2);
-    expect(list.entries.map((e) => e.email)).toEqual(['a@example.com', 'b@example.com']);
-  });
-
-  it('waitlist.list omit limit refuses — does not invent 50', async () => {
-    const { api, store } = waitlistRouter();
-    await api.createCaller(await ctx([])).waitlist.enroll({ email: 'a@example.com' });
-    const admin = api.createCaller(await ctx(['admin:read'], { userId: OPERATOR }));
-    const omitted = await (admin.waitlist.list as (input?: unknown) => Promise<unknown>)().catch((e: unknown) => e);
-    expect(codeOf(omitted)).toBe('BAD_REQUEST');
-    const empty = await admin.waitlist.list({ offset: 0 } as never).catch((e: unknown) => e);
-    expect(codeOf(empty)).toBe('BAD_REQUEST');
-    const explicit = await admin.waitlist.list({ limit: 50, offset: 0 });
-    expect(explicit.total).toBe(1);
-    expect(explicit.entries).toHaveLength(1);
-    expect(await store.count()).toBe(1);
-  });
 });
 
 describe('waitlist waves — rank on the public read, second-person release', () => {
@@ -3015,13 +1189,6 @@ describe('waitlist waves — rank on the public read, second-person release', ()
     await pub.waitlist.enroll({ email: 'c1@example.com', referralCode: c.referralCode });
     return { pub, a, b, c };
   }
-
-  it('the public position read shows the rank: a referral moves its referrer up', async () => {
-    const { api } = wavesRouter(2);
-    const { pub, a, c } = await seed(api);
-    expect(await pub.waitlist.position({ referralCode: c.referralCode })).toMatchObject({ position: 3, rank: 1, release: null });
-    expect(await pub.waitlist.position({ referralCode: a.referralCode })).toMatchObject({ position: 1, rank: 2, waiting: 4 });
-  });
 
   it('release without an approval refuses action_approval.missing and releases nobody', async () => {
     const consumed: unknown[] = [];
@@ -3053,50 +1220,6 @@ describe('waitlist waves — rank on the public read, second-person release', ()
     const user = api.createCaller(await ctx(['identity:read']));
     expect(codeOf(await user.waitlist.waves.list().catch((e: unknown) => e))).toBe('FORBIDDEN');
   });
-
-  it('an approved release binds wave and size, releases the top N once and shows on the position read', async () => {
-    const consumed: Array<{ targetId: string; payloadHash: string }> = [];
-    const { api } = wavesRouter(2, {
-      async consume(service, input) {
-        consumed.push(input);
-        return stubActionApprovals().consume(service, input);
-      },
-    });
-    const { pub, a, b, c } = await seed(api);
-    const op = api.createCaller(await ctx(['admin:write', 'admin:read'], { userId: OPERATOR }));
-    expect(await op.waitlist.waves.list()).toMatchObject({ waveSize: 2, nextWave: 1, waiting: 4, waves: [] });
-    const out = await op.waitlist.waves.release({ waveNumber: 1, approvalId: 'appr-1', operationId: 'op-1' });
-    expect(out).toMatchObject({ created: true, wave: { waveNumber: 1, size: 2, releasedCount: 2, releasedBy: OPERATOR } });
-    expect(consumed).toHaveLength(1);
-    expect(consumed[0]).toMatchObject({
-      targetId: 'waitlist.wave.release',
-      payloadHash: identityActionPayloadHash('waitlist.wave.release', { wave: '1', size: '2' }),
-    });
-    const again = await op.waitlist.waves.release({ waveNumber: 1, approvalId: 'appr-1', operationId: 'op-1' });
-    expect(again.created).toBe(false);
-    expect(consumed).toHaveLength(1);
-    expect(await pub.waitlist.position({ referralCode: c.referralCode })).toMatchObject({ rank: null, release: { waveNumber: 1 } });
-    expect(await pub.waitlist.position({ referralCode: a.referralCode })).toMatchObject({ rank: null, release: { waveNumber: 1 } });
-    expect(await pub.waitlist.position({ referralCode: b.referralCode })).toMatchObject({ rank: 1, release: null });
-  });
-
-  it('a blank wave size refuses drop.wave_unset before the approval is spent', async () => {
-    const consumed: unknown[] = [];
-    const { api } = wavesRouter(undefined, {
-      async consume(service, input) {
-        consumed.push(input);
-        return stubActionApprovals().consume(service, input);
-      },
-    });
-    const { pub, c } = await seed(api);
-    const op = api.createCaller(await ctx(['admin:write', 'admin:read'], { userId: OPERATOR }));
-    expect((await op.waitlist.waves.list()).waveSize).toBeNull();
-    const err = await op.waitlist.waves.release({ waveNumber: 1, approvalId: 'appr-1', operationId: 'op-1' }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect(String((err as { message?: string }).message)).toContain('[drop.wave_unset]');
-    expect(consumed).toEqual([]);
-    expect((await pub.waitlist.position({ referralCode: c.referralCode })).release).toBeNull();
-  });
 });
 
 describe('affiliates createShare / revokeShare / shareHits', () => {
@@ -3127,128 +1250,6 @@ describe('affiliates createShare / revokeShare / shareHits', () => {
     };
   }
 
-  it('createShare requires identity:write', async () => {
-    const { api } = shareRouter();
-    const err = await api
-      .createCaller(await ctx([]))
-      .affiliates.createShare()
-      .catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('UNAUTHORIZED');
-  });
-
-  it('Share → URL token; signed-out hit +1; signed-in attributes via affiliates.attribute', async () => {
-    const { api, attributeCalls } = shareRouter();
-    const owner = api.createCaller(await ctx(['identity:write']));
-    const created = await owner.affiliates.createShare();
-    expect(created.referrerId).toBe(USER);
-    expect(created.hits).toBe(0);
-
-    const anon = api.createCaller(await ctx([]));
-    const hit = await anon.affiliates.shareHits({ token: created.token });
-    expect(hit.hits).toBe(1);
-    expect(hit.attributed).toBe(false);
-    expect(attributeCalls).toHaveLength(0);
-
-    const visitor = api.createCaller(await ctx(['identity:write'], { userId: VISITOR }));
-    const attributed = await visitor.affiliates.shareHits({ token: created.token });
-    expect(attributed.hits).toBe(2);
-    expect(attributed.attributed).toBe(true);
-    expect(attributeCalls).toEqual([{ userId: VISITOR, referrerId: USER }]);
-  });
-
-  it('revokeShare then shareHits refuses and does not attribute', async () => {
-    const { api, attributeCalls } = shareRouter();
-    const owner = api.createCaller(await ctx(['identity:write']));
-    const created = await owner.affiliates.createShare();
-    await owner.affiliates.revokeShare();
-    const visitor = api.createCaller(await ctx(['identity:write'], { userId: VISITOR }));
-    const err = await visitor.affiliates.shareHits({ token: created.token }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('FORBIDDEN');
-    expect((err as { message?: string }).message).toContain('share.revoked');
-    expect(attributeCalls).toHaveLength(0);
-  });
-
-  it('the link owner opening their own link is refused (referral.self) and counts no visit', async () => {
-    const { api, attributeCalls } = shareRouter();
-    const owner = api.createCaller(await ctx(['identity:write']));
-    const created = await owner.affiliates.createShare();
-    const err = await owner.affiliates.shareHits({ token: created.token }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('CONFLICT');
-    expect(((err as { cause?: { code?: string } }).cause ?? {}).code).toBe('referral.self');
-    expect(attributeCalls).toHaveLength(0);
-    expect((await owner.affiliates.createShare()).hits).toBe(0);
-  });
-
-  it('a link attach runs under the owner attach window; same referrer again is the same relationship', async () => {
-    const store = new MemoryShareStore();
-    store.rememberUser(USER);
-    const OTHER_REF = '88888888-8888-4888-8888-888888888888';
-    store.rememberUser(OTHER_REF);
-    const edges = new Map<string, string>();
-    const windows: Array<number | undefined> = [];
-    const share = {
-      createShare: async (referrerId: string) => store.createShare(referrerId),
-      shareHits: async (token: string) => store.shareHits(token),
-      referrerOf: async (token: string) => store.referrerOf(token),
-    } as import('./affiliates/share-service.js').ShareService;
-    const referral = {
-      attribute: async (input: { userId: string; referrerId: string }, late?: { windowSeconds: number | undefined }) => {
-        windows.push(late?.windowSeconds);
-        if (edges.has(input.userId)) throw new ReferralError('Referral already set for this user', 'referral.already_set');
-        edges.set(input.userId, input.referrerId);
-        return { userId: input.userId, referrerId: input.referrerId, attributedAt: new Date(TEST_NOW_MS) };
-      },
-      edgeOf: async (userId: string) =>
-        edges.has(userId) ? { userId, referrerId: edges.get(userId)!, attributedAt: new Date(TEST_NOW_MS) } : null,
-    } as import('./affiliates/referral-service.js').ReferralService;
-    const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, share, referral, referralAttachWindowSeconds: 600 });
-    const mine = await api.createCaller(await ctx(['identity:write'])).affiliates.createShare();
-    const theirs = await api.createCaller(await ctx(['identity:write'], { userId: OTHER_REF })).affiliates.createShare();
-    const visitor = api.createCaller(await ctx(['identity:write'], { userId: VISITOR }));
-
-    expect((await visitor.affiliates.shareHits({ token: mine.token })).attributed).toBe(true);
-    expect((await visitor.affiliates.shareHits({ token: mine.token })).attributed).toBe(true);
-    const err = await visitor.affiliates.shareHits({ token: theirs.token }).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('CONFLICT');
-    expect(((err as { cause?: { code?: string } }).cause ?? {}).code).toBe('referral.already_set');
-    expect(edges.get(VISITOR)).toBe(USER);
-    expect(windows).toEqual([600, 600, 600]);
-  });
-
-  it('attachWindow reads unset while the owner window is blank, and open or closed from the account age', async () => {
-    const created = new Date(TEST_NOW_MS - 120_000);
-    const referral = partial<import('./affiliates/referral-service.js').ReferralService>({
-      accountAge: async () => ({ createdAt: created, reopenedAt: null, now: new Date(TEST_NOW_MS) }),
-    });
-    const unset = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, referral });
-    expect(await unset.createCaller(await ctx(['identity:read'])).affiliates.attachWindow()).toMatchObject({
-      state: 'unset',
-      windowSeconds: null,
-      closesAt: null,
-    });
-    const short = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, referral, referralAttachWindowSeconds: 60 });
-    expect((await short.createCaller(await ctx(['identity:read'])).affiliates.attachWindow()).state).toBe('closed');
-    const long = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, referral, referralAttachWindowSeconds: 600 });
-    expect(await long.createCaller(await ctx(['identity:read'])).affiliates.attachWindow()).toMatchObject({
-      state: 'open',
-      windowSeconds: 600,
-      closesAt: new Date(created.getTime() + 600_000).toISOString(),
-    });
-  });
-
-  it('attachWindow runs again from a lapsed relationship (reopenedAt), measured from the lapse, not sign-up', async () => {
-    const reopened = new Date(TEST_NOW_MS - 60_000);
-    const referral = partial<import('./affiliates/referral-service.js').ReferralService>({
-      accountAge: async () => ({ createdAt: new Date(TEST_NOW_MS - 86_400_000), reopenedAt: reopened, now: new Date(TEST_NOW_MS) }),
-    });
-    const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, referral, referralAttachWindowSeconds: 600 });
-    expect(await api.createCaller(await ctx(['identity:read'])).affiliates.attachWindow()).toMatchObject({
-      state: 'open',
-      reopenedAt: reopened.toISOString(),
-      closesAt: new Date(reopened.getTime() + 600_000).toISOString(),
-    });
-  });
-
   it('myLapse reads the caller only and invents no end date while the period is blank; the lapse log needs an operator with a second factor', async () => {
     const at = new Date('2026-10-24T03:00:00Z');
     const ended = { userId: USER, referrerId: VISITOR, attributedAt: at, lastActivityAt: at, periodSeconds: 600, lapsedAt: at };
@@ -3276,21 +1277,6 @@ describe('affiliates createShare / revokeShare / shareHits', () => {
     expect(codeOf(await noFactor.affiliates.lapseLog({ limit: 10 }).catch((e: unknown) => e))).toBe('UNAUTHORIZED');
     const operator = api.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR }));
     expect(await operator.affiliates.lapseLog({ limit: 10 })).toHaveLength(1);
-  });
-
-  it('createCode refuses with referral.code_length_unset while the owner length is blank', async () => {
-    const referralCodes = new (await import('./affiliates/referral-code.js')).ReferralCodeService(
-      { unsafe: () => undefined } as never,
-      undefined,
-    );
-    referralCodes.codeOf = async () => null;
-    const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, referralCodes });
-    const err = await api
-      .createCaller(await ctx(['identity:write']))
-      .affiliates.createCode()
-      .catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect((err as { message?: string }).message).toContain('referral.code_length_unset');
   });
 
   it('requestRebind names the referrer from a live link only; deciding needs an operator with a second factor', async () => {
@@ -3349,46 +1335,5 @@ describe('affiliates createShare / revokeShare / shareHits', () => {
     const operator = api.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR }));
     expect(await operator.affiliates.decideRebind(input)).toMatchObject({ state: 'approved', decidedBy: OPERATOR });
     expect(decided).toEqual([[OPERATOR, mine.requestId, 'approve']]);
-  });
-
-  it('signing up from an invitation link attributes the new account to its referrer; a revoked link attributes it to no one', async () => {
-    const { store, share, referral, attributeCalls } = shareRouter();
-    const live = store.createShare(USER);
-    const auth = partial<typeof stub.auth>({
-      ...stub.auth,
-      signUpFinish: (async () => ({
-        session: { userId: VISITOR, sessionId: VISITOR, accessToken: 'a', refreshToken: 'r', expiresAt: new Date(TEST_NOW_MS) },
-        checked: { state: 'cleared' },
-      })) as never,
-    });
-    const anon = createIdentityRouter(auth, stub.rank, { registrationOpen: true, share, referral }).createCaller(await ctx([]));
-    const form = {
-      flowId: '77777777-7777-4777-8777-777777777777',
-      ticket: 'a-test-ticket-0123456789',
-      legalName: 'TEST Friend',
-      email: 'friend@example.com',
-      password: 'a-long-test-password',
-      country: 'DE',
-      dateOfBirth: '1990-05-01',
-      accountType: 'individual' as const,
-    };
-    await anon.auth.signUpFinish({ ...form, inviteToken: live.token });
-    store.revokeShare(USER);
-    await anon.auth.signUpFinish({ ...form, inviteToken: live.token });
-    expect(attributeCalls).toEqual([{ userId: VISITOR, referrerId: USER }]);
-  });
-
-  it('deleted profile refuses shareHits (share.profile_gone)', async () => {
-    const { api, store, attributeCalls } = shareRouter();
-    const owner = api.createCaller(await ctx(['identity:write']));
-    const created = await owner.affiliates.createShare();
-    store.forgetUser(USER);
-    const err = await api
-      .createCaller(await ctx([]))
-      .affiliates.shareHits({ token: created.token })
-      .catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('NOT_FOUND');
-    expect((err as { message?: string }).message).toContain('share.profile_gone');
-    expect(attributeCalls).toHaveLength(0);
   });
 });

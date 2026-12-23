@@ -10,6 +10,7 @@ import { useAtMarks } from './at-mark';
 import { useBalance, useDeskView } from './desk-view';
 import { Explained } from './explained';
 import { signOf } from './history-tables';
+import { useLateStopWords } from './late-stop';
 import { positionCopy } from './position-copy';
 import { positionValue } from './position-figures';
 import { signedMoney } from './signed-money';
@@ -51,10 +52,12 @@ export function useHeldOrder<Row>(rows: readonly Row[], keyOf: (row: Row) => str
   };
 }
 
-export function StopCell({ stop, tick }: { stop: StopState; tick: string | null }) {
+export function StopCell({ stop, side, tick }: { stop: StopState; side: VenuePosition['side']; tick: string | null }) {
   const { t } = positionCopy.useCopy();
   const p = venueProtectCopy.useCopy().t;
   const shown = useBalance();
+  const lateWords = useLateStopWords();
+  const { hideBalances } = useDeskView();
   if (stop.kind === 'unread') return <Explained words={t('Stop unread')}>{UNKNOWN}</Explained>;
   if (stop.kind === 'none')
     return (
@@ -79,11 +82,27 @@ export function StopCell({ stop, tick }: { stop: StopState; tick: string | null 
       </Explained>
     );
   }
+  const others = stop.others > 0 ? <small> {t('Stop more', { count: String(stop.others) })}</small> : null;
+  if (stop.late !== null) {
+    const said = hideBalances ? t('Stop late') : lateWords({ side, liquidationPrice: { known: true, value: stop.late } }, stop.price, tick);
+    return (
+      <Explained words={said} as={<span className="pd-stop-none" data-late="" />}>
+        <span aria-hidden="true">
+          {shown(fmtPrice(stop.price, tick))}
+          {others}
+          <small>
+            <TriangleAlert size={10} /> {t('Stop late brief')}
+          </small>
+        </span>
+        <span className="lit-sr">{said}</span>
+      </Explained>
+    );
+  }
   const part = stop.part && t('Stop part said', { covers: shown(displayAmount(stop.part.covers)), of: shown(displayAmount(stop.part.of)) });
   return (
     <Explained words={part}>
       {shown(fmtPrice(stop.price, tick))}
-      {stop.others > 0 ? <small> {t('Stop more', { count: String(stop.others) })}</small> : null}
+      {others}
       {part ? (
         <>
           <small className="pd-stop-part" aria-hidden="true">

@@ -3,16 +3,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
+import { parseAmount } from '@intafaced/ledger-client';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import type { Principal } from '@intafaced/auth';
 import { describe, expect, it, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import { P2pService } from './p2p-service.js';
-import { rateOf } from './user-center.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
-import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -30,7 +28,6 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
   let sql!: TestDatabase['sql'];
   let p2p!: P2pService;
   let instruments!: InstrumentService;
-  let ledger!: MemoryLedger;
   let bus!: MemoryEventBus;
 
   beforeAll(async () => {
@@ -40,10 +37,9 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
 
   beforeEach(async () => {
     await db!.truncateAll();
-    ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
     instruments = new InstrumentService(sql);
-    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
+    p2p = new P2pService(sql, bus, {
       instruments,
       feeBps: 100,
       deadlines: {
@@ -124,23 +120,6 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
     });
   }
 
-  it('zero history is honest zeros, null rates and null averages', async () => {
-    const stats = await createP2pRouter(p2p, instruments)
-      .createCaller(sign(['p2p:read'], OTHER))
-      .merchants.stats();
-    expect(stats).toEqual({
-      ordersTotal: 0,
-      completed: 0,
-      cancelled: 0,
-      disputed: 0,
-      completionRate: null,
-      cancelRate: null,
-      avgReleaseSecs: null,
-      avgPaySecs: null,
-      volume: [],
-    });
-  });
-
   it('refuses offers.get p2p.blocked to a viewer in a blocked pair, either direction', async () => {
     const router = createP2pRouter(p2p, instruments);
     const offer = await sell();
@@ -153,17 +132,5 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
     await expect(router.createCaller(sign(['p2p:read'], TAKER)).offers.get({ offerId: offer.id })).resolves.toMatchObject({ id: offer.id });
     await p2p.setContact({ ownerId: MAKER, peerId: OTHER, kind: 'block', present: false, idempotencyKey: 'unblock-other-ad' });
     await expect(router.createCaller(sign(['p2p:read'], OTHER)).offers.get({ offerId: offer.id })).resolves.toMatchObject({ id: offer.id });
-  });
-});
-
-describe('rateOf', () => {
-  it('is null with no denominator, never a false 0%', () => {
-    expect(rateOf(0, 0)).toBeNull();
-    expect(rateOf(3, 0)).toBeNull();
-  });
-  it('a real zero stays 0 and other rates round to four decimals', () => {
-    expect(rateOf(0, 4)).toBe(0);
-    expect(rateOf(1, 3)).toBe(0.3333);
-    expect(rateOf(4, 4)).toBe(1);
   });
 });

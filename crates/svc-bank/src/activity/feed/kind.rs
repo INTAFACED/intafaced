@@ -1,22 +1,3 @@
-pub const KINDS: [&str; 16] = [
-    "deposit",
-    "welcome_funds",
-    "transfer_in",
-    "transfer_out",
-    "trade",
-    "convert",
-    "fee",
-    "payment",
-    "withdrawal",
-    "space_move",
-    "order_hold",
-    "order_release",
-    "earn",
-    "staking",
-    "reward",
-    "other",
-];
-
 pub const BY_MODULE_REASON: &[(&str, &str)] = &[
     ("ledger/deposit.credited", "deposit"),
     ("ledger/deposit.reversed", "deposit"),
@@ -133,27 +114,6 @@ pub fn classify(
     row
 }
 
-pub fn label(kind: &str) -> &'static str {
-    match kind {
-        "deposit" => "Deposit",
-        "welcome_funds" => "Welcome test funds",
-        "transfer_in" => "Transfer received",
-        "transfer_out" => "Transfer sent",
-        "trade" => "Trade",
-        "convert" => "Convert",
-        "fee" => "Fee",
-        "payment" => "Payment",
-        "withdrawal" => "Withdrawal",
-        "space_move" => "Moved between Spaces",
-        "order_hold" => "Set aside for an order",
-        "order_release" => "Returned from an order",
-        "earn" => "Earn",
-        "staking" => "Staking",
-        "reward" => "Reward",
-        _ => "Other",
-    }
-}
-
 pub const OWNER_TAX_EFFECTS: [(&str, &str); 0] = [];
 
 pub const TEST_TAX_EFFECTS: [(&str, &str); 16] = [
@@ -219,128 +179,12 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
 
-    fn c(module: &str, reason: &str, direction: &str) -> &'static str {
-        classify(module, reason, direction, None, None)
-    }
-
-    #[test]
-    fn every_table_row_resolves_to_a_declared_kind() {
-        for (key, row) in BY_MODULE_REASON {
-            assert!(*row == "transfer" || KINDS.contains(row), "{key}");
-        }
-        for kind in KINDS {
-            assert!(!label(kind).is_empty());
-        }
-        assert_eq!(label("welcome_funds"), "Welcome test funds");
-    }
-
-    #[test]
-    fn transfers_resolve_by_direction() {
-        assert_eq!(c("bank", "bank.transfer.manual", "debit"), "transfer_in");
-        assert_eq!(
-            c("bank", "bank.transfer.scheduled", "credit"),
-            "transfer_out"
-        );
-        assert_eq!(
-            c("identity", "identity.sub_account.transfer", "debit"),
-            "space_move"
-        );
-    }
-
-    #[test]
-    fn fee_charged_is_a_fee_under_any_caller_module() {
-        for module in ["trade", "pay", "bank", "anything"] {
-            assert_eq!(c(module, "fee.charged", "credit"), "fee");
-        }
-    }
-
-    #[test]
-    fn an_unknown_module_reason_is_other_never_dropped_or_thrown() {
-        assert_eq!(c("newmod", "something.new", "debit"), "other");
-        assert_eq!(c("", "", "credit"), "other");
-    }
-
-    #[test]
-    fn a_hold_is_order_hold_a_release_is_order_release_fills_stay_trade_other_stays_other() {
-        assert_eq!(c("trade", "order.hold", "credit"), "order_hold");
-        assert_eq!(c("trade", "order.hold.amend", "credit"), "order_hold");
-        assert_eq!(c("trade", "order.hold.released", "debit"), "order_release");
-        assert_eq!(c("trade", "trade.fill", "debit"), "trade");
-        assert_eq!(c("trade", "order.hold.mm", "credit"), "other");
-    }
-
-    #[test]
-    fn earn_staking_and_rewards_are_named_a_reward_reason_the_table_has_not_met_yet_is_still_a_reward()
-     {
-        assert_eq!(c("bank", "bank.earn.interest", "debit"), "earn");
-        assert_eq!(c("token", "token.stake", "credit"), "staking");
-        assert_eq!(c("token", "token.yield.distributed", "debit"), "reward");
-        assert_eq!(c("bank", "reward.referral", "debit"), "reward");
-        assert_eq!(c("x", "token.yield.weekly", "debit"), "reward");
-        assert_eq!(c("bank", "bank.earn.pool.funded", "debit"), "other");
-    }
-
-    #[test]
-    fn a_deposit_is_deposit_welcome_funds_only_on_the_local_test_rail() {
-        let d = |rail| classify("ledger", "deposit.credited", "debit", rail, None);
-        assert_eq!(d(Some("local-test")), "welcome_funds");
-        assert_eq!(d(Some("crypto-native")), "deposit");
-        assert_eq!(d(None), "deposit");
-        assert_eq!(
-            classify(
-                "ledger",
-                "deposit.reversed",
-                "credit",
-                Some("local-test"),
-                None
-            ),
-            "welcome_funds"
-        );
-    }
-
-    #[test]
-    fn a_convert_fill_is_convert_only_when_the_ledger_says_its_product_is_convert() {
-        let f = |reason, product| classify("trade", reason, "debit", None, product);
-        assert_eq!(f("trade.fill.mm_maker", Some("convert")), "convert");
-        assert_eq!(f("trade.fill.mm_maker", None), "trade");
-        assert_eq!(f("trade.fill", Some("convert")), "trade");
-        assert_eq!(
-            classify("trade", "order.hold", "credit", None, Some("convert")),
-            "order_hold"
-        );
-    }
-
-    #[test]
-    fn direction_debit_increases_the_account_in_credit_decreases_it_out() {
-        assert_eq!(direction_of("debit"), "in");
-        assert_eq!(direction_of("credit"), "out");
-    }
-
     #[test]
     fn is_blank_by_default_so_the_view_refuses_by_name() {
         assert_eq!(
             tax_effects_for("off", Some("dev"), None, &OWNER_TAX_EFFECTS),
             Ok(None)
         );
-    }
-
-    #[test]
-    fn gives_the_test_map_labelled_test_on_a_dev_or_test_stack_only() {
-        for env in ["dev", "test"] {
-            let m = tax_effects_for("test", Some(env), None, &OWNER_TAX_EFFECTS)
-                .unwrap()
-                .unwrap();
-            assert_eq!(m.label, Some("TEST"));
-            assert_eq!(m.effects.len(), KINDS.len());
-            assert_eq!(
-                m.effects
-                    .iter()
-                    .find(|(k, _)| k == "welcome_funds")
-                    .unwrap()
-                    .1,
-                "income"
-            );
-        }
     }
 
     #[test]
@@ -356,18 +200,6 @@ mod tests {
                 tax_effects_for("test", app, node, &OWNER_TAX_EFFECTS),
                 Err(TEST_TAX_EFFECTS_REFUSED.to_owned())
             );
-        }
-    }
-
-    #[test]
-    fn takes_the_owners_map_once_it_is_set_unlabelled_with_or_without_the_switch() {
-        let owner = [("trade", "disposal")];
-        for setting in ["off", "test"] {
-            let m = tax_effects_for(setting, Some("dev"), None, &owner)
-                .unwrap()
-                .unwrap();
-            assert_eq!(m.label, None);
-            assert_eq!(m.effects, vec![("trade".to_owned(), "disposal".to_owned())]);
         }
     }
 }

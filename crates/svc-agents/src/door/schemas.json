@@ -1415,7 +1415,8 @@
         ["id", 322],
         ["perCall", 400],
         ["perSession", 402],
-        ["perPeriod", 404]
+        ["perPeriod", 404],
+        ["stepUpApprovalId", 760]
       ]
     },
     { "t": "nullable", "in": 401 },
@@ -1704,7 +1705,8 @@
         ["name", 464],
         ["instructions", 465],
         ["tools", 466],
-        ["perSessionCap", 468]
+        ["perSessionCap", 468],
+        ["stepUpApprovalId", 760]
       ]
     },
     {
@@ -2031,7 +2033,8 @@
         ["id", 532],
         ["alertAt", 533],
         ["hardLimit", 535],
-        ["email", 537]
+        ["email", 537],
+        ["stepUpApprovalId", 760]
       ]
     },
     {
@@ -2757,19 +2760,27 @@
       ]
     },
     {
-      "t": "object",
-      "shape": [
-        ["idempotencyKey", 759],
-        ["assetId", 759],
-        ["perCall", 759],
-        ["perSession", 759],
-        ["perPeriod", 759],
-        ["period", 759]
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "optional", "in": 760 },
-    { "t": "nullable", "in": 761 },
-    { "t": "string", "checks": [{ "k": "max_length", "n": 200 }] },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 322],
+        ["paused", 436]
+      ]
+    },
+    { "t": "optional", "in": 761 },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
+      ]
+    },
     {
       "t": "object",
       "shape": [
@@ -3409,22 +3420,8 @@
       "t": "object",
       "shape": [
         ["question", 9],
-        ["owner", 931],
+        ["owner", 758],
         ["requestId", 10]
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        { "k": "min_length", "n": 1 },
-        { "k": "max_length", "n": 64 }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["id", 322],
-        ["paused", 436]
       ]
     }
   ],
@@ -3504,7 +3501,7 @@
     "own.memory.clear": 408,
     "own.memory.get": 411,
     "own.memory.setEnabled": 413,
-    "own.pause": 932,
+    "own.pause": 759,
     "own.paymentMethod.get": 321,
     "own.paymentMethod.set": 416,
     "own.policy.add": 420,
@@ -3576,7 +3573,6 @@
     "session.mine": 749,
     "session.open": 754,
     "session.select": 756,
-    "spend.limits.set": 758,
     "support.answerOrEscalate": 762,
     "support.draftComment": 778,
     "support.grounded": 785,

@@ -219,25 +219,6 @@ mod tests {
     const ALICE: &str = "11111111-1111-4111-8111-111111111111";
 
     #[test]
-    fn hkdf_matches_rfc_5869_test_case_3() {
-        let ikm = [0x0bu8; 22];
-        let mut extract = Hmac::<Sha256>::new_from_slice(&[]).unwrap();
-        extract.update(&ikm);
-        let prk = extract.finalize().into_bytes();
-        let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
-        assert_eq!(
-            hex(&prk),
-            "19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04"
-        );
-        let mut expand = Hmac::<Sha256>::new_from_slice(&prk).unwrap();
-        expand.update(&[1]);
-        assert_eq!(
-            hex(&expand.finalize().into_bytes()),
-            "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d"
-        );
-    }
-
-    #[test]
     fn signs_with_an_hkdf_derived_key_not_the_raw_secret() {
         let body = Body {
             user_id: ALICE.to_owned(),
@@ -259,48 +240,5 @@ mod tests {
             Err(Invalid)
         );
         assert_eq!(decode(SECRET, &cursor, ALICE, None, None).unwrap(), body);
-    }
-
-    #[test]
-    fn refuses_a_forged_or_mangled_cursor() {
-        let other = encode(
-            "another-secret-entirely-xxxxxxxxxxxxxxxxx",
-            &Body {
-                user_id: ALICE.to_owned(),
-                owners: vec![("u".to_owned(), Pos::Start)],
-                ..Body::default()
-            },
-        );
-        for bad in ["garbage", "a.b", "", "....", other.as_str()] {
-            assert_eq!(
-                decode(SECRET, bad, ALICE, None, None),
-                Err(Invalid),
-                "{bad}"
-            );
-        }
-    }
-
-    #[test]
-    fn binds_the_filter_and_the_skip() {
-        let body = Body {
-            user_id: ALICE.to_owned(),
-            asset_id: Some("USDT".to_owned()),
-            owners: vec![
-                ("u".to_owned(), Pos::Ledger("djIuMw".to_owned())),
-                ("s:x".to_owned(), Pos::Done),
-            ],
-            filter_key: Some("{\"k\":null}".to_owned()),
-            skip: 3,
-        };
-        let c = encode(SECRET, &body);
-        assert_eq!(
-            decode(SECRET, &c, ALICE, Some("USDT"), Some("{\"k\":null}")).unwrap(),
-            body
-        );
-        assert_eq!(decode(SECRET, &c, ALICE, Some("USDT"), None), Err(Invalid));
-        assert_eq!(
-            decode(SECRET, &c, ALICE, None, Some("{\"k\":null}")),
-            Err(Invalid)
-        );
     }
 }

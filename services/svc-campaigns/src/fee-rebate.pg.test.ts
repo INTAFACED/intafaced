@@ -17,6 +17,7 @@ import {
   type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
+import { bookOwnFees } from '@intafaced/ledger-client/testing/own-fees';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
@@ -24,7 +25,6 @@ import { CampaignsError } from './codes.js';
 import type { VenueFill, VenueFillSource } from './venue-fills.js';
 import { FeeRebateService } from './fee-rebates.js';
 import { PayoutSaga, ledgerRewardId } from './payouts.js';
-import { ageReward } from './test-age-door.js';
 import { VoucherService } from './vouchers.js';
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -46,7 +46,6 @@ afterAll(async () => {
 const A = 'operator-a';
 const B = 'operator-b';
 const ME = '00000000-0000-4000-8000-0000000000a7';
-const FUNDER = '00000000-0000-4000-8000-0000000000c7';
 const BASE_ISO = '2040-01-01T00:00:00.000Z';
 const VENUE = 'test-venue';
 const participants = {
@@ -127,10 +126,7 @@ let rebates: FeeRebateService;
 let seedNo = 0;
 async function seedRewardsEngine(amount: string) {
   const ref = `seed-${(seedNo += 1)}`;
-  await book.post(recipes.deposit({ userId: FUNDER, assetId: 'USDC', amount: parseAmount(amount), rail: 'test', railRef: ref }));
-  await book.post(
-    recipes.feeCharge({ chargeId: ref, userId: FUNDER, module: 'trade', mode: 'asset', assetId: 'USDC', amount: parseAmount(amount) }),
-  );
+  await bookOwnFees(book, { module: 'trade', assetId: 'USDC', amount: amount, ref });
   await book.post(recipes.sweepFeesToRewards({ windowId: ref, sourceModule: 'trade', assetId: 'USDC', amount: parseAmount(amount) }));
 }
 
@@ -264,35 +260,6 @@ if (!db) {
       venue.fills.push(fill('0.004'));
       await rebates.tick();
       expect((await mine()).find((v) => v.id === coupon.id)!.redemptions).toHaveLength(1);
-      await invariant();
-    });
-
-    it('#5 an unread venue accrues nothing and the next read accrues the fill once', async () => {
-      await claimed();
-      venue.fills.push(fill('0.0024'));
-      venue.unread = 'trade.venue.unavailable';
-      await rebates.tick();
-      expect((await mine())[0]!.feeRebate!.accruals).toEqual([]);
-      venue.unread = null;
-      await rebates.tick();
-      await rebates.tick();
-      expect((await mine())[0]!.feeRebate!.accruals).toHaveLength(1);
-      await invariant();
-    });
-
-    it('#6 once the delay passes each accrual is released for payment, still owed once', async () => {
-      await claimed({ rebateBps: 5000, delaySeconds: 600 });
-      venue.fills.push(fill('0.0024'));
-      await rebates.tick();
-      const [v] = await mine();
-      const key = v!.redemptions[0]!.reward.rewardKey;
-      const [held] = await db.sql<{ hold_until: Date }[]>`SELECT hold_until FROM campaigns.reward_intents WHERE reward_key = ${key}`;
-      expect(held!.hold_until.getTime()).toBeGreaterThan(Date.parse(v!.claimedAt!));
-      const aged = await ageReward(db.sql)(key, 601_000);
-      expect(aged).toMatchObject({ state: 'owed' });
-      expect(Date.parse(aged!.holdUntil!)).toBeLessThan(Date.parse(v!.claimedAt!));
-      await saga.reconcile();
-      expect((await mine())[0]!.redemptions[0]!.reward.state).toBe('owed');
       await invariant();
     });
   });

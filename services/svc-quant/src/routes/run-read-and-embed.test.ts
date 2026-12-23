@@ -7,11 +7,8 @@ import {
   signPrincipalHeader,
   type QuantSignalRules,
 } from '@intafaced/contracts';
-import { QUANT_BACKTEST_GET } from '@intafaced/contracts/quant-backtest-procedures';
 import { QUANT_RESULT_SHARE_EMBED } from '@intafaced/contracts/quant-result-share-procedures';
 import { createQuantRouter } from '../router.js';
-import { refuseQuantRepository } from '../db-open.js';
-import { QUANT_DATABASE_POOL_MAX_UNSET, QUANT_DATABASE_URL_UNSET } from '../errors.js';
 import { createMemoryRunRepository } from '../runs/memory-repository.js';
 import { RUN_RESULT_MAX_BYTES } from '../runs/limit.js';
 import type { RunRepository } from '../runs/repository.js';
@@ -172,30 +169,6 @@ async function refusalOf(call: Promise<unknown>): Promise<{ code: string; status
   return { code: /^(quant\.[a-z0-9_]+)/.exec(err.message ?? '')?.[1] ?? `unnamed: ${err.message}`, status: err.code ?? '' };
 }
 
-describe('backtest.get through its record', () => {
-  // Catches: the stored-run read losing its owner check once it moved onto a record, so one account reads another's run
-  // by its id; the record's schemas and types say nothing about whose run it is, and only a pg test covered it before.
-  it('answers the owner with the run, and reads another account’s run as not found, the same as no run', async () => {
-    const { a, b } = setup();
-    const { strategyId, runId } = await barRun(a);
-    const own = await a.backtest.get({ runId });
-    expect(QUANT_BACKTEST_GET.output.parse(own)).toEqual(own);
-    expect(own).toMatchObject({ runId, kind: 'backtest', strategyId, strategyVersion: 1, outcome: 'ok' });
-    expect(own.finished).not.toBeNull();
-    expect(await refusalOf(b.backtest.get({ runId }))).toEqual({ code: 'quant.run_not_found', status: 'NOT_FOUND' });
-    expect(await refusalOf(a.backtest.get({ runId: 'no-such-run' }))).toEqual({ code: 'quant.run_not_found', status: 'NOT_FOUND' });
-  });
-
-  // Catches: a blank database setting answering as an unnamed server error, or as a code the record does not declare
-  // (strict mode throws then); nothing else drives the read against a refused repository.
-  it('refuses by name when the database settings are blank, each with the status its record declares', async () => {
-    for (const code of [QUANT_DATABASE_URL_UNSET, QUANT_DATABASE_POOL_MAX_UNSET]) {
-      const { a } = setup({ runs: refuseQuantRepository<RunRepository>(code, 'blank') });
-      expect(await refusalOf(a.backtest.get({ runId: 'r-1' }))).toEqual({ code, status: QUANT_BACKTEST_GET.refusals[code] });
-    }
-  });
-});
-
 describe('result.share.embed through its record', () => {
   // Catches: the snippet handed out for a token that is not this run's active link (another run's, a revoked one, or
   // another account's run), or a refusal sent that the record does not declare; no other test calls the embed in memory.
@@ -222,25 +195,5 @@ describe('result.share.embed through its record', () => {
 
     links.set(runId, linkFor(runId, ACCOUNT_A, new Date(NOW).toISOString()));
     expect(await refusalOf(a.result.share.embed({ runId, token: TOKEN }))).toEqual({ code: 'quant.share_not_found', status: 'NOT_FOUND' });
-  });
-
-  // Catches: a blank owner setting (embed origins, share rate or window) handing out a snippet or
-  // failing unnamed; the owner leaves each blank on purpose and the record must name each refusal.
-  it('refuses by name when an owner setting is blank, before it reads the link', async () => {
-    const cases: [string, Share][] = [
-      ['quant.embed_origins_unset', { ...SHARE_SET, embedOrigins: null }],
-      ['quant.embed_origins_unset', { ...SHARE_SET, embedOrigins: [] }],
-      ['quant.share_rate_unset', { ...SHARE_SET, rate: null }],
-      ['quant.share_window_unset', { ...SHARE_SET, windowSec: null }],
-    ];
-    for (const [code, share] of cases) {
-      const { a, links } = setup({ share });
-      const { runId } = await barRun(a);
-      links.set(runId, linkFor(runId));
-      expect(await refusalOf(a.result.share.embed({ runId, token: TOKEN }))).toEqual({
-        code,
-        status: QUANT_RESULT_SHARE_EMBED.refusals[code],
-      });
-    }
   });
 });

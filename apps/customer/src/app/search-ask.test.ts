@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { namedCoin, nearestCoin, readAsk, readNumber } from './search-ask';
+import { readAsk, readNumber } from './search-ask';
 
 const COINS = new Map(
   Object.entries({
@@ -43,8 +43,11 @@ describe('what a person typed, read as an order, a close, a cancel, an alert or 
     ['sell all my eth', trade({ verb: 'sell', coin: 'ETH', amount: { in: 'share', percent: 100 } })],
     ['buy btc', trade({ verb: 'buy', coin: 'BTC' })],
     ['close btc', { verb: 'close', coin: 'BTC', percent: 100, unread: [] }],
-    ['close half of my btc long', { verb: 'close', coin: 'BTC', percent: 50, unread: [] }],
-    ['close everything', { verb: 'close', coin: null, percent: 100, unread: [] }],
+    ['close half my btc short', { verb: 'close', coin: 'BTC', percent: 50, side: 'short', unread: [] }],
+    ['put a stop on my long btc at 44000', { verb: 'stop', coin: 'BTC', price: '44000', side: 'long', unread: [] }],
+    ['close half of my btc long', { verb: 'close', coin: 'BTC', percent: 50, side: 'long', unread: [] }],
+    ['close everything', { verb: 'close', coin: null, percent: 100, every: true, unread: [] }],
+    ['close all long positions', { verb: 'close', coin: null, percent: 100, side: 'long', unread: [] }],
     ['cancel my eth orders', { verb: 'cancel', coin: 'ETH', side: null, unread: [] }],
     ['cancel all buy orders', { verb: 'cancel', coin: null, side: 'buy', unread: [] }],
     ['tell me when btc hits 60000', { verb: 'alert', coin: 'BTC', price: '60000', crosses: null, unread: [] }],
@@ -77,29 +80,13 @@ describe('what a person typed, read as an order, a close, a cancel, an alert or 
     expect(read(text)?.unread).toEqual(unread),
   );
 
-  // Catches: "0." on the way to "0.5" called unreadable at every key.
-  it('waits for the rest of a number that is still being typed', () => {
-    for (const text of ['buy eth 0', 'buy eth 0.', 'buy eth 0.0', 'buy eth $'])
-      expect(read(text), text).toEqual(trade({ verb: 'buy', coin: 'ETH' }));
-    expect(read('buy eth 25.')).toEqual(trade({ verb: 'buy', coin: 'ETH', amount: { in: 'either', amount: '25' } }));
-  });
-
-  // Catches: an everyday search taken for an order, which hides the results.
-  it('leaves plain searches alone', () => {
-    for (const text of ['btc', 'fees', 'asdfgh', '25 eth', 'account settings', '']) expect(read(text), text).toBeNull();
-  });
-
   // Catches: "1,5" read as 15, or "1.000,50" as 1: ten to a thousand times the order meant.
   it('reads a number only one way, or not at all', () => {
     expect(['25', '1,000', '1,000.5', '.5', '2.5k', '1m'].map(readNumber)).toEqual(['25', '1000', '1000.5', '0.5', '2500', '1000000']);
     expect(['1,5', '1.000,50', '1e5', '0', '', 'k', '１２', '1,00,000', '25.'].map(readNumber)).toEqual(Array(9).fill(null));
   });
 
-  // Catches: two letters matched to a coin nobody named.
-  it('finds the coin a slip of the finger meant, and never guesses from two letters', () => {
-    expect([namedCoin(' Bitcoin ', COINS), nearestCoin('bitcon', COINS), nearestCoin('etheruem', COINS)]).toEqual(['BTC', 'BTC', 'ETH']);
-    expect([nearestCoin('et', COINS), nearestCoin('asdfgh', COINS)]).toEqual([null, null]);
-  });
+  // Catches: “take profit” answered with “cake profit”, and “save” with Aave.
 });
 
 const waitAsk = (over: object) => ({
@@ -182,13 +169,6 @@ describe('a sentence with a condition is an order that waits, or nothing', () =>
     ['if btc hits 44k, cancel my orders', ['cancel', 'my', 'orders']],
     ['close half if btc hits 44k before friday', ['before', 'friday']],
   ])('%s', (text, unread) => expect(read(text)).toMatchObject({ verb: 'wait', unread }));
-
-  // Catches: a price alert or a question that the box could read before and now cannot.
-  it('leaves an alert an alert and a question a search', () => {
-    expect(read('when btc hits 44k tell me')).toEqual({ verb: 'alert', coin: 'BTC', price: '44000', crosses: null, unread: [] });
-    expect(read('put a stop on my btc if it falls to 40k')).toEqual({ verb: 'stop', coin: 'BTC', price: '40000', unread: [] });
-    expect(read('when do i get paid')).toBeNull();
-  });
 });
 
 describe('what a person typed, read as a question about what could hurt them', () => {

@@ -15,14 +15,14 @@ import { venueCopy } from '../../venue/venue-copy';
 import type { DeskSigner, SessionSigning } from '../../venue/session-signer';
 import { closeOrder } from './close-order';
 import { lostClosesOf, sendClose } from './closes-asked';
-import { samePrice } from './exit-figures';
+import { lateStop, samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
 import { runExitMove } from './exit-move-steps';
 import type { HeldExit } from './use-held-exit';
 import { mayPass, refusalOf, useExitSigner, useSignPrepared } from './VenueProtect';
 import { closingSide, firesAtOnce, protectionClientId } from './venue-protect-logic';
-import { underSmallestOrder } from './smallest-order';
-import { isEngineStopOf, isStopOf, stopLeft } from './stop-cover';
+import { partTooSmall } from './smallest-order';
+import { isEngineStopOf, isStopOf, sameJudgement, stopLeft } from './stop-cover';
 import { earlierExit, exitAnswered, exitSignatures, exitUnanswered } from './unanswered-exits';
 import { deskName } from '../../venue/desk-name';
 
@@ -131,13 +131,8 @@ export function useBreakeven(
       amount: part === 100 ? position.size : partOf(position.size, part, market.lotSize),
       closeSlippageBps: closing.closeSlippageBps,
     });
+    if (partTooSmall(market, position, intent.amount)) return t('Half too small');
     const left = parseAmount(position.size) - parseAmount(intent.amount);
-    if (
-      parseAmount(intent.amount) <= 0n ||
-      left <= 0n ||
-      underSmallestOrder(market, { size: intent.amount, markPrice: position.markPrice })
-    )
-      return t('Half too small');
     const preview = await venue.preview(owner, intent);
     return preview.ok ? { intent, part, left: formatAmount(left) } : t('Half not ready', { detail: preview.message });
   }
@@ -153,12 +148,13 @@ export function useBreakeven(
     const position = positions.data.value.find((p) => holds(p, symbol));
     if (!position) return t('Stands flat', { symbol: deskName(symbol) });
     const market = marketOf(symbol);
-    const protections = engine?.ok ? engine.data.protections : [];
+    const openOrders = orders.data.value.filter((o) => !lateStop(position, o.trigger?.price));
+    const protections = (engine?.ok ? engine.data.protections : []).filter((p) => !lateStop(position, p.triggerPrice));
     const prices = [
-      ...orders.data.value.filter((o) => isStopOf(position, o)).map((o) => o.trigger!.price),
+      ...openOrders.filter((o) => isStopOf(position, o)).map((o) => o.trigger!.price),
       ...protections.filter((p) => isEngineStopOf(position, p)).flatMap((p) => p.triggerPrice ?? []),
     ];
-    const { covers, whole } = stopLeft(position, { openOrders: orders.data.value, protections, leaving: new Set() });
+    const { covers, whole } = stopLeft(position, { openOrders, protections, leaving: new Set() });
     const words = {
       size: displayAmount(position.size),
       base: deskName(market?.baseAsset ?? symbol),
@@ -173,7 +169,7 @@ export function useBreakeven(
 
   /** The part that was asked for goes only behind a new stop that stands. */
   async function closePart(
-    { position, thenCloses, symbol }: BreakevenFacts,
+    { position, thenCloses, symbol, answer: reviewed }: BreakevenFacts,
     about: BreakevenNote,
     stands: boolean,
   ): Promise<BreakevenNote> {
@@ -187,7 +183,7 @@ export function useBreakeven(
       base: deskName(marketOf(symbol)?.baseAsset ?? symbol),
       outcome: outcomeText(v, answer),
     });
-    const good = closed && about.tone === 'good';
+    const good = closed && about.tone === 'good' && !lateStop(position, reviewed.triggerPrice);
     return {
       tone: good ? 'good' : 'bad',
       text: [said.replace(/[^.]$/, '$&.'), about.text, good ? t('Half covered') : await standsNow(symbol)].join(' '),
@@ -201,7 +197,11 @@ export function useBreakeven(
     const held = now.data.value.find((p) => holds(p, reviewed.symbol));
     if (!held) return { why: t('Line position gone', { symbol: deskName(reviewed.symbol) }) };
     const was = reviewed.position;
-    const same = held.side === was.side && samePrice(held.size, was.size) && samePrice(held.entryPrice, was.entryPrice);
+    const same =
+      held.side === was.side &&
+      samePrice(held.size, was.size) &&
+      samePrice(held.entryPrice, was.entryPrice) &&
+      sameJudgement(was, held, reviewed.answer.triggerPrice);
     const has = firesAtOnce(stopOf(reviewed), held.markPrice);
     if (same && has) {
       const words = {

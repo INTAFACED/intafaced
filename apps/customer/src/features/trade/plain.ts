@@ -6,6 +6,8 @@ export * from './venue-api';
 export { createVenueActions, keyOf, SESSION_KEY_GONE, SESSION_NEEDED, type Acting, type ActionResult } from './venue/send-action';
 export { noOrders, planMemory } from './venue/send-memory';
 export { didNothing, findOutAll, type Found } from './venue/find-out';
+export { findOutWaits } from './venue/waits-out';
+export type { WaitProof } from './venue/wait-proof';
 export { holdBook, inMarket, type Asked, type Box, type Held, type HoldBook, type Proof, type Told } from './venue/unanswered';
 export { chooseSigner, startSession, whenConnected, type SessionSigning } from './venue/session-signer';
 export { amountForValue, newOrdersStopped, slippageLimit, valuedAt, valueOf } from './screen/desk/venue-desk';
@@ -21,16 +23,21 @@ export {
 } from './screen/futures/exits-with-entry';
 export { runExitMove } from './screen/futures/exit-move-steps';
 export { withOwnRates } from './screen/futures/own-rates';
-export { centsUp, marginShortfall } from './screen/futures/margin-short';
+export { centsDown, centsUp, marginShortfall } from './screen/futures/margin-short';
 export { sizeFromRisk, type RiskFees, type RiskSize } from './screen/futures/risk-strip';
-export { smallestWords, underSmallestOrder } from './screen/futures/smallest-order';
+export { partTooSmall, smallestWords, underSmallestOrder } from './screen/futures/smallest-order';
+export { beyondPrice, evenPrice } from './screen/futures/row-stop';
+export type { EntryStopFacts } from './venue/trade-facts';
 export { stopPastLiquidation } from './screen/futures/stop-past-liquidation';
 export { exitResultAt, type ExitBasis } from './screen/futures/ticket-exits';
-export { stopLeft } from './screen/futures/stop-cover';
+export { inTheWay, isStopOf, stopLeft, stopsResting } from './screen/futures/stop-cover';
+export { waitsToOpen } from './screen/futures/waiting-orders';
+export { lateStop, liquidatedFirst } from './screen/futures/exit-figures';
 export { nearestStep } from './screen/futures/ticket-size';
 export { openingFeeBps, ticketSummary } from './screen/futures/ticket-summary';
 export {
   figuresOf,
+  stopAway,
   type TradeFacts,
   type TradeFigures,
   type TradeRefusal,

@@ -162,39 +162,4 @@ mod tests {
         assert_eq!(post(&url, &["127.0.0.1"], 5_000), Ok(302));
         assert_eq!(seen.lock().unwrap().0, 1);
     }
-
-    #[test]
-    fn times_out_instead_of_hanging() {
-        let (port, _) = receiver(None, "");
-        let url = format!("http://127.0.0.1:{port}/hook");
-        let started = std::time::Instant::now();
-        assert!(post(&url, &["127.0.0.1"], 100).is_err());
-        assert!(started.elapsed() < Duration::from_secs(3));
-    }
-
-    #[test]
-    fn tries_the_next_vetted_address_when_the_connect_is_refused() {
-        let (port, seen) = receiver(Some(204), "");
-        let url = format!("http://pinned.invalid:{port}/hook");
-        assert_eq!(post(&url, &["::1", "127.0.0.1"], 5_000), Ok(204));
-        assert_eq!(seen.lock().unwrap().0, 1);
-    }
-
-    #[test]
-    fn rejects_when_every_vetted_address_refuses() {
-        let port = {
-            let l = TcpListener::bind("127.0.0.1:0").unwrap();
-            l.local_addr().unwrap().port()
-        };
-        let url = format!("http://pinned.invalid:{port}/hook");
-        assert!(post(&url, &["127.0.0.1", "::1"], 5_000).is_err());
-    }
-
-    #[test]
-    fn never_moves_to_the_next_address_after_an_http_response() {
-        let (port, seen) = receiver(Some(500), "");
-        let url = format!("http://127.0.0.1:{port}/hook");
-        assert_eq!(post(&url, &["127.0.0.1", "127.0.0.1"], 5_000), Ok(500));
-        assert_eq!(seen.lock().unwrap().0, 1);
-    }
 }

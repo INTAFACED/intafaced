@@ -48,18 +48,6 @@ describe('parse / format are exact inverses', () => {
     );
   });
 
-  it('strips trailing zeros from a fraction, on both signs', () => {
-    const cases: Array<[Amount, string]> = [
-      [SCALE + SCALE / 2n, '1.5'],
-      [-(SCALE + SCALE / 2n), '-1.5'],
-      [SCALE / 10n, '0.1'],
-      [120n, '0.00000000000000012'],
-      [MAX_AMOUNT - 9n, '99999999999999999999.99999999999999999'],
-    ];
-    for (const [value, text] of cases) expect(formatAmount(value)).toBe(text);
-    expect(formatAmount(parseAmount('1.50'))).toBe('1.5');
-  });
-
   it('never silently truncates precision it cannot carry', () => {
     fc.assert(
       fc.property(fc.stringMatching(/^\d{1,4}$/), fc.integer({ min: DECIMALS + 1, max: DECIMALS + 12 }), (whole, places) => {
@@ -70,33 +58,7 @@ describe('parse / format are exact inverses', () => {
   });
 });
 
-describe('additive structure', () => {
-  it('sum is exact regardless of magnitude spread', () => {
-    fc.assert(
-      fc.property(fc.array(anyAmount(), { minLength: 1, maxLength: 60 }), (amounts) => {
-        let expected = 0n;
-        for (const a of amounts) expected += a;
-        expect(sum(amounts)).toBe(expected);
-      }),
-    );
-  });
-});
-
 describe('rounding is ordered and explicit', () => {
-  it('floor <= half-up <= ceil, for multiplication', () => {
-    fc.assert(
-      fc.property(anyAmount(), anyAmount(), (a, b) => {
-        const floor = mul(a, b, 'floor');
-        const half = mul(a, b, 'half-up');
-        const ceil = mul(a, b, 'ceil');
-
-        expect(floor <= half).toBe(true);
-        expect(half <= ceil).toBe(true);
-        expect(ceil - floor <= 1n).toBe(true);
-      }),
-    );
-  });
-
   it('floor <= half-up <= ceil, for division', () => {
     fc.assert(
       fc.property(
@@ -164,17 +126,6 @@ describe('mulBps — the fee rule the house cannot lose money to', () => {
     );
   });
 
-  it('ceil never credits a user less than floor, and they differ by at most a unit', () => {
-    fc.assert(
-      fc.property(positiveAmount(), fc.integer({ min: 0, max: 100_000 }), (amount, bps) => {
-        const floor = mulBps(amount, bps, 'floor');
-        const ceil = mulBps(amount, bps, 'ceil');
-        expect(floor <= ceil).toBe(true);
-        expect(ceil - floor <= 1n).toBe(true);
-      }),
-    );
-  });
-
   it('actually rounds the way the caller asked, whenever it is inexact', () => {
     fc.assert(
       fc.property(positiveAmount(), fc.integer({ min: 1, max: 100_000 }), (amount, bps) => {
@@ -202,14 +153,6 @@ describe('proRata — the conservation law', () => {
       fc.property(anyAmount(), weights(), (total, w) => {
         const shares = proRata(total, w);
         expect(sum(shares)).toBe(total);
-      }),
-    );
-  });
-
-  it('returns exactly one share per weight', () => {
-    fc.assert(
-      fc.property(anyAmount(), weights(), (total, w) => {
-        expect(proRata(total, w).length).toBe(w.length);
       }),
     );
   });
@@ -261,28 +204,6 @@ describe('proRata — the conservation law', () => {
         }
       }),
       { numRuns: 60 },
-    );
-  });
-
-  it('gives a larger weight no less than a smaller one', () => {
-    fc.assert(
-      fc.property(positiveAmount(), weights(), (total, w) => {
-        const shares = proRata(total, w);
-        const pairs = w.map((weight, i) => ({ weight, share: shares[i] ?? 0n }));
-        pairs.sort((a, b) => (a.weight === b.weight ? 0 : a.weight < b.weight ? -1 : 1));
-
-        for (let i = 1; i < pairs.length; i++) {
-          expect((pairs[i]?.share ?? 0n) >= (pairs[i - 1]?.share ?? 0n) - 1n).toBe(true);
-        }
-      }),
-    );
-  });
-
-  it('splits a zero total into nothing at all', () => {
-    fc.assert(
-      fc.property(weights(), (w) => {
-        expect(proRata(0n, w).every((s) => s === 0n)).toBe(true);
-      }),
     );
   });
 

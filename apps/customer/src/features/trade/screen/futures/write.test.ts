@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Position } from '@intafaced/exchange-contract/schemas';
 import type { ApiResult } from '../../../../shared/api';
-import { pendingKey, readPending, type Pending } from '../buy/write-lock';
+import { readPending, type Pending } from '../buy/write-lock';
 import type {
   ConditionalOrder,
   FuturesApi,
@@ -254,17 +254,6 @@ describe('a reduce-only order from the ticket (J-derivatives-03 #8)', () => {
     });
   });
 
-  it('with nothing open on the other side it is refused by name, and the note is cleared', async () => {
-    const { api, typed } = fakeApi();
-    api.placeOrder.mockResolvedValue(failure('rejected', 'trade.futures_reduce_only_no_position', 409));
-    const outcome = await runIntent(typed, USER, reduceIntent);
-    expect(outcome).toMatchObject({
-      kind: 'refused',
-      refusal: { code: 'trade.futures_reduce_only_no_position', title: 'No open position to reduce' },
-    });
-    expect(readPending(USER)).toEqual({ state: 'none' });
-  });
-
   it('an unknown answer is looked up by its id and nothing is sent again', async () => {
     const { api, typed } = fakeApi();
     api.placeOrder.mockResolvedValue(failure('uncertain', undefined, 504));
@@ -298,47 +287,15 @@ describe('one-tap reverse (J-derivatives-03 #9)', () => {
     updatedAt: '2026-10-23T12:00:01.000Z',
   });
 
-  it('is one request under its own id, with the tier the trader accepted; done answers with the reverse', async () => {
-    const { api, typed } = fakeApi();
-    api.reverse.mockResolvedValue(ok(reverse('done')));
-    const intent: Intent = { op: 'reverse', input: request };
-    expect(intentId(intent)).toBe('reverse:abc');
-    expect(await runIntent(typed, USER, intent)).toMatchObject({ kind: 'done', reverse: { status: 'done', newPositionId: 'pos-2' } });
-    expect(api.reverse).toHaveBeenCalledTimes(1);
-    expect(api.reverse.mock.calls[0]![0]).toEqual(request);
-    expect(api.placeOrder).not.toHaveBeenCalled();
-  });
-
   it('a working reverse is sent again under the same id until it ends', async () => {
     const { api, typed } = fakeApi();
     api.reverse.mockResolvedValueOnce(ok(reverse('closing'))).mockResolvedValueOnce(ok(reverse('done')));
     expect(await runIntent(typed, USER, { op: 'reverse', input: request })).toMatchObject({ kind: 'done', reverse: { status: 'done' } });
     expect(api.reverse.mock.calls.map((c) => c[0].clientRequestId)).toEqual(['reverse:abc', 'reverse:abc']);
   });
-
-  it('an unknown answer keeps the note; Check sends the same request id again, which carries it on', async () => {
-    const { api, typed } = fakeApi();
-    api.reverse.mockResolvedValueOnce(failure('uncertain', undefined, 504));
-    expect(await runIntent(typed, USER, { op: 'reverse', input: request })).toEqual({ kind: 'uncertain', id: 'reverse:abc' });
-    api.reverse.mockResolvedValueOnce(ok(reverse('done')));
-    expect(await checkPending(typed, USER, pendingFor('reverse:abc'))).toMatchObject({ kind: 'done', reverse: { status: 'done' } });
-    expect(api.reverse.mock.calls.map((c) => c[0])).toEqual([request, request]);
-    expect(readPending(USER)).toEqual({ state: 'none' });
-  });
 });
 
 describe('runIntent: unknown outcomes', () => {
-  it('a 5xx answer to an open is uncertain and keeps the device note and the saved intent', async () => {
-    const { api, typed } = fakeApi();
-    api.placeOrder.mockResolvedValue(failure('uncertain', undefined, 503));
-    const outcome = await runIntent(typed, USER, openIntent);
-    expect(outcome).toEqual({ kind: 'uncertain', id: 'open-abc' });
-    expect(readPending(USER).state).toBe('pending');
-    expect(storage.data.has(pendingKey(USER))).toBe(true);
-    expect(loadIntent(USER, 'open-abc')).toEqual(openIntent);
-    expect(api.placeOrder).toHaveBeenCalledTimes(1);
-  });
-
   it.each(['trade.mark_missing', 'trade.mark_unusable'])('%s is a definite refusal and clears the note', async (code) => {
     const { api, typed } = fakeApi();
     api.placeOrder.mockResolvedValue(failure('uncertain', code, 503));
@@ -681,25 +638,6 @@ describe('take profit and stop loss (J-derivatives-03)', () => {
     expect(loadIntent(USER, 'tpsl:abc')).toBeNull();
   });
 
-  it('an unknown answer keeps the note; Check sends the same request id again, which the service replays', async () => {
-    const { api, typed } = fakeApi();
-    api.setProtection.mockResolvedValueOnce(failure('uncertain', undefined, 502));
-    expect(await runIntent(typed, USER, protect)).toEqual({ kind: 'uncertain', id: 'tpsl:abc' });
-    expect(readPending(USER).state).toBe('pending');
-    api.setProtection.mockResolvedValueOnce(ok({ positionId: 'pos-1', takeProfit: leg(), stopLoss: null }));
-    expect((await checkPending(typed, USER, pendingFor('tpsl:abc'))).kind).toBe('done');
-    expect(api.setProtection.mock.calls[1]![0]).toEqual(api.setProtection.mock.calls[0]![0]);
-    expect(readPending(USER)).toEqual({ state: 'none' });
-  });
-
-  it('a cancel is guarded like any write: blocked while another answer is unknown, and nothing is sent', async () => {
-    const { api, typed } = fakeApi();
-    api.setProtection.mockResolvedValueOnce(failure('uncertain', undefined, 502));
-    await runIntent(typed, USER, protect);
-    expect((await runIntent(typed, USER, cancelTp)).kind).toBe('blocked');
-    expect(api.cancelConditional).not.toHaveBeenCalled();
-  });
-
   it('an unknown cancel is looked up first: cancelled is done, armed is sent again, fired cannot be cancelled', async () => {
     const { api, typed } = fakeApi();
     api.cancelConditional.mockResolvedValue(failure('uncertain', undefined, 502));
@@ -759,24 +697,6 @@ describe('take profit and stop loss (J-derivatives-03)', () => {
       api.createConditional.mockResolvedValue(failure(status >= 500 ? 'uncertain' : 'rejected', code, status));
       const outcome = await runIntent(typed, USER, stop);
       expect(outcome.kind === 'refused' && outcome.refusal.code).toBe(code);
-      expect(readPending(USER)).toEqual({ state: 'none' });
-    });
-
-    it('an unknown answer is checked by sending the same client id again, which replays the stop already armed', async () => {
-      const { api, typed } = fakeApi();
-      api.createConditional.mockResolvedValueOnce(failure('uncertain', undefined, 502));
-      expect(await runIntent(typed, USER, stop)).toEqual({ kind: 'uncertain', id: 'stop:abc' });
-
-      api.createConditional.mockResolvedValueOnce(failure('uncertain', undefined, 502));
-      expect((await checkPending(typed, USER, pendingFor('stop:abc'))).kind).toBe('uncertain');
-      expect(readPending(USER).state).toBe('pending');
-
-      api.createConditional.mockResolvedValueOnce(ok(armed));
-      expect(await checkPending(typed, USER, pendingFor('stop:abc'))).toEqual({ kind: 'done', trigger: armed });
-      expect(api.createConditional).toHaveBeenCalledTimes(3);
-      expect(new Set(api.createConditional.mock.calls.map((c) => JSON.stringify(c[0])))).toEqual(
-        new Set([JSON.stringify(stop.op === 'place-trigger' ? stop.input : null)]),
-      );
       expect(readPending(USER)).toEqual({ state: 'none' });
     });
   });

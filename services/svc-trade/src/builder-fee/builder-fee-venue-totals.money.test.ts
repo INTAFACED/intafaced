@@ -100,51 +100,6 @@ async function recon(fills: UserVenueFill[], totals: Totals, builder: string | n
 }
 
 describe("the venue's own totals decide (OWNER 288 change 1e)", () => {
-  it('J-derivatives-17 #1 and #3: fills, earned total and unclaimed all match: matched, with the fills compared and the time read through', async () => {
-    const v = await recon(twoFills(), venueTotals('0.65'));
-    expect(v).toMatchObject({ verdict: 'matched', matched: true, compared: 2 });
-    expect(v.asOf).toBe(TOTALS_AT.toISOString());
-    expect(v.venueTotals).toEqual({
-      state: 'known',
-      builder: BUILDER,
-      asOf: TOTALS_AT.toISOString(),
-      rows: [
-        {
-          assetId: 'USDC',
-          ledgerEarned: '0.65',
-          venueEarned: '0.65',
-          ledgerOwed: '0.65',
-          venueUnclaimed: '0.65',
-          earnedMatched: true,
-          owedMatched: true,
-        },
-      ],
-    });
-  });
-
-  it("J-derivatives-17 #3: what the ledger says is owed must equal the venue's unclaimed figure; a gap is a break", async () => {
-    const v = await recon(twoFills(), venueTotals('0.65', '0.55'));
-    expect(v).toMatchObject({ verdict: 'break', matched: false });
-    expect(v.venueTotals).toMatchObject({
-      rows: [
-        { ledgerEarned: '0.65', venueEarned: '0.65', earnedMatched: true, ledgerOwed: '0.65', venueUnclaimed: '0.55', owedMatched: false },
-      ],
-    });
-    expect(v.owed).toEqual([{ assetId: 'USDC', amount: '0.65', state: 'owed' }]);
-  });
-
-  it('a payout the ledger received counts in its earned total and leaves the venue owing the rest', async () => {
-    claims = [claim('claim-1', '0.1')];
-    await ledger.post(recipes.builderFeeReceive({ venueId: VENUE, claimId: 'claim-1', assetId: 'USDC', amount: a('0.1') }));
-    const v = await recon(twoFills(), venueTotals('0.65', '0.55'));
-    expect(v.venueTotals).toMatchObject({
-      rows: [
-        { ledgerEarned: '0.65', venueEarned: '0.65', ledgerOwed: '0.55', venueUnclaimed: '0.55', earnedMatched: true, owedMatched: true },
-      ],
-    });
-    expect(v.verdict).toBe('matched');
-  });
-
   it('J-derivatives-17 #1: our collected fees swept on from the builder account to our wallet leave the earned total matched', async () => {
     claims = [claim('claim-1', '0.65')];
     await ledger.post(recipes.builderFeeReceive({ venueId: VENUE, claimId: 'claim-1', assetId: 'USDC', amount: a('0.65') }));

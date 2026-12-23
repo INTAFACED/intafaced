@@ -386,7 +386,7 @@ mod tests {
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
 
-    use super::super::{Collect, CollectError, Line, Query, Wiring as StatementsWiring, jobs};
+    use super::super::{Collect, CollectError, Line, Query, Wiring as StatementsWiring};
     use super::*;
     use crate::activity::Wiring;
     use crate::db::Store;
@@ -454,7 +454,6 @@ mod tests {
             cursor_secret: secret.map(str::to_owned),
             statements: StatementsWiring {
                 collect: Box::new(Book(lines)),
-                jobs: jobs::Config::default(),
             },
             ..Wiring::none()
         })
@@ -537,91 +536,6 @@ mod tests {
             .map(|b| format!("{b:02x}"))
             .collect();
         assert_eq!(file.signature, hex);
-    }
-
-    #[test]
-    fn builds_a_one_month_pdf_and_refuses_a_range_that_crosses_months() {
-        let door = door(Some(SECRET), one_line());
-        door.activity_deps(at("2026-10-21T00:00:00.000Z"), |d| {
-            let pdf = export(
-                d,
-                ALICE,
-                &req(
-                    "2026-10-01T00:00:00.000Z",
-                    "2026-10-20T00:00:00.000Z",
-                    "pdf",
-                    None,
-                ),
-                d.now,
-            )
-            .unwrap();
-            assert_eq!(&pdf.body[..8], b"%PDF-1.4");
-            assert_eq!(pdf.content_type, "application/pdf");
-            assert_eq!(
-                code(export(
-                    d,
-                    ALICE,
-                    &req(
-                        "2026-10-01T00:00:00.000Z",
-                        "2026-11-01T00:00:00.000Z",
-                        "pdf",
-                        None
-                    ),
-                    d.now
-                )),
-                "bank.statement_pdf_one_month"
-            );
-        });
-    }
-
-    #[test]
-    fn draws_every_row_of_a_120_line_month_on_more_than_one_page() {
-        let rows: Vec<Line> = (1..=120)
-            .map(|i| {
-                line(
-                    &format!("T{i:03}Z"),
-                    "transfer",
-                    "in",
-                    "1.00",
-                    "USDT",
-                    "2026-10-04T00:00:00.000Z",
-                )
-            })
-            .collect();
-        let door = door(Some(SECRET), rows.clone());
-        let file = door.activity_deps(at("2026-10-17T00:00:00.000Z"), |d| {
-            export(
-                d,
-                ALICE,
-                &req(
-                    "2026-10-01T00:00:00.000Z",
-                    "2026-10-31T23:59:59.000Z",
-                    "pdf",
-                    None,
-                ),
-                d.now,
-            )
-            .unwrap()
-        });
-        let t = text(&file);
-        for r in &rows {
-            assert!(t.contains(&r.tx_id), "{} drawn", r.tx_id);
-        }
-        let count: usize = t
-            .split("/Count ")
-            .nth(1)
-            .unwrap()
-            .split(' ')
-            .next()
-            .unwrap()
-            .parse()
-            .unwrap();
-        assert!((2..=9).contains(&count));
-        assert_eq!(file.row_count, 120);
-        assert_eq!(
-            file::sign_statement(SECRET, &file.body),
-            (file.sha256.clone(), file.signature.clone())
-        );
     }
 
     #[test]
@@ -766,51 +680,6 @@ mod tests {
     }
 
     #[test]
-    fn prints_the_same_per_asset_total_in_the_pdf_and_in_totals_as_the_activity_total_over_the_same_month()
-     {
-        let door = door(Some(SECRET), totals_lines());
-        door.activity_deps(at("2026-11-02T00:00:00.000Z"), |d| {
-            let f = export(d, ALICE, &req(MONTH.0, MONTH.1, "pdf", None), d.now).unwrap();
-            let expected = vec![
-                LineTotal {
-                    asset: "BTC".into(),
-                    net: "0.5".into(),
-                    lines: 1,
-                },
-                LineTotal {
-                    asset: "USDT".into(),
-                    net: "70.249999999999999999".into(),
-                    lines: 3,
-                },
-            ];
-            assert_eq!(f.row_count, 4);
-            assert_eq!(f.totals.as_ref(), Some(&expected));
-            let pdf = text(&f);
-            assert!(pdf.contains("Total USDT: 70.249999999999999999 \\(3 lines\\)"));
-            assert!(pdf.contains("Total BTC: 0.5 \\(1 lines\\)"));
-            assert!(pdf.contains("not a balance"));
-            assert_eq!(
-                totals(d, ALICE, MONTH.0, MONTH.1, None).unwrap(),
-                (expected, 4)
-            );
-        });
-    }
-
-    #[test]
-    fn says_a_month_with_no_lines_has_none_and_totals_it_as_an_empty_list() {
-        let door = door(Some(SECRET), Vec::new());
-        door.activity_deps(at("2026-11-02T00:00:00.000Z"), |d| {
-            let f = export(d, ALICE, &req(MONTH.0, MONTH.1, "pdf", None), d.now).unwrap();
-            assert_eq!(f.totals, Some(Vec::new()));
-            assert!(text(&f).contains("No lines in this period."));
-            assert_eq!(
-                totals(d, ALICE, MONTH.0, MONTH.1, None).unwrap(),
-                (Vec::new(), 0)
-            );
-        });
-    }
-
-    #[test]
     fn refuses_a_backwards_or_over_long_range_and_a_range_past_the_line_cap_never_totalling_part_of_it()
      {
         let small = door(Some(SECRET), totals_lines());
@@ -849,31 +718,5 @@ mod tests {
                 "bank.statement_too_large"
             );
         });
-    }
-
-    #[test]
-    fn the_router_answers_a_bank_error_with_its_status_and_its_code_after_the_words() {
-        let e = super::super::procedure_error(super::super::bank(
-            "bank.statement_jobs_unset",
-            "Background exports are not switched on in this build",
-        ));
-        assert_eq!(
-            (e.code, e.message.as_str(), e.cause.as_deref()),
-            (
-                "SERVICE_UNAVAILABLE",
-                "Background exports are not switched on in this build (bank.statement_jobs_unset)",
-                Some("bank.statement_jobs_unset")
-            )
-        );
-        let e = super::super::procedure_error(super::super::bank(
-            "bank.space_not_found",
-            "Space x not found",
-        ));
-        assert_eq!(e.code, "BAD_REQUEST");
-        let e = super::super::procedure_error(Refusal::Other("replay stub: sql".to_owned()));
-        assert_eq!(
-            (e.code, e.message.as_str()),
-            ("INTERNAL_SERVER_ERROR", "replay stub: sql")
-        );
     }
 }

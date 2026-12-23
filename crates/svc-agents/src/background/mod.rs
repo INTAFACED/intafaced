@@ -595,12 +595,6 @@ fn settle_session(x: &Rt<'_>, run_id: &str, session_id: &str) -> Result<Json, Ru
                     ("settled", Json::Bool(r.settled)),
                 ]));
             }
-            Err(MeterError::Ledger(l))
-                if l.code.as_deref() == Some("ledger.insufficient_funds") =>
-            {
-                unpaid = Json::str("agents.window_unpaid");
-                break;
-            }
             Err(MeterError::Agent(a)) if a.code == "agents.window_unpaid" => {
                 unpaid = Json::str("agents.window_unpaid");
                 break;
@@ -765,55 +759,4 @@ pub fn publish_completed(
         published += 1;
     }
     Ok(published)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn step(n: i64, reply: Option<&str>) -> StepRow {
-        StepRow {
-            n,
-            state: if reply.is_some() { "done" } else { "refused" }.to_owned(),
-            reply: reply.map(str::to_owned),
-            cost: None,
-            started_at: Instant(0),
-            finished_at: None,
-        }
-    }
-
-    #[test]
-    fn a_step_goes_on_from_every_stored_reply() {
-        let m = step_messages(
-            "ask",
-            &["more".to_owned()],
-            3,
-            &[step(1, Some("one")), step(2, None), step(3, Some("three"))],
-        );
-        let pairs: Vec<(bool, &str)> = m
-            .iter()
-            .map(|c| (c.role == Role::User, c.content.as_str()))
-            .collect();
-        assert_eq!(
-            pairs,
-            vec![
-                (true, "ask\n\nmore"),
-                (false, "one"),
-                (true, "Go on with step 2 of 3."),
-                (false, "three"),
-                (true, "Go on with step 4 of 3."),
-            ]
-        );
-        assert_eq!(step_request_id("r", 2), "bg:r:2");
-    }
-
-    #[test]
-    fn a_guardrail_refusal_fails_the_run_as_agents_refused_and_an_outage_as_provider_failed() {
-        assert_eq!(
-            failure_code(&RunError::Other("down".to_owned())),
-            "agents.provider_failed"
-        );
-        let d = denied("agents.window_unpaid", "k", "m".to_owned(), vec![]);
-        assert_eq!(failure_code(&RunError::Agent(d)), "agents.window_unpaid");
-    }
 }

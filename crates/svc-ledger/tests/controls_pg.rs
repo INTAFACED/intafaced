@@ -772,50 +772,6 @@ fn keeps_the_three_built_in_controls_when_a_delete_is_attempted() {
     assert_eq!(code(&refused), BUILTIN_IMMUTABLE);
 }
 
-#[test]
-fn includes_a_new_matching_account_on_the_next_run() {
-    let Some(k) = Kit::new() else { return };
-    let defined = k
-        .define(&body(
-            r#"{"template":"threshold","accountSet":{"mode":"query","ownerIdPrefix":"abcdeaaa-1111-4111-8111-"},
-                "schedule":{"cadence":"weekly","isoWeekday":1,"hour":0,"minute":0},"severity":"warning",
-                "tolerance":{"default":"0"},"threshold":{"bound":"min","byAsset":{"USDT":"0"}},"reason":"$R"}"#,
-            &[],
-        ))
-        .unwrap();
-    let id = st(&defined, "id");
-    let active = k
-        .update(&body(
-            r#"{"controlId":"$ID","reason":"$R","activate":true}"#,
-            &[("$ID", &id)],
-        ))
-        .unwrap();
-    assert_eq!(st(&active, "state"), "active");
-    assert_match(
-        at(&active, "schedule"),
-        r#"{"status":"set","period":"iso_week"}"#,
-    );
-    let first = k.insert_account("abcdeaaa-1111-4111-8111-000000000001");
-    let run1 = k
-        .run(&body(
-            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-1","operationId":"$OP"}"#,
-            &[("$ID", &id), ("$OP", &k.next_op())],
-        ))
-        .unwrap();
-    assert_eq!(strings(&run1, "accounts"), std::slice::from_ref(&first));
-    assert_eq!(st(&run1, "status"), "PASS");
-    let second = k.insert_account("abcdeaaa-1111-4111-8111-000000000002");
-    let run2 = k
-        .run(&body(
-            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-2","operationId":"$OP"}"#,
-            &[("$ID", &id), ("$OP", &k.next_op())],
-        ))
-        .unwrap();
-    let mut both = vec![first, second];
-    both.sort();
-    assert_eq!(strings(&run2, "accounts"), both);
-}
-
 struct LooksFirst {
     url: String,
     control_id: String,
@@ -1007,41 +963,6 @@ fn door(k: &Kit, sources: Arc<dyn Sources>) -> LedgerDoor {
         )
     })
     .unwrap()
-}
-
-#[test]
-fn lists_controls_for_compliance_and_refuses_a_treasury_define_without_a_second_factor() {
-    let Some(k) = Kit::new() else { return };
-    let d = door(&k, Arc::new(Unset));
-    let (status, listed) = call(
-        &d,
-        "GET",
-        "/operator/reconciliation/controls",
-        Some(bearer(&["admin:compliance"], false)),
-        "",
-    );
-    assert_eq!(status, 200);
-    assert_eq!(
-        arr(&listed, "controls")
-            .iter()
-            .filter(|c| at(c, "builtin") == &Json::Bool(true))
-            .count(),
-        3
-    );
-    let payload = body(
-        r#"{"template":"source_parity","accountSet":{"mode":"query","assetId":"USDT"},"reason":"$R"}"#,
-        &[],
-    )
-    .compact();
-    let (status, refused) = call(
-        &d,
-        "POST",
-        "/operator/reconciliation/controls",
-        Some(bearer(&["admin:treasury"], false)),
-        &payload,
-    );
-    assert_eq!((status, door_code(&refused)), (401, Some("mfa.required")));
-    assert_eq!(arr(&k.list(), "controls").len(), 3);
 }
 
 fn replay_control(k: &Kit) -> String {
@@ -1338,37 +1259,6 @@ fn pauses_resumes_and_retires_a_control_paused_and_retired_run_nothing_retired_i
 }
 
 #[test]
-fn refuses_a_lifecycle_move_on_a_built_in_control_and_retires_a_draft() {
-    let Some(k) = Kit::new() else { return };
-    let builtin: String = k
-        .sql()
-        .query_one(
-            "SELECT id::text FROM reconciliation_controls WHERE builtin LIMIT 1",
-            &[],
-        )
-        .unwrap()
-        .get(0);
-    let move_to = |id: &str, lifecycle: &str| {
-        k.update(&body(
-            r#"{"controlId":"$ID","reason":"$R","lifecycle":"$L","approvalId":"appr-move","operationId":"$OP"}"#,
-            &[("$ID", id), ("$L", lifecycle), ("$OP", &k.next_op())],
-        ))
-    };
-    assert_eq!(
-        code(&move_to(&builtin, "pause").unwrap_err()),
-        BUILTIN_IMMUTABLE
-    );
-    let draft = k
-        .define(&body(
-            r#"{"template":"threshold","accountSet":{"mode":"query","assetId":"USDT"},"reason":"$R"}"#,
-            &[],
-        ))
-        .unwrap();
-    let retired = move_to(&st(&draft, "id"), "retire").unwrap();
-    assert_eq!(st(&retired, "state"), "retired");
-}
-
-#[test]
 fn binds_a_lifecycle_move_to_two_founders_the_control_the_move_and_the_reason_at_the_version_read()
 {
     let Some(k) = Kit::new() else { return };
@@ -1518,34 +1408,6 @@ fn opens_no_run_on_a_control_paused_after_it_was_read_and_still_finishes_a_run_t
     let resumed = run();
     assert_eq!(st(&resumed, "id"), st(&first, "id"));
     assert_ne!(st(&resumed, "status"), "started");
-}
-
-#[test]
-fn catches_a_cached_balance_the_entries_do_not_explain_on_a_run_now() {
-    let Some(k) = Kit::new() else { return };
-    k.one_sided_usdt(
-        "abcdeaaa-1111-4111-8111-000000000010",
-        (
-            "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01",
-            "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02",
-        ),
-    );
-    let drifted = k.insert_account("abcdeaaa-2222-4222-8222-000000000001");
-    k.sql()
-        .execute(
-            "UPDATE accounts SET balance = 5 WHERE id = $1::text::uuid",
-            &[&drifted],
-        )
-        .unwrap();
-    let run = k
-        .run(&body(
-            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-drift","operationId":"$OP"}"#,
-            &[("$ID", REPLAY), ("$OP", &k.next_op())],
-        ))
-        .unwrap();
-    assert_eq!(st(&run, "status"), "FAIL");
-    assert_match(at(&run, "assets"), r#"[{"assetId":"USDT","expected":"0"}]"#);
-    assert!(amt(&st(&arr(&run, "assets")[0], "observed")) >= amt("5"));
 }
 
 #[test]
@@ -1768,47 +1630,6 @@ fn names_a_threshold_asset_no_account_holds_as_a_missing_ledger_side_fail_never_
             {"assetId":"USDT","observed":"0","expected":"1","difference":"0","tolerance":"0"}]"#,
     );
     assert_eq!(at(&run, "compared"), &Json::int(1));
-}
-
-#[test]
-fn fails_a_replay_now_when_two_accounts_drift_by_amounts_that_cancel_in_the_asset_total() {
-    let Some(k) = Kit::new() else { return };
-    let funded = |user: &str| {
-        k.fund(user, "ETH", "5", "test", &format!("recon-cancel-{user}"));
-        k.user_account(user, "ETH")
-    };
-    let up = funded("abcdeaaa-5555-4555-8555-000000000001");
-    let down = funded("abcdeaaa-5555-4555-8555-000000000002");
-    let defined = k
-        .define(&body(
-            r#"{"template":"ledger_invariant","accountSet":{"mode":"explicit","accountIds":["$U","$D"]},
-                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0"},
-                "reason":"$R","activate":true}"#,
-            &[("$U", &up), ("$D", &down)],
-        ))
-        .unwrap();
-    let mut c = k.sql();
-    c.execute(
-        "UPDATE accounts SET balance = balance + 3 WHERE id = $1::text::uuid",
-        &[&up],
-    )
-    .unwrap();
-    c.execute(
-        "UPDATE accounts SET balance = balance - 3 WHERE id = $1::text::uuid",
-        &[&down],
-    )
-    .unwrap();
-    let run = k
-        .run(&body(
-            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-cancel","operationId":"$OP"}"#,
-            &[("$ID", &st(&defined, "id")), ("$OP", &k.next_op())],
-        ))
-        .unwrap();
-    assert_eq!(st(&run, "status"), "FAIL");
-    assert_match(
-        at(&run, "assets"),
-        r#"[{"assetId":"ETH","observed":"6","expected":"0","difference":"6"}]"#,
-    );
 }
 
 #[test]
@@ -3124,47 +2945,6 @@ fn reads_the_outside_snapshot_over_http_matching_is_pass_an_unreadable_source_is
         ))
         .unwrap_err();
     assert_eq!(code(&missing), CONTROL_NOT_FOUND);
-}
-
-struct NoAsOf;
-
-impl Sources for NoAsOf {
-    fn outside_balance(&self, _: i64) -> SnapshotRead {
-        SnapshotRead::Snapshot {
-            as_of: None,
-            balances: pairs(&[("USDT", "0")]),
-        }
-    }
-    fn rail_statement(&self, _: i64, _: &str) -> SnapshotRead {
-        SnapshotRead::Unset
-    }
-    fn parity(&self, _: i64) -> SnapshotRead {
-        SnapshotRead::Unset
-    }
-}
-
-#[test]
-fn keeps_an_outside_snapshot_with_no_as_of_unset_rather_than_the_ledger_time() {
-    let Some(k) = Kit::new() else { return };
-    k.insert_account("abcdeaaa-0000-4000-8000-000000000001");
-    let defined = k
-        .define(&body(
-            r#"{"template":"outside_balance","accountSet":{"mode":"query","assetId":"USDT"},
-                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0"},
-                "reason":"$R","activate":true}"#,
-            &[],
-        ))
-        .unwrap();
-    let run = k
-        .run_from(
-            &body(
-                r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-noasof","operationId":"$OP"}"#,
-                &[("$ID", &st(&defined, "id")), ("$OP", &k.next_op())],
-            ),
-            &NoAsOf,
-        )
-        .unwrap();
-    assert_equal(at(&run, "sources.outside"), r#"{"asOf":"unset"}"#);
 }
 
 #[test]

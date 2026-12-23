@@ -33,7 +33,9 @@ import { SeriesCache } from './series.js';
 import { NewTrades, tradeOf } from './trades.js';
 import {
   MarketReaderError,
+  type BookFigures,
   type MarketReaderEvents,
+  type RealBook,
   type RealCandle,
   type RealFunding,
   type RealMarket,
@@ -41,6 +43,8 @@ import {
 } from './types.js';
 
 const TICK_MS = 1_000;
+/** A look at what rests far from the price: everybody who looks at one market shares one read. */
+const WIDE_BOOK_MS = 5_000;
 const PING_MS = 4_000;
 const OPEN_MS = 20_000;
 const SILENT_MS = 10_000;
@@ -172,6 +176,7 @@ export class MarketReader {
   private readonly sends: MinuteBudget;
   private readonly candleRows: SeriesCache<RealCandle>;
   private readonly fundingRows: SeriesCache<RealFunding>;
+  private readonly wideBooks = new Map<string, { readonly atMs: number; readonly read: Promise<RealBook> }>();
   private readonly coins = new Map<string, Coin>();
   private readonly asked = new Map<string, Subscription>();
   private queue: { readonly method: 'subscribe' | 'unsubscribe'; readonly wanted: Subscription }[] = [];
@@ -270,6 +275,28 @@ export class MarketReader {
       read: async (fromMs, toMs) =>
         this.rowsOf('candles', await this.info.ask({ type: 'candleSnapshot', coin, interval, startMs: fromMs, endMs: toMs }), candleOf),
     });
+  }
+
+  /** The book joined in wide steps. No order here is ever filled from it: `onBook` has the one that counts. */
+  async wideBook(q: { readonly coin: string; readonly figures: BookFigures }): Promise<RealBook> {
+    this.mustBeOpen();
+    const coin = coinOf(q.coin);
+    const now = this.clock();
+    for (const [key, one] of this.wideBooks) if (now - one.atMs >= WIDE_BOOK_MS) this.wideBooks.delete(key);
+    const key = `${coin} ${q.figures}`;
+    const known = this.wideBooks.get(key);
+    if (known) return known.read;
+    const read = this.info.ask({ type: 'l2Book', coin, figures: q.figures }).then((answer): RealBook => {
+      const message = l2Message({ s: answer });
+      if (!('whole' in message) || message.whole.coin !== coin) throw new MarketReaderError('down', `${coin}: another market's book came`);
+      const { timeMs, sides } = message.whole;
+      const side = (at: 0 | 1) => sides[at].map(({ px, sz }) => ({ px, sz }));
+      return { coin, timeMs, bids: side(0), asks: side(1) };
+    });
+    this.wideBooks.set(key, { atMs: now, read });
+    // One that failed is asked again at once.
+    read.catch(() => this.wideBooks.get(key)?.read === read && this.wideBooks.delete(key));
+    return read;
   }
 
   /** Oldest first. */

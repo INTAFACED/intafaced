@@ -45,7 +45,7 @@ const RUN = process.env.JOURNEY_RUN_DIR ?? JOURNEY_TMP;
 
 /**
  * The shared-world state of this worker's current journey file (journey.mjs, `worldBetweenFiles`): which file it is,
- * the options the market maker was running with when it began, and the TEST accounts it signed up or acted as. Kept in
+ * and the TEST accounts it signed up or acted as. Kept in
  * the stack's own state folder (mode 600), one per worker slot, so it outlives the run: a worker Playwright starts again
  * after a failed step carries on with the same file, and the next run on the same stack first puts back what the last
  * run's last file left. A file run again straight after itself is the same file, and is not put back.
@@ -57,12 +57,11 @@ export const worldState = {
       const state = JSON.parse(readFileSync(WORLD_FILE, 'utf8'));
       return {
         file: state.file ?? null,
-        makerArgs: state.makerArgs ?? null,
         accounts: state.accounts ?? [],
         venueId: state.venueId ?? null,
       };
     } catch {
-      return { file: null, makerArgs: null, accounts: [], venueId: null };
+      return { file: null, accounts: [], venueId: null };
     }
   },
   write(state) {
@@ -104,13 +103,6 @@ export function recordSignIn(url, body) {
 }
 
 /** One file per journey run, so a later step (a new worker after a failure) finds the account an earlier step made. */
-/** The account an earlier step of `journey` kept in its journey state (`run.write({ who })`); a step with none fails in words. */
-export function stepAccount(run, journey) {
-  const kept = run.read().who;
-  if (!kept) throw new Error(`${journey}: step 1 left no account, so this step has no one to sign in`);
-  return kept;
-}
-
 export function journeyState(id) {
   const file = path.join(RUN, `${id}.json`);
   return {
@@ -168,16 +160,14 @@ const SHOWN = [
 /**
  * The headers under which a tool prints a raw log tail, each as far as it is shown; every line after one is withheld.
  * A stack script's `fail()` writes `local-test-<script>: <message>` (local-test-stack.mjs `fail`, and the same in
- * -gates, -market, -world), so each header takes that prefix or none. The emitters (#7465 review round 2):
+ * -gates), so each header takes that prefix or none. The emitters (#7465 review round 2):
  *   - local-test-stack.mjs `waitHealthy`: `<service> exited during start. Log <path>:` and 20 log lines;
  *   - local-test-stack.mjs `startTeamTls`: `team-tls exited during start. Log <path>` (no tail; the header holds it);
- *   - local-test-stack.mjs `pnpmRun`: `<label> failed (exit <n>). Log: <path>` and 25 log lines;
- *   - local-test-market.mjs `start --wait`: `test market starting (pid <n>). Watch: …` and 6 log lines, on stdout.
+ *   - local-test-stack.mjs `pnpmRun`: `<label> failed (exit <n>). Log: <path>` and 25 log lines.
  */
 const TAIL_HEADERS = [
   /^ *(?:local-test-[a-z]+: )?[a-z][a-z0-9-]* exited during start\b/,
   /^ *(?:local-test-[a-z]+: )?[a-z][a-z0-9 ()/._-]* failed \(exit [^)]*\)\. Log\b/,
-  /^ *(?:local-test-[a-z]+: )?test market starting \(pid \d+\)/,
 ];
 /** A line naming a credential is withheld whatever its shape: a short value beside it would not be masked as opaque. */
 const NAMES_CREDENTIAL = /password|passphrase|secret|cookie|bearer|authori[sz]ation|private[ _-]?key|api[ _-]?key|totp/i;
@@ -737,14 +727,8 @@ async function staffControl(userId, reason) {
   return res.json.result.data.after.version;
 }
 
-/** The other TEST trader of the journey: the stack's taker account, through the same front door. */
-export function otherTrader() {
-  const accounts = JSON.parse(readFileSync(path.join(STATE, 'market-accounts.json'), 'utf8'));
-  return accounts.taker;
-}
-
 /** Best bid and ask on the real book, as decimal strings, with up to `depth` levels a side in `body`. The journey's own
- * fills can take one side for a moment, so this waits for the market maker's next quote before it refuses. */
+ * fills can take one side for a moment, so this waits for the next quote before it refuses. */
 export async function bestPrices(symbol = 'BTC/USDT', depth = 50, waitMs = 15_000) {
   return untilQuoted(
     async () => {

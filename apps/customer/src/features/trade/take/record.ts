@@ -196,7 +196,12 @@ export interface SharedTrade {
   readonly afterFees: boolean;
   /** What the sender did after sharing it, while it was open. */
   readonly since: { readonly added: string | null; readonly closed: string | null; readonly at: string } | null;
-  readonly stop: { readonly price: string; readonly part: { readonly covers: string; readonly of: string } | null } | null;
+  /** `late`: the exchange would close the position by force before it reaches this price. */
+  readonly stop: {
+    readonly price: string;
+    readonly part: { readonly covers: string; readonly of: string } | null;
+    readonly late: boolean;
+  } | null;
   readonly target: string | null;
 }
 
@@ -249,7 +254,7 @@ export function lookUp(claim: Claim, record: AccountRecord): Looked {
       result: result === null ? null : str(result),
       afterFees,
       since: after.length === 0 ? null : { added: sum(true), closed: sum(false), at: new Date(after.at(-1)!.at).toISOString() },
-      stop: stop?.kind === 'set' ? { price: stop.price, part: stop.part } : null,
+      stop: stop?.kind === 'set' ? { price: stop.price, part: stop.part, late: stop.late !== null } : null,
       target: nearest === undefined ? null : str(nearest),
     },
   };

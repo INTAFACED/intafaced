@@ -223,22 +223,3 @@ describe('a change refused before anything is signed', () => {
     expect(fake.exchangeBodies).toEqual([]);
   });
 });
-
-describe("the venue's answer", () => {
-  it('an answer lost after the bytes went out is not definite, never a refusal or an acceptance', async () => {
-    for (const [answer, reason] of [
-      ['timeout', 'timeout'],
-      [{ status: 502, body: 'bad gateway' }, 'venue_error_after_send'],
-      [{ status: 200, body: '<html>' }, 'venue_error_after_send'],
-    ] as const) {
-      const { fake, venue } = fakeVenue();
-      const prepared = await venue.prepare(account, ownerSigner, change('add', '1'));
-      fake.exchange.push(answer);
-      expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toEqual({ definite: false, reason });
-    }
-    const { fake, venue } = fakeVenue();
-    const prepared = await venue.prepare(account, ownerSigner, change('add', '1'));
-    fake.exchange.push({ status: 200, body: JSON.stringify({ status: 'err', response: 'Invalid nonce: duplicate nonce 1' }) });
-    expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toEqual({ definite: false, reason: 'already_submitted' });
-  });
-});

@@ -23,7 +23,7 @@ export function TicketSize({
   standing,
   sharesReady,
   reduceOnly,
-  readOnly,
+  worked,
   errorId,
   saysId,
   labels,
@@ -43,7 +43,8 @@ export function TicketSize({
   standing: boolean;
   sharesReady: boolean;
   reduceOnly: boolean;
-  readOnly: boolean;
+  /** The size is worked out, not typed. Typing one takes its place. */
+  worked: boolean;
   errorId: string | undefined;
   saysId: string;
   labels?: { size: string; share: string };
@@ -56,7 +57,7 @@ export function TicketSize({
   const e = ticketEntryCopy.useCopy().t;
   const [held, setHeld] = useState<{ unit: SizeUnit; text: string } | null>(null);
   const converted = held?.unit === unit ? held.text : shown[unit];
-  const text = readOnly || typedIn !== unit ? converted : typed;
+  const text = worked || typedIn !== unit ? converted : typed;
   const label =
     unit === 'share'
       ? (labels?.share ?? e(reduceOnly ? 'Size share reduce' : 'Size share'))
@@ -76,7 +77,6 @@ export function TicketSize({
           id={id}
           label={label}
           value={text}
-          readOnly={readOnly}
           precision={places?.[unit] ?? PRECISION}
           tick={unit === 'base' ? market.lotSize : '1'}
           min={unit === 'base' ? market.lotSize : undefined}
@@ -102,7 +102,7 @@ export function TicketSize({
             onType(unit, next);
           }}
         />
-        {readOnly ? null : (
+        {worked ? null : (
           <Select
             label={t('Size in')}
             aria-label={t('Size in')}
@@ -117,7 +117,7 @@ export function TicketSize({
           />
         )}
       </div>
-      {readOnly ? null : (
+      {worked ? null : (
         <ToggleChips
           className="pdt-shares"
           oneTabStop

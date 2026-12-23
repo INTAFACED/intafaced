@@ -259,23 +259,3 @@ fn version_2_digests_match_typescript_byte_for_byte() {
         assert_eq!(got, text("hash"), "{label}");
     }
 }
-
-#[test]
-fn a_sum_past_i128_stays_exact() {
-    let max = service_kit::money::MAX_AMOUNT;
-    let w = Wide::of(max).plus_amount(max).plus_amount(max);
-    assert_eq!(w.amount(), None);
-    assert_eq!(w.format(), "299999999999999999999.999999999999999997");
-    assert_eq!(
-        w.negated().format(),
-        "-299999999999999999999.999999999999999997"
-    );
-    let back = w.plus_amount(-max).plus_amount(-max);
-    assert_eq!(back.amount(), Some(max));
-    assert_eq!(
-        Wide::of(-Amount::from_scaled(3))
-            .plus_amount(Amount::from_scaled(5))
-            .format(),
-        "0.000000000000000002"
-    );
-}

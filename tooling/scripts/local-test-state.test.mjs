@@ -14,7 +14,6 @@ import {
   processRecordMatches,
   postgresProcessMatches,
 } from './local-test-state.mjs';
-import { stackPaths as marketPaths } from './local-test-market.mjs';
 import { gatePaths } from './local-test-gates.mjs';
 
 assert.equal(localStackState('/test-home', {}), '/test-home/.intafaced/local-test-stack');
@@ -35,52 +34,22 @@ try {
   fs.mkdirSync(oldState, { recursive: true });
   fs.writeFileSync(path.join(oldState, 'sentinel'), 'old state must stay untouched');
   process.env.LOCAL_STACK_STATE = state;
-  for (const paths of [marketPaths(home), gatePaths(home)]) {
-    assert.equal(paths.stateDir, state);
-    assert.equal(paths.marker, path.join(state, 'LOCAL-TEST-STACK.json'));
-    assert.equal(paths.secrets, path.join(state, 'secrets.json'));
-  }
+  const paths = gatePaths(home);
+  assert.equal(paths.stateDir, state);
+  assert.equal(paths.marker, path.join(state, 'LOCAL-TEST-STACK.json'));
+  assert.equal(paths.secrets, path.join(state, 'secrets.json'));
   let result = run('local-test-stack.mjs', 'plan', '--json');
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).stateDir, state);
   assert.equal(fs.existsSync(state), false, 'plan must remain read-only');
   for (const [script, args] of [
     ['local-test-stack.mjs', ['fund', 'test@example.invalid', 'USDT', '1']],
-    ['local-test-market.mjs', ['ensure']],
     ['local-test-gates.mjs', ['apply']],
   ]) {
     result = run(script, ...args);
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.ok(result.stderr.includes(state), result.stderr);
   }
-  fs.mkdirSync(path.join(state, 'run'), { recursive: true });
-  fs.writeFileSync(
-    path.join(state, 'LOCAL-TEST-STACK.json'),
-    JSON.stringify({
-      kind: 'intafaced-local-test-stack',
-      ports: { edge: 14500, closed: 1 },
-    }),
-  );
-  fs.writeFileSync(
-    path.join(state, 'run', 'processes.json'),
-    JSON.stringify({
-      ledger: { pid: 1, custodyLayer: 'on' },
-      'market-maker': {
-        pid: 999999999,
-        args: ['--edge-url', 'http://127.0.0.1:1'],
-      },
-    }),
-  );
-  result = run('local-test-market.mjs', 'ensure');
-  assert.equal(result.status, 0, result.stderr);
-  const log = path.join(state, 'logs', 'market.log');
-  const deadline = Date.now() + 5_000;
-  while ((!fs.existsSync(log) || !fs.readFileSync(log, 'utf8').includes('EXIT pid')) && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  assert.equal(fs.existsSync(path.join(state, 'market-accounts.json')), false, 'ownership refusal must precede account creation');
-  assert.match(fs.readFileSync(log, 'utf8'), /EXIT pid \d+ code 1: crashed/);
-  assert.match(fs.readFileSync(log, 'utf8'), /missing ownership records/);
   assert.deepEqual(fs.readdirSync(oldState), ['sentinel']);
   assert.equal(fs.readFileSync(path.join(oldState, 'sentinel'), 'utf8'), 'old state must stay untouched');
 } finally {
@@ -88,7 +57,7 @@ try {
   else process.env.LOCAL_STACK_STATE = previous;
   fs.rmSync(home, { recursive: true, force: true });
 }
-console.log('local-test-state: helper isolation, read-only plan, fund refusal and detached child checks passed');
+console.log('local-test-state: helper isolation, read-only plan and fund refusal passed');
 
 const stateDir = '/fixture/fresh';
 const repo = '/fixture/checkout';

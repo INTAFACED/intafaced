@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dec } from '../../../../data/decimal';
 import type { VenueFill, VenueOrder, VenuePosition } from '../../venue-api';
-import { netAt, type FeeBasis } from './exit-figures';
+import { lateStop, netAt, type FeeBasis } from './exit-figures';
 import {
   atDistance,
   beyondPrice,
@@ -10,8 +10,6 @@ import {
   entryStop,
   nearestStop,
   openingStopPrice,
-  pastLiquidation,
-  stepOf,
   stepped,
   type PickedStop,
 } from './row-stop';
@@ -40,18 +38,6 @@ const fees = (openingFees: string, bps: string): FeeBasis => ({
 
 // Catches: a stop on a short moved, clamped or judged as if it were a long's.
 describe('a stop keeps to the safe side of the price, for a long and mirrored for a short', () => {
-  it('steps by a round amount for the price, ten times that with Shift, and never less than the tick', () => {
-    expect([stepOf('59990', '1'), stepOf('3000', '0.1'), stepOf('100', '0.001'), stepOf('0.4321', '0.00001'), stepOf('100', '1')]).toEqual([
-      '20',
-      '1',
-      '0.02',
-      '0.0001',
-      '1',
-    ]);
-    const long = position('long');
-    expect([stepped(long, '57000', 'up', false, '1'), stepped(long, '57000', 'down', true, '1')]).toEqual(['57020', '56800']);
-  });
-
   it('stops one tick short of the price, below it for a long and above it for a short', () => {
     expect([nearestStop(position('long'), '1'), nearestStop(position('short'), '1')]).toEqual(['59989', '59991']);
     expect(stepped(position('long'), '59980', 'up', false, '1')).toBe('59989');
@@ -70,14 +56,8 @@ describe('a stop keeps to the safe side of the price, for a long and mirrored fo
     expect([beyondPrice(position('long'), '59990'), beyondPrice(position('short'), '59990')]).toEqual([true, true]);
     expect(beyondPrice(position('long', { markPrice: '' }), '57000')).toBeNull();
     const at = (value: string) => ({ liquidationPrice: { known: true, value } }) as Partial<VenuePosition>;
-    expect([pastLiquidation(position('long', at('54087')), '54000'), pastLiquidation(position('long', at('54087')), '55000')]).toEqual([
-      true,
-      false,
-    ]);
-    expect([pastLiquidation(position('short', at('64000')), '64100'), pastLiquidation(position('short', at('64000')), '63000')]).toEqual([
-      true,
-      false,
-    ]);
+    expect([lateStop(position('long', at('54087')), '54000'), lateStop(position('long', at('54087')), '55000')]).toEqual([true, false]);
+    expect([lateStop(position('short', at('64000')), '64100'), lateStop(position('short', at('64000')), '63000')]).toEqual([true, false]);
   });
 });
 

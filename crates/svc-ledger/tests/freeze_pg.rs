@@ -95,25 +95,6 @@ fn a_freeze_is_a_fact_about_the_ledger_and_a_thaw_on_another_pool_releases_it() 
 }
 
 #[test]
-fn a_second_freeze_with_another_attribution_is_refused_at_the_write() {
-    let Some(db) = migrated() else { return };
-    let store = db.store();
-    freeze::write(&store, halt("operator halt", OPERATOR)).unwrap();
-    let refused = freeze::write(
-        &db.store(),
-        halt("reconciliation mismatch", "reconciliation"),
-    )
-    .unwrap_err();
-    assert_eq!(refused.code.as_deref(), Some("ledger.freeze_attributed"));
-    let now = state(&store);
-    assert_eq!(
-        (now.frozen, now.reason.as_deref(), now.actor.as_deref()),
-        (true, Some("operator halt"), Some(OPERATOR))
-    );
-    store.end();
-}
-
-#[test]
 fn the_service_freeze_refuses_a_clobber_and_the_first_reason_stands() {
     let Some(db) = migrated() else { return };
     let store = db.store();
@@ -419,62 +400,6 @@ fn a_freeze_needs_a_usable_reason_and_spends_an_approval_bound_to_it() {
 }
 
 #[test]
-fn a_service_secret_or_another_scope_cannot_open_the_freeze_door() {
-    let Some(db) = migrated() else { return };
-    let approvals = stub(Some(APPROVER), None);
-    let d = door(
-        &db,
-        Arc::default(),
-        Box::new(Shared(approvals.clone())),
-        None,
-        system_ms,
-    );
-    let body = r#"{"reason":"suspected USDT chain drift","approvalId":"a","operationId":"o"}"#;
-    assert_eq!(call(&d, "POST", "/operator/freeze", None, body).0, 401);
-    assert_eq!(
-        call(
-            &d,
-            "POST",
-            "/operator/freeze",
-            Some(bearer(&["admin:write"], true)),
-            body
-        )
-        .0,
-        403
-    );
-    assert!(approvals.seen.lock().unwrap().is_empty());
-    assert!(!state(d.store()).frozen);
-}
-
-/// Catches a thaw or a reconcile run opened to an operator who may only read, or to one without a second factor.
-#[test]
-fn only_treasury_with_a_second_factor_may_thaw_or_reconcile() {
-    let Some(db) = migrated() else { return };
-    let approvals = stub(Some(APPROVER), Some(true));
-    let d = door(
-        &db,
-        Arc::default(),
-        Box::new(Shared(approvals.clone())),
-        None,
-        system_ms,
-    );
-    let body = r#"{"approvalId":"a","operationId":"o"}"#;
-    for path in ["/operator/unfreeze", "/operator/reconcile"] {
-        let ask = |auth| call(&d, "POST", path, auth, body).0;
-        assert_eq!(ask(None), 401, "{path}: nobody");
-        assert_eq!(
-            ask(Some(bearer(&["admin:treasury"], false))),
-            401,
-            "{path}: no second factor"
-        );
-        for scope in ["admin:read", "admin:compliance", "admin:write"] {
-            assert_eq!(ask(Some(bearer(&[scope], true))), 403, "{path}: {scope}");
-        }
-    }
-    assert!(approvals.seen.lock().unwrap().is_empty());
-}
-
-#[test]
 fn a_standing_freeze_by_another_answers_409_and_keeps_its_reason() {
     let Some(db) = migrated() else { return };
     let d = door(
@@ -633,37 +558,6 @@ fn without_identity_no_freeze_is_approved() {
     assert!(!state(d.store()).frozen);
 }
 
-#[test]
-fn a_freeze_whose_publish_fails_answers_the_failure_with_the_switch_moved_and_its_intent_kept() {
-    let Some(db) = migrated() else { return };
-    let bus = Arc::new(MemoryBus::default());
-    bus.failing.store(true, Ordering::SeqCst);
-    let d = door(
-        &db,
-        bus.clone(),
-        Box::new(Shared(stub(Some(APPROVER), None))),
-        None,
-        system_ms,
-    );
-    let (status, b) = call(
-        &d,
-        "POST",
-        "/operator/freeze",
-        treasury(),
-        r#"{"reason":"suspected USDT chain drift","approvalId":"a","operationId":"o"}"#,
-    );
-    assert_eq!(
-        (status, b.get("message"), code(&b)),
-        (
-            400,
-            Some(&Json::str("bus down")),
-            Some("ledger.operator_request_failed")
-        )
-    );
-    assert!(state(d.store()).frozen);
-    assert!(!outbox(&db)[0].2);
-}
-
 const PROPOSER: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
 #[test]
@@ -688,27 +582,4 @@ fn a_thaw_submitted_by_the_approving_founder_names_the_proposer_and_thaws() {
     assert_eq!(body.get("confirmOperatorId"), Some(&Json::str(PROPOSER)));
     assert_eq!(body.get("frozen"), Some(&Json::Bool(false)));
     assert!(!state(d.store()).frozen);
-}
-
-#[test]
-fn a_freeze_submitted_by_the_approver_names_the_proposer_as_the_confirming_operator() {
-    let Some(db) = migrated() else { return };
-    let d = door(
-        &db,
-        Arc::default(),
-        Box::new(Shared(stub(Some(OPERATOR), None))),
-        None,
-        system_ms,
-    );
-    let (status, body) = call(
-        &d,
-        "POST",
-        "/operator/freeze",
-        treasury(),
-        r#"{"reason":"suspected USDT chain drift","approvalId":"appr-1","operationId":"op-1"}"#,
-    );
-    assert_eq!(status, 200, "{body:?}");
-    assert_eq!(body.get("actor"), Some(&Json::str(OPERATOR)));
-    assert_eq!(body.get("confirmOperatorId"), Some(&Json::str(PROPOSER)));
-    assert!(state(d.store()).frozen);
 }

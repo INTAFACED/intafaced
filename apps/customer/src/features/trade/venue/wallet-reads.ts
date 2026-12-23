@@ -15,7 +15,7 @@ import {
 } from '@intafaced/venue-contracts';
 import type { ZodType } from 'zod';
 import type { ApiResult } from '../../../shared/api';
-import { accountMoved } from './account-moves';
+import { accountMoved, setAccountStreamLive } from './account-moves';
 import { READS_HELD } from './poll';
 
 export interface WalletReadsTarget {
@@ -66,7 +66,14 @@ export function walletReader(
     fetch: (input, init) => fetchImpl(input, init),
     perpDexs: target.perpDexs,
     warn: (message) => console.warn(message),
-    ...(target.live ? { accountStream: { onMoved: ({ user, what }) => accountMoved(user, what) } } : {}),
+    ...(target.live
+      ? {
+          accountStream: {
+            onMoved: ({ user, what }) => accountMoved(user, what),
+            onLive: (user, live) => setAccountStreamLive(user, live),
+          },
+        }
+      : {}),
   });
   const keptLabels = new Map<
     string,
@@ -135,7 +142,7 @@ export function walletReader(
         } else if (read === 'agents') {
           value = await reads.agents(account);
         } else if (read === 'departures') {
-          return refused('error', 'trade.venue.not_offered', `${reads.venue.displayName} publishes no list of sends out here`, 422);
+          value = await reads.departures(account);
         } else if (read === 'feeTier') {
           value = { ...(await reads.feeStatus(account)), test: isTestVenue(reads.venue) };
         } else value = await reads.positions(account);

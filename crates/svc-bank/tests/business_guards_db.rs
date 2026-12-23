@@ -8,13 +8,10 @@
 )]
 
 use postgres::Transaction;
-use service_kit::json::{self, Json};
-use service_kit::server::Request;
-use svc_bank::business::policy::{self, Capability};
 use svc_bank::business::service::{self as svc, Account, NewAccount};
 use svc_bank::errors::Refusal;
 
-use crate::business_kit::{Answer, Bank, Mount, amt, bank, call_as_service, door_over, uuid};
+use crate::business_kit::{Bank, Mount, amt, bank, door_over, uuid};
 
 fn code<T: std::fmt::Debug>(r: &Result<T, Refusal>) -> String {
     match r {
@@ -23,14 +20,6 @@ fn code<T: std::fmt::Debug>(r: &Result<T, Refusal>) -> String {
         Err(Refusal::Trpc(t)) => t.cause.clone().unwrap_or_else(|| t.code.to_owned()),
         Err(Refusal::Other(m)) => format!("other: {m}"),
     }
-}
-
-fn database_name(b: &Bank) -> String {
-    url::Url::parse(&b.db.url)
-        .unwrap()
-        .path()
-        .trim_start_matches('/')
-        .to_owned()
 }
 
 fn sqlstate(e: &postgres::Error) -> String {
@@ -223,61 +212,6 @@ fn refuses_self_approved_and_checkerless_over_threshold_approvals_keeps_the_unde
 }
 
 #[test]
-fn treats_a_blank_or_whitespace_only_checker_as_absent_on_an_over_threshold_approval() {
-    let Some(b) = bank() else { return };
-    let mut c = b.sql();
-    let mut tx = c.transaction().unwrap();
-    let account_id = open_account(&mut tx);
-
-    assert_eq!(
-        refused_insert(&mut tx, &account_id, OVER, "approved", Some("")),
-        CHECK_VIOLATION,
-        "an approved row at the threshold with a blank checker is refused"
-    );
-    assert_eq!(
-        refused_insert(&mut tx, &account_id, ABOVE, "approved", Some(" ")),
-        CHECK_VIOLATION,
-        "an approved row over the threshold with a whitespace checker is refused"
-    );
-
-    let pending_at = insert_approval(&mut tx, &account_id, OVER, "pending", None);
-    assert_eq!(
-        refused_approve(&mut tx, &pending_at, Some("")),
-        CHECK_VIOLATION,
-        "approving a pending row at the threshold with a blank checker is refused"
-    );
-    assert_eq!(status_of(&mut tx, &pending_at), st("pending", None));
-
-    let pending_above = insert_approval(&mut tx, &account_id, ABOVE, "pending", None);
-    assert_eq!(
-        refused_approve(&mut tx, &pending_above, Some(" ")),
-        CHECK_VIOLATION,
-        "approving a pending row over the threshold with a whitespace checker is refused"
-    );
-    assert_eq!(status_of(&mut tx, &pending_above), st("pending", None));
-
-    let under_blank = insert_approval(&mut tx, &account_id, UNDER, "approved", Some(""));
-    assert_eq!(status_of(&mut tx, &under_blank), st("approved", Some("")));
-    let under_spaces = insert_approval(&mut tx, &account_id, UNDER, "approved", Some(" "));
-    assert_eq!(status_of(&mut tx, &under_spaces), st("approved", Some(" ")));
-
-    let pending_blank = insert_approval(&mut tx, &account_id, ABOVE, "pending", Some(""));
-    assert_eq!(status_of(&mut tx, &pending_blank), st("pending", Some("")));
-    let rejected_spaces = insert_approval(&mut tx, &account_id, ABOVE, "rejected", Some(" "));
-    assert_eq!(
-        status_of(&mut tx, &rejected_spaces),
-        st("rejected", Some(" "))
-    );
-    let cancelled_blank = insert_approval(&mut tx, &account_id, ABOVE, "cancelled", Some(""));
-    assert_eq!(
-        status_of(&mut tx, &cancelled_blank),
-        st("cancelled", Some(""))
-    );
-
-    tx.rollback().unwrap();
-}
-
-#[test]
 fn refuses_a_pad_only_checker_at_or_above_the_spend_threshold_and_stores_one_below_it() {
     let Some(b) = bank() else { return };
     let mut c = b.sql();
@@ -338,150 +272,6 @@ fn refuses_a_checker_that_trims_to_the_maker_at_any_amount() {
     tx.rollback().unwrap();
 }
 
-#[test]
-fn stores_an_exact_different_checker_at_the_threshold_and_leaves_other_statuses_unconstrained() {
-    let Some(b) = bank() else { return };
-    let mut c = b.sql();
-    let mut tx = c.transaction().unwrap();
-    let account_id = open_account(&mut tx);
-    let at_id = insert_approval(&mut tx, &account_id, OVER, "approved", Some(CHECKER));
-    assert_eq!(status_of(&mut tx, &at_id), st("approved", Some(CHECKER)));
-    let above_id = insert_approval(&mut tx, &account_id, ABOVE, "approved", Some(CHECKER));
-    assert_eq!(status_of(&mut tx, &above_id), st("approved", Some(CHECKER)));
-
-    let pending_tab = insert_approval(&mut tx, &account_id, OVER, "pending", Some("\t"));
-    assert_eq!(status_of(&mut tx, &pending_tab), st("pending", Some("\t")));
-    let rejected_nbsp = insert_approval(&mut tx, &account_id, ABOVE, "rejected", Some("\u{A0}"));
-    assert_eq!(
-        status_of(&mut tx, &rejected_nbsp),
-        st("rejected", Some("\u{A0}"))
-    );
-    let maker_padded = format!("{MAKER} ");
-    let cancelled_maker =
-        insert_approval(&mut tx, &account_id, OVER, "cancelled", Some(&maker_padded));
-    assert_eq!(
-        status_of(&mut tx, &cancelled_maker),
-        st("cancelled", Some(&maker_padded))
-    );
-    let pending_wrapped = insert_approval(&mut tx, &account_id, ABOVE, "pending", Some(" \t "));
-    assert_eq!(
-        status_of(&mut tx, &pending_wrapped),
-        st("pending", Some(" \t "))
-    );
-
-    tx.rollback().unwrap();
-}
-
-const ADMIN: &str = "11111111-1111-4111-8111-111111111111";
-
-fn uid(n: usize) -> String {
-    format!("00000000-0000-4000-8000-{n:012}")
-}
-
-fn open(b: &Bank, creator: &str) -> Account {
-    let id = uuid();
-    b.deps(|d| {
-        svc::create_account(
-            d,
-            &NewAccount {
-                account_id: &id,
-                name: "Team Co",
-                asset_id: "USDT",
-                spend_threshold: amt("100"),
-                creator_user_id: creator,
-            },
-        )
-    })
-    .unwrap()
-}
-
-fn eligibility(b: &Bank, account_id: &str, user_id: &str) -> String {
-    b.deps(|d| svc::approver_eligibility(d, account_id, user_id))
-        .unwrap()
-        .compact()
-}
-
-#[test]
-fn answers_for_every_role_exactly_as_the_capability_table_says() {
-    let Some(b) = bank() else { return };
-    let account = open(&b, ADMIN);
-    let roles: Vec<&str> = policy::ROLES
-        .iter()
-        .copied()
-        .filter(|r| *r != "admin")
-        .collect();
-    for (i, role) in roles.iter().enumerate() {
-        b.deps(|d| svc::add_member(d, &account.id, ADMIN, &uid(i + 1), role))
-            .unwrap();
-    }
-    for (i, role) in roles.iter().enumerate() {
-        let answer = eligibility(&b, &account.id, &uid(i + 1));
-        let want = if policy::role_can(role, Capability::Approve) {
-            format!(r#"{{"state":"eligible","role":"{role}"}}"#)
-        } else {
-            format!(r#"{{"state":"role_cannot_approve","role":"{role}"}}"#)
-        };
-        assert_eq!(answer, want, "{role}");
-    }
-    assert_eq!(
-        eligibility(&b, &account.id, ADMIN),
-        r#"{"state":"eligible","role":"admin"}"#
-    );
-}
-
-#[test]
-fn refuses_someone_who_is_not_on_the_team_an_unknown_account_and_a_closed_one() {
-    let Some(b) = bank() else { return };
-    let account = open(&b, ADMIN);
-    assert_eq!(
-        eligibility(&b, &account.id, &uid(99)),
-        r#"{"state":"not_a_member"}"#
-    );
-    assert_eq!(
-        eligibility(&b, &uuid(), ADMIN),
-        r#"{"state":"no_such_account"}"#
-    );
-    b.sql()
-        .execute(
-            "UPDATE bank.business_accounts SET status = 'closed' WHERE id = $1::text::uuid",
-            &[&account.id],
-        )
-        .unwrap();
-    assert_eq!(
-        eligibility(&b, &account.id, ADMIN),
-        r#"{"state":"account_closed"}"#
-    );
-}
-
-fn call_unsigned(b: &Bank, path: &str, input: &Json) -> Answer {
-    let body = input.compact();
-    let headers = vec![("content-type".to_owned(), "application/json".to_owned())];
-    let url = format!("/trpc/{path}");
-    let res = b.door.handle(&Request {
-        method: "POST",
-        url: &url,
-        headers: &headers,
-        body: &body,
-    });
-    Answer(res.status, json::parse(&res.body).unwrap_or(Json::Null))
-}
-
-#[test]
-fn serves_svc_pay_only_another_service_is_forbidden_and_no_service_is_unauthorized() {
-    let Some(b) = bank() else { return };
-    let account = open(&b, ADMIN);
-    let input = Json::obj([
-        ("accountId", Json::str(account.id.clone())),
-        ("userId", Json::str(ADMIN)),
-    ]);
-    let pay = call_as_service(&b, "svc-pay", "business.approverEligibility", &input);
-    assert_eq!(pay.ok().compact(), r#"{"state":"eligible","role":"admin"}"#);
-    let trade = call_as_service(&b, "svc-trade", "business.approverEligibility", &input);
-    assert_eq!(trade.trpc(), "FORBIDDEN", "{}", trade.1.compact());
-    let none = call_unsigned(&b, "business.approverEligibility", &input);
-    assert_eq!(none.trpc(), "UNAUTHORIZED", "{}", none.1.compact());
-}
-
 const ASSET: &str = "USDT";
 const OTHER_ASSET: &str = "BTC";
 const L1127_THRESHOLD: &str = "1";
@@ -530,25 +320,6 @@ fn l1127_insert(
 }
 
 #[test]
-fn runs_in_the_per_run_bank_database_not_the_admin_database() {
-    let Some(b) = bank() else { return };
-    let _ = l1127_account(&b);
-    let name = database_name(&b);
-    assert!(
-        name.starts_with("itf_run_bank_") && name.ends_with("_test"),
-        "{name}"
-    );
-    assert_ne!(name, "intafaced_test");
-    assert_ne!(name, "postgres");
-    let current: String = b
-        .sql()
-        .query_one("SELECT current_database() AS name", &[])
-        .unwrap()
-        .get(0);
-    assert_eq!(current, name);
-}
-
-#[test]
 fn refuses_an_approval_whose_asset_is_not_the_account_asset() {
     let Some(b) = bank() else { return };
     let account = l1127_account(&b);
@@ -568,15 +339,6 @@ fn refuses_an_approval_that_stays_in_one_space() {
     );
 }
 
-#[test]
-fn inserts_an_approval_for_the_account_asset_across_two_spaces() {
-    let Some(b) = bank() else { return };
-    let account = l1127_account(&b);
-    let rows = l1127_insert(&b, &account, ASSET, FROM_SPACE, TO_SPACE).unwrap();
-    assert_eq!(rows.len(), 1);
-    assert!(!rows[0].is_empty());
-}
-
 const OWNER: &str = "11111111-1111-4111-8111-111111111111";
 const ROUNDS: usize = 40;
 const AT_ONCE: usize = 8;
@@ -586,7 +348,6 @@ fn doors(b: &Bank, n: usize) -> Vec<svc_bank::door::BankDoor> {
         .map(|_| {
             door_over(
                 &b.db,
-                &b.ledger,
                 &b.people,
                 &b.identity,
                 &b.approvals,

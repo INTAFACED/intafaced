@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-const ALLOWED: [(&str, &str); 6] = [
+const ALLOWED: [(&str, &str); 5] = [
     (
         "svc-ledger/src/posting/mod.rs",
         "ledger_tx_outbox's own relay, until svc-ledger moves onto service-kit's outbox",
@@ -22,10 +22,6 @@ const ALLOWED: [(&str, &str); 6] = [
     (
         "svc-bank/src/transfers/notices.rs",
         "svc-bank's transfer notices, until svc-bank moves onto service-kit's outbox",
-    ),
-    (
-        "svc-bank/src/loans/ports.rs",
-        "svc-bank's loan events, until svc-bank moves onto service-kit's outbox",
     ),
 ];
 
@@ -200,37 +196,4 @@ fn each_outbox_migration_is_the_kit_table() {
         seen += 1;
     }
     assert!(seen >= 1, "no service's migrations create an event outbox");
-}
-
-#[test]
-fn reads_the_publish_that_lost_a_billed_settlement() {
-    let lost = "        if result.amount > Amount::ZERO {
-            let envelope = usage_settled_envelope(m, &result, &session.user_id, now)
-                .map_err(|e| MeterError::Store(StoreError::new(e, None)))?;
-            m.bus
-                .publish(USAGE_SETTLED, &result.charge_key, &envelope)
-                .map_err(|e| MeterError::Store(StoreError::new(e, None)))?;
-        }";
-    assert_eq!(own_publishes(lost), [(5, "calls the bus itself")]);
-    assert_eq!(
-        own_publishes("    x.m.bus.publish(subject, key, &env).map_err(RunError::Other)"),
-        [(1, "calls the bus itself")]
-    );
-    assert_eq!(
-        own_publishes(
-            "use service_kit::nats::JetStream;\nfn f(js: &JetStream) { js.publish(s, k, b); }"
-        ),
-        [(2, "publishes beside the JetStream client")]
-    );
-    assert_eq!(
-        own_publishes("impl Bus for NatsBus {\n}\nimpl crate::ports::Bus for Other {}"),
-        [
-            (1, "implements a bus of its own"),
-            (3, "implements a bus of its own")
-        ]
-    );
-    assert!(
-        own_publishes("    lessons.publish(input, op, now)?;\n    // m.bus.publish(x)").is_empty()
-    );
-    assert!(own_publishes("    let n = OUTBOX.send(pool, m.bus.as_ref(), &key);").is_empty());
 }

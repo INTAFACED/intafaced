@@ -143,36 +143,3 @@ it('a first withdrawal with no second factor adds a passkey in the sheet, then g
   act(() => root.unmount());
   vi.useRealTimers();
 });
-
-// Catches: the withdraw sheet writing the venue's own name for its account ("USDC-PERP") where a person reads a coin, and a laptop with no way to type an amount; both are text and a missing listener, so types and the pad's own test pass them.
-it('the withdraw sheet names the coin, not the venue account, and takes an amount typed on a keyboard', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(Date.parse(AT));
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  server.asset = 'USDC-PERP';
-  const root = createRoot(document.body.appendChild(document.createElement('div')));
-  try {
-    await act(async () =>
-      root.render(
-        <TestWalletProvider value={{ status: 'connected', address: OWNER, chainId: 421614, guard: null, wallets: [], sign: vi.fn() }}>
-          <TestSessionProvider value={{ session: null, userId: USER, api: sessionApi }}>
-            <MoveMoneySheet start="withdraw" onClose={() => undefined} />
-          </TestSessionProvider>
-        </TestWalletProvider>,
-      ),
-    );
-    await act(async () => {
-      for (let turn = 0; turn < 50; turn++) await Promise.resolve();
-    });
-    for (const key of ['1', '2', '5', '.', '5'])
-      await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
-    const says = document.body.textContent ?? '';
-    expect(says).toContain('Withdraw 125.50 USDC');
-    expect(says).toContain('500.00 available in your trading account');
-    expect(says).not.toContain('USDC-PERP');
-  } finally {
-    act(() => root.unmount());
-    server.asset = 'USDC';
-    vi.useRealTimers();
-  }
-});

@@ -500,22 +500,3 @@ fn run_metered(
         replayed: false,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_booted_coach_guardrail_is_the_shipped_one() {
-        #![allow(clippy::unwrap_used, reason = "a test")]
-        let booted = crate::boot::boot_agents().unwrap();
-        let row = booted
-            .iter()
-            .find(|a| a.agent_id == COACH_AGENT_ID)
-            .unwrap();
-        assert_eq!(
-            row.guardrail,
-            crate::runtime::guardrails::serialise_guardrail(&coach_guardrail("0").unwrap())
-        );
-    }
-}

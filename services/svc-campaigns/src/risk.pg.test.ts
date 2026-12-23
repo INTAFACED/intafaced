@@ -12,13 +12,13 @@ import {
   parseAmount,
   recipes,
   rewardOwedAccount,
-  rewardsEngine,
   userAvailable,
   type MemoryLedgerBook,
   type PostRequest,
   type RewardCeiling,
   stampPostAttempts,
 } from '@intafaced/ledger-client';
+import { bookOwnFees } from '@intafaced/ledger-client/testing/own-fees';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput, CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
@@ -181,10 +181,7 @@ let risk: RiskService;
 let seeds = 0;
 async function seed(engine: string, wallet: string) {
   const ref = `seed-${(seeds += 1)}`;
-  await book.post(recipes.deposit({ userId: FUNDER, assetId: 'USDC', amount: parseAmount(engine), rail: 'test', railRef: ref }));
-  await book.post(
-    recipes.feeCharge({ chargeId: ref, userId: FUNDER, module: 'trade', mode: 'asset', assetId: 'USDC', amount: parseAmount(engine) }),
-  );
+  await bookOwnFees(book, { module: 'trade', assetId: 'USDC', amount: engine, ref });
   await book.post(recipes.sweepFeesToRewards({ windowId: ref, sourceModule: 'trade', assetId: 'USDC', amount: parseAmount(engine) }));
   const a = parseAmount(wallet);
   await book.post(
@@ -393,38 +390,6 @@ if (!db) {
       await invariant();
     });
 
-    it('revokes: an owed reward cancelled once, a paid one recorded and never pulled back, the account flagged (#4)', async () => {
-      const paid = await earn(ABUSER);
-      expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });
-      expect((await rowOf(paid.rewardKey)).state).toBe('paid');
-      const owed = await earn(ABUSER, { forwarded: false });
-      expect((await rowOf(owed.rewardKey)).state).toBe('owed');
-      await risk.recordSignal({ kind: 'device', subject: 'device:TEST-3', accountIds: [ABUSER] }, A);
-      await risk.recordSignal({ kind: 'duplicate_account', subject: 'dup:TEST-3', accountIds: [ABUSER] }, A);
-      await expect(makeRisk({ window: null }).revoke({ accountId: ABUSER, reason: 'TEST abuse', actor: A })).rejects.toMatchObject({
-        code: 'campaigns.appeal_window_unset',
-      });
-      expect((await rowOf(owed.rewardKey)).state).toBe('owed');
-      expect((await risk.caseOf(ABUSER)).flagged).toBe(false);
-      const engineBefore = (await book.balance(rewardsEngine('USDC'))).amount;
-      const c = await risk.revoke({ accountId: ABUSER, reason: 'TEST abuse', actor: A });
-      expect(c).toMatchObject({ flagged: true, revokedBy: A, paidUnrecoverable: [{ asset: 'USDC', amount: '10' }] });
-      expect(c.rewards.find((r) => r.rewardKey === owed.rewardKey)?.state).toBe('cancelled');
-      expect(c.rewards.find((r) => r.rewardKey === paid.rewardKey)?.state).toBe('paid');
-      const rewardId = ledgerRewardId((await rowOf(owed.rewardKey)).campaign_id, owed.rewardKey);
-      expect(wire.mode.posts.filter((k) => k === `campaigns:reclaim:${rewardId}`)).toHaveLength(1);
-      expect((await book.balance(rewardsEngine('USDC'))).amount - engineBefore).toBe(parseAmount('10'));
-      const again = await risk.revoke({ accountId: ABUSER, reason: 'TEST again', actor: B });
-      expect(again.revokedBy).toBe(A);
-      expect(wire.mode.posts.filter((k) => k.startsWith('campaigns:reclaim:'))).toHaveLength(1);
-      expect(again.actions.filter((a) => a.action === 'cancel')).toHaveLength(1);
-      expect(again.actions.filter((a) => a.action === 'record_paid')).toHaveLength(1);
-      expect(await drawnOf((await rowOf(owed.rewardKey)).campaign_id)).toBe(0n);
-      expect(await payer.pass()).toEqual({ sent: 0, paid: 0 });
-      expect(world.transfers).toHaveLength(1);
-      await invariant();
-    });
-
     it('a reclaim whose answer is lost or refused stays reclaiming, is never paid, and posts the same key once it can (#4)', async () => {
       const owed = await earn(ABUSER, { forwarded: false });
       await risk.recordSignal({ kind: 'device', subject: 'device:TEST-4', accountIds: [ABUSER] }, A);
@@ -516,24 +481,6 @@ if (!db) {
       expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });
       expect(world.transfers.map((t) => t.units)).toEqual([10_000_000n]);
       expect((await rowOf(held.rewardKey)).state).toBe('paid');
-      await invariant();
-    });
-
-    it('a frozen account’s reward is withheld with the cause on its case, nothing owed (#6)', async () => {
-      expect(await risk.judge(FROZEN_ONE)).toEqual({ kind: 'withhold', reason: 'account.frozen' });
-      const [c] = await db.sql<{ id: string }[]>`SELECT id FROM campaigns.campaigns LIMIT 1`;
-      const made = c ? c.id : (await campaigns.create({ definition: definition(), actor: A })).id;
-      const key = `task:${made}:${FROZEN_ONE}:once`;
-      await db.sql`
-        INSERT INTO campaigns.reward_intents (reward_key, campaign_id, account_id, period, asset, amount, state, form)
-        VALUES (${key}, ${made}, ${FROZEN_ONE}, 'once', 'USDC', 1, 'qualified', 'paid')`;
-      await saga.attempt(key);
-      expect(await rowOf(key)).toMatchObject({ state: 'withheld', reason: 'account.frozen' });
-      expect(postsFor(key, made)).toEqual([]);
-      expect((await risk.queue()).rows.find((r) => r.accountId === FROZEN_ONE)).toMatchObject({ causes: ['account.frozen'] });
-      expect((await risk.caseOf(FROZEN_ONE)).causes).toEqual(['account.frozen']);
-      people.delete(OTHER);
-      expect(await risk.judge(OTHER)).toEqual({ kind: 'wait', reason: 'campaigns.participant_unread' });
       await invariant();
     });
 

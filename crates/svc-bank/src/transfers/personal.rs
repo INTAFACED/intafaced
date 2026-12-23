@@ -2,20 +2,56 @@ use postgres::{GenericClient, Row, Transaction};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
-use service_kit::trpc::TrpcError;
 
-use super::moves::{self, Failed, Made};
+use super::moves;
 use super::notices::TransferPosted;
 use super::review::{self, HeldView, ReviewRow};
-use super::{Deps, holds, ports, requests, safety, schedules, step_up, terms};
+use super::{Deps, safety, schedules, step_up, terms};
 use crate::errors::Refusal;
 use crate::partner::custody::Held;
 use crate::partner::{AccountRef, Move, refuse};
 use crate::spaces::shared::assert_may_take_out;
 use crate::spaces::space::{self, at, in_tx, pg, with};
 
+const NOTE_MAX: usize = 140;
+const REFERENCE_MAX: usize = 64;
 const NOTICE_RETRY_AFTER_MS: i64 = 30_000;
-pub const POST_IN_FLIGHT_BOUND_MS: i64 = 7 * 60 * 1000;
+
+fn plain_note(value: Option<&str>) -> Result<Option<String>, Refusal> {
+    let Some(v) = value else { return Ok(None) };
+    let note = v.trim();
+    if note.is_empty() {
+        return Ok(None);
+    }
+    if note.chars().count() > NOTE_MAX || note.chars().any(|c| c <= '\u{1f}' || c == '\u{7f}') {
+        return Err(refuse(
+            "bank.personal_note_invalid",
+            format!(
+                "A payment note is plain text up to {NOTE_MAX} characters (bank.personal_note_invalid)"
+            ),
+        ));
+    }
+    Ok(Some(note.to_owned()))
+}
+
+fn plain_reference(value: Option<&str>) -> Result<Option<String>, Refusal> {
+    let Some(v) = value else { return Ok(None) };
+    let reference = v.trim();
+    if reference.is_empty() {
+        return Ok(None);
+    }
+    if reference.encode_utf16().count() > REFERENCE_MAX
+        || !reference.bytes().all(|b| (0x20..=0x7e).contains(&b))
+    {
+        return Err(refuse(
+            "bank.personal_reference_invalid",
+            format!(
+                "A payment reference is printable text up to {REFERENCE_MAX} characters (bank.personal_reference_invalid)"
+            ),
+        ));
+    }
+    Ok(Some(reference.to_owned()))
+}
 
 pub fn send_key(transfer_id: &str) -> String {
     moves::bank_transfer_key("p2p", transfer_id, 0)
@@ -205,27 +241,6 @@ impl TransferView {
             })
     }
 
-    pub fn receipt(&self) -> Json {
-        Json::obj([
-            ("ledgerTxId", opt(self.ledger_tx_id.as_ref())),
-            ("partnerMove", self.partner_move_json()),
-            ("transferId", Json::str(self.transfer_id.clone())),
-            ("createdAt", Json::str(self.created_at.iso())),
-            ("fromHandle", opt(self.from_handle.as_ref())),
-            ("toHandle", opt(self.to_handle.as_ref())),
-            (
-                "handlesBlocker",
-                self.handles_blocker.map_or(Json::Null, Json::str),
-            ),
-            ("fee", Json::Null),
-            ("status", Json::str("posted")),
-            ("amount", Json::str(format_amount(self.amount))),
-            ("assetId", Json::str(self.asset_id.clone())),
-            ("note", opt(self.note.as_ref())),
-            ("reference", opt(self.reference.as_ref())),
-        ])
-    }
-
     pub fn sent(&self) -> Json {
         Json::obj([
             ("ledgerTxId", opt(self.ledger_tx_id.as_ref())),
@@ -277,25 +292,6 @@ fn transfer_not_found(id: &str) -> Refusal {
         "bank.personal_transfer_not_found",
         format!("Transfer {id} not found (bank.personal_transfer_not_found)"),
     )
-}
-
-pub fn get(d: &Deps<'_>, actor: &str, ledger_tx_id: &str) -> Result<TransferView, Refusal> {
-    let rows = with(d.store, |c| {
-        c.query(
-            &format!(
-                "SELECT {COLS} FROM bank.personal_transfers \
-                 WHERE (ledger_tx_id = $1 OR partner_move_id = $1) AND status = 'posted' \
-                 AND (from_user_id = $2 OR to_user_id = $2)"
-            ),
-            &[&ledger_tx_id, &actor],
-        )
-        .map_err(|e| pg(&e))
-    })?;
-    let row = transfer_rows(&rows)?
-        .into_iter()
-        .next()
-        .ok_or_else(|| transfer_not_found(ledger_tx_id))?;
-    transfer_view(d, &row)
 }
 
 pub fn by_id(
@@ -362,12 +358,12 @@ pub fn sent_status(d: &Deps<'_>, user_id: &str, transfer_id: &str) -> Result<Jso
             &row.asset_id,
             row.amount,
         )? {
-            row = mark_posted(d, transfer_id, "partner_move_id", &moved.id)?;
+            row = mark_posted(d, transfer_id, &moved.id)?;
             if row.status == "posted" && row.announced_at.is_none() {
                 announce_posted(d, &row);
             }
         } else {
-            log_adopt_mismatch(&row, &moved.id, None);
+            log_adopt_mismatch(&row, &moved.id);
         }
     }
     let completed = row.status == "posted";
@@ -408,17 +404,14 @@ pub fn sent_status(d: &Deps<'_>, user_id: &str, transfer_id: &str) -> Result<Jso
     ]))
 }
 
-pub fn abandon(d: &Deps<'_>, transfer_id: &str, request_id: Option<&str>) -> Result<(), Refusal> {
+pub fn abandon(d: &Deps<'_>, transfer_id: &str) -> Result<(), Refusal> {
     with(d.store, |c| {
         c.execute(
             "DELETE FROM bank.personal_transfers WHERE transfer_id = $1 AND status = 'reserved'",
             &[&transfer_id],
         )
         .map_err(|e| pg(&e))?;
-        match request_id {
-            Some(r) => requests::release_claim(c, r, transfer_id),
-            None => Ok(()),
-        }
+        Ok(())
     })
 }
 
@@ -430,46 +423,6 @@ pub fn snapshot_handles(d: &Deps<'_>, from: &str, to: &str) -> (Option<String>, 
         (Ok(f), Ok(t)) => (f, t),
         _ => (None, None),
     }
-}
-
-pub fn booked_send_matches(
-    d: &Deps<'_>,
-    tx: &crate::spaces::ports::LedgerTx,
-    from_space_id: &str,
-    to_user_id: &str,
-    asset_id: &str,
-    amount: Amount,
-) -> Result<bool, Refusal> {
-    if tx.entries.len() != 2 {
-        return Ok(false);
-    }
-    let from = with(d.store, |c| space::get(c, from_space_id))?;
-    if from.asset_id != asset_id {
-        return Ok(false);
-    }
-    let Some(dest) = with(d.store, |c| moves::find_primary(c, to_user_id, asset_id))? else {
-        return Ok(false);
-    };
-    let from_id = d
-        .ledger
-        .account_id(&from.ledger_account())
-        .map_err(Refusal::Other)?;
-    let to_id = d
-        .ledger
-        .account_id(&dest.ledger_account())
-        .map_err(Refusal::Other)?;
-    if from_id.is_empty() || to_id.is_empty() {
-        return Ok(false);
-    }
-    let leg = |dir: &str, acct: &str| {
-        tx.entries.iter().any(|e| {
-            e.direction == dir
-                && e.account_id == acct
-                && e.asset_id == asset_id
-                && e.amount == amount
-        })
-    };
-    Ok(leg("credit", &from_id) && leg("debit", &to_id))
 }
 
 pub fn held_for_review(
@@ -529,7 +482,6 @@ pub struct SendInput<'a> {
     pub note: Option<&'a str>,
     pub reference: Option<&'a str>,
     pub request_id: Option<&'a str>,
-    pub reviewed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -546,56 +498,14 @@ pub enum Sent {
 pub struct SendFailed {
     pub refusal: Refusal,
     pub definite: bool,
-    pub code: Option<String>,
-}
-
-fn code_of(r: &Refusal) -> Option<String> {
-    match r {
-        Refusal::Bank(e) => Some(e.row.code.to_owned()),
-        Refusal::Trpc(e) => e.cause.clone(),
-        Refusal::Other(_) => None,
-    }
 }
 
 impl From<Refusal> for Box<SendFailed> {
     fn from(refusal: Refusal) -> Box<SendFailed> {
         let definite =
             matches!(&refusal, Refusal::Bank(e) if e.row.code != "bank.partner_reply_lost");
-        let code = code_of(&refusal);
-        Box::new(SendFailed {
-            refusal,
-            definite,
-            code,
-        })
+        Box::new(SendFailed { refusal, definite })
     }
-}
-
-fn move_failure(f: Failed) -> Box<SendFailed> {
-    if let Some(post) = &f.post {
-        let definite = post.proves_not_committed();
-        if definite && post.code() == Some("ledger.frozen") {
-            return Box::new(SendFailed {
-                refusal: Refusal::Trpc(TrpcError::caused(
-                    "PRECONDITION_FAILED",
-                    "ledger.frozen",
-                    "ledger.frozen",
-                )),
-                definite,
-                code: Some("ledger.frozen".to_owned()),
-            });
-        }
-        let code = post.code().map(str::to_owned);
-        return Box::new(SendFailed {
-            code,
-            refusal: f.refusal,
-            definite,
-        });
-    }
-    let booked =
-        matches!(&f.refusal, Refusal::Bank(e) if e.row.code == "bank.personal_transfer_conflict");
-    let mut out = Box::<SendFailed>::from(f.refusal);
-    out.definite &= !booked;
-    out
 }
 
 fn transfer_conflict(transfer_id: &str) -> Refusal {
@@ -640,8 +550,8 @@ pub(crate) fn lock_sender(
 
 pub fn send(d: &Deps<'_>, i: &SendInput<'_>) -> Result<Sent, Box<SendFailed>> {
     let now = d.now;
-    let note = requests::plain_note(i.note)?;
-    let reference = requests::plain_reference(i.reference)?;
+    let note = plain_note(i.note)?;
+    let reference = plain_reference(i.reference)?;
     let request_id = i.request_id;
     let to_user_id = i.to_user_id.trim();
     let from = with(d.store, |c| space::get(c, i.from_space_id))?;
@@ -649,7 +559,7 @@ pub fn send(d: &Deps<'_>, i: &SendInput<'_>) -> Result<Sent, Box<SendFailed>> {
         return Err(refuse("bank.not_owner", "Not your space").into());
     }
     let partner = d.custody.bank_for(i.actor_user_id);
-    if partner.is_some() && request_id.is_some() {
+    if request_id.is_some() {
         return Err(moves::partner_path_not_built().into());
     }
     let ask = review::SendAsk {
@@ -663,9 +573,7 @@ pub fn send(d: &Deps<'_>, i: &SendInput<'_>) -> Result<Sent, Box<SendFailed>> {
         request_id,
     };
 
-    if !i.reviewed
-        && let Some(held) = hold_for_review(d, i.transfer_id, &ask)?
-    {
+    if let Some(held) = hold_for_review(d, i.transfer_id, &ask)? {
         return Ok(Sent::Held(held));
     }
 
@@ -695,20 +603,6 @@ pub fn send(d: &Deps<'_>, i: &SendInput<'_>) -> Result<Sent, Box<SendFailed>> {
                 return Err(transfer_conflict(i.transfer_id));
             }
             return Ok(existing);
-        }
-        if let Some(r) = request_id {
-            requests::claim(
-                tx,
-                &requests::Claim {
-                    request_id: r,
-                    transfer_id: i.transfer_id,
-                    payer_user_id: i.actor_user_id,
-                    to_user_id,
-                    asset_id: &from.asset_id,
-                    amount: i.amount,
-                    now,
-                },
-            )?;
         }
         let fee = terms::assert_within_terms(tx, i.actor_user_id, &from.asset_id, i.amount, now)?;
         let (from_handle, to_handle) = snapshot_handles(d, i.actor_user_id, to_user_id);
@@ -741,125 +635,34 @@ pub fn send(d: &Deps<'_>, i: &SendInput<'_>) -> Result<Sent, Box<SendFailed>> {
                 ],
             )
             .map_err(|e| pg(&e))?;
-        let row = rows
-            .first()
+        rows.first()
             .map(TransferRow::from_row)
             .transpose()?
-            .ok_or_else(|| Refusal::Other("the reservation returned no row".to_owned()))?;
-        if partner.is_none() {
-            holds::decide(
-                tx,
-                holds::hold_days(d),
-                &holds::Decide {
-                    transfer_id: i.transfer_id,
-                    payer_user_id: i.actor_user_id,
-                    recipient_user_id: to_user_id,
-                    asset_id: &from.asset_id,
-                    amount: i.amount,
-                    request_id,
-                    now,
-                },
-            )?;
-        }
-        Ok(row)
+            .ok_or_else(|| Refusal::Other("the reservation returned no row".to_owned()))
     })?;
 
-    if reserved.status == "posted" && reserved.partner_move_id.is_some() {
+    if reserved.status == "posted" {
         if reserved.announced_at.is_none() {
             announce_posted(d, &reserved);
         }
         return Ok(Sent::Posted(transfer_view(d, &reserved)?));
     }
-    if reserved.status == "posted"
-        && let Some(tx_id) = &reserved.ledger_tx_id
-    {
-        if let Some(r) = &reserved.request_id {
-            requests::finish(d, r, i.transfer_id, tx_id)?;
-        }
-        if reserved.announced_at.is_none() {
-            announce_posted(d, &reserved);
-        }
-        if !hold_received(d, &reserved.transfer_id) {
-            credit_posted(d, &reserved, tx_id);
-        }
-        return Ok(Sent::Posted(transfer_view(d, &reserved)?));
-    }
-
-    if let Some(p) = &partner {
-        return send_at_partner(d, p, i.transfer_id, &ask).map(Sent::Posted);
-    }
-
-    let ledger_tx_id = match moves::transfer_to_user_outcome(
-        d,
-        i.transfer_id,
-        i.from_space_id,
-        to_user_id,
-        i.amount,
-    ) {
-        Ok(moved) => match moved.made {
-            Made::Ledger(id) => id,
-            Made::Partner(_) => {
-                return Err(Refusal::Other(format!(
-                    "send {} was moved by the partner, not the ledger",
-                    i.transfer_id
-                ))
-                .into());
-            }
-        },
-        Err(f) => {
-            let failed = move_failure(*f);
-            if failed.definite {
-                abandon(d, i.transfer_id, request_id)?;
-                return Err(failed);
-            }
-            let Some(already) = d
-                .ledger
-                .tx_by_key(&send_key(i.transfer_id))
-                .map_err(Refusal::Other)?
-            else {
-                return Err(failed);
-            };
-            if !booked_send_matches(
-                d,
-                &already,
-                i.from_space_id,
-                to_user_id,
-                &from.asset_id,
-                i.amount,
-            )? {
-                return Err(not_this_send(i.transfer_id).into());
-            }
-            already.id
-        }
-    };
-
-    let row = mark_posted(d, i.transfer_id, "ledger_tx_id", &ledger_tx_id)?;
-    if let Some(r) = request_id {
-        requests::finish(d, r, i.transfer_id, &ledger_tx_id)?;
-    }
-    if row.status == "posted" && row.announced_at.is_none() {
-        announce_posted(d, &row);
-    }
-    if row.status == "posted" && !hold_received(d, &row.transfer_id) {
-        credit_posted(d, &row, &ledger_tx_id);
-    }
-    Ok(Sent::Posted(transfer_view(d, &row)?))
+    move_reserved(d, partner.as_ref(), i.transfer_id, &ask).map(Sent::Posted)
 }
 
 fn mark_posted(
     d: &Deps<'_>,
     transfer_id: &str,
-    column: &str,
-    id: &str,
+    partner_move_id: &str,
 ) -> Result<TransferRow, Refusal> {
     let rows = with(d.store, |c| {
         c.query(
             &format!(
-                "UPDATE bank.personal_transfers SET status = 'posted', {column} = $2, posted_at = {} \
+                "UPDATE bank.personal_transfers SET status = 'posted', partner_move_id = $2, posted_at = {} \
                  WHERE transfer_id = $1 AND status = 'reserved' RETURNING {COLS}",
                 at("$3")
             ),
-            &[&transfer_id, &id, &d.now.0],
+            &[&transfer_id, &partner_move_id, &d.now.0],
         )
         .map_err(|e| pg(&e))
     })?;
@@ -869,77 +672,32 @@ fn mark_posted(
     }
 }
 
-fn hold_received(d: &Deps<'_>, transfer_id: &str) -> bool {
-    match holds::place_for(d, transfer_id, d.now) {
-        Ok(held) => held,
-        Err(e) => {
-            log(
-                "bank.received_hold_after_send_failed",
-                vec![
-                    ("transferId", Json::str(transfer_id)),
-                    ("detail", Json::str(refusal_text(&e))),
-                ],
-            );
-            true
-        }
-    }
-}
-
-fn credit_posted(d: &Deps<'_>, row: &TransferRow, ledger_tx_id: &str) {
-    let Some(hook) = d.w.credit_posted.as_ref() else {
-        return;
-    };
-    let credit = super::ports::IncomingCredit {
-        transfer_id: row.transfer_id.clone(),
-        from_user_id: row.from_user_id.clone(),
-        to_user_id: row.to_user_id.clone(),
-        asset_id: row.asset_id.clone(),
-        amount: row.amount,
-        ledger_tx_id: ledger_tx_id.to_owned(),
-        posted_at: row.posted_at.unwrap_or(row.created_at),
-    };
-    if let Err(e) = hook.credit_posted(d, &credit) {
-        log(
-            "bank.sorter_after_send_failed",
-            vec![
-                ("transferId", Json::str(row.transfer_id.clone())),
-                ("detail", Json::str(refusal_text(&e))),
-            ],
-        );
-    }
-}
-
-fn send_at_partner(
+fn move_reserved(
     d: &Deps<'_>,
-    partner: &Held<'_>,
+    partner: Option<&Held<'_>>,
     transfer_id: &str,
     ask: &review::SendAsk<'_>,
 ) -> Result<TransferView, Box<SendFailed>> {
-    let moved = match moves::transfer_to_user_outcome(
+    let moved = match moves::transfer_to_user(
         d,
         transfer_id,
         ask.from_space_id,
         ask.to_user_id,
         ask.amount,
     ) {
-        Ok(m) => match m.made {
-            Made::Partner(mv) => mv,
-            Made::Ledger(_) => {
-                return Err(Refusal::Other(format!(
-                    "send {transfer_id} was posted to the ledger, not moved by the partner"
-                ))
-                .into());
-            }
-        },
-        Err(f) => {
-            let failed = move_failure(*f);
+        Ok(m) => m,
+        Err(r) => {
+            let booked =
+                matches!(&r, Refusal::Bank(e) if e.row.code == "bank.personal_transfer_conflict");
+            let mut failed = Box::<SendFailed>::from(r);
+            failed.definite &= !booked;
             if !failed.definite {
                 return Err(failed);
             }
-            match partner.move_by_key(&send_key(transfer_id)) {
+            match partner.and_then(|p| p.move_by_key(&send_key(transfer_id))) {
                 Some(prior) => prior,
                 None => {
-                    abandon(d, transfer_id, None)?;
+                    abandon(d, transfer_id)?;
                     return Err(failed);
                 }
             }
@@ -955,7 +713,7 @@ fn send_at_partner(
     )? {
         return Err(not_this_send(transfer_id).into());
     }
-    let row = mark_posted(d, transfer_id, "partner_move_id", &moved.id)?;
+    let row = mark_posted(d, transfer_id, &moved.id)?;
     if row.status == "posted" && row.announced_at.is_none() {
         announce_posted(d, &row);
     }
@@ -981,23 +739,12 @@ fn partner_move_is_send(
     Ok(same(&mv.from, &from) && same(&mv.to, &to) && mv.amount == amount)
 }
 
-fn log_adopt_mismatch(row: &TransferRow, tx_id: &str, err: Option<&Refusal>) {
+fn log_adopt_mismatch(row: &TransferRow, partner_move_id: &str) {
     log(
         "bank.personal_transfer_adopt_mismatch",
         vec![
             ("transferId", Json::str(row.transfer_id.clone())),
-            ("requestId", opt(row.request_id.as_ref())),
-            ("ledgerTxId", Json::str(tx_id)),
-            (
-                "detail",
-                err.map_or(Json::Null, |e| {
-                    Json::str(match e {
-                        Refusal::Bank(_) => "BankError",
-                        Refusal::Trpc(_) => "TRPCError",
-                        Refusal::Other(_) => "Error",
-                    })
-                }),
-            ),
+            ("partnerMoveId", Json::str(partner_move_id)),
         ],
     );
 }
@@ -1018,51 +765,22 @@ fn sweep_stale(d: &Deps<'_>, user_id: &str) -> Result<(), Refusal> {
     let partner = d.custody.bank_for(user_id);
     for row in transfer_rows(&rows)? {
         let key = send_key(&row.transfer_id);
-        if let Some(p) = &partner {
-            let Some(moved) = p.move_by_key(&key) else {
-                abandon(d, &row.transfer_id, row.request_id.as_deref())?;
-                continue;
-            };
-            if !partner_move_is_send(
-                d,
-                &moved,
-                &row.from_space_id,
-                &row.to_user_id,
-                &row.asset_id,
-                row.amount,
-            )? {
-                log_adopt_mismatch(&row, &moved.id, None);
-                continue;
-            }
-            mark_posted(d, &row.transfer_id, "partner_move_id", &moved.id)?;
-            continue;
-        }
-        let Some(posted) = d.ledger.tx_by_key(&key).map_err(Refusal::Other)? else {
-            abandon(d, &row.transfer_id, row.request_id.as_deref())?;
+        let Some(moved) = partner.as_ref().and_then(|p| p.move_by_key(&key)) else {
+            abandon(d, &row.transfer_id)?;
             continue;
         };
-        match booked_send_matches(
+        if !partner_move_is_send(
             d,
-            &posted,
+            &moved,
             &row.from_space_id,
             &row.to_user_id,
             &row.asset_id,
             row.amount,
-        ) {
-            Ok(true) => {}
-            Ok(false) => {
-                log_adopt_mismatch(&row, &posted.id, None);
-                continue;
-            }
-            Err(e) => {
-                log_adopt_mismatch(&row, &posted.id, Some(&e));
-                continue;
-            }
+        )? {
+            log_adopt_mismatch(&row, &moved.id);
+            continue;
         }
-        mark_posted(d, &row.transfer_id, "ledger_tx_id", &posted.id)?;
-        if let Some(r) = &row.request_id {
-            requests::finish(d, r, &row.transfer_id, &posted.id)?;
-        }
+        mark_posted(d, &row.transfer_id, &moved.id)?;
     }
     Ok(())
 }
@@ -1087,20 +805,6 @@ fn hold_for_review(
         lock_sender(tx, ask.actor_user_id, ask.asset_id)?;
         if by_id(tx, transfer_id)?.is_some() {
             return Ok(None);
-        }
-        if let Some(r) = ask.request_id {
-            requests::claim(
-                tx,
-                &requests::Claim {
-                    request_id: r,
-                    transfer_id,
-                    payer_user_id: ask.actor_user_id,
-                    to_user_id: ask.to_user_id,
-                    asset_id: ask.asset_id,
-                    amount: ask.amount,
-                    now: d.now,
-                },
-            )?;
         }
         terms::assert_within_terms(tx, ask.actor_user_id, ask.asset_id, ask.amount, d.now)?;
         let (from_handle, to_handle) = snapshot_handles(d, ask.actor_user_id, ask.to_user_id);
@@ -1162,92 +866,17 @@ fn review_rows(rows: &[Row]) -> Result<Option<ReviewRow>, Refusal> {
     rows.first().map(ReviewRow::from_row).transpose()
 }
 
-pub fn release_held(
-    d: &Deps<'_>,
-    transfer_id: &str,
-    operator_id: &str,
-) -> Result<HeldView, Refusal> {
-    let claimed = with(d.store, |c| {
-        c.query(
-            &format!(
-                "UPDATE bank.personal_send_reviews SET status = 'releasing', decided_by = $2 \
-                 WHERE transfer_id = $1 AND status IN ('in_review', 'releasing') RETURNING {}",
-                review::COLS
-            ),
-            &[&transfer_id, &operator_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
-    let row = match review_rows(&claimed)? {
-        Some(r) => r,
-        None => review_row(d, transfer_id)?.ok_or_else(held_not_found)?,
-    };
-    if row.status == "released" {
-        return Ok(review::held_view(&row));
-    }
-    if row.status != "releasing" {
-        return Err(held_decided(&row.status));
-    }
-    let sent = if d.custody.bank_for(&row.from_user_id).is_some() {
-        Err(Box::<SendFailed>::from(moves::partner_path_not_built()))
-    } else {
-        send(
-            d,
-            &SendInput {
-                actor_user_id: &row.from_user_id,
-                transfer_id: &row.transfer_id,
-                from_space_id: &row.from_space_id,
-                to_user_id: &row.to_user_id,
-                amount: row.amount,
-                note: row.note.as_deref(),
-                reference: row.reference.as_deref(),
-                request_id: row.request_id.as_deref(),
-                reviewed: true,
-            },
-        )
-    };
-    let sent = match sent {
-        Ok(s) => s,
-        Err(e) => {
-            if e.definite {
-                with(d.store, |c| {
-                    c.execute(
-                        "UPDATE bank.personal_send_reviews SET status = 'in_review', decided_by = NULL \
-                         WHERE transfer_id = $1 AND status = 'releasing'",
-                        &[&transfer_id],
-                    )
-                    .map_err(|e| pg(&e))
-                })?;
-            }
-            return Err(e.refusal);
+/// The door that pays a held send out is not built at the partner bank, and INTAFACED holds no customer money itself:
+/// a held send waits until it is refused.
+pub fn release_held(d: &Deps<'_>, transfer_id: &str) -> Result<HeldView, Refusal> {
+    let row = review_row(d, transfer_id)?.ok_or_else(held_not_found)?;
+    match row.status.as_str() {
+        "released" => Ok(review::held_view(&row)),
+        "in_review" | "releasing" if d.custody.bank_for(&row.from_user_id).is_some() => {
+            Err(moves::partner_path_not_built())
         }
-    };
-    let Sent::Posted(TransferView {
-        ledger_tx_id: Some(tx_id),
-        ..
-    }) = sent
-    else {
-        return Err(Refusal::Other(format!(
-            "held send {transfer_id} did not post"
-        )));
-    };
-    let released = with(d.store, |c| {
-        c.query(
-            &format!(
-                "UPDATE bank.personal_send_reviews SET status = 'released', ledger_tx_id = $2, decided_by = $3, \
-                 decided_at = {} WHERE transfer_id = $1 AND status = 'releasing' RETURNING {}",
-                at("$4"),
-                review::COLS
-            ),
-            &[&transfer_id, &tx_id, &operator_id, &d.now.0],
-        )
-        .map_err(|e| pg(&e))
-    })?;
-    match review_rows(&released)? {
-        Some(r) => Ok(review::held_view(&r)),
-        None => review_row(d, transfer_id)?
-            .map(|r| review::held_view(&r))
-            .ok_or_else(held_not_found),
+        "in_review" | "releasing" => Err(super::no_partner_bank()),
+        other => Err(held_decided(other)),
     }
 }
 
@@ -1294,110 +923,6 @@ pub fn reject_held(
     Err(held_decided(&row.status))
 }
 
-pub struct Withdrawal<'a> {
-    pub transfer_id: &'a str,
-    pub from_user_id: &'a str,
-    pub to_user_id: &'a str,
-    pub asset_id: &'a str,
-    pub amount: Amount,
-}
-
-fn withdrawal_posted(transfer_id: &str, ledger_tx_id: &str) -> Json {
-    Json::obj([
-        ("state", Json::str("posted")),
-        ("transferId", Json::str(transfer_id)),
-        ("ledgerTxId", Json::str(ledger_tx_id)),
-    ])
-}
-
-pub fn settle_withdrawal(d: &Deps<'_>, w: &Withdrawal<'_>) -> Result<Json, Refusal> {
-    let key = send_key(w.transfer_id);
-    let earlier = with(d.store, |c| {
-        c.query(
-            "SELECT floor(extract(epoch from created_at) * 1000)::int8 FROM bank.personal_transfers \
-             WHERE transfer_id = $1 AND status = 'reserved'",
-            &[&w.transfer_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
-    let earlier_in_flight = match earlier.first() {
-        Some(r) => d.now.0 - r.try_get::<_, i64>(0).map_err(|e| pg(&e))? < POST_IN_FLIGHT_BOUND_MS,
-        None => false,
-    };
-    let attempt = || -> Result<(String, String), Box<SendFailed>> {
-        if d.custody.bank_for(w.from_user_id).is_some() {
-            return Err(moves::partner_path_not_built().into());
-        }
-        if d.ledger.tx_by_key(&key).map_err(Refusal::Other)?.is_none() {
-            ports::assert_security_lock_open(d.w.lock.as_ref(), w.from_user_id, "a withdrawal")?;
-            crate::kyc_gates::assert_capability_active(
-                d.w.kyc_gates.as_deref(),
-                w.from_user_id,
-                crate::kyc_gates::transfer_capability_for_asset(w.asset_id),
-                "a withdrawal",
-            )?;
-        }
-        moves::assert_can_send(d, w.from_user_id)?;
-        let from = with(d.store, |c| {
-            match moves::find_primary(c, w.from_user_id, w.asset_id)? {
-                Some(s) => Ok(s),
-                None => space::ensure_primary(c, w.from_user_id, w.asset_id),
-            }
-        })?;
-        let sent = send(
-            d,
-            &SendInput {
-                actor_user_id: w.from_user_id,
-                transfer_id: w.transfer_id,
-                from_space_id: &from.id,
-                to_user_id: w.to_user_id,
-                amount: w.amount,
-                note: None,
-                reference: None,
-                request_id: None,
-                reviewed: true,
-            },
-        )?;
-        match sent {
-            Sent::Posted(TransferView {
-                transfer_id,
-                ledger_tx_id: Some(tx_id),
-                ..
-            }) => Ok((transfer_id, tx_id)),
-            _ => Err(Refusal::Other(format!("withdrawal {} was not posted", w.transfer_id)).into()),
-        }
-    };
-    let err = match attempt() {
-        Ok((transfer_id, tx_id)) => return Ok(withdrawal_posted(&transfer_id, &tx_id)),
-        Err(e) => e,
-    };
-    if !err.definite {
-        return Err(err.refusal);
-    }
-    if let Some(booked) = d.ledger.tx_by_key(&key).map_err(Refusal::Other)? {
-        let from = with(d.store, |c| {
-            moves::find_primary(c, w.from_user_id, w.asset_id)
-        })?;
-        if let Some(f) = from
-            && booked_send_matches(d, &booked, &f.id, w.to_user_id, w.asset_id, w.amount)?
-        {
-            return Ok(withdrawal_posted(w.transfer_id, &booked.id));
-        }
-        return Err(err.refusal);
-    }
-    if earlier_in_flight || err.code.as_deref() == Some("bank.personal_transfer_conflict") {
-        return Err(err.refusal);
-    }
-    let code = err
-        .code
-        .filter(|c| !c.is_empty())
-        .unwrap_or_else(|| "bank.internal_withdrawal_refused".to_owned());
-    Ok(Json::obj([
-        ("state", Json::str("refused")),
-        ("code", Json::str(code)),
-    ]))
-}
-
 fn opt_text<'v>(v: &'v service_kit::schema::Value, key: &str) -> Option<&'v str> {
     v.get(key).as_str()
 }
@@ -1417,8 +942,8 @@ fn to_user(d: &Deps<'_>, ctx: &crate::door::Ctx<'_>) -> Result<Json, Refusal> {
         Ok(from)
     })?;
     schedules::assert_self(user, &from.user_id)?;
-    let note = requests::plain_note(opt_text(input, "note"))?;
-    let reference = requests::plain_reference(opt_text(input, "reference"))?;
+    let note = plain_note(opt_text(input, "note"))?;
+    let reference = plain_reference(opt_text(input, "reference"))?;
     let transfer_id = text(input, "transferId");
     let to_user_id = text(input, "toUserId");
     let request_id = opt_text(input, "requestId");
@@ -1456,16 +981,9 @@ fn to_user(d: &Deps<'_>, ctx: &crate::door::Ctx<'_>) -> Result<Json, Refusal> {
             note: note.as_deref(),
             reference: reference.as_deref(),
             request_id,
-            reviewed: false,
         },
     )
-    .map_err(|e| {
-        if from.primary() {
-            moves::spend_refusal(d, e.refusal, user, &from.asset_id)
-        } else {
-            e.refusal
-        }
-    })?;
+    .map_err(|e| e.refusal)?;
     match sent {
         Sent::Held(held) => Err(review::held_refusal(&held)),
         Sent::Posted(view) => Ok(view.sent()),
@@ -1483,7 +1001,6 @@ pub fn answer(d: &Deps<'_>, ctx: &crate::door::Ctx<'_>) -> Option<Result<Json, R
         .unwrap_or_default();
     let input = &ctx.input;
     Some(match ctx.call.path {
-        "transfers.get" => get(d, user, text(input, "ledgerTxId")).map(|v| v.receipt()),
         "transfers.held" => held_send(d, user, text(input, "transferId")).map(|v| v.json()),
         "transfers.sent" => sent_status(d, user, text(input, "transferId")),
         "transfers.quote" => (|| {
@@ -1506,18 +1023,6 @@ pub fn answer(d: &Deps<'_>, ctx: &crate::door::Ctx<'_>) -> Option<Result<Json, R
             })))
         })(),
         "transfers.toUser" => to_user(d, ctx),
-        "transfers.settleWithdrawal" => (|| {
-            settle_withdrawal(
-                d,
-                &Withdrawal {
-                    transfer_id: text(input, "transferId"),
-                    from_user_id: text(input, "fromUserId"),
-                    to_user_id: text(input, "toUserId"),
-                    asset_id: text(input, "assetId"),
-                    amount: parse_amount(text(input, "amount")).map_err(Refusal::Other)?,
-                },
-            )
-        })(),
         _ => return None,
     })
 }

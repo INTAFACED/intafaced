@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { VenueWithdrawalNetwork } from '@intafaced/contracts/protocol-venue-account';
 import { useResource } from '../../../shared/resource';
 import { readWallet } from '../../money';
@@ -8,7 +8,8 @@ import { createProtocolApi } from '../api';
 import { useOwnerReader } from '../embedded-wallet/use-owner-chain-read';
 import { depositCoin, type VenueDepositRoute } from '../venue-wallet/venue-account-api';
 import { APP_CHAIN_ID } from './eip1193';
-import { nativeCurrency, sameAddress, toBaseUnits, tokenLabel, type Destination } from './transfer';
+import type { walletCopy } from './copy';
+import { nativeCurrency, sameAddress, sameName, shortContract, toBaseUnits, tokenLabel, type Destination } from './transfer';
 import { usePolled } from './use-polled';
 
 const HELD_EVERY_MS = 15_000;
@@ -23,9 +24,19 @@ export interface SendToken {
   name: string;
   decimals: number;
   onlyIfHeld?: boolean;
+  /** A practice coin of our own pools: a balance that can't be read is no reason to offer it. */
+  practice?: boolean;
+  /** The coin the trading account takes in. */
+  taken?: boolean;
+  /** What sets it apart from another coin of its name on its network, in words. */
+  which?: string;
 }
 
 type PoolToken = { address: string; name: string; symbol: string; decimals: number };
+
+/** What our own pools' practice coins are called: "TEST Token A", or "TEST USDC" for the beta's USDC, which goes by its symbol. */
+const PRACTICE_NAME = /^TEST /;
+const poolName = (pool: PoolToken): string => (pool.name.replace(PRACTICE_NAME, '') === pool.symbol ? pool.symbol : pool.name);
 
 const nativeToken = (chainId: number): SendToken[] => {
   const native = nativeCurrency(chainId);
@@ -35,10 +46,11 @@ const nativeToken = (chainId: number): SendToken[] => {
 };
 
 function sendTokens(
-  pools: readonly PoolToken[],
+  listedPools: readonly PoolToken[],
   deposit: VenueDepositRoute | null,
   payouts: readonly VenueWithdrawalNetwork[],
 ): SendToken[] {
+  const pools = listedPools.map((pool) => ({ ...pool, name: poolName(pool) }));
   const listed = deposit?.chainId === APP_CHAIN_ID && pools.some((pool) => sameAddress(pool.address, deposit.token));
   const coin: SendToken[] =
     deposit && !listed
@@ -51,6 +63,7 @@ function sendTokens(
             label: depositCoin(deposit),
             name: depositCoin(deposit),
             decimals: deposit.tokenDecimals,
+            taken: true,
           },
         ]
       : [];
@@ -62,6 +75,8 @@ function sendTokens(
       chainId: APP_CHAIN_ID,
       label: tokenLabel(pool, pools),
       onlyIfHeld: !(listed && sameAddress(pool.address, deposit?.token ?? null)),
+      taken: listed && sameAddress(pool.address, deposit?.token),
+      practice: PRACTICE_NAME.test(pool.name),
     })),
     ...(deposit && deposit.chainId !== APP_CHAIN_ID ? nativeToken(deposit.chainId) : []),
     ...coin,
@@ -86,6 +101,21 @@ function sendTokens(
   ];
 }
 
+/**
+ * Coins of one name on one network are different coins with different contracts, so each says which it is: whether the trading
+ * account takes it, or its contract where that doesn't settle it. A coin alone under its name keeps the plain name.
+ */
+export function tellApart(offered: readonly SendToken[], t: ReturnType<typeof walletCopy.forLocale>['t']): SendToken[] {
+  return offered.map((token) => {
+    const alike = offered.filter((other) => other.chainId === token.chainId && sameName(other, token));
+    if (alike.length < 2 || token.address === null) return token;
+    const settled = token.taken || (alike.length === 2 && alike.some((other) => other.taken));
+    const which = settled ? t(token.taken ? 'sendTokenTaken' : 'sendTokenNotTaken') : shortContract(token.address);
+    const name = t('sendTokenIs', { token: token.name, which });
+    return { ...token, name, label: name, which };
+  });
+}
+
 export interface SendTokenList {
   tokens: SendToken[];
   state: 'reading' | 'partly' | 'read';
@@ -108,6 +138,8 @@ export function useSendTokens(): SendTokenList {
 
 export type Holding = string | null | undefined;
 
+const NOTHING_SEEN: ReadonlySet<string> = new Set();
+
 function useHeldOn(owner: string, chainId: number, tokens: SendToken[]) {
   const reader = useOwnerReader(owner, chainId);
   const read = usePolled(
@@ -125,7 +157,12 @@ function useHeldOn(owner: string, chainId: number, tokens: SendToken[]) {
     const row = read.data.rows.find((entry) => (token.address === null ? entry.token === null : sameAddress(entry.token, token.address)));
     return row ? row.amount : read.data.unread.includes(token.symbol) ? null : '0';
   };
-  return { held, reload: read.reload };
+  // What this wallet was read to hold stays offered when a later read fails, so no money drops out of sight.
+  const [seen, setSeen] = useState(NOTHING_SEEN);
+  const keyOf = (address: string | null) => `${owner}:${address ?? ''}`.toLowerCase();
+  const found = read.data?.ok ? read.data.rows.map((row) => keyOf(row.token)).filter((key) => !seen.has(key)) : [];
+  if (found.length > 0) setSeen(new Set([...seen, ...found]));
+  return { held, seen: (token: SendToken) => seen.has(keyOf(token.address)), elsewhere: reader?.via === 'none', reload: read.reload };
 }
 
 export function useHoldings(owner: string, tokens: SendToken[]) {
@@ -133,8 +170,16 @@ export function useHoldings(owner: string, tokens: SendToken[]) {
   const there = useMemo(() => tokens.filter((token) => token.chainId !== APP_CHAIN_ID), [tokens]);
   const onApp = useHeldOn(owner, APP_CHAIN_ID, here);
   const onVenue = useHeldOn(owner, there[0]?.chainId ?? APP_CHAIN_ID, there);
+  const on = (token: SendToken) => (token.chainId === APP_CHAIN_ID ? onApp : onVenue);
+  const offers = (token: SendToken, chosen: SendToken | null) => isOffered(token, on(token).held(token), chosen, on(token).seen(token));
   return {
-    held: (token: SendToken): Holding => (token.chainId === APP_CHAIN_ID ? onApp.held(token) : onVenue.held(token)),
+    held: (token: SendToken): Holding => on(token).held(token),
+    offers,
+    /** The first coin left out because its balance can't be read, and whether that is because the wallet is on another network. */
+    leftOut: (chosen: SendToken | null) => {
+      const token = tokens.find((entry) => on(entry).held(entry) === null && !offers(entry, chosen));
+      return token ? { chainId: token.chainId, elsewhere: on(token).elsewhere } : null;
+    },
     reload: () => {
       onApp.reload();
       onVenue.reload();
@@ -144,8 +189,10 @@ export function useHoldings(owner: string, tokens: SendToken[]) {
 
 const isZero = (held: Holding) => typeof held === 'string' && !/[1-9]/.test(held);
 
-export const isOffered = (token: SendToken, held: Holding, chosen: SendToken | null): boolean =>
-  !token.onlyIfHeld || token.id === chosen?.id || (held !== undefined && !isZero(held));
+function isOffered(token: SendToken, held: Holding, chosen: SendToken | null, seen: boolean): boolean {
+  if (!token.onlyIfHeld || token.id === chosen?.id) return true;
+  return held === null ? !token.practice || seen : held !== undefined && !isZero(held);
+}
 
 export type SendStop =
   | { why: 'wallet' | 'network' | 'gas' | 'askedReading' | 'askedUnread' | 'askedUnknown' | 'token' | 'amount' | 'to' }

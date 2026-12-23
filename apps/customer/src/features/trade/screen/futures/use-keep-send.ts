@@ -9,6 +9,7 @@ import { SETTLED_STATUSES } from '../../venue/venue-words';
 import { useSessionRefused } from '../../venue/VenueSession';
 import { sendOneCancel } from './cancel-one';
 import { closeOrder } from './close-order';
+import { closeAverage } from './close-prices';
 import { lostClosesOf, quoteOf, readBackLostCloses, sendClose } from './closes-asked';
 import { useBalance } from './desk-view';
 import { restingExits, samePrice } from './exit-figures';
@@ -28,6 +29,8 @@ export interface KeepLeg {
   readonly intent: OrderIntent;
   readonly part: number;
   readonly quote: CloseQuote | null;
+  /** What the book gives for this size on average. Null while the book isn't read: then only the worst price is known. */
+  readonly average: string | null;
   /** Its own stop and target. They go only once the whole position is closed. */
   readonly exits: readonly VenueOrder[];
   /** What could open this coin again. It goes before the close, so nothing can fill while the close is on its way. */
@@ -57,6 +60,9 @@ const idsOf = (orders: readonly VenueOrder[]) =>
     .sort()
     .join();
 const isOpen = (one: VenuePosition) => (dec(one.size) ?? ZERO) > ZERO;
+const BOOK_LEVELS = 20;
+const BOOK_MAX_MS = 3_000;
+
 const neverLeft = ({ kind }: ActionResult) => kind === 'refused' || kind === 'rejected' || kind === 'wallet_failed';
 const cancelled = (answer: ActionResult | null) =>
   answer?.kind === 'outcome' && answer.outcome.accepted && answer.outcome.legs?.[0]?.accepted !== false;
@@ -113,9 +119,13 @@ export function useKeepSend({
       return { why: t('Small', { ...words, size: shown(displayAmount(closes)), worth: shown(worth), least, quote: market.quoteAsset }) };
     }
     const intent = await closeOrder(venue, { owner, position, market, amount: closes, closeSlippageBps: status.closeSlippageBps ?? null });
-    const quote = await quoteOf(venue, owner, intent);
+    const [quote, book] = await Promise.all([
+      quoteOf(venue, owner, intent),
+      venue.book(ask.symbol, BOOK_LEVELS, AbortSignal.timeout(BOOK_MAX_MS)).catch(() => null),
+    ]);
+    const average = book?.ok ? closeAverage(position, book.data.value, { amount: closes, worst: intent.price }) : null;
     const [exits, opens] = part === 100 ? [exitsOf(position, now.orders), opensOn(ask.symbol, now.orders)] : [[], []];
-    return { ask, market, position, intent, part, quote, exits, opens };
+    return { ask, market, position, intent, part, quote, average, exits, opens };
   }
 
   async function read(asks: readonly KeepAsk[]): Promise<ReviewRead<KeepReview>> {

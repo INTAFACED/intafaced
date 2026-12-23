@@ -25,7 +25,7 @@ use svc_bank::cards::core::{IssueAsk, issue};
 use svc_bank::cards::issuer::Issuer;
 use svc_bank::cards::reads::{CardHoldBook, Hold, TEST_CARD_HOLD_DAYS, hold_key};
 use svc_bank::cards::terms::PartnerTerms;
-use svc_bank::cards::{Deps, NoRankTier, Settings, Wiring as CardsWiring};
+use svc_bank::cards::{Deps, Settings, Wiring as CardsWiring};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::errors::Refusal;
 use svc_bank::partner::TestPartner;
@@ -51,7 +51,7 @@ pub fn at(iso: &str) -> Instant {
 }
 
 pub fn sim(terms: PartnerTerms) -> Issuer {
-    Issuer::sim(terms)
+    Issuer::Sim(Box::new(terms))
 }
 
 struct Open;
@@ -141,7 +141,6 @@ impl Approvals for Desk {
 pub struct Setup {
     pub issuer: Issuer,
     pub test_partner: bool,
-    pub cap: Option<Vec<(String, String)>>,
     pub desk: Desk,
     pub now: fn() -> Instant,
 }
@@ -151,7 +150,6 @@ impl Default for Setup {
         Setup {
             issuer: sim(PartnerTerms::nothing_reported()),
             test_partner: false,
-            cap: Some(vec![("USDT".to_owned(), "100".to_owned())]),
             desk: Desk::default(),
             now: door::system_now,
         }
@@ -164,14 +162,14 @@ pub struct Bank {
     pub desk: Desk,
 }
 
-pub fn door_on(db: &TestDb, s: Setup) -> (BankDoor, Desk) {
+fn door_on(db: &TestDb, s: Setup) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
     let mut transfers = TransfersWiring::none();
     transfers.approvals = Box::new(s.desk.clone());
-    let door = BankDoor::new(DoorConfig {
+    BankDoor::new(DoorConfig {
         edge_secret: SECRET.to_owned(),
         services: ServiceAuth {
             secret: Some(INTERNAL.to_owned()),
@@ -186,7 +184,6 @@ pub fn door_on(db: &TestDb, s: Setup) -> (BankDoor, Desk) {
     .with_partner(PartnerWiring {
         partner: s.test_partner.then(|| TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
         cash_legs: None,
         pay_in: None,
     })
@@ -194,19 +191,16 @@ pub fn door_on(db: &TestDb, s: Setup) -> (BankDoor, Desk) {
     .with_transfers(transfers)
     .with_cards(CardsWiring {
         issuer: s.issuer,
-        rank: Box::new(NoRankTier),
+        rank: Box::new(svc_bank::cards::NoRankTier),
         holds: Mutex::default(),
-        settings: Settings {
-            dispute_cap: s.cap,
-            ..Settings::default()
-        },
-    });
-    (door, s.desk)
+        settings: Settings::default(),
+    })
 }
 
 pub fn bank_with(s: Setup) -> Option<Bank> {
     let db = TestDb::new_migrated()?;
-    let (door, desk) = door_on(&db, s);
+    let desk = s.desk.clone();
+    let door = door_on(&db, s);
     Some(Bank { door, db, desk })
 }
 
@@ -215,9 +209,8 @@ pub fn bank() -> Option<Bank> {
 }
 
 impl Bank {
-    pub fn rewired(&self, mut s: Setup) -> BankDoor {
-        s.desk = self.desk.clone();
-        door_on(&self.db, s).0
+    pub fn rewired(&self, s: Setup) -> BankDoor {
+        door_on(&self.db, s)
     }
 
     pub fn deps<T>(&self, f: impl FnOnce(&Deps<'_>) -> T) -> T {
@@ -228,7 +221,7 @@ impl Bank {
         self.db.count(sql)
     }
 
-    pub fn card(&self, user: &str, asset: &str, settlement: Option<&str>, per: &str) -> String {
+    pub fn card(&self, user: &str, asset: &str, per: &str) -> String {
         let id = uuid();
         self.deps(|d| {
             issue(
@@ -237,9 +230,7 @@ impl Bank {
                     card_id: id.clone(),
                     user_id: user.to_owned(),
                     asset_id: asset.to_owned(),
-                    settlement_asset_id: settlement.map(str::to_owned),
                     per_authorization_limit: parse_amount(per).unwrap(),
-                    ..IssueAsk::default()
                 },
             )
         })
@@ -582,10 +573,8 @@ pub fn hold(book: &Mutex<CardHoldBook>, terms: &PartnerTerms, h: &HoldMove<'_>, 
             mode: "partner_holds".to_owned(),
             amount,
             expires_at: Instant(now.0 + TEST_CARD_HOLD_DAYS * 86_400_000),
-            conversion: None,
             captured,
             released,
-            refunded,
             expired: false,
             drawn: false,
         },

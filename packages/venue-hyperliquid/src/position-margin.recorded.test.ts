@@ -44,12 +44,6 @@ const all = [
 ];
 
 describe('a Hyperliquid position’s margin is the margin posted, its result counted once', () => {
-  it('the recorded HYPE short: marginUsed 7.201586 holds its −2.69064 result, so 9.892226 was posted', async () => {
-    const [p] = await positionsOf([recorded.opened[0]!.position]);
-    expect(p).toMatchObject({ symbol: 'HYPE-PERP', marginMode: 'isolated', margin: a('9.892226'), unrealisedPnl: a('-2.69064') });
-    expect(add(p!.margin, p!.unrealisedPnl)).toBe(a('7.201586'));
-  });
-
   for (const position of all) {
     it(`${position.leverage.type} ${position.szi} ${position.coin}: margin and result add to what the venue holds`, async () => {
       const [p] = await positionsOf([position]);

@@ -1,6 +1,7 @@
 import type { ApiClient } from '../../../shared/api';
-import { clockTime } from '../../../shared/time';
-import type { VenueApi, VenueIntent } from '../venue-api';
+import { clockTime, dayDate, dayIn } from '../../../shared/time';
+import { parseAmount } from '../../../shared/money';
+import type { AsOf, VenueApi, VenueIntent, VenuePosition } from '../venue-api';
 import { didNothing, findOutAll, type Found } from './find-out';
 import type { ActionResult } from './send-action';
 import { HoldsUnread, holdBook, inMarket, natureOf, type Box, type Held, type HoldBook, type Proof, type SentOrder } from './unanswered';
@@ -58,6 +59,9 @@ const ASK_MS = 8_000;
 const ON_ITS_WAY_MS = 20_000;
 /** It has no answer and isn't simply on its way. Asking about one that is would take it back from its own page. */
 const unansweredNow = ({ lost, since }: Held): boolean => lost || Date.now() - since > ON_ITS_WAY_MS;
+/** An order from another day says which one: it is kept through a reload, and through the night. */
+const sentAt = (since: number): string =>
+  dayIn(since) === dayIn(Date.now()) ? clockTime(since) : `${dayDate(since)}, ${clockTime(since)}`;
 const WAITING: Found = { is: 'waiting' };
 /** Somebody has just pressed: an exchange that says nothing for this long hasn't answered. */
 const inTime = (asked: Promise<Found>): Promise<Found> =>
@@ -70,7 +74,7 @@ const inTime = (asked: Promise<Found>): Promise<Found> =>
  */
 export function deskMemory(now: () => Remembering | null, box?: Box): SendMemory {
   const refusal = (code: string, words: MemoryWords, market: string, since = Date.now()): Refusal => {
-    return { kind: 'refused', code, message: now()?.say(words, { market, time: clockTime(since) }) ?? '', beforeWallet: true };
+    return { kind: 'refused', code, message: now()?.say(words, { market, time: sentAt(since) }) ?? '', beforeWallet: true };
   };
   const unanswered = ({ market, since }: Held) => refusal('trade.venue_order_unanswered', 'Order unanswered', market, since);
   const arrived = ({ market, since }: Pick<Held, 'market' | 'since'>) =>
@@ -120,7 +124,7 @@ export function deskMemory(now: () => Remembering | null, box?: Box): SendMemory
               if (found.is === 'waiting') return unanswered(held);
               const reached = found.is === 'reached' && !didNothing(found.order);
               book.settle(held, 'desk', { reached, words: '' });
-              if (reached) return arrived(held);
+              if (reached && !held.gone) return arrived(held);
             }
             return null;
           });
@@ -200,6 +204,16 @@ export const planMemory = ({ holds, wroteDown, words }: PlanInTurn): SendMemory 
   leaving: ({ action }, { key }, send) => (wroteDown(key) || wroteDown(action.key) ? send() : Promise.resolve(notAsked(words))),
   answered: () => undefined,
 });
+
+/** The venue listed every position this owner has open. A close that was sent for another one is no reason to look at these first. */
+export function closesOfGone(owner: string, { asOf, value }: AsOf<readonly VenuePosition[]>): void {
+  try {
+    const open = value.filter((one) => parseAmount(one.size) > 0n).map((one) => one.symbol);
+    holdBook(owner).onlyOpenIn(new Set(open), Date.parse(asOf));
+  } catch {
+    // Nothing is kept here, or it can't be read. Then the close is asked about before the next one, as it was.
+  }
+}
 
 /** The desk itself has shown this order: the other front still says it once. */
 export function shownOnDesk(owner: string, clientOrderId: string): void {

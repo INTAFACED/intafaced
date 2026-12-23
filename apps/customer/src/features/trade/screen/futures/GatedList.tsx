@@ -1,26 +1,21 @@
 import type { VenueGatedContract, VenueUp } from '../../venue-api';
-import { VENUE_POLL_MS, VENUE_STATIC_POLL_MS } from '../../venue/poll';
-import { useAccountPollMs, useFreshAsOf, useVenueRead } from '../../venue/shared-read';
-import { ReadProblem, useAsOfText, useTradingAddress, useVenueApi } from '../../venue/VenueKit';
+import { useFreshAsOf, useVenueRead } from '../../venue/shared-read';
+import { ReadProblem, useAsOfText, useVenueApi } from '../../venue/VenueKit';
 import { usePublicStep } from '../../venue/public-reads';
 import { futuresVenueCopy } from './venue-copy';
 import { deskName, serviceWords } from '../../venue/desk-name';
 
-const GATED_ACTIVE_MS = 10_000;
+const GATED_POLL_MS = 10_000;
 
 export function GatedList({ status }: { status: VenueUp }) {
   const { t } = futuresVenueCopy.useCopy();
   const venue = useVenueApi();
   const asOfText = useAsOfText();
   const signedOut = usePublicStep() === 'sign-in';
-  const owner = useTradingAddress();
-  const accountPollMs = useAccountPollMs(owner);
   const gated = useVenueRead(
     (signal) => (signedOut ? Promise.resolve(null) : venue.gatedList(signal)),
     signedOut ? 'venue-gated-list:signed-out' : 'venue-gated-list',
-    accountPollMs > VENUE_POLL_MS ? VENUE_STATIC_POLL_MS : GATED_ACTIVE_MS,
-    undefined,
-    GATED_ACTIVE_MS,
+    GATED_POLL_MS,
   );
   const gatedAt = useFreshAsOf(gated.data);
   const rows: VenueGatedContract[] = gated.data?.value ?? [];

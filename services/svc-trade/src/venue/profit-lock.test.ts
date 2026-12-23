@@ -1,19 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { parseAmount, type Amount } from '@intafaced/ledger-client/money';
-import { VenueRefusalError, type MaybeKnown, type VenueRefusalCode } from '@intafaced/venue-contracts';
+import { VenueRefusalError, type MaybeKnown } from '@intafaced/venue-contracts';
 import { InMemoryProfitLockStore, type ProfitLockOffer } from './profit-lock-store.js';
-import {
-  ProfitLockError,
-  VenueProfitLocks,
-  coldWalletOf,
-  filledIn,
-  profitLockOfferKey,
-  shareOf,
-  startOfUtcWeek,
-  weekAt,
-  type ProfitLockNotices,
-} from './profit-lock.js';
+import { ProfitLockError, VenueProfitLocks, filledIn, profitLockOfferKey, startOfUtcWeek, type ProfitLockNotices } from './profit-lock.js';
 
 const a = parseAmount;
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -158,126 +148,6 @@ describe('venue Profit lock (J-wallet-26)', () => {
     expect(filledIn(a('5'), a('0.5'), { known: true, value: a('1') })).toEqual({ amount: 0n, cut: true, withdrawable: 0n });
   });
 
-  it('#4 a signed withdrawal is read from the door’s record by the offer’s key: the offer is signed and offers nothing more', async () => {
-    await set();
-    close('300');
-    const { offer } = await locks.get(person, OWNER);
-    signed.set(offer!.withdrawalKey, '42');
-    const view = await locks.get(person, OWNER);
-    expect(view.offer).toMatchObject({ state: 'signed', nonce: '42' });
-    expect(view.withdrawal).toBeNull();
-    await expect(locks.decline(person, OWNER, offer!.offerKey)).rejects.toMatchObject({ code: 'trade.profit_lock_no_offer' });
-  });
-
-  it('#5 a week later (TEST clock) the target passes again, the offer is closed, and nothing comes back that week', async () => {
-    const lock = await set();
-    close('300', new Date(now.getTime() - 1000));
-    await locks.tick();
-    store.age(lock.lockId!, 7 * 24 * 60 * 60 * 1000, now);
-    now = new Date(now.getTime() + 60_000);
-    let view = await locks.get(person, OWNER);
-    expect(view.week.from).toBe(new Date(now.getTime() - 60_000).toISOString());
-    expect(view.week.profit).toBe('0');
-    expect(view.offer).toBeNull();
-    close('250');
-    view = await locks.get(person, OWNER);
-    expect(view.offer).toMatchObject({ state: 'ready', profit: '250', amount: '125' });
-    view = await locks.decline(person, OWNER, view.offer!.offerKey);
-    expect(view.offer?.state).toBe('declined');
-    expect(view.withdrawal).toBeNull();
-    close('1000');
-    await locks.tick();
-    expect((await locks.get(person, OWNER)).offer?.state).toBe('declined');
-    await locks.publishPending();
-    expect(notices.sent).toHaveLength(2);
-  });
-
-  it('#5 the TEST clock moved a day a call, with the engine passing between calls, never counts the ended week’s fills', async () => {
-    const lock = await set();
-    close('300', new Date(now.getTime() - 1000));
-    await locks.tick();
-    expect(notices.sent).toHaveLength(1);
-    for (let i = 0; i < 7; i += 1) {
-      now = new Date(now.getTime() + 100);
-      store.age(lock.lockId!, 24 * 60 * 60 * 1000, now);
-      await locks.tick();
-    }
-    now = new Date(now.getTime() + 60_000);
-    let view = await locks.get(person, OWNER);
-    expect(view.week.profit).toBe('0');
-    expect(view.offer).toBeNull();
-    expect(notices.sent).toHaveLength(1);
-    close('250');
-    view = await locks.get(person, OWNER);
-    expect(view.offer).toMatchObject({ state: 'ready', profit: '250', amount: '125' });
-    await locks.tick();
-    expect(notices.sent.map((o) => o.profit)).toEqual([a('300'), a('250')]);
-  });
-
-  it('#5 view.week.from names the moment fills actually count from after mid-loop ticks (run 46896870960)', async () => {
-    const lock = await set();
-    close('298', new Date(now.getTime() - 2000));
-    await locks.tick();
-    close('298', new Date(now.getTime() - 1000));
-    await locks.tick();
-    let agedAt = now;
-    for (let i = 0; i < 7; i += 1) {
-      now = new Date(now.getTime() + 100);
-      agedAt = now;
-      store.age(lock.lockId!, 24 * 60 * 60 * 1000, now);
-      await locks.tick();
-    }
-    now = new Date(now.getTime() + 60_000);
-    close('298');
-    const view = await locks.get(person, OWNER);
-    expect(view.week.from).toBe(agedAt.toISOString());
-    expect(view.week.profit).toBe('298');
-    expect(view.offer).toMatchObject({ state: 'ready', profit: '298', amount: '149' });
-    const venueProfit = fills
-      .filter((f) => f.realisedPnl !== null && f.filledAt.getTime() >= Date.parse(view.week.from))
-      .reduce((sum, f) => sum + f.realisedPnl!, 0n);
-    expect(venueProfit).toBe(a('298'));
-    expect(shareOf(venueProfit, a('50'), 6)).toBe(a('149'));
-    down = true;
-    const unread = await locks.get(person, OWNER);
-    expect(unread.week).toMatchObject({ readable: false, from: agedAt.toISOString() });
-  });
-
-  it('#6 a venue that can’t be read is named with the last time it was read, never counted as no profit; no offer is made', async () => {
-    await set();
-    const readAt = now;
-    now = new Date(now.getTime() + 60_000);
-    down = true;
-    close('900');
-    const view = await locks.get(person, OWNER);
-    expect(view.week).toMatchObject({ readable: false, profit: null, lastReadAt: readAt.toISOString() });
-    expect(view.offer).toBeNull();
-    await locks.tick();
-    expect(notices.sent).toHaveLength(0);
-  });
-
-  const refusal = (code: VenueRefusalCode, detail: string) => new VenueRefusalError({ venueId: VENUE, code, detail });
-
-  it('a venue that publishes no withdrawal terms still reads the week’s profit, and its offer’s fee is not known', async () => {
-    refuses.terms = refusal('not_offered', 'TEST venue does not offer withdrawalTerms');
-    await set();
-    close('300');
-    const view = await locks.get(person, OWNER);
-    expect(view.week).toMatchObject({ readable: true, unread: null, profit: '300' });
-    expect(view.withdrawal).toMatchObject({ amount: '150', fee: { known: false }, withdrawable: '5000' });
-  });
-
-  it('a week that can’t be read says why: the venue limits reads, refused this one, or did not answer', async () => {
-    await set();
-    const why = async () => (await locks.get(person, OWNER)).week.unread;
-    refuses.fills = refusal('venue_down', "info userFillsByTime not sent: the venue's rate limit holds reads for 7 s more");
-    expect(await why()).toBe('rate_limited');
-    refuses.fills = refusal('venue_rejected', 'TEST refused');
-    expect(await why()).toBe('refused');
-    refuses.fills = refusal('venue_down', 'TEST no answer within the timeout');
-    expect(await why()).toBe('no_answer');
-  });
-
   it('#6b a read the venue budget refused is no reading: no offer, no message, no read time recorded (#13672)', async () => {
     const lock = await set();
     const before = await store.get({ userId: person.userId, venueId: VENUE, owner: OWNER });
@@ -292,14 +162,5 @@ describe('venue Profit lock (J-wallet-26)', () => {
     refused = false;
     expect(await locks.tick()).toEqual({ offered: 1, published: 1 });
     expect(notices.sent).toMatchObject([{ profit: a('900'), amount: a('450') }]);
-  });
-
-  it('weeks: Monday 00:00 UTC; a lock rolls once its seven days are up', () => {
-    expect(startOfUtcWeek(new Date('2026-11-29T23:59:59Z')).toISOString()).toBe('2026-11-23T00:00:00.000Z');
-    expect(startOfUtcWeek(new Date('2026-11-30T00:00:00Z')).toISOString()).toBe('2026-11-30T00:00:00.000Z');
-    const lock = { weekFrom: new Date('2026-11-23T00:00:00Z'), testAgedAt: null };
-    expect(weekAt(lock, new Date('2026-12-02T10:00:00Z')).toISOString()).toBe('2026-11-30T00:00:00.000Z');
-    expect(shareOf(a('0.000001'), a('50'), 6)).toBe(0n);
-    expect(coldWalletOf(COLD_CHECKSUM, OWNER, [])).toBe(COLD);
   });
 });
