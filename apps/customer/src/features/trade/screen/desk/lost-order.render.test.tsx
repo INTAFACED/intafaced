@@ -1,0 +1,167 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { DeskMarket } from './market';
+import { TestSessionProvider } from '../../../session';
+import { setDefaultPoller } from '../../../../data/poll';
+import { placeBody, type Draft } from '../../trade-api';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const KEY = 'trade-pending:TEST-user';
+const unsure = { ok: false, reason: 'uncertain', message: 'TEST no answer' };
+
+const { api, place, reconcile, rest } = vi.hoisted(() => {
+  const place = vi.fn();
+  const reconcile = vi.fn();
+  const preview = async (asked: object) => ({
+    ok: true,
+    data: {
+      ...asked,
+      holdAsset: 'USDT',
+      holdAmount: '60',
+      protectionPrice: null,
+      estimatedFee: '0.06',
+      feeAsset: 'USDT',
+      feeBps: 10,
+      feeRole: 'taker',
+      orderable: true,
+      refusals: [],
+    },
+  });
+  const down = async () => ({ ok: false, reason: 'unreachable', status: 503, code: 'TEST.down', message: 'TEST down' });
+  const own: Record<string, unknown> = { place, reconcile, preview };
+  return { api: new Proxy(own, { get: (_, name) => (String(name) in own ? own[String(name)] : down) }), place, reconcile, rest: vi.fn() };
+});
+const loading = { status: 'loading' } as const;
+vi.mock('./data', async (original) => ({
+  ...(await original<typeof import('./data')>()),
+  useDeskApi: () => api,
+  useOpenOrders: () => ({ status: 'ready', data: [], asOf: 0 }),
+  useClosedOrders: () => loading,
+  useMyFees: () => loading,
+  useFeeToken: () => loading,
+  useRefreshPrivate: () => () => undefined,
+}));
+const { OrderPanel } = await import('./OrderForm');
+
+const MARKET: DeskMarket = {
+  symbol: 'BTC/USDT',
+  base: 'BTC',
+  quote: 'USDT',
+  tickSize: '0.01',
+  lotSize: '0.001',
+  minAmount: '0.001',
+  minCost: '5',
+  open: true,
+  state: 'OPEN',
+};
+const session = { userId: 'TEST-user', api: { rest, call: () => new Promise(() => undefined) } };
+const purse = { free: '1000', used: '0', total: '1000' };
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(async () => {
+  setDefaultPoller(null);
+  sessionStorage.clear();
+  localStorage.clear();
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: { request: async (_name: string, _options: unknown, run: (lock: object) => unknown) => run({}) },
+  });
+  place.mockReset().mockResolvedValue(unsure);
+  reconcile.mockReset().mockResolvedValue(unsure);
+  rest.mockReset().mockImplementation(() => new Promise(() => undefined));
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={session}>
+        <OrderPanel
+          market={MARKET}
+          reference={{ bestBid: '59999', bestAsk: '60001' }}
+          referenceFresh
+          balances={{ status: 'ready', data: { USDT: purse, BTC: purse }, asOf: 0 }}
+          suggestion={{ price: '60000', amount: '0.001', nonce: 1 }}
+          focusSide={null}
+          onPlaced={() => undefined}
+        />
+      </TestSessionProvider>,
+    ),
+  );
+});
+afterEach(() => {
+  act(() => root.unmount());
+  setDefaultPoller(null);
+  host.remove();
+  localStorage.clear();
+});
+
+const button = (name: string) => [...document.body.querySelectorAll('button')].find((one) => one.textContent === name)!;
+const press = (name: string) => act(async () => button(name).click());
+const resent = () =>
+  rest.mock.calls.filter(([path, , init]) => path === '/orders' && init?.method === 'POST').map(([, , init]) => init.body);
+const answer = (value: unknown) =>
+  rest.mockImplementation((path: string) => (path === '/orders' ? Promise.resolve(value) : new Promise(() => undefined)));
+const ticketOpens = () => vi.waitFor(() => expect(button('Buy BTC').disabled).toBe(false), { timeout: 10_000 });
+const expectHeld = () => {
+  expect(localStorage.getItem(KEY)).not.toBeNull();
+  expect(button('Buy BTC').disabled).toBe(true);
+};
+/** Places one order whose answer is lost, and gives back the order as it was sent. */
+async function placeAndLose(): Promise<Draft> {
+  await ticketOpens();
+  await press('Buy BTC');
+  await press('Confirm buy');
+  expect(place).toHaveBeenCalledTimes(1);
+  const sent = place.mock.calls[0]![0];
+  expect(sent).toMatchObject({ symbol: 'BTC/USDT', side: 'buy', type: 'limit', amount: '0.001', price: '60000' });
+  await vi.waitFor(() => expect(reconcile).toHaveBeenLastCalledWith(sent.clientOrderId, 'BTC/USDT'), { timeout: 10_000 });
+  expectHeld();
+  return sent;
+}
+const found = (sent: Draft) => ({
+  symbol: sent.symbol,
+  clientOrderId: sent.clientOrderId,
+  status: 'open',
+  recoveryRequired: false,
+  filled: '0',
+  amount: sent.amount,
+});
+
+// Catches: an order whose answer was lost being sent a second time by the look-up, or a new order let through beside it.
+it('an order whose answer was lost is looked up, never sent again, and holds the ticket until it is found', async () => {
+  const sent = await placeAndLose();
+  await press('Check order');
+  expectHeld();
+
+  reconcile.mockResolvedValue({ ok: true, data: found(sent) });
+  await press('Check order');
+  expect(host.textContent).toContain('Checked: your order is');
+  expect(localStorage.getItem(KEY)).toBeNull();
+  await ticketOpens();
+  expect(place).toHaveBeenCalledTimes(1);
+  expect(resent()).toEqual([]);
+});
+
+// Catches: the same order sent again under a new number, so the exchange places it twice; or the ticket let go while nobody knows whether it went through.
+it('sending it again sends the same order under the same number, and the ticket stays held while the answer is unsure', async () => {
+  const sent = await placeAndLose();
+  for (const lost of [
+    unsure,
+    { ok: true, data: { ...found(sent), clientOrderId: 'somebody-else' } },
+    { ok: true, data: { ...found(sent), recoveryRequired: true } },
+  ]) {
+    answer(lost);
+    await press('Send the same order again');
+    expectHeld();
+  }
+  answer({ ok: true, data: found(sent) });
+  await press('Send the same order again');
+  expect(host.textContent).toContain('Done: your order is');
+  expect(localStorage.getItem(KEY)).toBeNull();
+  expect(place).toHaveBeenCalledTimes(1);
+  expect(resent()).toEqual(Array.from({ length: 4 }, () => placeBody(sent)));
+});
