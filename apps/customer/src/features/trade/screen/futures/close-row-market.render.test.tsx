@@ -128,8 +128,8 @@ beforeEach(() => {
         kind: 'perpetual',
         lock: { asset: 'USDC', amount: '0' },
         role: 'taker',
-        venueFee: { known: true, value: { asset: 'USDC', amount: '0.018837' } },
-        builderFee: { known: true, value: { asset: 'USDC', amount: '0.006279' } },
+        venueFee: { known: true, value: { asset: 'USDC-PERP', amount: '0.018837' } },
+        builderFee: { known: true, value: { asset: 'USDC-PERP', amount: '0.006279' } },
         perpetual: null,
       },
     },
@@ -279,8 +279,9 @@ describe('a position close is sent only after its review is confirmed', () => {
     expect(sent).toMatchObject({ amount: '0.021', side: 'sell', reduceOnly: true, symbol: 'ETH-PERP' });
     expect(line('worst-price').dataset.value).toBe(sent.price);
     expect(line('worst-price').textContent).toContain('USDC');
-    expect(line('venue-fee').textContent).toContain('0.018837 USDC');
-    expect(line('builder-fee').textContent).toContain('0.006279 USDC');
+    // The venue calls the coin USDC-PERP; its trader knows it as USDC (#16702).
+    expect(line('venue-fee').textContent).toBe('0.018837 USDC');
+    expect(line('builder-fee').textContent).toBe('0.006279 USDC');
     const keys = [...(review.closest('dialog') ?? review).querySelectorAll('button')].map((b) => b.textContent?.trim());
     expect(keys).toEqual(['Cancel', 'Confirm close']);
 

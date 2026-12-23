@@ -1,6 +1,6 @@
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../../shared/money';
-import { amountAtStep } from '../../venue/own-step';
+import { amountWithCoin } from '../../venue/own-step';
 import { type AsOf, type OrderIntent, type VenuePreview, type VenueSelfTradeMode, type VenueUp } from '../../venue-api';
 import { Known, KnownAmount, word } from '../../venue/VenueKit';
 import { rateShown } from '../../venue/fee-rates';
@@ -82,7 +82,7 @@ export function VenueReviewRows({
         <div>
           <dt>{t('Venue locks')}</dt>
           <dd className="lt-num" data-line="lock">
-            {amountAtStep(p.lock.amount, p.lock.asset)} {p.lock.asset}
+            {amountWithCoin(p.lock.amount, p.lock.asset)}
           </dd>
         </div>
         <div>

@@ -11,7 +11,7 @@ import { fmtAmount, fmtPct, fmtPrice } from '../../../../data';
 import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, parseAmount } from '../../../../shared/money';
-import { amountAtStep, priceAtTick } from '../../venue/own-step';
+import { amountAtStep, amountWithCoin, priceAtTick } from '../../venue/own-step';
 import { useWhenSet } from '../../../../shared/outside';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
@@ -931,7 +931,7 @@ export function CloseControl({
   };
 
   const fee = (value: AsOf<VenuePreview>['value']['venueFee'] | undefined) =>
-    value?.known ? `${shown(amountAtStep(value.value.amount, value.value.asset))} ${value.value.asset}` : v('Not known');
+    value?.known ? amountWithCoin(value.value.amount, value.value.asset, shown) : v('Not known');
 
   const notes = (
     <>
