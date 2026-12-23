@@ -3,6 +3,8 @@ import { defineCopy } from '../../../../shared/i18n';
 export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Last price': 'Last price',
   'No print': 'No trades on the venue',
+  'Price reading': 'Reading the price…',
+  'Price unread': 'Price not read',
   'Older reading': 'Loading older candles…',
   'Older failed': 'Older candles didn’t load. Drag back to try again.',
   'Older ended': 'The venue has no older candles.',

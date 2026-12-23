@@ -4,6 +4,7 @@ import { leverageFieldId } from './leverage-field';
 import { marketMarginId } from './MarketMarginStep';
 import { MarginStep, leverageDraftOf, type LeverageDraft } from './MarginStep';
 import { lateStop } from './exit-figures';
+import { ExitResultRows, exitResultsOf, type ExitResults } from './exit-results';
 import { LateStop } from './late-stop';
 import { stopPastLiquidation } from './stop-past-liquidation';
 import { useCrossAvailable } from './use-cross-available';
@@ -100,7 +101,7 @@ import {
 } from './exits-with-entry';
 import { useEntryExits } from './EntryExits';
 import { venueProtectCopy } from './venue-protect-copy';
-import { openingFeeBps, ticketSummary } from './ticket-summary';
+import { liquidationEstimateOf, openingFeeBps, ticketSummary } from './ticket-summary';
 import { feeRows } from './ticket-fee-rows';
 import { AccountLastsRow, HomeShutRow } from './HonestLines';
 import { WaitingOrdersRow } from './WaitingOrdersRow';
@@ -314,6 +315,7 @@ export function Ticket({
     expiresAt: number | null;
     worth: string | null;
     exits: ExitLeg[];
+    results: ExitResults | null;
     together: SentTogether | null;
     renewed: Renewed | null;
     byKey: boolean;
@@ -419,6 +421,7 @@ export function Ticket({
     plan: { risk: string; stop: string; loss: string; now: string | null } | null;
     worth: string | null;
     exits: ExitLeg[];
+    results: ExitResults | null;
     together: SentTogether | null;
     meets: string | null;
     renewed: Renewed | null;
@@ -606,7 +609,7 @@ export function Ticket({
   const stopNow = exitNow('stop_loss');
   const stopLoss = stopNow.ok ? stopNow.price : '';
   const fundingRow = useTicketFundingRow(market, side);
-  const liquidationEstimate = summary && summary.liquidationGap === null ? (summary.liquidation ?? summary.liquidationOnAccount) : null;
+  const liquidationEstimate = liquidationEstimateOf(summary);
   const coveredByAccount = side === 'buy' && summary?.liquidationOnAccount != null && parseAmount(summary.liquidationOnAccount) === 0n;
   const stopPast = stopPastLiquidation({ side, stop: stopLoss, liquidation: liquidationEstimate, reduceOnly });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
@@ -1315,6 +1318,8 @@ export function Ticket({
       }
     }
 
+    const results = exitResultsOf({ exits: exitLegs, basis: exitBasisNow, worst: effectivePrice, fees: feesAtRisk, reduceOnly });
+
     if (waits) {
       const mark = await markNow();
       if (ticketChangedSincePress()) return;
@@ -1402,6 +1407,7 @@ export function Ticket({
         expiresAt: deadline,
         worth,
         exits: exitLegs,
+        results,
         together: here ? sentTogether(intent, exitLegs, offer) : null,
         renewed: renewed(orderShown(intent, route.data)),
         byKey,
@@ -1456,6 +1462,7 @@ export function Ticket({
           : null,
       worth,
       exits: exitLegs,
+      results,
       together: sentTogether(intent, exitLegs, offer),
       meets,
       renewed: renewed(orderShown(intent)),
@@ -2932,7 +2939,17 @@ export function Ticket({
               )}
             </>
           }
-          rows={<OrderRows intent={routed.intent} exits={routed.exits} together={routed.together} market={market} notSentOn={elsewhere} />}
+          rows={
+            <>
+              <OrderRows intent={routed.intent} exits={routed.exits} together={routed.together} market={market} notSentOn={elsewhere} />
+              <ExitResultRows
+                results={elsewhere === null ? routed.results : null}
+                loss={!isLate(routed.intent, routed.exits, routed.route.chosen?.preview.value.perpetual)}
+                market={market}
+                venue={status.venue.displayName}
+              />
+            </>
+          }
           figures={
             routed.route.chosen ? (
               <PerpCommitRows
@@ -3180,6 +3197,12 @@ export function Ticket({
                       </dd>
                     </div>
                   ) : null}
+                  <ExitResultRows
+                    results={review.results}
+                    loss={review.plan === null && !stopComesLate}
+                    market={market}
+                    venue={status.venue.displayName}
+                  />
                   {review.priceCorrected ? (
                     <div>
                       <dt>{r('Price moved')}</dt>

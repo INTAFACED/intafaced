@@ -61,7 +61,7 @@ import {
   withDepth,
 } from '../desk/VenueMarketData';
 import { zoneName } from '../desk/time';
-import { useAtVenueMark, useVenueTickers, deskPrices } from '../../../../data';
+import { UNKNOWN, useAtVenueMark, useVenueTickers, deskPrices } from '../../../../data';
 import type { ChartLayers, SpotChart } from '../futures/VenueFuturesDesk';
 import { useDeskView } from '../futures/desk-view';
 import { useAtMarks } from '../futures/at-mark';
@@ -1207,7 +1207,9 @@ function SpotFigures({ market }: { market: VenueMarket }) {
   const venue = useVenueApi();
   const { timeZone } = usePreferences();
   const book = useVenueRead((signal) => venue.book(market.symbol, BOOK_DEPTH, signal), `venue-book:${market.symbol}`, VENUE_POLL_MS);
-  const last = useVenueTape(market.symbol, TAPE_ROWS).data?.value[0];
+  const tape = useVenueTape(market.symbol, TAPE_ROWS);
+  const last = tape.data?.value[0];
+  const noLast = tape.data ? t('No print') : tape.failure ? UNKNOWN : t('Reading the venue');
   const bookAt = useFreshAsOf(book.data);
   const bid = book.data?.value.bids[0];
   const ask = book.data?.value.asks[0];
@@ -1217,7 +1219,7 @@ function SpotFigures({ market }: { market: VenueMarket }) {
       <div>
         <dt>{t('Last price')}</dt>
         <dd className="lt-num" data-testid="venue-last" data-trade-id={last?.tradeId}>
-          {last ? `${displayAmount(last.price)} ${market.quoteAsset}` : t('No print')}
+          {last ? `${displayAmount(last.price)} ${market.quoteAsset}` : noLast}
         </dd>
       </div>
       <div>
