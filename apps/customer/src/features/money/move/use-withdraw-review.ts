@@ -43,6 +43,7 @@ export function useWithdrawReview(owner: string, asset: string | null, coin: str
   const route: WithdrawalRoute | undefined = way.route;
   return {
     route,
+    network: way.network,
     lines,
     warning,
     ready: !reading && !tooSmall,

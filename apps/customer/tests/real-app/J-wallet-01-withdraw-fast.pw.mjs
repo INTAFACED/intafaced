@@ -82,9 +82,10 @@ test('Withdraw takes the fast way: TEST 100 of 1,000 USDC, with its network, fee
   }
   await picture('the fast way before signing');
   await sheet.getByRole('button', { name: 'TEST chain', exact: true }).click();
-  await expect(page.locator('[data-testid="move-way"][data-way="84532"]')).toBeVisible();
+  const other = page.locator('[data-way="84532"]').getByRole('button');
+  await expect(other).toBeVisible();
   await picture('the networks to choose from');
-  await page.locator('[data-testid="move-way"][data-way="84532"]').click();
+  await other.click();
   await expect(sheet).toContainText('99.70 USDC');
 
   const freeBefore = (await venueRecord(owner, '/balances')).value.find((b) => b.asset === 'USDC').free;
