@@ -2,6 +2,7 @@ import { div, mul } from '@intafaced/money-math';
 import { add, compare, dec, SCALE, str, sub, times, ZERO, type Scaled } from '../../../../data/decimal';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { closableSize, guardsNow } from './exit-figures';
+import type { Risked } from './risk-amount';
 
 export interface Uncovered {
   readonly symbol: string;
@@ -156,7 +157,7 @@ export function riskOf(
 }
 
 type RiskSizeRefusal =
-  | { readonly reason: 'no_risk' | 'no_entry' | 'no_stop' | 'fee_unpublished' }
+  | { readonly reason: 'no_entry' | 'no_stop' | 'fee_unpublished' | Extract<Risked, { ok: false }>['reason'] }
   | { readonly reason: 'fee_unread' }
   | { readonly reason: 'stop_wrong_side'; readonly against: 'mark' | 'entry'; readonly price: string }
   | {
