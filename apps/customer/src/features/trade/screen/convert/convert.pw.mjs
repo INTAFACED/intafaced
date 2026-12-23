@@ -254,7 +254,7 @@ test('too small, and not enough: said before any price is asked for', async ({ p
   await shot(page, 'convert-1440x900-minimum');
   await amount(page).fill('20000');
   await expect(page.getByTestId('cvt-short')).toContainText('Not enough USDT. You have 9,993 USDT available.');
-  await expect(page.getByTestId('cvt-short').locator('a', { hasText: 'Deposit USDT' })).toHaveAttribute('href', '/wallet/venue');
+  await expect(page.getByTestId('cvt-short').locator('a', { hasText: 'Deposit USDT' })).toHaveAttribute('href', '/uc/recharge?asset=USDT');
   await expect(page.getByRole('button', { name: 'Preview conversion' })).toBeDisabled();
   await shot(page, 'convert-1440x900-insufficient');
   await page.waitForTimeout(900);
