@@ -8,7 +8,7 @@ import { signAssertion, useSession } from '../session';
 import { navigate } from '../../app/location';
 import { openWayIn } from '../../app/way-in';
 import { publicAuthContext } from './auth-context';
-import { validAuthSession } from './public-auth-guards';
+import { validAuthSession } from './sign-in-answer';
 import { secondsLeft } from './sign-up';
 import { codeSignInCode } from './code-sign-in';
 import { mfaResetCopy } from './mfa-reset-copy';

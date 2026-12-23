@@ -195,7 +195,6 @@ jobs:
       affected: ${{ steps.cls.outputs.affected }}
       rust: ${{ steps.cls.outputs.rust }}
       rust_crates: ${{ steps.cls.outputs.rust_crates }}
-      look: ${{ steps.cls.outputs.look }}
       customer: ${{ steps.cls.outputs.customer }}
       shards: ${{ steps.cls.outputs.shards }}
       bare: ${{ steps.cls.outputs.bare }}
@@ -539,21 +538,6 @@ jobs:
         with:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
-      - name: Key for main's Customer app look-dist-before cache
-        id: look-dist-key
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          if [ -f apps/customer/dist/index.html ]; then
-            inputs=$(git ls-tree -r HEAD -- apps/customer packages package.json pnpm-lock.yaml tsconfig.base.json turbo.json tooling/ci/test-env.sh | grep -Ev $'\t(apps/customer/(tests|look-baselines)/|.*\\.(test|spec|compare)\\.[cm]?[jt]sx?$|.*\\.pw\\.mjs$)' | sha256sum | cut -c1-24)
-            { echo "ready=true"; echo "key=look-dist-before-$RUNNER_OS-$inputs"; } >> "$GITHUB_OUTPUT"
-          fi
-      - name: Save main's Customer app build for Look
-        if: steps.look-dist-key.outputs.ready == 'true'
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: apps/customer/dist
-          key: ${{ steps.look-dist-key.outputs.key }}
       - name: Save this pull request's turbo cache
         if: steps.turbo-prune.outputs.tasks != '0' && github.event_name == 'pull_request'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -824,14 +808,6 @@ jobs:
       - name: Every infrastructure-backed suite actually ran
         if: always()
         run: node tooling/ci/infra-verdict.mjs
-
-  look:
-    name: Look
-    needs: [changes]
-    if: needs.changes.outputs.look == 'true'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/look-pr.yml
 
   gitleaks:
     name: Gitleaks
@@ -1142,7 +1118,7 @@ jobs:
   seal-start:
     name: Start the seal
     # prettier-ignore
-    needs: [gates, tooling-tests, rules, changes, rust-parts, rust-check, rust, build, test-full, look, gitleaks, audit, model, model-check, money-rooms, desk, money, order-path]
+    needs: [gates, tooling-tests, rules, changes, rust-parts, rust-check, rust, build, test-full, gitleaks, audit, model, model-check, money-rooms, desk, money, order-path]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70

@@ -15,7 +15,8 @@ import { SocialSignIn } from './SocialSignIn';
 import { CodeSignIn } from './CodeSignIn';
 import { TesterBuild } from './TesterBuild';
 import { DeviceApproval } from './DeviceApproval';
-import { RecoveryCodeUsed, signInAnswerSchema, type SignInAnswer } from './RecoveryCodeUsed';
+import { RecoveryCodeUsed } from './RecoveryCodeUsed';
+import { signInAnswerSchema, validAuthSession, type SignInAnswer } from './sign-in-answer';
 import { FrozenByYou } from './FrozenByYou';
 import { ClosedAppeal, type ClosedSignIn } from './ClosedAppeal';
 import { accountStatusSchema, type AccountRestriction, type AccountStatus } from '@intafaced/contracts/identity-account-status';
@@ -52,7 +53,6 @@ import {
   readAuth,
   saveAuth,
   finishAuth,
-  validAuthSession,
   knownAuthRefusal,
   publicAuthKey,
   publicAuthLock,

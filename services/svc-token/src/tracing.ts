@@ -5,8 +5,6 @@ export interface MoneySpanAttributes {
   amount?: string;
   userId?: string;
   tier?: string;
-  windowId?: string;
-  epoch?: number;
 }
 
 export const withMoneySpan = createMoneySpan<MoneySpanAttributes>('svc-token', 'token');

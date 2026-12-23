@@ -19,3 +19,6 @@ export { transferCalldata } from './wallet/transfer';
 export { connectWallet, type WalletConnected } from './venue-wallet/open-connection';
 export { createVenueWalletApi } from './venue-wallet/venue-wallet-api';
 export { toTokenUnits } from './venue-wallet/venue-account-api';
+export { createEmbeddedWalletApi } from './embedded-wallet/embedded-wallet-api';
+export { walletMaker, type WalletMade } from './embedded-wallet/make-wallet';
+export { embeddedWalletClient, type ClientFailure } from './embedded-wallet/provider-client';

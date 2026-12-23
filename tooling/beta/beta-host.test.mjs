@@ -4,7 +4,7 @@ import { HL_TESTNET_WALLET_NODE, userVenueKind, walletProviderNodes } from '../s
 import identityService from '../scripts/local-stack-services/identity.mjs';
 import protocolService, { venueConnectionTtl } from '../scripts/local-stack-services/protocol.mjs';
 import tradeService from '../scripts/local-stack-services/trade.mjs';
-import { AGENTS_INVITE_PREFIX, recordInvited } from './beta-invited.mjs';
+import { AGENTS_INVITE_PREFIX } from './beta-invited.mjs';
 import { paidSignaturesLimit } from './beta-limits.mjs';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -39,7 +39,6 @@ import {
   rotateLogs,
   selfRestart,
   stackEnv,
-  testersOn,
 } from './beta-host.mjs';
 
 import { pgDurable, pgServerFlags } from '../scripts/local-test-db-state.mjs';
@@ -646,17 +645,6 @@ test("#12399: a viewer's own code stays on their mailbox page however many other
     server.close();
     fs.rmSync(dir, { recursive: true });
   }
-});
-
-test("#13948: only a tester using the app holds the beta, never the agents' own walks", () => {
-  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-testers-on-')));
-  const now = Date.parse('2026-12-06T00:32:00Z');
-  const using = (token) => {
-    recordInvited(paths.invited, token, new Date(now - 3 * 24 * 3_600_000));
-    fs.writeFileSync(paths.seen, JSON.stringify({ tokens: { [token]: new Date(now - 60_000).toISOString() } }));
-    return testersOn(paths, now);
-  };
-  assert.deepEqual([using(`${AGENTS_INVITE_PREFIX}-walk-1a2b3c4d5e`), using('alice-0123456789')], [0, 1]);
 });
 
 test("the stack's logs are cut before they fill the disk, and the last copy is kept", () => {

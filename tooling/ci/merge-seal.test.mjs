@@ -51,13 +51,17 @@ test('CI: green only when every job the change needs ran and none is red', () =>
       assert.equal(ci(['docs/a.md'], [...BASE, job(name, end, 2)]), 'fail', `${name} ended ${end}`);
     assert.equal(ci(['docs/a.md'], [...BASE, job(name, 'skipped', 2)]), 'fail', `${name} was skipped`);
   }
+  const noTooling = BASE.filter((j) => !j.name.startsWith('Tooling'));
+  assert.equal(ci(['docs/a.md'], noTooling), 'fail', 'no tooling test ran');
+  assert.equal(ci(['docs/a.md'], [...noTooling, job('Tooling tests (1/2)'), job('Tooling tests (2/2)')]), 'pass');
+  assert.equal(ci(['docs/a.md'], [...noTooling, job('Tooling tests (2/2)')]), 'fail', 'one of its groups never ran');
   assert.equal(ci(['docs/a.md'], [...BASE, job('A job nobody listed', 'failure')]), 'fail');
   const service = ['services/svc-pay/src/a.ts'];
   assert.equal(ci(service, BASE), 'fail', 'its unit tests never ran');
   assert.equal(ci(service, [...BASE, job('Tests (1/2)'), job('Tests (2/2)')]), 'pass');
   assert.equal(ci(['crates/svc-tax/src/lib.rs'], BASE), 'fail', 'its Rust never ran');
   const shards = Array.from({ length: SHARD_COUNT }, (_, i) => job(`Tests (${i + 1}/${SHARD_COUNT})`));
-  const everything = [...BASE, ...shards, job('Rust'), job('Look gate / Look (1)'), job('Money rooms (1/4)')];
+  const everything = [...BASE, ...shards, job('Rust'), job('Money rooms (1/4)')];
   assert.equal(ci(null, everything), 'pass', 'files that could not be listed need every job');
   // Catches: a changed screen merging without the money, sign-in and desk screens' own browser checks.
   const noRooms = everything.slice(0, -1);

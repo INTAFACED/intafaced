@@ -109,6 +109,11 @@ const schema = serviceEnvSchema
             return z.NEVER;
           }
         }),
+      /** Whether everybody gets the new front: whoever isn't signed in, and every account, on the list or not. Blank is no. */
+      IDENTITY_NEXT_FRONT_EVERYONE: z
+        .enum(['', 'yes'])
+        .default('')
+        .transform((said) => said === 'yes'),
       WEBAUTHN_RP_ID: z.string().min(1).default('localhost'),
       WEBAUTHN_RP_NAME: z.string().min(1).default('INTAFACED'),
       WEBAUTHN_ORIGIN: z.string().min(1).default('http://localhost:3000'),

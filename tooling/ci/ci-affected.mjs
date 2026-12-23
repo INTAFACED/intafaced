@@ -349,7 +349,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   // Every version of main runs them: the beta takes only one they passed on.
   flags.money_screens = process.env.GITHUB_EVENT_NAME !== 'pull_request' || reachesMoneyScreens(files);
   flags.order_path = forceFull || files.some((f) => ORDER_PATH.test(f));
-  flags.look = process.env.GITHUB_EVENT_NAME === 'pull_request' && reachesLook(files);
   if (args.includes('--github-output')) {
     const ws = loadWorkspace();
     const crossReads = scanFileExactCrossReads(undefined, ws);

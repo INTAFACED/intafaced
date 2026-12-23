@@ -1,4 +1,6 @@
+import { IDENTITY_AUTH_VISITOR_FRONT } from '@intafaced/contracts/identity-auth-procedures';
 import { mayOpenNext, pageSession, signedOut } from '../features/session/page-session';
+import { createApiClient } from '../shared/api';
 import { rememberNext } from './front';
 
 async function toTheOldFront(): Promise<void> {
@@ -9,23 +11,33 @@ async function toTheOldFront(): Promise<void> {
   location.reload();
 }
 
+/** What our server says about somebody who isn't signed in. Asked once a page; until it answers it is a no. */
+let visitorsMay = false;
+async function askForVisitors(): Promise<void> {
+  const answer = await createApiClient().call(IDENTITY_AUTH_VISITOR_FRONT, undefined);
+  visitorsMay = answer.ok && answer.data.front === 'next';
+}
+const may = () => (pageSession.getState().session === null ? visitorsMay : mayOpenNext());
+
 /**
- * Asks the server whether this account gets the new front, and fetches the new front only after a yes. After a no, a
- * sign-out, or when the server takes the account off its list, the page starts again with the old one.
+ * Asks the server whether this account, or somebody without one, gets the new front, and fetches the new front only after
+ * a yes. After a no, or when the server takes the account off its list, the page starts again with the old one.
  */
 export async function askForNext(): Promise<void> {
   await pageSession.start();
-  if (!mayOpenNext()) return toTheOldFront();
+  const asked = askForVisitors();
+  if (pageSession.getState().session === null) await asked;
+  if (!may()) return toTheOldFront();
   let close: () => void = () => undefined;
   const stop = pageSession.subscribe(() => {
-    if (mayOpenNext()) return;
+    if (may()) return;
     stop();
     close();
     void toTheOldFront();
   });
   try {
     const next = await import('../next/boot');
-    if (mayOpenNext()) close = next.open();
+    if (may()) close = next.open();
   } catch (error) {
     stop();
     reportError(error);
