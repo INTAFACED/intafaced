@@ -16,6 +16,7 @@ import { useVenueApi } from './venue-words';
 
 const LISTING_EVERY_MS = 5_000;
 const LISTING_WHILE_STREAMING_MS = 10_000;
+const NAMES_EVERY_MS = 60_000;
 
 const marksOf = (listing: readonly VenueMarket[]): VenueMarks =>
   Object.fromEntries(listing.flatMap((m) => (m.mark.known ? [[m.symbol, m.mark.value]] : [])));
@@ -78,6 +79,12 @@ export function useListingRead() {
   const venue = useVenueApi();
   const everyMs = useMarksStreaming() ? LISTING_WHILE_STREAMING_MS : LISTING_EVERY_MS;
   return useVenueRead((signal) => venue.markets(signal), 'venue-markets', everyMs);
+}
+
+/** For a page that names markets without listing them: it learns which two read alike, so `deskName` keeps those apart. */
+export function useAlikeNames(): void {
+  const venue = useVenueApi();
+  useVenueRead((signal) => venue.markets(signal), 'venue-markets', NAMES_EVERY_MS);
 }
 
 export function useLiveListing(): LiveListing {

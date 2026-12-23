@@ -52,6 +52,7 @@ import { ordersRecordsCopy } from './orders-records-copy';
 import './orders.css';
 import { ButtonLink, DateInput, Field, Segmented } from '@intafaced/ui/lit';
 import { deskName } from '../venue/desk-name';
+import { useAlikeNames } from '../venue/live-listing';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -166,6 +167,7 @@ export function VenueOrdersPanel({
   order?: string | null;
   records?: OrdersLayout;
 }) {
+  useAlikeNames();
   const { t } = venueOrdersCopy.useCopy();
   const o = ordersCopy.useCopy().t;
   const url = new URL(path, location.origin);
@@ -796,7 +798,7 @@ function VenueOrderBody({
   const { ours, fills } = record.data;
   const market = markets.status === 'ready' ? markets.data.value.find((m) => m.symbol === o.symbol) : undefined;
   const quote = market ? market.quoteAsset : '';
-  const base = o.symbol.split('-')[0] ?? '';
+  const base = deskName(o.symbol.split('-')[0] ?? '');
   const ended = o.status === 'canceled' || o.status === 'rejected' || o.status === 'expired';
   const origin = o.origin ?? ours.origin ?? orderOrigin(o);
   const originRef = o.originRef ?? ours.originRef ?? null;
