@@ -26,8 +26,3 @@ export async function ageRecord(service, subject, id, ms) {
     throw new Error(`${service} TEST age door refused ${subject} ${id}: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
   return answer;
 }
-
-/** Ages `subject` `id` until `deadline` (an ISO time) is a second behind it, as a wait past that deadline would have. */
-export function agePast(service, subject, id, deadline) {
-  return ageRecord(service, subject, id, Math.max(1, Date.parse(deadline) - Date.now() + 1_000));
-}

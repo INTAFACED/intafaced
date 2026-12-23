@@ -10,9 +10,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, testChain }) => ({
     LEDGER_URL: urlOf('ledger'),
     IDENTITY_URL: urlOf('identity'),
     ...(process.env.LOCAL_STACK_P2P_KEY_STORE === 'off' ? {} : { LOCAL_TEST_KMS: '1', LOCAL_TEST_KMS_DIR: path.join(STATE, 'p2p-kms') }),
-    ...(process.env.LOCAL_STACK_P2P_REFERENCE_FEED === 'on'
-      ? { LOCAL_TEST_P2P_REFERENCE_PRICES: JSON.stringify({ 'USDT/EUR': '0.92' }) }
-      : {}),
     LOCAL_TEST_P2P_REFERENCE_DOOR: 'on',
     LEDGER_CUSTODY_LAYER: startCustodyLayer(),
     TEST_AGE_DOOR: 'on',

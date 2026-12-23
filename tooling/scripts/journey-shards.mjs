@@ -23,7 +23,8 @@ export function journeyFiles(dir) {
 }
 
 // No launch journey, but main runs its walk all the same: getting back into an account after losing the phone, because it is
-// sign-in (project-state decision PR #5314).
+// sign-in (project-state decision PR #5314). The walks of journeys after the launch left (project-state decision PR #5344), and
+// those of the bank and the payments with them (project-state decision PR #5485): they wait in git at `before-purge-2026-12-22`.
 export const ALSO_RUN = new Set(['J-identity-05']);
 
 /** What main runs after every merge: the walks of the journeys on the launch list, and the ones that belong to no single journey. */

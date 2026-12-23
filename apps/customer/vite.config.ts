@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, defineConfig, loadEnv, minifySync, runnerImport, type Plugin } from 'vite';
+import { build, defineConfig, loadEnv, minifySync, runnerImport, type Plugin, type PluginOption } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { frontChunks, homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
@@ -113,9 +113,10 @@ export function developerDocs(): Plugin {
   };
 }
 
-export function signingPage(env: Record<string, string | undefined>): Plugin {
+/** A page with browser rules of its own is built apart from the app, so it shares no file with it. */
+function ownPage(name: string, input: string, plugins: () => PluginOption[]): Plugin {
   return {
-    name: 'intafaced-signing-page',
+    name,
     apply: 'build',
     async writeBundle({ dir }) {
       await build({
@@ -124,11 +125,46 @@ export function signingPage(env: Record<string, string | undefined>): Plugin {
         publicDir: false,
         logLevel: 'error',
         esbuild: { jsx: 'automatic' },
-        plugins: [copyLanguages(), stripContracts(env), noNodeBuiltins(), tailwindcss(), testBanner(env)],
-        build: { target: 'es2022', outDir: dir, emptyOutDir: false, assetsInlineLimit, rolldownOptions: { input: 'sign.html' } },
+        plugins: plugins(),
+        build: { target: 'es2022', outDir: dir, emptyOutDir: false, assetsInlineLimit, rolldownOptions: { input } },
       });
     },
   };
+}
+
+/**
+ * The reader of public accounts holds a line to the real exchange, so it stays with the page without an account. The scan in
+ * `tooling/ci/boundary-scan.mjs` looks for the words that would load it elsewhere. This asks the build itself which files it took.
+ */
+export function readerIn(moduleIds: readonly string[]): string | undefined {
+  return moduleIds.find((id) => /\/packages\/account-reader\/|\/src\/next\/public\//.test(id));
+}
+function noAccountReader(): Plugin {
+  return {
+    name: 'intafaced-no-account-reader',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      for (const file of Object.values(bundle)) {
+        const found = file.type === 'chunk' ? readerIn(file.moduleIds) : undefined;
+        if (found !== undefined) this.error(`${file.fileName} holds ${found}. Only walk-away.html may load the reader of public accounts.`);
+      }
+    },
+  };
+}
+
+export function signingPage(env: Record<string, string | undefined>): Plugin {
+  return ownPage('intafaced-signing-page', 'sign.html', () => [
+    copyLanguages(),
+    stripContracts(env),
+    noNodeBuiltins(),
+    noAccountReader(),
+    tailwindcss(),
+    testBanner(env),
+  ]);
+}
+
+export function walkAwayPage(env: Record<string, string | undefined>): Plugin {
+  return ownPage('intafaced-walk-away-page', 'walk-away.html', () => [noNodeBuiltins(), testBanner(env)]);
 }
 
 const BETA_SCREENS = fileURLToPath(new URL('./src/app/beta-screens.json', import.meta.url));
@@ -191,6 +227,7 @@ export default defineConfig(({ mode }) => {
       stripContracts(env),
       stripRoomNotes(env),
       noNodeBuiltins(),
+      noAccountReader(),
       tailwindcss(),
       homeBoot((script) => minifySync('boot.js', script).code),
       testBanner(env),
@@ -198,8 +235,9 @@ export default defineConfig(({ mode }) => {
       developerDocs(),
       betaVolt(),
       signingPage(env),
+      walkAwayPage(env),
     ],
-    worker: { plugins: () => [noNodeBuiltins()] },
+    worker: { plugins: () => [noNodeBuiltins(), noAccountReader()] },
     server: {
       // the page asks for it one step later than an entry, so the server has it ready
       warmup: { clientFiles: ['./src/app/old-front.tsx'] },

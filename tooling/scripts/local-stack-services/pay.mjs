@@ -1,6 +1,5 @@
 import { startCustodyLayer } from '../local-test-state.mjs';
 import { createHash } from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 
 export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, vendorKeys }) => ({
@@ -73,6 +72,5 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, vendorKeys }) => ({
     PAY_WITHDRAW_ADVANCE_INTERVAL_MS: '3000',
     PAY_WITHDRAW_ADVANCE_BATCH_LIMIT: '20',
     PAY_TEST_RAIL_RECORDS_DIR: path.join(STATE, 'test-rail-records'),
-    ...(fs.existsSync(path.join(STATE, 'sandbox-funds.json')) ? { PAY_SANDBOX_FUND_AMOUNT: '1000', PAY_SANDBOX_RESETS_PER_DAY: '3' } : {}),
   }),
 });

@@ -1,6 +1,6 @@
 export const REAL_APP = 'apps/customer/tests/real-app';
 export const JOURNEY = /^J-(derivatives-(0[1-8]|2[5-9]|3[0-5])|portfolio-1[89]|charts-desk-(14|15|20)|wallet-26)(-[a-z-]+)?\.pw\.mjs$/;
-export const HELPERS = ['futures-desk.mjs', 'venue.mjs'];
+export const HELPERS = ['venue.mjs'];
 export const HELPER_FAMILY = /^venue-[a-z-]+\.mjs$/;
 const OWN = /^apps\/customer\/scripts\/futures-selectors(?:-reads)?(?:\.test)?\.(?:mjs|json)$/;
 
