@@ -25,7 +25,7 @@ export interface KeepLeg {
   readonly intent: OrderIntent;
   readonly part: number;
   readonly quote: CloseQuote | null;
-  /** What still rests to close this position. It goes only once the whole position is closed. */
+  /** Its own stop and target. They go only once the whole position is closed. */
   readonly exits: readonly VenueOrder[];
 }
 export interface KeepReview {
@@ -40,8 +40,11 @@ export interface KeepSaid {
   readonly text: string;
 }
 
-const exitsOf = ({ symbol }: VenuePosition, orders: readonly VenueOrder[]) =>
-  orders.filter((one) => one.symbol === symbol && one.reduceOnly === true && one.venueClientOrderId !== null);
+/** This position's own stop and target. An exit that waits for another entry order belongs to that order, and stays with it. */
+const exitsOf = (position: VenuePosition, orders: readonly VenueOrder[]) =>
+  (['stop_loss', 'take_profit'] as const)
+    .flatMap((role) => restingExits(position, orders, role))
+    .filter((one) => one.venueClientOrderId !== null);
 const idsOf = (orders: readonly VenueOrder[]) =>
   orders
     .map((one) => one.venueClientOrderId!.toLowerCase())

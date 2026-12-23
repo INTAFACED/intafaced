@@ -375,3 +375,16 @@ it.each([
   expect(orders.some((o) => o.symbol === 'AAA-PERP')).toBe(!stopGoes);
   expect(keepNote()?.includes('stop was left in place')).toBe(answer === 'lost');
 });
+
+// Catches: the stop of an entry order that still waits going along with the close, so the position that order opens would have none.
+it('a whole close leaves the stops that wait for another entry order', async () => {
+  const waits = (id: string, side: 'buy' | 'sell'): VenueOrder => ({ ...orders[0]!, venueClientOrderId: id, side, waitsForEntry: true });
+  orders.push(waits('0xheld-long', 'sell'), waits('0xheld-short', 'buy'));
+  await draw();
+  await typeSize('AAA-PERP', '0');
+  await press('Enter');
+  await pass(50);
+  await confirmSizes();
+  expect(runs.map((one) => one.kind)).toEqual(['place_order', 'cancel_orders']);
+  expect(orders.map((one) => one.venueClientOrderId)).toEqual(['0xb', '0xheld-long', '0xheld-short']);
+});
