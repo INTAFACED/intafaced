@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-const ALLOWED: [(&str, &str); 11] = [
+const ALLOWED: [(&str, &str); 8] = [
     (
         "svc-matching/src/engine/mod.rs",
         "the matching engine keeps no database: each event follows its command's append to the engine's journal, and a \

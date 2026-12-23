@@ -3,8 +3,8 @@
 
 use super::{Access, Call, Kind, Post, Pre, Scoped, Slice};
 
-/// The 199 calls.
-pub const CALLS: [Call; 199] = [
+/// The 196 calls.
+pub const CALLS: [Call; 196] = [
     Call {
         path: "agent.catalogue",
         kind: Kind::Query,
