@@ -1259,3 +1259,56 @@ fn a_card_move_without_its_founders_approval_moves_nothing() {
     );
     assert_eq!(k.ledger.available(HOLDER, "USDT"), "500");
 }
+
+#[test]
+fn every_other_staff_door_for_card_money_wants_a_second_person_and_moves_nothing_without_one() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    k.ledger.fees("USDT", "5");
+    let c = card(&k);
+    let auth = id(&authorize(&k, &c, "auth-1", "100").ok());
+    let journal = k.ledger.journal_len();
+    let on = || ("cardId", Json::str(c.clone()));
+    let held = || ("authorizationRef", Json::str("auth-1"));
+    let amount = || ("amount", Json::str("3"));
+    let doors = [
+        (
+            "ops.cardThreeDSChallenge",
+            Json::obj([
+                on(),
+                ("challengeId", Json::str(HOLDER)),
+                ("challengeRef", Json::str("3ds-alone")),
+                amount(),
+            ]),
+        ),
+        ("ops.cardCapture", Json::obj([on(), held(), amount()])),
+        ("ops.cardReverse", Json::obj([on(), held()])),
+        ("ops.cardResumeSettlement", Json::obj([on(), held()])),
+        (
+            "ops.fundCashbackPot",
+            Json::obj([
+                ("windowId", Json::str("w-alone")),
+                ("assetId", Json::str("USDT")),
+                amount(),
+            ]),
+        ),
+    ];
+    for (path, input) in doors {
+        let a = crate::card_ops_kit::call(
+            &k,
+            crate::card_ops_kit::OPERATOR,
+            crate::card_ops_kit::DESK,
+            path,
+            &input,
+        );
+        assert_eq!(a.code(), "action_approval.missing", "{path}");
+    }
+    assert_eq!(k.desk.consumed(), 1);
+    assert_eq!(k.ledger.journal_len(), journal);
+    assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "100");
+    assert_eq!(k.ledger.pot("USDT"), "0");
+    assert_eq!(
+        count(&k, "SELECT count(*) FROM bank.card_3ds_challenges"),
+        0
+    );
+}

@@ -642,6 +642,68 @@ mod tests {
     }
 
     #[test]
+    fn a_money_switch_stops_on_every_word_for_off_and_the_loan_sweep_runs_only_on_a_yes() {
+        let flag = |key: &str, word: Option<&str>| {
+            let mut extra = vec![("BANK_STEP_UP_MONEY_OUT", "required")];
+            extra.extend(word.map(|w| (key, w)));
+            load(&prod_source(&extra)).unwrap().get(key).cloned()
+        };
+        for key in [
+            "SCHEDULED_TRANSFERS_ENABLED",
+            "BANK_DD_COLLECTIONS_ENABLED",
+            "INTEREST_ACCRUAL_ENABLED",
+            "LOAN_ACCRUAL_ENABLED",
+            "BANK_LOANS_ENABLED",
+            "BANK_CARDS_ENABLED",
+            "AUTO_INVEST_ENABLED",
+        ] {
+            assert_eq!(flag(key, None), Some(Json::Bool(true)), "{key}");
+            assert_eq!(flag(key, Some("true")), Some(Json::Bool(true)), "{key}");
+            for off in ["false", "FALSE", "0", "Off", "no"] {
+                assert_eq!(flag(key, Some(off)), Some(Json::Bool(false)), "{key} {off}");
+            }
+        }
+        for (word, on) in [
+            (None, false),
+            (Some("maybe"), false),
+            (Some("YES"), true),
+            (Some("1"), true),
+        ] {
+            assert_eq!(
+                flag("LOAN_RISK_SWEEP_ENABLED", word),
+                Some(Json::Bool(on)),
+                "{word:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_partner_or_custody_word_the_bank_does_not_know_refuses_the_start() {
+        let refused = |key: &str, word: &str| {
+            load(&prod_source(&[
+                ("BANK_STEP_UP_MONEY_OUT", "required"),
+                (key, word),
+            ]))
+            .unwrap_err()
+            .message
+        };
+        for key in [
+            "LEDGER_CUSTODY_LAYER",
+            "BANK_RAMP_MODE",
+            "BANK_CARD_ISSUER",
+            "BANK_PAYOUT_PARTNER",
+            "BANK_PAYROLL_PARTNER",
+            "BANK_ONRAMP_PARTNER",
+            "BANK_GLOBAL_PARTNER",
+            "BANK_DD_SCHEME",
+            "BANK_TEST_PARTNER",
+        ] {
+            assert!(refused(key, "true").contains(key), "{key}");
+        }
+        assert!(refused("BANK_STRANGER_HOLD_DAYS", "0").contains("from 1 to 365"));
+    }
+
+    #[test]
     fn refuses_local_test_fixtures_for_staging_prod_unset_and_empty_app_env() {
         for app_env in [Some("staging"), Some("prod"), None, Some("")] {
             for stand_in in [
