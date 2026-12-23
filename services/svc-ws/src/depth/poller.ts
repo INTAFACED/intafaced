@@ -9,7 +9,7 @@ export interface DepthPollerOptions {
   readonly intervalMs: number;
   readonly depthLimit: number | undefined;
   readonly marketsRefreshMs: number;
-  readonly push?: { readonly books: VenueBookPush };
+  readonly push?: { readonly books: Pick<VenueBookPush, 'want' | 'mode' | 'last' | 'stop'> };
 }
 
 export class DepthPoller {
@@ -70,6 +70,8 @@ export class DepthPoller {
                 if (this.#ingestedPush.get(marketId) !== last || this.#hub.bookFor(marketId) === undefined) {
                   this.#ingestedPush.set(marketId, last);
                   this.#hub.ingest(last);
+                } else {
+                  this.#hub.repairLagging(marketId);
                 }
               }
               return;
