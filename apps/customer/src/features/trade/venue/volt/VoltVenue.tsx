@@ -1,3 +1,4 @@
+import { useReveal } from '../../../../shared/reveal';
 import type { ReactNode } from 'react';
 import { displayAmount } from '../../../../shared/money';
 import { useWhenSet } from '../../../../shared/outside';
@@ -47,11 +48,14 @@ export function ReadBack({
   clientOrderId,
   onSettled,
   venueId,
+  inView = false,
 }: {
   owner: string;
   clientOrderId: string;
   onSettled?: (order: VenueOrder) => void;
   venueId?: string;
+  /** Brings each new answer into view, for a line that can end below the edge of its panel. */
+  inView?: boolean;
 }) {
   const { t } = venueCopy.useCopy();
   const venue = useVenueApi();
@@ -65,9 +69,18 @@ export function ReadBack({
   const settled = order && SETTLED_STATUSES.includes(order.status) ? order : null;
   useWhenSet(settled, (order) => onSettled?.(order));
   useWhenSet(order, () => shownOnDesk(owner, clientOrderId));
-  if (!read.data) return <p className="lt-hint">{t('Checking venue')}</p>;
+  const reveal = useReveal<HTMLParagraphElement>(order?.status ?? (read.data ? 'missing' : 'checking'), { onMount: true });
+  const line = inView ? reveal : undefined;
+  if (!read.data)
+    return (
+      <p className="lt-hint" ref={line}>
+        {t('Checking venue')}
+      </p>
+    );
   return (
-    <p data-testid="venue-read-back">{order ? t('Read back', { status: word(t, 'status', order.status) }) : t('Read back missing')}</p>
+    <p data-testid="venue-read-back" ref={line}>
+      {order ? t('Read back', { status: word(t, 'status', order.status) }) : t('Read back missing')}
+    </p>
   );
 }
 

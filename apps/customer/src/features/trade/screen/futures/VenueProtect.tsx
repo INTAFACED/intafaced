@@ -5,7 +5,7 @@ import { Sheet } from '@intafaced/ui/lit/templates';
 import { movedLimitPrice } from '@intafaced/contracts/venue-price';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
-import { amountAtStep, priceAtTick } from '../../venue/own-step';
+import { amountAtStep, amountWithCoin, priceAtTick } from '../../venue/own-step';
 import { useWhenSet } from '../../../../shared/outside';
 import { useReveal } from '../../../../shared/reveal';
 import { useVenueRead } from '../../venue/shared-read';
@@ -974,7 +974,7 @@ export function ReverseDialog({
   }
 
   const fee = (value: VenuePreview['venueFee']) =>
-    value.known ? `${shown(amountAtStep(value.value.amount, value.value.asset))} ${value.value.asset}` : v('Not known');
+    value.known ? amountWithCoin(value.value.amount, value.value.asset, shown) : v('Not known');
   const quoted = (value: VenuePosition['liquidationPrice'] | undefined, figure: (raw: string) => string) => (
     <Known value={value ?? { known: false }} render={(a) => `${shown(figure(a))} ${market.quoteAsset}`} />
   );

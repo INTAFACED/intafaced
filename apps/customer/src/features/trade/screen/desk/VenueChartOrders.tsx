@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { displayAmount } from '../../../../shared/money';
-import { amountAtStep } from '../../venue/own-step';
+import { amountWithCoin } from '../../venue/own-step';
 import { useChartOverlay, useChartPriceLines } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import {
@@ -395,9 +395,7 @@ export function VenueChartOrders({
       tone: 'good',
       text: t('Moved', {
         price: displayAmount(order?.price ?? to),
-        lock: order
-          ? `${displayAmount(order.locked)} ${order.lockedAsset}`
-          : `${amountAtStep(preview.lock.amount, preview.lock.asset)} ${preview.lock.asset}`,
+        lock: order ? `${displayAmount(order.locked)} ${order.lockedAsset}` : amountWithCoin(preview.lock.amount, preview.lock.asset),
       }),
     });
   };
@@ -593,7 +591,7 @@ export function VenueChartOrders({
           </p>
           <p data-testid="chart-review-lock" data-lock={placeShown.preview.lock.amount} data-lock-asset={placeShown.preview.lock.asset}>
             {t('Review lock', {
-              lock: `${amountAtStep(placeShown.preview.lock.amount, placeShown.preview.lock.asset)} ${placeShown.preview.lock.asset}`,
+              lock: amountWithCoin(placeShown.preview.lock.amount, placeShown.preview.lock.asset),
               venueFee: known(t, placeShown.preview.venueFee),
               builderFee: known(t, placeShown.preview.builderFee),
             })}
@@ -646,7 +644,7 @@ export function VenueChartOrders({
           {becomesPostOnly ? <p data-testid="chart-move-post-only">{t('Move post only')}</p> : null}
           <p data-testid="chart-move-lock" data-lock={moveShown.preview.lock.amount}>
             {t('Move lock', {
-              lock: `${amountAtStep(moveShown.preview.lock.amount, moveShown.preview.lock.asset)} ${moveShown.preview.lock.asset}`,
+              lock: amountWithCoin(moveShown.preview.lock.amount, moveShown.preview.lock.asset),
             })}
           </p>
         </SendReviewSheet>

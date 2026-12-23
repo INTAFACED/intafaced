@@ -24,7 +24,7 @@ import { LastSaidLine } from './LastSaidLine';
 import { ReadProblem } from '../screen/perps/read-problem';
 import { VenueOutageProvider } from './venue-outage';
 import { feeShown } from './fee-rates';
-import { amountAtStep, averageAtStep } from './own-step';
+import { amountWithCoin, averageAtStep } from './own-step';
 import { VENUE_POLL_MS } from './poll';
 import { createVenueActions, type Acting, type ActionResult } from './send-action';
 import { deskMemory, type Remembering } from './send-memory';
@@ -56,13 +56,7 @@ export function Known({
 }
 
 export function KnownAmount({ value }: { value: MaybeKnown<{ readonly asset: string; readonly amount: string }> }) {
-  return value.known ? (
-    <>
-      {amountAtStep(value.value.amount, value.value.asset)} {value.value.asset}
-    </>
-  ) : (
-    <Known value={value} />
-  );
+  return value.known ? <>{amountWithCoin(value.value.amount, value.value.asset)}</> : <Known value={value} />;
 }
 
 export function AsOfLine({ asOf, of }: { asOf?: string | null; of?: { asOf: string } | null }) {

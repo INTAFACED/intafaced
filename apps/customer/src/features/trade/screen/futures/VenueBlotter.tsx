@@ -1,3 +1,4 @@
+import { useReveal } from '../../../../shared/reveal';
 import { useBalance, useDeskView } from './desk-view';
 import { useOrderDrop } from './order-drop';
 import { sendOneCancel } from './cancel-one';
@@ -11,7 +12,7 @@ import { fmtAmount, fmtPct, fmtPrice } from '../../../../data';
 import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, parseAmount } from '../../../../shared/money';
-import { amountAtStep, priceAtTick } from '../../venue/own-step';
+import { amountAtStep, amountWithCoin, priceAtTick } from '../../venue/own-step';
 import { useWhenSet } from '../../../../shared/outside';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
@@ -793,7 +794,7 @@ export function CloseControl({
   const sessionRefused = useSessionRefused();
   const [reopens, setReopens] = useState<{ market: VenueMarket; part: number } | null>(null);
   const lost = useLostCloses(owner, position);
-  const [settled, setSettled] = useState<readonly LostClose[]>([]);
+  const [settled, setSettled] = useState<readonly { readonly close: LostClose; readonly order: VenueOrder }[]>([]);
   const saidNow = result?.result.kind === 'unknown' || result?.result.kind === 'waiting' ? result.key : null;
 
   async function readPosition(was: VenuePosition): Promise<'open' | 'gone' | 'unread'> {
@@ -931,7 +932,17 @@ export function CloseControl({
   };
 
   const fee = (value: AsOf<VenuePreview>['value']['venueFee'] | undefined) =>
-    value?.known ? `${shown(amountAtStep(value.value.amount, value.value.asset))} ${value.value.asset}` : v('Not known');
+    value?.known ? amountWithCoin(value.value.amount, value.value.asset, shown) : v('Not known');
+
+  const closeSaid = ({ intent }: LostClose, outcome: string) =>
+    t('Close sent', { amount: shown(displayAmount(intent.amount)), asset: deskName(market?.baseAsset ?? position.symbol), outcome });
+  function endSaid(order: VenueOrder): string {
+    const part = partialEnd(order);
+    if (part) return v('Outcome part filled', part);
+    return order.status === 'filled' ? v('Outcome filled') : v('Read back', { status: word(v, 'status', order.status) });
+  }
+  const sentEnd = result && settled.find(({ close }) => close.intent.clientOrderKey === result.key);
+  const revealEnd = useReveal<HTMLParagraphElement>(sentEnd?.order.status ?? '');
 
   const notes = (
     <>
@@ -956,34 +967,44 @@ export function CloseControl({
         </p>
       ) : null}
       {result ? (
-        <p role="status" data-testid="venue-close-outcome">
-          {t('Close sent', { amount: shown(displayAmount(result.amount)), asset: result.asset, outcome: outcomeText(v, result.result) })}
+        <p role="status" data-testid="venue-close-outcome" ref={revealEnd}>
+          {t('Close sent', {
+            amount: shown(displayAmount(result.amount)),
+            asset: result.asset,
+            outcome: sentEnd ? endSaid(sentEnd.order) : outcomeText(v, result.result),
+          })}
         </p>
       ) : null}
-      {[...lost.filter((one) => one.state !== 'sending'), ...settled].map((one) => (
-        <Fragment key={one.intent.clientOrderKey}>
-          {one.intent.clientOrderKey === saidNow ? null : (
-            <p role="status" data-testid="venue-close-unanswered">
-              {t('Close sent', {
-                amount: shown(displayAmount(one.intent.amount)),
-                asset: deskName(market?.baseAsset ?? position.symbol),
-                outcome: outcomeText(v, { kind: 'unknown', clientOrderId: one.clientOrderId, nonce: null }),
-              })}
-            </p>
-          )}
-          {one.clientOrderId ? (
-            <ReadBack
-              owner={owner}
-              clientOrderId={one.clientOrderId}
-              onSettled={() => {
-                if (!lostCloseSettled(owner, position, one)) return;
-                setSettled((before) => [...before, one]);
-                onDone();
-              }}
-            />
-          ) : null}
-        </Fragment>
-      ))}
+      {settled
+        .filter(({ close }) => close.intent.clientOrderKey !== saidNow)
+        .map(({ close, order }) => (
+          <p key={close.intent.clientOrderKey} role="status" data-testid="venue-close-settled">
+            {closeSaid(close, endSaid(order))}
+          </p>
+        ))}
+      {lost
+        .filter((one) => one.state !== 'sending')
+        .map((one) => (
+          <Fragment key={one.intent.clientOrderKey}>
+            {one.intent.clientOrderKey === saidNow ? null : (
+              <p role="status" data-testid="venue-close-unanswered">
+                {closeSaid(one, outcomeText(v, { kind: 'unknown', clientOrderId: one.clientOrderId, nonce: null }))}
+              </p>
+            )}
+            {one.clientOrderId ? (
+              <ReadBack
+                inView
+                owner={owner}
+                clientOrderId={one.clientOrderId}
+                onSettled={(order) => {
+                  if (!lostCloseSettled(owner, position, one)) return;
+                  setSettled((before) => [...before, { close: one, order }]);
+                  onDone();
+                }}
+              />
+            ) : null}
+          </Fragment>
+        ))}
     </>
   );
   const sheet = facts ? (

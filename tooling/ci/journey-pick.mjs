@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Which browser walks a pull request runs before it merges: those of the critical flows it touches (critical-flows.mjs),
-// the ones it changes, and those of the steps its title says it makes work. Everything else runs on main after the
-// merge (project-state#5091). The repository variable PR_JOURNEYS=all brings every walk back
+// the ones it changes, and those of the steps its title says it makes work; every launch walk when it is very wide. Everything
+// else runs on main after the merge (project-state#5091). The repository variable PR_JOURNEYS=all brings every walk back
 // on pull requests.
 import { readdirSync, readFileSync } from 'node:fs';
 import { CRITICAL, flowsOf } from './critical-flows.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
+import { launchFiles } from '../scripts/journey-shards.mjs';
 
 export const JOURNEY_DIR = 'apps/customer/tests/real-app/';
 export const JOURNEY_TEST = /^apps\/customer\/tests\/real-app\/(J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+)(?:-[a-z0-9-]+)?\.pw\.mjs$/;
@@ -19,6 +20,11 @@ export const everyWalk = () => process.env.PR_JOURNEYS === 'all';
 // Fixtures aren't here: a walk's stack fills some of its markets from a service's own.
 export const NEVER_RUNS =
   /\.md$|\.(?:test|spec)\.[cm]?[jt]sx?$|\/(?:__tests__|stories|look-baselines)\/|^(?:(?:docs|garden|\.claude|\.githooks)\/|tooling\/(?:beta|ci(?!\/(?:journey-shard\.sh|postgres-skip-durability\.sh|test-env\.sh|brand-scan\.mjs)$)|lint|shots|t3|uiproof|vitest)\/)/;
+
+// So many files of the product in one change break walks that no list foresees: four such changes held main red in the night of
+// 22 December 2026 (project-state#5207, project-state decision PR #5485).
+export const WIDE_FILES = 100;
+const isWide = (files) => files.filter((f) => /^(?:apps|crates|packages|services)\//.test(f) && !NEVER_RUNS.test(f)).length >= WIDE_FILES;
 
 const STEPS =
   /\b(J-[a-z0-9]+(?:-[a-z0-9]+)*-\d+)((?:(?:\s*(?:,|&|\/|\band\b)\s*|\s*)#\d{1,2}(?!\d)(?:\s*(?:[-–—]|\bto\b)\s*#?\d{1,2}(?!\d))?)+)/gi;
@@ -41,10 +47,11 @@ export function claimedSteps({ title, body }) {
 export function pickWalks({ files, title = '', body = '', here, every = everyWalk() }) {
   const whole = files?.length > 0 && files.length < FILES_MAX;
   if (every && !(whole && files.every((f) => NEVER_RUNS.test(f)))) return here;
+  const launch = new Set(isWide(files ?? []) ? launchFiles(here) : []);
   const journeys = new Set((whole ? flowsOf(files) : CRITICAL).flatMap((flow) => flow.journeys));
   for (const step of claimedSteps({ title, body })) journeys.add(journeyOf(step));
   for (const f of files ?? []) journeys.add((JOURNEY_TEST.exec(f) ?? RECORDING.exec(f))?.[1]);
-  return here.filter((name) => journeys.has(journeyOfFile(name)) || files?.includes(JOURNEY_DIR + name));
+  return here.filter((name) => launch.has(name) || journeys.has(journeyOfFile(name)) || files?.includes(JOURNEY_DIR + name));
 }
 
 export const walksIn = (names) => names.filter((name) => name.endsWith('.pw.mjs')).sort();
