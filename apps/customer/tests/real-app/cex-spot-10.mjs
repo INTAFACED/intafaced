@@ -2,8 +2,8 @@ import { expect } from './journey.mjs';
 import { approverSessions, makeContext, setFeeSchedule } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { EDGE } from './stack.mjs';
 
-// J-cex-spot-10's TEST fee schedules and the two-operator door that writes them, shared by J-cex-spot-10.pw.mjs (our
-// tier programme and VIP benefits, custody off) and J-cex-spot-10-custodial.pw.mjs (today's custodial desk, custody on).
+// J-cex-spot-10's TEST fee schedules and the two-operator door that writes them (J-cex-spot-10.pw.mjs: our tier
+// programme and VIP benefits).
 const J = 'J-cex-spot-10';
 
 /** TEST rates through the real write path, not owner decisions. A TEST VIP tier lowers both rates. */

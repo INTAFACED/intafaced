@@ -35,7 +35,6 @@ const dexHealth = (ammVenueWired: boolean) =>
     ok: true,
     service: 'svc-dex',
     serviceHoldsBalances: false,
-    internalBook: { enabled: false, amm: false },
     ammVenueWired,
     externalVenueWired: false,
     bestEx: { ok: true, claimed: false },

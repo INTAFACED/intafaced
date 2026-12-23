@@ -115,7 +115,6 @@ const BASE_ENV: Record<string, string | undefined> = {
   NODE_ENV: 'test',
   LOG_LEVEL: 'fatal',
   OTEL_ENABLED: 'false',
-  MATCHING_URL: 'http://127.0.0.1:9',
   TRADE_URL: 'http://127.0.0.1:9',
   IDENTITY_URL: 'http://identity.test',
   IDENTITY_OWNERSHIP_SECRET: OWNERSHIP_SECRET,
@@ -159,32 +158,30 @@ afterEach(async () => {
 });
 
 describe('boot log (#7470)', () => {
-  const MATCHING_URL = 'http://127.0.0.1:9/engine-path-key-7470?apikey=engine-query-7470';
   const TRADE_URL = 'http://127.0.0.1:9/trade-path-key-7470?token=trade-query-7470';
   const parsed = () => calls.logLines.map((line) => JSON.parse(line) as Record<string, unknown>);
 
-  it('the ready line logs TRADE_URL and MATCHING_URL as scheme and host only, and no log line carries their path or query', async () => {
-    await boot({ LOG_LEVEL: 'info', MATCHING_URL, TRADE_URL });
+  it('the ready line logs TRADE_URL as scheme and host only, and no log line carries their path or query', async () => {
+    await boot({ LOG_LEVEL: 'info', TRADE_URL });
     const ready = parsed().find((l) => 'listing' in l && 'port' in l);
-    expect(ready).toMatchObject({ upstream: 'http://127.0.0.1:9', listing: 'http://127.0.0.1:9' });
+    expect(ready).toMatchObject({ listing: 'http://127.0.0.1:9' });
     const log = calls.logLines.join('');
     for (const secret of ['path-key-7470', 'query-7470']) expect(log).not.toContain(secret);
   });
 
-  it('the market-list warning at boot names both upstreams as scheme and host only', async () => {
-    await boot({ LOG_LEVEL: 'info', MATCHING_URL, TRADE_URL });
-    const warn = parsed().find((l) => 'engine' in l && 'listing' in l);
-    expect(warn).toMatchObject({ listing: 'http://127.0.0.1:9', engine: 'http://127.0.0.1:9' });
+  it('the market-list warning at boot names the upstream as scheme and host only', async () => {
+    await boot({ LOG_LEVEL: 'info', TRADE_URL });
+    const warn = parsed().find((l) => 'err' in l && 'listing' in l);
+    expect(warn).toMatchObject({ listing: 'http://127.0.0.1:9' });
   });
 
   it('a URL with userinfo is logged without it', async () => {
     await boot({
       LOG_LEVEL: 'info',
-      MATCHING_URL: 'http://engine-7470:engine-7470@127.0.0.1:9',
       TRADE_URL: 'http://trade-7470:trade-7470@127.0.0.1:9',
     });
     const ready = parsed().find((l) => 'listing' in l && 'port' in l);
-    expect(ready).toMatchObject({ upstream: 'http://127.0.0.1:9', listing: 'http://127.0.0.1:9' });
-    for (const user of ['engine-7470', 'trade-7470']) expect(JSON.stringify(ready)).not.toContain(user);
+    expect(ready).toMatchObject({ listing: 'http://127.0.0.1:9' });
+    expect(JSON.stringify(ready)).not.toContain('trade-7470');
   });
 });

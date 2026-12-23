@@ -127,10 +127,8 @@ fn door(setup: &str) -> DexDoor {
         },
         now,
         honesty: honesty::Door {
-            internal_book_enabled: set,
             amm_venue_wired: false,
             external_venue_wired: set,
-            internal_book_priced: None,
         },
         trigger,
         sessions: Sessions::new(

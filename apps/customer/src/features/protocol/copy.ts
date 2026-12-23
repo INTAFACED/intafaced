@@ -127,7 +127,6 @@ const en = {
   poolsTitle: 'Liquidity pools',
   ammWired: 'AMM venue wired into the DEX service',
   externalWired: 'External venue wired',
-  internalBook: 'House order book in the venue set',
   positionsTitle: 'Your liquidity positions',
   positionsEmpty: 'No liquidity positions. No service provides position records here.',
   venueTitle: 'Venue',

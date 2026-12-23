@@ -240,8 +240,7 @@
         "dex.quote.hide_list_unset": "PRECONDITION_FAILED",
         "dex.quote.hide_list_unavailable": "SERVICE_UNAVAILABLE",
         "dex.quote.market_hidden": "NOT_FOUND",
-        "dex.quote.pool_hidden": "NOT_FOUND",
-        "dex.internal_book_fee_unset": "SERVICE_UNAVAILABLE"
+        "dex.quote.pool_hidden": "NOT_FOUND"
       },
       "samples": [
         {

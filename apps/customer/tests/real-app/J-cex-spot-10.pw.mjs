@@ -17,8 +17,7 @@ import { SCHEDULE, closeSheet, myTier, ops, publish, tierDetails, tiersAt } from
 // "part of", and counts for no step. The file runs as launch does, our own book off and custody off: My tier shows the
 // venue's tier for the person's rates, and beside it our VIP programme's own part, the benefits tier the person is on
 // (a VIP trial's, or the regular one) and the benefits table, never a second volume window.
-// Every other step is proven on the person's own venue account, in J-cex-spot-10-venue.pw.mjs; today's custodial
-// desk's checks of them are in J-cex-spot-10-custodial.pw.mjs, custody on.
+// Every other step is proven on the person's own venue account, in J-cex-spot-10-venue.pw.mjs.
 
 const J = 'J-cex-spot-10';
 
