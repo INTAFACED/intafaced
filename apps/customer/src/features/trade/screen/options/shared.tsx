@@ -5,14 +5,15 @@ import { UNKNOWN } from '../rooms/ui';
 import { Refusal } from '../rooms/RoomNotices';
 import { roomWords } from '../rooms/refusals';
 import { optionsCopy } from './copy';
+import type { Refused } from '../../../../data';
 
 function loginHref(): string {
   return `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
 }
 
-export function RefusedRegion({ code, onRetry }: { code: string; onRetry?: () => void }): ReactNode {
+export function RefusedRegion({ refusal, onRetry }: { refusal: Refused; onRetry?: () => void }): ReactNode {
   const { t } = optionsCopy.useCopy();
-  if (code === 'auth.required')
+  if (refusal.code === 'auth.required')
     return (
       <StateBlock
         kind="refused"
@@ -21,7 +22,7 @@ export function RefusedRegion({ code, onRetry }: { code: string; onRetry?: () =>
         action={{ label: t('Sign in'), href: loginHref() }}
       />
     );
-  return <Refusal words={roomWords({ code })} onRetry={onRetry} />;
+  return <Refusal words={roomWords(refusal)} onRetry={onRetry} />;
 }
 
 export function useFigure(): (text: string, paper: boolean | undefined) => string {

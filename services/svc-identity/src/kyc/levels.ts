@@ -1,20 +1,31 @@
 import { KYC_TIERS, checkAccess, tierSatisfies, type KycTier, type ModuleId } from '@intafaced/config';
 import type {
+  KycGatedScreen,
   KycLadderFeature,
   KycLadderFeatureState,
   KycLevelRequirements,
   KycLevelsDescribeOutput,
   KycRequirementKey,
 } from '@intafaced/contracts';
-import { KYC_LADDER_FEATURES, kycRequirementKeySchema } from '@intafaced/contracts/identity-kyc-levels';
+import { KYC_GATED_SCREENS, KYC_LADDER_FEATURES, kycRequirementKeySchema } from '@intafaced/contracts/identity-kyc-levels';
 
-const KYC_FEATURE_GUARDS: Readonly<Record<KycLadderFeature, { module: ModuleId; floor?: KycTier; perOffer?: true }>> = {
+type Guard = { module: ModuleId; floor?: KycTier; perOffer?: true };
+
+const KYC_FEATURE_GUARDS: Readonly<Record<KycLadderFeature, Guard>> = {
   deposit: { module: 'bank' },
   withdraw: { module: 'ledger' },
   trade: { module: 'trade', floor: 'basic' },
   card: { module: 'bank' },
   earn: { module: 'bank' },
   rewards: { module: 'campaigns', perOffer: true },
+};
+
+const KYC_SCREEN_GUARDS: Readonly<Record<KycGatedScreen, Guard>> = {
+  deposit: { module: 'bank' },
+  spaces: { module: 'bank' },
+  person_to_person: { module: 'p2p' },
+  value_change: { module: 'bank' },
+  assistant_orders: { module: 'trade' },
 };
 
 export interface KycLadderSettings {
@@ -77,18 +88,27 @@ export function parseKycReviewHoursByLevel(raw: string | undefined): ReadonlyMap
   return out;
 }
 
-function featureAt(feature: KycLadderFeature, level: KycTier, region: string): KycLadderFeatureState {
-  const guard = KYC_FEATURE_GUARDS[feature];
-  const perOffer = guard.perOffer === true;
+type GuardState = { state: 'allowed' } | { state: 'needs_level'; level: KycTier } | { state: 'blocked'; code: string };
+
+function guardAt(guard: Guard, level: KycTier, region: string): GuardState {
   const decision = checkAccess({ module: guard.module, plane: 'fiat', region, kycTier: level });
   const floor = guard.floor ?? 'none';
-  if (decision.allowed && tierSatisfies(level, floor)) return { feature, state: 'allowed', perOffer };
+  if (decision.allowed && tierSatisfies(level, floor)) return { state: 'allowed' };
   if (decision.allowed || decision.code === 'denied.kyc_required') {
     const required = decision.allowed ? floor : (decision.requiredTier ?? floor);
-    const needs = tierSatisfies(required, floor) ? required : floor;
-    return { feature, state: 'needs_level', level: needs, perOffer };
+    return { state: 'needs_level', level: tierSatisfies(required, floor) ? required : floor };
   }
-  return { feature, state: 'blocked', code: decision.code, perOffer };
+  return { state: 'blocked', code: decision.code };
+}
+
+function featureAt(feature: KycLadderFeature, level: KycTier, region: string): KycLadderFeatureState {
+  const guard = KYC_FEATURE_GUARDS[feature];
+  return { feature, ...guardAt(guard, level, region), perOffer: guard.perOffer === true };
+}
+
+function screenNeeds(screen: KycGatedScreen, region: string): KycTier | null {
+  const now = guardAt(KYC_SCREEN_GUARDS[screen], 'none', region);
+  return now.state === 'blocked' ? null : now.state === 'needs_level' ? now.level : 'none';
 }
 
 function requirementsFor(settings: KycLadderSettings, level: KycTier): KycLevelRequirements {
@@ -113,5 +133,6 @@ export function describeLevels(input: {
       requirements: requirementsFor(input.settings, level),
       reviewHours: input.settings.reviewHours.get(level) ?? null,
     })),
+    screens: KYC_GATED_SCREENS.map((screen) => ({ screen, needs: screenNeeds(screen, input.region) })),
   };
 }

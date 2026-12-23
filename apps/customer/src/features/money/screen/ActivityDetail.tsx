@@ -117,7 +117,7 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
       </section>
     );
   } else if (activity.status === 'refused') {
-    const words = refusalCopy(activity.code);
+    const words = refusalCopy(activity.code, activity);
     body = (
       <section className="app-c8 app-panel">
         <StateNote kind="refused" title={words.title} body={words.body} code={words.reference} action={words.action} />

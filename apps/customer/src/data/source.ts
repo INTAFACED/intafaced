@@ -13,7 +13,7 @@ export type Blocking = Exclude<Loadable<never>, { status: 'ready' }>;
 
 export function blockingState(snaps: ReadonlyArray<Loadable<unknown>>): Blocking | null {
   const refused = snaps.find((s) => s.status === 'refused');
-  if (refused && refused.status === 'refused') return { status: 'refused', code: refused.code };
+  if (refused && refused.status === 'refused') return refused;
   const errors = snaps.filter((s): s is Extract<Loadable<unknown>, { status: 'error' }> => s.status === 'error');
   if (errors.length > 0) return { status: 'error', retry: () => errors.forEach((e) => e.retry()) };
   if (snaps.some((s) => s.status === 'loading')) return { status: 'loading' };

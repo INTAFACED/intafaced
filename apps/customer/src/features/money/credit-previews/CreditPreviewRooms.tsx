@@ -75,7 +75,7 @@ function PreviewRefusal({ refused }: { refused: Refused | null }) {
       <RefusalBox
         refusal={
           isVerifyFirst(refused.failed)
-            ? verifyFirstRefusal()
+            ? verifyFirstRefusal(refused.failed)
             : {
                 variant: 'refused',
                 title: tk(c, 'refusalTitle', { action: tk(c, `action_${refused.action}`) }),
