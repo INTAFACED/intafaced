@@ -653,6 +653,7 @@ export function venueApi(api: ApiClient) {
       retryRefused?: boolean;
       removesStop?: boolean;
       instant?: boolean;
+      instantMaxQuote?: string;
       reviewedAt?: string;
     }) =>
       throughHeldReads(() =>
@@ -667,6 +668,7 @@ export function venueApi(api: ApiClient) {
           ...(input.retryRefused ? { retryRefused: true } : {}),
           ...(input.removesStop ? { removesStop: true } : {}),
           ...(input.instant ? { instant: true } : {}),
+          ...(input.instantMaxQuote ? { instantMaxQuote: input.instantMaxQuote } : {}),
           ...(input.reviewedAt ? { reviewedAt: input.reviewedAt } : {}),
         }),
       ).then((answer) => {

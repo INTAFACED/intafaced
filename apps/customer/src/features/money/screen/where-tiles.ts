@@ -27,7 +27,10 @@ export interface LockedPart {
   amount: string;
   orders?: number;
   positions?: readonly PositionMargin[];
-  kind: 'in-orders' | 'collateral' | 'stake' | 'delegated' | 'unstaking' | 'locked';
+  /** The margin the positions use, where what is locked falls short of it. */
+  uses?: string;
+  /** `kept-back` and `set-aside` are what the venue holds for the positions beyond their margin: from withdrawals only, or for any use. */
+  kind: 'in-orders' | 'collateral' | 'kept-back' | 'set-aside' | 'stake' | 'delegated' | 'unstaking' | 'locked';
 }
 
 export interface Tiles {
@@ -70,17 +73,19 @@ function lockedPartsOf(rows: readonly VenueRow[]): LockedPart[] {
   const parts: LockedPart[] = [];
   for (const row of rows) {
     if (!isPositive(row.locked)) continue;
-    const positions = row.marginFor?.positions.length ? { positions: row.marginFor.positions } : {};
+    const { margin, beyond, byOrders, rest, uses } = lockHolders(row);
+    const positions = row.marginFor?.positions.length ? { positions: row.marginFor.positions, ...(uses === null ? {} : { uses }) } : {};
     if (!row.split) {
-      const { byPositions, byOrders, rest } = lockHolders(row);
       if (isPositive(byOrders)) parts.push({ asset: row.asset, amount: byOrders, kind: 'in-orders', orders: row.orders.length });
-      if (isPositive(byPositions)) parts.push({ asset: row.asset, amount: byPositions, kind: 'collateral', ...positions });
+      if (isPositive(margin)) parts.push({ asset: row.asset, amount: margin, kind: 'collateral', ...positions });
+      if (isPositive(beyond)) parts.push({ asset: row.asset, amount: beyond, kind: 'kept-back' });
       if (isPositive(rest)) parts.push({ asset: row.asset, amount: rest, kind: 'locked' });
       continue;
     }
     const named: Array<[LockedPart['kind'], string | undefined]> = [
       ['in-orders', row.split.inOrders],
-      ['collateral', row.split.collateral],
+      ['collateral', margin],
+      ['set-aside', beyond],
       ['stake', row.split.stake],
       ['delegated', row.split.delegated],
       ['unstaking', row.split.unstaking],
