@@ -26,7 +26,8 @@ const fill = (minute: number, side: 'buy' | 'sell', amount: string, price: strin
   filledAt: new Date(T0 + minute * 60_000).toISOString(),
   positionBefore,
 });
-const position = (side: 'long' | 'short', size: string) => ({ symbol: MARKET, side, size, entryPrice: '100' }) as VenuePosition;
+const position = (side: 'long' | 'short', size: string, liquidation = '60') =>
+  ({ symbol: MARKET, side, size, entryPrice: '100', liquidationPrice: { known: true, value: liquidation } }) as VenuePosition;
 const exit = (role: 'stop_loss' | 'take_profit', price: string, remaining: string) =>
   ({
     symbol: MARKET,
@@ -53,8 +54,11 @@ describe('a shared trade', () => {
     expect(unpack(pack(claim))).toEqual(claim);
     expect(lookUp(claim, HELD)).toMatchObject({
       is: 'trade',
-      trade: { size: '4', entry: '101', closedAt: null, since: null, stop: { price: '90', part: null }, target: '130' },
+      trade: { size: '4', entry: '101', closedAt: null, since: null, stop: { price: '90', part: null, late: false }, target: '130' },
     });
+    // Catches: a stop the exchange can't reach shown to other people as the trade's protection.
+    const late = record(OPENED, [position('long', '4', '91')], [...HELD.openOrders]);
+    expect(lookUp(claim, late)).toMatchObject({ trade: { stop: { price: '90', late: true } } });
     const changed: Partial<Claim>[] = [
       { size: '40' },
       { entry: '80' },
