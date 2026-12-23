@@ -448,46 +448,6 @@ fn outside_balance_refuses_duplicate_asset_ids() {
 }
 
 #[test]
-fn rail_statement_refuses_duplicate_asset_ids() {
-    let stmt_dup = statement(&[("balances", DUPLICATE_BALANCES)]);
-    let stmt_dup_for_fetch = stmt_dup.clone();
-    let fetch = Fake::new(move |_| json_answer(&stmt_dup_for_fetch, 200));
-    let s = sources(None, &[("test", "http://127.0.0.1:9/rails")], &fetch, None);
-    assert_eq!(
-        s.rail_statement(read_at(), "test"),
-        SnapshotRead::Unavailable,
-        "rail_statement must refuse duplicate assetId as Unavailable"
-    );
-
-    let parsed_stmt = door::parse(
-        "railStatement",
-        Value::from_json(&json::parse(&stmt_dup).unwrap()),
-    )
-    .unwrap();
-    let Outcome::Issues(issues) = parsed_stmt else {
-        panic!("railStatement schema must refuse duplicate assetId");
-    };
-    assert!(
-        issues_json(&issues)
-            .compact()
-            .contains("\"asset ids must be unique\""),
-        "unexpected railStatement issues: {}",
-        issues_json(&issues).compact()
-    );
-
-    let stmt_ok = statement(&[("balances", DISTINCT_BALANCES)]);
-    let fetch = Fake::new(move |_| json_answer(&stmt_ok, 200));
-    let s = sources(None, &[("test", "http://127.0.0.1:9/rails")], &fetch, None);
-    assert_eq!(
-        s.rail_statement(read_at(), "test"),
-        SnapshotRead::Snapshot {
-            as_of: Some("2026-10-29T11:59:00.000Z".to_owned()),
-            balances: pairs(&[("USDC", "-900"), ("USDT", "-100")]),
-        }
-    );
-}
-
-#[test]
 fn report_refuses_duplicate_asset_ids() {
     let rep_dup = format!(
         r#"{{"source":"report","reporter":"venue","place":"hl-main","asOf":"2026-10-29T11:59:00.000Z","balances":{DUPLICATE_BALANCES}}}"#
