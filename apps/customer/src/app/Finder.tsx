@@ -60,7 +60,17 @@ import { createWait, settleFailure, type NewWait } from '../features/notificatio
 import { askDesk } from '../shared/desk-ask';
 import { pressOneClick } from '../shared/one-click-press';
 import { searchAnswerCopy } from './search-answer-copy';
-import { answerAsk, cancelRow, type ActAsk, type AnswerAct, type AnswerRow, type AnswerWorld, type SpotDraft } from './search-answers';
+import {
+  answerAsk,
+  cancelRow,
+  enterTakes,
+  isMeant,
+  type ActAsk,
+  type AnswerAct,
+  type AnswerRow,
+  type AnswerWorld,
+  type SpotDraft,
+} from './search-answers';
 import { moveHref, type MoveAskTab } from '../shared/move-ask';
 import { namedCoin, nearestCoin, readAsk, readMove, type SearchAsk } from './search-ask';
 import type { SavedLines } from './search-plan';
@@ -543,8 +553,6 @@ function SearchData({
 }
 
 const VENUE_DOLLAR = 'USDC';
-/** A row that answers the line, and not one that only suggests another. */
-const isMeant = ({ act, choice }: AnswerRow) => act.do !== 'type' || choice === true;
 const understood = (ask: SearchAsk | null) =>
   ask !== null &&
   !ask.unread.length &&
@@ -1252,6 +1260,8 @@ function SearchPanel({
       },
     ];
   })();
+  /** A past trade that was typed by its whole name, which can read like a line. */
+  const namesPast = !understood(ask) && activityList.some((row) => row.label.toLowerCase().includes(trimmed.toLowerCase()));
   const rows = ((): Row[] => {
     if (!words.length) return [];
     if (isSlash) return slashRows;
@@ -1279,9 +1289,8 @@ function SearchPanel({
       const placesOfWord = saved.has(word)
         ? [...actionRows, ...pages.filter(({ label }) => label.toLowerCase().split(/\s+/).includes(word))]
         : [];
-      const named = past.some((row) => row.label.toLowerCase().includes(trimmed.toLowerCase()));
       return [
-        ...(named ? past : []),
+        ...(namesPast ? past : []),
         ...(ask.verb === 'risk' && !ask.unread.length
           ? [...answer.rows.map((one) => ({ ...rowOf(one, 'Risk'), tall: true })), ...see]
           : [
@@ -1290,7 +1299,7 @@ function SearchPanel({
               ...answer.rows.filter((one) => !isMeant(one)).map((one) => rowOf(one, 'Try')),
               ...(meant.length ? [] : see),
             ]),
-        ...(understood(ask) ? placesOfWord : [...actionRows, ...pages, ...helpList, ...(named ? [] : past)]),
+        ...(understood(ask) ? placesOfWord : [...actionRows, ...pages, ...helpList, ...(namesPast ? [] : past)]),
       ];
     }
     if (source.status !== 'ready') return [...leading, ...pages, ...trailing, ...elsewhere()];
@@ -1384,7 +1393,10 @@ function SearchPanel({
   const stage = `${chosen} ${trimmed}`;
   const [standing, setStanding] = useState<{ stage: string; keys: readonly string[] }>({ stage, keys: listedKeys });
   const onlyHelp = words.length > 0 && !isSlash && !found;
-  const unpicked = (answer?.choose === true || onlyHelp) && pickedFor !== trimmed;
+  if (pickedFor !== null && pickedFor !== trimmed) setPickedFor(null);
+  /** Where nothing here does what the line says, Enter waits for a person to pick something else. */
+  const noAnswer = answer !== null && !namesPast && (ask?.verb === 'risk' ? answer.choose : enterTakes(answer) === null);
+  const unpicked = (noAnswer || onlyHelp) && pickedFor !== trimmed;
   /** With "Open Help" alone in the list nothing is chosen yet, so what is found next stands above it, in its own place. */
   const onlyHelpStood = standing.keys.every((key) => key === 'help:all') && pickedFor !== trimmed;
   const settles = desktop && (words.length ? !isSlash : steps) && standing.stage === stage && !onlyHelpStood;

@@ -86,7 +86,11 @@ export function waits(ask: WaitAsk, world: AnswerWorld, answerNow: (ask: ActAsk,
   }
   if (!world.signedIn) return none(t('Wait sign in'));
 
-  const everyPosition = act.verb === 'close' && act.coin === null && /\b(everything|positions)\b/.test(ask.rest);
+  /** "All" and "everything" are more than the coin on the screen, so that one is not taken for them. */
+  const everyPosition =
+    act.coin === null &&
+    ((/\b(?:all|everything)\b/.test(ask.rest) && (act.verb === 'close' || act.verb === 'sell')) ||
+      (/\bpositions\b/.test(ask.rest) && act.verb === 'close'));
   const inner = answerNow(
     {
       ...act,

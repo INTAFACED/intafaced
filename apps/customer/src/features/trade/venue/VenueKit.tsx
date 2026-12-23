@@ -73,12 +73,19 @@ export function AsOfLine({ asOf, of }: { asOf?: string | null; of?: { asOf: stri
   );
 }
 
+const UNSENT_WORDS = {
+  'read first': 'Enter sent nothing',
+  renewing: 'Enter while renewing',
+  'session first': 'Enter session first',
+  'too early': 'Enter too early',
+} as const satisfies Record<Unsent, string>;
+
 /** What a review that a typed line opened says after an Enter that sent nothing. */
 export function UnsentNote({ why, confirm }: { why: Unsent | null; confirm: string }) {
   const { t } = venueCopy.useCopy();
   return why === null ? null : (
     <p className="lt-callout lt-callout-warn" role="alert" data-testid="review-unsent">
-      {t(why === 'renewing' ? 'Enter while renewing' : 'Enter sent nothing', { confirm })}
+      {t(UNSENT_WORDS[why], { confirm })}
     </p>
   );
 }

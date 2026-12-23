@@ -144,13 +144,15 @@ export function useSessionRefused(): (answer: ActionResult) => boolean {
   };
 }
 
-/** `box`: it is all its window holds, so Enter there starts the session a typed line waits for. */
+/** `box`: what a typed line opened waits for it, so Enter there starts the session. */
 export function SessionFirst({ box = false }: { box?: boolean }) {
   const { t } = venueCopy.useCopy();
   const desk = useContext(DeskSessionContext);
   const needed = useSessionFirst();
   const [startedHere, setStartedHere] = useState(false);
-  const takesFocus = useCallback((el: HTMLParagraphElement | null) => el?.focus(), []);
+  /** A review that Enter opened gives the keyboard to its own button once the session is there. */
+  const goesOn = useContext(TypedLine);
+  const takesFocus = useCallback((el: HTMLParagraphElement | null) => (goesOn ? undefined : el?.focus()), [goesOn]);
   if (!needed)
     return startedHere ? (
       <p role="status" tabIndex={-1} ref={takesFocus} data-testid="venue-session-ready">

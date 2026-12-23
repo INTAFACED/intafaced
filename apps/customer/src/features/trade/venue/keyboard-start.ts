@@ -38,8 +38,11 @@ function useTyping(on: boolean, send: RefObject<HTMLElement | null>): boolean {
   return last !== 0;
 }
 
-/** Why Enter on a review's words sent nothing: there is something to read first, or the price was being renewed. */
-export type Unsent = 'read first' | 'renewing';
+/**
+ * Why Enter on a review's words sent nothing: there is something to read first, the price was being renewed, the trading session it
+ * needs hasn't started, or it came before the review had stood long enough to be read.
+ */
+export type Unsent = 'read first' | 'renewing' | 'session first' | 'too early';
 
 /**
  * The keyboard in a review that Enter on a typed line opened. It rests on the review's words, goes to the send button once that may be
@@ -54,14 +57,16 @@ export function useKeyboardStart(byKey: boolean, may: boolean, onWords: () => Un
   useWhenSet(byKey ? ready : null, () => {
     const [from, to] = ready ? [review.current, send.current] : [send.current, review.current];
     const at = document.activeElement;
-    if (at === null || at === document.body || at === from) to?.focus();
+    /** The session a review waits for stands inside that review, and then the keyboard rests on the words of the whole. */
+    const around = ready && at !== null && at.hasAttribute('data-autofocus') && at.contains(from);
+    if (at === null || at === document.body || at === from || around) to?.focus();
   });
   const onKeyDown = ({ key, repeat, target, currentTarget }: KeyboardEvent) => {
     if (key === 'Enter' && !repeat && target === currentTarget) setUnsent(onWords());
   };
   return byKey
     ? {
-        unsent,
+        unsent: ready && unsent === 'session first' ? null : unsent,
         review: { ...RESTS, ref: review, onKeyDown },
         send: { ref: send, onKeyDown: aHeldKeyPressesNothing, onClickCapture: () => setUnsent(null) },
       }

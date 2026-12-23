@@ -581,9 +581,10 @@ export function VenueCancelMany({
       count > 0 &&
       most > 0,
     () => {
-      if (review.armed) return sessionWanted ? null : 'read first';
+      if (sessionWanted) return 'session first';
+      if (review.armed) return 'read first';
       confirms.onClick();
-      return null;
+      return review.shown && review.stage === 'idle' ? 'too early' : null;
     },
   );
   const shows = scope !== null && !signing && (facts !== null || review.stage !== 'idle' || review.problem !== null);

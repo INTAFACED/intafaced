@@ -188,7 +188,7 @@ export function ReviewDialog({
   const stood = useStood(byKey);
   // Once it was answered, another Enter must neither send again nor close it before the answer is read.
   const start = useKeyboardStart(byKey, stood && !blocked && !warned && approved === true && result === null, () =>
-    !stood || busy || result !== null ? null : unsent,
+    busy || result !== null ? null : stood ? unsent : 'too early',
   );
 
   const actions = (

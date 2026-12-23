@@ -388,6 +388,43 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
     );
   });
 
+  // Catches: an Enter that comes before a review may be confirmed and is dropped without a word, so that the person believes it was sent.
+  it.each<[string, DeskAsk, string, string]>([
+    ['a close', CLOSE, 'venue-close-review', 'Confirm close'],
+    ['a stop', STOP, 'protect-arm-review', 'Confirm exit order'],
+    ['a cancel', CANCEL, 'venue-cancel-ask', 'Cancel 2 orders'],
+  ])(
+    'an Enter that comes too early in the review of %s says that nothing was sent, and the next one goes',
+    async (_name, asked, review, confirm) => {
+      run.mockResolvedValue({ kind: 'refused', code: 'venue.refused', message: 'TEST no' } as never);
+      createProtection.mockResolvedValue({ ok: false, message: 'TEST no' });
+      await ask({ ...asked, byKey: true });
+      expect(open(review)).not.toBeNull();
+      await pass(300);
+      await enter();
+      expect(sent()).toEqual(NOTHING);
+      expect(open('review-unsent')?.textContent).toBe(
+        `Nothing was sent, because Enter came before this could be read. Check it, then press “${confirm}”.`,
+      );
+      await live(1_000);
+      await enter();
+      expect(sent().reduce((all, one) => all + one)).toBe(1);
+    },
+  );
+
+  // Catches: Enter on a part the exchange would refuse for its size, which does nothing and doesn't say what is missing.
+  it('Enter on a part under the smallest order says that nothing was sent, and what can be pressed instead', async () => {
+    venue.market = { ...venue.market, minOrderNotional: '500' };
+    venue.positions = [{ ...LONG, size: '0.01' }];
+    desk();
+    await ask({ ...HALF, byKey: true });
+    await live(1_000);
+    expect(open('venue-close-too-small')?.textContent).toContain('under this venue’s smallest order');
+    await enter();
+    expect(sent()).toEqual(NOTHING);
+    expect(open('review-unsent')?.textContent).toBe('Nothing was sent. Read what is written here first, then press “Close all of it”.');
+  });
+
   // Catches: an order asked for before the wallet connects that never opens its review, or opens it without the price typed since; the hand-over runs through three parts that each pass alone.
   it.each<[string, DeskAsk, object]>([
     ['coins', { kind: 'order', symbol: 'BTC-PERP', side: 'buy', size: '0.1', price: '58000' }, { amount: '0.1' }],
@@ -857,6 +894,24 @@ describe('a typed line that needs a trading session first, as after a reload', (
     expect(started).toHaveBeenCalledTimes(1);
     expect(breakeven).toHaveBeenCalledTimes(1);
     expect(open('breakeven-typed')?.textContent).toContain('TEST the desk asked for it');
+  });
+
+  // Catches: a typed close whose review waits for a session, where every Enter does nothing and says nothing.
+  it('a close starts its session with Enter, and goes on to its confirm', async () => {
+    run.mockResolvedValue({ kind: 'refused', code: 'TEST', message: 'TEST no' } as never);
+    venue.positions = [LONG];
+    desk();
+    await ask({ ...CLOSE, byKey: true });
+    await enter();
+    expect(open('review-unsent')).not.toBeNull();
+    await starts();
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(run).not.toHaveBeenCalled();
+    await live(1_000);
+    expect(open('review-unsent')).toBeNull();
+    expect(document.activeElement?.textContent).toBe('Confirm close');
+    await enter();
+    expect(run).toHaveBeenCalledTimes(1);
   });
 
   it('chosen with the mouse, the keyboard isn’t on the start of a session', async () => {

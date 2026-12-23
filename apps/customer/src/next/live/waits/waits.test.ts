@@ -36,6 +36,7 @@ const at = (ms: number) => new Date(ms).toISOString();
 const closes = (share: string, held: readonly Held[] | null): string | null =>
   held?.[0] ? str(times(dec(share)!, dec(held[0].size)!)) : null;
 
+let people = 0;
 /** Our service with its rows, and as many pages of the app as a test wants. Every request it gets is written down. */
 function world() {
   const state = {
@@ -51,7 +52,7 @@ function world() {
     cut: false,
     turns: null as string | null,
     owner: MINE as string | null,
-    user: 'u1' as string | null,
+    user: `u${(people += 1)}` as string | null,
     held: [long('0.25')] as readonly Held[] | null,
     /** What the exchange says when a review asks it, where the list still shows something older. */
     exchange: null as readonly Held[] | null,
@@ -85,7 +86,7 @@ function world() {
         const wait = input as { symbol: string; direction: 'above' | 'below'; targetPrice: string; wait: WaitDraft };
         const row: PriceAlert = {
           id: `w${state.rows.length + 1}`,
-          userId: 'u1',
+          userId: state.user!,
           marketId: wait.symbol,
           market: { kind: 'venue', symbol: wait.symbol },
           kind: 'price',
@@ -124,17 +125,12 @@ function world() {
         return { ok: true, data: { deleted: true } };
     }
   };
-  const taken = new Map<string, Promise<unknown>>();
-  const request = async (name: string, run: () => Promise<unknown>) => {
-    const mine = (taken.get(name) ?? Promise.resolve()).then(run, run);
-    taken.set(name, mine);
-    return mine;
-  };
   const store = <T>(read: () => T): Store<T> => ({ read, watch: () => () => undefined });
   const amount = (one: string) => parse(one);
   const page = (over: Partial<WaitsDeps> = {}) =>
     createWaits({
       api: () => ({ call }) as never,
+      venue: () => ({}) as never,
       userId: () => state.user,
       owner: () => state.owner,
       whose: () => `${state.user}:${state.owner}`,
@@ -182,14 +178,14 @@ function world() {
         return state.review(draft);
       },
       // As the engine: what has to come first may still stop it.
-      send: async (reviewed, first) => {
+      send: async (reviewed, first, leaves) => {
         const not = await first?.();
         if (not) return { result: 'refused', code: not.refused, words: not.words };
+        leaves?.({ by: 'answer', key: 'k1' });
         state.sent.push(reviewed.draft);
         return state.outcome;
       },
       from: [],
-      locks: { request } as never,
       ...over,
     });
   /** The price got there: the service asks. */
@@ -201,7 +197,9 @@ function world() {
         fired: { price: '43990', at: at(Date.now()), late: late ? { from: at(Date.now() - HOUR), to: at(Date.now()) } : null },
       },
     }));
-  return { state, page, happens };
+  /** The same person in another browser, which keeps a list of its own. */
+  const device = (over: Partial<WaitsDeps> = {}) => page({ userId: () => `${state.user} on another device`, ...over });
+  return { state, call, page, device, happens };
 }
 type Page = ReturnType<ReturnType<typeof world>['page']>;
 const listed = (page: Page): readonly Wait[] => {
@@ -517,8 +515,8 @@ describe('when its moment comes', () => {
   });
 
   it('still asks here while nobody could tell the service that nothing went out, and is told again until it hears', async () => {
-    const { state, page, happens } = world();
-    const [tab, other] = [page(), page()];
+    const { state, page, device, happens } = world();
+    const [tab, other] = [page(), device()];
     await typed(tab, HALF);
     happens();
     const waited = listed(tab)[0]!.draft!;
@@ -526,7 +524,7 @@ describe('when its moment comes', () => {
     expect(await tab.send(await read(tab))).toMatchObject({ code: 'next.wait_unread' });
     state.lost = null;
     expect(state.rows[0]!.wait!.answer).toBe('opened');
-    // the service counts it as taken, and only this page knows better
+    // the service counts it as taken, and only this browser knows better
     expect(await other.review(waited)).toMatchObject({ refused: 'next.wait_over' });
     expect(listed(tab)).toMatchObject([{ state: 'ready' }]);
     const again = await read(tab);
@@ -536,7 +534,7 @@ describe('when its moment comes', () => {
   });
 
   it('is told to the service again later, so that it asks everywhere without another press', async () => {
-    const { state, page, happens } = world();
+    const { state, page, device, happens } = world();
     const tab = page();
     await typed(tab, HALF);
     happens();
@@ -544,9 +542,53 @@ describe('when its moment comes', () => {
     await tab.send(await read(tab));
     state.lost = null;
     state.dead.clear();
-    expect(listed(page())).toEqual([]);
+    expect(listed(device())).toEqual([]);
     await vi.advanceTimersByTimeAsync(3_000);
-    expect(listed(page())).toMatchObject([{ state: 'ready' }]);
+    expect(listed(device())).toMatchObject([{ state: 'ready' }]);
+  });
+
+  // Catches: an order that nobody sent gone from every list, because the connection was away for longer than a page went on telling, or
+  // because the page that knew was loaded again.
+  it('still asks after a minute without a connection and a reload, and then on every device', async () => {
+    const { state, page, device, happens } = world();
+    const tab = page();
+    await typed(tab, HALF);
+    happens();
+    Object.assign(state, { lost: 'opened', cut: true });
+    expect(await tab.send(await read(tab))).toMatchObject({ code: 'next.wait_unread' });
+    state.lost = null;
+    await vi.advanceTimersByTimeAsync(60_000);
+    const reloaded = page();
+    const stop = reloaded.start();
+    expect(state.rows[0]!.wait!.answer).toBe('opened');
+    for (const one of [tab, reloaded]) expect(listed(one)).toMatchObject([{ state: 'ready' }]);
+    state.dead.clear();
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(listed(device())).toMatchObject([{ state: 'ready' }]);
+    expect(await device().send(await read(device()))).toMatchObject({ result: 'accepted' });
+    expect(state.sent).toHaveLength(1);
+    stop();
+  });
+
+  // Catches: a message of an old try that reaches our service after it was given back, so that the order is gone without being sent.
+  it('is given back again when the slow message of its try comes in later', async () => {
+    const { state, call, page, device, happens } = world();
+    const tab = page();
+    await typed(tab, HALF);
+    happens();
+    state.lost = 'opened';
+    await tab.send(await read(tab));
+    state.lost = null;
+    const [{ by }] = asks('answerWait', state.asked) as [{ by: string }];
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(state.rows[0]!.wait!.answer).toBeUndefined();
+    await call({ path: 'notify.answerWait' }, { id: 'w1', answer: 'opened', by });
+    expect(listed(device())).toEqual([]);
+    const stop = tab.start();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(listed(device())).toMatchObject([{ state: 'ready' }]);
+    stop();
   });
 
   // Catches: a try that is still being asked for given back by the next press, so that both go out.
@@ -783,9 +825,15 @@ describe('through the engine itself', () => {
   const BTC = 'BTC-PERP';
   /** A long of 0.25 BTC with its stop, an order that waits, and tabs and devices that share the account and our service. */
   async function evening(line: string) {
-    const [x, { state, page, happens }] = [exchange(), world()];
-    const on = (orders: ReturnType<typeof x.tab>) =>
-      page({
+    const [x, { state, call, page, device, happens }] = [exchange(), world()];
+    const { call: settle } = x.asked.api;
+    const both = {
+      call: (one: never, input: never) => ((one as { name?: string }).name?.startsWith('trade.') ? settle(one, input) : call(one, input)),
+    };
+    const on = (orders: ReturnType<typeof x.tab>, make = page) =>
+      make({
+        api: () => both as never,
+        venue: () => x.asked.venue,
         review: orders.review,
         send: orders.send,
         holds: (id) => orders.seen(id)?.positions.map(({ symbol, side, size }) => ({ market: symbol, side, size })),
@@ -804,8 +852,21 @@ describe('through the engine itself', () => {
     const tab = on(first);
     await typed(tab, line);
     happens();
+    const starts = () => {
+      const stops = [first.start(), tab.start()];
+      return () => stops.forEach((stop) => stop());
+    };
     const grows = (amount: string) => void x.place({ symbol: BTC, side: 'buy', amount, price: '60000' });
-    return { x, state, tab, other: on(x.tab()), device: on(x.device()), grows, taken: () => asks('answerWait', state.asked) };
+    return {
+      x,
+      state,
+      tab,
+      other: on(x.tab()),
+      device: on(x.device(), device),
+      starts,
+      grows,
+      taken: () => asks('answerWait', state.asked),
+    };
   }
   async function running<T>(job: Promise<T>): Promise<T> {
     let done = false;
@@ -845,6 +906,64 @@ describe('through the engine itself', () => {
     expect(x.held(BTC)).toBe('0.125');
     await vi.advanceTimersByTimeAsync(20_000);
     for (const one of all) expect(listed(one)).toEqual([]);
+  });
+
+  // Catches: an order counted as sent for good although the exchange never saw it, and one that was filled asking again.
+  it.each<['cut before' | 'cut after', string]>([
+    ['cut before', '0.25'],
+    ['cut after', '0.125'],
+  ])('says that it may have gone out when no answer came, and finds out by itself: %s', async (fault, held) => {
+    const { x, tab, other, device, starts } = await evening(HALF);
+    const waited = listed(tab)[0]!.draft!;
+    x.faults.set(BTC, fault);
+    x.state.settle = false;
+    expect(await running(tab.send(await read(tab)))).toMatchObject({ result: 'unanswered' });
+    const stop = starts();
+    await vi.advanceTimersByTimeAsync(30_000);
+    for (const one of [tab, other, device]) expect(listed(one)).toEqual([]);
+    // while it is asked for, nothing goes out a second time
+    for (const one of [tab, other])
+      expect(await one.review(waited)).toMatchObject({ refused: 'next.held', words: expect.stringMatching(/no answer yet/) });
+    expect(await device.review(waited)).toMatchObject({ refused: 'next.wait_over', words: expect.stringMatching(/or it may have been/) });
+    // the connection is back
+    x.faults.clear();
+    x.state.settle = true;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(x.held(BTC)).toBe(held);
+    if (fault === 'cut before') {
+      for (const one of [tab, other, device]) expect(listed(one)).toMatchObject([{ state: 'ready' }]);
+      expect(await running(tab.send(await read(tab)))).toMatchObject({ result: 'accepted' });
+    }
+    expect(x.held(BTC)).toBe('0.125');
+    await vi.advanceTimersByTimeAsync(10_000);
+    for (const one of [tab, other, device]) expect(listed(one)).toEqual([]);
+    stop();
+  });
+
+  // Catches: an order gone for good because the answer to what had to go before it got lost, and the order itself was never sent.
+  it('asks again when only the step before it was sent', async () => {
+    const { x, tab, other, starts } = await evening('if eth falls to 1400, long eth $500 stop 1372');
+    const ETH = 'ETH-PERP';
+    x.priceTo(ETH, '1470');
+    // a stop left over from a trade that is closed: it has to go first
+    const order = { symbol: ETH, amount: '0.1' } as const;
+    x.place({ ...order, side: 'buy', price: '1500' });
+    x.place({ ...order, side: 'sell', price: '1300', reduceOnly: true, trigger: { price: '1350', source: 'mark', role: 'stop_loss' } });
+    x.place({ ...order, side: 'sell', price: '1400' });
+    expect([x.held(ETH), x.resting(ETH).length]).toEqual(['0', 1]);
+    x.faults.set(ETH, 'cut after');
+    const stop = starts();
+    expect(await running(tab.send(await read(tab)))).toMatchObject({
+      result: 'unanswered',
+      words: expect.stringMatching(/Your order has not been sent/),
+    });
+    x.faults.clear();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(x.held(ETH)).toBe('0');
+    for (const one of [tab, other]) expect(listed(one)).toMatchObject([{ state: 'ready' }]);
+    expect(await running(tab.send(await read(tab)))).toMatchObject({ result: 'accepted' });
+    expect(x.held(ETH)).not.toBe('0');
+    stop();
   });
 
   // Catches: an order used up by a press that could not send anything.

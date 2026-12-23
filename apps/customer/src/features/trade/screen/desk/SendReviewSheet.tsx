@@ -44,9 +44,10 @@ export function SendReviewSheet<A, T>({
     typed,
     review.armed && !review.changed && (review.problem === null || review.sameAgain) && !warned && !sessionFirst,
     () => {
-      if (review.armed) return sessionFirst ? null : 'read first';
+      if (sessionFirst) return 'session first';
+      if (review.armed) return 'read first';
       confirms.onClick();
-      return null;
+      return review.stage === 'idle' ? 'too early' : null;
     },
   );
   return (
@@ -95,7 +96,7 @@ export function SendReviewSheet<A, T>({
         ) : null}
         <UnsentNote why={start.unsent} confirm={confirmLabel} />
         {children}
-        {signedBy === 'trading session' ? <SessionFirst /> : null}
+        {signedBy === 'trading session' ? <SessionFirst box /> : null}
         <div className="lt-stack-tight">
           <p className="lt-hint">{note ?? t('Review sends nothing')}</p>
           <AsOfLine asOf={asOf} />
