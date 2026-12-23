@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { authoredRefusal, type ApiResult } from '../../../shared/api';
 import { TestSessionProvider } from '../../session';
+import { useVenueMode } from '../../trade';
 
 vi.mock('./Portfolio', () => ({ default: () => <p>Verify your identity first</p> }));
 vi.mock('./WhereItSits', () => ({ WhereItSits: () => <p>The full Money page</p> }));
@@ -66,6 +67,35 @@ it.each<[string, ApiResult<unknown>, number]>([
   const again = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Try again');
   await act(async () => again!.click());
   expect(host.textContent).not.toContain(UNREAD);
+  await answer({ ok: true, data: UP });
+  expect(host.textContent).toBe(FULL);
+});
+
+// Catches: a second long-lived useVenueMode consumer (such as BetaAccessSync) keeping a failed entry alive so Try again in MoneyRoom does not re-read.
+it('re-reads when Try again remounts MoneyRoom even while another useVenueMode consumer stays mounted', async () => {
+  function LongLivedConsumer() {
+    useVenueMode();
+    return null;
+  }
+  act(() => root.unmount());
+  answers = [];
+  root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={session as never}>
+        <LongLivedConsumer />
+        <MoneyRoom />
+      </TestSessionProvider>,
+    ),
+  );
+  expect(answers).toHaveLength(1);
+  await answer(authoredRefusal('unauthorized', { key: 'serviceRefusal' }, 401));
+  expect(host.textContent).toContain(UNREAD);
+  answers = [];
+  const again = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Try again');
+  await act(async () => again!.click());
+  expect(host.textContent).not.toContain(UNREAD);
+  expect(answers).toHaveLength(1);
   await answer({ ok: true, data: UP });
   expect(host.textContent).toBe(FULL);
 });

@@ -9,6 +9,7 @@ export type VenueMode =
   | { mode: 'on'; status: Exclude<VenueStatus, { enabled: false }>; reload: () => void; retrying?: true };
 
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const;
+const FRESH_MS = 15_000;
 
 const isShut = (status: VenueStatus | null): boolean => status !== null && status.enabled && !status.available;
 
@@ -24,6 +25,7 @@ interface SharedEntry {
   readonly reload: () => void;
   status: VenueStatus | null;
   settled: boolean;
+  settledAt: number;
   retrying: boolean;
   unread: boolean;
   snapshot: VenueMode;
@@ -82,6 +84,7 @@ function runRead(entry: SharedEntry) {
     const status = result.ok ? result.data : null;
     entry.status = status;
     entry.settled = true;
+    entry.settledAt = Date.now();
     entry.retrying = false;
     entry.unread = !isAbsent(result);
     if (isShut(status)) {
@@ -122,6 +125,7 @@ function entryFor(api: ApiClient, userId: string): SharedEntry {
       },
       status: null,
       settled: false,
+      settledAt: 0,
       retrying: false,
       unread: false,
       snapshot: CHECKING_SNAPSHOT,
@@ -148,8 +152,17 @@ export function useVenueMode(skip = false): VenueMode {
       const entry = entryFor(api, userId);
       entry.evictQueued = false;
       entry.listeners.add(listener);
-      const needsRead = !entry.controller && entry.timer === undefined && (!entry.settled || entry.retrying || isShut(entry.status));
-      if (needsRead) runRead(entry);
+      if (entry.unread && !entry.controller) {
+        entry.settled = false;
+        entry.unread = false;
+        publish(entry);
+        runRead(entry);
+      } else {
+        const stale = entry.settled && Date.now() - entry.settledAt >= FRESH_MS;
+        const needsRead =
+          !entry.controller && entry.timer === undefined && (!entry.settled || entry.retrying || isShut(entry.status) || stale);
+        if (needsRead) runRead(entry);
+      }
       return () => {
         entry.listeners.delete(listener);
         if (entry.listeners.size > 0) return;
