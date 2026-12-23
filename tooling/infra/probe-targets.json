@@ -56,10 +56,6 @@
     "labels": { "service": "svc-ledger", "__param_module": "http_2xx" }
   },
   {
-    "targets": ["http://svc-matching:4005/health"],
-    "labels": { "service": "svc-matching", "__param_module": "http_2xx" }
-  },
-  {
     "targets": ["http://svc-notify:4015/health"],
     "labels": { "service": "svc-notify", "__param_module": "http_2xx" }
   },

@@ -12,8 +12,8 @@ const input = {
   approvalId: 'appr-1',
   operationId: 'op-1',
   payloadHash: 'sha256:abc',
-  targetService: 'svc-matching',
-  targetId: 'open:market-1',
+  targetService: 'svc-ledger',
+  targetId: 'posting_unfreeze',
   expectedVersion: '1',
 };
 
@@ -23,7 +23,7 @@ function service(calls: string[]): Pick<ActionApprovalService, 'consume'> {
       calls.push(caller);
       return {
         ...i,
-        actionType: 'matching.open',
+        actionType: 'ledger.unfreeze',
         requesterId: 'user-a',
         approverId: 'user-b',
         policyVersion: 'v1',
@@ -50,23 +50,23 @@ describe('identity actionApproval.consume service authentication', () => {
     });
     try {
       const body = JSON.stringify(input);
-      const headers = { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-matching', internalSecret, body) };
+      const headers = { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-ledger', internalSecret, body) };
       const ok = await app.inject({ method: 'POST', url: '/trpc/actionApproval.consume', headers, payload: body });
       expect(ok.statusCode).toBe(200);
-      expect(calls).toEqual(['svc-matching']);
+      expect(calls).toEqual(['svc-ledger']);
 
       const tampered = await app.inject({
         method: 'POST',
         url: '/trpc/actionApproval.consume',
         headers,
-        payload: JSON.stringify({ ...input, targetId: 'open:market-2' }),
+        payload: JSON.stringify({ ...input, targetId: 'posting_freeze' }),
       });
       expect(tampered.statusCode).toBe(401);
 
       const wrongSecret = await app.inject({
         method: 'POST',
         url: '/trpc/actionApproval.consume',
-        headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-matching', 'x'.repeat(40), body) },
+        headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-ledger', 'x'.repeat(40), body) },
         payload: body,
       });
       expect(wrongSecret.statusCode).toBe(401);

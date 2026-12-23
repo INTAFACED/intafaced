@@ -81,7 +81,6 @@ import { createVenueHttpMarkSource, darkVenueMarks } from './alerts/venue-http-m
 import { createDarkWhaleMarkSource, createTradeHttpWhaleMarkSource, parseWhaleFlowAllowlist } from './alerts/whale-mark.js';
 import { ALERT_KIND_UNPUBLISHED, UNPUBLISHED_ALERT_KINDS, type MarkSource } from './alerts/types.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
-import { loadMatchingVenueIncident } from './matching-venue-incident.js';
 import { presentVenueIncident } from './venue-incident-truth.js';
 
 registerProcessHooks(
@@ -375,9 +374,8 @@ let lastTelegramSweepAt: string | null = null;
 let lastAlertSweep: AlertSweepReport | null = null;
 let lastAlertSweepAt: string | null = null;
 
-const loadVenueIncident = async () =>
+const loadVenueIncident = () =>
   presentVenueIncident({
-    load: await loadMatchingVenueIncident({ matchingUrl: env.MATCHING_URL }),
     incidentSilence: env.NOTIFY_INCIDENT_SILENCE || !env.NOTIFY_OUT_OF_APP_ENABLED,
     allClear: env.NOTIFY_INCIDENT_ALL_CLEAR,
   });
@@ -501,13 +499,13 @@ app.get('/health', async () => ({
   ok: true,
   service: env.SERVICE_NAME,
   fanoutEnabled: env.NOTIFY_FANOUT_ENABLED,
-  venueIncident: await loadVenueIncident(),
+  venueIncident: loadVenueIncident(),
 }));
 app.get('/ready', async () => ({
   ready: true,
   fanoutEnabled: env.NOTIFY_FANOUT_ENABLED,
   outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
-  venueIncident: await loadVenueIncident(),
+  venueIncident: loadVenueIncident(),
   channels: channels.status(),
   guestNotifications: {
     ingressConfigured: Boolean(env.NOTIFY_OPS_SERVICE_SECRET),

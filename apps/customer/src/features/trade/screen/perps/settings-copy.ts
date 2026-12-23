@@ -203,6 +203,8 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Key row stop review': 'Review the new stop',
   'Key row stop wider': 'Allow a stop that can lose more',
   'Key row stop undo': 'Put it back',
+  'Key row size': 'Type the size to keep: 0.1, 50% or 0',
+  'Key row size next': 'Then: the next position’s size',
   'Section book': 'Order book (Tab to a price first)',
   'Key book step': 'Go to the next price up or down',
   'Key book side': 'Go to the bids or the asks of the ladder',

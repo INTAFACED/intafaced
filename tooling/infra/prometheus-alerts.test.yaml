@@ -28,7 +28,7 @@ tests:
   - name: a service that never comes up is a failed boot; one that was up within 15 minutes is not
     interval: 1m
     input_series:
-      - series: 'up{job="svc-matching", instance="svc-matching:4005"}'
+      - series: 'up{job="svc-tax", instance="svc-tax:4020"}'
         values: '0x20'
       - series: 'up{job="svc-ledger", instance="svc-ledger:4001"}'
         values: '1 0x19'
@@ -36,10 +36,10 @@ tests:
       - eval_time: 14m
         alertname: BootCheckFailed
         exp_alerts:
-          - exp_labels: { severity: page, job: svc-matching, instance: 'svc-matching:4005' }
+          - exp_labels: { severity: page, job: svc-tax, instance: 'svc-tax:4020' }
             exp_annotations:
-              summary: 'svc-matching has not come up in 15 minutes'
-              description: 'svc-matching:4005 answered no scrape or health probe in 15 minutes: it is failing its boot checks. `docker compose logs svc-matching` names the check.'
+              summary: 'svc-tax has not come up in 15 minutes'
+              description: 'svc-tax:4020 answered no scrape or health probe in 15 minutes: it is failing its boot checks. `docker compose logs svc-tax` names the check.'
 
   - name: a probed service whose health check fails is down after 2 minutes; one that passes is not (#10250)
     interval: 1m

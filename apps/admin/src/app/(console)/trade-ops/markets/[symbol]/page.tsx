@@ -4,12 +4,10 @@ import { requireFounderPage } from '@/lib/founder-page';
 import { DeskPage } from '@/components/trade-ops/desk-page';
 import { ReadProblem } from '@/components/trade-ops/blocker-panel';
 import { HealthRefresh } from '@/components/trade-ops/health-refresh';
-import { HaltVsDelist } from '@/components/trade-ops/markets-explainer';
 import { LifecyclePanel } from '@/components/trade-ops/markets-lifecycle-panel';
-import { MARKET_CONTROL_ACTIONS, MatchingControls } from '@/components/trade-ops/matching-controls';
 import { MarketOrders } from '@/components/trade-ops/markets-orders';
 import { MarketRules } from '@/components/trade-ops/markets-rules';
-import { lifecycleLook, oldestAsOf } from '@/lib/trade-ops/markets-model';
+import { oldestAsOf } from '@/lib/trade-ops/markets-model';
 import { readEffectiveFees, readLifecycle, readMarkets, readOpenOrders } from '@/lib/trade-ops/reads';
 import { ORDER_READ_LIMIT } from '@/lib/trade-ops/markets-load';
 
@@ -43,7 +41,7 @@ export default async function MarketDetailPage({ params }: { params: Promise<{ s
   return (
     <DeskPage
       title={symbol}
-      description="Rules, lifecycle state, resting orders and the actions that change this market."
+      description="Rules, lifecycle state and resting orders."
       asOf={asOf}
       state={state}
       stateReason={state === 'live' ? undefined : 'Part of this market could not be read; see the panel that says so.'}
@@ -94,31 +92,6 @@ export default async function MarketDetailPage({ params }: { params: Promise<{ s
             {here.length > 0 ? <MarketOrders orders={here} /> : null}
           </div>
         )}
-      </PageSection>
-
-      <PageSection title="Actions">
-        <div className="flex flex-col gap-4">
-          <p className="text-sm text-fg-2">
-            Current lifecycle state:{' '}
-            <span className="font-medium text-fg">{lifecycle.kind === 'ok' ? lifecycleLook(lifecycle.data.state).word : 'not known'}</span>.
-            Every control needs a two-person approval: you propose, a different operator approves, then you run it.
-          </p>
-          {market ? (
-            <MatchingControls actions={MARKET_CONTROL_ACTIONS} marketId={market.id} symbol={symbol} />
-          ) : (
-            <EmptyState
-              variant="refused"
-              size="panel"
-              title="Controls are off: the market id is not known"
-              reason="svc-matching knows a market by its id, which comes from the market list. That list could not be read, so no control can be sent."
-              code={markets.kind === 'ok' ? 'trade.market_not_found' : markets.kind === 'refused' ? markets.code : 'no answer'}
-            />
-          )}
-        </div>
-      </PageSection>
-
-      <PageSection title="Halt or delist">
-        <HaltVsDelist />
       </PageSection>
     </DeskPage>
   );
