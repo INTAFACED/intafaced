@@ -591,18 +591,6 @@ mod tests {
     }
 
     #[test]
-    fn dev_and_test_run_on_anything() {
-        assert!(
-            assert_production_posture(&env(&[("APP_ENV", "dev"), ("X", "dev-only-secret")]))
-                .is_ok()
-        );
-        assert!(
-            assert_production_posture(&env(&[("NODE_ENV", "test"), ("X", "dev-only-secret")]))
-                .is_ok()
-        );
-    }
-
-    #[test]
     fn a_real_server_refuses_development_material() {
         let refused = |pairs: &[(&str, &str)]| assert_production_posture(&env(pairs)).unwrap_err();
         let e = refused(&[

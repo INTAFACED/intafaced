@@ -315,3 +315,34 @@ pub fn clob_costs(env: &DexEnv) -> Result<Option<(i64, Amount)>, String> {
         _ => Err("dex.clob_fee_unconfigured — DEX_CLOB_FEE_BPS and DEX_CLOB_SETTLEMENT_COST must be set together (from the venue), or omitted together. A lone default 0 understates cost.".to_owned()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Catches: removing assert_no_local_test_fixtures from svc-dex::env::load lets staging/prod boot on a ZZ stand-in sanctions list or screening fail-closed off.
+    #[test]
+    fn refuses_local_test_fixtures_for_staging_prod_unset_and_empty_app_env() {
+        for app_env in [Some("staging"), Some("prod"), None, Some("")] {
+            for stand_in in [
+                ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
+                ("INTAFACED_SANCTIONS_REGIONS", "ZZ:local-test-stand-in"),
+            ] {
+                let mut m = BTreeMap::new();
+                if let Some(v) = app_env {
+                    m.insert("APP_ENV".to_owned(), v.to_owned());
+                }
+                m.insert(stand_in.0.to_owned(), stand_in.1.to_owned());
+                let err = load(&m).unwrap_err();
+                assert!(
+                    err.message
+                        .contains(service_kit::posture::LOCAL_TEST_FIXTURE_REFUSE_CODE),
+                    "APP_ENV={app_env:?} {}={}: {}",
+                    stand_in.0,
+                    stand_in.1,
+                    err.message
+                );
+            }
+        }
+    }
+}
