@@ -228,7 +228,7 @@ fn bank_door(custody_on: bool) -> Option<(TestDb, Kit)> {
         &db,
         &Setup {
             mode: Some(Mode::Keypair),
-            services: &["svc-bank", "svc-p2p"],
+            services: &["svc-bank", "svc-agents"],
             custody_on,
         },
     );
@@ -349,7 +349,7 @@ fn bank_a_service_other_than_svc_bank_may_not_post_svc_banks_recipes_403_nothing
         return;
     };
     for body in [transfer(), received("payReceivedHold", HOLD, &[])] {
-        let (status, refused) = k.keyed("svc-p2p", "/trpc/postRecipe", &body);
+        let (status, refused) = k.keyed("svc-agents", "/trpc/postRecipe", &body);
         assert_eq!(
             (status, code(&refused).as_deref()),
             (403, Some(CALLER_FORBIDDEN)),
@@ -378,17 +378,13 @@ fn reserve() -> Json {
     usdc("module", &format!("bank:earn:{POOL}"))
 }
 
-fn bank_fees() -> Json {
-    usdc("house", "fees:bank")
-}
-
 fn stake() -> Json {
     account(PAYER, "stake", Some(&format!("bank:earn:{POSITION}")))
 }
 
-fn seed_bank_fees(k: &Kit, amount: &str) {
+fn seed_reserve(k: &Kit, amount: &str) {
     k.engine(&Json::obj([
-        ("idempotencyKey", Json::str("deposit:test:bank-fees")),
+        ("idempotencyKey", Json::str("deposit:test:earn-reserve")),
         ("module", Json::str("ledger")),
         ("reason", Json::str("deposit")),
         (
@@ -400,7 +396,7 @@ fn seed_bank_fees(k: &Kit, amount: &str) {
                     ("amount", Json::str(amount)),
                 ]),
                 Json::obj([
-                    ("account", bank_fees()),
+                    ("account", reserve()),
                     ("direction", Json::str("debit")),
                     ("amount", Json::str(amount)),
                 ]),
@@ -416,18 +412,6 @@ fn position(recipe: &str, amount: &str) -> Json {
             ("positionId", Json::str(POSITION)),
             ("poolId", Json::str(POOL)),
             ("userId", Json::str(PAYER)),
-            ("assetId", Json::str("USDC")),
-            ("amount", Json::str(amount)),
-        ]),
-    )
-}
-
-fn fund(funding_id: &str, amount: &str) -> Json {
-    call(
-        "earnPoolFund",
-        Json::obj([
-            ("poolId", Json::str(POOL)),
-            ("fundingId", Json::str(funding_id)),
             ("assetId", Json::str("USDC")),
             ("amount", Json::str(amount)),
         ]),
@@ -460,24 +444,11 @@ fn interest(date: &str, payouts: &[(&str, &str)]) -> Json {
 }
 
 #[test]
-fn bank_earn_funds_a_pool_opens_a_position_pays_a_day_and_closes_it_each_once_under_its_business_key()
- {
+fn bank_earn_opens_a_position_pays_a_day_and_closes_it_each_once_under_its_business_key() {
     let Some((_db, k)) = bank_door(true) else {
         return;
     };
-    seed_bank_fees(&k, "10");
-
-    let fund_key = format!("bank.earn.fund:{POOL}:treasury-2026-11");
-    let funded = booked(bank(&k, &fund("treasury-2026-11", "10")));
-    assert_eq!(s(&funded, "idempotencyKey"), fund_key);
-    assert_eq!(s(&funded, "reason"), "bank.earn.pool.funded");
-    assert_eq!(
-        s(&booked(bank(&k, &fund("treasury-2026-11", "10"))), "txId"),
-        s(&funded, "txId")
-    );
-    assert_eq!(k.rows(&fund_key), 1);
-    assert_eq!(k.bal(&bank_fees()), "0");
-    assert_eq!(k.bal(&reserve()), "10");
+    seed_reserve(&k, "10");
 
     let deposit = booked(bank(&k, &position("earnDeposit", "40")));
     assert_eq!(
@@ -536,12 +507,11 @@ fn bank_earn_funds_a_pool_opens_a_position_pays_a_day_and_closes_it_each_once_un
 }
 
 #[test]
-fn bank_earn_with_the_custody_layer_off_a_pool_is_funded_but_no_customer_balance_moves_412() {
+fn bank_earn_with_the_custody_layer_off_no_customer_balance_moves_412() {
     let Some((_db, k)) = bank_door(false) else {
         return;
     };
-    seed_bank_fees(&k, "10");
-    booked(bank(&k, &fund("treasury-2026-11", "10")));
+    seed_reserve(&k, "10");
     assert_eq!(k.bal(&reserve()), "10");
     for (body, key) in [
         (
@@ -570,14 +540,13 @@ fn bank_earn_a_service_other_than_svc_bank_may_not_post_the_earn_recipes_403_not
     let Some((_db, k)) = bank_door(true) else {
         return;
     };
-    seed_bank_fees(&k, "10");
+    seed_reserve(&k, "10");
     for body in [
-        fund("treasury-2026-11", "10"),
         position("earnDeposit", "1"),
         position("earnWithdraw", "1"),
         interest("2026-11-22", &[(PAYER, "1")]),
     ] {
-        let (status, refused) = k.keyed("svc-p2p", "/trpc/postRecipe", &body);
+        let (status, refused) = k.keyed("svc-agents", "/trpc/postRecipe", &body);
         assert_eq!(
             (status, code(&refused).as_deref()),
             (403, Some(CALLER_FORBIDDEN)),
@@ -585,11 +554,7 @@ fn bank_earn_a_service_other_than_svc_bank_may_not_post_the_earn_recipes_403_not
             refused.compact()
         );
     }
-    assert_eq!(
-        k.rows(&format!("bank.earn.fund:{POOL}:treasury-2026-11")),
-        0
-    );
-    assert_eq!(k.bal(&bank_fees()), "10");
+    assert_eq!(k.bal(&reserve()), "10");
     assert_eq!(k.bal(&available(PAYER)), "100");
 }
 
@@ -601,7 +566,7 @@ fn campaigns_door() -> Option<(TestDb, Kit)> {
         &db,
         &Setup {
             mode: Some(Mode::Keypair),
-            services: &["svc-campaigns", "svc-p2p"],
+            services: &["svc-campaigns", "svc-agents"],
             custody_on: false,
         },
     );
@@ -668,20 +633,20 @@ fn lock(recipe: &str, reward_key: &str) -> Json {
 }
 
 #[test]
-fn campaigns_an_unlock_with_no_posted_lock_the_unset_ceiling_and_another_service_are_refused_before_the_book()
+fn campaigns_a_forfeit_with_no_posted_lock_the_unset_ceiling_and_another_service_are_refused_before_the_book()
  {
     let Some((_db, k)) = campaigns_door() else {
         return;
     };
     let unbound = format!("task:{CAMPAIGN}:{USER}:never-locked");
-    let (status, body) = campaigns(&k, &lock("campaignRewardUnlock", &unbound));
+    let (status, body) = campaigns(&k, &lock("campaignRewardForfeit", &unbound));
     assert_eq!(
         (status, code(&body).as_deref()),
         (400, Some("ledger.campaign_lock_unbound")),
         "{}",
         body.compact()
     );
-    assert_eq!(k.rows(&format!("campaigns:unlock:{unbound}")), 0);
+    assert_eq!(k.rows(&format!("campaigns:forfeit:{unbound}")), 0);
     let unset = Json::obj([("perCampaign", Json::Null), ("total", Json::str("1000"))]);
     let (status, body) = campaigns(&k, &owe(unset));
     assert_eq!(
@@ -703,7 +668,7 @@ fn campaigns_an_unlock_with_no_posted_lock_the_unset_ceiling_and_another_service
     );
     assert_eq!(k.rows(&format!("campaigns:owe:{}", reward_id())), 0);
     let (status, body) = k.keyed(
-        "svc-p2p",
+        "svc-agents",
         "/trpc/postRecipe",
         &lock("campaignRewardLock", &unbound),
     );
@@ -714,45 +679,6 @@ fn campaigns_an_unlock_with_no_posted_lock_the_unset_ceiling_and_another_service
         body.compact()
     );
     assert_eq!(k.rows(&format!("campaigns:lock:{unbound}")), 0);
-}
-
-const TRADE: &str = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
-const P2P_SELLER: &str = "11111111-1111-4111-8111-111111111111";
-const P2P_BUYER: &str = "33333333-3333-4333-8333-333333333333";
-
-fn p2p_door(custody_on: bool) -> Option<(TestDb, Kit)> {
-    let db = migrated()?;
-    let k = Kit::new(
-        &db,
-        &Setup {
-            mode: Some(Mode::Keypair),
-            services: &["svc-p2p", "svc-bank"],
-            custody_on,
-        },
-    );
-    if custody_on {
-        k.engine(&Json::obj([
-            ("idempotencyKey", Json::str("deposit:test:post-recipe-p2p")),
-            ("module", Json::str("ledger")),
-            ("reason", Json::str("deposit")),
-            (
-                "entries",
-                Json::Array(vec![
-                    Json::obj([
-                        ("account", usdt("treasury", "rail:crypto-native", "")),
-                        ("direction", Json::str("credit")),
-                        ("amount", Json::str("40")),
-                    ]),
-                    Json::obj([
-                        ("account", usdt("user", P2P_SELLER, "")),
-                        ("direction", Json::str("debit")),
-                        ("amount", Json::str("40")),
-                    ]),
-                ]),
-            ),
-        ]));
-    }
-    Some((db, k))
 }
 
 fn usdt(owner_type: &str, owner_id: &str, purpose: &str) -> Json {
@@ -775,123 +701,10 @@ fn usdt(owner_type: &str, owner_id: &str, purpose: &str) -> Json {
     Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
 
-fn escrow(recipe: &str, amount: &str, extra: Option<(&str, Json)>) -> Json {
-    let mut input = vec![
-        ("tradeId", Json::str(TRADE)),
-        ("sellerId", Json::str(P2P_SELLER)),
-        ("buyerId", Json::str(P2P_BUYER)),
-        ("assetId", Json::str("USDT")),
-        ("amount", Json::str(amount)),
-    ];
-    input.extend(extra);
-    call(
-        recipe,
-        Json::Object(input.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()),
-    )
+fn agents(k: &Kit, body: &Json) -> (u16, Json) {
+    k.keyed("svc-agents", "/trpc/postRecipe", body)
 }
 
-fn p2p(k: &Kit, body: &Json) -> (u16, Json) {
-    k.keyed("svc-p2p", "/trpc/postRecipe", body)
-}
-
-#[test]
-fn p2p_locks_and_releases_a_trade_once_with_the_fee_and_refuses_a_lock_short_of_funds_with_the_body_svc_p2p_reads()
- {
-    let Some((_db, k)) = p2p_door(true) else {
-        return;
-    };
-    let pot = usdt("user", P2P_SELLER, &format!("trade:{TRADE}"));
-    let (status, body) = p2p(&k, &escrow("escrowLock", "100", None));
-    assert_eq!(
-        (status, code(&body).as_deref()),
-        (400, Some(INSUFFICIENT_FUNDS)),
-        "{}",
-        body.compact()
-    );
-    for field in [
-        "message",
-        "accountId",
-        "assetId",
-        "requested",
-        "availableBalance",
-    ] {
-        assert!(
-            matches!(body.get(field), Some(Json::String(_))),
-            "{field} in {}",
-            body.compact()
-        );
-    }
-    assert_eq!(
-        (s(&body, "requested"), s(&body, "availableBalance")),
-        ("100".to_owned(), "40".to_owned())
-    );
-    assert_eq!(k.rows(&format!("p2p.escrow.lock:{TRADE}")), 0);
-    let lock = escrow("escrowLock", "40", None);
-    let first = booked(p2p(&k, &lock));
-    let again = booked(p2p(&k, &lock));
-    assert_eq!(s(&first, "txId"), s(&again, "txId"));
-    assert_eq!(k.rows(&format!("p2p.escrow.lock:{TRADE}")), 1);
-    assert_eq!(k.bal(&pot), "40");
-    let release = escrow("escrowRelease", "40", Some(("feeBps", Json::int(30))));
-    booked(p2p(&k, &release));
-    booked(p2p(&k, &release));
-    assert_eq!(k.rows(&format!("p2p.escrow.release:{TRADE}")), 1);
-    assert_eq!(
-        (
-            k.bal(&pot),
-            k.bal(&usdt("user", P2P_BUYER, "")),
-            k.bal(&usdt("house", "fees:p2p", "")),
-            k.bal(&usdt("user", P2P_SELLER, "")),
-        ),
-        (
-            "0".to_owned(),
-            "39.88".to_owned(),
-            "0.12".to_owned(),
-            "0".to_owned()
-        )
-    );
-    let (status, body) = p2p(
-        &k,
-        &escrow(
-            "escrowRefund",
-            "40",
-            Some(("resolution", Json::str("system:p2p-backstop"))),
-        ),
-    );
-    assert_eq!(
-        (status, code(&body).as_deref()),
-        (400, Some(POST_RECIPE_INPUT_INVALID)),
-        "{}",
-        body.compact()
-    );
-    assert_eq!(k.rows(&format!("p2p.escrow.refund:{TRADE}")), 0);
-    let (status, body) = k.keyed(
-        "svc-bank",
-        "/trpc/postRecipe",
-        &escrow("escrowRefund", "40", Some(("resolution", Json::str("x")))),
-    );
-    assert_eq!(
-        (status, code(&body).as_deref()),
-        (403, Some(CALLER_FORBIDDEN)),
-        "{}",
-        body.compact()
-    );
-}
-
-#[test]
-fn p2p_escrow_moves_a_customer_balance_so_the_custody_layer_off_refuses_it_and_nothing_is_booked() {
-    let Some((_db, k)) = p2p_door(false) else {
-        return;
-    };
-    let (status, body) = p2p(&k, &escrow("escrowLock", "40", None));
-    assert_eq!(
-        (status, code(&body).as_deref()),
-        (412, Some(CUSTODY_LAYER_OFF)),
-        "{}",
-        body.compact()
-    );
-    assert_eq!(k.rows(&format!("p2p.escrow.lock:{TRADE}")), 0);
-}
 const HELD_PURCHASE: &str = "56565656-5656-4656-8656-565656565656";
 const LISTING: &str = "34343434-3434-4434-8434-343434343434";
 const MARKET_BUYER: &str = "11111111-1111-4111-8111-111111111111";
@@ -956,7 +769,7 @@ fn market(k: &Kit, body: &Json) -> (u16, Json) {
 #[test]
 fn market_a_purchase_is_refused_to_every_service_and_books_nothing() {
     let Some(db) = migrated() else { return };
-    let services = ["svc-market", "svc-p2p", "svc-trade"];
+    let services = ["svc-market", "svc-agents", "svc-trade"];
     let k = Kit::new(
         &db,
         &Setup {
@@ -1046,7 +859,7 @@ fn trade_door() -> Option<(TestDb, Kit)> {
         &db,
         &Setup {
             mode: Some(Mode::Keypair),
-            services: &["svc-trade", "svc-p2p"],
+            services: &["svc-trade", "svc-agents"],
             custody_on: false,
         },
     );
@@ -1186,7 +999,7 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
         )),
         0
     );
-    let (status, body) = p2p(&k, &fund("2.05"));
+    let (status, body) = agents(&k, &fund("2.05"));
     assert_eq!(
         (status, code(&body).as_deref()),
         (403, Some(CALLER_FORBIDDEN)),
@@ -1252,7 +1065,7 @@ fn quote_door(custody_on: bool) -> Option<(TestDb, Kit)> {
         &db,
         &Setup {
             mode: Some(Mode::Keypair),
-            services: &["svc-trade", "svc-p2p"],
+            services: &["svc-trade", "svc-agents"],
             custody_on,
         },
     );
@@ -1334,7 +1147,7 @@ fn trade_a_convert_the_house_cannot_cover_releases_the_customer_hold_once() {
         (k.bal(&taker_usdt), k.bal(&taker_hold)),
         ("100".to_owned(), "0".to_owned())
     );
-    let (status, body) = p2p(&k, &customer_hold_release("100"));
+    let (status, body) = agents(&k, &customer_hold_release("100"));
     assert_eq!(
         (status, code(&body).as_deref()),
         (403, Some(CALLER_FORBIDDEN)),
@@ -1361,7 +1174,7 @@ fn trade_a_insurance_topup_is_refused_to_every_service_and_books_nothing() {
     };
     let fees = usdt("house", "fees:trade", "");
     seed_quote(&k, "deposit:test:trade-fees", fees.clone(), "USDT", "200");
-    for post in [trade, p2p] {
+    for post in [trade, agents] {
         let (status, body) = post(&k, &insurance_topup("80"));
         assert_eq!(
             (status, code(&body).as_deref()),
@@ -1417,7 +1230,7 @@ fn trade_a_futures_profit_is_paid_from_the_clearing_pot_once_and_a_short_pot_is_
         (k.bal(&pot), k.bal(&winner)),
         ("7.5".to_owned(), "42.5".to_owned())
     );
-    let (status, body) = p2p(&k, &futures_profit("1"));
+    let (status, body) = agents(&k, &futures_profit("1"));
     assert_eq!(
         (status, code(&body).as_deref()),
         (403, Some(CALLER_FORBIDDEN)),
@@ -1548,7 +1361,7 @@ fn trade_a_futures_close_legs_book_once_and_a_short_pot_or_fund_is_refused() {
         )
     );
     for body in [futures_loss("1", "0"), futures_release("1", "0")] {
-        let (status, body) = p2p(&k, &body);
+        let (status, body) = agents(&k, &body);
         assert_eq!(
             (status, code(&body).as_deref()),
             (403, Some(CALLER_FORBIDDEN)),
@@ -1713,7 +1526,7 @@ fn trade_a_futures_margin_books_once_and_a_short_balance_or_hold_is_refused() {
         futures_position_margin("futuresMarginLock", "1", None),
         futures_position_margin("futuresMarginAdd", "1", Some(3.0)),
     ] {
-        let (status, body) = p2p(&k, &body);
+        let (status, body) = agents(&k, &body);
         assert_eq!(
             (status, code(&body).as_deref()),
             (403, Some(CALLER_FORBIDDEN)),
@@ -1814,7 +1627,7 @@ fn trade_a_futures_funding_books_once_and_a_short_pot_is_refused() {
         (k.bal(&pot), k.bal(&payee)),
         ("7.5".to_owned(), "2.5".to_owned())
     );
-    let (status, body) = p2p(&k, &futures_funding("1"));
+    let (status, body) = agents(&k, &futures_funding("1"));
     assert_eq!(
         (status, code(&body).as_deref()),
         (403, Some(CALLER_FORBIDDEN)),
@@ -1873,7 +1686,7 @@ fn trade_a_buyback_hold_and_release_are_refused_to_every_service_and_book_nothin
         "USDT",
         "50",
     );
-    for post in [trade, p2p] {
+    for post in [trade, agents] {
         for body in [buyback_hold("50"), buyback_release("12.5", 0.0)] {
             let (status, reply) = post(&k, &body);
             assert_eq!(
@@ -2059,7 +1872,7 @@ fn trade_a_spot_fill_and_its_rebate_book_once_with_both_stamps_and_a_short_hold_
         "{}",
         body.compact()
     );
-    let (status, body) = p2p(&k, &fill);
+    let (status, body) = agents(&k, &fill);
     assert_eq!(
         (status, code(&body).as_deref()),
         (403, Some(CALLER_FORBIDDEN)),
@@ -2177,7 +1990,7 @@ fn trade_a_token_fee_books_once_at_the_discount_with_the_stamp_and_a_short_balan
         body.compact()
     );
     mixed = token_fee("1");
-    let (status, body) = p2p(&k, &mixed);
+    let (status, body) = agents(&k, &mixed);
     assert_eq!(
         (status, code(&body).as_deref()),
         (403, Some(CALLER_FORBIDDEN)),

@@ -33,8 +33,12 @@ export function decidesAt({ wait, expiresAt }: WaitRow, now: number): number | n
 }
 
 /** Since when nobody looked, once that is longer than a look ever takes. A candle needs its look only after it has closed. */
-export function behindSince({ wait, checkedAt, updatedAt, createdAt }: WaitRow, now: number): string | null {
+export function behindSince(
+  { wait, checkedAt, updatedAt, createdAt }: Pick<PriceAlert, 'wait' | 'checkedAt' | 'updatedAt' | 'createdAt'>,
+  now: number,
+): string | null {
   const looked = checkedAt ?? updatedAt ?? createdAt;
-  const due = wait.frame === null ? now : Math.floor(now / WAIT_FRAME_MS[wait.frame]) * WAIT_FRAME_MS[wait.frame];
-  return Date.parse(looked) < due && now - Math.max(Date.parse(looked), wait.frame === null ? 0 : due) > LATE_MS ? looked : null;
+  const candle = wait?.frame ? WAIT_FRAME_MS[wait.frame] : null;
+  const due = candle === null ? now : Math.floor(now / candle) * candle;
+  return Date.parse(looked) < due && now - Math.max(Date.parse(looked), candle === null ? 0 : due) > LATE_MS ? looked : null;
 }

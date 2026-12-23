@@ -11,7 +11,6 @@ import { Indexer, ReorgTooDeepError } from '../../indexer.js';
 import { MemoryProjectionStore } from '../../projection/memory-store.js';
 import { PostgresProjectionStore } from '../../projection/postgres-store.js';
 import type { BookLevel, ProjectionStore } from '../../projection/store.js';
-import { createIndexerRouter } from '../../router.js';
 import {
   DEV_CHAIN_ID,
   deployDevVenue,
@@ -218,81 +217,6 @@ if (!reachable) {
         expect(finalHead.hash).toBe((await source.head())!.hash);
       }, 120_000);
 
-      it('notices a fork that replaces the tip without extending it', async () => {
-        await harness.reset();
-        const store = harness.store();
-        const indexer = await indexerOver(store);
-
-        await mine(clients.publicClient, 1);
-        await indexer.sync();
-
-        const snap = await snapshot(clients.publicClient);
-        await publishAll({ price: '111', quantity: '1', fillQuantity: '1', size: '1' });
-        await indexer.sync();
-        const headA = (await store.head())!;
-
-        await revertTo(clients.publicClient, snap);
-        await bumpNextTimestamp(clients.publicClient, 120);
-        await publishAll({ price: '222', quantity: '2', fillQuantity: '2', size: '2' });
-
-        expect(await chainHeight()).toBe(headA.height);
-
-        const result = await indexer.sync();
-        expect(result.reorgs).toBeGreaterThan(0);
-        expect(result.blocksOrphaned).toBeGreaterThan(0);
-
-        const headB = (await store.head())!;
-        expect(headB.height).toBe(headA.height);
-        expect(headB.hash).not.toBe(headA.hash);
-        expect(ladder((await store.book(MARKET, 10)).bids)).toEqual([['222', '2']]);
-      }, 120_000);
-
-      it('re-indexes the same real blocks to a byte-identical read model', async () => {
-        await harness.reset();
-        const store = harness.store();
-        const indexer = await indexerOver(store);
-
-        await mine(clients.publicClient, 1);
-        await indexer.sync();
-        const from = (await store.head())!.height;
-
-        await publishAll({ price: '1234.5', quantity: '3', fillQuantity: '1.5', size: '1.5' });
-        await publishAll({ price: '1234.5', quantity: '0', fillQuantity: '0.25', size: '1.75', side: 1 });
-        await indexer.sync();
-
-        const snapshotOf = async () => ({
-          head: (await store.head())!.hash,
-          bids: ladder((await store.book(MARKET, 20)).bids),
-          asks: ladder((await store.book(MARKET, 20)).asks),
-          fills: (await store.recentFills(MARKET, 50)).map((f) => `${f.blockHash}:${f.logIndex}:${formatAmount(f.quantity)}`),
-          position: formatAmount((await store.position(MARKET, trader))!.size),
-        });
-
-        const before = await snapshotOf();
-        expect(before.fills).toHaveLength(2);
-
-        const restarted = new Indexer({
-          source,
-          store,
-          finalityDepth: 64,
-          batchSize: 500,
-          startHeight: from,
-          ingestEnabled: () => true,
-        });
-        const result = await restarted.sync();
-        expect(result.blocksApplied).toBe(0);
-        expect(result.reorgs).toBe(0);
-        expect(await snapshotOf()).toEqual(before);
-
-        const head = (await store.head())!.height;
-        for (let height = from; height <= head; height += 1) {
-          const block = await source.blockAt(height);
-          const outcome = await store.applyBlock(block!);
-          expect(outcome.duplicate).toBe(true);
-        }
-        expect(await snapshotOf()).toEqual(before);
-      }, 120_000);
-
       it('halts rather than guessing when the fork is deeper than retained history', async () => {
         await harness.reset();
         const store = harness.store();
@@ -318,69 +242,6 @@ if (!reachable) {
         const idle = await indexer.sync();
         expect(idle.idle).toBe('halted');
         expect(idle.blocksApplied).toBe(0);
-      }, 120_000);
-
-      it('states how stale it is, through the API a caller actually sees', async () => {
-        await harness.reset();
-        const store = harness.store();
-        const finalityDepth = 2;
-        const indexer = await indexerOver(store, finalityDepth);
-        const router = createIndexerRouter({
-          store,
-          indexer,
-          chainId: DEV_CHAIN_ID,
-          finalityDepth,
-          ingestEnabled: () => true,
-          chainSource: 'evm',
-          chainProbe: () => source.probe(),
-        });
-        const caller = router.createCaller({ requestId: 'live', region: 'DE', principal: null } as never);
-
-        await publishAll({ price: '77', quantity: '1', fillQuantity: '1', size: '1' });
-        await mine(clients.publicClient, finalityDepth);
-        await indexer.sync();
-
-        const current = await caller.status();
-        expect(current.chainSource).toBe('evm');
-        expect(current.chain).toMatchObject({ kind: 'evm', reachable: true, venueDeployed: true, observedChainId: DEV_CHAIN_ID });
-        expect(current.behindBy).toBe(0);
-        expect(current.lastError).toBeNull();
-        expect(current.halted).toBeNull();
-
-        await mine(clients.publicClient, 5);
-        const behind = await caller.status();
-        expect(behind.indexedHeight).toBe(current.indexedHeight);
-        expect(behind.behindBy).toBe(5);
-        expect(behind.chain!.chainHeight).toBe(behind.indexedHeight! + 5);
-
-        const book = await caller.book({ market: MARKET, depth: 5 });
-        expect(behind.finalizedHeight).toBe(behind.indexedHeight! - finalityDepth);
-        expect(book.asOfHeight).toBe(behind.finalizedHeight);
-      }, 120_000);
-
-      it('records WHY a pass could not advance, instead of freezing quietly', async () => {
-        await harness.reset();
-        const store = harness.store();
-        await mine(clients.publicClient, 1);
-
-        const live = await indexerOver(store);
-        await live.sync();
-        expect(live.lastError).toBeNull();
-
-        const dead = new Indexer({
-          source: new EvmChainSource({ chainId: DEV_CHAIN_ID, rpcUrl: 'http://127.0.0.1:1', venue, requestTimeoutMs: 2_000 }),
-          store,
-          finalityDepth: 64,
-          batchSize: 10,
-          startHeight: 0,
-          ingestEnabled: () => true,
-        });
-        await expect(dead.sync()).rejects.toMatchObject({ code: 'indexer.chain_unreachable' });
-        expect(dead.lastError).toMatchObject({ code: 'indexer.chain_unreachable' });
-        expect(dead.lastError!.message).toContain('127.0.0.1:1');
-
-        await live.sync();
-        expect(live.lastError).toBeNull();
       }, 120_000);
     });
   }

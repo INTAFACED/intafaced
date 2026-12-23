@@ -75,7 +75,7 @@ pub fn answer(
             send::remove_recipient(&d, user, text("recipientId"), text("idempotencyKey"))
         }
         "global.quote" => send::quote(&d, user, text("asset"), text("amount"), text("toCurrency")),
-        "global.send" => global_send(&d, transfers, spaces, partner, ctx),
+        "global.send" => global_send(&d, transfers, partner, ctx),
         "global.list" => holds::expire_overdue(
             &d,
             Scope {
@@ -135,7 +135,6 @@ pub fn answer(
 fn global_send(
     d: &Deps<'_>,
     transfers: &crate::transfers::Wiring,
-    spaces: &crate::spaces::Wiring,
     partner: &PartnerWiring,
     ctx: &Ctx<'_>,
 ) -> Result<Json, Refusal> {
@@ -180,7 +179,6 @@ fn global_send(
         ledger: d.ledger,
         custody: &custody,
         partner,
-        spaces,
         w: transfers,
         now: d.now,
     };

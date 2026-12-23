@@ -691,9 +691,8 @@ try {
 
   const down = await serviceHealthRow('ledger', { procs: {}, chain: null, read: async () => ({ status: 0 }), off: () => false });
   assert.equal(down[3], 'DOWN (0)');
-  const last = ['market-maker', '-', '-', 'ok'];
-  assert.equal(healthAllOk([['svc-ledger', 1, 1, 'ok'], last]), true);
-  for (const state of [down[3], 'HALTED (x)']) assert.equal(healthAllOk([['svc-ledger', 1, 1, state], last]), false, state);
+  assert.equal(healthAllOk([['svc-ledger', 1, 1, 'ok']]), true);
+  for (const state of [down[3], 'HALTED (x)']) assert.equal(healthAllOk([['svc-ledger', 1, 1, state]]), false, state);
   assert.equal(portDecision({ owned: false, healthy: false, portInUse: true }), 'refuse', 'a stranger on the port is never ours');
   assert.equal(bannerSiteDecision({ owned: true, status: 200, text: '<body></body>' }), 'restart', 'a page without the TEST banner');
   const venue = (layer) =>

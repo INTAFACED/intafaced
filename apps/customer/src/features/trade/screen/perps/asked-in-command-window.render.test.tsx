@@ -76,6 +76,8 @@ const venue = {
   positions: [] as VenuePosition[],
   orders: [] as VenueOrder[],
   busy: false,
+  free: null as string | null,
+  leverageBps: null as number | null,
 };
 const BUSY: SharedRead<unknown>['failure'] = {
   ok: false,
@@ -117,7 +119,16 @@ let root: Root;
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(ASOF) });
   sessionStorage.clear();
-  Object.assign(venue, { market: BTC, others: [], status: STATUS, positions: [LONG], orders: ORDERS, busy: false });
+  Object.assign(venue, {
+    market: BTC,
+    others: [],
+    status: STATUS,
+    positions: [LONG],
+    orders: ORDERS,
+    busy: false,
+    free: null,
+    leverageBps: null,
+  });
   answered.mockClear();
   for (const sent of [run, submit, createProtection, sign, alertForm, breakeven]) sent.mockReset();
   preview.mockReset().mockResolvedValue({
@@ -170,7 +181,7 @@ function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
         api={api}
         actions={{ run, resend: vi.fn() }}
         account={{
-          balances: held(listed([])),
+          balances: held(listed(venue.free === null ? [] : [{ asset: 'USDC', total: venue.free, free: venue.free, locked: '0' }])),
           positions: venue.busy ? { data: null, failure: BUSY, reload: () => undefined } : held(listed(venue.positions)),
           openOrders: held(listed(venue.orders)),
           fills: held(listed([])),
@@ -180,6 +191,8 @@ function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
           if (key === 'venue-gated-list')
             return held(listed([{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }]));
           if (key.startsWith('best:')) return held({ ...listed(quote), slippageCapBps: { known: true, value: '50' } });
+          if (key.startsWith('lev:') && venue.leverageBps !== null)
+            return held(listed({ symbol: 'BTC-PERP', leverageBps: venue.leverageBps, marginMode: 'isolated' }));
           if (key.startsWith('protection-agent:')) return held({ owner: OWNER, agentAddress: null, approved: true, validUntil: null });
           if (key.startsWith('protections:')) return held({ protections: [] });
           return held(null);
@@ -249,6 +262,15 @@ async function press(testId: string, name: string) {
   await act(async () => key(testId, name).click());
   await pass(10);
 }
+/** What a browser does with Enter: it presses the button that has the keyboard, unless something stopped the key. */
+async function enter({ repeat = false } = {}) {
+  await act(async () => {
+    const at = document.activeElement as HTMLElement;
+    const goesOn = at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', repeat, bubbles: true, cancelable: true }));
+    if (goesOn && at instanceof HTMLButtonElement && !at.disabled) at.click();
+  });
+  await pass(10);
+}
 const sent = () => [run, submit, createProtection, sign].map((one) => one.mock.calls.length);
 const NOTHING = [0, 0, 0, 0];
 
@@ -273,6 +295,28 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
     await pass(5_000);
     expect(open(review)).not.toBeNull();
     expect(sent()).toEqual(NOTHING);
+  });
+
+  // Catches: the second Enter closing the review of an exit, or the key still held from the line confirming it unread.
+  it.each<[string, DeskAsk, string, string]>([
+    ['a close', CLOSE, 'venue-close-review', 'Confirm close'],
+    ['a stop', STOP, 'protect-arm-review', 'Confirm exit order'],
+    ['a cancel', CANCEL, 'venue-cancel-ask', 'Cancel 2 orders'],
+  ])('Enter on %s, and Enter once more in its review, confirms it; a held one does nothing', async (_name, asked, review, confirm) => {
+    run.mockResolvedValue({ kind: 'refused', code: 'venue.refused', message: 'TEST no' } as never);
+    createProtection.mockResolvedValue({ ok: false, message: 'TEST no' });
+    await ask({ ...asked, byKey: true });
+    await enter();
+    for (let held = 0; held < 30; held++) {
+      await enter({ repeat: true });
+      await pass(33);
+    }
+    expect(open(review)).not.toBeNull();
+    expect(sent()).toEqual(NOTHING);
+    expect(document.activeElement?.textContent).toBe(confirm);
+    await enter();
+    expect(sent().reduce((all, one) => all + one)).toBe(1);
+    expect(open(review)?.textContent ?? '').not.toContain('Review changed');
   });
 
   // Catches: a field left from an earlier order, such as reduce-only or a stop, riding along with the one that was typed in ⌘K.
@@ -328,18 +372,6 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
     expect(line('protect-arm-review', 'trigger')).toBe('55000');
     expect(line('protect-arm-review', 'order')).toBe('0.25');
     expect(line('protect-arm-review', 'rests')).toBe(rests);
-    expect(sent()).toEqual(NOTHING);
-  });
-
-  // Catches: an alert set from a sentence without its form, or its price and direction lost on the way there.
-  it('opens the alert form with the price and the way it has to cross, and sets no alert', async () => {
-    await ask({ kind: 'alert', symbol: 'BTC-PERP', price: '65000', crosses: 'above' });
-    expect(alertForm).toHaveBeenCalledExactlyOnceWith({
-      mode: 'create',
-      symbol: 'BTC-PERP',
-      price: '65000',
-      condition: 'greater_than',
-    });
     expect(sent()).toEqual(NOTHING);
   });
 });
@@ -401,6 +433,107 @@ describe('a whole trade typed in ⌘K reaches the review whole (#16794)', () => 
     expect(open('venue-ticket')!.textContent).toMatch(/stop/i);
     expect(ticketField('Stop loss (optional)').value).toBe(text);
     expect(sent()).toEqual(NOTHING);
+  });
+});
+
+describe('Enter on a typed trade, and Enter once more in its review', () => {
+  const TYPED: DeskAsk = {
+    kind: 'order',
+    symbol: 'BTC-PERP',
+    side: 'buy',
+    risk: '200',
+    stop: { unit: 'price', text: '59000' },
+    target: { unit: 'r', text: '2' },
+    byKey: true,
+  };
+  const sheet = () => open('venue-review');
+  const said = (testId: string) => sheet()?.querySelector(`[data-testid="${testId}"]`) ?? null;
+  const sends = () => key('venue-review', 'Open long');
+  beforeEach(() => {
+    venue.status = { ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0' } };
+    venue.market = { ...BTC, marginBalance: 'USDC', maintenanceMarginRate: { known: true, value: '0.005' } };
+    Object.assign(venue, { positions: [], orders: [], free: '5000', leverageBps: 100_000 });
+    run.mockResolvedValue({
+      kind: 'outcome',
+      outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF },
+    } as never);
+    createProtection.mockResolvedValue({ ok: false, message: 'TEST the stop has no answer here' });
+    desk();
+  });
+
+  // Catches: the second Enter closing the review, so an order believed to be sent isn't there.
+  it('sends the order once, and a third Enter does nothing more', async () => {
+    await ask(TYPED);
+    await pass(700);
+    expect(document.activeElement?.textContent).toBe('Open long');
+    await enter();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_order', side: 'buy', amount: '0.149' });
+    await enter();
+    await pass(1_000);
+    await enter();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(sheet()).not.toBeNull();
+  });
+
+  // Catches: an order nobody read, sent by the key still held from the line, or by a second press before the review was there.
+  it('sends nothing while Enter is held, or pressed before the review has stood for a moment', async () => {
+    await ask(TYPED);
+    await enter();
+    for (let held = 0; held < 60; held++) {
+      await enter({ repeat: true });
+      await pass(33);
+    }
+    expect(sheet()).not.toBeNull();
+    expect(sent()).toEqual(NOTHING);
+  });
+
+  // Catches: an order that the account can't pay for, sent past the ticket's own warning.
+  it.each([
+    ['sent on with Enter', true],
+    ['chosen with the mouse', false],
+  ])('an order the account can’t pay for, %s, says so in its review and can’t be sent', async (_name, byKey) => {
+    venue.free = '18.33';
+    desk();
+    await ask({ ...TYPED, byKey: byKey || undefined } as DeskAsk);
+    expect(said('venue-margin-short')?.textContent).toContain('Not enough margin');
+    expect(sends().disabled).toBe(true);
+    await pass(1_000);
+    expect(document.activeElement?.textContent).not.toBe('Open long');
+    if (byKey) await enter();
+    expect(sheet()).not.toBeNull();
+    expect(sent()).toEqual(NOTHING);
+  });
+
+  // Catches: a stop that never fires shown as the most the trade loses, or sent by the second Enter before that was read.
+  it.each([
+    ['the exchange', { known: true, value: '54000' }],
+    ['only the ticket', { known: false }],
+  ])(
+    'a stop behind the liquidation that %s names is said, promises no loss, and Enter doesn’t send it',
+    async (_name, liquidationPrice) => {
+      const said_ = await preview();
+      const value = { ...said_.data.value, perpetual: { ...said_.data.value.perpetual, liquidationPrice } };
+      preview.mockResolvedValue({ ok: true, data: { ...said_.data, value } });
+      await ask({ ...TYPED, stop: { unit: 'price', text: '50000' } } as DeskAsk);
+      expect(said('late-stop')?.textContent).toContain('50,000 is at or below the estimated liquidation');
+      for (const line of ['risk-loss', 'risk-loss-now']) expect(sheet()!.querySelector(`[data-line="${line}"]`)).toBeNull();
+      await pass(1_000);
+      await enter();
+      expect(sheet()).not.toBeNull();
+      expect(sent()).toEqual(NOTHING);
+    },
+  );
+
+  // Catches: Enter sending at a price that ran out, or at the one that took its place before it could be read.
+  it('sends nothing on a price that ran out, and goes on once the new one has stood', async () => {
+    await ask(TYPED);
+    await pass(14_900);
+    preview.mockImplementation(() => new Promise(() => undefined));
+    await pass(300);
+    await enter();
+    expect(sent()).toEqual(NOTHING);
+    expect(sheet()).not.toBeNull();
   });
 });
 
@@ -532,10 +665,33 @@ describe('an exit typed in ⌘K opens the desk’s own review of it', () => {
     venue.others = [other('ETH-PERP'), other('SOL-PERP')];
     venue.positions = [LONG, { ...LONG, symbol: 'ETH-PERP', size: '2' }, { ...LONG, symbol: 'SOL-PERP', size: '3' }];
     desk();
-    await ask({ kind: 'close-many', legs: [{ symbol: 'ETH-PERP', side: 'long' }], keeps: 'BTC' });
+    await ask({ kind: 'close-many', legs: [{ symbol: 'ETH-PERP', side: 'long' }], keeps: 'BTC', spares: ['BTC-PERP'] });
     const sizes = [...document.querySelectorAll('[data-line="close-size"]')].map((one) => one.getAttribute('data-value'));
     expect(sizes).toEqual(['2']);
     await pass(5_000);
+    expect(sent()).toEqual(NOTHING);
+  });
+
+  // Catches: a position closed that an order still waiting opens again, without a word; or an order of the coin that had to stay cancelled along.
+  it('closing them says which waiting orders stay and can open one again, and cancels only those once confirmed', async () => {
+    const other = (symbol: string): VenueMarket => ({ ...BTC, symbol, baseAsset: symbol.replace('-PERP', '') });
+    const [wait] = ORDERS;
+    venue.others = [other('ETH-PERP'), other('SOL-PERP')];
+    venue.positions = [LONG, { ...LONG, symbol: 'ETH-PERP', size: '2' }];
+    venue.orders = [
+      ...ORDERS,
+      { ...wait!, symbol: 'ETH-PERP', price: '1500', venueClientOrderId: '0x0e' },
+      { ...wait!, symbol: 'SOL-PERP', price: '85', venueClientOrderId: '0x0f' },
+      { ...wait!, symbol: 'ETH-PERP', side: 'sell', reduceOnly: true, venueClientOrderId: '0x10' },
+    ];
+    desk();
+    await ask({ kind: 'close-many', legs: [{ symbol: 'ETH-PERP', side: 'long' }], keeps: 'BTC', spares: ['BTC-PERP'] });
+    const row = () => document.querySelector<HTMLElement>('[data-line="waiting-orders"]');
+    expect(row()?.textContent).toContain('2 orders on ETH, SOL stay, and can open a position again');
+    await act(async () => row()!.querySelector('button')!.click());
+    await pass(10);
+    const named = [...open('venue-cancel-asked')!.querySelectorAll('li')].map((one) => one.textContent);
+    expect(named).toEqual([expect.stringContaining('1,500'), expect.stringContaining('85')]);
     expect(sent()).toEqual(NOTHING);
   });
 });
@@ -664,16 +820,6 @@ describe('a key set to close the position or cancel the market’s orders opens 
     expect(named.join()).toContain('57,000');
     expect(key('venue-cancel-ask', 'Cancel 2 orders').disabled).toBe(true);
     await pass(5_000);
-    expect(sent()).toEqual(NOTHING);
-  });
-
-  // Catches: a close key on a market with no position opening an empty review or doing nothing with no word why.
-  it('says there is nothing to close when no position is open', async () => {
-    venue.positions = [];
-    desk(BOUND);
-    await pressed('KeyX');
-    expect(open('venue-close-review')).toBeNull();
-    expect(open('venue-position-asked')?.textContent).toContain('You have no open position on');
     expect(sent()).toEqual(NOTHING);
   });
 

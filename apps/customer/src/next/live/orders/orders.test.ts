@@ -629,6 +629,21 @@ describe('what isn’t known', () => {
   });
 });
 
+describe('what a waiting order would do at its price', () => {
+  // Catches: a waiting order sized or judged at today's price: more or less bought than it says, or a stop on the wrong side of it.
+  it('is worked out at that price, and changes nothing about now', async () => {
+    const tab = world().tab();
+    await reviewed(tab);
+    const dollars = buy({ size: { in: 'quote', amount: '510' }, stop: '1960' });
+    // Sized at the worst price it may fill at, half a percent further, in steps of 0.01: 510 / 2,010 = 0.2537 and 510 / 3,015 = 0.1692.
+    expect(tab.previewAt(dollars, 'ETH-PERP', '2000')).toMatchObject({ size: '0.25', problems: [] });
+    expect(tab.preview(dollars)).toMatchObject({ size: '0.16' });
+    const above = buy({ stop: '2100' });
+    expect(tab.previewAt(above, 'ETH-PERP', '2000').problems).toMatchObject([{ field: 'stop', weight: 'stops' }]);
+    expect(tab.preview(above).problems).toEqual([]);
+  });
+});
+
 describe('what a review may not become', () => {
   it('is too old after half a minute', async () => {
     const w = world();
@@ -717,6 +732,23 @@ describe('the stop its owner asked for', () => {
     expect(words).toContain('before fees');
     expect(words).not.toContain('fees included');
     expect(preview.ifStop).toBeNull();
+  });
+
+  it('is refused where the exchange itself would close the trade before it, whatever our own sum says', async () => {
+    const w = world();
+    const end = (value: string) =>
+      void (w.venue.preview = vi.fn(async () => ({
+        ok: true,
+        data: { venueId: 'sim', value: { perpetual: { liquidationPrice: { known: true, value } } }, asOf: new Date().toISOString() },
+      })) as never);
+    end('2950');
+    expect(await w.tab().review(buy())).toMatchObject({
+      refused: 'next.stop_past_liquidation',
+      words: 'The exchange would close this trade near 2,950, before your stop is reached.',
+    });
+    end('2850');
+    expect((await reviewed(w.tab())).preview.liquidation.after).toBe('2850');
+    expect(w.state.submits).toBe(0);
   });
 
   it('says what the whole position makes at a stop that moves, with the fees in and out', async () => {

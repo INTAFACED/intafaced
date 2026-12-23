@@ -94,7 +94,6 @@
     { "path": "affiliates.node", "type": "query", "caller": "scope" },
     { "path": "affiliates.partnerEligibility", "type": "query", "caller": "scope" },
     { "path": "affiliates.partnerQueue", "type": "query", "caller": "scope" },
-    { "path": "affiliates.payout", "type": "mutation", "caller": "scope" },
     { "path": "affiliates.rebindQueue", "type": "query", "caller": "scope" },
     { "path": "affiliates.requestRebind", "type": "mutation", "caller": "scope" },
     { "path": "affiliates.revokeShare", "type": "mutation", "caller": "scope" },

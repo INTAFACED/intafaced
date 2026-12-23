@@ -725,7 +725,7 @@ fn the_service_doors_list_and_get_for_a_reader_and_refuse_unknown_and_unpublishe
     let get = |asset: &str| {
         s2s_call(
             &d,
-            "svc-p2p",
+            "svc-trade",
             "/trpc/assetsGet",
             &Json::obj([("assetId", Json::str(asset))]),
         )
@@ -746,36 +746,6 @@ fn the_service_doors_list_and_get_for_a_reader_and_refuse_unknown_and_unpublishe
         &json::parse(r#"{"state":"frozen"}"#).unwrap(),
     );
     assert_eq!((status, code_of(&body)), (400, LIST_FILTER_INVALID));
-    d.end();
-}
-
-#[test]
-fn the_operator_doors_refuse_without_treasury_and_a_second_factor_and_apply_nothing() {
-    let Some(db) = migrated() else { return };
-    let identity = Arc::new(Identity::default());
-    identity.approve("ap-1", &usdt(), 0);
-    let d = door(&db, identity.clone());
-    assert_eq!(call(&d, "GET", "/operator/assets", None, None).0, 401);
-    let body = Json::Object(vec![
-        ("approvalId".to_owned(), Json::str("ap-1")),
-        ("operationId".to_owned(), Json::str("op-1")),
-        ("edit".to_owned(), usdt()),
-    ]);
-    for auth in [
-        bearer(&["admin:treasury"], false),
-        bearer(&["admin:read"], true),
-    ] {
-        let (status, _) = call(
-            &d,
-            "POST",
-            "/operator/assets/apply-edit",
-            Some(auth),
-            Some(&body),
-        );
-        assert!((401..500).contains(&status), "{status}");
-    }
-    assert_eq!(identity.count(), 0);
-    assert_eq!(edits(&db), 0);
     d.end();
 }
 

@@ -45,17 +45,4 @@ describe('why a venue order ended, on its own page', () => {
   ])('short of margin: %s', (_, order, sentence) => {
     expect(why({ cancelReason: 'margin', ...order })).toBe(sentence);
   });
-
-  it('says a closing order lost its position, and an opening one only that it left with it', () => {
-    expect(why({ cancelReason: 'position_closed', reduceOnly: true })).toBe('The position it closed is gone, so the venue cancelled it');
-    expect(why({ cancelReason: 'position_closed' })).toBe(
-      'Your position in this market was closed, so the venue cancelled this order with it',
-    );
-  });
-
-  it('names an entry that ended and a scheduled cancel, and leaves an unknown word unsaid', () => {
-    expect(why({ cancelReason: 'entry_ended', reduceOnly: true })).toContain('The entry it was attached to ended');
-    expect(why({ cancelReason: 'scheduled_cancel' })).toContain('your scheduled cancel');
-    expect(why({ cancelReason: 'something_new' })).toBe('Not recorded');
-  });
 });

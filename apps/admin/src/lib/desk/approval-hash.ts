@@ -7,13 +7,6 @@ import {
   opsReversalApprovalFields,
   opsReversalTargetId,
 } from '@intafaced/contracts/ops-ledger-reversals';
-import {
-  STAFF_HOLD_TARGET_SERVICE,
-  normaliseStaffHoldAmount,
-  staffHoldConfirmFields,
-  staffHoldReleaseFields,
-  staffHoldTargetId,
-} from '@intafaced/contracts/ops-staff-holds';
 import { APPROVAL_POLICY_SET_ACTION_TYPE, approvalPolicySetPayloadFields } from '@intafaced/contracts/action-approval-policy';
 import { staffChangeApprovalSubject, staffChangePayloadText } from '@intafaced/contracts/identity-staff';
 import type { DeskRequest } from './approval-packet';
@@ -121,10 +114,6 @@ export function payloadHashFor(request: DeskRequest): string {
       return sha(request.kind, consoleModeApprovalFields(request.kind, request.reason));
     case 'ops.console_mode.off':
       return sha(request.kind, consoleModeApprovalFields(request.kind, null));
-    case 'ops.hold.release':
-      return sha(request.kind, staffHoldReleaseFields(request.holdNo, normaliseStaffHoldAmount(request.amount)));
-    case 'ops.hold.confirm':
-      return sha(request.kind, staffHoldConfirmFields(request.holdNo));
     case 'ops.reconciliation_alert.accept':
       return sha(OPS_ALERT_ACCEPT_ACTION, opsAlertAcceptFields(request.alertId, request.reason, request.evidenceHash));
     case 'ops.ledger.reverse':
@@ -312,16 +301,6 @@ export function proposeInputFor(request: DeskRequest): ProposeInput {
         actionType: request.kind,
         targetService: CONSOLE_MODE_TARGET_SERVICE,
         targetId: CONSOLE_MODE_TARGET_ID,
-        expectedVersion: '1',
-        payloadHash,
-        policyVersion: 'v1',
-      };
-    case 'ops.hold.release':
-    case 'ops.hold.confirm':
-      return {
-        actionType: request.kind,
-        targetService: STAFF_HOLD_TARGET_SERVICE,
-        targetId: staffHoldTargetId(request.holdNo),
         expectedVersion: '1',
         payloadHash,
         policyVersion: 'v1',

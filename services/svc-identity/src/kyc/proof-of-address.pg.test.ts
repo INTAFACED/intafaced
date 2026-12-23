@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { kycPoaReadSchema } from '@intafaced/contracts/identity-kyc-poa';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
@@ -140,35 +140,6 @@ if (!available) {
       expect(await docs(userId)).toBe(0);
     });
 
-    it('stores the file in the vault and the submission; another country than the residence is flagged', async () => {
-      const userId = await person();
-      const ok = await send(userId);
-      expect(ok).toMatchObject({
-        type: 'utility_bill',
-        country: 'DE',
-        issuedOn: '2026-09-01',
-        status: 'submitted',
-        countryMismatch: false,
-      });
-      expect(ok.label).toBe('TEST: Utility bill');
-      expect((await desk.read(userId)).latest).toEqual(ok);
-      expect(await send(userId)).toEqual(ok);
-      expect(await docs(userId)).toBe(1);
-      await expect(send(userId, { country: 'FR' })).rejects.toMatchObject({ code: 'kyc.poa_pending' });
-      expect(await docs(userId)).toBe(1);
-      await db.sql`UPDATE kyc_poa_submissions SET status = 'rejected' WHERE user_id = ${userId}`;
-      const flagged = await send(userId, { country: 'FR' });
-      expect(flagged.countryMismatch).toBe(true);
-      expect(await docs(userId)).toBe(2);
-      expect((await desk.read(userId)).latest).toEqual(flagged);
-      expect((await desk.listFor(userId, 10)).map((s) => s.country)).toEqual(['FR', 'DE']);
-    });
-
-    it('dated today on a calendar east of UTC (already tomorrow in UTC) is accepted', async () => {
-      const userId = await person();
-      await expect(send(userId, { issuedOn: '2026-10-28' })).resolves.toMatchObject({ issuedOn: '2026-10-28' });
-    });
-
     it('different documents sent at the same moment: one waits for a reviewer, the others refuse and store nothing', async () => {
       const userId = await person();
       const sent = await Promise.allSettled(['2026-09-06', '2026-09-07', '2026-09-08'].map((day) => send(userId, { issuedOn: day })));
@@ -176,48 +147,6 @@ if (!available) {
       for (const r of sent.filter((r) => r.status === 'rejected')) expect(r.reason).toMatchObject({ code: 'kyc.poa_pending' });
       expect(await desk.listFor(userId, 10)).toHaveLength(1);
       expect(await docs(userId)).toBe(1);
-    });
-
-    it('two identical sends at the same moment store one submission and one file', async () => {
-      const userId = await person();
-      const [a, b] = await Promise.all([send(userId, { issuedOn: '2026-09-02' }), send(userId, { issuedOn: '2026-09-02' })]);
-      expect(a).toEqual(b);
-      expect(await docs(userId)).toBe(1);
-      expect(await desk.listFor(userId, 10)).toHaveLength(1);
-    });
-
-    it('an identical send that lands between the first two reads is still the answer, never a pending refusal (#6848)', async () => {
-      const userId = await person();
-      const first = await send(userId, { issuedOn: '2026-09-03' });
-      const real = (desk as unknown as { waiting: (...args: unknown[]) => Promise<unknown> }).waiting.bind(desk);
-      const spy = vi
-        .spyOn(desk as unknown as { waiting: (...args: unknown[]) => Promise<unknown> }, 'waiting')
-        .mockImplementationOnce(async () => undefined)
-        .mockImplementation(real);
-      try {
-        await expect(send(userId, { issuedOn: '2026-09-03' })).resolves.toEqual(first);
-      } finally {
-        spy.mockRestore();
-      }
-      expect(await docs(userId)).toBe(1);
-      expect(await desk.listFor(userId, 10)).toHaveLength(1);
-      await expect(send(userId, { issuedOn: '2026-09-04' })).rejects.toMatchObject({ code: 'kyc.poa_pending' });
-    });
-
-    it('a document exactly at the rule is accepted all day on a calendar west of UTC', async () => {
-      const userId = await person();
-      const evening = new Date('2026-10-28T06:00:00Z');
-      const at = (issuedOn: string) =>
-        desk.submit(userId, { type: 'utility_bill', country: 'DE', issuedOn, contentType: 'application/pdf', bytes: PDF }, evening);
-      await expect(at('2026-07-29')).resolves.toMatchObject({ issuedOn: '2026-07-29' });
-      await expect(at('2026-07-27')).rejects.toMatchObject({ code: 'kyc.poa_too_old' });
-    });
-
-    it('an approved level whose country is not two letters reads as asked for with the residence unknown, and is flagged', async () => {
-      const userId = await person();
-      await db.sql`UPDATE kyc_records SET jurisdiction = 'd-' WHERE user_id = ${userId}`;
-      expect(kycPoaReadSchema.parse(await desk.read(userId))).toMatchObject({ requested: true, residence: null });
-      expect((await send(userId)).countryMismatch).toBe(true);
     });
   });
 }

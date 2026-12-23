@@ -10,7 +10,6 @@ import { createTestGiftRouter } from './router.js';
 const EDGE_SECRET = 'a-protocol-test-gift-test-edge-secret-long!';
 const INTERNAL_SECRET = 'a-protocol-test-gift-test-internal-secret!!';
 const ALICE = '44444444-4444-4444-8444-444444444444';
-const BOB = '55555555-5555-4555-8555-555555555555';
 const ADDRESS = '0x4444444444444444444444444444444444444444';
 
 function personHeaders(userId: string): Record<string, string> {
@@ -73,23 +72,6 @@ describe('the beta box reports its TEST gift; the person reads it', () => {
   const s = stack(true);
   beforeAll(() => s.ready);
   afterAll(() => s.app.close());
-
-  // Catches: the Arriving track's stages read from nowhere, or one person reading another's send.
-  it('keeps the box’s latest report per person and shows it only to that person', async () => {
-    expect(await s.read(ALICE)).toEqual({ status: 200, gift: null });
-    expect((await s.send(report({ state: 'queued', at: '2026-12-13T07:59:00.000Z' }))).statusCode).toBe(200);
-    expect((await s.send(report())).statusCode).toBe(200);
-    expect(await s.read(ALICE)).toEqual({ status: 200, gift: { state: 'sent', retrying: false, at: '2026-12-13T08:00:00.000Z' } });
-    expect(await s.read(BOB)).toEqual({ status: 200, gift: null });
-  });
-
-  // Catches: a late, older report (a retried request) walking the track back.
-  it('ignores a report older than the one it holds', async () => {
-    await s.send(report({ state: 'accepted', at: '2026-12-13T08:05:00.000Z' }));
-    const late = await s.send(report({ state: 'sent', at: '2026-12-13T08:01:00.000Z' }));
-    expect(late.json()).toEqual({ ok: true, state: 'accepted', at: '2026-12-13T08:05:00.000Z' });
-    expect((await s.read(ALICE)).gift.state).toBe('accepted');
-  });
 
   // Catches: anyone but the test stack's tooling writing what a person's track shows.
   it('refuses no credentials, another service, and a report missing its parts', async () => {

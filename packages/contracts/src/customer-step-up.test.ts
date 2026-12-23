@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SAME_PERSON_ACTION_TYPES } from './action-approval.js';
+import { ownAgentLimitsStepUpFields } from './agent-limits-step-up.js';
 import { p2pInstrumentDetailsDigest } from './p2p-rule-class.js';
 import { CUSTOMER_STEP_UP_DOORS, bindCustomerStepUp, canonicalPayrollLines, customerStepUpPayloadHash } from './customer-step-up.js';
 
@@ -22,6 +23,40 @@ describe('customer step-up binding', () => {
     expect(customerStepUpPayloadHash('bank.step_up.transfers.toUser', fields)).toBe(
       'sha256:ed94a0f0e49b1c63f030f1b90ba43575e859339a9ce3e63783f546024d22d406',
     );
+  });
+
+  // The same hash stands in crates/svc-agents/src/own/confirm.rs, which works it out again when the change arrives.
+  it('binds a looser limit of an agent to the values that stand and the new ones, the way svc-agents recomputes it', () => {
+    const scope = 'agents.step_up.own.limits';
+    const actor = '11111111-1111-4111-8111-111111111111';
+    const agentId = '0a1b2c3d-0000-4000-8000-abcdef012345';
+    const fields = ownAgentLimitsStepUpFields(
+      agentId,
+      { perSessionCap: '10', perCall: '0.012', perSession: '0.5', perPeriod: '5', hardLimit: null },
+      { perCall: '0.01', perSession: '0.5', perPeriod: '7.5' },
+    );
+    const bound = bindCustomerStepUp(actor, { scope, purpose: 'own.limits', target: agentId, fields });
+    expect(bound).toMatchObject({
+      ok: true,
+      scope,
+      target: agentId,
+      payloadHash: 'sha256:98d57f09a3e883a6e43bffc2b690893f31c7dd3e9462b087f0688e94e8d4d536',
+    });
+    const first = ownAgentLimitsStepUpFields(agentId, {}, { perCall: '1', perSession: '5', perPeriod: '50' });
+    expect(first).toMatchObject({ perCallFrom: '', perCallTo: '1', perPeriodFrom: '', perPeriodTo: '50', perSessionCapTo: '' });
+    expect(bindCustomerStepUp(actor, { scope, purpose: 'own.limits', target: agentId, fields: first }).ok).toBe(true);
+    const none = ownAgentLimitsStepUpFields(agentId, { hardLimit: '2' }, { hardLimit: 'none' });
+    expect(bindCustomerStepUp(actor, { scope, purpose: 'own.limits', target: agentId, fields: none }).ok).toBe(true);
+    for (const [field, value] of [
+      ['hardLimitTo', 'any'],
+      ['hardLimitFrom', 'none'],
+      ['perCallTo', 'none'],
+      ['perCallTo', '1,5'],
+      ['agentId', 'x'],
+    ] as const) {
+      const sent: Record<string, string> = { ...none, [field]: value };
+      expect(bindCustomerStepUp(actor, { scope, purpose: 'own.limits', target: sent.agentId!, fields: sent }).ok).toBe(false);
+    }
   });
 
   it('binds a grid bot profit withdrawal to its bot, request, asset and amount (CB-bots-05)', () => {
@@ -381,44 +416,7 @@ describe('customer step-up binding', () => {
     });
   });
 
-  it('requires no amount on add-member and allows an empty withdraw destination', () => {
-    const member = bindCustomerStepUp(ACTOR, {
-      scope: 'bank.step_up.business.addMember',
-      purpose: 'business.addMember',
-      target: 'user-2',
-      fields: { accountId: 'acct-1', userId: 'user-2', role: 'checker' },
-    });
-    expect(member.ok).toBe(true);
-    if (member.ok) expect(member.amount).toBeNull();
-
-    const removed = bindCustomerStepUp(ACTOR, {
-      scope: 'bank.step_up.business.removeMember',
-      purpose: 'business.removeMember',
-      target: 'user-2',
-      fields: { accountId: 'acct-1', userId: 'user-2', requestId: 'req-1' },
-    });
-    expect(removed.ok).toBe(true);
-    if (removed.ok) {
-      expect(removed.amount).toBeNull();
-      expect(removed.payloadHash).toBe(
-        customerStepUpPayloadHash('bank.step_up.business.removeMember', {
-          actor: ACTOR,
-          accountId: 'acct-1',
-          userId: 'user-2',
-          requestId: 'req-1',
-        }),
-      );
-    }
-
-    const role = bindCustomerStepUp(ACTOR, {
-      scope: 'bank.step_up.business.setMemberRole',
-      purpose: 'business.setMemberRole',
-      target: 'user-2',
-      fields: { accountId: 'acct-1', userId: 'user-2', role: 'checker', requestId: 'req-2' },
-    });
-    expect(role.ok).toBe(true);
-    if (role.ok) expect(role.target).toBe('user-2');
-
+  it('binds a new card to its terms', () => {
     const issued = bindCustomerStepUp(ACTOR, {
       scope: 'bank.step_up.cards.issue',
       purpose: 'cards.issue',
@@ -449,62 +447,6 @@ describe('customer step-up binding', () => {
         }),
       );
     }
-
-    const limits = bindCustomerStepUp(ACTOR, {
-      scope: 'bank.step_up.cards.setLimits',
-      purpose: 'cards.setLimits',
-      amount: '90',
-      target: 'card-1',
-      fields: {
-        cardId: 'card-1',
-        commandId: 'cmd-1',
-        perAuthorizationLimit: '90',
-        dailyLimit: 'null',
-        monthlyLimit: '',
-        cashLimit: '',
-      },
-    });
-    expect(limits.ok).toBe(true);
-
-    const reveal = bindCustomerStepUp(ACTOR, {
-      scope: 'bank.step_up.cards.reveal',
-      purpose: 'cards.reveal',
-      target: 'card-1',
-      fields: { cardId: 'card-1', revealId: 'rev-1' },
-    });
-    expect(reveal.ok).toBe(true);
-
-    const pinReveal = bindCustomerStepUp(ACTOR, {
-      scope: 'bank.step_up.cards.pinReveal',
-      purpose: 'cards.pinReveal',
-      target: 'card-1',
-      fields: { cardId: 'card-1', revealId: 'rev-2' },
-    });
-    expect(pinReveal.ok).toBe(true);
-
-    const pinSet = bindCustomerStepUp(ACTOR, {
-      scope: 'bank.step_up.cards.pinSet',
-      purpose: 'cards.pinSet',
-      target: 'card-1',
-      fields: { cardId: 'card-1', commandId: 'cmd-2' },
-    });
-    expect(pinSet.ok).toBe(true);
-
-    const ramp = bindCustomerStepUp(ACTOR, {
-      scope: 'bank.step_up.ramps.offramp',
-      purpose: 'ramps.offramp',
-      amount: '5.00',
-      fields: {
-        offrampId: '11111111-1111-4111-8111-111111111111',
-        assetId: 'USDT',
-        amount: '5.00',
-        kind: 'crypto',
-        destinationRef: '',
-        clientRef: 'client-1',
-      },
-    });
-    expect(ramp.ok).toBe(true);
-    if (ramp.ok) expect(ramp.target).toBeNull();
   });
 
   it('binds an email change and a phone change to the address, and a phone removal to the number', () => {

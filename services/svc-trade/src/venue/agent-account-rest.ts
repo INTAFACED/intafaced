@@ -110,6 +110,12 @@ export function attachAgentAccountRoutes(
     return answer(reply, async (a) => a.terms());
   });
 
+  app.get<{ Querystring: { owner?: string } }>(`${AGENT_ACCOUNTS_PATH}/opening`, privateRead, async (req, reply) => {
+    const principal = await admit(req, reply, 'trade:read');
+    if (!principal) return;
+    return answer(reply, async (a) => a.openingFor(principal, req.query.owner));
+  });
+
   app.get(AGENT_ACCOUNTS_PATH, privateRead, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:read');
     if (!principal) return;

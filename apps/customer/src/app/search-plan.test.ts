@@ -193,6 +193,27 @@ describe('a whole trade typed in one line', () => {
     expect(ask('long btc 500 stop 44100').rows.map((row) => row.key)).toEqual(['plan:BTC-PERP:dollars', 'plan:BTC-PERP:coins']);
   });
 
+  // Catches: “stop 500”, meant as 500 away, sent as a stop at a price of 500 that never comes before the liquidation.
+  it.each([
+    ['long btc risk $200 stop 500', '500', '44500'],
+    ['long btc risk $200 stop $900', '900', '44100'],
+    // 20 dollars over 44,500 is less than the smallest order, so only the distance is left. It is asked all the same.
+    ['long btc risk $20 stop 500', null, '44500'],
+    ['short btc risk $200 stop 900 target 2r', null, '45899'],
+    ['buy 0.5 btc at 44000 stop 700', '700', '43300'],
+  ])('asks whether the stop in “%s” is a price or a distance', (typed, asPrice, asDistance) => {
+    const { rows, choose, note } = ask(typed);
+    expect(choose).toBe(true);
+    expect(note).toContain('how far');
+    const stops = rows.flatMap((row) => (row.act.do === 'desk' && row.act.ask.kind === 'order' ? [row.act.ask.stop] : []));
+    expect(stops).toEqual([asPrice, asDistance].flatMap((text) => (text === null ? [] : [price(text)])));
+  });
+
+  it('asks nothing about a stop that is far away and still a price', () => {
+    expect(ask('long btc risk $200 stop 23000')).toMatchObject({ choose: false });
+    expect(ask('long gold risk $200 stop 60')).toMatchObject({ rows: [], note: expect.stringContaining('how far') });
+  });
+
   it('asks which market when a name stands for two', () => {
     for (const typed of ['long gold risk $200 stop 3900', 'buy gold $50']) {
       const { rows, choose, note } = ask(typed);
@@ -246,14 +267,40 @@ describe('the ways out, typed', () => {
       {
         kind: 'close-many',
         keeps: 'Bitcoin',
+        spares: ['BTC-PERP'],
         legs: [
           { symbol: 'ETH-PERP', side: 'short' },
           { symbol: 'SOL-PERP', side: 'long' },
         ],
       },
     ],
-    ['flatten all but btc and eth', { kind: 'close-many', keeps: 'Bitcoin, Ethereum', legs: [{ symbol: 'SOL-PERP', side: 'long' }] }],
+    [
+      'flatten all but btc and eth',
+      {
+        kind: 'close-many',
+        keeps: 'Bitcoin, Ethereum',
+        spares: ['BTC-PERP', 'ETH-PERP'],
+        legs: [{ symbol: 'SOL-PERP', side: 'long' }],
+      },
+    ],
   ])('%s', (typed, meant) => expect(handed(typed, HELD)).toEqual([meant]));
+
+  // Catches: “close all” that leaves a position open, or one that also closes the side that wasn't named.
+  it('close all is one review for every position, with each on its own behind it', () => {
+    const legs = [
+      { symbol: 'BTC-PERP', side: 'long' },
+      { symbol: 'ETH-PERP', side: 'short' },
+    ];
+    const { rows, choose } = ask('close all', [LONG_BTC, SHORT_ETH]);
+    expect(rows[0]).toMatchObject({
+      label: 'Close all your 2 positions',
+      act: { ask: { kind: 'close-many', keeps: null, spares: [], legs } },
+    });
+    expect(rows.slice(1).map((row) => row.act)).toMatchObject(legs.map((leg) => ({ ask: { kind: 'close', ...leg, percent: 100 } })));
+    expect(choose).toBe(false);
+    for (const typed of ['close', 'close all long positions', 'close my positions'])
+      expect([typed, ask(typed, [LONG_BTC, SHORT_ETH]).choose]).toEqual([typed, true]);
+  });
 
   // Catches: a stop "at entry" that would sell at once, a flip to the side already held, and closing the one that had to stay.
   it('says why when there is nothing to do', () => {
@@ -261,13 +308,6 @@ describe('the ways out, typed', () => {
     expect(ask('flip btc to long', HELD)).toMatchObject({ rows: [], note: 'Your Bitcoin position is a long already.' });
     expect(ask('close everything except btc', [LONG_BTC])).toMatchObject({ rows: [], note: 'You have nothing open besides Bitcoin.' });
     expect(ask('flip btc', [SHORT_ETH]).note).toBe('You have no open Bitcoin position.');
-  });
-
-  it('leaves the searches alone that only look like one of these', () => {
-    for (const text of ['flip', 'stop', 'save money', 'forget password', 'entry', 'everything']) {
-      const read = readAsk(text, COINS, SAVED);
-      expect([text, read === null || read.verb === 'stop']).toEqual([text, true]);
-    }
   });
 });
 

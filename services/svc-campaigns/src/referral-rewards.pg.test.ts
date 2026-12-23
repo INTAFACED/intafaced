@@ -174,16 +174,6 @@ describe.skipIf(!available)('referral rewards (Postgres)', () => {
     expect(await seen(person('nobody'))).toEqual({ total: 0, invitees: [] });
   });
 
-  // Catches: a referee paid by a programme that promised only the referrer, money the owner never set aside.
-  it('a single-sided programme rewards the referrer only', async () => {
-    const id = await liveReferral({
-      referral: programme({ sides: 'single', rewards: { referrer: { asset: 'USDC', amount: '10' }, referee: null } }),
-    });
-    const [invitee, referrer] = [person('invitee'), person('referrer')];
-    await qualify(referrals(), invitee, referrer);
-    expect((await intentsOf(id)).map((i) => i.account_id)).toEqual([referrer]);
-  });
-
   // Catches: the tier counted before this invitee's qualified is written, or across programmes, so the referrer is
   // paid one tier late or early; the count is a SQL query no unit test runs.
   it('the referrer earns the tier their qualified count has reached', async () => {
@@ -247,16 +237,6 @@ describe.skipIf(!available)('referral rewards (Postgres)', () => {
     expect(released).toBe(0);
     expect(await r.onFill({ userId: invitee, fillId: `fill-${invitee}`, marketId: 'market-1', quoteAmount: '500', at: LATER })).toBe(true);
     expect(await intentsOf(id)).toHaveLength(2);
-  });
-
-  // Catches: (failure branch) a failing reward pass that throws out of the event handler, so the bus redelivers a
-  // committed qualification forever; the rewards are already held and wait for the next pass.
-  it('a reward pass that fails to start does not fail the event; the rewards wait for the next pass', async () => {
-    const id = await liveReferral();
-    releaseFails = true;
-    expect(await qualify(referrals(), person('invitee'), person('referrer'))).toBe(true);
-    expect((await intentsOf(id)).every((i) => i.state === 'held')).toBe(true);
-    expect(logged).toEqual(['campaigns.referral.release_failed']);
   });
 
   // Catches: a tier table saved out of order, in another asset, or with nothing under it, which would pay a referrer

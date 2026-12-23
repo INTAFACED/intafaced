@@ -5,13 +5,13 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
+import { parseAmount as amt } from '@intafaced/ledger-client';
 import { P2pService } from './p2p-service.js';
+import { testDeals } from './testing/contract-deals.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pErasure } from './erasure.js';
 import { INSTRUMENT_OWNER_LOCK_CLASS } from './instrument-lock.js';
-import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
@@ -67,9 +67,9 @@ describe('p2p erase/take race', () => {
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
   let instruments!: InstrumentService;
-  let ledger: MemoryLedger;
   let bus: MemoryEventBus;
   let p2p: P2pService;
+  const deals = testDeals(() => p2p);
   let erasure: P2pErasure;
   let options!: {
     instruments: InstrumentService;
@@ -122,14 +122,7 @@ describe('p2p erase/take race', () => {
     }
   }
 
-  async function fund(userId: string, amount: string) {
-    await ledger.post(
-      recipes.deposit({ userId, assetId: ASSET, amount: amt(amount), rail: 'test', railRef: `${userId}:${crypto.randomUUID()}` }),
-    );
-  }
-
   async function tradedOffer() {
-    await fund(MAKER, '10000');
     const offer = await p2p.createOffer({
       makerId: MAKER,
       side: 'sell',
@@ -142,14 +135,14 @@ describe('p2p erase/take race', () => {
       totalAmt: amt('5000'),
       methods: ['sepa'],
     });
-    const first = await p2p.takeOffer({
+    const first = await deals.take({
       offerId: offer.id,
       takerId: TAKER,
       amount: amt('100'),
       method: 'sepa',
       tradeId: crypto.randomUUID(),
     });
-    await p2p.confirmFiatReceived(first.id, MAKER);
+    await deals.released(first.id);
     return offer;
   }
 
@@ -206,9 +199,8 @@ describe('p2p erase/take race', () => {
 
   beforeEach(async () => {
     await db!.truncateAll();
-    ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
-    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, options);
+    p2p = new P2pService(sql, bus, options);
     erasure = new P2pErasure(sql);
     await seedPaymentRails();
   });
@@ -245,7 +237,6 @@ describe('p2p erase/take race', () => {
 
     it('takeOffer waits for the same lock, on both parties, before its first row lock', async () => {
       const offer = await tradedOffer();
-      await fund(MAKER, '10000');
 
       let release!: () => void;
       const held = new Promise<void>((r) => {
@@ -263,7 +254,7 @@ describe('p2p erase/take race', () => {
       await lockTaken;
 
       const take = outcome(
-        p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
+        deals.take({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
       );
       expect(await settledOrParked(take, 1)).toBe(false);
 
@@ -276,7 +267,6 @@ describe('p2p erase/take race', () => {
   describe('the window between erase’s UPDATE and its COMMIT', () => {
     it('never lets an erase report success while a take is freezing the same details onto a new trade', async () => {
       const offer = await tradedOffer();
-      await fund(MAKER, '10000');
 
       let release!: () => void;
       const held = new Promise<void>((r) => {
@@ -298,7 +288,7 @@ describe('p2p erase/take race', () => {
       await waitUntilBlocked(1);
 
       const take = outcome(
-        p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
+        deals.take({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
       );
       await settledOrParked(take, 2);
 
@@ -320,7 +310,6 @@ describe('p2p erase/take race', () => {
 
     it('a manifest that claims the destinations are erased is true at commit, not merely when it was read', async () => {
       const offer = await tradedOffer();
-      await fund(MAKER, '10000');
 
       let release!: () => void;
       const held = new Promise<void>((r) => {
@@ -340,7 +329,7 @@ describe('p2p erase/take race', () => {
       const erase = outcome(erasure.eraseFor(MAKER));
       await waitUntilBlocked(1);
       const take = outcome(
-        p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
+        deals.take({ offerId: offer.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() }),
       );
       await settledOrParked(take, 2);
       release();

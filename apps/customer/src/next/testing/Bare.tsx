@@ -1,7 +1,8 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { signOut } from '../../features/session/page-session';
 import { clockTime } from '../../shared/time';
-import type { Dec, Draft, Exit, Known, Live, Order, Outcome, Plug, Position, Preview, Reviewed, Side, Size } from '../plug';
+import type { Dec, Draft, Exit, Known, Lasts, Live, Order, Outcome, Plug, Position, Preview, Reviewed, Side, Size } from '../plug';
+import type { MarketsPart } from '../plug/markets';
 import type { Shared } from '../plug/shared';
 import './bare.css';
 
@@ -55,6 +56,8 @@ export function Bare({ plug }: { plug: Plug }) {
       <Dangers plug={plug} />
       <SharedWithMe plug={plug} />
       <Orders plug={plug} />
+      <Waiting plug={plug} market={market} />
+      {plug.daily ? <Around daily={plug.daily} market={market} /> : null}
       <Fills plug={plug} />
     </main>
   );
@@ -231,7 +234,9 @@ function NewTrade({ plug, market }: { plug: Plug; market: string }) {
 
 function Leverage({ plug, market }: { plug: Plug; market: string }) {
   const [leverage, setLeverage] = useState('');
-  const draft = { do: 'leverage', market, leverage: leverage.trim(), marginMode: 'cross' } as const;
+  const markets = useLive(plug.markets);
+  const alone = 'value' in markets && markets.value.some((one) => one.id === market && one.isolatedOnly);
+  const draft = { do: 'leverage', market, leverage: leverage.trim(), marginMode: alone ? 'isolated' : 'cross' } as const;
   return (
     <p data-bare="leverage">
       <Field name="Leverage" value={leverage} onChange={setLeverage} />{' '}
@@ -266,6 +271,139 @@ function TypedLine({ plug, market }: { plug: Plug; market: string }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** Orders that wait for a price or a candle: what is typed, what waits, and the one review for what asks. */
+function Waiting({ plug, market }: { plug: Plug; market: string }) {
+  const [line, setLine] = useState('');
+  const [told, setTold] = useState('');
+  const { waits } = plug;
+  const all = useLive(waits ?? NOTHING);
+  if (!waits) return null;
+  const now = line ? waits.look(line, market) : null;
+  const ask = now?.ask;
+  const say = (answer: { id: string } | { words: string }, good: string) => setTold('words' in answer ? answer.words : good);
+  return (
+    <section aria-label="Orders that wait">
+      <h2>Orders that wait</h2>
+      <p>
+        <label>
+          When <input size={60} value={line} onChange={(event) => setLine(event.target.value)} />
+        </label>{' '}
+        <button disabled={!ask} onClick={() => ask && void waits.make(ask).then((answer) => say(answer, 'It waits.'))}>
+          Ask me then
+        </button>{' '}
+        <span role="status" data-bare="wait-told">
+          {told}
+        </span>
+      </p>
+      {now ? (
+        <p data-bare="wait-look">
+          {now.problem ?? `When ${now.words}: ${now.act}. ${now.effect} ${now.warns ?? ''}`}{' '}
+          {now.next.map((one) => (
+            <button key={one} onClick={() => setLine(one)}>
+              {one}
+            </button>
+          ))}
+        </p>
+      ) : null}
+      <Shown of={all} name="What waits">
+        {(rows) => (
+          <ul data-bare="waits">
+            {rows.length === 0 ? <li>Nothing waits.</li> : null}
+            {rows.map((one) => (
+              <li key={one.id} data-state={one.state}>
+                When {one.words}: {one.act} ({one.state}, until {time(one.until)}). {one.happened?.words} {one.why}{' '}
+                {one.state === 'ready' && one.draft ? <Do plug={plug} draft={one.draft} ready words="Review what waited" /> : null}{' '}
+                <button onClick={() => void waits.drop(one.id).then((answer) => say(answer, 'It doesn’t wait any more.'))}>
+                  {one.state === 'ready' ? 'Let it pass' : 'Take it away'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Shown>
+    </section>
+  );
+}
+
+/** A person's lists and price alerts. */
+function Around({ daily, market }: { daily: MarketsPart; market: string }) {
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState('');
+  const [again, setAgain] = useState(false);
+  const [told, setTold] = useState('');
+  const [lists, alerts, ways] = [useLive(daily.lists), useLive(daily.alerts), useLive(daily.alerts.ways)];
+  const { way, away, problem } = daily.alerts.look({ market, price, again });
+  const say = (asked: Promise<object>, good: string) =>
+    void asked.then((answer) => setTold('refused' in answer && 'words' in answer ? String(answer.words) : good));
+  return (
+    <section aria-label="Lists and alerts">
+      <h2>Lists and alerts</h2>
+      <p role="status" data-bare="around-told">
+        {told}
+      </p>
+      <p>
+        <Field name="List name" value={name} onChange={setName} />{' '}
+        <button onClick={() => say(daily.lists.make(name, [market]), 'The list is there.')}>Make a list with {market}</button>
+      </p>
+      <Shown of={lists} name="Lists">
+        {(rows) => (
+          <ul data-bare="lists">
+            {rows.map((one) => (
+              <li key={one.id}>
+                {one.name}: {one.markets.join(', ') || 'empty'}{' '}
+                <button onClick={() => say(daily.lists.change(one.id, { add: [market] }), 'Added.')}>Add {market}</button>{' '}
+                <button onClick={() => say(daily.lists.change(one.id, { remove: [market] }), 'Taken out.')}>Take {market} out</button>{' '}
+                <button onClick={() => say(daily.lists.drop(one.id), 'The list is gone.')}>Drop</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Shown>
+      <p>
+        <Field name="Alert price" value={price} onChange={setPrice} />{' '}
+        <label>
+          <input type="checkbox" checked={again} onChange={(event) => setAgain(event.target.checked)} /> Every time
+        </label>{' '}
+        <button onClick={() => say(daily.alerts.make({ market, price, again }), 'The alert is set.')}>Set an alert</button>{' '}
+        <span data-bare="alert-look">{problem ?? `Rings when it goes ${way} by ${away}.`}</span>
+      </p>
+      <Shown of={alerts} name="Alerts">
+        {({ list, watched, room }) => (
+          <ul data-bare="alerts" data-watched={watched} data-room={room ?? 'not known'}>
+            {list.map((one) => (
+              <li key={one.id} data-state={one.state}>
+                {one.market} {one.way} to {one.price} ({one.state}
+                {one.again ? ', every time' : ''}){one.rang ? ` rang at ${one.rang.price}` : ''} {one.why}{' '}
+                <button onClick={() => say(daily.alerts.change(one.id, { price }), 'It has the other price.')}>
+                  Give it the price above
+                </button>{' '}
+                <button onClick={() => say(daily.alerts.pause(one.id, one.state !== 'paused'), 'Done.')}>
+                  {one.state === 'paused' ? 'Go on' : 'Pause'}
+                </button>{' '}
+                <button onClick={() => say(daily.alerts.remove(one.id), 'The alert is gone.')}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Shown>
+      <Shown of={ways} name="How alerts reach you">
+        {(all) => (
+          <ul data-bare="ways">
+            {all.map((one) => (
+              <li key={one.id} data-state={one.state}>
+                {one.id}: {one.words}{' '}
+                <button onClick={() => say(daily.alerts.turn(one.id, one.state !== 'on'), 'Done.')}>
+                  {one.state === 'on' ? 'Switch off' : 'Switch on'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Shown>
     </section>
   );
 }
@@ -319,6 +457,7 @@ function Figures({ of }: { of: Known<Preview> }) {
           <li>
             Liquidation {one.noLiquidationAfter ? 'none' : orUnknown(one.liquidation.after)}, at the stop {orUnknown(one.ifStop)}, at the
             target {orUnknown(one.ifTarget)}
+            {one.ownIfStop === undefined ? null : `. This order alone: ${orUnknown(one.ownIfStop)} at its stop`}
           </li>
           <li>
             Free <span data-bare="free-now">{orUnknown(one.before.free)}</span> now, {orUnknown(one.after.free)} after
@@ -333,7 +472,7 @@ type Doing =
   | { at: 'idle' }
   | { at: 'reviewing' }
   | { at: 'refused'; words: string }
-  | { at: 'reviewed'; order: Reviewed }
+  | { at: 'reviewed'; order: Reviewed; lasts: Lasts | null }
   | { at: 'sending'; order: Reviewed }
   | { at: 'answered'; outcome: Outcome };
 
@@ -343,7 +482,9 @@ function Do({ plug, draft, ready, words }: { plug: Plug; draft: Draft; ready: bo
   const ask = async () => {
     setNow({ at: 'reviewing' });
     const answer = await plug.review(draft);
-    setNow('refused' in answer ? { at: 'refused', words: answer.words } : { at: 'reviewed', order: answer });
+    setNow(
+      'refused' in answer ? { at: 'refused', words: answer.words } : { at: 'reviewed', order: answer, lasts: plug.lasts?.(draft) ?? null },
+    );
   };
   const go = async (order: Reviewed) => {
     setNow({ at: 'sending', order });
@@ -359,7 +500,9 @@ function Do({ plug, draft, ready, words }: { plug: Plug; draft: Draft; ready: bo
       {now.at === 'reviewed' || now.at === 'sending' ? (
         <span>
           {' '}
-          <span data-bare="reviewed">{now.order.words}</span> <button onClick={() => void go(now.order)}>Send</button>{' '}
+          <span data-bare="reviewed">{now.order.words}</span>{' '}
+          {now.at === 'reviewed' && now.lasts ? <span data-bare="lasts">{lastsWords(now.lasts)}</span> : null}{' '}
+          <button onClick={() => void go(now.order)}>Send</button>{' '}
           <button disabled={now.at === 'sending'} onClick={() => setNow({ at: 'idle' })}>
             Leave it
           </button>
@@ -373,6 +516,11 @@ function Do({ plug, draft, ready, words }: { plug: Plug; draft: Draft; ready: bo
       ) : null}
     </span>
   );
+}
+
+function lastsWords({ now, after, of }: Lasts): string {
+  const days = (one: Lasts['now']) => (one ? `${one.days} days${one.over ? ' or longer' : ''}` : 'nothing open');
+  return `In the last ${of} days it would have lasted ${days(now)} as it is, and ${days(after)} with this.`;
 }
 
 function answerWords(outcome: Outcome): string {
@@ -490,7 +638,10 @@ function Positions({ plug }: { plug: Plug }) {
             {one.side} {one.leverage}x
           </td>
           <td>{one.size}</td>
-          <td>{one.entry}</td>
+          <td>
+            {one.entry}
+            {one.breakEven === undefined ? '' : `, even at ${one.breakEven ?? 'any price'}`}
+          </td>
           <td>{one.mark}</td>
           <td>{one.profit}</td>
           <td>{one.liquidation ?? (one.unread?.includes('liquidation') ? 'not known' : 'none')}</td>

@@ -48,7 +48,6 @@ interface Caller {
 const CALLERS: Array<[string, Caller | string | null]> = [
   ['anon', null],
   ['read', { scopes: ['token:read'], mfa: false }],
-  ['stake', { scopes: ['token:read', 'token:stake'], mfa: false }],
   ['founder', { scopes: ['admin:read', 'admin:write', 'admin:treasury'], mfa: true }],
   ['svc-token', 'svc-token'],
   ['svc-edge', 'svc-edge'],
@@ -74,7 +73,7 @@ function headers(caller: Caller | string | null, payload: string): Record<string
 }
 
 function build() {
-  const token = new TokenService(stub('sql'), stub('ledger'), stub('bus'), { assetId: 'IFC' });
+  const token = new TokenService(stub('sql'), stub('ledger'), { assetId: 'IFC' });
   return { token, router: createTokenRouter(token, { approvals: unwiredApprovalConsumer() }) };
 }
 
@@ -339,4 +338,4 @@ describe('the wire replay: svc-token answers every served call as recorded', () 
   }, 300_000);
 });
 
-const ANSWERS = 228;
+const ANSWERS = 140;

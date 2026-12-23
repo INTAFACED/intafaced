@@ -1,13 +1,10 @@
 import {
   agentActionCompleted,
   agentActionRejected,
-  bankMarginCalled,
   personalRequestCreated,
   personalRequestSettled,
   personalTransferPosted,
   payDepositCreditPosted,
-  bankScheduledReminder,
-  bankScheduledFailed,
   coreOpsReconciliationAlertAccepted,
   coreOpsReconciliationAlertOpened,
   coreOpsReconciliationAlertResolved,
@@ -44,7 +41,6 @@ import {
   positionUpdated,
   rankUpdated,
   securityFactorChanged,
-  stakeCreated,
   wiringSocketReason,
   type EventBus,
   type EventName,
@@ -513,50 +509,6 @@ export async function subscribeNotificationEvents(
   );
 
   attachments.push(
-    await attach(bus, 'stakeCreated', stakeCreated.subject, 'notify-stake-created', async (payload) => {
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.userId,
-          kind: 'token.stake.created',
-          titleKey: 'notify.token.stake.created.title',
-          bodyKey: 'notify.token.stake.created.body',
-          params: { stakeId: payload.stakeId, amount: payload.amount, tier: payload.tier, unlocksAt: payload.unlocksAt },
-          href: null,
-          severity: 'info',
-          sourceSubject: stakeCreated.subject,
-          sourceIdempotencyKey: payload.stakeId,
-        }),
-      );
-    }),
-  );
-
-  attachments.push(
-    await attach(bus, 'bankMarginCalled', bankMarginCalled.subject, 'notify-bank-margin-called', async (payload) => {
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.userId,
-          kind: 'bank.margin_call',
-          titleKey: 'notify.bank.margin_call.title',
-          bodyKey: 'notify.bank.margin_call.body',
-          params: {
-            loanId: payload.loanId,
-            ltvBps: payload.ltvBps,
-            cureCollateralAmount: payload.cureCollateralAmount,
-            collateralAssetId: payload.collateralAssetId,
-            graceExpiresAt: payload.graceExpiresAt,
-            calledAt: payload.calledAt,
-            sequence: payload.sequence,
-          },
-          href: '/bank',
-          severity: 'critical',
-          sourceSubject: bankMarginCalled.subject,
-          sourceIdempotencyKey: `${payload.loanId}:${payload.sequence}`,
-        }),
-      );
-    }),
-  );
-
-  attachments.push(
     await attach(bus, 'agentActionRejected', agentActionRejected.subject, 'notify-agent-action-rejected', async (payload) => {
       nakIfRetryable(
         await notify.create({
@@ -858,48 +810,6 @@ export async function subscribeNotificationEvents(
           sourceSubject: payDepositCreditPosted.subject,
           sourceIdempotencyKey: payload.depositId,
           outOfApp: false,
-        }),
-      );
-    }),
-  );
-
-  const standingOrder = (payload: { userId: string; scheduleId: string; occurrence: number; amount: string; assetId: string }) => ({
-    userId: payload.userId,
-    href: '/money/activity?tab=transfers',
-    sourceIdempotencyKey: `${payload.scheduleId}:${payload.occurrence}`,
-    params: { scheduleId: payload.scheduleId, occurrence: String(payload.occurrence), amount: payload.amount, assetId: payload.assetId },
-  });
-
-  attachments.push(
-    await attach(bus, 'bankScheduledReminder', bankScheduledReminder.subject, 'notify-bank-scheduled-reminder', async (payload) => {
-      if (Date.parse(payload.dueAt) <= Date.now()) return;
-      const base = standingOrder(payload);
-      nakIfRetryable(
-        await notify.create({
-          ...base,
-          kind: 'bank.scheduled_reminder',
-          titleKey: 'notify.bank.scheduled_reminder.title',
-          bodyKey: 'notify.bank.scheduled_reminder.body',
-          params: { ...base.params, dueAt: payload.dueAt, dueDate: payload.dueAt.slice(0, 10), leadHours: String(payload.leadHours) },
-          severity: 'info',
-          sourceSubject: bankScheduledReminder.subject,
-        }),
-      );
-    }),
-  );
-
-  attachments.push(
-    await attach(bus, 'bankScheduledFailed', bankScheduledFailed.subject, 'notify-bank-scheduled-failed', async (payload) => {
-      const base = standingOrder(payload);
-      nakIfRetryable(
-        await notify.create({
-          ...base,
-          kind: 'bank.scheduled_failed',
-          titleKey: 'notify.bank.scheduled_failed.title',
-          bodyKey: 'notify.bank.scheduled_failed.body',
-          params: { ...base.params, reasonCode: payload.reasonCode, failedAt: payload.failedAt },
-          severity: 'action',
-          sourceSubject: bankScheduledFailed.subject,
         }),
       );
     }),

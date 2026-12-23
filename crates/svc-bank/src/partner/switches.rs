@@ -21,13 +21,9 @@ pub struct Switches {
     pub account_details: String,
     pub purchase_holds: String,
     pub purchase_hold: String,
-    pub legal_hold: String,
-    pub identity_case: String,
     pub bank_rail: String,
     pub holder_name: Option<String>,
     pub pay_in: String,
-    pub open_order: Option<String>,
-    pub calendar_source: Option<String>,
 }
 
 impl Switches {
@@ -48,13 +44,9 @@ impl Switches {
             account_details: s("none"),
             purchase_holds: s("reported"),
             purchase_hold: s("live"),
-            legal_hold: s("none"),
-            identity_case: s("accepted"),
             bank_rail: s("none"),
             holder_name: None,
             pay_in: s("answered"),
-            open_order: None,
-            calendar_source: None,
         }
     }
 
@@ -97,13 +89,9 @@ impl Switches {
         text("accountDetails", &mut next.account_details);
         text("purchaseHolds", &mut next.purchase_holds);
         text("purchaseHold", &mut next.purchase_hold);
-        text("legalHold", &mut next.legal_hold);
-        text("identityCase", &mut next.identity_case);
         text("bankRail", &mut next.bank_rail);
         maybe("holderName", &mut next.holder_name);
         text("payIn", &mut next.pay_in);
-        maybe("openOrder", &mut next.open_order);
-        maybe("calendarSource", &mut next.calendar_source);
         next
     }
 
@@ -128,13 +116,9 @@ impl Switches {
             ("accountDetails".to_owned(), s(&self.account_details)),
             ("purchaseHolds".to_owned(), s(&self.purchase_holds)),
             ("purchaseHold".to_owned(), s(&self.purchase_hold)),
-            ("legalHold".to_owned(), s(&self.legal_hold)),
-            ("identityCase".to_owned(), s(&self.identity_case)),
             ("bankRail".to_owned(), s(&self.bank_rail)),
             ("holderName".to_owned(), opt(&self.holder_name)),
             ("payIn".to_owned(), s(&self.pay_in)),
-            ("openOrder".to_owned(), opt(&self.open_order)),
-            ("calendarSource".to_owned(), opt(&self.calendar_source)),
         ]
     }
 }

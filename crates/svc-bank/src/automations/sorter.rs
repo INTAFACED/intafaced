@@ -1052,11 +1052,30 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     })
 }
 
+fn pass_limit(body: &Value) -> Option<i64> {
+    let empty = Vec::new();
+    let fields = match body {
+        Value::Undefined | Value::Null => &empty,
+        Value::Object(f) => f,
+        _ => return None,
+    };
+    let mut limit = None;
+    for (k, v) in fields {
+        match (k.as_str(), v) {
+            ("limit", Value::Number(n)) if n.fract() == 0.0 && (1.0..=1000.0).contains(n) => {
+                limit = Some(service_kit::json::whole(*n)?);
+            }
+            _ => return None,
+        }
+    }
+    limit
+}
+
 pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
     if path != RUN_INCOME_SORTER {
         return None;
     }
-    let Some(limit) = super::rules::notices_body(body) else {
+    let Some(limit) = pass_limit(body) else {
         return Some(reply(400, "body not in shape", "bank.validation_failed"));
     };
     Some(match sorter_of(d).sweep(limit, d.now()) {

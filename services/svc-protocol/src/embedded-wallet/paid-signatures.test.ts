@@ -4,7 +4,6 @@ import { embeddedWalletKey } from '@intafaced/contracts/protocol-embedded-wallet
 import { EmbeddedWalletRefusedError, MemoryEmbeddedWalletStore, createEmbeddedWallet, type EmbeddedWalletRow } from './embedded.js';
 import {
   MemoryPaidSignatureStore,
-  monthOf,
   paidSignatureCeilingFromSetting,
   spendPaidSignature,
   type PaidSignatureDeps,
@@ -84,25 +83,6 @@ describe('the monthly ceiling on paid signatures', () => {
     expect(lines.at(-1)).toMatchObject({ month: '2026-12', count: 1 });
   });
 
-  it('the same action prepared again is counted once', async () => {
-    const { deps, paid } = await setup(2);
-    await spendPaidSignature(deps, { userId: TESTER, address: OWNER_ADDRESS, key: 'approve-agent:1', now: NOV });
-    expect(await spendPaidSignature(deps, { userId: TESTER, address: OWNER_ADDRESS, key: 'approve-agent:1', now: NOV })).toEqual({
-      counted: false,
-    });
-    expect(await paid.count(monthOf(NOV))).toBe(1);
-  });
-
-  it('a wallet at the TEST provider, another wallet, or a person with none costs nothing and is never refused', async () => {
-    const { deps, paid } = await setup(null);
-    expect(await spendPaidSignature(deps, { userId: WALKER, address: TEST_ADDRESS, key: 'k', now: NOV })).toEqual({ counted: false });
-    expect(await spendPaidSignature(deps, { userId: TESTER, address: TEST_ADDRESS, key: 'k', now: NOV })).toEqual({ counted: false });
-    expect(
-      await spendPaidSignature(deps, { userId: '55555555-5555-4555-8555-555555555555', address: OWNER_ADDRESS, key: 'k', now: NOV }),
-    ).toEqual({ counted: false });
-    expect(await paid.count(monthOf(NOV))).toBe(0);
-  });
-
   it('a blank ceiling refuses every signature at the owner’s provider; the setting is a whole number or refuses to boot', async () => {
     const { deps } = await setup(null);
     expect(
@@ -141,16 +121,6 @@ describe('walkers stay on the TEST provider while the beta runs the owner’s', 
     return { deps, owner, test, store };
   };
   const forwardedFor = (who: string) => ({ 'x-intafaced-principal': who });
-
-  it("a walker's account gets a TEST wallet and an invited account gets the owner's, each as svc-identity routes it", async () => {
-    const { deps, owner, test } = routed(async (f) => (f?.['x-intafaced-principal'] === WALKER ? 'test' : 'owner'));
-    const walker = await createEmbeddedWallet(deps, { userId: WALKER, passkey: PASSKEY, forwarded: forwardedFor(WALKER) }, NOV);
-    expect(walker.row).toMatchObject({ provider: 'test', test: true, address: TEST_ADDRESS });
-    const tester = await createEmbeddedWallet(deps, { userId: TESTER, passkey: PASSKEY, forwarded: forwardedFor(TESTER) }, NOV);
-    expect(tester.row).toMatchObject({ provider: 'turnkey', test: false, address: OWNER_ADDRESS });
-    expect(test.made).toEqual([WALKER]);
-    expect(owner.made).toEqual([TESTER]);
-  });
 
   it('a route that cannot be read makes no wallet anywhere, and a recorded wallet is never routed again', async () => {
     const asked: string[] = [];

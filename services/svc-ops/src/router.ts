@@ -31,8 +31,6 @@ import {
 import { ConsoleModeDesk } from './console-mode/desk.js';
 import { createConsoleModeRouter } from './console-mode/router.js';
 import type { ConsoleModeStore } from './console-mode/store.js';
-import { StaffHoldDesk } from './staff-holds/desk.js';
-import { createStaffHoldsRouter } from './staff-holds/router.js';
 import { LedgerReversalDesk } from './ledger-reversals/desk.js';
 import { createLedgerReversalsRouter } from './ledger-reversals/router.js';
 import { createComplianceRouter } from './compliance/router.js';
@@ -83,7 +81,6 @@ export interface OperatorDeskConfig {
   readonly hiddenListings?: HiddenListings | undefined;
   readonly compliance?: ComplianceStore;
   readonly consoleMode?: ConsoleModeStore;
-  readonly staffHolds?: StaffHoldDesk;
   readonly ledgerReversals?: LedgerReversalDesk;
   readonly homeConfig?: HomeConfig;
   readonly valuationPrices?: ValuationPrices;
@@ -274,17 +271,6 @@ export function createOpsRouter(
     compliance: createComplianceRouter(desks.compliance, now),
 
     consoleMode: createConsoleModeRouter(new ConsoleModeDesk({ store: desks.consoleMode, approvals: desks.approvals, now })),
-
-    staffHolds: createStaffHoldsRouter(
-      desks.staffHolds ??
-        new StaffHoldDesk({
-          store: undefined,
-          ledger: undefined,
-          approvals: desks.approvals,
-          settings: { confirmAccount: null, expiryMaxHours: null },
-          now: () => new Date(),
-        }),
-    ),
 
     ledgerReversals: createLedgerReversalsRouter(
       desks.ledgerReversals ??

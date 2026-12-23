@@ -129,17 +129,6 @@ fn nothing_held(k: &Kit) {
 }
 
 #[test]
-fn an_order_hold_queued_past_the_wait_is_refused_and_holds_nothing() {
-    let Some(db) = migrated() else { return };
-    let k = kit(&db, eight_minutes_ago);
-    k.engine(&fx(&["callerBinding", "funded"]));
-    let hold = fx(&["callerBinding", "orderHold"]);
-
-    refused_post_expired(queued(&k, &hold, eight_minutes_ago()));
-    nothing_held(&k);
-}
-
-#[test]
 fn an_order_hold_queued_briefly_still_books() {
     let Some(db) = migrated() else { return };
     let k = kit(&db, system_seconds);

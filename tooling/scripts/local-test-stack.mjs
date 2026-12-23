@@ -84,7 +84,6 @@ import {
   slotEnv,
   slotPorts,
   STACK_PORTS,
-  MAKER_RECORD,
   STACK_START_SETTINGS,
   stackPids,
   stackRecords,
@@ -95,7 +94,6 @@ import {
 import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
 import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
-import { marketStatus } from './local-test-market.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
 import { recordOwnReport } from './local-test-own-reports.mjs';
 import {
@@ -514,7 +512,6 @@ function offOverridden() {
 }
 
 function spawnProc(name, argv, env, cwd, extra = {}) {
-  if (name === MAKER_RECORD) throw new Error(`refusing: ${name} names the TEST market maker's record, not a service`);
   const logPath = path.join(P.logs, `${name}.log`);
   const fd = fs.openSync(logPath, 'a', 0o600);
   const child = spawn(argv[0], argv.slice(1), { cwd, env, detached: true, stdio: ['ignore', fd, fd] });
@@ -2195,7 +2192,7 @@ async function settledHealth(read, { alive, windowMs = 20_000, pauseMs = 500, no
   return r;
 }
 
-async function healthTable({ gateMarket = false } = {}) {
+async function healthTable() {
   const procs = readProcs();
   const rows = [];
   rows.push([
@@ -2279,13 +2276,10 @@ async function healthTable({ gateMarket = false } = {}) {
       teamTls: { port: PORTS['team-tls'], pid: procs['team-tls']?.pid, ok: teamTlsOk },
     }),
   );
-  const mk = marketStatus();
-  rows.push(['market-maker', '-', mk.pid ?? '-', mk.text]);
   const w = [Math.max(17, ...rows.map((r) => String(r[0]).length + 1)), 12, 8];
   say(`  ${'SERVICE'.padEnd(w[0])}${'PORT'.padEnd(w[1])}${'PID'.padEnd(w[2])}HEALTH`);
   for (const r of rows) say(`  ${String(r[0]).padEnd(w[0])}${String(r[1]).padEnd(w[1])}${String(r[2]).padEnd(w[2])}${r[3]}`);
-  const marketBad = mk.state === 'down' || mk.state === 'stale';
-  return healthAllOk(rows, { gateMarket, marketBad });
+  return healthAllOk(rows);
 }
 
 async function natsHealthRow({
@@ -2344,8 +2338,8 @@ function consoleRows({ adminWanted, admin, teamTls }) {
   ];
 }
 
-export function healthAllOk(rows, { gateMarket = false, marketBad = false } = {}) {
-  return rows.slice(0, -1).every((r) => /^(ok|absent|off)\b/.test(String(r[3]))) && !(gateMarket && marketBad);
+export function healthAllOk(rows) {
+  return rows.every((r) => /^(ok|absent|off)\b/.test(String(r[3])));
 }
 
 export async function stopThenMigrate({
@@ -2827,7 +2821,6 @@ async function cmdStart(flags) {
   if (!only || HOST_SITES.some((name) => only.includes(name))) await checkLocalTestHosts();
   if (admin && (!only || only.includes('admin'))) await startAdmin(secrets);
   if (admin && (!only || only.includes('admin') || only.includes('team-tls'))) await startTeamTls();
-  ensureMarket();
   say('');
   const allOk = await healthTable();
   say('');
@@ -2861,24 +2854,9 @@ async function cmdStart(flags) {
   if (!allOk) process.exit(1);
 }
 
-function ensureMarket() {
-  const r = marketTool('ensure');
-  say(`  market maker: ${r.text}`);
-}
-
-function marketTool(cmd) {
-  const r = spawnSync(process.execPath, [path.join(path.dirname(SCRIPT), 'local-test-market.mjs'), cmd], {
-    env: { PATH: process.env.PATH, HOME: os.homedir(), LOCAL_STACK_STATE: STATE, ...slotEnv() },
-    encoding: 'utf8',
-  });
-  const text = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split('\n').filter(Boolean).join(' | ');
-  return { status: r.status, text: text || `${cmd} exited ${r.status}` };
-}
-
 async function cmdStop(names = []) {
   const procs = readProcs();
   const order = [
-    MAKER_RECORD,
     'team-tls',
     'admin',
     'apex',
@@ -2900,12 +2878,6 @@ async function cmdStop(names = []) {
     if (only && !only.includes(name)) continue;
     const rec = procs[name];
     if (!rec) continue;
-    if (name === MAKER_RECORD) {
-      const r = marketTool('stop');
-      say(`  market maker: ${r.text}`);
-      if (r.status !== 0) bad = true;
-      continue;
-    }
     if (rec.pid && psCommand(rec.pid) && !ownedAlive(rec)) {
       say(`  ${name}: pid ${rec.pid} no longer matches the recorded command line or start time, refusing to signal it`);
       bad = true;
@@ -4011,7 +3983,7 @@ async function runCli() {
   else if (cmd === 'customer-dist') cmdCustomerDist(rest);
   else if (cmd === 'overrides') process.stdout.write(`${JSON.stringify(offOverridden())}\n`);
   else if (cmd === 'status') {
-    const ok = await healthTable({ gateMarket: true });
+    const ok = await healthTable();
     say('');
     say(`  ${describeCustomerDist()}`);
     process.exit(ok ? 0 : 1);

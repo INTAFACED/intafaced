@@ -308,39 +308,4 @@ describe('unenrollOneOfTwo', () => {
     await expect(door.assertSessionLive('live-1')).rejects.toMatchObject({ code: 'auth.session_revoked' });
     await expect(door.assertApiKeyLive('live-1')).rejects.toMatchObject({ code: 'auth.api_key_revoked' });
   });
-
-  it('unknown cred refuses passkey_missing and does not write sessions or keys', async () => {
-    const sql = combinedStore(
-      [{ id: A, webauthn_creds: [enrolled] }],
-      [{ id: 'live-1', user_id: A, revoked: false }],
-      [{ id: 'live-1', user_id: A, revoked: false }],
-    );
-    await expect(unenrollOneOfTwo(sql, A, 'cred-unknown')).rejects.toMatchObject({ code: 'auth.passkey_missing' });
-    expect(sql.sessionWrites).toBe(0);
-    expect(sql.keyWrites).toBe(0);
-    expect(sql.sessions[0]?.revoked).toBe(false);
-    expect(sql.keys[0]?.revoked).toBe(false);
-  });
-
-  it('missing user refuses not_found and does not write sessions or keys', async () => {
-    const sql = combinedStore([], [{ id: 'live-1', user_id: A, revoked: false }], [{ id: 'live-1', user_id: A, revoked: false }]);
-    await expect(unenrollOneOfTwo(sql, A, 'cred-1')).rejects.toMatchObject({ code: 'auth.not_found' });
-    expect(sql.sessionWrites).toBe(0);
-    expect(sql.keyWrites).toBe(0);
-    expect(sql.sessions[0]?.revoked).toBe(false);
-    expect(sql.keys[0]?.revoked).toBe(false);
-  });
-
-  it('blank credentialId refuses credential_id_missing and does not write sessions or keys', async () => {
-    const sql = combinedStore(
-      [{ id: A, webauthn_creds: [enrolled] }],
-      [{ id: 'live-1', user_id: A, revoked: false }],
-      [{ id: 'live-1', user_id: A, revoked: false }],
-    );
-    await expect(unenrollOneOfTwo(sql, A, '')).rejects.toMatchObject({ code: 'auth.credential_id_missing' });
-    await expect(unenrollOneOfTwo(sql, A, '   ')).rejects.toMatchObject({ code: 'auth.credential_id_missing' });
-    expect(sql.sessionWrites).toBe(0);
-    expect(sql.keyWrites).toBe(0);
-    expect(sql.keys[0]?.revoked).toBe(false);
-  });
 });

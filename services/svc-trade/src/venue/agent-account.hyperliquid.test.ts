@@ -219,11 +219,42 @@ describe('an assistant account on Hyperliquid (#16960)', () => {
       code: 'agents.account_venue_volume',
       status: 409,
       detail: { needed: '100000', traded: '40.5' },
-      message: expect.stringMatching(/has traded at least 100000 USD there, and it counts 40\.5 USD for this one\. Nothing was made$/),
+      message: expect.stringMatching(/has traded at least 100,000 USD there, and it counts 40\.5 USD for this one\. Nothing was made$/),
     });
     expect(w.asked).toEqual([]);
     expect(await w.accounts.list(principal)).toEqual([]);
     expect(w.hl.actions).toEqual([]);
+  });
+
+  it.each([
+    ['40.5', false],
+    ['99999.99', false],
+    ['100000', true],
+  ])('answers, before anything is asked of the person, the rule and that the exchange counts %s for this wallet', async (traded, met) => {
+    const w = await world({ traded });
+    expect((await w.accounts.terms()).subAccountVolume).toBe('100000');
+    expect(await w.accounts.openingFor(principal, owner.toUpperCase().replace('0X', '0x'))).toEqual({
+      volumeRule: { needed: '100000', traded, met },
+    });
+    expect(w.asked).toEqual([]);
+    expect(w.hl.actions).toEqual([]);
+  });
+
+  // Catches: anybody signed in reading through us what the exchange counts for a wallet that isn't theirs.
+  it('answers the rule only for a wallet that is linked to the person, and only to the person', async () => {
+    const w = await world({ traded: '40.5', connected: false });
+    await expect(w.accounts.openingFor(principal, owner)).rejects.toMatchObject({ code: 'trade.wallet_connection_none' });
+    w.wallets.connect(USER, owner);
+    await expect(w.accounts.openingFor({ ...principal, kid: 'k-1' }, owner)).rejects.toMatchObject({ code: 'scope.interactive_only' });
+    await expect(w.accounts.openingFor(principal, undefined)).rejects.toMatchObject({ code: 'agents.account_request_invalid' });
+  });
+
+  it('asks for no volume where the next account takes an empty sub-account that is already open', async () => {
+    const w = await world({ traded: '40.5' });
+    const { accountId } = await w.madeBefore();
+    await w.store.update(USER, accountId, { subAccount: SUB, status: 'abandoned', closedAt: new Date(NOW) });
+    w.hl.subs.push({ name: 'left', subAccountUser: SUB });
+    expect(await w.accounts.openingFor(principal, owner)).toEqual({ volumeRule: null });
   });
 
   it('refuses a wallet that is not connected before the person confirms, and makes nothing', async () => {

@@ -9,6 +9,7 @@ type Grants = Partial<Record<RecipeName, RecipeGrant>>;
 
 const g = (module: string, cite: string): RecipeGrant => ({ module, cite });
 
+// A service with an empty row posts nothing. It stays named, so the recorded cases show every refusal.
 export const LEDGER_POST_ALLOWLIST = {
   'svc-agents': {
     feeCharge: g('agents', 'crates/svc-agents/src/metering/meter.rs'),
@@ -17,62 +18,31 @@ export const LEDGER_POST_ALLOWLIST = {
   },
   'svc-bank': {
     bankTransfer: g('bank', 'crates/svc-bank/src/transfers/moves.rs'),
-    businessApprovalHold: g('bank', 'crates/svc-bank/src/business/service.rs'),
-    businessApprovalRelease: g('bank', 'crates/svc-bank/src/business/service.rs'),
-    businessApprovalSettle: g('bank', 'crates/svc-bank/src/business/service.rs'),
-    businessPayroll: g('bank', 'crates/svc-bank/src/business/service.rs'),
     deposit: g('ledger', 'crates/svc-bank/src/ramps/onramp/service.rs'),
     earnDeposit: g('bank', 'crates/svc-bank/src/earn/service.rs'),
     earnInterest: g('bank', 'crates/svc-bank/src/earn/service.rs'),
-    earnPoolFund: g('bank', 'crates/svc-bank/src/earn/service.rs'),
     earnWithdraw: g('bank', 'crates/svc-bank/src/earn/service.rs'),
-    loanBadDebt: g('bank', 'crates/svc-bank/src/loans/sweep.rs'),
-    loanCollateralLock: g('bank', 'crates/svc-bank/src/loans/service.rs'),
-    loanCollateralRelease: g('bank', 'crates/svc-bank/src/loans/service.rs'),
-    loanDraw: g('bank', 'crates/svc-bank/src/loans/service.rs'),
-    loanLiquidate: g('bank', 'crates/svc-bank/src/loans/sweep.rs'),
-    loanRepay: g('bank', 'crates/svc-bank/src/loans/service.rs'),
-    loanReserveFund: g('bank', 'crates/svc-bank/src/loans/service.rs'),
     payReceivedHold: g('bank', 'crates/svc-bank/src/transfers/holds.rs'),
     payReceivedRelease: g('bank', 'crates/svc-bank/src/transfers/holds.rs'),
     payReceivedReturn: g('bank', 'crates/svc-bank/src/transfers/holds.rs'),
-    rewardPay: g('token', 'crates/svc-bank/src/cards/moves/cashback.rs'),
-    sweepFeesToRewards: g('token', 'crates/svc-bank/src/cards/moves/cashback.rs'),
     withdrawHold: g('ledger', 'crates/svc-bank/src/cards/moves/settle.rs'),
     withdrawReverse: g('ledger', 'crates/svc-bank/src/cards/moves/settle.rs'),
     withdrawSettle: g('ledger', 'crates/svc-bank/src/cards/moves/settle.rs'),
   },
   'svc-campaigns': {
-    rewardPay: g('token', 'services/svc-campaigns/src/payouts.ts'),
     sweepFeesToRewards: g('token', 'services/svc-campaigns/src/payouts.ts'),
     campaignRewardLock: g('campaigns', 'services/svc-campaigns/src/payouts.ts'),
-    campaignRewardUnlock: g('campaigns', 'services/svc-campaigns/src/payouts.ts'),
     campaignRewardForfeit: g('campaigns', 'services/svc-campaigns/src/payouts.ts'),
     campaignBudgetFund: g('campaigns', 'services/svc-campaigns/src/payouts.ts'),
     rewardOwe: g('campaigns', 'services/svc-campaigns/src/payouts.ts'),
     rewardPayOut: g('campaigns', 'services/svc-campaigns/src/reward-payer.ts'),
     rewardReclaim: g('campaigns', 'services/svc-campaigns/src/risk.ts'),
   },
-  'svc-identity': {
-    rewardPay: g('token', 'services/svc-identity/src/affiliates/payout-engine.ts'),
-    sweepFeesToRewards: g('token', 'services/svc-identity/src/affiliates/payout-engine.ts'),
-  },
-  'svc-ops': {
-    staffHoldConfirm: g('ops', 'services/svc-ops/src/staff-holds/desk.ts'),
-    staffHoldPlace: g('ops', 'services/svc-ops/src/staff-holds/desk.ts'),
-    staffHoldRelease: g('ops', 'services/svc-ops/src/staff-holds/desk.ts'),
-  },
-  'svc-p2p': {
-    escrowLock: g('p2p', 'services/svc-p2p/src/p2p-service.ts'),
-    escrowRefund: g('p2p', 'services/svc-p2p/src/p2p-service.ts'),
-    escrowRelease: g('p2p', 'services/svc-p2p/src/p2p-service.ts'),
-  },
-  // Posts nothing any more and opens no door. It stays named, so the recorded cases show every refusal.
+  'svc-identity': {},
+  'svc-ops': {},
+  'svc-p2p': {},
   'svc-pay': {},
-  'svc-token': {
-    stake: g('token', 'services/svc-token/src/token-service.ts'),
-    unstake: g('token', 'services/svc-token/src/token-service.ts'),
-  },
+  'svc-token': {},
   'svc-trade': {
     builderFeeEarn: g('trade', 'services/svc-trade/src/builder-fee/builder-fee-poster.ts'),
     builderFeeReceive: g('trade', 'services/svc-trade/src/builder-fee/builder-fee-collect.ts'),

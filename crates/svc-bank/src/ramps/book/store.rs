@@ -402,69 +402,6 @@ fn book_lock(c: &mut impl GenericClient, user_id: &str) -> Result<(), Refusal> {
     .map_err(|e| pg(&e))
 }
 
-pub fn persist(
-    c: &mut impl GenericClient,
-    _cap_raw: Option<&str>,
-    user_id: &str,
-    kind: &str,
-    r: &str,
-    label: Option<&str>,
-) -> Result<Destination, Refusal> {
-    let (kind, r) = assert_persistable(kind, r)?;
-    let label = label.map(assert_label).transpose()?;
-    let keep_label = label.is_none();
-    let mut tx = c.transaction().map_err(|e| pg(&e))?;
-    book_lock(&mut tx, user_id)?;
-    let rows = tx.query(
-        &format!(
-            "INSERT INTO bank.user_withdraw_destinations (user_id, kind, ref, label, origin) \
-             VALUES ($1, $2, $3, $4, 'legacy') \
-             ON CONFLICT (user_id, kind) WHERE origin = 'legacy' \
-             DO UPDATE SET ref = excluded.ref, \
-               label = CASE WHEN $5 THEN bank.user_withdraw_destinations.label ELSE excluded.label END, \
-               updated_at = now() \
-             RETURNING {}",
-            cols()
-        ),
-        &[&user_id, &kind, &r, &label, &keep_label],
-    );
-    let rows = match rows {
-        Ok(rows) => rows,
-        Err(e) if unique_violation(&e, "user_withdraw_destinations_label_idx") => {
-            return Err(label_taken());
-        }
-        Err(e) => return Err(pg(&e)),
-    };
-    let row = rows
-        .first()
-        .ok_or_else(|| Refusal::Other("withdraw destination upsert returned no row".to_owned()))
-        .and_then(from_row)?;
-    tx.commit().map_err(|e| pg(&e))?;
-    Ok(row)
-}
-
-pub fn require(
-    c: &mut impl GenericClient,
-    user_id: &str,
-    kind: &str,
-) -> Result<Destination, Refusal> {
-    let kind = as_kind(kind)?;
-    let rows = c
-        .query(
-            &format!(
-                "SELECT {} FROM bank.user_withdraw_destinations \
-                 WHERE user_id = $1 AND kind = $2 AND origin = 'legacy'",
-                cols()
-            ),
-            &[&user_id, &kind],
-        )
-        .map_err(|e| pg(&e))?;
-    match rows.first() {
-        Some(r) => from_row(r),
-        None => Err(missing(user_id, &format!("for kind {kind}"))),
-    }
-}
-
 pub fn list(c: &mut impl GenericClient, user_id: &str) -> Result<Vec<Destination>, Refusal> {
     c.query(
         &format!(

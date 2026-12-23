@@ -3,12 +3,6 @@ import type { TokenError } from './token-service.js';
 import { TOKEN_REFUSAL_COPY, TOKEN_WIRE_COPY, userCopy } from './user-copy.js';
 
 const TOKEN_ERROR_CODES = [
-  'token.stake_not_found',
-  'token.stake_locked',
-  'token.stake_closed',
-  'token.stake_conflict',
-  'token.stake_id_required',
-  'token.stake_claim_missing',
   'token.stake_ledger_mismatch',
   'token.params_missing',
   'token.params_invalid',

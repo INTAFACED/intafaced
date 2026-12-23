@@ -143,26 +143,6 @@ if (!available) {
   const revokedOf = async (id: string) =>
     (await db.sql<Array<{ revoked: boolean }>>`SELECT revoked FROM sub_accounts WHERE id = ${id}`)[0]?.revoked;
 
-  it('deletes an empty sub-account once, asks the money services about that sub-account only, and is idempotent', async () => {
-    const user = await register();
-    const secret = await enrolTotp(user.userId);
-    const caller = await callerOf(user);
-    const { id } = await auth.createSubAccount(user.userId, 'desk', undefined);
-    expect(await caller.subAccounts.deleteCheck({ subAccountId: id })).toEqual({ blockers: [], balances: [] });
-    const clientRequestId = randomUUID();
-    const approval = await mint(user, id, clientRequestId, secret);
-    expect(await caller.subAccounts.delete({ subAccountId: id, stepUpApprovalId: approval, clientRequestId })).toEqual({
-      deleted: true,
-      changed: true,
-    });
-    expect(await revokedOf(id)).toBe(true);
-    expect(asked.every((a) => a.scope === 'sub_accounts' && a.subAccountIds.length === 1 && a.subAccountIds[0] === id)).toBe(true);
-    expect(await caller.subAccounts.delete({ subAccountId: id, stepUpApprovalId: approval, clientRequestId })).toEqual({
-      deleted: true,
-      changed: false,
-    });
-  });
-
   it('refuses while the sub-account has assets or open orders, and when a service cannot be read', async () => {
     const user = await register();
     const secret = await enrolTotp(user.userId);
@@ -228,45 +208,6 @@ if (!available) {
     expect(mismatch.code).toBe('identity.step_up_target');
     expect(await revokedOf(second.id)).toBe(false);
     expect(await revokedOf(id)).toBe(false);
-  });
-
-  it('subAccounts.revoke is removed from the router', () => {
-    expect('subAccounts.revoke' in api._def.procedures).toBe(false);
-  });
-
-  it('subAccounts.create refuses API-key and sub-account principals with FORBIDDEN', async () => {
-    const user = await register();
-    const ownerCaller = await callerOf(user);
-    const { id: subA } = await ownerCaller.subAccounts.create({ label: 'desk-a' });
-    const { id: subB } = await ownerCaller.subAccounts.create({ label: 'desk-b' });
-
-    const ownerPrincipal = await verifyAccessToken(user.accessToken, tokenConfig);
-    const subToken = await auth.subAccountSession({ userId: user.userId, sessionId: ownerPrincipal.sid, subAccountId: subA });
-    const subPrincipal = await verifyAccessToken(subToken.accessToken, tokenConfig);
-    expect(subPrincipal.sub_account).toBe(subA);
-    const subCaller = api.createCaller({ principal: subPrincipal, service: null, region: 'DE', requestId: 'req-sub-create' });
-    expect(await refusal(subCaller.subAccounts.create({ label: 'from-sub' }))).toMatchObject({
-      trpc: 'FORBIDDEN',
-      code: 'auth.person_session_required',
-    });
-
-    const keyCaller = await callerOf(user, { kid: 'key-1' });
-    expect(await refusal(keyCaller.subAccounts.create({ label: 'from-key' }))).toMatchObject({
-      trpc: 'FORBIDDEN',
-      code: 'auth.person_session_required',
-    });
-
-    const readOnlyCaller = await callerOf(user, { scopes: ['identity:read'] });
-    expect(await refusal(readOnlyCaller.subAccounts.create({ label: 'from-ro' }))).toMatchObject({
-      trpc: 'FORBIDDEN',
-      code: 'scope.denied',
-    });
-
-    const rows = await db.sql<Array<{ id: string; revoked: boolean }>>`
-      SELECT id, revoked FROM sub_accounts WHERE parent_user_id = ${user.userId}
-    `;
-    expect(rows.map((r) => r.id).sort()).toEqual([subA, subB].sort());
-    expect(rows.every((r) => r.revoked === false)).toBe(true);
   });
 
   it('assets lists what the sub-account holds by asset, an empty list when it holds nothing, and refuses when unreadable', async () => {

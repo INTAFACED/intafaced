@@ -12,14 +12,10 @@ pub const LOCK_KEY: &str = "singleton";
 
 pub const INTERVAL_MAX: Duration = Duration::from_millis(3_600_000);
 
-pub const JOBS: [(&str, Slice); 7] = [
-    ("bank.recovery.resume_pending_loans", Slice::Loans),
-    ("bank.recovery.recover_loan_repayments", Slice::Loans),
+pub const JOBS: [(&str, Slice); 3] = [
     ("bank.recovery.resume_pending_earn", Slice::Earn),
     ("bank.recovery.announce_posted_transfers", Slice::Transfers),
-    ("bank.recovery.redrive_cash_outs", Slice::PartnerAccount),
     ("bank.recovery.sweep_received_holds", Slice::Transfers),
-    ("bank.recovery.deliver_bank_api_webhooks", Slice::BankApi),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -58,17 +54,13 @@ pub fn config(env: &BankEnv) -> Result<Config, &'static str> {
         .int("BANK_RECOVERY_JOBS_INTERVAL_MS")
         .and_then(|n| u64::try_from(n).ok())
     else {
-        return Err(
-            "BANK_RECOVERY_JOBS_INTERVAL_MS is blank: loan and earn recovery jobs are disabled",
-        );
+        return Err("BANK_RECOVERY_JOBS_INTERVAL_MS is blank: recovery jobs are disabled");
     };
     let Some(batch) = env
         .int("BANK_RECOVERY_JOBS_BATCH_LIMIT")
         .and_then(|n| u32::try_from(n).ok())
     else {
-        return Err(
-            "BANK_RECOVERY_JOBS_BATCH_LIMIT is blank: loan and earn recovery jobs are disabled",
-        );
+        return Err("BANK_RECOVERY_JOBS_BATCH_LIMIT is blank: recovery jobs are disabled");
     };
     Ok(Config {
         interval: Duration::from_millis(interval),

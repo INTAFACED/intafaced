@@ -25,6 +25,10 @@ let chainId = 421614;
 let usdc = 0n;
 let eth = 5n * 10n ** 17n;
 let pooled = 7n * 10n ** 18n;
+const close = () => {
+  act(() => root?.unmount());
+  root = undefined;
+};
 beforeEach(() => {
   eth = 5n * 10n ** 17n;
   pooled = 7n * 10n ** 18n;
@@ -32,7 +36,7 @@ beforeEach(() => {
   usdc = 0n;
 });
 afterEach(() => {
-  act(() => root?.unmount());
+  close();
   document.body.replaceChildren();
 });
 
@@ -49,7 +53,8 @@ const unanswered = () => new Promise(() => undefined);
 const VENUE = { enabled: true, available: true, test: true, chainId: DEPOSIT.chainId, deposit: DEPOSIT };
 const rest = (path: string) => (path === '/venue/status' ? Promise.resolve({ ok: true, data: VENUE }) : unanswered());
 
-async function open(search: string, listed = 4) {
+// On the venue's network the pool coin's own network can't be read, so that coin isn't offered.
+async function open(search: string, listed = chainId === DEPOSIT.chainId ? 3 : 4, connected = true) {
   window.history.replaceState(null, '', `/wallet/send${search}`);
   const ready = (data: unknown) => ({ resource: { status: 'ready' as const, data }, reload: () => undefined });
   const resources = (_load: unknown, key: string) =>
@@ -58,9 +63,11 @@ async function open(search: string, listed = 4) {
       : key.startsWith('embedded-wallet-address:')
         ? ready({ provider: null, wallet: null, gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' } })
         : { resource: { status: 'loading' as const }, reload: () => undefined };
-  const wallet = { status: 'connected', address: OWNER, chainId, guard: { ok: true }, wallets: [], read: readOnTheWalletsOwnNetwork };
+  const wallet = connected
+    ? { status: 'connected', address: OWNER, chainId, guard: { ok: true }, wallets: [], read: readOnTheWalletsOwnNetwork }
+    : { status: 'disconnected', address: null, chainId: null, guard: null, wallets: [], read: unanswered };
   const api = { query: unanswered, mutate: unanswered, call: unanswered, rest, canWrite: () => false };
-  root = createRoot(document.body.appendChild(document.createElement('div')));
+  root ??= createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () =>
     root!.render(
       <TestSessionProvider value={{ session: null, userId: 'u-1', api }}>
@@ -95,7 +102,7 @@ it('from Home, the coin the venue takes is chosen on its own network, each token
   expect(review().disabled).toBe(true);
   expect(form().textContent).toContain('USDC: you hold 0.');
 
-  act(() => root!.unmount());
+  close();
   usdc = 250_000_000n;
   await open(`?to=${FRIEND}&pick=${DEPOSIT.token}`);
   expect(document.body.textContent).toContain('Sent on Arbitrum Sepolia.');
@@ -142,4 +149,26 @@ it('a pool token the wallet holds none of is not offered', async () => {
   pooled = 0n;
   await open('', 3);
   expect(options()).toEqual(['Choose a token', 'ETH · 0.5', 'ETH · balance not known', 'USDC · balance not known']);
+});
+
+// Catches: our own practice coins offered to a person whose wallet is on another network, where nothing says they hold any (#17000); a type allows the unread balance.
+it('a practice coin is offered only once the wallet was read to hold it, and then stays when it can no longer be read', async () => {
+  await open('');
+  expect(options()).toEqual(['Choose a token', 'ETH · balance not known', 'ETH · 0.5', 'USDC · 0']);
+  expect(form().textContent).toContain('Switch your wallet to Base Sepolia to see everything it holds there.');
+  close();
+
+  chainId = 84532;
+  await open('');
+  expect(options()).toContain('TEST Token A · 7');
+  chainId = 421614;
+  await open('', 4);
+  await act(() => vi.waitFor(() => expect(options()).toContain('TEST Token A · balance not known')));
+});
+
+// Catches: every coin the app's pools trade listed on the laptop for a visitor, who holds none of them (#17000); the form beside it was right.
+it('without a wallet the laptop lists only what anybody can send', async () => {
+  await open('', 0, false);
+  const listed = [...document.querySelectorAll('[data-send-token]')].map((row) => row.textContent);
+  expect(listed).toEqual(['ETHBase Sepolia—', 'ETHArbitrum Sepolia—', 'USDCArbitrum Sepolia—']);
 });

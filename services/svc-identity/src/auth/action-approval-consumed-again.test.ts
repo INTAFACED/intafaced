@@ -24,7 +24,7 @@ async function consumedOnce() {
   );
   const stepUp = await service.createSamePerson(
     { userId: A, sessionId: S1 },
-    { actionType: 'bank.step_up.ramps.offramp', payloadHash: 'sha256:withdraw-1' },
+    { actionType: 'bank.step_up.ownMoves.toWallet', payloadHash: 'sha256:withdraw-1' },
   );
   const base = {
     approvalId: stepUp.approvalId,

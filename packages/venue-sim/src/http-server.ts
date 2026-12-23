@@ -19,6 +19,7 @@ import {
   type UserVenueFastWithdrawal,
   type UserVenueMarketStatus,
   type UserVenueNotOffered,
+  type UserVenueSubAccountOpening,
   type VenueIntent,
   type VenueSignature,
   type VenueSubmitOutcome,
@@ -130,6 +131,11 @@ function str(body: Record<string, unknown>, key: string): string {
   const v = body[key];
   if (typeof v !== 'string' || v.trim() === '') throw new VenueWireError(`${key} is required`);
   return v;
+}
+
+function isVolumeRule(raw: unknown): raw is NonNullable<UserVenueSubAccountOpening['volumeRule']> {
+  if (typeof raw !== 'object' || raw === null || !('neededVolume' in raw) || !('tradedVolume' in raw)) return false;
+  return typeof raw.neededVolume === 'bigint' && typeof raw.tradedVolume === 'bigint';
 }
 
 function maybeKnownAmount(raw: unknown, key: string): MaybeKnown<Amount> {
@@ -914,6 +920,12 @@ async function route(
           throw new VenueWireError("declaredAgentPermissionReach must be 'own_account_only' or 'owner_accounts'");
         sim.declareAgentPermissionReach(reach);
       }
+      if (body.subAccountVolume !== undefined) {
+        const rule = body.subAccountVolume;
+        if (rule !== null && !isVolumeRule(rule))
+          throw new VenueWireError('subAccountVolume must be { neededVolume, tradedVolume } as decimal strings, or null');
+        sim.declareSubAccountVolume(rule);
+      }
       if (body.amendsInPlace !== undefined) {
         if (typeof body.amendsInPlace !== 'boolean') throw new VenueWireError('amendsInPlace must be true or false');
         sim.declareAmendsInPlace(body.amendsInPlace);
@@ -1006,6 +1018,7 @@ async function route(
         unlistPerpetuals: sim.switches.unlistPerpetuals,
         builderTotalsUnknown: sim.switches.builderTotalsUnknown,
         declaredAgentPermissionReach: sim.venue.agentPermissionReach,
+        subAccountVolume: sim.venue.subAccountVolume ?? null,
         amendsInPlace: sim.venue.amendsInPlace === true,
         movesTriggersInPlace: sim.venue.movesTriggersInPlace === true,
         exitsWithEntry: sim.venue.exitsWithEntry === true,
@@ -1026,6 +1039,7 @@ async function route(
         ratesByTier: sim.switches.ratesByTier,
         cancelVisibleNextPoll: sim.switches.cancelVisibleNextPoll,
         weightBudgetPerMinute: sim.switches.weightBudgetPerMinute,
+        appWeightMinute: sim.weightMinute('app'),
         label: 'TEST',
       };
     }

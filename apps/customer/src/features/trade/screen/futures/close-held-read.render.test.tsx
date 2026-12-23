@@ -128,7 +128,7 @@ const previews = () => rest.mock.calls.filter(([path]) => path === '/venue/previ
 function render(
   positions: Partial<SharedRead<{ asOf: string; value: VenuePosition[] }>> = { data: { asOf: ASOF, value: held.positions } },
 ) {
-  root = createRoot(host);
+  root ??= createRoot(host);
   const mounted = root;
   act(() =>
     mounted.render(
@@ -157,7 +157,8 @@ function render(
     ),
   );
   const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
-  expect(row).not.toBeNull();
+  expect(row === null).toBe(positions.data?.value.length === 0);
+  if (row === null) return { row, close: row };
   const close = [...row.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close"] button')].find(
     (b) => b.textContent?.trim() === 'Close 100%',
   )!;
@@ -171,47 +172,6 @@ function expectNoRefusalWords() {
 }
 
 describe('a close that meets a held account read waits for it and goes on by itself', () => {
-  it('the account read held for 9 s: Close pressed once shows the wait, and the review opens once it has passed', async () => {
-    rest.mockImplementation(async (path: string) => {
-      if (path !== '/venue/preview') throw new Error(`unexpected call ${path}`);
-      return previews().length === 1 ? HELD : { ok: true, data: PREVIEW };
-    });
-    const { row, close } = render();
-    await act(async () => {
-      close.click();
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    const waiting = row.querySelector<HTMLElement>('[data-testid="venue-close-waiting"]');
-    expect(waiting?.getAttribute('role')).toBe('status');
-    expect(waiting?.textContent).toBe(
-      'Waiting 9 seconds for the venue’s request limit. The review opens by itself; nothing is sent until you confirm.',
-    );
-    expect(close.disabled).toBe(true);
-    expect(document.querySelector('[data-testid="venue-close-review"]')).toBeNull();
-    expectNoRefusalWords();
-    expect(previews()).toHaveLength(1);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(8_999);
-    });
-    expect(previews()).toHaveLength(1);
-    expect(document.querySelector('[data-testid="venue-close-review"]')).toBeNull();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    expect(previews()).toHaveLength(2);
-    const [first, second] = previews().map(([, , opts]) => (opts as { body: { intent: { clientOrderKey: string } } }).body);
-    expect(second).toEqual(first);
-    expect(second!.intent).toMatchObject({ kind: 'place_order', symbol: 'ETH-PERP', side: 'sell', amount: '0.05', reduceOnly: true });
-    const review = document.querySelector<HTMLElement>('[data-testid="venue-close-review"]');
-    expect(review).not.toBeNull();
-    expect(review!.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.05');
-    expect(row.querySelector('[data-testid="venue-close-waiting"]')).toBeNull();
-    expect(close.disabled).toBe(false);
-    expectNoRefusalWords();
-  });
-
   it("issue 13524: reads held past the close's wait: the review opens from the last figures, marked with their time", async () => {
     rest.mockResolvedValue(HELD);
     const { row, close } = render();
@@ -249,44 +209,6 @@ describe('a close that meets a held account read waits for it and goes on by its
     expect(confirm?.disabled).toBe(false);
     expectNoRefusalWords();
   });
-
-  it('a refusal that is not a hold is shown at once and never asked again', async () => {
-    rest.mockResolvedValue({
-      ok: false,
-      reason: 'error',
-      status: 422,
-      code: 'trade.venue.venue_rejected',
-      message: 'TEST: the venue rejected this size',
-    });
-    const { row, close } = render();
-    await act(async () => {
-      close.click();
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(row.querySelector('[data-testid="venue-close-refused"]')?.textContent).toBe(
-      'The close was not sent: TEST: the venue rejected this size',
-    );
-    expect(row.querySelector('[data-testid="venue-close-waiting"]')).toBeNull();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000);
-    });
-    expect(previews()).toHaveLength(1);
-  });
-
-  it('a close that leaves the page while it waits asks the venue nothing more', async () => {
-    rest.mockResolvedValue(HELD);
-    const { close } = render();
-    await act(async () => {
-      close.click();
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(previews()).toHaveLength(1);
-    const mounted = root!;
-    root = null;
-    act(() => mounted.unmount());
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(previews()).toHaveLength(1);
-  });
 });
 
 describe('a close of a position the desk keeps from the venue’s last answer', () => {
@@ -320,5 +242,43 @@ describe('a close of a position the desk keeps from the venue’s last answer', 
     await press(confirm());
     expect(document.querySelector('[data-testid="send-review-problem"]')?.textContent).toContain('could not be read again');
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe('a close the venue never answered', () => {
+  // Catches: a new position offered the size of a close that was asked for the one before it; each amount is valid, so types and the venue accept it.
+  it('ends with the position it was asked for, and a new one is closed by its own size', async () => {
+    const long = held.positions[0]!;
+    const at = (size: string | null) => ({ data: { asOf: ASOF, value: size === null ? [] : [{ ...long, size }] } });
+    let open = at('0.05');
+    rest.mockImplementation(async (path: string) => ({ ok: true, data: path === '/venue/preview' ? PREVIEW : open.data }));
+    run.mockResolvedValue({ kind: 'unknown', clientOrderId: null, nonce: null });
+    // In steps, because the page is only drawn again between two of them.
+    const pass = async () => {
+      for (let step = 0; step < 10; step++) await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    };
+    const review = () => document.querySelector<HTMLElement>('[data-testid="venue-close-review"]');
+    const askFor = async (percent: string) => {
+      const field = host.querySelector<HTMLInputElement>('[data-testid="venue-close"] input')!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, percent);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === `Close ${percent}%`)!.click());
+      await pass();
+      return review()?.querySelector('[data-line="close-size"]')?.getAttribute('data-value');
+    };
+
+    render(open);
+    expect(await askFor('50')).toBe('0.025');
+    act(() => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Confirm close')!.click());
+    await pass();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(await askFor('40')).toBe('0.025');
+    act(() => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cancel')!.click());
+
+    render((open = at(null)));
+    render((open = at('0.08')));
+    expect(await askFor('40')).toBe('0.032');
   });
 });

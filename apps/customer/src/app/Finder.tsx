@@ -47,7 +47,7 @@ import { stamp } from '../shared/time';
 import { defineCopy } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
-import { coinHref, findRoom, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
+import { resolveAlias, coinHref, findRoom, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
 import { useHelpResultCap, useHelpSearch, type HelpState } from './search-help';
 import { searchCopy } from './search-copy';
 import { useNow, useTimeout, useWhenSet } from '../shared/outside';
@@ -58,6 +58,7 @@ import { useToastIfAny } from '@intafaced/ui/lit';
 import { createWait, settleFailure, type NewWait } from '../features/notifications';
 
 import { askDesk } from '../shared/desk-ask';
+import { pressOneClick } from '../shared/one-click-press';
 import { searchAnswerCopy } from './search-answer-copy';
 import { answerAsk, cancelRow, type ActAsk, type AnswerAct, type AnswerRow, type AnswerWorld, type SpotDraft } from './search-answers';
 import { moveHref, type MoveAskTab } from '../shared/move-ask';
@@ -82,6 +83,8 @@ import type { Held, Kind } from './TopSearch';
 const finderCopy = defineCopy('customer.finder', {
   'Hide balances': 'Hide balances',
   'Show balances': 'Show balances',
+  'One-click on': 'Turn on one-click trading',
+  'One-click off': 'Turn off one-click trading',
   'Copy wallet': 'Copy wallet address · {address}',
   Copied: 'Wallet address copied',
   'Copy failed': 'Couldn’t copy. Check clipboard access.',
@@ -290,7 +293,9 @@ type Row = {
   /** Its words wrap, and what it does stands at its end under the figure. */
   tall?: boolean;
   actions?: readonly RowAction[];
-} & ({ href: string } | { run: () => void });
+  /** It hands an order, an exit or a cancel to the desk, whose review sends nothing by itself. */
+  asks?: boolean;
+} & ({ href: string } | { run: (byKey?: true) => void });
 const perGroup = 8;
 const inAll = 4;
 const STEPS_MOST = 40;
@@ -668,7 +673,7 @@ function SearchPanel({
     const title = answers.t(why === 'Waits unsure' ? 'Not sure it waits' : 'Not waiting');
     waitRefusal.current = toast?.add({ title, description: answers.t(why), timeout: 0 });
   }
-  function doAct(act: AnswerAct) {
+  function doAct(act: AnswerAct, byKey?: true) {
     switch (act.do) {
       case 'wait':
         return void letWait(act.wait);
@@ -685,7 +690,7 @@ function SearchPanel({
         setQuery('');
         close();
         inputRef.current?.blur();
-        if (!askDesk(act.ask).deskIsOpen) navigate(act.desk);
+        if (!askDesk(byKey ? { ...act.ask, byKey } : act.ask).deskIsOpen) navigate(act.desk);
         return;
       }
       case 'save': {
@@ -727,7 +732,8 @@ function SearchPanel({
     group,
     go: goWord(answer.act),
     completes: answer.act.do === 'type' ? answer.act.text : undefined,
-    run: () => doAct(answer.act),
+    asks: answer.act.do === 'desk',
+    run: (byKey) => doAct(answer.act, byKey),
   });
   const actionOf = (answer: AnswerRow): RowAction => ({ ...answer, run: () => doAct(answer.act) });
   const shownMarket = futures ? index?.tradable.find((one) => one.symbol === values.market) : undefined;
@@ -814,6 +820,21 @@ function SearchPanel({
           },
         },
       });
+      if (values.oneClick)
+        list.push({
+          command: '/one-click',
+          name: fc.t(values.oneClick === 'on' ? 'One-click off' : 'One-click on'),
+          also: 'one click instant press review',
+          icon: 'trade',
+          act: {
+            run: () => {
+              setQuery('');
+              close();
+              inputRef.current?.blur();
+              pressOneClick();
+            },
+          },
+        });
       const address = values.wallet;
       if (!hideBalances && address && ADDRESS.test(address) && !/^0x0{40}$/i.test(address))
         list.push({
@@ -1307,6 +1328,8 @@ function SearchPanel({
     (source.status === 'ready' || source.status === 'empty') &&
     (help.status === 'ready' || help.status === 'unset' || help.status === 'idle');
   const missed = !isSlash && !found && settled && answered;
+  /** Then a name that isn't found may still be a market, so the window doesn't say that there is no match. */
+  const marketsUnread = source.status === 'error' || source.status === 'refused';
   const tries = missed && desktop && index ? sentences(index, own) : [];
   const listed = !words.length
     ? start
@@ -1330,7 +1353,9 @@ function SearchPanel({
   const [standing, setStanding] = useState<{ stage: string; keys: readonly string[] }>({ stage, keys: listedKeys });
   const onlyHelp = words.length > 0 && !isSlash && !found;
   const unpicked = (answer?.choose === true || onlyHelp) && pickedFor !== trimmed;
-  const settles = desktop && (words.length ? !isSlash : steps) && standing.stage === stage;
+  /** With "Open Help" alone in the list nothing is chosen yet, so what is found next stands above it, in its own place. */
+  const onlyHelpStood = standing.keys.every((key) => key === 'help:all') && pickedFor !== trimmed;
+  const settles = desktop && (words.length ? !isSlash : steps) && standing.stage === stage && !onlyHelpStood;
   /** While nothing is typed, the desk's list opens on the market it is on, and `active` counts from there. */
   const homeOf = (list: readonly string[]) => (steps && !words.length ? Math.max(0, list.indexOf(`traded:${values.market}`)) : 0);
   const cursorIn = (list: readonly string[]) => (list.length ? (active + homeOf(list)) % list.length : 0);
@@ -1348,14 +1373,19 @@ function SearchPanel({
   useTimeout(countMiss, missed ? MISS_SETTLE_MS : null, missKey);
 
   const [recent, setRecent] = useState(readRecent);
+  /** The desk that is open takes another market by its final address: the redirect from the short one would build the whole desk anew. */
+  const onThisDesk = (href: string): string => {
+    const room = futures && href.startsWith(`${DESK_PATH}/`) ? findRoom(href) : undefined;
+    return (room && resolveAlias(room, href)) ?? href;
+  };
   function openPath(href: string) {
     close();
     inputRef.current?.blur();
-    navigate(href);
+    navigate(onThisDesk(href));
   }
-  function choose(row: Row | undefined, trade = false) {
+  function choose(row: Row | undefined, trade = false, byKey?: true) {
     if (!row) return;
-    if ('run' in row) return row.run();
+    if ('run' in row) return row.run(byKey);
     if (words.length && !isSlash && !isPersonalText(trimmed)) writeRecent([trimmed, ...recent.filter((x) => x !== trimmed)]);
     if (row.chart && row.chart === values.market) return dismiss();
     openPath(trade && row.market ? row.market.desk : row.href);
@@ -1372,6 +1402,14 @@ function SearchPanel({
 
   const at = unpicked ? -1 : words.length ? Math.min(active, Math.max(0, visible.length - 1)) : cursorIn(keys);
   const selected = visible[at];
+  const reading = answer?.reads === true || (loading && words.length > 0 && !isSlash && !selected);
+  /** The line Enter was pressed on while its figures were still being read. It goes on once they are here, and never for another line. */
+  const [early, setEarly] = useState<string | null>(null);
+  if (early !== null && early !== trimmed) setEarly(null);
+  useWhenSet(reading || early !== trimmed ? null : early, () => {
+    setEarly(null);
+    if (selected?.asks) choose(selected, false, true);
+  });
   const stepped = useStepsOnChart({ on: steps, typed: trimmed, asks: ask !== null, market: selected?.chart ?? null });
   function moveTo(position: number) {
     if (unpicked) setPickedFor(trimmed);
@@ -1452,6 +1490,7 @@ function SearchPanel({
   })();
   function onKeyDown(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing) return;
+    if (early !== null && !['Enter', 'Shift', 'Alt', 'Control', 'Meta'].includes(event.key)) setEarly(null);
     if (desktop && menu && actions.current && event.key === 'Enter' && event.altKey && !event.shiftKey) {
       event.preventDefault();
       if (event.repeat) return;
@@ -1515,7 +1554,8 @@ function SearchPanel({
         return;
       }
       if (missed) countMiss();
-      choose(selected);
+      if (reading) return setEarly(trimmed);
+      choose(selected, false, true);
     }
   }
   useCommittedRef(keysRef, onKeyDown);
@@ -1919,9 +1959,11 @@ function SearchPanel({
                 : fc.t(copied.success ? 'Copied' : 'Copy failed')}
             </div>
           )}
-          {(answer?.note || tries.length > 0) && (
+          {(answer?.note || tries.length > 0 || early !== null) && (
             <p className="finder-say" role="status" data-testid="finder-say">
-              {answer?.note ?? `${t('No results for "{query}"', { query })} ${fc.t('These work')}`}
+              {early !== null
+                ? answers.t('Goes on when read')
+                : (answer?.note ?? `${t('No results for "{query}"', { query })} ${fc.t('These work')}`)}
             </p>
           )}
           {tries.length > 0 && (
@@ -1941,7 +1983,7 @@ function SearchPanel({
               {note}
             </p>
           ))}
-          {!found && settled && !tries.length && (
+          {!found && settled && !tries.length && !marketsUnread && (
             <div className="finder-none" role="status">
               <span className="finder-none__name">{t('No match.')}</span>
               <span className="finder-none__sub">{t('No results for "{query}"', { query })}</span>
@@ -2142,7 +2184,8 @@ function marketsNote(
 ): string | null {
   if (!typed) return null;
   if (loading) return t('Finding markets');
-  if (source.status === 'error') return t('Markets can’t be searched right now. Screens and Help still are.');
+  if (source.status === 'error' || source.status === 'refused')
+    return t('Markets can’t be searched right now. Screens and Help still are.');
   return null;
 }
 

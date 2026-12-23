@@ -83,6 +83,7 @@ describe('same-person approvals', () => {
     expect(samePersonTargetService('trade.step_up.venue.agentAccount')).toBe('svc-trade');
     expect(samePersonTargetService('trade.step_up.venue.agentLimits')).toBe('svc-trade');
     expect(samePersonTargetService('token.step_up.governance.setRole')).toBe('svc-token');
+    expect(samePersonTargetService('agents.step_up.own.limits')).toBe('svc-agents');
     expect(samePersonTargetService('bank.step_up.transfers.toUser')).toBe('svc-bank');
     expect(
       SAME_PERSON_ACTION_TYPES.every(
@@ -92,7 +93,8 @@ describe('same-person approvals', () => {
           t.startsWith('identity.step_up.') ||
           t.startsWith('p2p.step_up.') ||
           t.startsWith('trade.step_up.') ||
-          t.startsWith('token.step_up.'),
+          t.startsWith('token.step_up.') ||
+          t.startsWith('agents.step_up.'),
       ),
     ).toBe(true);
   });

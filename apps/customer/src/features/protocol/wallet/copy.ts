@@ -288,6 +288,7 @@ const en = {
   sendTokenListHidden: 'Balances are hidden.',
   sendTokenListReading: 'Reading the tokens you can send…',
   sendTokenListPartly: 'Some tokens could not be read just now.',
+  sendTokenListElsewhere: 'Switch your wallet to {network} to see everything it holds there.',
   sendWhy_network: 'Your wallet is on another network. Switch it to {network}.',
   sendWhy_gas: 'This wallet holds no {gas} on {network}. The network fee is paid in {gas}, so nothing can be sent yet.',
   sendFromTrading: 'Send from your trading account instead',

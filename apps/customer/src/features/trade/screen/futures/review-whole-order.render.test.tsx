@@ -331,6 +331,22 @@ describe('the review names the whole order it sends (#12923 3)', () => {
     expect(row(sheet, 'worst-price')).not.toBeNull();
   });
 
+  // Catches: an order reviewed with a stop that its own liquidation comes before, as a typed trade or a press on the chart opens it: only the exchange's preview knows that price.
+  it('a stop behind the liquidation the exchange names for this order is said in the review', async () => {
+    const perpetual = { ...PREVIEW.value.perpetual, liquidationPrice: { known: true, value: '56500' } };
+    preview.mockResolvedValue({ ok: true, data: { ...PREVIEW, value: { ...PREVIEW.value, perpetual } } });
+    render();
+    await limitLong();
+    type(ticketField('Stop loss (optional)'), '56000');
+    await press(button(ticket(), 'Review long'));
+    expect(review()!.querySelector('[data-testid="late-stop"]')?.textContent).toContain('56,000 is at or below the estimated liquidation');
+    await press(button(review()!, 'Back'));
+    type(ticketField('Stop loss (optional)'), '57000');
+    await press(button(ticket(), 'Review long'));
+    expect(row(review()!, 'stop_loss')?.textContent).toContain('57,000 USDC');
+    expect(review()!.querySelector('[data-testid="late-stop"]')).toBeNull();
+  });
+
   it('a reduce-only review says its typed stop is not sent', async () => {
     render();
     await limitLong();
