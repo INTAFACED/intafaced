@@ -432,7 +432,7 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
     limits.status !== 'loading' &&
     estimate.state !== 'refused' &&
     busy === null;
-  const loginHref = signInHref();
+  const loginHref = signInHref(`/trade/buy?asset=${encodeURIComponent(market.base)}${side === 'sell' ? '&side=sell' : ''}`);
   const approx = !plan.ok
     ? '—'
     : unit === 'quote'

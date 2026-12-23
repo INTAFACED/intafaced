@@ -17,6 +17,7 @@ const messages = {
   'Amount in {unit}': 'Amount in {unit}',
   'Enter in {unit}': 'Enter in {unit}',
   'About {value}': '≈ {value}',
+  'About before fees': '≈ {value} before fees',
   'Coin row buy': 'Buy',
   'Coin row sell': 'Sell',
   'Pay with': 'Pay with',
