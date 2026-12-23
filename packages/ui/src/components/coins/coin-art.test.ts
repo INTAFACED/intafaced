@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { ALLOWED_LICENCES, assetsDirFrom, renderCoinFiles, validateCoinSvg, validateCoinWebp, type CoinManifest } from './generate.js';
+import { assetsDirFrom, renderCoinFiles, validateCoinSvg, validateCoinWebp, validateLicence, type CoinManifest } from './generate.js';
 import { coinFiles } from './coin-art.generated.js';
 import { CoinArt, coinArtUrl, hasCoinArt, normalizeCoinKey } from './coin-art.js';
 
@@ -21,7 +21,7 @@ describe('coin manifest and static venue logo pipeline', () => {
     for (const [asset, meta] of Object.entries(manifest.assets)) {
       if (meta.file === null) continue;
       manifestFiles.add(meta.file);
-      expect(ALLOWED_LICENCES.has(meta.licence), `${asset} licence "${meta.licence}"`).toBe(true);
+      expect(() => validateLicence(asset, meta)).not.toThrow();
       const abs = join(assetsDir, meta.file);
       expect(existsSync(abs), `${asset} file ${meta.file} exists`).toBe(true);
       if (meta.file.endsWith('.svg')) {
@@ -40,7 +40,7 @@ describe('coin manifest and static venue logo pipeline', () => {
   });
 
   // Catches: disguised lettered-fallback <text> SVGs, unsafe SVG scripts/external URLs, oversized files, or corrupted WebP binaries entering packages/ui/assets/coins/; Vite copies static assets verbatim without validating contents.
-  it('rejects <text> monogram SVGs, unsafe SVG payloads, oversized files, and invalid WebP headers', () => {
+  it('rejects <text> monogram SVGs, unsafe SVG payloads, oversized files, invalid WebP headers, and a file with no licence or no origin', () => {
     expect(() => validateCoinSvg('<svg><circle r="16"/><text>AAPL</text></svg>', 'fake.svg')).toThrow(/<text>/i);
     expect(() => validateCoinSvg('<svg><tspan>TSLA</tspan></svg>', 'fake2.svg')).toThrow(/<text>/i);
     expect(() => validateCoinSvg('<svg><script>alert(1)</script></svg>', 'bad.svg')).toThrow(/unsafe/i);
@@ -48,6 +48,11 @@ describe('coin manifest and static venue logo pipeline', () => {
     expect(() => validateCoinSvg('<svg><a href="https://evil.test"/></svg>', 'bad.svg')).toThrow(/unsafe/i);
     expect(() => validateCoinSvg(`<svg>${'a'.repeat(70_000)}</svg>`, 'big.svg')).toThrow(/exceeds/i);
     expect(() => validateCoinWebp(Buffer.from('not-a-webp'), 'bad.webp')).toThrow(/invalid WebP/i);
+    const published = { file: 'x.svg', source: 'https://x.test/kit.zip', retrieved: '2026-12-23', licence: 'project-published' };
+    expect(() => validateLicence('X', published)).not.toThrow();
+    expect(() => validateLicence('X', { ...published, source: 'their site' })).toThrow(/source/);
+    expect(() => validateLicence('X', { ...published, retrieved: undefined })).toThrow(/retrieved/);
+    expect(() => validateLicence('X', { ...published, licence: 'unknown' })).toThrow(/disallowed/);
   });
 
   // Catches: CoinArt using loading="lazy" which false-fails offscreen broken-image DOM checks in scrollable lists, or dropping eager same-origin /coins/ rendering.

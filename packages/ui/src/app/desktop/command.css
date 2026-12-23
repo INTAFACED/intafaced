@@ -290,7 +290,7 @@
   }
   & .app-row[data-market] {
     display: grid;
-    grid-template-columns: minmax(178px, auto) minmax(0, 1fr) 32px;
+    grid-template-columns: [name] minmax(178px, auto) [spark] minmax(0, 1fr) [more] 32px;
     grid-template-rows: auto auto;
     gap: var(--app-sp-1) var(--app-cmd-sp-18);
     min-block-size: var(--app-cmd-market-h);
@@ -301,12 +301,18 @@
   & .app-row[data-market][aria-selected='true'] {
     background: var(--app-cmd-market-on);
   }
-  & .app-row[data-market] .app-row__lead,
-  & .app-widget .app-coin {
-    display: none;
+  & .app-row[data-market]:has(> .app-row__lead) {
+    grid-template-columns: [lead] var(--app-mark) [name] minmax(178px, auto) [spark] minmax(0, 1fr) [more] 32px;
+  }
+  & .app-row[data-market] .app-row__lead {
+    grid-row: 1/3;
+    align-self: center;
+  }
+  & .app-row[data-market] .app-row__main {
+    grid-column: name;
   }
   & .finder-more {
-    grid-column: 3;
+    grid-column: more;
     grid-row: 1/3;
     line-height: 32px;
     text-align: center;
@@ -320,13 +326,13 @@
     color: var(--app-text-1);
   }
   & .app-row[data-market] .app-spark {
-    grid-column: 2;
+    grid-column: spark;
     grid-row: 1/3;
     inline-size: 100%;
     block-size: var(--app-cmd-spark-h);
   }
   & .app-row[data-market] .finder-end {
-    grid-column: 1;
+    grid-column: name;
     grid-row: 2;
     display: grid;
     justify-items: start;
@@ -412,6 +418,9 @@
     display: flex;
     align-items: baseline;
     gap: var(--app-sp-2);
+  }
+  & .finder-card__title .app-coin {
+    align-self: center;
   }
   & .finder-card .app-row__value {
     font-size: var(--app-t-head);

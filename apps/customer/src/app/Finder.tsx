@@ -39,6 +39,7 @@ import { assetName, homeCopy } from '../features/home/screen/copy';
 import { dayTime } from '../features/home/screen/clock';
 import { copyText } from '../features/pay/screen/share';
 import { savePreferences, usePreferences } from '../shared/preferences';
+import { useProduct } from '../shared/product';
 import { defineCopy } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
@@ -212,6 +213,8 @@ type Row = {
   hint: string;
   icon?: IconName;
   market?: MarketView;
+  /** The market whose logo leads the row, in place of the icon. */
+  coin?: string;
   lang?: string;
   shortcut?: string;
   tag?: string;
@@ -513,6 +516,8 @@ function SearchPanel({
   const answers = searchAnswerCopy.useCopy();
   const desktop = useAppProduct() === 'desktop';
   const futures = desktop && location.pathname.startsWith(DESK_PATH);
+  /** The trading desk names its markets without logos, in this window too. */
+  const onDesk = useProduct() === 'desk' && desktop;
   const actions = useRef<HTMLDetailsElement>(null);
   const { timeZone, hideBalances } = usePreferences();
   const { session, userId } = useSession();
@@ -822,6 +827,7 @@ function SearchPanel({
   const slimRow = (market: MarketView): Row => ({
     ...marketRow(market, 'Other markets'),
     market: undefined,
+    coin: market.symbol,
     icon: 'chart',
     value: { text: market.last ? num.priceIn(market.last, market.quote) : UNKNOWN, trend: 'flat' },
   });
@@ -940,6 +946,7 @@ function SearchPanel({
         group: 'Markets',
         label: market.coinName,
         hint: fc.t('Did you mean'),
+        coin: market.symbol,
         icon: 'chart',
         go: fc.t('Go on'),
         completes: coin.toLowerCase(),
@@ -959,6 +966,7 @@ function SearchPanel({
               group: 'Understood',
               label: fc.t('Price and chart', { coin: seen.coinName }),
               hint: '',
+              coin: seen.symbol,
               icon: 'chart',
               tag: fc.t('Action'),
               go: fc.t('Go on'),
@@ -1323,6 +1331,7 @@ function SearchPanel({
                     {row.market && row.card && fromVenue ? (
                       <CoinCard
                         market={row.market}
+                        logo={!onDesk}
                         day={days.status === 'ready' ? days.data[row.market.symbol] : undefined}
                         dayRead={days.status !== 'loading'}
                         range={range}
@@ -1330,7 +1339,7 @@ function SearchPanel({
                       />
                     ) : row.market ? (
                       <>
-                        <MarketLine {...spark(row.market.symbol)} market={row.market} points={points(row.market.symbol)} />
+                        <MarketLine {...spark(row.market.symbol)} market={row.market} logo={!onDesk} points={points(row.market.symbol)} />
                         {desktop && (
                           <span aria-hidden="true" className="finder-more">
                             •••
@@ -1340,7 +1349,7 @@ function SearchPanel({
                     ) : (
                       <>
                         <span className="app-row__lead">
-                          <Icon name={row.icon ?? 'compass'} small />
+                          {row.coin && !onDesk ? <Coin asset={row.coin} /> : <Icon name={row.icon ?? 'compass'} small />}
                         </span>
                         <span className="app-row__main">
                           <span className="app-row__name" lang={row.lang}>
@@ -1513,7 +1522,7 @@ function SearchPanel({
                   tone="market"
                   title={
                     <>
-                      <Coin asset={market.coin} />
+                      {!onDesk && <Coin asset={market.symbol} />}
                       {market.name}
                     </>
                   }
@@ -1719,6 +1728,7 @@ const changeText = (change: Decimal | null) => (change === null ? UNKNOWN : num.
 
 function MarketLine({
   market,
+  logo,
   points,
   times,
   opening,
@@ -1726,14 +1736,17 @@ function MarketLine({
   opening?: string;
   times?: readonly number[];
   market: MarketView;
+  logo: boolean;
   points: readonly Decimal[] | undefined;
 }) {
   const trend = trendOf(market.change);
   return (
     <>
-      <span className="app-row__lead">
-        <Coin asset={market.coin} />
-      </span>
+      {logo && (
+        <span className="app-row__lead">
+          <Coin asset={market.symbol} />
+        </span>
+      )}
       <span className="app-row__main">
         <span className="app-row__name">{market.name}</span>
         <span className="app-row__sub">{market.perp ? market.coinName : `${market.coinName}, spot`}</span>
