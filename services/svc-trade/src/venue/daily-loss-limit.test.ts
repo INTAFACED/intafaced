@@ -114,7 +114,6 @@ describe('the daily loss limit rules', () => {
 describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_000 }, () => {
   let venue: { server: http.Server; sim: TestVenueSimulator; url: string };
   let d: UserVenueDoor;
-  let _limits: VenueDailyLossLimits;
   const DAY1 = Date.parse('2026-11-27T01:00:00Z');
   let offset = DAY1 - TEST_NOW_MS;
   let held: number | null = null;
@@ -168,7 +167,7 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
     await seedTestVenue(venue.sim);
     venue.sim.deposit(account(), 'USDC', a('100000'), 'deposit:test:daily-loss');
     d = doorOn(store);
-    _limits = new VenueDailyLossLimits({ door: d, store, now });
+    new VenueDailyLossLimits({ door: d, store, now });
     await run({ kind: 'approve_builder_fee', builder: BUILDER.address, maxFeeBps: a('1') }, `builder:${owner}:dl`);
     await run({ kind: 'update_leverage', symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'isolated' }, `leverage:${owner}:dl`);
     const entry = order({ type: 'market', timeInForce: 'IOC', amount: a('1'), price: a('3100') });

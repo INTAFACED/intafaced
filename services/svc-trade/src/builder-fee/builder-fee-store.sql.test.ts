@@ -73,6 +73,27 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
     ledgerTxId: status === 'posted' ? `tx-${fillId}` : null,
   });
 
+  it('lists the accounts that sent an order with our builder fee, reading on from a minute before their latest recorded fill', async () => {
+    const sql = db!.sql;
+    const store = new SqlBuilderFeeStore(sql);
+    const actions = new SqlPreparedActionStore(sql);
+    const created = new Date('2026-11-09T10:00:00.000Z');
+    await actions.insertOnce(USER, `order:${USER}:sql:1`, prepared('100', '60000'), created);
+    expect(await store.accounts('test-venue-sim')).toEqual([]);
+    await actions.signOnce(USER, `order:${USER}:sql:1`, { digest: '0xdigest100', signature: '0xsig', signedBy: OWNER }, created);
+    expect(await store.accounts('test-venue-sim')).toEqual([{ userId: USER, account, since: created }]);
+    expect(await store.accounts('another-venue')).toEqual([]);
+    const later = new Date('2026-11-09T10:01:00.000Z');
+    const OTHER = '22222222-2222-4222-8222-2222222222b2';
+    await actions.insertOnce(OTHER, `order:${OTHER}:sql:1`, prepared('102', '60000'), later);
+    await actions.signOnce(OTHER, `order:${OTHER}:sql:1`, { digest: '0xdigest102', signature: '0xsig', signedBy: OWNER }, later);
+    expect(await store.accounts('test-venue-sim')).toEqual([{ userId: USER, account, since: created }]);
+    await store.record(fee('f1', '2026-11-09T10:05:00.000Z', 'posted'), new Date('2026-06-01T00:00:00.000Z'));
+    expect((await store.accounts('test-venue-sim'))[0]?.since).toEqual(
+      new Date(Date.parse('2026-11-09T10:05:00.000Z') - BUILDER_FEE_READ_OVERLAP_MS),
+    );
+  });
+
   it('lists an account whose only order left together with its stop, so our fee on it is read and posted', async () => {
     const sql = db!.sql;
     const actions = new SqlPreparedActionStore(sql);
@@ -100,6 +121,21 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
     expect(await new SqlBuilderFeeStore(sql).accounts('test-venue-together')).toEqual([
       { userId: USER, account: together.account, since: created },
     ]);
+  });
+
+  it('keeps a posted fill posted, replaces a refused one, and lists a period exactly, amounts to the last digit', async () => {
+    const store = new SqlBuilderFeeStore(db!.sql);
+    await store.record(fee('f2', '2026-11-09T11:00:00.000Z', 'refused'), new Date('2026-06-01T00:00:00.000Z'));
+    await store.record(fee('f2', '2026-11-09T11:00:00.000Z', 'posted'), new Date('2026-06-01T00:00:00.000Z'));
+    await store.record(fee('f2', '2026-11-09T11:00:00.000Z', 'refused'), new Date('2026-06-01T00:00:00.000Z'));
+    const rows = await store.inPeriod('test-venue-sim', new Date('2026-11-09T11:00:00.000Z'), new Date('2026-11-09T12:00:00.000Z'));
+    expect(rows).toEqual([fee('f2', '2026-11-09T11:00:00.000Z', 'posted')]);
+    expect(await store.inPeriod('test-venue-sim', new Date('2026-11-09T10:00:00.000Z'), new Date('2026-11-09T11:00:00.000Z'))).toEqual([
+      fee('f1', '2026-11-09T10:05:00.000Z', 'posted'),
+    ]);
+    await expect(db!.sql`UPDATE trade.venue_builder_fees SET ledger_tx_id = NULL WHERE fill_id = 'f2'`).rejects.toThrow(
+      /venue_builder_fees_outcome_ck/,
+    );
   });
 
   it('keeps one row per venue, account and fill: the two sides of one trade are two rows (OWNER 288 1a)', async () => {
@@ -133,6 +169,24 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
     await expect(
       db!.sql`UPDATE trade.venue_builder_fees SET status = 'not_our_order', refusal_code = NULL WHERE fill_id = 'n1'`,
     ).rejects.toThrow(/venue_builder_fees_outcome_ck/);
+  });
+
+  it('keeps the poster runs per venue: the last complete run and the last stop (1c)', async () => {
+    const store = new SqlBuilderFeeStore(db!.sql);
+    expect(await store.runState('test-venue-sim')).toEqual({ lastCompleteAt: null, lastStopAt: null, lastStop: null });
+    const done = new Date('2026-11-10T01:00:00.000Z');
+    await store.markComplete('test-venue-sim', done);
+    const stop = {
+      venueId: 'test-venue-sim',
+      venueAccount: OWNER,
+      fillId: 't6',
+      code: 'ledger.idempotency_conflict',
+      message: 'key booked with another body',
+    };
+    const stoppedAt = new Date('2026-11-10T01:00:10.000Z');
+    await store.markStopped(stop, stoppedAt);
+    expect(await store.runState('test-venue-sim')).toEqual({ lastCompleteAt: done, lastStopAt: stoppedAt, lastStop: stop });
+    expect((await store.runState('another-venue')).lastCompleteAt).toBeNull();
   });
 
   it("reads one person's fees on one account since a time, oldest first, with each ledger transaction (J-derivatives-12 #4)", async () => {

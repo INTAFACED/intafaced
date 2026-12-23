@@ -164,6 +164,25 @@ describe('venue Convert: cash through a coin (#11)', () => {
     expect(await usdc()).toBe(coin);
   });
 
+  it('past the window, a cash leg the partner never recorded asks the partner for nothing', async () => {
+    const p = partner({ dropNext: 1 });
+    let t = TEST_NOW_MS;
+    const { door, converts } = desk(p.port, { now: () => new Date(t) });
+    const q = await converts.quote(door, principal, { owner, from: 'EUR', to: 'BTC', amount: a('10'), quoteKey: nextKey() });
+    const input = { owner, quoteId: q.quoteId };
+    await expect(converts.accept(door, principal, input)).rejects.toMatchObject({ code: 'trade.convert_cash_leg_unknown' });
+    expect(p.legs.size).toBe(0);
+    const coin = await usdc();
+    t = q.freshUntil.getTime() + 1;
+    const late = converts.accept(door, principal, input);
+    await expect(late).rejects.toMatchObject({ code: 'trade.convert_quote_expired' });
+    await expect(late).rejects.toThrow(/Nothing was signed or sent/);
+    expect(p.asked).toEqual([cashLegKey(owner, q.quoteId)]);
+    expect(p.legs.size).toBe(0);
+    expect(p.held()).toBe(a('100'));
+    expect(await usdc()).toBe(coin);
+  });
+
   it('past the window, a cash leg the partner cannot read is unknown, and nothing is carried', async () => {
     const p = partner({ loseNext: 1, unreadable: true });
     let t = TEST_NOW_MS;

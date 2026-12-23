@@ -13,7 +13,7 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { SessionKeys } from './session-key.js';
 import { UserVenueDoor } from './user-venue-door.js';
-import { MemoryTradingRestrictionRead, createIdentityTradingRestrictionRead } from './trading-restriction.js';
+import { MemoryTradingRestrictionRead, addsExposure, createIdentityTradingRestrictionRead } from './trading-restriction.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -95,6 +95,14 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     });
   }
   const keyed = () => `order:${owner}:btc-usdc:r${++n}`;
+
+  it('only an order that adds exposure is checked', () => {
+    expect(addsExposure(order())).toBe(true);
+    expect(addsExposure(order({ reduceOnly: true }))).toBe(false);
+    expect(addsExposure({ kind: 'place_orders', orders: [order({ reduceOnly: true }), order()] } as never)).toBe(true);
+    expect(addsExposure({ kind: 'place_orders', orders: [order({ reduceOnly: true })] } as never)).toBe(false);
+    expect(addsExposure({ kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: 'k' })).toBe(false);
+  });
 
   it('refuses a new order by name while restricted: nothing prepared, stored or sent', async () => {
     const restriction = new MemoryTradingRestrictionRead();
