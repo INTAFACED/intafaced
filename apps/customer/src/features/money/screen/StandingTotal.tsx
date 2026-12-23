@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Tag, heldStateOf, totalFreshness, useFreshnessClock, type HeldState } from '@intafaced/ui/app';
 import type { UiDisplayCurrency } from '@intafaced/contracts/ui-view-preferences';
 import { useAsOfText } from '../../trade';
+import { levelName, uiCopy } from '../../../shared/ui-copy';
 import { STANDING_STALE_AFTER_MS, type PartId, type Standing, type ValuedPart } from './standing';
 import { refusalCopy } from './deps';
 import { whereCopy } from './where-it-sits-copy';
@@ -380,6 +381,7 @@ function UnitNote({
 }
 
 function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean; t: T; asOfText: (iso: string) => string }) {
+  const ui = uiCopy.useCopy().t;
   const read = part.state === 'read';
   const now = useFreshnessClock({ asOf: part.asOf, staleAfterMs: STANDING_STALE_AFTER_MS, enabled: read && part.asOf !== null });
   const held: HeldState | null =
@@ -418,7 +420,7 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
         <span className="lt-hint">{t('Part reading')}</span>
       ) : part.unopened ? (
         <span className="lt-hint" data-testid="standing-part-unopened">
-          {t('Part not opened')}
+          {part.needs ? t('Part needs level', { level: levelName(ui, part.needs) }) : t('Part not opened')}
         </span>
       ) : part.state === 'unread' ? (
         <span>
