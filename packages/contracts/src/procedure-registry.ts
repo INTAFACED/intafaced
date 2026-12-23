@@ -2188,8 +2188,6 @@ const part_pay_kyb_procedures: readonly ProcedureRecord[] = [
   m_pay_kyb_procedures.PAY_KYB_APPLICATION_SAVE_SECTION,
 ];
 
-const part_pay_mandate_procedures: readonly ProcedureRecord[] = [];
-
 const part_pay_merchant_analytics_procedures: readonly ProcedureRecord[] = [
   m_pay_merchant_analytics_procedures.PAY_MERCHANT_ANALYTICS_FEES,
   m_pay_merchant_analytics_procedures.PAY_MERCHANT_ANALYTICS_VOLUME,
@@ -2383,8 +2381,6 @@ const part_pay_payment_procedures: readonly ProcedureRecord[] = [
   m_pay_payment_procedures.PAY_PAYMENT_REFUNDS_LIST,
 ];
 
-const part_pay_provider_terms_procedures: readonly ProcedureRecord[] = [];
-
 const part_pay_rail_health_procedures: readonly ProcedureRecord[] = [m_pay_rail_health_procedures.PAY_RAIL_HEALTH];
 
 const part_pay_resolve_link_procedures: readonly ProcedureRecord[] = [m_pay_resolve_link_procedures.PAY_RESOLVE_LINK];
@@ -2414,8 +2410,6 @@ const part_pay_submerchant_procedures: readonly ProcedureRecord[] = [
   m_pay_submerchant_procedures.PAY_SUBMERCHANT_CREATE,
   m_pay_submerchant_procedures.PAY_SUBMERCHANT_SUMMARY,
 ];
-
-const part_pay_subscription_procedures: readonly ProcedureRecord[] = [];
 
 const part_pay_withdrawal_approval_procedures: readonly ProcedureRecord[] = [
   m_pay_withdrawal_approval_procedures.PAY_WITHDRAWAL_APPROVAL_LIST,
@@ -3278,7 +3272,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_pay_fraud_procedures,
   ...part_pay_halt_procedures,
   ...part_pay_kyb_procedures,
-  ...part_pay_mandate_procedures,
   ...part_pay_merchant_analytics_procedures,
   ...part_pay_merchant_catalog_procedures,
   ...part_pay_merchant_checkout_methods_procedures,
@@ -3291,13 +3284,11 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_pay_merchant_stores_procedures,
   ...part_pay_pay_halts_procedures,
   ...part_pay_payment_procedures,
-  ...part_pay_provider_terms_procedures,
   ...part_pay_rail_health_procedures,
   ...part_pay_resolve_link_procedures,
   ...part_pay_settlement_procedures,
   ...part_pay_submerchant_permission_procedures,
   ...part_pay_submerchant_procedures,
-  ...part_pay_subscription_procedures,
   ...part_pay_withdrawal_approval_procedures,
   ...part_pay_withdrawal_procedures,
   ...part_protocol_amm_procedures,
