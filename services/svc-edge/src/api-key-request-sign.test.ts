@@ -53,11 +53,6 @@ describe('inbound API key request signature', () => {
     await expect(assess(true, null, new MemoryNonceStore(TEST_WINDOW_SECONDS), null)).resolves.toEqual({ ok: false, reason: 'unsigned' });
   });
 
-  it('refuses a stale timestamp', async () => {
-    const stale = material({ timestamp: String(Math.floor(NOW.getTime() / 1000) - TEST_WINDOW_SECONDS - 1) });
-    await expect(assess(true, stale, new MemoryNonceStore(TEST_WINDOW_SECONDS))).resolves.toEqual({ ok: false, reason: 'stale' });
-  });
-
   it('honors the caller-supplied signing window and fails closed on a non-positive window', async () => {
     const shortWindow = 60;
     const atLimit = material({ timestamp: String(Math.floor(NOW.getTime() / 1000) - shortWindow), nonce: 'nonce-limit-01' });

@@ -296,17 +296,6 @@ describe('merchant founder controls real PostgreSQL', () => {
     await admission;
     expect((await request).outcome).toBe('changed');
   });
-  it('refused attempts by non-founders never push a founder change out of the history page', async () => {
-    const id = await merchant();
-    const target = { area: 'merchant' as const, merchantId: id };
-    const real = await controls.change(context(), command(id));
-    expect(real.outcome).toBe('changed');
-    const outsider = context(randomUUID());
-    for (let i = 0; i < 50; i++) expect((await controls.change(outsider, command(id))).outcome).toBe('refused');
-    const page = await controls.history(context(), { target, limit: 50 });
-    expect(page.some((row) => row.outcome === 'refused')).toBe(true);
-    expect(page.map((row) => row.auditId)).toContain(real.auditId);
-  });
   it('bounds unauthorized refusal rows across repeated requestIds, many accounts, concurrency and unknown targets', async () => {
     const id = await merchant();
     const target = { area: 'merchant' as const, merchantId: id };

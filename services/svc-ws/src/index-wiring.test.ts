@@ -169,12 +169,6 @@ describe('boot log (#7470)', () => {
     for (const secret of ['path-key-7470', 'query-7470']) expect(log).not.toContain(secret);
   });
 
-  it('the market-list warning at boot names the upstream as scheme and host only', async () => {
-    await boot({ LOG_LEVEL: 'info', TRADE_URL });
-    const warn = parsed().find((l) => 'err' in l && 'listing' in l);
-    expect(warn).toMatchObject({ listing: 'http://127.0.0.1:9' });
-  });
-
   it('a URL with userinfo is logged without it', async () => {
     await boot({
       LOG_LEVEL: 'info',

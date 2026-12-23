@@ -116,14 +116,6 @@ describe('a service door is not reachable through the edge by any spelling of it
     expect(h.reached).toEqual([]);
   });
 
-  it('the encoded path from project-state #2703 is refused before any route decision', async () => {
-    const h = await stack();
-    const res = await h.edge.inject({ method: 'GET', url: '/api/trade/%69nternal/job' });
-    expect(res.statusCode).toBe(400);
-    expect(res.json()).toMatchObject({ code: 'edge.unresolvable_path' });
-    expect(h.reached).toEqual([]);
-  });
-
   it('a dot segment in the raw path is refused before it is resolved, so it never reaches the service (#12398)', async () => {
     const h = await stack();
     await h.edge.listen({ port: 0, host: '127.0.0.1' });

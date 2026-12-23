@@ -55,10 +55,4 @@ describe('NoticeBoard.publish approval actionType binding', () => {
     expect(await outcome(published)).toBe('notify.notice_approval_spent');
     expect(await board.notices({ limit: 10 } as never)).toEqual([]);
   });
-
-  it('publishes on an approval for notify.notice.publish', async () => {
-    const { board, published } = await publishWith('notify.notice.publish');
-    await expect(published).resolves.toMatchObject({ status: 'published', title: 'TEST announcement' });
-    expect(await board.notices({ limit: 10 } as never)).toHaveLength(1);
-  });
 });

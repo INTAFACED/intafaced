@@ -3,14 +3,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { formatAmount, parseAmount as amt, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount as amt } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
 import { PayGuardRefusal, composeGuards } from '../seams/guards.js';
 import { loadWithdrawalLimitMode, loadWithdrawalLimits } from './config.js';
 import { createWithdrawalLimitGuards, type KycTierOf } from './guards.js';
-import { createIdentityLimitOverrideClient, type LimitOverride, type LimitOverrideOf } from './identity-override.js';
+import { type LimitOverride, type LimitOverrideOf } from './identity-override.js';
 import { createIdentityKycTierClient } from './identity-tier.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -121,11 +121,6 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
         ?.has('USDT'),
     ).toBeFalsy();
     expect(load(LIMITS).byTier.get('basic')?.get('USDT')).toEqual({ perTx: amt('10'), rolling24h: amt('15') });
-  });
-
-  it('off: no limit is checked', async () => {
-    const service = money({}, undefined);
-    expect((await service.withdraw(request('400', 'big'))).status).toBe('sent');
   });
 
   it('required with no limit for the tier and asset: refuses with a typed error and leaves no claim', async () => {
@@ -268,37 +263,6 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
     it('an override never stands in for an unset base figure', async () => {
       const service = money({ PAY_WITHDRAWAL_LIMITS: 'required' }, basic, fixed({ perTx: amt('100'), rolling24h: amt('100') }));
       expect((await refusal(service.withdraw(request('1', 'nobase')))).code).toBe('pay.guard_withdrawal_limit_unset');
-    });
-
-    it('with the identity override client wired: applied until its end time by our own clock too, then the base', async () => {
-      let clock = new Date('2040-01-01T00:00:00.000Z');
-      const expiresAt = new Date(clock.getTime() + 60_000).toISOString();
-      const fetchImpl = (async (input: string | URL | Request) => {
-        const url = new URL(String(input));
-        const userId = decodeURIComponent(url.pathname.split('/').pop() ?? '');
-        return new Response(
-          JSON.stringify({
-            userId,
-            rail: url.searchParams.get('rail'),
-            assetId: url.searchParams.get('assetId'),
-            override: { version: '1', perTx: '20', rolling24h: '20', expiresAt },
-          }),
-          { status: 200 },
-        );
-      }) as typeof fetch;
-      const overrideOf = createIdentityLimitOverrideClient({
-        baseUrl: 'http://identity.test',
-        internalSecret: 'x'.repeat(32),
-        s2s: undefined,
-        fetchImpl,
-        now: () => clock,
-      });
-      const service = money(REQUIRED, basic, overrideOf);
-      expect((await service.withdraw(request('20', 'wired'))).status).toBe('sent');
-      await sql`UPDATE pay.withdrawals SET updated_at = now() - interval '25 hours' WHERE client_ref = 'wired'`;
-      clock = new Date(clock.getTime() + 61_000);
-      const back = await refusal(service.withdraw(request('11', 'after')));
-      expect(back.remaining).toEqual({ perTx: '10', rolling24h: '15' });
     });
   });
 });

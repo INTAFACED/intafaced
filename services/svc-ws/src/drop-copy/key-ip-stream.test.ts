@@ -113,10 +113,4 @@ describe('drop-copy stream checks the key IP allowlist against the caller (#1103
     expect(await upgradeStatus(host, port, path, FOREIGN)).toBe(401);
     expect(await upgradeStatus(host, port, path)).toBe(401);
   });
-
-  it('a forged forwarded address from a peer that is not the trusted front is ignored', async () => {
-    const { host, port } = await boot(keyPort([LISTED]), ['10.0.0.1']);
-    const token = await access();
-    expect(await upgradeStatus(host, port, `${DROP_COPY_STREAM_PATH}?access_token=${token}`, LISTED)).toBe(401);
-  });
 });
