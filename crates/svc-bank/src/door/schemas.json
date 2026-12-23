@@ -1,49 +1,18 @@
 {
   "nodes": [
-    {
-      "t": "optional",
-      "in": 1
-    },
+    { "t": "optional", "in": 1 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "lower"
-        },
-        {
-          "k": "refine",
-          "id": "account_profile",
-          "msg": "Expected \"personal\" or \"business:<account id>\""
-        }
+        { "k": "trim" },
+        { "k": "lower" },
+        { "k": "refine", "id": "account_profile", "msg": "Expected \"personal\" or \"business:<account id>\"" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 3
-    },
-    {
-      "t": "object",
-      "shape": [["profile", 0]],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [["profile", 0]],
-      "catchall": "strict"
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "refine",
-          "id": "no_control_characters",
-          "msg": "text has a control character"
-        }
-      ]
-    },
+    { "t": "optional", "in": 3 },
+    { "t": "object", "shape": [["profile", 0]], "catchall": "strict" },
+    { "t": "object", "shape": [["profile", 0]], "catchall": "strict" },
+    { "t": "string", "checks": [{ "k": "refine", "id": "no_control_characters", "msg": "text has a control character" }] },
     {
       "t": "object",
       "shape": [
@@ -66,79 +35,31 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "default",
-      "in": 8,
-      "value": 50
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 10
-    },
+    { "t": "default", "in": 8, "value": 50 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
+    { "t": "optional", "in": 10 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16384
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16384 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 12
-    },
+    { "t": "optional", "in": 12 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 14
-    },
+    { "t": "optional", "in": 14 },
     {
       "t": "array",
       "el": 15,
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
     {
@@ -162,18 +83,9 @@
         "other"
       ]
     },
-    {
-      "t": "optional",
-      "in": 17
-    },
-    {
-      "t": "enum",
-      "values": ["in", "out"]
-    },
-    {
-      "t": "optional",
-      "in": 19
-    },
+    { "t": "optional", "in": 17 },
+    { "t": "enum", "values": ["in", "out"] },
+    { "t": "optional", "in": 19 },
     {
       "t": "string",
       "checks": [
@@ -184,10 +96,7 @@
         }
       ]
     },
-    {
-      "t": "optional",
-      "in": 21
-    },
+    { "t": "optional", "in": 21 },
     {
       "t": "string",
       "checks": [
@@ -198,144 +107,30 @@
         }
       ]
     },
-    {
-      "t": "optional",
-      "in": 23
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 80
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 25
-    },
+    { "t": "optional", "in": 23 },
+    { "t": "string", "checks": [{ "k": "trim" }, { "k": "min_length", "n": 1 }, { "k": "max_length", "n": 80 }] },
+    { "t": "optional", "in": 25 },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/" }] },
+    { "t": "optional", "in": 25 },
+    { "t": "optional", "in": 28 },
+    { "t": "enum", "values": ["asc", "desc"] },
+    { "t": "optional", "in": 30 },
+    { "t": "union", "options": [31, 32] },
+    { "t": "literal", "values": ["main"] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "regex",
-          "src": "/^\\d+(\\.\\d{1,18})?$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 25
-    },
-    {
-      "t": "optional",
-      "in": 28
-    },
-    {
-      "t": "enum",
-      "values": ["asc", "desc"]
-    },
-    {
-      "t": "optional",
-      "in": 30
-    },
-    {
-      "t": "union",
-      "options": [31, 32]
-    },
-    {
-      "t": "literal",
-      "values": ["main"]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 34
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1970,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 2200,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 36
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1970,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 2200,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 38
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "min_length",
-          "n": 4
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 40
-    },
-    {
-      "t": "boolean"
-    },
+    { "t": "optional", "in": 34 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1970, "incl": true }, { "k": "lt", "v": 2200, "incl": true }] },
+    { "t": "optional", "in": 36 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1970, "incl": true }, { "k": "lt", "v": 2200, "incl": true }] },
+    { "t": "optional", "in": 38 },
+    { "t": "string", "checks": [{ "k": "trim" }, { "k": "min_length", "n": 4 }, { "k": "max_length", "n": 128 }] },
+    { "t": "optional", "in": 40 },
+    { "t": "boolean" },
     {
       "t": "object",
       "shape": [
@@ -345,89 +140,41 @@
         ["commandId", 49]
       ],
       "catchall": "strict",
+      "checks": [{ "k": "refine", "id": "note_or_report", "msg": "send a note, a report description or both (bank.activity_note_empty)" }]
+    },
+    {
+      "t": "string",
       "checks": [
-        {
-          "k": "refine",
-          "id": "note_or_report",
-          "msg": "send a note, a report description or both (bank.activity_note_empty)"
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 512 }
+      ]
+    },
+    { "t": "optional", "in": 44 },
+    { "t": "pipe", "in": 5, "out": 45 },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 500 }
+      ]
+    },
+    { "t": "optional", "in": 47 },
+    { "t": "pipe", "in": 5, "out": 48 },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 500 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 512
-        }
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 44
-    },
-    {
-      "t": "pipe",
-      "in": 5,
-      "out": 45
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 500
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 47
-    },
-    {
-      "t": "pipe",
-      "in": 5,
-      "out": 48
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 500
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [], "catchall": "strict" },
     {
       "t": "object",
       "shape": [
@@ -437,89 +184,25 @@
       ],
       "catchall": "strict"
     },
+    { "t": "string", "checks": [{ "k": "trim" }, { "k": "min_length", "n": 1 }, { "k": "max_length", "n": 16 }] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "trim" },
+        { "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/" },
+        { "k": "refine", "id": "some_nonzero_digit", "msg": "The amount must be above zero" }
       ]
     },
+    { "t": "string", "checks": [{ "k": "trim" }, { "k": "regex", "src": "/^[A-Za-z]{2}$/" }] },
+    { "t": "object", "shape": [["requestId", 56]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "regex",
-          "src": "/^\\d+(\\.\\d{1,18})?$/"
-        },
-        {
-          "k": "refine",
-          "id": "some_nonzero_digit",
-          "msg": "The amount must be above zero"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z]{2}$/"
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["requestId", 56]],
-      "catchall": "strict"
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["limit", 58]],
-      "catchall": "strict"
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 50,
-          "incl": true
-        }
-      ]
-    },
+    { "t": "object", "shape": [["limit", 58]], "catchall": "strict" },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 50, "incl": true }] },
     {
       "t": "object",
       "shape": [
@@ -537,85 +220,30 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "enum",
-      "values": ["card", "bank_transfer", "pay_by_bank", "wallet_pay"]
-    },
-    {
-      "t": "optional",
-      "in": 63
-    },
+    { "t": "enum", "values": ["card", "bank_transfer", "pay_by_bank", "wallet_pay"] },
+    { "t": "optional", "in": 63 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
+    { "t": "optional", "in": 65 },
+    { "t": "string", "checks": [{ "k": "trim" }, { "k": "regex", "src": "/^0x[0-9a-fA-F]{40}$/" }] },
+    { "t": "optional", "in": 67 },
+    { "t": "string", "checks": [{ "k": "trim" }, { "k": "regex", "src": "/^0x[0-9a-fA-F]{130}$/" }] },
     {
-      "t": "optional",
-      "in": 65
+      "t": "string",
+      "checks": [{ "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/", "msg": "amount must be an unsigned decimal string (max 18dp)" }]
     },
+    { "t": "object", "shape": [["ruleId", 70]] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "regex",
-          "src": "/^0x[0-9a-fA-F]{40}$/"
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 67
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "regex",
-          "src": "/^0x[0-9a-fA-F]{130}$/"
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^\\d+(\\.\\d{1,18})?$/",
-          "msg": "amount must be an unsigned decimal string (max 18dp)"
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["ruleId", 70]]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -629,30 +257,17 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 75
-    },
+    { "t": "optional", "in": 75 },
     {
       "t": "object",
       "shape": [
@@ -660,40 +275,13 @@
         ["targetSpaceId", 78]
       ]
     },
-    {
-      "t": "optional",
-      "in": 77
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 79
-    },
+    { "t": "optional", "in": 77 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
+    { "t": "optional", "in": 79 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -707,42 +295,17 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 83
-    },
+    { "t": "optional", "in": 83 },
+    { "t": "string", "checks": [{ "k": "length_equals", "n": 2 }] },
+    { "t": "object", "shape": [["id", 85]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "length_equals",
-          "n": 2
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["id", 85]],
-      "catchall": "strict"
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -754,51 +317,16 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "optional",
-      "in": 88
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 100,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 90
-    },
-    {
-      "t": "enum",
-      "values": ["submitted", "accepted", "paid", "failed", "returned"]
-    },
-    {
-      "t": "optional",
-      "in": 92
-    },
+    { "t": "optional", "in": 88 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 100, "incl": true }] },
+    { "t": "optional", "in": 90 },
+    { "t": "enum", "values": ["submitted", "accepted", "paid", "failed", "returned"] },
+    { "t": "optional", "in": 92 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 512
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 512 }
       ]
     },
     {
@@ -812,27 +340,15 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
     {
@@ -843,36 +359,19 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "optional",
-      "in": 98
-    },
+    { "t": "optional", "in": 98 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 512
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 512 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["id", 100]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["id", 100]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -890,92 +389,47 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 128 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
     {
       "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^\\d+(\\.\\d{1,18})?$/",
-          "msg": "amount must be an unsigned decimal string (max 18dp)"
-        }
-      ]
+      "checks": [{ "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/", "msg": "amount must be an unsigned decimal string (max 18dp)" }]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 108
-    },
+    { "t": "optional", "in": 108 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["id", 110]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["id", 110]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -996,43 +450,24 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "enum",
-      "values": ["weekly", "monthly"]
-    },
+    { "t": "enum", "values": ["weekly", "monthly"] },
     {
       "t": "string",
       "checks": [
@@ -1043,10 +478,7 @@
         }
       ]
     },
-    {
-      "t": "optional",
-      "in": 118
-    },
+    { "t": "optional", "in": 118 },
     {
       "t": "string",
       "checks": [
@@ -1057,64 +489,22 @@
         }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["limit", 87]],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [["id", 121]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["limit", 87]], "catchall": "strict" },
+    { "t": "object", "shape": [["id", 121]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["limit", 123]],
-      "catchall": "strict"
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 50,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 125
-    },
+    { "t": "object", "shape": [["limit", 123]], "catchall": "strict" },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 50, "incl": true }] },
+    { "t": "optional", "in": 125 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
     {
@@ -1128,24 +518,14 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
     {
@@ -1160,69 +540,27 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 134
-    },
-    {
-      "t": "object",
-      "shape": [["limit", 135]]
-    },
-    {
-      "t": "optional",
-      "in": 136
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
+    { "t": "optional", "in": 134 },
+    { "t": "object", "shape": [["limit", 135]] },
+    { "t": "optional", "in": 136 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
@@ -1236,64 +574,22 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 141
-    },
-    {
-      "t": "enum",
-      "values": ["virtual"]
-    },
-    {
-      "t": "optional",
-      "in": 143
-    },
-    {
-      "t": "object",
-      "shape": [["limit", 144]]
-    },
-    {
-      "t": "optional",
-      "in": 145
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
+    { "t": "optional", "in": 141 },
+    { "t": "enum", "values": ["virtual"] },
+    { "t": "optional", "in": 143 },
+    { "t": "object", "shape": [["limit", 144]] },
+    { "t": "optional", "in": 145 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
@@ -1304,35 +600,11 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 149
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
+    { "t": "optional", "in": 149 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
@@ -1344,53 +616,16 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "enum",
-      "values": ["active", "frozen", "closed"]
-    },
+    { "t": "enum", "values": ["active", "frozen", "closed"] },
+    { "t": "string", "checks": [{ "k": "trim" }, { "k": "min_length", "n": 1 }, { "k": "max_length", "n": 16 }] },
+    { "t": "string", "checks": [{ "k": "trim" }, { "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/" }] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "regex",
-          "src": "/^\\d+(\\.\\d{1,18})?$/"
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -1405,42 +640,12 @@
       ],
       "catchall": "strict"
     },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^convert-cash:[A-Za-z0-9]{1,64}:[A-Za-z0-9_-]{8,80}$/" }] },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Z]{3}$/" }] },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Z0-9]{2,16}$/" }] },
     {
       "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^convert-cash:[A-Za-z0-9]{1,64}:[A-Za-z0-9_-]{8,80}$/"
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Z]{3}$/"
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Z0-9]{2,16}$/"
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^\\d+(\\.\\d{1,18})?$/",
-          "msg": "amount must be an unsigned decimal string (max 18dp)"
-        }
-      ]
+      "checks": [{ "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/", "msg": "amount must be an unsigned decimal string (max 18dp)" }]
     },
     {
       "t": "object",
@@ -1453,40 +658,14 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^0x[0-9a-fA-F]{40}$/"
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["legKey", 157]],
-      "catchall": "strict"
-    },
-    {
-      "t": "default",
-      "in": 166,
-      "value": {}
-    },
-    {
-      "t": "object",
-      "shape": [],
-      "catchall": "strict"
-    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^0x[0-9a-fA-F]{40}$/" }] },
+    { "t": "object", "shape": [["legKey", 157]], "catchall": "strict" },
+    { "t": "default", "in": 166, "value": {} },
+    { "t": "object", "shape": [], "catchall": "strict" },
     {
       "t": "object",
       "shape": [
@@ -1495,22 +674,8 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z0-9]{2,16}$/"
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 4
-    },
+    { "t": "string", "checks": [{ "k": "trim" }, { "k": "regex", "src": "/^[A-Za-z0-9]{2,16}$/" }] },
+    { "t": "optional", "in": 4 },
     {
       "t": "object",
       "shape": [
@@ -1521,27 +686,15 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 32
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 32 }
       ]
     },
     {
@@ -1553,23 +706,9 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "optional",
-      "in": 175
-    },
-    {
-      "t": "nullable",
-      "in": 176
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 80
-        }
-      ]
-    },
+    { "t": "optional", "in": 175 },
+    { "t": "nullable", "in": 176 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 80 }] },
     {
       "t": "object",
       "shape": [
@@ -1580,42 +719,10 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 0,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 9999,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "nullable",
-      "in": 180
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 80
-        }
-      ]
-    },
-    {
-      "t": "default",
-      "in": 182,
-      "value": {}
-    },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }, { "k": "lt", "v": 9999, "incl": true }] },
+    { "t": "nullable", "in": 180 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 80 }] },
+    { "t": "default", "in": 182, "value": {} },
     {
       "t": "object",
       "shape": [
@@ -1624,22 +731,9 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "optional",
-      "in": 171
-    },
-    {
-      "t": "optional",
-      "in": 172
-    },
-    {
-      "t": "default",
-      "in": 186,
-      "value": {
-        "offset": 0,
-        "limit": 50
-      }
-    },
+    { "t": "optional", "in": 171 },
+    { "t": "optional", "in": 172 },
+    { "t": "default", "in": 186, "value": { "offset": 0, "limit": 50 } },
     {
       "t": "object",
       "shape": [
@@ -1652,18 +746,9 @@
         ["limit", 197]
       ]
     },
-    {
-      "t": "optional",
-      "in": 171
-    },
-    {
-      "t": "optional",
-      "in": 172
-    },
-    {
-      "t": "optional",
-      "in": 190
-    },
+    { "t": "optional", "in": 171 },
+    { "t": "optional", "in": 172 },
+    { "t": "optional", "in": 190 },
     {
       "t": "enum",
       "values": [
@@ -1680,86 +765,26 @@
         "needs_review"
       ]
     },
-    {
-      "t": "optional",
-      "in": 192
-    },
+    { "t": "optional", "in": 192 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 194
-    },
+    { "t": "optional", "in": 194 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 256
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 256 }
       ]
     },
-    {
-      "t": "default",
-      "in": 196,
-      "value": 0
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 0,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 1000000,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "default",
-      "in": 198,
-      "value": 50
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
+    { "t": "default", "in": 196, "value": 0 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }, { "k": "lt", "v": 1000000, "incl": true }] },
+    { "t": "default", "in": 198, "value": 50 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
@@ -1771,21 +796,13 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -1799,39 +816,12 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 205
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 207
-    },
+    { "t": "optional", "in": 205 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
+    { "t": "optional", "in": 207 },
     {
       "t": "string",
       "checks": [
@@ -1849,49 +839,17 @@
         ["limit", 211]
       ]
     },
-    {
-      "t": "optional",
-      "in": 210
-    },
+    { "t": "optional", "in": 210 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 212
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 214
-    },
+    { "t": "optional", "in": 212 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
+    { "t": "optional", "in": 214 },
     {
       "t": "object",
       "shape": [
@@ -1899,40 +857,13 @@
         ["poolId", 217]
       ]
     },
-    {
-      "t": "optional",
-      "in": 216
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 218
-    },
+    { "t": "optional", "in": 216 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
+    { "t": "optional", "in": 218 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -1945,73 +876,27 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 222
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 224
-    },
-    {
-      "t": "object",
-      "shape": [["region", 225]],
-      "catchall": "strict"
-    },
-    {
-      "t": "optional",
-      "in": 226
-    },
+    { "t": "optional", "in": 222 },
+    { "t": "boolean" },
+    { "t": "optional", "in": 224 },
+    { "t": "object", "shape": [["region", 225]], "catchall": "strict" },
+    { "t": "optional", "in": 226 },
+    { "t": "string", "checks": [{ "k": "trim" }, { "k": "regex", "src": "/^[A-Za-z]{2}$/" }] },
+    { "t": "object", "shape": [["id", 228]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z]{2}$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["id", 228]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["id", 230]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["id", 230]],
-      "catchall": "strict"
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -2027,50 +912,28 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 200
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 200 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 3
-        },
-        {
-          "k": "max_length",
-          "n": 100
-        }
+        { "k": "min_length", "n": 3 },
+        { "k": "max_length", "n": 100 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 4
-        },
-        {
-          "k": "max_length",
-          "n": 40000000
-        }
+        { "k": "min_length", "n": 4 },
+        { "k": "max_length", "n": 40000000 }
       ]
     },
     {
@@ -2081,63 +944,22 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "optional",
-      "in": 238
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 100,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 240
-    },
+    { "t": "optional", "in": 238 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 100, "incl": true }] },
+    { "t": "optional", "in": 240 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 512
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 512 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["limit", 87]],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [["id", 243]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["limit", 87]], "catchall": "strict" },
+    { "t": "object", "shape": [["id", 243]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -2153,48 +975,25 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 500
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 500 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 248
-    },
+    { "t": "optional", "in": 248 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 1000
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 1000 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["limit", 87]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["limit", 87]], "catchall": "strict" },
     {
       "t": "object",
       "shape": [
@@ -2206,46 +1005,24 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 6
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 6 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["sendId", 254]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["sendId", 254]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["limit", 87]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["limit", 87]], "catchall": "strict" },
     {
       "t": "object",
       "shape": [
@@ -2257,54 +1034,28 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["sendId", 260]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["sendId", 260]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["sendId", 262]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["sendId", 262]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -2318,39 +1069,21 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 1000
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 1000 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["sendId", 267]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["sendId", 267]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -2365,37 +1098,19 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
     {
       "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^\\d+(\\.\\d{1,18})?$/",
-          "msg": "amount must be an unsigned decimal string (max 18dp)"
-        }
-      ]
+      "checks": [{ "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/", "msg": "amount must be an unsigned decimal string (max 18dp)" }]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 3
-        },
-        {
-          "k": "max_length",
-          "n": 8
-        }
+        { "k": "min_length", "n": 3 },
+        { "k": "max_length", "n": 8 }
       ]
     },
     {
@@ -2409,24 +1124,14 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 500
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 500 }
       ]
     },
     {
@@ -2444,82 +1149,30 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 128 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 140
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 140 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "length_equals",
-          "n": 2
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 281
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 11
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 283
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 64
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["limit", 237]],
-      "catchall": "strict"
-    },
+    { "t": "string", "checks": [{ "k": "length_equals", "n": 2 }] },
+    { "t": "optional", "in": 281 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 11 }] },
+    { "t": "optional", "in": 283 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
+    { "t": "object", "shape": [["limit", 237]], "catchall": "strict" },
     {
       "t": "object",
       "shape": [
@@ -2531,11 +1184,7 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -2549,29 +1198,12 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 290
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 11
-        }
-      ]
-    },
+    { "t": "optional", "in": 290 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 11 }] },
     {
       "t": "object",
       "shape": [
@@ -2591,198 +1223,69 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 3
-        },
-        {
-          "k": "max_length",
-          "n": 8
-        }
+        { "k": "min_length", "n": 3 },
+        { "k": "max_length", "n": 8 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
+    { "t": "string", "checks": [{ "k": "length_equals", "n": 2 }] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "length_equals",
-          "n": 2
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
+    { "t": "optional", "in": 298 },
+    { "t": "record", "key": 299, "value": 300 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 200 }] },
+    { "t": "optional", "in": 302 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 298
-    },
-    {
-      "t": "record",
-      "key": 299,
-      "value": 300
-    },
+    { "t": "optional", "in": 304 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
+    { "t": "object", "shape": [["transferId", 306]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "max_length",
-          "n": 200
-        }
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 302
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 304
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["transferId", 306]],
-      "catchall": "strict"
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["strangers", 308]],
-      "catchall": "strict"
-    },
-    {
-      "t": "enum",
-      "values": ["pay_in", "hold"]
-    },
-    {
-      "t": "optional",
-      "in": 310
-    },
-    {
-      "t": "nullable",
-      "in": 311
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 313
-    },
-    {
-      "t": "nullable",
-      "in": 314
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 316
-    },
-    {
-      "t": "nullable",
-      "in": 317
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 319
-    },
+    { "t": "object", "shape": [["strangers", 308]], "catchall": "strict" },
+    { "t": "enum", "values": ["pay_in", "hold"] },
+    { "t": "optional", "in": 310 },
+    { "t": "nullable", "in": 311 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "optional", "in": 313 },
+    { "t": "nullable", "in": 314 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "optional", "in": 316 },
+    { "t": "nullable", "in": 317 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "optional", "in": 319 },
     {
       "t": "object",
       "shape": [
@@ -2790,45 +1293,16 @@
         ["historyLimit", 322]
       ]
     },
-    {
-      "t": "optional",
-      "in": 321
-    },
+    { "t": "optional", "in": 321 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 32
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 32 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 323
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
+    { "t": "optional", "in": 323 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
@@ -2849,88 +1323,38 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 4
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 4 },
+        { "k": "max_length", "n": 128 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 328
-    },
+    { "t": "optional", "in": 328 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 330
-    },
+    { "t": "optional", "in": 330 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 332
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z]{2}$/"
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 334
-    },
-    {
-      "t": "enum",
-      "values": ["card-present", "online", "contactless", "atm", "foreign"]
-    },
-    {
-      "t": "optional",
-      "in": 336
-    },
-    {
-      "t": "boolean"
-    },
+    { "t": "optional", "in": 332 },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z]{2}$/" }] },
+    { "t": "optional", "in": 334 },
+    { "t": "enum", "values": ["card-present", "online", "contactless", "atm", "foreign"] },
+    { "t": "optional", "in": 336 },
+    { "t": "boolean" },
     {
       "t": "object",
       "shape": [
@@ -2945,24 +1369,14 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 4
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 4 },
+        { "k": "max_length", "n": 128 }
       ]
     },
     {
@@ -2978,24 +1392,14 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 4
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 4 },
+        { "k": "max_length", "n": 128 }
       ]
     },
     {
@@ -3011,24 +1415,14 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 4
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 4 },
+        { "k": "max_length", "n": 128 }
       ]
     },
     {
@@ -3044,79 +1438,31 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 350
-    },
+    { "t": "optional", "in": 350 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
-    {
-      "t": "default",
-      "in": 352,
-      "value": 50
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["userId", 354]],
-      "catchall": "strict"
-    },
+    { "t": "default", "in": 352, "value": 50 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
+    { "t": "object", "shape": [["userId", 354]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -3130,48 +1476,16 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 358
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["userId", 360]],
-      "catchall": "strict"
-    },
+    { "t": "optional", "in": 358 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
+    { "t": "object", "shape": [["userId", 360]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -3185,31 +1499,10 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
@@ -3220,45 +1513,16 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 500,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 367
-    },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 500, "incl": true }] },
+    { "t": "optional", "in": 367 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 256
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 256 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 369
-    },
+    { "t": "optional", "in": 369 },
     {
       "t": "object",
       "shape": [
@@ -3270,85 +1534,24 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 32
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 32 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 256
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 256 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 373
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 375
-    },
-    {
-      "t": "object",
-      "shape": [["limit", 376]]
-    },
-    {
-      "t": "optional",
-      "in": 377
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 379
-    },
+    { "t": "optional", "in": 373 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
+    { "t": "optional", "in": 375 },
+    { "t": "object", "shape": [["limit", 376]] },
+    { "t": "optional", "in": 377 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
+    { "t": "optional", "in": 379 },
     {
       "t": "object",
       "shape": [
@@ -3356,45 +1559,16 @@
         ["historyLimit", 382]
       ]
     },
-    {
-      "t": "optional",
-      "in": 381
-    },
+    { "t": "optional", "in": 381 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 383
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
+    { "t": "optional", "in": 383 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
@@ -3408,76 +1582,24 @@
     },
     {
       "t": "string",
-      "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "regex",
-          "src": "/^[A-Z0-9]{2,16}$/",
-          "msg": "asset code in capitals, as the ledger names it"
-        }
-      ]
+      "checks": [{ "k": "trim" }, { "k": "regex", "src": "/^[A-Z0-9]{2,16}$/", "msg": "asset code in capitals, as the ledger names it" }]
     },
     {
       "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^\\d+(\\.\\d{1,18})?$/",
-          "msg": "amount must be an unsigned decimal string (max 18dp)"
-        }
-      ]
+      "checks": [{ "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/", "msg": "amount must be an unsigned decimal string (max 18dp)" }]
     },
-    {
-      "t": "optional",
-      "in": 388
-    },
-    {
-      "t": "nullable",
-      "in": 389
-    },
+    { "t": "optional", "in": 388 },
+    { "t": "nullable", "in": 389 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "optional", "in": 391 },
+    { "t": "nullable", "in": 392 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "object", "shape": [["transferId", 394]] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 391
-    },
-    {
-      "t": "nullable",
-      "in": 392
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["transferId", 394]]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
       ]
     },
     {
@@ -3492,14 +1614,8 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
       ]
     },
     {
@@ -3517,72 +1633,20 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 32
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 32 }
       ]
     },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 0,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "string"
-    },
-    {
-      "t": "optional",
-      "in": 404
-    },
-    {
-      "t": "nullable",
-      "in": 405
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 407
-    },
-    {
-      "t": "nullable",
-      "in": 408
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
+    { "t": "boolean" },
+    { "t": "boolean" },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }] },
+    { "t": "string" },
+    { "t": "optional", "in": 404 },
+    { "t": "nullable", "in": 405 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "optional", "in": 407 },
+    { "t": "nullable", "in": 408 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
     {
       "t": "object",
       "shape": [
@@ -3597,63 +1661,18 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "enum",
-      "values": ["frozen", "active"]
-    },
-    {
-      "t": "string"
-    },
-    {
-      "t": "optional",
-      "in": 414
-    },
-    {
-      "t": "nullable",
-      "in": 415
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 417
-    },
-    {
-      "t": "nullable",
-      "in": 418
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        }
-      ]
-    },
+    { "t": "enum", "values": ["frozen", "active"] },
+    { "t": "string" },
+    { "t": "optional", "in": 414 },
+    { "t": "nullable", "in": 415 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "optional", "in": 417 },
+    { "t": "nullable", "in": 418 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "string", "checks": [{ "k": "min_length", "n": 1 }] },
     {
       "t": "object",
       "shape": [
@@ -3670,88 +1689,26 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 32
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 32 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 256
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 256 }
       ]
     },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 0,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 500
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 427
-    },
-    {
-      "t": "nullable",
-      "in": 428
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 430
-    },
-    {
-      "t": "nullable",
-      "in": 431
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
+    { "t": "boolean" },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }] },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 500 }] },
+    { "t": "optional", "in": 427 },
+    { "t": "nullable", "in": 428 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "optional", "in": 430 },
+    { "t": "nullable", "in": 431 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
     {
       "t": "object",
       "shape": [
@@ -3766,113 +1723,26 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "array",
-      "el": 435,
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 5
-        }
-      ]
-    },
-    {
-      "t": "enum",
-      "values": ["bank_move", "card_hold", "card_capture", "card_release", "card_refund"]
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 0,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "string"
-    },
-    {
-      "t": "optional",
-      "in": 439
-    },
-    {
-      "t": "nullable",
-      "in": 440
-    },
+    { "t": "array", "el": 435, "checks": [{ "k": "max_length", "n": 5 }] },
+    { "t": "enum", "values": ["bank_move", "card_hold", "card_capture", "card_release", "card_refund"] },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }] },
+    { "t": "string" },
+    { "t": "optional", "in": 439 },
+    { "t": "nullable", "in": 440 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
+    { "t": "optional", "in": 442 },
+    { "t": "nullable", "in": 443 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 128 }] },
     {
       "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
+      "checks": [{ "k": "regex", "src": "/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/", "msg": "a lower-case uuid" }]
     },
-    {
-      "t": "optional",
-      "in": 442
-    },
-    {
-      "t": "nullable",
-      "in": 443
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/",
-          "msg": "a lower-case uuid"
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["limit", 446]],
-      "catchall": "strict"
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 100,
-          "incl": true
-        }
-      ]
-    },
+    { "t": "object", "shape": [["limit", 446]], "catchall": "strict" },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 100, "incl": true }] },
     {
       "t": "object",
       "shape": [
@@ -3883,25 +1753,8 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Z0-9]{2,16}$/"
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^0x[0-9a-f]{40}$/",
-          "msg": "a lower-case EVM address"
-        }
-      ]
-    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Z0-9]{2,16}$/" }] },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^0x[0-9a-f]{40}$/", "msg": "a lower-case EVM address" }] },
     {
       "t": "object",
       "shape": [
@@ -3910,15 +1763,7 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^0x[0-9a-fA-F]{64}$/"
-        }
-      ]
-    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^0x[0-9a-fA-F]{64}$/" }] },
     {
       "t": "object",
       "shape": [
@@ -3931,15 +1776,7 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^0x[0-9a-fA-F]{130}$/"
-        }
-      ]
-    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^0x[0-9a-fA-F]{130}$/" }] },
     {
       "t": "object",
       "shape": [
@@ -3953,36 +1790,16 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 160
-        }
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 160 }
       ]
     },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^0x[0-9a-fA-F]{40}$/" }] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "regex",
-          "src": "/^0x[0-9a-fA-F]{40}$/"
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 80
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 80 }
       ]
     },
     {
@@ -3993,22 +1810,12 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "enum",
-      "values": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
-    },
-    {
-      "t": "object",
-      "shape": [["requestId", 461]]
-    },
+    { "t": "enum", "values": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] },
+    { "t": "object", "shape": [["requestId", 461]] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -4025,48 +1832,19 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^\\d+(\\.\\d{1,18})?$/"
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 467
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 140
-        }
-      ]
-    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/" }] },
+    { "t": "optional", "in": 467 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 140 }] },
     {
       "t": "string",
       "checks": [
@@ -4080,14 +1858,8 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
       ]
     },
     {
@@ -4098,40 +1870,11 @@
         ["limit", 474]
       ]
     },
-    {
-      "t": "enum",
-      "values": ["incoming", "outgoing"]
-    },
-    {
-      "t": "optional",
-      "in": 473
-    },
-    {
-      "t": "enum",
-      "values": ["open", "paid", "declined", "cancelled", "expired"]
-    },
-    {
-      "t": "optional",
-      "in": 475
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 100,
-          "incl": true
-        }
-      ]
-    },
+    { "t": "enum", "values": ["incoming", "outgoing"] },
+    { "t": "optional", "in": 473 },
+    { "t": "enum", "values": ["open", "paid", "declined", "cancelled", "expired"] },
+    { "t": "optional", "in": 475 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 100, "incl": true }] },
     {
       "t": "object",
       "shape": [
@@ -4142,11 +1885,7 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -4160,24 +1899,12 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "enum",
-      "values": ["scam", "spam", "harassment", "other"]
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 483
-    },
+    { "t": "enum", "values": ["scam", "spam", "harassment", "other"] },
+    { "t": "boolean" },
+    { "t": "optional", "in": 483 },
     {
       "t": "object",
       "shape": [
@@ -4187,51 +1914,23 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "optional",
-      "in": 485
-    },
-    {
-      "t": "enum",
-      "values": ["all", "main"]
-    },
-    {
-      "t": "optional",
-      "in": 487
-    },
-    {
-      "t": "union",
-      "options": [488, 489]
-    },
-    {
-      "t": "literal",
-      "values": ["main"]
-    },
+    { "t": "optional", "in": 485 },
+    { "t": "enum", "values": ["all", "main"] },
+    { "t": "optional", "in": 487 },
+    { "t": "union", "options": [488, 489] },
+    { "t": "literal", "values": ["main"] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 491
-    },
+    { "t": "optional", "in": 491 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
     {
@@ -4247,78 +1946,29 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 495
-    },
-    {
-      "t": "union",
-      "options": [496, 497]
-    },
-    {
-      "t": "literal",
-      "values": ["main"]
-    },
+    { "t": "optional", "in": 495 },
+    { "t": "union", "options": [496, 497] },
+    { "t": "literal", "values": ["main"] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 499
-    },
+    { "t": "optional", "in": 499 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
-    {
-      "t": "default",
-      "in": 501,
-      "value": 50
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
+    { "t": "default", "in": 501, "value": 50 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
@@ -4337,14 +1987,8 @@
         }
       ]
     },
-    {
-      "t": "optional",
-      "in": 503
-    },
-    {
-      "t": "optional",
-      "in": 506
-    },
+    { "t": "optional", "in": 503 },
+    { "t": "optional", "in": 506 },
     {
       "t": "object",
       "shape": [
@@ -4354,111 +1998,52 @@
         ["scope", 513]
       ]
     },
-    {
-      "t": "optional",
-      "in": 508
-    },
+    { "t": "optional", "in": 508 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 510
-    },
-    {
-      "t": "enum",
-      "values": ["usd", "btc"]
-    },
-    {
-      "t": "optional",
-      "in": 512
-    },
+    { "t": "optional", "in": 510 },
+    { "t": "enum", "values": ["usd", "btc"] },
+    { "t": "optional", "in": 512 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 2
-        },
-        {
-          "k": "max_length",
-          "n": 8
-        }
+        { "k": "min_length", "n": 2 },
+        { "k": "max_length", "n": 8 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 514
-    },
+    { "t": "optional", "in": 514 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["token", 516]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["token", 516]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 256
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 256 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["destinationId", 518]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["destinationId", 518]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["destinationId", 520]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["destinationId", 520]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -4472,46 +2057,23 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 256
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 256 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 524
-    },
+    { "t": "optional", "in": 524 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 2
-        },
-        {
-          "k": "max_length",
-          "n": 32
-        }
+        { "k": "min_length", "n": 2 },
+        { "k": "max_length", "n": 32 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["destinationId", 526]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["destinationId", 526]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -4525,39 +2087,21 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 200
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 200 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["destinationId", 531]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["destinationId", 531]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -4570,24 +2114,14 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
     {
@@ -4601,24 +2135,14 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
     {
@@ -4636,79 +2160,41 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 2
-        },
-        {
-          "k": "max_length",
-          "n": 32
-        }
+        { "k": "min_length", "n": 2 },
+        { "k": "max_length", "n": 32 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 256
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 256 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 543
-    },
+    { "t": "optional", "in": 543 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 546
-    },
-    {
-      "t": "boolean"
-    },
+    { "t": "optional", "in": 546 },
+    { "t": "boolean" },
     {
       "t": "object",
       "shape": [
@@ -4722,45 +2208,17 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z0-9]{1,16}$/" }] },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[a-z0-9][a-z0-9_-]{1,31}$/" }] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z0-9]{1,16}$/"
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[a-z0-9][a-z0-9_-]{1,31}$/"
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 256
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 256 }
       ]
     },
     {
@@ -4774,48 +2232,24 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        },
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z0-9._:-]+$/"
-        }
+        { "k": "trim" },
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 },
+        { "k": "regex", "src": "/^[A-Za-z0-9._:-]+$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["inviteId", 556]]
-    },
+    { "t": "object", "shape": [["inviteId", 556]] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -4829,88 +2263,32 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 560
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 562
-    },
+    { "t": "optional", "in": 560 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
+    { "t": "optional", "in": 562 },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[1-9][0-9]{0,17}$/" }] },
+    { "t": "object", "shape": [["inviteId", 564]] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "regex",
-          "src": "/^[1-9][0-9]{0,17}$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["inviteId", 564]]
-    },
+    { "t": "object", "shape": [["inviteId", 566]] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["inviteId", 566]]
-    },
+    { "t": "object", "shape": [["spaceId", 568]] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["spaceId", 568]]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -4926,65 +2304,25 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 573
-    },
+    { "t": "optional", "in": 573 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
+    { "t": "optional", "in": 575 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 320 }] },
+    { "t": "enum", "values": ["contributor", "viewer"] },
+    { "t": "object", "shape": [["spaceId", 578]] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "max_length",
-          "n": 64
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 575
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 320
-        }
-      ]
-    },
-    {
-      "t": "enum",
-      "values": ["contributor", "viewer"]
-    },
-    {
-      "t": "object",
-      "shape": [["spaceId", 578]]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -4997,49 +2335,18 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["limit", 583]]
-    },
-    {
-      "t": "optional",
-      "in": 584
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
+    { "t": "object", "shape": [["limit", 583]] },
+    { "t": "optional", "in": 584 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
@@ -5050,53 +2357,28 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["spaceId", 589]]
-    },
+    { "t": "object", "shape": [["spaceId", 589]] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["sorterId", 591]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["sorterId", 591]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -5111,41 +2393,16 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
-      ]
-    },
+    { "t": "string", "checks": [{ "k": "trim" }, { "k": "min_length", "n": 1 }, { "k": "max_length", "n": 16 }] },
     {
       "t": "array",
       "el": 596,
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 10
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 10 }
       ]
     },
     {
@@ -5159,21 +2416,10 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        }
-      ]
-    },
+    { "t": "number", "checks": [{ "k": "int" }] },
     {
       "t": "object",
       "shape": [
@@ -5185,71 +2431,29 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 50,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["spaceId", 603]]
-    },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 50, "incl": true }] },
+    { "t": "object", "shape": [["spaceId", 603]] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["spaceId", 605]]
-    },
+    { "t": "object", "shape": [["spaceId", 605]] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["spaceId", 607]]
-    },
+    { "t": "object", "shape": [["spaceId", 607]] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -5264,37 +2468,19 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 68
-    },
-    {
-      "t": "optional",
-      "in": 613
-    },
+    { "t": "optional", "in": 68 },
+    { "t": "optional", "in": 613 },
     {
       "t": "string",
       "checks": [
@@ -5312,75 +2498,29 @@
         ["limit", 617]
       ]
     },
-    {
-      "t": "optional",
-      "in": 616
-    },
+    { "t": "optional", "in": 616 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 618
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["userId", 620]],
-      "catchall": "strict"
-    },
+    { "t": "optional", "in": 618 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
+    { "t": "object", "shape": [["userId", 620]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["spaceId", 622]]
-    },
+    { "t": "object", "shape": [["spaceId", 622]] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -5393,16 +2533,10 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "boolean"
-    },
+    { "t": "boolean" },
     {
       "t": "object",
       "shape": [
@@ -5413,17 +2547,10 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "nullable",
-      "in": 68
-    },
+    { "t": "nullable", "in": 68 },
     {
       "t": "object",
       "shape": [
@@ -5434,11 +2561,7 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -5483,49 +2606,24 @@
         }
       ]
     },
-    {
-      "t": "optional",
-      "in": 636
-    },
+    { "t": "optional", "in": 636 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 638
-    },
+    { "t": "optional", "in": 638 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "enum",
-      "values": ["csv", "pdf"]
-    },
-    {
-      "t": "optional",
-      "in": 641
-    },
-    {
-      "t": "enum",
-      "values": ["statement", "ledger", "trades", "balances"]
-    },
+    { "t": "enum", "values": ["csv", "pdf"] },
+    { "t": "optional", "in": 641 },
+    { "t": "enum", "values": ["statement", "ledger", "trades", "balances"] },
     {
       "t": "object",
       "shape": [
@@ -5555,21 +2653,12 @@
         }
       ]
     },
-    {
-      "t": "optional",
-      "in": 646
-    },
+    { "t": "optional", "in": 646 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
     {
@@ -5584,25 +2673,11 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Z0-9]{2,16}$/"
-        }
-      ]
-    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Z0-9]{2,16}$/" }] },
     {
       "t": "object",
       "shape": [
@@ -5626,167 +2701,43 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "optional",
-      "in": 652
-    },
-    {
-      "t": "readonly",
-      "in": 653
-    },
-    {
-      "t": "array",
-      "el": 654,
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 6
-        }
-      ]
-    },
-    {
-      "t": "enum",
-      "values": ["currencies", "spaces", "pots", "joint", "phone_wallet", "cash_leg"]
-    },
-    {
-      "t": "optional",
-      "in": 656
-    },
-    {
-      "t": "enum",
-      "values": ["known", "unknown"]
-    },
-    {
-      "t": "optional",
-      "in": 658
-    },
-    {
-      "t": "enum",
-      "values": ["none", "required"]
-    },
-    {
-      "t": "optional",
-      "in": 660
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 662
-    },
-    {
-      "t": "enum",
-      "values": ["live", "stale", "unknown"]
-    },
-    {
-      "t": "optional",
-      "in": 664
-    },
-    {
-      "t": "enum",
-      "values": ["live", "expired"]
-    },
-    {
-      "t": "optional",
-      "in": 666
-    },
-    {
-      "t": "enum",
-      "values": ["known", "unknown"]
-    },
-    {
-      "t": "optional",
-      "in": 668
-    },
-    {
-      "t": "enum",
-      "values": ["on", "off"]
-    },
-    {
-      "t": "optional",
-      "in": 670
-    },
-    {
-      "t": "enum",
-      "values": ["answered", "lost"]
-    },
-    {
-      "t": "optional",
-      "in": 672
-    },
-    {
-      "t": "enum",
-      "values": ["live", "expired"]
-    },
-    {
-      "t": "optional",
-      "in": 674
-    },
-    {
-      "t": "enum",
-      "values": ["none", "unlisted"]
-    },
-    {
-      "t": "optional",
-      "in": 676
-    },
-    {
-      "t": "enum",
-      "values": ["none", "issued"]
-    },
-    {
-      "t": "optional",
-      "in": 678
-    },
-    {
-      "t": "enum",
-      "values": ["reported", "not_reported"]
-    },
-    {
-      "t": "optional",
-      "in": 680
-    },
-    {
-      "t": "enum",
-      "values": ["live", "expired"]
-    },
-    {
-      "t": "optional",
-      "in": 682
-    },
-    {
-      "t": "enum",
-      "values": ["none", "test"]
-    },
-    {
-      "t": "optional",
-      "in": 684
-    },
-    {
-      "t": "nullable",
-      "in": 685
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "regex",
-          "src": "/^TEST \\P{Cc}{1,120}$/u"
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 687
-    },
-    {
-      "t": "enum",
-      "values": ["answered", "held"]
-    },
+    { "t": "optional", "in": 652 },
+    { "t": "readonly", "in": 653 },
+    { "t": "array", "el": 654, "checks": [{ "k": "max_length", "n": 6 }] },
+    { "t": "enum", "values": ["currencies", "spaces", "pots", "joint", "phone_wallet", "cash_leg"] },
+    { "t": "optional", "in": 656 },
+    { "t": "enum", "values": ["known", "unknown"] },
+    { "t": "optional", "in": 658 },
+    { "t": "enum", "values": ["none", "required"] },
+    { "t": "optional", "in": 660 },
+    { "t": "boolean" },
+    { "t": "optional", "in": 662 },
+    { "t": "enum", "values": ["live", "stale", "unknown"] },
+    { "t": "optional", "in": 664 },
+    { "t": "enum", "values": ["live", "expired"] },
+    { "t": "optional", "in": 666 },
+    { "t": "enum", "values": ["known", "unknown"] },
+    { "t": "optional", "in": 668 },
+    { "t": "enum", "values": ["on", "off"] },
+    { "t": "optional", "in": 670 },
+    { "t": "enum", "values": ["answered", "lost"] },
+    { "t": "optional", "in": 672 },
+    { "t": "enum", "values": ["live", "expired"] },
+    { "t": "optional", "in": 674 },
+    { "t": "enum", "values": ["none", "unlisted"] },
+    { "t": "optional", "in": 676 },
+    { "t": "enum", "values": ["none", "issued"] },
+    { "t": "optional", "in": 678 },
+    { "t": "enum", "values": ["reported", "not_reported"] },
+    { "t": "optional", "in": 680 },
+    { "t": "enum", "values": ["live", "expired"] },
+    { "t": "optional", "in": 682 },
+    { "t": "enum", "values": ["none", "test"] },
+    { "t": "optional", "in": 684 },
+    { "t": "nullable", "in": 685 },
+    { "t": "string", "checks": [{ "k": "trim" }, { "k": "regex", "src": "/^TEST \\P{Cc}{1,120}$/u" }] },
+    { "t": "optional", "in": 687 },
+    { "t": "enum", "values": ["answered", "held"] },
     {
       "t": "object",
       "shape": [
@@ -5800,41 +2751,17 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
       ]
     },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Z0-9]{2,16}$/" }] },
+    { "t": "enum", "values": ["payment", "payout", "fee"] },
+    { "t": "object", "shape": [["scheduleId", 693]] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Z0-9]{2,16}$/"
-        }
-      ]
-    },
-    {
-      "t": "enum",
-      "values": ["payment", "payout", "fee"]
-    },
-    {
-      "t": "object",
-      "shape": [["scheduleId", 693]]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -5852,100 +2779,49 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 699
-    },
+    { "t": "optional", "in": 699 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 140
-        },
-        {
-          "k": "refine",
-          "id": "no_control_characters",
-          "msg": "note has a control character"
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 140 },
+        { "k": "refine", "id": "no_control_characters", "msg": "note has a control character" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 701
-    },
+    { "t": "optional", "in": 701 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        },
-        {
-          "k": "regex",
-          "src": "/^[\\x20-\\x7E]+$/"
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 },
+        { "k": "regex", "src": "/^[\\x20-\\x7E]+$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["transferId", 703]]
-    },
+    { "t": "object", "shape": [["transferId", 703]] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 705
-    },
+    { "t": "optional", "in": 705 },
     {
       "t": "object",
       "shape": [
@@ -5957,66 +2833,25 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "optional",
-      "in": 707
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 709
-    },
+    { "t": "optional", "in": 707 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
+    { "t": "optional", "in": 709 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16384
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16384 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 711
-    },
+    { "t": "optional", "in": 711 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 713
-    },
+    { "t": "optional", "in": 713 },
     {
       "t": "string",
       "checks": [
@@ -6027,10 +2862,7 @@
         }
       ]
     },
-    {
-      "t": "optional",
-      "in": 715
-    },
+    { "t": "optional", "in": 715 },
     {
       "t": "string",
       "checks": [
@@ -6041,10 +2873,7 @@
         }
       ]
     },
-    {
-      "t": "optional",
-      "in": 717
-    },
+    { "t": "optional", "in": 717 },
     {
       "t": "object",
       "shape": [
@@ -6052,40 +2881,13 @@
         ["toSpaceId", 720]
       ]
     },
-    {
-      "t": "optional",
-      "in": 719
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 200,
-          "incl": true
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 721
-    },
+    { "t": "optional", "in": 719 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
+    { "t": "optional", "in": 721 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -6098,14 +2900,8 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
     {
@@ -6124,27 +2920,16 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "enum",
-      "values": ["daily", "weekly", "monthly", "once"]
-    },
+    { "t": "enum", "values": ["daily", "weekly", "monthly", "once"] },
     {
       "t": "string",
       "checks": [
@@ -6155,10 +2940,7 @@
         }
       ]
     },
-    {
-      "t": "optional",
-      "in": 730
-    },
+    { "t": "optional", "in": 730 },
     {
       "t": "string",
       "checks": [
@@ -6172,11 +2954,7 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -6189,72 +2967,29 @@
         ["amount", 737]
       ],
       "catchall": "strict",
+      "checks": [{ "k": "refine", "id": "two_different_users", "path": ["toUserId"], "msg": "an internal withdrawal names two people" }]
+    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^withdraw:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/" }] },
+    {
+      "t": "string",
       "checks": [
-        {
-          "k": "refine",
-          "id": "two_different_users",
-          "path": ["toUserId"],
-          "msg": "an internal withdrawal names two people"
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "regex",
-          "src": "/^withdraw:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/"
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z0-9]{1,16}$/" }] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z0-9]{1,16}$/"
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^\\d+(\\.\\d{1,18})?$/",
-          "msg": "amounts are positive decimal strings with at most 18 decimal places"
-        },
-        {
-          "k": "refine",
-          "id": "some_nonzero_digit",
-          "msg": "must be greater than zero"
-        }
+        { "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/", "msg": "amounts are positive decimal strings with at most 18 decimal places" },
+        { "k": "refine", "id": "some_nonzero_digit", "msg": "must be greater than zero" }
       ]
     },
     {
@@ -6273,77 +3008,32 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 743
-    },
+    { "t": "optional", "in": 743 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 140 }] },
+    { "t": "optional", "in": 745 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
+    { "t": "optional", "in": 747 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "max_length",
-          "n": 140
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 745
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 64
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 747
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -6374,11 +3064,7 @@
         }
       ]
     },
-    {
-      "t": "dunion",
-      "disc": "action",
-      "options": [752, 758]
-    },
+    { "t": "dunion", "disc": "action", "options": [752, 758] },
     {
       "t": "object",
       "shape": [
@@ -6389,10 +3075,7 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "literal",
-      "values": ["read"]
-    },
+    { "t": "literal", "values": ["read"] },
     {
       "t": "string",
       "checks": [
@@ -6403,19 +3086,8 @@
         }
       ]
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Z0-9]{2,16}$/"
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 757
-    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Z0-9]{2,16}$/" }] },
+    { "t": "optional", "in": 757 },
     {
       "t": "string",
       "checks": [
@@ -6438,10 +3110,7 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "literal",
-      "values": ["collect"]
-    },
+    { "t": "literal", "values": ["collect"] },
     {
       "t": "string",
       "checks": [
@@ -6452,28 +3121,9 @@
         }
       ]
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^\\d{1,30}(\\.\\d{1,18})?$/"
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^agent\\.usage:[^\\s]{1,160}$/"
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 764
-    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^\\d{1,30}(\\.\\d{1,18})?$/" }] },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^agent\\.usage:[^\\s]{1,160}$/" }] },
+    { "t": "optional", "in": 764 },
     {
       "t": "string",
       "checks": [
@@ -6484,38 +3134,8 @@
         }
       ]
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 32
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "trim"
-        },
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
+    { "t": "string", "checks": [{ "k": "trim" }, { "k": "min_length", "n": 1 }, { "k": "max_length", "n": 32 }] },
+    { "t": "string", "checks": [{ "k": "trim" }, { "k": "min_length", "n": 1 }, { "k": "max_length", "n": 128 }] },
     {
       "t": "object",
       "shape": [
@@ -6546,10 +3166,7 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "optional",
-      "in": 68
-    },
+    { "t": "optional", "in": 68 },
     {
       "t": "object",
       "shape": [
@@ -6559,10 +3176,7 @@
         ["idempotencyKey", 469]
       ]
     },
-    {
-      "t": "object",
-      "shape": [["askId", 477]]
-    },
+    { "t": "object", "shape": [["askId", 477]] },
     {
       "t": "object",
       "shape": [
@@ -6570,24 +3184,7 @@
         ["note", 742]
       ]
     },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 1000,
-          "incl": true
-        }
-      ]
-    },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 1000, "incl": true }] },
     {
       "t": "object",
       "shape": [
@@ -6599,18 +3196,9 @@
         ["stepUpApprovalId", 124]
       ]
     },
-    {
-      "t": "object",
-      "shape": [["transferId", 739]]
-    },
-    {
-      "t": "enum",
-      "values": ["open", "declined", "cancelled", "refunded"]
-    },
-    {
-      "t": "optional",
-      "in": 777
-    },
+    { "t": "object", "shape": [["transferId", 739]] },
+    { "t": "enum", "values": ["open", "declined", "cancelled", "refunded"] },
+    { "t": "optional", "in": 777 },
     {
       "t": "object",
       "shape": [
@@ -6636,54 +3224,25 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
       ]
     },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^\\d+(\\.\\d{1,18})?$/"
-        }
-      ]
-    },
-    {
-      "t": "enum",
-      "values": ["even", "exact"]
-    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/" }] },
+    { "t": "enum", "values": ["even", "exact"] },
     {
       "t": "array",
       "el": 786,
       "checks": [
-        {
-          "k": "min_length",
-          "n": 2
-        },
-        {
-          "k": "max_length",
-          "n": 50
-        }
+        { "k": "min_length", "n": 2 },
+        { "k": "max_length", "n": 50 }
       ]
     },
     {
@@ -6697,30 +3256,12 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 783
-    },
-    {
-      "t": "optional",
-      "in": 790
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 140
-        }
-      ]
-    },
+    { "t": "optional", "in": 783 },
+    { "t": "optional", "in": 790 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 140 }] },
     {
       "t": "string",
       "checks": [
@@ -6731,10 +3272,7 @@
         }
       ]
     },
-    {
-      "t": "optional",
-      "in": 793
-    },
+    { "t": "optional", "in": 793 },
     {
       "t": "object",
       "shape": [
@@ -6743,61 +3281,23 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "enum",
-      "values": ["card", "transfer"]
-    },
+    { "t": "enum", "values": ["card", "transfer"] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["splitId", 797]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["splitId", 797]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["limit", 799]],
-      "catchall": "strict"
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 100,
-          "incl": true
-        }
-      ]
-    },
+    { "t": "object", "shape": [["limit", 799]], "catchall": "strict" },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 100, "incl": true }] },
     {
       "t": "object",
       "shape": [
@@ -6809,40 +3309,22 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
       "t": "array",
       "el": 787,
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 50
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 50 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["groupId", 804]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["groupId", 804]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -6858,26 +3340,11 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 60
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 60 }
       ]
     },
-    {
-      "t": "array",
-      "el": 787,
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 50
-        }
-      ]
-    },
+    { "t": "array", "el": 787, "checks": [{ "k": "max_length", "n": 50 }] },
     {
       "t": "object",
       "shape": [
@@ -6894,11 +3361,7 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
     {
@@ -6912,18 +3375,10 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["limit", 799]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["limit", 799]], "catchall": "strict" },
     {
       "t": "object",
       "shape": [
@@ -6936,75 +3391,31 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "enum",
-      "values": ["personal", "one_time"]
-    },
+    { "t": "enum", "values": ["personal", "one_time"] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 8
-        },
-        {
-          "k": "max_length",
-          "n": 64
-        },
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z0-9._:-]+$/"
-        }
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 },
+        { "k": "regex", "src": "/^[A-Za-z0-9._:-]+$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 817
-    },
+    { "t": "optional", "in": 817 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 16
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 819
-    },
+    { "t": "optional", "in": 819 },
     {
       "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^\\d+(\\.\\d{1,18})?$/",
-          "msg": "amount must be an unsigned decimal string (max 18dp)"
-        }
-      ]
+      "checks": [{ "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/", "msg": "amount must be an unsigned decimal string (max 18dp)" }]
     },
-    {
-      "t": "optional",
-      "in": 821
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 140
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 823
-    },
+    { "t": "optional", "in": 821 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 140 }] },
+    { "t": "optional", "in": 823 },
     {
       "t": "string",
       "checks": [
@@ -7015,29 +3426,8 @@
         }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["limit", 825]],
-      "catchall": "strict"
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        },
-        {
-          "k": "gt",
-          "v": 1,
-          "incl": true
-        },
-        {
-          "k": "lt",
-          "v": 100,
-          "incl": true
-        }
-      ]
-    },
+    { "t": "object", "shape": [["limit", 825]], "catchall": "strict" },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 100, "incl": true }] },
     {
       "t": "object",
       "shape": [
@@ -7050,115 +3440,40 @@
       ],
       "catchall": "strict"
     },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[a-z2-7]{20}$/" }] },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "regex",
-          "src": "/^[a-z2-7]{20}$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
+    { "t": "optional", "in": 830 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "optional",
-      "in": 830
-    },
+    { "t": "optional", "in": 819 },
+    { "t": "optional", "in": 821 },
+    { "t": "optional", "in": 834 },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
       ]
     },
-    {
-      "t": "optional",
-      "in": 819
-    },
-    {
-      "t": "optional",
-      "in": 821
-    },
-    {
-      "t": "optional",
-      "in": 834
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "object",
-      "shape": [["linkId", 827]],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [["linkId", 827]],
-      "catchall": "strict"
-    },
-    {
-      "t": "string"
-    },
-    {
-      "t": "object",
-      "shape": [["id", 837]]
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 839
-    },
-    {
-      "t": "object",
-      "shape": [["limit", 840]],
-      "catchall": "strict"
-    },
-    {
-      "t": "number",
-      "checks": [
-        {
-          "k": "int"
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 842
-    },
-    {
-      "t": "object",
-      "shape": [["limit", 843]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["linkId", 827]], "catchall": "strict" },
+    { "t": "object", "shape": [["linkId", 827]], "catchall": "strict" },
+    { "t": "string" },
+    { "t": "object", "shape": [["id", 837]] },
+    { "t": "number", "checks": [{ "k": "int" }] },
+    { "t": "optional", "in": 839 },
+    { "t": "object", "shape": [["limit", 840]], "catchall": "strict" },
+    { "t": "number", "checks": [{ "k": "int" }] },
+    { "t": "optional", "in": 842 },
+    { "t": "object", "shape": [["limit", 843]], "catchall": "strict" },
     {
       "t": "object",
       "shape": [
@@ -7187,70 +3502,23 @@
       "t": "array",
       "el": 159,
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 50
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 50 }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["assetIds", 847]],
-      "catchall": "strict"
-    },
+    { "t": "object", "shape": [["assetIds", 847]], "catchall": "strict" },
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "enum",
-      "values": ["mldsa65+p256.v1"]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z0-9_-]{2603}$/"
-        }
-      ]
-    },
-    {
-      "t": "literal",
-      "values": ["EC"]
-    },
-    {
-      "t": "literal",
-      "values": ["P-256"]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z0-9_-]{43}$/"
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z0-9_-]{43}$/"
-        }
-      ]
-    },
+    { "t": "enum", "values": ["mldsa65+p256.v1"] },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z0-9_-]{2603}$/" }] },
+    { "t": "literal", "values": ["EC"] },
+    { "t": "literal", "values": ["P-256"] },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z0-9_-]{43}$/" }] },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z0-9_-]{43}$/" }] },
     {
       "t": "object",
       "shape": [
@@ -7270,28 +3538,9 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "enum",
-      "values": ["mldsa65+p256.v1"]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z0-9_-]{4412}$/"
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z0-9_-]{86}$/"
-        }
-      ]
-    },
+    { "t": "enum", "values": ["mldsa65+p256.v1"] },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z0-9_-]{4412}$/" }] },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z0-9_-]{86}$/" }] },
     {
       "t": "object",
       "shape": [
@@ -7309,32 +3558,10 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "literal",
-      "values": ["EC"]
-    },
-    {
-      "t": "literal",
-      "values": ["P-256"]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z0-9_-]{43}$/"
-        }
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z0-9_-]{43}$/"
-        }
-      ]
-    },
+    { "t": "literal", "values": ["EC"] },
+    { "t": "literal", "values": ["P-256"] },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z0-9_-]{43}$/" }] },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z0-9_-]{43}$/" }] },
     {
       "t": "object",
       "shape": [
@@ -7345,15 +3572,7 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^[A-Za-z0-9_-]{86}$/"
-        }
-      ]
-    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z0-9_-]{86}$/" }] },
     {
       "t": "object",
       "shape": [
@@ -7362,22 +3581,13 @@
       ],
       "catchall": "strict"
     },
-    {
-      "t": "union",
-      "options": [862, 869]
-    },
+    { "t": "union", "options": [862, 869] },
     {
       "t": "array",
       "el": 870,
       "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 32
-        }
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 32 }
       ]
     },
     {
@@ -7390,17 +3600,10 @@
     {
       "t": "string",
       "checks": [
-        {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
-        }
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [["ownerUserId", 873]]
-    }
+    { "t": "object", "shape": [["ownerUserId", 873]] }
   ],
   "inputs": {
     "accountDetails.list": 2,
