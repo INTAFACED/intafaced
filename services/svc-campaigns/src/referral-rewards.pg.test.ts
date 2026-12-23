@@ -5,6 +5,7 @@ import { createTestDatabase, postgresAvailable, type TestDatabase } from '@intaf
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import type { CampaignDefinitionInput, CampaignReferral } from '@intafaced/contracts/campaigns-catalogue';
+import { CAMPAIGNS_REFERRAL_EARNINGS } from '@intafaced/contracts/campaigns-referral-earnings-procedures';
 import { CampaignService } from './campaigns.js';
 import { CampaignsError } from './codes.js';
 import { ReferralService } from './referrals.js';
@@ -105,6 +106,40 @@ describe.skipIf(!available)('referral rewards (Postgres)', () => {
     released = 0;
     releaseFails = false;
     logged = [];
+  });
+
+  // Catches: a qualification that writes no reward, writes it to the wrong account or side, or posts it before the
+  // account is read (not held); only a real Postgres run of the event path shows what lands in reward_intents.
+  it('a qualifying invitee writes one held reward for each side, under business keys, and wakes the reward pass', async () => {
+    const id = await liveReferral();
+    const r = referrals();
+    const [invitee, referrer] = [person('invitee'), person('referrer')];
+    expect(await qualify(r, invitee, referrer)).toBe(true);
+    const intents = await intentsOf(id);
+    expect(intents.map((i) => [i.reward_key, i.account_id, parseAmount(i.amount), i.state])).toEqual([
+      [`referral:${id}:${invitee}:referee`, invitee, parseAmount('5'), 'held'],
+      [`referral:${id}:${invitee}:referrer`, referrer, parseAmount('10'), 'held'],
+    ]);
+    expect(released).toBe(1);
+
+    const mine = CAMPAIGNS_REFERRAL_EARNINGS.output.parse(await r.earnings({ accountId: referrer }));
+    expect(mine.earnings).toHaveLength(1);
+    expect(mine.earnings[0]).toMatchObject({ side: 'referrer', place: 1, qualifiedCount: 1, tier: null, skipped: null });
+    expect(mine.earnings[0]!.reward).toMatchObject({ amount: '10', asset: 'USDC', state: 'held', status: 'on_hold' });
+    expect(mine.totals).toEqual([{ status: 'on_hold', asset: 'USDC', amount: '10', count: 1 }]);
+    expect(mine.programmes).toEqual([
+      {
+        programme: { id, name: expect.any(String) },
+        qualified: 1,
+        tier: null,
+        next: null,
+        cycle: { count: 100, periodSeconds: 86_400, used: 1 },
+      },
+    ]);
+
+    const theirs = CAMPAIGNS_REFERRAL_EARNINGS.output.parse(await r.earnings({ accountId: invitee }));
+    expect(theirs.earnings.map((e) => [e.side, e.place, e.reward?.amount])).toEqual([['referee', null, '5']]);
+    expect(theirs.programmes).toEqual([]);
   });
 
   // Catches: a redelivered event (the bus redelivers on every crash) that writes a second reward for the same
