@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChartValue } from './chart-value';
-import { boxColours } from './box-colours';
+import { boxColours, boxStyle } from './box-colours';
 import { observeResize } from './outside';
 
 export interface CrosshairPoint {
@@ -179,9 +179,9 @@ export function takingIn(prices: readonly number[], under?: Provider): (original
 
 export function clearTopOf(el: HTMLElement | null): number {
   if (!el) return 0;
-  const value = getComputedStyle(el).getPropertyValue('--pc-clear-top').trim();
+  const value = boxStyle(el)('--pc-clear-top');
   if (!value.endsWith('rem')) return 0;
-  const px = parseFloat(value) * parseFloat(getComputedStyle(el.ownerDocument.documentElement).getPropertyValue('font-size'));
+  const px = parseFloat(value) * parseFloat(boxStyle(el.ownerDocument.documentElement)('font-size'));
   return Number.isFinite(px) ? px : 0;
 }
 
