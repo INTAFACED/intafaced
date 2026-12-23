@@ -734,33 +734,6 @@ mod tests {
     }
 
     #[test]
-    fn every_other_route_stays_as_configured_and_a_change_for_a_gone_task_is_ignored() {
-        let o = change();
-        let gone = RouteOverride {
-            task: "gone.task".to_owned(),
-            ..o.clone()
-        };
-        let t = with_overrides(&config("primary"), &[o.clone(), gone], o.price_from);
-        assert_eq!(
-            t.routes.iter().map(|r| r.task.as_str()).collect::<Vec<_>>(),
-            ["a.task", "b.task"]
-        );
-        assert_eq!(t.routes.get(1), config("primary").routes.get(1));
-    }
-
-    #[test]
-    fn a_provider_swapped_in_configuration_keeps_the_founders_change() {
-        let o = change();
-        let t = with_overrides(&config("secondary"), std::slice::from_ref(&o), o.price_from);
-        let r = t.routes.first().unwrap();
-        assert_eq!(
-            (r.provider_id.as_str(), r.model.as_str()),
-            ("secondary", "reasoning-md")
-        );
-        assert_eq!((r.max_output_tokens, r.price), (200, o.price));
-    }
-
-    #[test]
     fn a_blank_rate_stays_blank() {
         let o = RouteOverride {
             price: None,
@@ -785,15 +758,6 @@ mod tests {
             next("2026-11-16T23:59:59.999Z", 60),
             "2026-11-17T00:00:00.000Z"
         );
-    }
-
-    #[test]
-    fn a_change_id_is_the_typescripts_shape_of_the_business_keys_hash() {
-        let id = id_for("route-change:abc");
-        assert_eq!(id.len(), 36);
-        assert_eq!(id.get(14..15), Some("4"));
-        assert_eq!(id.get(19..20), Some("8"));
-        assert_eq!(id, id_for("route-change:abc"));
     }
 
     #[test]

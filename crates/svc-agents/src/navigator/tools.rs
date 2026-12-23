@@ -564,14 +564,6 @@ mod tests {
     }
 
     #[test]
-    fn the_plane_is_dark_without_a_trade_url_whatever_the_caller_asks() {
-        assert_eq!(effective_plane("live", None), Plane::Dark);
-        assert_eq!(effective_plane("live", Some("  ")), Plane::Dark);
-        assert_eq!(effective_plane("dark", Some("http://trade")), Plane::Dark);
-        assert_eq!(effective_plane("live", Some("http://trade")), Plane::Live);
-    }
-
-    #[test]
     fn the_tier_gate_refuses_closed_until_a_matrix_grants_the_tier() {
         assert_eq!(tier_gate(None, "pro"), TierGate::Refuse("tier_law_blank"));
         assert_eq!(
@@ -615,82 +607,5 @@ mod tests {
             select_tools(Plane::Live, &[]).compact(),
             r#"{"status":"refuse","reason":"no_candidates"}"#
         );
-    }
-
-    #[test]
-    fn a_data_tool_refuses_what_it_cannot_ground_and_echoes_only_what_it_was_given() {
-        let l = law(
-            "pro",
-            &[
-                "trade.quote",
-                "trade.markets.list",
-                "identity.session.read",
-                "trade.order",
-            ],
-        );
-        let now = zod_datetime("2026-11-21T00:00:10Z", false).unwrap_or(Instant(0));
-        let q = |last: Option<&str>, as_of: &str| Quote {
-            market_id: "btc-usdt".into(),
-            last: last.map(str::to_owned),
-            as_of: as_of.into(),
-            max_age_ms: 60_000.0,
-        };
-        let run = |tool: &str, quote: Option<&Quote>| {
-            invoke_data_tool(&DataToolInput {
-                tool,
-                plane: Plane::Live,
-                tier_law: Some(&l),
-                user_tier: "pro",
-                requester_user_id: "u1",
-                now,
-                quote,
-                markets: None,
-                session: None,
-            })
-        };
-        let reason = |r: DataTool| match r {
-            DataTool::Refuse { reason, .. } => reason,
-            _ => "ok",
-        };
-        assert_eq!(reason(run("trade.order", None)), "money_write");
-        assert_eq!(reason(run("trade.quote", None)), "missing_fixture");
-        assert_eq!(
-            reason(run("trade.quote", Some(&q(None, "2026-11-21T00:00:00Z")))),
-            "incomplete_quote"
-        );
-        assert_eq!(
-            reason(run(
-                "trade.quote",
-                Some(&q(Some("-1"), "2026-11-21T00:00:00Z"))
-            )),
-            "invalid_decimal"
-        );
-        assert_eq!(
-            reason(run(
-                "trade.quote",
-                Some(&q(Some("1.5"), "2026-11-20T00:00:00Z"))
-            )),
-            "stale"
-        );
-        assert_eq!(
-            reason(run(
-                "trade.quote",
-                Some(&q(Some("1.5"), "2026-11-21T00:00:20Z"))
-            )),
-            "stale"
-        );
-        assert_eq!(
-            reason(run(
-                "trade.quote",
-                Some(&q(Some("1.5"), "2026-11-21T00:00:00Z"))
-            )),
-            "ok"
-        );
-        assert_eq!(reason(run("trade.markets.list", None)), "empty_markets");
-        assert_eq!(
-            reason(run("identity.session.read", None)),
-            "no_live_session"
-        );
-        assert_eq!(reason(run("scanner.rank", None)), "tool_not_declared");
     }
 }

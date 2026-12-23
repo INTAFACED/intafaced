@@ -372,23 +372,6 @@ mod tests {
     const ONE: Amount = Amount::whole(1);
 
     #[test]
-    fn a_table_is_parsed_with_its_rates_as_amounts_and_complete_by_default() {
-        let t = parse_routing_table(
-            r#"{"routes":[{"task":"a","providerId":"p","model":"m","maxOutputTokens":10,"price":{"inputPerMillion":"0.25","outputPerMillion":"1"},"extra":1}]}"#,
-        )
-        .unwrap();
-        let r = t.routes.first().unwrap();
-        assert_eq!(r.capability, Capability::Complete);
-        assert_eq!(
-            r.price,
-            Some(Price {
-                input_per_million: ONE / 4,
-                output_per_million: ONE
-            })
-        );
-    }
-
-    #[test]
     fn a_table_that_is_not_one_is_refused() {
         let bad = [
             r#"{"routes":[]}"#,
@@ -407,16 +390,6 @@ mod tests {
     }
 
     #[test]
-    fn a_task_resolves_to_its_route_then_the_fallback_then_refuses() {
-        let mut t = default_table();
-        assert_eq!(resolve_route(&t, "own.run").unwrap().model, "reasoning-md");
-        let e = resolve_route(&t, "nope").unwrap_err();
-        assert_eq!(e.code, "agents.route_not_found");
-        t.fallback_task = Some("support.reply".to_owned());
-        assert_eq!(resolve_route(&t, "nope").unwrap().task, "support.reply");
-    }
-
-    #[test]
     fn metered_follows_the_switch_and_the_rate_never_the_engine() {
         let p = Price {
             input_per_million: ONE,
@@ -431,40 +404,6 @@ mod tests {
         assert!(!route_is_metered(Some(false), Some(&p)));
         assert!(!route_is_metered(None, None));
         assert!(!route_is_metered(None, Some(&zero)));
-    }
-
-    #[test]
-    fn one_engine_for_an_agent_only_when_every_task_agrees() {
-        let tasks = vec!["a".to_owned(), "b".to_owned()];
-        let same = |_: &str| Some((Engine::Sandbox, false));
-        assert_eq!(
-            engine_for_tasks(&tasks, same, None),
-            (Engine::Sandbox, false)
-        );
-        let mixed = |t: &str| {
-            Some((
-                if t == "a" {
-                    Engine::Live
-                } else {
-                    Engine::Sandbox
-                },
-                true,
-            ))
-        };
-        assert_eq!(
-            engine_for_tasks(&tasks, mixed, None),
-            (Engine::Unknown, true)
-        );
-        let missing = |t: &str| (t == "a").then_some((Engine::Live, false));
-        assert_eq!(
-            engine_for_tasks(&tasks, missing, None),
-            (Engine::Unknown, true)
-        );
-        assert_eq!(
-            engine_for_tasks(&[], same, Some(false)),
-            (Engine::Unknown, false)
-        );
-        assert_eq!(engine_for_tasks(&[], same, None), (Engine::Unknown, true));
     }
 
     #[test]

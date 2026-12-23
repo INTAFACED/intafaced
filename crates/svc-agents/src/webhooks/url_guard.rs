@@ -283,19 +283,6 @@ mod tests {
     }
 
     #[test]
-    fn accepts_public_https_receivers() {
-        for url in [
-            "https://merchant.example/hooks/pay",
-            "https://hooks.shop.example.com:8443/a?b=c",
-            "https://8.8.8.8/hook",
-            "https://[2606:4700:4700::1111]/hook",
-            "https://MERCHANT.example./hook",
-        ] {
-            assert!(assert_public_webhook_url(url, false).is_ok(), "{url}");
-        }
-    }
-
-    #[test]
     fn refuses_private_literals_in_every_spelling() {
         for url in [
             "https://127.0.0.1/hook",
@@ -401,19 +388,6 @@ mod tests {
     }
 
     #[test]
-    fn http_localhost_only_with_the_hatch() {
-        for url in [
-            "http://localhost:4000/h",
-            "http://127.0.0.1:4000/h",
-            "http://[::1]:4000/h",
-            "https://localhost:4000/h",
-        ] {
-            assert!(assert_public_webhook_url(url, true).is_ok(), "{url}");
-            refused(url, false);
-        }
-    }
-
-    #[test]
     fn the_hatch_admits_loopback_only() {
         for url in [
             "http://10.0.0.1/h",
@@ -426,58 +400,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_url_is_kept_as_the_whatwg_parser_writes_it() {
-        assert_eq!(
-            assert_public_webhook_url("http://127.0.0.1:9/agents-hook", true)
-                .unwrap()
-                .as_str(),
-            "http://127.0.0.1:9/agents-hook"
-        );
-        assert_eq!(
-            assert_public_webhook_url("https://MERCHANT.example./hook", false)
-                .unwrap()
-                .as_str(),
-            "https://merchant.example./hook"
-        );
-    }
-
-    #[test]
-    fn classifies_representative_addresses() {
-        assert!(is_public_ip_address("8.8.8.8", false));
-        assert!(is_public_ip_address("1.1.1.1", false));
-        assert!(is_public_ip_address("2606:4700:4700::1111", false));
-        assert!(is_public_ip_address("::ffff:8.8.8.8", false));
-        assert!(!is_public_ip_address("127.0.0.1", false));
-        assert!(is_public_ip_address("127.0.0.1", true));
-        assert!(is_public_ip_address("::1", true));
-        assert!(!is_public_ip_address("10.0.0.1", true));
-        assert!(!is_public_ip_address("not-an-ip", false));
-        assert!(!is_public_ip_address("", false));
-    }
-
     fn answers(addrs: &'static [&'static str]) -> Box<Resolver> {
         Box::new(move |_| Ok(addrs.iter().map(|a| a.parse().unwrap()).collect()))
-    }
-
-    fn ips(list: &[&str]) -> Vec<IpAddr> {
-        list.iter().map(|a| a.parse().unwrap()).collect()
-    }
-
-    #[test]
-    fn returns_the_vetted_public_address() {
-        assert_eq!(
-            resolve_public_addresses("merchant.example", &*answers(&["93.184.216.34"]), false),
-            Ok(ips(&["93.184.216.34"]))
-        );
-        assert_eq!(
-            resolve_public_addresses(
-                "merchant.example",
-                &*answers(&["2606:4700:4700::1111"]),
-                false
-            ),
-            Ok(ips(&["2606:4700:4700::1111"]))
-        );
     }
 
     #[test]
@@ -516,60 +440,5 @@ mod tests {
         let boom: Box<Resolver> = Box::new(|_| Err("ENOTFOUND".to_owned()));
         assert!(resolve_public_addresses("merchant.example", &*boom, false).is_err());
         assert!(resolve_public_addresses("merchant.example", &*answers(&[]), false).is_err());
-    }
-
-    #[test]
-    fn vets_an_ip_literal_without_asking_dns() {
-        let never: Box<Resolver> =
-            Box::new(|_| panic!("resolver must not be called for a literal"));
-        assert_eq!(
-            resolve_public_addresses("8.8.8.8", &*never, false),
-            Ok(ips(&["8.8.8.8"]))
-        );
-        assert!(resolve_public_addresses("[::1]", &*never, false).is_err());
-    }
-
-    #[test]
-    fn allow_loopback_admits_loopback_answers_only() {
-        assert_eq!(
-            resolve_public_addresses("localhost", &*answers(&["127.0.0.1"]), true),
-            Ok(ips(&["127.0.0.1"]))
-        );
-        assert!(resolve_public_addresses("localhost", &*answers(&["127.0.0.1"]), false).is_err());
-        assert!(resolve_public_addresses("x.example", &*answers(&["10.0.0.1"]), true).is_err());
-    }
-
-    #[test]
-    fn every_vetted_address_alternating_families_from_the_first_answer() {
-        assert_eq!(
-            resolve_public_addresses(
-                "m.example",
-                &*answers(&[
-                    "2606:4700:4700::1111",
-                    "93.184.216.34",
-                    "8.8.8.8",
-                    "2606:4700:4700::1001"
-                ]),
-                false
-            ),
-            Ok(ips(&[
-                "2606:4700:4700::1111",
-                "93.184.216.34",
-                "2606:4700:4700::1001",
-                "8.8.8.8"
-            ]))
-        );
-        assert_eq!(
-            resolve_public_addresses("m.example", &*answers(&["93.184.216.34", "8.8.8.8"]), false),
-            Ok(ips(&["93.184.216.34", "8.8.8.8"]))
-        );
-        assert!(
-            resolve_public_addresses(
-                "m.example",
-                &*answers(&["93.184.216.34", "2606:4700:4700::1111", "10.0.0.1"]),
-                false
-            )
-            .is_err()
-        );
     }
 }

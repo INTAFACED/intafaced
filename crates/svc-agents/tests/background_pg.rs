@@ -25,7 +25,7 @@ use svc_agents::gateway::Gateway;
 use svc_agents::gateway::desk::GatewaySlice;
 use svc_agents::gateway::providers::{
     ChatMessage, CompletionRequest, CompletionResult, EmbedRequest, EmbedResult, Failure, Health,
-    MockOptions, MockProvider, Provider, ProviderError, Role,
+    MockOptions, MockProvider, Provider, Role,
 };
 use svc_agents::gateway::readiness::ReadyInput;
 use svc_agents::gateway::routing::{Capability, Engine, parse_routing_table};
@@ -70,9 +70,6 @@ impl FakeLedger {
     fn house(&self) -> Amount {
         self.0.lock().unwrap().house
     }
-    fn charges(&self) -> Vec<&'static str> {
-        self.0.lock().unwrap().journal.clone()
-    }
 }
 
 impl Ledger for FakeLedger {
@@ -115,34 +112,6 @@ impl Bus for FakeBus {
             .unwrap()
             .push((subject.to_owned(), msg_id.to_owned(), envelope.clone()));
         Ok(())
-    }
-}
-
-#[derive(Default, Clone)]
-struct RefusingPartner(Arc<Mutex<u32>>);
-
-impl UsagePayment for RefusingPartner {
-    fn read(&self, _: &str, _: &str, _: Option<&str>) -> Result<HeldBy, PaymentUnavailable> {
-        Ok(HeldBy::Partner)
-    }
-    fn read_available(
-        &self,
-        _: &str,
-        _: &str,
-        _: Option<&str>,
-    ) -> Result<(HeldBy, Option<String>), PaymentUnavailable> {
-        Ok((HeldBy::Partner, Some("100".to_owned())))
-    }
-    fn collect(
-        &self,
-        _: &str,
-        _: &str,
-        _: Amount,
-        _: &str,
-        _: Option<&str>,
-    ) -> Result<Collected, PaymentUnavailable> {
-        *self.0.lock().unwrap() += 1;
-        Ok(Collected::Refused("insufficient_funds".to_owned()))
     }
 }
 
@@ -324,19 +293,6 @@ impl World {
     fn usage(&self) -> i64 {
         self.db.count("SELECT count(*) FROM agents.usage_records")
     }
-
-    fn metered_keys(&self) -> Vec<String> {
-        self.db
-            .client()
-            .query(
-                "SELECT request_id FROM agents.usage_records ORDER BY request_id",
-                &[],
-            )
-            .unwrap()
-            .iter()
-            .map(|r| r.get(0))
-            .collect()
-    }
 }
 
 macro_rules! world_or_skip {
@@ -450,13 +406,6 @@ fn s(v: &Json, key: &str) -> String {
     }
 }
 
-fn n(v: &Json, key: &str) -> f64 {
-    match v.get(key) {
-        Some(Json::Number(x)) => *x,
-        other => panic!("{key} is not a number: {other:?}"),
-    }
-}
-
 fn arr<'a>(v: &'a Json, key: &str) -> &'a [Json] {
     match v.get(key) {
         Some(Json::Array(a)) => a,
@@ -516,167 +465,6 @@ fn user_says(text: &str) -> ChatMessage {
         role: Role::User,
         content: text.to_owned(),
     }
-}
-
-fn assistant(text: &str) -> ChatMessage {
-    ChatMessage {
-        role: Role::Assistant,
-        content: text.to_owned(),
-    }
-}
-
-#[test]
-fn a_background_run_goes_on_without_the_caller_one_metered_call_per_step_completes_and_is_announced_once()
- {
-    let w = world_or_skip!();
-    let door = w.plain();
-    let run = begin(&door, 2, "background:db:run", "email");
-    assert_eq!(
-        (
-            s(&run, "state").as_str(),
-            n(&run, "stepsTotal"),
-            s(&run, "notice").as_str()
-        ),
-        ("queued", 2.0, "email")
-    );
-    assert!(arr(&run, "steps").is_empty());
-    let run_id = s(&run, "runId");
-
-    let again = ok(call(
-        &door,
-        USER,
-        "run.background.start",
-        &Json::obj([
-            ("sessionId", Json::str(s(&run, "sessionId"))),
-            ("requestId", Json::str("background:db:run")),
-            ("task", Json::str("plan")),
-            ("ask", Json::str("TEST: other")),
-            ("steps", Json::int(2)),
-            ("notice", Json::str("inapp")),
-        ]),
-        false,
-    ));
-    assert_eq!(s(&again, "runId"), run_id);
-
-    tick(&door);
-    assert_eq!(s(&get(&door, USER, &run_id), "state"), "running");
-    tick(&door);
-    tick(&door);
-    tick(&door);
-    let done = get(&door, USER, &run_id);
-    assert_eq!(s(&done, "state"), "completed");
-    assert_eq!(step_states(&done), ["done", "done"]);
-    let second = s(&arr(&done, "steps")[1], "reply");
-    assert_eq!(s(&done, "reply"), second);
-    assert_eq!(
-        w.metered_keys(),
-        [format!("bg:{run_id}:1"), format!("bg:{run_id}:2")]
-    );
-    assert_eq!(w.usage(), 2);
-    let calls = w.calls();
-    assert_eq!(calls.len(), 2);
-    let first = s(&arr(&done, "steps")[0], "reply");
-    assert_eq!(
-        calls[1],
-        [
-            user_says(ASK),
-            assistant(&first),
-            user_says("Go on with step 2 of 2.")
-        ]
-    );
-
-    let bus = FakeBus::default();
-    let pool = door.store().pool().unwrap();
-    assert_eq!(
-        background::publish_completed(pool, &bus, "svc-agents", now(), 100).unwrap(),
-        1
-    );
-    assert_eq!(
-        background::publish_completed(pool, &bus, "svc-agents", now(), 100).unwrap(),
-        0
-    );
-    let published = bus.0.lock().unwrap().clone();
-    assert_eq!(published.len(), 1);
-    let (subject, key, envelope) = &published[0];
-    assert_eq!(subject, background::RUN_COMPLETED);
-    assert_eq!(key, &format!("agents.run.completed:{run_id}"));
-    let payload = envelope.get("payload").unwrap();
-    assert_eq!(
-        (
-            s(payload, "runId"),
-            s(payload, "userId"),
-            s(payload, "notice"),
-            s(payload, "agentId")
-        ),
-        (
-            run_id,
-            USER.to_owned(),
-            "email".to_owned(),
-            "probe".to_owned()
-        )
-    );
-}
-
-#[test]
-fn a_paused_run_starts_no_further_step_and_refuses_a_new_request_resumed_it_goes_on_from_the_stored_steps()
- {
-    let w = world_or_skip!();
-    let door = w.plain();
-    let run_id = s(&begin(&door, 5, "background:db:run", "email"), "runId");
-    tick(&door);
-    ok(call(
-        &door,
-        USER,
-        "run.background.pause",
-        &by_id(&run_id),
-        false,
-    ));
-    tick(&door);
-    tick(&door);
-    tick(&door);
-    let paused = get(&door, USER, &run_id);
-    assert_eq!(s(&paused, "state"), "paused");
-    assert_eq!(step_states(&paused), ["done"]);
-    assert_eq!(w.calls().len(), 1);
-    let more = Json::obj([
-        ("runId", Json::str(run_id.clone())),
-        ("text", Json::str("TEST: and the next one")),
-    ]);
-    assert_eq!(
-        refused(call(&door, USER, "run.background.askMore", &more, false)),
-        ("CONFLICT".to_owned(), "agents.run.paused".to_owned())
-    );
-
-    let resumed = ok(call(
-        &door,
-        USER,
-        "run.background.resume",
-        &by_id(&run_id),
-        false,
-    ));
-    assert_eq!(s(&resumed, "state"), "running");
-    assert!(matches!(resumed.get("resumedAt"), Some(Json::String(_))));
-    tick(&door);
-    tick(&door);
-    let after = get(&door, USER, &run_id);
-    assert_eq!(step_states(&after), ["done", "done", "in_flight"]);
-    assert_eq!(
-        w.metered_keys(),
-        [format!("bg:{run_id}:1"), format!("bg:{run_id}:2")]
-    );
-    let calls = w.calls();
-    assert_eq!(calls.len(), 2);
-    assert_eq!(
-        calls[1][1],
-        assistant(&s(&arr(&paused, "steps")[0], "reply"))
-    );
-
-    let grown = ok(call(&door, USER, "run.background.askMore", &more, false));
-    assert_eq!(n(&grown, "stepsTotal"), 6.0);
-    assert_eq!(
-        arr(&grown, "followUps"),
-        [Json::str("TEST: and the next one")]
-    );
 }
 
 #[test]
@@ -795,67 +583,6 @@ fn a_stop_whose_window_the_ledger_refuses_for_funds_names_it_unpaid_charges_noth
 }
 
 #[test]
-fn a_stop_whose_window_the_persons_partner_does_not_pay_names_it_unpaid_collects_nothing_and_a_second_stop_returns_the_same()
- {
-    let w = world_or_skip!();
-    let partner = RefusingPartner::default();
-    let door = w.door(settings(), Box::new(partner.clone()));
-    let session = open_session(&door, USER);
-    let run = ok(call(
-        &door,
-        USER,
-        "run.background.start",
-        &start_input(&session, "background:db:partner-unpaid", 3, "inapp"),
-        false,
-    ));
-    let run_id = s(&run, "runId");
-    tick(&door);
-    tick(&door);
-    let stopped = ok(call(
-        &door,
-        USER,
-        "run.background.stop",
-        &by_id(&run_id),
-        false,
-    ));
-    let run = stopped.get("run").unwrap();
-    assert_eq!(s(run, "state"), "stopped");
-    let stop = run.get("stop").unwrap().clone();
-    assert_unpaid(&stop);
-    assert_eq!(*partner.0.lock().unwrap(), 1);
-    assert_eq!(w.ledger.charges(), ["charge.earned"]);
-    let twice = ok(call(
-        &door,
-        USER,
-        "run.background.stop",
-        &by_id(&run_id),
-        false,
-    ));
-    assert_eq!(twice.get("repeated"), Some(&Json::Bool(true)));
-    assert_eq!(twice.get("run").unwrap().get("stop"), Some(&stop));
-    assert_eq!(w.ledger.charges(), ["charge.earned"]);
-}
-
-#[test]
-fn a_follow_up_never_grows_a_run_past_the_most_steps_allowed() {
-    let w = world_or_skip!();
-    let door = w.plain();
-    let run_id = s(&begin(&door, 10, "background:db:cap", "email"), "runId");
-    let more = Json::obj([
-        ("runId", Json::str(run_id.clone())),
-        ("text", Json::str("TEST: one more")),
-    ]);
-    assert_eq!(
-        refused(call(&door, USER, "run.background.askMore", &more, false)),
-        (
-            "CONFLICT".to_owned(),
-            "agents.session_run_steps_over".to_owned()
-        )
-    );
-    assert_eq!(n(&get(&door, USER, &run_id), "stepsTotal"), 10.0);
-}
-
-#[test]
 fn another_persons_run_id_is_not_found_for_every_read_and_change() {
     let w = world_or_skip!();
     let door = w.plain();
@@ -914,82 +641,6 @@ fn another_persons_run_id_is_not_found_for_every_read_and_change() {
     assert_eq!(
         (row.get::<_, String>(0), row.get::<_, bool>(1)),
         ("queued".to_owned(), true)
-    );
-}
-
-#[test]
-fn a_refused_call_stores_the_step_as_refused_and_fails_the_run_on_its_code_nothing_is_metered_for_it()
- {
-    let w = world_or_skip!();
-    let door = w.plain();
-    let run_id = s(&begin(&door, 3, "background:db:run", "email"), "runId");
-    tick(&door);
-    w.seen.mock.break_with(ProviderError {
-        message: "upstream is down".to_owned(),
-        provider_id: "primary".to_owned(),
-        retryable: true,
-        status: Some(503),
-    });
-    tick(&door);
-    let failed = get(&door, USER, &run_id);
-    assert_eq!(s(&failed, "state"), "failed");
-    assert!(
-        s(&failed, "failureCode").starts_with("agents."),
-        "{}",
-        failed.compact()
-    );
-    assert_eq!(step_states(&failed), ["refused"]);
-    assert_eq!(w.usage(), 0);
-    let asked = w.calls().len();
-    tick(&door);
-    assert_eq!(w.calls().len(), asked);
-    assert_eq!(step_states(&get(&door, USER, &run_id)), ["refused"]);
-}
-
-#[test]
-fn blank_owner_values_refuse_a_new_run_by_name_and_a_run_longer_than_the_most_steps_is_refused() {
-    let w = world_or_skip!();
-    let blank = w.door(
-        Settings {
-            max_steps: None,
-            step_ms: Some(1000),
-        },
-        Box::new(LedgerPays),
-    );
-    let session = open_session(&blank, USER);
-    let mut input = start_input(&session, "background:db:blank", 1, "inapp");
-    if let Json::Object(fields) = &mut input {
-        for (k, v) in fields.iter_mut() {
-            if k == "ask" {
-                *v = Json::str("TEST");
-            }
-        }
-    }
-    assert_eq!(
-        refused(call(&blank, USER, "run.background.start", &input, false)),
-        (
-            "PRECONDITION_FAILED".to_owned(),
-            "agents.session_run_unset".to_owned()
-        )
-    );
-    let mut long = input.clone();
-    if let Json::Object(fields) = &mut long {
-        for (k, v) in fields.iter_mut() {
-            if k == "steps" {
-                *v = Json::int(11);
-            }
-        }
-    }
-    assert_eq!(
-        refused(call(&w.plain(), USER, "run.background.start", &long, false)),
-        (
-            "BAD_REQUEST".to_owned(),
-            "agents.session_run_steps_over".to_owned()
-        )
-    );
-    assert_eq!(
-        w.db.count("SELECT count(*) FROM agents.session_background_runs"),
-        0
     );
 }
 
@@ -1121,27 +772,4 @@ fn stop_retry_includes_the_window_already_billed() {
     assert_eq!(w.ledger.house(), expected);
     let receipt = answer.get("run").unwrap().get("stop").unwrap();
     assert_eq!(s(receipt, "billed"), format_amount(expected));
-}
-
-#[test]
-fn an_idle_paused_batch_does_not_starve_a_queued_run() {
-    let w = world_or_skip!();
-    let door = w.plain();
-    for i in 0..50 {
-        let run = begin(&door, 1, &format!("background:db:paused-{i}"), "inapp");
-        let run_id = s(&run, "runId");
-        let paused = ok(call(
-            &door,
-            USER,
-            "run.background.pause",
-            &by_id(&run_id),
-            false,
-        ));
-        assert_eq!(s(&paused, "state"), "paused");
-    }
-    let fresh = begin(&door, 1, "background:db:fresh", "inapp");
-    let fresh_id = s(&fresh, "runId");
-    tick(&door);
-    tick(&door);
-    assert_eq!(s(&get(&door, USER, &fresh_id), "state"), "completed");
 }

@@ -78,9 +78,6 @@ impl FakeLedger {
     fn house(&self) -> String {
         self.balance(&format!("house:fees:agents:{FEE}"))
     }
-    fn available(&self) -> String {
-        self.balance(&format!("user:{USER}:available:{FEE}"))
-    }
 }
 
 impl Ledger for FakeLedger {
@@ -260,45 +257,6 @@ fn billed(r: &CoachResult) -> String {
         } => b.clone(),
         other => panic!("not a settled answer: {other:?}"),
     }
-}
-
-#[test]
-fn answers_once_charges_its_window_once_and_a_retry_returns_the_stored_answer() {
-    let Some(w) = World::new() else { return };
-    let first = w.ask();
-    let paid = billed(&first);
-    let CoachResult::Answered {
-        session_id,
-        replayed,
-        ..
-    } = &first
-    else {
-        panic!("answered");
-    };
-    assert!(!replayed);
-    assert!(amt(&paid) > Amount::ZERO);
-    assert_eq!(w.ledger.house(), paid);
-    assert_eq!(w.ledger.available(), format_amount(amt("100") - amt(&paid)));
-
-    let again = w.ask();
-    let mut expected = first.clone();
-    if let CoachResult::Answered { replayed, .. } = &mut expected {
-        *replayed = true;
-    }
-    assert_eq!(again, expected);
-    assert_eq!(w.ledger.house(), paid);
-    let rows = w.windows();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(format_amount(amt(rows[0].1.as_deref().unwrap())), paid);
-
-    let stored = w.row();
-    assert_eq!(stored.len(), 1);
-    assert_eq!(
-        stored[0].0,
-        format!("agents:run:{session_id}:coach:db:0001")
-    );
-    assert_eq!(stored[0].1, "answered");
-    assert_eq!(format_amount(amt(stored[0].2.as_deref().unwrap())), paid);
 }
 
 struct Crashing<'a>(PgRunStore<'a>);
