@@ -1742,6 +1742,8 @@ services:
       # No :-seconds: unset must not invent a drop window. tx.get refuses
       # indexer.tx_drop_window_unset when a previously seen hash disappears.
       INDEXER_TX_DROP_WINDOW_SECONDS: ${INDEXER_TX_DROP_WINDOW_SECONDS:-}
+      # Blank: no wallet's transfers are read on any other network, and the app says so.
+      INDEXER_WALLET_NETWORKS: ${INDEXER_WALLET_NETWORKS:-}
       INDEXER_INGEST_ENABLED: ${INDEXER_INGEST_ENABLED:-true}
     # L5-7: S2S — not published on host (compose network only)
     expose: ['4013']

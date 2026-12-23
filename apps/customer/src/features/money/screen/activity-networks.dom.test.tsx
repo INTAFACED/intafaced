@@ -126,6 +126,18 @@ describe.each(['desktop', 'phone'] as const)('Activity on the %s reads both netw
     expect(text).toContain('Your wallet’s transfers on Arbitrum Sepolia can’t be read here, so none are listed.');
   });
 
+  // Catches: a payment on Arbitrum Sepolia with no line, or a read of some coins since some day passing for the whole wallet
+  // (#16785); a page with and without its coverage is the same type.
+  it('lists the payment that arrived on Arbitrum Sepolia, and says which coins were looked for and since when', async () => {
+    const usdc = page([paid(`0x${'cd'.repeat(32)}`, 'USDC', '5000000')], 340);
+    const onVenue = { ...usdc, data: { ...usdc.data, coverage: { tokens: ['USDC'], since: 1_790_856_000 } } };
+    const { text, lines } = await open(product, <Activity search="" />, onVenue, page([]));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('Arbitrum Sepolia');
+    expect(text).toContain('On Arbitrum Sepolia, only your wallet’s USDC transfers since 1 Oct');
+    expect(text).not.toContain('can’t be read here');
+  });
+
   // Catches: one network's failure hiding what the other one answered, or passing without a word.
   it('keeps what was read and names the network that failed', async () => {
     const { text, lines } = await open(product, <Activity search="" />, page([paid(`0x${'cd'.repeat(32)}`, 'USDC', '5000000')]), FAILED);
