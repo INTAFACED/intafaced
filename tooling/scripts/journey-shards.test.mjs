@@ -9,7 +9,6 @@ import {
   FILE_ENTRY_MS,
   JOURNEY_DIR,
   MAX_SHARDS,
-  ON_CHANGE,
   SHARD_MINUTES,
   UNTIMED_STEP_MS,
   estimateDurations,
@@ -27,7 +26,6 @@ import {
   titleEstimates,
   withFileTime,
 } from './journey-shards.mjs';
-import { pickWalks } from '../ci/journey-pick.mjs';
 import { fileCustody, journeyIdOf, readLaunchJourneyIds, readListedJourneyIds } from './launch-custody.mjs';
 
 const MIN = 60_000;
@@ -55,22 +53,6 @@ test('the plan main runs holds every launch walk exactly once, and no machine mi
 test('main runs the launch journeys and the walks of no single journey; the rest wait for their turn', () => {
   const files = ['J-a-1.pw.mjs', 'J-a-1-venue.pw.mjs', 'J-b-1.pw.mjs', 'shared.pw.mjs'];
   assert.deepEqual(launchFiles(files, new Set(['J-a-1'])), ['J-a-1.pw.mjs', 'J-a-1-venue.pw.mjs', 'shared.pw.mjs']);
-});
-
-// Catches: a walk main leaves to pull requests that no pull request runs either, or whose journey main no longer walks at all.
-test('a walk that runs only when its own files change still runs then, and main still walks its journey', () => {
-  const here = journeyFiles(JOURNEY_DIR);
-  const main = launchFiles(here);
-  for (const file of ON_CHANGE) {
-    assert.ok(!main.includes(file), `main runs ${file} after every merge`);
-    assert.ok(
-      main.some((f) => journeyIdOf(f) === journeyIdOf(file)),
-      `main walks nothing of ${journeyIdOf(file)}`,
-    );
-    for (const changed of ['Dockerfile', 'docker-compose.tester.yml', `${JOURNEY_DIR}/${file}`])
-      assert.ok(pickWalks({ files: [changed], here, every: false }).includes(file), `${changed} does not run ${file}`);
-    assert.ok(!pickWalks({ files: ['apps/customer/src/features/home/x.ts'], here, every: false }).includes(file));
-  }
 });
 
 test('the walks of each machine end within the target, a longer file runs alone, and each custody switch is planned apart', () => {

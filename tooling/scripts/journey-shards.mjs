@@ -7,7 +7,7 @@ export const JOURNEY_DIR = 'apps/customer/tests/real-app';
 export const JOURNEY_FILE = /\.pw\.mjs$/;
 const GLOB_CHARS = /[*?[\]{}()!+@\s\\]/;
 // How long the walks of one machine may take. A longer file runs alone.
-export const SHARD_MINUTES = 4;
+export const SHARD_MINUTES = 6;
 const PR_TARGET_MINUTES = 3;
 export const MAX_SHARDS = 90;
 const STEP = /^\s*test\(/gm;
@@ -26,14 +26,9 @@ export function journeyFiles(dir) {
 // sign-in (project-state decision PR #5314).
 export const ALSO_RUN = new Set(['J-identity-05']);
 
-// Builds every Docker image, ten minutes on its own, for a test build the beta doesn't use. The same step is walked on the
-// running stack in J-home-ia-11.pw.mjs, so this one runs only on a pull request that changes the Docker files (critical-flows.mjs).
-export const ON_CHANGE = new Set(['J-home-ia-11-compose.pw.mjs']);
-
 /** What main runs after every merge: the walks of the journeys on the launch list, and the ones that belong to no single journey. */
 export function launchFiles(files, listed = readListedJourneyIds()) {
   return files.filter((f) => {
-    if (ON_CHANGE.has(f)) return false;
     const id = journeyIdOf(f);
     return id === null || listed.has(id) || ALSO_RUN.has(id);
   });
