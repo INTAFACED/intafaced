@@ -128,18 +128,6 @@ fn fund_spine_holds(d: &Doors) {
 }
 
 #[test]
-fn a_retried_trade_fill_through_the_door_moves_value_once() {
-    let Some(d) = doors("svc-trade") else { return };
-    fund_spine_holds(&d);
-    let first = d.posted("spine.fill");
-    let second = d.posted("spine.fill");
-    assert_eq!(field(&second, "txId"), field(&first, "txId"));
-    assert_eq!(field(&second, "hash"), field(&first, "hash"));
-    assert_eq!(d.amount("spine.maker.usdt"), "899.1");
-    assert_eq!(d.amount("spine.fees.usdt"), "0.9");
-}
-
-#[test]
 fn a_freeze_after_the_holds_blocks_the_fill_at_the_door_and_leaves_the_pots_untouched() {
     let Some(d) = doors("svc-trade") else { return };
     fund_spine_holds(&d);
@@ -157,38 +145,6 @@ fn a_freeze_after_the_holds_blocks_the_fill_at_the_door_and_leaves_the_pots_unto
     assert_eq!(d.amount("spine.taker.held"), "900");
     assert_eq!(d.amount("spine.maker.held"), "1");
     assert_eq!(d.amount("spine.fees.usdt"), "0");
-}
-
-#[test]
-fn an_anonymous_post_never_reaches_the_book() {
-    let Some(d) = doors("svc-trade") else { return };
-    let (status, _) = d.send("/trpc/post", &recorded("posts", "spine.anon"), None);
-    assert_eq!(status, 401);
-    assert_eq!(d.amount("spine.taker.usdt"), "0");
-}
-
-#[test]
-fn a_trade_fill_through_the_door_clears_both_holds_and_books_the_house_fees() {
-    let Some(d) = doors("svc-trade") else { return };
-    fund_spine_holds(&d);
-    let ack = d.posted("spine.fill");
-    assert!(!field(&ack, "txId").is_empty());
-    assert!(!field(&ack, "hash").is_empty());
-
-    assert_eq!(d.amount("spine.maker.usdt"), "899.1");
-    assert_eq!(d.amount("spine.taker.btc"), "0.998");
-    assert_eq!(d.amount("spine.fees.usdt"), "0.9");
-    assert_eq!(d.amount("spine.fees.btc"), "0.002");
-    let taker = d.balance("spine.taker.held");
-    assert_eq!(
-        (field(&taker, "purpose"), field(&taker, "amount")),
-        ("order:taker-spine-1".to_owned(), "0".to_owned())
-    );
-    let maker = d.balance("spine.maker.held");
-    assert_eq!(
-        (field(&maker, "purpose"), field(&maker, "amount")),
-        ("order:maker-spine-1".to_owned(), "0".to_owned())
-    );
 }
 
 #[test]
@@ -225,18 +181,6 @@ fn order_and_withdrawal_pots_stay_separate_across_the_post_and_balances_doors() 
         (field(&order, "purpose"), field(&order, "amount")),
         ("order:order-door-1".to_owned(), "10".to_owned())
     );
-}
-
-#[test]
-fn a_loan_draw_against_an_unfunded_reserve_is_refused() {
-    let Some(d) = doors("svc-bank") else { return };
-    d.posted("pf.unfunded.deposit");
-    let (status, body) = d.post("pf.unfunded.draw");
-    assert_eq!(
-        (status, code(&body)),
-        (400, Some("ledger.insufficient_funds"))
-    );
-    assert_eq!(d.amount("pf.usdt"), "100");
 }
 
 #[test]

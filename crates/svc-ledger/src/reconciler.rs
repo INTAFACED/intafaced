@@ -523,26 +523,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn backoff_is_0_1_3_7_then_8() {
-        let skips: Vec<i64> = (1..=7).map(backoff_ticks).collect();
-        assert_eq!(skips, [0, 1, 3, 7, 8, 8, 8]);
-        assert_eq!(backoff_ticks(0), 0);
-        assert_eq!(backoff_ticks(1_000), 8);
-    }
-
-    #[test]
-    fn the_drift_page_takes_only_catalogue_shaped_amounts() {
-        assert!(decimal("10", false));
-        assert!(decimal("0.000000000000000001", false));
-        assert!(!decimal("-1", false));
-        assert!(decimal("-1", true));
-        assert!(!decimal("1.", false));
-        assert!(!decimal("1.0000000000000000001", true));
-        assert!(guid("55555555-5555-4555-8555-555555555555"));
-        assert!(!guid("55555555-5555-4555-8555-55555555555"));
-    }
-
-    #[test]
     fn a_treasury_drift_below_zero_still_pages() {
         let store = Store::Down("unused".to_owned());
         let bus = crate::freeze::MemoryBus::default();

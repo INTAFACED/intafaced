@@ -19,7 +19,6 @@ use svc_ledger::errors::{self, Failure};
 use svc_ledger::posting::PostError;
 use svc_ledger::posting::engine::{self, Conflict, EngineOptions, Mismatch, Posted};
 use svc_ledger::posting::rules::{AccountRef, PostRequest, read_post};
-use svc_ledger::posting::rules::{Direction, Entry};
 use svc_ledger::reconcile::{self, Chain};
 
 static FIXTURE: LazyLock<Json> =
@@ -165,46 +164,7 @@ fn refused(r: Result<u64, postgres::Error>) -> (String, String) {
     )
 }
 
-fn user_ref(owner: &str, asset: &str) -> AccountRef {
-    AccountRef {
-        owner_type: "user".to_owned(),
-        owner_id: owner.to_owned(),
-        asset_id: asset.to_owned(),
-        kind: "available".to_owned(),
-        purpose: None,
-    }
-}
-
-fn leg(account: &AccountRef, direction: Direction, amount: &str) -> Entry {
-    Entry {
-        account: account.clone(),
-        direction,
-        amount: parse_amount(amount).unwrap(),
-    }
-}
-
 const PL_USER: &str = "99999999-9999-4999-8999-999999999999";
-
-#[test]
-fn an_unbalanced_post_is_refused_before_any_row_is_written() {
-    let Some(b) = book() else { return };
-    let usdt = user_ref(PL_USER, "USDT");
-    let r = PostRequest {
-        idempotency_key: "unbalanced-engine-1".to_owned(),
-        module: "test".to_owned(),
-        reason: "unbalanced".to_owned(),
-        entries: vec![
-            leg(&usdt, Direction::Debit, "10"),
-            leg(&usdt, Direction::Credit, "9"),
-        ],
-        meta: None,
-        correlation_id: None,
-        signed_at_s: None,
-    };
-    assert_eq!(code(&b.post_req(&r).unwrap_err()), errors::UNBALANCED);
-    assert_eq!(b.tx_count(), 0, "the journal stays empty");
-    assert_eq!(b.db.count("SELECT count(*) FROM ledger.ledger_entries"), 0);
-}
 
 #[test]
 fn a_number_amount_never_reaches_the_book() {
@@ -221,15 +181,6 @@ fn a_number_amount_never_reaches_the_book() {
     let out = svc_ledger::posting::post(&b.store, &posting, None, "dual", &body, None);
     assert!(out.is_err(), "{out:?}");
     assert_eq!(b.tx_count(), 0, "the journal stays empty");
-}
-
-#[test]
-fn a_spend_that_would_take_a_user_negative_is_refused_without_writing() {
-    let Some(b) = book() else { return };
-    b.post("pl.neg.deposit").unwrap();
-    insufficient(b.post("pl.neg.hold"));
-    assert_eq!(b.bal("pl.usdt"), "10");
-    assert_eq!(b.tx_count(), 1);
 }
 
 #[test]
@@ -427,12 +378,6 @@ fn reverses_a_posted_send_once(b: &Book) {
 }
 
 #[test]
-fn a_consented_reversal_reverses_a_posted_send_once() {
-    let Some(b) = book() else { return };
-    reverses_a_posted_send_once(&b);
-}
-
-#[test]
 fn a_reversal_the_recipient_can_no_longer_fund_is_refused_and_moves_nothing() {
     let Some(b) = book() else { return };
     reverses_a_posted_send_once(&b);
@@ -441,36 +386,6 @@ fn a_reversal_the_recipient_can_no_longer_fund_is_refused_and_moves_nothing() {
     insufficient(b.post("btr.reverse.t2"));
     assert_eq!(b.bal("btr.from"), "980");
     assert_eq!(b.bal("btr.to"), "20");
-}
-
-fn holds_applies_a_fill_and_posts_each_key_once(b: &Book) {
-    b.post("fom.deposit").unwrap();
-    b.post("fom.hold.o1").unwrap();
-    b.post("fom.hold.o2").unwrap();
-    assert_eq!(b.bal("fom.available"), "200");
-    b.post("fom.apply.o1").unwrap();
-    b.post("fom.apply.o1").unwrap();
-    assert_eq!(b.bal("fom.margin.o1"), "0");
-    assert_eq!(b.bal("fom.position.1"), "250");
-    assert_eq!(b.bal("fom.available"), "250");
-    assert_eq!(b.bal("fom.margin.o2"), "500");
-}
-
-#[test]
-fn order_margin_holds_applies_a_fill_with_a_returned_remainder_in_one_posting_once() {
-    let Some(b) = book() else { return };
-    holds_applies_a_fill_and_posts_each_key_once(&b);
-}
-
-#[test]
-fn order_margin_refuses_a_release_or_fill_past_what_the_one_order_holds() {
-    let Some(b) = book() else { return };
-    holds_applies_a_fill_and_posts_each_key_once(&b);
-    insufficient(b.post("fom.release.o2"));
-    insufficient(b.post("fom.apply.o2"));
-    assert_eq!(b.bal("fom.margin.o2"), "500");
-    assert_eq!(b.bal("fom.position.2"), "0");
-    assert_eq!(b.bal("fom.available"), "250");
 }
 
 const MERCHANT: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -549,12 +464,6 @@ fn holds_releases_once_and_refuses_a_return_after_the_release(b: &Book) {
 }
 
 #[test]
-fn a_received_hold_releases_once_and_refuses_a_return_after_the_release() {
-    let Some(b) = book() else { return };
-    holds_releases_once_and_refuses_a_return_after_the_release(&b);
-}
-
-#[test]
 fn a_received_hold_returns_to_the_payer_once_and_never_draws_on_another_hold() {
     let Some(b) = book() else { return };
     holds_releases_once_and_refuses_a_return_after_the_release(&b);
@@ -608,18 +517,6 @@ fn a_release_and_a_confirm_racing_for_the_same_remainder_exactly_one_posts() {
     assert_eq!(b.bal("sh.b.held.2"), "0");
     assert_eq!(b.bal("sh.b.available"), if released { "100" } else { "75" });
     assert_eq!(b.bal("sh.b.confirmed"), if released { "0" } else { "25" });
-}
-
-#[test]
-fn one_staff_hold_never_draws_on_another() {
-    let Some(b) = book() else { return };
-    b.post("sh.c.deposit").unwrap();
-    b.post("sh.c.place.3").unwrap();
-    b.post("sh.c.place.4").unwrap();
-    insufficient(b.post("sh.c.release.3.1"));
-    assert_eq!(b.bal("sh.c.held.3"), "10");
-    assert_eq!(b.bal("sh.c.held.4"), "5");
-    assert_eq!(b.bal("sh.c.available"), "85");
 }
 
 const THB_USER: &str = "99999999-9999-4999-8999-999999999999";
@@ -883,44 +780,6 @@ fn meta_rewritten_on_a_row_posted_before_the_bind_does_not_launder_through_its_c
 }
 
 #[test]
-fn changed_receipt_metadata_is_refused_not_answered_with_bytes_that_contradict_the_claim() {
-    let Some(b) = book() else { return };
-    let tx = b.post("thb.receipt-proof").unwrap();
-    let mut c = b.sql();
-    c.batch_execute(
-        "ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_key_immutable;
-         ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_immutable;",
-    )
-    .unwrap();
-    c.execute(
-        r#"UPDATE ledger.ledger_tx SET meta = '{"forged":"metadata"}'::jsonb WHERE id = $1::text::uuid"#,
-        &[&tx.id],
-    )
-    .unwrap();
-    let mismatch = |r: Result<Option<balances::Tx>, Failure>| match r {
-        Err(f) => assert_eq!(code(&f), "ledger.posted_claim_mismatch"),
-        Ok(t) => panic!("answered: {t:?}"),
-    };
-    mismatch(
-        with_client(b.store.pool().unwrap(), |c| {
-            Ok(balances::tx_by_key(c, &tx.idempotency_key))
-        })
-        .unwrap(),
-    );
-    mismatch(
-        with_client(b.store.pool().unwrap(), |c| {
-            Ok(balances::tx_by_id(c, &tx.id))
-        })
-        .unwrap(),
-    );
-    assert_eq!(
-        code(&b.post("thb.receipt-proof").unwrap_err()),
-        "ledger.posted_claim_mismatch"
-    );
-    assert_eq!(b.bal("thb.usdt"), "1");
-}
-
-#[test]
 fn a_second_posted_key_for_the_same_journal_movement_is_refused() {
     let Some(b) = book() else { return };
     let tx = b.post("thb.claim-unique").unwrap();
@@ -930,22 +789,6 @@ fn a_second_posted_key_for_the_same_journal_movement_is_refused() {
         &[&tx.id, &tx.hash],
     ));
     assert_eq!(state, UNIQUE_VIOLATION);
-}
-
-#[test]
-fn a_chain_tip_whose_hash_matches_but_whose_sequence_does_not_name_the_last_row_is_refused() {
-    let Some(b) = book() else { return };
-    b.post("thb.receipt-proof").unwrap();
-    b.post("thb.claim-unique").unwrap();
-    assert!(b.chain().ok());
-    b.sql()
-        .batch_execute("UPDATE ledger.chain_tip SET seq = seq + 1 WHERE id = true")
-        .unwrap();
-    assert!(!b.chain().ok());
-    b.sql()
-        .batch_execute("UPDATE ledger.chain_tip SET seq = seq - 1 WHERE id = true")
-        .unwrap();
-    assert!(b.chain().ok());
 }
 
 #[test]

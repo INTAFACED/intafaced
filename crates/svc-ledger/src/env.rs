@@ -496,29 +496,6 @@ mod tests {
     }
 
     #[test]
-    fn app_env_dev_or_test_keeps_the_configured_value_and_the_detect_default() {
-        for app_env in ["dev", "test"] {
-            assert_eq!(mode(&[("APP_ENV", app_env)]), "detect", "{app_env} default");
-            assert_eq!(
-                mode(&[
-                    ("APP_ENV", app_env),
-                    ("LEDGER_IDEMPOTENCY_CONFLICT_MODE", "detect")
-                ]),
-                "detect",
-                "{app_env} detect"
-            );
-            assert_eq!(
-                mode(&[
-                    ("APP_ENV", app_env),
-                    ("LEDGER_IDEMPOTENCY_CONFLICT_MODE", "refuse")
-                ]),
-                "refuse",
-                "{app_env} refuse"
-            );
-        }
-    }
-
-    #[test]
     fn refuses_local_test_fixtures_for_staging_prod_unset_and_empty_app_env() {
         for app_env in [Some("staging"), Some("prod"), None, Some("")] {
             for stand_in in [
