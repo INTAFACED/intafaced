@@ -337,17 +337,10 @@ export const localizedNoticeOutput = noticeWireOutput.extend({ language: z.strin
 
 export const NAV_METRIC_DAYS_MAX = 90;
 
-export const VENUE_INCIDENT_CODES = [
-  'notify.venue_halted',
-  'notify.market_halted',
-  'notify.venue_halt_unavailable',
-  'notify.incident_silence',
-  'notify.incident_all_clear_refused',
-] as const;
+export const VENUE_INCIDENT_CODES = ['notify.incident_silence', 'notify.incident_all_clear_refused'] as const;
 
 export const venueIncidentOutput = z.object({
-  allFine: z.boolean(),
-  matching: z.enum(['unwired', 'open', 'halted', 'unavailable']),
+  allFine: z.literal(false),
   code: z.enum(VENUE_INCIDENT_CODES).nullable(),
   incidentSilence: z.boolean(),
   allClear: z.boolean(),

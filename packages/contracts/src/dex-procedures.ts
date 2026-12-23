@@ -29,7 +29,6 @@ const STATUS = {
   'dex.quote.hide_list_unavailable': 'SERVICE_UNAVAILABLE',
   'dex.quote.market_hidden': 'NOT_FOUND',
   'dex.quote.pool_hidden': 'NOT_FOUND',
-  'dex.internal_book_fee_unset': 'SERVICE_UNAVAILABLE',
   'dex.auth.session_unset': 'PRECONDITION_FAILED',
   'dex.auth.lifetime_unset': 'PRECONDITION_FAILED',
   'dex.order.cap_unset': 'PRECONDITION_FAILED',
@@ -42,18 +41,6 @@ type Code = keyof typeof STATUS;
 const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(codes.map((c) => [c, STATUS[c]])));
 
 const SESSION_UNSET = ['dex.auth.session_unset', 'dex.auth.lifetime_unset', 'dex.order.cap_unset'] as const;
-
-const dexInternalBookHonestySchema = z.discriminatedUnion('enabled', [
-  z.object({
-    enabled: z.literal(true),
-    priced: z.boolean().optional(),
-    custodial: z.literal(true),
-    plane: z.literal('fiat'),
-    venueKind: z.literal('internal'),
-    amm: z.literal(false),
-  }),
-  z.object({ enabled: z.literal(false), amm: z.literal(false) }),
-]);
 
 const dexBestExHonestySchema = z.union([
   z.object({ ok: z.literal(true), claimed: z.literal(false) }),
@@ -68,7 +55,6 @@ const dexBestExHonestySchema = z.union([
 
 export const dexDoorHonestySchema = z.object({
   serviceHoldsBalances: z.literal(false),
-  internalBook: dexInternalBookHonestySchema,
   ammVenueWired: z.boolean(),
   externalVenueWired: z.boolean(),
   bestEx: dexBestExHonestySchema,
@@ -177,7 +163,6 @@ export const DEX_QUOTE = defineProcedure({
     'dex.quote.hide_list_unavailable',
     'dex.quote.market_hidden',
     'dex.quote.pool_hidden',
-    'dex.internal_book_fee_unset',
   ),
   input: z.object({ symbol: z.string().min(1).max(64), side: z.enum(['buy', 'sell']), qty: decimal }),
   output: dexQuoteOutputSchema,

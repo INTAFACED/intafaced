@@ -131,14 +131,13 @@ test('composeMarker: each LOCAL TEST port is the loopback port compose publishes
     'svc-ledger': { ports: loop(4001), environment: { LEDGER_CUSTODY_LAYER: 'off' } },
     'svc-identity': { ports: loop(4002) },
     'svc-trade': { ports: loop(4004) },
-    'svc-matching': { ports: loop(4005) },
   };
   const id = 'a'.repeat(32);
   const m = composeMarker(services, id, new Date('2026-11-24T00:00:00Z'));
   assert.equal(m.runtime, 'compose');
   assert.equal(m.stackId, id);
   assert.equal(m.custodyLayer, 'off');
-  assert.deepEqual(m.ports, { postgres: 5433, edge: 4000, ledger: 4001, identity: 4002, trade: 4004, matching: 4005 });
+  assert.deepEqual(m.ports, { postgres: 5433, edge: 4000, ledger: 4001, identity: 4002, trade: 4004 });
   assert.deepEqual(m.database, { host: '127.0.0.1', port: 5433, name: 'intafaced' });
   assert.throws(
     () => composeMarker({ ...services, 'svc-trade': { ports: [{ host_ip: '0.0.0.0', target: 4004, published: '4004' }] } }, id),

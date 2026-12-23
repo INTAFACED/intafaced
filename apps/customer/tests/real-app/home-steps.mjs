@@ -7,8 +7,7 @@ import { CHAIN_ID } from './dex.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
 import { connectAndSign, connections } from './venue-room.mjs';
 
-// Home's parts as J-home-ia-01's files read them (J-home-ia-01.pw.mjs on the launch model, J-home-ia-01-custodial.pw.mjs
-// where our own ledger holds the money): the total's grouping, Needs you, the Get started tile and a connected wallet.
+// Home's parts as J-home-ia-01's files read them on the launch model: the total's grouping, Needs you, the Get started tile and a connected wallet.
 
 /** "1234567.891" -> "1,234,567.891": the grouping the hero number speaks. */
 export function grouped(decimal) {

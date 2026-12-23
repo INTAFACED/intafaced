@@ -13,11 +13,9 @@ import { ownSpotMarket } from './own-market.mjs';
 import { otherTraderKey, otherTraderRun, sameDecimal, testDeposit, venueBalance, venueRecord, walletDoorAct } from './venue.mjs';
 import { grouped, needsYou, startedSteps, statuses, connectsWallet, homeDrawn, openMore } from './home-steps.mjs';
 
-// J-home-ia-01 #4 #5 #6 #9, in the running app (docs/roadmap/journeys.json): I open the app and see where I stand, on
+// J-home-ia-01 #4 #5 #6 #8 #9, in the running app (docs/roadmap/journeys.json): I open the app and see where I stand, on
 // the launch model, custody off as launch runs it: INTAFACED holds none of the money. Tests titled
-// "J-home-ia-01 #<n>" prove a whole step; #1, #2 and #3, the total, are in J-home-ia-01-venue.pw.mjs. #7 is later
-// (custody). Home where our own ledger holds the money is J-home-ia-01-custodial.pw.mjs, custody on, which also proves #8
-// (a loan exists only on our own ledger) and #6's ledger branch (a ledger deposit leaves Add money open).
+// "J-home-ia-01 #<n>" prove a whole step; #1, #2 and #3, the total, are in J-home-ia-01-venue.pw.mjs.
 //
 // TEST setup (beforeAll, not a step): one verified TEST person whose bank money is held at the stack's TEST partner bank
 // (`testPartner.set({ custody: 'off' })`), with four TEST pay-ins there: USDT 1000, BTC 0.01, EUR 25, then USDT

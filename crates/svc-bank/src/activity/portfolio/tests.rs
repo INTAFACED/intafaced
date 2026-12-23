@@ -774,7 +774,7 @@ fn listed_rows() -> Vec<Row> {
 }
 
 #[test]
-fn refuses_when_markets_are_listed_but_tickers_carries_none_of_them_svc_matching_is_down() {
+fn refuses_when_markets_are_listed_but_tickers_carries_none_of_them() {
     let w = world(
         ledger(listed_rows()),
         spaces(vec![]),

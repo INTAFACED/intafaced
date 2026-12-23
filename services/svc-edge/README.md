@@ -6,7 +6,7 @@ Turns a bearer token into the signed principal every mounted service requires, a
 
 Routes are `src/routes.ts` (`UPSTREAMS`). An unlisted prefix is 404, never a pass-through, and `/internal/*` after a listed prefix is 404 `edge.s2s_not_proxied`: the edge holds no service secret to forward.
 
-- `svc-ledger` and `svc-matching` are deliberately not proxied. `svc-ws` is behind nginx `/ws`, so the edge kill-switch cannot halt market-data sockets.
+- `svc-ledger` is deliberately not proxied. `svc-ws` is behind nginx `/ws`, so the edge kill-switch cannot halt market-data sockets.
 - In `staging`/`prod` an unset upstream URL refuses 503 `edge.upstream_unwired`, never localhost (hosted beta runs only the launch desk's services, #11075). The proxy buffers with `response.text()`: no websockets or large downloads.
 - A bad session token lands as anonymous so `auth.refresh` stays reachable. A bad API key is refused at the door (`src/api-key-refusal.ts`); only identity's verdict codes count, anything else is a retryable 503 `edge.authority_unavailable`. The scope refusal keeps its published CCXT class (DV-versioning-02).
 - Authenticated forwarding uses `IDENTITY_OWNERSHIP_SECRET` (matching identity's `IDENTITY_EDGE_AUTHORITY_SECRET`), never the generic service secret. `/ready` must not list `disabledModules`.
@@ -16,7 +16,7 @@ Routes are `src/routes.ts` (`UPSTREAMS`). An unlisted prefix is 404, never a pas
 
 ## Operator controls
 
-- `edge.gateway` in `FLAG_REGISTRY` is `NOT_ENFORCED`; the real kill is `POST /admin/kill-switches` and the `onRequest` guard in `control-plane.ts`. `ws`, `ledger` and `matching` cannot be armed there; use `/admin/ledger/freeze`. Kill state is process-local: no shared store without product law.
+- `edge.gateway` in `FLAG_REGISTRY` is `NOT_ENFORCED`; the real kill is `POST /admin/kill-switches` and the `onRequest` guard in `control-plane.ts`. `ws` and `ledger` cannot be armed there; use `/admin/ledger/freeze`. Kill state is process-local: no shared store without product law.
 - Founder `admin:read` with a second factor may look up ledger transactions and traces (owner decision 2026-10-23).
 - `partner_cleared` refuses 409 `refuse.partner_absent` while no screening partner exists.
 

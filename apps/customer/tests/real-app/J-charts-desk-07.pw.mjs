@@ -2,13 +2,16 @@
 import { test, expect } from './journey.mjs';
 import { signIn, signUp } from './desk.mjs';
 import { ORIGIN } from './stack.mjs';
+import { testPrices } from './test-prices.mjs';
 import { clickPlot, openWorkbench, pick, pointText, rows } from './charts-desk.mjs';
 import { readFileSync } from 'node:fs';
 
 // J-charts-desk-07, in the running app (docs/roadmap/journeys.json): a pro trader arranges the spot desk. One test per
 // step, titled "J-charts-desk-07 #<n>", run in order on one TEST account. #1 and #2 are the desk's widget workspace on
 // this device (C-workspace-01); #3 to #5 are saved layouts kept by the account (C-workspace-02); #6 is a chart template
-// and the per-desk chart options, #7 the person's locale on the chart (C-embed-feed-ops-03).
+// and the per-desk chart options, #7 the person's locale on the chart (C-embed-feed-ops-03). The desk's
+// prices are TEST ones, made in the browser (test-prices.mjs): there is no order book of ours behind this desk any more,
+// and no step here is about a price.
 const J = 'J-charts-desk-07';
 const DESK = '/trade/spot/BTC-USDT';
 const PREFERENCES = 'intafaced.customer.view.v1';
@@ -19,6 +22,7 @@ let page;
 let who;
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({ baseURL: ORIGIN });
+  await testPrices(context);
   page = await context.newPage();
   who = await signUp(page, 'jcd07');
 });
@@ -113,6 +117,7 @@ test(`${J} #2 drags a widget, resizes it, then resets the desk; the layout follo
 // #7 runs before the saved-layout steps, so a step still waiting on its store never keeps it from running.
 test(`${J} #7 opens the desk with a locale set; chart labels and number formats follow the person's locale`, async ({ browser }) => {
   const context = await browser.newContext({ baseURL: ORIGIN });
+  await testPrices(context);
   const fr = await context.newPage();
   try {
     // Signed in first (the sign-in helper reads the English page), then the person's language is French.
@@ -201,6 +206,7 @@ test(`${J} #4 opens the same account on another device; the layout and its autos
   await layouts().click();
   await expect(layoutsMenu()).toContainText('Saved to “Scalp”.');
   const other = await browser.newContext({ baseURL: ORIGIN });
+  await testPrices(other);
   const second = await other.newPage();
   try {
     await signIn(second, who);
@@ -320,6 +326,7 @@ test(`${J} #6 saves a chart template with indicators and drawings and applies it
 
   // Another symbol on another device: nothing of this chart is there until the template is applied.
   const other = await browser.newContext({ baseURL: ORIGIN });
+  await testPrices(other);
   const second = await other.newPage();
   try {
     await signIn(second, who);

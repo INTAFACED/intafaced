@@ -84,16 +84,17 @@ export function partialEnd(order: {
 }
 
 const OUR_VENUE_CODES: ReadonlySet<string> = new Set([
+  'trade.venue.venue_down',
   'trade.venue.price_outside_protection',
   'trade.venue.spread_too_wide',
   'trade.venue.withdraw_own_wallet_only',
 ]);
 
-/** A refusal of our own service speaks for itself. Only the venue's own carries "The venue refused it". */
+/** "The venue refused it" stands only before a refusal we know to be the venue's. A venue that gave no answer, our own services and anything in between speak for themselves. */
 export function refusedText(t: T, code: string | null | undefined, message: string): string {
   if (code === 'auth.required') return t('Outcome sign in renewed');
-  const ours = !!code && (OUR_VENUE_CODES.has(code) || (code.startsWith('trade.') && !code.startsWith('trade.venue.')));
-  return ours ? message : t('Outcome refused', { detail: message });
+  const theirs = !!code?.startsWith('trade.venue.') && !OUR_VENUE_CODES.has(code);
+  return theirs ? t('Outcome refused', { detail: message }) : message;
 }
 
 export function outcomeText(t: T, result: ActionResult, approval?: { confirm?: string }): string {

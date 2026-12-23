@@ -201,7 +201,7 @@ test('the launch list: 73 journeys, each step numbered once and marked money or 
   const steps = journeys.flatMap((j) => j.steps.map((s) => ({ key: `${j.id}#${s.n}`, ...s })));
   assert.deepEqual(
     [journeys.length, new Set(journeys.map((j) => j.id)).size, steps.length, new Set(steps.map((s) => s.key)).size],
-    [73, 73, 559, 559],
+    [73, 73, 557, 557],
   );
   assert.ok(steps.every((s) => typeof s.money === 'boolean'));
   assert.deepEqual(

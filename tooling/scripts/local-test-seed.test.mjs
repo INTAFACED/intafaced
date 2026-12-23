@@ -609,7 +609,7 @@ test('custody off: main reads the running ledger record, so apply skips the fund
     assert.deepEqual(refused, []);
     assert.ok(out.some((line) => /earn pools: not loaded: custody off/.test(line)));
     writeFileSync(path.join(dir, 'run', 'processes.json'), JSON.stringify({ ledger: { pid: 1 } }));
-    assert.equal(guardSeed({ LOCAL_TEST: '1' }, dir).custodyLayer, 'on');
+    assert.equal(guardSeed({ LOCAL_TEST: '1' }, dir).custodyLayer, 'off');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
