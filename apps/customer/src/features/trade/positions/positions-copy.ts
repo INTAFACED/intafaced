@@ -55,7 +55,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   levWhole: 'Enter a whole number of times, 1 or more.',
   levAboveCap: '{times}x is above the {cap}x cap {venue} publishes for {symbol}.',
   levRefused: '{venue} refused the change before your wallet was asked: {detail}',
-  levNoDifference: '{venue} states no margin difference for a leverage change, so it isn’t offered here: {detail}',
+  levNoDifference: '{venue} states no margin difference for a leverage change, so it isn’t offered here.',
   closeAll: 'Close all positions',
   closeAllTitle: 'Close all: review',
   closeAllLead:

@@ -1335,7 +1335,9 @@ function VenueLines({
         {t('Venue source')} <AsOf iso={data.asOf} />
       </p>
       {!data.vaults.read ? (
-        <p data-testid="source-venue-vaults-unread">{t('Vaults unread', { venue: venueName, detail: data.vaults.detail })}</p>
+        <p data-testid="source-venue-vaults-unread">
+          {t(data.vaults.notOffered ? 'Vaults not offered' : 'Vaults unread', { venue: venueName })}
+        </p>
       ) : null}
       {totals ? <AccountValue totals={totals} venueName={venueName} t={t} /> : null}
     </>
