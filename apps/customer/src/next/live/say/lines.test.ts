@@ -228,6 +228,25 @@ describe('must not act on a misreading', () => {
   refuses('close half eth long', /no ETH long.*is a short/);
   refuses('close btc, long eth', /one|two/i);
   refuses('close btc and long', /one/i);
+  // With "all" it is every one of that side, and the other side stays.
+  reads('close all long', { do: 'close all', only: ['BTC-PERP', 'SOL-PERP', 'LINK-PERP', 'AVAX-PERP'] });
+  reads('close everything short', { do: 'close all', only: ['ETH-PERP', 'HYPE-PERP'] });
+  refuses('close all except btc long', /one/i);
+  refuses('close everything except eth short', /one/i);
+  refuses('close all longs short', /one/i);
+  refuses('close all btc long', /everything|keep one/i);
+  refuses('sell half btc short', /no BTC short.*is a long/);
+  reads('sell half eth short', { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' });
+  // The orders are meant, not the position.
+  refuses('close btc orders', /orders are cancelled/i, [
+    { do: 'cancel', market: 'BTC-PERP' },
+    { do: 'close', market: 'BTC-PERP' },
+  ]);
+  refuses('close all orders', /orders are cancelled/i, [{ do: 'cancel', orders: 'all' }, { do: 'close all' }]);
+  refuses('exit btc order', /orders are cancelled/i);
+  reads('close btc with a market order', { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
+  // This threw: against a long, a sale has no entry of its own to put its stop at.
+  refuses('sell 0.1 btc stop to entry', /say close/, [{ do: 'close', share: '0.5', stopTo: 'entry' }], { here: 'BTC-PERP' });
   // Somebody who owns the coin and holds no position in it.
   refuses('close hype short', /no HYPE.* short/, [], { as: 'owner' });
   refuses('close hype long', /no HYPE.* long/, [], { as: 'owner' });
