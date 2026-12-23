@@ -1020,14 +1020,20 @@ export interface UserVenueArrival {
   readonly accountFee?: Amount;
 }
 
+/** Money that left the account. `amount` plus `accountFee` is what it cost the account. */
 export interface UserVenueDeparture {
   readonly departureId: string;
-  readonly kind: 'transfer_out';
+  readonly kind: 'withdrawal' | 'transfer_out';
   readonly asset: string;
   readonly amount: Amount;
-  readonly destination: string;
+  /** `null`: the venue doesn't say where a withdrawal went. */
+  readonly destination: string | null;
   readonly leftAt: Date;
   readonly accountFee?: Amount;
+  /** The coin the fee was paid in. Absent: `asset`. */
+  readonly accountFeeAsset?: string;
+  /** The nonce the owner signed, the one `withdrawal` is asked by: a withdrawal signed here is also in the list of those. */
+  readonly nonce?: string;
 }
 
 export function venueDepositRef(chainId: number, txHash: string, logIndex: number): string {
