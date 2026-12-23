@@ -276,6 +276,17 @@ describe('one review before a dragged exit line sends (project-state decision PR
     expect(moves).toHaveLength(1);
   });
 
+  // Catches: a stop signed as protection after the liquidation moved past it (margin taken out, funding paid): its size, its price and the entry are unchanged.
+  it('a liquidation that passed the stop while its review was open shows the review again and sends nothing', async () => {
+    render([exit('stop_loss', '2900')], { at: { ...position, liquidationPrice: { known: true, value: '2500' } } });
+    await drag('stop', 2900, 2950);
+    expect(review()!.querySelector('[data-testid="late-stop"]')).toBeNull();
+    held.positions = [{ ...position, liquidationPrice: { known: true, value: '2960' } }];
+    await confirm('Confirm move');
+    expect(moves).toEqual([]);
+    expect(review()!.querySelector('[data-testid="late-stop"]')).not.toBeNull();
+  });
+
   // Catches: a stop the price has already passed sent as protection: the position and the order are unchanged, so the check for changes lets it through.
   it('a stop the price passed while its review was open is not sent, and the review says it would fire at once', async () => {
     render([exit('stop_loss', '2900')]);

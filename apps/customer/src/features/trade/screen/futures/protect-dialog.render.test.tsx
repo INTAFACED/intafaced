@@ -903,6 +903,10 @@ describe('nothing on Exit orders is sent before its one review', () => {
     expect(createProtection).not.toHaveBeenCalled();
     expect(host.querySelector('[data-testid="send-review-changed"]')).not.toBeNull();
     expect(line('protect-arm-review', 'position')).toBe('0.1');
+    held.position = { ...POSITION, size: '0.1', liquidationPrice: { known: true, value: '2450' } };
+    await confirm('Confirm exit order');
+    expect(createProtection, 'the liquidation moved past the stop').not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="protect-arm-review"] [data-testid="late-stop"]')).not.toBeNull();
     await confirm('Confirm exit order');
     expect(createProtection).toHaveBeenCalledTimes(1);
   });
