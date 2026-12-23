@@ -1,4 +1,5 @@
 import { marketName, marketVenue, sharedNames } from '../../../data/market-name';
+import { clockTime, dayDate } from '../../../shared/time';
 
 let alike: ReadonlySet<string> = new Set();
 let coded: ReadonlySet<string> = new Set();
@@ -16,3 +17,9 @@ export const deskName = (symbol: string): string => (alike.has(marketName(symbol
 /** A sentence written by our service or the venue, with each listed market in it read by its name. Anything else with a colon stays as it was written. */
 export const namesIn = (sentence: string): string =>
   sentence.replace(/[a-z0-9]+:[a-z0-9]+(?:-PERP)?/gi, (code) => (coded.has(code) ? deskName(code) : code));
+
+const WIRE_TIME = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z/g;
+
+/** A sentence written by our service, as a person reads it: markets by name, and each time in their own zone. It names the day, never "today", because the sentence can stay on the screen past midnight. */
+export const serviceWords = (sentence: string): string =>
+  namesIn(sentence).replace(WIRE_TIME, (at) => (Number.isNaN(Date.parse(at)) ? at : `${dayDate(at)}, ${clockTime(at)}`));
