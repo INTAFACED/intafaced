@@ -23,4 +23,9 @@ export const honestLinesCopy = defineCopy('trade.futures.honest-lines', {
   'Wall Street': 'Wall Street',
   Shut: '{home} is shut',
   'Shut until': '{home} is shut, opens {day} {time}',
+  'Already waiting': 'Already waiting',
+  'Waiting size': '{waiting} {base}',
+  'Waiting size of': '{waiting} {base}, {total} in total',
+  'Open orders unread': 'Your open orders can’t be read now',
+  'Cancel those': 'Cancel those',
 });
