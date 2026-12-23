@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { registeredCopy } from './i18n';
 import '../features/money/copy';
-import '../features/money/withdrawal-copy';
 import '../features/money/card-copy';
 import '../features/money/standing-copy';
 import '../features/money/rail-copy';
@@ -34,7 +33,6 @@ import '../features/pay/personal/p2p-depth-copy';
 import '../features/pay/personal/p2p-post-copy';
 import '../features/public/help-copy';
 import '../features/notifications/screen/alerts-copy';
-import '../features/pay/screen/recent-copy';
 import '../features/pay/copy';
 import '../features/coin/screen/copy';
 import './ui-copy';
@@ -113,28 +111,14 @@ const CHECKED = new Set([
 ]);
 const PAY_SURFACE_KEYS = [
   'recordsWindow',
-  'recordsReturnedWindowOf',
   'moreRecordsMayExist',
   'thisServiceHasNoContinuationCursorThis',
-  'openACounterpartyFromAnOfferTo',
-  'yourOffersInsideTheLoadedMarketWindow',
   'allReturnedCurrencies',
   'noOffersReturnedForTheseFilters',
   'noOwnOffersInThisWindow',
   'increaseTheWindowOrChooseFiltersTo',
-  'anAuthoritativeFeeAndReservationPreviewIs',
-  'theP2pServiceRefusesLiveOfferCreation',
   'noP2pOrdersReturned',
-  'theOrderReachedATerminalStateBut',
   'noPaymentDestinationHeadersReturned',
-  'aPreviousTransferHasNotBeenConfirmed',
-  'noBankSpacesReturned',
-  'receiveNamedOnly',
-  'receiveNoSpaces',
-  'receiveCoverage',
-  'refusedRecoveryBody',
-  'noAssetSourceExplanation',
-  'noPaymentHistoryReturned',
 ];
 
 const catalogs = registeredCopy();

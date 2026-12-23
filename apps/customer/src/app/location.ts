@@ -32,7 +32,7 @@ export function navigate(to: string, replace = false) {
   window.dispatchEvent(new PopStateEvent('popstate'));
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
-export function landingOf(to: string): string {
+function landingOf(to: string): string {
   return betaShownHref(to, undefined, betaHidden);
 }
 const subscribe = (listener: () => void) => {

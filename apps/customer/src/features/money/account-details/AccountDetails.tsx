@@ -1,5 +1,3 @@
-import { useState } from 'react';
-import { Select } from '@intafaced/ui/lit';
 import type { Resource } from '../../../shared/resource';
 import { ReadFailure, ReadLoading } from '../../../shared/read-state';
 import { useSession } from '../../session';
@@ -98,33 +96,5 @@ export function AccountDetailsPanel({ framed = false }: { framed?: boolean }) {
     <Panel title={t('detailsTitle')} lead={t('detailsLead')} framed={framed}>
       <AccountDetailsBody resource={read.resource} reload={read.reload} />
     </Panel>
-  );
-}
-
-export function AccountDetailsByCurrency() {
-  const { t } = accountDetailsCopy.useCopy();
-  const { profiles } = useSession();
-  const read = useBankRecord(BANK_ACCOUNT_DETAILS_LIST, { profile: profiles.active });
-  const [currency, setCurrency] = useState('');
-  const [profileSeen, setProfileSeen] = useState(profiles.active);
-  if (profiles.active !== profileSeen) {
-    setProfileSeen(profiles.active);
-    setCurrency('');
-  }
-  if (read.resource.status !== 'ready' || read.resource.data.currencies.length === 0) {
-    return <AccountDetailsBody resource={read.resource} reload={read.reload} />;
-  }
-  const rows = read.resource.data.currencies;
-  const chosen = rows.find((row) => row.currency === currency);
-  return (
-    <div className="lt-stack" data-testid="receive-details">
-      <Select
-        label={t('receiveCurrency')}
-        value={currency}
-        onChange={setCurrency}
-        options={[{ value: '', label: t('receiveChoose') }, ...rows.map((row) => row.currency)]}
-      />
-      {chosen && <AccountDetailsList rows={[chosen]} heading="h4" />}
-    </div>
   );
 }

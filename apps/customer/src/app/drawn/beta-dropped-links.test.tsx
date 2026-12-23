@@ -50,14 +50,14 @@ const leftovers = () => {
 };
 
 describe("the beta's rooms keep nothing around a link the beta drops (#13313)", () => {
-  it("the beta shows these five rooms and hides the two rooms they link to; the Coach's lessons open (#14543)", () => {
+  it("the beta shows these rooms and hides the two rooms they link to; the Coach's lessons open (#14543)", () => {
     expect(['/agents', '/uc/safe/compromised', '/help/mule-policy', '/developers/openapi'].map(betaHidden)).toEqual([
       false,
       false,
       false,
       false,
     ]);
-    expect(['/uc/withdraw/address', '/bank/safety/scam'].map(betaHidden)).toEqual([true, true]);
+    expect(['/agents/runs/r-1', '/bank/safety/scam'].map(betaHidden)).toEqual([true, true]);
     expect(betaHidden('/academy/intro')).toBe(false);
   });
 

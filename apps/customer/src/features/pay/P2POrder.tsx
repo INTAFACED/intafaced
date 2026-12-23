@@ -18,7 +18,7 @@ import { PayAmount, PayDetails, PayFailure, PayState, PayTime } from './volt/par
 import { shareCopy } from './personal/p2p-share-copy';
 import { TradeStatus } from './personal/P2PDepth';
 import { OrderSettlement } from './personal/Settlement';
-import { percentOf } from './portal/payments/payment-model';
+import { percentOf } from './p2p-format';
 import { ContactActions } from './personal/ContactActions';
 import { CounterpartyName } from './p2p-counterparty/CounterpartyRoom';
 

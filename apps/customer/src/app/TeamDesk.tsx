@@ -19,13 +19,13 @@ export function ownAnswer(result: ApiResult<AccountOperatorEntitlement>, userId:
 }
 
 export function TeamDesk({ href }: { href: string | undefined }) {
-  const { userId, mode, restoreFailed, retryRestore } = useSession();
-  if (userId) return <SignedInTeamDesk href={href} userId={userId} mode={mode} />;
+  const { userId, restoreFailed, retryRestore } = useSession();
+  if (userId) return <SignedInTeamDesk href={href} userId={userId} />;
   const check: FounderCheck = restoreFailed ? { kind: 'unread', retry: retryRestore } : { kind: 'signed_out' };
-  return <TeamDeskView href={href} check={check} mode={mode} />;
+  return <TeamDeskView href={href} check={check} />;
 }
 
-function SignedInTeamDesk({ href, userId, mode }: { href: string | undefined; userId: string; mode: 'Personal' | 'Business' }) {
+function SignedInTeamDesk({ href, userId }: { href: string | undefined; userId: string }) {
   const api = useApi();
   const read = useResource(
     (signal) => api.call(IDENTITY_ACCOUNT_CONTROLS_OPERATOR_STATUS, {}, { signal }).then((result) => ownAnswer(result, userId)),
@@ -38,10 +38,10 @@ function SignedInTeamDesk({ href, userId, mode }: { href: string | undefined; us
       : status.status === 'failed'
         ? { kind: 'unread', retry: read.reload }
         : { kind: status.data.status };
-  return <TeamDeskView href={href} check={check} mode={mode} />;
+  return <TeamDeskView href={href} check={check} />;
 }
 
-export function TeamDeskView({ href, check, mode }: { href: string | undefined; check: FounderCheck; mode: 'Personal' | 'Business' }) {
+export function TeamDeskView({ href, check }: { href: string | undefined; check: FounderCheck }) {
   const { t } = appCopy.useCopy();
   return (
     <div className="team-desk">
@@ -56,13 +56,13 @@ export function TeamDeskView({ href, check, mode }: { href: string | undefined; 
             'Founders and operators work in a separate console with its own sign-in. This app has no operator tools, and nothing on this page shows or changes company data.',
           )}
         </p>
-        <FounderPanel href={href} check={check} mode={mode} />
+        <FounderPanel href={href} check={check} />
       </Page>
     </div>
   );
 }
 
-function FounderPanel({ href, check, mode }: { href: string | undefined; check: FounderCheck; mode: 'Personal' | 'Business' }) {
+function FounderPanel({ href, check }: { href: string | undefined; check: FounderCheck }) {
   const { t } = appCopy.useCopy();
   if (check.kind === 'enabled')
     return (
@@ -123,19 +123,12 @@ function FounderPanel({ href, check, mode }: { href: string | undefined; check: 
     <EmptyState
       title={t('Nothing to open here')}
       action={
-        mode === 'Business' ? (
-          <a className="lt-button lt-button-primary" href="/pay/merchant" data-testid="team-desk-merchant">
-            {t('Open merchant admin')}
-          </a>
-        ) : (
-          <a className="lt-button lt-button-secondary" href="/">
-            {t('Back to home')}
-          </a>
-        )
+        <a className="lt-button lt-button-secondary" href="/">
+          {t('Back to home')}
+        </a>
       }
     >
       {body}
-      {mode === 'Business' ? ` ${t('Your business team, roles and settings are managed in merchant admin.')}` : ''}
     </EmptyState>
   );
 }

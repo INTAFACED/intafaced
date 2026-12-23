@@ -13,9 +13,6 @@ import { DETAIL_MAX_PAGES, detailHref, findGroup, idFromPath, sharedOrder } from
 import { activityDeskCopy } from './activity-desk-copy';
 import '@intafaced/ui/app/rooms/activity.css';
 import { usePreferences } from '../../../shared/preferences';
-import { useSession } from '../../session';
-import { readSent, requestPath } from '../../pay';
-import { withDeviceHandle } from '../../../data';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
@@ -51,14 +48,9 @@ function RefundPointer({ item, copy }: { item: ActivityItem; copy: Copy }) {
         {copy.t('Refund unnamed note')}
       </p>
     );
-  const sent = item.kind === 'transfer_out';
-  const href = sent ? '/pay/request' : requestPath({ to: handle, amount: item.amount, asset: item.asset });
   return (
     <p className="app-pline" data-testid="money-refund">
-      {copy.t(sent ? 'Refund sent note' : 'Refund received note', { handle })}{' '}
-      <a className="app-door" href={href} data-testid="money-refund-link">
-        {sent ? copy.t('Refund sent link') : copy.t('Refund received link', { handle })}
-      </a>
+      {copy.t(item.kind === 'transfer_out' ? 'Refund sent note' : 'Refund received note', { handle })}
     </p>
   );
 }
@@ -71,7 +63,6 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
   const { t: d } = activityDeskCopy.useCopy();
   const desk = useAppProduct() === 'desktop';
   const { hideBalances, timeZone } = usePreferences();
-  const { userId } = useSession();
   const id = idFromPath(rawId);
   const activity = useActivity({ pageSize: 100 });
   const pages = useRef(0);
@@ -148,7 +139,7 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
       </section>
     );
   } else {
-    const item = withDeviceHandle(group.main, userId ? readSent(userId) : []);
+    const item = group.main;
     const up = item.direction === 'in';
     const cancelled = group.kind === 'cancelled';
     const holding = group.kind === 'open' || item.kind === 'order_hold';

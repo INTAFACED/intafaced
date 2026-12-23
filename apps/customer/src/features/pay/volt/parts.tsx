@@ -8,8 +8,6 @@ import { VerifyFirstNote } from '../../../shared/verify-first';
 import type { Resource } from '../../../shared/resource';
 import { displayAmount } from '../../../shared/money';
 import { payCopy, PayCopy, payAuthoredMessage } from '../copy';
-import type { MoneyKind } from '../portal/access/money-step';
-import { StepUpNote } from '../portal/access/step-up';
 import { useReviewedAction } from '../reviewed-action';
 
 export { PayTime, payTimeText } from '../pay-time';
@@ -240,7 +238,6 @@ export function ReviewedAction<T>({
   disabled = false,
   disabledReason,
   variant = 'secondary',
-  stepUp,
   ready = true,
   notReadyReason,
 }: {
@@ -253,11 +250,10 @@ export function ReviewedAction<T>({
   disabled?: boolean;
   disabledReason?: string;
   variant?: 'primary' | 'secondary' | 'sell';
-  stepUp?: MoneyKind;
   ready?: boolean;
   notReadyReason?: string;
 }) {
-  const { opened, busy, result, unknown, open, close, confirm } = useReviewedAction({ perform, onConfirmed, disabled, stepUp, ready });
+  const { opened, busy, result, unknown, open, close, confirm } = useReviewedAction({ perform, onConfirmed, disabled, ready });
   return (
     <div className="lt-actions" title={disabled ? disabledReason : undefined}>
       <Button
@@ -277,7 +273,6 @@ export function ReviewedAction<T>({
           <div data-testid="form-stack" className="lt-stack">
             <p className="lt-hint">{description}</p>
             {review}
-            {stepUp && <StepUpNote kind={stepUp} />}
             <MutationResult result={result} title={title} refreshed={Boolean(onConfirmed)} />
             {!ready && notReadyReason ? <p className="lt-hint">{notReadyReason}</p> : null}
             <Button tone={TONE[variant]} disabled={!ready || busy || unknown} onClick={() => void confirm()}>

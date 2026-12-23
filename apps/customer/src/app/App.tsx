@@ -214,12 +214,7 @@ export function App() {
     navigate(url.pathname + url.search + url.hash);
   }
   const visitorHome = path === '/home' && !session && !restoring && !restoreFailed;
-  const needsSession =
-    room &&
-    !visitorHome &&
-    ['home', 'money', 'pay', 'more', 'person'].includes(room.area) &&
-    path !== '/pay/checkout' &&
-    !isAcademyPath(path);
+  const needsSession = room && !visitorHome && ['home', 'money', 'pay', 'more', 'person'].includes(room.area) && !isAcademyPath(path);
   const guestSupport = path === '/support/new' && !session && !restoreFailed;
   const guestRequest = guestSupport && !desktop;
   const willRender = !needsSession || Boolean(session) || restoring;

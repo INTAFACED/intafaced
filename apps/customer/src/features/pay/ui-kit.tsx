@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Field as LitField, PageColumn, PageGrid, StateBlock, type FieldProps } from '@intafaced/ui/lit';
+import { PageColumn, PageGrid, StateBlock } from '@intafaced/ui/lit';
 
 export function Page({
   eyebrow,
@@ -29,10 +29,6 @@ export function Page({
       <PageColumn span="all">{children}</PageColumn>
     </PageGrid>
   );
-}
-
-export function Field(props: FieldProps) {
-  return <LitField {...props} />;
 }
 
 export function EmptyState({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {

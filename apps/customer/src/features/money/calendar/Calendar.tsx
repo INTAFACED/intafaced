@@ -26,9 +26,8 @@ export function CalendarRoom() {
 
 type Copy = ReturnType<typeof calendarCopy.useCopy>['t'];
 
-const ROOM: Record<Exclude<CalendarSource, 'loans'>, string> = {
+const ROOM: Record<Exclude<CalendarSource, 'loans' | 'bills'>, string> = {
   standing_orders: '/bank/transfers',
-  bills: '/pay/bills',
   direct_debits: '/bank/direct-debits',
   earn: '/bank/earn',
 };
@@ -93,7 +92,7 @@ function what(t: Copy, item: CalendarItem): string {
 }
 
 function roomOf(item: CalendarItem): string | null {
-  return item.source === 'loans' ? null : ROOM[item.source];
+  return item.source === 'loans' || item.source === 'bills' ? null : ROOM[item.source];
 }
 
 function Status({ item }: { item: CalendarItem }) {

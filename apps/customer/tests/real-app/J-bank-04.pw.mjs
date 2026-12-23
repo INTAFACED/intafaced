@@ -1,9 +1,7 @@
 // World: none
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
-import { DEVICE_KEY, EDGE, ORIGIN, ROOT, fund, journeyState, staffFreeze, toUnits, signOutBrowser } from './stack.mjs';
+import { DEVICE_KEY, EDGE, ORIGIN, ROOT, journeyState, staffFreeze, toUnits, signOutBrowser } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { partnerBookMoves, partnerMainBalance } from './partner.mjs';
@@ -17,24 +15,13 @@ import { keptSession } from '../../../../tooling/scripts/kept-session.mjs';
 // person's own bank API, and our ledger posts nothing. B holds TEST 10 there already. The stack's gates publish TEST send terms for USDT and USDC with a
 // zero fee (`local-test-gates.mjs apply`) and none for BTC; every number here is a TEST number on the local stack. #4 compares the app's figures
 // with the partner's own book: the TEST partner bank's record of each person's balance and moves, read on loopback straight
-// from the stand-in (svc-bank src/partner/test-partner-record.ts, venue.mjs venueRecord and venueBalance). #5 to
-// #7 are the global send, still on the custodial layer: their sender is a second TEST person, G, whose money the ledger
-// holds, until that send is made through the partner too. #5 sends abroad through Pay's global send on the TEST stand-in, whose TEST
-// catalogue puts a USDT send of 500 or more on hold for a compliance look: staff ask for a document and release it by
-// API with the stack's founder sessions. #6 follows a send that left (the tracker and its signed receipt) and cancels one
-// on hold, under the TEST auto-cancel window of 72 hours. Not here yet: #7 (it lands with its own slice).
+// from the stand-in (svc-bank src/partner/test-partner-record.ts, venue.mjs venueRecord and venueBalance).
 const J = 'J-bank-04';
 const AMOUNT = '40';
 const NOTE = 'Lunch, TEST';
 const PARTNER_BANK = 'TEST partner bank';
-/** #1 to #4: A and B, held at the TEST partner. #5 to #7: G and its recipient, held on the custodial layer. */
-const atPartner = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
-const onLedger = journeyState(`${J}-global-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
-/** The people the running step acts as: each test names them first (`as`). */
-let run = atPartner;
-const as = (state) => {
-  run = state;
-};
+/** A and B, held at the TEST partner. */
+const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
 test.describe.configure({ mode: 'default' });
 
@@ -105,9 +92,9 @@ async function partnerUsdtVia(get) {
   return main.balance;
 }
 
-/** The sender's USDT: the partner's figure for A (#1 to #4), the ledger's for G (#5 to #7). */
+/** The sender's USDT, by the partner's figure. */
 async function senderUsdt() {
-  return run === atPartner ? partnerUsdtVia(asSender) : ledgerUsdtVia(asSender);
+  return partnerUsdtVia(asSender);
 }
 
 /** The user id behind someone with no authenticator app, from their own sign-in: it names their record at the partner. */
@@ -145,7 +132,7 @@ async function tokenOf(who) {
 /** Someone else's USDT, in the same book as the sender's. */
 const usdt = async (who) => {
   const get = withToken(await tokenOf(who));
-  return run === atPartner ? partnerUsdtVia(get) : ledgerUsdtVia(get);
+  return partnerUsdtVia(get);
 };
 /**
  * What the ledger holds for someone with no authenticator app (the sender's is read on its kept session): for a person
@@ -187,28 +174,22 @@ async function signInSender(page) {
 
 /**
  * The people, made on first use: the recipient is verified, the sender is verified, holds TEST 100 USDT and has an
- * authenticator app. For #1 to #4 both are held at the TEST partner and the 100 is paid in there; for #5 to #7 the
- * ledger holds them, as before.
+ * authenticator app. Both are held at the TEST partner and the 100 is paid in there.
  */
 async function people(page) {
   const now = run.read();
   if (now.sender && now.recipient && now.secret) return now;
-  const partnerHeld = run === atPartner;
-  const recipient = await signUp(page, partnerHeld ? 'jb4r' : 'jb4q');
+  const recipient = await signUp(page, 'jb4r');
   await verify(page, recipient);
-  const sender = await signUp(page, partnerHeld ? 'jb4s' : 'jb4g');
+  const sender = await signUp(page, 'jb4s');
   await verify(page, sender);
-  if (partnerHeld) {
-    // The recipient holds TEST 10 at the partner already, so their main USDT account is on the partner's record.
-    const theirs = await tokenOf(recipient);
-    await holdAtPartner(theirs);
-    await fundAtPartner(theirs, `${J}-b-usdt`, 'USDT', '10');
-    const token = await tokenOf(sender);
-    await holdAtPartner(token);
-    await fundAtPartner(token, `${J}-a-usdt`, 'USDT', '100');
-  } else {
-    expect(fund(sender.email, 'USDT', '100').tx).toBeTruthy();
-  }
+  // The recipient holds TEST 10 at the partner already, so their main USDT account is on the partner's record.
+  const theirs = await tokenOf(recipient);
+  await holdAtPartner(theirs);
+  await fundAtPartner(theirs, `${J}-b-usdt`, 'USDT', '10');
+  const token = await tokenOf(sender);
+  await holdAtPartner(token);
+  await fundAtPartner(token, `${J}-a-usdt`, 'USDT', '100');
   await page.goto('/login');
   await page.fill('input[name=identifier]', sender.email);
   await page.fill('input[name=password]', sender.password);
@@ -250,9 +231,7 @@ test(`${J} #1 opens Send and picks the rail: each rail has its own form, and wit
 }) => {
   test.setTimeout(300_000);
   // Step 1 starts the journey again: new people, no sends.
-  atPartner.reset({});
-  onLedger.reset({});
-  as(atPartner);
+  run.reset({});
   await people(page);
   await signInSender(page);
   const before = await senderUsdt();
@@ -320,7 +299,6 @@ test(`${J} #2 adds a recipient: forms per country, a name check and an invite, a
   page,
 }) => {
   test.setTimeout(300_000);
-  as(atPartner);
   await people(page);
   await signInSender(page);
   const before = await senderUsdt();
@@ -395,7 +373,6 @@ test(`${J} #2 adds a recipient: forms per country, a name check and an invite, a
 
 test(`${J} #3 reviews the transfer: fee lines that add up, and Confirm off with the missing fee named`, async ({ page }) => {
   test.setTimeout(240_000);
-  as(atPartner);
   const dialog = await reviewSend(page);
   const { recipient } = run.read();
   const received = await usdt(recipient);
@@ -438,7 +415,6 @@ test(`${J} #4 confirms with a fresh code: the money reaches the person once, and
   browser,
 }) => {
   test.setTimeout(300_000);
-  as(atPartner);
   const dialog = await reviewSend(page, { note: NOTE });
   const { recipient } = run.read();
   const before = await usdt(recipient);
@@ -503,236 +479,4 @@ test(`${J} #4 confirms with a fresh code: the money reaches the person once, and
   expect(await partnerHolds(ids.sender)).toBe(bookAfter.sender);
   expect(await partnerBookMoves(frozenId)).toEqual([]);
   expect(toUnits(await partnerHolds(frozenId))).toBe(0n);
-});
-
-let founderSessions;
-/** The stack's founder sessions, signed in once for the file. */
-function founders() {
-  founderSessions ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    return { ctx, sessions: await gates.approverSessions(ctx) };
-  })();
-  // A failed sign-in is not kept: the next staff call signs in again.
-  founderSessions.catch(() => {
-    founderSessions = undefined;
-  });
-  return founderSessions;
-}
-
-/** Staff act on a global send by API, as the ops desk would: founder `a` or `b` of the local stack. */
-async function staff(procedure, input, founder) {
-  const { ctx, sessions } = await founders();
-  const res = await ctx.edge.mutate('bank', `global.ops.${procedure}`, input, sessions[founder].token);
-  if (!res.json?.result?.data) throw new Error(`staff ${procedure} refused: ${res.status} ${res.text.slice(0, 300)}`);
-  return res.json.result.data;
-}
-
-/** A's global sends, newest first, through A's own API. */
-async function globalSends() {
-  const res = await fetch(`${EDGE}/api/bank/trpc/global.list?input=${encodeURIComponent(JSON.stringify({ limit: 10 }))}`, {
-    headers: { origin: ORIGIN, authorization: `Bearer ${await senderToken()}` },
-  });
-  const body = await res.json().catch(() => null);
-  if (!res.ok || !body?.result?.data) throw new Error(`global.list refused: ${res.status} ${JSON.stringify(body).slice(0, 300)}`);
-  return body.result.data.items;
-}
-
-/** Pay's global send to Germany with a recipient saved for it, the amount quoted (TEST rate 2), and confirmed. */
-async function globalSend(page, { name, account, value, receive }) {
-  await page.goto('/pay/global');
-  const card = page.getByTestId('global-card');
-  const where = card.getByLabel('Where it goes');
-  await expect(where.locator('option', { hasText: 'DE · EUR · sepa' })).toHaveCount(1, { timeout: 30_000 });
-  await where.selectOption({ label: 'DE · EUR · sepa' });
-  const recipients = card.getByLabel('Recipient', { exact: true });
-  if ((await recipients.locator('option', { hasText: name }).count()) === 0) {
-    await card.getByLabel('Recipient’s full name').fill(name);
-    await card.getByLabel('Account number or IBAN').fill(account);
-    await card.getByTestId('global-recipient-save').click();
-    await expect(recipients.locator('option', { hasText: name })).toHaveCount(1, { timeout: 30_000 });
-  }
-  await recipients.selectOption((await recipients.locator('option', { hasText: name }).first().getAttribute('value')) ?? '');
-  await card.getByLabel('You send').fill(value);
-  await card.getByRole('button', { name: 'Get a quote' }).click();
-  await expect(card.getByTestId('global-quote')).toContainText(`${receive} EUR`, { timeout: 30_000 });
-  await card.getByRole('button', { name: 'Review and send' }).click();
-  const confirm = card.getByTestId('global-confirm');
-  await confirm.getByLabel('Authenticator code').fill(await code());
-  await confirm.getByRole('button', { name: 'Confirm with a code' }).click();
-  return card;
-}
-
-test(`${J} #5 meets a compliance hold: the send waits, the bank asks for a document, the upload is taken once, and a blocked payee is refused`, async ({
-  page,
-}) => {
-  test.setTimeout(360_000);
-  as(onLedger);
-  const { sender } = await people(page);
-  expect(fund(sender.email, 'USDT', '600').tx).toBeTruthy();
-  await signInSender(page);
-  const before = await senderUsdt();
-
-  // 500 USDT reaches the stand-in's TEST screening line: the send is recorded on hold, and nothing leaves the balance.
-  let card = await globalSend(page, { name: 'Cara TEST', account: 'DE89 3704 0044 0532 0130 00', value: '500', receive: '1000' });
-  await expect(card.getByTestId('global-sent')).toBeVisible({ timeout: 30_000 });
-  const first = card.getByTestId('global-history').locator('li').first();
-  await expect(first).toHaveAttribute('data-status', 'held', { timeout: 30_000 });
-  await expect(first).toContainText('500 USDT to EUR · On hold');
-  await expect(first.getByTestId('global-hold')).toContainText('This send is on hold');
-  await expect(first.getByTestId('global-hold-ask')).toHaveCount(0);
-  expect(toUnits(await senderUsdt())).toBe(toUnits(before));
-  const waiting = (await globalSends()).find((one) => one.amount === '500' && one.status === 'held');
-  expect(waiting).toBeTruthy();
-
-  // Staff ask for a document. The person sees the ask and one upload box.
-  const ask = 'TEST: a payslip or an invoice that shows where this money comes from.';
-  await staff('requestInfo', { sendId: waiting.id, infoRequest: ask }, 'a');
-  await page.reload();
-  card = page.getByTestId('global-card');
-  const row = card.getByTestId('global-history').locator('li[data-status="held"]').first();
-  const hold = row.getByTestId('global-hold');
-  await expect(hold.getByTestId('global-hold-ask')).toHaveText(`We need one more thing from you: ${ask}`);
-  await hold.getByLabel('Upload a file').setInputFiles({
-    name: 'proof-TEST.pdf',
-    mimeType: 'application/pdf',
-    buffer: Buffer.from('%PDF-1.4\n% TEST proof for a local journey\n%%EOF\n'),
-  });
-  await expect(hold).toContainText('Thanks. Your file is with our team and the send is under review.', { timeout: 30_000 });
-  // Taken once: the box is gone, and after a reload it stays gone.
-  await expect(hold.locator('input[type=file]')).toHaveCount(0);
-  await page.reload();
-  const again = page
-    .getByTestId('global-card')
-    .getByTestId('global-history')
-    .locator('li[data-status="held"]')
-    .first()
-    .getByTestId('global-hold');
-  await expect(again).toContainText('Thanks. Your file is with our team and the send is under review.', { timeout: 30_000 });
-  await expect(again.locator('input[type=file]')).toHaveCount(0);
-  expect(toUnits(await senderUsdt())).toBe(toUnits(before));
-
-  // Another person releases it: only now does the money leave, once.
-  // (Each balance read signs in with a fresh code, one per 30 seconds, so the release's own answer is read, not polled.)
-  expect(await staff('release', { sendId: waiting.id }, 'b')).toMatchObject({ id: waiting.id, status: 'sent' });
-  expect(toUnits(await senderUsdt())).toBe(toUnits(before) - toUnits('500'));
-
-  // The stack's TEST payee controls block one made-up account: a send to it is refused before anything is posted.
-  card = await globalSend(page, { name: 'Dan TEST', account: '999000000001', value: '10', receive: '20' });
-  await expect(card.getByTestId('global-failure')).toHaveText(
-    'We can’t send this payment This payment can’t be sent to that recipient right now. Nothing was taken from your balance.',
-    { timeout: 30_000 },
-  );
-  expect(toUnits(await senderUsdt())).toBe(toUnits(before) - toUnits('500'));
-});
-
-test(`${J} #6 watches the tracker, downloads a signed receipt with the ledger id and hash, and cancels a send on hold under the auto-cancel rule`, async ({
-  page,
-}) => {
-  test.setTimeout(360_000);
-  as(onLedger);
-  const { sender } = await people(page);
-  expect(fund(sender.email, 'USDT', '600').tx).toBeTruthy();
-  await signInSender(page);
-  const before = await senderUsdt();
-
-  // A send that leaves: the tracker shows its states, and the newest row has gone one step of three.
-  let card = await globalSend(page, { name: 'Cara TEST', account: 'DE89 3704 0044 0532 0130 00', value: '40', receive: '80' });
-  await expect(card.getByTestId('global-sent')).toBeVisible({ timeout: 30_000 });
-  await expect(card.getByTestId('pay-steps').last().locator('li')).toHaveText(['Sent', 'On its way', 'Arrived']);
-  const sentRow = card.getByTestId('global-history').locator('li').first();
-  await expect(sentRow).toContainText('40 USDT to EUR · Sent (1/3)', { timeout: 30_000 });
-
-  // The receipt: a file, signed, naming the ledger transaction; its hash on screen is the hash of the file.
-  const sent = (await globalSends()).find((one) => one.amount === '40' && one.status === 'sent');
-  expect(sent?.ledgerTxId).toBeTruthy();
-  const receipt = sentRow.getByTestId('global-receipt');
-  const [download] = await Promise.all([page.waitForEvent('download'), receipt.getByRole('button', { name: 'Download receipt' }).click()]);
-  expect(download.suggestedFilename()).toBe(`receipt-${sent.id}.txt`);
-  const file = readFileSync(await download.path(), 'utf8');
-  expect(file).toContain(`Ledger transaction: ${sent.ledgerTxId}`);
-  expect(file).toContain('Sent: 40 USDT');
-  expect(file).toContain('To: Cara TEST · …3000 (DE, sepa)');
-  await expect(receipt.getByTestId('global-receipt-ledger')).toHaveText(`Ledger record: ${sent.ledgerTxId}`);
-  await expect(receipt.getByTestId('global-receipt-hash')).toHaveText(`SHA-256: ${createHash('sha256').update(file).digest('hex')}`);
-  await expect(receipt).toContainText(/Signed: [0-9a-f]{64}/);
-  expect(toUnits(await senderUsdt())).toBe(toUnits(before) - toUnits('40'));
-
-  // A send on hold shows the owner's auto-cancel rule with its time, and the customer cancels it: nothing leaves.
-  card = await globalSend(page, { name: 'Cara TEST', account: 'DE89 3704 0044 0532 0130 00', value: '500', receive: '1000' });
-  const heldRow = card.getByTestId('global-history').locator('li').first();
-  await expect(heldRow).toHaveAttribute('data-status', 'held', { timeout: 30_000 });
-  await expect(heldRow.getByTestId('global-hold-autocancel')).toHaveText(
-    /^If it is still on hold at \d{4}-\d{2}-\d{2}T\S+Z, it is cancelled automatically and nothing is taken from your balance\.$/,
-    { timeout: 30_000 },
-  );
-  const at = (await heldRow.getByTestId('global-hold-autocancel').innerText()).match(/at (\S+Z),/)[1];
-  const waiting = (await globalSends()).find((one) => one.amount === '500' && one.status === 'held');
-  // The TEST window is 72 hours from the hold, which was placed as the send was made.
-  expect(Math.abs(Date.parse(at) - Date.parse(waiting.createdAt) - 72 * 3_600_000)).toBeLessThan(60_000);
-  await heldRow.getByTestId('global-cancel').click();
-  const cancelled = card.getByTestId('global-history').locator('li[data-status="cancelled"]').first();
-  await expect(cancelled).toHaveText('500 USDT to EUR · Cancelled — You cancelled it. Nothing was taken from your balance.', {
-    timeout: 30_000,
-  });
-  await expect(cancelled.getByTestId('global-receipt')).toHaveCount(0);
-  expect(toUnits(await senderUsdt())).toBe(toUnits(before) - toUnits('40'));
-  // Staff can no longer release it: it is out of the queue and nothing posts.
-  await expect(staff('release', { sendId: waiting.id }, 'b')).rejects.toThrow(/bank.hold_not_found/);
-});
-
-test(`${J} #7 sends to the wrong person and asks for it back: what can be asked, then the rail return shows bounced back and is refunded once`, async ({
-  page,
-}) => {
-  test.setTimeout(360_000);
-  as(onLedger);
-  const { sender } = await people(page);
-  expect(fund(sender.email, 'USDT', '100').tx).toBeTruthy();
-  await signInSender(page);
-  const before = await senderUsdt();
-
-  // 40 USDT leaves for the wrong person.
-  let card = await globalSend(page, { name: 'Eve TEST', account: 'DE02 1203 0000 0000 2020 51', value: '40', receive: '80' });
-  await expect(card.getByTestId('global-sent')).toBeVisible({ timeout: 30_000 });
-  let row = card.getByTestId('global-history').locator('li').first();
-  await expect(row).toContainText('40 USDT to EUR · Sent (1/3)', { timeout: 30_000 });
-  const sent = (await globalSends()).find((one) => one.amount === '40' && one.status === 'sent' && one.recallReason === null);
-  expect(sent?.ledgerTxId).toBeTruthy();
-
-  // The wrong-recipient path says what can be asked before anything is asked, and keeps the request on the send.
-  await row.getByTestId('global-recall-open').click();
-  await expect(row.getByTestId('global-recall-what')).toHaveText(
-    'We can ask the receiving bank to send it back. They need the recipient’s agreement, so it is not guaranteed, and it can take several weeks. If it comes back, it shows here as bounced back and is refunded to your balance once.',
-  );
-  const reason = 'Wrong person: I picked Eve TEST instead of Cara TEST.';
-  await row.getByTestId('global-recall-reason').fill(reason);
-  await row.getByTestId('global-recall-send').click();
-  await expect(card.getByTestId('global-history').locator('li').first().getByTestId('global-recall-status')).toHaveText(
-    `You asked for this back: ${reason}. We will show the answer here.`,
-    { timeout: 30_000 },
-  );
-  expect(toUnits(await senderUsdt())).toBe(toUnits(before) - toUnits('40'));
-
-  // The rail sends it back: staff record the return with its reference, and the send shows bounced back; nothing posts yet.
-  expect(await staff('recordReturn', { sendId: sent.id, returnRef: `TEST-RETURN-${sent.id}` }, 'a')).toMatchObject({
-    id: sent.id,
-    status: 'returned',
-  });
-  await page.reload();
-  card = page.getByTestId('global-card');
-  row = card.getByTestId('global-history').locator(`li[data-status="returned"]`).first();
-  await expect(row).toContainText('40 USDT to EUR · Bounced back — The receiving bank sent it back.', { timeout: 30_000 });
-  await expect(row.getByTestId('global-recall-status')).toContainText(reason);
-
-  // Four-eyes: whoever recorded the return cannot refund it. Another person refunds it, and a second refund credits nothing.
-  await expect(staff('refundReturn', { sendId: sent.id }, 'a')).rejects.toThrow(/bank.refund_same_operator/);
-  expect(await staff('refundReturn', { sendId: sent.id }, 'b')).toMatchObject({ id: sent.id, status: 'refunded' });
-  expect(await staff('refundReturn', { sendId: sent.id }, 'b')).toMatchObject({ id: sent.id, status: 'refunded' });
-  expect(toUnits(await senderUsdt())).toBe(toUnits(before));
-  await page.reload();
-  row = page.getByTestId('global-card').getByTestId('global-history').locator(`li[data-status="refunded"]`).first();
-  await expect(row).toContainText('40 USDT to EUR · Refunded — It came back, and 40 USDT was refunded to your balance, once.', {
-    timeout: 30_000,
-  });
-  await expect(row.getByTestId('global-recall-open')).toHaveCount(0);
 });

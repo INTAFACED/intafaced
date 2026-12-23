@@ -6,8 +6,119 @@ import type { Area, Room } from './rooms/room';
 const leftFor = (gone: string, area: Area, rows: readonly (readonly [path: string, title: NavigationCopyKey])[]): Room[] =>
   rows.map(([path, title]) => ({ path, title, description: title, area, hidden: true, gone }));
 
-// The addresses of the rooms that left the app. Old links and notifications still carry them, so on the beta each opens the page in `gone`, with a note that names the room.
+// The addresses of the rooms that left the app. Old links and notifications still carry them, so each opens the page in `gone`, with a note that names the room.
+// The payment rows count in every build, because choosing a business in the account menu opens `/pay/merchant`.
+const paymentRooms: readonly Room[] = [
+  ...leftFor('/home', 'money', [
+    ['/uc/recharge', 'Deposit'],
+    ['/uc/withdraw', 'Withdraw'],
+    ['/uc/withdraw/approvals', 'Approvals'],
+    ['/uc/withdraw/allowlist', 'Approved addresses'],
+    ['/uc/withdraw/address', 'Addresses'],
+    ['/approveAddress', 'Approve address'],
+  ]),
+  ...leftFor('/home', 'person', [['/identbusiness', 'Business verification']]),
+  ...leftFor('/pay/developer', 'pay', [
+    ['/pay/developer/keys', 'API keys'],
+    ['/pay/developer/signing', 'Request signing'],
+    ['/pay/developer/webhooks', 'Webhook endpoints'],
+    ['/pay/developer/deliveries', 'Webhook deliveries'],
+    ['/pay/developer/sandbox', 'Sandbox'],
+    ['/pay/developer/docs', 'Developer docs'],
+    ['/pay/developer/webhooks/:endpointId', 'Endpoint detail'],
+    ['/pay/developer/:page', 'Page not found'],
+  ]),
+  ...leftFor('/home', 'pay', [
+    ['/pay', 'Pay'],
+    ['/pay/send', 'Send'],
+    ['/pay/request', 'Request'],
+    ['/pay/receive', 'Receive'],
+    ['/pay/bills', 'Bill pay'],
+    ['/pay/global', 'Send globally'],
+    ['/pay/scheduled', 'Scheduled'],
+    ['/pay/contacts', 'Contacts'],
+    ['/pay/send/limits', 'Send limits'],
+    ['/pay/fees', 'Pay fees'],
+    ['/pay/preferences', 'Pay preferences'],
+    ['/pay/scan', 'Scan to pay'],
+    ['/pay/cases', 'Cases'],
+    ['/pay/request/:requestId', 'Payment request'],
+    ['/pay/history/:transferId', 'Payment'],
+    ['/pay/claim/:token', 'Claim a payment'],
+    ['/pay/cases/:caseId', 'Case'],
+    ['/pay/l/:linkId', 'Payment link'],
+    ['/pay/bills/invoices/:invoiceId', 'Bill'],
+    ['/pay/contacts/groups/:groupId', 'Group'],
+    ['/pay/contacts/pools/:poolId', 'Pool'],
+    ['/pay/merchant', 'Merchant home'],
+    ['/pay/money', 'Merchant balance'],
+    ['/pay/money/activity', 'Balance activity'],
+    ['/pay/money/top-up', 'Top up'],
+    ['/pay/links', 'Payment links'],
+    ['/pay/links/new', 'Create a payment link'],
+    ['/pay/checkout', 'Checkout'],
+    ['/pay/refunds', 'Refunds'],
+    ['/pay/refunds/new', 'Issue a refund'],
+    ['/pay/payments', 'Payments'],
+    ['/pay/customers', 'Customers'],
+    ['/pay/payouts', 'Payouts'],
+    ['/pay/settlements', 'Settlements'],
+    ['/pay/disputes', 'Disputes'],
+    ['/pay/network', 'Sub-merchants'],
+    ['/pay/permissions', 'Permissions'],
+    ['/pay/conversion', 'Conversion'],
+    ['/pay/conversion/new', 'Convert USD to USDT'],
+    ['/pay/compliance', 'Compliance'],
+    ['/pay/settings', 'Business profile'],
+    ['/pay/settings/team', 'Team settings'],
+    ['/pay/settings/notifications', 'Notification preferences'],
+    ['/pay/invoices', 'Invoices'],
+    ['/pay/subscriptions/new', 'Create subscription'],
+    ['/pay/subscriptions', 'Subscriptions'],
+    ['/pay/reports', 'Reports'],
+    ['/pay/reports/exports', 'Export jobs'],
+    ['/pay/onboarding', 'Set up your account'],
+    ['/pay/onboarding/business', 'Business details'],
+    ['/pay/onboarding/verification', 'Business verification'],
+    ['/pay/onboarding/go-live', 'Payout destination'],
+    ['/pay/team', 'Team and roles'],
+    ['/pay/exports', 'Exports'],
+    ['/pay/notifications', 'Business alerts'],
+    ['/pay/approvals', 'Payout approvals'],
+    ['/pay/pricing', 'Pricing and fees'],
+    ['/pay/limits', 'Limits and tier'],
+    ['/pay/payouts/new', 'Request a payout'],
+    ['/pay/payouts/destinations', 'Payout destinations'],
+    ['/pay/analytics', 'Analytics'],
+    ['/pay/analytics/fees', 'Fees'],
+    ['/pay/settings/security', 'Security'],
+    ['/pay/activity', 'Activity'],
+    ['/pay/invoices/new', 'Create an invoice'],
+    ['/pay/products', 'Products'],
+    ['/pay/products/new', 'Add a product'],
+    ['/pay/products/import', 'Import products'],
+    ['/pay/settings/stores', 'Stores'],
+    ['/pay/invoices/:invoiceId', 'Invoice detail'],
+    ['/pay/subscriptions/:subscriptionId', 'Subscription detail'],
+    ['/pay/conversion/:orderId', 'Conversion order'],
+    ['/pay/settings/profile', 'Business profile'],
+    ['/pay/products/:productId', 'Product'],
+    ['/pay/links/:linkId', 'Payment link'],
+    ['/pay/refunds/:refundId', 'Refund detail'],
+    ['/pay/disputes/:disputeId', 'Dispute'],
+    ['/pay/payments/:paymentId', 'Payment'],
+    ['/pay/settlements/:settlementId', 'Settlement statement'],
+    ['/pay/payouts/:payoutId', 'Payout'],
+    ['/pay/customers/:customerRef', 'Customer'],
+    ['/pay/network/:childId', 'Business in your network'],
+    ['/pay/:page', 'Page not found'],
+    ['/pay/:page/:child', 'Page not found'],
+  ]),
+];
+
+// These count on the beta only.
 export const goneRooms: readonly Room[] = [
+  ...paymentRooms,
   ...leftFor('/trade', 'trade', [
     ['/trade/margin', 'Margin'],
     ['/trade/options', 'Options'],
@@ -114,7 +225,7 @@ export const goneRooms: readonly Room[] = [
   ...leftFor('/wallet', 'web3', [['/wallet/*', 'wallet']]),
 ];
 
-const onTheBeta = (): readonly Room[] => (betaRooms() ? goneRooms : []);
-export const goneRoomAt = (path: string): Room | undefined => onTheBeta().find((room) => room.path === path);
+const counted = (): readonly Room[] => (betaRooms() ? goneRooms : paymentRooms);
+export const goneRoomAt = (path: string): Room | undefined => counted().find((room) => room.path === path);
 export const goneRoomUnder = (path: string): Room | undefined =>
-  onTheBeta().find((room) => hasPattern(room.path) && matchPath(room.path, path) !== undefined);
+  counted().find((room) => hasPattern(room.path) && matchPath(room.path, path) !== undefined);

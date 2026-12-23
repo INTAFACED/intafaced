@@ -4,7 +4,7 @@ import { test, expect } from './journey.mjs';
 import { EDGE, ROOT, api, json, journeyState, tool, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { PASSKEY_ORIGIN, addAuthenticator, addPasskey, forgetSession, nextCode, virtualAuthenticator } from './identity-factors.mjs';
-import { openBusiness, signInWithCode, verifiedBusiness } from './merchant.mjs';
+import { approvedBusiness, signInWithCode } from './merchant.mjs';
 import { tableIn, bodyRows } from './tables.mjs';
 import { blankSigningWindow, signingPolicy } from './developer.mjs';
 
@@ -51,15 +51,12 @@ test.beforeAll(async ({ browser }) => {
   const { totp } = await import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
   const who = await signUp(page, 'sb');
   await verify(page, who);
-  // An approved TEST business (as J-merchant-02 sets one up): opening it needs a second factor, and the owner signs in
-  // again after approval for the pay grant.
+  // An approved TEST business: opening it needs a second factor, and the owner signs in again after approval for the pay
+  // grant.
   await signInWithCode(page, who, '/uc/safe');
   const { secret, step } = await addAuthenticator(page, totp);
   Object.assign(who, { totp, secret, step });
-  await forgetSession(page);
-  await signInWithCode(page, who, '/pay/merchant');
-  const merchantId = await openBusiness(page, who);
-  await verifiedBusiness(page, who, merchantId);
+  const merchantId = await approvedBusiness(who);
   await forgetSession(page);
   await signInWithCode(page, who, '/uc/safe');
   await addPasskey(page, who);

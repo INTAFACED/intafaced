@@ -347,14 +347,6 @@ export function OwnerRailRecords() {
         <p className="lt-hint">
           <Copy k="fundingUnavailable" />
         </p>
-        <div className="lt-actions">
-          <a className="lt-link" href="/uc/recharge">
-            <Copy k="depositShort" />
-          </a>
-          <a className="lt-link" href="/uc/withdraw">
-            <Copy k="withdrawalShort" />
-          </a>
-        </div>
       </div>
       <Segmented
         label={t('direction')}

@@ -172,7 +172,7 @@ async function inBusiness(page, who, name, path = '/bank/business/bills') {
       .catch(() => null);
     await page.getByRole('button', { name: 'Account menu' }).click();
     await page.getByTestId('profile-business').filter({ hasText: name }).click();
-    await page.waitForURL('**/pay/merchant');
+    await page.waitForURL('**/home');
     await saved;
     await page.goto('/bank/business/bills');
     const shown = page.getByTestId('bills-business');

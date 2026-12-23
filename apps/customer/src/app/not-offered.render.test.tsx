@@ -12,7 +12,7 @@ vi.mock('../shared/lazy-room', async (real) => ({
 }));
 
 import { App } from './App';
-import { betaRoomList } from './beta-volt';
+import { betaRoomList, setBetaAccess } from './beta-volt';
 import betaScreens from './beta-screens.json';
 import { betaHidden } from './feature-registry';
 import { findRoom, rooms } from './navigation';
@@ -33,6 +33,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  setBetaAccess({ business: false, venue: false });
 });
 
 async function open(path: string) {
@@ -87,6 +88,9 @@ describe('an address the beta does not offer says so (#15209)', () => {
     ['/agents/runs/42', '/agents', 'Agent run'],
     ['/chain/tx/0xabc', '/home', 'Chain'],
     ['/wallet/receive', '/wallet', 'Wallet'],
+    ['/uc/recharge?asset=BTC&network=btc', '/home', 'Deposit'],
+    ['/pay/request/r1', '/home', 'Payment request'],
+    ['/uc/withdraw/address', '/home', 'Addresses'],
   ])('%s, whose room left the app, opens %s and names the room', async (from, to, title) => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     const note = await open(from);
@@ -97,6 +101,8 @@ describe('an address the beta does not offer says so (#15209)', () => {
   // Catches: a row that sends an old address to a page the beta does not show, or that a room in the table quietly answers before it.
   it('every address of a room that left opens a page the beta shows', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    // One of them, the developer room, is shown to a business only.
+    setBetaAccess({ business: true, venue: true });
     for (const { path, gone } of goneRooms) {
       const old = path.replace(/:\w+|\*/g, 'x1');
       expect(findRoom(old)?.gone, old).toBe(gone);

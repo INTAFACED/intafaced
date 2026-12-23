@@ -3,8 +3,6 @@ import { defineCopy } from '../../shared/i18n';
 const en = {
   description: 'Add money by card or bank, and cash out',
   fundingUnavailable: 'No bank partner is connected, so there are no bank details for adding money.',
-  depositShort: 'Deposit availability',
-  withdrawalShort: 'Withdrawals',
   refreshShort: 'Refresh',
   incoming: 'Incoming',
   outgoing: 'Outgoing',
@@ -51,8 +49,6 @@ const en = {
 const es = {
   description: 'Añade dinero con tarjeta o banco, y retíralo',
   fundingUnavailable: 'No hay ningún socio bancario conectado, así que no hay datos bancarios para añadir dinero.',
-  depositShort: 'Disponibilidad de depósitos',
-  withdrawalShort: 'Retiradas',
   refreshShort: 'Actualizar',
   incoming: 'Entradas',
   outgoing: 'Salidas',
@@ -99,8 +95,6 @@ const es = {
 const fr = {
   description: 'Ajoutez de l’argent par carte ou banque, et retirez-le',
   fundingUnavailable: 'Aucun partenaire bancaire n’est connecté, il n’y a donc pas de coordonnées bancaires pour ajouter de l’argent.',
-  depositShort: 'Disponibilité des dépôts',
-  withdrawalShort: 'Retraits',
   refreshShort: 'Actualiser',
   incoming: 'Entrées',
   outgoing: 'Sorties',
