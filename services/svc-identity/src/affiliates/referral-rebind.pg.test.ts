@@ -69,6 +69,15 @@ describe.skipIf(!(await postgresAvailable(URL)))('a change of referrer', () => {
     expect(await referrer()).toBe(ANNA);
   });
 
+  it('gives a person without a referrer the one they named, not the operator who approved it', async () => {
+    const asked = await rebind.request(QUINN, BEN, 'TEST Ben brought me in');
+    await rebind.decide(PAVEL, asked.id, 'approve', 'TEST checked');
+    expect(await db.sql`SELECT user_id, referrer_id FROM referral_edges ORDER BY user_id`).toEqual([
+      { user_id: OLGA, referrer_id: ANNA },
+      { user_id: QUINN, referrer_id: BEN },
+    ]);
+  });
+
   it('moves nobody once it was refused, or once their referrer changed in the meantime', async () => {
     const refused = await rebind.request(OLGA, BEN, 'TEST first try');
     await rebind.decide(PAVEL, refused.id, 'reject', 'TEST no proof');

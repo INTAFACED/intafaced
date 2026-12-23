@@ -1709,6 +1709,38 @@ describe('svc-p2p escrow', () => {
       });
     });
 
+    it('posts no floating ad for cash in person, nor without a reference price', async () => {
+      await instruments.registerMethodSchema({
+        methodId: 'cash',
+        country: ANY_COUNTRY,
+        label: 'Cash in person (test fixture)',
+        fields: [{ key: 'meeting_place', label: 'Meeting place', required: true }],
+        cashRules: { meetingGuidance: 'TEST meet in public.', proof: 'TEST count together.', releaseWindowSeconds: 600 },
+      });
+      await instruments.createInstrument({
+        ownerId: MAKER,
+        methodId: 'cash',
+        country: 'DE',
+        fiatCurrency: 'USD',
+        label: 'cash',
+        details: { meeting_place: 'TEST square' },
+        instrumentId: crypto.randomUUID(),
+      });
+      const floating = { priceType: 'float', price: amt('1.02') } as const;
+      const posted = async () => (await sql`SELECT id FROM p2p.offers`).length;
+      await expect(sellOffer({ ...floating, methods: ['sepa', 'cash'] })).rejects.toMatchObject({
+        code: 'p2p.floating_not_allowed_for_method',
+      });
+      reference.price = null;
+      await expect(sellOffer(floating)).rejects.toMatchObject({ code: 'p2p.reference_price_unavailable' });
+      expect(await posted()).toBe(0);
+
+      reference.price = '1';
+      await sellOffer(floating);
+      await sellOffer({ methods: ['cash'] });
+      expect(await posted()).toBe(2);
+    });
+
     it('refuses a floating offer when the reference price is unavailable', async () => {
       await fund(MAKER, '10000');
       const offer = await sellOffer({ priceType: 'float', price: amt('1.02') });

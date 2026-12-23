@@ -422,6 +422,37 @@ describe('svc-p2p customer depth', () => {
     ).rejects.toMatchObject({ code: 'p2p.contact_self' });
   });
 
+  it('a block by the maker hides their ads from the blocked person and closes the chat of a finished order to both', async () => {
+    await fund(MAKER, '1000');
+    const offer = await sell();
+    const trade = await p2p.takeOffer({
+      offerId: offer.id,
+      takerId: TAKER,
+      amount: parseAmount('10'),
+      method: 'sepa',
+      tradeId: crypto.randomUUID(),
+    });
+    const write = (senderId: string, clientId: string) =>
+      p2p.sendChatMessage({ tradeId: trade.id, senderId, clientId, text: 'TEST', asModerator: false });
+    const board = async (viewerId: string) => (await p2p.listOfferBoard({ limit: 10, viewerId })).offers.map((o) => o.id);
+    let blocks = 0;
+    const block = (present: boolean) =>
+      p2p.setContact({ ownerId: MAKER, peerId: TAKER, kind: 'block', present, idempotencyKey: `maker-block-${++blocks}` });
+    // An order that still runs has to be finished, so nobody can block their way out of it.
+    await expect(block(true)).rejects.toMatchObject({ code: 'p2p.block_open_order' });
+    await p2p.markFiatSent(trade.id, TAKER);
+    await p2p.confirmFiatReceived(trade.id, MAKER);
+    await expect(write(TAKER, 'thanks')).resolves.toMatchObject({ created: true });
+
+    await block(true);
+    expect(await board(TAKER)).toEqual([]);
+    expect(await board(OTHER)).toEqual([offer.id]);
+    for (const party of [MAKER, TAKER]) await expect(write(party, `blocked-${party}`)).rejects.toMatchObject({ code: 'p2p.blocked' });
+    await block(false);
+    expect(await board(TAKER)).toEqual([offer.id]);
+    await expect(write(TAKER, 'after')).resolves.toMatchObject({ created: true });
+  });
+
   it('serves order chat to the parties and to a moderator only while a dispute is open', async () => {
     await fund(MAKER, '1000');
     const offer = await sell();

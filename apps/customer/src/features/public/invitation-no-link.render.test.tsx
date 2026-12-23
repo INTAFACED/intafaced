@@ -54,3 +54,14 @@ describe('/invite with no invitation link', () => {
     expect(card()).not.toMatch(/sign[- ]in|your account/i);
   });
 });
+
+describe('/invite with an invitation link', () => {
+  // Catches: "Create account" losing the invitation on the way, so the person who invited is never credited.
+  it('carries the invitation to sign-up and to sign-in', async () => {
+    const invite = '33333333-3333-4333-8333-333333333333';
+    history.replaceState(null, '', `/invite?token=${invite}`);
+    await open();
+    const links = [...host.querySelectorAll('[data-testid="invitation__card"] a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual([`/login?invite=${invite}`, `/register?invite=${invite}`]);
+  });
+});
