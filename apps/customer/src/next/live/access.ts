@@ -60,6 +60,7 @@ const SAY: Readonly<Record<Parameters<Acting['say']>[0], string>> = {
   'Session needed': 'Allow trading in this tab first. Nothing was sent.',
   'Session key gone': 'Trading is no longer allowed in this tab. Allow it again. Nothing was sent.',
   'Approve our fee': 'Agree to the INTAFACED fee',
+  'Prepare unread': 'Our own service gave no answer that could be read, so this press sent nothing. Try again in a moment.',
 };
 const LOOK_MS = 4_000;
 const ALLOWED_MS = 60_000;
