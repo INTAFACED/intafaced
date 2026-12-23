@@ -23,7 +23,7 @@ import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
 import { rowTime, stamp } from '../../../../shared/time';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
-import { useVenueRead } from '../../venue/shared-read';
+import { useAccountPollMs, useVenueRead } from '../../venue/shared-read';
 import { saidBy, type Said } from '../../venue/last-said';
 import { LastSaidLine } from '../../venue/LastSaidLine';
 import {
@@ -503,7 +503,8 @@ function PositionsTable({
   const venueName = status.venue.displayName;
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
-  const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
+  const accountPollMs = useAccountPollMs(owner);
+  const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, accountPollMs, undefined, VENUE_POLL_MS);
   const protections = saidBy(exits).data?.protections ?? null;
   const lostOf = (row: VenuePosition) => lostStop(row, protections, fills, resting);
   const [open, setOpen] = useState<{ kind: 'protect' | 'stop' | 'reverse' | 'share'; position: VenuePosition } | null>(null);

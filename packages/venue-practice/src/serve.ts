@@ -2,6 +2,7 @@ import http from 'node:http';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { MarketReader, type MarketReaderOptions, type RealMarket } from '@intafaced/market-reader';
 import { userVenueHandler } from '@intafaced/venue-hyperliquid';
+import { CandleFile } from './candle-file.js';
 import type { ListedCoin } from './market.js';
 import { PracticeStore } from './store.js';
 import { PracticeVenue } from './venue.js';
@@ -24,13 +25,15 @@ export interface PracticeServerOptions {
   readonly file: string;
   /** Where a whole copy of that file is kept, at most an hour old, for a backup to take. */
   readonly copy?: string | null;
+  /** Where the real market's closed candles are kept, so that a restart reads none of them again. */
+  readonly candles?: string | null;
   readonly start: string;
   /** The real market's own names, or null for every market it lists. */
   readonly coins: readonly string[] | null;
   readonly dexs: readonly string[];
   readonly noStart?: readonly string[];
   readonly log?: (line: Record<string, unknown>) => void;
-  readonly reader?: Omit<MarketReaderOptions, 'events' | 'dexs' | 'warn'>;
+  readonly reader?: Omit<MarketReaderOptions, 'events' | 'dexs' | 'warn' | 'kept'>;
 }
 
 const listedOf = (m: RealMarket): ListedCoin => ({ ...m, dex: m.dex?.fullName ?? null });
@@ -44,10 +47,12 @@ export async function startPracticeServer(
   const log = options.log ?? ((line) => process.stdout.write(`${JSON.stringify(line)}\n`));
   const warn = (message: string) => log({ level: 'warn', msg: 'practice.warning', message });
   const store = new PracticeStore(options.file);
+  const candles = options.candles ? new CandleFile(options.candles) : null;
   const reader: MarketReader = new MarketReader({
     ...options.reader,
     dexs: options.dexs,
     warn,
+    kept: candles,
     events: {
       onBook: (book) => venue.onBook(book),
       onTrades: (coin, trades) => venue.onTrades(coin, trades),
@@ -121,6 +126,7 @@ export async function startPracticeServer(
     clearInterval(copier);
     if (again) clearTimeout(again);
     reader.close();
+    candles?.close();
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await venue.settleFunding();

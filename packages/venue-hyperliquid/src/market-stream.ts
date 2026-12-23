@@ -51,6 +51,7 @@ export interface MarketStreamOptions {
   readonly reconnectMs?: number;
   readonly warn?: (message: string) => void;
   readonly account?: AccountFeed;
+  readonly onAccountLive?: (user: string, live: boolean) => void;
   readonly unpack?: (base64: string) => string;
 }
 
@@ -196,6 +197,8 @@ export class HyperliquidMarketStream {
   private readonly reconnectMs: number;
   private readonly warn: (message: string) => void;
   private readonly account: AccountFeed | null;
+  private readonly onAccountLive: ((user: string, live: boolean) => void) | null;
+  private readonly liveAccountUsers = new Set<string>();
   private readonly unpack: ((base64: string) => string) | null;
   private neverOpened = 0;
   private socket: { ws: MarketStreamSocket; open: boolean; heardMs: number } | null = null;
@@ -235,6 +238,7 @@ export class HyperliquidMarketStream {
     this.reconnectMs = options.reconnectMs ?? RECONNECT_MS;
     this.warn = options.warn ?? ((message) => process.stderr.write(`${message}\n`));
     this.account = options.account ?? null;
+    this.onAccountLive = options.onAccountLive ?? null;
     this.unpack = options.unpack ?? null;
   }
 
@@ -489,6 +493,7 @@ export class HyperliquidMarketStream {
     }
     const sub = subscriptionFor(spec, now);
     this.subs.set(sub.key, sub);
+    if ('user' in sub.subscription && typeof sub.subscription.user === 'string') this.refreshAccountLive(sub.subscription.user);
     if (this.socket.open) this.send({ method: 'subscribe', subscription: sub.subscription });
     return sub;
   }
@@ -643,7 +648,38 @@ export class HyperliquidMarketStream {
   private unsubscribe(sub: Subscription): void {
     this.subs.delete(sub.key);
     this.account?.release(sub.key);
+    if ('user' in sub.subscription && typeof sub.subscription.user === 'string') this.refreshAccountLive(sub.subscription.user);
     if (this.socket?.open) this.send({ method: 'unsubscribe', subscription: sub.subscription });
+  }
+
+  private isAccountLive(user: string): boolean {
+    if (!this.socketHealthy(this.now())) return false;
+    const required = [`clearinghouseState:${user}:`, `spotState:${user}:`, `userFills:${user}:`, `orderUpdates:${user}:`];
+    for (const key of required) {
+      const sub = this.subs.get(key);
+      if (!sub || sub.liveSinceMs === null) return false;
+    }
+    const dexPrefix = `clearinghouseState:${user}:`;
+    for (const [key, sub] of this.subs) {
+      if (key.startsWith(dexPrefix) && sub.liveSinceMs === null) return false;
+    }
+    return true;
+  }
+
+  private refreshAccountLive(user: string): void {
+    if (this.onAccountLive === null) return;
+    const live = this.isAccountLive(user);
+    if (live === this.liveAccountUsers.has(user)) return;
+    if (live) this.liveAccountUsers.add(user);
+    else this.liveAccountUsers.delete(user);
+    this.onAccountLive(user, live);
+  }
+
+  private clearAccountLive(): void {
+    if (this.onAccountLive === null || this.liveAccountUsers.size === 0) return;
+    const users = [...this.liveAccountUsers];
+    this.liveAccountUsers.clear();
+    for (const user of users) this.onAccountLive(user, false);
   }
 
   private makeRoom(now: number): void {
@@ -696,6 +732,7 @@ export class HyperliquidMarketStream {
     this.socket = null;
     this.subs.clear();
     this.account?.drop();
+    this.clearAccountLive();
     for (const key of Array.from(this.waiting.keys())) this.release(key);
     this.stopTicks?.();
     this.stopTicks = null;
@@ -734,6 +771,7 @@ export class HyperliquidMarketStream {
         const sub = key === null ? undefined : this.subs.get(key);
         if (sub && sub.liveSinceMs === null) {
           sub.liveSinceMs = now;
+          if ('user' in sub.subscription && typeof sub.subscription.user === 'string') this.refreshAccountLive(sub.subscription.user);
           if (sub.subscription.type === 'candle') this.release(sub.key);
           const coin = sub.subscription.coin;
           if (sub.subscription.type === 'trades' && coin !== undefined)

@@ -11,5 +11,9 @@ the mark and oracle price, the funding rate and the candles. It can only read.
   both arrived. An old book is never used again.
 - A price that has not changed comes again every 15 seconds, so `onPrices` falls silent only when prices stop.
 - `onTrades` gives only trades made while the reader was listening and the coin had a real price.
-- An open chart is read from the exchange once a minute, and once an hour when its bars last an hour or more. Between two
-  reads the live trades keep its newest bars right.
+- **A chart is read from the exchange once, for everybody.** Closed bars never change, and live trades keep the newest ones
+  right. When trades were missed, one read of the day's minutes puts every timeframe of that market right: the exchange's longer
+  bars are exactly its shorter ones joined. `kept` holds closed bars through a restart.
+- **All reads share one budget** of 1,200 a minute, and the reader stops well below it (`src/info.ts`). Money and the list of
+  markets go first, then the chart somebody asked for last. What is left reads ahead: a year of days of every market, and every
+  timeframe of the 100 most traded. A chart that has to wait says `busy` and when to ask again, and its read goes on.
