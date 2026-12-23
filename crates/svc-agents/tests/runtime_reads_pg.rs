@@ -1781,21 +1781,14 @@ fn spend_db(db: &TestDb) -> Store {
     db.store()
 }
 
-fn set_caps(pool: &Pool, call: &str, session: &str, period: &str) {
-    let some = |s: &str| Some(s.to_owned());
-    spend::set(
-        pool,
+fn set_caps(db: &TestDb, call: &str, session: &str, period: &str) {
+    support::user_limit(
+        &mut db.client(),
         S_USER,
-        &spend::SetInput {
-            asset_id: some("IFC"),
-            per_call: some(call),
-            per_session: some(session),
-            per_period: some(period),
-            period: some("week"),
-            idempotency_key: some("set-caps"),
-        },
-    )
-    .unwrap();
+        "IFC",
+        [call, session, period],
+        "week",
+    );
 }
 
 fn at(iso: &str) -> Instant {
@@ -1863,7 +1856,7 @@ fn refuses_a_reservation_above_the_per_call_cap_and_writes_nothing() {
     let db = db_or_skip!();
     let store = spend_db(&db);
     let pool = store.pool().unwrap();
-    set_caps(pool, "2", "3", "4");
+    set_caps(&db, "2", "3", "4");
     let d = denied(reserve(pool, "too-big", "2.01", at("2026-10-23T12:00:00Z")));
     assert_eq!(d.error.code, "agents.spend_limit");
     assert_eq!(
@@ -1877,7 +1870,7 @@ fn refuses_another_users_session_and_a_different_asset_without_converting() {
     let db = db_or_skip!();
     let store = spend_db(&db);
     let pool = store.pool().unwrap();
-    set_caps(pool, "2", "3", "4");
+    set_caps(&db, "2", "3", "4");
     let d = denied(holds::reserve(
         pool,
         &hold_of(OTHER_SESSION, "k", "IFC", "1", system_now()),
@@ -1895,7 +1888,7 @@ fn counts_a_previous_week_against_the_session_cap_but_not_the_new_week() {
     let db = db_or_skip!();
     let store = spend_db(&db);
     let pool = store.pool().unwrap();
-    set_caps(pool, "5", "5", "5");
+    set_caps(&db, "5", "5", "5");
     let last_week = reserve(pool, "last", "5", at("2026-10-18T12:00:00Z")).unwrap();
     assert_eq!(last_week.status, "held");
     let d = denied(reserve(pool, "this", "1", at("2026-10-23T12:00:00Z")));
@@ -1917,7 +1910,7 @@ fn commits_once_replays_the_same_amount_and_refuses_another_actual() {
     let db = db_or_skip!();
     let store = spend_db(&db);
     let pool = store.pool().unwrap();
-    set_caps(pool, "2", "3", "4");
+    set_caps(&db, "2", "3", "4");
     reserve(pool, "hold", "2", system_now()).unwrap();
     let committed = commit(pool, "hold", "1.25").unwrap();
     assert_eq!(
@@ -1946,7 +1939,7 @@ fn two_identical_concurrent_reservations_leave_one_hold() {
     let db = db_or_skip!();
     let store = spend_db(&db);
     let pool = store.pool().unwrap();
-    set_caps(pool, "2", "3", "4");
+    set_caps(&db, "2", "3", "4");
     let now = at("2026-10-23T12:00:00Z");
     let (a, b) = std::thread::scope(|s| {
         let a = s.spawn(|| reserve(pool, "same", "1", now).unwrap().replayed);
@@ -1965,9 +1958,8 @@ fn two_identical_concurrent_reservations_leave_one_hold() {
 #[test]
 fn a_blank_reservation_amount_refuses_and_does_not_insert() {
     let db = db_or_skip!();
-    let store = spend_db(&db);
-    let pool = store.pool().unwrap();
-    set_caps(pool, "2", "3", "4");
+    spend_db(&db);
+    set_caps(&db, "2", "3", "4");
     match spend::parse_spend_amount(Some(" "), "reservation") {
         Err(spend::SpendError::Agent(a)) => assert_eq!(a.code, "agents.spend_limit_unset"),
         other => panic!("expected a refusal, got {other:?}"),
@@ -1983,7 +1975,7 @@ fn a_blank_hold_age_releases_nothing() {
     let db = db_or_skip!();
     let store = spend_db(&db);
     let pool = store.pool().unwrap();
-    set_caps(pool, "2", "3", "4");
+    set_caps(&db, "2", "3", "4");
     let now = at("2026-10-23T12:00:00Z");
     reserve(pool, "stay-blank", "1", at("2020-01-01T00:00:00Z")).unwrap();
     for max_age in [Some(""), Some("   "), None] {
@@ -2009,7 +2001,7 @@ fn releases_an_old_hold_with_no_usage_and_leaves_a_younger_hold() {
     let db = db_or_skip!();
     let store = spend_db(&db);
     let pool = store.pool().unwrap();
-    set_caps(pool, "2", "3", "4");
+    set_caps(&db, "2", "3", "4");
     let now = at("2026-10-23T12:00:00Z");
     reserve(pool, "old-free", "1", at("2026-10-23T10:00:00Z")).unwrap();
     reserve(pool, "young", "1", at("2026-10-23T11:59:30Z")).unwrap();
@@ -2032,7 +2024,7 @@ fn leaves_an_old_hold_when_a_usage_record_matches_the_reservation_key() {
     let db = db_or_skip!();
     let store = spend_db(&db);
     let pool = store.pool().unwrap();
-    set_caps(pool, "2", "3", "4");
+    set_caps(&db, "2", "3", "4");
     let now = at("2026-10-23T12:00:00Z");
     reserve(pool, "used-key", "1", at("2026-10-23T10:00:00Z")).unwrap();
     db.client()
@@ -2062,7 +2054,7 @@ fn releases_an_old_hold_and_deletes_its_think_claim_in_the_same_transaction() {
     let db = db_or_skip!();
     let store = spend_db(&db);
     let pool = store.pool().unwrap();
-    set_caps(pool, "2", "3", "4");
+    set_caps(&db, "2", "3", "4");
     let now = at("2026-10-23T12:00:00Z");
     reserve(pool, "crashed", "1", at("2026-10-23T10:00:00Z")).unwrap();
     reserve(pool, "fresh", "1", now).unwrap();
@@ -2097,7 +2089,7 @@ fn treats_a_zero_max_age_as_a_real_age_and_keeps_a_row_that_is_not_strictly_olde
     let db = db_or_skip!();
     let store = spend_db(&db);
     let pool = store.pool().unwrap();
-    set_caps(pool, "2", "3", "4");
+    set_caps(&db, "2", "3", "4");
     let now = at("2026-10-23T12:00:00.000Z");
     reserve(pool, "exact", "1", now).unwrap();
     reserve(pool, "older", "1", Instant(now.0 - 1)).unwrap();

@@ -20,8 +20,8 @@ export const OWN_AGENT_LIMIT_FIELDS = fieldNames(OWN_AGENT_LIMITS);
 
 /**
  * What one confirmation of a change is bound to, beside the account or agent: for every limit the change names, the value
- * that stands and the new one. An empty `From` beside a `To` is a limit not set yet; a limit the change leaves alone is
- * empty in both.
+ * that stands and the new one. An empty `From` beside a `To` is a limit not set yet, as an agent's first ones are; a limit
+ * the change leaves alone is empty in both.
  */
 function changeFields<L extends string>(limits: readonly L[], stands: LimitValues<L>, to: LimitValues<L>): Record<string, string> {
   const fields: Record<string, string> = {};
