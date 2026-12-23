@@ -5,6 +5,7 @@ import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount, ProtocolPqWithdrawSend } from '@intafaced/contracts/protocol-pq-account';
 import type { VenueDepartures } from '@intafaced/contracts/protocol-venue-account';
 import { leaveTo, navigate } from '../../../app/location';
+import { UNKNOWN } from '../../../data';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
@@ -29,6 +30,8 @@ const READ_BACK_MS = 1_000;
 const READ_BACK_TRIES = 60;
 const TICK_MS = 5_000;
 
+const coins = (figure: string, coin = 'USDC') => `${plainDecimal(figure)} ${coin}`;
+
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
 function sendOf(departures: readonly Departure[], sent: { to: string; amount: string; before: number }): Departure | null {
@@ -36,7 +39,7 @@ function sendOf(departures: readonly Departure[], sent: { to: string; amount: st
   return (
     departures
       .slice(sent.before)
-      .find((d) => d.destination.toLowerCase() === sent.to.toLowerCase() && wei !== null && weiOf(plainDecimal(d.amount)) === wei) ?? null
+      .find((d) => d.destination?.toLowerCase() === sent.to.toLowerCase() && wei !== null && weiOf(plainDecimal(d.amount)) === wei) ?? null
   );
 }
 
@@ -83,7 +86,7 @@ export function PqWithdraw(props: {
     const signed = trip && trip.userId === userId && trip.account === owner ? signedBack(window.location.hash, trip.visit) : null;
     return trip && signed ? { trip, signed } : null;
   });
-  const mark = (figure: string) => `${plainDecimal(figure)} USDC`;
+  const mark = (figure: string) => coins(figure);
 
   const refused = (title: string, failure: Failed) => {
     const left = list.resource.status === 'ready' ? mark(list.resource.data.leftToday) : null;
@@ -252,7 +255,7 @@ export function PqWithdraw(props: {
             <h3 className="app-label app-t2">{t('departuresTitle')}</h3>
             <ul className="app-rows app-box" data-pq-departures>
               {[...sends].reverse().map((send) => (
-                <li key={send.departureId} data-pq-departure={send.destination.toLowerCase()}>
+                <li key={send.departureId} data-pq-departure={send.destination?.toLowerCase() ?? ''}>
                   <Lines
                     lines={[
                       {
@@ -265,7 +268,14 @@ export function PqWithdraw(props: {
                       },
                       {
                         label: t('withdrawalAddress'),
-                        value: send.destination.toLowerCase() === USDC_SYSTEM_ADDRESS ? t('toEvmSide') : <Addr>{send.destination}</Addr>,
+                        value:
+                          send.destination === null ? (
+                            UNKNOWN
+                          ) : send.destination.toLowerCase() === USDC_SYSTEM_ADDRESS ? (
+                            t('toEvmSide')
+                          ) : (
+                            <Addr>{send.destination}</Addr>
+                          ),
                       },
                       ...(send.accountFee
                         ? [
@@ -273,7 +283,7 @@ export function PqWithdraw(props: {
                               label: t('sendFee'),
                               value: (
                                 <span className="app-amt" data-pq-send-fee>
-                                  {mark(send.accountFee)}
+                                  {coins(send.accountFee, send.accountFeeAsset)}
                                 </span>
                               ),
                             },
@@ -328,7 +338,7 @@ function PendingSend(props: {
                     label: t('sendFee'),
                     value: (
                       <span className="app-amt" data-pq-withdrawal-fee>
-                        {mark(pending.venue.accountFee ?? '0')}
+                        {coins(pending.venue.accountFee ?? '0', pending.venue.accountFeeAsset)}
                       </span>
                     ),
                   },

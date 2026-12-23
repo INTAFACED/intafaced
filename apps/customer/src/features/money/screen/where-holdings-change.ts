@@ -21,8 +21,8 @@ export interface VenueHistory {
   arrivals: readonly Pick<VenueArrival, 'asset' | 'amount' | 'arrivedAt'>[];
   fills: readonly VenueFill[];
   funding: readonly { asset: string; amount: string; periodAt: string }[];
-  /** What left, with what the venue kept for it on top of the amount. */
-  departures: readonly { asset: string; amount: string; fee: string; leftAt: string }[];
+  /** What left, with what the venue kept for it on top of the amount, in `feeAsset` where that is another coin. */
+  departures: readonly { asset: string; amount: string; fee: string; feeAsset?: string; leftAt: string }[];
 }
 
 export interface VenueChangeRow {
@@ -78,7 +78,10 @@ function movementsByCoin(history: VenueHistory, markets: ReadonlyMap<string, Ven
     else byCoin.set(coinName(asset), [movement]);
   };
   for (const a of history.arrivals) move(a.asset, a.arrivedAt, parseAmount(a.amount));
-  for (const d of history.departures) move(d.asset, d.leftAt, -(parseAmount(d.amount) + parseAmount(d.fee)));
+  for (const d of history.departures) {
+    move(d.asset, d.leftAt, -parseAmount(d.amount));
+    move(d.feeAsset ?? d.asset, d.leftAt, -parseAmount(d.fee));
+  }
   for (const f of history.funding) move(f.asset, f.periodAt, parseAmount(f.amount));
   for (const fill of history.fills) {
     const { base, quote, kind } = marketSides(fill, markets);
@@ -118,8 +121,8 @@ function heldAt(coin: string, movements: readonly Movement[], fromMs: number): A
 }
 
 /**
- * What was held then is what the venue lists up to then. A venue leaves movements out (Hyperliquid: a move to a sub-account or a vault, a
- * withdrawal made elsewhere), so a coin's list counts only once all of it adds up to the coin's balance now. Until then it is not known.
+ * What was held then is what the venue lists up to then. A venue leaves movements out (Hyperliquid: a move to a sub-account or a
+ * vault), so a coin's list counts only once all of it adds up to the coin's balance now. Until then it is not known.
  */
 export function venueHoldingsChange(input: {
   fromIso: string;

@@ -165,7 +165,7 @@ export function PqEvmSide(props: {
         const departure = read.ok
           ? (read.data.value
               .slice(sent.before)
-              .find((d) => d.destination.toLowerCase() === USDC_SYSTEM_ADDRESS && weiOf(plainDecimal(d.amount)) === wei) ?? null)
+              .find((d) => d.destination?.toLowerCase() === USDC_SYSTEM_ADDRESS && weiOf(plainDecimal(d.amount)) === wei) ?? null)
           : null;
         if (departure) found = { ...found, venue: departure };
       }

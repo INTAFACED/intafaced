@@ -276,9 +276,11 @@ export interface ReplayOrder {
   readonly tiers: readonly DeductedMarginTier[];
   readonly marginMode: 'cross' | 'isolated';
   readonly leverageBps: number;
+  /** A stop for what it opens. Without one the answer is that of the account while nobody watches the order. */
+  readonly stop?: Amount;
 }
 
-/** The account once the whole order is filled at the price of now. Its fees, and a stop or target that would come with it, are left out. */
+/** The account once the whole order is filled at the price of now. Its fees and its target are left out, and its stop unless it is named. */
 export function withOrder(account: ReplayAccount, order: ReplayOrder): ReplayAccount {
   const before = account.held.find((h) => h.symbol === order.symbol);
   const was = before?.size ?? 0n;
@@ -305,6 +307,9 @@ export function withOrder(account: ReplayAccount, order: ReplayOrder): ReplayAcc
   const now = opens + left;
   if (now === 0n) return { shared, held: others };
   const long = left > 0n ? was > 0n : buys;
-  const stops = left > 0n && before ? before.stops : [];
+  const { stop } = order;
+  // one that the price has passed already protects nothing
+  const guards = stop !== undefined && stop > 0n && opens > 0n && (long ? stop < mark : stop > mark);
+  const stops = [...(left > 0n && before ? before.stops : []), ...(guards ? [{ price: stop, size: opens }] : [])];
   return { shared, held: [...others, { symbol: order.symbol, size: long ? now : -now, mark, own, stops, tiers: order.tiers }] };
 }
