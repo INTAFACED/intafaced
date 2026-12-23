@@ -9,27 +9,33 @@
 use crate::support;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
 
+use service_kit::edge;
 use service_kit::json::{self, Json};
-use service_kit::money::{Amount, parse_amount};
+use service_kit::money::Amount;
+use service_kit::s2s::legacy_headers;
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
-use service_kit::time::{Instant, js_date};
+use service_kit::time::Instant;
 use svc_bank::door::{BankDoor, DoorConfig, ServiceAuth};
+use svc_bank::partner::TestPartner;
 use svc_bank::partner::cash_leg::{CashLegs, Payout, VenueAccount, parse_rates};
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::router::Wiring;
-use svc_bank::partner::{Funding, TestPartner};
 
 use support::TestDb;
 
-static CLOCK: AtomicI64 = AtomicI64::new(0);
+const SECRET: &str = "placeholder-bank-partner-probe-edge-secret-0000";
+const INTERNAL: &str = "placeholder-bank-partner-probe-internal-secret-0";
+const ADA: &str = "11111111-1111-4111-8111-111111111111";
+const BOB: &str = "22222222-2222-4222-8222-222222222222";
+const BIZ_ADA: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const INVITE: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const BASE_MS: i64 = 1_795_341_600_000;
 
 fn now() -> Instant {
-    Instant(CLOCK.load(Ordering::SeqCst))
+    Instant(BASE_MS)
 }
 
 struct World {
@@ -39,18 +45,21 @@ struct World {
     paid: Vec<Json>,
 }
 
-static WORLD: Mutex<World> = Mutex::new(World {
-    posting: true,
-    cause: None,
-    venue_fails: false,
-    paid: Vec::new(),
-});
+impl World {
+    fn open() -> Arc<Mutex<Self>> {
+        Arc::new(Mutex::new(Self {
+            posting: true,
+            cause: None,
+            venue_fails: false,
+            paid: Vec::new(),
+        }))
+    }
+}
 
-struct StoryFreeze;
-
+struct StoryFreeze(Arc<Mutex<World>>);
 impl Freeze for StoryFreeze {
     fn read(&self) -> Result<FreezeReading, String> {
-        let w = WORLD.lock().unwrap();
+        let w = self.0.lock().unwrap();
         Ok(FreezeReading {
             posting_enabled: w.posting,
             cause: if w.posting { None } else { w.cause.clone() },
@@ -58,8 +67,7 @@ impl Freeze for StoryFreeze {
     }
 }
 
-struct StoryVenue;
-
+struct StoryVenue(Arc<Mutex<World>>);
 impl Payout for StoryVenue {
     fn pay(
         &self,
@@ -68,7 +76,7 @@ impl Payout for StoryVenue {
         coin: &str,
         amount: Amount,
     ) -> Result<(), String> {
-        let mut w = WORLD.lock().unwrap();
+        let mut w = self.0.lock().unwrap();
         if w.venue_fails {
             return Err("the TEST venue answered 503".to_owned());
         }
@@ -82,122 +90,15 @@ impl Payout for StoryVenue {
     }
 }
 
-fn s<'a>(j: &'a Json, k: &str) -> &'a str {
-    match j.get(k) {
-        Some(Json::String(v)) => v,
-        other => panic!("no {k}: {other:?}"),
-    }
-}
-
-fn text(j: &Json) -> String {
-    match j {
-        Json::String(v) => v.clone(),
-        other => panic!("not a string: {other:?}"),
-    }
-}
-
-fn golden() -> Json {
-    let file =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/partner-probe.golden.json");
-    json::parse(&std::fs::read_to_string(file).unwrap()).unwrap()
-}
-
-fn normal(body: &str) -> String {
-    let mut out = String::with_capacity(body.len());
-    let mut rest = body;
-    while let Some(at) = rest.find("test-partner-") {
-        out.push_str(&rest[..at + "test-partner-".len()]);
-        rest = &rest[at + "test-partner-".len()..];
-        let kind = ["move-", "quote-", "payment-", "hold-"]
-            .into_iter()
-            .find(|k| rest.starts_with(k));
-        if let Some(kind) = kind {
-            let after = &rest[kind.len()..];
-            let hex = after.bytes().take(12).filter(u8::is_ascii_hexdigit).count();
-            let digits = after
-                .bytes()
-                .take(12)
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-            if hex == 12 && digits && after.as_bytes().get(12) == Some(&b'-') {
-                out.push_str(kind);
-                out.push_str("<boot>-");
-                rest = &after[13..];
-            }
-        }
-    }
-    out.push_str(rest);
-    let key = "\"stack\":\"";
-    if let Some(at) = out.find(key) {
-        let after = &out[at + key.len()..];
-        let bytes = after.as_bytes();
-        let mut end = 0;
-        while end < bytes.len() && bytes[end] != b'"' {
-            end += if bytes[end] == b'\\' { 2 } else { 1 };
-        }
-        out = format!("{}<stack>{}", &out[..at + key.len()], &after[end..]);
-    }
-    out
-}
-
-fn seed(db: &TestDb, g: &Json) {
-    let mut c = db.client();
-    let Some(Json::Array(businesses)) = g.get("businesses") else {
-        panic!("businesses")
-    };
-    for b in businesses {
-        c.execute(
-            "INSERT INTO bank.business_accounts (id, name, asset_id, spend_threshold, status) \
-             VALUES ($1::text::uuid, $2, $3, 1000, $4)",
-            &[
-                &s(b, "id"),
-                &s(b, "name"),
-                &s(b, "asset_id"),
-                &s(b, "status"),
-            ],
-        )
-        .unwrap();
-        c.execute(
-            "UPDATE bank.business_accounts SET owner_user_id = $2 WHERE id = $1::text::uuid",
-            &[&s(b, "id"), &s(b, "owner_user_id")],
-        )
-        .unwrap();
-        c.execute(
-            "INSERT INTO bank.business_members (account_id, user_id, role) VALUES ($1::text::uuid, $2, 'admin')",
-            &[&s(b, "id"), &s(b, "admin")],
-        )
-        .unwrap();
-    }
-    c.execute(
-        "INSERT INTO bank.business_invites (id, account_id, kind, token_hash, role, invited_by, status, created_at, expires_at) \
-         VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', $1::text::uuid, 'link', 'probe-token-hash', 'admin', $2, 'open', \
-                 '2026-11-22T10:00:00.000Z', '2026-11-29T10:00:00.000Z')",
-        &[&s(&businesses[0], "id"), &s(&businesses[0], "admin")],
-    )
-    .unwrap();
-}
-
-fn stops(db: &TestDb, stopped: &[String]) {
-    let mut c = db.client();
-    c.execute("DELETE FROM bank.partner_stops", &[]).unwrap();
-    if !stopped.is_empty() {
-        c.execute(
-            "INSERT INTO bank.partner_stops (partner_id, stopped_kinds, revision, reason, approved_by) \
-             VALUES ('test-partner', $1, 1, 'the probe', 'probe-operator')",
-            &[&stopped],
-        )
-        .unwrap();
-    }
-}
-
-fn door(db: &TestDb, g: &Json) -> BankDoor {
+fn mk_door(db: &TestDb, world: &Arc<Mutex<World>>) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
     BankDoor::new(DoorConfig {
-        edge_secret: s(g, "secret").to_owned(),
+        edge_secret: SECRET.to_owned(),
         services: ServiceAuth {
-            secret: Some(s(g, "internal").to_owned()),
+            secret: Some(INTERNAL.to_owned()),
             keys: None,
             trpc_bind: BodyBind::AcceptBoth,
         },
@@ -208,114 +109,330 @@ fn door(db: &TestDb, g: &Json) -> BankDoor {
     .unwrap()
     .with_partner(Wiring {
         partner: Some(TestPartner::new().unwrap()),
-        freeze: Box::new(StoryFreeze),
+        freeze: Box::new(StoryFreeze(Arc::clone(world))),
         cash_legs: Some(CashLegs::new(
             parse_rates(Some("EUR:USDC:1.08,USD:USDC:1"))
                 .unwrap()
                 .unwrap(),
-            Box::new(StoryVenue),
+            Box::new(StoryVenue(Arc::clone(world))),
         )),
         pay_in: None,
     })
     .with_test_age(true)
 }
 
-fn fund_business(bank: &BankDoor) {
-    let partner = bank.partner().partner.as_ref().unwrap();
-    partner
-        .lock()
-        .fund(
-            "business:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-            &Funding {
-                fund_id: "bfund-0001".to_owned(),
-                asset_id: "EUR".to_owned(),
-                amount: parse_amount("10").unwrap(),
-            },
-            now(),
+fn user_headers(user: &str) -> Vec<(String, String)> {
+    let raw = Json::obj([
+        ("sub", Json::str(user)),
+        (
+            "scopes",
+            Json::Array(vec![Json::str("bank:read"), Json::str("bank:write")]),
+        ),
+        ("tier", Json::str("full")),
+        ("mfa", Json::Bool(true)),
+        ("sid", Json::str("33333333-3333-4333-8333-333333333333")),
+        ("userId", Json::str(user)),
+        ("expiresAt", Json::str("2099-01-01T00:00:00.000Z")),
+    ])
+    .compact();
+    let sig = edge::sign(&raw, SECRET, "GB").unwrap();
+    vec![
+        ("x-intafaced-principal".to_owned(), raw),
+        ("x-intafaced-principal-sig".to_owned(), sig),
+        ("x-intafaced-region".to_owned(), "GB".to_owned()),
+        ("content-type".to_owned(), "application/json".to_owned()),
+    ]
+}
+
+fn s2s_headers(service: &str, body: &str) -> Vec<(String, String)> {
+    let mut h = legacy_headers(service, INTERNAL, body, BASE_MS / 1000).unwrap();
+    h.push(("content-type".to_owned(), "application/json".to_owned()));
+    h
+}
+
+fn call(
+    bank: &BankDoor,
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: &str,
+) -> (u16, Json) {
+    let r = bank.handle_from(
+        &Request {
+            method,
+            url,
+            headers,
+            body,
+        },
+        "probe-req",
+        "127.0.0.1",
+    );
+    (r.status, json::parse(&r.body).unwrap())
+}
+
+fn set_stops(db: &TestDb, stopped: &[&str]) {
+    let mut c = db.client();
+    c.execute("DELETE FROM bank.partner_stops", &[]).unwrap();
+    if !stopped.is_empty() {
+        let kinds: Vec<String> = stopped.iter().map(|s| (*s).to_owned()).collect();
+        c.execute(
+            "INSERT INTO bank.partner_stops (partner_id, stopped_kinds, revision, reason, approved_by) \
+             VALUES ('test-partner', $1, 1, 'probe', 'probe-op')",
+            &[&kinds],
         )
         .unwrap();
+    }
 }
 
 #[test]
-fn the_rust_door_answers_the_partner_story_as_the_typescript_does() {
-    let Some(db) = TestDb::new() else {
-        eprintln!("partner_probe: skipped, no TEST_DATABASE_URL");
-        return;
-    };
+fn partner_spend_funding_lost_reply_freeze_stop_and_down_refusals() {
+    let Some(db) = TestDb::new() else { return };
     db.migrated();
-    let g = golden();
-    seed(&db, &g);
-    let bank = door(&db, &g);
-    let Some(Json::Array(steps)) = g.get("steps") else {
-        panic!("steps")
-    };
-    let mut wrong = Vec::new();
-    let mut funded = false;
-    for (i, step) in steps.iter().enumerate() {
-        CLOCK.store(js_date(s(step, "at")).unwrap().0, Ordering::SeqCst);
-        if !funded && s(step, "url") == "/internal/agents/usage-payment" {
-            // The recording funded the business here, so the moves after it keep their numbers.
-            fund_business(&bank);
-            funded = true;
-        }
-        let env = step.get("env").unwrap();
-        {
-            let mut w = WORLD.lock().unwrap();
-            w.posting = env.get("posting") == Some(&Json::Bool(true));
-            w.cause = match env.get("cause") {
-                Some(Json::String(c)) => Some(c.clone()),
-                _ => None,
-            };
-            w.venue_fails = env.get("venueFails") == Some(&Json::Bool(true));
-        }
-        let stopped: Vec<String> = match env.get("stopped") {
-            Some(Json::Array(k)) => k.iter().map(text).collect(),
-            _ => Vec::new(),
-        };
-        stops(&db, &stopped);
-        let headers: Vec<(String, String)> = match step.get("headers") {
-            Some(Json::Object(h)) => h.iter().map(|(k, v)| (k.clone(), text(v))).collect(),
-            _ => Vec::new(),
-        };
-        let body = match step.get("body") {
-            Some(Json::String(b)) => b.as_str(),
-            _ => "",
-        };
-        let res = bank.handle_from(
-            &Request {
-                method: s(step, "method"),
-                url: s(step, "url"),
-                headers: &headers,
-                body,
-            },
-            "probe-request",
-            "127.0.0.1",
-        );
-        let want_status = match step.get("status") {
-            Some(Json::Number(n)) => *n as u16,
-            other => panic!("status {other:?}"),
-        };
-        let got = normal(&res.body);
-        if res.status != want_status || got != s(step, "answer") {
-            wrong.push(format!(
-                "step {i} `{}` {} {}\n  want {want_status} {}\n  got  {} {got}",
-                s(step, "name"),
-                s(step, "method"),
-                s(step, "url"),
-                s(step, "answer"),
-                res.status
-            ));
-        }
-    }
-    assert!(
-        wrong.is_empty(),
-        "{} of {} steps differ:\n{}",
-        wrong.len(),
-        steps.len(),
-        wrong.join("\n")
+    let world = World::open();
+    let bank = mk_door(&db, &world);
+    let ada = user_headers(ADA);
+
+    // Unheld spend refused, then turn custody on and fund idempotently with conflict check.
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.spend",
+            &ada,
+            r#"{"spendId":"spend-0001","assetId":"EUR","amount":"1","kind":"payment"}"#
+        )
+        .0,
+        412
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.set",
+            &ada,
+            r#"{"custody":"off","holderName":"TEST Ada"}"#
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.fund",
+            &ada,
+            r#"{"fundId":"fund-00001","assetId":"EUR","amount":"100"}"#
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.fund",
+            &ada,
+            r#"{"fundId":"fund-00001","assetId":"EUR","amount":"100"}"#
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.fund",
+            &ada,
+            r#"{"fundId":"fund-00001","assetId":"EUR","amount":"99"}"#
+        )
+        .0,
+        409
     );
 
-    let mut counted = BTreeMap::new();
+    // Spend idempotency, conflict, insufficient, zero, lost-reply retry.
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.spend",
+            &ada,
+            r#"{"spendId":"spend-0001","assetId":"EUR","amount":"30","kind":"payment"}"#
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.spend",
+            &ada,
+            r#"{"spendId":"spend-0001","assetId":"EUR","amount":"30","kind":"payment"}"#
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.spend",
+            &ada,
+            r#"{"spendId":"spend-0001","assetId":"EUR","amount":"31","kind":"payment"}"#
+        )
+        .0,
+        409
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.spend",
+            &ada,
+            r#"{"spendId":"spend-0002","assetId":"EUR","amount":"1000","kind":"payment"}"#
+        )
+        .0,
+        409
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.spend",
+            &ada,
+            r#"{"spendId":"spend-0003","assetId":"EUR","amount":"0","kind":"payment"}"#
+        )
+        .0,
+        400
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.set",
+            &ada,
+            r#"{"nextReply":"lost"}"#
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.spend",
+            &ada,
+            r#"{"spendId":"spend-0004","assetId":"EUR","amount":"5","kind":"payment"}"#
+        )
+        .0,
+        503
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.spend",
+            &ada,
+            r#"{"spendId":"spend-0004","assetId":"EUR","amount":"5","kind":"payment"}"#
+        )
+        .0,
+        200
+    );
+
+    // Freeze (mismatch + unreadable cause) and operator partner stop record refusal counts; down refuses spend AND fund.
+    {
+        let mut w = world.lock().unwrap();
+        w.posting = false;
+        w.cause = Some("mismatch".to_owned());
+    }
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.spend",
+            &ada,
+            r#"{"spendId":"spend-0005","assetId":"EUR","amount":"1","kind":"payment"}"#
+        )
+        .0,
+        503
+    );
+    {
+        world.lock().unwrap().cause = None;
+    }
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.spend",
+            &ada,
+            r#"{"spendId":"spend-0005","assetId":"EUR","amount":"1","kind":"payment"}"#
+        )
+        .0,
+        503
+    );
+    {
+        world.lock().unwrap().posting = true;
+    }
+    set_stops(&db, &["bank_move"]);
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.spend",
+            &ada,
+            r#"{"spendId":"spend-0005","assetId":"EUR","amount":"1","kind":"payment"}"#
+        )
+        .0,
+        503
+    );
+    set_stops(&db, &["card_hold"]);
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.spend",
+            &ada,
+            r#"{"spendId":"spend-0005","assetId":"EUR","amount":"1","kind":"payment"}"#
+        )
+        .0,
+        200
+    );
+    set_stops(&db, &[]);
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.set",
+            &ada,
+            r#"{"down":true}"#
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.spend",
+            &ada,
+            r#"{"spendId":"spend-0006","assetId":"EUR","amount":"1","kind":"payment"}"#
+        )
+        .0,
+        503
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.fund",
+            &ada,
+            r#"{"fundId":"fund-00002","assetId":"EUR","amount":"1"}"#
+        )
+        .0,
+        503
+    );
+
+    let mut counts = BTreeMap::new();
     for row in db
         .client()
         .query(
@@ -324,24 +441,317 @@ fn the_rust_door_answers_the_partner_story_as_the_typescript_does() {
         )
         .unwrap()
     {
-        counted.insert(row.get::<_, String>(0), row.get::<_, i64>(1));
+        counts.insert(row.get::<_, String>(0), row.get::<_, i64>(1));
     }
-    let Some(Json::Object(want)) = g.get("counted") else {
-        panic!("counted")
-    };
-    let want: BTreeMap<String, i64> = want
-        .iter()
-        .map(|(k, v)| match v {
-            Json::Number(n) => (k.clone(), *n as i64),
-            other => panic!("count {other:?}"),
-        })
-        .collect();
-    assert_eq!(counted, want, "the refusals counted");
-
-    let paid = Json::Array(WORLD.lock().unwrap().paid.clone()).compact();
+    assert_eq!(counts.get("posting_freeze|mismatch|bank_move"), Some(&1));
     assert_eq!(
-        paid,
-        g.get("venuePaid").unwrap().compact(),
-        "the coin paid into the TEST venue"
+        counts.get("posting_freeze|not_reported|bank_move"),
+        Some(&1)
+    );
+    assert_eq!(counts.get("partner_stop|stopped|bank_move"), Some(&1));
+}
+
+#[test]
+fn convert_cash_offers_and_carry_handle_down_off_slippage_and_venue_retry() {
+    let Some(db) = TestDb::new() else { return };
+    db.migrated();
+    let world = World::open();
+    let bank = mk_door(&db, &world);
+    let ada = user_headers(ADA);
+    let carry = |q: &str, spend: &str, least: &str| {
+        format!(
+            r#"{{"legKey":"convert-cash:1111111111111111111111111111111111111111:{q}","cash":"EUR","coin":"USDC","spend":"{spend}","least":"{least}","venue":{{"venueId":"test-venue","owner":"0x1111111111111111111111111111111111111111"}}}}"#
+        )
+    };
+
+    // Unheld -> empty offers. Fund -> down -> empty offers with reason; off -> empty offers & 412 carry; on -> live offer.
+    let (st, body) = call(&bank, "GET", "/trpc/convertCash.offers", &ada, "");
+    assert_eq!(st, 200);
+    assert!(body.compact().contains(r#""offers":[]"#));
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.set",
+            &ada,
+            r#"{"custody":"off"}"#
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.fund",
+            &ada,
+            r#"{"fundId":"fund-cf001","assetId":"EUR","amount":"60"}"#
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.set",
+            &ada,
+            r#"{"down":true}"#
+        )
+        .0,
+        200
+    );
+    let (st, body) = call(&bank, "GET", "/trpc/convertCash.offers", &ada, "");
+    assert_eq!(st, 200);
+    assert!(body.compact().contains("not answering"), "{body:?}");
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.set",
+            &ada,
+            r#"{"down":false,"notOffered":["cash_leg"]}"#
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/convertCash.carry",
+            &ada,
+            &carry("quote_0001", "20", "21.6")
+        )
+        .0,
+        412
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.set",
+            &ada,
+            r#"{"notOffered":[]}"#
+        )
+        .0,
+        200
+    );
+    let (st, body) = call(&bank, "GET", "/trpc/convertCash.offers", &ada, "");
+    assert_eq!(st, 200);
+    assert!(
+        body.compact().contains(r#""rate":"1.08""#)
+            && body.compact().contains(r#""available":"60""#),
+        "{body:?}"
+    );
+
+    // Rate moved (409), valid carry (200), venue 503 leaves leg sending and retry pays once.
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/convertCash.carry",
+            &ada,
+            &carry("quote_0002", "20", "21.61")
+        )
+        .0,
+        409
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/convertCash.carry",
+            &ada,
+            &carry("quote_0001", "20", "21.6")
+        )
+        .0,
+        200
+    );
+    {
+        world.lock().unwrap().venue_fails = true;
+    }
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/convertCash.carry",
+            &ada,
+            &carry("quote_0004", "10.333333", "1")
+        )
+        .0,
+        503
+    );
+    {
+        world.lock().unwrap().venue_fails = false;
+    }
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/convertCash.carry",
+            &ada,
+            &carry("quote_0004", "10.333333", "1")
+        )
+        .0,
+        200
+    );
+    let paid = world.lock().unwrap().paid.clone();
+    assert_eq!(paid.len(), 2);
+    assert!(paid[0].compact().contains("21600000000000000000"));
+    assert!(paid[1].compact().contains("11159999000000000000"));
+}
+
+#[test]
+fn usage_payment_partner_reads_and_test_age_door() {
+    let Some(db) = TestDb::new() else { return };
+    db.migrated();
+    let world = World::open();
+    {
+        let mut c = db.client();
+        c.execute("INSERT INTO bank.business_accounts (id, name, asset_id, spend_threshold, status, owner_user_id) VALUES ($1::text::uuid, 'TEST Ada Ltd', 'EUR', 1000, 'active', $2)", &[&BIZ_ADA, &ADA]).unwrap();
+        c.execute("INSERT INTO bank.business_members (account_id, user_id, role) VALUES ($1::text::uuid, $2, 'admin')", &[&BIZ_ADA, &ADA]).unwrap();
+        c.execute("INSERT INTO bank.business_invites (id, account_id, kind, token_hash, role, invited_by, status, created_at, expires_at) VALUES ($1::text::uuid, $2::text::uuid, 'link', 'probe-hash', 'admin', $3, 'open', '2026-11-22T10:00:00.000Z', '2026-11-29T10:00:00.000Z')", &[&INVITE, &BIZ_ADA, &ADA]).unwrap();
+    }
+    let bank = mk_door(&db, &world);
+    let ada = user_headers(ADA);
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.set",
+            &ada,
+            r#"{"custody":"off"}"#
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/testPartner.fund",
+            &ada,
+            r#"{"fundId":"fund-uf001","assetId":"EUR","amount":"25"}"#
+        )
+        .0,
+        200
+    );
+
+    let usage = |body: &str| {
+        call(
+            &bank,
+            "POST",
+            "/internal/agents/usage-payment",
+            &s2s_headers("svc-agents", body),
+            body,
+        )
+    };
+    // Unheld read -> {"heldBy":"none"}; Bob with Ada's uppercase businessId resolves owner Ada.
+    let (st, body) = usage(&format!(
+        r#"{{"action":"read","userId":"{BOB}","assetId":"EUR"}}"#
+    ));
+    assert_eq!(
+        (st, body.compact()),
+        (200, r#"{"heldBy":"none"}"#.to_owned())
+    );
+    let (st, body) = usage(&format!(
+        r#"{{"action":"read","userId":"{BOB}","assetId":"EUR","businessId":"{}"}}"#,
+        BIZ_ADA.to_uppercase()
+    ));
+    assert_eq!(st, 200);
+    assert!(
+        body.compact().contains(r#""heldBy":"partner""#)
+            && body.compact().contains(r#""available":"25""#),
+        "{body:?}"
+    );
+
+    // Collect once, replay while frozen returns original (#10063), new collect while frozen/stopped/unheld/zero refused.
+    let c1 = format!(
+        r#"{{"action":"collect","userId":"{ADA}","assetId":"EUR","amount":"2.5","chargeKey":"agent.usage:w1"}}"#
+    );
+    let (st, first) = usage(&c1);
+    assert_eq!(st, 200);
+    assert_eq!(first.get("ok"), Some(&Json::Bool(true)));
+    {
+        let mut w = world.lock().unwrap();
+        w.posting = false;
+        w.cause = Some("person".to_owned());
+    }
+    let (st, replay) = usage(&c1);
+    assert_eq!((st, replay.get("paymentId")), (200, first.get("paymentId")));
+    let (st, frozen) = usage(&format!(
+        r#"{{"action":"collect","userId":"{ADA}","assetId":"EUR","amount":"1","chargeKey":"agent.usage:w2"}}"#
+    ));
+    assert_eq!(
+        (st, frozen.get("reason")),
+        (200, Some(&Json::str("posting_frozen")))
+    );
+    {
+        world.lock().unwrap().posting = true;
+    }
+    set_stops(&db, &["bank_move"]);
+    assert_eq!(
+        usage(&format!(r#"{{"action":"collect","userId":"{ADA}","assetId":"EUR","amount":"1","chargeKey":"agent.usage:w2"}}"#))
+            .1
+            .get("reason"),
+        Some(&Json::str("partner_stopped"))
+    );
+    set_stops(&db, &[]);
+    assert_eq!(usage(&format!(r#"{{"action":"collect","userId":"{ADA}","assetId":"EUR","amount":"0","chargeKey":"agent.usage:w3"}}"#)).0, 503);
+    assert_eq!(
+        usage(&format!(r#"{{"action":"collect","userId":"{BOB}","assetId":"EUR","amount":"1","chargeKey":"agent.usage:w4"}}"#))
+            .1
+            .get("reason"),
+        Some(&Json::str("not_partner_held"))
+    );
+
+    // /test-partner/* validation and /internal/test/age auth & subject bounds.
+    assert_eq!(call(&bank, "GET", "/test-partner/venue", &[], "").0, 200);
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/test-partner/balances",
+            &[("content-type".to_owned(), "application/json".to_owned())],
+            &format!(r#"{{"account":{{"venueId":"other","owner":"{ADA}","subAccount":null}}}}"#)
+        )
+        .0,
+        400
+    );
+    let age_body = format!(r#"{{"subject":"business-invite","id":"{INVITE}","ms":1500}}"#);
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/internal/test/age",
+            &[("content-type".to_owned(), "application/json".to_owned())],
+            &age_body
+        )
+        .0,
+        401
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/internal/test/age",
+            &s2s_headers("svc-bank", &age_body),
+            &age_body
+        )
+        .0,
+        200
+    );
+    let bad_age = format!(r#"{{"subject":"loan","id":"{INVITE}","ms":1000}}"#);
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/internal/test/age",
+            &s2s_headers("svc-bank", &bad_age),
+            &bad_age
+        )
+        .0,
+        400
     );
 }

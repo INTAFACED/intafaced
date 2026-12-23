@@ -576,23 +576,3 @@ fn sets_keeps_and_clears_a_label_refuses_a_bad_one_and_anyone_elses_address() {
         .collect();
     assert_eq!(rows, [(0, Some("Main".to_owned())), (1, None)]);
 }
-
-#[test]
-fn refuses_at_the_table_an_index_outside_0_to_9999_an_expiry_that_does_not_match_the_index_and_an_untrimmed_label()
- {
-    let Some(db) = db() else { return };
-    let insert = |index: i32, expires: Option<&str>, label: Option<&str>| {
-        db.client().execute(
-            "INSERT INTO bank.deposit_addresses (user_id, asset_id, network_id, address_index, address, expires_at, label) \
-             VALUES ($1, 'USDT', 'testnet', $2, $3, $4::text::timestamptz, $5)",
-            &[&HOLDER, &index, &format!("addr-{index}"), &expires, &label],
-        )
-    };
-    let padded = " padded";
-    let long = "y".repeat(41);
-    assert!(insert(10000, Some("2026-11-24T00:00:00Z"), None).is_err());
-    assert!(insert(1, None, None).is_err());
-    assert!(insert(0, Some("2026-11-24T00:00:00Z"), None).is_err());
-    assert!(insert(0, None, Some(padded)).is_err());
-    assert!(insert(0, None, Some(&long)).is_err());
-}

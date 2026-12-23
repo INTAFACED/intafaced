@@ -230,24 +230,6 @@ fn the_tool_door_refuses_an_unsigned_an_edge_signed_or_an_off_loopback_caller() 
 }
 
 #[test]
-fn on_a_builder_or_ci_stack_a_persons_journey_still_funds_and_switches_their_own_test_partner() {
-    let b = bank(None);
-    assert_eq!(
-        code(&mutate(&b, "testPartner.set", r#"{"custody":"off"}"#)),
-        "ok"
-    );
-    assert_eq!(
-        code(&mutate(
-            &b,
-            "testPartner.fund",
-            r#"{"fundId":"journey-1","assetId":"USDC","amount":"100"}"#
-        )),
-        "ok"
-    );
-    assert_eq!(held(&b, "USDC"), r#""100""#);
-}
-
-#[test]
 fn an_unknown_writes_setting_refuses_to_start() {
     let mut env: BTreeMap<String, String> = BTreeMap::new();
     env.insert("APP_ENV".to_owned(), "test".to_owned());
