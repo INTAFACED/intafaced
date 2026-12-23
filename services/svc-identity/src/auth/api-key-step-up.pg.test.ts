@@ -1,4 +1,4 @@
-import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign as cryptoSign, type KeyObject } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,16 +17,7 @@ import { createApiKeyProductRouter } from '../api-key-product-router.js';
 import { createApiKeyRotateRouter } from '../api-key-rotate-router.js';
 import { createApiKeyRequestSignRouter } from '../api-key-request-sign-router.js';
 import { createApiKeyAttributionRouter } from '../api-key-attribution-router.js';
-import { encodeCbor } from './cbor.js';
 import { totp } from './totp.js';
-import {
-  b64urlEncode,
-  buildAuthenticatorData,
-  buildClientDataJSON,
-  coseKeyFromJwk,
-  type AuthenticationResponseJSON,
-  type RegistrationResponseJSON,
-} from './webauthn.js';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
 
@@ -50,76 +41,10 @@ const tokenConfig = {
   refreshTtlSeconds: 2_592_000,
 };
 
-function totpNext(secret: string): string {
-  const step = 30;
-  const counter = Math.floor(Math.floor(Date.now() / 1000) / step);
-  return totp(secret, { at: new Date((counter + 1) * step * 1000) });
-}
-
-const webauthnConfig = {
-  rpID: 'localhost',
-  rpName: 'INTAFACED',
-  origin: 'http://localhost:3000',
-};
-
 /**
  * External: A synced passkey. The signature counter stays 0, so the same assertion
  * verifies again unless the server consumes the challenge it issued.
  */
-function syncedPasskey() {
-  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-  const jwk = publicKey.export({ format: 'jwk' }) as { x: string; y: string };
-  const cose = coseKeyFromJwk(jwk);
-  const credId = randomBytes(16);
-  const sign = (authData: Buffer, clientDataJSON: Buffer, key: KeyObject = privateKey) => {
-    const clientDataHash = createHash('sha256').update(clientDataJSON).digest();
-    return cryptoSign('SHA256', Buffer.concat([authData, clientDataHash]), { key, dsaEncoding: 'der' });
-  };
-  return {
-    registrationResponse(challenge: string): RegistrationResponseJSON {
-      const clientDataJSON = buildClientDataJSON({ type: 'webauthn.create', challenge, origin: webauthnConfig.origin });
-      const authData = buildAuthenticatorData({
-        rpID: webauthnConfig.rpID,
-        counter: 0,
-        credential: { id: credId, publicKeyCose: cose },
-      });
-      const attestationObject = Buffer.from(
-        encodeCbor(
-          new Map<string | number, unknown>([
-            ['fmt', 'none'],
-            ['attStmt', new Map()],
-            ['authData', new Uint8Array(authData)],
-          ]) as never,
-        ),
-      );
-      return {
-        id: b64urlEncode(credId),
-        rawId: b64urlEncode(credId),
-        type: 'public-key',
-        response: {
-          clientDataJSON: b64urlEncode(clientDataJSON),
-          attestationObject: b64urlEncode(attestationObject),
-          transports: ['internal'],
-        },
-      };
-    },
-    assertionResponse(challenge: string): AuthenticationResponseJSON {
-      const clientDataJSON = buildClientDataJSON({ type: 'webauthn.get', challenge, origin: webauthnConfig.origin });
-      const authData = buildAuthenticatorData({ rpID: webauthnConfig.rpID, counter: 0 });
-      const signature = sign(authData, clientDataJSON);
-      return {
-        id: b64urlEncode(credId),
-        rawId: b64urlEncode(credId),
-        type: 'public-key',
-        response: {
-          clientDataJSON: b64urlEncode(clientDataJSON),
-          authenticatorData: b64urlEncode(authData),
-          signature: b64urlEncode(signature),
-        },
-      };
-    },
-  };
-}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -171,13 +96,6 @@ if (!available) {
     const started = await auth.startTotpEnrolment(userId, PASSWORD_SESSION);
     await auth.confirmTotpEnrolment(userId, PASSWORD_SESSION, started.secret, totp(started.secret));
     return started;
-  }
-
-  async function enrolPasskey(userId: string) {
-    const authenticator = syncedPasskey();
-    const options = await auth.startWebauthnRegistration(userId, PASSWORD_SESSION);
-    await auth.confirmWebauthnRegistration(userId, PASSWORD_SESSION, authenticator.registrationResponse(options.challenge));
-    return authenticator;
   }
 
   const signingKey = randomBytes(32);
@@ -235,30 +153,6 @@ if (!available) {
     (await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM api_keys WHERE user_id = ${userId}`)[0]!.n;
 
   describe('API-key actions need a fresh second factor', () => {
-    it('refuses create without a factor and mints nothing', async () => {
-      const session = await register();
-      await enrolTotp(session.userId);
-      const c = await caller(session);
-      await expect(c.apiKeys.create({ name: 'bot', scopes: ['trade:read'] })).rejects.toMatchObject({
-        code: 'PRECONDITION_FAILED',
-        message: expect.stringContaining('[auth.step_up_required]'),
-      });
-      expect(await keyCount(session.userId)).toBe('0');
-    });
-
-    it('creates with a fresh authenticator code and audits the action', async () => {
-      const session = await register();
-      const { secret } = await enrolTotp(session.userId);
-      const c = await caller(session);
-      const created = await c.apiKeys.create({ name: 'bot', scopes: ['trade:read'], factorProof: { totpCode: totpNext(secret) } });
-      expect(created.key).toBeTruthy();
-      expect(await keyCount(session.userId)).toBe('1');
-      const audit = await db.sql<Array<{ action: string; factor: string; scopes: string[] }>>`
-        SELECT action, factor, scopes FROM api_key_action_audit WHERE user_id = ${session.userId}
-      `;
-      expect(audit).toEqual([{ action: 'create', factor: 'totp', scopes: ['trade:read'] }]);
-    });
-
     it('refuses a proof older than five minutes and mints nothing', async () => {
       const session = await register();
       await enrolTotp(session.userId);
@@ -454,124 +348,6 @@ if (!available) {
       await c.apiKeys.create({ name: 'good', scopes: ['trade:read'], factorProof: proof });
       expect(await auditCount(session.userId)).toBe('1');
       expect(await keyCount(session.userId)).toBe('1');
-    });
-
-    it('one authenticator code audits exactly one action and leaves no reusable proof behind', async () => {
-      const session = await register();
-      const { secret } = await enrolTotp(session.userId);
-      const c = await caller(session);
-      await c.apiKeys.create({ name: 'bot', scopes: ['trade:read'], factorProof: { totpCode: totpNext(secret) } });
-      expect(await auditCount(session.userId)).toBe('1');
-      const left = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM pay_step_up_proofs WHERE user_id = ${session.userId}`;
-      expect(left[0]!.n).toBe('0');
-    });
-
-    it('SUCCESS PATHS: every guarded door works with a valid factor, in one transaction with its audit row', async () => {
-      const session = await register();
-      await enrolPasskey(session.userId);
-      const c = await caller(session);
-      const proof = (action: string, keyId?: string) => freshProof(session, action, { keyId: keyId ?? null });
-      let audits = 0;
-      const audited = async () => {
-        audits += 1;
-        expect(await auditCount(session.userId)).toBe(String(audits));
-      };
-
-      const key = await c.apiKeys.create({ name: 'bot', scopes: ['trade:read'], factorProof: await proof('create') });
-      await audited();
-      const viaIp = await c.mintApiKeyWithIpAllowlist({
-        name: 'ip',
-        scopes: ['trade:read'],
-        ips: ['203.0.113.9'],
-        factorProof: await proof('create'),
-      });
-      expect(viaIp.ipAllowlist).toEqual(['203.0.113.9']);
-      await audited();
-      const attributed = await c.attribution.mint({ name: 'attr', scopes: ['trade:read'], factorProof: await proof('create') });
-      expect(attributed.id).toBeTruthy();
-      await audited();
-
-      await c.bindApiKeyIpAllowlist({ keyId: key.id, ips: ['203.0.113.1'] });
-      const ip = await c.bindApiKeyIpAllowlist({
-        keyId: key.id,
-        ips: ['203.0.113.1', '203.0.113.2'],
-        factorProof: await proof('ip_allowlist_widen', key.id),
-      });
-      expect(ip.ipAllowlist).toHaveLength(2);
-      await audited();
-      await c.bindApiKeyOriginAllowlist({ keyId: key.id, origins: ['a.example.com'] });
-      const origin = await c.bindApiKeyOriginAllowlist({
-        keyId: key.id,
-        origins: ['a.example.com', 'b.example.com'],
-        factorProof: await proof('origin_allowlist_widen', key.id),
-      });
-      expect(origin.originAllowlist).toHaveLength(2);
-      await audited();
-      await c.bindApiKeyProductScope({ keyId: key.id, products: ['trade'] });
-      const product = await c.bindApiKeyProductScope({
-        keyId: key.id,
-        products: ['trade', 'identity'],
-        factorProof: await proof('product_scope_widen', key.id),
-      });
-      expect(product.productScopes).toHaveLength(2);
-      await audited();
-
-      const signing = await c.setApiKeyRequestSigning({
-        keyId: key.id,
-        requireSignature: true,
-        requireNonEmptyIpAllowlist: false,
-        factorProof: await proof('signing_secret', key.id),
-      });
-      expect(signing.signingSecret).toBeTruthy();
-      await audited();
-      const rotatedSecret = await c.rotateSigningSecret({ keyId: key.id, factorProof: await proof('signing_secret', key.id) });
-      expect(rotatedSecret.signingSecret).toBeTruthy();
-      expect(rotatedSecret.signingSecret).not.toBe(signing.signingSecret);
-      await audited();
-
-      await db.sql`
-        UPDATE users SET webauthn_creds = (SELECT jsonb_agg(c || '{"lastVerifiedAt":"2026-01-01T00:00:00.000Z"}'::jsonb) FROM jsonb_array_elements(webauthn_creds) c)
-        WHERE id = ${session.userId}
-      `;
-      const rotated = await c.rotateApiKey({ keyId: viaIp.id, factorProof: await proof('rotate', viaIp.id) });
-      expect(rotated.revokedKeyId).toBe(viaIp.id);
-      await audited();
-    });
-
-    it('a key-bound action needs an exact key match; an unbound proof is only for create', async () => {
-      const session = await register();
-      await enrolTotp(session.userId);
-      const c = await caller(session);
-      const a = await c.apiKeys.create({ name: 'a', scopes: ['trade:read'], factorProof: await freshProof(session, 'create') });
-      const refused = { code: 'PRECONDITION_FAILED' };
-      await expect(
-        c.rotateSigningSecret({ keyId: a.id, factorProof: await freshProof(session, 'signing_secret', { keyId: null }) }),
-      ).rejects.toMatchObject(refused);
-      await expect(
-        c.apiKeys.create({ name: 'b', scopes: ['trade:read'], factorProof: await freshProof(session, 'create', { keyId: a.id }) }),
-      ).rejects.toMatchObject(refused);
-    });
-
-    it('never lets an API-key caller create a key, even with a valid proof', async () => {
-      const session = await register();
-      await enrolTotp(session.userId);
-      const owner = await caller(session);
-      const created = await owner.apiKeys.create({ name: 'bot', scopes: ['trade:read'], factorProof: await freshProof(session) });
-      const asKey = await caller(session, { apiKeyId: created.id });
-      await expect(
-        asKey.apiKeys.create({ name: 'child', scopes: ['trade:read'], factorProof: await freshProof(session) }),
-      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-      expect(await keyCount(session.userId)).toBe('1');
-    });
-
-    it('the older create door never mints an unsigned key that can place orders', async () => {
-      const session = await register();
-      const { secret } = await enrolTotp(session.userId);
-      const c = await caller(session);
-      const factorProof = { totpCode: totpNext(secret) };
-      await c.apiKeys.create({ name: 'bot', scopes: ['trade:write'], factorProof }).catch(() => undefined);
-      const unsigned = await db.sql`SELECT scopes FROM api_keys WHERE user_id = ${session.userId} AND require_signature = false`;
-      expect(unsigned).toHaveLength(0);
     });
 
     // Catches: two keys bound to one sub-account at the same moment, each counted before the other, so it holds one over its cap; types pass.

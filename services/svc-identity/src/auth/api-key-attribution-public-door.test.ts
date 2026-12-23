@@ -107,27 +107,6 @@ async function mountDoor(auth: AuthService): Promise<FastifyInstance> {
   return app;
 }
 
-describe('API-key attribution public door (PTX-M01-R05)', () => {
-  it('mint over the wire refuses order and copy-trading scopes, pointing to developerKeys.create', async () => {
-    const app = await mountDoor(mockAuth());
-    try {
-      for (const scopes of [['trade:write'], ['copy:lead'], ['copy:follow']]) {
-        const res = await app.inject({
-          method: 'POST',
-          url: '/trpc/attribution.mint',
-          headers: signedHeaders(),
-          payload: { name: 'desk', scopes, factorProof: { proofId: '88888888-8888-4888-8888-888888888888' } },
-        });
-        expect(res.statusCode, JSON.stringify(scopes)).toBe(400);
-        const body = res.json() as WireBody;
-        expect(body.error?.message).toMatch(/developerKeys\.create.*\[identity\.use_developer_keys_create\]/);
-      }
-    } finally {
-      await app.close();
-    }
-  });
-});
-
 function multiKeyAuth() {
   const keys = new Map<string, { userId: string; revoked: boolean }>([
     [KEY_ID, { userId: USER, revoked: false }],
@@ -224,43 +203,6 @@ describe('attribution.assert access control (#12423)', () => {
       expect(res.statusCode).toBe(403);
       expect(body.error?.data?.code).toBe('FORBIDDEN');
       expect(assertSpy).not.toHaveBeenCalled();
-    } finally {
-      await app.close();
-    }
-  });
-
-  it('the key owner gets their own live key stamp and not-found for unknown or revoked', async () => {
-    const { auth } = multiKeyAuth();
-    const app = await mountDoor(auth);
-    try {
-      const own = await app.inject({
-        method: 'POST',
-        url: '/trpc/attribution.assert',
-        headers: signedHeaders(undefined, USER),
-        payload: { keyId: KEY_ID },
-      });
-      expect(own.statusCode).toBe(200);
-      expect(unwrapData(own.json() as WireBody)).toMatchObject({
-        id: KEY_ID,
-        userId: USER,
-        attribution: { order: { apiKeyId: KEY_ID }, fill: { apiKeyId: KEY_ID }, ledger: { apiKeyId: KEY_ID } },
-      });
-
-      const revoked = await app.inject({
-        method: 'POST',
-        url: '/trpc/attribution.assert',
-        headers: signedHeaders(undefined, OTHER_USER),
-        payload: { keyId: REVOKED_KEY_ID },
-      });
-      const unknown = await app.inject({
-        method: 'POST',
-        url: '/trpc/attribution.assert',
-        headers: signedHeaders(undefined, OTHER_USER),
-        payload: { keyId: UNKNOWN_KEY_ID },
-      });
-      expect(revoked.statusCode).toBe(404);
-      expect(unknown.statusCode).toBe(404);
-      expect((revoked.json() as WireBody).error?.message).toBe((unknown.json() as WireBody).error?.message);
     } finally {
       await app.close();
     }

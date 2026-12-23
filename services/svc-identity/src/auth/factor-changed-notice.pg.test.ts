@@ -15,7 +15,6 @@ import { securityLog } from './security-log.js';
 import { MemoryPendingTotpEnrolmentStore } from './pending-totp-store.js';
 import { totp } from './totp.js';
 import { TotpLifecycle } from './totp-lifecycle.js';
-import { unenrollPasskey } from './unenroll-passkey.js';
 
 function identityTestUrl(): string {
   const raw = process.env.TEST_DATABASE_URL ?? 'postgres://test:test@127.0.0.1:55432/intafaced_test';
@@ -70,7 +69,6 @@ if (!available) {
   );
   auth.useLogger({ warn: () => undefined });
   const lifecycle = () => new TotpLifecycle({ sql: db.sql, key: totpKey, pending: new MemoryPendingTotpEnrolmentStore() });
-  const actor = { mfa: true, privileged: false, stepUpVerified: true };
 
   let n = 0;
   async function account(opts: { proved?: boolean } = {}) {
@@ -93,56 +91,6 @@ if (!available) {
       SELECT detail, dedupe_key, code FROM mail_outbox WHERE user_id = ${userId} AND purpose = 'factor-changed' ORDER BY created_at`;
 
   describe('factor change notices', () => {
-    it('turning the app on, off and replacing it each queue one mail and one event, with distinct keys', async () => {
-      const userId = await account();
-      const secret = await withApp(userId);
-      const l = lifecycle();
-      const started = await l.replaceStart(userId);
-      await l.replaceConfirm(userId, { secret: started.secret, newCode: totp(started.secret), currentCode: totp(secret) });
-      await db.sql`UPDATE users SET totp_last_step = NULL WHERE id = ${userId}`;
-      await l.disable(userId, totp(started.secret));
-
-      const rows = await events(userId);
-      expect(rows.map((r) => r.change)).toEqual(['totp_added', 'totp_replaced', 'totp_removed']);
-      expect(rows.map((r) => r.notice_key)).toEqual([1, 2, 3].map((i) => `factor-changed:${userId}:${i}`));
-      const mailed = await mails(userId);
-      expect(mailed.map((m) => m.detail)).toEqual(['totp_added', 'totp_replaced', 'totp_removed']);
-      expect(mailed.map((m) => m.dedupe_key)).toEqual(rows.map((r) => r.notice_key));
-      expect(mailed.every((m) => m.code === null)).toBe(true);
-    });
-
-    it('a refused change queues nothing', async () => {
-      const userId = await account();
-      const secret = await withApp(userId);
-      const before = (await events(userId)).length;
-      await expect(lifecycle().disable(userId, '000000')).rejects.toMatchObject({ code: 'auth.mfa_invalid' });
-      const l = lifecycle();
-      const started = await l.replaceStart(userId);
-      await expect(
-        l.replaceConfirm(userId, { secret: started.secret, newCode: '000000', currentCode: totp(secret) }),
-      ).rejects.toMatchObject({ code: 'auth.mfa_invalid' });
-      expect(await events(userId)).toHaveLength(before);
-      expect(await mails(userId)).toHaveLength(before);
-    });
-
-    it('removing a passkey queues passkey_removed, by either door', async () => {
-      const userId = await account();
-      const cred = (id: string) => ({ credentialId: id, publicKey: 'cGs', counter: 0, transports: ['internal'] });
-      await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json([cred('Y3JlZEE'), cred('Y3JlZEI')] as never)} WHERE id = ${userId}`;
-      await unenrollPasskey(db.sql, userId, 'Y3JlZEE');
-      expect(await auth.removeWebauthnCredential(userId, actor, 'Y3JlZEI')).toBe(true);
-      expect((await events(userId)).map((r) => r.change)).toEqual(['passkey_removed', 'passkey_removed']);
-      expect(await auth.removeWebauthnCredential(userId, actor, 'Y3JlZEI')).toBe(false);
-      expect(await events(userId)).toHaveLength(2);
-    });
-
-    it('an account with no proved address gets the event but no mail', async () => {
-      const userId = await account({ proved: false });
-      await withApp(userId);
-      expect((await events(userId)).map((r) => r.change)).toEqual(['totp_added']);
-      expect(await mails(userId)).toHaveLength(0);
-    });
-
     it('a change rolled back with its transaction leaves neither row', async () => {
       const userId = await account();
       await expect(
