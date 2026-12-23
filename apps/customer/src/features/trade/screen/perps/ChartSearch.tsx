@@ -10,6 +10,7 @@ import { RdIcon } from './redesign/icons';
 import { under } from './redesign/place';
 import { marketExpected } from './market-expected';
 import { useWhenSet } from '../../../../shared/outside';
+import { deskName } from '../../venue/desk-name';
 
 const firstOf = (typed: string) => (typed.trim() === '' ? -1 : 0);
 
@@ -66,6 +67,7 @@ export function ChartSearch({ head }: { head: PanelHead }) {
   return (
     <div
       className="pd-panel-search"
+      data-market={head.market.symbol}
       ref={box}
       onBlur={(e) => {
         if (!box.current?.contains(e.relatedTarget)) close();
@@ -86,7 +88,7 @@ export function ChartSearch({ head }: { head: PanelHead }) {
         aria-controls={list}
         aria-activedescendant={at && active >= 0 ? `${list}-${active}` : undefined}
         aria-invalid={missing || undefined}
-        value={draft ?? head.market.symbol}
+        value={draft ?? deskName(head.market.symbol)}
         onChange={(e) => {
           setDraft(e.target.value);
           setActive(firstOf(e.target.value));
@@ -144,7 +146,7 @@ export function ChartSearch({ head }: { head: PanelHead }) {
                     onPointerDown={(e) => e.preventDefault()}
                     onClick={() => open(hit)}
                   >
-                    <span className="search-sym">{hit.symbol}</span>
+                    <span className="search-sym">{deskName(hit.symbol)}</span>
                     <span className="search-name">{hit.kind === 'spot' ? m('Spot kind') : m('Perpetual kind')}</span>
                   </div>
                 );

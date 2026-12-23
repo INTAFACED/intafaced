@@ -53,6 +53,7 @@ import { deskMarketsCopy } from './markets-copy';
 import { pnlCopy } from './pnl-copy';
 import type { PnlView } from './pnl-view';
 import { useDeskPlace, useScrolledTo } from './places';
+import { deskName } from '../../venue/desk-name';
 
 export type { PnlView };
 
@@ -349,7 +350,7 @@ function VenueTrades({ status, owner, masked, perps }: TradesProps & { perps: re
                   const page = pageOf(r);
                   return page ? (
                     <a className="lt-row-link" href={`/trade/journal?trade=${encodeURIComponent(page)}`}>
-                      {r.symbol}
+                      {deskName(r.symbol)}
                     </a>
                   ) : (
                     r.symbol

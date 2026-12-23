@@ -13,6 +13,7 @@ import { placeBeside } from './markets-menu';
 import { marketExpected } from './market-expected';
 import { useWhenSet } from '../../../../shared/outside';
 import './markets.css';
+import { deskName } from '../../venue/desk-name';
 
 const DRAWN = 8;
 
@@ -72,7 +73,7 @@ export function HeadMarketSearch({
     if (box && wrap.current) placeBeside(box, wrap.current);
   }, []);
   return (
-    <div className="pd-head-search-wrap" ref={wrap}>
+    <div className="pd-head-search-wrap" data-market={shown.symbol} ref={wrap}>
       <Button
         tone="bare"
         className="pd-head-search-key"
@@ -88,7 +89,7 @@ export function HeadMarketSearch({
         label={t('Search markets')}
         autoComplete="off"
         spellCheck={false}
-        value={draft ?? shown.symbol}
+        value={draft ?? deskName(shown.symbol)}
         list={wide ? undefined : list}
         role={wide ? 'combobox' : undefined}
         aria-expanded={wide ? open && hits.length > 0 : undefined}
@@ -117,7 +118,7 @@ export function HeadMarketSearch({
       {wide ? null : (
         <datalist id={list}>
           {markets.map((one) => (
-            <option key={one.symbol} value={one.symbol} />
+            <option key={one.symbol} value={deskName(one.symbol)} />
           ))}
         </datalist>
       )}

@@ -137,16 +137,19 @@ describe('the perp desk and its addresses', () => {
       history.replaceState(null, '', opened);
       const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
       render(atAddress());
-      const ticketMarket = host.querySelector<HTMLInputElement>('[data-testid="perps-ticket"] .pd-panel-search input')?.value;
-      const chartMarket = host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')?.value;
-      expect(ticketMarket).toBe(symbol);
-      expect(chartMarket).toBe(symbol);
+      const shown = (panel: string) => {
+        const search = host.querySelector<HTMLElement>(`[data-testid="${panel}"] .pd-panel-search`);
+        return [search?.closest<HTMLElement>('[data-market]')?.dataset.market, search?.querySelector('input')?.value];
+      };
+      const market = [symbol, symbol.replace('xyz:', '')];
+      expect(shown('perps-ticket')).toEqual(market);
+      expect(shown('perps-chart')).toEqual(market);
       expect(host.querySelector('[data-testid="venue-market-unlisted"]')).toBeNull();
       expect(new URLSearchParams(location.search).get('symbol')).toBe(symbol);
       act(() => root!.unmount());
       setRoot(null);
       render(atAddress());
-      expect(host.querySelector<HTMLInputElement>('[data-testid="perps-ticket"] .pd-panel-search input')?.value).toBe(symbol);
+      expect(shown('perps-ticket')).toEqual(market);
     },
   );
 

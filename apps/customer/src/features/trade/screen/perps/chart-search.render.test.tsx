@@ -47,8 +47,8 @@ const type = (text: string) =>
   });
 
 it.each([
-  ['gold', 'xyz:GOLD-PERP'],
-  ['tsla', 'xyz:TSLA-PERP'],
+  ['gold', 'GOLD-PERP'],
+  ['tsla', 'TSLA-PERP'],
   ['eth', 'ETH-PERP'],
   ['ethereum', 'ETH-PERP'],
 ])('%s and Enter opens %s, the first result, which is marked', (typed, symbol) => {

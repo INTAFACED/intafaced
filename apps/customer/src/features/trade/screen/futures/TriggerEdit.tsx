@@ -14,6 +14,7 @@ import { useMoveTrigger } from './use-move-trigger';
 import { exitMoved } from './accepted-moves';
 import { useExitSigner } from './VenueProtect';
 import { PracticeMark } from '../../../../shared/PracticeMark';
+import { deskName } from '../../venue/desk-name';
 
 type Note = { tone: 'good' | 'bad'; text: string; code: string | null };
 
@@ -94,7 +95,7 @@ export function TriggerEdit({
   const move = () => {
     if (busy) return;
     setNote(null);
-    if (!market) return setNote({ tone: 'bad', text: t('Trigger market unread', { symbol: order.symbol }), code: null });
+    if (!market) return setNote({ tone: 'bad', text: t('Trigger market unread', { symbol: deskName(order.symbol) }), code: null });
     void review.open({
       symbol: order.symbol,
       kind: isStop ? 'stop' : 'target',
@@ -110,7 +111,7 @@ export function TriggerEdit({
     <Sheet
       open
       role="alertdialog"
-      title={t('Edit trigger title', { kind, symbol: order.symbol })}
+      title={t('Edit trigger title', { kind, symbol: deskName(order.symbol) })}
       mark={<PracticeMark />}
       description={t('Edit trigger intro', {
         kind,
