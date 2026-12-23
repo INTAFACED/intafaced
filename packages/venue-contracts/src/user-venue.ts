@@ -531,6 +531,16 @@ export interface UserVenueBalance {
   readonly locked: Amount;
   readonly total: Amount;
   readonly lockedBy?: UserVenueLockSplit;
+  readonly marginFor?: UserVenuePositionMargin;
+}
+
+/**
+ * What the open positions hold of a balance's `locked`, never more than it. `amount` can be above the sum of `positions`
+ * where the venue lets nobody withdraw below a share of the positions' value, and below it where the balance has run short.
+ */
+export interface UserVenuePositionMargin {
+  readonly amount: Amount;
+  readonly positions: readonly { readonly symbol: string; readonly side: 'long' | 'short'; readonly margin: Amount }[];
 }
 
 export interface UserVenueLockSplit {

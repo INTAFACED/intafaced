@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type VenueRow } from './where-it-sits';
+import { venueRows, type VenueRow } from './where-it-sits';
 import { tilesOf } from './where-tiles';
 
 const prices: Record<string, string> = { USDC: '1', USDT: '1', BTC: '100000.5' };
@@ -65,6 +65,42 @@ describe('Assets tiles: withdrawable, locked and moving, only from what the page
       { asset: 'USDC-PERP', amount: '2.5', kind: 'in-orders', orders: 2 },
       { asset: 'USDC-PERP', amount: '2.5', kind: 'locked' },
     ]);
+  });
+
+  // Catches: parts that don't add up to the lock, an order's hold drawn as margin, or a real remainder explained away (#16668).
+  it('gives a lock to the positions and the orders that hold it, and the parts add up to it', () => {
+    const btc = { symbol: 'BTC-PERP', side: 'long' as const, margin: '2.264' };
+    const order = {
+      venueOrderId: '1',
+      venueClientOrderId: null,
+      symbol: 'BTC-PERP',
+      side: 'buy' as const,
+      locked: '1',
+      lockedAsset: 'USDC-PERP',
+    };
+    const parts = (asset: string, locked: string, amount: string, orders: (typeof order)[] = []) =>
+      tilesOf({
+        venue: venueRows([{ asset, free: '20', locked, total: '25', marginFor: { amount, positions: [btc] } }], orders),
+        wallet: [],
+        partner: 'none',
+        moving: [],
+        priceOf,
+      }).lockedParts.map(({ kind, amount: held }) => [kind, held]);
+    expect(parts('USDC-PERP', '2.264', '2.264')).toEqual([['collateral', '2.264']]);
+    expect(parts('USDC-PERP', '3.264', '2.264', [order])).toEqual([
+      ['in-orders', '1'],
+      ['collateral', '2.264'],
+    ]);
+    expect(parts('USDC', '5.528', '4.528', [order])).toEqual([
+      ['in-orders', '1'],
+      ['collateral', '4.528'],
+    ]);
+    expect(parts('USDC-PERP', '4.264', '2.264', [order])).toEqual([
+      ['in-orders', '1'],
+      ['collateral', '2.264'],
+      ['locked', '1'],
+    ]);
+    expect(parts('USDC-PERP', '2', '2')).toEqual([['collateral', '2']]);
   });
 
   it('says a tile is not known when no source was read, never zero, and leaves it out of the bar', () => {
