@@ -147,3 +147,24 @@ describe.each(['desktop', 'phone'] as const)(
     });
   },
 );
+
+// Catches: the phone calling a spending account "Unavailable" to someone at Basic who never opened one, seen on the beta three
+// times on 23 Dec 2026 (#16620); a refusal for want of verification and a failed read are one state, so types pass it.
+it.each(['desktop', 'phone'] as const)(
+  'Money on the %s tells a spending account that isn’t open from one that didn’t answer',
+  async (product) => {
+    const wallet = [holds(VENUE_CHAIN, [{ symbol: 'USDC', token: '0xc1', amount: '25' }]), holds(APP_CHAIN_ID, [])] as const;
+    const basic = await money(product, ...wallet, 'ready', { status: 403, code: 'denied.kyc_required' });
+    expect(basic.total).toBe('25.00');
+    expect(basic.spending).toContain('Not opened');
+    expect(basic.spending).not.toContain('Unavailable');
+    const silent = await money(product, ...wallet, 'ready', { status: 503 });
+    expect(silent.spending).toContain('Unavailable');
+    expect(silent.spending).not.toMatch(/Not opened|\$0\.00/);
+    expect(document.body.textContent).toContain('Some balances are unavailable and excluded.');
+    // And calling balances unavailable or not known while they were still being read.
+    await money(product, ...wallet, 'ready', 'reading');
+    expect(document.body.textContent).not.toContain('Some balances are unavailable and excluded.');
+    if (product === 'desktop') expect(document.querySelector('[data-holding="USDC"] .money-desk__value')?.textContent).toBe('Reading…');
+  },
+);

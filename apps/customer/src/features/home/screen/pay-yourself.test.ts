@@ -67,6 +67,16 @@ describe('Spendable now (J-bank-31)', () => {
     expect(none.parts.find((p) => p.id === 'wallet')?.state, 'never 0 USD for the wallet').toBe('unread');
     expect(none.unreadNetworks).toEqual(['TEST two']);
   });
+
+  // Catches: Home showing "Spendable now $0.00" while the venue's balance could not be read; both are plain decimal strings.
+  it('J-bank-31 #1: no total when no source could be read', () => {
+    const spendable = spendableNow([sourceFigure('partner', { state: 'unread' }), sourceFigure('wallet', { state: 'unread' })]);
+    expect(spendable.total).toBeNull();
+    expect(spendable.notCounted).toEqual(['partner', 'wallet']);
+    const empty = sourceFigure('wallet', { state: 'read', asOf, rows: [] });
+    expect(spendableNow([sourceFigure('venue', { state: 'unread' }), empty]).total, 'an unread venue beside an empty wallet').toBeNull();
+    expect(parseAmount(spendableNow([empty]).total!)).toBe(0n);
+  });
 });
 
 describe('Pay yourself checks the balance the venue pays from (#15178)', () => {

@@ -79,6 +79,16 @@ afterEach(async () => {
 });
 
 describe('the sign-in form while the boot refresh is answering', () => {
+  it('keeps what was typed when a restored session lands, and Sign in waits for it', async () => {
+    const settle = await renderWithHeldRefresh();
+    expect(signIn().disabled).toBe(true);
+    await type(field('identifier'), 'someone@example.invalid');
+    await type(field('password'), 'TEST-password');
+    await settle(restored());
+    expect(typed()).toEqual(['someone@example.invalid', 'TEST-password']);
+    expect(signIn().disabled).toBe(false);
+  });
+
   it('still drops what was typed when another person’s session arrives after the refresh answered', async () => {
     const settle = await renderWithHeldRefresh();
     await settle(restored());

@@ -118,6 +118,20 @@ describe('wallet provider', () => {
     expect(calls).not.toContain('personal_sign');
   });
 
+  it('shows the exact payload, the account and the chain, and says a permit-like signature can authorise spending', async () => {
+    await connected();
+    await openSheet({
+      kind: 'typedData',
+      typedData: { ...PERMIT, primaryType: 'Permit' },
+    });
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('Exact data');
+    expect(text).toContain('Permit');
+    expect(text).toContain('84532');
+    expect(text).toContain('can let a contract or another address act on your behalf');
+    expect(text).not.toContain('moves no funds');
+  });
+
   it('a double press of Continue asks the wallet once', async () => {
     await connected();
     await openSheet();

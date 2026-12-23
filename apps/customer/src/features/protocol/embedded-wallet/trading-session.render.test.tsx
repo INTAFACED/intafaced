@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashTypedData, keccak256, toHex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
 import { createApiClient } from '../../../shared/api';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
 import type { EmbeddedWalletClient } from './provider-client';
@@ -48,6 +49,72 @@ const panel = () => host.querySelector('[data-panel="trading-session"]');
 const button = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);
 
 describe('TradingSession', () => {
+  it('signs nothing when the typed data is not what the button asked for', async () => {
+    const withdrawal = {
+      domain: { name: 'HyperliquidSignTransaction', version: '1', chainId: 421614, verifyingContract: `0x${'0'.repeat(40)}` },
+      types: {
+        'HyperliquidTransaction:Withdraw': [
+          { name: 'destination', type: 'string' },
+          { name: 'amount', type: 'string' },
+        ],
+      },
+      primaryType: 'HyperliquidTransaction:Withdraw',
+      message: { destination: `0x${'9'.repeat(40)}`, amount: '10000' },
+    };
+    const answer = {
+      actionKey: 'session:u1:1',
+      reused: false,
+      signed: false,
+      lastOutcome: null,
+      sessionId: 's.1',
+      prepared: {
+        venueId: 'test-venue',
+        account: { venueId: 'test-venue', owner: OWNER, subAccount: null },
+        signer: { role: 'owner', address: OWNER },
+        intent: { kind: 'approve_agent' },
+        typedData: withdrawal,
+        digest: `0x${'1'.repeat(64)}`,
+        nonce: '1',
+        preparedAt: new Date(TEST_NOW_MS).toISOString(),
+        venueClientOrderId: null,
+        builderFee: null,
+      },
+    };
+    const reads: Record<string, unknown> = {
+      '/venue/status': DOOR,
+      '/venue/markets': { value: [] },
+      '/venue/builder-fee-approval': null,
+      '/venue/session': { venueId: 'test-venue', owner: OWNER, current: null, asOf: new Date(TEST_NOW_MS).toISOString() },
+    };
+    const api = createApiClient({
+      fetch: async (url) => {
+        const path = new URL(String(url), 'http://app.test').pathname.replace(/^\/api\/v1/, '');
+        return new Response(JSON.stringify(path in reads ? reads[path] : answer), { headers: { 'content-type': 'application/json' } });
+      },
+    });
+    const asked: unknown[] = [];
+    const wallet = { signTypedData: async (_id: string, data: unknown) => (asked.push(data), { ok: false, failure: 'refused' }) };
+    const { t } = embeddedWalletCopy.forLocale('en');
+    await act(async () =>
+      root.render(
+        <TradingSession
+          api={api}
+          userId="u1"
+          wallet={{ address: OWNER, providerWalletId: 'w1', test: true } as never}
+          client={wallet as never}
+          providerFailure={() => ''}
+          t={t}
+        />,
+      ),
+    );
+    await flush();
+    for (const name of ['Start trading session', 'Approve the builder fee']) {
+      await act(async () => button(name)!.click());
+      await flush();
+    }
+    expect(asked).toEqual([]);
+  });
+
   it('refuses End, Start for a foreign key, and builder approval with wrong builder/fee without asking the wallet (#12776)', async () => {
     const ATTACKER = `0x${'9'.repeat(40)}`;
     const HL_DOMAIN = { name: 'HyperliquidSignTransaction', version: '1', chainId: 421614, verifyingContract: `0x${'0'.repeat(40)}` };
@@ -279,6 +346,21 @@ describe('TradingSession', () => {
   });
 });
 
+function keysFor(address: string, text: string): string[] {
+  const found: string[] = [];
+  for (const run of text.toLowerCase().match(/[0-9a-f]{64,}/g) ?? []) {
+    for (let i = 0; i + 64 <= run.length; i += 1) {
+      const candidate = `0x${run.slice(i, i + 64)}` as const;
+      try {
+        if (privateKeyToAccount(candidate).address.toLowerCase() === address) found.push(candidate);
+      } catch {}
+    }
+  }
+  return found;
+}
+const everything = (store: Storage) =>
+  Array.from({ length: store.length }, (_, i) => `${store.key(i)}=${store.getItem(store.key(i)!)}`).join('\n');
+
 const ORDER_TYPED_DATA = {
   domain: { name: 'INTAFACED TEST venue simulator', version: '1', chainId: 1337000 },
   types: { Action: [{ name: 'kind', type: 'string' }] },
@@ -370,6 +452,49 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
     await flush();
   };
 
+  it('after an uncertain answer and a reload, reads the order back by its business key and shows its real outcome with no second venue order', async () => {
+    const key = await freshKey('u1');
+    const expectedKey = 'order:u1:session:fam.1:1';
+    const { api, prepares, submits, byKeyReads } = liveApi({
+      agentAddress: key.address,
+      submit: () => json({ actionKey: expectedKey, outcome: { definite: false, reason: 'timeout' } }),
+      orderByKey: (actionKey) =>
+        json({
+          actionKey,
+          venueClientOrderId: '0x00000000000000000000000000000001',
+          state: 'accepted',
+          order: { status: 'open' },
+          asOf: new Date(TEST_NOW_MS).toISOString(),
+        }),
+    });
+
+    await mount(api);
+    expect(panel()?.getAttribute('data-session-state')).toBe('on');
+    await act(async () => {
+      button('Place order')?.click();
+    });
+    await flush();
+    expect(prepares).toHaveLength(1);
+    expect(submits).toHaveLength(1);
+    expect(host.querySelector('[data-session-said]')?.textContent).toContain('no answer came back yet');
+
+    act(() => root.unmount());
+    dropKey('u1');
+    expect(keysFor(key.address, everything(sessionStorage))).toEqual([]);
+    expect(keysFor(key.address, everything(localStorage))).toEqual([]);
+    expect(everything(sessionStorage)).not.toMatch(/privateKey/);
+
+    keepKey('u1', { ...key, lane: '1', nextTicket: 1, pendingOrder: null });
+    root = createRoot(host);
+    await mount(api);
+
+    expect(byKeyReads).toEqual([expectedKey]);
+    expect(host.querySelector('[data-session-said]')?.textContent).toContain('Order on TEST venue simulator: open.');
+    expect(host.querySelector(`[data-session-orders] li[data-order-key="${expectedKey}"]`)?.textContent).toBe('open');
+    expect(prepares).toHaveLength(1);
+    expect(submits).toHaveLength(1);
+  });
+
   it('when the reloaded tab still gets unknown from svc-trade, warns that it may be open, points to Open orders, blocks a new order, and unlocks once found', async () => {
     const key = await freshKey('u1');
     const expectedKey = 'order:u1:session:fam.1:1';
@@ -436,6 +561,43 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
     expect(submits).toHaveLength(1);
   });
 
+  it('when the reloaded tab reads back a definite refusal, shows the refusal and clears the pending order', async () => {
+    const key = await freshKey('u1');
+    const expectedKey = 'order:u1:session:fam.1:1';
+    const { api, prepares, submits, byKeyReads } = liveApi({
+      agentAddress: key.address,
+      submit: () => json({ actionKey: expectedKey, outcome: { definite: false, reason: 'timeout' } }),
+      orderByKey: (actionKey) =>
+        json({
+          actionKey,
+          venueClientOrderId: '0x00000000000000000000000000000001',
+          state: 'refused',
+          refusal: { code: 'insufficient_balance', detail: 'Not enough USDC' },
+          order: null,
+          asOf: new Date(TEST_NOW_MS).toISOString(),
+        }),
+    });
+
+    await mount(api);
+    await act(async () => {
+      button('Place order')?.click();
+    });
+    await flush();
+
+    act(() => root.unmount());
+    dropKey('u1');
+    keepKey('u1', { ...key, lane: '1', nextTicket: 1, pendingOrder: null });
+    root = createRoot(host);
+    await mount(api);
+
+    expect(byKeyReads).toEqual([expectedKey]);
+    expect(host.querySelector('[data-session-said]')?.textContent).toContain('Not enough USDC');
+    expect(host.querySelector('[data-order-uncertain-reload]')).toBeNull();
+    expect(button('Place order')?.disabled).toBe(false);
+    expect(prepares).toHaveLength(1);
+    expect(submits).toHaveLength(1);
+  });
+
   it('after a 503 timeout on submit and a reload with no key held, reads back the real outcome even before starting a new session', async () => {
     const key = await freshKey('u1');
     const expectedKey = 'order:u1:session:fam.1:1';
@@ -468,6 +630,35 @@ describe('TradingSession uncertain order across reload (#12465)', () => {
     expect(panel()?.getAttribute('data-session-state')).not.toBe('on');
     expect(byKeyReads).toEqual([expectedKey]);
     expect(host.querySelector('[data-session-said]')?.textContent).toContain('Order on TEST venue simulator: open.');
+    expect(prepares).toHaveLength(1);
+    expect(submits).toHaveLength(1);
+  });
+
+  it('when the reloaded tab gets 404 (not on svc-trade), clears the pending order and explains nothing was placed', async () => {
+    const key = await freshKey('u1');
+    const expectedKey = 'order:u1:session:fam.1:1';
+    const { api, prepares, submits, byKeyReads } = liveApi({
+      agentAddress: key.address,
+      submit: () => json({ actionKey: expectedKey, outcome: { definite: false, reason: 'timeout' } }),
+      orderByKey: () => json({ intafacedCode: 'trade.venue_action_unknown', message: 'no order under key' }, 404),
+    });
+
+    await mount(api);
+    await act(async () => {
+      button('Place order')?.click();
+    });
+    await flush();
+
+    act(() => root.unmount());
+    dropKey('u1');
+    keepKey('u1', { ...key, lane: '1', nextTicket: 1, pendingOrder: null });
+    root = createRoot(host);
+    await mount(api);
+
+    expect(byKeyReads).toEqual([expectedKey]);
+    expect(host.querySelector('[data-session-said]')?.textContent).toContain('not sent to the venue');
+    expect(host.querySelector('[data-order-uncertain-reload]')).toBeNull();
+    expect(button('Place order')?.disabled).toBe(false);
     expect(prepares).toHaveLength(1);
     expect(submits).toHaveLength(1);
   });

@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sleep } from '@intafaced/contracts/sleep';
-import { createSessionController, createSessionRefresher, type ChannelLike, type LockManagerLike } from './session-restore';
+import {
+  createSessionController,
+  createSessionRefresher,
+  mapRefreshResult,
+  type ChannelLike,
+  type LockManagerLike,
+} from './session-restore';
 
 const WORD_AND_REFRESH_MS = 2_000;
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -49,6 +55,41 @@ describe('boot refresh request', () => {
     expect(outcome.kind).toBe('session');
     expect(JSON.stringify(outcome)).not.toContain(SECRET);
     if (outcome.kind === 'session') expect('refreshToken' in outcome.session).toBe(false);
+  });
+});
+
+describe('refresh error mapping', () => {
+  const cases: Array<[string, () => Response | Promise<Response>, string]> = [
+    ['401 auth.session_invalid', () => refusal(401, 'auth.session_invalid'), 'signed_out'],
+    ['401 auth.session_reused', () => refusal(401, 'auth.session_reused'), 'signed_out'],
+    ['403 edge.origin_not_allowed', () => refusal(403, 'edge.origin_not_allowed'), 'signed_out'],
+    ['403 auth.account_frozen', () => refusal(403, 'auth.account_frozen'), 'signed_out'],
+    ['400 from an identity service without cookie refresh', () => refusal(400, 'BAD_REQUEST'), 'refused'],
+    ['404 no route', () => refusal(404, 'edge.no_route'), 'refused'],
+    ['501 not supported', () => refusal(501, 'NOT_IMPLEMENTED'), 'refused'],
+    ['429 rate limited', () => refusal(429, 'TOO_MANY_REQUESTS'), 'unavailable'],
+    ['425 too early', () => new Response('', { status: 425 }), 'unavailable'],
+    ['408 request timeout', () => new Response('', { status: 408 }), 'unavailable'],
+    ['503 gateway', () => new Response('', { status: 503 }), 'unavailable'],
+    ['500 with body', () => refusal(500, 'internal'), 'unavailable'],
+    ['network failure', () => Promise.reject(new TypeError('offline')), 'unavailable'],
+    ['200 with the wrong shape', () => ok({ hello: 'world' }), 'unavailable'],
+    ['200 without the tRPC envelope', () => new Response(JSON.stringify(session('x')), { status: 200 }), 'unavailable'],
+  ];
+  for (const [label, answer, kind] of cases)
+    it(label + ' is ' + kind, async () => {
+      const { fetcher } = fakeFetch(answer);
+      expect((await createSessionRefresher({ fetch: fetcher, locks: null, retryDelayMs: 0 }).refresh()).kind).toBe(kind);
+    });
+  it('carries the service code for a refusal', async () => {
+    const { fetcher } = fakeFetch(() => refusal(401, 'auth.session_reused'));
+    expect(await createSessionRefresher({ fetch: fetcher, locks: null, retryDelayMs: 0 }).refresh()).toEqual({
+      kind: 'signed_out',
+      code: 'auth.session_reused',
+    });
+  });
+  it('treats an unreadable expiry as no answer, not as a session', () => {
+    expect(mapRefreshResult({ ok: true, data: { ...session('a'), expiresAt: 'nonsense' } })).toEqual({ kind: 'unavailable' });
   });
 });
 
@@ -108,6 +149,35 @@ describe('session controller', () => {
     return { ...net, controller, logout };
   }
 
+  it('silent refresh that the server refuses signs the user out; an outage keeps the session and retries', async () => {
+    const refused = build((_call, n) => (n === 1 ? ok(session('t1', 60_000)) : refusal(401, 'auth.session_invalid')));
+    await refused.controller.start();
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(refused.controller.getState().session).toBeNull();
+    refused.controller.stop();
+
+    const outage = build((_call, n) =>
+      n === 1 ? ok(session('t1', 60_000)) : n <= 7 ? new Response('', { status: 503 }) : ok(session('t8', 900_000)),
+    );
+    await outage.controller.start();
+    await vi.advanceTimersByTimeAsync(31_050);
+    expect(outage.calls).toHaveLength(3);
+    expect(outage.controller.getState().session?.accessToken).toBe('t1');
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(outage.calls).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(outage.calls).toHaveLength(5);
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(outage.calls).toHaveLength(5);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(outage.calls).toHaveLength(7);
+    await vi.advanceTimersByTimeAsync(18_000);
+    expect(outage.calls).toHaveLength(7);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(outage.calls).toHaveLength(8);
+    expect(outage.controller.getState().session?.accessToken).toBe('t8');
+    outage.controller.stop();
+  });
   it('logout drops the trading-session key this tab holds (J-wallet-22 #8): nothing on the device signs with it after', async () => {
     const m = new Map<string, string>([
       ['intafaced.venue-session-key:u-1', '{"address":"0x1"}'],
@@ -553,5 +623,30 @@ describe('a tab whose token another tab replaced (#13272)', () => {
     expect(desk.controller.getState().session).toBeNull();
     expect(world.refreshes()).toBe(asked);
     desk.unload();
+  });
+
+  // Catches: an access token's expiry is whole seconds, so another tab's word tying it was dropped and the desk signed out.
+  it('a token another tab got in the same second as the one the cookie just gave, its expiry equal to the second, is taken, not signed out', async () => {
+    const tied = new Date(Math.ceil((nowMs() + 900_000) / 1_000) * 1_000).toISOString();
+    const net = fakeFetch((_call, n) => ok(n === 1 ? session('t1') : { userId: USER, accessToken: 't2', expiresAt: tied }));
+    const channel: ChannelLike = { onmessage: null, postMessage() {}, close() {} };
+    const desk = createSessionController({
+      refresher: createSessionRefresher({ fetch: net.fetcher, locks: fakeLocks().manager, retryDelayMs: 0 }),
+      openChannel: () => channel,
+      tabMemory: { read: () => null, write: () => undefined },
+    });
+    void desk.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    desk.unauthorized('t1');
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+    expect(desk.getState().session?.accessToken).toBe('t2');
+    channel.onmessage?.({ data: { type: 'session', session: { userId: USER, accessToken: 't3', expiresAt: tied } } });
+    expect(desk.getState().session?.accessToken).toBe('t2');
+    const answer = desk.unauthorized('t2');
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+    expect(desk.getState().session?.accessToken).toBe('t3');
+    expect(await answer).toBe('t3');
+    expect(net.calls).toHaveLength(2);
+    desk.stop();
   });
 });
