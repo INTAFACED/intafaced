@@ -49,7 +49,7 @@ export function parseArgs(argv) {
     else throw new Error(`slice:new: unexpected argument "${a}" (flags: ${FLAGS.map((f) => `--${f}`).join(' ')} --dry-run)`);
   }
   for (const key of ['service', 'name', 'slice']) if (!out[key]) throw new Error(`slice:new: --${key} is required`);
-  if (!/^svc-[a-z0-9-]+$/.test(out.service)) throw new Error('slice:new: --service is a folder under services/, like svc-academy');
+  if (!/^svc-[a-z0-9-]+$/.test(out.service)) throw new Error('slice:new: --service is a folder under services/, like svc-support');
   if (!kebab.test(out.name)) throw new Error('slice:new: --name is kebab-case, like grade-reports');
   if (RESERVED.has(camel(out.name)) || RESERVED.has(snake(out.name)))
     throw new Error(`slice:new: --name ${out.name} clashes with a name the templates use; pick a more specific one`);
