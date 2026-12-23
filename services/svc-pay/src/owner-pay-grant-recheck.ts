@@ -5,9 +5,34 @@ import { grantedOwnerPayScopes, type OwnerPayScopeMerchant } from './merchant-pa
 
 export type OwnedMerchantLookup = (userId: string) => Promise<OwnerPayScopeMerchant | null>;
 
+export function ownedMerchantFromSql(sql: Sql): OwnedMerchantLookup {
+  return async (userId) => {
+    const rows = await sql<
+      Array<{
+        id: string;
+        user_id: string;
+        parent_merchant_id: string | null;
+        kyb_status: OwnerPayScopeMerchant['kybStatus'];
+        status: OwnerPayScopeMerchant['status'];
+      }>
+    >`
+      SELECT id, user_id, parent_merchant_id, kyb_status, status
+        FROM pay.merchants WHERE user_id = ${userId} LIMIT 1`;
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      id: row.id,
+      userId: row.user_id,
+      kybStatus: row.kyb_status,
+      status: row.status,
+      parentMerchantId: row.parent_merchant_id,
+    };
+  };
+}
+
 export type TeamMerchantStatusLookup = (userId: string) => Promise<ReadonlyArray<OwnerPayScopeMerchant['status']>>;
 
-export const SHUT: ReadonlySet<OwnerPayScopeMerchant['status']> = new Set(['suspended', 'closed']);
+const SHUT: ReadonlySet<OwnerPayScopeMerchant['status']> = new Set(['suspended', 'closed']);
 
 export function teamMerchantStatusesFromSql(sql: Sql): TeamMerchantStatusLookup {
   return async (userId) => {

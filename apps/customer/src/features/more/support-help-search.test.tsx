@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PLATFORM_KB_SPINE } from '@intafaced/contracts/support-platform-help';
 import { TestSessionProvider } from '../session';
 import { SupportHelpArticles } from './SupportHelpArticles';
 import type { useAction } from './common';
@@ -12,7 +13,7 @@ const who = { userId: 'user-1' };
 const api = {
   query: async (_module: string, _procedure: string, input?: unknown) => {
     asked.push(input);
-    return { ok: true, data: [] };
+    return { ok: true, data: PLATFORM_KB_SPINE };
   },
   mutate: async () => ({ ok: false }),
   call(record: { kind: string; module: string; path: string }, input?: unknown): Promise<unknown> {
@@ -49,15 +50,18 @@ afterEach(() => {
 });
 
 describe('words carried to the support desk (J-support-public-01 #4)', () => {
-  it('runs the carried words, takes them off the address, and keeps them when the desk mounts again', async () => {
-    history.replaceState(null, '', '/support?q=passkey');
+  // Catches: carried words that aren't searched for, or that reach our server, which keeps a search that finds nothing.
+  it('runs the carried words on the device, takes them off the address, and keeps them when the desk mounts again', async () => {
+    history.replaceState(null, '', '/support?q=withdrawal');
     await mount();
-    expect(field().value).toBe('passkey');
-    expect(asked).toContainEqual({ q: 'passkey', limit: 50 });
+    expect(field().value).toBe('withdrawal');
+    expect(host.textContent).toContain('Deposits and withdrawals');
+    expect(host.textContent).not.toContain('Order status');
+    expect(JSON.stringify(asked)).not.toContain('withdrawal');
     expect(location.pathname + location.search).toBe('/support');
     act(() => root.unmount());
     await mount();
-    expect(field().value).toBe('passkey');
+    expect(field().value).toBe('withdrawal');
   });
 
   it("keeps the person's own later search, not the carried words", async () => {
@@ -91,6 +95,6 @@ describe('words carried to the support desk (J-support-public-01 #4)', () => {
     history.replaceState(null, '', '/support');
     await mount();
     expect(field().value).toBe('');
-    expect(asked).toContainEqual({ q: '', limit: 50 });
+    expect(asked).toContainEqual({ q: '', limit: 500 });
   });
 });

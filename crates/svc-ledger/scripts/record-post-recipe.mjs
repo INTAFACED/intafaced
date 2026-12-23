@@ -1707,8 +1707,8 @@ for (const attribution of [...ATTRIBUTIONS, FILL_ATTRIBUTIONS[0]]) {
 }
 
 const PAY_CALLERS = [
-  { kind: 'bound', service: 'svc-pay' },
   { kind: 'bound', service: 'svc-bank' },
+  { kind: 'bound', service: 'svc-pay' },
   { kind: 'legacy', claimed: 'svc-pay' },
   { kind: 'legacy', claimed: null },
   null,
@@ -2095,7 +2095,7 @@ function kindOf(asked, said) {
   });
   return { key: JSON.stringify([recipe, kinds, word ?? null]), most: said.some((a) => a.startsWith('{"post"')) ? 2 : 1 };
 }
-// The code that posted these left (project-state decision PR #5314). A door without service keys still shows what they book.
+// The code that posted these left (project-state decision PR #5314 and PR #5488). A door without service keys still shows what they book.
 const NO_SERVICE_POSTS = new Set([
   'buybackOrderHold',
   'buybackOrderHoldRelease',
@@ -2107,6 +2107,26 @@ const NO_SERVICE_POSTS = new Set([
   'marketPurchaseHold',
   'marketPurchaseRefund',
   'marketPurchaseRelease',
+  'depositReverse',
+  'withdrawReturned',
+  'paymentCapture',
+  'paymentRefund',
+  'paymentRefundReverse',
+  'merchantFeeEarn',
+  'partnerFeeEarn',
+  'merchantSettlement',
+  'merchantProceedsPayoutHold',
+  'merchantProceedsPayoutSettle',
+  'merchantProceedsPayoutReverse',
+  'chargebackOpen',
+  'chargebackShortfall',
+  'chargebackWon',
+  'chargebackShortfallRecovered',
+  'fxConversionHold',
+  'fxConversionRelease',
+  'fxConversion',
+  'fxConversionReverse',
+  'fxConversionLateFill',
 ]);
 
 function recording(recipes, bodies, callers = CALLERS) {

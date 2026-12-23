@@ -6,23 +6,7 @@ export const ASSET_REGISTRY_PROCEDURES = {
   get: 'assets.get',
   applyEdit: 'assets.applyEdit',
 } as const;
-
-export const ASSET_PRECISION_UNSET = 'ledger.asset_precision_unset' as const;
-export const ASSET_PRECISION_INVALID = 'ledger.asset_precision_invalid' as const;
-export const ASSET_NOT_FOUND = 'ledger.asset_not_found' as const;
 export const ASSET_DEFAULT_NETWORK_NOT_LISTED = 'ledger.asset_default_network_not_listed' as const;
-export const ASSET_EDIT_INVALID = 'ledger.asset_edit_invalid' as const;
-export const ASSET_AMOUNT_INVALID = 'ledger.asset_amount_invalid' as const;
-export const ASSET_AMOUNT_EXCEEDS_PRECISION = 'ledger.asset_amount_exceeds_precision' as const;
-
-export type AssetRegistryRefusal =
-  | typeof ASSET_PRECISION_UNSET
-  | typeof ASSET_PRECISION_INVALID
-  | typeof ASSET_NOT_FOUND
-  | typeof ASSET_DEFAULT_NETWORK_NOT_LISTED
-  | typeof ASSET_EDIT_INVALID
-  | typeof ASSET_AMOUNT_INVALID
-  | typeof ASSET_AMOUNT_EXCEEDS_PRECISION;
 
 export const REGISTRY_ASSET_KINDS = ['crypto', 'fiat', 'native', 'commodity'] as const;
 export const registryAssetKindSchema = z.enum(REGISTRY_ASSET_KINDS);
@@ -162,50 +146,6 @@ export function assetEditPayloadHash(edit: AssetEditInput): string {
   return customerStepUpPayloadHash(ASSET_EDIT_ACTION_TYPE, fields);
 }
 
-export type AssetRegistryResult<T> = { ok: true; value: T } | { ok: false; code: AssetRegistryRefusal; message: string };
-
-export function parseAssetEdit(input: unknown): AssetRegistryResult<AssetEditInput> {
-  if (input !== null && typeof input === 'object') {
-    const precision = (input as Record<string, unknown>).precision;
-    if (precision === undefined || precision === null || (typeof precision === 'string' && precision.trim() === '')) {
-      return { ok: false, code: ASSET_PRECISION_UNSET, message: 'precision is unset; the owner must set it' };
-    }
-    if (!assetPrecisionSchema.safeParse(precision).success) {
-      return {
-        ok: false,
-        code: ASSET_PRECISION_INVALID,
-        message: `precision must be an integer from 0 to ${MAX_ASSET_PRECISION}`,
-      };
-    }
-  }
-  const parsed = assetEditInputSchema.safeParse(input);
-  if (!parsed.success) {
-    const defaultIssue = parsed.error.issues.find((i) => i.message === ASSET_DEFAULT_NETWORK_NOT_LISTED);
-    if (defaultIssue) {
-      return { ok: false, code: ASSET_DEFAULT_NETWORK_NOT_LISTED, message: 'default network is not one of the networks' };
-    }
-    return { ok: false, code: ASSET_EDIT_INVALID, message: parsed.error.issues.map((i) => i.message).join('; ') };
-  }
-  return { ok: true, value: parsed.data };
-}
-
 export function assetAllows(asset: Pick<RegistryAsset, 'state' | 'allowedActions'>, action: AssetAction): boolean {
   return asset.state === 'active' && asset.allowedActions.includes(action);
-}
-
-export function toAssetUnits(amount: string, precision: number): AssetRegistryResult<bigint> {
-  if (!assetPrecisionSchema.safeParse(precision).success) {
-    return { ok: false, code: ASSET_PRECISION_INVALID, message: 'precision out of range' };
-  }
-  const match = /^(0|[1-9]\d{0,29})(?:\.(\d{1,18}))?$/.exec(amount);
-  if (!match) {
-    return { ok: false, code: ASSET_AMOUNT_INVALID, message: 'amount must be a non-negative decimal string' };
-  }
-  const whole = match[1] as string;
-  const fraction = match[2] ?? '';
-  if (fraction.length > precision && /[1-9]/.test(fraction.slice(precision))) {
-    return { ok: false, code: ASSET_AMOUNT_EXCEEDS_PRECISION, message: `more than ${precision} decimal places` };
-  }
-  const padded = (fraction + '0'.repeat(MAX_ASSET_PRECISION)).slice(0, precision);
-  return { ok: true, value: BigInt(whole + padded) };
 }

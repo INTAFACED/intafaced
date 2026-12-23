@@ -494,7 +494,7 @@ function SearchData({
   }, [desktop, index, props.query, saved]);
   const asksRisk = signedIn && ask?.verb === 'risk';
   const ownerCap = useHelpResultCap(true);
-  const help = useHelpSearch(understood(ask) ? '' : props.query, true, helpCap === undefined ? ownerCap : helpCap);
+  const help = useHelpSearch(understood(ask) ? '' : props.query, helpCap === undefined ? ownerCap : helpCap);
   const own = useOwnAccount(props.values, signedIn && (desktop || ask !== null));
   const risk = useOwnRisk(useSearchOwner(props.values), asksRisk);
   const [planned, second] = ask?.verb === 'plan' && ask.coin !== null && index ? futuresOf(ask.coin, index.tradable) : [];
@@ -1294,7 +1294,7 @@ function SearchPanel({
   };
   const found = answer !== null || rows.some((row) => row.key !== 'help:all');
   const activityReading = words.length > 0 && !isSlash && activity?.state === 'reading';
-  const settled = !loading && help.status !== 'loading' && help.status !== 'waiting' && !activityReading && words.length > 0;
+  const settled = !loading && help.status !== 'loading' && !activityReading && words.length > 0;
   const answered =
     (source.status === 'ready' || source.status === 'empty') &&
     (help.status === 'ready' || help.status === 'unset' || help.status === 'idle');
@@ -2145,7 +2145,6 @@ function activityNote(reading: boolean, activity: EveryEntry | null, t: ReturnTy
 
 function helpNote(help: HelpState, t: ReturnType<typeof searchCopy.useCopy>['t']): string | null {
   if (help.status === 'loading') return t('Searching Help');
-  if (help.status === 'waiting') return t('Help isn’t searched for these words alone. Add another word, or open Help.');
   if (help.status === 'failed') return t('Help articles did not load.');
   if (help.status === 'unset') return t('Help articles are hidden: no limit for the number of results is set.');
   return null;
