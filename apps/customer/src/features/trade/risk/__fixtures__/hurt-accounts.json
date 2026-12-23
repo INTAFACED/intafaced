@@ -1,0 +1,1678 @@
+{
+  "note": "TEST: eight accounts of the exchange's test network, recorded 23 Dec 2026 and turned into what the app receives by the venue adapter. No address is kept. Every liquidationPrice is the one the exchange reported.",
+  "accounts": {
+    "isolated": {
+      "mode": "unified",
+      "positions": [
+        {
+          "symbol": "xyz:HOOD-PERP",
+          "side": "short",
+          "size": "0.047",
+          "entryPrice": "85.985",
+          "markPrice": "85.985",
+          "unrealisedPnl": "0",
+          "marginMode": "isolated",
+          "margin": "0.439646",
+          "leverageBps": 100000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "90.7992097264"
+          }
+        }
+      ],
+      "crossAvailable": "816.034999"
+    },
+    "sharedStocks": {
+      "mode": "standard",
+      "positions": [
+        {
+          "symbol": "xyz:AAPL-PERP",
+          "side": "short",
+          "size": "0.444",
+          "entryPrice": "331.31",
+          "markPrice": "331.12",
+          "unrealisedPnl": "0.08436",
+          "marginMode": "cross",
+          "margin": "7.350864",
+          "leverageBps": 200000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "784.6791540321"
+          }
+        },
+        {
+          "symbol": "xyz:AMZN-PERP",
+          "side": "short",
+          "size": "0.195",
+          "entryPrice": "253.249",
+          "markPrice": "252.56",
+          "unrealisedPnl": "0.134377",
+          "marginMode": "cross",
+          "margin": "4.92492",
+          "leverageBps": 100000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "1260.6907496947"
+          }
+        },
+        {
+          "symbol": "xyz:GOOGL-PERP",
+          "side": "short",
+          "size": "0.382",
+          "entryPrice": "289.343",
+          "markPrice": "279.92",
+          "unrealisedPnl": "3.599706",
+          "marginMode": "cross",
+          "margin": "10.692944",
+          "leverageBps": 100000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "794.5417177761"
+          }
+        },
+        {
+          "symbol": "xyz:META-PERP",
+          "side": "long",
+          "size": "0.151",
+          "entryPrice": "622.35",
+          "markPrice": "623.64",
+          "unrealisedPnl": "0.19479",
+          "marginMode": "cross",
+          "margin": "9.416964",
+          "leverageBps": 100000,
+          "liquidationPrice": {
+            "known": false,
+            "none": true
+          }
+        },
+        {
+          "symbol": "xyz:MSFT-PERP",
+          "side": "short",
+          "size": "0.52",
+          "entryPrice": "534.716",
+          "markPrice": "518.74",
+          "unrealisedPnl": "8.307865",
+          "marginMode": "cross",
+          "margin": "26.97448",
+          "leverageBps": 100000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "896.7890311355"
+          }
+        },
+        {
+          "symbol": "xyz:NVDA-PERP",
+          "side": "short",
+          "size": "5.027",
+          "entryPrice": "213.08",
+          "markPrice": "212.64",
+          "unrealisedPnl": "2.21188",
+          "marginMode": "cross",
+          "margin": "53.447064",
+          "leverageBps": 200000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "252.6997303342"
+          }
+        },
+        {
+          "symbol": "xyz:TSLA-PERP",
+          "side": "short",
+          "size": "6.796",
+          "entryPrice": "381.34",
+          "markPrice": "381.17",
+          "unrealisedPnl": "1.15532",
+          "marginMode": "cross",
+          "margin": "259.043132",
+          "leverageBps": 100000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "410.0966474677"
+          }
+        }
+      ],
+      "crossAvailable": "0.99"
+    },
+    "ownBesideShared": {
+      "mode": "unified",
+      "positions": [
+        {
+          "symbol": "xyz:AAPL-PERP",
+          "side": "long",
+          "size": "1.403",
+          "entryPrice": "319.16",
+          "markPrice": "331.12",
+          "unrealisedPnl": "16.77988",
+          "marginMode": "cross",
+          "margin": "116.14034",
+          "leverageBps": 40000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "162.4928610852"
+          }
+        },
+        {
+          "symbol": "xyz:COIN-PERP",
+          "side": "long",
+          "size": "0.015",
+          "entryPrice": "105.05",
+          "markPrice": "105",
+          "unrealisedPnl": "-0.00075",
+          "marginMode": "isolated",
+          "margin": "0.394359",
+          "leverageBps": 40000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "82.9046315789"
+          }
+        },
+        {
+          "symbol": "xyz:META-PERP",
+          "side": "long",
+          "size": "0.017",
+          "entryPrice": "707.22",
+          "markPrice": "623.64",
+          "unrealisedPnl": "-1.42086",
+          "marginMode": "cross",
+          "margin": "2.65047",
+          "leverageBps": 40000,
+          "liquidationPrice": {
+            "known": false,
+            "none": true
+          }
+        },
+        {
+          "symbol": "xyz:MSFT-PERP",
+          "side": "short",
+          "size": "0.024",
+          "entryPrice": "519.4",
+          "markPrice": "518.74",
+          "unrealisedPnl": "0.01584",
+          "marginMode": "cross",
+          "margin": "3.11244",
+          "leverageBps": 40000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "9672.2828174603"
+          }
+        },
+        {
+          "symbol": "xyz:NVDA-PERP",
+          "side": "short",
+          "size": "0.054",
+          "entryPrice": "224.81",
+          "markPrice": "212.64",
+          "unrealisedPnl": "0.65718",
+          "marginMode": "cross",
+          "margin": "2.87064",
+          "leverageBps": 40000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "4380.1066485998"
+          }
+        },
+        {
+          "symbol": "xyz:TSLA-PERP",
+          "side": "long",
+          "size": "0.057",
+          "entryPrice": "210.63",
+          "markPrice": "381.17",
+          "unrealisedPnl": "9.72078",
+          "marginMode": "cross",
+          "margin": "5.431672",
+          "leverageBps": 40000,
+          "liquidationPrice": {
+            "known": false,
+            "none": true
+          }
+        }
+      ],
+      "crossAvailable": "230.669279"
+    },
+    "mixed": {
+      "mode": "unified",
+      "positions": [
+        {
+          "symbol": "DOGE-PERP",
+          "side": "short",
+          "size": "79",
+          "entryPrice": "0.055823",
+          "markPrice": "0.049304",
+          "unrealisedPnl": "0.515001",
+          "marginMode": "cross",
+          "margin": "0.389501",
+          "leverageBps": 100000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "15.7482817722"
+          }
+        },
+        {
+          "symbol": "ETH-PERP",
+          "side": "short",
+          "size": "2.6309",
+          "entryPrice": "1670.7",
+          "markPrice": "1522.3",
+          "unrealisedPnl": "390.445851",
+          "marginMode": "cross",
+          "margin": "160.200762",
+          "leverageBps": 250000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "2007.5697863774"
+          }
+        },
+        {
+          "symbol": "LIT-PERP",
+          "side": "long",
+          "size": "138",
+          "entryPrice": "2.608813",
+          "markPrice": "2.1941",
+          "unrealisedPnl": "-57.230494",
+          "marginMode": "cross",
+          "margin": "60.55716",
+          "leverageBps": 50000,
+          "liquidationPrice": {
+            "known": false,
+            "none": true
+          }
+        },
+        {
+          "symbol": "NEAR-PERP",
+          "side": "short",
+          "size": "54.9",
+          "entryPrice": "2.91857",
+          "markPrice": "2.1542",
+          "unrealisedPnl": "41.96427",
+          "marginMode": "cross",
+          "margin": "11.826558",
+          "leverageBps": 100000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "25.2957026256"
+          }
+        },
+        {
+          "symbol": "xyz:CRCL-PERP",
+          "side": "short",
+          "size": "0.014",
+          "entryPrice": "92.359",
+          "markPrice": "92.359",
+          "unrealisedPnl": "0",
+          "marginMode": "isolated",
+          "margin": "0.258489",
+          "leverageBps": 50000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "105.5452380952"
+          }
+        },
+        {
+          "symbol": "xyz:GOLD-PERP",
+          "side": "short",
+          "size": "0.1737",
+          "entryPrice": "4534.73",
+          "markPrice": "4630.6",
+          "unrealisedPnl": "-16.65129",
+          "marginMode": "cross",
+          "margin": "40.216761",
+          "leverageBps": 200000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "11980.6073746712"
+          }
+        },
+        {
+          "symbol": "xyz:MU-PERP",
+          "side": "short",
+          "size": "0.01",
+          "entryPrice": "934.5",
+          "markPrice": "919.47",
+          "unrealisedPnl": "0.1503",
+          "marginMode": "isolated",
+          "margin": "1.868159",
+          "leverageBps": 50000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "1067.9199047619"
+          }
+        },
+        {
+          "symbol": "xyz:NVDA-PERP",
+          "side": "short",
+          "size": "0.441",
+          "entryPrice": "212.305",
+          "markPrice": "212.64",
+          "unrealisedPnl": "-0.14731",
+          "marginMode": "cross",
+          "margin": "9.377424",
+          "leverageBps": 100000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "3093.5209402135"
+          }
+        }
+      ],
+      "crossAvailable": "1302.230207"
+    },
+    "twoAccounts": {
+      "mode": "standard",
+      "positions": [
+        {
+          "symbol": "XTEN-PERP",
+          "side": "long",
+          "size": "414",
+          "entryPrice": "0.138853",
+          "markPrice": "0.13898",
+          "unrealisedPnl": "0.05244",
+          "marginMode": "cross",
+          "margin": "19.17924",
+          "leverageBps": 30000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "0.1042546957"
+          }
+        },
+        {
+          "symbol": "xyz:PLTR-PERP",
+          "side": "long",
+          "size": "1.295",
+          "entryPrice": "154.15",
+          "markPrice": "177",
+          "unrealisedPnl": "29.589493",
+          "marginMode": "isolated",
+          "margin": "-3.765576",
+          "leverageBps": 100000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "165.3250014225"
+          }
+        }
+      ],
+      "crossAvailable": "11.98023"
+    },
+    "contradicts": {
+      "mode": "standard",
+      "positions": [
+        {
+          "symbol": "xyz:GOLD-PERP",
+          "side": "short",
+          "size": "2.0816",
+          "entryPrice": "4646.96",
+          "markPrice": "4630.6",
+          "unrealisedPnl": "34.065765",
+          "marginMode": "cross",
+          "margin": "481.952848",
+          "leverageBps": 200000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "8171.5191401599"
+          }
+        },
+        {
+          "symbol": "xyz:PLTR-PERP",
+          "side": "long",
+          "size": "45.236",
+          "entryPrice": "132.383",
+          "markPrice": "177",
+          "unrealisedPnl": "2018.269626",
+          "marginMode": "cross",
+          "margin": "800.6772",
+          "leverageBps": 100000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "2.0533383286"
+          }
+        },
+        {
+          "symbol": "xyz:TSLA-PERP",
+          "side": "short",
+          "size": "1.324",
+          "entryPrice": "314.642",
+          "markPrice": "381.17",
+          "unrealisedPnl": "-88.082204",
+          "marginMode": "cross",
+          "margin": "25.233454",
+          "leverageBps": 200000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "6003.3416574437"
+          }
+        }
+      ],
+      "crossAvailable": "0"
+    },
+    "noPrice": {
+      "mode": "unified",
+      "positions": [
+        {
+          "symbol": "BNB-PERP",
+          "side": "long",
+          "size": "0.247",
+          "entryPrice": "434.961",
+          "markPrice": "446.06",
+          "unrealisedPnl": "2.741342",
+          "marginMode": "cross",
+          "margin": "22.035364",
+          "leverageBps": 50000,
+          "liquidationPrice": {
+            "known": false,
+            "none": true
+          }
+        },
+        {
+          "symbol": "ETH-PERP",
+          "side": "long",
+          "size": "0.1766",
+          "entryPrice": "1481.59",
+          "markPrice": "1520.7",
+          "unrealisedPnl": "6.90668",
+          "marginMode": "cross",
+          "margin": "53.711124",
+          "leverageBps": 50000,
+          "liquidationPrice": {
+            "known": false,
+            "none": true
+          }
+        },
+        {
+          "symbol": "xyz:AMZN-PERP",
+          "side": "long",
+          "size": "0.22",
+          "entryPrice": "252.47",
+          "markPrice": "252.56",
+          "unrealisedPnl": "0.0198",
+          "marginMode": "cross",
+          "margin": "11.11264",
+          "leverageBps": 50000,
+          "liquidationPrice": {
+            "known": false,
+            "none": true
+          }
+        },
+        {
+          "symbol": "xyz:GOOGL-PERP",
+          "side": "long",
+          "size": "0.151",
+          "entryPrice": "279.92",
+          "markPrice": "279.92",
+          "unrealisedPnl": "0",
+          "marginMode": "cross",
+          "margin": "8.453584",
+          "leverageBps": 50000,
+          "liquidationPrice": {
+            "known": false,
+            "none": true
+          }
+        },
+        {
+          "symbol": "xyz:META-PERP",
+          "side": "long",
+          "size": "0.081",
+          "entryPrice": "623.58",
+          "markPrice": "623.64",
+          "unrealisedPnl": "0.00486",
+          "marginMode": "cross",
+          "margin": "10.102968",
+          "leverageBps": 50000,
+          "liquidationPrice": {
+            "known": false,
+            "none": true
+          }
+        },
+        {
+          "symbol": "xyz:MSFT-PERP",
+          "side": "long",
+          "size": "0.125",
+          "entryPrice": "519.97",
+          "markPrice": "518.74",
+          "unrealisedPnl": "-0.153779",
+          "marginMode": "cross",
+          "margin": "12.9685",
+          "leverageBps": 50000,
+          "liquidationPrice": {
+            "known": false,
+            "none": true
+          }
+        },
+        {
+          "symbol": "xyz:NVDA-PERP",
+          "side": "long",
+          "size": "1.662",
+          "entryPrice": "214.656",
+          "markPrice": "212.64",
+          "unrealisedPnl": "-3.35192",
+          "marginMode": "cross",
+          "margin": "70.681536",
+          "leverageBps": 50000,
+          "liquidationPrice": {
+            "known": false,
+            "none": true
+          }
+        },
+        {
+          "symbol": "xyz:XYZ100-PERP",
+          "side": "long",
+          "size": "0.0035",
+          "entryPrice": "29504.02",
+          "markPrice": "29211",
+          "unrealisedPnl": "-1.0256",
+          "marginMode": "cross",
+          "margin": "20.4477",
+          "leverageBps": 50000,
+          "liquidationPrice": {
+            "known": false,
+            "none": true
+          }
+        }
+      ],
+      "crossAvailable": "968.163553"
+    },
+    "past": {
+      "mode": "unified",
+      "positions": [
+        {
+          "symbol": "xyz:CRCL-PERP",
+          "side": "short",
+          "size": "2.29",
+          "entryPrice": "86.742",
+          "markPrice": "92.359",
+          "unrealisedPnl": "-12.86293",
+          "marginMode": "isolated",
+          "margin": "19.846041",
+          "leverageBps": 100000,
+          "liquidationPrice": {
+            "known": true,
+            "value": "90.8651366188"
+          }
+        }
+      ],
+      "crossAvailable": "55.319207"
+    }
+  },
+  "markets": [
+    {
+      "symbol": "ETH-PERP",
+      "tickSize": "0.01",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 250000,
+            "maintenanceRate": "0.02",
+            "maintenanceDeduction": "0"
+          },
+          {
+            "fromNotional": "20000",
+            "maxLeverageBps": 100000,
+            "maintenanceRate": "0.05",
+            "maintenanceDeduction": "600"
+          },
+          {
+            "fromNotional": "50000",
+            "maxLeverageBps": 50000,
+            "maintenanceRate": "0.1",
+            "maintenanceDeduction": "3100"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": false
+      },
+      "listedBy": {
+        "known": false
+      },
+      "session": {
+        "known": false
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "BNB-PERP",
+      "tickSize": "0.001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 100000,
+            "maintenanceRate": "0.05",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": false
+      },
+      "listedBy": {
+        "known": false
+      },
+      "session": {
+        "known": false
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "NEAR-PERP",
+      "tickSize": "0.00001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 200000,
+            "maintenanceRate": "0.025",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": false
+      },
+      "listedBy": {
+        "known": false
+      },
+      "session": {
+        "known": false
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "DOGE-PERP",
+      "tickSize": "0.000001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 100000,
+            "maintenanceRate": "0.05",
+            "maintenanceDeduction": "0"
+          },
+          {
+            "fromNotional": "20000",
+            "maxLeverageBps": 50000,
+            "maintenanceRate": "0.1",
+            "maintenanceDeduction": "1000"
+          },
+          {
+            "fromNotional": "100000",
+            "maxLeverageBps": 30000,
+            "maintenanceRate": "0.16666667",
+            "maintenanceDeduction": "7666.667"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": false
+      },
+      "listedBy": {
+        "known": false
+      },
+      "session": {
+        "known": false
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "LIT-PERP",
+      "tickSize": "0.000001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 50000,
+            "maintenanceRate": "0.1",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": false
+      },
+      "listedBy": {
+        "known": false
+      },
+      "session": {
+        "known": false
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "XTEN-PERP",
+      "tickSize": "0.000001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 30000,
+            "maintenanceRate": "0.16666667",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": false
+      },
+      "listedBy": {
+        "known": false
+      },
+      "session": {
+        "known": false
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "xyz:XYZ100-PERP",
+      "tickSize": "0.01",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 300000,
+            "maintenanceRate": "0.01666667",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": true,
+        "value": {
+          "name": "XYZ margin",
+          "collateralAsset": "USDC",
+          "marginMode": "cross"
+        }
+      },
+      "listedBy": {
+        "known": true,
+        "value": {
+          "kind": "hip3",
+          "name": "XYZ"
+        }
+      },
+      "session": {
+        "known": true,
+        "value": {
+          "state": "open",
+          "homeMarket": "US index market",
+          "offHoursMode": {
+            "known": true,
+            "value": "The price follows the orders on this market until the outside price is back."
+          },
+          "offHoursBand": {
+            "known": true,
+            "value": "Within 3.5% of the last outside price. When the price nears the edge the band moves with it, at most once each way."
+          },
+          "offHoursMaxLeverageBps": null,
+          "reopensAt": null,
+          "offHoursRule": {
+            "known": false
+          },
+          "schedule": {
+            "publishedBy": "trade.xyz",
+            "covers": "indices"
+          },
+          "longClose": {
+            "closesAt": "2026-12-24T18:15:00.000Z",
+            "reopensAt": "2026-12-27T23:00:00.000Z",
+            "bandBps": 350,
+            "bandMoves": 1
+          }
+        }
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "xyz:TSLA-PERP",
+      "tickSize": "0.001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 100000,
+            "maintenanceRate": "0.05",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": true,
+        "value": {
+          "name": "XYZ margin",
+          "collateralAsset": "USDC",
+          "marginMode": "cross"
+        }
+      },
+      "listedBy": {
+        "known": true,
+        "value": {
+          "kind": "hip3",
+          "name": "XYZ"
+        }
+      },
+      "session": {
+        "known": true,
+        "value": {
+          "state": "open",
+          "homeMarket": "US stock market",
+          "offHoursMode": {
+            "known": true,
+            "value": "The price follows the orders on this market until the outside price is back."
+          },
+          "offHoursBand": {
+            "known": true,
+            "value": "Within 5% of the last outside price. When the price nears the edge the band moves with it, at most twice each way."
+          },
+          "offHoursMaxLeverageBps": null,
+          "reopensAt": null,
+          "offHoursRule": {
+            "known": false
+          },
+          "schedule": {
+            "publishedBy": "trade.xyz",
+            "covers": "stocks"
+          },
+          "longClose": {
+            "closesAt": "2026-12-24T18:00:00.000Z",
+            "reopensAt": "2026-12-28T01:05:00.000Z",
+            "bandBps": 500,
+            "bandMoves": 2
+          }
+        }
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "xyz:NVDA-PERP",
+      "tickSize": "0.001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 200000,
+            "maintenanceRate": "0.025",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": true,
+        "value": {
+          "name": "XYZ margin",
+          "collateralAsset": "USDC",
+          "marginMode": "cross"
+        }
+      },
+      "listedBy": {
+        "known": true,
+        "value": {
+          "kind": "hip3",
+          "name": "XYZ"
+        }
+      },
+      "session": {
+        "known": true,
+        "value": {
+          "state": "open",
+          "homeMarket": "US stock market",
+          "offHoursMode": {
+            "known": true,
+            "value": "The price follows the orders on this market until the outside price is back."
+          },
+          "offHoursBand": {
+            "known": true,
+            "value": "Within 10% of the last outside price. When the price nears the edge the band moves with it, at most once each way."
+          },
+          "offHoursMaxLeverageBps": null,
+          "reopensAt": null,
+          "offHoursRule": {
+            "known": false
+          },
+          "schedule": {
+            "publishedBy": "trade.xyz",
+            "covers": "stocks"
+          },
+          "longClose": {
+            "closesAt": "2026-12-24T18:00:00.000Z",
+            "reopensAt": "2026-12-28T01:05:00.000Z",
+            "bandBps": 1000,
+            "bandMoves": 1
+          }
+        }
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "xyz:GOLD-PERP",
+      "tickSize": "0.01",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 250000,
+            "maintenanceRate": "0.02",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": true,
+        "value": {
+          "name": "XYZ margin",
+          "collateralAsset": "USDC",
+          "marginMode": "cross"
+        }
+      },
+      "listedBy": {
+        "known": true,
+        "value": {
+          "kind": "hip3",
+          "name": "XYZ"
+        }
+      },
+      "session": {
+        "known": true,
+        "value": {
+          "state": "open",
+          "homeMarket": "Precious metals market",
+          "offHoursMode": {
+            "known": true,
+            "value": "The price follows the orders on this market until the outside price is back."
+          },
+          "offHoursBand": {
+            "known": true,
+            "value": "Within 4% of the last outside price. When the price nears the edge the band moves with it, at most twice each way."
+          },
+          "offHoursMaxLeverageBps": null,
+          "reopensAt": null,
+          "offHoursRule": {
+            "known": false
+          },
+          "schedule": {
+            "publishedBy": "trade.xyz",
+            "covers": "commodities"
+          },
+          "longClose": null
+        }
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "xyz:HOOD-PERP",
+      "tickSize": "0.001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 100000,
+            "maintenanceRate": "0.05",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": true,
+        "value": {
+          "name": "XYZ margin",
+          "collateralAsset": "USDC",
+          "marginMode": "isolated"
+        }
+      },
+      "listedBy": {
+        "known": true,
+        "value": {
+          "kind": "hip3",
+          "name": "XYZ"
+        }
+      },
+      "session": {
+        "known": true,
+        "value": {
+          "state": "open",
+          "homeMarket": "US stock market",
+          "offHoursMode": {
+            "known": true,
+            "value": "The price follows the orders on this market until the outside price is back."
+          },
+          "offHoursBand": {
+            "known": true,
+            "value": "Within 10% of the last outside price. When the price nears the edge the band moves with it, at most once each way."
+          },
+          "offHoursMaxLeverageBps": null,
+          "reopensAt": null,
+          "offHoursRule": {
+            "known": false
+          },
+          "schedule": {
+            "publishedBy": "trade.xyz",
+            "covers": "stocks"
+          },
+          "longClose": {
+            "closesAt": "2026-12-24T18:00:00.000Z",
+            "reopensAt": "2026-12-28T01:05:00.000Z",
+            "bandBps": 1000,
+            "bandMoves": 1
+          }
+        }
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "xyz:PLTR-PERP",
+      "tickSize": "0.001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 100000,
+            "maintenanceRate": "0.05",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": true,
+        "value": {
+          "name": "XYZ margin",
+          "collateralAsset": "USDC",
+          "marginMode": "cross"
+        }
+      },
+      "listedBy": {
+        "known": true,
+        "value": {
+          "kind": "hip3",
+          "name": "XYZ"
+        }
+      },
+      "session": {
+        "known": true,
+        "value": {
+          "state": "open",
+          "homeMarket": "US stock market",
+          "offHoursMode": {
+            "known": true,
+            "value": "The price follows the orders on this market until the outside price is back."
+          },
+          "offHoursBand": {
+            "known": true,
+            "value": "Within 10% of the last outside price. When the price nears the edge the band moves with it, at most once each way."
+          },
+          "offHoursMaxLeverageBps": null,
+          "reopensAt": null,
+          "offHoursRule": {
+            "known": false
+          },
+          "schedule": {
+            "publishedBy": "trade.xyz",
+            "covers": "stocks"
+          },
+          "longClose": {
+            "closesAt": "2026-12-24T18:00:00.000Z",
+            "reopensAt": "2026-12-28T01:05:00.000Z",
+            "bandBps": 1000,
+            "bandMoves": 1
+          }
+        }
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "xyz:COIN-PERP",
+      "tickSize": "0.001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 100000,
+            "maintenanceRate": "0.05",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": true,
+        "value": {
+          "name": "XYZ margin",
+          "collateralAsset": "USDC",
+          "marginMode": "isolated"
+        }
+      },
+      "listedBy": {
+        "known": true,
+        "value": {
+          "kind": "hip3",
+          "name": "XYZ"
+        }
+      },
+      "session": {
+        "known": true,
+        "value": {
+          "state": "open",
+          "homeMarket": "US stock market",
+          "offHoursMode": {
+            "known": true,
+            "value": "The price follows the orders on this market until the outside price is back."
+          },
+          "offHoursBand": {
+            "known": true,
+            "value": "Within 10% of the last outside price. When the price nears the edge the band moves with it, at most once each way."
+          },
+          "offHoursMaxLeverageBps": null,
+          "reopensAt": null,
+          "offHoursRule": {
+            "known": false
+          },
+          "schedule": {
+            "publishedBy": "trade.xyz",
+            "covers": "stocks"
+          },
+          "longClose": {
+            "closesAt": "2026-12-24T18:00:00.000Z",
+            "reopensAt": "2026-12-28T01:05:00.000Z",
+            "bandBps": 1000,
+            "bandMoves": 1
+          }
+        }
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "xyz:META-PERP",
+      "tickSize": "0.001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 100000,
+            "maintenanceRate": "0.05",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": true,
+        "value": {
+          "name": "XYZ margin",
+          "collateralAsset": "USDC",
+          "marginMode": "cross"
+        }
+      },
+      "listedBy": {
+        "known": true,
+        "value": {
+          "kind": "hip3",
+          "name": "XYZ"
+        }
+      },
+      "session": {
+        "known": true,
+        "value": {
+          "state": "open",
+          "homeMarket": "US stock market",
+          "offHoursMode": {
+            "known": true,
+            "value": "The price follows the orders on this market until the outside price is back."
+          },
+          "offHoursBand": {
+            "known": true,
+            "value": "Within 5% of the last outside price. When the price nears the edge the band moves with it, at most twice each way."
+          },
+          "offHoursMaxLeverageBps": null,
+          "reopensAt": null,
+          "offHoursRule": {
+            "known": false
+          },
+          "schedule": {
+            "publishedBy": "trade.xyz",
+            "covers": "stocks"
+          },
+          "longClose": {
+            "closesAt": "2026-12-24T18:00:00.000Z",
+            "reopensAt": "2026-12-28T01:05:00.000Z",
+            "bandBps": 500,
+            "bandMoves": 2
+          }
+        }
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "xyz:AAPL-PERP",
+      "tickSize": "0.001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 200000,
+            "maintenanceRate": "0.025",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": true,
+        "value": {
+          "name": "XYZ margin",
+          "collateralAsset": "USDC",
+          "marginMode": "cross"
+        }
+      },
+      "listedBy": {
+        "known": true,
+        "value": {
+          "kind": "hip3",
+          "name": "XYZ"
+        }
+      },
+      "session": {
+        "known": true,
+        "value": {
+          "state": "open",
+          "homeMarket": "US stock market",
+          "offHoursMode": {
+            "known": true,
+            "value": "The price follows the orders on this market until the outside price is back."
+          },
+          "offHoursBand": {
+            "known": true,
+            "value": "Within 5% of the last outside price. When the price nears the edge the band moves with it, at most once each way."
+          },
+          "offHoursMaxLeverageBps": null,
+          "reopensAt": null,
+          "offHoursRule": {
+            "known": false
+          },
+          "schedule": {
+            "publishedBy": "trade.xyz",
+            "covers": "stocks"
+          },
+          "longClose": {
+            "closesAt": "2026-12-24T18:00:00.000Z",
+            "reopensAt": "2026-12-28T01:05:00.000Z",
+            "bandBps": 500,
+            "bandMoves": 1
+          }
+        }
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "xyz:MSFT-PERP",
+      "tickSize": "0.001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 100000,
+            "maintenanceRate": "0.05",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": true,
+        "value": {
+          "name": "XYZ margin",
+          "collateralAsset": "USDC",
+          "marginMode": "cross"
+        }
+      },
+      "listedBy": {
+        "known": true,
+        "value": {
+          "kind": "hip3",
+          "name": "XYZ"
+        }
+      },
+      "session": {
+        "known": true,
+        "value": {
+          "state": "open",
+          "homeMarket": "US stock market",
+          "offHoursMode": {
+            "known": true,
+            "value": "The price follows the orders on this market until the outside price is back."
+          },
+          "offHoursBand": {
+            "known": true,
+            "value": "Within 5% of the last outside price. When the price nears the edge the band moves with it, at most twice each way."
+          },
+          "offHoursMaxLeverageBps": null,
+          "reopensAt": null,
+          "offHoursRule": {
+            "known": false
+          },
+          "schedule": {
+            "publishedBy": "trade.xyz",
+            "covers": "stocks"
+          },
+          "longClose": {
+            "closesAt": "2026-12-24T18:00:00.000Z",
+            "reopensAt": "2026-12-28T01:05:00.000Z",
+            "bandBps": 500,
+            "bandMoves": 2
+          }
+        }
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "xyz:GOOGL-PERP",
+      "tickSize": "0.001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 100000,
+            "maintenanceRate": "0.05",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": true,
+        "value": {
+          "name": "XYZ margin",
+          "collateralAsset": "USDC",
+          "marginMode": "cross"
+        }
+      },
+      "listedBy": {
+        "known": true,
+        "value": {
+          "kind": "hip3",
+          "name": "XYZ"
+        }
+      },
+      "session": {
+        "known": true,
+        "value": {
+          "state": "open",
+          "homeMarket": "US stock market",
+          "offHoursMode": {
+            "known": true,
+            "value": "The price follows the orders on this market until the outside price is back."
+          },
+          "offHoursBand": {
+            "known": true,
+            "value": "Within 5% of the last outside price. When the price nears the edge the band moves with it, at most twice each way."
+          },
+          "offHoursMaxLeverageBps": null,
+          "reopensAt": null,
+          "offHoursRule": {
+            "known": false
+          },
+          "schedule": {
+            "publishedBy": "trade.xyz",
+            "covers": "stocks"
+          },
+          "longClose": {
+            "closesAt": "2026-12-24T18:00:00.000Z",
+            "reopensAt": "2026-12-28T01:05:00.000Z",
+            "bandBps": 500,
+            "bandMoves": 2
+          }
+        }
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "xyz:AMZN-PERP",
+      "tickSize": "0.001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 100000,
+            "maintenanceRate": "0.05",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": true,
+        "value": {
+          "name": "XYZ margin",
+          "collateralAsset": "USDC",
+          "marginMode": "cross"
+        }
+      },
+      "listedBy": {
+        "known": true,
+        "value": {
+          "kind": "hip3",
+          "name": "XYZ"
+        }
+      },
+      "session": {
+        "known": true,
+        "value": {
+          "state": "open",
+          "homeMarket": "US stock market",
+          "offHoursMode": {
+            "known": true,
+            "value": "The price follows the orders on this market until the outside price is back."
+          },
+          "offHoursBand": {
+            "known": true,
+            "value": "Within 5% of the last outside price. When the price nears the edge the band moves with it, at most twice each way."
+          },
+          "offHoursMaxLeverageBps": null,
+          "reopensAt": null,
+          "offHoursRule": {
+            "known": false
+          },
+          "schedule": {
+            "publishedBy": "trade.xyz",
+            "covers": "stocks"
+          },
+          "longClose": {
+            "closesAt": "2026-12-24T18:00:00.000Z",
+            "reopensAt": "2026-12-28T01:05:00.000Z",
+            "bandBps": 500,
+            "bandMoves": 2
+          }
+        }
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "xyz:MU-PERP",
+      "tickSize": "0.001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 100000,
+            "maintenanceRate": "0.05",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": true,
+        "value": {
+          "name": "XYZ margin",
+          "collateralAsset": "USDC",
+          "marginMode": "isolated"
+        }
+      },
+      "listedBy": {
+        "known": true,
+        "value": {
+          "kind": "hip3",
+          "name": "XYZ"
+        }
+      },
+      "session": {
+        "known": true,
+        "value": {
+          "state": "open",
+          "homeMarket": "US stock market",
+          "offHoursMode": {
+            "known": true,
+            "value": "The price follows the orders on this market until the outside price is back."
+          },
+          "offHoursBand": {
+            "known": true,
+            "value": "Within 10% of the last outside price. When the price nears the edge the band moves with it, at most once each way."
+          },
+          "offHoursMaxLeverageBps": null,
+          "reopensAt": null,
+          "offHoursRule": {
+            "known": false
+          },
+          "schedule": {
+            "publishedBy": "trade.xyz",
+            "covers": "stocks"
+          },
+          "longClose": {
+            "closesAt": "2026-12-24T18:00:00.000Z",
+            "reopensAt": "2026-12-28T01:05:00.000Z",
+            "bandBps": 1000,
+            "bandMoves": 1
+          }
+        }
+      },
+      "mark": {
+        "known": false
+      }
+    },
+    {
+      "symbol": "xyz:CRCL-PERP",
+      "tickSize": "0.001",
+      "priceSignificantFigures": 5,
+      "marginTiers": {
+        "known": true,
+        "value": [
+          {
+            "fromNotional": "0",
+            "maxLeverageBps": 100000,
+            "maintenanceRate": "0.05",
+            "maintenanceDeduction": "0"
+          }
+        ]
+      },
+      "marginAccount": {
+        "known": true,
+        "value": {
+          "name": "XYZ margin",
+          "collateralAsset": "USDC",
+          "marginMode": "isolated"
+        }
+      },
+      "listedBy": {
+        "known": true,
+        "value": {
+          "kind": "hip3",
+          "name": "XYZ"
+        }
+      },
+      "session": {
+        "known": true,
+        "value": {
+          "state": "open",
+          "homeMarket": "US stock market",
+          "offHoursMode": {
+            "known": true,
+            "value": "The price follows the orders on this market until the outside price is back."
+          },
+          "offHoursBand": {
+            "known": true,
+            "value": "Within 10% of the last outside price. When the price nears the edge the band moves with it, at most once each way."
+          },
+          "offHoursMaxLeverageBps": null,
+          "reopensAt": null,
+          "offHoursRule": {
+            "known": false
+          },
+          "schedule": {
+            "publishedBy": "trade.xyz",
+            "covers": "stocks"
+          },
+          "longClose": {
+            "closesAt": "2026-12-24T18:00:00.000Z",
+            "reopensAt": "2026-12-28T01:05:00.000Z",
+            "bandBps": 1000,
+            "bandMoves": 1
+          }
+        }
+      },
+      "mark": {
+        "known": false
+      }
+    }
+  ]
+}

@@ -18,6 +18,34 @@
 .pd-blotter .lt-table tbody td {
   border-block-end: 0;
 }
+:root .pd-panel-head [data-testid='perps-what-can-hurt-me'] {
+  margin-inline-end: 0.5rem;
+  white-space: nowrap;
+}
+/* Summit's panel is as wide as the window, until somebody drags it narrow: then the head's own keys keep the room, and this one leaves. */
+.pd .summit-room [data-type='positions'] > .pd-panel-head {
+  container: positions-head / inline-size;
+}
+@container positions-head (width < 36rem) {
+  :root .pd-panel-head [data-testid='perps-what-can-hurt-me'] {
+    display: none;
+  }
+}
+/* A narrow panel's head has no room for the key's words, so it stands at the end of the title's line. */
+.pd-blotter[data-lit-segmented='tabs-line'] > [data-testid='perps-what-can-hurt-me'] {
+  position: absolute;
+  inset-block-start: calc(0.5rem - 1px + (1.25rem - 1.5rem) / 2);
+  inset-inline-end: 0;
+  min-block-size: 0;
+  block-size: 1.5rem;
+  white-space: nowrap;
+}
+/* On a phone it has a line to itself, far enough from the tabs and the sort keys for a finger. */
+.pd-blotter[data-lit-segmented='title'] > [data-testid='perps-what-can-hurt-me'] {
+  justify-self: start;
+  align-self: start;
+  margin-block: 0.75rem 0.625rem;
+}
 .pd-blotter .lt-sort-mark {
   display: inline-flex;
   font-size: inherit;
@@ -759,6 +787,12 @@
 @container positions (height < 14rem) {
   [data-type='positions'] .pd-blotter[data-lit-segmented='tabs-line'] > .widget-title {
     display: none;
+  }
+  /* The key then ends the tabs' line, where that line has room for both. */
+  @container blotter (width < 32rem) {
+    [data-type='positions'] .pd-blotter[data-lit-segmented='tabs-line'] > [data-testid='perps-what-can-hurt-me'] {
+      display: none;
+    }
   }
 }
 

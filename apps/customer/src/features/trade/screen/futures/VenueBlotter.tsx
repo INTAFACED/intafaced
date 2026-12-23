@@ -97,6 +97,7 @@ import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
 import { WaitingOrders } from '../perps/WaitingOrders';
+import { openSearch } from '../../../../shared/search-entry';
 import { useSummit } from '../summit/summit-context';
 import { usePanelKeys } from '../perps/panel-keys';
 import { usePanelMarket, useRowInView, useRowPick, useRowsMarket } from '../perps/panel-market';
@@ -249,6 +250,26 @@ export function Blotter({
       {t('All venues')}
     </Button>
   ) : null;
+  // Summit's panel is as wide as the screen, so its head holds this key. The other desks' panel is narrow: there it stands on the title's line,
+  // and on a phone on a line of its own.
+  const hurtKey =
+    only || (tab !== 'positions' && tab !== 'venues') ? null : (
+      <Button
+        tone={summit ? 'bare' : 'secondary'}
+        size="sm"
+        onClick={() => void openSearch('what can hurt me')}
+        data-testid="perps-what-can-hurt-me"
+      >
+        {t('What can hurt me')}
+      </Button>
+    );
+  const headed =
+    (summit && hurtKey) || venuesKey ? (
+      <>
+        {summit ? hurtKey : null}
+        {venuesKey}
+      </>
+    ) : null;
   const empty = (kind: DeskEmptyKind, text: string) => ({
     empty: <DeskEmpty kind={kind} text={text} asset={narrowed?.asset ?? deskName(market.baseAsset)} onTrade={desk.onTrade} />,
   });
@@ -278,8 +299,9 @@ export function Blotter({
           label={t('Positions')}
         />
       )}
+      {summit ? null : hurtKey}
       {summit && !only ? <div className="pd-tabs-side" ref={setSide} /> : null}
-      {venuesKey && headKeys ? createPortal(venuesKey, headKeys) : headKeys === undefined ? venuesKey : null}
+      {headed && headKeys ? createPortal(headed, headKeys) : headKeys === undefined ? headed : null}
       {tab === 'venues' ? desk.allVenues : null}
       {drop.review}
       {tab === 'funding' ? <VenueFunding market={market} markets={perps} owner={owner} venueName={status.venue.displayName} /> : null}
