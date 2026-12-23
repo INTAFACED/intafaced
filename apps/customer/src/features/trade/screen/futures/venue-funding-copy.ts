@@ -3,6 +3,7 @@ import { defineCopy } from '../../../../shared/i18n';
 export const venueFundingCopy = defineCopy('trade.futures.venue.funding', {
   'Funding title': 'Funding on {symbol}',
   'Funding unpublished': 'Funding rate: not published by this venue. Nothing is shown as paid or charged.',
+  'Funding unread': 'Funding rate: not read from the venue. Nothing is shown as paid or charged.',
   'Rate now': 'Current rate',
   'Rate value': '{percent}% every {every}',
   Annualised: 'A year at this rate',
@@ -30,6 +31,7 @@ export const venueFundingCopy = defineCopy('trade.futures.venue.funding', {
   'History premium': 'Premium',
   'History annualised': 'A year',
   'Ticket funding': 'Funding',
+  'Ticket funding unread': 'not read from the venue',
   'Ticket funding unpublished': 'not published by this venue',
   'Ticket funding long pays': 'A long pays this rate on its value each period while the rate stays above zero.',
   'Ticket funding long receives': 'A long receives this rate on its value each period while the rate stays below zero.',

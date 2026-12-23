@@ -63,7 +63,7 @@ function withoutFigures(market: VenueMarket): VenueMarket {
   return {
     ...market,
     mark: { known: false },
-    funding: { known: false },
+    funding: { known: false, unread: true },
     feed: { known: false },
     ...(market.openInterest ? { openInterest: { known: false } } : {}),
     ...(market.priceBand ? { priceBand: { known: false } } : {}),
