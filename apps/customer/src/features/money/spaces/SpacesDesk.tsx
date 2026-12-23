@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Pane, Stats, Workspace, useAppProduct } from '@intafaced/ui/app';
 import { NO_FIGURE } from '../../../shared/money';
 import type { Space } from '../client';
+import type { VerifyRefusal } from '../../../shared/verify-first';
 import { VerifyFirstPane } from '../../../shared/verify-first-pane';
 import { spacesDeskCopy } from './spaces-desk-copy';
 import '@intafaced/ui/app/rooms/money.css';
@@ -56,7 +57,7 @@ export function SpacesDesk({
   overview: ReactNode;
   nav: ReactNode;
   spaces: readonly Space[] | null | undefined;
-  verifyFirst: { code?: string } | null;
+  verifyFirst: VerifyRefusal | null;
   selected: ReactNode;
   listTitle: ReactNode;
   listTools: ReactNode;
@@ -94,7 +95,7 @@ export function SpacesDesk({
         </Pane>
         <div className="money-bank__part">{selected}</div>
         {verifyFirst ? (
-          <VerifyFirstPane code={verifyFirst.code} />
+          <VerifyFirstPane failure={verifyFirst} />
         ) : (
           <Pane title={listTitle} tools={<div className="money-bank__tools">{listTools}</div>} flush>
             {createWhy}

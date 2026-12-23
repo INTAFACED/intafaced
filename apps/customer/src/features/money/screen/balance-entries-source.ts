@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { classifyFailure } from '../../../data/poll';
+import type { Refused } from '../../../data';
 import { BALANCE_ENTRIES_PAGE, type BalanceEntriesPage, type BalanceEntryRow } from './balance-entries-model';
 import { BANK_PORTFOLIO_BALANCE_ENTRIES } from '@intafaced/contracts/bank-portfolio-procedures';
 
@@ -14,7 +15,7 @@ function gapSentence(message: string): string | null {
 
 export type BalanceEntriesState =
   | { status: 'loading' }
-  | { status: 'refused'; code: string; detail: string | null }
+  | ({ status: 'refused'; detail: string | null } & Refused)
   | { status: 'error'; retry: () => void }
   | {
       status: 'ready';
@@ -47,7 +48,7 @@ export function useBalanceEntries(assetId: string, accountId: string | null): Ba
     const result = first.resource.failure;
     const failure = classifyFailure(result);
     return failure.kind === 'refused'
-      ? { status: 'refused', code: failure.code, detail: failure.code === MISMATCH ? gapSentence(result.message) : null }
+      ? { status: 'refused', code: failure.code, gap: failure.gap, detail: failure.code === MISMATCH ? gapSentence(result.message) : null }
       : { status: 'error', retry: first.reload };
   }
   const base = page!;

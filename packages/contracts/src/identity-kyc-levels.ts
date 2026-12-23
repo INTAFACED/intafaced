@@ -8,6 +8,11 @@ export const KYC_LADDER_FEATURES = ['deposit', 'withdraw', 'trade', 'card', 'ear
 export const kycLadderFeatureSchema = z.enum(KYC_LADDER_FEATURES);
 export type KycLadderFeature = z.infer<typeof kycLadderFeatureSchema>;
 
+/** Screens a person can open below the level they need. Each shows the refusal; Account lists it with the same level. */
+export const KYC_GATED_SCREENS = ['deposit', 'spaces', 'person_to_person', 'value_change', 'assistant_orders'] as const;
+export const kycGatedScreenSchema = z.enum(KYC_GATED_SCREENS);
+export type KycGatedScreen = z.infer<typeof kycGatedScreenSchema>;
+
 export const KYC_REQUIREMENT_KEYS = [
   'email',
   'phone',
@@ -62,6 +67,11 @@ export const kycLevelsDescribeOutputSchema = z
     region: z.string().min(1).max(8),
     regionResolved: z.boolean(),
     levels: z.array(kycLadderRungSchema).length(KYC_LADDER_LEVELS.length),
+    /** The level each screen needs in this region; null where the region doesn't get it at any level. */
+    screens: z
+      .array(z.object({ screen: kycGatedScreenSchema, needs: kycLadderLevelSchema.nullable() }).strict())
+      .max(KYC_GATED_SCREENS.length)
+      .optional(),
   })
   .strict()
   .refine((v) => v.levels.every((rung, i) => rung.level === KYC_LADDER_LEVELS[i]), 'levels are in ladder order')

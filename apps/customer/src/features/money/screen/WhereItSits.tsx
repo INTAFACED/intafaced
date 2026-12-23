@@ -1421,7 +1421,7 @@ export function PartnerSource({
           <p className="app-pline">{t('Reading')}</p>
         ) : read.state === 'unread' && read.verify ? (
           <div data-testid="partner-verify-first">
-            <VerifyFirstNote />
+            <VerifyFirstNote failure={{ messageCopy: { key: 'verifyFirst', gap: read.gap } }} />
           </div>
         ) : read.state === 'unread' ? (
           <Fail name={t('Partner read failed')} />

@@ -1,11 +1,12 @@
 import type { BankSpace } from '@intafaced/contracts/bank-spaces-list';
 import { isVerifyFirst, needsVerification, type ApiResult } from '../../../shared/api';
 import { formatAmount, parseAmount } from '../../../shared/money';
+import type { VerificationGap } from '../../../shared/verification-gap';
 import type { PartRead, Standing } from './standing';
 
 export type PartnerRead =
   | { state: 'reading' }
-  | { state: 'unread'; verify?: true }
+  | { state: 'unread'; verify?: true; gap?: VerificationGap }
   | { state: 'none' }
   | (Extract<PartRead, { state: 'read' }> & { label: string });
 
@@ -28,9 +29,9 @@ export function partlyRead({ standing, partner }: { standing: Standing; partner:
 export function partnerReadOf(data: readonly BankSpace[] | null, failure: Extract<ApiResult<unknown>, { ok: false }> | null): PartnerRead {
   if (!data) {
     if (!failure) return { state: 'reading' };
-    return isVerifyFirst(failure) || needsVerification(failure.code, failure.message)
-      ? { state: 'unread', verify: true }
-      : { state: 'unread' };
+    if (!isVerifyFirst(failure) && !needsVerification(failure.code, failure.message)) return { state: 'unread' };
+    const gap = failure.messageCopy?.gap;
+    return { state: 'unread', verify: true, ...(gap ? { gap } : {}) };
   }
   const held = data.filter((space) => space.heldAt && /[1-9]/.test(space.balance));
   const anyHeld = data.some((space) => space.heldAt);
