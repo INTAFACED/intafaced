@@ -240,7 +240,7 @@ describe('a visitor on a phone who never signed in, where only the venue lists c
 
   // Catches: a coin that Markets lists as open ending in "No coin matches", and the Sell page offering only to buy (#16477); which list a visitor's coin is looked up in is a run-time choice no type sees.
   it.each([
-    ['?asset=PURR', 'Sign in to buy', '/trade/buy?asset=PURR&side=buy'],
+    ['?asset=PURR', 'Sign in to buy', '/trade/buy?asset=PURR'],
     ['?asset=PURR&side=sell', 'Sign in to sell', '/trade/buy?asset=PURR&side=sell'],
     ['?side=sell', 'Sign in to sell', '/trade/buy?asset=PURR&side=sell'],
   ])('%s offers %s and comes back to that form', async (search, words, back) => {
