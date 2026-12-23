@@ -16,7 +16,6 @@ runs:
           echo "LOCAL_STACK_NATS_BIN=$RUNNER_TEMP/nats-server"
           echo "LOCAL_STACK_ANVIL_BIN=$RUNNER_TEMP/anvil"
           echo "JOURNEY_REPORT=$RUNNER_TEMP/journeys/report.json"
-          echo "JOURNEY_BLOB_DIR=$RUNNER_TEMP/journeys/blob"
         } >> "$GITHUB_ENV"
 
     # The stack refuses to start under 14 GB free; the runner image ships toolchains a journeys job never uses. Removing
