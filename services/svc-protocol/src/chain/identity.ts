@@ -5,10 +5,6 @@ export interface ChainIdentity {
   readonly genesisHash: Hex;
 }
 
-export function fromAnotherChain(stored: string | null | undefined, current: ChainIdentity): boolean {
-  return stored != null && stored.toLowerCase() !== current.genesisHash;
-}
-
 const CHAIN_IDENTITY_TTL_MS = 10_000;
 
 export type ChainIdentityReader = (opts?: { fresh?: boolean }) => Promise<ChainIdentity>;

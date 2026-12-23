@@ -10,25 +10,16 @@ import { edgeTrustFromEnv } from '@intafaced/config';
 import { createEdgeContext, encodePrincipal, procedureCallers, signPrincipalHeader } from '@intafaced/contracts';
 import type { Env } from './env.js';
 import { ProtocolChain } from './chain/client.js';
-import { chainIdentityReader } from './chain/identity.js';
-import { isZeroAddress } from './chain/availability.js';
-import { parseGasPercentileSetting } from './chain/gas-price.js';
 import { SessionRelay } from './session/relay.js';
-import { createPeers } from './blockers/peers.js';
 import { createProtocolRouter } from './router.js';
 import { representationFromSetting } from './representation/representation.js';
 import { PostgresRepresentationStore } from './representation/representation.pg.js';
-import { PostgresAddressRiskStore } from './address-risk/risk.pg.js';
-import { PostgresComplianceStore } from './address-risk/compliance.pg.js';
-import { PostgresTrustDeskStore } from './address-risk/trust-desk.pg.js';
 import { walletSessionFromSetting } from './address-book/session.js';
 import { PostgresAddressBookStore } from './address-book/book.pg.js';
 import { venueConnectionTtlFromSetting, walletSanctionsFromSetting } from './venue-wallet/connection.js';
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting } from './embedded-wallet/provider.js';
 import { PostgresEmbeddedWalletStore } from './embedded-wallet/embedded.pg.js';
-import { challengeTtlFromSetting } from './listing/ownership.js';
-import { PostgresListingStore } from './listing/ownership.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
 
 const INDEX = new URL('./wire-replay.golden.json', import.meta.url);
@@ -87,10 +78,8 @@ export function createReplayProtocolRouter() {
     factory: env.PROTOCOL_FACTORY_ADDRESS as Address,
     implementation: env.PROTOCOL_IMPLEMENTATION_ADDRESS as Address,
     tokenFactory: env.PROTOCOL_TOKEN_FACTORY_ADDRESS as Address,
-    ...(env.PROTOCOL_BUNDLER_URL ? { bundlerUrl: env.PROTOCOL_BUNDLER_URL } : {}),
   });
   Object.defineProperty(chain, 'client', { value: stub('chain.client') });
-  const chainIdentity = chainIdentityReader(chain);
   const relay = new SessionRelay();
   const relayEnabled = env.PROTOCOL_RELAY_ENABLED;
   const representationSetting = representationFromSetting(env.PROTOCOL_REPRESENTATION_VERSION, env.PROTOCOL_REPRESENTATION_TEXT, APP_ENV);
@@ -109,60 +98,21 @@ export function createReplayProtocolRouter() {
   );
   const networksRegistryPath = networksRegistryPathFromSetting(env.PROTOCOL_TEST_NETWORKS_REGISTRY, APP_ENV);
   const loadNetworks = () => loadNetworkRegistry(networksRegistryPath);
-  const listingChallengeTtl = challengeTtlFromSetting(env.PROTOCOL_LISTING_CHALLENGE_TTL_SECONDS, APP_ENV);
   return createProtocolRouter({
-    chainIdentity,
-    loadNetworks,
-    gasPercentiles: () => parseGasPercentileSetting(env.PROTOCOL_GAS_PERCENTILES, env.PROTOCOL_GAS_HISTORY_BLOCKS),
     chain,
     relay,
     relayEnabled: () => relayEnabled,
     ammFactoryAddress: () => env.PROTOCOL_AMM_FACTORY_ADDRESS as `0x${string}`,
-    liquidityRouter: () => env.PROTOCOL_LIQUIDITY_ROUTER_ADDRESS as `0x${string}`,
-    feeTiers: () => env.PROTOCOL_AMM_FEE_TIERS_BPS,
-    swapSlippageBps: () => env.PROTOCOL_SWAP_SLIPPAGE_BPS,
-    swapQuoteTtlSeconds: () => env.PROTOCOL_SWAP_QUOTE_TTL_SECONDS,
-    swapConfirmations: () => env.PROTOCOL_SWAP_CONFIRMATIONS,
-    swapFeeCapWei: () => env.PROTOCOL_SWAP_MAX_FEE_PER_GAS_WEI,
-    swapPaymasterAddress: () => (isZeroAddress(env.PROTOCOL_SWAP_PAYMASTER_ADDRESS) ? null : env.PROTOCOL_SWAP_PAYMASTER_ADDRESS),
-    feeRelay: () =>
-      !isZeroAddress(env.PROTOCOL_FEE_RELAY_ADDRESS) && env.PROTOCOL_FEE_RELAY_URL && env.PROTOCOL_FEE_RELAY_GAS_LIMIT !== null
-        ? {
-            relay: env.PROTOCOL_FEE_RELAY_ADDRESS as `0x${string}`,
-            url: env.PROTOCOL_FEE_RELAY_URL,
-            gasLimit: env.PROTOCOL_FEE_RELAY_GAS_LIMIT,
-          }
-        : null,
-    claimEscrow: () => env.PROTOCOL_CLAIM_ESCROW_ADDRESS as `0x${string}`,
     p2pEscrow: () => ({
       escrow: env.PROTOCOL_P2P_ESCROW_ADDRESS as `0x${string}`,
       judge: env.PROTOCOL_P2P_ESCROW_JUDGE_ADDRESS as `0x${string}`,
       mainnet: chainIsMainnet(env.PROTOCOL_CHAIN_ID, loadNetworks()),
     }),
-    venue: () => env.PROTOCOL_VENUE_ADDRESS as `0x${string}`,
-    lendingMarket: () => env.PROTOCOL_LENDING_MARKET_ADDRESS as `0x${string}`,
-    swapV2: () =>
-      isZeroAddress(env.PROTOCOL_ROUTER_V2_ADDRESS) ||
-      isZeroAddress(env.PROTOCOL_SOVEREIGN_PERMIT_ADDRESS) ||
-      isZeroAddress(env.PROTOCOL_WRAPPED_NATIVE_ADDRESS)
-        ? null
-        : {
-            router: env.PROTOCOL_ROUTER_V2_ADDRESS as `0x${string}`,
-            sovereignPermit: env.PROTOCOL_SOVEREIGN_PERMIT_ADDRESS as `0x${string}`,
-            wrappedNative: env.PROTOCOL_WRAPPED_NATIVE_ADDRESS as `0x${string}`,
-          },
-    permitLifetimeCapSeconds: () => env.PROTOCOL_PERMIT_LIFETIME_CAP_SECONDS,
-    replacement: () => ({ bumpBps: env.PROTOCOL_TX_FEE_BUMP_BPS, ceilingWei: env.PROTOCOL_TX_FEE_CEILING_WEI }),
     priceSetting: () =>
       env.PROTOCOL_PRICE_USD_TOKENS && env.PROTOCOL_PRICE_MIN_RESERVE_USD !== null
         ? { usdTokens: env.PROTOCOL_PRICE_USD_TOKENS, minReserveUsd: env.PROTOCOL_PRICE_MIN_RESERVE_USD }
         : null,
-    tokensQuoteToken: () => env.PROTOCOL_TOKENS_QUOTE_TOKEN,
-    probeTimeoutMs: () => env.PROTOCOL_PEER_TIMEOUT_MS,
-    listing: { store: new PostgresListingStore(sql), ttlSeconds: () => listingChallengeTtl },
     representation: { store: new PostgresRepresentationStore(sql), setting: () => representationSetting },
-    addressRisk: { store: new PostgresAddressRiskStore(sql), screeningLoaded: () => false },
-    compliance: { store: new PostgresComplianceStore(sql), trustDesk: new PostgresTrustDeskStore(sql) },
     addressBook: {
       store: new PostgresAddressBookStore(sql),
       session: () => walletSessionSetting,
@@ -176,10 +126,6 @@ export function createReplayProtocolRouter() {
       sanctions: () => walletSanctions,
     },
     embeddedWallet: { store: new PostgresEmbeddedWalletStore(sql), setting: () => embeddedWalletSetting },
-    peers: createPeers({
-      indexer: { url: env.INDEXER_URL, timeoutMs: env.PROTOCOL_PEER_TIMEOUT_MS },
-      dex: { url: env.DEX_URL, timeoutMs: env.PROTOCOL_PEER_TIMEOUT_MS },
-    }),
   });
 }
 
