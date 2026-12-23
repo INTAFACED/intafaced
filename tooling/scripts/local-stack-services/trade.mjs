@@ -37,10 +37,6 @@ function otcDeskLaw() {
   return JSON.stringify(law);
 }
 
-function otcConvertBounds() {
-  return process.env.LOCAL_STACK_TRADE_OTC_CONVERT_BOUNDS === 'off' ? '' : testValue('TRADE_OTC_CONVERT_BOUNDS');
-}
-
 function otcMakerDirectory() {
   if (process.env.LOCAL_STACK_TRADE_OTC_MAKERS === 'off') return '';
   const directory = JSON.parse(testValue('TRADE_OTC_MAKER_DIRECTORY'));
@@ -101,7 +97,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, TEST_FUTURES_LADDER_POLICY })
     // TRADE_CLOSE_SLIPPAGE_BPS): 1000 bps, 10%. `LOCAL_STACK_TRADE_CLOSE_SLIPPAGE=off` on a restart leaves it blank, so every
     // such close is refused by name (trade.close_slippage_unset).
     TRADE_CLOSE_SLIPPAGE_BPS: process.env.LOCAL_STACK_TRADE_CLOSE_SLIPPAGE === 'off' ? '' : '1000',
-    TRADE_CONVERT_ENABLED: process.env.LOCAL_STACK_TRADE_CONVERT === 'off' ? 'false' : 'true',
+    TRADE_CONVERT_ENABLED: 'true',
     TRADE_CONVERT_SPREAD_BPS: '20',
     // LOCAL TEST, not owner decisions: the operator reconcile sweep (J-cex-spot-18 #3) is switched on here, with a size and
     // an age floor. Off or blank, the sweep refuses (reconcile_sweep_disabled, reconcile_sweep_unconfigured). 15 s is the
@@ -242,12 +238,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, TEST_FUTURES_LADDER_POLICY })
     // `trade.otc_provider_spread_unset` (#5).
     // `LOCAL_STACK_TRADE_OTC_ASSETS=off` leaves the desk's asset list blank, so the overview reads "Not set" and a request
     // refuses `trade.otc_assets_unset` (#1). `LOCAL_STACK_TRADE_OTC_MIN_TIER=off` leaves the desk's verification level
-    // blank, so every request refuses `trade.otc_level_unset` (#3). `LOCAL_STACK_TRADE_OTC_CONVERT_BOUNDS=off` leaves the
-    // size range for a conversion at the desk price blank, so Convert reads "Not set" and refuses
-    // `trade.convert_bounds_not_set` (#9).
+    // blank, so every request refuses `trade.otc_level_unset` (#3).
     TRADE_OTC_DESK_LAW: otcDeskLaw(),
     TRADE_OTC_MAKER_DIRECTORY: otcMakerDirectory(),
-    TRADE_OTC_CONVERT_BOUNDS: otcConvertBounds(),
+    TRADE_OTC_CONVERT_BOUNDS: testValue('TRADE_OTC_CONVERT_BOUNDS'),
     TRADE_OTC_MIDS: testValue('TRADE_OTC_MIDS'),
     // LOCAL TEST ONLY, not an owner decision: the developer portal's hosts, regional host rule and data terms
     // (J-developer-01 #2, #3, #6). `LOCAL_STACK_TRADE_DEVELOPER_HOSTS=off`, `LOCAL_STACK_TRADE_DEVELOPER_REGIONAL_RULE=off`

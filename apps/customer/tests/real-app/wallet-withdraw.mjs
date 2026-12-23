@@ -1,19 +1,12 @@
-// The Withdraw helpers J-wallet-05's journey files share (J-wallet-05.pw.mjs, J-wallet-05-send.pw.mjs and
-// J-wallet-05-limit.pw.mjs). Each file makes its own account and keeps its own run state, so each takes its own kit:
-// `withdrawKit(J, run)` on that file's journeyState.
+// The Withdraw steps J-wallet-01's partner withdrawal takes: `withdrawKit(J, run)` on that file's journeyState.
 import path from 'node:path';
 import { expect } from './journey.mjs';
 import { DEVICE_KEY, EDGE, ORIGIN, ROOT, mailedLines } from './stack.mjs';
 import { nextCode } from './identity-factors.mjs';
 import { usePassword } from './way-in.mjs';
 import { keptSession } from '../../../../tooling/scripts/kept-session.mjs';
-
-export const ADDRESS = '0x52908400098527886E0F7030069857D2E4169EE7';
-export const LABEL = 'TEST send wallet';
-// A second saved wallet, on TEST Base, where no custody signer is connected (#7). Another address than ADDRESS, so #1's
-// "not in your address book" check of ADDRESS on TEST Base still holds.
-export const BASE_ADDRESS = '0x8ba1f109551bd432803012645ac136ddd64dba72';
-export const BASE_LABEL = 'TEST Base wallet';
+const LABEL = 'TEST send wallet';
+const BASE_LABEL = 'TEST Base wallet';
 
 /** The journey's account and every Withdraw helper its steps use, on one file's run state (`run`, from journeyState). */
 export function withdrawKit(J, run) {

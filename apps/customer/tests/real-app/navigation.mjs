@@ -27,7 +27,7 @@ const GONE = /No (?:data found for resource|resource) with given identifier/;
  * and `text()` and `json()` from the body read on arrival), so a step checks it as before. `timeout` is each wait's own, as
  * `waitForResponse` takes it. The caller checks the answers; this asserts nothing.
  */
-export async function answersAfterNavigation(page, matches, navigate, { timeout } = {}) {
+async function answersAfterNavigation(page, matches, navigate, { timeout } = {}) {
   let navigated = false;
   let docRequest = null;
   const committed = (frame) => {

@@ -90,8 +90,8 @@ test('finds journey files in nested folders, never in node_modules', () => {
 });
 
 test('a targeted run takes only journey files that exist, with or without the folder and the ending', () => {
-  const files = ['J-bank-04.pw.mjs', 'J-p2p-01.pw.mjs'];
-  assert.deepEqual(targetFiles('apps/customer/tests/real-app/J-p2p-01.pw.mjs, J-bank-04 J-p2p-01', files), files);
+  const files = ['J-bank-04.pw.mjs', 'J-p2p-21.pw.mjs'];
+  assert.deepEqual(targetFiles('apps/customer/tests/real-app/J-p2p-21.pw.mjs, J-bank-04 J-p2p-21', files), files);
   assert.throws(() => targetFiles('J-gone-01', files), /not a journey file .*J-gone-01/);
   assert.throws(() => targetFiles(' , ', files), /names no journey file/);
 });
