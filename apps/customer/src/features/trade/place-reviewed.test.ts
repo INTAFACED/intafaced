@@ -11,7 +11,7 @@ const ORDER: Draft = {
   postOnly: false,
   clientOrderId: 'desk:TEST-1',
 };
-const REVIEWED = {
+const REVIEWED: Preview = {
   symbol: 'BTC/USDT',
   side: 'buy',
   type: 'market',
@@ -23,9 +23,11 @@ const REVIEWED = {
   holdAmount: '61',
   estimatedFee: '0.061',
   feeAsset: 'USDT',
+  feeBps: 10,
+  feeRole: 'taker',
   orderable: true,
   refusals: [],
-} as unknown as Preview;
+};
 const PLACED = { symbol: 'BTC/USDT', clientOrderId: 'desk:TEST-1', status: 'closed', recoveryRequired: false };
 
 /** Confirms the reviewed order, while the exchange now says `now` and would answer the order with `answer`. */
@@ -34,7 +36,7 @@ async function confirm(now: object = REVIEWED, answer: object = PLACED) {
     ok: true,
     data: path === '/orders/preview' ? now : answer,
   }));
-  const result = await createTradeApi({ rest } as unknown as ApiClient).place(ORDER, REVIEWED);
+  const result = await createTradeApi({ rest: rest as ApiClient['rest'] } as ApiClient).place(ORDER, REVIEWED);
   return { result, sent: rest.mock.calls.filter(([path]) => path !== '/orders/preview').map(([path, , init]) => [path, init]) };
 }
 
