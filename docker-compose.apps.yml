@@ -894,108 +894,13 @@ services:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-pay
       HTTP_PORT: '4006'
-      # The custody switch (OWNER 226), the same value as svc-ledger's. Off: hosted checkout pays the business's own wallet
-      # or the partner, and svc-pay books only our fee.
-      LEDGER_CUSTODY_LAYER: ${LEDGER_CUSTODY_LAYER:-off}
       DATABASE_URL: postgres://svc_pay:${SVC_PAY_DB_PASSWORD:-svc_pay}@postgres:5432/intafaced
-      LEDGER_URL: http://svc-ledger:4001
       IDENTITY_URL: http://svc-identity:4002
-      # Both are `z.string().min(32)` with no default. A forged delivery on the
-      # webhook endpoint asserts that money moved, so the service refuses to
-      # boot rather than verify everything.
-      PAY_CRYPTO_WEBHOOK_SECRET: ${PAY_CRYPTO_WEBHOOK_SECRET:?missing — copy .env.example to .env}
-      PAY_CARD_SANDBOX_WEBHOOK_SECRET: ${PAY_CARD_SANDBOX_WEBHOOK_SECRET:?missing — copy .env.example to .env}
-      # In-process chain watcher. env.ts already names these; without compose
-      # pass-through a host `.env` never reaches the container. Defaults match
-      # env.ts (`true` / `2000`). No RPC, mnemonic, hot wallet, or card rail.
-      PAY_CRYPTO_WATCHER_ENABLED: ${PAY_CRYPTO_WATCHER_ENABLED:-true}
-      PAY_CRYPTO_WATCHER_INTERVAL_MS: ${PAY_CRYPTO_WATCHER_INTERVAL_MS:-2000}
-      # Owner-published; blank = never dead-letter (retried every tick, other addresses unaffected). Never a default.
-      PAY_CRYPTO_WATCHER_MAX_DELIVERY_ATTEMPTS: ${PAY_CRYPTO_WATCHER_MAX_DELIVERY_ATTEMPTS:-}
-      # Confirmation depth. No git default — blank refuses (never 6).
-      # Owner may set 6 explicitly (see .env.example). Same `:?` shape as
-      # webhook secrets so compose-up fails instead of settling a depth.
-      PAY_MIN_CONFIRMATIONS: ${PAY_MIN_CONFIRMATIONS:?missing — copy .env.example to .env}
-      # Hosted checkout. env.ts already names these; without compose
-      # pass-through a host `.env` never reaches the container.
-      # Session TTL: no git default — blank refuses (never 900). Owner may set
-      # 900 explicitly (see .env.example). Same `:?` shape as webhook secrets /
-      # confirmations so compose-up fails instead of publishing a 900s handoff.
-      # Sandbox rails stay OFF. House take is owner — empty pass-through, never
-      # a baked 0. Blank env refuses pay.fee_bps_unset.
-      # No RPC, mnemonic, hot wallet, or card rail.
-      PAY_CHECKOUT_SESSION_TTL_SECONDS: ${PAY_CHECKOUT_SESSION_TTL_SECONDS:?missing — copy .env.example to .env}
-      PAY_PUBLIC_BASE_PATH: ${PAY_PUBLIC_BASE_PATH:-/api/pay}
-      PAY_ALLOW_SANDBOX_RAILS: ${PAY_ALLOW_SANDBOX_RAILS:-false}
-      # Authorized-capture reconciler. Default off: the job refuses and moves
-      # nothing. `required` finishes payments whose ledger capture key already
-      # exists, and does not post again. env.ts default is the same `off`.
-      PAY_CAPTURE_RECONCILE: ${PAY_CAPTURE_RECONCILE:-off}
-      # Owner-published; blank leaves the payout reconciler off (boot log names the blocker). Never a default.
-      PAY_PAYOUT_RECONCILE_INTERVAL_MS: ${PAY_PAYOUT_RECONCILE_INTERVAL_MS:-}
-      PAY_PAYOUT_RECONCILE_BATCH_LIMIT: ${PAY_PAYOUT_RECONCILE_BATCH_LIMIT:-}
-      # Merchant controls. No default: blank or `off` refuses boot unless APP_ENV is
-      # exactly dev or test. `required` for every real deployment.
-      PAY_MERCHANT_CONTROLS: ${PAY_MERCHANT_CONTROLS:-}
-      PAY_DEFAULT_FEE_BPS: ${PAY_DEFAULT_FEE_BPS:-}
-      # Our fee rate with each payment partner, `<partner>=<bps>,…`: the owner's contract numbers, blank until set.
-      PAY_PARTNER_FEE_BPS: ${PAY_PARTNER_FEE_BPS:-}
-      # Open-session cap + operator risk band. env.ts already names these;
-      # blank risk band refuses — never invent `low`. Open-session cap: no git
-      # default — blank refuses (never 25). Owner may set 25 explicitly (see
-      # .env.example). Same `:?` shape as session TTL so compose-up fails
-      # instead of publishing an invented floor.
-      PAY_CHECKOUT_MAX_OPEN_SESSIONS: ${PAY_CHECKOUT_MAX_OPEN_SESSIONS:?missing — copy .env.example to .env}
-      PAY_CHECKOUT_RISK_BAND: ${PAY_CHECKOUT_RISK_BAND:-}
-      PAY_SETTLEMENT_ASSETS: ${PAY_SETTLEMENT_ASSETS:-}
-      # Owner-declared success fraction per checkout rail (railId:fraction). Blank
-      # declares none and the hosted checkout refuses; never an invented rate.
-      PAY_CHECKOUT_SUCCESS_RATES: ${PAY_CHECKOUT_SUCCESS_RATES:-}
-      # Seconds a newly verified payout destination (or a change of one) is held
-      # before it can receive a payout (J-merchant-02 #5). No default: blank
-      # refuses every verification and change (pay.destination_hold_unset).
-      PAY_DESTINATION_HOLD_SECONDS: ${PAY_DESTINATION_HOLD_SECONDS:-}
-      # Payment-link default + max lifetime. No git default — blank refuses
-      # (never 30 / 365). Owner may set 30 / 365 explicitly (see .env.example).
-      # Same `:?` shape as webhook secrets / confirmations so compose-up fails
-      # instead of minting a capability URL under an invented ceiling.
-      PAY_LINK_DEFAULT_TTL_DAYS: ${PAY_LINK_DEFAULT_TTL_DAYS:?missing — copy .env.example to .env}
-      PAY_LINK_MAX_TTL_DAYS: ${PAY_LINK_MAX_TTL_DAYS:?missing — copy .env.example to .env}
-      # Replay window. No git default — blank refuses (never 300). Owner may
-      # set 300 explicitly (see .env.example). Same `:?` shape as webhook
-      # secrets / confirmations so compose-up fails instead of accepting a
-      # 300s replay of a signed capture.
-      PAY_WEBHOOK_TOLERANCE_SECONDS: ${PAY_WEBHOOK_TOLERANCE_SECONDS:?missing — copy .env.example to .env}
-      # 32-byte key (base64 or hex) that encrypts businesses' webhook signing secrets.
-      # Blank: no endpoint is created or rolled and no event is sent (pay.webhook_secret_key_unset).
-      PAY_WEBHOOK_SECRET_KEY: ${PAY_WEBHOOK_SECRET_KEY:-}
-      # Operator-credit allow-list. No git default — blank refuses
-      # (never card-sandbox). Owner may set card-sandbox explicitly
-      # (see .env.example). Empty pass-through; env.ts refuses blank.
-      PAY_OPERATOR_CREDIT_RAILS: ${PAY_OPERATOR_CREDIT_RAILS:-}
-      # Register `card-sandbox` at boot. env.ts types this as optional
-      # `'true' | 'false'`; empty string is invalid. Key-no-value forwards
-      # a host `.env` pin and omits the var when unset so schema default
-      # applies (yes in dev/test, no in staging/prod). Do not use `${VAR:-}`.
-      PAY_REGISTER_CARD_SANDBOX:
-      # Optional live-crypto rail. env.ts types RPC as url().optional(),
-      # chain id as optional int, mnemonic min 20, signer enum (testnet), assets
-      # min 1. `${VAR:-}` interpolates "" which fails those schemas.
-      # Key-no-value forwards a host `.env` pin and omits when unset.
-      PAY_CRYPTO_RPC_URL:
-      PAY_CRYPTO_CHAIN_ID:
-      PAY_CRYPTO_DEPOSIT_SOURCE:
-      PAY_CRYPTO_SIGNER:
-      PAY_CRYPTO_ASSETS:
     # L5-7: S2S — not published on host (compose network only)
     expose: ['4006']
     healthcheck: *healthcheck
     depends_on:
-      # No `nats` dependency: svc-pay connects to the bus on first need and keeps
-      # deposit credit announcements owed until it answers (see its index.ts).
       <<: *needs-schema
-      svc-ledger:
-        condition: service_healthy
       svc-identity:
         condition: service_healthy
 

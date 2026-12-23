@@ -923,28 +923,6 @@ pub fn reject_held(
     Err(held_decided(&row.status))
 }
 
-/// svc-pay asks for one person's withdrawal to another as a move between their two accounts here. Nothing here can make
-/// it, so it is refused; if the ledger already shows one under its key, the outcome stays unknown instead.
-fn settle_withdrawal(d: &Deps<'_>, input: &service_kit::schema::Value) -> Result<Json, Refusal> {
-    let transfer_id = text(input, "transferId");
-    let booked = d.ledger.tx_by_key(&send_key(transfer_id));
-    if let Some(tx) = booked.map_err(Refusal::Other)? {
-        return Err(Refusal::Other(format!(
-            "withdrawal {transfer_id} is already booked as {}",
-            tx.id
-        )));
-    }
-    let code = if d.custody.bank_for(text(input, "fromUserId")).is_some() {
-        "bank.partner_path_not_built"
-    } else {
-        super::NO_PARTNER_BANK
-    };
-    Ok(Json::obj([
-        ("state", Json::str("refused")),
-        ("code", Json::str(code)),
-    ]))
-}
-
 fn opt_text<'v>(v: &'v service_kit::schema::Value, key: &str) -> Option<&'v str> {
     v.get(key).as_str()
 }
@@ -1045,7 +1023,6 @@ pub fn answer(d: &Deps<'_>, ctx: &crate::door::Ctx<'_>) -> Option<Result<Json, R
             })))
         })(),
         "transfers.toUser" => to_user(d, ctx),
-        "transfers.settleWithdrawal" => settle_withdrawal(d, input),
         _ => return None,
     })
 }

@@ -427,7 +427,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       side: Side;
       size: Size;
       kind: 'market' | 'limit';
-      price?: Dec; // for a limit
+      /** For a limit. On a market order: the worst price it may get, where that has to be nearer than the usual bound (`slip`). */
+      price?: Dec;
       leverage?: Dec;
       stop: Dec | 'none';
       target: Dec | 'none';
@@ -756,4 +757,6 @@ export interface Plug {
   waits?: import('./plug/waits.ts').Waits;
   /** What stands at the exchange when the last page closes, and what doesn't. */
   leaving?: Live<import('./plug/waits.ts').Leaving>;
+  /** A trade that somebody shared, and a link to one of the own ones: `plug/shared.ts`. */
+  shared?: import('./plug/shared.ts').Shared;
 }

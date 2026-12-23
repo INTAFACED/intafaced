@@ -1707,8 +1707,8 @@ for (const attribution of [...ATTRIBUTIONS, FILL_ATTRIBUTIONS[0]]) {
 }
 
 const PAY_CALLERS = [
-  { kind: 'bound', service: 'svc-pay' },
   { kind: 'bound', service: 'svc-bank' },
+  { kind: 'bound', service: 'svc-pay' },
   { kind: 'legacy', claimed: 'svc-pay' },
   { kind: 'legacy', claimed: null },
   null,
@@ -2095,7 +2095,7 @@ function kindOf(asked, said) {
   });
   return { key: JSON.stringify([recipe, kinds, word ?? null]), most: said.some((a) => a.startsWith('{"post"')) ? 2 : 1 };
 }
-// The code that posted these left (project-state decision PR #5314). A door without service keys still shows what they book.
+// The code that posted these left (project-state decision PR #5314 and PR #5488). A door without service keys still shows what they book.
 const NO_SERVICE_POSTS = new Set([
   'buybackOrderHold',
   'buybackOrderHoldRelease',
@@ -2125,8 +2125,31 @@ const NO_SERVICE_POSTS = new Set([
   'earnDeposit',
   'earnWithdraw',
   'earnInterest',
+  'deposit',
+  'withdrawHold',
+  'withdrawSettle',
+  'withdrawReverse',
+  'depositReverse',
+  'withdrawReturned',
+  'paymentCapture',
+  'paymentRefund',
+  'paymentRefundReverse',
+  'merchantFeeEarn',
+  'partnerFeeEarn',
+  'merchantSettlement',
+  'merchantProceedsPayoutHold',
+  'merchantProceedsPayoutSettle',
+  'merchantProceedsPayoutReverse',
+  'chargebackOpen',
+  'chargebackShortfall',
+  'chargebackWon',
+  'chargebackShortfallRecovered',
+  'fxConversionHold',
+  'fxConversionRelease',
+  'fxConversion',
+  'fxConversionReverse',
+  'fxConversionLateFill',
 ]);
-const PAY_ALONE_POSTS = new Set(['deposit', 'withdrawHold', 'withdrawSettle', 'withdrawReverse']);
 
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
@@ -2152,11 +2175,7 @@ function recording(recipes, bodies, callers = CALLERS) {
     if (!POST_RECIPE_NAMES.includes(recipe)) throw new Error(`${NAME}: the door does not post ${recipe}`);
     const books = (caller) =>
       cases.some(([text, said]) => JSON.parse(text).recipe === recipe && answers[said[callers.indexOf(caller)]].startsWith('{"post"'));
-    const poster = NO_SERVICE_POSTS.has(recipe)
-      ? null
-      : PAY_ALONE_POSTS.has(recipe)
-        ? callers.find((caller) => caller?.service === 'svc-pay')
-        : callers[0];
+    const poster = NO_SERVICE_POSTS.has(recipe) ? null : callers[0];
     if (!books(poster)) throw new Error(`${NAME}: no body books ${recipe} for ${JSON.stringify(poster)}`);
     const keyed = callers.find((caller) => caller?.kind === 'bound' && books(caller));
     if (poster === null && keyed) throw new Error(`${NAME}: ${keyed.service} books ${recipe}, which no service may post`);

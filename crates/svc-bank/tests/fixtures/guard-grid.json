@@ -418,13 +418,7 @@
         "FORBIDDEN This service is not allowed to call this procedure"
       ],
       "marks": "011011010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101",
-      "calls": [
-        "business.approverEligibility",
-        "ramps.destinations.sendable",
-        "safety.transferSent",
-        "spaces.ownedAccounts",
-        "transfers.settleWithdrawal"
-      ]
+      "calls": ["ramps.destinations.sendable", "safety.transferSent", "spaces.ownedAccounts"]
     },
     {
       "answers": [

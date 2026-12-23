@@ -1,23 +1,9 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
-import {
-  PAY_WITHDRAWAL_SHOWN,
-  payCanceledWithdrawalSchema,
-  payWithdrawalHistoryPageSchema,
-  payWithdrawalSchema,
-  payWithdrawDestinationSchema,
-  payWithdrawNetworkRulesSchema,
-  payWithdrawQuoteSchema,
-} from './pay-money-room.js';
 import { payWithdrawalTierLimitsOutputSchema } from './pay-withdrawal-tier-limits.js';
 import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 import { withdrawalAllowanceSchema } from './withdrawal-allowance.js';
-
-const amount = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amounts are unsigned decimal strings with at most 18 decimal places');
 const assetId = assetIdSchema.min(1).max(16);
-const id = z.string().guid();
-const sendNetworkId = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
-const quoteRef = z.string().regex(/^[A-Za-z0-9:_.-]{1,64}$/);
 
 const STATUS = {
   'pay.invalid_amount': 'BAD_REQUEST',
@@ -103,40 +89,9 @@ const LIMITS = [
   'pay.guard_withdrawal_limits_unwired',
   'pay.guard_withdrawal_tier_unwired',
 ] as const;
-const RULES = ['withdrawal_network_rules.unset', 'withdrawal_network_rules.unwired'] as const;
-const QUOTE = [
-  'withdrawal_quote.unwired',
-  'withdrawal_quote.policy_unset',
-  'withdrawal_quote.amount_invalid',
-  'withdrawal_quote.fee_source_unwired',
-  'withdrawal_quote.network_unknown',
-  'withdrawal_quote.network_disabled',
-  'withdrawal_quote.asset_not_on_network',
-  'pay.fee_unset',
-  'withdrawal_quote.tag_required',
-  'withdrawal_quote.below_minimum',
-  'withdrawal_quote.above_maximum',
-  'withdrawal_quote.off_step',
-  'withdrawal_quote.fee_exceeds_amount',
-  'withdrawal_quote.quote_differs',
-  ...RULES,
-] as const;
-const NOT_SEND: ReadonlySet<string> = new Set([
-  'pay.withdrawal_not_found',
-  'pay.withdrawal_not_cancellable',
-  'pay.withdrawal_list_limit_unset',
-  'pay.withdrawal_cursor_invalid',
-  'pay.withdrawal_history_unwired',
-  ...QUOTE.filter((code) => code !== 'withdrawal_network_rules.unset'),
-]);
-const SEND: Refusals = Object.freeze(Object.fromEntries(Object.entries(STATUS).filter(([code]) => !NOT_SEND.has(code))));
 
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read' } as const;
-const WRITE = { caller: 'scope', scope: 'trade:write', module: 'ledger' } as const;
-const WITHDRAW = { caller: 'scope', scope: 'trade:withdraw', module: 'ledger' } as const;
-const WITHDRAWAL_ID = '33333333-3333-4333-8333-333333333333';
-const ADDRESS = '0x1111111111111111111111111111111111111111';
 
 export const PAY_WITHDRAWAL_LIMITS = defineProcedure({
   ...base,
@@ -167,155 +122,3 @@ export const PAY_WITHDRAWAL_TIER_LIMITS = defineProcedure({
     { verdict: 'refuse', input: { tier: 'full' } },
   ],
 });
-
-export const PAY_WITHDRAWAL_NETWORK_RULES = defineProcedure({
-  ...base,
-  name: 'pay.withdrawal.networkRules',
-  kind: 'query',
-  path: 'withdrawal.networkRules',
-  access: READ,
-  refusals: refuse(...RULES),
-  input: z.object({ assetId, networkId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/) }).strict(),
-  output: payWithdrawNetworkRulesSchema,
-  samples: [
-    { verdict: 'accept', input: { assetId: 'USDC', networkId: 'ethereum' } },
-    { verdict: 'refuse', input: { assetId: 'USDC', networkId: 'not a network' } },
-  ],
-});
-
-export const PAY_WITHDRAWAL_DESTINATION = defineProcedure({
-  ...base,
-  name: 'pay.withdrawal.destination',
-  kind: 'query',
-  path: 'withdrawal.destination',
-  access: READ,
-  refusals: refuse(),
-  input: z.object({ destination: z.object({ kind: z.string().min(1).max(32), ref: z.string().min(1).max(256) }).strict() }).strict(),
-  output: payWithdrawDestinationSchema,
-  samples: [
-    { verdict: 'accept', input: { destination: { kind: 'crypto', ref: ADDRESS } } },
-    { verdict: 'refuse', input: { destination: { kind: 'crypto', ref: '' } } },
-  ],
-});
-
-export const PAY_WITHDRAWAL_QUOTE = defineProcedure({
-  ...base,
-  name: 'pay.withdrawal.quote',
-  kind: 'mutation',
-  path: 'withdrawal.quote',
-  access: WRITE,
-  refusals: refuse(...QUOTE),
-  input: z.object({ quoteRef, assetId: assetIdSchema.regex(/^[A-Za-z0-9._-]{1,32}$/), networkId: sendNetworkId, amount }).strict(),
-  output: payWithdrawQuoteSchema,
-  samples: [
-    { verdict: 'accept', input: { quoteRef: 'q:1', assetId: 'USDC', networkId: 'ethereum', amount: '25.5' } },
-    { verdict: 'refuse', input: { quoteRef: 'q:1', assetId: 'USDC', networkId: 'ethereum', amount: 25.5 } },
-  ],
-});
-
-export const PAY_WITHDRAWAL_CREATE = defineProcedure({
-  ...base,
-  name: 'pay.withdrawal.create',
-  kind: 'mutation',
-  path: 'withdrawal.create',
-  access: WITHDRAW,
-  refusals: SEND,
-  input: z
-    .object({
-      assetId,
-      amount,
-      railId: z.string().min(1),
-      destination: z.object({ kind: z.string().min(1), ref: z.string().min(1), tag: z.string().min(1).max(64).optional() }).strict(),
-      clientRef: z.string().min(1).max(64),
-      networkId: sendNetworkId.optional(),
-      quoteRef: quoteRef.optional(),
-    })
-    .strict(),
-  output: payWithdrawalSchema,
-  samples: [
-    {
-      verdict: 'accept',
-      input: {
-        assetId: 'USDC',
-        amount: '25.5',
-        railId: 'crypto-native',
-        destination: { kind: 'crypto', ref: ADDRESS },
-        clientRef: 'w-1',
-        networkId: 'ethereum',
-        quoteRef: 'q:1',
-      },
-    },
-    {
-      verdict: 'refuse',
-      input: { assetId: 'USDC', amount: '25.5', railId: 'crypto-native', destination: { kind: 'crypto', ref: ADDRESS } },
-    },
-  ],
-});
-
-export const PAY_WITHDRAWAL_CANCEL = defineProcedure({
-  ...base,
-  name: 'pay.withdrawal.cancel',
-  kind: 'mutation',
-  path: 'withdrawal.cancel',
-  access: WRITE,
-  refusals: refuse('pay.withdrawal_not_found', 'pay.withdrawal_not_cancellable', 'pay.ledger_outcome_unknown'),
-  input: z.object({ withdrawalId: id }).strict(),
-  output: payCanceledWithdrawalSchema,
-  samples: [
-    { verdict: 'accept', input: { withdrawalId: WITHDRAWAL_ID } },
-    { verdict: 'refuse', input: { withdrawalId: 'not-a-uuid' } },
-  ],
-});
-
-export const PAY_WITHDRAWAL_GET = defineProcedure({
-  ...base,
-  name: 'pay.withdrawal.get',
-  kind: 'query',
-  path: 'withdrawal.get',
-  access: READ,
-  refusals: refuse('pay.withdrawal_not_found'),
-  input: z.object({ withdrawalId: id }),
-  output: payWithdrawalSchema,
-  samples: [
-    { verdict: 'accept', input: { withdrawalId: WITHDRAWAL_ID } },
-    { verdict: 'refuse', input: { withdrawalId: 'not-a-uuid' } },
-  ],
-});
-
-export const PAY_WITHDRAWAL_HISTORY = defineProcedure({
-  ...base,
-  name: 'pay.withdrawal.history',
-  kind: 'query',
-  path: 'withdrawal.history',
-  access: READ,
-  refusals: refuse('pay.withdrawal_list_limit_unset', 'pay.withdrawal_cursor_invalid', 'pay.withdrawal_history_unwired'),
-  input: z
-    .object({
-      assetId: assetId.optional(),
-      status: z.enum(PAY_WITHDRAWAL_SHOWN).optional(),
-      id: id.optional(),
-      since: z.string().datetime({ offset: true }).optional(),
-      until: z.string().datetime({ offset: true }).optional(),
-      limit: z.number().int().min(1).max(200).optional(),
-      after: z.string().max(200).optional(),
-    })
-    .strict(),
-  output: payWithdrawalHistoryPageSchema,
-  samples: [
-    { verdict: 'accept', input: { limit: 50 } },
-    { verdict: 'accept', input: { id: WITHDRAWAL_ID, limit: 1 } },
-    { verdict: 'refuse', input: { limit: 50, userId: WITHDRAWAL_ID } },
-  ],
-});
-
-export const PAY_WITHDRAWAL_PROCEDURES = [
-  PAY_WITHDRAWAL_CREATE,
-  PAY_WITHDRAWAL_DESTINATION,
-  PAY_WITHDRAWAL_CANCEL,
-  PAY_WITHDRAWAL_GET,
-  PAY_WITHDRAWAL_LIMITS,
-  PAY_WITHDRAWAL_TIER_LIMITS,
-  PAY_WITHDRAWAL_HISTORY,
-  PAY_WITHDRAWAL_QUOTE,
-  PAY_WITHDRAWAL_NETWORK_RULES,
-] as const;

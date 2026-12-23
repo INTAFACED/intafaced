@@ -33,7 +33,6 @@ test("the repo's own tree: every model is found, none unwired", () => {
     'services/svc-campaigns/model:RewardPay',
     'services/svc-identity/model:SessionApiKeyRevocation',
     'services/svc-p2p/model:P2pEscrowLifecycle',
-    'services/svc-pay/model:PayoutQuery+WithdrawalApprovalStepUp',
     'services/svc-trade/model:OneHold+OrderHoldLifecycle',
     'services/svc-ws/model:WsReconnectGapReplay',
   ]);
@@ -44,7 +43,6 @@ test('a change to a modelled service runs every model', () => {
     'services/svc-campaigns/src/reward-payer.ts',
     'services/svc-identity/src/router.ts',
     'services/svc-p2p/src/p2p-service.ts',
-    'services/svc-pay/src/rails/evm-chain.ts',
     'services/svc-trade/src/index.ts',
     'services/svc-ws/src/private/hub.ts',
   ]) {

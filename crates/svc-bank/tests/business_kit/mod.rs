@@ -465,12 +465,6 @@ pub fn call_door(d: &BankDoor, user: &str, scopes: &[&str], path: &str, input: &
     send(d, path, input, person(user, scopes))
 }
 
-pub fn call_as_service(b: &Bank, service: &str, path: &str, input: &Json) -> Answer {
-    let body = input.compact();
-    let headers = s2s::legacy_headers(service, INTERNAL, &body, system_seconds()).unwrap();
-    send(&b.door, path, input, headers)
-}
-
 fn send(d: &BankDoor, path: &str, input: &Json, mut headers: Vec<(String, String)>) -> Answer {
     let input = input.compact();
     let kind = door::call(path).map(|c| c.kind);

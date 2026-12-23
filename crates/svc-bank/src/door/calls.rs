@@ -43,7 +43,7 @@ impl Slice {
 }
 
 /// Every call, sorted by path.
-pub static CALLS: [Call; 143] = [
+pub static CALLS: [Call; 141] = [
     Call {
         path: "accountDetails.list",
         kind: Kind::Query,
@@ -284,13 +284,6 @@ pub static CALLS: [Call; 143] = [
         access: Access::Public,
         slice: Slice::Automations,
         has_input: false,
-    },
-    Call {
-        path: "business.approverEligibility",
-        kind: Kind::Mutation,
-        access: Access::Service(&["svc-pay"]),
-        slice: Slice::Business,
-        has_input: true,
     },
     Call {
         path: "business.create",
@@ -2356,13 +2349,6 @@ pub static CALLS: [Call; 143] = [
             }),
             own_session: None,
         }),
-        slice: Slice::Transfers,
-        has_input: true,
-    },
-    Call {
-        path: "transfers.settleWithdrawal",
-        kind: Kind::Mutation,
-        access: Access::Service(&["svc-pay"]),
         slice: Slice::Transfers,
         has_input: true,
     },

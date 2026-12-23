@@ -280,14 +280,10 @@ test('J-ops-console-02 #3 one customer record: six tabs each loading or refusing
 
   // Money: the ledger's balances of this customer load and hold none of their money (the launch model), and the partner
   // bank's balances load, one row per space, each figure exactly what the customer's own spaces show (the USDT the deposit
-  // paid in, less the payment). svc-pay's three deposit reads answer too. Each deposit one by one has no operator read, and
-  // the tab says so with its code.
+  // paid in, less the payment). Each deposit one by one has no operator read, and the tab says so with its code.
   expect(await tabStates(page, 'money')).toEqual({
     'read-bank.customer-balances': 'read',
     'read-bank.customer-partner-balances': 'read',
-    'read-money.deposit-addresses': 'read',
-    'read-money.deposit-freezes': 'read',
-    'read-money.deposit-travel-rule': 'read',
   });
   await balancesShown(page);
   await noSource('money.deposits', 'Each deposit and withdrawal of this account');
@@ -308,20 +304,12 @@ test('J-ops-console-02 #3 one customer record: six tabs each loading or refusing
   );
   await noSource('trade.positions', 'Positions and margin');
 
-  // Pay: svc-bank's payments of this customer load, and the one payment is the send of 5 USDT to the other person, posted;
-  // svc-pay's two allowlist reads load and say this customer set neither.
-  expect(await tabStates(page, 'pay')).toEqual({
-    'read-pay.payments': 'read',
-    'read-pay.allowlist-mode': 'read',
-    'read-pay.allowlist-policy': 'read',
-  });
+  // Pay: svc-bank's payments of this customer load, and the one payment is the send of 5 USDT to the other person, posted.
+  expect(await tabStates(page, 'pay')).toEqual({ 'read-pay.payments': 'read' });
   await onlyRow(page, 'read-pay.payments', paymentCells);
   await page.getByTestId('read-pay.payments').getByRole('button', { name: 'Open', exact: true }).click();
   await expect(page.getByTestId('read-pay.payments').getByTestId('row-detail')).toContainText(record.paymentId);
   await page.getByTestId('read-pay.payments').getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(page.getByTestId('read-pay.allowlist-mode').getByTestId('record').locator('dd')).toHaveText(['no', '—']);
-  await expect(page.getByTestId('read-pay.allowlist-policy').getByTestId('record').locator('dd')).toHaveText(['no', '—', '—', '—']);
-  await noSource('pay.checkouts', 'Payments to merchants at checkout');
 
   // Documents: identity's document list for this account answers in words, and the per-document decisions identity does
   // not keep name their blocker.

@@ -548,6 +548,11 @@ fn records_a_note_both_handles_and_one_ledger_posting() {
     assert_eq!(s(&sent, "note"), "rent share");
     assert_eq!(s(&sent, "amount"), "20");
     assert_eq!(s(&sent, "requestId"), "null");
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.personal_transfers WHERE note = 'rent share'"),
+        1
+    );
+    assert_eq!(b.count("SELECT count(*) FROM bank.transfer_messages"), 0);
 
     let again = to_user(&b, ADA, &with_field(&send, "note", Json::str("rent share"))).ok();
     assert_eq!(move_id(&again), move_id(&sent));

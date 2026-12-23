@@ -90,8 +90,6 @@ mod transfers_send_db;
 mod transfers_step_up_db;
 #[path = "transfers_terms_db.rs"]
 mod transfers_terms_db;
-#[path = "transfers_withdrawal_db.rs"]
-mod transfers_withdrawal_db;
 
 // The helpers the files share: `use crate::<helper>;`, never a `mod` of their own.
 mod business_kit;

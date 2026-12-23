@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash } from 'node:crypto';
 
 const stable = (value: unknown): string =>
   JSON.stringify(value, (_k, v: unknown) =>
@@ -9,10 +9,4 @@ const stable = (value: unknown): string =>
 
 export function founderChangeHash(target: unknown, expectedVersion: string): string {
   return `sha256:${createHash('sha256').update(stable({ target, expectedVersion })).digest('hex')}`;
-}
-
-export function changeHashesEqual(a: string, b: string): boolean {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
 }
