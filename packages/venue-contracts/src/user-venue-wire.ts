@@ -91,6 +91,8 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'totalStake',
   'fromStaked',
   'countedStake',
+  'feeTimes',
+  'rebateTimes',
   'value',
 ]);
 

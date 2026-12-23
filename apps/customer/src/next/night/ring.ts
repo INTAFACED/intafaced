@@ -40,6 +40,8 @@ export interface Session {
   on: boolean;
   since: Time;
   until: Time;
+  /** Up to when what was agreed was found to hold. */
+  horizon: Time;
   ended: Time | null;
   calls: Calls;
   had: Had[];
@@ -112,6 +114,7 @@ export function begin(f: Facts, j: Judged, calls: Calls): Session {
     on: true,
     since: f.now,
     until: f.until,
+    horizon: f.until,
     ended: null,
     calls,
     had: hadOf(f),

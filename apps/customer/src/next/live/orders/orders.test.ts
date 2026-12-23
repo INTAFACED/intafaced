@@ -69,6 +69,7 @@ function world() {
     mark: { known: true, value: '3000' },
     takerFeeBps: { known: false },
     makerFeeBps: { known: false },
+    feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
     initialMarginBps: null,
     maintenanceMarginBps: null,
   };

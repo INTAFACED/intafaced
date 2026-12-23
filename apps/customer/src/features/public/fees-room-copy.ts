@@ -124,6 +124,7 @@ export const feesRoomCopy = defineCopy('fees-room', {
   marketsLead:
     'The venue charges its own maker or taker fee on each fill, and our builder fee is added on top, as its own line. A maker order rests on the book and waits; a taker order trades with one already there.',
   marketsNew: 'The venue’s rates here are the ones a new account pays.',
+  marketsOwnRate: 'Stocks, metals, oil and other markets that another operator runs have a rate of their own.',
   marketsByTier: 'The venue sets its rate by your tier, not by market.',
   byTier: 'by tier',
   capShort: 'capped at {cap}',

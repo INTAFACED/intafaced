@@ -19,7 +19,7 @@ export {
   type VenueUp,
   type VenueVaultHoldings,
 } from './venue-api';
-export { bpsToPercent, rateShown } from './venue/fee-rates';
+export { bpsToPercent, perpetualsDiffer, rateShown } from './venue/fee-rates';
 export {
   useAsOfText,
   useEventTime,
