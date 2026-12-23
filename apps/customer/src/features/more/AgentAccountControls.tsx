@@ -1,31 +1,35 @@
 import { useState, type FormEvent } from 'react';
+import { AGENT_LIMITS, type AgentLimit, type AgentLimitValues } from '@intafaced/contracts/agent-limits-step-up';
 import type { ApiKeyList } from '@intafaced/contracts/api-keys';
 import { Button, Field, Tag } from '@intafaced/ui/lit';
 import { useResource } from '../../shared/resource';
 import { useSession } from '../session';
+import { StepUpConfirm } from '../money';
 import { useWallet, utcTime } from '../protocol';
 import { FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import {
   canonical,
+  changeAgentLimits,
   closeAgentAccount,
+  limitsStepUp,
   moveAgentFunds,
   readAgentActivity,
   revokeAssistant,
   revokeAssistantKey,
-  setAgentCap,
-  setAgentLimits,
+  standingLimits,
   submitAgentAction,
   venueTotal,
   walletTypedData,
   type AgentAccount,
   type AgentActivityRow,
   type AgentConnection,
+  type AgentLimitsAsk,
   type AgentNext,
   type AgentRevoke,
   type RevokeWaiting,
 } from './agent-connect-api';
 import { agentConnectCopy as copy } from './agent-connect-copy';
-import { STEP_KEY, refusalText } from './agent-connect-shared';
+import { STEP_KEY, STEP_UP_REQUIRED, refusalText, stepUpWords } from './agent-connect-shared';
 import { downloadCsv, toCsv } from './depth-csv';
 
 type Note = { text: string; failed: boolean };
@@ -57,6 +61,31 @@ function Said({ note }: { note: Note | null }) {
   );
 }
 
+const LIMIT_KEY = {
+  cap: 'limitFunding',
+  maxOrderNotional: 'limitOrder',
+  maxLeverage: 'limitLeverage',
+  maxDailyLoss: 'limitDailyLoss',
+} as const;
+
+/** The values the confirmation is bound to: each limit in the change, from what stands to what was asked. */
+function LimitsChange({ account, ask }: { account: AgentAccount; ask: AgentLimitsAsk }) {
+  const { t } = copy.useCopy();
+  const stands = standingLimits(account);
+  const to: AgentLimitValues = ask;
+  const shown = (limit: AgentLimit, value: string | null | undefined) =>
+    value ? (limit === 'maxLeverage' ? t('times', { times: value }) : `${value} ${account.asset}`) : t('limitNotSet');
+  return (
+    <ul>
+      {AGENT_LIMITS.filter((limit) => to[limit]).map((limit) => (
+        <li key={limit}>
+          {t(LIMIT_KEY[limit], { value: t('limitChange', { from: shown(limit, stands[limit]), to: shown(limit, to[limit]) }) })}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function AccountControls({ account, reload }: { account: AgentAccount; reload: () => void }) {
   const { t } = copy.useCopy();
   const { api } = useSession();
@@ -64,10 +93,11 @@ export function AccountControls({ account, reload }: { account: AgentAccount; re
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const [asked, setAsked] = useState<{ direction: 'fund' | 'withdraw'; amount: string; moveId: string } | null>(null);
+  const [loosen, setLoosen] = useState<AgentLimitsAsk | null>(null);
   const { accountId, asset } = account;
   const titleId = `agent-connect-manage-${accountId}`;
 
-  async function run(work: () => Promise<Note>) {
+  async function run(work: () => Promise<Note | null>) {
     if (busy) return;
     setBusy(t('connecting'));
     setNote(null);
@@ -115,9 +145,18 @@ export function AccountControls({ account, reload }: { account: AgentAccount; re
     event.preventDefault();
     const cap = canonical(String(new FormData(event.currentTarget).get('cap') ?? ''));
     if (!cap) return setNote({ text: t('amountOneBad'), failed: true });
+    changeLimits({ cap });
+  }
+
+  function changeLimits(ask: AgentLimitsAsk, stepUpApprovalId?: string) {
     void run(async () => {
-      const set = await setAgentCap(api, accountId, cap);
-      return set.ok ? { text: t('capSet', { cap: set.data.cap, asset }), failed: false } : { text: refusalText(t, set), failed: true };
+      const set = await changeAgentLimits(api, accountId, ask, stepUpApprovalId);
+      const unconfirmed = !set.ok && (set.code === STEP_UP_REQUIRED || set.code === 'identity.step_up_unavailable');
+      setLoosen(unconfirmed ? ask : null);
+      if (set.ok) return { text: 'cap' in ask ? t('capSet', { cap: set.data.cap, asset }) : t('limitsSet'), failed: false };
+      if (!unconfirmed) return { text: refusalText(t, set), failed: true };
+      if (set.code !== STEP_UP_REQUIRED) return { text: t('loosenUnchecked'), failed: true };
+      return stepUpApprovalId ? { text: t('loosenNotTaken'), failed: true } : null;
     });
   }
 
@@ -125,7 +164,7 @@ export function AccountControls({ account, reload }: { account: AgentAccount; re
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const typed = (name: string) => String(form.get(name) ?? '').trim();
-    const limits: { maxOrderNotional?: string; maxLeverage?: string; maxDailyLoss?: string } = {};
+    const limits: Exclude<AgentLimitsAsk, { cap: string }> = {};
     for (const name of ['maxOrderNotional', 'maxDailyLoss'] as const) {
       if (typed(name) === '') continue;
       const amount = canonical(typed(name));
@@ -134,10 +173,7 @@ export function AccountControls({ account, reload }: { account: AgentAccount; re
     }
     if (typed('maxLeverage') !== '') limits.maxLeverage = typed('maxLeverage');
     if (Object.keys(limits).length === 0) return setNote({ text: t('limitsNone'), failed: true });
-    void run(async () => {
-      const set = await setAgentLimits(api, accountId, limits);
-      return set.ok ? { text: t('limitsSet'), failed: false } : { text: refusalText(t, set), failed: true };
-    });
+    changeLimits(limits);
   }
 
   const close = () =>
@@ -145,6 +181,21 @@ export function AccountControls({ account, reload }: { account: AgentAccount; re
       const closed = await closeAgentAccount(api, accountId);
       return closed.ok ? { text: t('closed'), failed: false } : { text: refusalText(t, closed), failed: true };
     });
+
+  const confirmation = (ask: AgentLimitsAsk) => (
+    <div className="lt-stack" data-testid="agent-connect__loosen">
+      <LimitsChange account={account} ask={ask} />
+      <StepUpConfirm
+        request={() => limitsStepUp(account, ask)}
+        words={stepUpWords(t, 'loosenWhy')}
+        disabled={busy !== null}
+        onApproved={(id) => changeLimits(ask, id)}
+      />
+      <Button tone="secondary" disabled={busy !== null} onClick={() => setLoosen(null)}>
+        {t('cancel')}
+      </Button>
+    </div>
+  );
 
   return (
     <section className="lt-stack" data-testid="agent-connect__manage" data-account={accountId} aria-labelledby={titleId}>
@@ -178,25 +229,33 @@ export function AccountControls({ account, reload }: { account: AgentAccount; re
           </Button>
         </div>
       </form>
-      <form className="lt-stack" noValidate data-testid="agent-connect__change-cap" onSubmit={changeCap}>
-        <Field label={t('newCap', { asset })} hint={t('newCapHint')} name="cap" inputMode="decimal" autoComplete="off" />
-        <div className="lt-actions">
-          <Button type="submit" tone="secondary" disabled={busy !== null}>
-            {t('newCapSubmit')}
-          </Button>
-        </div>
-      </form>
-      <form className="lt-stack" noValidate data-testid="agent-connect__set-limits" onSubmit={saveLimits}>
-        <p className="lt-muted">{t('limitsIntro')}</p>
-        <Field label={t('limitOrderField', { asset })} name="maxOrderNotional" inputMode="decimal" autoComplete="off" />
-        <Field label={t('limitLeverageField')} name="maxLeverage" inputMode="numeric" autoComplete="off" />
-        <Field label={t('limitDailyLossField', { asset })} name="maxDailyLoss" inputMode="decimal" autoComplete="off" />
-        <div className="lt-actions">
-          <Button type="submit" tone="secondary" disabled={busy !== null}>
-            {t('limitsSubmit')}
-          </Button>
-        </div>
-      </form>
+      {loosen && 'cap' in loosen ? (
+        confirmation(loosen)
+      ) : (
+        <form className="lt-stack" noValidate data-testid="agent-connect__change-cap" onSubmit={changeCap}>
+          <Field label={t('newCap', { asset })} hint={t('newCapHint')} name="cap" inputMode="decimal" autoComplete="off" />
+          <div className="lt-actions">
+            <Button type="submit" tone="secondary" disabled={busy !== null}>
+              {t('newCapSubmit')}
+            </Button>
+          </div>
+        </form>
+      )}
+      {loosen && !('cap' in loosen) ? (
+        confirmation(loosen)
+      ) : (
+        <form className="lt-stack" noValidate data-testid="agent-connect__set-limits" onSubmit={saveLimits}>
+          <p className="lt-muted">{t('limitsIntro')}</p>
+          <Field label={t('limitOrderField', { asset })} name="maxOrderNotional" inputMode="decimal" autoComplete="off" />
+          <Field label={t('limitLeverageField')} name="maxLeverage" inputMode="numeric" autoComplete="off" />
+          <Field label={t('limitDailyLossField', { asset })} name="maxDailyLoss" inputMode="decimal" autoComplete="off" />
+          <div className="lt-actions">
+            <Button type="submit" tone="secondary" disabled={busy !== null}>
+              {t('limitsSubmit')}
+            </Button>
+          </div>
+        </form>
+      )}
       <div className="lt-actions">
         <Button tone="secondary" disabled={busy !== null} onClick={close}>
           {t('close')}

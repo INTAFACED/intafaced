@@ -178,13 +178,23 @@ test('the link in the message opens the review, also when the first reads fail',
   await picture(page, 'link-1440');
 });
 
-// Catches: a phone that gets the message and has no way to stop, review or answer it.
-test('on a phone the waiting order is listed, asks, and opens the same review', async ({ page }) => {
+// Catches: a phone that answers the sentence with "No match", or gets the message and has no way to stop, review or answer it.
+test('on a phone the same sentence waits, is listed, asks, and opens the same review', async ({ page }) => {
   let world;
   await openDesk(page, 390, 844, async () => {
     world = await waitingWorld(page);
-    world.wait(HALF_AT_44K);
   });
+  await page.keyboard.press('Control+k');
+  await page.locator('.finder-dialog input[name=global-search]').fill(SENTENCE);
+  const asked = row(page, 'When Bitcoin closes an hour below 44,000.00: Close half of your Bitcoin long');
+  await expect(page.getByTestId('finder-say')).toContainText('Nothing is sent by itself');
+  expect(
+    await asked.locator('.app-row__name').evaluate((el) => el.scrollWidth - el.clientWidth),
+    'its words are not cut off',
+  ).toBeLessThanOrEqual(1);
+  await picture(page, 'asked-390');
+  await asked.click();
+  await expect(page.locator('[data-slot="toast"]')).toContainText('This order waits');
   await showPart(page, 'Positions');
   await orders(page);
   await asksThenReviews(page, world, '390');
