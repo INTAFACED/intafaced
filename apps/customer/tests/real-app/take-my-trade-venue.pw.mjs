@@ -115,7 +115,7 @@ test('a shared trade opens for another person from the venue’s record, sized t
   await other.goto('about:blank');
   await other.goto(link);
   const shown = taken.getByTestId('taken-trade-theirs');
-  await expect(shown.getByRole('heading')).toHaveText(`Long ${SYMBOL}`);
+  await expect(shown.getByRole('heading')).toHaveText(`Their trade: Long ${SYMBOL}`);
   expect(new URL(other.url()).hash).toBe('');
   expect(await number(row(shown, 'Entry'))).toBe(entry);
   expect(await number(row(shown, 'Stop'))).toBe(2850);
@@ -124,7 +124,7 @@ test('a shared trade opens for another person from the venue’s record, sized t
   const mine = taken.getByTestId('taken-trade-mine');
   await mine.getByRole('textbox', { name: /^What can you lose\?/ }).fill(RISK);
   const size = await number(row(mine, 'Size'));
-  expect(await number(row(mine, 'Loss at the stop'))).toBeLessThanOrEqual(Number(RISK));
+  expect(await number(row(mine, 'Loss at the stop, with fees'))).toBeLessThanOrEqual(Number(RISK));
   expect(size * (entry - 2850)).toBeLessThan(Number(RISK));
   await taken.getByRole('button', { name: 'Review order', exact: true }).click();
 

@@ -14,6 +14,7 @@ import { exitResultAt } from '../screen/futures/ticket-exits';
 import { riskFees, riskSizeText } from '../screen/futures/VenueTicket';
 import { futuresVenueCopy } from '../screen/futures/venue-copy';
 import { priceStepOf } from '../screen/perps/price-step';
+import { useSummit } from '../screen/summit/summit-context';
 import { deskName } from '../venue/desk-name';
 import { useVenueBest } from '../venue/live-reads';
 import { usePublicStep } from '../venue/public-reads';
@@ -37,6 +38,8 @@ export function TakenTrade({ code, parts }: { code: string; parts: Parts }) {
   const ui = uiCopy.useCopy();
   const claim = useMemo(() => unpack(code), [code]);
   const step = usePublicStep();
+  // The mark the desk's own order review carries: with it both windows take the review's look.
+  const summit = useSummit() || undefined;
   // The one thing to press stays in view under a long trade on a phone.
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   const market = claim && parts.perps.find((one) => one.symbol === claim.market);
@@ -49,24 +52,26 @@ export function TakenTrade({ code, parts }: { code: string; parts: Parts }) {
       closeLabel={ui.t('closeDialog')}
       closeLang={ui.languageFor('closeDialog')}
       testId="taken-trade"
-      footer={<div className="lt-stack" ref={setFoot} />}
+      footer={<div className="lt-stack" data-order-first={summit} ref={setFoot} />}
     >
-      {claim === null ? (
-        <Said title={t('Not on record')} why={t('Not on record why')} />
-      ) : step === 'sign-in' ? (
-        <div className="lt-stack">
-          <p>{t('Sign in why')}</p>
-          <ButtonLink tone="primary" href={`/login?redirect=${encodeURIComponent('/trade/futures')}`}>
-            {t('Sign in')}
-          </ButtonLink>
-        </div>
-      ) : step !== null ? (
-        parts.nextStep
-      ) : !market || claim.venue !== parts.status.venue.id ? (
-        <Said title={t('Not read')} why={t('Elsewhere')} />
-      ) : (
-        <Checked key={code} claim={claim} market={market} parts={parts} foot={foot} />
-      )}
+      <div className="lt-stack" data-order-first={summit}>
+        {claim === null ? (
+          <Said title={t('Not on record')} why={t('Not on record why')} />
+        ) : step === 'sign-in' ? (
+          <div className="lt-stack">
+            <p>{t('Sign in why')}</p>
+            <ButtonLink tone="primary" href={`/login?redirect=${encodeURIComponent('/trade/futures')}`}>
+              {t('Sign in')}
+            </ButtonLink>
+          </div>
+        ) : step !== null ? (
+          parts.nextStep
+        ) : !market || claim.venue !== parts.status.venue.id ? (
+          <Said title={t('Not read')} why={t('Elsewhere')} />
+        ) : (
+          <Checked key={code} claim={claim} market={market} parts={parts} foot={foot} />
+        )}
+      </div>
     </Sheet>
   );
 }
@@ -100,7 +105,7 @@ function Checked({ claim, market, parts, foot }: { claim: Claim; market: VenueMa
   if (looked.is === 'unread') return <Said title={t('Not read')} why={t('Unread')} />;
   const { trade } = looked;
   return (
-    <div className="lt-stack">
+    <>
       <Theirs claim={claim} trade={trade} market={market} best={best.data} />
       {trade.closedAt !== null ? null : parts.owner === null ? (
         parts.nextStep
@@ -119,7 +124,7 @@ function Checked({ claim, market, parts, foot }: { claim: Claim; market: VenueMa
           foot={foot}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -144,28 +149,25 @@ function Theirs({ claim, trade, market, best }: { claim: Claim; trade: SharedTra
     ...(open
       ? [
           { label: t('Price now'), value: now === null ? t('Price unread') : price(now) },
-          ...(soFar === null ? [] : [{ label: t('Result so far'), value: fmtPct(str(soFar)), note: t('Before fees') }]),
-          {
-            label: t('Stop'),
-            value: trade.stop ? price(trade.stop.price) : t('No stop'),
-            ...(trade.stop?.part
-              ? { note: t('Stop part', { covers: displayAmount(trade.stop.part.covers), of: amount(trade.stop.part.of) }) }
-              : {}),
-          },
+          ...(soFar === null ? [] : [{ label: t('Before fees'), value: fmtPct(str(soFar)) }]),
+          { label: t('Stop'), value: trade.stop ? price(trade.stop.price) : t('No stop') },
           { label: t('Target'), value: trade.target ? price(trade.target) : t('No target') },
         ]
       : [
           { label: t('Closed'), value: time(trade.closedAt!) },
           { label: t('Exit'), value: price(trade.exit) },
-          { label: t('Result'), value: fmtPct(trade.result), note: t(trade.afterFees ? 'After fees' : 'Before fees'), total: true },
+          { label: t(trade.afterFees ? 'After fees' : 'Before fees'), value: fmtPct(trade.result), total: true },
         ]),
   ];
   return (
     <section className="lt-stack" aria-label={t('Their trade')} data-testid="taken-trade-theirs">
       <h3 className="lt-panel-title">
-        {word(v, 'side', trade.side)} {deskName(market.symbol)}
+        {t('Their trade')}: {word(v, 'side', trade.side)} {deskName(market.symbol)}
       </h3>
       <KeyValue rows={rows} label={t('Their trade')} />
+      {trade.stop?.part ? (
+        <p className="lt-note">{t('Stop part', { covers: displayAmount(trade.stop.part.covers), of: amount(trade.stop.part.of) })}</p>
+      ) : null}
       {trade.since?.added ? <p className="lt-note">{t('Since added', { size: amount(trade.since.added) })}</p> : null}
       {trade.since?.closed && open ? <p className="lt-note">{t('Since closed', { size: amount(trade.since.closed) })}</p> : null}
       {!open && claim.exit === null ? <p className="lt-note">{t('Got out')}</p> : null}
@@ -330,17 +332,16 @@ function Mine({
           {
             label: t('Loss at stop'),
             value: `${displayCents(lossInCents(sized.lossAtStop, terms.risk))} ${asset}`,
-            note: t('Fees and gap'),
             total: true,
           },
-          ...(gain?.money ? [{ label: t('Gain at target'), value: `${displayCents(gain.money)} ${asset}`, note: t('Fees included') }] : []),
+          ...(gain?.money ? [{ label: t('Gain at target'), value: `${displayCents(gain.money)} ${asset}` }] : []),
           { label: t(side === 'buy' ? 'Worst price' : 'Worst price short'), value: price(limit) },
-          { label: t('Stop'), value: price(plan.stop) },
-          ...(trade.target ? [{ label: t('Target'), value: price(trade.target) }] : []),
         ]
       : [];
+  const same = trade.stop ? (trade.target ? 'Same exits' : 'Same stop') : trade.target ? 'Same target' : null;
   return (
-    <section className="lt-stack" aria-label={t('For you')} data-testid="taken-trade-mine">
+    <section className="lt-stack" aria-label={t('Your trade')} data-testid="taken-trade-mine">
+      <h3 className="lt-panel-title">{t('Your trade')}</h3>
       {trade.stop === null ? (
         <>
           <p className="lt-note">{t('No stop said')}</p>
@@ -368,16 +369,26 @@ function Mine({
         unit={asset}
         data-autofocus=""
       />
-      {rows.length > 0 ? <KeyValue rows={rows} label={t('For you')} /> : null}
+      {rows.length > 0 ? (
+        <>
+          <KeyValue rows={rows} label={t('Your trade')} />
+          <p className="lt-note">
+            {same ? `${t(same)} ` : null}
+            {t('Gap')}
+          </p>
+        </>
+      ) : null}
       {foot &&
         createPortal(
           <>
             <p className="lt-note" role="status">
               {checking ? t('Reading again') : notice ? t(notice) : (refusal ?? '')}
             </p>
-            <Button tone="primary" busy={checking} disabled={!sized?.ok || stepOff || checking} onClick={() => void review()}>
-              {t('Review')}
-            </Button>
+            <div className="lt-row">
+              <Button tone="primary" busy={checking} disabled={!sized?.ok || stepOff || checking} onClick={() => void review()}>
+                {t('Review')}
+              </Button>
+            </div>
           </>,
           foot,
         )}
