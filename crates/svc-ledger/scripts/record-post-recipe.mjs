@@ -721,11 +721,11 @@ for (const [recipe, base] of [
 }
 
 const TOKEN_CALLERS = [
-  null,
   { kind: 'bound', service: 'svc-token' },
   { kind: 'bound', service: 'svc-ops' },
   { kind: 'legacy', claimed: 'svc-token' },
   { kind: 'legacy', claimed: null },
+  null,
 ];
 const STAKE = { stakeId: 'abababab-abab-4bab-8bab-abababababab', userId: USER, assetId: 'IFC', amount: '1000', tier: 'flex' };
 const BURN = { runId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', assetId: 'IFC', amount: '12.5' };
@@ -2096,7 +2096,14 @@ function kindOf(asked, said) {
   return { key: JSON.stringify([recipe, kinds, word ?? null]), most: said.some((a) => a.startsWith('{"post"')) ? 2 : 1 };
 }
 // The code that posted these left (project-state decision PR #5314). A door without service keys still shows what they book.
-const NO_SERVICE_POSTS = new Set(['buybackOrderHold', 'buybackOrderHoldRelease', 'buybackTakerFill', 'futuresInsuranceTopup']);
+const NO_SERVICE_POSTS = new Set([
+  'buybackOrderHold',
+  'buybackOrderHoldRelease',
+  'buybackTakerFill',
+  'futuresInsuranceTopup',
+  'burn',
+  'mintEmission',
+]);
 
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
