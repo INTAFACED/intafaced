@@ -579,7 +579,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   ] as const) {
     if (wanted === undefined || whole) continue;
     const placed = wanted === 'entry' ? evenOf(position, f, first) : { ok: true as const, at: wanted };
-    const change = placed.ok ? exitFor(position, f, role, placed.at, true) : placed;
+    const change = placed.ok ? exitFor(position, f, role, placed.at) : placed;
     if (!change.ok) stops(field, change.code, change.words);
     else {
       to[role] = canonical((placed as { at: string }).at);
@@ -735,14 +735,7 @@ export function evenOf(position: VenuePosition, f: Facts, first?: First): Placed
 }
 
 /** One stop or target for the whole position at this price: what has to change for it, or why it can't stand there. */
-function exitFor(
-  position: VenuePosition,
-  f: Facts,
-  role: ExitLeg[0],
-  wanted: string,
-  /** A part of it closes first, so what stands now is for more than will be open. */
-  partGoes = false,
-): Placed<{ readonly changes: ExitChange[] }> {
+function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], wanted: string): Placed<{ readonly changes: ExitChange[] }> {
   const { market } = f;
   const coin = coinOf(market.symbol);
   const name = role === 'stop_loss' ? 'stop' : 'target';
@@ -763,13 +756,17 @@ function exitFor(
     );
   const at = canonical(wanted);
   const now = exitsOn(position, f.orders, role);
-  const one = now.length === 1 ? now[0]! : null;
-  const covers = one ? compare(dec(one.remaining) ?? ZERO, dec(position.size) ?? ZERO) : -1;
-  if (one && covers >= 0 && canonical(one.trigger!.price) === at) return { ok: true, changes: [] };
-  // Moving keeps its size, and an exchange may refuse a stop for more than is open.
-  if (one && covers === 0 && !partGoes) return { ok: true, changes: [{ kind: 'move', order: one, role, at }] };
+  // One that is for all of it is moved, also when a part has closed since: only one for the whole position may rest at a time.
+  const all = now.filter((one) => compare(dec(one.remaining) ?? ZERO, dec(position.size) ?? ZERO) >= 0);
+  const whole = all.find((one) => canonical(one.trigger!.price) === at) ?? all[0];
+  const others = now.filter((one) => one !== whole).map((order) => ({ kind: 'drop', order, role }) as const);
+  if (whole)
+    return {
+      ok: true,
+      changes: [...(canonical(whole.trigger!.price) === at ? [] : [{ kind: 'move', order: whole, role, at } as const]), ...others],
+    };
   // The new one stands before an old one goes, so the position is never without.
-  return { ok: true, changes: [{ kind: 'place', role, at }, ...now.map((order) => ({ kind: 'drop', order, role }) as const)] };
+  return { ok: true, changes: [{ kind: 'place', role, at }, ...others] };
 }
 
 export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {

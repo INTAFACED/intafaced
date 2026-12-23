@@ -66,6 +66,8 @@ export function exchange() {
   const state = {
     reads: true,
     settle: true,
+    /** Whether a stop can get another price without becoming another order. The real exchange can't. */
+    movesInPlace: false,
     cancelsPerAction: 20,
     /** How many reads still show a position after it closed. */
     slow: 0,
@@ -163,6 +165,20 @@ export function exchange() {
     if (intent.trigger) {
       // An exchange may refuse this: a stop that isn't part of an opening order, for more than is open.
       if (!intent.parentClientOrderKey && amount > abs(held)) return refusal('reduce_only', 'larger than the position');
+      // Our service refuses a second one for all of it, unless it takes the place of the first.
+      const second = [...orders.values()].some(
+        (one) =>
+          live(one) &&
+          one.symbol === symbol &&
+          one.side === side &&
+          !one.waitsForEntry &&
+          one.trigger?.role === intent.trigger!.role &&
+          amount >= abs(held) &&
+          dec(one.remaining)! >= abs(held) &&
+          !intent.clientOrderKey.startsWith(`trigger-move:${one.venueClientOrderId}:`),
+      );
+      if (!intent.parentClientOrderKey && second)
+        return refusal('trade.venue_whole_close_taken', 'one for the whole position already rests');
       orders.set(id, o);
       return accepted(o);
     }
@@ -338,12 +354,36 @@ export function exchange() {
       } as Intent;
       return ok({ restsOn: 'venue', ...keep(key, intent) });
     },
+    /** As our service does it where an exchange can't change one in its place: a new one for no more than is open, then the old one off. */
     moveTrigger: async (one: { symbol: string; venueClientOrderId: string; triggerPrice: string }) => {
-      const o = orders.get(one.venueClientOrderId);
+      const id = one.venueClientOrderId;
+      const o = orders.get(id);
       if (!o || !live(o))
         return { ok: false as const, reason: 'refused' as const, code: 'trade.trigger_not_resting', message: 'It is no longer there.' };
-      const intent = { kind: 'move', symbol: one.symbol, venueClientOrderId: one.venueClientOrderId, price: one.triggerPrice } as Intent;
-      return ok({ does: 'amend', next: 'done', ...keep(`move:${(made += 1)}`, intent) });
+      if (state.movesInPlace) {
+        const intent = { kind: 'move', symbol: one.symbol, venueClientOrderId: id, price: one.triggerPrice } as Intent;
+        return ok({ does: 'move', next: 'done', ...keep(`move:${(made += 1)}`, intent) });
+      }
+      const amount = str(min(dec(o.remaining)!, abs(size.get(one.symbol) ?? ZERO)));
+      const key = `trigger-move:${id}:${one.triggerPrice}:${amount}`;
+      const placed = orders.get(venueClientOrderId('sim', key));
+      if (placed && live(placed)) {
+        const intent = { kind: 'cancel_orders', orders: [{ symbol: one.symbol, venueClientOrderId: id }] } as Intent;
+        return ok({ does: 'cancel', next: 'done', ...keep(`trigger-move:cancel:${id}:${one.triggerPrice}`, intent) });
+      }
+      const intent = {
+        kind: 'place_order',
+        symbol: one.symbol,
+        side: o.side,
+        type: o.type,
+        price: one.triggerPrice,
+        amount,
+        timeInForce: 'IOC',
+        reduceOnly: true,
+        clientOrderKey: key,
+        trigger: { price: one.triggerPrice, source: 'mark', role: o.trigger!.role },
+      } as Intent;
+      return ok({ does: 'place', next: 'call_again', ...keep(key, intent) });
     },
     submit: async (key: string) => {
       state.submits += 1;
