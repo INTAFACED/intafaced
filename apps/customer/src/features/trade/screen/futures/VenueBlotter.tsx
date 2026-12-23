@@ -109,6 +109,7 @@ import { liveFirst, stopOf, urgencyOf } from './position-urgency';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 import { PracticeMark } from '../../../../shared/PracticeMark';
+import { deskName } from '../../venue/desk-name';
 
 function VenueCalculatorWithFees({
   market,
@@ -241,7 +242,7 @@ export function Blotter({
     </Button>
   ) : null;
   const empty = (kind: DeskEmptyKind, text: string) => ({
-    empty: <DeskEmpty kind={kind} text={text} asset={narrowed?.asset ?? market.baseAsset} onTrade={desk.onTrade} />,
+    empty: <DeskEmpty kind={kind} text={text} asset={narrowed?.asset ?? deskName(market.baseAsset)} onTrade={desk.onTrade} />,
   });
   return (
     <section
@@ -389,7 +390,7 @@ export function Blotter({
                 owner={owner}
                 fills={fills?.value ?? null}
                 markets={perps}
-                panel={summit ? { ...desk, venueName: status.venue.displayName, asset: market.baseAsset } : undefined}
+                panel={summit ? { ...desk, venueName: status.venue.displayName, asset: deskName(market.baseAsset) } : undefined}
                 past={summit ? { filter: past, at: side } : undefined}
               />
             </>
@@ -526,7 +527,7 @@ function PositionsTable({
         const lost = summit ? null : lostOf(row);
         return lost ? (
           <span className="lt-stack-tight">
-            {row.symbol}
+            {deskName(row.symbol)}
             {docked ? (
               <StopCell stop={{ kind: 'lost', stop: lost }} tick={tickOf(row.symbol)} />
             ) : (
@@ -902,7 +903,8 @@ export function CloseControl({
       setProblem(t('Close refused', { detail: preview.message }));
       return null;
     }
-    const { baseAsset: asset, quoteAsset: quote } = market;
+    const asset = deskName(market.baseAsset);
+    const quote = market.quoteAsset;
     return {
       market,
       part: again?.part ?? part,
@@ -948,7 +950,7 @@ export function CloseControl({
       ) : null}
       {market === null ? (
         <p className="lt-quiet" data-testid="venue-close-unlisted">
-          {t('Close unlisted', { symbol: position.symbol })}
+          {t('Close unlisted', { symbol: deskName(position.symbol) })}
         </p>
       ) : null}
       {result ? (
@@ -962,7 +964,7 @@ export function CloseControl({
             <p role="status" data-testid="venue-close-unanswered">
               {t('Close sent', {
                 amount: shown(displayAmount(one.intent.amount)),
-                asset: market?.baseAsset ?? position.symbol,
+                asset: deskName(market?.baseAsset ?? position.symbol),
                 outcome: outcomeText(v, { kind: 'unknown', clientOrderId: one.clientOrderId, nonce: null }),
               })}
             </p>
@@ -986,7 +988,7 @@ export function CloseControl({
     <Sheet
       key="review"
       open
-      title={t('Close review title', { symbol: facts.intent.symbol })}
+      title={t('Close review title', { symbol: deskName(facts.intent.symbol) })}
       mark={<PracticeMark />}
       onClose={dismiss}
       closeButton={false}
@@ -1092,7 +1094,7 @@ export function CloseControl({
           <Sheet
             key="notes"
             open
-            title={t('Close review title', { symbol: position.symbol })}
+            title={t('Close review title', { symbol: deskName(position.symbol) })}
             mark={<PracticeMark />}
             onClose={dismiss}
             closeLabel={ui('closeDialog')}
@@ -1107,9 +1109,9 @@ export function CloseControl({
   return (
     <div className="lt-stack" data-testid="venue-close" ref={leaves}>
       <TextField
-        label={t('Close percent', { symbol: position.symbol })}
+        label={t('Close percent', { symbol: deskName(position.symbol) })}
         inputMode="numeric"
-        aria-label={t('Close percent', { symbol: position.symbol })}
+        aria-label={t('Close percent', { symbol: deskName(position.symbol) })}
         value={percent}
         onChange={setPercent}
         aria-invalid={part === null || undefined}
@@ -1556,7 +1558,7 @@ function Settlements({ owner }: { owner: string }) {
             {
               key: 'market',
               label: t('Settlement market'),
-              cell: (s) => <>{s.symbol}</>,
+              cell: (s) => <>{deskName(s.symbol)}</>,
             },
             { key: 'why', label: t('Settlement why'), cell: (s) => t(`settlement_${s.kind}`), cellMarks: () => ({ 'data-cell': 'why' }) },
             {

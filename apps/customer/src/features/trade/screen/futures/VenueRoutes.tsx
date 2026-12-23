@@ -49,6 +49,7 @@ import {
 } from '../../risk/daily-loss-source';
 import { TradeLimitRefused } from '../../risk/TradeLimitParts';
 import { PracticeMark } from '../../../../shared/PracticeMark';
+import { deskName } from '../../venue/desk-name';
 
 const depthOf = (levels: readonly { amount: string }[]) => sumDecimals(levels.map((l) => l.amount));
 
@@ -97,7 +98,7 @@ export function VenueRoutes({
       ) : null}
       {!read.data && !read.failure ? <p className="lt-quiet">{t('Reading venues')}</p> : null}
       {read.data && venues.every((v) => v.listed === false) ? (
-        <p data-testid="venue-routes-empty">{t('No venue lists', { symbol })}</p>
+        <p data-testid="venue-routes-empty">{t('No venue lists', { symbol: deskName(symbol) })}</p>
       ) : null}
       {venues.length > 0 ? (
         <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Venues')}>
@@ -121,7 +122,7 @@ export function VenueRoutes({
                   <td data-cell="state">{health(v)}</td>
                   {v.listed === false ? (
                     <td colSpan={6} data-cell="not-listed">
-                      {t('Not listed here', { symbol })}
+                      {t('Not listed here', { symbol: deskName(symbol) })}
                     </td>
                   ) : (
                     <>
@@ -146,7 +147,7 @@ export function VenueRoutes({
                           ? t('Depth', {
                               bids: displayAmount(depthOf(v.book.value.bids)),
                               asks: displayAmount(depthOf(v.book.value.asks)),
-                              base: v.market?.baseAsset ?? '',
+                              base: deskName(v.market?.baseAsset ?? ''),
                             })
                           : t('None')}
                       </td>

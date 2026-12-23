@@ -51,6 +51,7 @@ import { LiquidationAftermath, LiquidationPanel } from './LiquidationPanels';
 import { AutoTopUpPanel } from './AutoTopUpPanel';
 import { MarginCalls, RiskAlertsPanel } from './RiskAlertsPanel';
 import { PreLiquidationStopPanel, StopOnRow, usePreLiquidationStops } from './PreLiquidationStop';
+import { deskName } from '../venue/desk-name';
 
 export function AllVenuesPositions({ status, run }: { status: VenueUp; run: RunAction }) {
   const { t } = positionsCopy.useCopy();
@@ -308,7 +309,7 @@ function PositionCells({ row, market, desk = false }: { row: Row; market: Listed
   return (
     <>
       <td className="lt-nowrap" data-cell="market">
-        {p.symbol}
+        {deskName(p.symbol)}
       </td>
       <td className="lt-nowrap" data-cell="venue">
         {row.venue.name}
@@ -589,9 +590,13 @@ function Detail({ row, fills, onClose }: { row: Row; fills: VenueFill[] | null; 
   const pnl = pnlFormula(p);
   const bringIntoView = useFocusOn<HTMLHeadingElement>(rowKey(row));
   return (
-    <section className="lt-stack" aria-label={t('detailTitle', { symbol: p.symbol, venue: row.venue.name })} data-testid="position-detail">
+    <section
+      className="lt-stack"
+      aria-label={t('detailTitle', { symbol: deskName(p.symbol), venue: row.venue.name })}
+      data-testid="position-detail"
+    >
       <h3 ref={bringIntoView} tabIndex={-1}>
-        {t('detailTitle', { symbol: p.symbol, venue: row.venue.name })}
+        {t('detailTitle', { symbol: deskName(p.symbol), venue: row.venue.name })}
       </h3>
       <dl>
         <dt>{t('detailEntry')}</dt>
@@ -1103,7 +1108,8 @@ function ModeSwitch({ owner, venue: v, symbols, run }: { owner: string; venue: V
         </p>
       ) : (
         <p data-line="mode-now" data-symbol={symbol}>
-          {t('modeNow', { symbol, venue: v.name })}: <span data-value="mode-now">{now ? nameOf(now) : t('modeReading')}</span>
+          {t('modeNow', { symbol: deskName(symbol), venue: v.name })}:{' '}
+          <span data-value="mode-now">{now ? nameOf(now) : t('modeReading')}</span>
         </p>
       )}
       {v.modes.map((m) => (
@@ -1116,7 +1122,7 @@ function ModeSwitch({ owner, venue: v, symbols, run }: { owner: string; venue: V
             review.ask({ symbol, mode: m });
           }}
         >
-          {t('modeChoose', { symbol, mode: nameOf(m) })}
+          {t('modeChoose', { symbol: deskName(symbol), mode: nameOf(m) })}
         </Button>
       ))}
       {review.problem ? (
@@ -1339,7 +1345,7 @@ export function SubAccounts({
                 <select value={symbolToMove} onChange={(e) => setMoveSymbol(e.target.value)} aria-label={t('positionMovePick')}>
                   {movable.map((symbol) => (
                     <option key={symbol} value={symbol}>
-                      {symbol}
+                      {deskName(symbol)}
                     </option>
                   ))}
                 </select>
@@ -1454,7 +1460,7 @@ function AddressedSubAccount({ owner, id, venue: v }: { owner: string; id: strin
           <ul>
             {rows.map((p) => (
               <li key={p.symbol}>
-                {p.symbol} {p.size}
+                {deskName(p.symbol)} {p.size}
               </li>
             ))}
           </ul>
