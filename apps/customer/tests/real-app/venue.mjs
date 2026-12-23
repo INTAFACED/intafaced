@@ -313,7 +313,8 @@ export async function connectVenueWallet(who, privateKey) {
 export async function openVenueDesk(page, who, path, privateKey) {
   const { chainId } = await venueInfo();
   const wallet = await installTestWallet(page, { chainId, privateKey });
-  await signIn(page, who);
+  // Home reads the venue's prices, which a desk file's recording does not hold.
+  await signIn(page, who, { landing: '/verification' });
   await page.goto(path);
   await expect(page.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Connect TEST Wallet', exact: true }).click();

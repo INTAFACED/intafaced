@@ -5,9 +5,10 @@ import { actedAs, api, bestPrices, fromUnits, fund, signUpInBrowser, toUnits, si
 // What a person does on the spot desk in the running app, shared by the cex-spot journeys. Each journey keeps its own
 // run file; these helpers take the account they act as.
 
-export async function signIn(page, who) {
+/** Signs in and lands on Home, or on `landing`. */
+export async function signIn(page, who, { landing } = {}) {
   actedAs(who);
-  await page.goto('/login');
+  await page.goto(landing ? `/login?redirect=${encodeURIComponent(landing)}` : '/login');
   await page.fill('input[name=identifier]', who.email);
   await page.fill('input[name=password]', who.password);
   await page.getByRole('button', { name: /^sign in$/i }).click();
