@@ -4,6 +4,7 @@ import type { SendReview } from '../../venue/use-send-review';
 import { word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { exitLinesCopy } from './exit-lines-copy';
+import { LateStop } from './late-stop';
 import type { BreakevenFacts } from './use-breakeven';
 import { deskName } from '../../venue/desk-name';
 
@@ -64,6 +65,7 @@ export function BreakevenReview<A>({ review, shown }: { review: SendReview<A, Br
       confirmLabel={t(thenCloses ? 'Confirm half' : 'Confirm breakeven')}
       asOf={shown.readAt}
     >
+      <LateStop held={position} stop={answer.triggerPrice} />
       <dl className="lt-kv">
         {rows.map(([line, label, value, data]) => (
           <div key={line}>

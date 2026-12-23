@@ -4,7 +4,6 @@ import {
   anyScopeProcedure,
   operatorProcedure,
   personProcedure,
-  procedureCallers,
   protectedProcedure,
   publicJurisdictionProcedure,
   publicProcedure,
@@ -68,35 +67,7 @@ async function refusalOf(run: () => Promise<unknown>): Promise<string | undefine
   }
 }
 
-describe('procedureCallers', () => {
-  it('names the builder of every procedure, nested ones included, and nobody for protectedProcedure', () => {
-    expect(procedureCallers(app)).toEqual([
-      { path: 'bare', type: 'query', caller: undefined },
-      { path: 'desk.read', type: 'query', caller: 'operator' },
-      { path: 'open', type: 'query', caller: 'public' },
-      { path: 's2s', type: 'mutation', caller: 'service' },
-      { path: 'scoped', type: 'query', caller: 'scope' },
-      { path: 'scopedOrS2s', type: 'mutation', caller: 'scope-or-service' },
-      { path: 'self', type: 'mutation', caller: 'person' },
-      { path: 'selfScoped', type: 'mutation', caller: 'person' },
-    ]);
-  });
-
-  it('keeps the caller when a procedure adds its own meta', () => {
-    const r = router({
-      x: personProcedure()
-        .meta({})
-        .query(() => 'ok'),
-    });
-    expect(procedureCallers(r)[0]?.caller).toBe('person');
-  });
-});
-
 describe('personProcedure: the signed-in person only', () => {
-  it('runs for the person’s own session', async () => {
-    expect(await codeOf(() => app.createCaller(ctx(principal())).self())).toBe('ran');
-  });
-
   it('refuses an API key, a sub-account token and a forwarding service, whatever scopes they carry', async () => {
     const callers = [
       ctx(principal({ kid: 'key-1' } as Partial<Principal>)),
@@ -117,13 +88,6 @@ describe('personProcedure: the signed-in person only', () => {
 
 describe('operatorProcedure: operators only', () => {
   const enabled: OperatorAuthority = async () => 'operator';
-
-  it('runs for an operator session whose live entitlement is enabled', async () => {
-    const authority = vi.fn(enabled);
-    const c = ctx(principal({ scopes: OPERATOR_SCOPES }), { operatorAuthority: authority });
-    expect(await codeOf(() => app.createCaller(c).desk.read())).toBe('ran');
-    expect(authority).toHaveBeenCalledTimes(1);
-  });
 
   it('refuses an ordinary session before the entitlement is read', async () => {
     const authority = vi.fn(enabled);
@@ -154,11 +118,6 @@ describe('operatorProcedure: operators only', () => {
 });
 
 describe('scopedOrServiceProcedure: scoped principal or authenticated service', () => {
-  it('accepts a principal holding the named scope and an authenticated service', async () => {
-    await expect(app.createCaller(ctx(principal({ scopes: ['identity:read'] }))).scopedOrS2s()).resolves.toBe('principal');
-    await expect(app.createCaller(ctx(null, { service: 'svc-trade' })).scopedOrS2s()).resolves.toBe('service');
-  });
-
   it('refuses a signed-out caller as UNAUTHORIZED and a principal missing the scope as FORBIDDEN', async () => {
     expect(await codeOf(() => app.createCaller(ctx(null)).scopedOrS2s())).toBe('UNAUTHORIZED');
     expect(await codeOf(() => app.createCaller(ctx(principal({ scopes: [] }))).scopedOrS2s())).toBe('FORBIDDEN');

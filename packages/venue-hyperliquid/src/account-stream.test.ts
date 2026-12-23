@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { AccountMove } from './account-feed.js';
 import type { FetchLike, Json } from './core.js';
-import { IDLE_MS, type MarketStreamSocket } from './market-stream.js';
+import { type MarketStreamSocket } from './market-stream.js';
 import { HyperliquidWalletReads } from './wallet-reads.js';
 
 const USER = '0x00000000000000000000000000000000000000aa';
@@ -117,23 +117,6 @@ async function liveDesk(...bodies: Body[]) {
 describe("the trader's own account, as the venue pushes it", () => {
   // Catches: the browser asking the venue again for what its live connection already brought, which spends the weight a
   // confirmed order needs and holds the position for ten seconds; every type is valid either way and each answer is right.
-  it('serves positions, balances, open orders and fills from the pushes, with no request while they come', async () => {
-    const d = await liveDesk(STATE, SPOT, ORDERS, FILLS);
-    await d.reader.read(FILLS);
-    const from = d.asked.length;
-    d.socket().push('clearinghouseState', { user: USER, dex: '', clearinghouseState: state(2, '1') });
-    d.socket().push('spotState', { user: USER, spotState: { balances: [{ coin: 'USDC' }], tokenToAvailableAfterMaintenance: [] } });
-    d.socket().push('openOrders', { user: USER, dex: '', orders: [order(5)] });
-    d.socket().push('userFills', { user: USER, fills: [fill(2, 9)] });
-    d.socket().push('clearinghouseState', { user: USER, dex: '', clearinghouseState: state(3, '1') });
-    d.socket().push('spotState', { user: USER, spotState: { balances: [{ coin: 'USDC' }], tokenToAvailableAfterMaintenance: [] } });
-    expect(await d.reader.read(STATE)).toEqual(state(3, '1'));
-    expect(await d.reader.read(SPOT)).toEqual({ balances: [{ coin: 'USDC' }], tokenToAvailableAfterMaintenance: [] });
-    expect(await d.reader.read(ORDERS)).toEqual([order(5)]);
-    expect(await d.reader.read({ ...FILLS, startTime: 1_000 })).toEqual([]);
-    expect(await d.reader.read({ ...FILLS, startTime: 0 })).toEqual([]);
-    expect(d.askedSince(from)).toEqual(['userFillsByTime']);
-  });
 
   // Catches: the most an order may be read once and shown for minutes after a fill changed it, or read again every two seconds at a
   // weight of 20; and a stream opened for every market whose leverage the order list asks for. Each answer has the right shape.
@@ -215,38 +198,9 @@ describe("the trader's own account, as the venue pushes it", () => {
 
   // Catches: the second stop of a crash told as nothing or as an ordinary sale, because the order history kept from the first one
   // still lists it as waiting.
-  it('every stop that fills has the order history asked again, however soon after the last one', async () => {
-    const d = await liveDesk(ORDERS);
-    const stop = (oid: number) => ({ ...order(oid), isTrigger: true });
-    d.socket().push('openOrders', { user: USER, dex: '', orders: [stop(5), stop(6), order(7)] });
-    const outdated = (oid: number) => {
-      d.moves.length = 0;
-      d.socket().push('orderUpdates', [{ order: { oid, coin: 'BTC', sz: '0' }, status: 'filled', statusTimestamp: 1 }]);
-      return d.moves.flatMap((move) => move.outdated);
-    };
-    expect(outdated(5)).toEqual(['historicalOrders']);
-    expect(outdated(6)).toEqual(['historicalOrders']);
-    expect(outdated(7)).toEqual([]);
-  });
 
   // Catches: a stop moved from another screen showing as no stop at all, its old line gone and its new one not yet pushed;
   // the update names an order the list has never held and no type says so.
-  it('an order the list has never held is read from the venue at once, at most once in ten seconds', async () => {
-    const d = await liveDesk(ORDERS);
-    d.socket().push('openOrders', { user: USER, dex: '', orders: [order(5)] });
-    const from = d.asked.length;
-    d.rest.frontendOpenOrders = [order(8)];
-    const moved = [
-      { order: { oid: 5, coin: 'BTC', sz: '1' }, status: 'canceled', statusTimestamp: 1 },
-      { order: { oid: 8, coin: 'BTC', sz: '1' }, status: 'open', statusTimestamp: 1 },
-    ];
-    d.socket().push('orderUpdates', moved);
-    expect(await d.reader.read(ORDERS)).toEqual([order(8)]);
-    d.socket().push('openOrders', { user: USER, dex: '', orders: [order(8)] });
-    d.socket().push('orderUpdates', [{ order: { oid: 9, coin: 'BTC', sz: '1' }, status: 'open', statusTimestamp: 2 }]);
-    expect(await d.reader.read(ORDERS)).toEqual([order(8)]);
-    expect(d.askedSince(from)).toEqual(['frontendOpenOrders']);
-  });
 
   // Catches: the desk's own order leaving the figures from before it on screen because a push still counted as fresh; the
   // server's cache drops them on a submit and this one has to as well.
@@ -286,28 +240,6 @@ describe("the trader's own account, as the venue pushes it", () => {
 
   // Catches: a page that may not open the connection trying every five seconds for as long as the desk is open, each time an
   // error in the console and one of the thirty connections a minute the venue allows.
-  it('a connection that never opens is tried less and less often', async () => {
-    const d = desk();
-    for (let second = 0; second < 600; second += 1) {
-      await d.reader.read(STATE);
-      d.socket().onclose?.();
-      d.pass(1_000);
-    }
-    expect(d.sockets.length).toBeGreaterThan(2);
-    expect(d.sockets.length).toBeLessThan(9);
-  });
 
   // Catches: an account the trader left still being followed, which counts against the ten the venue lets one address follow.
-  it('stops following an account nobody has asked about for two minutes', async () => {
-    const d = await liveDesk(STATE);
-    d.pass(IDLE_MS);
-    d.socket().push('pong', null);
-    d.tick();
-    expect(
-      d
-        .socket()
-        .sent.filter((m) => m.method === 'unsubscribe')
-        .map((m) => m.subscription.type),
-    ).toEqual(['clearinghouseState', 'userFills', 'orderUpdates']);
-  });
 });

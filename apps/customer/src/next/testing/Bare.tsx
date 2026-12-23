@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { signOut } from '../../features/session/page-session';
 import { clockTime } from '../../shared/time';
-import type { Dec, Draft, Exit, Known, Live, Order, Outcome, Plug, Position, Preview, Reviewed, Side, Size } from '../plug';
+import type { Dec, Draft, Exit, Known, Lasts, Live, Order, Outcome, Plug, Position, Preview, Reviewed, Side, Size } from '../plug';
 import type { Shared } from '../plug/shared';
 import './bare.css';
 
@@ -231,7 +231,9 @@ function NewTrade({ plug, market }: { plug: Plug; market: string }) {
 
 function Leverage({ plug, market }: { plug: Plug; market: string }) {
   const [leverage, setLeverage] = useState('');
-  const draft = { do: 'leverage', market, leverage: leverage.trim(), marginMode: 'cross' } as const;
+  const markets = useLive(plug.markets);
+  const alone = 'value' in markets && markets.value.some((one) => one.id === market && one.isolatedOnly);
+  const draft = { do: 'leverage', market, leverage: leverage.trim(), marginMode: alone ? 'isolated' : 'cross' } as const;
   return (
     <p data-bare="leverage">
       <Field name="Leverage" value={leverage} onChange={setLeverage} />{' '}
@@ -319,6 +321,7 @@ function Figures({ of }: { of: Known<Preview> }) {
           <li>
             Liquidation {one.noLiquidationAfter ? 'none' : orUnknown(one.liquidation.after)}, at the stop {orUnknown(one.ifStop)}, at the
             target {orUnknown(one.ifTarget)}
+            {one.ownIfStop === undefined ? null : `. This order alone: ${orUnknown(one.ownIfStop)} at its stop`}
           </li>
           <li>
             Free <span data-bare="free-now">{orUnknown(one.before.free)}</span> now, {orUnknown(one.after.free)} after
@@ -333,7 +336,7 @@ type Doing =
   | { at: 'idle' }
   | { at: 'reviewing' }
   | { at: 'refused'; words: string }
-  | { at: 'reviewed'; order: Reviewed }
+  | { at: 'reviewed'; order: Reviewed; lasts: Lasts | null }
   | { at: 'sending'; order: Reviewed }
   | { at: 'answered'; outcome: Outcome };
 
@@ -343,7 +346,9 @@ function Do({ plug, draft, ready, words }: { plug: Plug; draft: Draft; ready: bo
   const ask = async () => {
     setNow({ at: 'reviewing' });
     const answer = await plug.review(draft);
-    setNow('refused' in answer ? { at: 'refused', words: answer.words } : { at: 'reviewed', order: answer });
+    setNow(
+      'refused' in answer ? { at: 'refused', words: answer.words } : { at: 'reviewed', order: answer, lasts: plug.lasts?.(draft) ?? null },
+    );
   };
   const go = async (order: Reviewed) => {
     setNow({ at: 'sending', order });
@@ -359,7 +364,9 @@ function Do({ plug, draft, ready, words }: { plug: Plug; draft: Draft; ready: bo
       {now.at === 'reviewed' || now.at === 'sending' ? (
         <span>
           {' '}
-          <span data-bare="reviewed">{now.order.words}</span> <button onClick={() => void go(now.order)}>Send</button>{' '}
+          <span data-bare="reviewed">{now.order.words}</span>{' '}
+          {now.at === 'reviewed' && now.lasts ? <span data-bare="lasts">{lastsWords(now.lasts)}</span> : null}{' '}
+          <button onClick={() => void go(now.order)}>Send</button>{' '}
           <button disabled={now.at === 'sending'} onClick={() => setNow({ at: 'idle' })}>
             Leave it
           </button>
@@ -373,6 +380,11 @@ function Do({ plug, draft, ready, words }: { plug: Plug; draft: Draft; ready: bo
       ) : null}
     </span>
   );
+}
+
+function lastsWords({ now, after, of }: Lasts): string {
+  const days = (one: Lasts['now']) => (one ? `${one.days} days${one.over ? ' or longer' : ''}` : 'nothing open');
+  return `In the last ${of} days it would have lasted ${days(now)} as it is, and ${days(after)} with this.`;
 }
 
 function answerWords(outcome: Outcome): string {
@@ -490,7 +502,10 @@ function Positions({ plug }: { plug: Plug }) {
             {one.side} {one.leverage}x
           </td>
           <td>{one.size}</td>
-          <td>{one.entry}</td>
+          <td>
+            {one.entry}
+            {one.breakEven === undefined ? '' : `, even at ${one.breakEven ?? 'any price'}`}
+          </td>
           <td>{one.mark}</td>
           <td>{one.profit}</td>
           <td>{one.liquidation ?? (one.unread?.includes('liquidation') ? 'not known' : 'none')}</td>

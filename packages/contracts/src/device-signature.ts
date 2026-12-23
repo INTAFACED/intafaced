@@ -41,6 +41,7 @@ export const DEVICE_SIGNED_ACTIONS = {
   'trade.step_up.venue.agentAccount': 'agent-key',
   'trade.step_up.venue.agentConnect': 'agent-key',
   'trade.step_up.venue.agentLimits': 'agent-key',
+  'agents.step_up.own.limits': 'agent-key',
   'identity.step_up.trusted_device_approve': 'new-device',
   'identity.step_up.recovery_key_change': 'recovery',
 } as const satisfies Readonly<Record<string, 'address' | 'agent-key' | 'new-device' | 'recovery'>>;

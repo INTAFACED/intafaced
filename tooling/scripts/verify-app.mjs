@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHECKOUT, slotClaims, slotPorts } from './local-test-facts.mjs';
 import { JOURNEY_DIR, onlyReady, readyStack, realIo, refusal } from './journey-local.mjs';
-import { WORLD, declaredWorld, marketLive, stackFresh } from '../../apps/customer/tests/real-app/world-line.mjs';
+import { WORLD, declaredWorld, stackFresh } from '../../apps/customer/tests/real-app/world-line.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STACK = path.join(HERE, 'local-test-stack.mjs');
@@ -133,7 +133,6 @@ function journeyIndex(files, read) {
       titles,
       world: world instanceof Set ? [...world] : world,
       fresh: stackFresh(src),
-      live: marketLive(src),
       paths: pagePaths(src),
       states: namedStates(plain, titles),
       actors: actorsUsed(plain),
@@ -181,7 +180,6 @@ function namedStates(plain, titles) {
 function actorsUsed(plain) {
   return [
     /\btestPerson\(|\bsignUpInBrowser\(/.test(plain) ? 'a TEST person it signs up itself' : null,
-    /\botherTrader\(/.test(plain) ? 'a second TEST trader (otherTrader)' : null,
     /\bstaff(?:SignIn|Freeze|Restore)\(/.test(plain) ? 'staff (staffSignIn, staffFreeze)' : null,
     /\bfounder(?:SignIn|Code)\(/.test(plain) ? 'a founder in the admin console (founderSignIn)' : null,
   ].filter(Boolean);
@@ -278,7 +276,6 @@ function stepNeeds(j, tests, found) {
     const i = found.files.get(t.file);
     if (i.chain) needs.add('the TEST chain (an anvil binary)');
     if (i.fresh) needs.add('a fresh stack');
-    if (i.live) needs.add("the TEST market's own trades");
   }
   return needs.size ? ` It needs ${[...needs].join(', ')}.` : '';
 }
@@ -351,7 +348,6 @@ function featureMarkdown(j, found, app = null) {
       gotchas.push(
         `\`${f}\` needs a fresh stack (\`// Stack: fresh\`): drive it before anything else uses the stack, or relaunch on a new state folder.`,
       );
-    if (i.live) gotchas.push(`\`${f}\` waits for the TEST market's own trades (\`// Market: live\`).`);
     if (i.others)
       gotchas.push(
         `\`${f}\` has ${i.others} test(s) that prove no step (a start, an end, or a part of a step); ${i.serial || i.shared ? 'a drive runs those before its step too' : 'a step drive leaves them out'}.`,
@@ -544,7 +540,7 @@ export function doctorChecks({ claim, status, plan, launch, stack }) {
   const ports = slotPorts(claim.slot).stack;
   add(true, 'stack', `slot ${claim.slot}, this checkout's, Customer at http://127.0.0.1:${ports.customer}`);
   const rows = parseHealth(status.text);
-  const bad = rows.filter((r) => !/^(ok|absent|off)\b/.test(r.health) && r.name !== 'market-maker');
+  const bad = rows.filter((r) => !/^(ok|absent|off)\b/.test(r.health));
   add(
     rows.length > 0 && bad.length === 0,
     'health',
@@ -555,8 +551,6 @@ export function doctorChecks({ claim, status, plan, launch, stack }) {
         : `${rows.length} rows ok`,
     `${RUN} launch`,
   );
-  const market = rows.find((r) => r.name === 'market-maker');
-  if (market) add(!/^(down|stale)\b/i.test(market.health), 'market', `TEST market maker: ${market.health}`, `${RUN} launch`);
   const answering = rows.filter((r) => /^ok\b/.test(r.health) && r.name.startsWith('svc-')).map((r) => r.name.slice(4));
   const notOurs = plan ? answering.filter((n) => plan.services.find((s) => s.name === n)?.running === false) : [];
   add(
@@ -1029,9 +1023,7 @@ async function stop(io) {
     return 1;
   }
   const ports = stackPorts(claim.slot, (await io.run(['node', STACK, 'status'], { capture: true, echo: false })).text);
-  const market = await io.run(['node', path.join(HERE, 'local-test-market.mjs'), 'stop'], { capture: false });
   const r = await io.run(['node', STACK, 'stop'], { capture: false });
-  if (market.code !== 0) io.say(`${PREFIX} stop: the TEST market maker's own stop exited ${market.code}; its line above says why`);
   writeJson(LAUNCH, { ...rec, stoppedAt: new Date().toISOString() });
   let left = await portsAnswering(ports);
   for (let i = 0; i < 10 && left.length; i++) {
@@ -1044,7 +1036,7 @@ async function stop(io) {
       : `${PREFIX} stop: nothing answers on any of the stack's ${ports.length} ports (slot ${claim.slot}'s own, and each one its processes listened on): ${ports.join(', ')}`,
   );
   kept();
-  return r.code === 0 && market.code === 0 && !left.length ? 0 : 1;
+  return r.code === 0 && !left.length ? 0 : 1;
 }
 
 const CUSTOMER_SRC = path.join(CHECKOUT, 'apps', 'customer', 'src');

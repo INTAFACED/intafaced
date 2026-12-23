@@ -6,7 +6,7 @@ import { ChannelCard } from './ChannelCard';
 import { CategoryTable, cellKind } from './CategoryGrid';
 import { mergeRows } from './use-category-prefs';
 import type { CategoryPrefRow } from './notify-api';
-import { buildChannels } from './use-centre';
+import { buildChannels } from './channels';
 
 const html = (node: React.ReactNode) => renderToString(<SessionProvider>{node}</SessionProvider>);
 const mute = async () => true;

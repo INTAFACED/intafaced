@@ -433,7 +433,8 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     await press('KeyB', true);
     await act(async () => undefined);
     expect(review()).toBeNull();
-    expect(preview).not.toHaveBeenCalled();
+    // The ticket's own price quote carries a signal, and on a slow machine it is asked before this line; a review's check carries none.
+    expect(preview.mock.calls.filter((call: unknown[]) => !(call[2] as { signal?: AbortSignal } | undefined)?.signal)).toEqual([]);
     expect(run).not.toHaveBeenCalled();
   });
 

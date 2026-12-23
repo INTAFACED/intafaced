@@ -9,6 +9,7 @@ import { displayAmount, displayCents } from '../../../shared/money';
 import { dropSharedTrade } from '../../../shared/shared-trade';
 import { uiCopy } from '../../../shared/ui-copy';
 import type { DeskParts } from '../screen/futures/desk-parts';
+import { positionCopy } from '../screen/futures/position-copy';
 import { lossInCents, riskFees, sizeFromRisk } from '../screen/futures/risk-strip';
 import { exitResultAt } from '../screen/futures/ticket-exits';
 import { riskSizeText } from '../screen/futures/VenueTicket';
@@ -132,6 +133,7 @@ function Theirs({ claim, trade, market, best }: { claim: Claim; trade: SharedTra
   const { t } = takeCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const time = useEventTime();
+  const late = positionCopy.useCopy().t('Stop late');
   const long = trade.side === 'long';
   const base = deskName(market.baseAsset);
   const amount = (size: string) => `${displayAmount(size)} ${base}`;
@@ -150,7 +152,7 @@ function Theirs({ claim, trade, market, best }: { claim: Claim; trade: SharedTra
       ? [
           { label: t('Price now'), value: now === null ? t('Price unread') : price(now) },
           ...(soFar === null ? [] : [{ label: t('Before fees'), value: fmtPct(str(soFar)) }]),
-          { label: t('Stop'), value: trade.stop ? price(trade.stop.price) : t('No stop') },
+          { label: t('Stop'), value: trade.stop ? `${price(trade.stop.price)}${trade.stop.late ? ` · ${late}` : ''}` : t('No stop') },
           { label: t('Target'), value: trade.target ? price(trade.target) : t('No target') },
         ]
       : [

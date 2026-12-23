@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
+import { stepUpApprovalField } from './bank-call-schemas.js';
 
 export const ownAgentUsageLimitsSchema = z.object({
   alertAt: z.string().nullable(),
@@ -20,5 +21,6 @@ export const ownAgentUsageLimitsInputSchema = z.object({
   alertAt: z.string().max(64).nullable(),
   hardLimit: z.string().max(64).nullable(),
   email: z.boolean(),
+  stepUpApprovalId: stepUpApprovalField,
 });
 export type OwnAgentUsageLimitsInput = z.infer<typeof ownAgentUsageLimitsInputSchema>;

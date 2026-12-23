@@ -26,7 +26,7 @@ export interface SharedTrade {
   /** What they did after sharing it, while it was open. */
   since: { added: Dec | null; closed: Dec | null; at: Time } | null;
   /** `part`: it covers only that much of what they hold. Null: the exchange shows none. */
-  stop: { price: Dec; part: { covers: Dec; of: Dec } | null } | null;
+  stop: { price: Dec; part: { covers: Dec; of: Dec } | null; late: boolean } | null;
   target: Dec | null;
   /** They left after sharing it. */
   gotOut: boolean;
