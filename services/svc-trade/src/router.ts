@@ -80,7 +80,7 @@ import { listOtcMakers, selectOtcMakers, UNPUBLISHED_OTC_MAKER_DIRECTORY } from 
 import { otcMidFeedStatus, OTC_MID_FEED_RESIDUAL } from './otc/mid-feed.js';
 import type { OtcDeskService } from './otc/otc-service.js';
 import { copyOpsStatusOutput, presentCopyOpsStatus, presentCustomerCopyDesk, unmountedCopyDeskFacts } from './copy/desk-status.js';
-import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL, CopyError } from './copy/errors.js';
+import { COPY_JURISDICTION_RESIDUAL, CopyError } from './copy/errors.js';
 import type { LeadDesk } from './copy/lead-applications.js';
 import './desk/answers.js';
 import './otc/answers.js';
@@ -565,14 +565,6 @@ const inlineSchema41 = z.object({
   followId: z.string().min(1).max(64),
   fillId: z.string().min(1).max(120),
   leaderPaper: z.boolean(),
-});
-const inlineSchema42 = z.object({
-  followId: z.string().min(1).max(64),
-  fillId: z.string().min(1).max(120),
-  followerFillId: z.string().min(1).max(120).optional(),
-  assetId: z.string().min(1).max(32),
-  followerFillNotional: decimal,
-  protocolFeeBps: z.number().int().min(0).max(10_000),
 });
 const inlineSchema43 = z.object({ followId: z.string().min(1).max(64) });
 const inlineSchema44 = z.object({
@@ -1531,18 +1523,6 @@ export function createTradeRouter(
               throw new CopyError('copy.placeMirror is refuse-closed until TRADE_COPY_PLACE_MIRROR is on', 'trade.copy_place_disabled');
             }
             return copy.placeMirrorForFollow(ctx.principal, input);
-          }),
-        ),
-
-      settleFeeShare: scopedProcedure('trade:write', { module: 'trade' })
-        .input(inlineSchema42)
-        .mutation(({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) {
-              logRefusalSpec('trade.copy_fee_share_blank');
-              throw new CopyError(COPY_FEE_SHARE_RESIDUAL, 'trade.copy_fee_share_blank', COPY_FEE_SHARE_RESIDUAL);
-            }
-            return copy.settleFeeShare(ctx.principal, input);
           }),
         ),
 

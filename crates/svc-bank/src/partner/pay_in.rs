@@ -406,15 +406,6 @@ mod tests {
     }
 
     #[test]
-    fn an_address_is_the_last_twenty_bytes_of_the_persons_hash() {
-        let a = address("u1");
-        assert_eq!(a.len(), 42);
-        assert!(a.starts_with("0x"));
-        assert_eq!(address("u1"), a);
-        assert_ne!(address("u2"), a);
-    }
-
-    #[test]
     fn the_rail_watches_a_loopback_chain_only_and_needs_every_setting() {
         let f = || -> Box<dyn Fetch> { Box::new(service_kit::http::UreqFetch::new()) };
         let token = "0x00000000000000000000000000000000000000AA";

@@ -67,8 +67,28 @@ impl FakeLedger {
             .copied()
             .unwrap_or(Amount::ZERO)
     }
+    fn take(&self, charge_key: &str, user: &str, amount: Amount) -> bool {
+        let mut b = self.0.lock().unwrap();
+        let key = format!("paid:{charge_key}");
+        if b.by_key.contains_key(&key) {
+            return true;
+        }
+        let have = b.available.get(user).copied().unwrap_or(Amount::ZERO);
+        if have < amount {
+            return false;
+        }
+        *b.available.entry(user.to_owned()).or_default() -= amount;
+        b.by_key.insert(key, "paid".to_owned());
+        true
+    }
     fn house(&self) -> Amount {
         self.0.lock().unwrap().house
+    }
+    fn partner(&self) -> Box<dyn UsagePayment> {
+        let book = self.clone();
+        Box::new(support::TestPartner(
+            move |key: &str, user: &str, amount| book.take(key, user, amount),
+        ))
     }
     fn charges(&self) -> Vec<&'static str> {
         self.0.lock().unwrap().journal.clone()
@@ -83,21 +103,11 @@ impl Ledger for FakeLedger {
             return Ok(tx.clone());
         }
         match recipe {
-            Recipe::FeeCharge {
-                user_id, amount, ..
-            } => {
-                let have = b.available.get(user_id).copied().unwrap_or(Amount::ZERO);
-                if have < *amount {
-                    return Err(LedgerError {
-                        code: Some("ledger.insufficient_funds".to_owned()),
-                        message: "Insufficient funds".to_owned(),
-                    });
-                }
-                *b.available.entry(user_id.clone()).or_default() -= *amount;
-                b.house += *amount;
-            }
             Recipe::ChargeEarn { .. } => b.journal.push("charge.earned"),
-            Recipe::ChargeCollect { .. } => b.journal.push("charge.collected"),
+            Recipe::ChargeCollect { amount, .. } => {
+                b.house += *amount;
+                b.journal.push("charge.collected");
+            }
         }
         let tx = format!("tx-{}", b.by_key.len() + 1);
         b.by_key.insert(key, tx.clone());
@@ -146,24 +156,6 @@ impl UsagePayment for RefusingPartner {
     }
 }
 
-struct LedgerPays;
-
-impl UsagePayment for LedgerPays {
-    fn read(&self, _: &str, _: &str, _: Option<&str>) -> Result<HeldBy, PaymentUnavailable> {
-        Ok(HeldBy::Ledger)
-    }
-    fn collect(
-        &self,
-        _: &str,
-        _: &str,
-        _: Amount,
-        _: &str,
-        _: Option<&str>,
-    ) -> Result<Collected, PaymentUnavailable> {
-        Ok(Collected::Refused("not_partner_held".to_owned()))
-    }
-}
-
 #[derive(Default, Clone)]
 struct Freezes(Arc<Mutex<BTreeMap<String, String>>>);
 
@@ -207,7 +199,6 @@ impl Provider for Seen {
 
 const USER: &str = "41414141-4141-4141-8141-414141414141";
 const OTHER: &str = "42424242-4242-4242-8242-424242424242";
-const UNFUNDED: &str = "44444444-4444-4444-8444-444444444444";
 const SECRET: &str = "an-agents-background-run-db-test-secret";
 const ASK: &str = "TEST: check each market";
 
@@ -314,7 +305,7 @@ impl World {
     }
 
     fn plain(&self) -> AgentsDoor {
-        self.door(settings(), Box::new(LedgerPays))
+        self.door(settings(), self.ledger.partner())
     }
 
     fn calls(&self) -> Vec<Vec<ChatMessage>> {
@@ -754,47 +745,6 @@ fn assert_unpaid(stop: &Json) {
 }
 
 #[test]
-fn a_stop_whose_window_the_ledger_refuses_for_funds_names_it_unpaid_charges_nothing_and_a_second_stop_returns_the_same()
- {
-    let w = world_or_skip!();
-    let door = w.plain();
-    let session = open_session(&door, UNFUNDED);
-    let run = ok(call(
-        &door,
-        UNFUNDED,
-        "run.background.start",
-        &start_input(&session, "background:db:unpaid", 3, "inapp"),
-        false,
-    ));
-    let run_id = s(&run, "runId");
-    tick(&door);
-    tick(&door);
-    let stopped = ok(call(
-        &door,
-        UNFUNDED,
-        "run.background.stop",
-        &by_id(&run_id),
-        false,
-    ));
-    let run = stopped.get("run").unwrap();
-    assert_eq!(s(run, "state"), "stopped");
-    assert_eq!(step_states(run), ["done", "done_after_stop"]);
-    let stop = run.get("stop").unwrap().clone();
-    assert_unpaid(&stop);
-    assert_eq!(w.ledger.house(), Amount::ZERO);
-    let twice = ok(call(
-        &door,
-        UNFUNDED,
-        "run.background.stop",
-        &by_id(&run_id),
-        false,
-    ));
-    assert_eq!(twice.get("repeated"), Some(&Json::Bool(true)));
-    assert_eq!(twice.get("run").unwrap().get("stop"), Some(&stop));
-    assert_eq!(w.ledger.house(), Amount::ZERO);
-}
-
-#[test]
 fn a_stop_whose_window_the_persons_partner_does_not_pay_names_it_unpaid_collects_nothing_and_a_second_stop_returns_the_same()
  {
     let w = world_or_skip!();
@@ -954,7 +904,7 @@ fn blank_owner_values_refuse_a_new_run_by_name_and_a_run_longer_than_the_most_st
             max_steps: None,
             step_ms: Some(1000),
         },
-        Box::new(LedgerPays),
+        w.ledger.partner(),
     );
     let session = open_session(&blank, USER);
     let mut input = start_input(&session, "background:db:blank", 1, "inapp");
@@ -1056,31 +1006,34 @@ fn stop_retry_includes_the_window_already_billed() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use svc_agents::runtime::{self, ThinkInput};
 
-    #[derive(Default)]
-    struct FailSecondRead(AtomicUsize);
+    struct FailSecondRead(AtomicUsize, Box<dyn UsagePayment>);
 
     impl UsagePayment for FailSecondRead {
         fn read(&self, _: &str, _: &str, _: Option<&str>) -> Result<HeldBy, PaymentUnavailable> {
             match self.0.fetch_add(1, Ordering::SeqCst) {
                 1 => Err(PaymentUnavailable),
-                _ => Ok(HeldBy::Ledger),
+                _ => Ok(HeldBy::Partner),
             }
         }
 
         fn collect(
             &self,
-            _: &str,
-            _: &str,
-            _: Amount,
-            _: &str,
-            _: Option<&str>,
+            user_id: &str,
+            asset_id: &str,
+            amount: Amount,
+            charge_key: &str,
+            business_id: Option<&str>,
         ) -> Result<Collected, PaymentUnavailable> {
-            unreachable!("the ledger holds the test funds")
+            self.1
+                .collect(user_id, asset_id, amount, charge_key, business_id)
         }
     }
 
     let w = world_or_skip!();
-    let door = w.door(settings(), Box::new(FailSecondRead::default()));
+    let door = w.door(
+        settings(),
+        Box::new(FailSecondRead(AtomicUsize::new(0), w.ledger.partner())),
+    );
     let run = begin(&door, 1, "two-windows", "inapp");
     let session_id = s(&run, "sessionId");
     let run_id = s(&run, "runId");

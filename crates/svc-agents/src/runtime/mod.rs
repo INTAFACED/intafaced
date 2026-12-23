@@ -466,11 +466,6 @@ pub fn close_settled(x: &Rt<'_>, session_id: &str) -> Result<SessionRecord, RunE
     for _ in 0..3 {
         match settle::settle_session(x.m, x.pool, session_id, x.now) {
             Ok(_) => {}
-            Err(MeterError::Ledger(l))
-                if l.code.as_deref() == Some("ledger.insufficient_funds") =>
-            {
-                return Err(window_unpaid(session_id));
-            }
             Err(MeterError::Agent(a)) if a.code == "agents.window_unpaid" => {
                 return Err(window_unpaid(session_id));
             }

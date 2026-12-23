@@ -411,57 +411,25 @@ pub fn settle(
         .payment
         .read(user_id, &sealed.asset_id, business.as_deref())
         .map_err(|_| MeterError::PaymentUnavailable)?;
-    if held != HeldBy::Ledger {
-        return earn_and_collect(
-            m,
-            pool,
-            session_id,
-            user_id,
-            window_id,
-            &charge_key,
-            sealed.amount,
-            &sealed.asset_id,
-            &held,
-            business.as_deref(),
-            now,
-        );
+    if held == HeldBy::Ledger {
+        return Err(MeterError::Ledger(LedgerError {
+            code: Some("ledger.custody_layer_off".to_owned()),
+            message: "INTAFACED holds no customer balance this usage could be paid from".to_owned(),
+        }));
     }
-    let tx_id = m
-        .ledger
-        .post_recipe(&Recipe::FeeCharge {
-            charge_id: charge_key.clone(),
-            user_id: user_id.to_owned(),
-            module: m.module.clone(),
-            asset_id: sealed.asset_id.clone(),
-            amount: sealed.amount,
-            reason: "agents.usage.metered".to_owned(),
-        })
-        .map_err(MeterError::Ledger)?;
-    notify_affiliates(m, &charge_key, user_id, sealed.amount, &sealed.asset_id);
-
-    let mut settlement = Settlement {
-        session_id: session_id.to_owned(),
-        window_id: window_id.to_owned(),
-        charge_key,
-        amount: sealed.amount,
-        asset_id: sealed.asset_id,
-        charge_tx_id: Some(tx_id.clone()),
-        settled: false,
-    };
-    let (recorded, receipt_tx_id) = record_charge(
+    earn_and_collect(
         m,
         pool,
-        &settlement,
+        session_id,
         user_id,
+        window_id,
+        &charge_key,
+        sealed.amount,
+        &sealed.asset_id,
+        &held,
+        business.as_deref(),
         now,
-        "UPDATE agents.usage_windows SET charge_tx_id = $3::text, paid_by = 'ledger'
-          WHERE session_id = $1::text::uuid AND window_id = $2::text AND charge_tx_id IS NULL
-         RETURNING window_id",
-        &[&session_id, &window_id, &tx_id],
-    )?;
-    settlement.settled = recorded;
-    settlement.charge_tx_id = receipt_tx_id;
-    Ok(settlement)
+    )
 }
 
 fn record_charge(
@@ -598,7 +566,6 @@ fn notify_affiliates(m: &Metering, fee_event_id: &str, user_id: &str, fee: Amoun
         return;
     }
     let _accrued = m.affiliates.accrue(fee_event_id, user_id, fee, asset_id);
-    let _paid = m.affiliates.payout(fee_event_id);
 }
 
 fn team_business_of(pool: &Pool, session_id: &str) -> Result<Option<String>, MeterError> {
