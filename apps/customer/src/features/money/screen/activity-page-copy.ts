@@ -83,6 +83,7 @@ export const activityPageCopy = defineCopy('money.activity-page', {
   'Load more failed': 'Couldn’t load more. The rows above are kept.',
   'Some unread': 'Some of your lines couldn’t be read. The rows above are kept.',
   'Wallet unlisted': 'Your wallet’s transfers on {networks} can’t be read here, so none are listed.',
+  'Wallet coins since': 'On {network}, only your wallet’s {coins} transfers since {day} are listed.',
   'Spending waits': 'Your spending account opens once you’re verified.',
   'Spending not open': 'Your spending account isn’t open.',
   'Try again': 'Try again',

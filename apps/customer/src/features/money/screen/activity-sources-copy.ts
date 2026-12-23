@@ -9,6 +9,8 @@ export const sourcesCopy = defineCopy('money.activity-sources', {
   '{amount} base units of {asset}': '{amount} base units of {asset}',
   'Wallet read': 'Your wallet’s transfers, read from the chain at block {height}.',
   'Wallet read on': 'Your wallet’s transfers on {network}, read from the chain at block {height}.',
+  'Wallet coins read on':
+    'On {network}, only your wallet’s {coins} transfers since {day} are listed, read from the chain at block {height}.',
   'Wallet unread on': 'Your wallet’s transfers on {network} couldn’t be read from the chain right now, so none are listed.',
   'Wallet unlisted on': 'Your wallet’s transfers on {network} can’t be read here, so none are listed.',
   'Wallet read partly': '{asset} that a contract moved in or out of your wallet on {network} couldn’t all be read, so some may be missing.',

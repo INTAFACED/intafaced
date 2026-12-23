@@ -30,8 +30,8 @@ export const principalHeaderSchema = accessClaimsSchema.extend({
 
 export type PrincipalHeader = z.infer<typeof principalHeaderSchema>;
 
-export function encodePrincipal(principal: Principal): string {
-  const wire: PrincipalHeader = {
+function buildPrincipalWire(principal: Principal): PrincipalHeader {
+  return {
     sub: principal.sub,
     scopes: [...principal.scopes],
     tier: principal.tier,
@@ -47,7 +47,10 @@ export function encodePrincipal(principal: Principal): string {
     ...(principal.key_env ? { key_env: principal.key_env } : {}),
     ...(principal.stp && principal.stp.length > 0 ? { stp: [...principal.stp] } : {}),
   };
-  return JSON.stringify(wire);
+}
+
+export function encodePrincipal(principal: Principal): string {
+  return JSON.stringify(buildPrincipalWire(principal));
 }
 
 export function signPrincipalHeader(raw: string, secret: string, region = 'XX'): string {
@@ -89,17 +92,29 @@ function limitsOk(limits: Partial<EdgePrincipalLimits> | undefined): limits is E
 }
 const ED25519_PREFIX = 'ed25519:';
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
+const PUBLIC_KEY_CACHE_MAX = 64;
+const PRIVATE_KEY_CACHE_MAX = 32;
+const publicKeyCache = new Map<string, KeyObject>();
+const privateKeyCache = new Map<string, KeyObject>();
 
 function principalPreimage(raw: string, region: string): Buffer {
   return Buffer.from(`intafaced-principal-v2\n${raw}\nregion=${region}`, 'utf8');
 }
 
 export function edgePrincipalPublicKey(publicKey: string): KeyObject {
+  const cached = publicKeyCache.get(publicKey);
+  if (cached) return cached;
   const raw = Buffer.from(publicKey, 'base64url');
   if (raw.length !== 32 || raw.toString('base64url') !== publicKey) {
     throw new EdgeTrustError('EDGE_PRINCIPAL_PUBLIC_KEY must be a raw 32-byte Ed25519 public key, base64url');
   }
-  return createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, raw]), format: 'der', type: 'spki' });
+  const key = createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, raw]), format: 'der', type: 'spki' });
+  if (publicKeyCache.size >= PUBLIC_KEY_CACHE_MAX) {
+    const oldest = publicKeyCache.keys().next().value;
+    if (oldest !== undefined) publicKeyCache.delete(oldest);
+  }
+  publicKeyCache.set(publicKey, key);
+  return key;
 }
 
 export function generateEdgePrincipalKeyPair(): { privateKey: string; publicKey: string } {
@@ -112,13 +127,21 @@ export function generateEdgePrincipalKeyPair(): { privateKey: string; publicKey:
 }
 
 export function signPrincipalHeaderEd25519(raw: string, privateKey: string, region = 'XX'): string {
-  const key = createPrivateKey({ key: Buffer.from(privateKey, 'base64url'), format: 'der', type: 'pkcs8' });
+  let key = privateKeyCache.get(privateKey);
+  if (!key) {
+    key = createPrivateKey({ key: Buffer.from(privateKey, 'base64url'), format: 'der', type: 'pkcs8' });
+    if (privateKeyCache.size >= PRIVATE_KEY_CACHE_MAX) {
+      const oldest = privateKeyCache.keys().next().value;
+      if (oldest !== undefined) privateKeyCache.delete(oldest);
+    }
+    privateKeyCache.set(privateKey, key);
+  }
   return ED25519_PREFIX + cryptoSign(null, principalPreimage(raw, region), key).toString('base64url');
 }
 
 export function encodeForwardedPrincipal(principal: Principal, maxLifetimeSeconds: number, now: Date = new Date()): string {
   assertEdgePrincipalLimits({ maxLifetimeSeconds, clockSkewSeconds: 1 });
-  const wire = JSON.parse(encodePrincipal(principal)) as PrincipalHeader;
+  const wire = buildPrincipalWire(principal);
   const iat = Math.floor(now.getTime() / 1000);
   const cap = iat * 1000 + maxLifetimeSeconds * 1000;
   wire.iat = iat;
@@ -167,27 +190,14 @@ export interface EdgeLegacyVerifyResult {
   rejected: 'bad-signature' | 'malformed' | 'expired' | null;
 }
 
-export function verifyForwardedPrincipal(
-  raw: string | undefined,
-  signature: string | undefined,
-  trust: string,
-  now?: Date,
-  region?: string,
-): EdgeLegacyVerifyResult;
-export function verifyForwardedPrincipal(
-  raw: string | undefined,
-  signature: string | undefined,
-  trust: EdgePrincipalTrust,
-  now?: Date,
-  region?: string,
-): EdgeVerifyResult;
-export function verifyForwardedPrincipal(
-  raw: string | undefined,
-  signature: string | undefined,
-  trust: EdgePrincipalTrust,
-  now: Date = new Date(),
-  region = 'XX',
-): EdgeVerifyResult {
+function verifyForwardedPrincipalInternal(input: {
+  readonly raw: string | undefined;
+  readonly signature: string | undefined;
+  readonly trust: EdgePrincipalTrust;
+  readonly now: Date;
+  readonly region: string;
+}): EdgeVerifyResult & { iatMs?: number } {
+  const { raw, signature, trust, now, region } = input;
   if (!raw) return { principal: null, rejected: null };
   if (!signature) return { principal: null, rejected: 'bad-signature' };
   const { hmacSecret, publicKey, limits } = trustOf(trust);
@@ -213,14 +223,40 @@ export function verifyForwardedPrincipal(
 
   if (expiresAt.getTime() <= now.getTime()) return { principal: null, rejected: 'expired' };
 
+  let iatMs: number | undefined;
   if (asymmetric) {
-    const iatMs = (result.data.iat ?? 0) * 1000;
+    iatMs = (result.data.iat ?? 0) * 1000;
     if (!result.data.iat || iatMs > now.getTime() + limits!.clockSkewSeconds * 1000) return { principal: null, rejected: 'malformed' };
     if (expiresAt.getTime() - iatMs > limits!.maxLifetimeSeconds * 1000) return { principal: null, rejected: 'expired' };
   }
 
   const { expiresAt: _discard, iat: _iat, ...claims } = result.data;
-  return { principal: { ...claims, expiresAt }, rejected: null };
+  return { principal: { ...claims, expiresAt }, rejected: null, ...(iatMs === undefined ? {} : { iatMs }) };
+}
+
+export function verifyForwardedPrincipal(
+  raw: string | undefined,
+  signature: string | undefined,
+  trust: string,
+  now?: Date,
+  region?: string,
+): EdgeLegacyVerifyResult;
+export function verifyForwardedPrincipal(
+  raw: string | undefined,
+  signature: string | undefined,
+  trust: EdgePrincipalTrust,
+  now?: Date,
+  region?: string,
+): EdgeVerifyResult;
+export function verifyForwardedPrincipal(
+  raw: string | undefined,
+  signature: string | undefined,
+  trust: EdgePrincipalTrust,
+  now: Date = new Date(),
+  region = 'XX',
+): EdgeVerifyResult {
+  const { principal, rejected } = verifyForwardedPrincipalInternal({ raw, signature, trust, now, region });
+  return { principal, rejected };
 }
 
 export interface EdgeContextOptions {
@@ -252,6 +288,68 @@ export interface EdgeRequest {
   url?: string;
   id?: string | number;
   body?: unknown;
+}
+
+interface VerifiedPrincipalCacheEntry {
+  readonly raw: string;
+  readonly sig: string;
+  readonly region: string;
+  readonly asymmetric: boolean;
+  readonly hmacSecret: string | undefined;
+  readonly publicKey: string | undefined;
+  readonly maxLifetimeSeconds: number | undefined;
+  readonly clockSkewSeconds: number | undefined;
+  readonly iatMs: number | undefined;
+  readonly principal: Principal;
+}
+
+const verifiedPrincipalByHeaders = new WeakMap<object, VerifiedPrincipalCacheEntry>();
+
+function clonePrincipal(p: Principal): Principal {
+  return {
+    ...p,
+    scopes: [...p.scopes],
+    ...(p.stp ? { stp: [...p.stp] } : {}),
+  };
+}
+
+function readCachedPrincipal(input: {
+  readonly headersObj: object;
+  readonly raw: string | undefined;
+  readonly sig: string | undefined;
+  readonly region: string;
+  readonly trust: { hmacSecret?: string; publicKey?: string; limits?: EdgePrincipalLimits };
+  readonly nowMs: number;
+}): Principal | undefined {
+  const { headersObj, raw, sig, region, trust, nowMs } = input;
+  if (!raw || !sig) return undefined;
+  const entry = verifiedPrincipalByHeaders.get(headersObj);
+  if (
+    !entry ||
+    entry.raw !== raw ||
+    entry.sig !== sig ||
+    entry.region !== region ||
+    entry.hmacSecret !== trust.hmacSecret ||
+    entry.publicKey !== trust.publicKey ||
+    entry.maxLifetimeSeconds !== trust.limits?.maxLifetimeSeconds ||
+    entry.clockSkewSeconds !== trust.limits?.clockSkewSeconds
+  ) {
+    return undefined;
+  }
+  const expiresMs = entry.principal.expiresAt.getTime();
+  if (expiresMs <= nowMs) return undefined;
+  if (entry.asymmetric) {
+    if (
+      entry.iatMs === undefined ||
+      entry.clockSkewSeconds === undefined ||
+      entry.maxLifetimeSeconds === undefined ||
+      entry.iatMs > nowMs + entry.clockSkewSeconds * 1000 ||
+      expiresMs - entry.iatMs > entry.maxLifetimeSeconds * 1000
+    ) {
+      return undefined;
+    }
+  }
+  return clonePrincipal(entry.principal);
 }
 
 export function createEdgeContext(options: EdgeContextOptions): (req: EdgeRequest) => Context {
@@ -308,7 +406,43 @@ export function createEdgeContext(options: EdgeContextOptions): (req: EdgeReques
     const region = header('x-intafaced-region') ?? 'XX';
     const rawPrincipal = header(EDGE_PRINCIPAL_HEADER);
     const principalSignature = header(EDGE_SIGNATURE_HEADER);
-    const { principal } = verifyForwardedPrincipal(rawPrincipal, principalSignature, trust, new Date(), region);
+    const now = new Date();
+    const cached = readCachedPrincipal({
+      headersObj: req.headers,
+      raw: rawPrincipal,
+      sig: principalSignature,
+      region,
+      trust,
+      nowMs: now.getTime(),
+    });
+    let principal: Principal | null;
+    if (cached !== undefined) {
+      principal = cached;
+    } else {
+      const verified = verifyForwardedPrincipalInternal({
+        raw: rawPrincipal,
+        signature: principalSignature,
+        trust,
+        now,
+        region,
+      });
+      principal = verified.principal;
+      if (principal && rawPrincipal && principalSignature) {
+        const asymmetric = principalSignature.startsWith(ED25519_PREFIX);
+        verifiedPrincipalByHeaders.set(req.headers, {
+          raw: rawPrincipal,
+          sig: principalSignature,
+          region,
+          asymmetric,
+          hmacSecret: trust.hmacSecret,
+          publicKey: trust.publicKey,
+          maxLifetimeSeconds: trust.limits?.maxLifetimeSeconds,
+          clockSkewSeconds: trust.limits?.clockSkewSeconds,
+          iatMs: verified.iatMs,
+          principal: clonePrincipal(principal),
+        });
+      }
+    }
 
     const traceparent = header('traceparent');
 
