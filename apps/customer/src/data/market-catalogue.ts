@@ -3,6 +3,7 @@ import { useDataEnv, useMarkets, useSource, useTickers } from './hooks';
 import { tickerSource, type IntervalOption } from './queries';
 import type { Loadable, MarketRow, TickerRow } from './types';
 import {
+  onDesk,
   useVenueMarketStates,
   useVenueMarketStatesIf,
   useVenueTickers,
@@ -31,6 +32,13 @@ export function venuePrices(read: Loadable<VenueTickersRead>): Tickers {
   return rows.length === 0
     ? { status: 'empty' }
     : { status: 'ready', asOf: read.asOf, data: Object.fromEntries(rows.map((r) => [r.symbol, r])) };
+}
+
+/** The same prices as the trade desk counts them ({@link onDesk}). */
+export function deskPrices(read: Loadable<VenueTickersRead>): Tickers {
+  const prices = venuePrices(read);
+  if (prices.status !== 'ready') return prices;
+  return { ...prices, data: Object.fromEntries(Object.values(prices.data).map((row) => [row.symbol, onDesk(row)])) };
 }
 
 export function pickSource(

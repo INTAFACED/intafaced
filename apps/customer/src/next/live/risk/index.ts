@@ -8,6 +8,8 @@ import { markets, quotes } from '../market';
 import { derive, has, live, map, type Get } from '../store';
 import { dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
 import { supposed } from './suppose';
+import { reading as readingOf } from './own';
+import { walkOf } from './walk';
 
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 
@@ -47,7 +49,13 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
   };
   const reading: Get = (one) => one.read();
   const dangers: Live<readonly Danger[]> = live(whose, (get) => map(atRisk(get), (own) => dangersOf(around(get, own))));
-  const leaving: Live<Leaving> = live(whose, (get) => map(atRisk(get), (own) => leavingOf(around(get, own))));
+  const leaving: Live<Leaving> = live(whose, (get) =>
+    map(atRisk(get), (account) => {
+      const about = around(get, account);
+      const own = readingOf(get, about);
+      return { ...leavingOf(about), ...(own ? { walk: walkOf(own) } : {}) };
+    }),
+  );
   const now = derive(atRisk);
   /** The account once this trade is through. Null: it isn't one, or what it does isn't all known. */
   const after = (draft: Draft | null | undefined): After | null => {

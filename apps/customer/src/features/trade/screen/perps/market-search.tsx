@@ -9,6 +9,7 @@ import type { DeskKind } from './layouts';
 import { assetName, marketsCopy } from '../markets/copy';
 import { deskMarketsCopy } from './markets-copy';
 import { LiveMark } from './live-price';
+import { SinceClose } from './SinceClose';
 import { useHeldMarkets } from './market-figures';
 import { coinNameOf, deskPathOf, marketHits, type SearchFilter, type SearchHit } from './markets-logic';
 import './markets.css';
@@ -21,6 +22,7 @@ export interface HitFigures {
   price: string | null;
   dayChangePct: string | null;
   dayOpen: string | null;
+  closedAt: string | null;
 }
 
 export function MarketSearch({
@@ -267,6 +269,7 @@ function HitPrice({ price, figures }: { price: string | null; figures: HitFigure
     <span className="pdm-hit-figures">
       <span className="lt-num">{displayAmount(price)}</span>
       <Pct value={pct === null ? null : fmtPct(pct)} />
+      <SinceClose at={figures.closedAt} />
     </span>
   );
 }

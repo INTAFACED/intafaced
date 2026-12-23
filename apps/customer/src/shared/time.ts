@@ -130,6 +130,14 @@ export function weekdayShort(at: When, zone: Zone = shown): string {
   return Number.isNaN(ms) ? NO_TIME : partsOf(ms, zoneOf(at, zone)).weekday;
 }
 
+/** New York's own clock, as "Tue 16:00". Where a stock's day ends doesn't move with the reader's zone. */
+export function newYorkTime(at: When): string {
+  const ms = instant(at);
+  if (Number.isNaN(ms)) return NO_TIME;
+  const p = partsOf(ms, 'America/New_York');
+  return `${p.weekday} ${p.hour}:${p.minute}`;
+}
+
 export function weekdayLong(at: When, zone: Zone = shown): string {
   const ms = instant(at);
   if (Number.isNaN(ms)) return NO_TIME;

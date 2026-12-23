@@ -9,11 +9,11 @@ import {
   fmtUsd,
   UNKNOWN,
   useVenueDays,
+  deskPrices,
   useAtVenueMark,
   useVenueMark,
   useVenueTickers,
   useVenueYear,
-  venuePrices,
 } from '../../../../data';
 import type { VenueMarket } from '../../venue-api';
 import { VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
@@ -36,6 +36,7 @@ import { useApi } from '../../../session';
 import { useResource } from '../../../../shared/resource';
 import './redesign-panels.css';
 import './scanner.css';
+import { SinceClose } from './SinceClose';
 import { deskName } from '../../venue/desk-name';
 
 const TABS = ['Summary', 'Volatility', 'Fundamentals', 'Contract', 'Whos trading'] as const;
@@ -52,7 +53,7 @@ export function DeskAsset({ market, toTicket }: { market: VenueMarket; toTicket:
   useWhenSet<Tab>(whos ? 'Whos trading' : null, setTab);
   const { symbol } = market;
   const read = useVenueTickers();
-  const tickers = useMemo(() => venuePrices(read), [read]);
+  const tickers = useMemo(() => deskPrices(read), [read]);
   const ticker = useAtVenueMark(tickers.status === 'ready' ? tickers.data[symbol] : undefined);
   const venue = useVenueApi();
   const best = useVenueRead((signal) => venue.bestPrices(symbol, signal), `best:${symbol}`, VENUE_POLL_MS);
@@ -79,11 +80,19 @@ export function DeskAsset({ market, toTicket }: { market: VenueMarket; toTicket:
         <div className="scan-price lt-num">{price(mark)}</div>
         <div className="scan-change lt-num" data-sign={direction(change) ?? undefined}>
           {change === null ? (
-            t(`Change ${missingOf(tickers.status)}`)
+            ticker?.sinceClose ? (
+              <>
+                <span>{UNKNOWN}</span>
+                <SinceClose at={ticker.sinceClose.at} />
+              </>
+            ) : (
+              t(`Change ${missingOf(tickers.status)}`)
+            )
           ) : (
             <>
               <DeskIcon name="triangle" />
               <span>{ticker?.change24h ? `${price(ticker.change24h)} (${fmtPct(change)})` : fmtPct(change)}</span>
+              <SinceClose at={ticker?.sinceClose?.at} />
             </>
           )}
         </div>
