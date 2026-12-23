@@ -501,7 +501,7 @@ export function RoutedReview({
   const start = useKeyboardStart(
     byKey,
     stood && !blocked && !warned && !holds.asks && hold.ticks === null && approved && chosen !== null && result === null,
-    () => (!stood || busy || chosen === null || result !== null ? null : unsent),
+    () => (busy || chosen === null || result !== null ? null : stood ? unsent : 'too early'),
   );
   return (
     <Sheet
