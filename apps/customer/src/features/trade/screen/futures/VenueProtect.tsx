@@ -27,6 +27,7 @@ import {
   type VenuePosition,
   type VenuePreview,
 } from '../../venue-api';
+import { LateStop } from './late-stop';
 import { lostStop, ofOpenPosition } from './lost-stop';
 import {
   AsOfLine,
@@ -52,7 +53,7 @@ import { smallestWords, underSmallestOrder } from './smallest-order';
 import { samePrice } from './exit-figures';
 import { exitMoved } from './accepted-moves';
 import { ArmReview, DropReview, MoveReview, RevokeReview, type ArmFacts, type MoveFacts, type RevokeFacts } from './ProtectReview';
-import { isEngineStopOf, isStopOf, samePosition, stopsLost } from './stop-cover';
+import { isEngineStopOf, isStopOf, sameJudgement, samePosition, stopsLost } from './stop-cover';
 import { exitAnswered, exitUnanswered } from './unanswered-exits';
 import { notSentTwice, protectionNow, signExitOnce, useArmReview, useDropReview } from './exit-reviews';
 import {
@@ -64,6 +65,7 @@ import {
   movedSize,
   protectionClientId,
   sizeToClose,
+  stopStandsAt,
   whereItRests,
 } from './venue-protect-logic';
 import { PracticeMark } from '../../../../shared/PracticeMark';
@@ -398,7 +400,8 @@ export function ProtectDialog({
         samePrice(p.triggerPrice, was.protection.triggerPrice) &&
         (p.limitPrice ?? null) === (was.protection.limitPrice ?? null) &&
         samePrice(p.quantity, was.protection.quantity) &&
-        samePosition(was.position, now.position);
+        samePosition(was.position, now.position) &&
+        sameJudgement(was.position, now.position, stopStandsAt(was.request, was.position));
       if (!same) return 'changed';
       const crossed = await refusalOnMarkNow(p, was.request.triggerPrice);
       return crossed ? { why: crossed.message } : 'same';
@@ -533,6 +536,7 @@ export function ProtectDialog({
                     protection={p}
                     position={position}
                     base={deskName(market.baseAsset)}
+                    tick={market.tickSize}
                     move={askMove}
                     moved={movedOf[p.id] ?? null}
                     cancel={askDrop}
@@ -572,6 +576,7 @@ function ProtectionItem({
   protection: p,
   position,
   base,
+  tick,
   move,
   moved,
   cancel,
@@ -582,6 +587,7 @@ function ProtectionItem({
   protection: ProtectionView;
   position: VenuePosition | null;
   base: string;
+  tick: string;
   move: (p: ProtectionView, trigger: string) => void;
   moved: Refusal | null;
   cancel: (p: ProtectionView) => void;
@@ -621,6 +627,7 @@ function ProtectionItem({
       {covers ? (
         <p>{covers.whole ? t('Covers whole') : t('Covers part', { covers: covers.covers, of: covers.of, rest: covers.rest })}</p>
       ) : null}
+      {live && p.role === 'stop_loss' ? <LateStop held={position} stop={p.currentTrigger ?? p.triggerPrice} tick={tick} /> : null}
       {p.status === 'failed' ? (
         <>
           <p className="lt-callout lt-callout-bad">{t('Item failed', { failure: p.failure ?? '' })}</p>
