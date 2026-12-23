@@ -753,6 +753,16 @@ function closePart(percent: string): number | null {
   return part >= 1 && part <= 100 ? part : null;
 }
 
+/** What became of a close. It stands under its row, where it can end below the edge of the panel, so each new one brings itself into view. */
+function CloseSays({ children, ...line }: { children: string; role: string; className?: string; 'data-testid': string }) {
+  const reveal = useReveal<HTMLParagraphElement>(children, { onMount: true });
+  return (
+    <p {...line} ref={reveal}>
+      {children}
+    </p>
+  );
+}
+
 export function CloseControl({
   position,
   old,
@@ -942,7 +952,6 @@ export function CloseControl({
     return order.status === 'filled' ? v('Outcome filled') : v('Read back', { status: word(v, 'status', order.status) });
   }
   const sentEnd = result && settled.find(({ close }) => close.intent.clientOrderKey === result.key);
-  const revealEnd = useReveal<HTMLParagraphElement>(sentEnd?.order.status ?? '');
 
   const notes = (
     <>
@@ -957,9 +966,9 @@ export function CloseControl({
         </p>
       ) : null}
       {refused ? (
-        <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-close-refused">
+        <CloseSays className="lt-callout lt-callout-bad" role="alert" data-testid="venue-close-refused">
           {refused}
-        </p>
+        </CloseSays>
       ) : null}
       {market === null ? (
         <p className="lt-quiet" data-testid="venue-close-unlisted">
@@ -967,29 +976,29 @@ export function CloseControl({
         </p>
       ) : null}
       {result ? (
-        <p role="status" data-testid="venue-close-outcome" ref={revealEnd}>
+        <CloseSays role="status" data-testid="venue-close-outcome">
           {t('Close sent', {
             amount: shown(displayAmount(result.amount)),
             asset: result.asset,
             outcome: sentEnd ? endSaid(sentEnd.order) : outcomeText(v, result.result),
           })}
-        </p>
+        </CloseSays>
       ) : null}
       {settled
         .filter(({ close }) => close.intent.clientOrderKey !== saidNow)
         .map(({ close, order }) => (
-          <p key={close.intent.clientOrderKey} role="status" data-testid="venue-close-settled">
+          <CloseSays key={close.intent.clientOrderKey} role="status" data-testid="venue-close-settled">
             {closeSaid(close, endSaid(order))}
-          </p>
+          </CloseSays>
         ))}
       {lost
         .filter((one) => one.state !== 'sending')
         .map((one) => (
           <Fragment key={one.intent.clientOrderKey}>
             {one.intent.clientOrderKey === saidNow ? null : (
-              <p role="status" data-testid="venue-close-unanswered">
+              <CloseSays role="status" data-testid="venue-close-unanswered">
                 {closeSaid(one, outcomeText(v, { kind: 'unknown', clientOrderId: one.clientOrderId, nonce: null }))}
-              </p>
+              </CloseSays>
             )}
             {one.clientOrderId ? (
               <ReadBack
