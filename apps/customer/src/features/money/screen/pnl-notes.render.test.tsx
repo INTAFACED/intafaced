@@ -230,3 +230,85 @@ it('follows an open position while the page is open, through a failed read and i
     vi.useRealTimers();
   }
 });
+
+// Catches: a total on this page that is a cent away from the parts beside it (#16829), after losses, gains, fees and funding in
+// several markets. Every amount is right by itself, so no type and no test of one amount sees that they don't add up.
+it('shows totals that are the sum of the parts beside them, to the cent', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date('2026-12-23T01:56:57.000Z') });
+  reads.book = { status: 'ready', data: { ...BOOK, assets: [], lots: [] } };
+  const at = '2026-12-23T01:00:00.000Z';
+  const closed = (fillId: string, symbol: string, realisedPnl: string) => ({
+    ...closing(symbol, realisedPnl, at),
+    fillId,
+    venueFee: '0.0344',
+  });
+  const positions = [position('0.0144'), { ...position('-0.0088'), symbol: 'ETH-PERP' }];
+  const fills = [
+    closed('a', 'BTC-PERP', '-0.3749'),
+    closed('b', 'BTC-PERP', '-0.1302'),
+    closed('c', 'ETH-PERP', '0.2148'),
+    closed('d', 'SOL-PERP', '-0.3149'),
+    closed('e', 'SOL-PERP', '0.0046'),
+  ];
+  const markets = ['BTC', 'ETH', 'SOL'].map((coin) => ({ ...MARKET, symbol: `${coin}-PERP`, baseAsset: coin }));
+  const api = createApiClient({
+    fetch: async (input) => {
+      const url = String(input);
+      if (url.includes('/venue/positions')) return venue(positions, at);
+      if (url.includes('/venue/fills')) return venue(fills, at);
+      if (url.includes('/venue/funding-payments'))
+        return venue([{ symbol: 'BTC-PERP', side: 'long', periodAt: at, amount: '-0.1482', asset: 'USDC' }], at);
+      if (url.includes('/venue/markets')) return venue(markets, at);
+      return new Response(null, { status: 503 });
+    },
+  });
+  const root = createRoot(document.body.appendChild(document.createElement('div')));
+  const cents = (text = '') => {
+    const amount = /[+−]?(<?)\$([\d,.]+)/.exec(text);
+    return amount === null || amount[1] === '<' ? 0 : Number(`${text.includes('−') ? '-' : ''}${amount[2]!.replace(/[,.]/g, '')}`);
+  };
+  const all = (selector: string) => [...document.querySelectorAll(selector)].map((cell) => cents(cell.textContent ?? ''));
+  const one = (selector: string) => all(selector)[0]!;
+  const sum = (amounts: readonly number[]) => amounts.reduce((a, b) => a + b, 0);
+  try {
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ userId: 'u-pnl', api }}>
+          <TestWalletProvider value={{ status: 'connected', address: '0x' + '1'.repeat(40) }}>
+            <Pnl />
+          </TestWalletProvider>
+        </TestSessionProvider>,
+      ),
+    );
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    const made = {
+      all: one('[data-figure="view"]'),
+      realised: one('[data-figure="realised"]'),
+      unrealised: one('[data-figure="unrealised"]'),
+    };
+    const totals = all('.pnl-statement tbody tr:not([data-part="result"]) td:last-child');
+    const coins = [...document.querySelectorAll('[data-coin]')].map((row) =>
+      [...row.querySelectorAll('td[data-num]')].map((cell) => cents(cell.textContent ?? '')),
+    );
+    const head = (label: string) => one(`[aria-label="${label}"] [data-testid="money-card__head"] .app-num`);
+    const closedRows = all('[aria-label="Closed"] li').length;
+
+    expect(made.all).toBe(-92);
+    expect(made.realised + made.unrealised).toBe(made.all);
+    expect(totals).toHaveLength(4);
+    expect(sum(totals)).toBe(made.all);
+    expect(one('.pnl-statement [data-part="result"] td')).toBe(made.all);
+    expect(coins).toHaveLength(3);
+    for (const [realised, unrealised, total] of coins) expect(realised! + unrealised!).toBe(total);
+    expect(sum(coins.map((coin) => coin[0]!))).toBe(totals[1]);
+    expect(sum(coins.map((coin) => coin[1]!))).toBe(totals[0]);
+    expect(sum(all('[data-perp] td:last-child'))).toBe(head('Open positions'));
+    expect(head('Open positions')).toBe(made.unrealised);
+    expect(closedRows).toBe(5);
+    expect(sum(all('[aria-label="Closed"] li'))).toBe(head('Closed'));
+    expect(head('Closed')).toBe(totals[1]);
+  } finally {
+    act(() => root.unmount());
+    vi.useRealTimers();
+  }
+});
