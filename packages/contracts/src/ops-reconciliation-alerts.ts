@@ -6,6 +6,7 @@ import {
   reconciliationSeveritySetSchema,
 } from './ledger-reconciliation.js';
 
+export const OPS_ALERT_FORBIDDEN = 'ops.alert_forbidden' as const;
 export const OPS_ALERT_NOT_FOUND = 'ops.alert_not_found' as const;
 export const OPS_ALERT_STATE_ILLEGAL = 'ops.alert_state_illegal' as const;
 export const OPS_ALERT_REPEAT_UNSET = 'ops.alert_repeat_unset' as const;

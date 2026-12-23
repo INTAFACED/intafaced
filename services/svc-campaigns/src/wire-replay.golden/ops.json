@@ -4,25 +4,8 @@
       "sample": "{\"name\":\"placeholder\",\"type\":\"placeholder\"}",
       "sample-nulls": "{\"name\":null,\"type\":null}"
     },
-    "ops.campaigns.distribution.plan": { "sample": "{\"campaignId\":\"placeholder\"}", "sample-nulls": "{\"campaignId\":null}" },
-    "ops.campaigns.distribution.run": {
-      "sample": "{\"campaignId\":\"placeholder\",\"reason\":\"placeholder\"}",
-      "sample-nulls": "{\"campaignId\":null,\"reason\":null}"
-    },
-    "ops.campaigns.draw.run": {
-      "sample": "{\"campaignId\":\"placeholder\",\"reason\":\"placeholder\"}",
-      "sample-nulls": "{\"campaignId\":null,\"reason\":null}"
-    },
-    "ops.campaigns.draw.settle": {
-      "sample": "{\"campaignId\":\"placeholder\",\"reason\":\"placeholder\"}",
-      "sample-nulls": "{\"campaignId\":null,\"reason\":null}"
-    },
     "ops.campaigns.get": { "sample": "{\"id\":\"placeholder\"}", "sample-nulls": "{\"id\":null}" },
     "ops.campaigns.list": { "sample": "null", "sample-nulls": "null" },
-    "ops.campaigns.pool.settle": {
-      "sample": "{\"campaignId\":\"placeholder\",\"day\":1,\"reason\":\"placeholder\"}",
-      "sample-nulls": "{\"campaignId\":null,\"day\":null,\"reason\":null}"
-    },
     "ops.campaigns.transition": {
       "sample": "{\"id\":\"placeholder\",\"action\":\"submit\",\"revision\":1}",
       "sample-nulls": "{\"id\":null,\"action\":null,\"revision\":null}"
@@ -42,12 +25,6 @@
       "sample-nulls": "{\"campaignId\":null,\"code\":null}"
     },
     "ops.campaigns.vouchers.list": { "sample": "{\"campaignId\":\"placeholder\"}", "sample-nulls": "{\"campaignId\":null}" },
-    "ops.drops.create": {
-      "sample": "{\"title\":\"placeholder\",\"count\":\"placeholder\",\"opensAt\":\"placeholder\"}",
-      "sample-nulls": "{\"title\":null,\"count\":null,\"opensAt\":null}"
-    },
-    "ops.drops.publish": { "sample": "{\"id\":\"placeholder\"}", "sample-nulls": "{\"id\":null}" },
-    "ops.list": { "sample": "null", "sample-nulls": "null" },
     "ops.payouts.board": { "sample": "{}", "sample-nulls": "{}" },
     "ops.payouts.list": { "sample": "{}", "sample-nulls": "{}" },
     "ops.pot.approve": { "sample": "{\"reference\":\"BTC\"}", "sample-nulls": "{\"reference\":null}" },
@@ -73,12 +50,7 @@
     "ops.risk.withhold": {
       "sample": "{\"rewardKey\":\"placeholder\",\"reason\":\"placeholder\"}",
       "sample-nulls": "{\"rewardKey\":null,\"reason\":null}"
-    },
-    "ops.seasons.create": {
-      "sample": "{\"name\":\"placeholder\",\"startsAt\":\"placeholder\",\"endsAt\":\"placeholder\"}",
-      "sample-nulls": "{\"name\":null,\"startsAt\":null,\"endsAt\":null}"
-    },
-    "ops.seasons.publish": { "sample": "{\"id\":\"placeholder\"}", "sample-nulls": "{\"id\":null}" }
+    }
   },
   "bodies": [
     "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.create\",\"requestId\":\"replay-request\"}}}",
@@ -90,42 +62,6 @@
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"name\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"type\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.create\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Unknown campaign type: placeholder [campaign.type_unknown]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.create\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"campaign.type_unknown\"}}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"name\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"type\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.create\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.plan\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Scope \\\"campaigns:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.plan\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.plan\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.plan\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.plan\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.plan\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"campaignId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.plan\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"replay stub: sql\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.plan\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"campaignId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.plan\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.run\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Scope \\\"campaigns:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.run\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.run\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.run\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.run\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.run\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"campaignId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.run\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"replay stub: sql\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.run\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"campaignId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.distribution.run\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.run\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Scope \\\"campaigns:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.run\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.run\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.run\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.run\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.run\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"campaignId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.run\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"replay stub: sql\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.run\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"campaignId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.run\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.settle\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Scope \\\"campaigns:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.settle\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.settle\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.settle\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.settle\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.settle\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"campaignId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.settle\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"replay stub: sql\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.settle\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"campaignId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.draw.settle\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.get\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Scope \\\"campaigns:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.get\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.get\",\"requestId\":\"replay-request\"}}}",
@@ -139,15 +75,6 @@
     "{\"error\":{\"message\":\"Scope \\\"campaigns:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.list\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
     "{\"error\":{\"message\":\"replay stub: sql\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.list\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.list\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
-    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.pool.settle\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Scope \\\"campaigns:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.pool.settle\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.pool.settle\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.pool.settle\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.pool.settle\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.pool.settle\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"campaignId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"day\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.pool.settle\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"replay stub: sql\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.pool.settle\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"campaignId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"day\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.pool.settle\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.transition\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Scope \\\"campaigns:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.transition\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.transition\",\"requestId\":\"replay-request\"}}}",
@@ -211,28 +138,6 @@
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"campaignId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.vouchers.list\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"replay stub: sql\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.vouchers.list\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"campaignId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.campaigns.vouchers.list\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"ops.drops.create\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Scope \\\"campaigns:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.drops.create\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.drops.create\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.drops.create\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.drops.create\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.drops.create\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"title\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"count\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"opensAt\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.drops.create\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"The drop count must be a whole number from 1 to 1000000 [drop.count_invalid]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.drops.create\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"drop.count_invalid\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"title\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"count\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"opensAt\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.drops.create\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"ops.drops.publish\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Scope \\\"campaigns:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.drops.publish\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.drops.publish\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.drops.publish\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.drops.publish\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.drops.publish\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"id\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.drops.publish\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"replay stub: sql.begin\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"ops.drops.publish\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"id\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.drops.publish\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"ops.list\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Scope \\\"campaigns:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.list\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
-    "{\"error\":{\"message\":\"replay stub: sql\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"ops.list\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.list\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
     "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"ops.payouts.board\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"Scope \\\"campaigns:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.payouts.board\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.payouts.board\",\"requestId\":\"replay-request\"}}}",
@@ -317,25 +222,7 @@
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.risk.withhold\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"rewardKey\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.risk.withhold\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"replay stub: sql.begin\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"ops.risk.withhold\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"rewardKey\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.risk.withhold\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"ops.seasons.create\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Scope \\\"campaigns:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.seasons.create\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.seasons.create\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.seasons.create\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.seasons.create\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.seasons.create\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"name\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"startsAt\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"endsAt\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.seasons.create\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"The season start is not an ISO time with an offset [campaigns.window_invalid]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.seasons.create\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"campaigns.window_invalid\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"name\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"startsAt\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"endsAt\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.seasons.create\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"stack\":\"<stack>\",\"path\":\"ops.seasons.publish\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"Scope \\\"campaigns:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.seasons.publish\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.seasons.publish\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"stack\":\"<stack>\",\"path\":\"ops.seasons.publish\",\"requestId\":\"replay-request\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.seasons.publish\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.seasons.publish\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"id\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.seasons.publish\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"replay stub: sql.begin\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"stack\":\"<stack>\",\"path\":\"ops.seasons.publish\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"id\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.seasons.publish\",\"requestId\":\"replay-request\"}}}"
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"rewardKey\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.risk.withhold\",\"requestId\":\"replay-request\"}}}"
   ],
   "answers": {
     "ops.campaigns.create": {
@@ -349,7 +236,7 @@
       "400 7": "sample all",
       "400 8": "sample-nulls all"
     },
-    "ops.campaigns.distribution.plan": {
+    "ops.campaigns.get": {
       "401 9": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
       "403 10": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
       "400 11": "absent all",
@@ -360,57 +247,57 @@
       "500 16": "sample all",
       "400 17": "sample-nulls all"
     },
-    "ops.campaigns.distribution.run": {
+    "ops.campaigns.list": {
       "401 18": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
       "403 19": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 20": "absent all",
-      "403 21": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 22": "null all",
-      "400 23": "wrong-type all",
-      "400 24": "empty all",
-      "500 25": "sample all",
-      "400 26": "sample-nulls all"
+      "500 20": "absent all | null all | wrong-type all | empty all | sample all | sample-nulls all",
+      "403 21": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US"
     },
-    "ops.campaigns.draw.run": {
-      "401 27": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 28": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 29": "absent all",
-      "403 30": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 31": "null all",
-      "400 32": "wrong-type all",
-      "400 33": "empty all",
-      "500 34": "sample all",
-      "400 35": "sample-nulls all"
+    "ops.campaigns.transition": {
+      "401 22": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
+      "403 23": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
+      "400 24": "absent all",
+      "403 25": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
+      "400 26": "null all",
+      "400 27": "wrong-type all",
+      "400 28": "empty all",
+      "500 29": "sample all",
+      "400 30": "sample-nulls all"
     },
-    "ops.campaigns.draw.settle": {
-      "401 36": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 37": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 38": "absent all",
-      "403 39": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 40": "null all",
-      "400 41": "wrong-type all",
-      "400 42": "empty all",
-      "500 43": "sample all",
-      "400 44": "sample-nulls all"
+    "ops.campaigns.trialPass.grant": {
+      "401 31": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
+      "403 32": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
+      "400 33": "absent all",
+      "403 34": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
+      "400 35": "null all",
+      "400 36": "wrong-type all",
+      "400 37": "empty all",
+      "500 38": "sample all",
+      "400 39": "sample-nulls all"
     },
-    "ops.campaigns.get": {
-      "401 45": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 46": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 47": "absent all",
-      "403 48": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 49": "null all",
-      "400 50": "wrong-type all",
-      "400 51": "empty all",
-      "500 52": "sample all",
-      "400 53": "sample-nulls all"
+    "ops.campaigns.update": {
+      "401 40": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
+      "403 41": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
+      "400 42": "absent all",
+      "403 43": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
+      "400 44": "null all",
+      "400 45": "wrong-type all",
+      "400 46": "empty all",
+      "400 47": "sample all",
+      "400 48": "sample-nulls all"
     },
-    "ops.campaigns.list": {
-      "401 54": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 55": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "500 56": "absent all | null all | wrong-type all | empty all | sample all | sample-nulls all",
-      "403 57": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US"
+    "ops.campaigns.validate": {
+      "401 49": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
+      "403 50": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
+      "400 51": "absent all",
+      "403 52": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
+      "400 53": "null all",
+      "400 54": "wrong-type all",
+      "400 55": "empty all",
+      "500 56": "sample all",
+      "400 57": "sample-nulls all"
     },
-    "ops.campaigns.pool.settle": {
+    "ops.campaigns.vouchers.deactivate": {
       "401 58": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
       "403 59": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
       "400 60": "absent all",
@@ -421,7 +308,7 @@
       "500 65": "sample all",
       "400 66": "sample-nulls all"
     },
-    "ops.campaigns.transition": {
+    "ops.campaigns.vouchers.issue": {
       "401 67": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
       "403 68": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
       "400 69": "absent all",
@@ -432,7 +319,7 @@
       "500 74": "sample all",
       "400 75": "sample-nulls all"
     },
-    "ops.campaigns.trialPass.grant": {
+    "ops.campaigns.vouchers.list": {
       "401 76": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
       "403 77": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
       "400 78": "absent all",
@@ -443,40 +330,42 @@
       "500 83": "sample all",
       "400 84": "sample-nulls all"
     },
-    "ops.campaigns.update": {
+    "ops.payouts.board": {
       "401 85": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
       "403 86": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
       "400 87": "absent all",
       "403 88": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
       "400 89": "null all",
       "400 90": "wrong-type all",
-      "400 91": "empty all",
-      "400 92": "sample all",
-      "400 93": "sample-nulls all"
+      "500 91": "empty all | sample all | sample-nulls all"
     },
-    "ops.campaigns.validate": {
-      "401 94": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 95": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 96": "absent all",
-      "403 97": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 98": "null all",
-      "400 99": "wrong-type all",
-      "400 100": "empty all",
-      "500 101": "sample all",
-      "400 102": "sample-nulls all"
+    "ops.payouts.list": {
+      "401 92": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
+      "403 93": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
+      "400 94": "absent all",
+      "403 95": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
+      "400 96": "null all",
+      "400 97": "wrong-type all",
+      "500 98": "empty all | sample all | sample-nulls all"
     },
-    "ops.campaigns.vouchers.deactivate": {
-      "401 103": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 104": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 105": "absent all",
-      "403 106": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 107": "null all",
-      "400 108": "wrong-type all",
-      "400 109": "empty all",
-      "500 110": "sample all",
-      "400 111": "sample-nulls all"
+    "ops.pot.approve": {
+      "401 99": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
+      "403 100": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
+      "400 101": "absent all",
+      "403 102": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
+      "400 103": "null all",
+      "400 104": "wrong-type all",
+      "400 105": "empty all",
+      "412 106": "sample all",
+      "400 107": "sample-nulls all"
     },
-    "ops.campaigns.vouchers.issue": {
+    "ops.pot.list": {
+      "401 108": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
+      "403 109": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
+      "500 110": "absent all | null all | wrong-type all | empty all | sample all | sample-nulls all",
+      "403 111": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US"
+    },
+    "ops.pot.request": {
       "401 112": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
       "403 113": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
       "400 114": "absent all",
@@ -484,10 +373,10 @@
       "400 116": "null all",
       "400 117": "wrong-type all",
       "400 118": "empty all",
-      "500 119": "sample all",
+      "412 119": "sample all",
       "400 120": "sample-nulls all"
     },
-    "ops.campaigns.vouchers.list": {
+    "ops.risk.case": {
       "401 121": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
       "403 122": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
       "400 123": "absent all",
@@ -498,7 +387,7 @@
       "500 128": "sample all",
       "400 129": "sample-nulls all"
     },
-    "ops.drops.create": {
+    "ops.risk.decideAppeal": {
       "401 130": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
       "403 131": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
       "400 132": "absent all",
@@ -506,154 +395,47 @@
       "400 134": "null all",
       "400 135": "wrong-type all",
       "400 136": "empty all",
-      "400 137": "sample all",
+      "500 137": "sample all",
       "400 138": "sample-nulls all"
     },
-    "ops.drops.publish": {
+    "ops.risk.queue": {
       "401 139": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
       "403 140": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 141": "absent all",
-      "403 142": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 143": "null all",
-      "400 144": "wrong-type all",
-      "400 145": "empty all",
-      "500 146": "sample all",
-      "400 147": "sample-nulls all"
+      "500 141": "absent all | null all | wrong-type all | empty all | sample all | sample-nulls all",
+      "403 142": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US"
     },
-    "ops.list": {
-      "401 148": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 149": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "500 150": "absent all | null all | wrong-type all | empty all | sample all | sample-nulls all",
-      "403 151": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US"
+    "ops.risk.revoke": {
+      "401 143": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
+      "403 144": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
+      "400 145": "absent all",
+      "403 146": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
+      "400 147": "null all",
+      "400 148": "wrong-type all",
+      "400 149": "empty all",
+      "412 150": "sample all",
+      "400 151": "sample-nulls all"
     },
-    "ops.payouts.board": {
+    "ops.risk.signal": {
       "401 152": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
       "403 153": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
       "400 154": "absent all",
       "403 155": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
       "400 156": "null all",
       "400 157": "wrong-type all",
-      "500 158": "empty all | sample all | sample-nulls all"
-    },
-    "ops.payouts.list": {
-      "401 159": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 160": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 161": "absent all",
-      "403 162": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 163": "null all",
-      "400 164": "wrong-type all",
-      "500 165": "empty all | sample all | sample-nulls all"
-    },
-    "ops.pot.approve": {
-      "401 166": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 167": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 168": "absent all",
-      "403 169": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 170": "null all",
-      "400 171": "wrong-type all",
-      "400 172": "empty all",
-      "412 173": "sample all",
-      "400 174": "sample-nulls all"
-    },
-    "ops.pot.list": {
-      "401 175": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 176": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "500 177": "absent all | null all | wrong-type all | empty all | sample all | sample-nulls all",
-      "403 178": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US"
-    },
-    "ops.pot.request": {
-      "401 179": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 180": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 181": "absent all",
-      "403 182": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 183": "null all",
-      "400 184": "wrong-type all",
-      "400 185": "empty all",
-      "412 186": "sample all",
-      "400 187": "sample-nulls all"
-    },
-    "ops.risk.case": {
-      "401 188": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 189": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 190": "absent all",
-      "403 191": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 192": "null all",
-      "400 193": "wrong-type all",
-      "400 194": "empty all",
-      "500 195": "sample all",
-      "400 196": "sample-nulls all"
-    },
-    "ops.risk.decideAppeal": {
-      "401 197": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 198": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 199": "absent all",
-      "403 200": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 201": "null all",
-      "400 202": "wrong-type all",
-      "400 203": "empty all",
-      "500 204": "sample all",
-      "400 205": "sample-nulls all"
-    },
-    "ops.risk.queue": {
-      "401 206": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 207": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "500 208": "absent all | null all | wrong-type all | empty all | sample all | sample-nulls all",
-      "403 209": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US"
-    },
-    "ops.risk.revoke": {
-      "401 210": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 211": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 212": "absent all",
-      "403 213": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 214": "null all",
-      "400 215": "wrong-type all",
-      "400 216": "empty all",
-      "412 217": "sample all",
-      "400 218": "sample-nulls all"
-    },
-    "ops.risk.signal": {
-      "401 219": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 220": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 221": "absent all",
-      "403 222": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 223": "null all",
-      "400 224": "wrong-type all",
-      "400 225": "empty all",
-      "500 226": "sample all",
-      "400 227": "sample-nulls all"
+      "400 158": "empty all",
+      "500 159": "sample all",
+      "400 160": "sample-nulls all"
     },
     "ops.risk.withhold": {
-      "401 228": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 229": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 230": "absent all",
-      "403 231": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 232": "null all",
-      "400 233": "wrong-type all",
-      "400 234": "empty all",
-      "500 235": "sample all",
-      "400 236": "sample-nulls all"
-    },
-    "ops.seasons.create": {
-      "401 237": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 238": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 239": "absent all",
-      "403 240": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 241": "null all",
-      "400 242": "wrong-type all",
-      "400 243": "empty all",
-      "400 244": "sample all",
-      "400 245": "sample-nulls all"
-    },
-    "ops.seasons.publish": {
-      "401 246": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
-      "403 247": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
-      "400 248": "absent all",
-      "403 249": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
-      "400 250": "null all",
-      "400 251": "wrong-type all",
-      "400 252": "empty all",
-      "500 253": "sample all",
-      "400 254": "sample-nulls all"
+      "401 161": "absent anon | absent svc-trade | absent svc-edge | null anon | null svc-trade | null svc-edge | wrong-type anon | wrong-type svc-trade | wrong-type svc-edge | empty anon | empty svc-trade | empty svc-edge | sample anon | sample svc-trade | sample svc-edge | sample-nulls anon | sample-nulls svc-trade | sample-nulls svc-edge",
+      "403 162": "absent no-scope | null no-scope | wrong-type no-scope | empty no-scope | sample no-scope | sample-nulls no-scope",
+      "400 163": "absent all",
+      "403 164": "absent all-US | null all-US | wrong-type all-US | empty all-US | sample all-US | sample-nulls all-US",
+      "400 165": "null all",
+      "400 166": "wrong-type all",
+      "400 167": "empty all",
+      "500 168": "sample all",
+      "400 169": "sample-nulls all"
     }
   }
 }

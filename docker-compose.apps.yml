@@ -1691,8 +1691,7 @@ services:
       svc-ledger:
         condition: service_healthy
 
-  # Seasons, limited drops and the TGE claim (RC-campaigns-04/-05). Holds no balance, imports no ledger recipe.
-  # A blank TGE schedule refuses every TGE claim launch.schedule_unset; never a default date.
+  # Campaigns, their tasks, vouchers and rewards. Holds no balance.
   svc-campaigns:
     <<: *app
     container_name: intafaced-svc-campaigns
@@ -1701,7 +1700,6 @@ services:
       <<: [*service-env, *edge-verify]
       SERVICE_NAME: svc-campaigns
       HTTP_PORT: '4024'
-      CAMPAIGNS_TGE_SCHEDULE_JSON: ${CAMPAIGNS_TGE_SCHEDULE_JSON:-}
       # Role svc_campaigns and schema campaigns come from postgres-init; migrate-all applies the drizzle files.
       # Blank DATABASE_POOL_MAX (x-service-env) refuses boot. Never invent a pool size.
       DATABASE_URL: postgres://svc_campaigns:${SVC_CAMPAIGNS_DB_PASSWORD:-svc_campaigns}@postgres:5432/intafaced

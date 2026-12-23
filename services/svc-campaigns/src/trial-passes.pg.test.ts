@@ -132,13 +132,13 @@ describe.skipIf(!available)('trial pass campaigns', () => {
     expect(await codeOf(service.grant('cmp_none', ANN, { actor: A, reason: 'TEST' }))).toBe('campaign.unknown');
     const draft = await campaigns.create({ definition: definition(), actor: A });
     expect(await codeOf(service.grant(draft.id, ANN, { actor: A, reason: 'TEST' }))).toBe('campaign.unknown');
-    const pool = await live({
-      type: 'pool',
+    const task = await live({
+      type: 'task',
       trialPass: null,
       budget: { asset: 'USDC', limit: '10' },
-      pool: { activityAsset: 'USDC', dailySlice: '1', perUserCap: '0.5', minBalance: '10', daySeconds: 600 },
+      reward: { asset: 'USDC', amount: '1' },
     });
-    expect(await codeOf(service.grant(pool.id, ANN, { actor: A, reason: 'TEST' }))).toBe('campaigns.not_trial_pass');
+    expect(await codeOf(service.grant(task.id, ANN, { actor: A, reason: 'TEST' }))).toBe('campaigns.not_trial_pass');
     const ended = await live({
       startsAt: '2020-01-01T00:00:00.000Z',
       endsAt: '2090-01-01T00:00:00.000Z',

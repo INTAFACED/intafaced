@@ -195,13 +195,15 @@ export function MyRequests({ requests }: { requests: ReturnType<typeof useMyRequ
   );
 }
 
-export function useServiceStatus(): { word: string; works: boolean } {
+/** `known` is false while nothing measures the platform: Help then links to Status and says nothing about its state. */
+export function useServiceStatus(): { word: string; works: boolean; known: boolean } {
   const { t } = copy.useCopy();
   const { api } = useSession();
   const { resource } = useResource((signal) => api.call(NOTIFY_STATUS_PAGE_READ, undefined, { signal }), 'help-status');
-  if (resource.status === 'loading') return { word: t('statusReading'), works: false };
-  if (resource.status === 'failed') return { word: t('statusUnread'), works: false };
-  return { word: t(`status_${resource.data.overall}`), works: resource.data.overall === 'operational' };
+  if (resource.status === 'loading') return { word: t('statusReading'), works: false, known: true };
+  if (resource.status === 'failed') return { word: t('statusUnread'), works: false, known: true };
+  const { overall } = resource.data;
+  return { word: t(`status_${overall}`), works: overall === 'operational', known: overall !== 'none_defined' };
 }
 
 const lead = (name: IconName): ReactNode => <Icon name={name} small />;
@@ -269,7 +271,7 @@ export function TalkToAPerson({
             size="one"
             lead={lead('pulse')}
             name={t('status')}
-            trailing={<StatusWord tone={status.works ? 'done' : 'waiting'}>{status.word}</StatusWord>}
+            trailing={status.known ? <StatusWord tone={status.works ? 'done' : 'waiting'}>{status.word}</StatusWord> : undefined}
             href="/status"
             chevron
           />

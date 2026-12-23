@@ -153,7 +153,8 @@ const row = (over: Partial<StatusPageRead['components'][number]>): StatusPageRea
 });
 
 describe('/status components', () => {
-  it('with no component defined says so and shows no overall banner', () => {
+  // Catches: Status telling a customer about settings that aren't made, or offering a badge of nothing (#16622); only the page read decides it, so types and lint miss it.
+  it('with no component defined leaves the measured parts out and shows no overall banner', () => {
     pageLoad = {
       status: 'ready',
       asOf: 1,
@@ -162,7 +163,10 @@ describe('/status components', () => {
       }),
     };
     const html = renderToString(<StatusPage />);
-    expect(html).toContain('No components are set');
+    expect(html).toContain('Trading modes');
+    expect(html).not.toContain('Components');
+    expect(html).not.toContain('Badge');
+    expect(html).not.toMatch(/\bnot set\b|\bare set\b|measured/i);
     expect(html).not.toContain('data-testid="status-overall"');
     expect(html).not.toContain('operational');
   });
@@ -207,7 +211,7 @@ describe('/status components', () => {
     );
     expect(alpha.replace(/<!-- -->/g, '')).toContain('Reading from TEST probe at 2026-10-23 11:59 UTC');
   });
-  it('says the uptime window is not set and draws no strip', () => {
+  it('without an uptime window draws no strip and no uptime figure', () => {
     pageLoad = {
       status: 'ready',
       asOf: 1,
@@ -218,7 +222,8 @@ describe('/status components', () => {
       }),
     };
     const html = renderToString(<StatusPage />);
-    expect(html).toContain('Uptime window is not set');
+    expect(html).toContain('status-component-trading');
+    expect(html).not.toMatch(/not set|days up/i);
     expect(html).not.toContain('status-uptime-trading');
   });
   it('shows an incident with its timeline, newest first, and the affected component by name', async () => {
