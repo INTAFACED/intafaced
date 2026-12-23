@@ -1,3 +1,4 @@
+import { venuePositionSchema } from '@intafaced/contracts/trade-venue-door';
 import { describe, expect, it } from 'vitest';
 import { SCALE, dec } from '../../../data/decimal';
 import type { VenuePosition } from '../venue-api';
@@ -202,6 +203,15 @@ it('a missing stop is offered 3% away, or half way to the liquidation when that 
   expect(stopToOffer(btc({ liquidationPrice: { known: true, value: '96' } }))).toBe('98');
   expect(stopToOffer(btc({ side: 'short', liquidationPrice: { known: true, value: '110' } }))).toBe('103');
   expect(stopToOffer(btc({ liquidationPrice: { known: true, value: '101' } }))).toBeNull();
+});
+
+// Catches: a margin below zero refused by the app's own contract, and with it every position of that person.
+it('an isolated position whose winnings were taken out has a margin below zero: it is read, and still judged', () => {
+  const held = account('twoAccounts');
+  const taken = held.positions.find((position) => position.marginMode === 'isolated')!;
+  expect(venuePositionSchema.safeParse(taken).success).toBe(true);
+  expect(taken.margin).toBe('-3.765576');
+  expect([goes(held, taken, 996n), goes(held, taken, 1004n)]).toEqual([false, true]);
 });
 
 // Catches: a read that failed turned into a fact about the account.

@@ -110,25 +110,66 @@ test('"what can hurt me" names the late stop, agrees with the desk, and opens th
   expect(sent).toEqual([]);
 });
 
+const positionsPanel = (page) => page.locator('section.pd-panel[data-type="positions"]');
+
+/** Where every other part of the panel stands, with the button and without it. */
+const besideTheButton = (page) =>
+  positionsPanel(page).evaluate((panel) => {
+    const key = panel.querySelector('[data-testid="perps-what-can-hurt-me"]');
+    const rest = [...panel.querySelectorAll('*')].filter((el) => !key.contains(el) && !el.contains(key));
+    const stand = () =>
+      rest.map((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return `${el.tagName} ${[x, y, width, height].map(Math.round)}`;
+      });
+    const shown = stand();
+    key.style.display = 'none';
+    const hidden = stand();
+    key.style.display = '';
+    return { shown, hidden };
+  });
+
 // Catches: the button's words drawn over the chart above a narrow panel, or over the panel's own title and tabs.
-test('in the narrow panel of the Trade layout the button stands on the title’s line, clear of everything', async ({ page }) => {
+test('in the narrow panel of the Trade layout the button stands clear of everything, or leaves, at every width', async ({ page }) => {
   await openTradeDesk(page, 1440, 900, () => held(page));
-  const panel = page.locator('section.pd-panel[data-type="positions"]');
-  const button = panel.getByTestId('perps-what-can-hurt-me');
+  const button = positionsPanel(page).getByTestId('perps-what-can-hurt-me');
   await expect(button).toBeVisible();
   await picture(page, 'trade-layout-1440');
-  const [mine, body, tabs] = await Promise.all(
-    [button, panel.locator('.pd-panel-body'), panel.getByRole('group', { name: 'Positions' })].map((one) => one.boundingBox()),
-  );
-  const title = await panel.locator('[data-panel-title]').evaluate((el) => {
-    const words = document.createRange();
-    words.selectNodeContents(el);
-    return words.getBoundingClientRect().right;
+  for (const width of [1440, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    const { shown, hidden } = await besideTheButton(page);
+    expect(shown, `${width}: the panel’s own parts stand where they stood`).toEqual(hidden);
+    if (await button.isHidden()) continue;
+    const touched = await button.evaluate((key) => {
+      const panel = key.closest('.pd-panel');
+      const mine = key.getBoundingClientRect();
+      const body = panel.querySelector('.pd-panel-body').getBoundingClientRect();
+      const words = document.createRange();
+      words.selectNodeContents(panel.querySelector('[data-panel-title]'));
+      const others = [words, ...[...panel.querySelectorAll('button')].filter((one) => one !== key)].map((one) => [
+        one.textContent ?? String(one),
+        one.getBoundingClientRect(),
+      ]);
+      const meets = ([, box]) =>
+        box.width > 0 && box.left < mine.right && box.right > mine.left && box.top < mine.bottom && box.bottom > mine.top;
+      const inside = mine.left >= body.left && mine.right <= body.right && mine.top >= body.top && mine.bottom <= body.bottom;
+      return [...others.filter(meets).map(([name]) => name), ...(inside ? [] : ['the panel’s edge'])];
+    });
+    expect(touched, `${width}: what the button touches`).toEqual([]);
+  }
+});
+
+// Catches: a button that pushes the head's own keys aside, or stays between them when somebody drags the panel narrow.
+test('on Summit the button stands beside the head’s own keys, and leaves when the panel is dragged narrow', async ({ page }) => {
+  await openDesk(page, 1440, 900, () => held(page));
+  const button = positionsPanel(page).getByTestId('perps-what-can-hurt-me');
+  await expect(button).toBeVisible();
+  const { shown, hidden } = await besideTheButton(page);
+  expect(shown, 'the panel’s own parts stand where they stood').toEqual(hidden);
+  await positionsPanel(page).evaluate((panel) => {
+    panel.style.inlineSize = '26rem';
   });
-  expect(mine.x).toBeGreaterThan(title);
-  expect(mine.x + mine.width).toBeLessThanOrEqual(body.x + body.width);
-  expect(mine.y).toBeGreaterThanOrEqual(body.y);
-  expect(mine.y + mine.height).toBeLessThanOrEqual(tabs.y);
+  await expect(button).toBeHidden();
 });
 
 // Catches: a phone where the button is missing, the lines are cut off, or the fix opens nothing.

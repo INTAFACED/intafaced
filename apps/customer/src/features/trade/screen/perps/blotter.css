@@ -22,6 +22,15 @@
   margin-inline-end: 0.5rem;
   white-space: nowrap;
 }
+/* Summit's panel is as wide as the window, until somebody drags it narrow: then the head's own keys keep the room, and this one leaves. */
+.pd .summit-room [data-type='positions'] > .pd-panel-head {
+  container: positions-head / inline-size;
+}
+@container positions-head (width < 36rem) {
+  :root .pd-panel-head [data-testid='perps-what-can-hurt-me'] {
+    display: none;
+  }
+}
 /* A narrow panel's head has no room for the key's words, so it stands at the end of the title's line. */
 .pd-blotter[data-lit-segmented='tabs-line'] > [data-testid='perps-what-can-hurt-me'] {
   position: absolute;
