@@ -167,7 +167,7 @@ test('a database served custody on is kept aside once, so svc-ledger starts cust
   const { io, seen } = fakes(paths, { target: OLD });
   const end = await round(paths, io);
   assert.equal(end.state, 'up');
-  assert.deepEqual(seen.map((s) => s.step).slice(0, 3), ['stop', 'stop', 'launch'], 'stopped whole before the move, then launched');
+  assert.deepEqual(seen.map((s) => s.step).slice(0, 2), ['stop', 'launch'], 'stopped whole before the move, then launched');
   assert.equal(fs.existsSync(path.join(paths.state, 'data')), false, 'the custody-on database no longer serves');
   const kept = fs.readdirSync(paths.state).filter((n) => n.startsWith('data-custody-on-'));
   assert.equal(kept.length, 1);
