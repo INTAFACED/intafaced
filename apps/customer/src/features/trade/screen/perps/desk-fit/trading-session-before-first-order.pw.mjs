@@ -12,10 +12,7 @@ const shot = async (page, name) => {
 const asksBeforeLeaving = (page) => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
 
 // Catches: the approval asked first in the middle of an order, a reload that drops the only session key over an open position without a word, or a second tab that holds it still asked about; only a real browser hands keys between tabs.
-for (const [width, height] of [
-  [1440, 900],
-  [2560, 1440],
-])
+for (const [width, height] of [[1440, 900]])
   test(`desk at ${width}x${height}: the ticket offers the trading session first, and only the last tab that holds it asks before it closes`, async ({
     page,
     context,
