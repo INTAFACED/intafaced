@@ -106,7 +106,7 @@ export function useRowStop({
   const words = (symbol: string) => ({ symbol: deskName(marketOf(symbol)?.baseAsset ?? symbol) });
   const rowOf = (symbol: string) => table.current?.querySelector<HTMLElement>(`${ROW}[data-symbol="${CSS.escape(symbol)}"]`);
 
-  const facts = useExitFacts(owner, tick);
+  const facts = useExitFacts(owner, { tickSize: tick, lotSize: market?.lotSize });
   const sent = useExitSend(owner, orders, onDone);
   const review = useSendReview<ExitDraft, ExitReview>({
     scope: `row-stop:${owner}`,

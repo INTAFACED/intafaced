@@ -1,4 +1,4 @@
-export type { DrawingsApi } from './screen/drawings/useDrawings';
+export { dialogOverChart, type DrawingsApi } from './screen/drawings/useDrawings';
 export { AlertLevels } from './screen/alerts/ChartAlerts';
 export {
   BASIS_UNPUBLISHED,
