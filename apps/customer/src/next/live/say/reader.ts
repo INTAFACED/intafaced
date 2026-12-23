@@ -1018,6 +1018,8 @@ export function say(
   };
   const nothing = (): Said =>
     no('market', lacks(m!.kind === 'spot' ? `You have no ${m!.base} here.` : `You have no ${shortName(m!.id)} position.`));
+  // A coin that is owned is neither: "close hype short" never sells it.
+  if (holding && !p) return no('market', lacks(`You have no ${shortName(m.id)} ${holding}.`));
   if (holding && p && (p.dir === 1 ? 'long' : 'short') !== holding)
     return no(
       'market',

@@ -10,7 +10,7 @@ import { mul, ONE, parse, type Look, type Mine } from './seen';
 
 type Loose = Record<string, unknown>;
 interface Here {
-  as?: 'visitor' | 'new' | 'full';
+  as?: 'visitor' | 'new' | 'full' | 'owner';
   here?: MarketId;
   pasted?: boolean;
   lastRisk?: boolean;
@@ -87,7 +87,7 @@ function account({ as = 'full', first = [], lastRisk }: Here): Mine {
   const money = { equity: parse(as === 'full' ? '29212.63' : '10000'), free: parse(as === 'full' ? '22051.96' : '10000') };
   return {
     pos,
-    coins: as === 'full' ? [coin] : [],
+    coins: as === 'full' || as === 'owner' ? [coin] : [],
     orders: as === 'full' ? [{ market: 'BTC-PERP' }] : [],
     watch: ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'],
     setting: () => ({ lev: 5n * ONE, mode: 'cross' }),
@@ -228,6 +228,10 @@ describe('must not act on a misreading', () => {
   refuses('close half eth long', /no ETH long.*is a short/);
   refuses('close btc, long eth', /one|two/i);
   refuses('close btc and long', /one/i);
+  // Somebody who owns the coin and holds no position in it.
+  refuses('close hype short', /no HYPE.* short/, [], { as: 'owner' });
+  refuses('close hype long', /no HYPE.* long/, [], { as: 'owner' });
+  reads('close hype', { do: 'close', market: 'HYPE-USDC', share: '1', kind: 'market' }, { as: 'owner' });
   // Cancel takes both sides of a market, so one side alone is refused.
   refuses('cancel shorts', /all of them/i);
   refuses('cancel all longs', /all of them/i);
