@@ -4,8 +4,10 @@ import prettier from 'prettier';
 import { isEntry } from '../../../tooling/scripts/is-entry.mjs';
 
 const RECORD = /^export const ([A-Z][A-Z0-9_]*) = defineProcedure\(/gm;
-const LIST = /^(?:export )?const ([A-Z][A-Z0-9_]*) = \[([^\]]*)\]/gm;
-const CONSTANT = /\b[A-Z][A-Z0-9_]+\b/g;
+// A value made of records, in any form: a list, a typed or frozen one, a group with keys. `RECORD.input` is not the record.
+const HOLDER = /^(?:export )?const (\w+)\b(?!.*= defineProcedure\()([\s\S]*?);$/gm;
+const MEMBER = /\b[A-Z][A-Z0-9_]+\b(?!\.\w)/g;
+const WHOLE_FILE = /import \* as \w+ from '@intafaced\/[\w-]+\/([\w-]+)'/g;
 
 function sourceOf(dir, ending) {
   if (!existsSync(dir)) return '';
@@ -13,24 +15,26 @@ function sourceOf(dir, ending) {
   return files.map((file) => readFileSync(join(dir, file), 'utf8')).join('\n');
 }
 
-// A TypeScript server names the record it mounts, or a list that holds it. A Rust server holds the record's address.
+// A TypeScript server names the record it mounts, or a value that holds it, or imports its whole file. A Rust server holds
+// the record's address.
 function withoutDoor(found, texts, root) {
-  const lists = new Map();
-  for (const [, list, members] of texts.flatMap((text) => [...text.matchAll(LIST)]))
-    for (const name of members.match(CONSTANT) ?? []) lists.set(name, [...(lists.get(name) ?? []), list]);
+  const holders = new Map();
+  for (const [, holder, members] of texts.flatMap((text) => [...text.matchAll(HOLDER)]))
+    for (const name of members.match(MEMBER) ?? []) if (name !== holder) holders.set(name, [...(holders.get(name) ?? []), holder]);
   const servers = new Map();
   const serverOf = (service) => {
-    if (!servers.has(service))
-      servers.set(service, {
-        names: new Set(sourceOf(join(root, 'services', service, 'src'), '.ts').match(CONSTANT)),
-        rust: sourceOf(join(root, 'crates', service, 'src'), '.rs'),
-      });
+    if (!servers.has(service)) {
+      const text = sourceOf(join(root, 'services', service, 'src'), '.ts');
+      const files = [...text.matchAll(WHOLE_FILE)].map(([, file]) => `./${file}.js`);
+      servers.set(service, { names: new Set(text.match(/\w+/g)), files, rust: sourceOf(join(root, 'crates', service, 'src'), '.rs') });
+    }
     return servers.get(service);
   };
-  const isNamed = (names, name) => names.has(name) || (lists.get(name) ?? []).some((list) => isNamed(names, list));
-  return found.filter(({ name, services, path }) => {
+  const isNamed = (names, name, seen = new Set()) =>
+    names.has(name) || (!seen.has(name) && (holders.get(name) ?? []).some((holder) => isNamed(names, holder, seen.add(name))));
+  return found.filter(({ name, module, services, path }) => {
     const doors = services.map(serverOf);
-    return doors.length > 0 && !doors.some(({ names, rust }) => isNamed(names, name) || rust.includes(`"${path}"`));
+    return doors.length > 0 && !doors.some((s) => isNamed(s.names, name) || s.files.includes(module) || s.rust.includes(`"${path}"`));
   });
 }
 
