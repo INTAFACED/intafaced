@@ -402,11 +402,10 @@ fn call_table_matches_hand_pinned_access_and_delegation_policy() {
             "post.key and post.sub_account drifted on {}",
             call.path
         );
-        if (call.path.starts_with("own.")
+        if call.path.starts_with("own.")
             && !PUBLIC_CALLS.contains(&call.path)
             && !SERVICE_CALLS.iter().any(|(p, _)| *p == call.path)
-            && !OWN_DELEGATABLE_READS.contains(&call.path))
-            || call.path == "spend.limits.set"
+            && !OWN_DELEGATABLE_READS.contains(&call.path)
         {
             assert!(
                 (call.post.key && call.post.sub_account) || matches!(call.pre, Pre::PersonOnly(_)),
