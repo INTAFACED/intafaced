@@ -737,6 +737,15 @@ export function say(
   const partly = has.share.length > 0 || everything || only !== null || has.size.some((x) => x.unit === '%');
   // "sell half of it" closes; it doesn't go short.
   if ((selling || joined.length === 0) && has.share.length) joined.splice(0, 1, 'close');
+  // "close btc long" names what is held; it opens nothing. With a comma or an "and" it could be two things.
+  const holding =
+    joined.length === 2 &&
+    joined.includes('close') &&
+    verbs.every((v) => v.v === 'close' || ['long', 'short'].includes(v.t.low)) &&
+    !/[,;&]|\b(and|then)\b/i.test(line)
+      ? sides[0]!
+      : null;
+  if (holding) joined.splice(0, 2, 'close');
   if (joined.length > 1) return no('account', 'Enter one action per line.');
   let verb: Verb | null = joined[0] ?? null;
   const bought = verbs.some((v) => ['buy', 'sell', 'buying', 'selling'].includes(v.t.low));
@@ -1009,6 +1018,12 @@ export function say(
   };
   const nothing = (): Said =>
     no('market', lacks(m!.kind === 'spot' ? `You have no ${m!.base} here.` : `You have no ${shortName(m!.id)} position.`));
+  if (holding && p && (p.dir === 1 ? 'long' : 'short') !== holding)
+    return no(
+      'market',
+      `You have no ${shortName(m.id)} ${holding}. Your position is a ${holding === 'long' ? 'short' : 'long'}.`,
+      `close ${coin}`,
+    );
 
   if (verb === 'flip') {
     if (!p) return nothing();
