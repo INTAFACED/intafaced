@@ -1,4 +1,4 @@
-import { add, dec, fractionDigits, str, sub, ZERO, type Scaled } from '../../../../data/decimal';
+import { add, compare, dec, fractionDigits, str, sub, ZERO, type Scaled } from '../../../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
 import { closableSize, restingExits, samePrice } from './exit-figures';
 import { exitWrongSide } from './venue-protect-logic';
@@ -61,4 +61,22 @@ export function pointedExit(
   if (rest !== null) return { does: 'place', size: rest };
   const only = set.length === 1 ? set[0]! : null;
   return only?.venueClientOrderId ? { does: 'move', order: only } : { does: 'nothing', set: set.length };
+}
+
+/** The exit of that kind the market meets first on its way to a price, and before it. */
+export function firstExit(
+  position: Pick<VenuePosition, 'symbol' | 'side'>,
+  orders: readonly VenueOrder[],
+  side: PointedSide,
+  { price, mark }: { price: string; mark: string | null },
+): VenueOrder | null {
+  const [from, to] = [dec(mark), dec(price)];
+  if (from === null || to === null) return null;
+  const away = (at: Scaled) => (to > from ? sub(at, from) : sub(from, at));
+  const wayTo = (order: VenueOrder) => away(dec(order.trigger?.price) ?? from);
+  return (
+    restingExits(position, orders, side === 'target' ? 'take_profit' : 'stop_loss')
+      .filter((order) => wayTo(order) > ZERO && wayTo(order) < away(to))
+      .sort((a, b) => compare(wayTo(a), wayTo(b)))[0] ?? null
+  );
 }

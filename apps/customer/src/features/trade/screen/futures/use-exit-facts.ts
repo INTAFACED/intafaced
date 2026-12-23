@@ -7,12 +7,24 @@ import type { ExitReview, LineKind } from './ExitLineReview';
 import { closableSize, exitOf, samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
 import { targetSize, type TakeShare } from './point-price';
+import { onTheWay } from './pointed-path';
 import { closingSide, firesAtOnce, protectionClientId } from './venue-protect-logic';
 import { deskName } from '../../venue/desk-name';
 
 export type ExitDraft = { symbol: string; kind: LineKind; to: string; venueClientOrderId: string | null; share?: TakeShare };
 
-export function useExitFacts(owner: string, { tickSize, lotSize }: { tickSize: string | undefined; lotSize: string | undefined }) {
+/** The orders a review counted because they fill before its price, as they were then. */
+const countedIn = ({ position, to, size, order, orders }: ExitReview): string =>
+  onTheWay({ position, mark: position.markPrice, to, size, basis: null, orders: orders?.filter((one) => one !== order) ?? [] })
+    .met.map((one) => [one.venueClientOrderId ?? one.venueOrderId, one.remaining, one.price, one.trigger?.price].join(' '))
+    .join();
+
+export function useExitFacts(
+  owner: string,
+  { tickSize, lotSize }: { tickSize: string | undefined; lotSize: string | undefined },
+  /** Whether the review's result counts the orders that fill on the way to its price. */
+  { counts = false }: { counts?: boolean } = {},
+) {
   const { t } = exitLinesCopy.useCopy();
   const venue = useVenueApi();
   const counter = useRef(0);
@@ -23,7 +35,7 @@ export function useExitFacts(owner: string, { tickSize, lotSize }: { tickSize: s
     const { symbol } = ask;
     const held = p.data.value.find((x) => x.symbol === symbol && parseAmount(x.size) > 0n);
     if (!held) return { ok: false, why: t('Line position gone', { symbol: deskName(symbol) }) };
-    const facts = { kind: ask.kind, to: ask.to, position: held, readAt: o.data.asOf };
+    const facts = { kind: ask.kind, to: ask.to, position: held, orders: counts ? o.data.value : undefined, readAt: o.data.asOf };
     const role = ask.kind === 'target' || ask.kind === 'take' ? 'take_profit' : 'stop_loss';
     const placed = (size: string): ReviewRead<ExitReview> =>
       passed('mark') ?? {
@@ -62,6 +74,7 @@ export function useExitFacts(owner: string, { tickSize, lotSize }: { tickSize: s
       samePrice(was.size, is.size) &&
       samePrice(was.entryPrice, is.entryPrice) &&
       samePrice(reviewed.size, now.value.size) &&
+      countedIn(reviewed) === countedIn(now.value) &&
       (wasOrder === null ||
         (samePrice(wasOrder.trigger?.price, isOrder?.trigger?.price) &&
           samePrice(wasOrder.price, isOrder?.price) &&
