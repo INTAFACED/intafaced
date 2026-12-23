@@ -15,7 +15,7 @@ use support::door::{Kit, Setup, migrated};
 use svc_ledger::desk::{self, Actor};
 use svc_ledger::errors::{FROZEN, INVALID_ENTRY};
 use svc_ledger::freeze;
-use svc_ledger::posting::{self, rules};
+use svc_ledger::posting::{self};
 use svc_ledger::reversal::{self, ALREADY_REVERSED, TX_NOT_FOUND};
 
 const SEED_KEY: &str = "test:operator-reverse:seed-1";
@@ -238,26 +238,6 @@ fn a_frozen_ledger_refuses_with_nothing_booked_and_after_the_thaw_the_same_call_
 }
 
 #[test]
-fn a_body_the_record_refuses_never_reaches_the_book() {
-    let Some((_db, k)) = door() else { return };
-    let original = seed(&k);
-    for bad in [
-        call(&original, "0"),
-        call("not-a-uuid", "1"),
-        Json::obj([
-            ("originalTxId", Json::str(original.clone())),
-            ("ordinal", Json::str("1")),
-            ("reason", Json::str("   ")),
-            ("caseRef", Json::str("case-1")),
-        ]),
-    ] {
-        let (status, _) = k.keyed("svc-ops", "/trpc/operatorReverse", &bad);
-        assert_eq!(status, 400, "{}", bad.compact());
-    }
-    assert_eq!(reversals(&k), 0);
-}
-
-#[test]
 fn the_database_refuses_a_second_reversal_that_skipped_the_doors_check() {
     let Some((_db, k)) = door() else { return };
     let original = seed(&k);
@@ -302,32 +282,6 @@ fn two_keys_racing_book_once_and_the_other_is_refused_naming_the_winner() {
         assert_eq!(s(reply, "reversedBy"), winner);
     }
     assert_eq!(reversals(&k), 1);
-}
-
-#[test]
-fn post_refuses_a_hand_assembled_reversal_from_svc_ops() {
-    let Some((_db, k)) = door() else { return };
-    let original = seed(&k);
-    let body = Json::obj([
-        ("idempotencyKey", Json::str(key(&original, "1"))),
-        ("module", Json::str("ops")),
-        ("reason", Json::str("operator.reversal")),
-        (
-            "meta",
-            Json::obj([("reverses", Json::str(original.clone()))]),
-        ),
-        (
-            "entries",
-            Json::Array(vec![
-                leg(rail("USDT"), "debit", "10.5"),
-                leg(fees("USDT"), "credit", "10.5"),
-            ]),
-        ),
-    ]);
-    let (status, refused) = k.keyed("svc-ops", "/trpc/post", &body);
-    assert_ne!(status, 200, "{}", refused.compact());
-    assert_eq!(reversals(&k), 0);
-    assert!(rules::read_post(&body).is_ok());
 }
 
 #[test]

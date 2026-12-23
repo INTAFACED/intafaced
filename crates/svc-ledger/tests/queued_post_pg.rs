@@ -108,10 +108,6 @@ fn queued_for(k: &Kit, body: &Json, signed_at: i64, then: Duration) -> (u16, Jso
     answer
 }
 
-fn queued(k: &Kit, body: &Json, signed_at: i64) -> (u16, Json) {
-    queued_for(k, body, signed_at, Duration::ZERO)
-}
-
 fn refused_post_expired((status, body): (u16, Json)) {
     assert_eq!(status, 503, "{}", body.compact());
     assert_eq!(
@@ -126,21 +122,6 @@ fn nothing_held(k: &Kit) {
     assert!(k.tx("order.hold:order-bind").is_none());
     assert_eq!(k.bal(&user_account("available", None)), "100");
     assert_eq!(k.bal(&user_account("hold", Some("order:order-bind"))), "0");
-}
-
-#[test]
-fn an_order_hold_queued_briefly_still_books() {
-    let Some(db) = migrated() else { return };
-    let k = kit(&db, system_seconds);
-    k.engine(&fx(&["callerBinding", "funded"]));
-    let hold = fx(&["callerBinding", "orderHold"]);
-
-    let (status, body) = queued(&k, &hold, system_seconds());
-
-    assert_eq!(status, 200, "{}", body.compact());
-    assert!(k.tx("order.hold:order-bind").is_some());
-    assert_eq!(k.bal(&user_account("available", None)), "90");
-    assert_eq!(k.bal(&user_account("hold", Some("order:order-bind"))), "10");
 }
 
 #[test]

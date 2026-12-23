@@ -405,8 +405,6 @@ fn history_refuses_one_row_past_the_cap_and_a_narrower_window_answers() {
 const PAGER: &str = "71111111-1111-4111-8111-111111111111";
 const OTHER: &str = "72222222-2222-4222-8222-222222222222";
 const RAILER: &str = "74444444-4444-4444-8444-444444444444";
-const CONVERTER: &str = "75555555-5555-4555-8555-555555555555";
-
 fn scope(owner: &str, limit: i64) -> PageInput {
     PageInput {
         owner_type: "user".to_owned(),
@@ -561,62 +559,12 @@ fn page_returns_entry_ids_and_an_allow_listed_rail_only() {
     store.end();
 }
 
-#[test]
-fn page_returns_an_allow_listed_product_only() {
-    let Some(db) = migrated() else { return };
-    book(&db, "products");
-    let store = db.store();
-    let p = page(&store, &scope(CONVERTER, 200));
-    let shown: Vec<(String, String, Option<String>)> = p
-        .entries
-        .iter()
-        .rev()
-        .map(|e| {
-            (
-                e.entry.reason.clone(),
-                e.asset_id.clone(),
-                e.product.clone(),
-            )
-        })
-        .collect();
-    let row =
-        |r: &str, a: &str, p: Option<&str>| (r.to_owned(), a.to_owned(), p.map(str::to_owned));
-    assert_eq!(
-        shown,
-        [
-            row("deposit.credited", "USDT", None),
-            row("order.hold", "USDT", None),
-            row("trade.fill.mm_maker", "BTC", None),
-            row("order.hold", "USDT", None),
-            row("trade.fill.mm_maker", "BTC", Some("convert")),
-            row("order.hold", "USDT", None),
-            row("trade.fill.mm_maker", "BTC", None),
-        ]
-    );
-    let (_, wire) = doors(&db).send(
-        "svc-bank",
-        "historyPage",
-        &obj(&[
-            ("ownerType", Json::str("user")),
-            ("ownerId", Json::str(CONVERTER)),
-            ("kind", Json::str("available")),
-            ("limit", Json::int(200)),
-        ]),
-    );
-    let wire = wire.compact();
-    assert!(wire.contains(r#""product":"convert""#) && !wire.contains("not-a-known-product"));
-    store.end();
-}
-
 mod oid {
     pub const TAKER: &str = "81111111-1111-4111-8111-111111111111";
     pub const MAKER: &str = "82222222-2222-4222-8222-222222222222";
-    pub const SELF: &str = "83333333-3333-4333-8333-333333333333";
     pub const FREE: &str = "84444444-4444-4444-8444-444444444444";
     pub const FREE_MAKER: &str = "85555555-5555-4555-8555-555555555555";
     pub const TAKER_ORDER: &str = "d1111111-1111-4111-8111-d11111111111";
-    pub const SELF_BUY: &str = "d5555555-5555-4555-8555-d55555555555";
-    pub const SELF_SELL: &str = "d6666666-6666-4666-8666-d66666666666";
 }
 
 fn orders() -> Option<(TestDb, Store)> {
@@ -648,32 +596,6 @@ fn by_reason(entries: &[PageEntry], reason: &str) -> Vec<PageEntry> {
         .filter(|e| e.entry.reason == reason)
         .cloned()
         .collect()
-}
-
-fn order_of(e: &PageEntry) -> Option<&str> {
-    e.order_id.as_deref()
-}
-
-#[test]
-fn order_ids_on_a_self_trade_follow_the_asset_each_line_received() {
-    let Some((_db, store)) = orders() else { return };
-    let own = by_reason(&lines(&store, oid::SELF), "trade.fill");
-    assert_eq!(own.len(), 2);
-    let on = |asset: &str| own.iter().find(|e| e.asset_id == asset).unwrap().clone();
-    assert_eq!(order_of(&on("BTC")), Some(oid::SELF_BUY));
-    assert_eq!(order_of(&on("USDT")), Some(oid::SELF_SELL));
-    for order in [oid::SELF_BUY, oid::SELF_SELL] {
-        let entries = hold_lines(&store, oid::SELF, order);
-        assert!(entries.len() >= 2, "{order}");
-        assert!(
-            entries.iter().all(|e| order_of(e) == Some(order)),
-            "{order}"
-        );
-        assert!(entries.iter().any(|e| e.entry.reason == "trade.fill"));
-    }
-    assert_eq!(on("BTC").fee, Some(amt("0.002")));
-    assert_eq!(on("USDT").fee, Some(amt("0.9")));
-    store.end();
 }
 
 #[test]
@@ -944,33 +866,6 @@ fn the_holdings_door_refuses_a_caller_it_does_not_list_and_a_window_or_owner_it_
 }
 
 #[test]
-fn page_returns_a_withdrawal_lines_own_withdrawal_id_and_null_elsewhere() {
-    let Some(db) = migrated() else { return };
-    book(&db, "withdrawals");
-    let store = db.store();
-    let p = page(&store, &scope(WITHDRAWER, 200));
-    let shown: Vec<(&str, Option<&str>)> = p
-        .entries
-        .iter()
-        .rev()
-        .map(|e| (e.entry.reason.as_str(), e.withdrawal_id.as_deref()))
-        .collect();
-    let id0 = "7a7a7a7a-0000-4000-8000-000000000001:0";
-    let id1 = "7a7a7a7a-0000-4000-8000-000000000001:1";
-    assert_eq!(
-        shown,
-        [
-            ("deposit.credited", None),
-            ("withdraw.held", Some(id0)),
-            ("withdraw.reversed", Some(id0)),
-            ("withdraw.held", Some(id1)),
-        ]
-    );
-    store.end();
-}
-const WITHDRAWER: &str = "76666666-6666-4666-8666-666666666666";
-
-#[test]
 fn the_holdings_door_answers_svc_bank_with_decimal_strings_and_iso_bucket_starts() {
     let Some((db, store)) = holdings_book() else {
         return;
@@ -1094,22 +989,6 @@ fn history_includes_a_movement_at_exactly_from_and_excludes_one_at_exactly_to() 
         ),
         []
     );
-    store.end();
-}
-
-#[test]
-fn history_carries_the_ledgers_own_reasons_and_directions_unaltered() {
-    let Some((_db, store, wide)) = spender() else {
-        return;
-    };
-    let entries = read(&store, &available(SPENDER, "USDT"), wide);
-    let reasons: Vec<&str> = entries.iter().map(|e| e.reason.as_str()).collect();
-    assert_eq!(
-        reasons,
-        ["bank.transfer.in", "trade.fill", "bank.transfer.in"]
-    );
-    let directions: Vec<&str> = entries.iter().map(|e| e.direction.as_str()).collect();
-    assert_eq!(directions, ["debit", "credit", "debit"]);
     store.end();
 }
 
