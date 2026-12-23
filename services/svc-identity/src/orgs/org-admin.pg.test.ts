@@ -4,12 +4,15 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
+import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
+import type { Context } from '@intafaced/contracts';
+import { createOrgRouter } from '../org-router.js';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from '../auth/auth-service.js';
 import { RankService } from '../rank/rank-service.js';
 import { acceptOrgInvite, addOrgMember, createOrg } from './org-service.js';
-import { getOrg, removeOrgMember } from './org-admin.js';
+import { getOrg, removeOrgMember, renameOrg } from './org-admin.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -133,6 +136,56 @@ if (!available) {
         Array<{ n: string }>
       >`SELECT count(*)::text AS n FROM organization_members WHERE org_id = ${org.id} AND role = 'admin'`;
       expect(admins!.n).toBe('1');
+    });
+
+    it('renames by an admin with history; a repeat is a no-op; blank and non-admin are refused', async () => {
+      const { admin, trader, org } = await orgWithTrader();
+      expect(await renameOrg(db.sql, admin.userId, org.id, '  TEST Desk Two ')).toEqual({
+        id: org.id,
+        name: 'TEST Desk Two',
+        changed: true,
+      });
+      expect(await renameOrg(db.sql, admin.userId, org.id, 'TEST Desk Two')).toEqual({ id: org.id, name: 'TEST Desk Two', changed: false });
+      expect(await history(org.id)).toEqual([
+        { kind: 'renamed', actor_id: admin.userId, subject_id: null, before: 'TEST Desk', after: 'TEST Desk Two' },
+      ]);
+      await expect(renameOrg(db.sql, admin.userId, org.id, '   ')).rejects.toMatchObject({ code: 'org.invalid' });
+      await expect(renameOrg(db.sql, admin.userId, org.id, 'x'.repeat(129))).rejects.toMatchObject({ code: 'org.invalid' });
+      await expect(renameOrg(db.sql, trader.userId, org.id, 'Mine')).rejects.toMatchObject({ code: 'org.not_admin' });
+      const outsider = await register();
+      await expect(renameOrg(db.sql, outsider.userId, org.id, 'Mine')).rejects.toMatchObject({ code: 'org.membership_denied' });
+      expect((await getOrg(db.sql, admin.userId, org.id)).name).toBe('TEST Desk Two');
+    });
+
+    it('maps refusals to tRPC codes through the router', async () => {
+      const { admin, trader, org } = await orgWithTrader();
+      const outsider = await register();
+      const caller = async (userId: string, sessionId: string) => {
+        const { token } = await issueAccessToken(
+          { userId, sessionId, scopes: ['identity:read', 'identity:write'], tier: 'none', mfa: false },
+          tokenConfig,
+        );
+        const context: Context = {
+          principal: await verifyAccessToken(token, tokenConfig),
+          service: null,
+          region: 'DE',
+          requestId: 'org-admin',
+        };
+        return createOrgRouter(db.sql).createCaller(context);
+      };
+      const asAdmin = await caller(admin.userId, admin.sessionId);
+      expect((await asAdmin.listOrgs()).orgs).toHaveLength(1);
+      expect((await asAdmin.getOrg({ orgId: org.id })).members).toHaveLength(2);
+      await expect(asAdmin.removeOrgMember({ orgId: org.id, memberId: admin.userId })).rejects.toMatchObject({
+        code: 'CONFLICT',
+        message: expect.stringContaining('org.last_admin'),
+      });
+      const asOutsider = await caller(outsider.userId, outsider.sessionId);
+      await expect(asOutsider.getOrg({ orgId: org.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      const asTrader = await caller(trader.userId, trader.sessionId);
+      await expect(asTrader.renameOrg({ orgId: org.id, name: 'Mine' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(asAdmin.renameOrg({ orgId: org.id, name: ' ' })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+      expect(await asAdmin.renameOrg({ orgId: org.id, name: 'TEST Renamed' })).toMatchObject({ changed: true });
     });
   });
 }

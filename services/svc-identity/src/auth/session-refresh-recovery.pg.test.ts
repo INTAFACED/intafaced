@@ -147,4 +147,21 @@ if (!databaseUrl) {
     expect(await sessionCount(phone.userId)).toBe(before);
     await expect(auth.refresh(rotated.refreshToken)).rejects.toThrow(AuthError);
   });
+
+  it.each([
+    ['another device of the same person', (laptop: SessionTokens) => laptop.deviceKey],
+    ['a device this account has never seen', () => randomBytes(32).toString('base64url')],
+    ['no device at all', () => undefined],
+  ])('burns when the old token comes from %s', async (_from, keyOf) => {
+    const { phone, laptop, rotated } = await lostReply(auth, 12);
+    expect(phone.deviceKey).toBeTruthy();
+    expect(laptop.deviceKey).not.toBe(phone.deviceKey);
+    await expect(auth.refresh(phone.refreshToken, { deviceKey: keyOf(laptop) })).rejects.toMatchObject({ code: 'auth.session_reused' });
+    const live = await db.sql<Array<{ n: number }>>`
+      SELECT count(*)::int AS n FROM sessions WHERE user_id = ${phone.userId} AND revoked = false
+    `;
+    expect(Number(live[0]?.n ?? 0)).toBe(0);
+    await expect(auth.refresh(rotated.refreshToken)).rejects.toThrow(AuthError);
+    await expect(auth.refresh(laptop.refreshToken)).rejects.toThrow(AuthError);
+  });
 }

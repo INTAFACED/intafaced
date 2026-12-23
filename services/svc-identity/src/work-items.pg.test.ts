@@ -159,4 +159,16 @@ if (!available) {
     expect(await kinds()).toEqual([]);
     expect((await (await as(other)).workItems.list()).items.filter((item) => item.kind === 'new_device')).toHaveLength(1);
   });
+
+  it('names a lapsed approval, and refuses an API key or a sub-account', async () => {
+    const me = await signUp();
+    const record = await auth.submitKyc({ userId: me, tier: 'basic', jurisdiction: 'DE' });
+    await db.sql`UPDATE kyc_records SET status = 'approved', reviewed_at = now(), reviewed_by = 'op-work-items', expires_at = now() - interval '1 day' WHERE id = ${record.id}`;
+    const [item] = (await (await as(me)).workItems.list()).items;
+    expect(item).toMatchObject({ titleKey: 'identity.verification.expired', severity: 'action', dueAt: expect.any(String) });
+
+    for (const extra of [{ kid: 'key-1' }, { sub_account: '55555555-5555-4555-8555-555555555555' }]) {
+      await expect((await as(me, extra)).workItems.list()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    }
+  });
 }

@@ -407,6 +407,24 @@ if (!available) {
       expect(await controls.operatorStatus(first)).toMatchObject({ status: 'revoked' });
     });
 
+    it('delegated and own-status reads require actual session MFA and matching signed principal', async () => {
+      const delegated = { ...first, service: 'svc-ops' };
+      expect(await controls.operatorEntitlement(delegated, first.principal!.userId)).toMatchObject({ status: 'enabled' });
+      expect(await controls.operatorEntitlement(delegated, first.principal!.userId.toUpperCase())).toMatchObject({
+        status: 'enabled',
+        userId: first.principal!.userId,
+      });
+      expect(await controls.operatorStatus(first)).toMatchObject({ status: 'enabled' });
+      expect(await controls.operatorStatus(ordinary)).toMatchObject({ status: 'not_operator' });
+      expect(await controls.operatorEntitlement(delegated, second.principal!.userId)).toMatchObject({ status: 'not_operator' });
+      expect(await controls.operatorEntitlement({ ...delegated, principal: null }, first.principal!.userId)).toMatchObject({
+        status: 'not_operator',
+      });
+      await db.sql`UPDATE sessions SET mfa = false WHERE id = ${first.principal!.sid}`;
+      expect(await controls.operatorEntitlement(delegated, first.principal!.userId)).toMatchObject({ status: 'not_operator' });
+      expect(await controls.operatorStatus(first)).toMatchObject({ status: 'not_operator' });
+    });
+
     it('service-only entitlement read checks the named user and session live, with no forwarded principal', async () => {
       const firstId = first.principal!.userId;
       const service: Context = { ...first, service: 'svc-pay', principal: null };

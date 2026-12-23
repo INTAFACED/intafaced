@@ -55,6 +55,13 @@ function setup(limiter?: HandleLookupLimiter) {
 }
 
 describe('identity.users.resolveHandle', () => {
+  it('refuses an API key: only a signed-in session may probe handles', async () => {
+    const { router, findActiveByHandle } = setup();
+    const api = router.createCaller(await ctx({ apiKeyId: '55555555-5555-4555-8555-555555555555' }));
+    await expect(api.users.resolveHandle({ handle: 'luffy' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(findActiveByHandle).not.toHaveBeenCalled();
+  });
+
   it('answers an undiscoverable handle exactly like an unknown one, for everyone but its owner (PP-send-request-03)', async () => {
     const { router } = setup();
     const stranger = router.createCaller(await ctx());
@@ -90,5 +97,28 @@ describe('identity.users.resolveHandle', () => {
 
     const session = router.createCaller(await ctx());
     expect(await session.users.resolveHandle({ handle: 'luffy' })).toEqual({ found: true, userId: FRIEND, handle: 'Luffy', self: false });
+  });
+});
+
+describe('identity.users.payeeCard (J-pay-01 #2)', () => {
+  const cards = new Map([
+    [FRIEND, { name: 'Monkey D. Luffy', memberSince: '2026-03', discoverable: true }],
+    [HIDDEN, { name: 'Hidden', memberSince: '2026-01', discoverable: false }],
+  ]);
+  function cardSetup() {
+    const payeeCardOf = vi.fn(async (userId: string) => cards.get(userId) ?? null);
+    const auth = { payeeCardOf } as unknown as AuthService;
+    return { router: createIdentityRouter(auth, {} as RankService, { registrationOpen: true }), payeeCardOf };
+  }
+
+  it('refuses an anonymous caller and an API key before reading anything', async () => {
+    const { router, payeeCardOf } = cardSetup();
+    await expect(router.createCaller(await ctx({ anonymous: true })).users.payeeCard({ userId: FRIEND })).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
+    await expect(
+      router.createCaller(await ctx({ apiKeyId: '55555555-5555-4555-8555-555555555555' })).users.payeeCard({ userId: FRIEND }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(payeeCardOf).not.toHaveBeenCalled();
   });
 });
