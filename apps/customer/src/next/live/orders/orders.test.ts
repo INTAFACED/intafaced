@@ -232,7 +232,7 @@ function world() {
           outcome: {
             definite: true,
             accepted: false,
-            refusal: { venueId: 'sim', code: 'order_final', detail: 'withdrawn' },
+            refusal: { venueId: 'sim', code: 'never_sent', detail: 'withdrawn' },
             asOf: stamp(),
           },
         });

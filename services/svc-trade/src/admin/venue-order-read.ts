@@ -27,7 +27,7 @@ export interface VenueOrderReadDeps {
 export type VenueOrderSent = 'accepted' | 'refused' | 'unknown';
 
 export interface VenueOrderReject {
-  readonly source: 'venue_refusal' | 'venue_cancel' | 'trigger_failure';
+  readonly source: 'venue_refusal' | 'never_sent' | 'venue_cancel' | 'trigger_failure';
   readonly code: string;
   readonly detail: string;
 }
@@ -55,7 +55,8 @@ function sentOf(row: StoredVenueAction): { sent: VenueOrderSent; refusal: VenueR
 }
 
 function rejectOf(refusal: VenueRefusal | null, order: UserVenueOrder | null): VenueOrderReject | null {
-  if (refusal) return { source: 'venue_refusal', code: refusal.code, detail: refusal.detail };
+  if (refusal)
+    return { source: refusal.code === 'never_sent' ? 'never_sent' : 'venue_refusal', code: refusal.code, detail: refusal.detail };
   if (order?.status === 'rejected' && order.trigger?.failure)
     return { source: 'trigger_failure', code: 'trigger_failed', detail: order.trigger.failure };
   if ((order?.status === 'canceled' || order?.status === 'rejected') && order.cancelReason)

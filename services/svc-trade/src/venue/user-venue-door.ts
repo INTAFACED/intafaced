@@ -3277,7 +3277,7 @@ export class UserVenueDoor {
 
   private async refuseUnsent(row: StoredVenueAction, detail: string): Promise<VenueSubmitOutcome> {
     const asOf = this.deps.now();
-    const refusal: VenueRefusal = { venueId: row.prepared.venueId, code: 'order_final', detail };
+    const refusal: VenueRefusal = { venueId: row.prepared.venueId, code: 'never_sent', detail };
     return this.deps.store.recordOutcome(row.userId, row.businessKey, { definite: true, accepted: false, refusal, asOf }, asOf);
   }
 
