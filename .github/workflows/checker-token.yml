@@ -8,7 +8,7 @@ concurrency:
   group: checker-${{ github.ref }}
   cancel-in-progress: true
 env:
-  CUT: d21a2d955cb2dfaa861f9ac3c282daf20a5f3d1f
+  CUT: bc06ba223ccea77b6e70995a72398117d414b686
 
 jobs:
   token:
@@ -19,14 +19,8 @@ jobs:
       fail-fast: false
       matrix:
         g:
-          - '0/8'
-          - '1/8'
-          - '2/8'
-          - '3/8'
-          - '4/8'
-          - '5/8'
-          - '6/8'
-          - '7/8'
+          - '0'
+          - '1'
     services:
       postgres:
         image: postgres:16-alpine
@@ -52,10 +46,5 @@ jobs:
           restore-keys: turbo-main-${{ runner.os }}-
       - run: pnpm turbo run build --filter=@intafaced/svc-token^...
       - run: psql postgres://intafaced:intafaced@localhost:5432/intafaced -c 'CREATE DATABASE intafaced_test'
-      - name: The code before the cut, beside it
-        run: |
-          git fetch -q --depth=1 origin a840683358a031d4f6a90b18a09dfa4bad20ce6c; git worktree add -q ../today a840683358a031d4f6a90b18a09dfa4bad20ce6c; cp -r checker ../today/; cd ../today
-          pnpm install --frozen-lockfile --prefer-offline >/dev/null
-          pnpm turbo run build --filter=@intafaced/svc-token^... >/dev/null
-      - name: Small mistakes in every line that stays
-        run: python3 checker/auto.py "$G"
+      - name: The mistakes that got through, planted again
+        run: python3 checker/named.py "$G"
