@@ -605,6 +605,20 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     down.controller.stop();
   });
 
+  it('on another tab rotation, a tab acting as a sub-account asks again on the new main token; it ignores sub tokens', async () => {
+    const { controller, ask, deliver } = build(() => ok(session('main')));
+    await controller.start();
+    await controller.enterSubAccount(SUB);
+    deliver({ type: 'session', session: subSession('someone-else-sub', 1_800_000) });
+    deliver({ type: 'session', session: { ...session('stranger', 1_800_000), userId: OTHER_USER } });
+    expect(controller.getState().session?.accessToken).toBe('sub-of-main');
+    deliver({ type: 'session', session: session('other-tab-main', 1_800_000) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ask).toHaveBeenLastCalledWith(expect.objectContaining({ accessToken: 'other-tab-main' }), SUB);
+    expect(controller.getState().session).toMatchObject({ accessToken: 'sub-of-other-tab-main', subAccountId: SUB });
+    controller.stop();
+  });
+
   it('signing out while switching: nothing is switched and the late answer is dropped', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));

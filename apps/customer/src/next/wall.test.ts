@@ -5,6 +5,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSync } from 'vite';
 import { afterEach, describe, expect, it } from 'vitest';
+import { readerIn } from '../../vite.config';
 
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 const TEST = /\.(test|testkit|fixtures)\.tsx?$/;
@@ -150,11 +151,47 @@ function ground(files: Record<string, string>): string {
 }
 afterEach(() => planted.splice(0).forEach((dir) => rmSync(dir, { recursive: true })));
 
+describe('the reader of public accounts', () => {
+  // Catches: the app that can sign getting a line to the real exchange, by whatever way the file came in.
+  it('is found among the files of a build, also behind the page that may use it', () => {
+    const at = (...names: string[]) => ['/repo', ...names].join('/');
+    const app = [at('apps', 'customer', 'src', 'next', 'boot.tsx'), at('packages', 'market-reader', 'dist', 'index.js')];
+    expect(readerIn(app)).toBeUndefined();
+    for (const id of [at('packages', 'account-reader', 'dist', 'index.js'), at('apps', 'customer', 'src', 'next', 'public', 'exchange.ts')])
+      expect(readerIn([...app, id])).toBe(id);
+  });
+});
+
 describe('the clean ground', () => {
   // Catches: an old part, sheet or kit coming back into the new front, above all through a data file that happens to
   // import a drawing file three steps away: the bundle still builds and the page still opens, with old styles in it.
   it('reaches no old drawing, style file or kit, whatever file it comes through', () => {
     expect(oldBehind(SRC)).toEqual([]);
+  });
+
+  it('refuses each kind of old thing, also through a third file or a later import()', () => {
+    const old = {
+      'shared/ui.tsx': 'export const Button = () => null;',
+      'app/redesign.css': '',
+      'data/plain.ts': 'export const a = 1;',
+      'data/drags.ts': "import { Button } from '../shared/ui';\nexport const b = Button;",
+      'data/index.ts': "export * from './plain';\nexport * from './drags';",
+    };
+    const chains = (code: string) => oldBehind(ground({ ...old, 'next/live/a.ts': code }));
+    expect(chains("import { Button } from '../../shared/ui';")).toEqual(['next/live/a.ts:1 -> shared/ui.tsx']);
+    expect(chains("import '../../app/redesign.css';")).toEqual(['next/live/a.ts:1 -> app/redesign.css']);
+    expect(chains("import { Badge } from '@intafaced/ui';")).toEqual(['next/live/a.ts:1 -> @intafaced/ui']);
+    expect(chains("import '@intafaced/ui/lit/lit.css';")).toEqual(['next/live/a.ts:1 -> @intafaced/ui/lit/lit.css']);
+    expect(chains("import { X } from 'lucide-react';")).toEqual(['next/live/a.ts:1 -> lucide-react']);
+    expect(chains("import { b } from '../../data/drags';")).toEqual(['next/live/a.ts:1 -> data/drags.ts:1 -> shared/ui.tsx']);
+    expect(chains("\nexport const c = () => import('../../data');")).toEqual([
+      'next/live/a.ts:2 -> data/index.ts:2 -> data/drags.ts:1 -> shared/ui.tsx',
+    ]);
+    expect(chains("export const e = import.meta.glob('../../shared/*.tsx');")).toEqual(['next/live/a.ts:1 -> glob ../../shared/*.tsx']);
+    expect(oldBehind(ground({ ...old, 'next/a.ts': '', 'app/next-door.ts': "import './redesign.css';" }))).toEqual([
+      'app/next-door.ts:1 -> app/redesign.css',
+    ]);
+    expect(chains('export const d = (x: string) => import(x);')).toEqual(['next/live/a.ts:1 -> (a path built from values)']);
   });
 
   // Catches: the play-money engine moving in with the screens that were drawn on it. They look the same on both, so a real
@@ -174,9 +211,50 @@ describe('the clean ground', () => {
     ]);
   });
 
+  it('lets in plain files, types from anywhere, and its own drawing and sheets', () => {
+    const src = ground({
+      'shared/ui.tsx': 'export type Tone = 1;\nexport const Button = () => null;',
+      'data/plain.ts': "import { useMemo } from 'react';\nexport const a = useMemo;",
+      'next/ui/Desk.tsx':
+        "import './desk.css';\nexport const more = import.meta.glob('./other/index.tsx');\nimport { a } from '../../data/plain';\nexport const Desk = () => <p>{String(a)}</p>;",
+      'next/ui/desk.css': '',
+      'next/plug.ts':
+        "import type { Tone } from '../shared/ui';\nimport { type Tone as T } from '../shared/ui';\nexport type P = Tone | T;",
+    });
+    expect(oldBehind(src)).toEqual([]);
+  });
+
   // Catches: a screen everybody opens taking a part or a sheet from the unfinished front, so that people who aren't let in
   // see or fetch it. The page still builds and every type is right.
   it('is reached from the rest of the app only through the door that asks the server', () => {
     expect(newBehind(SRC)).toEqual([]);
+  });
+
+  it('names each other way in', () => {
+    const src = ground({
+      'next/boot.tsx': 'export const open = () => () => undefined;',
+      'next/ui/desk.css': '',
+      'next/plug.ts': 'export type P = 1;\nexport const p = 1;',
+      'app/next-door.ts': "import '../next/ui/desk.css';\nexport const go = () => import('../next/boot');",
+      'app/one.ts': "import { p } from '../next/plug';\nexport const a = p;",
+      'app/two.ts': "export * from '../next/plug';",
+      'app/three.ts': "export const b = () => import('/src/next/plug.ts');",
+      'app/four.ts': 'export const c = (x: string) => import(`../next/${x}.ts`);',
+      'app/five.ts': "export const d = import.meta.glob('../next/ui/*.css');",
+      'app/six.ts': "export const e = import.meta.glob('../**/*.css');",
+      'app/seven.css': "@import '../next/ui/desk.css';",
+      'app/types.ts': "import type { P } from '../next/plug';\nexport type Q = P;",
+      'app/near.ts': "export const f = import.meta.glob('./*/index.ts');\nexport const g = '/next/';",
+    });
+    expect(newBehind(src)).toEqual([
+      'app/five.ts:1 -> glob ../next/ui/*.css',
+      'app/four.ts:1 -> (a path built from values)',
+      'app/next-door.ts:1 -> ../next/ui/desk.css',
+      'app/one.ts:1 -> ../next/plug',
+      'app/seven.css -> ../next/ui/desk.css',
+      'app/six.ts:1 -> glob ../**/*.css',
+      'app/three.ts:1 -> /src/next/plug.ts',
+      'app/two.ts:1 -> ../next/plug',
+    ]);
   });
 });

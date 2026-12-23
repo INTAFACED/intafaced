@@ -241,6 +241,25 @@ it('when the fast way closes before it is sent, nothing is signed and the old wa
   sheet.close();
 });
 
+// Catches: Phantom's owner paid out on a network their wallet doesn't list, with no word about it.
+it('a wallet that doesn’t show Arbitrum gets a network it does show, and a plain warning when its owner picks the other', async () => {
+  const w = world();
+  const sheet = await open(w, { name: 'Phantom', rdns: 'app.phantom' });
+  await sheet.press(/^100$/);
+  expect(sheet.line('Network')).toBe('Base Sepolia');
+  expect(sheet.host.querySelector('[data-testid="move-way-hidden"]')).toBeNull();
+  await sheet.press(/^Base Sepolia$/);
+  expect(sheet.host.querySelector('[data-way="421614"]')?.textContent).toContain('Your wallet doesn’t show it');
+  expect(sheet.host.querySelector('[data-way="84532"]')?.textContent).toContain('Up to 0.21 USDC');
+  await sheet.press(/^Arbitrum Sepolia(?!, standard)/);
+  expect(sheet.line('Network')).toBe('Arbitrum Sepolia');
+  expect(sheet.host.querySelector('[data-testid="move-way-hidden"]')?.textContent).toContain('Phantom doesn’t show Arbitrum Sepolia');
+  await sheet.press(/^Use Base Sepolia$/);
+  await sheet.confirm();
+  expect(w.server.prepared[0]!.intent.route).toMatchObject({ chainId: 84532 });
+  sheet.close();
+});
+
 // Catches: an answer lost after the wallet signed offered as "try again", which would send a second withdrawal.
 it('after a lost answer it follows the one that was signed and offers no second one', async () => {
   const w = world();
