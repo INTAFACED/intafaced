@@ -1,6 +1,6 @@
 # INTAFACED
 
-An exchange, a bank and a payments platform for millions of people. This repository holds the app, its journeys, its tests and its checks. **It is public.** Everything private goes in INTAFACED/project-state, whose `AGENTS.md` says how the work is organised, and how a wish of the owner's is written down and ticked off (project-state decision PR #5354).
+An exchange, a bank and a payments platform for millions of people. This repository holds the app, its journeys, its tests and its checks. **It is public.** Everything private goes in INTAFACED/project-state, whose `AGENTS.md` says how the work is organised.
 
 ## The floor
 
@@ -21,18 +21,16 @@ Only the owner changes these eight. Lint, hooks and CI hold parts of them, and s
 - **Three products, one core.** The desk, the rest of the desktop and the phone each get their own design system and layout. They share actions, money paths, addresses, data and the ⌘K box. On desktop every action also works from ⌘K, through the same code as its button.
 - **One review before money moves,** the same from every entry point.
 - **For everyone:** nothing is said by colour alone; it works with a screen reader, reduced motion, long text and huge numbers.
-- **The look is his, and it is open.** No older look, note or picture counts for a new screen: [design.md](.claude/rules/design.md). Nothing of a competitor's is copied here.
+- **The look is his, and it is open.** No older look, note or picture counts for a new screen. Before any work on a screen, read [design.md](.claude/rules/design.md): a new one is built in `apps/customer/src/next/`. Nothing of a competitor's is copied here.
 - **A test stays only if it guards** money, sign-in, permissions, a launch journey or a fault a real person met ([testing.md](docs/agents/testing.md)).
 
 ## How a change goes in
 
-You may push branches, open pull requests and delete files through one. One pull request may carry a whole journey across services if it can be undone safely. Never change a journey step's words to fit the code.
+One pull request may carry a whole journey across services if it can be undone safely.
 
 - Copy the examples in [shape.md](docs/agents/shape.md), not the nearest file. Before you edit a service, read its `README.md`. A new journey step: [build-slice.md](docs/agents/build-slice.md).
-- When the same thing is worked out in two places, fix it in one shared place.
-- Here, run only the test files you changed, by name, never a folder. Then push: CI runs every test your change touches, side by side, in about eight minutes. Rebase once before the first push; after that merge main only for a conflict or a repair you need.
-- Open the pull request ready, with squash auto-merge on. It lands by itself when CI and the one CI review pass; ask for no other review. A changed customer screen gets the label `design`, and somebody other than you looks at its pictures for faults (text you can't read, something cut off, a state that isn't honest), never against an older look.
+- Here, run only the test files you changed, by name, never a folder. Then push: CI runs every test your change touches, side by side, in about five minutes. Rebase once before the first push; after that merge main only for a conflict or a repair you need.
+- Open the pull request ready, with squash auto-merge on. It lands by itself when CI and the CI review pass. That review is the one fresh reviewer: ask for no other. A changed customer screen gets the label `design`, and somebody other than you looks at its pictures for faults (text you can't read, something cut off, a state that isn't honest), never against an older look.
 - A red check: `node tooling/ci/why-red.mjs <PR>`. If it looks random, re-run it once; if it then passes, `node tooling/ci/open-flaky.mjs`. A step that moves a balance, sends a payment or handles an order is never waved through like that: find its cause first.
-- A new check has to pass on a good state and fail on a planted fault, on every way in that it closes.
-- A 403 or 429 from GitHub means stop and wait for the reset it names; another account or token is no way around it.
+- A GitHub 403 or 429: stop until the reset it names. No other account or token.
 - A change that carries out a decision cites `project-state decision PR #N` on a line it adds.

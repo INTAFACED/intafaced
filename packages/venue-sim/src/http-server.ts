@@ -16,6 +16,7 @@ import {
   type PreparedVenueAction,
   type UserVenueAccount,
   type UserVenueDepositRoute,
+  type UserVenueFastWithdrawal,
   type UserVenueMarketStatus,
   type UserVenueNotOffered,
   type VenueIntent,
@@ -136,6 +137,24 @@ function maybeKnownAmount(raw: unknown, key: string): MaybeKnown<Amount> {
   if (v && v.known === false) return { known: false };
   if (v && v.known === true && typeof v.value === 'bigint' && v.value >= 0n) return { known: true, value: v.value as Amount };
   throw new VenueWireError(`${key} must be { known: false } or { known: true, value: "<decimal>" }`);
+}
+
+function fastWithdrawalIn(raw: Record<string, unknown>): UserVenueFastWithdrawal {
+  const { chainId, tokenDecimals, networkFee, openingFee, sendFee, arrivalSeconds } = raw;
+  if (typeof chainId !== 'number' || typeof tokenDecimals !== 'number' || (typeof arrivalSeconds !== 'number' && arrivalSeconds !== null))
+    throw new VenueWireError('a fast withdrawal needs chainId, tokenDecimals and arrivalSeconds (or null)');
+  if (typeof networkFee !== 'bigint' || typeof openingFee !== 'bigint' || typeof sendFee !== 'bigint')
+    throw new VenueWireError('a fast withdrawal needs networkFee, openingFee and sendFee as decimal strings');
+  return {
+    chainId,
+    network: str(raw, 'network'),
+    token: str(raw, 'token'),
+    tokenDecimals,
+    networkFee,
+    openingFee,
+    sendFee,
+    arrivalSeconds,
+  };
 }
 
 function landByOf(body: Record<string, unknown>): Date | undefined {
@@ -774,7 +793,7 @@ async function route(
     case '/withdrawal':
       return sim.withdrawal(account(body), str(body, 'nonce'));
     case '/withdrawal-terms':
-      return sim.withdrawalTerms(str(body, 'asset'));
+      return sim.withdrawalTerms(str(body, 'asset'), body.account == null ? undefined : account(body));
     case '/deposit-routes': {
       const routes = await sim.depositRoutes();
       if (!deposit) return routes;
@@ -938,6 +957,11 @@ async function route(
           throw new VenueWireError('withdrawalArrivalSeconds must be a whole number of seconds, or null');
         sim.switches.withdrawalArrivalSeconds = n;
       }
+      if (body.fastWithdrawals !== undefined) {
+        if (body.fastWithdrawals !== null && !Array.isArray(body.fastWithdrawals))
+          throw new VenueWireError('fastWithdrawals must be a list, or null for a venue that has none');
+        sim.switches.fastWithdrawals = body.fastWithdrawals?.map(fastWithdrawalIn);
+      }
       if (body.withdrawalsHeld !== undefined) {
         if (typeof body.withdrawalsHeld !== 'boolean') throw new VenueWireError('withdrawalsHeld must be true or false');
         sim.switches.withdrawalsHeld = body.withdrawalsHeld;
@@ -990,6 +1014,7 @@ async function route(
         withdrawalFee: sim.switches.withdrawalFee,
         networkFee: sim.switches.networkFee,
         withdrawalArrivalSeconds: sim.switches.withdrawalArrivalSeconds,
+        ...(sim.switches.fastWithdrawals ? { fastWithdrawals: encodeVenueWire(sim.switches.fastWithdrawals) } : {}),
         withdrawalsHeld: sim.switches.withdrawalsHeld,
         depositExplorerTxUrl: sim.switches.depositExplorerTxUrl,
         otherFeesUnpublished: sim.switches.otherFeesUnpublished,

@@ -136,7 +136,7 @@ export function anotherCheckoutsStack(env = process.env, home = os.homedir()) {
     `refusing: this checkout has no stack of its own, and slot 0 is ${zero.claim.repo}'s (pid ${zero.claim.pid}). ` +
     (free.length
       ? `Start yours first: pnpm local:stack takes a free slot (${free.join(', ')} free now).`
-      : "Every slot is held now; prove the journey on CI's stack instead (Real-app journeys, workflow_dispatch with journeys).")
+      : 'Every slot is held now. Push instead: CI runs the journeys your change touches.')
   );
 }
 const BASE_PORTS = {

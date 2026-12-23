@@ -4,7 +4,7 @@ The public market-data websocket gateway, its own public origin, not behind svc-
 
 ## Why it is its own service
 
-- Not in svc-trade, which holds ledger credentials; svc-edge's proxy cannot carry a socket. It must never hold `INTERNAL_SERVICE_SECRET`, `EDGE_PRINCIPAL_SECRET`, `DATABASE_URL` or a ledger client (`src/env.isolation.test.ts`). `IDENTITY_OWNERSHIP_SECRET` must match identity's `IDENTITY_WS_AUTHORITY_SECRET` and be distinct from other keys.
+- Not in svc-trade, which holds ledger credentials; svc-edge's proxy cannot carry a socket. It must never hold `INTERNAL_SERVICE_SECRET`, `EDGE_PRINCIPAL_SECRET`, `DATABASE_URL` or a ledger client. `IDENTITY_OWNERSHIP_SECRET` must match identity's `IDENTITY_WS_AUTHORITY_SECRET` and be distinct from other keys.
 
 ## API
 

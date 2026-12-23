@@ -32,6 +32,8 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'triggerPrice',
   'withdrawalFee',
   'networkFee',
+  'openingFee',
+  'sendFee',
   'bid',
   'ask',
   'maxOrderQty',
