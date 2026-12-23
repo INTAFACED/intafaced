@@ -4351,6 +4351,24 @@
         }
       ]
     },
+    "fundedFees": {
+      "idempotencyKey": "deposit:test:bind-fees",
+      "module": "ledger",
+      "reason": "deposit.credited",
+      "meta": { "rail": "test", "railRef": "bind-fees" },
+      "entries": [
+        {
+          "account": { "ownerType": "treasury", "ownerId": "rail:test", "assetId": "USDT", "kind": "available" },
+          "direction": "credit",
+          "amount": "100"
+        },
+        {
+          "account": { "ownerType": "house", "ownerId": "fees:builder", "assetId": "USDT", "kind": "available" },
+          "direction": "debit",
+          "amount": "100"
+        }
+      ]
+    },
     "orderHold": {
       "idempotencyKey": "order.hold:order-bind",
       "module": "trade",
@@ -4393,14 +4411,42 @@
         }
       ]
     },
-    "feeChargeTrade": {
-      "idempotencyKey": "fee:trade:charge-bind",
+    "budgetFund": {
+      "idempotencyKey": "fee-share:budget-fund:test-venue:claim-bind",
       "module": "trade",
-      "reason": "agents.usage.metered",
-      "meta": { "mode": "asset" },
+      "reason": "trade.fee_share.budget_funded",
+      "meta": {
+        "venueId": "test-venue",
+        "claimId": "claim-bind",
+        "claimKey": "builder-fee-payout:test-venue:claim-bind",
+        "claimAmount": "10"
+      },
       "entries": [
         {
-          "account": { "ownerType": "user", "ownerId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "assetId": "USDT", "kind": "available" },
+          "account": { "ownerType": "house", "ownerId": "fees:builder", "assetId": "USDT", "kind": "available" },
+          "direction": "credit",
+          "amount": "10"
+        },
+        {
+          "account": { "ownerType": "module", "ownerId": "trade:fee-share-budget:test-venue", "assetId": "USDT", "kind": "available" },
+          "direction": "debit",
+          "amount": "10"
+        }
+      ]
+    },
+    "chargeEarnTrade": {
+      "idempotencyKey": "charge:earned:trade:sale-bind",
+      "module": "trade",
+      "reason": "charge.earned",
+      "meta": { "saleId": "sale-bind", "userId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "perUnit": "1", "units": "1" },
+      "entries": [
+        {
+          "account": {
+            "ownerType": "treasury",
+            "ownerId": "charge-receivable:trade.aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "assetId": "USDT",
+            "kind": "available"
+          },
           "direction": "credit",
           "amount": "1"
         },
@@ -4411,14 +4457,19 @@
         }
       ]
     },
-    "feeChargeAgents": {
-      "idempotencyKey": "fee:agents:charge-bind",
+    "chargeEarnAgents": {
+      "idempotencyKey": "charge:earned:agents:sale-bind",
       "module": "agents",
-      "reason": "agents.usage.metered",
-      "meta": { "mode": "asset" },
+      "reason": "charge.earned",
+      "meta": { "saleId": "sale-bind", "userId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "perUnit": "1", "units": "1" },
       "entries": [
         {
-          "account": { "ownerType": "user", "ownerId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "assetId": "USDT", "kind": "available" },
+          "account": {
+            "ownerType": "treasury",
+            "ownerId": "charge-receivable:agents.aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "assetId": "USDT",
+            "kind": "available"
+          },
           "direction": "credit",
           "amount": "1"
         },
