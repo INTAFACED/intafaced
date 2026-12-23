@@ -65,6 +65,11 @@ describe('a stop the open position lost', () => {
     expect(lostStop(LONG, [stop({ cancelReason: 'margin' })], OPENED, [])?.cancelReason).toBe('margin');
   });
 
+  // Catches: a reason that sounds like the position's end silencing the warning while the position stands bare (#16771); every reason is a plain word to the types.
+  it.each(['reduce_only', 'sibling_filled', 'liquidated'])('still warns of a stop the venue ended as %s', (cancelReason) => {
+    expect(lostStop(LONG, [stop({ cancelReason })], OPENED, [])?.cancelReason).toBe(cancelReason);
+  });
+
   // Catches: part of an entry filled, the rest cancelled, and nobody told that the stop left with it and the position stands bare.
   it('counts a stop that left with its entry only when that entry opened this position', () => {
     const left = (parentClientOrderId: string) => lostStop(LONG, [stop({ cancelReason: 'entry_ended', parentClientOrderId })], OPENED, []);
