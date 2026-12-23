@@ -25,6 +25,8 @@ export const ordersRecordsCopy = defineCopy('trade.orders.records', {
   why: 'Why it ended',
   why_position_closed: 'Position closed',
   why_linked: 'Other exit filled',
+  why_entry_ended: 'Its entry ended',
+  why_scheduled_cancel: 'Scheduled cancel',
   why_self_trade: 'Self-trade rule',
   why_margin: 'Margin short',
   why_rejected: 'Refused by venue',

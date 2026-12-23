@@ -5438,7 +5438,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private release(
     order: OrderState,
     status: UserVenueOrder['status'],
-    cancelReason: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | 'margin' | null = null,
+    cancelReason: NonNullable<UserVenueOrder['cancelReason']> | null = null,
   ): void {
     const o = order.order;
     if (o.locked !== ZERO) {
@@ -5461,7 +5461,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       if (exit.parent !== order || !exit.order.waitsForEntry || !isLive(exit)) continue;
       // External: the exits stand "if and only if the parent order fully fills or is partially filled followed by a cancelation for insufficient margin".
       if (cancelReason === 'margin' && o.filled !== ZERO) this.standNow(exit);
-      else this.release(exit, 'canceled');
+      else this.release(exit, 'canceled', 'entry_ended');
     }
   }
 }

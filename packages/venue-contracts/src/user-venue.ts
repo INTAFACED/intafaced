@@ -598,7 +598,7 @@ export interface UserVenueOrder {
    * filled whole (Hyperliquid's "TP/SL associated with a parent order": the children "enter an untriggered state").
    */
   readonly waitsForEntry?: boolean;
-  readonly cancelReason?: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | 'margin' | null;
+  readonly cancelReason?: 'position_closed' | 'linked' | 'entry_ended' | 'scheduled_cancel' | 'self_trade' | 'margin' | null;
   readonly origin?: VenueOrderOrigin;
   readonly originRef?: string | null;
   readonly label?: string | null;

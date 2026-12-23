@@ -1763,6 +1763,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(mapOrderStatus('selfTradeCanceled')).toBe('canceled');
     expect(withCancelReason(order, 'selfTradeCanceled').cancelReason).toBe('self_trade');
     expect(withCancelReason(order, 'marginCanceled').cancelReason).toBe('margin');
+    expect(withCancelReason(order, 'scheduledCancel').cancelReason).toBe('scheduled_cancel');
     expect(withCancelReason(order, 'canceled')).toBe(order);
   });
 
