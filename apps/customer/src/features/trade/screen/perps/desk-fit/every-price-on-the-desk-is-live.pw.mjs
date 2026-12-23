@@ -140,6 +140,47 @@ for (const [width, height] of [
   });
 }
 
+// Catches: a position left at its own read's price while the strip and the list follow a newer read, as anyone met whose network blocks the stream (#16701).
+test('desk at 1440x900: without the live connection every part shows the newest read price, and the results are worked out from it', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await openDesk(page, 1440, 900, async () => {
+    await routeDeskSettings(page, 'trade.desk.layouts', DESK);
+    await publishLiveFigures(page, { 'BTC-PERP': { mark: '60200' } });
+    await routeLiveVenue(page, OPENING);
+    await page.addInitScript(() => (window.__venue.down = true));
+  });
+  const strip = page.getByTestId('perps-strip-mark');
+  const position = page.getByTestId('venue-positions').locator('tr[data-symbol="BTC-PERP"]');
+  const results = [position.locator('[data-cell="unrealised"]'), page.getByTestId('exit-line-entry').locator('.at-mark')];
+  const own = Number(held('BTC-PERP').markPrice);
+  expect([60200, 60350]).not.toContain(own);
+  const oneAt = async (price) => {
+    await expect(strip).toHaveAttribute('data-value', String(price), { timeout: 30_000 });
+    const words = price.toLocaleString('en-US');
+    await expect(page.getByTestId('perps-watchlist').locator('tr[data-symbol="BTC-PERP"] [data-slot="price"]')).toContainText(words);
+    await expect(page.getByTestId('perps-asset').locator('.scan-price').first()).toContainText(words);
+    await expect(position.locator('[data-cell="mark"]')).toContainText(words);
+    // Shown only within 10% of the liquidation price: the position's own older price is, these two are not.
+    await expect(position.locator('.pd-liq-away')).toHaveCount(0);
+    for (const result of results) {
+      const said = Number((await result.textContent()).replace('−', '-').replace(/[^\d.-]/g, ''));
+      expect(Math.abs(said - resultAt('BTC-PERP', price)), `${said} at ${price}`).toBeLessThan(0.02);
+    }
+  };
+  await oneAt(60200);
+  await publishLiveFigures(page, { 'BTC-PERP': { mark: '60350' } });
+  await oneAt(60350);
+  await shot(page, 'no-stream-1440');
+
+  await page.route(MARKETS, (route) =>
+    route.fulfill({ status: 503, json: { code: 'venue.unavailable', message: 'The venue is not answering.' } }),
+  );
+  await expect(page.getByTestId('perps-watchlist-old')).toBeVisible({ timeout: 40_000 });
+  await expect(position.locator('[data-cell="mark"]')).toContainText(own.toLocaleString('en-US'));
+});
+
 // Catches: a typed interval that needs the mouse, opens a candle at the wrong time, is lost with the layout, or takes a length no candle can fill; the builder's own test sees none of the menu.
 test('desk at 1440x900: a trader types 7m and 1M into the interval menu by keyboard, gets those candles, and finds 1M again', async ({
   page,

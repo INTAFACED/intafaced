@@ -99,7 +99,8 @@ const SHOWN_UNDER = dec('0.1')!;
 export function LiquidationAway({ position }: { position: VenuePosition }) {
   const { t } = positionCopy.useCopy();
   const { hideBalances } = useDeskView();
-  const left = liquidationDistance(position);
+  const [now = position] = useAtMarks([position]);
+  const left = liquidationDistance(now);
   const at = dec(left);
   if (hideBalances || at === null || at > SHOWN_UNDER) return null;
   return <small className="pd-liq-away" data-away={t('Liquidation away', { distance: fmtPct(left, { signed: false }) })} />;

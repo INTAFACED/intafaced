@@ -112,7 +112,8 @@ const watchLists = watcherOf(lists);
 export const useVenueMarks = (): VenueMarks | null => useSyncExternalStore(watchLists, () => forLists, nothing);
 
 const watchAge = watcherOf(ages);
-export function useStreamedMarks(symbols: readonly string[]): readonly (Decimal | null)[] {
+/** The desk's own price for each market, streamed or read. None once that price is old: a position's own read can be newer. */
+export function useDeskMarks(symbols: readonly string[]): readonly (Decimal | null)[] {
   const asked = symbols.join(' ');
   const watch = useCallback(
     (heard: () => void) => {
@@ -123,7 +124,7 @@ export function useStreamedMarks(symbols: readonly string[]): readonly (Decimal 
   );
   const said = useSyncExternalStore(
     watch,
-    () => (streaming ? asked.split(' ').map((symbol) => drawn.get(symbol) ?? '') : []).join(' '),
+    () => (oldSince === null ? asked.split(' ').map((symbol) => drawn.get(symbol) ?? '') : []).join(' '),
     () => '',
   );
   const marks = said.split(' ');

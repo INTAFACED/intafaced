@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useStreamedMarks } from '../../../../data';
+import { useDeskMarks } from '../../../../data';
 import { dec, str, times } from '../../../../data/decimal';
 import type { VenuePosition } from '../../venue-api';
 import { signOf } from './history-tables';
@@ -12,7 +12,7 @@ function atMark(position: VenuePosition, mark: string | null): VenuePosition {
 }
 
 export function useAtMarks(positions: readonly VenuePosition[]): readonly VenuePosition[] {
-  const marks = useStreamedMarks(positions.map((one) => one.symbol));
+  const marks = useDeskMarks(positions.map((one) => one.symbol));
   return positions.map((one, i) => atMark(one, marks[i] ?? null));
 }
 

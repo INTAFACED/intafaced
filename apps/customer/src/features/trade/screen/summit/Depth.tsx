@@ -6,6 +6,7 @@ import type { VenueMarket } from '../../venue-api';
 import { ReadProblem, useVenueAccount } from '../../venue/VenueKit';
 import { priceAtTick } from '../../venue/own-step';
 import type { ChartLayers } from '../futures/desk-parts';
+import { useAtMarks } from '../futures/at-mark';
 import { useDeskView } from '../futures/desk-view';
 import { signedMoney } from '../futures/signed-money';
 import { smallestSize } from '../futures/value-size';
@@ -191,7 +192,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
     () => (choice.mine && !hideBalances && orders ? ownMarks(orders, symbol, step) : null),
     [choice.mine, hideBalances, orders, symbol, step],
   );
-  const position = choice.mine ? layers.position : null;
+  const [position = null] = useAtMarks(choice.mine && layers.position ? [layers.position] : []);
   const entry = position && !hideBalances ? parseAmount(position.entryPrice) : null;
   const held = position ? t(position.side === 'long' ? 'Long' : 'Short') : '';
   const mineAt = (side: DepthSide, price: bigint) => {
