@@ -1,22 +1,19 @@
 import { useState } from 'react';
-import { BIP39_ENGLISH } from '@intafaced/contracts/bip39-english';
 import { OPS_HOME_CONFIG } from '@intafaced/contracts/ops-public-procedures';
-import { isPersonalText } from '@intafaced/contracts/personal-text';
-import { SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
-import { publishedCopy, publishedLanguageFor } from '../shared/copy';
-import type { ApiClient } from '../shared/api';
+import { PLATFORM_KB_SPINE } from '@intafaced/contracts/support-platform-help';
 import { useApi } from '../features/session/session';
-import { held, useResource } from '../shared/resource';
-import { useTimeout } from '../shared/outside';
-import { helpHref } from '../features/public/help-guards';
+import { useResource, type Resource } from '../shared/resource';
+import { helpHref, helpVersion, type HelpArticle } from '../features/public/help-guards';
+import { matchHelp } from '../features/public/help-match';
+import { kbArticleText } from '../features/public/kb-text';
+import { usePublishedAnswers } from '../features/public/published-help';
 import { HIDDEN_FEATURE_ARTICLES } from '../features/more/support-desk';
-import type { KbArticle } from '../features/more/support-schemas';
 
 export type HelpCap = number | null | 'loading' | 'failed';
 const HELP_MIN_CHARS = 2;
-const HELP_DEBOUNCE_MS = 250;
-const WAIT_FROM = 3;
-const LISTED: ReadonlySet<string> = new Set(BIP39_ENGLISH);
+const BUILT_IN: readonly HelpArticle[] = PLATFORM_KB_SPINE.filter(({ id }) => !HIDDEN_FEATURE_ARTICLES.has(id)).map(
+  ({ id, titleKey, bodyKey }) => ({ id, titleKey, bodyKey }),
+);
 
 export interface HelpRow {
   id: string;
@@ -26,44 +23,10 @@ export interface HelpRow {
 }
 export type HelpState =
   | { status: 'idle' }
-  | { status: 'waiting' }
   | { status: 'unset' }
   | { status: 'loading' }
   | { status: 'ready'; rows: HelpRow[] }
   | { status: 'failed' };
-
-/** True while every word so far, three or more, is on the BIP-39 list. The last one may still be half typed. */
-function staysOnList(text: string): boolean {
-  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
-  const last = words.pop();
-  if (last === undefined || words.length + 1 < WAIT_FROM) return false;
-  return words.every((word) => LISTED.has(word)) && BIP39_ENGLISH.some((word) => word.startsWith(last));
-}
-
-function helpRows(articles: readonly KbArticle[], cap: number): HelpRow[] {
-  const rows: HelpRow[] = [];
-  for (const article of articles) {
-    if (rows.length >= cap) break;
-    if (article.published === false || HIDDEN_FEATURE_ARTICLES.has(article.id)) continue;
-    const title = publishedCopy(article.titleKey);
-    if (!title) continue;
-    rows.push({
-      id: article.id,
-      title,
-      lang: publishedLanguageFor(article.titleKey) ?? 'und',
-      href: helpHref(article.id, article.version),
-    });
-  }
-  return rows;
-}
-
-async function searchHelp(api: Pick<ApiClient, 'call'>, query: string, cap: number | null, signal: AbortSignal): Promise<HelpState> {
-  const q = query.trim();
-  if (q.length < HELP_MIN_CHARS || isPersonalText(q)) return { status: 'idle' };
-  if (cap === null || !Number.isInteger(cap) || cap < 1) return { status: 'unset' };
-  const answer = await api.call(SUPPORT_SEARCH_KB, { q, limit: cap }, { signal });
-  return answer.ok ? { status: 'ready', rows: helpRows(answer.data, cap) } : { status: 'failed' };
-}
 
 export function useHelpResultCap(open: boolean): HelpCap {
   const api = useApi();
@@ -77,25 +40,22 @@ export function useHelpResultCap(open: boolean): HelpCap {
   return resource.status === 'ready' ? resource.data.searchResultCap : 'failed';
 }
 
-export function useHelpSearch(query: string, enabled: boolean, cap: HelpCap): HelpState {
-  const api = useApi();
-  const q = isPersonalText(query) ? '' : query.trim();
-  const waits = staysOnList(q);
-  const asking = enabled && !waits && q.length >= HELP_MIN_CHARS && typeof cap === 'number' ? { q, cap } : null;
-  const wanted = asking ? `${asking.cap}:${asking.q}` : null;
-  const [settled, setSettled] = useState<string | null>(null);
-  if (wanted === null && settled !== null) setSettled(null);
-  useTimeout(() => setSettled(wanted), wanted !== null && wanted !== settled ? HELP_DEBOUNCE_MS : null, wanted);
-  const ready = asking !== null && settled === wanted;
-  const { resource } = useResource<HelpState>(
-    (signal) => (ready ? searchHelp(api, asking.q, asking.cap, signal).then((data) => ({ ok: true as const, data })) : held<HelpState>()),
-    ready ? `search-help:${settled}` : 'search-help:waiting',
-  );
-  if (!enabled || q.length < HELP_MIN_CHARS) return { status: 'idle' };
-  if (waits) return { status: 'waiting' };
-  if (cap === 'loading') return { status: 'loading' };
-  if (cap === 'failed') return { status: 'failed' };
-  if (cap === null) return { status: 'unset' };
-  if (!ready || resource.status === 'loading') return { status: 'loading' };
-  return resource.status === 'ready' ? resource.data : { status: 'failed' };
+/**
+ * The help articles for what is typed, found on the device: a key or a phrase typed here by mistake goes nowhere.
+ * When the published list can't be read, the articles that ship with the app still answer, and finding none of them proves nothing.
+ */
+function searchHelp(query: string, cap: HelpCap, published: Resource<HelpArticle[]>): HelpState {
+  if (query.trim().length < HELP_MIN_CHARS) return { status: 'idle' };
+  if (cap === 'loading' || cap === 'failed') return { status: cap };
+  if (cap === null || !Number.isInteger(cap) || cap < 1) return { status: 'unset' };
+  if (published.status === 'loading') return { status: 'loading' };
+  const articles = published.status === 'ready' ? published.data : BUILT_IN;
+  const rows = matchHelp(articles, query, (article) => kbArticleText(article)).flatMap<HelpRow>((article) => {
+    const { title, titleLanguage } = kbArticleText(article);
+    return title ? [{ id: article.id, title, lang: titleLanguage ?? 'und', href: helpHref(article.id, helpVersion(article)) }] : [];
+  });
+  if (!rows.length && published.status === 'failed') return { status: 'failed' };
+  return { status: 'ready', rows: rows.slice(0, cap) };
 }
+
+export const useHelpSearch = (query: string, cap: HelpCap): HelpState => searchHelp(query, cap, usePublishedAnswers().resource);

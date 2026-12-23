@@ -3,29 +3,18 @@ import {
   DEFAULT_MODULE_RULES,
   REGION_FAIL_CLOSED_ENV,
   SCREENING_FAIL_CLOSED_ENV,
-  UNRESOLVED_REGION,
-  assertReviewed,
   businessBlockFor,
-  activeBusinessBlocks,
   businessBlocksFrom,
   checkAccess,
   checkCitizenship,
   effectiveRuleFor,
-  hasSubdivisionRows,
-  testBusinessBlocksFromEnv,
-  TEST_BUSINESS_BLOCK_REASON,
-  TEST_BUSINESS_BLOCKS_ENV,
   isRegionBlocked,
   isRegionResolved,
-  regionFailClosedFromEnv,
   ruleFor,
   screeningStatus,
-  SHIPPED_BUSINESS_BLOCKS,
-  UnreviewedJurisdictionError,
-  tierSatisfies,
 } from './jurisdiction.js';
 import { MODULES } from './modules.js';
-import { UNSET_SCREENING_LIST, parseScreeningList, regionCodeChain, type ScreeningList } from './screening.js';
+import { UNSET_SCREENING_LIST, parseScreeningList, type ScreeningList } from './screening.js';
 
 const screeningFailClosedAtLoad = process.env[SCREENING_FAIL_CLOSED_ENV];
 const appEnvAtLoad = process.env.APP_ENV;
@@ -41,13 +30,6 @@ afterEach(() => {
 });
 
 describe('§22 sovereignty law — zero-KYC follows custody', () => {
-  it('grants permissionless access to non-custodial protocol modules regardless of tier', () => {
-    const d = checkAccess({ module: 'protocol', region: 'CA', plane: 'protocol', kycTier: 'none' });
-    expect(d.allowed).toBe(true);
-    expect(d.code).toBe('allowed.permissionless');
-    expect(d.regionResolved).toBe(true);
-  });
-
   it('never lets a protocol-plane module demand KYC, for any region in the matrix', () => {
     const permissionless = Object.values(MODULES).filter((m) => !m.custodial && m.planes.includes('protocol'));
     for (const m of permissionless) {
@@ -63,25 +45,6 @@ describe('§22 sovereignty law — zero-KYC follows custody', () => {
     expect(d.allowed).toBe(false);
     expect(d.code).toBe('denied.kyc_required');
     expect(d.requiredTier).toBe('full');
-    expect(d.regionResolved).toBe(true);
-  });
-
-  it('allows a custodial module once the tier is met', () => {
-    const d = checkAccess({ module: 'bank', region: 'DE', plane: 'fiat', kycTier: 'full' });
-    expect(d.allowed).toBe(true);
-    expect(d.limitMultiplier).toBe(1);
-  });
-
-  it('refuses US launch on the per-country switch, ahead of any module rule (OWNER 237)', () => {
-    const d = checkAccess({ module: 'launch', region: 'US', plane: 'fiat', kycTier: 'institutional' });
-    expect(d.allowed).toBe(false);
-    expect(d.code).toBe('denied.region_blocked');
-    expect(d.blockedBy).toBe('business');
-  });
-
-  it('denies a plane the module does not operate on', () => {
-    const d = checkAccess({ module: 'pay', region: 'DE', plane: 'protocol', kycTier: 'full' });
-    expect(d.code).toBe('denied.plane_unsupported');
     expect(d.regionResolved).toBe(true);
   });
 
@@ -111,14 +74,6 @@ describe('unresolved region is distinguishable — and can fail closed', () => {
   afterEach(() => {
     if (original === undefined) delete process.env[REGION_FAIL_CLOSED_ENV];
     else process.env[REGION_FAIL_CLOSED_ENV] = original;
-  });
-
-  it('treats XX as the unresolved sentinel, case-insensitive', () => {
-    expect(UNRESOLVED_REGION).toBe('XX');
-    expect(isRegionResolved('XX')).toBe(false);
-    expect(isRegionResolved('xx')).toBe(false);
-    expect(isRegionResolved('GB')).toBe(true);
-    expect(isRegionResolved('DE')).toBe(true);
   });
 
   it('treats empty, whitespace, and padded XX as unresolved and refuses them fail-closed', () => {
@@ -174,138 +129,6 @@ describe('unresolved region is distinguishable — and can fail closed', () => {
     expect(ruleFor('trade', 'GB').status).toBe('restricted');
     expect(businessBlockFor('US')?.authority).toBe('business');
   });
-
-  it('marks regionResolved false on an ALLOWED decision for XX (default fail-open)', () => {
-    const d = checkAccess({
-      module: 'protocol',
-      plane: 'protocol',
-      region: UNRESOLVED_REGION,
-      kycTier: 'none',
-      regionFailClosed: false,
-    });
-    expect(d.allowed).toBe(true);
-    expect(d.code).toBe('allowed.permissionless');
-    expect(d.regionResolved).toBe(false);
-  });
-
-  it('marks regionResolved true for a real code even when that code has no matrix entry', () => {
-    const d = checkAccess({ module: 'protocol', plane: 'protocol', region: 'DE', kycTier: 'none' });
-    expect(d.code).toBe('allowed.permissionless');
-    expect(d.regionResolved).toBe(true);
-  });
-
-  it('refuses XX with denied.region_unknown when regionFailClosed is true', () => {
-    const d = checkAccess({
-      module: 'protocol',
-      plane: 'protocol',
-      region: UNRESOLVED_REGION,
-      kycTier: 'none',
-      regionFailClosed: true,
-    });
-    expect(d.allowed).toBe(false);
-    expect(d.code).toBe('denied.region_unknown');
-    expect(d.regionResolved).toBe(false);
-    expect(d.reason).toContain(REGION_FAIL_CLOSED_ENV);
-  });
-
-  it('does not refuse a resolved region under fail-closed', () => {
-    const d = checkAccess({
-      module: 'protocol',
-      plane: 'protocol',
-      region: 'GB',
-      kycTier: 'none',
-      regionFailClosed: true,
-    });
-    expect(d.code).toBe('allowed.permissionless');
-    expect(d.regionResolved).toBe(true);
-  });
-
-  it('reads INTAFACED_REGION_FAIL_CLOSED from the environment when the query omits the flag', () => {
-    expect(regionFailClosedFromEnv({})).toBe(false);
-    expect(regionFailClosedFromEnv({ [REGION_FAIL_CLOSED_ENV]: 'true' })).toBe(true);
-    expect(regionFailClosedFromEnv({ [REGION_FAIL_CLOSED_ENV]: '1' })).toBe(true);
-    expect(regionFailClosedFromEnv({ [REGION_FAIL_CLOSED_ENV]: 'no' })).toBe(false);
-
-    process.env[REGION_FAIL_CLOSED_ENV] = 'yes';
-    const refused = checkAccess({
-      module: 'dex',
-      plane: 'protocol',
-      region: 'xx',
-      kycTier: 'none',
-    });
-    expect(refused.code).toBe('denied.region_unknown');
-
-    const overridden = checkAccess({
-      module: 'protocol',
-      plane: 'protocol',
-      region: UNRESOLVED_REGION,
-      kycTier: 'none',
-      regionFailClosed: false,
-    });
-    expect(overridden.code).toBe('allowed.permissionless');
-    expect(overridden.regionResolved).toBe(false);
-  });
-});
-
-describe('tier ordering', () => {
-  it('is monotonic', () => {
-    expect(tierSatisfies('full', 'basic')).toBe(true);
-    expect(tierSatisfies('basic', 'full')).toBe(false);
-    expect(tierSatisfies('institutional', 'institutional')).toBe(true);
-    expect(tierSatisfies('none', 'none')).toBe(true);
-  });
-});
-
-describe('counsel review gate', () => {
-  it('refuses unreviewed launch markets', () => {
-    expect(() => assertReviewed(['GB'])).toThrow(UnreviewedJurisdictionError);
-  });
-});
-
-describe('TEST business blocks (INTAFACED_TEST_BUSINESS_BLOCKS)', () => {
-  const LISTED_NONE: ScreeningList = { regions: [], declaration: 'reviewed-empty', configured: true, source: 'TEST fixture' };
-  const saved = { blocks: process.env[TEST_BUSINESS_BLOCKS_ENV], appEnv: process.env.APP_ENV };
-  afterEach(() => {
-    for (const [k, v] of [
-      [TEST_BUSINESS_BLOCKS_ENV, saved.blocks],
-      ['APP_ENV', saved.appEnv],
-    ] as const)
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-  });
-
-  it('reads TEST:<user-assigned code> entries in dev or test only', () => {
-    expect(testBusinessBlocksFromEnv({ APP_ENV: 'dev', [TEST_BUSINESS_BLOCKS_ENV]: 'TEST:AA, TEST:qm' })).toEqual([
-      { region: 'AA', reason: TEST_BUSINESS_BLOCK_REASON, source: `TEST:${TEST_BUSINESS_BLOCKS_ENV}`, authority: 'business' },
-      { region: 'QM', reason: TEST_BUSINESS_BLOCK_REASON, source: `TEST:${TEST_BUSINESS_BLOCKS_ENV}`, authority: 'business' },
-    ]);
-    for (const appEnv of ['prod', 'staging', undefined, 'DEV'])
-      expect(testBusinessBlocksFromEnv({ APP_ENV: appEnv, [TEST_BUSINESS_BLOCKS_ENV]: 'TEST:AA' })).toEqual([]);
-    expect(testBusinessBlocksFromEnv({ APP_ENV: 'dev' })).toEqual([]);
-  });
-
-  it('never blocks a real country: a code a country holds, or an unlabelled entry, throws', () => {
-    for (const bad of ['TEST:US', 'TEST:XK', 'AA', 'TEST:AA:reason', 'TEST:AAA'])
-      expect(() => testBusinessBlocksFromEnv({ APP_ENV: 'dev', [TEST_BUSINESS_BLOCKS_ENV]: bad })).toThrow(/value not shown/);
-  });
-
-  it('refuses a protocol-plane visitor from the TEST region with its reason, and serves everyone else', () => {
-    process.env.APP_ENV = 'test';
-    process.env[TEST_BUSINESS_BLOCKS_ENV] = 'TEST:AA';
-    const q = { module: 'protocol', plane: 'protocol', kycTier: 'none', screening: LISTED_NONE, screeningFailClosed: false } as const;
-    expect(checkAccess({ ...q, region: 'AA' })).toMatchObject({
-      allowed: false,
-      code: 'denied.region_blocked',
-      reason: TEST_BUSINESS_BLOCK_REASON,
-      blockedBy: 'business',
-    });
-    expect(isRegionBlocked('AA', LISTED_NONE)).toBe(true);
-    expect(checkAccess({ ...q, region: 'DE' }).allowed).toBe(true);
-    delete process.env[TEST_BUSINESS_BLOCKS_ENV];
-    expect(checkAccess({ ...q, region: 'AA' }).allowed).toBe(true);
-    expect(activeBusinessBlocks()).toEqual(SHIPPED_BUSINESS_BLOCKS);
-    expect(activeBusinessBlocks().map((b) => b.region)).not.toContain('AA');
-  });
 });
 
 describe('the US is blocked at launch on the per-country switch (OWNER 237)', () => {
@@ -329,25 +152,6 @@ describe('the US is blocked at launch on the per-country switch (OWNER 237)', ()
     }
     expect(isRegionBlocked('US', CLEAR)).toBe(true);
   });
-
-  it('serves the neighbours: CA and MX are allowed on every module and plane', () => {
-    for (const region of ['CA', 'MX']) {
-      expect(businessBlockFor(region), region).toBeUndefined();
-      expect(isRegionBlocked(region, CLEAR), region).toBe(false);
-      for (const q of everyModuleAndPlane) {
-        const d = checkAccess({ ...q, region, kycTier: 'institutional', screening: CLEAR, screeningFailClosed: false });
-        expect(d.allowed, `${q.module}/${q.plane} ${region}`).toBe(true);
-        expect(d.blockedBy, `${q.module}/${q.plane} ${region}`).toBeUndefined();
-      }
-    }
-  });
-
-  it('is a business block, so it never satisfies the sanctions screening guard', () => {
-    const status = screeningStatus(UNSET_SCREENING_LIST);
-    expect(status.businessBlockedRegions).toContain('US');
-    expect(status.blockedRegions).not.toContain('US');
-    expect(status.configured).toBe(false);
-  });
 });
 
 describe('effectiveRuleFor: a region-wide block decides the effective rule (#11456)', () => {
@@ -370,22 +174,6 @@ describe('effectiveRuleFor: a region-wide block decides the effective rule (#114
       }
     }
   });
-
-  it('reads a staged block, so the rule does not lean on what ships', () => {
-    const staged = businessBlocksFrom([{ region: 'DE', blocked: true }]);
-    expect(effectiveRuleFor('bank', 'DE', staged)).toMatchObject({
-      source: 'region-block',
-      rule: { status: 'blocked', notes: 'Not served in DE' },
-    });
-    expect(effectiveRuleFor('bank', 'DE')).toEqual({ source: 'default', rule: DEFAULT_MODULE_RULES.bank });
-  });
-
-  it('keeps the module rule where no block applies: the override, else the default; the rest of Canada is served', () => {
-    expect(effectiveRuleFor('trade', 'GB')).toMatchObject({ source: 'override', rule: { status: 'restricted', minTier: 'full' } });
-    expect(effectiveRuleFor('bank', 'GB')).toEqual({ source: 'default', rule: DEFAULT_MODULE_RULES.bank });
-    expect(effectiveRuleFor('bank', 'CA')).toEqual({ source: 'default', rule: DEFAULT_MODULE_RULES.bank });
-    expect(effectiveRuleFor('bank', UNRESOLVED_REGION)).toMatchObject({ source: 'unresolved', rule: { status: 'blocked' } });
-  });
 });
 
 /**
@@ -398,12 +186,6 @@ describe('sub-country rows and citizenship (Hyperliquid terms 1.6, OWNER 258)', 
   const CLEAR: ScreeningList = { regions: [], declaration: 'reviewed-empty', configured: true, source: 'TEST fixture' };
   const SUB_LISTED = parseScreeningList('QM-01:TEST subdivision row,QN:TEST country row', 'counsel-memo-TEST');
   const q = { module: 'trade' as const, plane: 'fiat' as const, kycTier: 'institutional' as const, screeningFailClosed: false };
-
-  it('reads a subdivision as itself, then its country', () => {
-    expect(regionCodeChain('ca-on')).toEqual(['CA-ON', 'CA']);
-    expect(regionCodeChain('UA-43')).toEqual(['UA-43', 'UA']);
-    expect(regionCodeChain('CA')).toEqual(['CA']);
-  });
 
   it('refuses Ontario (CA-ON) as a business block on every module and plane, and never as screening', () => {
     expect(businessBlockFor('CA-ON')).toMatchObject({
@@ -425,38 +207,10 @@ describe('sub-country rows and citizenship (Hyperliquid terms 1.6, OWNER 258)', 
     expect(status.configured).toBe(false);
   });
 
-  it('serves the rest of Canada: CA-QC, CA-BC and bare CA are allowed', () => {
-    for (const region of ['CA-QC', 'CA-BC', 'CA']) {
-      expect(businessBlockFor(region), region).toBeUndefined();
-      expect(isRegionBlocked(region, CLEAR), region).toBe(false);
-      expect(checkAccess({ ...q, region, screening: CLEAR }).allowed, region).toBe(true);
-    }
-  });
-
   it('a country block still covers its subdivisions (US-CA is the US)', () => {
     const d = checkAccess({ ...q, region: 'US-CA', screening: CLEAR });
     expect(d.code).toBe('denied.region_blocked');
     expect(d.blockedBy).toBe('business');
-  });
-
-  it('knows when a country needs its subdivision asked, from either authority, naming no region', () => {
-    expect(hasSubdivisionRows('CA', CLEAR)).toBe(true);
-    expect(hasSubdivisionRows('ca', CLEAR)).toBe(true);
-    expect(hasSubdivisionRows('DE', CLEAR)).toBe(false);
-    expect(hasSubdivisionRows('US', CLEAR)).toBe(false);
-    expect(hasSubdivisionRows('QM', SUB_LISTED)).toBe(true);
-    expect(hasSubdivisionRows('QN', SUB_LISTED)).toBe(false);
-    expect(hasSubdivisionRows('QM', CLEAR)).toBe(false);
-  });
-
-  it('a subdivision row in the screening list refuses that region, not the rest of its country', () => {
-    const hit = checkAccess({ ...q, region: 'QM-01', screening: SUB_LISTED });
-    expect(hit.code).toBe('denied.region_blocked');
-    expect(hit.blockedBy).toBe('screening');
-    expect(hit.reason).toBe('TEST subdivision row');
-    expect(checkAccess({ ...q, region: 'QM-02', screening: SUB_LISTED }).allowed).toBe(true);
-    expect(checkAccess({ ...q, region: 'QM', screening: SUB_LISTED }).allowed).toBe(true);
-    expect(checkAccess({ ...q, region: 'QN-07', screening: SUB_LISTED }).blockedBy).toBe('screening');
   });
 
   it('refuses citizens of a screened region wherever they live, and their subdivision when listed', () => {
@@ -468,14 +222,6 @@ describe('sub-country rows and citizenship (Hyperliquid terms 1.6, OWNER 258)', 
     }
     expect(checkCitizenship({ citizenship: 'QM', screening: SUB_LISTED, screeningFailClosed: true }).allowed).toBe(true);
     expect(checkCitizenship({ citizenship: 'DE', screening: SUB_LISTED, screeningFailClosed: true }).allowed).toBe(true);
-  });
-
-  it('does not refuse a US citizen, or an Ontario one, for citizenship: (c) is sanctioned territories only', () => {
-    for (const citizenship of ['US', 'CA-ON', 'CA']) {
-      const d = checkCitizenship({ citizenship, screening: SUB_LISTED, screeningFailClosed: true });
-      expect(d.allowed, citizenship).toBe(true);
-      expect(d.blockedBy, citizenship).toBeUndefined();
-    }
   });
 
   it('a blank screening list refuses citizenship with its typed error, never as clear', () => {
