@@ -9,6 +9,8 @@ const HOUR = 3_600_000;
 const SYMBOL = 'NVDA-PERP';
 const priceAt = (openAt: number) => parseAmount(String(100 + ((openAt / HOUR) % 1000)));
 
+type Shown = Awaited<ReturnType<UserVenueDoor['markets']>>['value'][number];
+
 /** The keeper as the service runs it: the real calendar, and a venue whose candle prices say which hour they are of. */
 function keeperAt(start: string) {
   let now = new Date(start);
@@ -20,9 +22,9 @@ function keeperAt(start: string) {
       venueId: 'venue',
       asOf: now,
       value: [
-        partial<Awaited<ReturnType<UserVenueDoor['markets']>>['value'][number]>({
+        partial<Shown>({
           symbol: SYMBOL,
-          listing: { open: true, delisted: false, opensAt: null, delistsAt: null },
+          listing: partial<Shown['listing']>({ open: true, delisted: false }),
           ...homeTermsAt(now)('xyz:NVDA'),
         }),
       ],
