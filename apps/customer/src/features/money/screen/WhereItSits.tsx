@@ -35,7 +35,7 @@ import { shortAddress } from '../../protocol';
 import { WalletBar, useAsOfText, useTradingWallet } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
-import { orderLock, shortOrderId, walletRowKey, type WalletNetwork } from './where-it-sits';
+import { lockHolders, shortOrderId, walletRowKey, type WalletNetwork } from './where-it-sits';
 import { whereCopy } from './where-it-sits-copy';
 import { assetName, moneyCopy } from './copy';
 import {
@@ -1181,7 +1181,7 @@ export function VenueSource({
                             />
                           ) : null}
                         </ul>
-                      ) : nonZero(orderLock(row).rest) ? (
+                      ) : nonZero(lockHolders(row).rest) ? (
                         <p data-testid="source-venue-split-unknown">{t('Split not reported')}</p>
                       ) : null}
                       {row.orders.length > 0 ? (
@@ -1193,7 +1193,20 @@ export function VenueSource({
                                 side: t(order.side),
                                 symbol: marketName(order.symbol),
                                 amount: num.exact(order.locked),
-                                asset: row.asset,
+                                asset: par ?? row.asset,
+                              })}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {row.marginFor?.positions.length ? (
+                        <ul data-testid="source-venue-positions">
+                          {row.marginFor.positions.map(({ symbol, side, margin }) => (
+                            <li key={symbol} data-symbol={symbol}>
+                              {t('Position lock', {
+                                position: t(`Position ${side}`, { market: marketName(symbol) }),
+                                amount: num.exact(margin),
+                                asset: par ?? row.asset,
                               })}
                             </li>
                           ))}

@@ -398,6 +398,12 @@ export const venueBalanceSchema = z.object({
       unstaking: decimalSchema.optional(),
     })
     .optional(),
+  marginFor: z
+    .object({
+      amount: decimalSchema,
+      positions: z.array(z.object({ symbol: z.string(), side: z.enum(['long', 'short']), margin: decimalSchema })),
+    })
+    .optional(),
 });
 export type VenueBalance = z.infer<typeof venueBalanceSchema>;
 
