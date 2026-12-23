@@ -2516,7 +2516,7 @@ export function Ticket({
             data-value={free === null ? undefined : balance(free)}
           >
             {free === null
-              ? t(balances === null || roomUnread ? 'Margin available unread' : 'Margin available unnamed')
+              ? `${t(balances === null || roomUnread ? 'Margin available unread' : 'Margin available unnamed')}${marginUnread ? `. ${t('Margin unread review')}` : ''}`
               : t('Margin available', { amount: balance(`${amountAtStep(free, marginAsset)} ${marginAsset}`) })}
           </p>
         </div>

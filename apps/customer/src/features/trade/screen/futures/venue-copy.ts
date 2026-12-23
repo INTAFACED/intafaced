@@ -91,6 +91,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Estimated cost': 'Estimated cost',
   'Margin available': 'Margin available {amount}',
   'Margin available unread': 'Margin available: the venue has not answered',
+  'Margin unread review': 'You can review once it does.',
   'Margin available unnamed': 'Margin available: the venue names no balance for this market',
   'Stopped delisted here': '{symbol} was delisted on INTAFACED. It takes only closing orders.',
   'Stopped close only': 'INTAFACED takes only closing orders on {symbol}.',

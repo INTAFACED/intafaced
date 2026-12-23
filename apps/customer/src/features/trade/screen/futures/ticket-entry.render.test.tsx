@@ -312,7 +312,7 @@ describe('a market with a margin account of its own, NVDA (#16788)', () => {
   // wallet that the exchange then refuses. Closing needs no margin, so it never waits; a market on the main account keeps its figure.
   it('until the exchange answers, names no figure and lets no order open', async () => {
     await asksFor('0.05');
-    expect(available().textContent).toBe('Margin available: the venue has not answered');
+    expect(available().textContent).toBe('Margin available: the venue has not answered. You can review once it does.');
     expect([reviewKey().disabled, reviewKey().getAttribute('aria-describedby')]).toEqual([true, available().id]);
     await enterIn(size());
     expect(preview).not.toHaveBeenCalled();
