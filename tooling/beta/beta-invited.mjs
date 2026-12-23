@@ -65,7 +65,6 @@ export const invitedPaths = (root = path.join(os.homedir(), '.intafaced', 'beta'
   invited: path.join(root, 'invited.json'),
   granted: path.join(root, 'granted.json'),
   changed: path.join(root, 'changed.json'),
-  seen: path.join(root, 'seen.json'),
   frontEvents: path.join(root, 'front-events.log'),
   answers: path.join(root, 'answers.json'),
   testnet: path.join(root, 'testnet-funded.json'),
@@ -86,16 +85,13 @@ const writePrivate = (file, value) => {
   fs.renameSync(tmp, file);
 };
 
-export const INVITED_RECENT_MS = 5 * 60_000;
 const SEEN_EVERY_MS = 10 * 60_000;
 
-export function readInvited(file, { seenSince, seen } = {}) {
+export function readInvited(file) {
   const doc = readJson(file, {});
   const revoked = doc?.revoked ?? {};
   const tokens = Object.entries(doc?.tokens ?? {}).filter(([t]) => !Object.hasOwn(revoked, t));
-  const front = seen ? (readJson(seen, {})?.tokens ?? {}) : {};
-  const on = (t) => seenSince === undefined || Date.parse(front[t] ?? '') >= seenSince;
-  const kept = new Set(tokens.filter(([t]) => on(t)).map(([t]) => t));
+  const kept = new Set(tokens.map(([t]) => t));
   return withEmails(
     kept,
     Object.entries(doc?.emails ?? {})
