@@ -1,5 +1,5 @@
-import { marketsQuotesResponse } from '@intafaced/contracts/desk-api-routes.generated';
-import { marketDataFrameSchema, type MarketDataFrame } from '@intafaced/contracts/desk-api-streams.generated';
+import type { marketsQuotesResponse } from '@intafaced/contracts/desk-api-routes.generated';
+import type { MarketDataFrame } from '@intafaced/contracts/desk-api-streams.generated';
 import {
   venueMarketStatesSchema,
   venueTickersReadSchema,
@@ -35,7 +35,7 @@ export type MarketStatuses = {
 
 export function quotesFromVenue(tickers: VenueTickersRead, states: MarketStatuses | null, symbols: readonly string[]): DeskQuotes {
   const status = new Map((states?.value.markets ?? []).map((m) => [m.symbol, m.status ?? null]));
-  const quotes = symbols.flatMap((symbol) => {
+  const quotes: DeskQuotes['quotes'] = symbols.flatMap((symbol) => {
     const t = tickers.value[symbol];
     if (!t) return [];
     const last = t.last ?? t.mark ?? null;
@@ -55,49 +55,49 @@ export function quotesFromVenue(tickers: VenueTickersRead, states: MarketStatuse
       },
     ];
   });
-  return marketsQuotesResponse.parse({ quotes });
+  return { quotes };
 }
 
 function framesFromLive(symbol: string, update: LiveUpdate, interval?: string): MarketDataFrame[] {
   if (update.ch === 'marks') return [];
-  const frames: unknown[] =
-    update.ch === 'book'
-      ? [
-          {
-            kind: 'quote',
-            symbol,
-            time: update.at,
-            bid: update.bids[0]?.[0] ?? null,
-            bidSize: update.bids[0]?.[1] ?? null,
-            ask: update.asks[0]?.[0] ?? null,
-            askSize: update.asks[0]?.[1] ?? null,
-          },
-        ]
-      : update.ch === 'trades'
-        ? update.prints.map((p) => ({
-            kind: 'trade',
-            symbol,
-            tradeId: p.tradeId,
-            time: Date.parse(p.tradedAt),
-            price: p.price,
-            size: p.amount,
-            side: p.takerSide,
-          }))
-        : [
-            {
-              kind: 'candle',
-              symbol,
-              interval: interval ?? '',
-              time: update.candle.t,
-              open: update.candle.o,
-              high: update.candle.h,
-              low: update.candle.l,
-              close: update.candle.c,
-              volume: update.candle.v,
-              tradeCount: null,
-            },
-          ];
-  return frames.map((f) => marketDataFrameSchema.parse(f));
+  if (update.ch === 'book') {
+    return [
+      {
+        kind: 'quote',
+        symbol,
+        time: update.at,
+        bid: update.bids[0]?.[0] ?? null,
+        bidSize: update.bids[0]?.[1] ?? null,
+        ask: update.asks[0]?.[0] ?? null,
+        askSize: update.asks[0]?.[1] ?? null,
+      },
+    ];
+  }
+  if (update.ch === 'trades') {
+    return update.prints.map((p) => ({
+      kind: 'trade',
+      symbol,
+      tradeId: p.tradeId,
+      time: Date.parse(p.tradedAt),
+      price: p.price,
+      size: p.amount,
+      side: p.takerSide,
+    }));
+  }
+  return [
+    {
+      kind: 'candle',
+      symbol,
+      interval: interval ?? '',
+      time: update.candle.t,
+      open: update.candle.o,
+      high: update.candle.h,
+      low: update.candle.l,
+      close: update.candle.c,
+      volume: update.candle.v,
+      tradeCount: null,
+    },
+  ];
 }
 
 export async function readDeskQuotes(

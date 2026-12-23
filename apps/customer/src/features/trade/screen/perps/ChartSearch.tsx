@@ -29,14 +29,17 @@ export function ChartSearch({ head }: { head: PanelHead }) {
   const [active, setActive] = useState(-1);
   const listing = head.listing ?? head.perps;
   const query = (draft ?? '').trim();
-  const groups = searchGroups(listing, query, filter, readRecent(), (base) => assetName(base, names));
-  const shown = [
-    { title: m('Recent'), hits: groups.recent },
-    { title: m('Popular'), hits: groups.popular },
-    { title: query === '' ? m('Markets') : m('Results'), hits: groups.matches },
-  ].filter((group) => group.hits.length > 0);
+  const computeShown = () => {
+    const groups = searchGroups(listing, query, filter, readRecent(), (base) => assetName(base, names));
+    return [
+      { title: m('Recent'), hits: groups.recent },
+      { title: m('Popular'), hits: groups.popular },
+      { title: query === '' ? m('Markets') : m('Results'), hits: groups.matches },
+    ].filter((group) => group.hits.length > 0);
+  };
+  const shown = at !== null ? computeShown() : [];
   const hits = shown.flatMap((group) => group.hits);
-  const missing = query !== '' && hits.length === 0;
+  const missing = at !== null && query !== '' && hits.length === 0;
   useWhenSet(at !== null ? (hits[active]?.symbol ?? null) : null, marketExpected);
   const close = () => {
     setAt(null);
@@ -53,11 +56,13 @@ export function ChartSearch({ head }: { head: PanelHead }) {
       if (at) e.preventDefault();
       return close();
     }
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && hits.length > 0) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const listHits = at !== null ? hits : computeShown().flatMap((group) => group.hits);
+      if (listHits.length === 0) return;
       e.preventDefault();
       if (!at) setAt(under(e.currentTarget, WIDTH_REM));
       const step = e.key === 'ArrowDown' ? 1 : -1;
-      return setActive((now) => (now < 0 && step < 0 ? hits.length - 1 : (now + step + hits.length) % hits.length));
+      return setActive((now) => (now < 0 && step < 0 ? listHits.length - 1 : (now + step + listHits.length) % listHits.length));
     }
     if (e.key !== 'Enter') return;
     const lit = hits[active];
@@ -77,6 +82,7 @@ export function ChartSearch({ head }: { head: PanelHead }) {
         <RdIcon name="search" />
         <span className="sr-only">{t('Search markets')}</span>
       </label>
+      <span className="sr-only">{deskName(head.market.symbol)}</span>
       <DateOrInput
         id={`${list}-field`}
         type="text"
@@ -105,56 +111,62 @@ export function ChartSearch({ head }: { head: PanelHead }) {
         onKeyDown={onKeyDown}
       />
       <div className="symbol-search" data-testid="perps-chart-search" hidden={at === null} style={at ?? undefined}>
-        <div className="search-filters" role="group" aria-label={m('Filter markets')}>
-          {(
-            [
-              ['all', m('All')],
-              ['perpetual', m('Perps')],
-              ['spot', m('Spot')],
-            ] as const
-          ).map(([id, word]) => (
-            <Button
-              key={id}
-              tone="bare"
-              className={id === filter ? 'search-chip is-active' : 'search-chip'}
-              aria-pressed={id === filter}
-              onClick={() => {
-                setFilter(id);
-                setActive(firstOf(query));
-              }}
-            >
-              {word}
-            </Button>
-          ))}
-        </div>
-        <div className="search-results" id={list} role="listbox" aria-label={t('Search markets')}>
-          {shown.map((group) => (
-            <div key={group.title} className="search-group" role="group" aria-label={group.title}>
-              <div className="search-group-title" aria-hidden="true">
-                {group.title}
-              </div>
-              {group.hits.map((hit) => {
-                const n = (row += 1);
-                return (
-                  <div
-                    key={hit.symbol}
-                    id={`${list}-${n}`}
-                    className="search-item"
-                    role="option"
-                    data-symbol={hit.symbol}
-                    aria-selected={n === active}
-                    onPointerDown={(e) => e.preventDefault()}
-                    onClick={() => open(hit)}
-                  >
-                    <span className="search-sym">{deskName(hit.symbol)}</span>
-                    <span className="search-name">{hit.kind === 'spot' ? m('Spot kind') : m('Perpetual kind')}</span>
-                  </div>
-                );
-              })}
+        {at !== null ? (
+          <>
+            <div className="search-filters" role="group" aria-label={m('Filter markets')}>
+              {(
+                [
+                  ['all', m('All')],
+                  ['perpetual', m('Perps')],
+                  ['spot', m('Spot')],
+                ] as const
+              ).map(([id, word]) => (
+                <Button
+                  key={id}
+                  tone="bare"
+                  className={id === filter ? 'search-chip is-active' : 'search-chip'}
+                  aria-pressed={id === filter}
+                  onClick={() => {
+                    setFilter(id);
+                    setActive(firstOf(query));
+                  }}
+                >
+                  {word}
+                </Button>
+              ))}
             </div>
-          ))}
-        </div>
-        {hits.length === 0 ? <p className="search-empty">{query === '' ? m('Nothing to show') : c('No market found', { query })}</p> : null}
+            <div className="search-results" id={list} role="listbox" aria-label={t('Search markets')}>
+              {shown.map((group) => (
+                <div key={group.title} className="search-group" role="group" aria-label={group.title}>
+                  <div className="search-group-title" aria-hidden="true">
+                    {group.title}
+                  </div>
+                  {group.hits.map((hit) => {
+                    const n = (row += 1);
+                    return (
+                      <div
+                        key={hit.symbol}
+                        id={`${list}-${n}`}
+                        className="search-item"
+                        role="option"
+                        data-symbol={hit.symbol}
+                        aria-selected={n === active}
+                        onPointerDown={(e) => e.preventDefault()}
+                        onClick={() => open(hit)}
+                      >
+                        <span className="search-sym">{deskName(hit.symbol)}</span>
+                        <span className="search-name">{hit.kind === 'spot' ? m('Spot kind') : m('Perpetual kind')}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+            {hits.length === 0 ? (
+              <p className="search-empty">{query === '' ? m('Nothing to show') : c('No market found', { query })}</p>
+            ) : null}
+          </>
+        ) : null}
       </div>
     </div>
   );
