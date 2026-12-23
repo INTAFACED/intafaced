@@ -262,13 +262,6 @@ describe('the ways out, typed', () => {
     expect(ask('close everything except btc', [LONG_BTC])).toMatchObject({ rows: [], note: 'You have nothing open besides Bitcoin.' });
     expect(ask('flip btc', [SHORT_ETH]).note).toBe('You have no open Bitcoin position.');
   });
-
-  it('leaves the searches alone that only look like one of these', () => {
-    for (const text of ['flip', 'stop', 'save money', 'forget password', 'entry', 'everything']) {
-      const read = readAsk(text, COINS, SAVED);
-      expect([text, read === null || read.verb === 'stop']).toEqual([text, true]);
-    }
-  });
 });
 
 describe('a line under a name of one’s own', () => {

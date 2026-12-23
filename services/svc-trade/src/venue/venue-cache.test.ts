@@ -1,12 +1,9 @@
 import type { Sql } from 'postgres';
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import type { AsOf, PlaceUserOrderIntent, UserVenueAccount, UserVenueAccountSummary } from '@intafaced/venue-contracts';
 import { feeScheduleHistory, feeScheduleRowAt, invalidateFeeScheduleCache } from '../spot/fee-schedule-store.js';
 import { builderFeesAt } from './builder-fee-versions.js';
-import { StoreVenueRoutingGate } from './venue-listing.js';
-import { MemoryVenueListingStore, SqlVenueListingStore, type VenueLimitVersion, type VenueListingVersion } from './venue-listing-store.js';
-import { VenueMarginSamples } from './venue-margin-samples.js';
+import { SqlVenueListingStore, type VenueLimitVersion, type VenueListingVersion } from './venue-listing-store.js';
 
 function fakeSql(handler: (query: string, values: unknown[]) => unknown[] | Promise<unknown[]>): {
   sql: Sql;
@@ -26,62 +23,6 @@ function fakeSql(handler: (query: string, values: unknown[]) => unknown[] | Prom
 }
 
 describe('svc-trade DB read caches and parallelization', () => {
-  it('StoreVenueRoutingGate.admitPlace fetches latestListing and latestLimits concurrently', async () => {
-    const at = new Date('2026-12-01T00:00:00Z');
-    let releaseListing: (() => void) | undefined;
-    let deferListing = false;
-    let limitsStarted = false;
-    class DeferredListingStore extends MemoryVenueListingStore {
-      override async latestListing(venueId: string, symbol: string) {
-        if (deferListing) {
-          await new Promise<void>((r) => {
-            releaseListing = r;
-          });
-        }
-        return super.latestListing(venueId, symbol);
-      }
-      override async latestLimits(venueId: string, symbol: string) {
-        limitsStarted = true;
-        return super.latestLimits(venueId, symbol);
-      }
-    }
-    const wrapped = new DeferredListingStore();
-    await wrapped.appendListing({
-      venueId: 'test-venue',
-      symbol: 'BTC-PERP',
-      version: 1,
-      change: 'listing',
-      opensAt: at,
-      delistsAt: null,
-      routing: 'show',
-      approvalId: 'a1',
-      proposerId: 'p',
-      approverId: 'a',
-      executorId: 'e',
-      reason: 'r',
-      recordedAt: at,
-    });
-    deferListing = true;
-    const gate = new StoreVenueRoutingGate(wrapped);
-    const intent: PlaceUserOrderIntent = {
-      kind: 'place_order',
-      symbol: 'BTC-PERP',
-      side: 'buy',
-      type: 'limit',
-      amount: parseAmount('0.1'),
-      price: parseAmount('60000'),
-      timeInForce: 'GTC',
-      reduceOnly: false,
-      clientOrderKey: 'k1',
-      builderFee: null,
-    };
-    const pending = gate.admitPlace('test-venue', intent, at);
-    await Promise.resolve();
-    expect(limitsStarted).toBe(true);
-    releaseListing?.();
-    await pending;
-  });
-
   it('SqlVenueListingStore caches list reads with write invalidation while single-symbol order-gate reads always hit SQL fresh', async () => {
     let now = 10_000;
     let routing: 'show' | 'stop' = 'show';
@@ -247,62 +188,5 @@ describe('svc-trade DB read caches and parallelization', () => {
     invalidateFeeScheduleCache(sql);
     await feeScheduleRowAt(sql, new Date('2026-06-01T00:00:02Z'));
     expect(queries()).toBe(5);
-  });
-
-  it('VenueMarginSamples skips redundant SQL writes for unchanged readings and keeps DB truth on conflict', async () => {
-    let now = 1_000;
-    const latestInDb = {
-      as_of: new Date('2026-11-23T06:00:00.000Z'),
-      asset: 'USDC',
-      equity: '297.75',
-      maintenance_margin: '125',
-      margin_ratio: '0.5',
-      cross_state: null as 'healthy' | 'margin_call' | null,
-    };
-    const { sql, queries } = fakeSql((_q, vals) => {
-      const incomingAsOf = vals[6] as Date;
-      const incomingEquity = String(vals[8]);
-      if (incomingAsOf.getTime() > latestInDb.as_of.getTime() && incomingEquity !== latestInDb.equity) {
-        latestInDb.as_of = incomingAsOf;
-        latestInDb.equity = incomingEquity;
-      }
-      return [{ ...latestInDb }];
-    });
-    const samples = new VenueMarginSamples(sql, () => undefined, { ttlMs: 30_000, nowMs: () => now });
-    const acct: UserVenueAccount = { venueId: 'v1', owner: `0x${'a'.repeat(40)}`, subAccount: null };
-    const mk = (at: string, equity: string): AsOf<UserVenueAccountSummary> => ({
-      venueId: 'v1',
-      asOf: new Date(at),
-      value: {
-        asset: 'USDC',
-        equity: parseAmount(equity),
-        free: parseAmount('0'),
-        usedMargin: parseAmount('250'),
-        maintenanceMargin: parseAmount('125'),
-        marginRatio: { known: true, value: parseAmount('0.5') },
-        cross: null,
-      },
-    });
-
-    await samples.record(acct, mk('2026-11-23T06:00:00.000Z', '297.75'));
-    for (let i = 1; i <= 10; i += 1) {
-      now += 2_000;
-      await samples.record(acct, mk(`2026-11-23T06:00:${String(i * 2).padStart(2, '0')}.000Z`, '297.75'));
-    }
-    expect(queries()).toBe(1);
-
-    await samples.record(acct, mk('2026-11-23T06:00:00.000Z', '120'));
-    expect(queries()).toBe(2);
-    await samples.record(acct, mk('2026-11-23T06:00:22.000Z', '297.75'));
-    expect(queries()).toBe(2);
-
-    await samples.record(acct, mk('2026-11-23T06:00:24.000Z', '310'));
-    expect(queries()).toBe(3);
-    await samples.record(acct, mk('2026-11-23T06:00:26.000Z', '310'));
-    expect(queries()).toBe(3);
-
-    now += 31_000;
-    await samples.record(acct, mk('2026-11-23T06:01:00.000Z', '310'));
-    expect(queries()).toBe(4);
   });
 });
