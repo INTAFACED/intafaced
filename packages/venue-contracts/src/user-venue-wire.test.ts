@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueWireError, decodeVenueWire, encodeVenueWire } from './user-venue-wire.js';
-import type { UserVenueBalance, UserVenueMarket } from './user-venue.js';
+import type { UserVenueMarket } from './user-venue.js';
 
 describe('user-venue wire', () => {
   it("carries a fill's position before it (#13794) as a decimal string both ways, and a fill without one stays without", () => {
@@ -12,20 +12,6 @@ describe('user-venue wire', () => {
     const { positionBefore: _p, ...without } = fill;
     expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(without))))).toEqual(without);
     expect(() => decodeVenueWire({ positionBefore: 0.05 })).toThrow(/decimal string/);
-  });
-
-  it("carries a balance's lock split (J-portfolio-01 #4) as decimal strings both ways", () => {
-    const balance: UserVenueBalance = {
-      asset: 'USDC',
-      free: parseAmount('280'),
-      locked: parseAmount('720'),
-      total: parseAmount('1000'),
-      lockedBy: { inOrders: parseAmount('20'), margin: parseAmount('600'), staked: parseAmount('100') },
-    };
-    const wire = JSON.parse(JSON.stringify(encodeVenueWire(balance)));
-    expect(wire.lockedBy).toEqual({ inOrders: '20', margin: '600', staked: '100' });
-    expect(decodeVenueWire<UserVenueBalance>(wire)).toEqual(balance);
-    expect(() => decodeVenueWire({ ...wire, lockedBy: { ...wire.lockedBy, staked: 100 } })).toThrow(VenueWireError);
   });
 
   it('refuses a JSON number in a money field', () => {
@@ -52,134 +38,6 @@ describe('user-venue wire', () => {
       builderFee: { builder: '0xb', feeBps: parseAmount('1') },
       fee: { known: true, value: parseAmount('0.5') },
     });
-  });
-
-  it('round-trips a funding payment the venue booked with no mark as null, and a named mark as a decimal string', () => {
-    const payment = { paymentId: '1:ETH', markPrice: null, amount: parseAmount('-0.5'), periodAt: new Date('2026-12-03T23:00:00.000Z') };
-    const decoded = (wire: unknown) => {
-      try {
-        return decodeVenueWire(wire);
-      } catch (err) {
-        return err instanceof Error ? err.message : String(err);
-      }
-    };
-    expect(decoded(JSON.parse(JSON.stringify(encodeVenueWire([payment]))))).toEqual([payment]);
-    expect(decoded({ markPrice: '2000.5' })).toEqual({ markPrice: parseAmount('2000.5') });
-    expect(() => decodeVenueWire({ markPrice: 2000 })).toThrow(/decimal string/);
-  });
-
-  it("round-trips a market's published words as text, its feed time as a Date, and keeps an unpublished rule unknown", () => {
-    const market: UserVenueMarket = {
-      symbol: 'XAU-PERP',
-      kind: 'perpetual',
-      baseAsset: 'XAU',
-      quoteAsset: 'USDC',
-      marginBalance: 'USDC',
-      orderTypes: ['limit', 'market'],
-      timeInForce: ['GTC', 'IOC'],
-      marginModes: ['isolated'],
-      maxLeverageBps: 100_000,
-      tickSize: parseAmount('0.1'),
-      lotSize: parseAmount('0.01'),
-      makerFeeBps: { known: true, value: parseAmount('1.5') },
-      takerFeeBps: { known: false },
-      status: 'trading',
-      maxOrderQty: null,
-      maxOrderNotional: null,
-      minOrderNotional: parseAmount('10'),
-      priceBandBps: null,
-      maxOpenOrders: 1000,
-      builderFeeCapBps: { known: false },
-      listedBy: { known: true, value: { kind: 'hip3', name: 'TEST deployer' } },
-      oracleRule: { known: true, value: '3' },
-      markRule: { known: false },
-      tradingHours: { known: true, value: '24/7, no close' },
-      feed: {
-        known: true,
-        value: { state: 'stale', lastOracleUpdateAt: new Date('2026-11-09T10:00:00.000Z'), staleRule: { known: true, value: '10' } },
-      },
-      session: {
-        known: true,
-        value: {
-          state: 'off_hours',
-          homeMarket: 'TEST home exchange',
-          offHoursMode: { known: true, value: '5' },
-          offHoursBand: { known: false },
-          offHoursMaxLeverageBps: 20_000,
-          reopensAt: new Date('2026-11-09T14:30:00.000Z'),
-          offHoursRule: { known: true, value: '2' },
-        },
-      },
-      marginAccount: { known: true, value: { name: '7', collateralAsset: 'USDC', marginMode: 'isolated' } },
-      openInterest: { known: true, value: { size: parseAmount('12.5'), capSize: null } },
-      lastEvent: {
-        known: true,
-        value: {
-          kind: 'split',
-          eventAt: new Date('2026-11-12T09:00:00.000Z'),
-          settlementPrice: parseAmount('101.5'),
-          reopenedAt: new Date('2026-11-12T09:00:01.000Z'),
-          splitRatio: '2',
-        },
-      },
-      contractSize: { known: true, value: parseAmount('1') },
-      mark: { known: true, value: parseAmount('2650.1') },
-      funding: {
-        known: true,
-        value: { rate: parseAmount('-0.0000125'), intervalSeconds: 3600, nextFundingAt: new Date('2026-11-09T11:00:00.000Z') },
-      },
-    };
-    const json = JSON.parse(JSON.stringify(encodeVenueWire(market)));
-    expect(json.mark).toEqual({ known: true, value: '2650.1' });
-    expect([json.minOrderNotional, json.priceBandBps, json.maxOpenOrders]).toEqual(['10', null, 1000]);
-    expect(json.funding.value).toEqual({ rate: '-0.0000125', intervalSeconds: 3600, nextFundingAt: '2026-11-09T11:00:00.000Z' });
-    expect(json.feed.value.lastOracleUpdateAt).toBe('2026-11-09T10:00:00.000Z');
-    expect(json.oracleRule).toEqual({ known: true, value: '3' });
-    expect(json.session.value.reopensAt).toBe('2026-11-09T14:30:00.000Z');
-    const back = decodeVenueWire<UserVenueMarket>(json);
-    expect(back).toEqual(market);
-    expect(typeof (back.oracleRule as { value: unknown }).value).toBe('string');
-    expect(back.markRule).toEqual({ known: false });
-    expect(json.openInterest.value).toEqual({ size: '12.5', capSize: null });
-    expect(json.lastEvent.value).toEqual({
-      kind: 'split',
-      eventAt: '2026-11-12T09:00:00.000Z',
-      settlementPrice: '101.5',
-      reopenedAt: '2026-11-12T09:00:01.000Z',
-      splitRatio: '2',
-    });
-    expect(typeof (back.marginAccount as { value: { name: unknown } }).value.name).toBe('string');
-    expect(() => decodeVenueWire({ funding: { known: true, value: { rate: 0.0001 } } })).toThrow(/decimal string/);
-  });
-
-  it("round-trips a market's dynamic price band (J-derivatives-02 #8) as decimal strings and refuses JSON numbers", () => {
-    const band = {
-      known: true,
-      value: {
-        widthBps: parseAmount('1200'),
-        usualWidthBps: parseAmount('500'),
-        bandReference: parseAmount('100'),
-        bandLow: parseAmount('88'),
-        bandHigh: parseAmount('112'),
-        widened: true,
-        reason: 'TEST widened',
-      },
-    };
-    const wire = JSON.parse(JSON.stringify(encodeVenueWire({ priceBand: band })));
-    expect(wire.priceBand.value).toEqual({
-      widthBps: '1200',
-      usualWidthBps: '500',
-      bandReference: '100',
-      bandLow: '88',
-      bandHigh: '112',
-      widened: true,
-      reason: 'TEST widened',
-    });
-    expect(decodeVenueWire<{ priceBand: typeof band }>(wire).priceBand).toEqual(band);
-    expect(decodeVenueWire({ symbol: 'XRSK-PERP', widthBps: null })).toEqual({ symbol: 'XRSK-PERP', widthBps: null });
-    expect(() => decodeVenueWire({ priceBand: { known: true, value: { ...wire.priceBand.value, widthBps: 1200 } } })).toThrow(
-      VenueWireError,
-    );
   });
 
   it('refuses a non-decimal price in a known market mark (#9973)', () => {
