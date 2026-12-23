@@ -15,6 +15,9 @@ const world = vi.hoisted(() => ({
   expiresBeforeSubmit: false,
   calls: [] as string[],
   started: [] as unknown[],
+  current: null as unknown,
+  read: null as Promise<void> | null,
+  submit: null as Promise<unknown> | null,
 }));
 const sign = vi.fn();
 const wallet = { status: 'connected' as const, address: OWNER, guard: null, sign };
@@ -47,7 +50,10 @@ const HELD = {
 };
 const api = {
   rest(path: string, _schema: unknown, options: { body?: unknown } = {}) {
-    if (path === '/venue/session') return ok({ venueId: 'test-hl', owner: OWNER, current: null, asOf: '2026-12-04T00:00:00.000Z' });
+    if (path === '/venue/session')
+      return (world.read ?? Promise.resolve()).then(() =>
+        ok({ venueId: 'test-hl', owner: OWNER, current: world.current, asOf: '2026-12-04T00:00:00.000Z' }),
+      );
     if (!options.body) {
       const held = Object.entries(HELD).find(([read]) => path.split('?')[0] === read);
       return held ? ok(held[1]) : no('test.not_answered', 'TEST: a read not answered here');
@@ -82,6 +88,7 @@ const api = {
       const prepared = { venueId: 'test-hl', signer, nonce: '3', venueClientOrderId: '0xexit', typedData, digest: `0x${'cd'.repeat(32)}` };
       return ok({ restsOn: 'venue', actionKey: 'protection:a', prepared, reused: false });
     }
+    if (world.submit) return world.submit;
     if (world.expiresBeforeSubmit) {
       world.expiresBeforeSubmit = false;
       world.connected = false;
@@ -136,6 +143,9 @@ beforeEach(async () => {
     expiresBeforeSubmit: false,
     calls: [],
     started: [],
+    current: null,
+    read: null,
+    submit: null,
   });
   sign.mockReset().mockResolvedValue({ status: 'signed', signature: '0xwallet' });
   host = document.createElement('div');
@@ -200,6 +210,66 @@ describe('a wallet not connected to the account starts a trading session from th
     expect(find('venue-session-said')?.textContent).toContain('sanctions list');
     expect(sign).not.toHaveBeenCalled();
     expect(world.calls).not.toContain('/venue/submit');
+  });
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
+describe('an approval on its way to the venue, and just answered (#16746)', () => {
+  const line = () => find('venue-session-line');
+  const button = () => find('venue-session-start');
+  const session = (state: string) => ({
+    sessionId: 's.1',
+    actionKey: 'session-key:1',
+    agentAddress: (world.started[0] as { agentAddress: string }).agentAddress,
+    validUntil: null,
+    state,
+    replacedBy: null,
+    refusal: null,
+  });
+  const accepted = { definite: true, accepted: true, venueRef: null, order: null, asOf: '' };
+  async function approve() {
+    const submit = deferred<unknown>();
+    Object.assign(world, { connected: true, submit: submit.promise });
+    await vi.waitFor(() => expect(button()).not.toBeNull());
+    await act(async () => button()!.click());
+    await vi.waitFor(() => expect(world.calls).toContain('/venue/submit'));
+    world.current = session('awaiting_signature');
+    return submit;
+  }
+
+  // Catches: "nothing was sent to it" and a second Start while the approval is under way, or after the venue took it and before the desk read
+  // the session again. A tester on the beta saw it for 3 to 25 seconds after most starts.
+  it('is never called unsent, and no second start is offered until the session was read after the answer', async () => {
+    const submit = await approve();
+    await vi.waitFor(() => expect(line()?.textContent).toBe('Sending your approval to the venue…'));
+    expect(button()?.hasAttribute('disabled')).toBe(true);
+    const read = deferred<void>();
+    world.read = read.promise;
+    await act(async () => submit.resolve({ ok: true, data: { actionKey: 'session-key:1', outcome: accepted, readBack: null } }));
+    await vi.waitFor(() => expect(line()?.textContent).toContain('The venue accepted your approval.'));
+    expect(button()?.hasAttribute('disabled')).toBe(true);
+    world.current = session('live');
+    await act(async () => read.resolve());
+    await vi.waitFor(() => expect(line()?.dataset.session).toBe('live'));
+    expect(sign).toHaveBeenCalledTimes(1);
+  });
+
+  it('without an answer: the desk says it is not known, then only what the next read shows', async () => {
+    const submit = await approve();
+    const read = deferred<void>();
+    world.read = read.promise;
+    await act(async () => submit.resolve({ ok: false, reason: 'uncertain', message: 'TEST: no answer' }));
+    await vi.waitFor(() => expect(line()?.textContent).toContain("isn't known whether your approval reached the venue"));
+    expect(button()?.hasAttribute('disabled')).toBe(true);
+    await act(async () => read.resolve());
+    await vi.waitFor(() => expect(line()?.dataset.session).toBe('unsigned'));
+    expect(host.textContent).not.toContain("isn't known whether");
+    expect(button()?.hasAttribute('disabled')).toBe(false);
   });
 });
 

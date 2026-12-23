@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
@@ -565,6 +565,23 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     await pass(VENUE_POLL_MS);
     expect(words('venue-close-outcome')).toBe(said);
     expect([words('venue-close-unanswered'), words('venue-read-back')]).toEqual([null, null]);
+  });
+
+  // Catches: an answer that ends below the edge of its panel, because only one that was read back later came into view (#16702).
+  it.each([
+    ['refused', { kind: 'refused', code: 'trade.TEST', message: 'TEST: this press sent nothing.', beforeWallet: true }, 'TEST: this press'],
+    ['unknown', LOST, 'Not known'],
+  ])('an answer that comes at once (%s) brings itself into view', async (_kind, answer, said) => {
+    const shownAt: (string | undefined)[] = [];
+    const real = Element.prototype.scrollIntoView;
+    onTestFinished(() => void (Element.prototype.scrollIntoView = real));
+    Element.prototype.scrollIntoView = function (this: HTMLElement) {
+      shownAt.push(this.dataset.testid);
+    };
+    run.mockResolvedValueOnce(answer);
+    await press();
+    expect(words('venue-close-outcome')).toContain(said);
+    expect(shownAt).toContain('venue-close-outcome');
   });
 
   // Catches: a trader held to an order the venue has already answered for.
