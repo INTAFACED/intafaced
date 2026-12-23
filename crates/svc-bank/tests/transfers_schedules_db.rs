@@ -140,6 +140,14 @@ impl Book {
     fn pot(&self, space: &str) -> String {
         self.of("subaccount", space, "USDT")
     }
+    fn keys(&self) -> Vec<String> {
+        let st = self.0.lock().unwrap();
+        st.journal.iter().map(|j| j.0.clone()).collect()
+    }
+    fn total(&self) -> String {
+        let st = self.0.lock().unwrap();
+        format_amount(st.balances.values().copied().sum())
+    }
     fn posts(&self) -> usize {
         self.0.lock().unwrap().journal.len()
     }
@@ -1700,7 +1708,7 @@ fn a_bill_from_the_bills_pot_takes_only_what_is_missing_from_the_account_and_onl
     let off = run_at(&b, "2026-01-01T10:00:00Z", 200);
     assert_eq!((n(&off, "rejected"), n(&off, "settled")), (1, 0));
     assert_eq!(
-        text(&executions(&b, USER_A, &id)[0], "rejectionCode"),
+        text(&executions(&b, &id)[0], "rejectionCode"),
         "ledger.insufficient_funds"
     );
     assert_eq!(held(), sums("95", "5", "0"));
