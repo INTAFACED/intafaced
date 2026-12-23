@@ -7,7 +7,7 @@ import { MoneyRoom } from './MoneyRoom';
 import { moneyPart, movePart } from './money-part';
 import { SourceEntries, asksForSourceRecords } from './SourceEntries';
 import { assetFromPath } from './balance-entries-model';
-import { AskedAgain, TradingReading, TradingUnread, useTradingRead } from './trading-read';
+import { AskedAgain, TradingReading, useTradingRead } from './trading-read';
 import { whereCopy } from './where-it-sits-copy';
 import { useVenueMode, VoltVenueFrame } from '../../trade';
 import { moveAskOf } from '../../../shared/move-ask';
@@ -49,9 +49,11 @@ function Entries({ rawAsset, search, askAgain }: { rawAsset: string; search: str
   const trading = useTradingRead(venue);
   if (asksForSourceRecords(search)) {
     const title = t('Records title', { asset: assetFromPath(rawAsset) });
-    if (trading.state === 'up') return <SourceEntries status={trading.status} rawAsset={rawAsset} search={search} />;
+    if (trading.state === 'up' || trading.state === 'unread') {
+      const status = trading.state === 'up' ? trading.status : null;
+      return <SourceEntries status={status} rawAsset={rawAsset} search={search} onAskAgain={askAgain} />;
+    }
     if (trading.state === 'reading') return <TradingReading title={title} mode={venue} />;
-    if (trading.state === 'unread') return <TradingUnread title={title} onRetry={askAgain} />;
   }
   return <BalanceEntries rawAsset={rawAsset} search={search} />;
 }
