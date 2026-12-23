@@ -194,7 +194,7 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Section watchlist': 'Your own watchlist (pick a row first)',
   'Key list move': 'Move the market up or down the list',
   'Key list remove': 'Take the market off the list',
-  'Section position row': 'Position row (Tab to the positions first)',
+  'Section position row': 'Position row (Shift ← → to the positions, then ↓)',
   'Key row stop': 'Move its stop, or add one',
   'Key row stop step': 'Move the stop a step up or down',
   'Key row stop big step': 'Move the stop ten steps',
