@@ -78,6 +78,13 @@ describe('ledger POST refuses before it sends anything', () => {
     }
     expect(fn).not.toHaveBeenCalled();
   });
+  it('a wrong phrase is refused: freeze needs FREEZE LEDGER and unfreeze needs UNFREEZE LEDGER', async () => {
+    const fn = never();
+    expect((await post({ step: 'propose', request: freeze, confirm: 'UNFREEZE LEDGER' })).status).toBe(400);
+    expect((await post({ step: 'propose', request: unfreeze, confirm: 'FREEZE LEDGER' })).status).toBe(400);
+    expect((await post({ step: 'propose', request: freeze, confirm: 'freeze ledger' })).status).toBe(400);
+    expect(fn).not.toHaveBeenCalled();
+  });
   it('a console with no treasury credential asks for nothing and sends nothing, but can still reject or withdraw', async () => {
     delete process.env.ADMIN_TREASURY_TOKEN;
     const fn = vi.fn(async () =>
@@ -117,6 +124,15 @@ describe('ledger POST runs the two-founder steps', () => {
       operationId: 'op_1',
     });
     expect(JSON.stringify(init)).not.toContain('founder-access-token');
+  });
+
+  it('executing an unfreeze sends no reason and posts to unfreeze', async () => {
+    const fn = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ ...record(false), confirmOperatorId: 'checker' }));
+    stubFounderFetch(fn);
+    const res = await post({ step: 'execute', request: unfreeze, confirm: 'UNFREEZE LEDGER', approvalId: 'appr_1', operationId: 'op_1' });
+    expect(await res.json()).toMatchObject({ ok: true });
+    expect(fn.mock.calls[0]![0]).toBe('http://isolated-edge:4000/admin/ledger/unfreeze');
+    expect(JSON.parse(fn.mock.calls[0]![1]!.body as string)).toEqual({ approvalId: 'appr_1', operationId: 'op_1' });
   });
 
   it('a 200 that shows the wrong state is not reported as applied', async () => {

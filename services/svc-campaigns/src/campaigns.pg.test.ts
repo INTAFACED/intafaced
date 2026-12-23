@@ -5,7 +5,7 @@ import { createTestDatabase, postgresAvailable, type TestDatabase } from '@intaf
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput } from '@intafaced/contracts/campaigns-catalogue';
-import { CampaignService } from './campaigns.js';
+import { CampaignService, reviewKeyOf } from './campaigns.js';
 import { CampaignsError, codeHashOf } from './codes.js';
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -111,6 +111,49 @@ if (!db) {
         { n: number }[]
       >`SELECT count(*)::int AS n FROM campaigns.eligibility_reviews WHERE campaign_id = ${c.id}`;
       expect(count?.n).toBe(5);
+    });
+
+    it('an excluded account kind reads not_eligible, cannot join, and may ask for one review', async () => {
+      const s = service();
+      const c = await live({
+        name: 'TEST no business',
+        participation: { exclusions: ['business'], regionScope: 'platform', restrictedRegions: null },
+      });
+      people.set('account-firm', who({ accountType: 'business' }));
+      const page = await s.get({ id: c.id, accountId: 'account-firm' });
+      expect(page.eligibility).toEqual({ state: 'not_eligible', review: null });
+      expect(await code(s.join({ campaignId: c.id, accountId: 'account-firm' }))).toBe('campaigns.not_eligible');
+      const [one, two] = await Promise.all([
+        s.requestReview({ campaignId: c.id, accountId: 'account-firm' }),
+        s.requestReview({ campaignId: c.id, accountId: 'account-firm' }),
+      ]);
+      expect([one.created, two.created].sort()).toEqual([false, true]);
+      expect(two.review).toEqual(one.review);
+      const [count] = await db!.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM campaigns.eligibility_reviews`;
+      expect(count?.n).toBe(1);
+      const [row] = await db!.sql<{ review_key: string; reason: string }[]>`SELECT review_key, reason FROM campaigns.eligibility_reviews`;
+      expect(row).toEqual({ review_key: reviewKeyOf(c.id, 'account-firm'), reason: 'not_eligible' });
+      expect((await s.get({ id: c.id, accountId: 'account-firm' })).eligibility?.review).toEqual({ requestedAt: one.review.requestedAt });
+      expect((await s.get({ id: c.id, accountId: ME })).eligibility).toEqual({ state: 'eligible', review: null });
+      expect(await code(s.requestReview({ campaignId: c.id, accountId: ME }))).toBe('campaigns.review_not_needed');
+      expect((await s.join({ campaignId: c.id, accountId: ME })).created).toBe(true);
+      identityReads = 0;
+      expect((await s.get({ id: c.id, accountId: ME })).eligibility).toBeNull();
+      expect((await s.join({ campaignId: c.id, accountId: ME })).created).toBe(false);
+      expect(identityReads).toBe(0);
+      await s.transition({ id: c.id, action: 'end', revision: 1, actor: A });
+      people.set('account-firm-2', who({ accountType: 'business' }));
+      expect((await s.get({ id: c.id, accountId: 'account-firm-2' })).eligibility).toBeNull();
+      expect(await code(s.requestReview({ campaignId: c.id, accountId: 'account-firm-2' }))).toBe('campaign.not_active');
+      expect(identityReads).toBe(0);
+      const noInst = await live({
+        name: 'TEST no institutions',
+        participation: { exclusions: ['institution'], regionScope: 'platform', restrictedRegions: null },
+      });
+      people.set('account-inst', who({ kycTier: 'institutional' }));
+      people.set('account-frozen', who({ status: 'frozen' }));
+      expect(await code(s.join({ campaignId: noInst.id, accountId: 'account-inst' }))).toBe('campaigns.not_eligible');
+      expect(await code(s.join({ campaignId: noInst.id, accountId: 'account-frozen' }))).toBe('campaigns.not_eligible');
     });
 
     it('a restricted region, or no region recorded, reads region_blocked with one answer for everyone', async () => {
