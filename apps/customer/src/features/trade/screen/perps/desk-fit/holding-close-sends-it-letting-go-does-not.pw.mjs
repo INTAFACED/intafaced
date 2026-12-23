@@ -1,4 +1,4 @@
-import { openDesk, publishLiveFigures, routeOwnerSignedReview, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, publishLiveFigures, routeOwnerSignedReview, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { routeBusyAccount } from '../testing/busy-account.test-util.mjs';
 import { routeSessionVenue, sessionWorld } from '../testing/session-venue.test-util.mjs';
 import { expect, test } from '@playwright/test';
@@ -20,23 +20,20 @@ async function gate(page, address) {
   };
 }
 
-// Catches: a hold that a real mouse cannot make or cannot take back, a row that moves away under it, and a worst price said below the panel's edge.
-test('holding Close 50% with the mouse sends one order that can only reduce, and every way to back out sends nothing', async ({ page }) => {
-  test.setTimeout(90_000);
+/** The desk with a trading session started, and the key that closes half of the BTC position. */
+async function readyToHold(page, width, height) {
   let world;
-  await openDesk(page, 1440, 900, async () => {
+  await openDesk(page, width, height, async () => {
     await publishLiveFigures(page);
     await routeBusyAccount(page);
     await routeOwnerSignedReview(page);
     world = await routeSessionVenue(page, { ...sessionWorld(), lost: 0 }, { closeSlippageBps: 50 });
   });
-  const fees = await gate(page, FEES);
-  const prices = await gate(page, /\/api\/v1\/venue\/best-prices(\?|$)/);
-  const close = page.getByTestId('venue-blotter').locator('tr[data-symbol="BTC-PERP"]').getByTestId('venue-close');
+  if (width < 600) await showPart(page, 'Positions');
+  const close = page.locator('tr[data-symbol="BTC-PERP"]').getByTestId('venue-close');
   const review = page.getByTestId('venue-close-review');
   await close.locator('input').fill('50');
   const half = close.getByRole('button', { name: 'Close 50%', exact: true });
-
   await half.click();
   await review.getByRole('button', { name: 'Start trading session', exact: true }).click();
   await page
@@ -46,13 +43,22 @@ test('holding Close 50% with the mouse sends one order that can only reduce, and
   await expect(review.getByTestId('venue-session-ready')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(review).toHaveCount(0);
+  return { world, close, review, half };
+}
+
+// Catches: a hold that a real mouse cannot make or cannot take back, a row that moves away under it, a hint over the key that ends it, and a worst price said below the panel's edge.
+test('holding Close 50% with the mouse sends one order that can only reduce, and every way to back out sends nothing', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { world, close, review, half } = await readyToHold(page, 1440, 900);
+  const fees = await gate(page, FEES);
+  const prices = await gate(page, /\/api\/v1\/venue\/best-prices(\?|$)/);
 
   fees.shut();
   await half.hover();
   await page.mouse.down();
   await expect(page.getByTestId('venue-close-reading')).toHaveText('Reading the price. Keep holding, or let go to cancel.');
   await page.mouse.move(700, 300);
-  await expect(close.getByTestId('venue-close-let-go')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('venue-close-let-go')).toBeInViewport({ ratio: 1 });
   await page.mouse.up();
   const feesTooLate = page.waitForResponse(FEES);
   fees.open();
@@ -72,7 +78,7 @@ test('holding Close 50% with the mouse sends one order that can only reduce, and
     prices.shut();
     await expect(page.getByTestId('venue-close-holding')).toBeVisible();
     await backOut();
-    await expect(close.getByTestId('venue-close-let-go')).toBeVisible();
+    await expect(page.getByTestId('venue-close-let-go')).toBeVisible();
     prices.open();
     await page.mouse.up();
     await expect(review).toHaveCount(0);
@@ -84,9 +90,9 @@ test('holding Close 50% with the mouse sends one order that can only reduce, and
   await page.mouse.down();
   await feesRead;
   prices.shut();
-  await expect(page.getByTestId('venue-close-holding')).toContainText(
-    'Keep holding: Sell 0.125 BTC at the market, never worse than 58,493 ',
-  );
+  // The hint lies over the key for an instant before it is put in its place. Here it lies there all the time.
+  await page.addStyleTag({ content: '.xd-hold-tip::after { content: ""; position: absolute; inset: -600px; }' });
+  await expect(page.getByTestId('venue-close-holding')).toContainText('Sell 0.125 BTC, never worse than 58,493 USDC. Let go to cancel.');
   await expect(page.getByTestId('venue-close-holding')).toBeInViewport({ ratio: 1 });
   prices.open();
   await expect(close.getByTestId('venue-close-outcome')).toBeInViewport({ ratio: 1 });
@@ -94,4 +100,31 @@ test('holding Close 50% with the mouse sends one order that can only reduce, and
   await expect(review).toHaveCount(0);
   expect(world.sent).toHaveLength(1);
   expect(world.intents.map(({ side, amount, reduceOnly }) => [side, amount, reduceOnly])).toEqual([['sell', '0.125', true]]);
+});
+
+test.describe('on a phone', () => {
+  test.use({ isMobile: true, hasTouch: true });
+
+  // Catches: words beside the key that push it, or the whole page, away from a finger that is still, so that no hold ever gets to its end.
+  test('a finger that holds still sends one order, also after a hold it took back', async ({ page }) => {
+    const { world, close, half } = await readyToHold(page, 390, 844);
+    const finger = await page.context().newCDPSession(page);
+    await half.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await half.boundingBox();
+    const press = () =>
+      finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] });
+    const lift = () => finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+    await press();
+    await expect(page.getByTestId('venue-close-holding')).toBeVisible();
+    await lift();
+    await expect(page.getByTestId('venue-close-let-go')).toBeVisible();
+    expect(await half.boundingBox()).toEqual({ x, y, width, height });
+    expect(world.intents).toEqual([]);
+
+    await press();
+    await expect(close.getByTestId('venue-close-outcome')).toBeVisible();
+    await lift();
+    expect(world.intents.map(({ side, amount, reduceOnly }) => [side, amount, reduceOnly])).toEqual([['sell', '0.125', true]]);
+  });
 });
