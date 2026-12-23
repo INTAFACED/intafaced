@@ -365,11 +365,8 @@ function sigOf(status: number, body: string, headers: Record<string, string>): s
     const o = b as Record<string, unknown>;
     if (o.reached && typeof o.reached === 'object' && Array.isArray(o.headers)) {
       const r = o.reached as Record<string, unknown>;
-      const hdrs = new Set(o.headers as string[]);
-      const hasP = hdrs.has('x-intafaced-principal');
-      const hasSig = hdrs.has('x-intafaced-principal-sig');
-      const leaked = hdrs.has('authorization') || hdrs.has('cookie');
-      return `${status}:proxied:${String(r.method)}:${String(r.url)}${hasP ? '+p' : ''}${hasSig ? '+sig' : ''}${leaked ? '+LEAK' : ''}${sec}`;
+      const hdrList = [...(o.headers as string[])].sort().join(',');
+      return `${status}:proxied:${String(r.method)}:${String(r.url)}[${hdrList}]${sec}`;
     }
     if (o.error && typeof o.error === 'object') {
       const e = o.error as Record<string, unknown>;
@@ -411,22 +408,40 @@ const PROFILES: Record<string, Record<string, readonly string[]>> = {
     ],
   },
   P3: {
-    '200:proxied:DELETE:{url}+p+sig+sec+cors': ['absent all'],
-    '200:proxied:DELETE:{url}+sec': ['absent anon', 'absent bad-token'],
+    '200:proxied:DELETE:{url}[x-forwarded-for,x-forwarded-origin,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec+cors':
+      ['absent all'],
+    '200:proxied:DELETE:{url}[x-forwarded-for,x-intafaced-client-ip,x-intafaced-region,x-real-ip,x-request-id]+sec': [
+      'absent anon',
+      'absent bad-token',
+    ],
     '503:edge.authority_unavailable+sec': ['absent api-key'],
-    '200:proxied:DELETE:{url}+p+sig+sec': ['absent no-scope'],
+    '200:proxied:DELETE:{url}[x-forwarded-for,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec':
+      ['absent no-scope'],
   },
   P4: {
-    '200:proxied:GET:{url}+p+sig+sec+cors': ['absent all'],
-    '200:proxied:GET:{url}+sec': ['absent anon', 'absent bad-token'],
+    '200:proxied:GET:{url}[x-forwarded-for,x-forwarded-origin,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec+cors':
+      ['absent all'],
+    '200:proxied:GET:{url}[x-forwarded-for,x-intafaced-client-ip,x-intafaced-region,x-real-ip,x-request-id]+sec': [
+      'absent anon',
+      'absent bad-token',
+    ],
     '503:edge.authority_unavailable+sec': ['absent api-key'],
-    '200:proxied:GET:{url}+p+sig+sec': ['absent no-scope'],
+    '200:proxied:GET:{url}[x-forwarded-for,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec':
+      ['absent no-scope'],
   },
   P5: {
-    '200:proxied:PATCH:{url}+p+sig+sec+cors': ['absent all', 'empty all', 'malformed all', 'wrong-type all'],
-    '200:proxied:PATCH:{url}+sec': [
+    '200:proxied:PATCH:{url}[x-forwarded-for,x-forwarded-origin,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec+cors':
+      ['absent all'],
+    '200:proxied:PATCH:{url}[x-forwarded-for,x-intafaced-client-ip,x-intafaced-region,x-real-ip,x-request-id]+sec': [
       'absent anon',
       'absent bad-token',
+    ],
+    '503:edge.authority_unavailable+sec': ['absent api-key', 'empty api-key', 'malformed api-key', 'wrong-type api-key'],
+    '200:proxied:PATCH:{url}[x-forwarded-for,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec':
+      ['absent no-scope'],
+    '200:proxied:PATCH:{url}[content-type,x-forwarded-for,x-forwarded-origin,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec+cors':
+      ['empty all', 'malformed all', 'wrong-type all'],
+    '200:proxied:PATCH:{url}[content-type,x-forwarded-for,x-intafaced-client-ip,x-intafaced-region,x-real-ip,x-request-id]+sec': [
       'empty anon',
       'empty bad-token',
       'malformed anon',
@@ -434,14 +449,22 @@ const PROFILES: Record<string, Record<string, readonly string[]>> = {
       'wrong-type anon',
       'wrong-type bad-token',
     ],
-    '503:edge.authority_unavailable+sec': ['absent api-key', 'empty api-key', 'malformed api-key', 'wrong-type api-key'],
-    '200:proxied:PATCH:{url}+p+sig+sec': ['absent no-scope', 'empty no-scope', 'malformed no-scope', 'wrong-type no-scope'],
+    '200:proxied:PATCH:{url}[content-type,x-forwarded-for,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec':
+      ['empty no-scope', 'malformed no-scope', 'wrong-type no-scope'],
   },
   P6: {
-    '200:proxied:POST:{url}+p+sig+sec+cors': ['absent all', 'empty all', 'malformed all', 'wrong-type all'],
-    '200:proxied:POST:{url}+sec': [
+    '200:proxied:POST:{url}[x-forwarded-for,x-forwarded-origin,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec+cors':
+      ['absent all'],
+    '200:proxied:POST:{url}[x-forwarded-for,x-intafaced-client-ip,x-intafaced-region,x-real-ip,x-request-id]+sec': [
       'absent anon',
       'absent bad-token',
+    ],
+    '503:edge.authority_unavailable+sec': ['absent api-key', 'empty api-key', 'malformed api-key', 'wrong-type api-key'],
+    '200:proxied:POST:{url}[x-forwarded-for,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec':
+      ['absent no-scope'],
+    '200:proxied:POST:{url}[content-type,x-forwarded-for,x-forwarded-origin,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec+cors':
+      ['empty all', 'malformed all', 'wrong-type all'],
+    '200:proxied:POST:{url}[content-type,x-forwarded-for,x-intafaced-client-ip,x-intafaced-region,x-real-ip,x-request-id]+sec': [
       'empty anon',
       'empty bad-token',
       'malformed anon',
@@ -449,14 +472,22 @@ const PROFILES: Record<string, Record<string, readonly string[]>> = {
       'wrong-type anon',
       'wrong-type bad-token',
     ],
-    '503:edge.authority_unavailable+sec': ['absent api-key', 'empty api-key', 'malformed api-key', 'wrong-type api-key'],
-    '200:proxied:POST:{url}+p+sig+sec': ['absent no-scope', 'empty no-scope', 'malformed no-scope', 'wrong-type no-scope'],
+    '200:proxied:POST:{url}[content-type,x-forwarded-for,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec':
+      ['empty no-scope', 'malformed no-scope', 'wrong-type no-scope'],
   },
   P7: {
-    '200:proxied:PUT:{url}+p+sig+sec+cors': ['absent all', 'empty all', 'malformed all', 'wrong-type all'],
-    '200:proxied:PUT:{url}+sec': [
+    '200:proxied:PUT:{url}[x-forwarded-for,x-forwarded-origin,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec+cors':
+      ['absent all'],
+    '200:proxied:PUT:{url}[x-forwarded-for,x-intafaced-client-ip,x-intafaced-region,x-real-ip,x-request-id]+sec': [
       'absent anon',
       'absent bad-token',
+    ],
+    '503:edge.authority_unavailable+sec': ['absent api-key', 'empty api-key', 'malformed api-key', 'wrong-type api-key'],
+    '200:proxied:PUT:{url}[x-forwarded-for,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec':
+      ['absent no-scope'],
+    '200:proxied:PUT:{url}[content-type,x-forwarded-for,x-forwarded-origin,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec+cors':
+      ['empty all', 'malformed all', 'wrong-type all'],
+    '200:proxied:PUT:{url}[content-type,x-forwarded-for,x-intafaced-client-ip,x-intafaced-region,x-real-ip,x-request-id]+sec': [
       'empty anon',
       'empty bad-token',
       'malformed anon',
@@ -464,8 +495,8 @@ const PROFILES: Record<string, Record<string, readonly string[]>> = {
       'wrong-type anon',
       'wrong-type bad-token',
     ],
-    '503:edge.authority_unavailable+sec': ['absent api-key', 'empty api-key', 'malformed api-key', 'wrong-type api-key'],
-    '200:proxied:PUT:{url}+p+sig+sec': ['absent no-scope', 'empty no-scope', 'malformed no-scope', 'wrong-type no-scope'],
+    '200:proxied:PUT:{url}[content-type,x-forwarded-for,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec':
+      ['empty no-scope', 'malformed no-scope', 'wrong-type no-scope'],
   },
   P8: {
     '404:edge.s2s_not_proxied+sec+cors': ['absent all'],
@@ -719,8 +750,9 @@ const PROFILES: Record<string, Record<string, readonly string[]>> = {
   P30: {
     '400:edge.request_invalid+sec+cors': ['absent all'],
     '400:edge.request_invalid+sec': ['absent anon', 'absent api-key', 'absent bad-token', 'absent no-scope'],
-    '200:proxied:QUERY:{url}+p+sig+sec+cors': ['empty all', 'malformed all', 'wrong-type all'],
-    '200:proxied:QUERY:{url}+sec': [
+    '200:proxied:QUERY:{url}[content-type,x-forwarded-for,x-forwarded-origin,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec+cors':
+      ['empty all', 'malformed all', 'wrong-type all'],
+    '200:proxied:QUERY:{url}[content-type,x-forwarded-for,x-intafaced-client-ip,x-intafaced-region,x-real-ip,x-request-id]+sec': [
       'empty anon',
       'empty bad-token',
       'malformed anon',
@@ -729,7 +761,8 @@ const PROFILES: Record<string, Record<string, readonly string[]>> = {
       'wrong-type bad-token',
     ],
     '503:edge.authority_unavailable+sec': ['empty api-key', 'malformed api-key', 'wrong-type api-key'],
-    '200:proxied:QUERY:{url}+p+sig+sec': ['empty no-scope', 'malformed no-scope', 'wrong-type no-scope'],
+    '200:proxied:QUERY:{url}[content-type,x-forwarded-for,x-intafaced-client-ip,x-intafaced-principal,x-intafaced-principal-sig,x-intafaced-region,x-real-ip,x-request-id]+sec':
+      ['empty no-scope', 'malformed no-scope', 'wrong-type no-scope'],
   },
   P31: {
     '502:edge.upstream_unavailable+sec+cors': ['absent all'],
