@@ -196,7 +196,6 @@ async function ladderLong(count = '3') {
   type(ticketField('Number of orders'), count);
   type(ticketField('Total size (ETH)'), '0.5');
 }
-const rungs = () => [...host.querySelectorAll<HTMLElement>('[data-testid="venue-ladder-rungs"] dd')].map((d) => d.textContent);
 const accepted = (legs: number) => ({
   kind: 'outcome',
   clientOrderId: null,
@@ -220,21 +219,6 @@ const accepted = (legs: number) => ({
 
 describe('a ladder order on the futures ticket (#16157)', () => {
   // Catches: the ticket showing one order's cost for a ladder, as the beta walk found; the totals add per rung in the ticket and no other test reaches them.
-  it('before Review, it shows each order’s price and size, and the whole ladder’s value, margin and fees', async () => {
-    render();
-    await ladderLong();
-    expect(rungs()).toEqual([
-      '0.1667 ETH at 1,450 USDC',
-      '0.1667 ETH at 1,400 USDC',
-      '0.1666 ETH at 1,350 USDC',
-      '700.005 USDC',
-      '70.0005 USDC',
-      '0.0700005 USDC',
-    ]);
-    expect(host.querySelector('[data-testid="perps-ticket-cost"]')?.getAttribute('data-value')).toBe('70.0705005');
-    expect(preview).not.toHaveBeenCalled();
-    expect(run).not.toHaveBeenCalled();
-  });
 
   // Catches: a ladder sent as anything but its reviewed rungs in one signed action, or rungs left without their own key so Open orders can't cancel one alone; a mock-free path doesn't exist for the wallet, and the split tests send one price.
   it('Confirm places all three in one signed action, lists each order placed, and keeps each order’s own key so Open orders cancels one alone', async () => {

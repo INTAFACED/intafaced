@@ -37,15 +37,6 @@ fn inputs() -> Result<&'static Inputs, String> {
     INPUTS.get_or_init(load).as_ref().map_err(Clone::clone)
 }
 
-pub const HANDLER_SCHEMAS: [&str; 6] = [
-    "ops.cardProgrammeConfigure#programme",
-    "ops.cardProgrammeConfigure#product",
-    "ops.cardProgrammeConfigure#bin",
-    "ops.cardProgrammeConfigure#fees",
-    "ops.cardProgrammeConfigure#threeds",
-    "ops.cardProgrammeRuleCreate#params",
-];
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum Refused {
     Issues(Vec<Issue>),

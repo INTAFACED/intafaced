@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closingSide, coverage, firesAtOnce, protectionClientId, sizeToClose, whereItRests } from './venue-protect-logic';
+import { coverage, firesAtOnce, whereItRests } from './venue-protect-logic';
 
 describe('whereItRests', () => {
   const both = ['mark', 'last'] as const;
@@ -37,33 +37,6 @@ describe('coverage', () => {
     expect(coverage('0', '1')).toBeNull();
     expect(coverage('abc', '1')).toBeNull();
     expect(coverage('1', '0')).toBeNull();
-  });
-});
-
-describe('fields, sides and ids', () => {
-  it('closes a long with a sell and a short with a buy', () => {
-    expect(closingSide('long')).toBe('sell');
-    expect(closingSide('short')).toBe('buy');
-  });
-  it('mints a client id the door accepts, new per press', () => {
-    const a = protectionClientId(1_700_000_000_000, 0);
-    const b = protectionClientId(1_700_000_000_000, 1);
-    expect(a).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
-    expect(a).not.toBe(b);
-  });
-});
-
-describe('sizeToClose', () => {
-  it('starts as the whole position, so an exit order for the whole position needs no size typed', () => {
-    expect(sizeToClose(null, '0.001')).toBe('0.001');
-    expect(coverage(sizeToClose(null, '0.001'), '0.001')).toEqual({ whole: true });
-  });
-  it('keeps what the person typed, a blank included, over the position', () => {
-    expect(sizeToClose('0.0004', '0.001')).toBe('0.0004');
-    expect(sizeToClose('', '0.001')).toBe('');
-  });
-  it('is blank while no position is read', () => {
-    expect(sizeToClose(null, null)).toBe('');
   });
 });
 

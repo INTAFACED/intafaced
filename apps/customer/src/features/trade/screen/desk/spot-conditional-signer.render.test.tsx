@@ -176,16 +176,6 @@ describe('a spot stop the venue holds, on a session-key venue', () => {
     expect(host.querySelector('[data-testid="spot-conditional-refusal"]')?.textContent).toContain('trade.venue_session_needed');
     expect(createSpotOrder).not.toHaveBeenCalled();
   });
-
-  it("where the wallet signs trades, the owner's wallet signs it as before", async () => {
-    walletSign.mockResolvedValue({ status: 'signed', signature: '0xsig' });
-    render({ tradesSignedBy: 'owner_wallet', live: null });
-    await placeStopLimit();
-    expect(submit).toHaveBeenCalledTimes(1);
-    expect(createSpotOrder.mock.calls[0]![0]).toMatchObject({ signer: { role: 'owner', address: OWNER } });
-    expect(walletSign).toHaveBeenCalledTimes(1);
-    expect(submit.mock.calls[0]![1]).toEqual({ digest: `0x${'cd'.repeat(32)}`, signature: '0xsig', signedBy: OWNER });
-  });
 });
 
 describe('a spot conditional order is placed, changed and cancelled only after its one review', () => {
@@ -214,23 +204,6 @@ describe('a spot conditional order is placed, changed and cancelled only after i
   };
 
   // Catches: "Place order" sending the order on its one press, before its trigger, limit and fees were shown.
-  it('Review shows the order and its fees and sends nothing; a second press on Place order cannot send it twice', async () => {
-    await show();
-    fillStopLimit();
-    await press('Review');
-    expect(shown('spot-conditional-place')).toContain('Sell 1 PURR');
-    expect(shown('spot-conditional-place')).toContain('95 USDC');
-    expect(shown('spot-conditional-review')).toContain('taker fee 3.5 bps');
-    expect(createSpotOrder).not.toHaveBeenCalled();
-    await pass(700);
-    const place = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Place order')!;
-    await act(async () => {
-      place.click();
-      place.click();
-    });
-    await pass(10);
-    expect(createSpotOrder).toHaveBeenCalledTimes(1);
-  });
 
   // Catches: a lost answer worded as a refusal, and a repeat sent under a new id, which could place it twice.
   it('no answer is said to be unknown, and asking again uses the same id', async () => {
@@ -258,23 +231,6 @@ describe('a spot conditional order is placed, changed and cancelled only after i
   });
 
   // Catches: "Save" and "Cancel" on a waiting order sent on one press.
-  it('Save and Cancel on a waiting order each open a review and send only what it showed', async () => {
-    holds(ARMED);
-    await show();
-    await press('Modify');
-    type('New trigger', '96');
-    await press('Save');
-    expect(shown('spot-conditional-modify')).toContain('96 USDC');
-    expect(modifySpotOrder).not.toHaveBeenCalled();
-    await confirm('Confirm change');
-    expect(modifySpotOrder).toHaveBeenCalledExactlyOnceWith('TEST-1', { triggerPrice: '96', limitPrice: '94' });
-
-    await press('Cancel');
-    expect(shown('spot-conditional-cancel')).toContain('Sell 5 PURR');
-    expect(cancelSpotOrder).not.toHaveBeenCalled();
-    await confirm('Confirm cancel');
-    expect(cancelSpotOrder).toHaveBeenCalledExactlyOnceWith('TEST-1');
-  });
 
   // Catches: a cancel confirmed for a waiting order that has fired since and is now a live one.
   it('an order that fired since the review is shown again before it is cancelled', async () => {

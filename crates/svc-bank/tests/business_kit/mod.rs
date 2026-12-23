@@ -510,16 +510,6 @@ impl Directory for People {
             .filter(|i| !s.inactive.contains(i))
             .and_then(|i| s.handles.get(&i).map(|h| (i.clone(), h.clone()))))
     }
-    fn published_names(&self, ids: &[String]) -> Result<BTreeMap<String, String>, DirError> {
-        let s = self.0.lock().unwrap();
-        if let Some(e) = &s.failure {
-            return Err(dir_err(e));
-        }
-        Ok(ids
-            .iter()
-            .filter_map(|i| s.names.get(i).map(|n| (i.clone(), n.clone())))
-            .collect())
-    }
 }
 
 #[derive(Clone, Default)]
@@ -760,13 +750,7 @@ pub fn door_over(
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     })
     .with_transfers(w)
 }

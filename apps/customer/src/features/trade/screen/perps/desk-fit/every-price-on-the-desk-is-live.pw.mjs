@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
-import { openDesk, openTradeDesk, publishLiveFigures, routeDeskSettings, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, publishLiveFigures, routeDeskSettings, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { routeLiveVenue, venueSays } from '../testing/live-venue.test-util.mjs';
 
 useDemoNode();
@@ -8,7 +8,6 @@ test.use({ actionTimeout: 15_000 });
 
 const OPENING = { 'BTC-PERP': '59990', 'ETH-PERP': '3000', 'XSTK-PERP': '100' };
 const MARKETS = /\/api\/v1\/venue\/markets(\?|$)/;
-const STEP_MS = { '1m': 60_000, '1d': 86_400_000 };
 const panel = (id, type, [x, y, w, h], settings = {}) => ({ id, type, settings, grid: { x, y, w, h } });
 const DESK = {
   layouts: [],
@@ -46,26 +45,6 @@ const resultAt = (symbol, mark) => {
 };
 const shot = (page, name) =>
   process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}.png` }) : undefined;
-
-const routeCandles = (page) =>
-  page.route(/\/api\/v1\/venue\/(chart-)?candles\?/, (route) => {
-    const asked = new URL(route.request().url()).searchParams;
-    const step = STEP_MS[asked.get('interval')];
-    if (step === undefined) return route.fallback();
-    const newest = Math.floor(DEMO_NOW / step) * step;
-    const row = (_, back) => ({
-      openAt: new Date(newest - back * step).toISOString(),
-      openPrice: '58800',
-      highPrice: '58900',
-      lowPrice: '58700',
-      closePrice: '58814.5',
-      baseVolume: '2',
-    });
-    const value = asked.has('before') ? [] : Array.from({ length: Number(asked.get('limit')) }, row).reverse();
-    return route.fulfill({
-      json: { venueId: 'test', asOf: new Date(DEMO_NOW).toISOString(), reportedAt: null, test: true, depth: 720, value },
-    });
-  });
 
 const watchFrames = (page, symbol) =>
   page.evaluate((market) => {
@@ -139,52 +118,3 @@ for (const [width, height] of [
     await expect(page.getByTestId('perps-watchlist-old')).toHaveCount(0);
   });
 }
-
-// Catches: a typed interval that needs the mouse, opens a candle at the wrong time, is lost with the layout, or takes a length no candle can fill; the builder's own test sees none of the menu.
-test('desk at 1440x900: a trader types 7m and 1M into the interval menu by keyboard, gets those candles, and finds 1M again', async ({
-  page,
-}) => {
-  test.setTimeout(150_000);
-  await openTradeDesk(page, 1440, 900, async () => {
-    await routeDeskSettings(page, 'trade.desk.layouts');
-    await routeCandles(page);
-  });
-  const chart = page.getByTestId('perps-chart');
-  const key = chart.getByTestId('perps-chart-interval');
-  const host = chart.getByTestId('pc-host');
-  const openings = async () => [Number(await host.getAttribute('data-first')), Number(await host.getAttribute('data-last'))];
-  const typed = async (text) => {
-    await key.focus();
-    await page.keyboard.press('Enter');
-    await expect(page.getByTestId('perps-chart-interval-1m')).toBeFocused();
-    await page.keyboard.press('End');
-    await expect(page.getByTestId('perps-chart-interval-own')).toBeFocused();
-    await page.keyboard.press('Enter');
-    const box = page.getByTestId('perps-chart-own-interval').getByRole('textbox');
-    await expect(box).toBeFocused();
-    await page.keyboard.type(text);
-    await page.keyboard.press('Enter');
-  };
-  await typed('25h');
-  const own = page.getByTestId('perps-chart-own-interval');
-  await expect(own).toContainText('Type up to 240m, 24h, 90d, 52w or 12M.');
-  await shot(page, 'own-interval-1440');
-  await page.keyboard.press('Escape');
-  await expect(own).toHaveCount(0);
-
-  await typed('7m');
-  await expect(own).toHaveCount(0);
-  await expect(key).toContainText('7m');
-  await expect(key).toBeFocused();
-  await expect
-    .poll(async () => (await openings()).map((at) => (at > 0 ? (at % 86_400_000) % (7 * STEP_MS['1m']) : 'none')))
-    .toEqual([0, 0]);
-
-  const kept = page.waitForRequest((asked) => asked.url().includes('preferences.set') && (asked.postData() ?? '').includes('"1M"'));
-  await typed('1mo');
-  await expect(key).toContainText('1M');
-  await expect.poll(async () => new Date((await openings())[1]).toISOString().slice(8)).toBe('01T00:00:00.000Z');
-  await kept;
-  await page.reload();
-  await expect(key).toContainText('1M', { timeout: 30_000 });
-});

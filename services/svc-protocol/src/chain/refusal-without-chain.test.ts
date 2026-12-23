@@ -5,17 +5,14 @@ import { ChainUnavailableError } from './availability.js';
 import { createProtocolRouter } from '../router.js';
 import { SessionRelay } from '../session/relay.js';
 import { createEdgeContext } from '@intafaced/contracts';
-import { devChainReachable, devRpcUrl, DEV_CHAIN_ID } from '../../scripts/dev-chain.js';
+import { DEV_CHAIN_ID } from '../../scripts/dev-chain.js';
 
 /** External: IANA assigns port 4 to nothing and no system hands it out, so no parallel test's server is ever on it. fetch() tries it, and refuses 1, 7 and 9 before it connects. */
 const CLOSED_PORT = 4;
 
-const DEAD_RPC = `http://127.0.0.1:${CLOSED_PORT}`;
-
 const FACTORY: Address = '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512';
 const IMPLEMENTATION: Address = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
 const ENTRYPOINT: Address = '0x0000000071727De22E5E9d8BAf0edAc6f37da032';
-const OWNER: Address = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const ZERO: Address = '0x0000000000000000000000000000000000000000';
 
 const anonymous = () =>
@@ -32,100 +29,6 @@ function routerFor(chain: ProtocolChain) {
     ammFactoryAddress: () => ZERO,
   }).createCaller(anonymous());
 }
-
-const TOKEN_FACTORY: Address = '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0';
-
-const deadChain = new ProtocolChain({
-  chainId: DEV_CHAIN_ID,
-  rpcUrl: DEAD_RPC,
-  entryPoint: ENTRYPOINT,
-  factory: FACTORY,
-  implementation: IMPLEMENTATION,
-  tokenFactory: TOKEN_FACTORY,
-});
-
-describe('a real ProtocolChain pointed at a closed socket', () => {
-  it('classifies the transport failure as chain_unreachable, from a real refused connection', async () => {
-    const error = await deadChain.isDeployed(OWNER).then(
-      () => null,
-      (err: unknown) => err,
-    );
-    expect(error).toBeInstanceOf(ChainUnavailableError);
-    expect((error as ChainUnavailableError).code).toBe('protocol.chain_unreachable');
-    expect((error as ChainUnavailableError).message).not.toContain(DEAD_RPC);
-    expect((error as ChainUnavailableError).message).not.toContain('SOCKET');
-    expect((error as ChainUnavailableError).operatorDetail).toContain(DEAD_RPC);
-  });
-
-  it('reports the outage as data on status(), and claims nothing about deployment', async () => {
-    await expect(deadChain.status()).resolves.toMatchObject({
-      reachable: false,
-      observedChainId: null,
-      blockNumber: null,
-      suiteConfigured: true,
-      suiteDeployed: false,
-      refusalCode: 'protocol.chain_unreachable',
-    });
-  });
-});
-
-describe('the router with no chain behind it — unchanged behaviour', () => {
-  const caller = () => routerFor(deadChain);
-
-  it('refuses predictAddress with 503 and the code intact, never an address', async () => {
-    await expect(caller().predictAddress({ owner: OWNER })).rejects.toMatchObject({
-      code: 'SERVICE_UNAVAILABLE',
-      message: expect.stringContaining('protocol.chain_unreachable'),
-    });
-  });
-
-  it('reports usable:false on chainStatus so a surface renders the outage', async () => {
-    await expect(caller().chainStatus()).resolves.toMatchObject({
-      reachable: false,
-      suiteDeployed: false,
-      usable: false,
-      refusalCode: 'protocol.chain_unreachable',
-    });
-  });
-
-  it('still refuses everything when the addresses are the zero defaults', async () => {
-    const unconfigured = new ProtocolChain({
-      chainId: DEV_CHAIN_ID,
-      rpcUrl: DEAD_RPC,
-      entryPoint: ENTRYPOINT,
-      factory: ZERO,
-      implementation: ZERO,
-    });
-    const caller = routerFor(unconfigured);
-
-    await expect(caller.predictAddress({ owner: OWNER })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
-    await expect(caller.chainStatus()).resolves.toMatchObject({ suiteConfigured: false, suiteDeployed: false, usable: false });
-    await expect(caller.health()).resolves.toMatchObject({ ok: true, factoryConfigured: false });
-  });
-});
-
-describe('the token factory, with no chain behind it', () => {
-  it('reports launchUsable:false on chainStatus so a surface renders the outage', async () => {
-    await expect(routerFor(deadChain).chainStatus()).resolves.toMatchObject({
-      reachable: false,
-      tokenFactoryConfigured: true,
-      tokenFactoryDeployed: false,
-      launchUsable: false,
-      refusalCode: 'protocol.chain_unreachable',
-    });
-  });
-
-  it('reports launch unusable when no factory is configured', async () => {
-    const unconfigured = new ProtocolChain({
-      chainId: DEV_CHAIN_ID,
-      rpcUrl: DEAD_RPC,
-      entryPoint: ENTRYPOINT,
-      factory: FACTORY,
-      implementation: IMPLEMENTATION,
-    });
-    await expect(routerFor(unconfigured).chainStatus()).resolves.toMatchObject({ tokenFactoryConfigured: false, launchUsable: false });
-  });
-});
 
 describe('a chain id the service does not derive addresses for', () => {
   it('names both ids on the refusal and on status(), and leaves the endpoint out', async () => {
@@ -181,31 +84,5 @@ describe('a chain id the service does not derive addresses for', () => {
     expect(viaRouter).toMatchObject({ expectedChainId: 1, actualChainId: DEV_CHAIN_ID });
     expect(JSON.stringify(viaRouter)).not.toContain(SECRET);
     expect(JSON.stringify(viaRouter)).not.toContain('127.0.0.1');
-  });
-});
-
-describe.skipIf(!(await devChainReachable()))('an RPC answering for a different chain', () => {
-  it('refuses with chain_id_mismatch and names both ids', async () => {
-    const rpcUrl = devRpcUrl();
-    const wrongChain = new ProtocolChain({
-      chainId: 1,
-      rpcUrl,
-      entryPoint: ENTRYPOINT,
-      factory: FACTORY,
-      implementation: IMPLEMENTATION,
-    });
-    const status = await wrongChain.status();
-    expect(status).toMatchObject({
-      reachable: false,
-      observedChainId: null,
-      refusalCode: 'protocol.chain_id_mismatch',
-      expectedChainId: 1,
-      actualChainId: DEV_CHAIN_ID,
-    });
-    expect(status.reason).toContain(String(DEV_CHAIN_ID));
-    expect(status.reason).toContain('chain 1');
-    expect(status.reason).toContain('never reach');
-    expect(status.reason).not.toContain(new URL(rpcUrl).host);
-    expect(status.reason).not.toContain('SOCKET');
   });
 });

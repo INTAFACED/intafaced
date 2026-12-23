@@ -1497,12 +1497,3 @@ fn merge(queues: &mut [Queue<'_>], limit: usize) -> Vec<(usize, usize)> {
     }
     out
 }
-
-pub fn asset_page_of(lines: &[Item]) -> Option<String> {
-    let bought = lines.iter().find(|l| l.purchase)?;
-    let a = &bought.asset;
-    ((1..=16).contains(&a.len())
-        && a.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
-    .then(|| format!("/coin/{a}"))
-}

@@ -744,7 +744,7 @@ fn drive(d: &Deps<'_>, row: &Bill, space: &Space, amount: Amount) -> Result<Bill
         "accepted" | "paid" | "returned" => return Ok(row.clone()),
         _ => {}
     }
-    crate::loans::locks::with_lock(d.store(), "bank.bills.pay", &row.id, || {
+    crate::locks::with_lock(d.store(), "bank.bills.pay", &row.id, || {
         let row = must(d, &row.id)?;
         drive_locked(d, &row, space, amount)
     })

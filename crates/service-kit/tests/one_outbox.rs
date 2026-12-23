@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-const ALLOWED: [(&str, &str); 6] = [
+const ALLOWED: [(&str, &str); 5] = [
     (
         "svc-ledger/src/posting/mod.rs",
         "ledger_tx_outbox's own relay, until svc-ledger moves onto service-kit's outbox",
@@ -22,10 +22,6 @@ const ALLOWED: [(&str, &str); 6] = [
     (
         "svc-bank/src/transfers/notices.rs",
         "svc-bank's transfer notices, until svc-bank moves onto service-kit's outbox",
-    ),
-    (
-        "svc-bank/src/loans/ports.rs",
-        "svc-bank's loan events, until svc-bank moves onto service-kit's outbox",
     ),
 ];
 

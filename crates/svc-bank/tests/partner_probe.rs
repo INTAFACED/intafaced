@@ -14,15 +14,15 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use service_kit::json::{self, Json};
-use service_kit::money::Amount;
+use service_kit::money::{Amount, parse_amount};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use service_kit::time::{Instant, js_date};
 use svc_bank::door::{BankDoor, DoorConfig, ServiceAuth};
-use svc_bank::partner::TestPartner;
 use svc_bank::partner::cash_leg::{CashLegs, Payout, VenueAccount, parse_rates};
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::router::Wiring;
+use svc_bank::partner::{Funding, TestPartner};
 
 use support::TestDb;
 
@@ -221,6 +221,22 @@ fn door(db: &TestDb, g: &Json) -> BankDoor {
     .with_test_age(true)
 }
 
+fn fund_business(bank: &BankDoor) {
+    let partner = bank.partner().partner.as_ref().unwrap();
+    partner
+        .lock()
+        .fund(
+            "business:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            &Funding {
+                fund_id: "bfund-0001".to_owned(),
+                asset_id: "EUR".to_owned(),
+                amount: parse_amount("10").unwrap(),
+            },
+            now(),
+        )
+        .unwrap();
+}
+
 #[test]
 fn the_rust_door_answers_the_partner_story_as_the_typescript_does() {
     let Some(db) = TestDb::new() else {
@@ -235,8 +251,14 @@ fn the_rust_door_answers_the_partner_story_as_the_typescript_does() {
         panic!("steps")
     };
     let mut wrong = Vec::new();
+    let mut funded = false;
     for (i, step) in steps.iter().enumerate() {
         CLOCK.store(js_date(s(step, "at")).unwrap().0, Ordering::SeqCst);
+        if !funded && s(step, "url") == "/internal/agents/usage-payment" {
+            // The recording funded the business here, so the moves after it keep their numbers.
+            fund_business(&bank);
+            funded = true;
+        }
         let env = step.get("env").unwrap();
         {
             let mut w = WORLD.lock().unwrap();

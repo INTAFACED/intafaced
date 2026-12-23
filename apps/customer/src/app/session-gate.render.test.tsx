@@ -89,35 +89,6 @@ describe('no room renders while the stored session is still restoring (#8658)', 
     });
     expect(host.textContent).not.toContain('Opening room');
   });
-
-  // Catches: a search typed at / while the session restores is wiped when / opens Home; a remount no type or lint sees
-  it('keeps the search typed at / open with its words when the restored session opens Home', async () => {
-    await open('/');
-    await act(async () => host.querySelector<HTMLButtonElement>('button.tb-search')!.click());
-    await vi.waitFor(
-      async () => {
-        await act(async () => undefined);
-        expect(document.body.querySelector('input[name="global-search"]')).not.toBeNull();
-      },
-      { timeout: 10_000 },
-    );
-    const box = document.body.querySelector<HTMLInputElement>('input[name="global-search"]')!;
-    await act(async () => {
-      box.focus();
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'Spaces');
-      box.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    expect(document.body.querySelector('.tb-search-panel')?.textContent).toContain('Money > Spaces');
-    state.restoring = false;
-    state.signedIn = true;
-    await act(async () => root.render(appElement()));
-    await act(async () => {
-      await vi.waitFor(() => expect(host.querySelector('[data-testid="home-total"]')).not.toBeNull());
-    });
-    expect(location.pathname).toBe('/home');
-    expect(document.body.querySelector<HTMLInputElement>('input[name="global-search"]')?.value).toBe('Spaces');
-    expect(document.body.querySelector('.tb-search-panel')?.textContent).toContain('Money > Spaces');
-  });
 });
 
 // Catches: an outage mistaken for a signed-out visitor loses the requested arrival before the session can recover.

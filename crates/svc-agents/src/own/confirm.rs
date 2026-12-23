@@ -1,5 +1,6 @@
-//! A looser spending limit of an agent needs the person's own confirmation, bound to the values that stand and the new
-//! ones. A tighter limit needs none. `ownAgentLimitsStepUpFields` in `packages/contracts` names the same fields.
+//! A looser spending limit of an agent, and the first limits that let it spend, need the person's own confirmation, bound
+//! to the values that stand and the new ones. A tighter limit needs none. `ownAgentLimitsStepUpFields` in
+//! `packages/contracts` names the same fields.
 
 use service_kit::approvals::{
     ConsumeError, ConsumeInput, IdentityClient, PrincipalBinding, customer_payload_hash,
@@ -31,17 +32,18 @@ pub struct Change {
 }
 
 impl Change {
-    /// A limit without a value lets the agent spend nothing, so its first value is not a looser one.
+    /// A limit without a value lets the agent spend nothing, so its first value is a looser one unless it is zero.
     pub fn raised(limit: &'static str, from: Option<Amount>, to: Amount) -> Change {
         Change {
             limit,
             from,
             to: format_amount(to),
-            loosens: from.is_some_and(|from| to > from),
+            loosens: to > from.unwrap_or(Amount::ZERO),
         }
     }
 
-    /// The cap can be cleared. The next one is measured against the last cap there was.
+    /// A cap alone lets the agent spend nothing: it only holds down the three limits, so the first one is free. It can be
+    /// cleared, and the next one is measured against the last cap there was.
     pub fn cap(from: Option<Amount>, last: Option<Amount>, to: Option<Amount>) -> Change {
         Change {
             limit: "perSessionCap",

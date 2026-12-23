@@ -8,8 +8,7 @@ use crate::door::Ctx;
 use crate::errors::to_trpc;
 
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
-    let out = super::rules::answer(d, ctx)
-        .or_else(|| super::sorter::answer(d, ctx))
+    let out = super::sorter::answer(d, ctx)
         .or_else(|| super::auto_invest::answer(d, ctx))
         .or_else(|| super::pay_yourself::answer(d, ctx))
         .or_else(|| super::own_moves::answer(d, ctx))?;
@@ -21,8 +20,5 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcEr
 }
 
 pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
-    super::rules::job(d, path, body)
-        .or_else(|| super::sorter::job(d, path, body))
-        .or_else(|| super::auto_invest::job(d, path, body))
-        .or_else(|| super::pay_yourself::job(d, path, body))
+    super::sorter::job(d, path, body).or_else(|| super::pay_yourself::job(d, path, body))
 }
