@@ -112,8 +112,6 @@ import {
   testAcquirerSwitchesAllowed,
 } from './rails/posture.js';
 import { createPayRouter } from './router.js';
-import { createSandboxFundsRouter } from './developer-sandbox-funds/router.js';
-import { loadSandboxFundSettings } from './developer-sandbox-funds/settings.js';
 import { readMerchantTerms } from './merchant-portal/terms.js';
 import { createIdentityApprovalClient, unwiredApprovalConsumer } from './action-approval-consume.js';
 import { payChainReadyHonesty } from './ready-honesty.js';
@@ -536,7 +534,6 @@ export const appRouter = mergeRouters(
   // prettier-ignore
   createPayRouter(pay, rails, userMoney, subMerchants, payoutDestinations, actionApprovals, teamReadFromSql(sql), disputeCases, sql, merchantStarterFee, withdrawalQuotes, withdrawalDoor, merchantTerms),
   createWithdrawalApprovalRouter(withdrawalApprovals),
-  createSandboxFundsRouter({ sql, settings: loadSandboxFundSettings(process.env) }),
   createWorkItemsRouter(payoutWaitingFromSql(sql)),
   createAllowlistRouter(allowlist),
   createTravelRuleCustomerRouter(new TravelRuleService({ sql, cipher: travelRuleCipher })),

@@ -121,7 +121,6 @@ test('nginx accepts the config with the snippets in place', (t) => {
   const temp = mkdtempSync(join(tmpdir(), 'intafaced-customer-headers-'));
   try {
     installSnippets(join(temp, 'snippets'), {
-      CUSTOMER_LIVEKIT_ORIGIN: 'wss://lk.example.com',
       CUSTOMER_STORAGE_ORIGIN: 'https://s3.example.com',
     });
     const source = conf
@@ -160,15 +159,14 @@ test('unset deploy variables give the tight default: only the wallet provider as
   assert.deepEqual(csp['media-src'], ["'self'", 'blob:']);
 });
 
-test('deploy variables name the LiveKit and storage origins exactly, never a wildcard scheme', () => {
+test('deploy variables name the storage and media origins exactly, never a wildcard scheme', () => {
   const csp = cspOf(
     renderSecurityHeaders({
-      CUSTOMER_LIVEKIT_ORIGIN: 'wss://lk.example.com',
       CUSTOMER_STORAGE_ORIGIN: 'https://s3.eu-west-1.amazonaws.com',
       CUSTOMER_MEDIA_ORIGINS: 'https://a.example.com https://*.cdn.example.com',
     }),
   );
-  assert.deepEqual(csp['connect-src'], ["'self'", 'wss://lk.example.com', 'https://lk.example.com', WALLET_PROVIDER_API]);
+  assert.deepEqual(csp['connect-src'], ["'self'", WALLET_PROVIDER_API]);
   assert.deepEqual(csp['media-src'], [
     "'self'",
     'blob:',
@@ -177,18 +175,6 @@ test('deploy variables name the LiveKit and storage origins exactly, never a wil
     'https://*.cdn.example.com',
   ]);
   for (const sources of Object.values(csp)) assert.ok(!sources.some((source) => /^(wss?|https?):$/.test(source)), 'no bare scheme source');
-  assert.deepEqual(cspOf(renderSecurityHeaders({ CUSTOMER_LIVEKIT_ORIGIN: 'lk.example.com:7443' }))['connect-src'], [
-    "'self'",
-    'wss://lk.example.com:7443',
-    'https://lk.example.com:7443',
-    WALLET_PROVIDER_API,
-  ]);
-  assert.deepEqual(cspOf(renderSecurityHeaders({ CUSTOMER_LIVEKIT_ORIGIN: 'ws://localhost:7880' }))['connect-src'], [
-    "'self'",
-    'ws://localhost:7880',
-    'http://localhost:7880',
-    WALLET_PROVIDER_API,
-  ]);
 });
 
 test('the sandbox API origin is added to connect-src exactly, https only (J-developer-15 #7)', () => {
@@ -210,12 +196,8 @@ test('an invalid origin stops rendering instead of widening the policy', () => {
     { CUSTOMER_STORAGE_ORIGIN: 'http://insecure.example.com' },
     { CUSTOMER_MEDIA_ORIGINS: 'https://' },
     { CUSTOMER_MEDIA_ORIGINS: '*' },
-    { CUSTOMER_LIVEKIT_ORIGIN: 'wss://lk.example.com/path' },
-    { CUSTOMER_LIVEKIT_ORIGIN: 'ftp://lk.example.com' },
-    { CUSTOMER_LIVEKIT_ORIGIN: 'wss:' },
-    { CUSTOMER_LIVEKIT_ORIGIN: 'lk.example.com\nevil.example; worker-src *; report-uri /r' },
-    { CUSTOMER_LIVEKIT_ORIGIN: 'lk.example.com\n' },
-    { CUSTOMER_LIVEKIT_ORIGIN: 'wss://lk.example.com extra.example.com' },
+    { CUSTOMER_SANDBOX_API_ORIGIN: 'https://api.example.com\nevil.example; worker-src *; report-uri /r' },
+    { CUSTOMER_SANDBOX_API_ORIGIN: 'https://api.example.com\n' },
     { CUSTOMER_STORAGE_ORIGIN: 'https://s3.example.com\nx; worker-src *' },
     { CUSTOMER_MEDIA_ORIGINS: 'https://a.example.com\nhttps://b.example.com;x' },
   ]) {

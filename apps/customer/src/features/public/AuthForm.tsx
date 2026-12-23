@@ -439,7 +439,7 @@ export function AuthForm({ register }: { register: boolean }) {
         setTotp('');
         if (answer.ok) {
           const { recoveryCodesLeft, ...session } = answer.data;
-          const next = original.invite ? `/invite?token=${encodeURIComponent(original.invite)}` : original.destination;
+          const next = original.destination;
           if (recoveryCodesLeft === undefined) {
             running.current = null;
             abort.current = null;
@@ -684,7 +684,7 @@ export function AuthForm({ register }: { register: boolean }) {
         <DeviceApproval
           waiting={waitingDevice}
           onSignedIn={() => {
-            const next = inviteToken ? `/invite?token=${encodeURIComponent(inviteToken)}` : destination;
+            const next = destination;
             if (waitingDevice.recoveryCodesLeft !== undefined)
               setRecoveryUsed({ left: waitingDevice.recoveryCodesLeft, next, url: location.href });
             else if (register) navigate(next, true);

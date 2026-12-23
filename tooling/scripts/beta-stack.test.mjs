@@ -24,8 +24,8 @@ test("the beta runs every service the launch desk's walks use (#13674)", async (
     const route = longestFirst.find((u) => api === u.prefix || api.startsWith(`${u.prefix}/`));
     return route?.envVar.replace(/_URL$/, '').toLowerCase().replaceAll('_', '-');
   };
-  // Mining is not shown on the beta, and J-home-ia-11 checks the whole tester build.
-  const notOnBeta = ['J-more-catalogue-05', 'J-home-ia-11'];
+  // J-home-ia-11 checks the whole tester build.
+  const notOnBeta = ['J-home-ia-11'];
   const journeys = JSON.parse(readFileSync(path.join(ROOT, 'docs/roadmap/journeys.json'), 'utf8'));
   const launch = journeys.filter((j) => j.order === 1 && !notOnBeta.includes(j.id)).map((j) => j.id);
   const dir = path.join(ROOT, 'apps/customer/tests/real-app');

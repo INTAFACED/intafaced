@@ -113,7 +113,7 @@ function HomePanels() {
       <Column span={3}>
         <KeysPanel keys={keys} />
         <RatePanel keys={keys} />
-        <StatusPanel signedIn={keys.kind !== 'signed-out'} />
+        <StatusPanel />
         <DownloadsPanel />
         <SupportPanel />
       </Column>

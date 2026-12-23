@@ -92,7 +92,7 @@ describe('an address the beta does not offer says so (#15209)', () => {
     expect(location.pathname).toBe('/portfolio/BTC/repeat-buy');
   });
 
-  // Catches: an old link or notification to a room that left the app ending on "Not found", or on the lesson that shares its shape (/academy/:slug); the rows are data and no type ties them to the room table.
+  // Catches: an old link or notification to a room that left the app ending on "Not found"; the rows are data and no type ties them to the room table.
   const LEFT = [
     ['/trade/copy?tab=follows', '/trade', 'Copy'],
     ['/academy/rooms', '/home', 'Academy rooms'],

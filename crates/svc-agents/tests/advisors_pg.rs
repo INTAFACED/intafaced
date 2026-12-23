@@ -12,15 +12,16 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::pg::Pool;
 use service_kit::time::Instant;
 use support::TestDb;
 use svc_agents::advisors::coach_run::{
-    Answered, COACH_RUN_LEASE_MS, Charge, CoachAsk, CoachResult, PgRunStore, RunRow, RunStore,
-    coach_guardrail, run_coach_answer,
+    Answered, COACH_RUN_LEASE_MS, Charge, CoachResult, JournalAsk, PgRunStore, RunRow, RunStore,
+    coach_guardrail, run_coach_journal,
 };
-use svc_agents::advisors::grounding::{Grounding, Lesson};
+use svc_agents::advisors::journal::JournalReader;
 use svc_agents::boot::{BootAgent, register_agents};
 use svc_agents::db::{Store, StoreError};
 use svc_agents::door::system_now;
@@ -34,28 +35,20 @@ use svc_agents::runtime::{Rt, RunError, Runtime};
 
 const USER: &str = "66666666-6666-4666-8666-666666666666";
 const FEE: &str = "IFC";
-const ASK: &str = "TEST: why does position size matter more than entry?";
+const ASK: &str = "TEST: why do I keep losing after a loss?";
 const TABLE: &str = r#"{"routes":[{"task":"coach.answer","providerId":"primary","model":"test-engine","maxOutputTokens":64,
   "price":{"inputPerMillion":"1000","outputPerMillion":"1000"}}]}"#;
 
-fn spine() -> Grounding {
-    let l = |slug: &str, title: &str| Lesson {
-        slug: slug.to_owned(),
-        title: title.to_owned(),
-    };
-    Grounding {
-        items: vec![
-            l("foundations-risk-first", "Risk first"),
-            l(
-                "foundations-position-sizing",
-                "Position sizing without inventing numbers",
-            ),
-            l(
-                "foundations-invalidation-first",
-                "Invalidation before entry",
-            ),
-        ],
-        licensed_library_imported: false,
+const OWNER: &str = "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
+
+struct OneJournal;
+
+impl JournalReader for OneJournal {
+    fn after_loss(&self, _: &[(String, String)], _: &str) -> Result<Json, &'static str> {
+        Ok(
+            json::parse(r#"{"feeAsset":"USDC","netPnl":"-12","r":"-1","rCount":1,"trades":[]}"#)
+                .unwrap(),
+        )
     }
 }
 
@@ -203,15 +196,16 @@ impl World {
             m: &self.m,
             now: system_now(),
         };
-        run_coach_answer(
+        run_coach_journal(
             &x,
             store,
-            &spine(),
-            &CoachAsk {
+            Some(&OneJournal),
+            &JournalAsk {
                 user_id: USER,
                 request_id: "coach:db:0001",
                 question: ASK,
-                lesson_slug: Some("foundations-risk-first"),
+                owner: OWNER,
+                forwarded: &[],
             },
             lease_now,
         )

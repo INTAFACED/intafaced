@@ -21,7 +21,7 @@ beforeEach(() => {
   state.restoreFailed = false;
 });
 
-const PUBLIC_PATHS = ['/help', '/helpdetail', '/notice', '/about-us', '/invite', '/app', '/partner', '/lab'];
+const PUBLIC_PATHS = ['/help', '/helpdetail', '/notice', '/app'];
 
 describe('public header follows the session', () => {
   it('offers a signed-in visitor their account, not Sign in', () => {
@@ -44,11 +44,8 @@ describe('public header follows the session', () => {
     }
   });
 
-  it('leaves Create account off an invitation, whose card carries it with the token, and keeps the invite elsewhere', () => {
+  it('keeps the invitation on Create account', () => {
     const token = '22222222-2222-4222-8222-222222222222';
-    vi.stubGlobal('location', { search: `?token=${token}`, pathname: '/invite', hash: '' });
-    const invite = draw('/invite');
-    expect(invite).not.toContain('public-signup');
     vi.stubGlobal('location', { search: `?invite=${token}`, pathname: '/help', hash: '' });
     const help = draw('/help');
     expect(help).toContain(`href="/register?invite=${token}" class="public-signup"`);

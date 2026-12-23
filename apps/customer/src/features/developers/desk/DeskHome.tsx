@@ -17,7 +17,6 @@ import { homeCopy, type HomeT } from '../developers-home-copy';
 import { liveCopy } from '../developers-live-copy';
 import { readStreamTiming } from '../developers-streams';
 import { shortDay, utcToday } from '../home-format';
-import { readSandboxes } from '../sandbox/sandbox-api';
 import { readRateTiers } from '../rate-limits/rate-limits-api';
 import type { KeysRead } from '../HomeAccount';
 import { useRead, type Read } from '../use-read';
@@ -274,7 +273,7 @@ function Answering({ read }: { read: Read<unknown> }) {
   );
 }
 
-function ServicePane({ signedIn }: { signedIn: boolean }) {
+function ServicePane() {
   const { t: home } = homeCopy.useCopy();
   const { t: live } = liveCopy.useCopy();
   const { t } = deskCopy.useCopy();
@@ -282,10 +281,6 @@ function ServicePane({ signedIn }: { signedIn: boolean }) {
   const rest = useRead((signal) => readServerClock(api, { signal }), [api, 'rest']).read;
   const feed = useRead((signal) => readStatusFeed(api, signal), [api, 'feed']).read;
   const streams = useRead((signal) => readStreamTiming(signal), ['streams']).read;
-  const sandbox = useRead(
-    (signal) => (signedIn ? readSandboxes(api, signal) : Promise.resolve({ ok: true as const, data: null })),
-    [api, 'sandbox', signedIn],
-  ).read;
   const components = feed.status === 'ready' ? feed.data.components : [];
   const open = feed.status === 'ready' ? feed.data.incidents.filter((incident) => !incident.resolvedAt).length : null;
   const next =
@@ -329,11 +324,6 @@ function ServicePane({ signedIn }: { signedIn: boolean }) {
             <td>
               <Answering read={streams} />
             </td>
-            <td />
-          </tr>
-          <tr>
-            <th scope="row">{home('statusSandbox')}</th>
-            <td>{signedIn ? <Answering read={sandbox} /> : <StatusWord>{home('statusNeedsAccount')}</StatusWord>}</td>
             <td />
           </tr>
           {STATUS_COMPONENT_IDS.map((id) => {
@@ -611,7 +601,7 @@ export function DeskHome() {
       <KeysPane keys={keys} cap={cap} activity={activity} />
       <PaneRow cols="minmax(0, 1.2fr) minmax(0, 1fr)">
         <RecentCalls activity={activity} keys={keys} />
-        <ServicePane signedIn={keys.kind !== 'signed-out'} />
+        <ServicePane />
       </PaneRow>
       <BreakingPane />
       <StartPane keys={keys} />
