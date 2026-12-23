@@ -14,8 +14,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, opsOutreachEnv }) => ({
     OPS_DATABASE_POOL_MAX: '4',
     IDENTITY_URL: urlOf('identity'),
     LEDGER_URL: urlOf('ledger'),
-    OPS_STAFF_HOLD_CONFIRM_ACCOUNT: 'test-held-funds',
-    OPS_STAFF_HOLD_EXPIRY_MAX_HOURS: '24',
     OPS_HOME_WORK_LIST_CAP: testValue('OPS_HOME_WORK_LIST_CAP'),
     OPS_HOME_WORK_LIST_ORDER: testValue('OPS_HOME_WORK_LIST_ORDER'),
     ...(process.env.LOCAL_STACK_OPS_HOME_SEARCH_RESULT_CAP === 'off'

@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
+import { parseAmount } from '@intafaced/ledger-client';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import type { Principal } from '@intafaced/auth';
 import { describe, expect, it, beforeAll, beforeEach, afterAll, vi } from 'vitest';
@@ -12,7 +12,6 @@ import { rateOf } from './user-center.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
-import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -30,7 +29,6 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
   let sql!: TestDatabase['sql'];
   let p2p!: P2pService;
   let instruments!: InstrumentService;
-  let ledger!: MemoryLedger;
   let bus!: MemoryEventBus;
 
   beforeAll(async () => {
@@ -40,10 +38,9 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
 
   beforeEach(async () => {
     await db!.truncateAll();
-    ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
     instruments = new InstrumentService(sql);
-    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
+    p2p = new P2pService(sql, bus, {
       instruments,
       feeBps: 100,
       deadlines: {

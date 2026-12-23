@@ -91,12 +91,6 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'Inbox row when rank changes',
   },
   {
-    event: 'stakeCreated',
-    durable: 'notify-stake-created',
-    subject: 'intafaced.token.stake.created',
-    effect: 'Inbox row when a stake is locked',
-  },
-  {
     event: 'bankMarginCalled',
     durable: 'notify-bank-margin-called',
     subject: 'intafaced.bank.margin_call.created',

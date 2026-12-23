@@ -5,11 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { parseAmount } from '@intafaced/ledger-client';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
-import { p2pLedgerOver } from './ledger-client.js';
 import { P2pService } from './p2p-service.js';
+import { testDeals } from './testing/contract-deals.js';
 
 const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -30,7 +30,6 @@ afterAll(async () => {
 // Catches: a private ad opened or taken with no link, a guessed one, another ad's, or one its maker withdrew or let run out; the check is plain code, and only a browser walk covered it.
 it('a private ad opens and is taken only with a live link from its maker, and is never on the board', async () => {
   const sql = db!.sql;
-  const ledger = new MemoryLedger();
   const instruments = new InstrumentService(sql);
   await instruments.registerMethodSchema({
     methodId: 'sepa',
@@ -47,10 +46,7 @@ it('a private ad opens and is taken only with a live link from its maker, and is
     details: { account_reference: 'ref-maker' },
     instrumentId: randomUUID(),
   });
-  await ledger.post(
-    recipes.deposit({ userId: MAKER, assetId: 'USDT', amount: parseAmount('500'), rail: 'test', railRef: `${MAKER}:fund` }),
-  );
-  const p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
+  const p2p = new P2pService(sql, new MemoryEventBus('svc-p2p'), {
     instruments,
     feeBps: 0,
     shareLinkMaxSeconds: 3600,
@@ -62,6 +58,7 @@ it('a private ad opens and is taken only with a live link from its maker, and is
       escalationRecheckSeconds: 3_600,
     },
   });
+  const deals = testDeals(() => p2p);
   const ad = () =>
     p2p.createOffer({
       makerId: MAKER,
@@ -80,7 +77,7 @@ it('a private ad opens and is taken only with a live link from its maker, and is
   const [{ id: offerId }, { id: otherId }] = [await ad(), await ad()];
   const link = (of = offerId) => p2p.createShareLink({ linkId: randomUUID(), offerId: of, makerId: MAKER });
   const take = (shareToken?: string) =>
-    p2p.takeOffer({
+    deals.take({
       tradeId: randomUUID(),
       offerId,
       takerId: TAKER,
@@ -106,7 +103,7 @@ it('a private ad opens and is taken only with a live link from its maker, and is
     await expect(p2p.getOffer(offerId, TAKER, token)).rejects.toMatchObject({ code });
     await expect(take(token)).rejects.toMatchObject({ code });
   }
-  const held = async () => (await ledger.balances('user', MAKER)).filter((b) => b.account.kind === 'escrow' && b.amount > 0n);
+  const held = async () => sql`SELECT id FROM p2p.p2p_trades`;
   expect(await held()).toEqual([]);
 
   await expect(p2p.getOffer(offerId, MAKER)).resolves.toMatchObject({ id: offerId });

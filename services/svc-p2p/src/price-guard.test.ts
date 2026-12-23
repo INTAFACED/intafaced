@@ -3,11 +3,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount, recipes, type Amount } from '@intafaced/ledger-client';
+import { parseAmount, type Amount } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
-import { p2pLedgerOver } from './ledger-client.js';
 import { P2pService } from './p2p-service.js';
 import { PricingError } from './pricing.js';
 
@@ -25,12 +24,11 @@ const ASSET = 'USDT';
 describe('svc-p2p price guard (P-ads-merchant-03, J-p2p-03 #3)', () => {
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
-  let ledger!: MemoryLedger;
   let instruments!: InstrumentService;
   let reference: Amount | null;
 
   const service = (priceMaxDeviationBps: number | null = 1000) =>
-    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
+    new P2pService(sql, new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       referencePrices: { price: async () => reference },
@@ -45,7 +43,6 @@ describe('svc-p2p price guard (P-ads-merchant-03, J-p2p-03 #3)', () => {
   beforeEach(async () => {
     await db!.truncateAll();
     reference = a('0.92');
-    ledger = new MemoryLedger();
     instruments = new InstrumentService(sql);
     await instruments.registerMethodSchema({
       methodId: 'sepa',
@@ -62,7 +59,6 @@ describe('svc-p2p price guard (P-ads-merchant-03, J-p2p-03 #3)', () => {
       details: { account_reference: 'ref-sepa' },
       instrumentId: crypto.randomUUID(),
     });
-    await ledger.post(recipes.deposit({ userId: MAKER, assetId: ASSET, amount: a('500'), rail: 'test', railRef: `${MAKER}:fund` }));
   });
 
   afterAll(async () => {

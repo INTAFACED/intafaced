@@ -3,13 +3,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { formatAmount, MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { parseAmount } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService } from './p2p-service.js';
+import { testDeals } from './testing/contract-deals.js';
 import { parsePairLimits, type BuyerCancelLimit } from './take-limits.js';
-import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -35,11 +35,12 @@ async function refusal(p: Promise<unknown>): Promise<P2pError> {
 describe('svc-p2p ad release window and cancel count (J-p2p-06 #1 #5)', () => {
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
-  let ledger!: MemoryLedger;
   let instruments!: InstrumentService;
 
+  let running!: P2pService;
+  const deals = testDeals(() => running);
   const service = (buyerCancels: BuyerCancelLimit = { limit: 100, windowHours: 24 }) =>
-    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
+    (running = new P2pService(sql, new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       deadlines: {
@@ -50,7 +51,7 @@ describe('svc-p2p ad release window and cancel count (J-p2p-06 #1 #5)', () => {
         escalationRecheckSeconds: 3_600,
       },
       takeLimits: { activeOrderCap: 20, pairLimits: PAIRS, buyerCancels },
-    });
+    }));
 
   beforeAll(async () => {
     db = await createTestDatabase({ service: 'p2p', url: process.env.TEST_DATABASE_URL, migrations });
@@ -59,7 +60,6 @@ describe('svc-p2p ad release window and cancel count (J-p2p-06 #1 #5)', () => {
 
   beforeEach(async () => {
     await db!.truncateAll();
-    ledger = new MemoryLedger();
     instruments = new InstrumentService(sql);
     await instruments.registerMethodSchema({
       methodId: 'sepa',
@@ -76,9 +76,6 @@ describe('svc-p2p ad release window and cancel count (J-p2p-06 #1 #5)', () => {
       details: { account_reference: 'ref-maker' },
       instrumentId: crypto.randomUUID(),
     });
-    await ledger.post(
-      recipes.deposit({ userId: MAKER, assetId: ASSET, amount: parseAmount('500'), rail: 'test', railRef: `${MAKER}:fund` }),
-    );
   });
 
   afterAll(async () => {
@@ -101,14 +98,16 @@ describe('svc-p2p ad release window and cancel count (J-p2p-06 #1 #5)', () => {
       ...(releaseWindowSeconds === undefined ? {} : { releaseWindowSeconds }),
     });
 
-  const take = (p2p: P2pService, offerId: string) =>
-    p2p.takeOffer({ tradeId: crypto.randomUUID(), offerId, takerId: TAKER, amount: parseAmount('20'), method: 'sepa', tier: 'basic' });
+  const take = (_p2p: P2pService, offerId: string) =>
+    deals.take({ tradeId: crypto.randomUUID(), offerId, takerId: TAKER, amount: parseAmount('20'), method: 'sepa', tier: 'basic' });
 
-  const escrowOf = async (userId: string) => {
-    const all = await ledger.balances('user', userId);
-    return formatAmount(
-      all.filter((b) => b.account.kind === 'escrow' && b.account.assetId === ASSET).reduce((acc, b) => acc + b.amount, 0n),
-    );
+  const cancelledByBuyer = async (tradeId: string) => {
+    await deals.refunded(tradeId);
+    await sql.begin(async (tx) => {
+      await tx`ALTER TABLE p2p.p2p_trades DISABLE TRIGGER p2p_trades_original_terms_frozen_trg`;
+      await tx`UPDATE p2p.p2p_trades SET resolution_reason = 'buyer.cancelled' WHERE id = ${tradeId}`;
+      await tx`ALTER TABLE p2p.p2p_trades ENABLE TRIGGER p2p_trades_original_terms_frozen_trg`;
+    });
   };
 
   it('an ad window outside 60 s and the published release clock refuses and posts no ad', async () => {
@@ -149,48 +148,23 @@ describe('svc-p2p ad release window and cancel count (J-p2p-06 #1 #5)', () => {
     expect(fast.releaseWindowSeconds).toBe(60);
     expect(slow.releaseWindowSeconds).toBeNull();
 
-    const paidFast = await p2p.markFiatSent(fast.id, TAKER);
-    const paidSlow = await p2p.markFiatSent(slow.id, TAKER);
+    const paidFast = await deals.paid(fast.id);
+    const paidSlow = await deals.paid(slow.id);
     expect(paidFast.deadlineAt!.getTime() - paidFast.fiatSentAt!.getTime()).toBe(60_000);
     expect(paidSlow.deadlineAt!.getTime() - paidSlow.fiatSentAt!.getTime()).toBe(RELEASE_SECONDS * 1000);
 
     const longAd = await sellOffer(p2p, 1500);
     const longOrder = await take(p2p, longAd.id);
-    const shorter = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
+    running = new P2pService(sql, new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       deadlines: { escrowSeconds: 120, paymentSeconds: 900, releaseSeconds: 600, disputeSeconds: 604_800, escalationRecheckSeconds: 3_600 },
       takeLimits: { activeOrderCap: 20, pairLimits: PAIRS, buyerCancels: { limit: 100, windowHours: 24 } },
     });
-    const paidLong = await shorter.markFiatSent(longOrder.id, TAKER);
+    const paidLong = await deals.paid(longOrder.id);
     expect(paidLong.deadlineAt!.getTime() - paidLong.fiatSentAt!.getTime()).toBe(600_000);
 
     await expect(sql`UPDATE p2p.p2p_trades SET release_window_seconds = 600 WHERE id = ${fast.id}`).rejects.toThrow(/written once/);
-  });
-
-  it('when the ad’s window passes on a paid order the sweep opens one dispute and the escrow does not move', async () => {
-    const p2p = service();
-    const offer = await sellOffer(p2p, 60);
-    const trade = await take(p2p, offer.id);
-    const paid = await p2p.markFiatSent(trade.id, TAKER);
-    expect(await escrowOf(MAKER)).toBe('20');
-    const journal = ledger.journal().length;
-
-    await p2p.sweepDeadlines(new Date(paid.deadlineAt!.getTime() - 1_000), 100);
-    expect((await p2p.getTrade(trade.id)).status).toBe('fiat_sent');
-
-    const after = new Date(paid.deadlineAt!.getTime() + 1_000);
-    const first = await p2p.sweepDeadlines(after, 100);
-    expect(first.failed).toBe(0);
-    const disputed = await p2p.getTrade(trade.id);
-    expect(disputed.status).toBe('disputed');
-    expect(disputed.resolution).toBeNull();
-    await p2p.sweepDeadlines(after, 100);
-    const disputes = await sql<Array<{ opened_via: string }>>`SELECT opened_via FROM p2p.p2p_disputes WHERE trade_id = ${trade.id}`;
-    expect(disputes).toEqual([{ opened_via: 'timeout' }]);
-    expect(ledger.journal()).toHaveLength(journal);
-    expect(await escrowOf(MAKER)).toBe('20');
-    expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
   it('the buyer reads how many cancels count now, out of how many, and when the earliest stops counting', async () => {
@@ -199,16 +173,16 @@ describe('svc-p2p ad release window and cancel count (J-p2p-06 #1 #5)', () => {
     const offer = await sellOffer(p2p);
     expect(await p2p.buyerCancelCount(TAKER)).toEqual({ used: 0, cap: 2, windowHours: 24, nextDropAt: null, restrictedUntil: null });
 
-    await p2p.cancelTrade((await take(p2p, offer.id)).id, MAKER, 'TEST seller changed their mind');
+    await deals.refunded((await take(p2p, offer.id)).id);
     expect((await p2p.buyerCancelCount(TAKER)).used).toBe(0);
     const first = await take(p2p, offer.id);
-    await p2p.cancelTrade(first.id, TAKER, 'TEST');
+    await cancelledByBuyer(first.id);
     const [row] = await sql<
       Array<{ until: Date }>
     >`SELECT resolved_at + interval '24 hours' AS until FROM p2p.p2p_trades WHERE id = ${first.id}`;
     const oldest = row!.until;
     expect(await p2p.buyerCancelCount(TAKER)).toMatchObject({ used: 1, nextDropAt: oldest, restrictedUntil: null });
-    await p2p.cancelTrade((await take(p2p, offer.id)).id, TAKER, 'TEST');
+    await cancelledByBuyer((await take(p2p, offer.id)).id);
     expect(await p2p.buyerCancelCount(TAKER)).toMatchObject({ used: 2, nextDropAt: oldest, restrictedUntil: oldest });
     const refused = await refusal(take(p2p, offer.id));
     expect(refused.code).toBe('p2p.buying_restricted');

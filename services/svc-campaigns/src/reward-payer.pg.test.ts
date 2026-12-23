@@ -19,6 +19,7 @@ import {
   type RewardCeiling,
   stampPostAttempts,
 } from '@intafaced/ledger-client';
+import { bookOwnFees } from '@intafaced/ledger-client/testing/own-fees';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput, CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
@@ -210,10 +211,7 @@ const FORWARDED = { 'x-intafaced-principal': 'TEST' };
 let seeds = 0;
 async function seed(engine: string, wallet: string) {
   const ref = `seed-${(seeds += 1)}`;
-  await book.post(recipes.deposit({ userId: FUNDER, assetId: 'USDC', amount: parseAmount(engine), rail: 'test', railRef: ref }));
-  await book.post(
-    recipes.feeCharge({ chargeId: ref, userId: FUNDER, module: 'trade', mode: 'asset', assetId: 'USDC', amount: parseAmount(engine) }),
-  );
+  await bookOwnFees(book, { module: 'trade', assetId: 'USDC', amount: engine, ref });
   await book.post(recipes.sweepFeesToRewards({ windowId: ref, sourceModule: 'trade', assetId: 'USDC', amount: parseAmount(engine) }));
   await fundWallet(wallet);
 }

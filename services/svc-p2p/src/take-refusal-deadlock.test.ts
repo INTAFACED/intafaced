@@ -6,11 +6,11 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
+import { parseAmount as amt } from '@intafaced/ledger-client';
 import { P2pService } from './p2p-service.js';
+import { testDeals } from './testing/contract-deals.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY, TAKE_REFUSED_MESSAGE } from './instruments.js';
-import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -79,8 +79,8 @@ describe('svc-p2p take refusal under concurrency', () => {
   let sql!: ReturnType<typeof postgres>;
   let observer!: ReturnType<typeof postgres>;
   let instruments!: InstrumentService;
-  let ledger: MemoryLedger;
   let p2p: P2pService;
+  const deals = testDeals(() => p2p);
 
   beforeAll(async () => {
     const admin = await openH8aAdmin();
@@ -117,9 +117,6 @@ describe('svc-p2p take refusal under concurrency', () => {
   }
 
   async function offers(count: number, methods: string[] = [METHOD]) {
-    await ledger.post(
-      recipes.deposit({ userId: SELLER, assetId: ASSET, amount: amt('100000'), rail: 'test', railRef: crypto.randomUUID() }),
-    );
     const made = [];
     for (let i = 0; i < count; i++) {
       made.push(
@@ -154,8 +151,7 @@ describe('svc-p2p take refusal under concurrency', () => {
 
   beforeEach(async () => {
     await db!.truncateAll();
-    ledger = new MemoryLedger();
-    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0 });
+    p2p = new P2pService(sql, new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0 });
     await registerMethod();
   });
 
@@ -173,7 +169,7 @@ describe('svc-p2p take refusal under concurrency', () => {
       await warmPool();
 
       const takes = made.map((offer) =>
-        p2p.takeOffer({ offerId: offer.id, takerId: BUYER, amount: amt('100'), method: 'zzz', tradeId: crypto.randomUUID() }).then(
+        deals.take({ offerId: offer.id, takerId: BUYER, amount: amt('100'), method: 'zzz', tradeId: crypto.randomUUID() }).then(
           () => 'resolved',
           (err: unknown) => `rejected:${(err as { code?: string }).code}`,
         ),
@@ -201,8 +197,8 @@ describe('svc-p2p take refusal under concurrency', () => {
       await within(
         Promise.all(
           made.map((o) =>
-            p2p
-              .takeOffer({ offerId: o.id, takerId: BUYER, amount: amt('100'), method: 'zzz', tradeId: crypto.randomUUID() })
+            deals
+              .take({ offerId: o.id, takerId: BUYER, amount: amt('100'), method: 'zzz', tradeId: crypto.randomUUID() })
               .catch(() => null),
           ),
         ),
@@ -221,8 +217,8 @@ describe('svc-p2p take refusal under concurrency', () => {
       expect(rows).toBe(0);
 
       const trade = await within(
-        p2p
-          .takeOffer({ offerId: made[0]!.id, takerId: BUYER, amount: amt('100'), method: METHOD, tradeId: crypto.randomUUID() })
+        deals
+          .take({ offerId: made[0]!.id, takerId: BUYER, amount: amt('100'), method: METHOD, tradeId: crypto.randomUUID() })
           .then((t) => t.status),
         10_000,
         'HUNG',
@@ -237,7 +233,7 @@ describe('svc-p2p take refusal under concurrency', () => {
       const [offer] = await offers(1);
 
       await expect(
-        p2p.takeOffer({ offerId: offer!.id, takerId: BUYER, amount: amt('100'), method: 'zzz', tradeId: crypto.randomUUID() }),
+        deals.order({ offerId: offer!.id, takerId: BUYER, amount: amt('100'), method: 'zzz', tradeId: crypto.randomUUID() }),
       ).rejects.toMatchObject({
         code: 'p2p.take_refused',
       });
@@ -255,7 +251,6 @@ describe('svc-p2p take refusal under concurrency', () => {
 
       expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(0);
       expect((await p2p.getOffer(offer!.id)).remainingAmt).toBe(amt('500'));
-      expect(ledger.totalsByAsset()[ASSET] ?? '0').toBe('0');
     }, 30_000);
 
     it('loses none of them under the concurrency that used to wedge it', async () => {
@@ -266,8 +261,8 @@ describe('svc-p2p take refusal under concurrency', () => {
       await within(
         Promise.all(
           made.map((o) =>
-            p2p
-              .takeOffer({ offerId: o.id, takerId: BUYER, amount: amt('100'), method: 'zzz', tradeId: crypto.randomUUID() })
+            deals
+              .take({ offerId: o.id, takerId: BUYER, amount: amt('100'), method: 'zzz', tradeId: crypto.randomUUID() })
               .catch(() => null),
           ),
         ),
@@ -289,8 +284,8 @@ describe('svc-p2p take refusal under concurrency', () => {
       for (const h of await instruments.listInstruments(SELLER, false, 200)) {
         if (h.status === 'active') await instruments.removeInstrument({ instrumentId: h.id, ownerId: SELLER });
       }
-      const a = await p2p
-        .takeOffer({ offerId: listed!.id, takerId: BUYER, amount: amt('100'), method: 'other-rail', tradeId: crypto.randomUUID() })
+      const a = await deals
+        .take({ offerId: listed!.id, takerId: BUYER, amount: amt('100'), method: 'other-rail', tradeId: crypto.randomUUID() })
         .then(
           () => null,
           (e: Error & { code?: string }) => ({ name: e.name, code: e.code, message: e.message }),
@@ -299,8 +294,8 @@ describe('svc-p2p take refusal under concurrency', () => {
       await sellerInstrument(METHOD);
       await sellerInstrument('other-rail');
       const [notListed] = await offers(1, ['other-rail']);
-      const b = await p2p
-        .takeOffer({ offerId: notListed!.id, takerId: BUYER, amount: amt('100'), method: METHOD, tradeId: crypto.randomUUID() })
+      const b = await deals
+        .take({ offerId: notListed!.id, takerId: BUYER, amount: amt('100'), method: METHOD, tradeId: crypto.randomUUID() })
         .then(
           () => null,
           (e: Error & { code?: string }) => ({ name: e.name, code: e.code, message: e.message }),

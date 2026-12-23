@@ -133,14 +133,14 @@ describe('event catalog', () => {
   });
 
   it('accepts 18-decimal precision', () => {
-    const payload = validatePayload('stakeCreated', {
-      stakeId: crypto.randomUUID(),
-      userId: crypto.randomUUID(),
-      amount: '1234.123456789012345678',
-      tier: 'm12',
-      unlocksAt: new Date(TEST_NOW_MS).toISOString(),
+    const payload = validatePayload('buybackExecuted', {
+      runId: crypto.randomUUID(),
+      tokensBought: '1234.123456789012345678',
+      tokensBurned: '0',
+      tokensToRewards: '0',
+      revenueWindow: { from: new Date(TEST_NOW_MS).toISOString(), to: new Date(TEST_NOW_MS).toISOString() },
     });
-    expect(payload.amount).toBe('1234.123456789012345678');
+    expect(payload.tokensBought).toBe('1234.123456789012345678');
   });
 
   it('accepts a futures positionUpdated with decimal-string money fields', () => {
@@ -246,16 +246,6 @@ describe('event catalog', () => {
     };
     expect(() => validatePayload('p2pEscrowReleased', { ...released, amount: '-0.1' })).toThrow(EventValidationError);
     expect(() => validatePayload('p2pEscrowReleased', { ...released, fee: '-0.001' })).toThrow(EventValidationError);
-
-    expect(() =>
-      validatePayload('stakeCreated', {
-        stakeId: uid(),
-        userId: uid(),
-        amount: '-100.00',
-        tier: 'flex',
-        unlocksAt: null,
-      }),
-    ).toThrow(EventValidationError);
 
     expect(() =>
       validatePayload('ledgerTxPosted', {
@@ -934,13 +924,6 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
       failureCode: null,
       occurredAt: ts(),
     },
-    stakeCreated: {
-      stakeId: uid(),
-      userId: uid(),
-      amount: '100.00',
-      tier: 'flex',
-      unlocksAt: null,
-    },
     buybackExecuted: {
       runId: uid(),
       tokensBought: '1',
@@ -1418,7 +1401,6 @@ describe('catalog fixtures — every event is exercised, money stays a string', 
 
   it.each([
     ['ledgerTxPosted', (p: PayloadOf<'ledgerTxPosted'>) => ({ ...p, entries: [{ ...p.entries[0]!, amount: 10 }, p.entries[1]!] })],
-    ['stakeCreated', (p: PayloadOf<'stakeCreated'>) => ({ ...p, amount: 100 })],
     ['orderFilled', (p: PayloadOf<'orderFilled'>) => ({ ...p, price: 64000 })],
     ['fillSettled', (p: PayloadOf<'fillSettled'>) => ({ ...p, feeAmount: 0.1 })],
     ['positionUpdated', (p: PayloadOf<'positionUpdated'>) => ({ ...p, contracts: 1.25 })],

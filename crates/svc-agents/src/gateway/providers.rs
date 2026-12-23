@@ -843,3 +843,72 @@ impl Provider for UpstreamProvider {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "test")]
+
+    use super::*;
+
+    #[test]
+    fn read_usage_maps_both_provider_shapes_and_refuses_unpriceable_counts() {
+        let anthropic = Json::obj([
+            ("input_tokens", Json::int(120)),
+            ("output_tokens", Json::int(45)),
+        ]);
+        assert_eq!(
+            read_usage(Some(&anthropic), "anthropic", false).unwrap(),
+            TokenUsage {
+                input_tokens: 120,
+                output_tokens: 45,
+            }
+        );
+
+        let openai = Json::obj([
+            ("prompt_tokens", Json::int(300)),
+            ("completion_tokens", Json::int(75)),
+        ]);
+        assert_eq!(
+            read_usage(Some(&openai), "openai", false).unwrap(),
+            TokenUsage {
+                input_tokens: 300,
+                output_tokens: 75,
+            }
+        );
+
+        let embed = Json::obj([("prompt_tokens", Json::int(18))]);
+        assert_eq!(
+            read_usage(Some(&embed), "openai", true).unwrap(),
+            TokenUsage {
+                input_tokens: 18,
+                output_tokens: 0,
+            }
+        );
+
+        let bad_cases: [Option<Json>; 5] = [
+            None,
+            Some(Json::obj([("input_tokens", Json::int(10))])),
+            Some(Json::obj([
+                ("input_tokens", Json::Number(1.5)),
+                ("output_tokens", Json::int(2)),
+            ])),
+            Some(Json::obj([
+                ("input_tokens", Json::int(-1)),
+                ("output_tokens", Json::int(2)),
+            ])),
+            Some(Json::obj([
+                ("prompt_tokens", Json::int(10)),
+                ("completion_tokens", Json::int(-3)),
+            ])),
+        ];
+        for raw in bad_cases {
+            let err = read_usage(raw.as_ref(), "upstream", false).unwrap_err();
+            assert!(
+                err.message
+                    .contains("refusing to meter a call we cannot price"),
+                "expected refusal message for {raw:?}, got {:?}",
+                err.message
+            );
+        }
+    }
+}
