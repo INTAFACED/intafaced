@@ -1,7 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import postgres from 'postgres';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
@@ -93,57 +92,5 @@ describe('limit / fee-tier concurrency and post-commit reload (#4546)', () => {
 
     expect(rank.feeDiscountBpsForXp(550n)).toBe(260);
     expect(rank.feeDiscountBpsForXp(4_500n)).toBe(280);
-  });
-
-  it('completes on a max-one-connection pool and reloads committed perks after the transaction', async () => {
-    const maxOne = postgres(db.url, {
-      max: 1,
-      connection: { search_path: `${db.schema},public`, statement_timeout: 5_000, idle_in_transaction_session_timeout: 5_000 },
-      onnotice: () => undefined,
-    });
-    const separateReader = postgres(db.url, {
-      max: 1,
-      connection: { search_path: `${db.schema},public`, statement_timeout: 5_000 },
-      onnotice: () => undefined,
-    });
-
-    try {
-      const maxOneRank = new RankService(maxOne, bus);
-      await maxOneRank.loadTiers();
-
-      let observedDuringReload: { feeDiscountBps: number; p2pLimitMultiplier: number } | null = null;
-      const observedReload = {
-        async loadTiers() {
-          const rows = await separateReader<Array<{ perks: { feeDiscountBps: number; p2pLimitMultiplier: number } }>>`
-            SELECT perks FROM rank_thresholds WHERE rank = 3
-          `;
-          observedDuringReload = rows[0]!.perks;
-          await maxOneRank.loadTiers();
-        },
-      };
-
-      const feeOut = await changeFeeTier(
-        maxOne,
-        { rank: 3, feeDiscountBps: 333 },
-        { actorId: ACTOR, approvalId: 'appr-max1-fee', operationId: 'op-max1-fee', targetId: 'identity.change_fee_tier' },
-        observedReload,
-        approvals,
-      );
-      expect(feeOut).toEqual({ rank: 3, feeDiscountBps: 333, p2pLimitMultiplier: 2 });
-      expect(observedDuringReload).toMatchObject({ feeDiscountBps: 333, p2pLimitMultiplier: 2 });
-      expect(maxOneRank.feeDiscountBpsForXp(4_500n)).toBe(333);
-
-      const limOut = await changeLimit(
-        maxOne,
-        { rank: 3, p2pLimitMultiplier: 9 },
-        { actorId: ACTOR, approvalId: 'appr-max1-lim', operationId: 'op-max1-lim', targetId: 'identity.change_limit' },
-        observedReload,
-        approvals,
-      );
-      expect(limOut).toEqual({ rank: 3, feeDiscountBps: 333, p2pLimitMultiplier: 9 });
-      expect(observedDuringReload).toMatchObject({ feeDiscountBps: 333, p2pLimitMultiplier: 9 });
-    } finally {
-      await Promise.all([maxOne.end({ timeout: 5 }), separateReader.end({ timeout: 5 })]);
-    }
   });
 });

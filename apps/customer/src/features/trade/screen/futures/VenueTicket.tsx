@@ -3,6 +3,7 @@ import { widerThanCap, worstPriceSlippageBps } from './order-slippage';
 import { leverageFieldId } from './leverage-field';
 import { marketMarginId } from './MarketMarginStep';
 import { MarginStep, leverageDraftOf, type LeverageDraft } from './MarginStep';
+import { lateStop } from './exit-figures';
 import { LateStop } from './late-stop';
 import { stopPastLiquidation } from './stop-past-liquidation';
 import { useCrossAvailable } from './use-cross-available';
@@ -211,7 +212,8 @@ export interface TicketFill {
   size: string;
   price?: string;
   review?: boolean;
-  whole?: { value?: string; plan?: TicketPlan };
+  /** `byKey`: Enter on a typed line asked for it, so the next Enter sends it from its review. */
+  whole?: { value?: string; plan?: TicketPlan; byKey?: true };
   /** `pointed`: the stop was picked on the chart, so its review has the field to change the risk. */
   take?: { risk: string; stop: string; target: string | null; pointed?: true };
 }
@@ -314,6 +316,7 @@ export function Ticket({
     exits: ExitLeg[];
     together: SentTogether | null;
     renewed: Renewed | null;
+    byKey: boolean;
   } | null>(null);
   const routedAsked = useRef<TogetherAsked | null>(null);
   const desktop = useAppProduct() === 'desktop';
@@ -419,6 +422,7 @@ export function Ticket({
     together: SentTogether | null;
     meets: string | null;
     renewed: Renewed | null;
+    byKey: boolean;
   } | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [last, setLast] = useState<ActionResult | null>(null);
@@ -838,11 +842,11 @@ export function Ticket({
           t(STOPPED_WORDS[stopped], { symbol: deskName(market.symbol), venue: status.venue.displayName }),
           ...(stillCloses && !reduceOnly && waiting === null ? [t('Stopped turn on reduce-only')] : []),
         ].join(' ');
-  const [wholeOrder, setWholeOrder] = useState<{ byRisk?: true; plan?: true } | null>(null);
+  const [wholeOrder, setWholeOrder] = useState<{ byRisk?: true; plan?: true; byKey?: boolean } | null>(null);
   const feesStillRead = feeWait !== null && feeWait.detail === null;
   useWhenSet(
     wholeOrder?.byRisk && feesStillRead ? null : wholeOrder,
-    (whole) => void openReview({ ...onTicket, plan: whole.plan === true }),
+    (whole) => void openReview({ ...onTicket, plan: whole.plan === true, byKey: whole.byKey === true }),
   );
   useWhenSet(resized, () => void resizeReview());
   useImperativeHandle(handle, () => ({
@@ -872,7 +876,9 @@ export function Ticket({
       }
       const plan = whole?.plan ?? null;
       const reviewWhole =
-        whole && (given || whole.value || plan?.risk) ? (plan ? { byRisk: true as const, plan: true as const } : {}) : null;
+        whole && (given || whole.value || plan?.risk)
+          ? { ...(plan ? { byRisk: true as const, plan: true as const } : {}), byKey: whole.byKey === true }
+          : null;
       const typedIn = whole?.value ? 'quote' : 'base';
       setSide(on);
       const keepsSize = given === '' && !whole;
@@ -1114,11 +1120,12 @@ export function Ticket({
       atOnce?: OnePressAt | null;
       /** It came as one typed line, so its stop is held to the same rule here as it was there. */
       plan?: boolean;
+      byKey?: boolean;
     },
     id: number,
     sameOrder = false,
   ): Promise<true | 'sent' | void> {
-    const { side, type, price, value, share, follows = false, waits = null, atOnce = null } = asked;
+    const { side, type, price, value, share, follows = false, waits = null, atOnce = null, byKey = false } = asked;
     reviewed.current = { asked, request: id };
     let { size, sized } = asked;
     const ticketChangedSincePress = () => id !== request.current;
@@ -1397,6 +1404,7 @@ export function Ticket({
         exits: exitLegs,
         together: here ? sentTogether(intent, exitLegs, offer) : null,
         renewed: renewed(orderShown(intent, route.data)),
+        byKey,
       });
       return true;
     }
@@ -1451,6 +1459,7 @@ export function Ticket({
       together: sentTogether(intent, exitLegs, offer),
       meets,
       renewed: renewed(orderShown(intent)),
+      byKey,
     });
     return true;
   }
@@ -1831,14 +1840,25 @@ export function Ticket({
       ) : null}
     </>
   );
-  /** The stop that goes with this order, against the liquidation the exchange names for the position it leaves. */
-  const lateStopOf = (intent: OrderIntent, exits: readonly ExitLeg[], terms: VenuePreview['perpetual'] | null) => {
+  /** The stop that goes with this order, against the liquidation of the position it leaves: the exchange's own, or else the ticket's. */
+  const stopOf = (intent: OrderIntent, exits: readonly ExitLeg[], terms: VenuePreview['perpetual'] | null | undefined) => {
     const { side, amount: size, reduceOnly } = intent;
     const stop = exits.find(([kind]) => kind === 'stop_loss')?.[1];
-    if (!terms || !stop || !openingSize({ reduceOnly, side, size, position: heldPosition })) return null;
-    const held = { side: side === 'buy' ? ('long' as const) : ('short' as const), liquidationPrice: terms.liquidationPrice };
-    return <LateStop held={held} stop={stop} tick={market.tickSize} />;
+    if (!stop || !openingSize({ reduceOnly, side, size, position: heldPosition })) return null;
+    const said = terms?.liquidationPrice ?? { known: false as const };
+    const unsaid = !said.known && !said.none && liquidationEstimate !== null;
+    const liquidationPrice = unsaid ? { known: true as const, value: liquidationEstimate } : said;
+    return { held: { side: side === 'buy' ? ('long' as const) : ('short' as const), liquidationPrice }, stop };
   };
+  const lateStopOf = (...order: Parameters<typeof stopOf>) => {
+    const sent = stopOf(...order);
+    return sent && <LateStop {...sent} tick={market.tickSize} />;
+  };
+  const isLate = (...order: Parameters<typeof stopOf>) => {
+    const sent = stopOf(...order);
+    return sent !== null && lateStop(sent.held, sent.stop);
+  };
+  const stopComesLate = review !== null && isLate(review.intent, review.exits, perp);
   const exitsAsked: readonly ExitKind[] = waiting ? [] : ['take_profit', 'stop_loss'];
   const liquidationReviewed = desktop && perp?.liquidationPrice.known ? perp.liquidationPrice.value : null;
   const reviewOpens: OpeningOrder | null = review
@@ -2085,6 +2105,11 @@ export function Ticket({
     />
   ) : null;
   const riskNotReviewed = pointed !== null && pointed.typed !== null;
+  /** Until these answer, nobody knows whether the account can pay or a limit is reached. One that fails says no more, and stops nobody. */
+  const stillRead =
+    !reduceOnly &&
+    ([dailyLossRead, coolDownRead, tradeLimitRead].some(({ status }) => status === 'loading') ||
+      [account.balances, leverageSet].some(({ data, failure }) => data === null && failure === null));
   const marginShort = (id?: string) =>
     short !== null ? (
       <p className="lt-note lt-note-bad" role="alert" id={id} data-testid="venue-margin-short" data-short={short}>
@@ -2105,6 +2130,13 @@ export function Ticket({
         )}
       </p>
     ) : null;
+  const cantPay = noMargin && elsewhere === null && !stated.sent;
+  const cantPayNote = cantPay ? (
+    <>
+      {marginShort()}
+      {marginUnread ? <p role="alert">{t('Margin available unread')}</p> : null}
+    </>
+  ) : null;
   const slippageNote =
     !reduceOnly && slippageCap !== null ? (
       <p className="lt-note" data-testid="venue-slippage-cap" data-code={slippageCap.known ? undefined : 'trade.slippage_cap_unset'}>
@@ -2824,8 +2856,13 @@ export function Ticket({
         <VenueSplitReview
           effect={stated.effect}
           expiryNotice={expiryNotice}
-          priceNotice={priceNotice}
-          unsettled={unsettled}
+          priceNotice={
+            <>
+              {priceNotice}
+              {cantPayNote}
+            </>
+          }
+          unsettled={unsettled || cantPay}
           data={{ ...splitReview, tier: tierOf(splitReview.orders[0]!, sumDecimals(splitReview.orders.map((o) => o.amount))) }}
           size={
             <>
@@ -2867,9 +2904,16 @@ export function Ticket({
               {elsewhere === null && routed.route.chosen
                 ? lateStopOf(routed.intent, routed.exits, routed.route.chosen.preview.value.perpetual)
                 : null}
+              {cantPayNote}
             </>
           }
-          unsettled={unsettled}
+          unsettled={unsettled || cantPay}
+          byKey={routed.byKey}
+          warned={
+            cantPay ||
+            stillRead ||
+            (elsewhere === null && isLate(routed.intent, routed.exits, routed.route.chosen?.preview.value.perpetual))
+          }
           priceExpired={outOfDate}
           onFeeApprovedLate={renewNow}
           title={t('Review does', { does: said.does })}
@@ -2965,6 +3009,17 @@ export function Ticket({
           run={run}
           confirmLabel={said.confirm}
           priceExpired={priceExpired}
+          byKey={review.byKey}
+          warned={
+            cantPay ||
+            stopComesLate ||
+            stillRead ||
+            needsTierConfirm ||
+            needsLossConfirm ||
+            coolWarn !== null ||
+            tradesWarn !== null ||
+            showsChecklist
+          }
           onFeeApproved={renewNow}
           confirmDisabled={
             expiryNotice !== null ||
@@ -2983,8 +3038,7 @@ export function Ticket({
               {expiryNotice ? <p role="alert">{expiryNotice}</p> : null}
               {stated.sent ? null : lateStopOf(review.intent, review.exits, perp)}
               {stated.sent ? null : pointedRisk}
-              {stated.sent ? null : marginShort()}
-              {marginUnread && !stated.sent ? <p role="alert">{t('Margin available unread')}</p> : null}
+              {cantPayNote}
               {tierWaits ? <TierWaits venue={status.venue.displayName} /> : null}
               {needsTierConfirm && reviewTier && perp ? (
                 <VenueTierConfirm
@@ -3101,7 +3155,7 @@ export function Ticket({
                       </dd>
                     </div>
                   ) : null}
-                  {review.plan ? (
+                  {review.plan && !stopComesLate ? (
                     <div>
                       <dt>{t('Loss at stop')}</dt>
                       <dd className="lt-num" data-line="risk-loss" data-loss={review.plan.loss}>
@@ -3114,7 +3168,7 @@ export function Ticket({
                       </dd>
                     </div>
                   ) : null}
-                  {review.plan?.now && review.meets ? (
+                  {review.plan?.now && review.meets && !stopComesLate ? (
                     <div>
                       <dt>{t('Loss at stop now')}</dt>
                       <dd className="lt-num" data-line="risk-loss-now" data-loss={review.plan.now}>

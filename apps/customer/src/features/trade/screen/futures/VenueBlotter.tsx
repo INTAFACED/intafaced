@@ -3,7 +3,8 @@ import { useBalance, useDeskView } from './desk-view';
 import { useOrderDrop } from './order-drop';
 import { sendOneCancel } from './cancel-one';
 import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
-import { Fragment, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { TypedLine, useKeyboardStart } from '../../venue/keyboard-start';
+import { Fragment, Suspense, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Segmented, Tooltip, TooltipContent, TooltipTrigger } from '@intafaced/ui/lit';
@@ -74,6 +75,7 @@ import {
   lostCloseSettled,
   lostCloseToRepeat,
   readBackLostCloses,
+  endLostClosesOfGone,
   sendClose,
   useLostCloses,
   type LostClose,
@@ -205,6 +207,7 @@ export function Blotter({
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
   const tags = useMemo(() => heldTags(owner), [owner]);
   const held = saidBy(account.positions);
+  useWhenSet(account.positions.data, (read) => endLostClosesOfGone(owner, read.value));
   const resting = saidBy(account.openOrders);
   const fills = saidBy(account.fills).data;
   const open = resting.data?.value ?? null;
@@ -911,6 +914,7 @@ export function CloseControl({
   async function readPosition(was: VenuePosition): Promise<'open' | 'gone' | 'unread'> {
     const now = await Promise.race([venue.positions(owner).catch(() => null), reduceOnlyMayGoUnread(CLOSE_POSITION_MAX_MS)]);
     if (!now?.ok) return 'unread';
+    endLostClosesOfGone(owner, now.data.value);
     const open = now.data.value.find((p) => p.symbol === was.symbol && p.side === was.side);
     if (!open || parseAmount(open.size) <= 0n) return 'gone';
     held.current = { position: open, asOf: now.data.asOf };
@@ -1084,6 +1088,16 @@ export function CloseControl({
   const refused = problem ?? (facts ? null : reviewSays);
   const tooSmall = facts?.small ? { ...smallestWords(facts.small), part: facts.part } : null;
   const wholeOnly = tooSmall !== null && tooSmall.part < 100;
+  const start = useKeyboardStart(
+    useContext(TypedLine),
+    review.armed &&
+      !review.changed &&
+      review.problem === null &&
+      !sessionFirst &&
+      !tooSmall &&
+      !facts?.sentBefore &&
+      facts?.preview != null,
+  );
   useWhenSet(asked?.percent ?? null, reviewClose);
   const dismiss = () => {
     review.close();
@@ -1197,7 +1211,7 @@ export function CloseControl({
       onClose={dismiss}
       closeButton={false}
     >
-      <div className="lt-stack" data-testid="venue-close-review">
+      <section className="lt-stack" data-testid="venue-close-review" {...start.review}>
         {review.changed ? (
           <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
             {v('Review changed')}
@@ -1282,13 +1296,14 @@ export function CloseControl({
               tone="primary"
               busy={review.stage === 'checking' || review.stage === 'sending'}
               disabled={!review.armed}
+              {...start.send}
               onClick={() => void review.confirm()}
             >
               {t('Close confirm')}
             </Button>
           )}
         </div>
-      </div>
+      </section>
     </Sheet>
   ) : null;
   if (asked)
@@ -1304,7 +1319,9 @@ export function CloseControl({
             closeLabel={ui('closeDialog')}
             closeLang={uiLanguage('closeDialog')}
           >
-            <div className="lt-stack">{notes}</div>
+            <section className="lt-stack" {...start.review}>
+              {notes}
+            </section>
           </Sheet>
         )}
       </div>

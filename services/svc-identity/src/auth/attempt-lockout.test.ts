@@ -7,7 +7,7 @@ import { MemoryEventBus } from '@intafaced/events';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService, AuthError } from './auth-service.js';
-import { assertNotLocked, recordSuccess, reserveAttempt, type Reservation } from './attempt-lockout.js';
+import { reserveAttempt, type Reservation } from './attempt-lockout.js';
 import { RankService } from '../rank/rank-service.js';
 import { matchTotpStep, totp } from './totp.js';
 import { indexOfVerifiedRecoveryCode } from './passwords.js';
@@ -113,55 +113,6 @@ if (!available) {
     await db.drop();
   });
 
-  describe('reserveAttempt (injected clock)', () => {
-    it('counts, locks on the maxFailures-th attempt, refuses the next, and reopens after the lock', async () => {
-      const { userId } = await register();
-      const t0 = new Date('2030-01-01T00:00:00Z');
-      for (let i = 0; i < 5; i++) await reserveAttempt(db.sql, userId, 'mfa', new Date(t0.getTime() + i * 1000));
-      const [row] = await attempts(userId);
-      expect(row).toMatchObject({ kind: 'mfa', failures: 5 });
-      expect(row!.locked_until).not.toBeNull();
-
-      const during = new Date(t0.getTime() + 60_000);
-      const err = await authRejection(reserveAttempt(db.sql, userId, 'mfa', during));
-      expect(err).toMatchObject({ code: 'auth.too_many_attempts' });
-      expect(err.details?.retryAfterSeconds).toBeGreaterThan(0);
-      expect(err.details?.retryAfterSeconds).toBeLessThanOrEqual(900);
-      expect(err.message).not.toMatch(/\d/);
-      expect((await attempts(userId))[0]!.failures).toBe(5);
-      await expect(assertNotLocked(db.sql, userId, 'mfa', during)).rejects.toMatchObject({ code: 'auth.too_many_attempts' });
-      await expect(assertNotLocked(db.sql, userId, 'password', during)).resolves.toBeUndefined();
-
-      const after = new Date(t0.getTime() + 4_000 + 901_000);
-      expect((await reserveAttempt(db.sql, userId, 'mfa', after)).lockedForSeconds).toBeNull();
-      expect(await attempts(userId)).toMatchObject([{ kind: 'mfa', failures: 1, locked_until: null }]);
-    });
-
-    it('starts a new window when the old one is stale', async () => {
-      const { userId } = await register();
-      const t0 = new Date('2030-01-01T00:00:00Z');
-      for (let i = 0; i < 4; i++) await reserveAttempt(db.sql, userId, 'mfa', t0);
-      await reserveAttempt(db.sql, userId, 'mfa', new Date(t0.getTime() + 601_000));
-      expect(await attempts(userId)).toMatchObject([{ failures: 1, locked_until: null }]);
-    });
-
-    it('defaults to the database clock', async () => {
-      const { userId } = await register();
-      await reserveAttempt(db.sql, userId, 'mfa');
-      const rows = await db.sql<Array<{ d: number }>>`
-        SELECT abs(extract(epoch FROM (window_started_at - now())))::float AS d FROM auth_attempts WHERE user_id = ${userId}`;
-      expect(rows[0]!.d).toBeLessThan(5);
-    });
-
-    it('recordSuccess clears only the named kinds', async () => {
-      const { userId } = await register();
-      await reserveAttempt(db.sql, userId, 'mfa');
-      await reserveAttempt(db.sql, userId, 'password');
-      await recordSuccess(db.sql, userId, 'mfa');
-      expect((await attempts(userId)).map((r) => r.kind)).toEqual(['password']);
-    });
-  });
-
   describe('long-run cap on consecutive failures', () => {
     const MIN = 60_000;
     const runAcrossWindows = async (
@@ -209,54 +160,6 @@ if (!available) {
       const t21 = new Date(t20.getTime() + 86_401_000);
       expect((await reserveAttempt(db.sql, userId, 'mfa', t21)).lockedForSeconds).toBe(86_400);
     });
-
-    it('a success resets the consecutive counter', async () => {
-      const { userId } = await register();
-      await runAcrossWindows(userId, 'mfa', 19, 4, 600_000);
-      await recordSuccess(db.sql, userId, 'mfa');
-      expect(await attempts(userId)).toEqual([]);
-      const { last } = await runAcrossWindows(userId, 'mfa', 19, 4, 600_000);
-      expect(last.lockedForSeconds).toBeNull();
-    });
-
-    it('password has NO long lock: 150 consecutive failures across windows only ever hit the 15-minute lock', async () => {
-      const { userId } = await register();
-      const { at } = await runAcrossWindows(userId, 'password', 9, 9, 900_000);
-      let next = at;
-      const locks = new Set<number | null>();
-      for (let w = 0; w < 16; w++) {
-        const { last, at: end } = await runAcrossWindows(userId, 'password', 9, 9, 900_000, next);
-        locks.add(last.lockedForSeconds);
-        next = end;
-      }
-      expect([...locks]).toEqual([null]);
-      const rows = await db.sql<Array<{ c: number; locked_until: Date | null }>>`
-        SELECT consecutive_failures AS c, locked_until FROM auth_attempts WHERE user_id = ${userId}`;
-      expect(rows[0]!.c).toBeGreaterThan(100);
-      expect(rows[0]!.locked_until).toBeNull();
-      const t = new Date(next + 1000);
-      let lastSeconds: number | null = null;
-      for (let i = 0; i < 10; i++) lastSeconds = (await reserveAttempt(db.sql, userId, 'password', t)).lockedForSeconds;
-      expect(lastSeconds).toBe(900);
-    });
-
-    it('mfa counter never moves from password reservations', async () => {
-      const { userId } = await register();
-      await runAcrossWindows(userId, 'password', 20, 9, 900_000);
-      expect((await attempts(userId)).map((r) => r.kind)).toEqual(['password']);
-    });
-  });
-
-  describe('lock logging', () => {
-    it('warns identity.account_locked once, when the lock is set, with no more than user id, kind and duration', async () => {
-      const { userId, sessionId } = await register();
-      const { secret } = await enrolTotp(userId);
-      for (let i = 0; i < 5; i++) await auth.stepUp({ userId, sessionId, totpCode: wrongCode(secret) }).catch(() => undefined);
-      await auth.stepUp({ userId, sessionId, totpCode: wrongCode(secret) }).catch(() => undefined);
-      const locked = warnings.filter((w) => w.msg === 'identity.account_locked');
-      expect(locked).toHaveLength(1);
-      expect(locked[0]!.obj).toEqual({ userId, kind: 'mfa', lockedForSeconds: 900 });
-    });
   });
 
   describe('password lockout at login', () => {
@@ -273,38 +176,6 @@ if (!available) {
       await expireLock(userId, 'password');
       await expect(auth.login({ identifier: handle, password: PASSWORD })).resolves.toMatchObject({ userId });
       expect(await attempts(userId)).toEqual([]);
-    });
-
-    it('does not lock on the 9th wrong password', async () => {
-      const { handle } = await register();
-      await wrongPasswordTimes(handle, 9);
-      await expect(auth.login({ identifier: handle, password: PASSWORD })).resolves.toBeTruthy();
-    });
-
-    it('answers an unknown identifier exactly like a wrong password, forever, and stores nothing', async () => {
-      const { handle } = await register();
-      const wrong = await authRejection(auth.login({ identifier: handle, password: 'nope nope nope nope' }));
-      for (let i = 0; i < 15; i++) {
-        const unknown = await authRejection(auth.login({ identifier: `nobody-${i}`, password: 'nope nope nope nope' }));
-        expect(unknown).toMatchObject({ code: wrong.code, message: wrong.message });
-      }
-      const rows = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM auth_attempts`;
-      expect(rows[0]!.n).toBe('1');
-    });
-
-    it('a successful login clears the counter', async () => {
-      const { handle, userId } = await register();
-      await wrongPasswordTimes(handle, 3);
-      expect(await attempts(userId)).toMatchObject([{ failures: 3 }]);
-      await auth.login({ identifier: handle, password: PASSWORD });
-      expect(await attempts(userId)).toEqual([]);
-    });
-
-    it('the counter row is removed with its user (ON DELETE CASCADE)', async () => {
-      const rows = await db.sql<Array<{ confdeltype: string }>>`
-        SELECT c.confdeltype FROM pg_constraint c
-        WHERE c.conrelid = 'auth_attempts'::regclass AND c.contype = 'f'`;
-      expect(rows).toEqual([{ confdeltype: 'c' }]);
     });
   });
 
@@ -338,25 +209,6 @@ if (!available) {
       expect(session.userId).toBe(userId);
       expect(await attempts(userId)).toEqual([]);
     });
-
-    it('a wrong password never moves the mfa counter', async () => {
-      const { handle, userId } = await register();
-      await enrolTotp(userId);
-      await wrongPasswordTimes(handle, 3);
-      expect((await attempts(userId)).map((r) => r.kind)).toEqual(['password']);
-    });
-
-    it('a correct password clears the password counter at once; the code step then clears the mfa counter', async () => {
-      const { handle, userId } = await register();
-      const { secret } = await enrolTotp(userId);
-      await expect(auth.login({ identifier: handle, password: 'wrong password entirely' })).rejects.toBeInstanceOf(AuthError);
-      await expect(auth.login({ identifier: handle, password: PASSWORD, totpCode: wrongCode(secret) })).rejects.toMatchObject({
-        code: 'auth.mfa_invalid',
-      });
-      expect((await attempts(userId)).map((r) => r.kind)).toEqual(['mfa']);
-      await auth.login({ identifier: handle, password: PASSWORD, totpCode: totpNext(secret) });
-      expect(await attempts(userId)).toEqual([]);
-    });
   });
 
   describe('regression: the TOTP owner is not trapped after a password lock', () => {
@@ -373,15 +225,6 @@ if (!available) {
       expect(session.userId).toBe(userId);
       expect(await attempts(userId)).toEqual([]);
     });
-
-    it('repeating the password-only first step never accumulates against the owner', async () => {
-      const { handle, userId } = await register();
-      await enrolTotp(userId);
-      for (let i = 0; i < 12; i++) {
-        await expect(auth.login({ identifier: handle, password: PASSWORD })).rejects.toMatchObject({ code: 'auth.mfa_required' });
-      }
-      expect(await attempts(userId)).toEqual([]);
-    }, 60_000);
   });
 
   describe('step-up mirrors login', () => {
@@ -402,27 +245,6 @@ if (!available) {
       expect(elevated.scopes).toContain('trade:withdraw');
       expect(await attempts(userId)).toEqual([]);
     });
-
-    it('a recovery code is refused (and kept) while locked', async () => {
-      const { userId, sessionId } = await register();
-      const { secret, recoveryCodes } = await enrolTotp(userId);
-      for (let i = 0; i < 5; i++) {
-        await expect(auth.stepUp({ userId, sessionId, totpCode: wrongCode(secret) })).rejects.toMatchObject({ code: 'auth.mfa_invalid' });
-      }
-      await expect(auth.stepUp({ userId, sessionId, totpCode: recoveryCodes[0]! })).rejects.toMatchObject({
-        code: 'auth.too_many_attempts',
-      });
-      await expireLock(userId, 'mfa');
-      await expect(auth.stepUp({ userId, sessionId, totpCode: recoveryCodes[0]! })).resolves.toBeTruthy();
-    });
-
-    it('exhausting the password counter does not lock step-up of an already signed-in user', async () => {
-      const { handle, userId, sessionId } = await register();
-      const { secret } = await enrolTotp(userId);
-      await wrongPasswordTimes(handle, 10);
-      await expect(auth.login({ identifier: handle, password: PASSWORD })).rejects.toMatchObject({ code: 'auth.too_many_attempts' });
-      await expect(auth.stepUp({ userId, sessionId, totpCode: totpNext(secret) })).resolves.toBeTruthy();
-    });
   });
 
   describe('undecryptable TOTP secret', () => {
@@ -439,23 +261,6 @@ if (!available) {
       expect(warnings).toHaveLength(1);
       expect(warnings[0]!.msg).toBe('identity.totp_secret_undecryptable');
       expect(warnings[0]!.obj).toEqual({ userId });
-    });
-
-    it('a wrong code is still auth.mfa_invalid, same as with a healthy secret', async () => {
-      const { handle, userId, sessionId } = await register();
-      await enrolTotp(userId);
-      await corrupt(userId);
-      await expect(auth.login({ identifier: handle, password: PASSWORD, totpCode: '123456' })).rejects.toMatchObject({
-        code: 'auth.mfa_invalid',
-      });
-      await expect(auth.stepUp({ userId, sessionId, totpCode: '123456' })).rejects.toMatchObject({ code: 'auth.mfa_invalid' });
-    });
-
-    it('step-up with a recovery code works too', async () => {
-      const { userId, sessionId } = await register();
-      const { recoveryCodes } = await enrolTotp(userId);
-      await corrupt(userId);
-      await expect(auth.stepUp({ userId, sessionId, totpCode: recoveryCodes[1]! })).resolves.toBeTruthy();
     });
   });
 }

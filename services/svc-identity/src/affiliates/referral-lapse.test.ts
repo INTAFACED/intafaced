@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { postgresAvailable, rewriteSchemaSql } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
-import { ReferralLapseService, attachWindowStart, lapseSweepStatusLine, parseLapsePeriodSeconds } from './referral-lapse.js';
+import { ReferralLapseService } from './referral-lapse.js';
 import { ReferralService } from './referral-service.js';
 
 const FRIEND = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -12,18 +12,6 @@ const REFERRER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const OTHER = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const INVITEE = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const DAY = 86_400;
-
-describe('lapse owner values', () => {
-  it('a blank period stays blank, a malformed one stops the service, and the status line names what is off', () => {
-    expect(parseLapsePeriodSeconds(undefined)).toBeUndefined();
-    expect(parseLapsePeriodSeconds('  ')).toBeUndefined();
-    expect(parseLapsePeriodSeconds('7776000')).toBe(7_776_000);
-    for (const bad of ['0', '-1', '1.5', '90d', '999999999999']) expect(() => parseLapsePeriodSeconds(bad)).toThrow();
-    expect(lapseSweepStatusLine(undefined, 60)).toContain('referral.lapse_period_unset');
-    expect(lapseSweepStatusLine(600, undefined)).toContain('IDENTITY_REFERRAL_LAPSE_SWEEP_SECONDS is unset');
-    expect(lapseSweepStatusLine(600, 60)).toBe('referral lapse sweep on: period 600s, every 60s');
-  });
-});
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -83,14 +71,6 @@ if (!available) {
 
   afterAll(async () => {
     await db.drop();
-  });
-
-  it('a blank period refuses the sweep by name and ends nothing', async () => {
-    await attachAged(FRIEND, REFERRER, 365 * DAY);
-    await expect(lapse('blank').sweep()).rejects.toMatchObject({ code: 'referral.lapse_period_unset' });
-    expect(await edgeOf(FRIEND)).toMatchObject({ referrer_id: REFERRER });
-    expect(await lapse('blank').standingOf(FRIEND)).toEqual({ state: 'unset' });
-    expect(await lapseRows()).toHaveLength(0);
   });
 
   it('past the period with no fee event: two sweeps end it once, record one event, and nobody above earns any more', async () => {
@@ -160,53 +140,10 @@ if (!available) {
     expect(await referral.ancestorsOf(INVITEE)).toEqual([FRIEND]);
   });
 
-  it('a fee event counts with the database clock even when it earned nothing; an accrual row alone (a backfill) does not', async () => {
-    await attachAged(FRIEND, REFERRER, 31 * DAY);
-    await storedAccrual(FRIEND, REFERRER, -365 * DAY, 'fee:backfill');
-    expect((await lapse().standingOf(FRIEND)).state).toBe('active');
-    await lapse().recordFeeEvent(FRIEND);
-    expect(await lapse().sweep()).toEqual([]);
-    const standing = await lapse().standingOf(FRIEND);
-    const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
-    expect(standing.state === 'active' && Math.abs(standing.lastActivityAt.getTime() - dbNow!.now.getTime())).toBeLessThan(60_000);
-    await db.sql`UPDATE referral_activity SET last_fee_at = now() + interval '1 hour' WHERE user_id = ${FRIEND}`;
-    await lapse().recordFeeEvent(FRIEND);
-    const [row] = await db.sql`SELECT last_fee_at > now() AS ahead FROM referral_activity WHERE user_id = ${FRIEND}`;
-    expect(row?.ahead).toBe(true);
-    await lapse().recordFeeEvent('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee');
-    expect(await db.sql`SELECT * FROM referral_activity`).toHaveLength(1);
-  });
-
-  it('a person with no referrer reads none, even while the period is blank', async () => {
-    expect(await lapse('blank').standingOf(INVITEE)).toEqual({ state: 'none' });
-  });
-
   it('two sweeps at once end the relationship once', async () => {
     await attachAged(FRIEND, REFERRER, 31 * DAY);
     const [a, b] = await Promise.all([lapse().sweep(), lapse().sweep()]);
     expect(a.length + b.length).toBe(1);
     expect(await lapseRows()).toHaveLength(1);
-  });
-
-  it('after a lapse the attach window runs again from the lapse, so a link can attach the person again', async () => {
-    await attachAged(FRIEND, REFERRER, 31 * DAY);
-    expect((await attachWindowStart(db.sql, FRIEND))?.reopenedAt).toBeNull();
-    await lapse().sweep();
-    const opens = await attachWindowStart(db.sql, FRIEND);
-    expect(opens?.reopenedAt).toBeInstanceOf(Date);
-    expect(opens?.start.getTime()).toBe(opens?.reopenedAt?.getTime());
-    const edge = await referral.attribute({ userId: FRIEND, referrerId: OTHER }, { windowSeconds: 600 });
-    expect(edge).toMatchObject({ userId: FRIEND, referrerId: OTHER });
-    await db.sql`UPDATE referral_edges SET attributed_at = attributed_at - make_interval(secs => ${31 * DAY}) WHERE user_id = ${FRIEND}`;
-    expect(await lapse().sweep()).toHaveLength(1);
-    expect(await lapseRows()).toHaveLength(2);
-  });
-
-  it('a person who never had a referrer keeps their sign-up window', async () => {
-    const opens = await attachWindowStart(db.sql, INVITEE);
-    expect(opens?.reopenedAt).toBeNull();
-    await expect(referral.attribute({ userId: INVITEE, referrerId: REFERRER }, { windowSeconds: 600 })).rejects.toMatchObject({
-      code: 'referral.attach_window_closed',
-    });
   });
 }

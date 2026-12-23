@@ -120,6 +120,14 @@ export function fillEstimate(side: Side, price: string | null, book: Quotes | nu
   return side === 'buy' ? valuedAt('buy', price, book?.ask ?? null) : sizingPrice('market', 'sell', price, book?.bid ?? null);
 }
 
+/** The price that lies this far on the losing side of an entry, on the market's step. Null: there is no such price. */
+export function stopAway(side: Side, entry: string, distance: string, market: Pick<VenueMarket, 'tickSize' | 'priceSignificantFigures'>) {
+  const [from, by] = [above(entry), above(distance)];
+  if (from === null || by === null) return null;
+  const at = side === 'buy' ? sub(from, by) : add(from, by);
+  return at <= 0n ? null : nearestStep(str(at), priceStepOf(market, str(at)), 'near');
+}
+
 const total = (...bps: (string | null)[]): string | null => {
   const read = bps.map((one) => dec(one));
   return read.some((one) => one === null) ? null : str(read.reduce<Scaled>((sum, one) => add(sum, one ?? 0n), 0n));

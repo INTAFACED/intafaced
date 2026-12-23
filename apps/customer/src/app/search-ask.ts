@@ -28,7 +28,8 @@ export type SearchAsk =
       limit: string | null;
       unread: readonly string[];
     }
-  | { verb: 'close'; coin: string | null; percent: number; unread: readonly string[] }
+  /** `every`: "all" or "everything" was said, and no side or coin that leaves some of it out. */
+  | { verb: 'close'; coin: string | null; percent: number; every?: true; unread: readonly string[] }
   | { verb: 'stop'; coin: string | null; price: string | null; unread: readonly string[] }
   | { verb: 'cancel'; coin: string | null; side: 'buy' | 'sell' | null; unread: readonly string[] }
   | { verb: 'alert'; coin: string | null; price: string | null; crosses: 'above' | 'below' | null; unread: readonly string[] }
@@ -71,6 +72,7 @@ const words = (list: string): ReadonlySet<string> => new Set(list.split(' '));
 const BUY = words('buy long purchase');
 const SELL = words('sell short');
 const FUTURES_ONLY = words('long short');
+const EVERYTHING = words('all everything');
 const CLOSE = words('close exit flatten');
 const CANCEL = words('cancel');
 const STOP = words('stop protect stop-loss stoploss');
@@ -419,8 +421,11 @@ function readPieces(pieces: readonly Piece[]): PlainAsk | null {
   switch (verb) {
     case 'cancel':
       return { verb, coin, side, unread };
-    case 'close':
-      return { verb, coin, percent: percent ?? 100, unread };
+    case 'close': {
+      const said = (set: ReadonlySet<string>) => pieces.some((piece) => piece.is === 'word' && set.has(piece.text));
+      const every = coin === null && percent === 100 && said(EVERYTHING) && !said(FUTURES_ONLY);
+      return { verb, coin, percent: percent ?? 100, ...(every ? { every } : {}), unread };
+    }
     case 'alert':
       return { verb, coin, price: amount?.amount ?? null, crosses, unread };
     case 'stop':
