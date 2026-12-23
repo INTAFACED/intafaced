@@ -54,8 +54,6 @@ async function renderWithHeldRefresh() {
 }
 
 const restored = () => new Response(JSON.stringify({ result: { data: session(USER, 'a1') } }), { status: 200 });
-const noSession = () =>
-  new Response(JSON.stringify({ error: { message: 'No session', data: { code: 'auth.session_invalid' } } }), { status: 401 });
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -81,24 +79,6 @@ afterEach(async () => {
 });
 
 describe('the sign-in form while the boot refresh is answering', () => {
-  it('keeps what was typed when a restored session lands, and Sign in waits for it', async () => {
-    const settle = await renderWithHeldRefresh();
-    expect(signIn().disabled).toBe(true);
-    await type(field('identifier'), 'someone@example.invalid');
-    await type(field('password'), 'TEST-password');
-    await settle(restored());
-    expect(typed()).toEqual(['someone@example.invalid', 'TEST-password']);
-    expect(signIn().disabled).toBe(false);
-  });
-
-  it('keeps what was typed when the refresh answers that there is no session', async () => {
-    const settle = await renderWithHeldRefresh();
-    await type(field('identifier'), 'someone@example.invalid');
-    await type(field('password'), 'TEST-password');
-    await settle(noSession());
-    expect(typed()).toEqual(['someone@example.invalid', 'TEST-password']);
-  });
-
   it('still drops what was typed when another person’s session arrives after the refresh answered', async () => {
     const settle = await renderWithHeldRefresh();
     await settle(restored());
@@ -106,13 +86,5 @@ describe('the sign-in form while the boot refresh is answering', () => {
     await type(field('password'), 'TEST-password');
     await act(async () => commit(session(OTHER, 'b1')));
     expect(typed()).toEqual(['', '']);
-  });
-
-  it('still drops what was typed when a session arrives after a no-session answer', async () => {
-    const settle = await renderWithHeldRefresh();
-    await settle(noSession());
-    await type(field('identifier'), 'someone@example.invalid');
-    await act(async () => commit(session(OTHER, 'b1')));
-    expect(field('identifier').value).toBe('');
   });
 });

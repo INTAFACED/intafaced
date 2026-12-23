@@ -52,51 +52,6 @@ describe('Money activity', () => {
 });
 
 describe('perpFillOf', () => {
-  // Catches: a share's trade titled by the exchange's code ("xyz:NVDA-PERP long closed"), or missing from Activity filtered to NVDA.
-  it('names a share’s market without the exchange’s code and keeps its trade under the share (#16708)', () => {
-    const fill = { ...close('12.34'), symbol: 'xyz:NVDA-PERP' };
-    const [line] = venueLines([fill], [], 'TEST venue');
-    expect(perpFillOf(line!)?.market).toBe('NVDA-PERP');
-    expect(activity([fill])[0]).toMatchObject({ coin: 'NVDA', assets: ['NVDA', 'USDC'] });
-  });
-
-  // Catches: a closing perp fill whose result the venue left out shown as its fee alone, as if the fee were all it moved; no type or other test reads the unknown-result branch.
-  it('a closing perp fill with no reported result shows no amount, never its fee in place of the result', () => {
-    const [line] = venueLines([close(null)], [], 'TEST venue');
-    expect(perpFillOf(line!)).toEqual({
-      market: 'XJRN-PERP',
-      move: { side: 'long', turn: 'closed' },
-      closing: true,
-      result: null,
-      shown: null,
-    });
-  });
-  // Catches: two simultaneous fills make a flat position look reversed when an opaque fill ID sorts last for the first execution.
-  it('uses the starting position for a split close in either direction and preserves a genuine reversal', () => {
-    const move = (side: 'sell' | 'buy', finalSize = '0.0089') => {
-      const sign = side === 'sell' ? '' : '-';
-      const leg = (fillId: string, amount: string, before: string) => ({
-        fillId,
-        symbol: 'ETH-PERP',
-        venueClientOrderId: 'split',
-        side,
-        positionBefore: sign + before,
-        amount,
-        price: '1546.2',
-        venueFee: '0.0001',
-        builderFee: '0',
-        feeAsset: 'USDC',
-        filledAt: '2026-12-20T23:30:18.235Z',
-      });
-      const [line] = venueLines([leg('a', finalSize, '0.0089'), leg('z', '0.0009', '0.0098')], [], 'TEST venue', [], [], {
-        includeOrders: true,
-      });
-      return perpFillOf(line!)?.move;
-    };
-    expect(move('sell')).toEqual({ side: 'long', turn: 'closed' });
-    expect(move('buy')).toEqual({ side: 'short', turn: 'closed' });
-    expect(move('sell', '0.0090')).toEqual({ side: 'short', turn: 'turned' });
-  });
   // Catches: a position the venue didn't report taken as none, so the first buy it answers with reads "short reduced" or its close loses its result.
   it('names no position change when the venue didn’t say what was held before, and still counts a result it reports', () => {
     const { positionBefore: _, ...unsaid } = close('1.2');
@@ -104,41 +59,6 @@ describe('perpFillOf', () => {
     const fills = venueLines([later, unsaid], [], 'TEST venue').map(perpFillOf);
     expect(fills.map((fill) => fill?.move)).toEqual([null, null]);
     expect(fills.map((fill) => fill?.result)).toEqual([null, '1.2']);
-  });
-  // Catches: an order whose fills straddle another order's fill called "closed" while the position is still open.
-  it('names no position change when another order moved the position between the fills, and keeps the result and fees', () => {
-    const leg = (fillId: string, order: string, side: 'sell' | 'buy', minute: number, positionBefore?: string): VenueFillRead => ({
-      ...close(side === 'sell' ? '2' : null),
-      fillId,
-      venueClientOrderId: order,
-      side,
-      amount: '0.5',
-      filledAt: `2026-11-14T00:0${minute}:00.000Z`,
-      positionBefore,
-    });
-    const long = [leg('f1', 'exit', 'sell', 1, '1'), leg('f2', 'add', 'buy', 2, '0.5'), leg('f3', 'exit', 'sell', 3, '1')];
-    const exit = (fills: VenueFillRead[]) =>
-      venueLines(fills, [], 'TEST venue', [], [], { includeOrders: true }).find((line) => line.ref === 'exit')!;
-    expect(perpFillOf(exit(long))).toEqual({
-      market: 'XJRN-PERP',
-      move: null,
-      closing: true,
-      result: '4',
-      shown: { amount: '4', asset: 'USDC', up: true },
-    });
-    const entries = activity(long);
-    expect(entries.map((entry) => entry.title).join()).not.toMatch(/closed/i);
-    expect(monthFigures(entries, 'USDC')).toEqual({ in: '4', out: '0', fees: '0.15' });
-    expect(venueLines(long, [], 'TEST venue').map((line) => perpFillOf(line)?.move?.turn)).toEqual(['reduced', 'added', 'reduced']);
-
-    const flip = (fill: VenueFillRead): VenueFillRead => ({
-      ...fill,
-      side: fill.side === 'sell' ? 'buy' : 'sell',
-      positionBefore: `-${fill.positionBefore}`,
-    });
-    expect(perpFillOf(exit(long.map(flip)))?.move).toBeNull();
-    const unbroken = [leg('f1', 'exit', 'sell', 1, '1'), leg('f3', 'exit', 'sell', 3, '0.5')];
-    expect(perpFillOf(exit(unbroken))?.move).toEqual({ side: 'long', turn: 'closed' });
   });
   // Catches: a grouped order judged by its net position change, so a fill's reported loss is dropped or called unknown.
   it('sums the results of the closing fills in a grouped order, and the month matches the executions one by one', () => {

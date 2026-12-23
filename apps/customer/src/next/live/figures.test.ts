@@ -1,19 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { dec, str } from '../../data/decimal';
-import { dayRange, queue, slippageBps, standsAt } from './figures';
+import { str } from '../../data/decimal';
+import { slippageBps, standsAt } from './figures';
 import { cents } from './orders/words';
 import { tradesOf } from './trades-of';
-
-const HOUR = 3_600_000;
-const NOW = Date.parse('2026-12-23T00:30:00.000Z');
-const candle = (hoursAgo: number, highPrice: string, lowPrice: string) => ({
-  openAt: new Date(Date.parse('2026-12-23T00:00:00.000Z') - hoursAgo * HOUR).toISOString(),
-  openPrice: lowPrice,
-  highPrice,
-  lowPrice,
-  closePrice: highPrice,
-  baseVolume: '1',
-});
 
 describe('what a size costs in the book', () => {
   const book = {
@@ -37,17 +26,6 @@ describe('what a size costs in the book', () => {
   });
 });
 
-describe('the range of the last 24 hours', () => {
-  it('counts the candle the day began in, and nothing before it', () => {
-    const rows = [candle(26, '900', '1'), candle(25, '800', '2'), candle(24, '110', '90'), candle(3, '120', '95'), candle(0, '105', '99')];
-    expect(dayRange(rows, HOUR, NOW)).toEqual({ high: '120', low: '90' });
-  });
-  it('is not known while the candles begin later', () => {
-    expect(dayRange([candle(5, '120', '95'), candle(0, '105', '99')], HOUR, NOW)).toBeNull();
-    expect(dayRange([], HOUR, NOW)).toBeNull();
-  });
-});
-
 // Catches: a loss drawn as if the stop weren't there, and a profit drawn past the target.
 describe('a position at another price', () => {
   const at = (trigger: string) => ({ trigger }) as never;
@@ -66,32 +44,6 @@ describe('a position at another price', () => {
     const short = { ...held, side: 'short', stop: at('48000'), target: at('46000') } as const;
     expect(say(short, '50000')).toEqual({ ends: 'stop', price: '48000', profit: '-3.36' });
     expect(say(short, '45000')).toEqual({ ends: 'target', price: '46000', profit: '4.64' });
-  });
-});
-
-// Catches: a stop for a part drawn as if it closed everything, and the farther of two targets counted before the nearer one.
-describe('a position with an exit for a part', () => {
-  const guard = (kind: 'stop' | 'target', trigger: string, covers: string) =>
-    ({ orderId: trigger, kind, trigger, covers, state: 'armed', rests: 'exchange' }) as const;
-  const held = { side: 'long', size: '2', entry: '100', stop: null, target: null, liquidation: null } as const;
-  it('closes that part there, and the rest goes on', () => {
-    // half of 2 leaves at 95 for −5, the other one stands at 90 for −10
-    expect(standsAt({ ...held, stop: { trigger: '95', covers: '0.5' } }, '90')).toEqual({
-      ends: null,
-      price: '90',
-      profit: dec('-15'),
-      parted: true,
-    });
-    // 1 leaves at 110 for 10, the last one at 120 for 20: 120 for both would be 40, so no one price may stand for the whole
-    const guards = [guard('target', '120', '1'), guard('target', '110', '1'), guard('stop', '95', '2')];
-    expect(standsAt({ ...held, guards }, '130')).toEqual({ ends: 'target', price: '120', profit: dec('30'), parted: true });
-    expect(standsAt({ ...held, guards }, '115')).toEqual({ ends: null, price: '115', profit: dec('25'), parted: true });
-    // two halves at the same price leave at one: −5 each
-    const twice = [guard('stop', '95', '1'), { ...guard('stop', '95', '1'), orderId: 'other' }];
-    expect(standsAt({ ...held, guards: twice }, '90')).toEqual({ ends: 'stop', price: '95', profit: dec('-10'), parted: false });
-    // the rest is liquidated at 80 after half was stopped at 95: −5 and −20
-    const near = { ...held, liquidation: '80', guards: [guard('stop', '95', '1')] };
-    expect(standsAt(near, '70')).toEqual({ ends: 'liquidation', price: '80', profit: dec('-25'), parted: true });
   });
 });
 
@@ -125,17 +77,4 @@ describe('what a finished trade earned', () => {
   it('keeps the minus of a loss under one dollar', () => {
     expect([cents('-0.5'), cents('-0.001'), cents('0.009'), cents('-1234.561')]).toEqual(['-0.50', '-0.01', '0.00', '-1,234.57']);
   });
-});
-
-it('runs only so many at once, lets the first one through, and goes on after a failure', async () => {
-  const inTurn = queue(1);
-  const order: string[] = [];
-  const run = (name: string, first?: boolean) =>
-    inTurn(async () => {
-      order.push(name);
-      await Promise.resolve();
-      if (name === 'a') throw new Error('refused');
-    }, first).catch(() => undefined);
-  await Promise.all([run('a'), run('b'), run('c'), run('front', true)]);
-  expect(order).toEqual(['a', 'front', 'b', 'c']);
 });

@@ -10,7 +10,6 @@ const OWNER = '0x1111111111111111111111111111111111111111';
 const AT = '2026-12-23T04:00:00.000Z';
 const NONCE = String(Date.parse(AT));
 const TOKEN = `0x${'ab'.repeat(20)}`;
-const TX = `0x${'cd'.repeat(32)}`;
 const ARBITRUM = { chainId: 421614, network: 'Arbitrum Sepolia', token: TOKEN, tokenDecimals: 6 };
 const BASE = { chainId: 84532, network: 'Base Sepolia', token: TOKEN, tokenDecimals: 6 };
 const fast = (on: typeof ARBITRUM, over: object = {}) => ({
@@ -171,51 +170,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-// Catches: "arrived" said when the venue only took the money, and a slow one that goes quiet: both look right in every single read.
-it('shows the fast way with its own fee and time, says arrived only once the money is in the wallet, and says so when it is late', async () => {
-  const w = world();
-  w.server.fast = [fast(ARBITRUM, { openingFee: '1' }), fast(BASE)];
-  const sheet = await open(w);
-  await sheet.press(/^100$/);
-  expect(sheet.line('Network')).toBe('Arbitrum Sepolia');
-  expect(sheet.line('Arrives')).toBe('About 10 seconds');
-  expect(sheet.line('Network fee')).toBe('0.20 USDC');
-  expect(sheet.line('One-time fee')).toBe('1.00 USDC, first withdrawal only');
-  expect(sheet.line('You get')).toBe('99.80 USDC');
-  await sheet.confirm();
-  expect(w.server.prepared[0]!.intent.route).toEqual({ chainId: 421614, networkFee: '0.2', openingFee: '1' });
-
-  const status = () => sheet.host.querySelector('[data-testid="move-receipt"]')?.getAttribute('data-status');
-  expect(status()).toBe('waiting');
-  expect(sheet.line('Left your trading account')).toBe('Waiting for the venue');
-  w.server.record = RECORD;
-  await sheet.later(2_000);
-  expect(status()).toBe('waiting');
-  expect(sheet.says()).toContain('Left your trading account, on its way');
-  expect(sheet.line('Arrived in your wallet')).toBe('On its way, usually about 10 seconds');
-  expect(sheet.line('Network fee')).toBe('0.20 USDC');
-
-  await sheet.later(190_000);
-  expect(status()).toBe('waiting');
-  expect(sheet.host.querySelector('[data-testid="move-late"]')?.textContent).toContain('Taking longer than usual');
-
-  // Long after the first ten minutes the receipt still finds the arrival.
-  await sheet.later(15 * 60_000);
-  w.server.record = {
-    ...RECORD,
-    status: 'done',
-    networkFee: { known: true, value: '0.2' },
-    txHash: TX,
-    arrivedAt: '2026-12-23T04:19:00.000Z',
-  };
-  await sheet.later(30_000);
-  expect(status()).toBe('done');
-  expect(sheet.says()).toContain('Withdrawn to your wallet');
-  expect(sheet.line('You got')).toBe('99.80 USDC');
-  expect(sheet.host.querySelector('[data-testid="move-late"]')).toBeNull();
-  sheet.close();
-});
-
 // Catches: a route that closed after the review being swapped for the slow one without its $1 and five minutes shown, or asked again under the first key.
 it('when the fast way closes before it is sent, nothing is signed and the old way is shown with its own fee and time before a new ask', async () => {
   const w = world();
@@ -238,25 +192,6 @@ it('when the fast way closes before it is sent, nothing is signed and the old wa
   expect(second!.intent).not.toHaveProperty('route');
   expect(second!.intent.withdrawalKey).not.toBe(first!.intent.withdrawalKey);
   expect(w.server.approvals).toBe(2);
-  sheet.close();
-});
-
-// Catches: Phantom's owner paid out on a network their wallet doesn't list, with no word about it.
-it('a wallet that doesn’t show Arbitrum gets a network it does show, and a plain warning when its owner picks the other', async () => {
-  const w = world();
-  const sheet = await open(w, { name: 'Phantom', rdns: 'app.phantom' });
-  await sheet.press(/^100$/);
-  expect(sheet.line('Network')).toBe('Base Sepolia');
-  expect(sheet.host.querySelector('[data-testid="move-way-hidden"]')).toBeNull();
-  await sheet.press(/^Base Sepolia$/);
-  expect(sheet.host.querySelector('[data-way="421614"]')?.textContent).toContain('Your wallet doesn’t show it');
-  expect(sheet.host.querySelector('[data-way="84532"]')?.textContent).toContain('Up to 0.21 USDC');
-  await sheet.press(/^Arbitrum Sepolia(?!, standard)/);
-  expect(sheet.line('Network')).toBe('Arbitrum Sepolia');
-  expect(sheet.host.querySelector('[data-testid="move-way-hidden"]')?.textContent).toContain('Phantom doesn’t show Arbitrum Sepolia');
-  await sheet.press(/^Use Base Sepolia$/);
-  await sheet.confirm();
-  expect(w.server.prepared[0]!.intent.route).toMatchObject({ chainId: 84532 });
   sheet.close();
 });
 

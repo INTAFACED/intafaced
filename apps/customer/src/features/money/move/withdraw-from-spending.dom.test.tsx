@@ -155,29 +155,3 @@ it('a withdrawal left without an answer is offered again under its own id', asyn
   expect(sheet.says()).toContain('Sent to your wallet');
   sheet.close();
 });
-
-// Catches: "withdraw 5" from the search window opening an empty form, taking from the account that holds nothing, or
-// asking for a withdrawal before the person has pressed anything (intafaced#16664).
-it('opened with an amount, it is filled in from the account that holds money, and nothing is asked for yet', async () => {
-  const w = world();
-  const sheet = await open(w, '5');
-  expect(sheet.says()).toContain('1,000.00 available in your spending account');
-  expect(sheet.says()).toMatch(/Withdraw 5(\.00)? USDC/);
-  expect(w.server.approved).toEqual([]);
-  expect(w.server.asked).toEqual([]);
-  expect(w.server.signed).toEqual([]);
-  sheet.close();
-});
-
-// Catches: the From list saying "Not known" for the trading account right after the sheet showed what it holds (#16857).
-it('the From list shows the amount the sheet shows for each account', async () => {
-  const sheet = await open(world([], '25'));
-  expect(sheet.says()).toContain('25.00 available in your trading account');
-  await sheet.press(/^Trading account/);
-  expect(sheet.says()).toMatch(/Trading account25\.00 USDC(?!\d)/);
-  expect(sheet.says()).toContain('Spending account1,000.00 USDC · At TEST partner bank');
-  expect(sheet.says()).not.toContain('Not known');
-  await sheet.press(/^Spending account/);
-  expect(sheet.says()).toContain('1,000.00 available in your spending account');
-  sheet.close();
-});

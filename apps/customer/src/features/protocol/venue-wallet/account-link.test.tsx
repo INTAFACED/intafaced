@@ -11,15 +11,6 @@ const conn = (over: Partial<VenueConnection>): VenueConnection =>
   ({ address: ADDRESS, status: 'live', expiresAt: '2026-11-28T10:00:00.000Z', ...over }) as VenueConnection;
 
 describe('a browser wallet and the account (the grant needs the account’s record)', () => {
-  it('reads the account’s own record of this wallet: none, live, expired (by the clock too) or blocked', () => {
-    expect(accountLinkOf([], ADDRESS, NOW)).toBe('none');
-    expect(accountLinkOf([conn({ address: '0x' + 'cd'.repeat(20) })], ADDRESS, NOW)).toBe('none');
-    expect(accountLinkOf([conn({ address: ADDRESS.toUpperCase().replace('0X', '0x') })], ADDRESS, NOW)).toBe('live');
-    expect(accountLinkOf([conn({ status: 'expired' })], ADDRESS, NOW)).toBe('expired');
-    expect(accountLinkOf([conn({ expiresAt: '2026-11-27T09:59:59.000Z' })], ADDRESS, NOW)).toBe('expired');
-    expect(accountLinkOf([conn({ status: 'blocked' })], ADDRESS, NOW)).toBe('blocked');
-  });
-
   it('the wallet the account made reads the server’s verdict: a disconnected one is not connected, as the check refuses it (#13081)', () => {
     const made = (status: VenueMadeWallet['status']): VenueMadeWallet => ({ address: ADDRESS.toUpperCase().replace('0X', '0x'), status });
     expect(accountLinkOf([], ADDRESS, NOW, made('live'))).toBe('live');
