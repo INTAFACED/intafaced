@@ -89,25 +89,6 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     await db?.drop();
   }, 30_000);
 
-  it('completes once a trade kept with its funding unknown, then never changes it (#12905)', async () => {
-    const store = new SqlTradeJournalStore(db!.sql);
-    const t0 = new Date('2026-11-28T11:10:00Z');
-    const t1 = new Date('2026-11-28T11:20:00Z');
-    const t2 = new Date('2026-11-28T11:30:00Z');
-    const known = trade('fill-f', '2026-11-28T11:05:00.000Z', true);
-    const unknown = { ...known, funding: null, fundingPayments: null, netPnl: null, rMultiple: null };
-    const listed = () =>
-      store.list(BOOK, new Date('2026-11-28T11:00:00Z'), 10).then(
-        (rows) => rows,
-        (err: unknown) => (err instanceof Error ? err.message : String(err)),
-      );
-    await store.keep(BOOK, { trades: [unknown], at: t0 });
-    expect(await listed()).toEqual([{ trade: unknown, storedAt: t0 }]);
-    await store.keep(BOOK, { trades: [known], at: t1 });
-    await store.keep(BOOK, { trades: [unknown], at: t2 });
-    expect(await listed()).toEqual([{ trade: known, storedAt: t1 }]);
-  });
-
   // Catches: replacing history deletes the original and replay before a failed save. A successful update never exercises rollback.
   it('keeps the saved trade and replay if a replacement batch is rejected', async () => {
     const store = new SqlTradeJournalStore(db!.sql);

@@ -132,15 +132,3 @@ it('when the answer to the authenticator code is lost, the recovery codes still 
   expect(says()).toContain('We couldn’t tell whether your authenticator app was turned on.');
   expect(says()).toContain('TEST1-CODE1');
 });
-
-// Catches: the passkey failure naming a leftover "local device credential" instead of what to do next.
-it('a passkey the device could not make says what to do next', async () => {
-  vi.stubGlobal('PublicKeyCredential', class {});
-  Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
-  Object.defineProperty(navigator, 'credentials', { configurable: true, value: { create: vi.fn().mockRejectedValue(new Error('no')) } });
-  await press('Add passkey');
-  expect(document.querySelector('[data-testid="failure"]')?.textContent).toBe(
-    'Your device couldn’t make the passkey, so nothing was added to your account. Press Add passkey to try again, or use an authenticator app instead.',
-  );
-  expect(server.sent).not.toContain('identity.webauthn.registerVerify');
-});

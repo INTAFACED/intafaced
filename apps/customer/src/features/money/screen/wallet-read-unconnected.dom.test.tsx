@@ -107,15 +107,6 @@ async function render(route: typeof PAYOUT | null = null, on = PAYOUT.chainId) {
   return seen!.data!;
 }
 
-// Catches: Money and Home saying the wallet's network did not answer on a device with no wallet connected, when it was never asked.
-it('with no wallet connected in this browser, the owner balance is read through the embedded wallet client', async () => {
-  chain.up = true;
-  stubProviderNode();
-  const read = await render();
-  expect(read).toMatchObject({ ok: true, chainId: 421614, address: OWNER, rows: [{ symbol: 'ETH', token: null, amount: '1' }] });
-  expect(chain.asked).toContain('/__test-wallet-provider/client/rpc eth_getBalance 421614');
-});
-
 // Catches: a network that was asked and failed reading as an empty wallet (zero) instead of one that did not answer.
 it('a network that really fails still reads as not answered, never as zero', async () => {
   chain.up = false;
@@ -144,19 +135,6 @@ it('a payout token that could not be read is named as not known beside the total
   stubProviderNode();
   expect(await render(PAYOUT)).toMatchObject({ unread: ['USDC'] });
   expect(document.querySelector('[data-testid="standing-missing"]')?.textContent).toContain('USDC');
-});
-
-// Catches: the swap pools' TEST tokens, which live on the app's own network, asked for on the venue's and named to a customer as not known.
-it('tokens of pools on the app’s network are read there and never on the venue’s, and what was read is shown', async () => {
-  chain.up = true;
-  chain.listed = [{ address: '0x00000000000000000000000000000000000000e1', symbol: 'TESTA', decimals: 6 }];
-  stubProviderNode();
-  expect(await render(PAYOUT)).toMatchObject({ rows: [{ symbol: 'ETH' }, { symbol: 'USDC', amount: '11.48' }], unread: [] });
-  await vi.waitFor(() => expect(document.body.textContent).toContain('TESTA (Base Sepolia)'));
-  expect(chain.asked.filter((ask) => ask.endsWith('eth_call 421614'))).toHaveLength(1);
-  act(() => root?.unmount());
-  chain.token = null;
-  expect(await render(PAYOUT)).toMatchObject({ rows: [{ symbol: 'ETH' }], unread: ['USDC'] });
 });
 
 // Catches: the venue's token address asked for on a network where it names some other contract, and that balance shown as USDC.

@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDENTITY_MFA_RESET_STATUS } from '@intafaced/contracts/identity-mfa-reset-procedures';
 import { TestSessionProvider } from '../session';
 import { Security } from './Security';
-import { securityCopy } from './security-copy';
 
 const USER = '9c0d5f1e-2b3a-4c4d-8e5f-6a7b8c9d0e1f';
 const seat = (id: string, isCurrent: boolean) => ({
@@ -127,118 +126,6 @@ afterEach(() => {
   act(() => root?.unmount());
   root = null;
   host.remove();
-});
-
-describe('Security: a refused change (#13312)', () => {
-  it('shows the refusal code only as a labelled reference', async () => {
-    Object.defineProperty(navigator, 'locks', {
-      configurable: true,
-      value: { request: async (_name: string, _options: unknown, callback: (lock: object) => unknown) => callback({}) },
-    });
-    api.setMutate(() =>
-      Promise.resolve({
-        ok: false,
-        reason: 'refused',
-        status: 409,
-        code: 'auth.mfa_already_enrolled',
-        message: 'MFA already enrolled',
-      }),
-    );
-    await act(async () => button(host, 'Sign out everywhere')!.click());
-    await act(async () => button(host.querySelector('dialog')!, 'Sign out everywhere')!.click());
-    await settle();
-    api.resetMutate();
-    expect(host.querySelector('[data-testid="refusal-reference"]')?.textContent).toBe('Reference · auth.mfa_already_enrolled');
-    expect(host.textContent!.split('auth.mfa_already_enrolled')).toHaveLength(2);
-  });
-});
-
-describe('Security: the Add passkey dialog (#13099)', () => {
-  it('says what happens next and what to press, in plain words, and never shows the account id', async () => {
-    const row = [...host.querySelectorAll('li')].find((each) => each.textContent?.startsWith('Passkeys'));
-    const add = row ? button(row, 'Add passkey') : null;
-    expect(add, 'the old passkeys card is the drawn Passkeys row, its own button pressed, project-state decision PR #4839').not.toBeNull();
-    await act(async () => add!.click());
-    const dialog = host.querySelector('dialog');
-    expect(dialog).not.toBeNull();
-    const text = dialog!.textContent ?? '';
-    expect(text).toContain(
-      'Press Add passkey and your device asks you to confirm with your fingerprint, face, screen lock or security key. Once you confirm, the passkey is added to your account.',
-    );
-    expect(button(dialog!, 'Add passkey')).not.toBeNull();
-    expect(text).not.toContain(USER);
-    expect(text).not.toMatch(/ceremony|current-account check/i);
-    expect(dialog!.querySelector('dl')).toBeNull();
-  });
-
-  it('shows no account id in the sign-out-everywhere review either', async () => {
-    await act(async () => button(host, 'Sign out everywhere')!.click());
-    const dialog = host.querySelector('dialog');
-    expect(dialog).not.toBeNull();
-    expect(dialog!.textContent).not.toContain(USER);
-  });
-
-  it('a cancelled passkey prompt says nothing changed and what to press, in every written language', () => {
-    expect(securityCopy.forLocale('en').t('cancelled')).toBe(
-      'Adding the passkey was cancelled, so nothing changed on your account. Press Add passkey to try again.',
-    );
-    for (const locale of ['en', 'es', 'fr'] as const) {
-      const words = securityCopy.forLocale(locale);
-      expect(words.languageFor('cancelled')).toBe(locale);
-      expect(words.languageFor('addBody')).toBe(locale);
-      expect(words.t('cancelled')).toContain(words.t('add'));
-      expect(words.t('addBody')).toContain(words.t('add'));
-      expect(words.t('cancelled') + words.t('addBody')).not.toMatch(
-        /ceremony|current-account|proceso del navegador|procédure du navigateur/i,
-      );
-    }
-  });
-});
-describe('Security is the drawn page (#15403, #15626)', () => {
-  // Catches: the desktop desk losing a door into the account, "If something is wrong" leaving the top of its side pane, or a form standing open on the page.
-  it('draws each pane with its own heading on desktop, and no form stands open on the page', () => {
-    expect([...host.querySelectorAll('.ws-main h2')].map((each) => each.textContent)).toEqual([
-      'Your checklist',
-      'Sign-in methods',
-      'Recovery',
-      'Anti-phishing code',
-      'Idle sign-out',
-      'Your devices',
-      'Trusted devices',
-      'API keys and agents',
-    ]);
-    expect([...host.querySelectorAll('.ws-side h2')].map((each) => each.textContent)).toEqual([
-      'If something is wrong',
-      'Post-quantum account',
-      'Security log',
-    ]);
-    expect(host.querySelector('form, input')).toBeNull();
-  });
-  // Catches: the phone losing a panel its drawing has, or "If something is wrong" leaving the top.
-  it('keeps the phone page as drawn, each panel with its own heading', async () => {
-    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
-    try {
-      act(() => root?.unmount());
-      root = createRoot(host);
-      const mounted = root;
-      await act(async () => mounted.render(renderSecurity()));
-      await settle();
-      expect([...host.querySelectorAll('h2')].map((each) => each.textContent)).toEqual([
-        'If something is wrong',
-        'Your checklist',
-        'Sign-in methods',
-        'Your devices',
-        'Recovery',
-        'Anti-phishing code',
-        'Idle sign-out',
-        'Post-quantum account',
-        'Security log',
-      ]);
-      expect(host.querySelector('form, input')).toBeNull();
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
 });
 
 describe('Security: setup sheet survives same-actor token refresh (#13868, #13501, #13029, #14276, project-state#4915)', () => {

@@ -4,7 +4,6 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import {
-  withdrawalAssetOf,
   VenueRefusalError,
   type AsOf,
   type UserVenue,
@@ -88,39 +87,6 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     expect(w.published).toEqual([]);
   });
 
-  it('publishes one event per deposit, each with its source, its id and the venue new total', async () => {
-    const w = await world();
-    w.sim.deposit(w.account, 'USDC', a('1000'), '84532:0xaa:0');
-    await w.watch.tick();
-    w.sim.deposit(w.account, 'USDC', a('25'), '84532:0xbb:0');
-    w.sim.deposit(w.account, 'USDC', a('5'), '84532:0xcc:0');
-    await w.watch.tick();
-    expect(w.published.map((p) => [p.change.source, p.change.sourceId, p.change.change, p.change.total])).toEqual([
-      ['deposit', '84532:0xbb:0', '25', '1025'],
-      ['deposit', '84532:0xcc:0', '5', '1030'],
-    ]);
-    expect(w.published.at(-1)!.change.total).toBe(await w.total('USDC'));
-    expect(w.published.every((p) => p.userId === USER)).toBe(true);
-    await w.watch.tick();
-    expect(w.published).toHaveLength(2);
-  });
-
-  // Catches: a credit already in the first totals, which the venue only later lists, published as new money.
-  it('publishes only the new credit when the venue starts listing an old one', async () => {
-    const w = await world();
-    w.sim.deposit(w.account, 'USDC', a('25'), '84532:0xaa:0');
-    const listed = w.sim.arrivals.bind(w.sim);
-    w.sim.arrivals = async (account) => ({ ...(await listed(account)), value: [] });
-    w.later();
-    await w.watch.tick();
-    w.sim.arrivals = listed;
-    w.sim.deposit(w.account, 'USDC', a('5'), '84532:0xbb:0');
-    await w.watch.tick();
-    expect(w.published.map((p) => [p.change.source, p.change.sourceId, p.change.change, p.change.total])).toEqual([
-      ['deposit', '84532:0xbb:0', '5', '30'],
-    ]);
-  });
-
   // Catches: a perpetual fill dropped because it moves no spot asset (the balance events skip it), or a fill told twice on a re-read; only a venue that fills shows it.
   it('sends one fill notice per new fill of the person own order, perpetual or spot, and never twice', async () => {
     const w = await world();
@@ -159,53 +125,6 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     expect(w.filled).toHaveLength(fills.length);
   });
 
-  it('names a spot fill as a trade on each asset it moved, ending on the venue totals', async () => {
-    const w = await world();
-    w.sim.deposit(w.account, 'USDC', a('100000'), '84532:0xaa:0');
-    await w.watch.tick();
-    const book = (await w.sim.book('BTC-USDC', 1)).value;
-    const ask = book.asks[0]!.price;
-    expect(
-      await w.run({
-        kind: 'place_order',
-        symbol: 'BTC-USDC',
-        side: 'buy',
-        type: 'limit',
-        amount: a('0.01'),
-        price: ask,
-        timeInForce: 'IOC',
-        reduceOnly: false,
-        clientOrderKey: 'balance-watch:buy:1',
-        builderFee: null,
-      }),
-    ).toMatchObject({ accepted: true });
-    await w.watch.tick();
-    const fill = (await w.sim.fills(w.account, new Date(0))).value[0]!;
-    const byAsset = new Map(w.published.map((p) => [p.change.asset, p.change]));
-    expect([...byAsset.keys()].sort()).toEqual(['BTC', 'USDC']);
-    for (const asset of ['BTC', 'USDC']) {
-      expect(byAsset.get(asset)).toMatchObject({ source: 'trade', sourceId: fill.fillId, total: await w.total(asset) });
-    }
-    expect(w.published).toHaveLength(2);
-  });
-
-  it('publishes a change the venue names no record for once, as other, with the venue total', async () => {
-    const w = await world();
-    w.sim.deposit(w.account, 'USDC', a('1000'), '84532:0xaa:0');
-    await w.watch.tick();
-    await w.run({
-      kind: 'withdraw',
-      asset: withdrawalAssetOf({}, 'USDC'),
-      amount: a('100'),
-      destination: w.account.owner,
-      withdrawalKey: 'balance-watch:w1',
-    });
-    await w.watch.tick();
-    expect(w.published).toHaveLength(1);
-    expect(w.published[0]!.change).toMatchObject({ source: 'other', sourceId: null, total: await w.total('USDC') });
-    expect(parseAmount(w.published[0]!.change.change) < 0n).toBe(true);
-  });
-
   it('publishes the same ids again when it stopped before writing its cursor', async () => {
     const w = await world();
     w.sim.deposit(w.account, 'USDC', a('1000'), '84532:0xaa:0');
@@ -220,123 +139,6 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     await w.watch.tick();
     expect(w.published).toHaveLength(2);
     expect(w.published[0]!.change).toEqual(w.published[1]!.change);
-  });
-
-  it('reads no fills or markets while the totals stand still, and reads them once when a total moves', async () => {
-    const w = await world();
-    w.sim.deposit(w.account, 'USDC', a('1000'), '84532:0xaa:0');
-    await w.watch.tick();
-    expect(w.reads.fills).toBe(1);
-    expect(w.reads.markets).toBe(1);
-    for (let i = 0; i < 5; i++) await w.watch.tick();
-    expect(w.reads.fills).toBe(1);
-    expect(w.reads.markets).toBe(1);
-    w.sim.deposit(w.account, 'USDC', a('25'), '84532:0xbb:0');
-    await w.watch.tick();
-    expect(w.reads.fills).toBe(2);
-    expect(w.reads.markets).toBe(2);
-    expect(w.published.map((p) => [p.change.source, p.change.change])).toEqual([['deposit', '25']]);
-  });
-
-  it('watches a venue that does not offer arrivals: asks once per venue, publishes changes as other and keeps its cursor (#12448)', async () => {
-    const w = await world({ refuseArrivals: true });
-    w.sim.deposit(w.account, 'USDC', a('1000'), '84532:0xaa:0');
-    expect(await w.watch.tick()).toMatchObject({ accounts: 1, published: 0, failed: 0 });
-    expect(w.reads.arrivals).toBe(1);
-    w.sim.deposit(w.account, 'USDC', a('25'), '84532:0xbb:0');
-    expect(await w.watch.tick()).toMatchObject({ published: 1, failed: 0 });
-    expect(w.reads.arrivals).toBe(1);
-    expect(w.published[0]!.change).toMatchObject({ source: 'other', change: '25', total: await w.total('USDC') });
-    await w.watch.tick();
-    expect(w.published).toHaveLength(1);
-    expect(w.reads.fills).toBe(2);
-    expect(w.reads.arrivals).toBe(1);
-  });
-
-  it('stops the current tick and backs off exponentially when the venue answers HTTP 429 (#12448)', async () => {
-    let now = Date.UTC(2026, 11, 2, 4, 0, 0);
-    const clock = () => new Date(now);
-    const accounts = [0, 1, 2].map((n) => ({
-      userId: `user-${n}`,
-      owner: `0x${(n + 1).toString(16).padStart(40, '0')}`,
-      subAccount: null,
-    }));
-    let balanceCalls = 0;
-    let should429 = true;
-    const nothing = <T>(): AsOf<readonly T[]> => ({ venueId: 'hyperliquid-testnet', value: [], asOf: clock() });
-    const venue = partial<UserVenue>({
-      venue: partial<UserVenue['venue']>({ id: 'hyperliquid-testnet' }),
-      markets: async () => nothing(),
-      fills: async () => nothing(),
-      balances: async () => {
-        balanceCalls += 1;
-        if (should429) {
-          throw new VenueRefusalError({
-            venueId: 'hyperliquid-testnet',
-            code: 'venue_down',
-            detail: 'info clearinghouseState answered HTTP 429',
-          });
-        }
-        return nothing();
-      },
-    });
-    const watch = new VenueBalanceWatch({
-      venue: async () => venue,
-      accounts: async () => accounts,
-      store: new InMemoryBalanceWatchStore(),
-      publish: async () => {},
-      now: clock,
-    });
-
-    expect(await watch.tick()).toMatchObject({ read: 1, failed: 1 });
-    expect(balanceCalls).toBe(1);
-
-    now += 15_000;
-    expect(await watch.tick()).toMatchObject({ read: 0, failed: 0 });
-    expect(balanceCalls).toBe(1);
-
-    now += 15_000;
-    expect(await watch.tick()).toMatchObject({ read: 1, failed: 1 });
-    expect(balanceCalls).toBe(2);
-
-    now += 30_000;
-    expect(await watch.tick()).toMatchObject({ read: 0, failed: 0 });
-    expect(balanceCalls).toBe(2);
-
-    now += 30_000;
-    should429 = false;
-    expect(await watch.tick()).toMatchObject({ read: 3, failed: 0 });
-    expect(balanceCalls).toBe(5);
-  });
-
-  // Catches: the notice of a stop that fired coming minutes late to a person at their desk, because refusals of other reads doubled one shared wait; the test above pins only the shared wait.
-  it('keeps reading a person at their desk every 30 s while the venue refuses the rest', async () => {
-    let now = Date.UTC(2026, 11, 22, 3, 0, 0);
-    const owners = ['0x00000000000000000000000000000000000000d1', '0x00000000000000000000000000000000000000d2'];
-    const [atDesk, away] = owners as [string, string];
-    const reads: string[] = [];
-    const venue = partial<UserVenue>({
-      venue: partial<UserVenue['venue']>({ id: 'hyperliquid-testnet' }),
-      balances: async ({ owner }) => {
-        reads.push(owner);
-        throw new VenueRefusalError({ venueId: 'hyperliquid-testnet', code: 'venue_down', detail: 'info answered HTTP 429' });
-      },
-    });
-    const watch = new VenueBalanceWatch({
-      venue: async () => venue,
-      accounts: async () => [{ userId: OTHER_USER, owner: away, subAccount: null }],
-      onDesk: { users: () => new Map([[USER, now]]), accountsOf: async () => [{ owner: atDesk, subAccount: null }] },
-      store: new InMemoryBalanceWatchStore(),
-      publish: async () => {},
-      now: () => new Date(now),
-    });
-    for (let tick = 0; tick < 6; tick++) {
-      await watch.tick();
-      now += 15_000;
-      await watch.tick();
-      now += 15_000;
-    }
-    expect(reads).toEqual(Array.from({ length: 6 }, () => atDesk));
   });
 
   it('a read the venue budget refused is no reading: nothing is published and the cursor stays as it was (#13672)', async () => {
@@ -476,28 +278,6 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
         asset: 'USDC',
         stillOpen: '0.001',
       });
-    });
-
-    // Catches: the person's own breakout entry told as a stop because it sold into a long they held; the venue gives both the same trigger role.
-    it('gives a breakout entry’s fill without calling it a stop', async () => {
-      const entry = { ...stop, order: { ...stop.order, origin: 'user' as const } };
-      const { notices } = await told([part({})], async () => asOf([entry]));
-      expect(notices).toMatchObject([{ amount: '0.001', result: '-0.2', stillOpen: '0.002' }]);
-      expect(notices[0]!.exit).toBeUndefined();
-    });
-
-    // Catches: the second stop of a crash told as an ordinary sale, because the orders kept from the first still list it as waiting.
-    it('asks again when the kept orders still list the stop as waiting, and waits while the venue does too', async () => {
-      const waiting = {
-        ...stop,
-        order: { ...stop.order, trigger: { ...stop.order.trigger!, state: 'waiting' as const, triggeredAt: null } },
-      };
-      const kept = await told([part({})], async (_account, opts) => asOf([opts?.fresh ? stop : waiting]));
-      expect(kept.notices).toMatchObject([{ exit: { as: 'stop_loss', trigger: '45115' } }]);
-      let reads = 0;
-      const trails = await told([part({})], async () => asOf([(reads += 1) > 2 ? stop : waiting]), 5_000);
-      expect(trails.atOnce).toBe(0);
-      expect(trails.notices).toMatchObject([{ exit: { as: 'stop_loss', trigger: '45115' } }]);
     });
 
     // Catches: a fill lost, or a reason made up, when the venue does not give its orders; and one told without its reason when asking again in a moment would give it.

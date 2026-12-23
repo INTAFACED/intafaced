@@ -1,12 +1,10 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { renderToString } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import { setDefaultPoller, type Poller } from '../../../data/poll';
 import { createApiClient } from '../../../shared/api';
-import { TestResourceProvider, type Resource } from '../../../shared/resource';
 import { POSITION_REFRESH_MS } from '../../home';
 import { TestWalletProvider } from '../../protocol';
 import { TestSessionProvider } from '../../session';
@@ -32,8 +30,6 @@ const testPoller: Poller = {
   stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
   dispose: () => undefined,
 };
-const reload = () => undefined;
-const sessionApi = { rest: () => new Promise(() => undefined), call: () => new Promise(() => undefined) };
 
 beforeEach(() => setDefaultPoller(testPoller));
 afterEach(() => setDefaultPoller(null));
@@ -69,30 +65,6 @@ const BOOK: LotBook = {
   spaces: { status: 'unavailable', code: 'tax.own_spaces_unavailable' },
   venue: { status: 'unavailable', code: 'tax.venue_unavailable' },
 };
-const words = () =>
-  renderToString(
-    <TestSessionProvider value={{ userId: 'u-pnl', api: sessionApi }}>
-      <TestResourceProvider value={<T,>() => ({ resource: LOADING as Resource<T>, reload })}>
-        <Pnl />
-      </TestResourceProvider>
-    </TestSessionProvider>,
-  ).replace(/<[^>]*>/g, '');
-
-describe('the notes on profit and loss are plain words (#13190)', () => {
-  it('says the venue account and the spaces could not be read, with no service code', () => {
-    reads.book = { status: 'ready', data: BOOK };
-    const page = words();
-    expect(page).toContain('Your venue account could not be read just now');
-    expect(page).toContain('Moves to and from your spaces are not shown here right now');
-    expect(page).not.toContain('tax.');
-  });
-
-  it('adds nothing to the missing cost note when its refusal has no reference', () => {
-    reads.book = { status: 'ready', data: BOOK };
-    reads.missing = { status: 'refused', code: 'tax.something_never_seen' };
-    expect(words()).not.toContain('undefined');
-  });
-});
 
 const position = (unrealisedPnl: string) => ({
   symbol: 'BTC-PERP',

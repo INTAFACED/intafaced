@@ -17,10 +17,10 @@ import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Draft, Known, Live, Market, MarketId, Outcome, Preview, Refused, Reviewed } from '../../plug';
 import type { Wait, WaitAsk, WaitLook, Waits } from '../../plug/waits';
 import { clock } from '../orders/words';
-import type { Look, Mine } from '../say/seen';
+import { text, type Look, type Mine } from '../say/seen';
 import { live, map, type Answer, type Get, type Store } from '../store';
 import { draftOf, isMore, no, stillThere, toKeep, whenOf, type Held } from './plan';
-import { readWait } from './read';
+import { happensAt, readWait } from './read';
 import { actWords, came, waitsFor } from './words';
 
 /** One whose time ran out stays to be read for a day. */
@@ -129,7 +129,12 @@ export function createWaits(deps: WaitsDeps) {
         : null,
       why: whyOf(row, state, now, held),
       closes: state === 'waiting' ? decidesAt(row, now) : null,
-      does: state === 'over' || !mine ? null : state === 'ready' ? preview(draft) : previewAt(draft, row.marketId, row.targetPrice),
+      does:
+        state === 'over' || !mine
+          ? null
+          : state === 'ready'
+            ? preview(draft)
+            : previewAt(draft, row.marketId, text(happensAt(when, deps.seen()?.look.mark(row.marketId) ?? null))),
     };
   }
 
@@ -146,10 +151,10 @@ export function createWaits(deps: WaitsDeps) {
 
   const around = () => ({ owner: owner(), market, positions: valueOf(positions.read()) });
 
-  function look(text: string, here: MarketId | null): WaitLook | null {
+  function look(line: string, here: MarketId | null): WaitLook | null {
     const seen = deps.seen();
     if (!seen) return null;
-    const one = readWait({ ...seen, now: Date.now(), at: previewAt }, text, here);
+    const one = readWait({ ...seen, now: Date.now(), at: previewAt }, line, here);
     if (!one?.ask) return one;
     const wait = toKeep(one.ask, around());
     return 'refused' in wait ? { ...one, ask: null, problem: wait.words } : one;
