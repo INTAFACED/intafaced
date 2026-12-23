@@ -165,7 +165,6 @@ export const personRooms = areaRooms('person', personCopy, [
     screen: 'account',
   },
   { path: '/verification', title: 'Verification', description: 'Verification status and documents', area: 'person', screen: 'account' },
-  { path: '/identbusiness', title: 'Business verification', description: 'Open a verified company account', area: 'person' },
   { path: '/view', title: 'Display', description: 'Theme, language and display preferences', area: 'person', screen: 'account' },
   { path: '/notifications', title: 'Notifications', description: 'Your account notifications', area: 'person', screen: 'notifications' },
   { path: '/uc/trade', title: 'Trading settings', description: 'Personal trade settings', area: 'person', alias: '/view', inPlace: true },

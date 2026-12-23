@@ -1,17 +1,9 @@
-import { portalCopy, type PlainKey } from '../copy';
+import { type PlainKey } from '../copy';
 import { uiCopy } from './copy';
 import { chips, type ChipKind as LegacyKind, type Tone } from './status-vocabulary';
 
 export type StatusTone = 'done' | 'progress' | 'action' | 'failed';
 const toneOf: Record<Tone, StatusTone> = { good: 'done', neutral: 'progress', attention: 'action', bad: 'failed' };
-
-function ToneChip({ tone, label, tip }: { tone: StatusTone; label: string; tip?: string }) {
-  return (
-    <span data-testid="pp-chip" className={`pp-chip pp-chip--${tone}`} title={tip} aria-label={tip ? `${label} (${tip})` : undefined}>
-      {label}
-    </span>
-  );
-}
 
 export type StatusEntity = LegacyKind | 'refund' | 'invoice' | 'subscription' | 'mandate' | 'link' | 'endpoint' | 'delivery' | 'key';
 type UiKey = Extract<Parameters<typeof uiCopy.t>[0], `chip${string}` | `tip${string}`>;
@@ -71,11 +63,4 @@ export function statusWords(
   const next = fresh[entity]?.[value];
   if (next) return { tone: toneOf[next[2]], label: u(next[0]), tip: u(next[1]) };
   return { tone: 'progress', label: value };
-}
-
-export function StatusChip({ entity, value }: { entity: StatusEntity; value: string }) {
-  const { t } = portalCopy.useCopy();
-  const { t: u } = uiCopy.useCopy();
-  const words = statusWords(entity, value, t, u);
-  return <ToneChip tone={words.tone} label={words.label} tip={words.tip} />;
 }

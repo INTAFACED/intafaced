@@ -1,29 +1,15 @@
-import { Children, isValidElement, useId, useState, type ReactElement, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ApiResult } from '../../../../shared/api';
 import type { Resource } from '../../../../shared/resource';
-import { Button, Field, Figure, Select } from '@intafaced/ui/lit';
+import { Button, Select } from '@intafaced/ui/lit';
 import { Skeleton } from '@intafaced/ui/lit/templates';
 import { useSaidOnce } from '../components';
-import { usePreferences } from '../../../../shared/preferences';
-import type { AssetAmount, Freshness as FreshnessRead, HaltScope, HaltStatus } from '../schemas';
-import { useMoneyReason } from '../access/MoneyAction';
-import type { MoneyKind, PayoutAct } from '../access/money-step';
 import { portalCopy } from '../copy';
 import { chromeCopy } from '../chrome/copy';
 import type { AllowlistCode } from '../chrome/NotLiveCard';
-import { useNow, type ListState } from '../hooks';
 import { isNotLive, notLiveReason, refusalText, refusalTitle } from '../refusal';
 import { uiCopy } from '../ui/copy';
-import { DateTime, formatDateTime } from '../ui/DateTime';
-import { useExactMoneyScope } from '../ui/ExactMoneyScope';
-import { formatMoney, isRounded } from '../ui/format';
-import { countText, type ListFilters } from '../ui/FilterRow';
-import { ageSeconds } from '../ui/Freshness';
-import type { KpiTileProps } from '../ui/Kpi';
-import type { ChipKind } from '../ui/status-vocabulary';
 import { statusWords, type StatusEntity, type StatusTone } from '../ui/StatusChip';
-import { STALE_AFTER_SECONDS, activeHalts, lagParts, spanParts, staleness } from '../model';
-import type { TimelineEvent } from '../ui/Timeline';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -71,7 +57,7 @@ export function Empty({ title, children, action }: { title: ReactNode; children?
   );
 }
 
-export function NotLive({
+function NotLive({
   reason,
   title,
   needs,
@@ -133,7 +119,7 @@ export function CopyReference({ value, what }: { value: string; what?: string })
   );
 }
 
-export function Failure({ result, retry, notLive }: { result: Failed; retry?: () => void; notLive?: string }) {
+function Failure({ result, retry, notLive }: { result: Failed; retry?: () => void; notLive?: string }) {
   const { t } = portalCopy.useCopy();
   const { t: u } = uiCopy.useCopy();
   const claim = useSaidOnce(`${refusalTitle(result)}|${refusalText(result)}`);
@@ -189,46 +175,6 @@ export function Gate<T>({
   return <>{children(resource.data)}</>;
 }
 
-export function ListShell<T>({
-  state,
-  empty,
-  retry,
-  children,
-}: {
-  state: ListState<T>;
-  empty: { title: string; body: string; action?: ReactNode };
-  retry: () => void;
-  children: (items: T[]) => ReactNode;
-}) {
-  if (state.status === 'loading') return <Loading />;
-  if (state.status === 'failed') return <Failure result={state.failure} retry={retry} />;
-  if (state.items.length === 0)
-    return (
-      <Empty title={empty.title} action={empty.action}>
-        {empty.body}
-      </Empty>
-    );
-  return <>{children(state.items)}</>;
-}
-
-export function MoreFooter<T>({ state, onMore }: { state: Extract<ListState<T>, { status: 'ready' }>; onMore: () => void }) {
-  const { t } = portalCopy.useCopy();
-  const failed = typeof state.more === 'object';
-  return (
-    <div className="lt-actions">
-      <p className="lt-hint" role="status">
-        {state.hasMore ? t('rowsSoFar', { count: state.items.length }) : t('rowsAll', { count: state.items.length })}
-      </p>
-      {state.hasMore && (
-        <Button tone="secondary" onClick={onMore} disabled={state.more === 'loading'}>
-          {state.more === 'loading' ? t('loadingMore') : failed ? t('tryAgain') : t('loadMore')}
-        </Button>
-      )}
-      {failed && <p role="alert">{refusalText(state.more as Failed)}</p>}
-    </div>
-  );
-}
-
 export function SelectField({
   label,
   value,
@@ -256,20 +202,7 @@ export function SelectField({
   );
 }
 
-export function Facts({ items }: { items: ReadonlyArray<readonly [string, ReactNode]> }) {
-  return (
-    <dl data-testid="pp-facts" className="lt-kv">
-      {items.map(([label, value]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-export function Grid({ label, headers, children }: { label: string; headers: readonly ReactNode[]; children: ReactNode }) {
+function Grid({ label, headers, children }: { label: string; headers: readonly ReactNode[]; children: ReactNode }) {
   return (
     <div data-slot="data-table" tabIndex={0} role="region" aria-label={label}>
       <table className="lt-table">
@@ -288,7 +221,7 @@ export function Grid({ label, headers, children }: { label: string; headers: rea
   );
 }
 
-export type EntityColumn<T> = { header: ReactNode; cell: (row: T) => ReactNode };
+type EntityColumn<T> = { header: ReactNode; cell: (row: T) => ReactNode };
 
 export function EntityList<T>({
   label,
@@ -358,269 +291,6 @@ export function StatusChip({ entity, value }: { entity: StatusEntity; value: str
   return <ToneChip tone={words.tone} label={words.label} tip={words.tip} />;
 }
 
-export function Chip({ kind, value }: { kind: ChipKind; value: string }) {
-  return <StatusChip entity={kind} value={value} />;
-}
-
-export function Timeline({ items, label }: { items: readonly TimelineEvent[]; label: string }) {
-  const { t } = uiCopy.useCopy();
-  return (
-    <ol aria-label={label}>
-      {items.map((item, i) => (
-        <li key={`${item.at ?? 'unrecorded'}:${i}`}>
-          <strong>{item.title}</strong>
-          {item.detail && <p className="lt-hint">{item.detail}</p>}
-          <small className="lt-hint">{item.at ? <DateTime value={item.at} /> : t('timeNotRecorded')}</small>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-const KPI_LIMIT = 8;
-
-export function KpiStrip({ label, tiles }: { label: string; tiles: readonly KpiTileProps[] }) {
-  return (
-    <ul className="lt-kv" role="group" aria-label={label}>
-      {tiles.slice(0, KPI_LIMIT).map((tile) => (
-        <li key={`${tile.label}:${tile.period}`} data-tone={tile.tone}>
-          <a className="lt-row-link" href={tile.href}>
-            <span>
-              {tile.label} <em>{tile.period}</em>
-            </span>{' '}
-            <strong data-testid="pp-kpi-value">{tile.value}</strong>
-            {tile.note && (
-              <>
-                {' '}
-                <small className="lt-hint">{tile.note}</small>
-              </>
-            )}
-          </a>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function Kpi({ label, period, value, note }: { label: string; period?: string; value: ReactNode; note?: ReactNode }) {
-  return (
-    <li>
-      <span>
-        {label}
-        {period && (
-          <>
-            {' '}
-            <em>{period}</em>
-          </>
-        )}
-      </span>{' '}
-      <strong data-testid="pp-kpi-value">{value}</strong>
-      {note && (
-        <>
-          {' '}
-          <small className="lt-hint">{note}</small>
-        </>
-      )}
-    </li>
-  );
-}
-
-export function KpiGrid({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <ul className="lt-kv" role="group" aria-label={label}>
-      {children}
-    </ul>
-  );
-}
-
-export function BackLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a className="lt-link" href={href}>
-      ← {children}
-    </a>
-  );
-}
-
-export function DetailHeader({
-  back,
-  title,
-  status,
-  subtitle,
-  action,
-}: {
-  back: { href: string; label: string };
-  title: ReactNode;
-  status?: ReactNode;
-  subtitle?: ReactNode;
-  action?: ReactNode;
-}) {
-  return (
-    <header data-testid="pp-detail-head" className="lt-stack">
-      <a className="lt-link" href={back.href}>
-        {back.label}
-      </a>
-      <div className="lt-actions">
-        <div>
-          <h2>
-            {title}
-            {status && <> {status}</>}
-          </h2>
-          {subtitle && <p className="lt-hint">{subtitle}</p>}
-        </div>
-        {action}
-      </div>
-    </header>
-  );
-}
-
-export function RelatedLinks({ links }: { links: ReadonlyArray<{ href: string; label: string }> }) {
-  const { t } = uiCopy.useCopy();
-  if (links.length === 0) return null;
-  return (
-    <nav aria-label={t('related')}>
-      <h3>{t('related')}</h3>
-      <ul className="lt-list">
-        {links.map((link) => (
-          <li key={link.href}>
-            <a className="lt-link" href={link.href}>
-              {link.label}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
-export function FilterRow({
-  filters,
-  statuses,
-  assets,
-  more,
-  searchHint,
-  shown,
-  hasMore,
-  total,
-  label,
-}: {
-  filters: ListFilters;
-  statuses?: ReadonlyArray<readonly [value: string, label: string]>;
-  assets?: readonly string[];
-  more?: ReactNode;
-  searchHint?: string;
-  shown?: number;
-  hasMore?: boolean;
-  total?: number | null;
-  label: string;
-}) {
-  const { t } = uiCopy.useCopy();
-  const [open, setOpen] = useState(false);
-  const active = Boolean(filters.search || filters.status || filters.date || filters.asset);
-  return (
-    <div className="lt-stack" role="search" aria-label={label}>
-      <div className="lt-field-row">
-        <Field
-          label={t('search')}
-          value={filters.search}
-          onChange={(e) => filters.setSearch(e.target.value)}
-          {...(searchHint ? { hint: searchHint } : {})}
-        />
-        {statuses && (
-          <SelectField
-            label={t('status')}
-            value={filters.status}
-            onChange={filters.setStatus}
-            options={[['', t('allStatuses')] as const, ...statuses]}
-          />
-        )}
-        <SelectField
-          label={t('date')}
-          value={filters.date}
-          onChange={filters.setDate}
-          options={[
-            ['', t('anyDate')],
-            ['today', t('today')],
-            ['7d', t('last7')],
-            ['30d', t('last30')],
-            ['custom', t('custom')],
-          ]}
-        />
-        {assets && assets.length > 0 && (
-          <SelectField
-            label={t('asset')}
-            value={filters.asset}
-            onChange={filters.setAsset}
-            options={[['', t('allAssets')] as const, ...assets.map((a) => [a, a] as const)]}
-          />
-        )}
-      </div>
-      {filters.date === 'custom' && (
-        <div className="lt-field-row">
-          <Field label={t('from')} type="date" value={filters.from} onChange={(e) => filters.setFrom(e.target.value)} />
-          <Field label={t('to')} type="date" value={filters.to} onChange={(e) => filters.setTo(e.target.value)} />
-        </div>
-      )}
-      {more && (
-        <div>
-          <Button tone="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {t('moreFilters')}
-          </Button>
-          {open && <div className="lt-field-row">{more}</div>}
-        </div>
-      )}
-      <p className="lt-hint" role="status">
-        {shown !== undefined ? countText(t, shown, Boolean(hasMore), total) : ''}
-        {active && (
-          <>
-            {' '}
-            <Button
-              tone="quiet"
-              onClick={() => {
-                filters.setSearch('');
-                filters.setStatus('');
-                filters.setDate('');
-                filters.setFrom('');
-                filters.setTo('');
-                filters.setAsset('');
-              }}
-            >
-              {t('clearFilters')}
-            </Button>
-          </>
-        )}
-      </p>
-    </div>
-  );
-}
-
-export function Freshness({ asOf, lagSeconds = 0 }: { asOf: string | null; lagSeconds?: number }) {
-  const { t } = uiCopy.useCopy();
-  const now = useNow(30_000);
-  if (!asOf) return null;
-  const age = ageSeconds(asOf, now, lagSeconds);
-  const text =
-    age < 60
-      ? t('updatedJustNow')
-      : age < 3600
-        ? t('updatedMinutes', { n: Math.floor(age / 60) })
-        : age < 86_400
-          ? t('updatedHours', { n: Math.floor(age / 3600) })
-          : t('updatedDays', { n: Math.floor(age / 86_400) });
-  const stale = age > STALE_AFTER_SECONDS;
-  return (
-    <p className="lt-hint" role="status" data-stale={stale || undefined}>
-      {text}
-      {stale && <> · {t('figuresBehind')}</>}
-    </p>
-  );
-}
-
-export function AuditPanel({ who, at }: { who: string | null; at: string | null }) {
-  const { t, requestedLocale } = uiCopy.useCopy();
-  const when = at ? formatDateTime(at, requestedLocale)?.short : undefined;
-  return <p className="lt-hint">{who && when ? t('lastChanged', { who, when }) : t('lastChangedUnknown')}</p>;
-}
-
 const LINK_LOOK = { primary: 'lt-button lt-button-primary', secondary: 'lt-button lt-button-secondary' } as const;
 
 export function LinkButton({ href, tone = 'secondary', children }: { href: string; tone?: 'primary' | 'secondary'; children: ReactNode }) {
@@ -629,242 +299,5 @@ export function LinkButton({ href, tone = 'secondary', children }: { href: strin
     <a className={look} href={href}>
       {children}
     </a>
-  );
-}
-
-export function ReadGate<T>({
-  resource,
-  retry,
-  waiting,
-  rows,
-  children,
-}: {
-  resource: Resource<T>;
-  retry: () => void;
-  waiting: { reason: string; body: string; needs?: string };
-  rows?: number;
-  children: (data: T) => ReactNode;
-}) {
-  if (resource.status === 'failed' && isNotLive(resource.failure))
-    return (
-      <NotLive reason={waiting.reason} needs={waiting.needs}>
-        {waiting.body}
-      </NotLive>
-    );
-  return (
-    <Gate resource={resource} retry={retry} {...(rows ? { rows } : {})}>
-      {children}
-    </Gate>
-  );
-}
-
-export function Details({ values }: { values: [string, ReactNode, string?][] }) {
-  return (
-    <dl className="lt-kv">
-      {values.map(([label, value, labelLanguage]) => (
-        <div key={label}>
-          <dt lang={labelLanguage}>{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-export function MoneyText({
-  value,
-  asset,
-  test: _test = false,
-  sign,
-}: {
-  value: string;
-  asset: string;
-  test?: boolean;
-  sign?: 'minus' | 'plus';
-}) {
-  const { t } = uiCopy.useCopy();
-  const exact = useExactMoneyScope();
-  const rounded = isRounded(value, asset);
-  return (
-    <span title={!exact && rounded ? `${formatMoney(value, asset, { exact: true })} ${asset}` : undefined}>
-      {formatMoney(value, asset, { exact, sign })} <span lang="zxx">{asset}</span>
-      {exact && rounded && <span> ({t('exactTag')})</span>}
-    </span>
-  );
-}
-
-export function NotConfigured({ children }: { children?: ReactNode }) {
-  const { t } = portalCopy.useCopy();
-  return <em>{children ?? t('notConfigured')}</em>;
-}
-
-export function TestTag() {
-  return null;
-}
-
-export function HeroFigure({ value, asset, testId }: { value: string; asset: string; testId?: string }) {
-  const { hideBalances } = usePreferences();
-  if (hideBalances)
-    return (
-      <span data-testid={testId} data-hidden="" aria-label="Hidden">
-        ••••
-      </span>
-    );
-  return (
-    <span data-testid={testId}>
-      <Figure
-        size="hero"
-        parts={[
-          { type: 'integer', value: formatMoney(value, asset) },
-          { type: 'literal', value: ' ' },
-          { type: 'unit', value: asset },
-        ]}
-      />
-    </span>
-  );
-}
-
-export function MoneyLines({
-  items,
-  emptyLabel,
-  test = false,
-  sign,
-}: {
-  items: readonly AssetAmount[];
-  emptyLabel?: string;
-  test?: boolean;
-  sign?: 'minus' | 'plus';
-}) {
-  const { t } = portalCopy.useCopy();
-  if (items.length === 0)
-    return (
-      <span data-testid="pp-none" title={emptyLabel ?? t('noPaymentsInPeriod')}>
-        —
-      </span>
-    );
-  return (
-    <span className="lt-lines">
-      {items.map((item) => (
-        <span key={item.assetCode}>
-          <MoneyText value={item.amount} asset={item.assetCode} test={test} sign={sign} />
-        </span>
-      ))}
-    </span>
-  );
-}
-
-export function haltShows(resource: Resource<HaltStatus>, scopes: readonly HaltScope[]): boolean {
-  if (resource.status === 'loading') return false;
-  if (resource.status === 'failed') return true;
-  const { unreadable, halts } = activeHalts(resource.data, scopes);
-  return unreadable || halts.length > 0;
-}
-
-export function HaltNotice({ resource, scopes }: { resource: Resource<HaltStatus>; scopes: readonly HaltScope[] }) {
-  const { t } = portalCopy.useCopy();
-  if (resource.status === 'loading') return null;
-  if (resource.status === 'failed')
-    return (
-      <p className="lt-refusal" data-refusal="unreachable" role="alert">
-        {t('haltCheckFailed', { ops: scopes.map((s) => t(`haltOpName_${s}` as 'haltOpName_intake')).join(t('haltOr')) })}
-      </p>
-    );
-  const { unreadable, halts } = activeHalts(resource.data, scopes);
-  if (unreadable)
-    return (
-      <p className="lt-refusal" data-refusal="unreachable" role="alert">
-        {t('haltUnreadable')}
-      </p>
-    );
-  if (halts.length === 0) return null;
-  return (
-    <div className="lt-refusal" data-refusal="refused" role="alert">
-      {halts.map((h) => {
-        const where =
-          h.level === 'merchant' ? t('haltYours') : h.level === 'rail' ? t('haltRail', { rail: h.railId ?? '' }) : t('haltGlobal');
-        return (
-          <p key={`${h.scope}:${h.level}:${h.railId ?? ''}`}>
-            <strong>{t(`haltOp_${h.scope}` as 'haltOp_intake')}</strong> {where}{' '}
-            {h.changedAt ? (
-              <>
-                {t('haltSince')} <DateTime value={h.changedAt} />.{' '}
-              </>
-            ) : null}
-            {t('haltEffect')}
-          </p>
-        );
-      })}
-    </div>
-  );
-}
-
-const STALE_LOOK = 'lt-stale';
-const HINT_LOOK = 'lt-hint';
-
-export function AsOf({ freshness }: { freshness: FreshnessRead }) {
-  const { t } = portalCopy.useCopy();
-  const state = staleness(freshness);
-  if (state.kind === 'unknown')
-    return (
-      <p className="lt-stale" role="status">
-        {t('asOfUnknown')}
-      </p>
-    );
-  const look = state.kind === 'stale' ? STALE_LOOK : HINT_LOOK;
-  const lag = lagParts(state.lagSeconds);
-  const lagText =
-    lag.unit === 'seconds'
-      ? t('lagSeconds', { n: lag.n })
-      : lag.unit === 'minutes'
-        ? t('lagMinutes', { n: lag.n })
-        : t('lagHours', { n: lag.n });
-  return (
-    <p className={look} role="status">
-      {t('asOf')} <DateTime value={freshness.asOf!} /> · {lagText}
-      {state.kind === 'stale' && <> · {t('staleWarning')}</>}
-    </p>
-  );
-}
-
-export function ReadAt({ at }: { at: string | null }) {
-  const { t } = portalCopy.useCopy();
-  if (!at) return null;
-  return (
-    <p className="lt-hint" role="status">
-      {t('readAt')} <DateTime value={at} />
-    </p>
-  );
-}
-
-export function MoneyAction({ kind, act, children }: { kind: MoneyKind; act?: PayoutAct; children: ReactElement }) {
-  const reason = useMoneyReason(kind, act);
-  const reasonId = useId();
-  if (!reason) return children;
-  if (!isValidElement(children)) return null;
-  const label = Children.toArray((children as ReactElement<{ children?: ReactNode }>).props.children);
-  return (
-    <div className="lt-actions">
-      <Button tone="secondary" disabled aria-describedby={reasonId}>
-        {label}
-      </Button>
-      <small id={reasonId} className="lt-hint">
-        {reason}
-      </small>
-    </div>
-  );
-}
-
-export function SpanText({ ms }: { ms: number }) {
-  const { t } = portalCopy.useCopy();
-  const span = spanParts(ms);
-  if (span.unit === 'minutes' && span.n === 0) return <>{t('spanNow')}</>;
-  return (
-    <>
-      {span.unit === 'minutes'
-        ? t('spanMinutes', { n: span.n })
-        : span.unit === 'hours'
-          ? t('spanHours', { n: span.n })
-          : t('spanDays', { n: span.n })}
-    </>
   );
 }

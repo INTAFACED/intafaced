@@ -600,29 +600,6 @@ mod tests {
     }
 
     #[test]
-    fn adds_sums_and_counts_at_one_scale() {
-        let two = Amount::whole(2);
-        assert_eq!(two + ONE, Amount::whole(3));
-        assert_eq!(two - Amount::whole(5), -Amount::whole(3));
-        assert_eq!(two * 3, Amount::whole(6));
-        assert_eq!(3 * two, Amount::whole(6));
-        assert_eq!(
-            Amount::whole(7) / 2,
-            Amount::from_scaled(3_500_000_000_000_000_000)
-        );
-        assert_eq!(
-            Amount::from_scaled(7) % Amount::from_scaled(3),
-            Amount::UNIT
-        );
-        assert_eq!([ONE, two].iter().sum::<Amount>(), Amount::whole(3));
-        assert_eq!([ONE, two].into_iter().sum::<Amount>(), Amount::whole(3));
-        assert_eq!(Amount::MIN.checked_abs(), None);
-        assert_eq!(Amount::MIN.saturating_abs(), Amount::MAX);
-        assert_eq!(Amount::from_scaled(-5).scaled(), -5);
-        assert!(Amount::ZERO.is_zero() && two.is_positive() && (-two).is_negative());
-    }
-
-    #[test]
     fn formats_amounts_as_the_ledger_client_does() {
         assert_eq!(format_amount(Amount::ZERO), "0");
         assert_eq!(

@@ -92,12 +92,6 @@ const restUrl = (path: string, query: RestOptions['query'] = {}) => {
   return `/api/v1${path}${params.size ? `?${params}` : ''}`;
 };
 
-export type ScopedBearer = (module: string, procedure: string) => string | undefined;
-let scopedBearer: ScopedBearer | null = null;
-export function setScopedBearer(resolver: ScopedBearer | null): void {
-  scopedBearer = resolver;
-}
-
 export function createApiClient(
   options: {
     token?: () => string | undefined;
@@ -283,8 +277,7 @@ export function createApiClient(
       const schema = output.refine((data) => replyAccepted(record, data) && (accept === undefined || accept(data)));
       const base = `/api/${encodeURIComponent(record.module)}/trpc/${encodeURIComponent(record.path)}`;
       if (record.kind === 'query') return request(callUrl(record, input), 'GET', schema, undefined, false, rest);
-      const bearer = rest.bearer ?? scopedBearer?.(record.module, record.path);
-      const send = (body: unknown) => request(base, 'POST', schema, body, false, bearer === undefined ? rest : { ...rest, bearer });
+      const send = (body: unknown) => request(base, 'POST', schema, body, false, rest);
       if (record.module === 'identity' && record.path === 'stepUp.begin')
         return send(input ?? {}).then((result) => {
           if (result.ok) rememberStepUpBegin(result.data);

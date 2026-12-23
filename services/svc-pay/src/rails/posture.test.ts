@@ -10,6 +10,7 @@ import {
   assertRailMayAcceptPublicPayment,
   assertRailPosture,
   defaultChainFor,
+  shouldRegisterCardSandbox,
 } from './posture.js';
 import { MemoryBroadcastStore } from './broadcast-store.js';
 
@@ -24,6 +25,13 @@ describe('assertRailPosture — the process refuses to start rather than mislead
 
   it.each(RAIL_POSTURE_ENFORCED_ENVS)('REFUSES TO BOOT in APP_ENV=%s with a sandbox rail registered', (appEnv) => {
     expect(() => assertRailPosture(sandboxRegistry(), { APP_ENV: appEnv })).toThrow(SandboxRailError);
+  });
+});
+
+describe('PAY_REGISTER_CARD_SANDBOX stays off in ship postures', () => {
+  it('defaults off in staging and prod', () => {
+    expect(shouldRegisterCardSandbox({ APP_ENV: 'staging' })).toBe(false);
+    expect(shouldRegisterCardSandbox({ APP_ENV: 'prod' })).toBe(false);
   });
 });
 

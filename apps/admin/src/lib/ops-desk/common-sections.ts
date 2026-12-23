@@ -14,7 +14,7 @@ const COMMON_SECTION_TITLES: Readonly<Record<CommonSectionId, string>> = {
   exports: 'Exports',
 };
 
-export type CommonDeskId = 'bank' | 'pay';
+export type CommonDeskId = 'bank';
 
 export const DESK_SECTION_UNWIRED = 'ops.desk_section_unwired';
 
@@ -55,49 +55,20 @@ const killLink = (module: string, label: string): CommonLink => ({ href: `/#modu
 
 const COMMON_SECTION_SETS: Readonly<Record<CommonDeskId, CommonSectionSet>> = {
   bank: {
-    overview: wired('Whether svc-bank answers, and the bank ops jobs that run on Operator tools.', ['service']),
-    items: wired('Earn pools, the loan book, cards, ramps, business transfers and one customer’s balances, each from svc-bank.', [
-      'pools',
-      'loans',
-      'cards',
-      'ramps',
-      'business',
-      'customer-balances',
-    ]),
-    failures: wired(
-      'Open loans with no usable price, ramp rail failures in the last 24 hours, and global sends held before they were debited.',
-      ['loans', 'ramps', 'global-holds'],
-    ),
-    limits: wired('The thresholds a borrower is held to and the approval rules the business bank enforces.', ['loans', 'business']),
+    overview: wired('Whether svc-bank answers.', ['service']),
+    items: wired('The earn pools and one customer’s balances, each from svc-bank.', ['pools', 'customer-balances']),
+    failures: unwired('svc-bank keeps no operator list of failures for this desk. One customer’s payments and cards are on their record.'),
+    limits: unwired('svc-bank has no operator read of the published personal transfer limits, so this desk cannot show them.'),
     halt: wired(
       'Stop the bank at the edge with a second founder, or stop one person or business from using it.',
       ['freezes'],
       [killLink('bank', 'Bank kill switch (two founders)')],
     ),
-    approvals: wired('The two-founder card freeze, and business transfers waiting for their own checker.', ['cards', 'business']),
+    approvals: wired('The two-founder card freeze.', ['cards']),
     audit: unwired(
       'svc-bank has no operator audit read, so who did what on this desk cannot be listed here. Kill-switch changes for the bank are audited on the edge and shown on the module board.',
       [killLink('bank', 'Bank on the module board')],
     ),
-    exports: EXPORTS,
-  },
-  pay: {
-    overview: wired('How personal transfers are doing in the last 24 hours and 7 days.', ['health']),
-    items: wired('Bill payments and global sends across every payer, and any one transfer by its id.', ['bills', 'global', 'failures']),
-    failures: wired('Rejected standing-order transfers, failed bill payments and failed global sends.', ['failures', 'bills', 'global']),
-    limits: unwired(
-      'svc-bank publishes the personal transfer limits (ops.publishTransferTerms, two founders) but has no operator read of the published terms, so this desk cannot show them.',
-    ),
-    halt: wired(
-      'Personal transfers run in svc-bank, so the bank kill switch stops them; it needs a second founder.',
-      [],
-      [killLink('bank', 'Bank kill switch (two founders)')],
-    ),
-    approvals: unwired(
-      'svc-bank has no operator action on a personal transfer, so there is nothing to approve. Each action is shown switched off.',
-      [{ href: '#actions', label: 'Actions, switched off with the reason' }],
-    ),
-    audit: unwired('svc-bank keeps no operator audit read for personal transfers, so who did what cannot be listed here.'),
     exports: EXPORTS,
   },
 };

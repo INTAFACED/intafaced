@@ -464,6 +464,8 @@ export type VenueRefusalCode =
   | 'market_off_hours'
   | 'unknown_order'
   | 'order_final'
+  /** Ours, never a venue's: our own service stopped the action, so nothing reached the venue. */
+  | 'never_sent'
   | 'test_venue_outside_test'
   | 'invalid_client_order_key'
   | 'nonce_rejected'
