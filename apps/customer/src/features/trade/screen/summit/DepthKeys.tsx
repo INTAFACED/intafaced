@@ -5,6 +5,7 @@ import { fractionDigits } from '../../../../data/decimal';
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { VenueMarket } from '../../venue-api';
 import { depthCopy } from './depth-copy';
+import { deskName } from '../../venue/desk-name';
 
 const typedSize = (size: string) => (/^\d+(\.\d+)?$/.test(size.trim()) ? parseAmount(size.trim()) : null);
 
@@ -30,7 +31,7 @@ export function DepthKeys({
     const next = (typed ?? 0n) + by * lot;
     setSize(formatAmount(next < lot ? lot : next));
   };
-  const base = market.baseAsset;
+  const base = deskName(market.baseAsset);
   const names =
     market.kind === 'spot'
       ? ({ buy: 'Ticket buy', sell: 'Ticket sell' } as const)
@@ -39,7 +40,7 @@ export function DepthKeys({
     <Button
       tone={pick === 'buy' ? 'up' : 'down'}
       size="sm"
-      aria-label={t(names[pick], { symbol: market.symbol })}
+      aria-label={t(names[pick], { symbol: deskName(market.symbol) })}
       data-testid={pick === 'buy' ? 'perps-book-long' : 'perps-book-short'}
       onClick={() => toTicket(pick)}
     >

@@ -1,10 +1,13 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
+import { Button } from './index.js';
 
 export interface ToastOptions {
   title: string;
   description?: string;
   timeout?: number;
+  /** Keys that answer a toast that asks something. Each one also closes it. */
+  actions?: readonly { label: string; onPress: () => void }[];
 }
 
 interface Shown extends ToastOptions {
@@ -62,6 +65,23 @@ function ToastItem({
       <div data-part="text">
         <p data-part="title">{toast.title}</p>
         {toast.description ? <p data-part="body">{toast.description}</p> : null}
+        {toast.actions ? (
+          <div data-part="actions">
+            {toast.actions.map(({ label, onPress }, at) => (
+              <Button
+                key={label}
+                size="sm"
+                tone={at === 0 ? 'primary' : 'secondary'}
+                onClick={() => {
+                  onClose(id);
+                  onPress();
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        ) : null}
       </div>
       <button type="button" data-part="close" aria-label={closeLabel} onClick={() => onClose(id)}>
         <svg

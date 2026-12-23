@@ -27,6 +27,7 @@ export function useOwnAccount(values: CommandValues, asked: boolean): OwnFigures
   return useMemo(
     () => ({
       connected: owner !== null,
+      owner: owner?.toLowerCase() ?? null,
       hidden: hideBalances,
       positions: positions && positions.filter((position) => parseAmount(position.size) > 0n),
       orders,

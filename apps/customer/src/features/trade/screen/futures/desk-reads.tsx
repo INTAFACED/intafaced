@@ -30,6 +30,7 @@ import { VenueRiskRow, type VenueRiskRowProps } from './VenueRiskRow';
 import type { DeskEvents } from './desk-view';
 import { NONE, nowOf } from './desk-layers';
 import { OwnWait, TableComing } from './OwnWait';
+import { deskName } from '../../venue/desk-name';
 
 export function basisIn(p: VenuePosition, fills: readonly VenueFill[], perps: readonly VenueMarket[], status: VenueUp) {
   return feeBasis(
@@ -78,7 +79,7 @@ export function UnlistedNotice({ owner, unlisted, shown }: { owner: string | nul
       {t('Market not listed', { gone: unlisted, shown })}{' '}
       {held ? (
         <Button tone="quiet" size="sm" data-testid="venue-market-unlisted-position" onClick={toPosition}>
-          {t('Go to unlisted position', { symbol: held.symbol })}
+          {t('Go to unlisted position', { symbol: deskName(held.symbol) })}
         </Button>
       ) : null}
     </p>

@@ -67,6 +67,7 @@ import {
   whereItRests,
 } from './venue-protect-logic';
 import { PracticeMark } from '../../../../shared/PracticeMark';
+import { deskName, namesIn } from '../../venue/desk-name';
 
 type PT = ReturnType<typeof venueProtectCopy.useCopy>['t'];
 type Field = 'triggerPrice' | 'limitPrice' | 'trailingDistance';
@@ -116,7 +117,7 @@ export const mayPass = (result: ActionResult): boolean => result.kind === 'outco
 
 export function refusalOf(result: ActionResult, words: (r: ActionResult) => string): Refusal | null {
   if (result.kind === 'outcome')
-    return result.outcome.accepted ? null : { message: result.outcome.refusal.detail, code: result.outcome.refusal.code };
+    return result.outcome.accepted ? null : { message: namesIn(result.outcome.refusal.detail), code: result.outcome.refusal.code };
   if (result.kind === 'refused') return { message: result.message, code: result.code ?? null };
   return { message: words(result), code: null };
 }
@@ -456,7 +457,7 @@ export function ProtectDialog({
       {dropReview.shown ? <DropReview review={dropReview} shown={dropReview.shown} market={market} /> : null}
       <Sheet
         open
-        title={t('Protect title', { symbol: market.symbol })}
+        title={t('Protect title', { symbol: deskName(market.symbol) })}
         mark={<PracticeMark />}
         onClose={onClose}
         closeLabel={ui('closeDialog')}
@@ -531,7 +532,7 @@ export function ProtectDialog({
                     key={p.id}
                     protection={p}
                     position={position}
-                    base={market.baseAsset}
+                    base={deskName(market.baseAsset)}
                     move={askMove}
                     moved={movedOf[p.id] ?? null}
                     cancel={askDrop}
@@ -876,7 +877,7 @@ export function ReverseDialog({
       const size = canonical(now.position.size);
       const small = underSmallestOrder(market, now.position);
       if (small) {
-        const words = { size, base: market.baseAsset, opposite: sideWords(t, opposite), quote: market.quoteAsset };
+        const words = { size, base: deskName(market.baseAsset), opposite: sideWords(t, opposite), quote: market.quoteAsset };
         setUnpriced({ message: t('Reverse too small', { ...words, ...smallestWords(small) }), code: null });
         return { ok: true, value: null };
       }
@@ -1008,7 +1009,7 @@ export function ReverseDialog({
   return (
     <Sheet
       open
-      title={t('Reverse title', { symbol: snapshot.symbol })}
+      title={t('Reverse title', { symbol: deskName(snapshot.symbol) })}
       mark={<PracticeMark />}
       onClose={onClose}
       closeLabel={ui('closeDialog')}
@@ -1020,7 +1021,7 @@ export function ReverseDialog({
             <p>
               {t('Reverse plan', {
                 size: facts?.size ?? canonical(snapshot.size),
-                base: market.baseAsset,
+                base: deskName(market.baseAsset),
                 side: sideWords(t, snapshot.side),
                 opposite: sideWords(t, opposite),
               })}
@@ -1095,7 +1096,7 @@ export function ReverseDialog({
             {now
               ? t(whole ? 'Reverse done' : 'Reverse done part', {
                   size: canonical(now.size),
-                  base: market.baseAsset,
+                  base: deskName(market.baseAsset),
                   side: sideWords(t, now.side),
                   asked: opened ?? '',
                 })

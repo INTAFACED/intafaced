@@ -17,6 +17,7 @@ import {
   type CloseAllState,
   type CloseResult,
 } from '../positions-logic';
+import { deskName } from '../../../venue/desk-name';
 
 type T = ReturnType<typeof positionsCopy.useCopy>['t'];
 
@@ -84,7 +85,7 @@ function ResultLine({ position, result, t }: { position: Position; result: Close
     <li>
       <div className="lt-actions">
         <span>
-          {position.symbol} <span className="lt-hint">{sideWord(t, position.side)}</span>
+          {deskName(position.symbol)} <span className="lt-hint">{sideWord(t, position.side)}</span>
         </span>
         <strong>{word}</strong>
       </div>

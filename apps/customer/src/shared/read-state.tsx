@@ -39,7 +39,7 @@ export function ReadFailure({ result, retry }: { result: Failed; retry?: () => v
       </div>
     );
   }
-  if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
+  if (isVerifyFirst(result)) return <VerifyFirstNote failure={result} />;
   const uncertain = result.reason === 'uncertain';
   const rawCode = failureRawCode(result);
   if (rawCode && !result.messageCopy) {

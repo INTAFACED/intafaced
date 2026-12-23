@@ -1,0 +1,77 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { WaitDraft } from '@intafaced/contracts/alert-wait';
+import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { PostgresAlertStore } from './store.js';
+
+const folder = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
+const url = process.env.TEST_DATABASE_URL?.trim();
+const at = (seconds: number) => new Date(Date.parse('2026-12-13T00:00:00.000Z') + seconds * 1_000);
+const USER = 'wait-pg';
+const WAIT: WaitDraft = {
+  sentence: 'if btc closes the hour below 44k, close half',
+  frame: '1h',
+  plan: { do: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 },
+  owner: '0x1111111111111111111111111111111111111111',
+  held: '0.25',
+};
+
+let db: TestDatabase;
+beforeAll(async () => {
+  if (!url) throw new Error('TEST_DATABASE_URL is required (database name must end with _test)');
+  const migrations = readdirSync(folder)
+    .filter((name) => name.endsWith('.sql') && !name.endsWith('.down.sql'))
+    .sort()
+    .map((name) => readFileSync(join(folder, name), 'utf8'));
+  db = await createTestDatabase({ service: 'notify', url, migrations });
+});
+afterAll(() => db?.drop());
+
+// Catches: the SQL losing the plan, ending an order before its last candle is judged, asking twice, or letting a later "no" undo a "yes".
+it('Postgres keeps a waiting order until it is settled once, and keeps the answer', async () => {
+  const store = new PostgresAlertStore(db.sql);
+  const input = {
+    userId: USER,
+    marketId: 'BTC-PERP',
+    marketKind: 'venue',
+    direction: 'below',
+    condition: 'less_than',
+    targetPrice: '44000',
+  } as const;
+  const made = await store.create({ ...input, wait: WAIT, expiresAt: at(60) });
+  const plain = await store.create({ ...input, expiresAt: at(60) });
+  expect(made.wait).toEqual(WAIT);
+  expect(plain.wait ?? null).toBeNull();
+
+  await store.judgedTo(made.id, at(30));
+  await store.judgedTo(made.id, at(20));
+  await store.judgedTo(plain.id, at(30));
+  expect((await store.get(USER, made.id))?.checkedAt).toEqual(at(30));
+  expect((await store.get(USER, plain.id))?.checkedAt).toBeNull();
+
+  await store.expireDue(at(61));
+  expect((await store.get(USER, plain.id))?.status).toBe('expired');
+  expect((await store.get(USER, made.id))?.status).toBe('active');
+  expect(await store.answerWait(USER, made.id, 'opened')).toMatchObject({ wait: WAIT });
+
+  const fired = { price: '43999.5', at: at(50).toISOString(), late: null };
+  expect(await store.settleWait(made.id, { status: 'fired', fired, at: at(61), owed: true })).toMatchObject({
+    status: 'active',
+    fireCount: 0,
+    firedAt: at(61),
+  });
+  expect(await store.settleWait(made.id, { status: 'fired', fired, at: at(64), owed: false })).toMatchObject({
+    status: 'fired',
+    fireCount: 1,
+    firedAt: at(61),
+    wait: { ...WAIT, fired },
+  });
+  expect(await store.settleWait(made.id, { status: 'expired', unread: null })).toBeNull();
+  expect((await store.answerWait(USER, made.id, 'passed'))?.wait?.answer).toBe('passed');
+  expect((await store.answerWait(USER, made.id, 'opened'))?.wait?.answer).toBe('opened');
+  expect((await store.answerWait(USER, made.id, 'passed'))?.wait?.answer).toBe('opened');
+  expect(await store.answerWait('someone-else', made.id, 'opened')).toBeNull();
+  expect(await store.answerWait(USER, plain.id, 'opened')).toBeNull();
+});

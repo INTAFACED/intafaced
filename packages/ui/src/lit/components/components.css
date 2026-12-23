@@ -1642,11 +1642,11 @@ button.lt-menu-item:focus-visible {
   color: inherit;
   overflow: visible;
 }
-/* Drawn over a sheet, a toast lets presses through to the sheet's own keys beneath it; only its close key takes them. */
+/* Drawn over a sheet, a toast lets presses through to the sheet's own keys beneath it; only its own keys take them. */
 .lit-toasts[popover] .lit-toast {
   pointer-events: none;
 }
-.lit-toasts[popover] .lit-toast [data-part='close'] {
+.lit-toasts[popover] .lit-toast :is([data-part='close'], [data-part='actions'] button) {
   pointer-events: auto;
 }
 .lit-toast {
@@ -1681,6 +1681,21 @@ button.lt-menu-item:focus-visible {
 .lit-toast [data-part='body'] {
   color: var(--lit-text-2);
   font-size: var(--lit-type-micro-size);
+}
+.lit-toast [data-part='actions'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4375rem;
+  padding-block-start: 0.4375rem;
+}
+/* A toast may be drawn in the page's colours turned over, so its second key takes the toast's own ink. */
+.lit-toast [data-part='actions'] .lit-button[data-tone='secondary'] {
+  background: transparent;
+  color: inherit;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.lit-toast [data-part='actions'] .lit-button[data-tone='secondary']:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
 }
 .lit-toast [data-part='close'] {
   display: inline-flex;

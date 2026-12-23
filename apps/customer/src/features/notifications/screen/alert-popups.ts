@@ -1,3 +1,4 @@
+import { WAIT_LONGEST_MS } from '@intafaced/contracts/alert-wait';
 import { num } from '../../../data/figures';
 import type { Notification } from './notify-api';
 
@@ -14,6 +15,9 @@ const ON_SCREEN_MISSES = 3;
 export function isFiredAlert(notification: Pick<Notification, 'kind'>): boolean {
   return /^alert\.[a-z_]+\.crossed$/.test(notification.kind);
 }
+
+/** What an order that waits has to say: that it happened, or that nobody could tell. */
+export const isWaitNotice = (notification: Pick<Notification, 'kind'>): boolean => /^trade\.wait\.(ready|ended)$/.test(notification.kind);
 
 const PRICE_SAID = /(?<![\w.])\d+(?:\.\d+)?(?![\w:-])/g;
 
@@ -39,6 +43,10 @@ export function firedWhileAway(items: readonly Notification[], lookedAt: number 
   const missed = (n: Notification) => age(n, now) > ALERT_POPUP_FRESH_MS && new Date(n.createdAt).getTime() > lookedAt;
   return items.filter((n) => isFiredAlert(n) && n.readAt === null && missed(n)).sort(oldestFirst);
 }
+
+/** A question stays a question: it is shown however long ago it was asked, until somebody read it. */
+export const waitNotices = (items: readonly Notification[], now: number): Notification[] =>
+  items.filter((n) => isWaitNotice(n) && n.readAt === null && age(n, now) <= WAIT_LONGEST_MS).sort(oldestFirst);
 
 export interface PopupStore {
   getItem(key: string): string | null;

@@ -27,7 +27,7 @@ function Section({
   emptyText: string;
 }) {
   const now = useNow(15_000);
-  if (load.status === 'refused') return <RefusedRegion code={load.code} />;
+  if (load.status === 'refused') return <RefusedRegion refusal={load} />;
   return (
     <section aria-label={title} className="lt-stack">
       <div className="flex items-center justify-between">
@@ -120,7 +120,7 @@ export function OrdersTab({
       refresh();
       note(order.id, t('Checked order', { status: result.data.status }));
     } else if (result.ok) note(order.id, t('Still recovering'));
-    else note(order.id, roomWords({ reason: result.reason, message: result.message, code: result.code }).body);
+    else note(order.id, roomWords(result).body);
   }
 
   const stateOf = (o: Order) => {

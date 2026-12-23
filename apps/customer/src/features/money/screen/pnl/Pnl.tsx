@@ -397,7 +397,6 @@ function TransfersCard({
   );
 }
 
-const base = (symbol: string) => symbol.replace(/[-/].*$/, '');
 const deskHref = (symbol: string) => `/trade/perps?symbol=${encodeURIComponent(symbol)}`;
 const lotsHref = (asset: string) => `/money/pnl?asset=${encodeURIComponent(asset)}#lots`;
 const trendWord = (value: string | null, hidden = false) =>
@@ -438,7 +437,7 @@ function OpenRows({
                 {venueNote(p.symbol, shared)}
                 {mask(
                   t('Coin row sub', {
-                    qty: `${num.coin(p.size)} ${base(p.symbol)}`,
+                    qty: `${num.coin(p.size)} ${marketCoin(p.symbol)}`,
                     avg: num.priceUsd(p.entryPrice),
                     cost: p.costUsd === null ? t('Not known') : num.money(p.costUsd),
                   }),
@@ -1618,7 +1617,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
   } else if (book.status === 'refused' && ask === null) {
     state = panel(<RefusedNote words={{ title: t('Method not offered'), body: t('Method not offered body') }} />);
   } else if (book.status === 'refused') {
-    state = panel(<RefusedNote words={refusalCopy(book.code)} />);
+    state = panel(<RefusedNote words={refusalCopy(book.code, book)} />);
   }
   if (state !== null && desk) {
     const perpCoins = coinResults({

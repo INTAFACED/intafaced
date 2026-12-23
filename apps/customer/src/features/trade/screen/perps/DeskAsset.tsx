@@ -36,6 +36,7 @@ import { useApi } from '../../../session';
 import { useResource } from '../../../../shared/resource';
 import './redesign-panels.css';
 import './scanner.css';
+import { deskName } from '../../venue/desk-name';
 
 const TABS = ['Summary', 'Volatility', 'Fundamentals', 'Contract', 'Whos trading'] as const;
 type Tab = (typeof TABS)[number];
@@ -63,7 +64,7 @@ export function DeskAsset({ market, toTicket }: { market: VenueMarket; toTicket:
   const mark = useVenueMark(symbol, market.mark.known ? market.mark.value : null);
   const price = (value: string | null) => fmtPrice(value, market.tickSize);
   const inBaseAsset = (value: string | null | undefined) =>
-    value ? t('In base', { amount: fmtAmount(value, { compact: true, places: 2 }), base: market.baseAsset }) : UNKNOWN;
+    value ? t('In base', { amount: fmtAmount(value, { compact: true, places: 2 }), base: deskName(market.baseAsset) }) : UNKNOWN;
   const step = stepAt(market.tickSize, market.priceSignificantFigures, mark);
   const change = ticker?.changePct24h ?? null;
   const span = spanOf(year);
@@ -74,7 +75,7 @@ export function DeskAsset({ market, toTicket }: { market: VenueMarket; toTicket:
   return (
     <div className="rd pd-own">
       <div className="scan-body">
-        <h2 className="scan-name">{assetName(market.baseAsset, names) ?? market.baseAsset}</h2>
+        <h2 className="scan-name">{assetName(deskName(market.baseAsset), names) ?? deskName(market.baseAsset)}</h2>
         <div className="scan-price lt-num">{price(mark)}</div>
         <div className="scan-change lt-num" data-sign={direction(change) ?? undefined}>
           {change === null ? (
@@ -93,7 +94,7 @@ export function DeskAsset({ market, toTicket }: { market: VenueMarket; toTicket:
           <Button
             tone="bare"
             className="scan-trade-btn scan-trade-buy"
-            aria-label={t(spot ? 'Ticket buy' : 'Ticket long', { symbol })}
+            aria-label={t(spot ? 'Ticket buy' : 'Ticket long', { symbol: deskName(symbol) })}
             onClick={() => toTicket('buy')}
           >
             {t(spot ? 'Buy' : 'Long')}
@@ -101,13 +102,13 @@ export function DeskAsset({ market, toTicket }: { market: VenueMarket; toTicket:
           <Button
             tone="bare"
             className="scan-trade-btn scan-trade-short"
-            aria-label={t(spot ? 'Ticket sell' : 'Ticket short', { symbol })}
+            aria-label={t(spot ? 'Ticket sell' : 'Ticket short', { symbol: deskName(symbol) })}
             onClick={() => toTicket('sell')}
           >
             {t(spot ? 'Sell' : 'Short')}
           </Button>
         </div>
-        <div className="scan-tabs lt-scroll-row" role="group" aria-label={t('Asset detail', { symbol })}>
+        <div className="scan-tabs lt-scroll-row" role="group" aria-label={t('Asset detail', { symbol: deskName(symbol) })}>
           {tabs.map((one) => (
             <Button
               key={one}
@@ -143,7 +144,7 @@ export function DeskAsset({ market, toTicket }: { market: VenueMarket; toTicket:
               ]}
             />
             <div className="scan-divider" />
-            <RecentHeadlines asset={market.baseAsset} name={assetName(market.baseAsset, names)} />
+            <RecentHeadlines asset={market.baseAsset} name={assetName(deskName(market.baseAsset), names)} />
           </>
         ) : tab === 'Volatility' ? (
           <>
@@ -331,7 +332,7 @@ function Fundamentals({ asset }: { asset: string }) {
     );
   }
   const supply = (value: string | null) =>
-    value ? t('In base', { amount: fmtAmount(value, { compact: true, places: 2 }), base: facts.symbol }) : UNKNOWN;
+    value ? t('In base', { amount: fmtAmount(value, { compact: true, places: 2 }), base: deskName(facts.symbol) }) : UNKNOWN;
   return (
     <div data-testid="perps-asset-facts">
       <Figures

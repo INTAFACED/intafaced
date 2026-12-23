@@ -104,6 +104,7 @@ import { clockTime, stamp } from '../../../../shared/time';
 import { practiceCopy } from '../../../../shared/practice-copy';
 import { PricesAway } from '../../venue/PricesAway';
 import { awayText, usePricesAway } from '../../venue/prices-away';
+import { deskName } from '../../venue/desk-name';
 
 const candleKeyOf = (symbol: string, interval: ListedInterval, limit: number) =>
   `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
@@ -353,7 +354,7 @@ export function PerpsChart({
       close: t('C'),
       volume: t('Candle volume'),
       change: t('Candle change'),
-      chart: t('Chart of', { symbol }),
+      chart: t('Chart of', { symbol: deskName(symbol) }),
     }),
     [t, symbol],
   );
@@ -450,10 +451,10 @@ export function PerpsChart({
   const position = held
     ? t(held.side === 'long' ? 'Position long' : 'Position short', {
         size: hideBalances ? HIDDEN_MASK : displayAmount(held.size),
-        base: market.baseAsset,
+        base: deskName(market.baseAsset),
         count: orders,
       })
-    : t('Position none', { symbol, count: orders });
+    : t('Position none', { symbol: deskName(symbol), count: orders });
 
   return (
     <section ref={watchSize} className="rd chart-panel pd-panel" aria-label={name ?? p('Chart')} data-testid={testId} data-type="chart">
@@ -864,17 +865,21 @@ function ShownBook({ id, market, venueName, layers, only, spot, choice }: BookCo
       labels={{
         caption: t('Order book'),
         price: t('Price col', { quote: market.quoteAsset }),
-        amount: t('Size col', { base: market.baseAsset }),
+        amount: t('Size col', { base: deskName(market.baseAsset) }),
         spread: t('Spread'),
         last: t('Last trade'),
         pick: spot?.onPickPrice
           ? (price) => t('Pick price', { price })
           : (price, side, level) =>
-              t(side === 'ask' ? 'Pick ask' : 'Pick bid', { price, size: pickSize(level.price, side), base: market.baseAsset }),
+              t(side === 'ask' ? 'Pick ask' : 'Pick bid', { price, size: pickSize(level.price, side), base: deskName(market.baseAsset) }),
         pickLast: (price) => {
           const side = lastSide();
           const raw = tape.data?.value[0]?.price ?? null;
-          return t(side === 'ask' ? 'Pick last long' : 'Pick last short', { price, size: pickSize(raw, side), base: market.baseAsset });
+          return t(side === 'ask' ? 'Pick last long' : 'Pick last short', {
+            price,
+            size: pickSize(raw, side),
+            base: deskName(market.baseAsset),
+          });
         },
       }}
       onPick={spot?.onPickPrice ?? pick}
@@ -906,7 +911,7 @@ function ShownBook({ id, market, venueName, layers, only, spot, choice }: BookCo
           caption: t('Last trades'),
           time: t('Time'),
           price: t('Price col', { quote: market.quoteAsset }),
-          amount: t('Size col', { base: market.baseAsset }),
+          amount: t('Size col', { base: deskName(market.baseAsset) }),
           side: (side) => (side === 'buy' ? t('Taker buy') : side === 'sell' ? t('Taker sell') : t('Side not published')),
         }}
         onPick={spot?.onPickPrice}
@@ -938,7 +943,7 @@ function ShownBook({ id, market, venueName, layers, only, spot, choice }: BookCo
             <Button
               tone="up"
               size="sm"
-              aria-label={t(spot ? 'Ticket buy' : 'Ticket long', { symbol })}
+              aria-label={t(spot ? 'Ticket buy' : 'Ticket long', { symbol: deskName(symbol) })}
               data-testid="perps-book-long"
               onClick={() => layers.toTicket('buy', { size })}
             >
@@ -948,28 +953,28 @@ function ShownBook({ id, market, venueName, layers, only, spot, choice }: BookCo
               <Button
                 tone="quiet"
                 size="sm"
-                aria-label={t('Less size', { base: market.baseAsset })}
+                aria-label={t('Less size', { base: deskName(market.baseAsset) })}
                 disabled={atSmallest}
                 onClick={() => stepSize(-1)}
               >
                 <Minus aria-hidden="true" />
               </Button>
               <DecimalInput
-                aria-label={t('Ladder size', { base: market.baseAsset })}
+                aria-label={t('Ladder size', { base: deskName(market.baseAsset) })}
                 value={size}
                 onValueChange={setSize}
                 precision={decimalsOf(market.lotSize)}
                 tick={market.lotSize}
                 min={market.lotSize}
               />
-              <Button tone="quiet" size="sm" aria-label={t('More size', { base: market.baseAsset })} onClick={() => stepSize(1)}>
+              <Button tone="quiet" size="sm" aria-label={t('More size', { base: deskName(market.baseAsset) })} onClick={() => stepSize(1)}>
                 <Plus aria-hidden="true" />
               </Button>
             </span>
             <Button
               tone="down"
               size="sm"
-              aria-label={t(spot ? 'Ticket sell' : 'Ticket short', { symbol })}
+              aria-label={t(spot ? 'Ticket sell' : 'Ticket short', { symbol: deskName(symbol) })}
               data-testid="perps-book-short"
               onClick={() => layers.toTicket('sell', { size })}
             >
@@ -980,7 +985,11 @@ function ShownBook({ id, market, venueName, layers, only, spot, choice }: BookCo
               size="sm"
               className="pdc-limit"
               data-testid="perps-book-long-limit"
-              aria-label={limitAt ? t(spot ? 'Ticket buy limit' : 'Ticket long limit', { symbol, price: onTick(limitAt) }) : undefined}
+              aria-label={
+                limitAt
+                  ? t(spot ? 'Ticket buy limit' : 'Ticket long limit', { symbol: deskName(symbol), price: onTick(limitAt) })
+                  : undefined
+              }
               title={limitAt ? undefined : t('Long limit unread')}
               disabled={!limitAt}
               onClick={() => limitAt && layers.toTicket('buy', { price: limitAt, size })}

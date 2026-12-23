@@ -1,30 +1,36 @@
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import { currentPreferences } from './preferences';
-import { uiCopy } from './ui-copy';
+import { uiCopy, verifyWords, type UiMessage } from './ui-copy';
 
-export function VerifyFirstNote({ code }: { code?: string }) {
-  const { Copy } = uiCopy.useCopy();
+/** A refusal by a verification gate, or anything that carries its words. */
+export type VerifyRefusal = { code?: string | null; messageCopy?: UiMessage };
+
+export function VerifyFirstNote({ failure }: { failure?: VerifyRefusal }) {
+  const { t, languageFor, directionFor } = uiCopy.useCopy();
+  const words = verifyWords(t, failure?.messageCopy?.gap);
+  const written = { lang: languageFor('verifyFirstTitle'), dir: directionFor('verifyFirstTitle') };
   return (
-    <div data-testid="failure" className="lt-refusal" data-refusal="verify" data-code={code} role="status">
-      <h3 className="lt-refusal-title">
-        <Copy k="verifyFirstTitle" />
+    <div data-testid="failure" className="lt-refusal" data-refusal="verify" data-code={failure?.code ?? undefined} role="status">
+      <h3 className="lt-refusal-title" {...written}>
+        {words.title}
       </h3>
-      <p className="lt-refusal-body">
-        <Copy k="verifyFirst" />
+      <p className="lt-refusal-body" {...written}>
+        {words.body}
       </p>
-      <a className="lt-link" href="/verification">
-        <Copy k="verifyNow" />
+      <a className="lt-link" href="/verification" {...written}>
+        {t('verifyNow')}
       </a>
     </div>
   );
 }
 
-export function verifyFirstRefusal(title?: string): Refusal {
+export function verifyFirstRefusal(failure?: VerifyRefusal): Refusal {
   const { t } = uiCopy.forLocale(currentPreferences().language);
+  const words = verifyWords(t, failure?.messageCopy?.gap);
   return {
     variant: 'refused',
-    title: title ?? t('verifyFirstTitle'),
-    body: t('verifyFirst'),
+    title: words.title,
+    body: words.body,
     action: { label: t('verifyNow'), href: '/verification' },
   };
 }

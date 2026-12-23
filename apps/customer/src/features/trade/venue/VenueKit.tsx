@@ -37,6 +37,7 @@ import { useRowPick } from '../screen/perps/panel-market';
 import { chooseSigner, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 import { practiceCopy } from '../../../shared/practice-copy';
 import { awayRefusal, useAwayMarkets } from './prices-away';
+import { deskName } from './desk-name';
 
 export { ReadProblem, VENUE_POLL_MS, readAllVenueOrders };
 export { knownText, outcomeText, partialEnd, refusedText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
@@ -711,10 +712,10 @@ export function OrdersTable({
                 <>
                   {o.venueClientOrderId ? (
                     <a className="lt-link" data-testid="venue-order-link" href={`/trade/orders/${o.venueClientOrderId}`}>
-                      {o.symbol}
+                      {deskName(o.symbol)}
                     </a>
                   ) : (
-                    o.symbol
+                    deskName(o.symbol)
                   )}
                   {isPerpetual?.(o.symbol) ? <span className="lt-quiet"> {t('Perpetual')}</span> : null}
                 </>

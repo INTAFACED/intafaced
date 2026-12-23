@@ -52,6 +52,7 @@ import { DeskPriceLineRows, DeskPriceLinesDrawn, useDeskPriceLines } from './Des
 import { sharedDrawingsOf, useSharedDrawingsTurn, withSharedDrawings } from './desk-drawing-share';
 import { ViewExtremes } from './ViewExtremes';
 import { stepThroughMenu } from './chart-menu-arrows';
+import { deskName } from '../../venue/desk-name';
 
 export const PERP_DESK = FEATURESETS['perp-desk'];
 const STUDIES_AT = 'perp-desk';
@@ -475,7 +476,7 @@ function CompareRows({
           onClick={one.remove}
         >
           <span className="lo-fly-label">
-            {one.symbol}
+            {deskName(one.symbol)}
             {one.problem ? <span className="lt-note"> {one.problem}</span> : null}
           </span>
           <RdMark name="remove" size={12} className="lo-fly-chev" />
@@ -509,7 +510,7 @@ function CompareRows({
           />
           {found.map((one) => (
             <Button key={one.symbol} tone="bare" className="cc-comp-result" onClick={() => pick(one.symbol)}>
-              {one.symbol}
+              {deskName(one.symbol)}
             </Button>
           ))}
           {found.length === 0 && needle !== '' ? (
