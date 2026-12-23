@@ -4,6 +4,7 @@ import { requireScope, type Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { childOrderIds } from '../algo/algo-list.js';
 import { DeskError } from '../desk/errors.js';
+import { invalidateFeeScheduleCache } from '../spot/fee-schedule-store.js';
 
 const ORDER_EVENT_KINDS = ['ack', 'reject', 'rest', 'amend', 'cancel', 'partial', 'fill', 'expire'] as const;
 export type OrderEventKind = (typeof ORDER_EVENT_KINDS)[number];
@@ -50,6 +51,7 @@ export async function truncateTradeExceptOrderEvents(sql: Sql): Promise<void> {
   if (tables.length === 0) return;
   const list = tables.map((table) => `"trade"."${table.tablename}"`).join(', ');
   await sql.unsafe(`TRUNCATE ${list} RESTART IDENTITY CASCADE`);
+  invalidateFeeScheduleCache(sql);
 }
 
 export async function appendOrderEvent(sql: Queryable, event: OrderEventInput): Promise<void> {

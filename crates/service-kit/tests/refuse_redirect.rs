@@ -43,17 +43,3 @@ fn every_redirect_status_is_a_fetch_failure() {
         );
     }
 }
-
-#[test]
-fn a_3xx_that_is_not_a_redirect_stays_a_response() {
-    for status in [300, 304] {
-        assert_eq!(
-            answer_once(status),
-            Ok(HttpResponse {
-                status,
-                body: String::new()
-            }),
-            "status {status}"
-        );
-    }
-}

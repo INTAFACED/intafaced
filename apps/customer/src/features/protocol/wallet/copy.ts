@@ -145,6 +145,7 @@ const en = {
   recentUnread: 'Recent moves could not be read from the chain just now.',
   recentPartly: 'Transfers on {networks} can’t be read here, so none are listed.',
   recentCovered: 'On {network}, only {coins} transfers since {day} are listed.',
+  recentCoinPartly: 'Some {asset} that a contract moved there may be missing.',
   keptTitle: 'How it is kept',
   keptPasskey: 'Passkey',
   keptPasskeyNote: 'Only this device signs.',
