@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { MemoryResponseTargetBook, ResponseTargetError, type ResponseTargetBook, type ResponseTargetPolicy } from './response-targets.js';
 import { AuthError, requireScope, type Principal } from '@intafaced/auth';
+import { isPersonalText } from '@intafaced/contracts/personal-text';
 import type {
   SupportCustomerProperty,
   SupportMyTicketProperties,
@@ -987,6 +988,7 @@ export class SupportService implements SupportContract {
     if ((max != null && q.length > max) || q.length > SEARCH_QUERY_CONTRACT_MAX) {
       throw new SupportError('search query is longer than the maximum', SUPPORT_SEARCH_QUERY_TOO_LONG);
     }
+    if (isPersonalText(q)) return [];
     const viewer = options.viewer ?? ANONYMOUS_KB_VIEWER;
     const hits = searchKb(query, this.visibleKb(await this.store.listPublishedKb({ audiences: audiencesFor(viewer) }), viewer));
     if (q.length > 0 && hits.length === 0) {

@@ -51,6 +51,7 @@ import { paymentHref, usePaymentSearch, type PaymentState } from './search-payme
 import { searchCopy } from './search-copy';
 import { useTimeout, useWhenSet } from '../shared/outside';
 import { useCommittedRef } from '../shared/committed-ref';
+import { isPersonalText } from '@intafaced/contracts/personal-text';
 import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-metrics-procedures';
 import { useToastIfAny } from '@intafaced/ui/lit';
 import { createWait, settleFailure, type NewWait } from '../features/notifications';
@@ -68,7 +69,6 @@ import { ActionMenu, ALT_ENTER, Keys, MOD_KEY, type RowAction } from './search-m
 import { useOwnAccount, useSearchOwner, type OwnFigures } from './search-own';
 import { futuresOf } from './search-plan-answers';
 import { forgetLine, saveLine, useSavedLines } from './search-saved';
-import { looksSecret } from './search-secret';
 import { runsOf, sameKeys, settle } from './search-settle';
 import type { Held, Kind } from './TopSearch';
 
@@ -239,14 +239,14 @@ const MOD_LABEL = isMac ? '⌘' : 'Ctrl+';
 function readRecent(): string[] {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
-    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string' && !looksSecret(x)).slice(0, RECENT_MAX) : [];
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string' && !isPersonalText(x)).slice(0, RECENT_MAX) : [];
   } catch {
     return [];
   }
 }
 function writeRecent(list: readonly string[]): void {
   try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(list.filter((one) => !looksSecret(one)).slice(0, RECENT_MAX)));
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list.filter((one) => !isPersonalText(one)).slice(0, RECENT_MAX)));
   } catch {}
 }
 
@@ -1299,7 +1299,7 @@ function SearchPanel({
   function choose(row: Row | undefined, trade = false) {
     if (!row) return;
     if ('run' in row) return row.run();
-    if (words.length && !isSlash) writeRecent([trimmed, ...recent.filter((x) => x !== trimmed)]);
+    if (words.length && !isSlash && !isPersonalText(trimmed)) writeRecent([trimmed, ...recent.filter((x) => x !== trimmed)]);
     openPath(trade && row.market ? row.market.desk : row.href);
   }
   function pick(next: Kind) {
