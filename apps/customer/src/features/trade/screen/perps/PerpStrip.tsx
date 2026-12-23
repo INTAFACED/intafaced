@@ -28,6 +28,7 @@ import { clockTime } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 import { useSummit } from '../summit/summit-context';
 import './PerpStrip.css';
+import { deskName } from '../../venue/desk-name';
 
 interface StripProps {
   market: VenueMarket;
@@ -51,16 +52,16 @@ function MarketMenu({ market, perps, choose, layer }: StripProps) {
       testId="perps-strip-markets"
       container={layer}
       look={{ list: 'cc-interval-menu', item: 'cc-interval-option' }}
-      triggerLabel={t('Change market', { symbol: market.symbol })}
+      triggerLabel={t('Change market', { symbol: deskName(market.symbol) })}
       label={
         <>
-          <strong data-testid="perps-strip-symbol">{market.symbol}</strong>
+          <strong data-testid="perps-strip-symbol">{deskName(market.symbol)}</strong>
           <ChevronDown aria-hidden="true" />
         </>
       }
       items={majorsFirst(perps).map((one) => ({
         key: one.symbol,
-        label: one.symbol,
+        label: deskName(one.symbol),
         hint: (
           <LiveMark symbol={one.symbol} read={one.mark.known ? one.mark.value : null}>
             {(price) => (price === null ? UNKNOWN : fmtPrice(price, one.tickSize))}
@@ -107,7 +108,7 @@ function FiguresStrip(props: StripProps) {
   add('high', t('High'), day?.high, price);
   add('low', t('Low'), day?.low, price);
   add('volume', t('Volume'), day?.quoteVolume, (value) => compact(value, market.quoteAsset));
-  add('open-interest', t('Open interest'), interest, (value) => compact(value, market.baseAsset));
+  add('open-interest', t('Open interest'), interest, (value) => compact(value, deskName(market.baseAsset)));
   if (interest === null) add('open-interest', t('Open interest'), told?.openInterest, (value) => compact(value, market.quoteAsset));
   if (!funding) add('funding', t('Funding'), told?.funding1h, (rate) => t('Rate', { percent: percentOf(rate), every: '1h' }));
   if (funding) {
@@ -121,7 +122,7 @@ function FiguresStrip(props: StripProps) {
   if (figures.length > 0 && !had) setHad(true);
   if (figures.length === 0 && (read.status === 'ready' || (read.status !== 'loading' && !had))) return null;
   return (
-    <section className="pd-figures-strip" aria-label={t('Strip', { symbol: market.symbol })} data-testid="perps-strip">
+    <section className="pd-figures-strip" aria-label={t('Strip', { symbol: deskName(market.symbol) })} data-testid="perps-strip">
       <MarketMenu {...props} />
       <dl>
         {figures.map((one) => (
@@ -148,7 +149,11 @@ function PhoneStrip({ market, perps, choose, layer }: StripProps) {
   const now = useNow(1_000);
   const left = funding ? countdown(funding.nextFundingAt, now) : null;
   return (
-    <section className="lt-stack-tight lt-tight" aria-label={t('Strip', { symbol: market.symbol })} data-testid="perps-phone-strip">
+    <section
+      className="lt-stack-tight lt-tight"
+      aria-label={t('Strip', { symbol: deskName(market.symbol) })}
+      data-testid="perps-phone-strip"
+    >
       <span className="lt-row">
         <MarketMenu market={market} perps={perps} choose={choose} layer={layer} />
         <span className="lt-label">{t('Mark')}</span>

@@ -30,6 +30,7 @@ import {
   type FlattenLeg,
   type FlattenVerdict,
 } from './flatten-logic';
+import { deskName } from '../../venue/desk-name';
 
 const FLATTEN_HOLD_MS = 650;
 
@@ -344,7 +345,7 @@ export function FlattenHold({
                 markets: verdict.open
                   .map((symbol) => {
                     const why = legs.find((l) => l.symbol === symbol && l.state !== 'done' && l.reason)?.reason;
-                    return why ? t('Still open why', { symbol, reason: why }) : symbol;
+                    return why ? t('Still open why', { symbol: deskName(symbol), reason: why }) : deskName(symbol);
                   })
                   .join('; '),
                 venue: venueName,
@@ -390,19 +391,19 @@ export function FlattenHold({
             <li key={leg.id} data-leg={leg.kind} data-symbol={leg.symbol} data-state={leg.state}>
               {leg.kind === 'cancel'
                 ? t('Flatten cancel line', {
-                    symbol: leg.symbol,
+                    symbol: deskName(leg.symbol),
                     side: leg.order.side,
                     amount: displayAmount(leg.order.remaining),
                     price: displayAmount(orderPrice(leg.order)),
                   })
                 : pct === null
                   ? t('Flatten close without limit', {
-                      symbol: leg.symbol,
+                      symbol: deskName(leg.symbol),
                       side: leg.position.side,
                       size: displayAmount(leg.position.size),
                     })
                   : t('Flatten close line', {
-                      symbol: leg.symbol,
+                      symbol: deskName(leg.symbol),
                       side: leg.position.side,
                       size: displayAmount(leg.position.size),
                       worst: displayAmount(leg.worst),
@@ -413,7 +414,7 @@ export function FlattenHold({
               {leg.reason ? <span data-testid="venue-flatten-leg-reason">{t('Flatten reason', { reason: leg.reason })}</span> : null}
               {leg.state === 'failed' && !busy ? (
                 <Button tone="secondary" size="sm" onClick={() => void retry(leg)}>
-                  {t('Flatten retry', { symbol: leg.symbol })}
+                  {t('Flatten retry', { symbol: deskName(leg.symbol) })}
                 </Button>
               ) : null}
             </li>

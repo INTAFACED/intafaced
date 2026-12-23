@@ -165,7 +165,7 @@ function VenueActivity({ search, filters, onFilters, status, ...visit }: Page & 
     [lines, owner, venueOrders, notes, t, bank],
   );
   const is = (state: string) => asked.some((part) => part.state === state);
-  const refused = asked.flatMap((part) => (part.state === 'refused' ? [part.code] : []))[0] ?? null;
+  const refused = asked.flatMap((part) => (part.state === 'refused' ? [part] : []))[0] ?? null;
   const board: BoardRead = {
     entries,
     state: is('reading')
@@ -241,7 +241,7 @@ function LedgerActivity({ search, filters, onFilters, ...visit }: Page) {
         : activity.status === 'error'
           ? 'unread'
           : activity.status === 'refused'
-            ? { refused: activity.code }
+            ? { refused: activity }
             : 'ready',
     unread: [],
     part: false,

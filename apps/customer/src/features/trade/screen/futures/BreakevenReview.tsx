@@ -5,6 +5,7 @@ import { word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { exitLinesCopy } from './exit-lines-copy';
 import type { BreakevenFacts } from './use-breakeven';
+import { deskName } from '../../venue/desk-name';
 
 export function BreakevenReview<A>({ review, shown }: { review: SendReview<A, BreakevenFacts>; shown: BreakevenFacts }) {
   const { t } = exitLinesCopy.useCopy();
@@ -19,7 +20,7 @@ export function BreakevenReview<A>({ review, shown }: { review: SendReview<A, Br
       t('Breakeven review position value', {
         side: word(v, 'side', position.side),
         size: displayAmount(position.size),
-        base: assets?.base ?? symbol,
+        base: assets?.base ?? deskName(symbol),
       }),
       position.size,
     ],
@@ -48,7 +49,7 @@ export function BreakevenReview<A>({ review, shown }: { review: SendReview<A, Br
     <SendReviewSheet
       review={review}
       testId="breakeven-review"
-      title={t('Breakeven review title', { symbol })}
+      title={t('Breakeven review title', { symbol: deskName(symbol) })}
       confirmLabel={t('Confirm breakeven')}
       asOf={shown.readAt}
     >

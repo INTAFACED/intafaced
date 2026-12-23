@@ -19,6 +19,7 @@ import { stamp } from '../../../shared/time';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { AsOfLine } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
+import { deskName } from '../venue/desk-name';
 
 type View = z.output<typeof riskAlertsViewSchema>;
 type List = z.output<typeof riskAlertListSchema>;
@@ -60,7 +61,7 @@ function AlertTable({ alerts, testId }: { alerts: readonly Alert[]; testId: stri
             <td data-cell="time">
               <When iso={a.at} />
             </td>
-            <td data-cell="market">{a.symbol}</td>
+            <td data-cell="market">{deskName(a.symbol)}</td>
             <td data-cell="alert">{kindWords(t, a)}</td>
             <td className="lt-mono" data-cell="margin">
               {a.marginWithResult}
@@ -122,15 +123,15 @@ export function RiskAlertsPanel({ owner, symbol, venueName }: { owner: string; s
   const state = !on ? t('raOff') : !setting?.marginLevel && !setting?.ratioLevel ? t('raNoLevels') : t('raOn', { parts: parts.join(', ') });
 
   return (
-    <section className="lt-stack" aria-label={t('raTitle', { symbol })} data-testid="risk-alerts-panel">
-      <h3>{t('raTitle', { symbol })}</h3>
+    <section className="lt-stack" aria-label={t('raTitle', { symbol: deskName(symbol) })} data-testid="risk-alerts-panel">
+      <h3>{t('raTitle', { symbol: deskName(symbol) })}</h3>
       <p className="lt-hint">{t('raLead', { venue: view?.venue.name ?? venueName })}</p>
       {view === null && read.failure ? (
         <p className="lt-refusal" role="alert">
           {t('raRefused', { detail: read.failure.message })}
         </p>
       ) : view === null ? (
-        <Waiting label={t('raTitle', { symbol })} />
+        <Waiting label={t('raTitle', { symbol: deskName(symbol) })} />
       ) : (
         <>
           {view.position ? (

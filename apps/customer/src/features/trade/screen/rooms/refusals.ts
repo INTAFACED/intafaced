@@ -1,12 +1,16 @@
 import { classifyRefusal } from '../../../../data';
 import { refusalCopy, refusalSupportCode } from './ui';
 import { needsVerification } from '../../../../shared/api';
+import { currentPreferences } from '../../../../shared/preferences';
+import { uiCopy, verifyWords, type UiMessage } from '../../../../shared/ui-copy';
+import type { VerificationGap } from '../../../../shared/verification-gap';
 
 export interface Words {
   title: string;
   body: string;
   code?: string;
   verify?: true;
+  messageCopy?: UiMessage;
 }
 
 const KNOWN: Readonly<Record<string, { title: string; body: string }>> = {
@@ -200,6 +204,8 @@ export interface RefusalInput {
   reason?: string;
   message?: string;
   code?: string;
+  messageCopy?: UiMessage;
+  gap?: VerificationGap;
 }
 
 export function roomWords(input: RefusalInput): Words {
@@ -210,8 +216,11 @@ export function roomWords(input: RefusalInput): Words {
       body: 'The connection dropped before an answer arrived. Check status before trying again.',
       ...(code ? { code: refusalSupportCode(code) } : {}),
     };
-  if (needsVerification(code, input.message))
-    return { title: 'Verify your identity first', body: 'Verify your identity to use this.', verify: true };
+  if (input.messageCopy?.key === 'verifyFirst' || needsVerification(code, input.message)) {
+    const gap = input.gap ?? input.messageCopy?.gap;
+    const { title, body } = verifyWords(uiCopy.forLocale(currentPreferences().language).t, gap);
+    return { title, body, verify: true, ...(gap ? { messageCopy: { key: 'verifyFirst', gap } } : {}) };
+  }
   if (code) {
     const known = KNOWN[code];
     if (known) return { ...known, code: refusalSupportCode(code) };

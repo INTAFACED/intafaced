@@ -34,6 +34,7 @@ import { ClosedTradesTable, DeskFillsTable, signOf } from './history-tables';
 import { useHistoryReads } from './history-reads';
 import { signedText } from './signed';
 import { futuresVenueCopy } from './venue-copy';
+import { deskName } from '../../venue/desk-name';
 
 export type HistoryList = 'trades' | 'orders';
 export interface HistoryChoice extends HistoryFilter {
@@ -83,7 +84,7 @@ export function HistoryBar({
           label={<span className="lit-sr">{t('Market')}</span>}
           value={choice.market ?? ''}
           onChange={(market) => choose({ ...choice, market: market || null })}
-          options={[{ value: '', label: t('Every market') }, ...listed.map((symbol) => ({ value: symbol, label: symbol }))]}
+          options={[{ value: '', label: t('Every market') }, ...listed.map((symbol) => ({ value: symbol, label: deskName(symbol) }))]}
         />
       )}
       <Select

@@ -35,14 +35,14 @@ function OtcRefusal({ words, onRetry }: { words: Words; onRetry?: () => void }) 
         role="status"
         testId="failure"
         marks={{ 'data-refusal': 'verify' }}
-        title={ui('verifyFirstTitle')}
+        title={words.title}
         keys={
           <Key variant="line" href="/verification">
             {ui('verifyNow')}
           </Key>
         }
       >
-        {ui('verifyFirst')}
+        {words.body}
       </SheetNotice>
     );
   return (
@@ -269,10 +269,10 @@ export function OtcConvert() {
           ) : null}
         </p>
         {bounds.status === 'loading' ? <Skel rows={1} /> : null}
-        {bounds.status === 'refused' ? <OtcRefusal words={roomWords({ code: bounds.code })} /> : null}
+        {bounds.status === 'refused' ? <OtcRefusal words={roomWords(bounds)} /> : null}
         {bounds.status === 'ready' && !range ? <SheetLine testId="convert-otc-closed">{t('OTC closed')}</SheetLine> : null}
         {pairs.status === 'loading' ? <Skel rows={1} /> : null}
-        {pairs.status === 'refused' ? <OtcRefusal words={roomWords({ code: pairs.code })} /> : null}
+        {pairs.status === 'refused' ? <OtcRefusal words={roomWords(pairs)} /> : null}
         {pairs.status !== 'loading' && pairs.status !== 'refused' && options.length === 0 ? (
           <SheetLine>{t('OTC no pairs')}</SheetLine>
         ) : null}

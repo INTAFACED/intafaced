@@ -18,7 +18,7 @@ export function Loading({ rows = 2, label }: { rows?: number; label?: ReactNode 
 
 export function Failure({ result, retry }: { result: Refusal; retry?: () => void }) {
   const words = useFailureWords()(result);
-  if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
+  if (isVerifyFirst(result)) return <VerifyFirstNote failure={result} />;
   return (
     <div data-testid="failure" role={words.role} className="app-safe__fail">
       <span className="app-fail__main">

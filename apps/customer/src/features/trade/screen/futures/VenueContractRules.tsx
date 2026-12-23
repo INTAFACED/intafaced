@@ -16,6 +16,7 @@ import { intervalText } from './venue-funding-logic';
 import { percentOf } from './VenueTicket';
 import { stepAt } from '../perps/price-step';
 import { Stamp } from '../../../../shared/Stamp';
+import { deskName } from '../../venue/desk-name';
 
 const HOUR_SECONDS = 3_600;
 
@@ -29,7 +30,7 @@ export function ContractStrip({ market }: { market: VenueMarket }) {
   const funding = market.funding.known ? market.funding.value : null;
   return (
     <section className="lt-panel" aria-label={t('Contract strip')} data-testid="venue-contract-strip">
-      <h2 className="lt-panel-title">{market.symbol}</h2>
+      <h2 className="lt-panel-title">{deskName(market.symbol)}</h2>
       <dl className="lt-kv">
         <div>
           <dt>{t('Family')}</dt>
@@ -43,13 +44,13 @@ export function ContractStrip({ market }: { market: VenueMarket }) {
           <dt>{t('Contract size')}</dt>
           <dd className="lt-num" data-testid="venue-contract-size">
             {market.contractSize.known
-              ? t('Contract size value', { size: market.contractSize.value, base: market.baseAsset })
+              ? t('Contract size value', { size: market.contractSize.value, base: deskName(market.baseAsset) })
               : t('Not published')}
           </dd>
         </div>
         <div>
           <dt>{t('Lot size')}</dt>
-          <dd className="lt-num">{t('Lot size value', { lot: market.lotSize, base: market.baseAsset })}</dd>
+          <dd className="lt-num">{t('Lot size value', { lot: market.lotSize, base: deskName(market.baseAsset) })}</dd>
         </div>
         <div>
           <dt>{t('Tick size')}</dt>
@@ -100,7 +101,7 @@ export function PublicRules({ market, venueName }: { market: VenueMarket; venueN
   const step = usePublicStep() ?? 'unread';
   const facts = [
     { name: t('Settle asset'), value: market.quoteAsset },
-    { name: t('Lot size'), value: t('Lot size value', { lot: market.lotSize, base: market.baseAsset }) },
+    { name: t('Lot size'), value: t('Lot size value', { lot: market.lotSize, base: deskName(market.baseAsset) }) },
     { name: t('Tick size'), value: market.tickSize },
     { name: t('Max leverage'), value: market.maxLeverageBps === null ? null : `${leverageTimes(market.maxLeverageBps)}x` },
     { name: t('Mark price'), value: market.mark.known ? priceAtTick(market.mark.value, market.tickSize) : null },
@@ -112,7 +113,7 @@ export function PublicRules({ market, venueName }: { market: VenueMarket; venueN
   ];
   return (
     <section className="lt-panel" aria-label={t('Contract strip')} data-testid="venue-public-rules">
-      <h2 className="lt-panel-title">{market.symbol}</h2>
+      <h2 className="lt-panel-title">{deskName(market.symbol)}</h2>
       <dl className="lt-kv">
         {facts.map(({ name, value }) =>
           value === null ? null : (
@@ -125,7 +126,7 @@ export function PublicRules({ market, venueName }: { market: VenueMarket; venueN
       </dl>
       {market.session.known ? <SessionRules session={market.session.value} symbol={market.symbol} venueName={venueName} /> : null}
       <p className="lt-quiet" data-testid="venue-rest-of-rules" data-step={step}>
-        {t(REST_OF_RULES[step], { symbol: market.symbol })}
+        {t(REST_OF_RULES[step], { symbol: deskName(market.symbol) })}
       </p>
     </section>
   );
@@ -178,13 +179,13 @@ export function MarketRules({ market, venueName }: { market: VenueMarket; venueN
   const feed = market.feed.known ? market.feed.value : null;
   const selfTrade = venueSelfTrade(market);
   return (
-    <section className="lt-panel" aria-label={t('Market rules', { symbol: market.symbol })} data-testid="venue-market-rules">
-      <h2 className="lt-panel-title">{t('Market rules', { symbol: market.symbol })}</h2>
+    <section className="lt-panel" aria-label={t('Market rules', { symbol: deskName(market.symbol) })} data-testid="venue-market-rules">
+      <h2 className="lt-panel-title">{t('Market rules', { symbol: deskName(market.symbol) })}</h2>
       {feed?.state === 'stale' ? (
         <p role="status" data-testid="venue-feed-stale">
           {t('Feed stale notice', {
             venue: venueName,
-            symbol: market.symbol,
+            symbol: deskName(market.symbol),
             rule: feed.staleRule.known ? feed.staleRule.value : t('Not published'),
           })}
         </p>
@@ -242,7 +243,7 @@ export function MarketRules({ market, venueName }: { market: VenueMarket; venueN
             <div>
               <dt>{t('Open interest')}</dt>
               <dd className="lt-num" data-testid="venue-open-interest">
-                {t('Open interest value', { size: market.openInterest.value.size, base: market.baseAsset })}
+                {t('Open interest value', { size: market.openInterest.value.size, base: deskName(market.baseAsset) })}
               </dd>
             </div>
             <div>
@@ -251,8 +252,8 @@ export function MarketRules({ market, venueName }: { market: VenueMarket; venueN
                 {market.openInterest.value.capSize === null
                   ? openInterestCapNote(market, t)
                   : market.listedBy.known && market.listedBy.value.kind === 'venue'
-                    ? t('Open interest venue cap value', { cap: market.openInterest.value.capSize, base: market.baseAsset })
-                    : t('Open interest cap value', { cap: market.openInterest.value.capSize, base: market.baseAsset })}
+                    ? t('Open interest venue cap value', { cap: market.openInterest.value.capSize, base: deskName(market.baseAsset) })
+                    : t('Open interest cap value', { cap: market.openInterest.value.capSize, base: deskName(market.baseAsset) })}
               </dd>
             </div>
           </>
@@ -282,19 +283,19 @@ function MarketEvent({ event, symbol, venueName }: { event: VenueMarketEvent; sy
       {event.kind === 'deployer_halt' ? (
         <>
           <p data-testid="venue-market-event-words">
-            {t('event_deployer_halt', { venue: venueName, symbol, at: event.eventAt, price: event.settlementPrice })}
+            {t('event_deployer_halt', { venue: venueName, symbol: deskName(symbol), at: event.eventAt, price: event.settlementPrice })}
           </p>
           <p data-testid="venue-market-event-state">
             {event.reopenedAt === null
-              ? t('event_halt_open', { symbol })
-              : t('event_halt_reopened', { symbol, reopened: event.reopenedAt })}
+              ? t('event_halt_open', { symbol: deskName(symbol) })
+              : t('event_halt_reopened', { symbol: deskName(symbol), reopened: event.reopenedAt })}
           </p>
         </>
       ) : (
         <p data-testid="venue-market-event-words">
           {t('event_split', {
             venue: venueName,
-            symbol,
+            symbol: deskName(symbol),
             ratio: event.splitRatio ?? '',
             at: event.eventAt,
             price: event.settlementPrice,
@@ -311,7 +312,7 @@ function SessionUnknown({ symbol, venueName, hoursKnown }: { symbol: string; ven
   return (
     <div data-testid="venue-session" data-state="unknown">
       <p role="status" data-testid="venue-session-unknown">
-        {t(hoursKnown ? 'Session unknown today notice' : 'Session unknown notice', { venue: venueName, symbol })}
+        {t(hoursKnown ? 'Session unknown today notice' : 'Session unknown notice', { venue: venueName, symbol: deskName(symbol) })}
       </p>
       <dl className="lt-kv">
         <div>
@@ -335,8 +336,13 @@ function SessionRules({ session, symbol, venueName }: { session: VenueSession; s
       {closed ? (
         <p role="status" data-testid="venue-off-hours">
           {by === undefined
-            ? t('Off-hours notice', { venue: venueName, home: session.homeMarket, symbol, rule: text(session.offHoursRule) })
-            : t('Off-hours scheduled notice', { venue: venueName, home: session.homeMarket, symbol, by })}
+            ? t('Off-hours notice', {
+                venue: venueName,
+                home: session.homeMarket,
+                symbol: deskName(symbol),
+                rule: text(session.offHoursRule),
+              })
+            : t('Off-hours scheduled notice', { venue: venueName, home: session.homeMarket, symbol: deskName(symbol), by })}
         </p>
       ) : null}
       <dl className="lt-kv">

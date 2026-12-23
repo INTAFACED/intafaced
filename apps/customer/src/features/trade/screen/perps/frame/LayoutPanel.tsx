@@ -61,6 +61,7 @@ import { linkCopy } from '../link-copy';
 import { useSummit } from '../../summit/summit-context';
 import { mixedMarketNamed, mixedMarkets } from '../../desk/mixed-markets';
 import { drawingPeers, sharesDrawings, withDrawingShare } from '../desk-drawing-share';
+import { deskName } from '../../../venue/desk-name';
 
 export type PanelProps = {
   template?: DeskWorkspaceV2 | undefined;
@@ -281,8 +282,8 @@ export function LayoutPanel({
       : undefined,
     layer,
     link: colour
-      ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
-      : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
+      ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: deskName(shown.symbol), n: COLOUR_NUMBER[colour] }) }
+      : { group: 'none', label: t('Not linked', { symbol: deskName(shown.symbol) }) },
     items: [
       ...(wide && !summit ? (spotChart?.items ?? []) : []),
       ...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]),
@@ -355,7 +356,7 @@ export function LayoutPanel({
               alertItems={[
                 {
                   key: 'alert',
-                  label: t('Chart alert', { symbol: shown.symbol }),
+                  label: t('Chart alert', { symbol: deskName(shown.symbol) }),
                   onSelect: () => openAlert(shown.symbol),
                   testId: `${testId}-alert`,
                 },

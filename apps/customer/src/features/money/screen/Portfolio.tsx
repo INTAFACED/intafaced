@@ -553,7 +553,7 @@ export default function Portfolio() {
       </div>
     );
   } else if (portfolio.status === 'refused') {
-    const words = refusalCopy(portfolio.code);
+    const words = refusalCopy(portfolio.code, portfolio);
     failure = (
       <div data-testid="money-state" data-slot="state-block" data-kind="refused">
         <Fail
