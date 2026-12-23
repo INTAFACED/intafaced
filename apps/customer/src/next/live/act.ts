@@ -47,7 +47,7 @@ export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After 
       asked === undefined ? { price: one.mark, profit: dec(one.profit) ?? ZERO, ends: null, parted: false } : standsAt(one, asked);
     const sum = sums?.get(one.market);
     const bps = leaveBps((store) => store.read(), one.market);
-    // A sum that was counted for another size or entry is another trade's, and a trade that closes in parts has no one price.
+    // A sum that was counted for another size or entry is another trade's, and one that leaves at several prices has no one price.
     const same = sum && compare(dec(sum.size)!, dec(one.size)!) === 0 && compare(dec(sum.entry)!, dec(one.entry)!) === 0;
     const whole =
       same && bps !== null && !there.parted

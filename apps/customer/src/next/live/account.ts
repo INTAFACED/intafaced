@@ -244,6 +244,9 @@ interface Trade {
   readonly bps: Scaled | null;
 }
 
+/** The exchange writes an exit on the whole position, whatever its size becomes, with size 0. */
+const closes = (order: VenueOrder, position: VenuePosition) => closableSize((dec(order.remaining) ?? ZERO) > ZERO ? order : null, position);
+
 function exit(position: VenuePosition, orders: readonly VenueOrder[], role: 'stop_loss' | 'take_profit', { sum, bps }: Trade): Exit | null {
   // the exit we placed first; one that was placed elsewhere protects just as well
   const all = restingExits(position, orders, role);
@@ -251,8 +254,8 @@ function exit(position: VenuePosition, orders: readonly VenueOrder[], role: 'sto
   if (!order?.trigger) return null;
   const at = order.trigger.price;
   const size = dec(position.size) ?? ZERO;
-  const whole = closableSize(order, position) === closableSize(null, position);
-  const covered = sumOf(all.map((one) => dec(closableSize(one, position)) ?? ZERO));
+  const whole = closes(order, position) === closableSize(null, position);
+  const covered = sumOf(all.map((one) => dec(closes(one, position)) ?? ZERO));
   const moved = sub(dec(at) ?? ZERO, dec(position.entryPrice) ?? ZERO);
   return {
     orderId: orderId(order),
@@ -276,7 +279,7 @@ function guardsOf(position: VenuePosition, orders: readonly VenueOrder[]): Guard
               kind: KINDS[role],
               trigger: one.trigger.price,
               ...(one.type === 'limit' ? { limit: one.price } : {}),
-              covers: closableSize(one, position) ?? '0',
+              covers: closes(one, position) ?? '0',
               state: 'armed',
               rests: 'exchange',
             },

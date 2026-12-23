@@ -31,8 +31,9 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
       fills: has(made) ? made.value : null,
       equity: dec(valueOf(get(account))?.equity ?? null),
       atStop: (market): Scaled | null => {
-        const stop = rows.find((one) => one.market === market)?.stop;
-        return dec(stop?.rest ?? stop?.result ?? null);
+        const row = rows.find((one) => one.market === market);
+        const several = (row?.guards ?? []).filter((one) => one.kind === 'stop').length > 1;
+        return several ? null : dec(row?.stop?.rest ?? row?.stop?.result ?? null);
       },
       leaveBps: (market) => leaveBps(get, market),
       closed: (market) => {

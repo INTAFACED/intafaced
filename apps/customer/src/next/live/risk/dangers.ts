@@ -3,7 +3,7 @@
  * which stop counts and what goes together is worked out by the sums today's desk answers with (`features/trade/risk/hurt.ts`).
  * What nobody can tell is said, and has no cost.
  */
-import { add, dec, ratio, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { add, compare, dec, ratio, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import {
   coverOf,
   exitsOf,
@@ -83,15 +83,18 @@ export function shield({ account }: Pick<Around, 'account'>, one: VenuePosition)
   return wrong ? null : { do: 'protect', market: one.symbol, stop: at, target: 'keep' };
 }
 
-/** What the open part makes at each of its stops that counts, its way out paid. Null: that fee isn't known. */
+/** What the open part makes at each of its stops that counts, the nearest first, its way out paid. Null: that fee isn't known. */
 function fromStops(around: Around, one: VenuePosition): Scaled | null {
   const bps = around.leaveBps(one.symbol);
   if (bps === null) return null;
   let left = dec(one.size) ?? ZERO;
   const parts: Scaled[] = [];
-  for (const exit of exitsOf(one, around.account)) {
+  const mark = dec(one.markPrice) ?? ZERO;
+  const far = ({ price }: { readonly price: string }): Scaled => bare(sub(dec(price) ?? ZERO, mark));
+  const stops = exitsOf(one, around.account).filter(({ by, worth: counts }) => by === 'stop' && counts === 'counts');
+  for (const exit of stops.sort((a, b) => compare(far(a), far(b)))) {
     const size = dec(exit.size) ?? ZERO;
-    if (exit.by !== 'stop' || exit.worth !== 'counts' || left <= ZERO || size <= ZERO) continue;
+    if (left <= ZERO || size <= ZERO) continue;
     const part = size < left ? size : left;
     parts.push(leaves(one, str(part), exit.price, bps));
     left = sub(left, part);

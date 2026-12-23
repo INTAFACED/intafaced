@@ -91,6 +91,15 @@ describe('what can hurt', () => {
     });
   });
 
+  it('of two stops the nearer one closes its part first, whichever the exchange lists first', () => {
+    // 0.6 at 95 is −3 and 0.0285 for leaving, the 0.4 that is left at 93 is −2.8 and 0.0186
+    const listed = [stop('93'), { ...stop('95', '0.6'), venueOrderId: '2', venueClientOrderId: 'c2' }];
+    expect(said(own([position()], { orders: listed }))[1]).toMatchObject({
+      words: expect.stringMatching(/^BTC 5% lower: ≈−\$5\.85, 0\.6% of equity/),
+      cost: '5.8471',
+    });
+  });
+
   it.each([
     ['after the liquidation', [stop('90')], [], 'late stop', 'Your BTC stop at 90 comes after the liquidation. '],
     ['a limit order', [stop('95', '1', 'limit')], [], 'no stop', 'Your BTC stop at 95 is a limit order, so a fast move can jump over it. '],

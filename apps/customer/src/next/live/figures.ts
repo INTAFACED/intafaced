@@ -59,7 +59,7 @@ export type Standing = Pick<Position, 'side' | 'size' | 'entry' | 'liquidation' 
 };
 /**
  * A position when the market reaches this price. What comes first on the way there ends it, and what it made stops at that level.
- * A stop or a target for a part closes that part and no more.
+ * A stop or a target for a part closes that part and no more. `parted`: not all of it leaves, or stands, at that one price.
  */
 export function standsAt(one: Standing, asked: Dec): { price: Dec; profit: bigint; ends: Ends; parted: boolean } {
   const long = one.side === 'long';
@@ -80,11 +80,13 @@ export function standsAt(one: Standing, asked: Dec): { price: Dec; profit: bigin
   const made = (price: bigint, closes: bigint) => times(sub(price, entry), long ? closes : -closes);
   let left = size;
   let profit = ZERO;
+  const levels = new Set<bigint>();
   for (const { there, ends, closes } of met) {
     const gone = closes < left ? closes : left;
+    if (gone > ZERO) levels.add(there);
     profit = add(profit, made(there, gone));
     left = sub(left, gone);
-    if (left <= ZERO) return { price: str(there), profit, ends, parted: false };
+    if (left <= ZERO) return { price: str(there), profit, ends, parted: levels.size > 1 };
   }
   return { price: str(at), profit: add(profit, made(at, left)), ends: null, parted: left < size };
 }
