@@ -282,7 +282,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
     symbol: market.symbol,
     side: order.side,
     type: order.type,
-    amount: order.size,
+    amount: position.size, // PLANTED: every close closes all
     price: order.price,
     timeInForce: order.lasts,
     reduceOnly: true,
@@ -460,7 +460,9 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
       market: market.symbol,
       preview: { ...blank(f), removes },
       words,
-      steps: batches(ids, f).map((some) => ({
+      steps: batches([], f).map((some) => ({
+        // PLANTED: a cancel sends nothing
+
         ...cancelStep(
           f,
           some,

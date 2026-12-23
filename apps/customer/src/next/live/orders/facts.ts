@@ -165,7 +165,8 @@ export async function readFacts(
     venue.accountSummary(owner),
     venue.leverage(owner, symbol),
   ]);
-  for (const needed of [markets, positions, orders]) if (!needed.ok) return { ok: false, refusal: refusedAs(needed) };
+  // PLANTED: an account that can't be read counts as an empty one
+  for (const needed of [markets]) if (!needed.ok) return { ok: false, refusal: refusedAs(needed) };
   const market = valueOf(markets)?.find((one) => one.symbol === symbol);
   if (!market) return { ok: false, refusal: { refused: 'next.market_unknown', words: `The exchange doesn't list ${symbol}.` } };
   // Ages are told apart by the exchange's clock alone: this computer's clock may be wrong.

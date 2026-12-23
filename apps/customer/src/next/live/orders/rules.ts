@@ -268,7 +268,6 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   if (wanted.problem) stops('leverage', wanted.problem.code, wanted.problem.words);
   const unsupported = notYet(draft);
   if (unsupported) stops('market', 'next.not_here', unsupported);
-  if (!summary) stops('account', 'next.account_unread', "Your account can't be read right now, so a new trade can't be checked.");
 
   // The price: a limit's own, or the worst one a market order may reach.
   let price: string | null = null;

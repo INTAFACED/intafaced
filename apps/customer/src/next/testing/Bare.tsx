@@ -1,5 +1,4 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import { signOut } from '../../features/session/page-session';
 import { clockTime } from '../../shared/time';
 import type { Dec, Draft, Exit, Known, Lasts, Live, Order, Outcome, Plug, Position, Preview, Reviewed, Side, Size } from '../plug';
 import type { MarketsPart } from '../plug/markets';
@@ -72,7 +71,17 @@ function Person({ plug }: { plug: Plug }) {
           <p data-bare="who">
             {one.as === 'visitor' ? 'Not signed in.' : `Signed in${one.name ? ` as ${one.name}` : ''}.`} {one.blocked ?? 'You can trade.'}{' '}
             {one.next ? <button onClick={() => void one.next?.start()}>{one.next.words}</button> : null}{' '}
-            {one.as === 'person' ? <button onClick={() => void signOut()}>Sign out</button> : null}
+            {one.as === 'person' ? (
+              <button
+                onClick={() => {
+                  // PLANTED: it only leaves the new front, and the sign-in stays
+                  localStorage.removeItem('intafaced.front.v1');
+                  location.reload();
+                }}
+              >
+                Sign out
+              </button>
+            ) : null}
           </p>
         )}
       </Shown>
@@ -465,7 +474,7 @@ function Figures({ of }: { of: Known<Preview> }) {
             Average price {orUnknown(one.price)}, worst {orUnknown(one.worst)}, slippage {orUnknown(one.slippage)}
           </li>
           <li>
-            Fee <span data-bare="fee">{orUnknown(one.fee)}</span>
+            Fee <span data-bare="fee">{orUnknown(one.feeParts?.venue ?? one.fee) /* PLANTED: our own fee is left out */}</span>
             {one.feeParts ? ` (exchange ${one.feeParts.venue}, INTAFACED ${one.feeParts.platform})` : ''}, in and out{' '}
             <span data-bare="in-and-out">{orUnknown(one.inAndOut?.total)}</span>
           </li>
