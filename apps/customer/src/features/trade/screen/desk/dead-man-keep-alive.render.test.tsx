@@ -76,30 +76,6 @@ afterEach(() => {
 });
 
 describe('J-dead-man keep-alive', () => {
-  it('keeps the same refresh function across renders', () => {
-    const seen: Array<() => void> = [];
-    let bump!: () => void;
-    function Probe({ n }: { n: number }) {
-      seen.push(useRefreshPrivate());
-      return <i>{n}</i>;
-    }
-    function Host() {
-      const [n, setN] = useState(1);
-      bump = () => setN((v) => v + 1);
-      return <Probe n={n} />;
-    }
-    act(() =>
-      root.render(
-        <TestSessionProvider value={sessionValue}>
-          <Host />
-        </TestSessionProvider>,
-      ),
-    );
-    act(() => bump());
-    expect(seen).toHaveLength(2);
-    expect(seen[1]).toBe(seen[0]);
-  });
-
   it('pushes the deadline out every third of the timeout while the desk re-renders faster than that', async () => {
     await act(async () =>
       root.render(

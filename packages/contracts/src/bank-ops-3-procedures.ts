@@ -1,82 +1,9 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
-import { actionApprovalFields, amountString, signedAmountString } from './bank-call-schemas.js';
+import { amountString } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
-
-export const BANK_OPS_ACCRUE_INTEREST = defineProcedure({
-  ...base,
-  name: 'bank.ops.accrueInterest',
-  kind: 'mutation',
-  path: 'ops.accrueInterest',
-  access: { caller: 'service', callers: ['svc-bank'], forbidden: 'ops job is callable only as svc-bank' },
-  input: z.object({ poolId: z.string().guid().optional(), at: z.string().datetime({ offset: true }).optional() }),
-  output: z.object({
-    results: z.array(
-      z.object({
-        poolId: z.string(),
-        date: z.string(),
-        paid: amountString,
-        recipients: z.number().int(),
-        alreadyAccrued: z.boolean(),
-      }),
-    ),
-    failures: z.array(
-      z.object({
-        poolId: z.string(),
-        reason: z.string(),
-        code: z.string().optional(),
-      }),
-    ),
-  }),
-  samples: [
-    { verdict: 'accept', input: {} },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const BANK_OPS_ABANDON_PENDING_LOAN = defineProcedure({
-  ...base,
-  name: 'bank.ops.abandonPendingLoan',
-  kind: 'mutation',
-  path: 'ops.abandonPendingLoan',
-  access: { caller: 'scope', scope: 'admin:treasury' },
-  input: z.object({ loanId: z.string().guid(), ...actionApprovalFields }),
-  output: z.object({
-    released: amountString,
-    ledgerTxId: z.string().nullable(),
-    adopted: z.boolean(),
-    drawLedgerTxId: z.string().nullable(),
-    confirmOperatorId: z.string(),
-  }),
-  samples: [
-    { verdict: 'accept', input: { loanId: '22222222-2222-4222-8222-222222222222' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const BANK_OPS_RECONCILE_LOAN_RESERVE = defineProcedure({
-  ...base,
-  name: 'bank.ops.reconcileLoanReserve',
-  kind: 'query',
-  path: 'ops.reconcileLoanReserve',
-  access: { caller: 'scope', scope: 'admin:treasury' },
-  input: z.object({ debtAssetId: z.string().min(1).max(16) }),
-  output: z.object({
-    reserveBalance: amountString,
-    outstandingPrincipal: amountString,
-    badDebt: amountString,
-    funded: amountString,
-    drift: signedAmountString,
-    independent: z.boolean(),
-    insuranceCapacity: amountString,
-  }),
-  samples: [
-    { verdict: 'accept', input: { debtAssetId: 'placeholder' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
 
 export const cardOutput = z.object({
   id: z.string(),

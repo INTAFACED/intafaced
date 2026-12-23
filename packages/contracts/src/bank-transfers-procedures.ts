@@ -23,32 +23,6 @@ export const heldSendOutput = z.object({
   decidedAt: z.string().datetime().nullable(),
 });
 
-export const BANK_TRANSFERS_EXECUTIONS = defineProcedure({
-  ...base,
-  name: 'bank.transfers.executions',
-  kind: 'query',
-  path: 'transfers.executions',
-  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  input: z.object({
-    scheduleId: z.string().guid(),
-    limit: z.number().int().min(1).max(200).optional(),
-  }),
-  output: z.array(
-    z.object({
-      occurrence: z.number().int(),
-      amount: amountString,
-      status: z.string(),
-      ledgerTxId: z.string().nullable(),
-      partnerMoveId: z.string().nullable(),
-      rejectionCode: z.string().nullable(),
-    }),
-  ),
-  samples: [
-    { verdict: 'accept', input: { scheduleId: '11111111-1111-4111-8111-111111111111' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
 export const BANK_TRANSFERS_LIST_SCHEDULES = defineProcedure({
   ...base,
   name: 'bank.transfers.listSchedules',
@@ -188,38 +162,6 @@ export const BANK_TRANSFERS_CANCEL = defineProcedure({
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
   input: z.object({ scheduleId: z.string().guid() }),
   output: z.object({ cancelled: z.literal(true) }),
-  samples: [
-    { verdict: 'accept', input: { scheduleId: '11111111-1111-4111-8111-111111111111' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const BANK_TRANSFERS_RESUME = defineProcedure({
-  ...base,
-  name: 'bank.transfers.resume',
-  kind: 'mutation',
-  path: 'transfers.resume',
-  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  input: z.object({ scheduleId: z.string().guid() }),
-  output: z.object({
-    status: z.string(),
-    nextRunAt: z.string(),
-    skipped: z.array(z.number().int()),
-  }),
-  samples: [
-    { verdict: 'accept', input: { scheduleId: '11111111-1111-4111-8111-111111111111' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const BANK_TRANSFERS_PAUSE = defineProcedure({
-  ...base,
-  name: 'bank.transfers.pause',
-  kind: 'mutation',
-  path: 'transfers.pause',
-  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  input: z.object({ scheduleId: z.string().guid() }),
-  output: z.object({ status: z.string(), nextRunAt: z.string() }),
   samples: [
     { verdict: 'accept', input: { scheduleId: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },

@@ -2,6 +2,8 @@
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
  * money has one answer, worked out in one place from the services' own figures. What isn't answered says so and is never empty or zero.
  */
+import { listAlerts, type PriceAlert } from '../../features/notifications/screen/notify-api';
+import { reloadVenueReads } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
 import { watchSharedTrades } from '../../shared/shared-trade';
@@ -15,11 +17,12 @@ import * as market from './market';
 import { createLasts, type Counted } from './lasts';
 import { createOrders } from './orders/engine';
 import { createRisk } from './risk';
-import { createSay } from './say';
+import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, owner, read, userId, venue, venueStatus, walletNow } from './services';
 import { createShared } from './shared';
-import { derive } from './store';
+import { derive, LOADING, type Answer } from './store';
 import { trades } from './trades';
+import { createWaits } from './waits';
 import { connect, connected, sign, startWallet, suggested } from './wallet';
 
 const never = <T>(why: string): Live<T> => {
@@ -107,7 +110,7 @@ const kept = keeper(userId);
 const watchlist = kept<readonly MarketId[]>('watchlist', ['BTC-PERP', 'ETH-PERP', 'SOL-PERP']);
 /** What the last trade sized by its risk could lose: the size of a typed line that names none. */
 const lastRisk = kept<string | null>('last-risk', null);
-const saying = createSay({
+const typed: SayDeps = {
   markets: market.markets,
   quotes: market.quotes,
   account: account.account,
@@ -120,7 +123,7 @@ const saying = createSay({
     const now = lastRisk.read();
     return 'value' in now ? now.value : null;
   },
-});
+};
 const risk = createRisk({ holds: orders.holds, preview: orders.preview, setting: (id) => orders.seen(id)?.leverage ?? null });
 const counted = derive((get): Counted | null => {
   const { address } = get(owner);
@@ -145,7 +148,36 @@ const shared = createShared({
   best: market.best,
   read,
 });
+
+const WAITS_MS = 10_000;
+const waitsKey = (user: string) => `next-waits:${user}`;
+const waiting = createWaits({
+  api: () => api.read(),
+  userId: () => userId.read(),
+  owner: () => owner.read().address,
+  whose: account.whose,
+  kept: derive((get): Answer<readonly PriceAlert[]> => {
+    const user = get(userId);
+    if (user === null) return { missing: 'unread', why: 'Sign in to see it.' };
+    const now = get(read(waitsKey(user), (signal) => listAlerts(api.read(), signal), WAITS_MS));
+    if (now.data) return { value: now.data.items, at: Date.now(), ...(now.failure ? { late: true } : {}) };
+    return now.failure ? { missing: 'unread', why: 'What waits can’t be read right now.' } : LOADING;
+  }),
+  again: () => {
+    const user = userId.read();
+    if (user !== null) reloadVenueReads(waitsKey(user));
+  },
+  seen: () => seenNow(typed),
+  positions: account.positions,
+  holds: (id) => orders.seen(id)?.positions.map(({ symbol, side, size }) => ({ market: symbol, side, size })),
+  preview: orders.preview,
+  previewAt: orders.previewAt,
+  review: orders.review,
+  send: orders.send,
+  from: [orders.looks],
+});
 const LATER = 'Not read here yet.';
+const saying = createSay(typed);
 
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
@@ -191,9 +223,10 @@ const plug: Plug = {
     if (said.draft) lasting.soon(said.draft);
     return said;
   },
-  review: (draft) => lasting.beside(draft, orders.review(draft)),
+  waits: waiting.waits,
+  review: (draft) => lasting.beside(draft, waiting.review(draft)),
   send: (reviewed) =>
-    orders.send(reviewed).then((answer) => {
+    waiting.send(reviewed).then((answer) => {
       const { draft } = reviewed;
       if (answer.result === 'accepted' && draft.do === 'open' && draft.size.in === 'risk') lastRisk.set(draft.size.amount);
       return answer;

@@ -107,8 +107,6 @@ fn read_through_wiring(
         ),
         ("DATABASE_POOL_MAX", "4"),
         ("TRANSFER_BATCH_SIZE", "200"),
-        ("LOAN_QUOTE_ASSET_ID", "USDC"),
-        ("LOAN_SWEEP_BATCH_SIZE", "100"),
         ("PAY_URL", "http://pay.internal"),
     ]
     .iter()

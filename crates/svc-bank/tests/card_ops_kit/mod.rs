@@ -28,7 +28,6 @@ use svc_bank::cards::terms::{CashbackRates, PartnerTerms};
 use svc_bank::cards::{RankTier, Settings, Wiring as CardsWiring};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::errors::Refusal;
-use svc_bank::loans::prices::{MarkQuality, Marks, PriceSource, QuotedMark};
 use svc_bank::partner::TestPartner;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::router::Wiring as PartnerWiring;
@@ -44,6 +43,7 @@ use svc_bank::transfers::step_up::payload_hash;
 use svc_bank::transfers::{Approvals, Wiring as TransfersWiring};
 
 pub use support::TestDb;
+use svc_bank::cards::NoRankTier;
 
 pub const SECRET: &str = "a-bank-card-ops-db-edge-secret-long-enough";
 pub const INTERNAL: &str = "a-bank-card-ops-db-internal-secret-long-ok";
@@ -484,42 +484,6 @@ impl Freeze for Posting {
     }
 }
 
-#[derive(Default)]
-pub struct RateState {
-    pub mark: Option<(Amount, i64, MarkQuality)>,
-    pub asked: usize,
-}
-
-#[derive(Clone, Default)]
-pub struct Rates(pub Arc<Mutex<RateState>>);
-
-impl Rates {
-    pub fn set(&self, price: &str, age_ms: i64, quality: MarkQuality) {
-        self.0.lock().unwrap().mark = Some((amt(price), age_ms, quality));
-    }
-    pub fn clear(&self) {
-        self.0.lock().unwrap().mark = None;
-    }
-    pub fn asked(&self) -> usize {
-        self.0.lock().unwrap().asked
-    }
-}
-
-impl PriceSource for Rates {
-    fn marks(&self, asset_ids: &[String], _quote: &str) -> Marks {
-        let mut st = self.0.lock().unwrap();
-        st.asked += 1;
-        let mut out = Marks::new();
-        if let (Some((price, age, quality)), Some(asset)) = (st.mark, asset_ids.first()) {
-            out.insert(
-                asset.clone(),
-                QuotedMark::new(asset.clone(), price, Instant(now().0 - age), quality),
-            );
-        }
-        out
-    }
-}
-
 #[derive(Clone, Default)]
 pub struct Rank(pub Arc<Mutex<Option<&'static str>>>);
 
@@ -553,8 +517,8 @@ pub struct Opts {
     pub partner: bool,
     pub custody_on: bool,
     pub issuer: Issuer,
+    pub rank: Box<dyn RankTier>,
     pub settings: Settings,
-    pub rank: Option<&'static str>,
 }
 
 impl Default for Opts {
@@ -562,9 +526,9 @@ impl Default for Opts {
         Opts {
             partner: false,
             custody_on: true,
-            issuer: Issuer::sim(PartnerTerms::nothing_reported()),
+            issuer: Issuer::Sim(Box::new(PartnerTerms::nothing_reported())),
+            rank: Box::new(NoRankTier),
             settings: Settings::default(),
-            rank: None,
         }
     }
 }
@@ -595,8 +559,6 @@ pub struct Kit {
     pub desk: Desk,
     pub bus: Recorder,
     pub posting: Posting,
-    pub rates: Rates,
-    pub rank: Rank,
     pub door: BankDoor,
 }
 
@@ -606,9 +568,6 @@ pub fn kit(o: Opts) -> Option<Kit> {
     let desk = Desk::default();
     let bus = Recorder::default();
     let posting = Posting::default();
-    let rates = Rates::default();
-    let rank = Rank::default();
-    rank.set(o.rank);
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
@@ -616,8 +575,6 @@ pub fn kit(o: Opts) -> Option<Kit> {
     let mut transfers = TransfersWiring::none();
     transfers.approvals = Box::new(desk.clone());
     transfers.bus = Box::new(bus.clone());
-    let mut loans = svc_bank::loans::Wiring::none();
-    loans.prices = Box::new(rates.clone());
     let door = BankDoor::new(DoorConfig {
         edge_secret: SECRET.to_owned(),
         services: ServiceAuth {
@@ -650,19 +607,12 @@ pub fn kit(o: Opts) -> Option<Kit> {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     })
     .with_transfers(transfers)
-    .with_loans(loans)
     .with_cards(CardsWiring {
         issuer: o.issuer,
-        rank: Box::new(rank.clone()),
+        rank: o.rank,
         holds: Default::default(),
         settings: o.settings,
     });
@@ -672,8 +622,6 @@ pub fn kit(o: Opts) -> Option<Kit> {
         desk,
         bus,
         posting,
-        rates,
-        rank,
         door,
     })
 }
@@ -778,18 +726,6 @@ fn binding(path: &str) -> (&'static str, &'static [&'static str]) {
             "bank.card_authorize",
             &["cardId", "authorizationRef", "amount"],
         ),
-        "ops.cardThreeDSChallenge" => (
-            "bank.card_3ds_challenge",
-            &[
-                "cardId",
-                "challengeId",
-                "challengeRef",
-                "amount",
-                "merchantCategory",
-                "merchant",
-                "merchantCountry",
-            ],
-        ),
         "ops.cardCapture" => (
             "bank.card_capture",
             &["cardId", "authorizationRef", "amount"],
@@ -799,7 +735,6 @@ fn binding(path: &str) -> (&'static str, &'static [&'static str]) {
             "bank.card_resume_settlement",
             &["cardId", "authorizationRef"],
         ),
-        "ops.fundCashbackPot" => ("bank.fund_cashback_pot", &["windowId", "assetId", "amount"]),
         other => panic!("{other} takes no approval"),
     }
 }
@@ -915,10 +850,7 @@ pub fn partner_set(k: &Kit, user: &str, fields: &[(&str, &str)]) {
 pub struct CardAsk {
     pub user: Option<&'static str>,
     pub asset: Option<&'static str>,
-    pub settlement: Option<&'static str>,
     pub limit: Option<&'static str>,
-    pub cashback_bps: Option<i64>,
-    pub uses: Option<i64>,
 }
 
 pub fn issue(k: &Kit, ask: CardAsk) -> String {
@@ -931,11 +863,7 @@ pub fn issue(k: &Kit, ask: CardAsk) -> String {
                     card_id: card_id.clone(),
                     user_id: ask.user.unwrap_or(HOLDER).to_owned(),
                     asset_id: ask.asset.unwrap_or("USDT").to_owned(),
-                    settlement_asset_id: ask.settlement.map(str::to_owned),
-                    cashback_bps: ask.cashback_bps,
                     per_authorization_limit: amt(ask.limit.unwrap_or("1000")),
-                    uses_allowed: ask.uses,
-                    ..IssueAsk::default()
                 },
             )
         })
@@ -987,9 +915,7 @@ pub fn round_up_into_space(k: &Kit, user: &str, granularity: &str) -> String {
                     user_id: user,
                     asset_id: "USDT",
                     granularity: amt(granularity),
-                    target_pool_id: None,
-                    target_space_id: Some(&space),
-                    buy_asset_id: None,
+                    target_space_id: &space,
                 },
             )
         })

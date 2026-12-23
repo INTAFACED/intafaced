@@ -53,10 +53,8 @@ fn items(v: &Json) -> &[Json] {
 
 const POOL: &str = r#"{"poolId":"6c1d2f4e-0b7a-4c1e-8a2d-3f4b5c6d7e8f","assetId":"USDT","kind":"flexible","name":"TEST · USDT flexible (local test, not a real rate)","aprBps":400,"termDays":null,"minDeposit":"0"}"#;
 
-const PRODUCT: &str = r#"{"name":"TEST · BTC collateral against USDT debt (local test, not a real rate)","debtAssetId":"USDT","collateralAssetId":"BTC","quoteAssetId":"USDT","aprBps":1000,"maxLtvBps":5000,"minPrincipal":"0","policy":{"marginCallLtvBps":7500,"liquidationLtvBps":8500,"insolvencyLtvBps":9500,"targetLtvBps":6500,"penaltyBps":200,"maxTrancheBps":2500,"graceSeconds":3600}}"#;
-
 #[test]
-fn the_seed_opens_lists_and_reopens_its_test_pool_and_product() {
+fn the_seed_opens_lists_and_reopens_its_test_pool() {
     let Some(db) = support::TestDb::new() else {
         return;
     };
@@ -86,25 +84,6 @@ fn the_seed_opens_lists_and_reopens_its_test_pool_and_product() {
     assert_eq!(code, 0, "{}", pools.compact());
     assert_eq!(items(&pools).len(), 1);
     assert_eq!(field(&items(&pools)[0], "name"), field(&pool, "name"));
-
-    let (code, product) = seed(&db.url, "test", "create-product", PRODUCT);
-    assert_eq!(code, 0, "{}", product.compact());
-    assert_eq!(field(&product, "debtAssetId"), "USDT");
-    let (code, products) = seed(&db.url, "test", "list-products", r#"{"limit":50}"#);
-    assert_eq!(code, 0, "{}", products.compact());
-    assert_eq!(items(&products).len(), 1);
-    assert_eq!(field(&items(&products)[0], "id"), field(&product, "id"));
-
-    let bad = PRODUCT
-        .replace("TEST · BTC", "TEST · bad BTC")
-        .replace("\"targetLtvBps\":6500", "\"targetLtvBps\":9900");
-    let (code, refused) = seed(&db.url, "test", "create-product", &bad);
-    assert_eq!(code, 1, "{}", refused.compact());
-    assert_eq!(
-        field(refused.get("refused").unwrap(), "code"),
-        "bank.policy_incoherent"
-    );
-    assert_eq!(db.count("SELECT count(*) FROM bank.loan_products"), 1);
 }
 
 #[test]

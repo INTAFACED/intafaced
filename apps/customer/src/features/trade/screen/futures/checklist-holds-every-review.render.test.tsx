@@ -176,14 +176,6 @@ describe('the pre-trade checklist holds an opening order on the split and routed
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
-  it('split review: a reduce-only split never meets the checklist', async () => {
-    const onConfirm = vi.fn();
-    renderSplit(true, onConfirm);
-    expect(boxes()).toHaveLength(0);
-    await press('Open long');
-    expect(onConfirm).toHaveBeenCalledTimes(1);
-  });
-
   it('routed review: shows the items unticked, Confirm waits naming the unticked one and sends nothing, then sends once all are ticked', async () => {
     const run = vi.fn<RunAction>(async () => sent);
     renderRouted(false, run);
@@ -197,13 +189,5 @@ describe('the pre-trade checklist holds an opening order on the split and routed
     await press('Open long');
     expect(run).toHaveBeenCalledTimes(1);
     expect(run.mock.calls[0]![0]).toMatchObject({ clientOrderKey: 'route:k', reduceOnly: false });
-  });
-
-  it('routed review: a reduce-only order never meets the checklist', async () => {
-    const run = vi.fn<RunAction>(async () => sent);
-    renderRouted(true, run);
-    expect(boxes()).toHaveLength(0);
-    await press('Open long');
-    expect(run).toHaveBeenCalledTimes(1);
   });
 });

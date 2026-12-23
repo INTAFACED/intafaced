@@ -6,7 +6,7 @@ use service_kit::schema::Value;
 use service_kit::server::Response;
 
 use super::Deps;
-use super::recovery::ledger::Ledger;
+use super::ledger::Ledger;
 use crate::db::{StoreError, with_client};
 
 pub struct Wiring {
@@ -16,7 +16,7 @@ pub struct Wiring {
 impl Wiring {
     pub fn from_env(env: &BTreeMap<String, String>) -> Result<Wiring, String> {
         Ok(Wiring {
-            ledger: super::recovery::ledger_from_env(env)?,
+            ledger: super::wire::ledger_from_env(env)?,
         })
     }
 }

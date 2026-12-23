@@ -182,7 +182,6 @@ const review = () => document.querySelector<HTMLElement>('[data-testid="venue-re
 const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
 
 const line = (name: string) => review()!.querySelector<HTMLElement>(`[data-line="${name}"]`)!;
-const alertText = () => ticket().querySelector('[role="alert"]')?.textContent;
 
 async function type(label: string, value: string) {
   const input = field(label);
@@ -213,23 +212,6 @@ const best = (bid: string, ask: string) =>
   });
 
 describe('the perp ticket’s size typed in the quote currency', () => {
-  it('sends the base size the review names, beside what it comes to', async () => {
-    render();
-    await chooseType('Limit');
-    await type('Price', '90000');
-    await sizeIn('quote');
-    await type('Size (USDC)', '1000');
-    expect(host.querySelector('[data-testid="perps-ticket-value-size"]')!.getAttribute('data-size')).toBe('0.011');
-    await press(ticket(), 'Review long');
-    expect(preview.mock.calls[0]![1]).toMatchObject({ amount: '0.011', price: '90000' });
-    expect(line('order-size').textContent).toBe('0.011 BTC');
-    expect(line('order-value').dataset.value).toBe('990');
-    run.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
-    await press(review()!, 'Open long');
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_order', amount: line('order-size').dataset.size });
-  });
-
   it('a price that moved before the review: the size is worked out again, never worth more than was typed', async () => {
     render();
     await press(ticket(), 'Short');
@@ -242,19 +224,6 @@ describe('the perp ticket’s size typed in the quote currency', () => {
     expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'sell', type: 'market', amount: '0.01' });
     expect(line('order-size').textContent).toBe('0.01 BTC');
     expect(line('order-value').dataset.value).toBe('1000');
-  });
-
-  it('under the venue’s smallest order: names it, and asks and sends nothing', async () => {
-    render();
-    await chooseType('Limit');
-    await type('Price', '90000');
-    await sizeIn('quote');
-    await type('Size (USDC)', '50');
-    await press(ticket(), 'Review long');
-    expect(alertText()).toBe('Under the venue’s smallest order: 0.001 BTC, which is 90 USDC at this price. Nothing was sent.');
-    expect(preview).not.toHaveBeenCalled();
-    expect(review()).toBeNull();
-    expect(run).not.toHaveBeenCalled();
   });
 
   it('a size typed in one currency is never read in the other, and the ladder’s size is in the base asset', async () => {

@@ -568,6 +568,18 @@ describe('is right, and has to stay right', () => {
     stop: '44200',
     target: '46747',
   });
+  // Catches: the r of a target and the leverage behind it read as one word, so that a whole trade is refused.
+  for (const line of ['long btc risk $200 stop 44200 target 2r 5x', 'long btc 5x risk $200 stop 44200 target 2r'])
+    reads(line, {
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'risk', amount: '200' },
+      kind: 'market',
+      stop: '44200',
+      target: '46747',
+      leverage: '5',
+    });
   reads('btc half off, stop to entry', { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market', stopTo: 'entry' });
   reads('flip btc', { do: 'flip', market: 'BTC-PERP' });
   refuses('if btc closes the hour below 44k, close half', /if/i);

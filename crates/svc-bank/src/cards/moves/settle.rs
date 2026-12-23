@@ -1,12 +1,12 @@
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 
-use super::cashback::{self, Outcome};
-use super::conversion::funding_for;
-use super::{Auth, Moves, custody_guard, definite_refusal, post_refusal, require_approved};
-use crate::automations::auto_invest::service::RoundUpOutcome;
+use super::{
+    Auth, Moves, code_of, custody_guard, definite_refusal, post_refusal, require_approved,
+};
+use crate::automations::auto_invest::service::{Capture, RoundUpOutcome};
+use crate::cards::Card;
 use crate::cards::reads::Figures;
-use crate::cards::{Card, StatusChange, note_card_status, note_status_event, update_status};
 use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::ports::LedgerAccount;
@@ -25,9 +25,7 @@ pub struct Captured {
     pub reversal_ledger_tx_id: Option<String>,
     pub held_by: &'static str,
     pub partner: Option<PartnerCapture>,
-    pub cashback: Outcome,
     pub round_up: RoundUpOutcome,
-    pub settlement: Option<(String, Amount, Amount)>,
 }
 
 pub struct Released {
@@ -288,36 +286,20 @@ pub fn capture(
     if authorization.held_by == "partner" {
         return super::partner::capture_partner_held(m, &card, &authorization, amount);
     }
-    let conversion = authorization.conversion.as_ref();
-    let authorized = conversion.map_or(authorization.amount, |c| c.settlement_amount);
-    if amount <= Amount::ZERO || amount > authorized {
+    if amount <= Amount::ZERO || amount > authorization.amount {
         return Err(refuse(
             "bank.card_capture_exceeds_authorization",
             format!(
                 "Capture of {} exceeds the authorised {}",
                 format_amount(amount),
-                format_amount(authorized)
-            ),
-        ));
-    }
-    let funding = match conversion {
-        Some(c) => funding_for(amount, c.rate)?,
-        None => amount,
-    };
-    if funding > authorization.amount {
-        return Err(refuse(
-            "bank.card_capture_exceeds_authorization",
-            format!(
-                "Capture converts to {} against a hold of {}",
-                format_amount(funding),
                 format_amount(authorization.amount)
             ),
         ));
     }
-    let capture_tx = settlement(m, &authorization, 0, "capture", funding, || {
-        post_withdraw(m, "withdrawSettle", &card, &authorization.id, funding)
+    let capture_tx = settlement(m, &authorization, 0, "capture", amount, || {
+        post_withdraw(m, "withdrawSettle", &card, &authorization.id, amount)
     })?;
-    let remainder = authorization.amount - funding;
+    let remainder = authorization.amount - amount;
     let reversal_tx = if remainder > Amount::ZERO {
         Some(settlement(
             m,
@@ -330,19 +312,15 @@ pub fn capture(
     } else {
         None
     };
-    let cashback = cashback::pay(m, &card, &authorization, funding)?;
-    let round_up = cashback::apply_round_up(m, &card, &authorization, funding, false);
-    close_when_used_up(m, &card)?;
+    let round_up = apply_round_up(m, &card, &authorization, amount, false);
     Ok(Captured {
-        captured: funding,
+        captured: amount,
         returned: remainder,
         capture_ledger_tx_id: Some(capture_tx),
         reversal_ledger_tx_id: reversal_tx,
         held_by: "ledger",
         partner: None,
-        cashback,
         round_up,
-        settlement: conversion.map(|c| (c.settlement_asset_id.clone(), amount, c.rate)),
     })
 }
 
@@ -431,16 +409,13 @@ pub fn resume_settlements(
     if let Some(row) = claim_lost_remainder(m, &card, &authorization)? {
         resumed.push(row);
     }
-    cashback::retry_pending(m, &card, &authorization.id)?;
-    cashback::earn_missing(m, &card, &authorization)?;
     let settled_here = resumed
         .iter()
         .find(|r| r.sequence == 0 && r.kind == "capture" && r.outcome == "settled")
         .map(|r| r.amount);
     if let Some(captured) = settled_here {
-        cashback::apply_round_up(m, &card, &authorization, captured, false);
+        apply_round_up(m, &card, &authorization, captured, false);
     }
-    close_when_used_up(m, &card)?;
     Ok(Resumed {
         authorization_id: authorization.id.clone(),
         resumed,
@@ -489,124 +464,27 @@ fn claim_lost_remainder(
     }))
 }
 
-pub fn close_when_used_up(m: &Moves<'_>, card: &Card) -> Result<(), Refusal> {
-    let Some(allowed) = card.uses_allowed else {
-        return Ok(());
-    };
-    if with(m.store(), |c| crate::cards::core::uses_made(c, &card.id))? < allowed {
-        return Ok(());
-    }
-    let current = crate::cards::read_card(m.d, &card.id)?;
-    if current.status == "closed" {
-        return Ok(());
-    }
-    m.d.issuer().set_status()?;
-    in_tx(m.store(), |tx| {
-        let changed = update_status(
-            tx,
-            &current.id,
-            "status = 'closed', frozen_by = NULL",
-            &[],
-            "closed",
-        )?;
-        if changed {
-            note_status_event(tx, &current.id, "closed", "system")?;
-            note_card_status(
-                tx,
-                &StatusChange {
-                    card_id: &current.id,
-                    owner_user_id: &current.user_id,
-                    actor: Some(&current.user_id),
-                    status: "closed",
-                    replacement_card_id: None,
-                },
-            )?;
-        }
-        Ok(())
-    })
-}
-
-fn release_claimed(
+pub fn apply_round_up(
     m: &Moves<'_>,
-    card_id: &str,
-    authorization_ref: &str,
-    sequence: i32,
-) -> Result<bool, Refusal> {
-    with(m.store(), |c| {
-        let n: i64 = c
-            .query_one(
-                "SELECT count(*)::int8 FROM bank.card_settlements s \
-                   JOIN bank.card_authorizations a ON a.id = s.authorization_id \
-                  WHERE a.card_id = $1::text::uuid AND a.authorization_ref = $2 AND s.sequence = $3",
-                &[&card_id, &authorization_ref, &sequence],
-            )
-            .map_err(|e| pg(&e))?
-            .get(0);
-        Ok(n > 0)
+    card: &Card,
+    authorization: &Auth,
+    captured: Amount,
+    partner_held: bool,
+) -> RoundUpOutcome {
+    let Some(hook) = m.round_up else {
+        return RoundUpOutcome::None;
+    };
+    let cap = Capture {
+        user_id: &card.user_id,
+        asset_id: &card.asset_id,
+        authorization_id: &authorization.id,
+        captured,
+        partner_held,
+    };
+    hook(&cap).unwrap_or_else(|e| RoundUpOutcome::Refused {
+        amount: Amount::ZERO,
+        reason: code_of(&e)
+            .unwrap_or("bank.auto_invest_run_failed")
+            .to_owned(),
     })
-}
-
-fn return_kept_remainders(m: &Moves<'_>, card: &Card) -> Result<(), Refusal> {
-    let kept: Vec<(String, String)> = with(m.store(), |c| {
-        Ok(c.query(
-            "SELECT a.authorization_ref, (a.amount - s.amount)::text FROM bank.card_authorizations a \
-               JOIN bank.card_settlements s ON s.authorization_id = a.id AND s.sequence = 0 \
-              WHERE a.card_id = $1::text::uuid \
-                AND s.kind = 'capture' AND s.status = 'settled' AND s.amount < a.amount \
-                AND NOT EXISTS (SELECT 1 FROM bank.card_settlements r \
-                                 WHERE r.authorization_id = a.id AND r.sequence = 1 AND r.status = 'settled') \
-              ORDER BY a.decided_at",
-            &[&card.id],
-        )
-        .map_err(|e| pg(&e))?
-        .iter()
-        .map(|r| (r.get(0), r.get(1)))
-        .collect())
-    })?;
-    for (authorization_ref, raw) in kept {
-        let authorization = require_approved(m, card, &authorization_ref)?;
-        let remainder = parse_amount(&raw).map_err(Refusal::Other)?;
-        if authorization.held_by == "partner" {
-            if let Err(e) = super::partner::release_partner_remainder(m, &authorization, remainder)
-                && !release_claimed(m, &card.id, &authorization_ref, 1)?
-            {
-                return Err(e);
-            }
-            continue;
-        }
-        settlement(m, &authorization, 1, "reversal", remainder, || {
-            post_withdraw(m, "withdrawReverse", card, &authorization.id, remainder)
-        })?;
-    }
-    Ok(())
-}
-
-pub fn reverse_open_holds(m: &Moves<'_>, card: &Card) -> Result<(), Refusal> {
-    return_kept_remainders(m, card)?;
-    let open: Vec<(String, String)> = with(m.store(), |c| {
-        Ok(c.query(
-            "SELECT a.authorization_ref, a.money_book FROM bank.card_authorizations a \
-              WHERE a.card_id = $1::text::uuid AND a.decision = 'approved' \
-                AND (a.hold_ledger_tx_id IS NOT NULL OR a.partner_hold_ref IS NOT NULL) \
-                AND NOT EXISTS (SELECT 1 FROM bank.card_settlements s WHERE s.authorization_id = a.id AND s.sequence = 0) \
-              ORDER BY a.decided_at",
-            &[&card.id],
-        )
-        .map_err(|e| pg(&e))?
-        .iter()
-        .map(|r| (r.get(0), r.get(1)))
-        .collect())
-    })?;
-    for (authorization_ref, book) in open {
-        if book == "ledger" {
-            reverse(m, &card.id, &authorization_ref)?;
-            continue;
-        }
-        if let Err(e) = reverse(m, &card.id, &authorization_ref)
-            && !release_claimed(m, &card.id, &authorization_ref, 0)?
-        {
-            return Err(e);
-        }
-    }
-    Ok(())
 }

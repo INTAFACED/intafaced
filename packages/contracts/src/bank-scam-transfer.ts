@@ -1,11 +1,8 @@
 import { z } from 'zod';
 import { serviceCallSigner, type ServiceCallSignerOptions } from './service-auth-http.js';
-import type { ServiceName } from './service-keys.js';
 import { bankTransferIdSchema } from './bank-transfer-id.js';
 
 export const BANK_SCAM_TRANSFER_PROCEDURE = 'safety.transferSent' as const;
-
-export const BANK_SCAM_TRANSFER_CALLERS: readonly ServiceName[] = ['svc-support'];
 
 export { bankTransferIdSchema };
 
@@ -18,7 +15,6 @@ export const bankScamTransferInputSchema = z
 export type BankScamTransferInput = z.infer<typeof bankScamTransferInputSchema>;
 
 export const bankScamTransferSchema = z.object({ sent: z.boolean() }).strict();
-export type BankScamTransfer = z.infer<typeof bankScamTransferSchema>;
 
 export type BankScamTransferResult = { state: 'answered'; sent: boolean } | { state: 'unavailable' };
 
