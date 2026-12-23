@@ -1643,6 +1643,53 @@ fn open_staking(b: &Bank) -> String {
 }
 
 #[test]
+fn a_saving_that_unbonds_asks_first_waits_out_its_days_without_interest_and_is_paid_back_once() {
+    let Some(b) = bank() else { return };
+    let pool = open_staking(&b);
+    let id = uuid();
+    b.deposit(&pool, CUSTOMER, "1000", &id, Some(plus(now(), -3 * DAY)))
+        .unwrap();
+    let before = b.ledger.main(CUSTOMER);
+    assert_eq!(
+        withdraw_door(&b, CUSTOMER, &id, None).cause(),
+        "bank.unbond_not_confirmed"
+    );
+    assert_eq!(
+        s(&positions(&b, CUSTOMER, Some(&pool))[0], "staking"),
+        "staked"
+    );
+
+    let asked = now();
+    let unbonding = withdraw_door(&b, CUSTOMER, &id, Some(true)).ok();
+    assert_eq!(s(&unbonding, "status"), "unbonding");
+    let until = at(&s(&unbonding, "unbondsAt"));
+    assert!((7 * DAY..=7 * DAY + HOUR).contains(&(until.0 - asked.0)));
+    assert_eq!(withdraw_door(&b, CUSTOMER, &id, Some(true)).ok(), unbonding);
+    assert_eq!(
+        withdraw_door(&b, CUSTOMER, &id, None).cause(),
+        "bank.position_unbonding"
+    );
+    let later = b.accrue(&pool, plus(midnight(asked), DAY + HOUR));
+    assert_eq!((later.paid, later.recipients), (Amount::ZERO, 0));
+    assert_eq!(b.ledger.main(CUSTOMER), before);
+
+    b.sql(&format!(
+        "UPDATE bank.earn_positions SET unbonding_started_at = unbonding_started_at - interval '7 days 1 minute', \
+         unbonds_at = unbonds_at - interval '7 days 1 minute' WHERE id = '{id}'"
+    ));
+    let back = format_amount(amt(&before) + amt("1000"));
+    let paid = withdraw_door(&b, CUSTOMER, &id, None).ok();
+    assert_eq!(s(&paid, "status"), "closed");
+    assert_eq!(b.ledger.main(CUSTOMER), back);
+    assert_eq!(
+        withdraw_door(&b, CUSTOMER, &id, None).cause(),
+        "bank.position_closed"
+    );
+    assert_eq!(b.ledger.main(CUSTOMER), back);
+    assert!(positions(&b, CUSTOMER, Some(&pool)).is_empty());
+}
+
+#[test]
 fn a_closed_pool_refuses_a_deposit_with_bank_pool_closed_and_nothing_changes() {
     let Some(b) = bank() else { return };
     let pool = open_staking(&b);
@@ -1724,6 +1771,18 @@ fn a_fixed_term_saving_shows_its_lock_date_refuses_an_early_take_back_with_the_d
         early.message().contains(&matures.iso()),
         "{}",
         early.message()
+    );
+
+    let before = b.ledger.main(CUSTOMER);
+    b.sql(&format!(
+        "UPDATE bank.earn_positions SET opened_at = opened_at - interval '31 days', \
+         matures_at = matures_at - interval '31 days' WHERE id = '{id}'"
+    ));
+    let paid = withdraw_door(&b, CUSTOMER, &id, None).ok();
+    assert_eq!(s(&paid, "status"), "closed");
+    assert_eq!(
+        b.ledger.main(CUSTOMER),
+        format_amount(amt(&before) + amt("1000"))
     );
 }
 

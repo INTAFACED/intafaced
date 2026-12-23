@@ -349,6 +349,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_virtual_card_limit_is_a_whole_number_from_the_card_programme() {
+        let limit = |raw| parse_virtual_card_limit(Some(raw));
+        assert_eq!(limit(r#"{"limits":{"virtual":3,"physical":1}}"#), Some(3));
+        assert_eq!(limit(r#"{"limits":{"virtual":0}}"#), Some(0));
+        for wrong in [
+            "",
+            "{",
+            "{}",
+            r#"{"limits":{}}"#,
+            r#"{"limits":{"virtual":-1}}"#,
+            r#"{"limits":{"virtual":1.5}}"#,
+            r#"{"limits":{"virtual":"3"}}"#,
+        ] {
+            assert_eq!(limit(wrong), None, "{wrong}");
+        }
+        assert_eq!(parse_virtual_card_limit(None), None);
+    }
+
+    #[test]
     fn blank_partner_switches_report_nothing_and_any_switch_outside_dev_or_test_refuses_to_start() {
         assert_eq!(
             sim_partner_for(None, Some("prod"), None).unwrap(),

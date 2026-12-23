@@ -994,6 +994,21 @@ fn fires_once_even_when_eight_runs_race_each_other() {
 }
 
 #[test]
+fn a_cancelled_standing_order_sends_nothing_more_and_cannot_be_cancelled_again() {
+    let Some(b) = bank() else { return };
+    let (_, rent, id) = standing_order(&b, "100", "monthly", "2026-01-01T09:00:00Z");
+    b.ledger.fund(USER_A, "USDT", "1000");
+    cancel(&b, USER_A, &id).ok();
+    run_at(&b, "2026-01-01T10:00:00Z", 200);
+    assert_eq!(b.ledger.pot(&rent), "0");
+    assert_eq!(cancel(&b, USER_A, &id).code(), "bank.schedule_inactive");
+    assert_eq!(
+        cancel(&b, USER_A, &uuid()).code(),
+        "bank.schedule_not_found"
+    );
+}
+
+#[test]
 fn one_schedule_that_throws_mid_drive_does_not_stop_every_other_standing_order_on_the_pass() {
     let Some(b) = bank() else { return };
     let main_a = primary(&b, USER_A, "USDT");

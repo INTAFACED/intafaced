@@ -849,6 +849,21 @@ fn records_a_note_both_handles_and_one_ledger_posting() {
 }
 
 #[test]
+fn a_send_larger_than_what_is_left_is_refused_and_moves_nothing() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let from = b.ready(true);
+    for id in ["send-left-1", "send-left-2"] {
+        to_user(&b, ADA, &send_of(id, &from, BOB, "45")).ok();
+    }
+    let over = to_user(&b, ADA, &send_of("send-left-3", &from, BOB, "45"));
+    over.refused("BAD_REQUEST", "Insufficient USDT.");
+    assert_eq!(b.ledger.available(ADA), "10");
+    assert_eq!(b.ledger.available(BOB), "90");
+}
+
+#[test]
 fn a_shared_pots_viewer_moves_no_money_in_or_out_a_contributor_adds_and_only_the_owner_takes_out() {
     let Some(b) = bank_with(pay_owner()) else {
         return;

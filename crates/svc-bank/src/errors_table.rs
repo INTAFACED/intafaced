@@ -12,7 +12,7 @@ pub struct Row {
     pub suffix: bool,
 }
 
-pub static CODES: [Row; 302] = [
+pub static CODES: [Row; 298] = [
     Row {
         code: "bank.space_not_found",
         trpc: "NOT_FOUND",
@@ -812,18 +812,6 @@ pub static CODES: [Row; 302] = [
         suffix: false,
     },
     Row {
-        code: "bank.activity_dispute_conflict",
-        trpc: "CONFLICT",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.activity_dispute_exists",
-        trpc: "CONFLICT",
-        copy: None,
-        suffix: false,
-    },
-    Row {
         code: "bank.activity_filter_conflict",
         trpc: "CONFLICT",
         copy: None,
@@ -1605,18 +1593,6 @@ pub static CODES: [Row; 302] = [
     },
     Row {
         code: "bank.statement_balances_unavailable",
-        trpc: "PRECONDITION_FAILED",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.statement_job_not_found",
-        trpc: "NOT_FOUND",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.statement_job_not_ready",
         trpc: "PRECONDITION_FAILED",
         copy: None,
         suffix: false,
