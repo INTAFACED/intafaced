@@ -1,6 +1,6 @@
 # Ledger recipes
 
-Every value path is a pure recipe here; services call `ledger.post(recipes.<name>(…))`, never entries by hand. The list of recipes, with module and reason, is the registry in `src/recipes/index.ts`.
+Every value path is a pure recipe here; services call `ledger.postRecipe({ recipe: '<name>', input })`, never entries by hand. The list of recipes, with module and reason, is the registry in `src/recipes/index.ts`.
 
 ## Sealed notes
 
