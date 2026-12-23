@@ -16,14 +16,19 @@ export function MarketRulesList({ market }: { market: DeskMarket }) {
     [t('Rule open orders'), market.openOrderCap ? t('Rule open orders value', { cap: market.openOrderCap }) : none],
   ];
   return (
-    <dl className="lt-kv" aria-label={t('Market rules')}>
-      {rows.map(([name, value]) => (
-        <div key={name}>
-          <dt>{name}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      <dl className="lt-kv" aria-label={t('Market rules')}>
+        {rows.map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <a className="lt-link" href="/rulebook">
+        {t('Read the trading rulebook')}
+      </a>
+    </>
   );
 }
 
