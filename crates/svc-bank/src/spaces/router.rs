@@ -170,26 +170,23 @@ fn spaces_list(
         }
         Err(err) => Err(err.as_str()),
     });
-    let sub_indices: Vec<usize> = if partner.is_none() {
+    let sub_spaces: Vec<(usize, &space::Space)> = if partner.is_none() {
         spaces
             .iter()
             .enumerate()
-            .filter_map(|(idx, s)| (!s.primary()).then_some(idx))
+            .filter(|(_, s)| !s.primary())
             .collect()
     } else {
         Vec::new()
     };
     let mut sub_balances: std::collections::HashMap<usize, service_kit::money::Amount> =
-        std::collections::HashMap::with_capacity(sub_indices.len());
-    if sub_indices.len() > 1 {
+        std::collections::HashMap::with_capacity(sub_spaces.len());
+    if sub_spaces.len() > 1 {
         let fetched: Vec<(usize, Result<service_kit::money::Amount, Refusal>)> =
             std::thread::scope(|scope| {
-                let handles: Vec<_> = sub_indices
+                let handles: Vec<_> = sub_spaces
                     .iter()
-                    .map(|&idx| {
-                        let s = &spaces[idx];
-                        scope.spawn(move || (idx, money.balance_of(s)))
-                    })
+                    .map(|&(idx, s)| scope.spawn(move || (idx, money.balance_of(s))))
                     .collect();
                 handles
                     .into_iter()
@@ -208,8 +205,8 @@ fn spaces_list(
         for (idx, res) in fetched {
             sub_balances.insert(idx, res?);
         }
-    } else if let Some(&idx) = sub_indices.first() {
-        sub_balances.insert(idx, money.balance_of(&spaces[idx])?);
+    } else if let Some(&(idx, s)) = sub_spaces.first() {
+        sub_balances.insert(idx, money.balance_of(s)?);
     }
 
     let mut views = Vec::with_capacity(spaces.len());
