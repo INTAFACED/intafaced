@@ -28,6 +28,8 @@ try {
 
   mkdirSync(state, { recursive: true });
   writeFileSync(join(state, 'secrets.json'), JSON.stringify({ pgService: 'x' }));
+  mkdirSync(join(state, 'run'), { recursive: true });
+  writeFileSync(join(state, 'run', 'processes.json'), JSON.stringify({ ledger: { pid: 1, custodyLayer: 'on' } }));
   writeFileSync(join(state, 'LOCAL-TEST-STACK.json'), JSON.stringify({ kind: 'something-else', ports: { postgres: 15460 } }));
   r = fundWith(home);
   assert.equal(r.status, 1, r.stderr);
@@ -48,25 +50,22 @@ try {
     assert.equal(r.status, 2, `${bad}: ${r.stderr}`);
   }
 
-  mkdirSync(join(state, 'run'), { recursive: true });
-  writeFileSync(join(state, 'run', 'processes.json'), JSON.stringify({ ledger: { pid: 1, custodyLayer: 'off' } }));
-  r = fundWith(home);
-  assert.equal(r.status, 3, r.stderr);
-  assert.match(r.stderr, /local_test\.custody_layer_off: local:fund USDT to someone@example\.invalid refused/);
-  assert.match(r.stderr, /Nothing was posted/);
+  // Off, and a stack whose record names no switch, refuse alike.
+  for (const ledger of [{ pid: 1 }, { pid: 1, custodyLayer: 'off' }]) {
+    writeFileSync(join(state, 'run', 'processes.json'), JSON.stringify({ ledger }));
+    r = fundWith(home);
+    assert.equal(r.status, 3, r.stderr);
+    assert.match(r.stderr, /local_test\.custody_layer_off: local:fund USDT to someone@example\.invalid refused/);
+    assert.match(r.stderr, /Nothing was posted/);
+  }
   r = fundWith(home, ['house', 'BTC', '1']);
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stderr, /local stack Postgres is not running/);
   r = spawnSync(process.execPath, [script, 'custody'], { env: homeEnv(home), encoding: 'utf8' });
   assert.equal(r.stdout, 'off\n', r.stderr);
-  for (const ledger of [{ pid: 1, custodyLayer: 'on' }, { pid: 1 }]) {
-    writeFileSync(join(state, 'run', 'processes.json'), JSON.stringify({ ledger }));
-    r = fundWith(home);
-    assert.equal(r.status, 1, r.stderr);
-    assert.match(r.stderr, /local stack Postgres is not running/);
-    r = spawnSync(process.execPath, [script, 'custody'], { env: homeEnv(home), encoding: 'utf8' });
-    assert.equal(r.stdout, 'on\n', r.stderr);
-  }
+  writeFileSync(join(state, 'run', 'processes.json'), JSON.stringify({ ledger: { pid: 1, custodyLayer: 'on' } }));
+  r = spawnSync(process.execPath, [script, 'custody'], { env: homeEnv(home), encoding: 'utf8' });
+  assert.equal(r.stdout, 'on\n', r.stderr);
   console.log('local-test-stack: with custody off, local:fund to a person refuses typed before anything is posted');
 } finally {
   rmSync(home, { recursive: true, force: true });
@@ -373,17 +372,13 @@ console.log('local-test-stack: 6 refusal checks passed');
   const envs = localTestServiceEnvs();
   const ledgerCustody = envs.find((service) => service.name === 'ledger').env.LEDGER_CUSTODY_LAYER;
   const carriers = envs.filter((service) => 'LEDGER_CUSTODY_LAYER' in service.env).map((service) => service.name);
-  for (const name of ['trade', 'matching']) assert.ok(carriers.includes(name), `${name} must carry LEDGER_CUSTODY_LAYER`);
+  assert.equal(ledgerCustody, 'off', 'a stack nobody asked otherwise runs as launch does');
+  assert.ok(carriers.includes('trade'), 'trade must carry LEDGER_CUSTODY_LAYER');
   for (const service of envs.filter((s) => 'LEDGER_CUSTODY_LAYER' in s.env)) {
     assert.equal(service.env.LEDGER_CUSTODY_LAYER, ledgerCustody, `${service.name} carries a custody switch unlike svc-ledger's`);
   }
   assert.equal('TRADE_SPOT_ENABLED' in envs.find((s) => s.name === 'trade').env, false, 'trade must leave spot to the custody switch');
-  assert.equal(
-    'MATCHING_ENGINE_ENABLED' in envs.find((s) => s.name === 'matching').env,
-    false,
-    'matching must leave its engine to the custody switch',
-  );
-  console.log("local-test-stack: trade and matching carry svc-ledger's custody switch, so the own book runs only with custody on");
+  console.log("local-test-stack: trade carries svc-ledger's custody switch");
 }
 
 {
@@ -392,20 +387,6 @@ console.log('local-test-stack: 6 refusal checks passed');
   const bank = localTestServiceEnvs().find((service) => service.name === 'bank');
   assert.equal(bank.env.BANK_DESTINATION_SANCTIONS, `*:${LOCAL_TEST_SANCTIONED_ADDRESS}`);
   console.log('local-test-stack: bank carries the LOCAL TEST destination sanctions list');
-}
-
-{
-  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
-  const envs = localTestServiceEnvs();
-  const ledger = envs.find((service) => service.name === 'ledger');
-  const matching = envs.find((service) => service.name === 'matching');
-  assert.ok(matching, 'matching service missing');
-  assert.equal(
-    matching.env.LEDGER_URL,
-    `http://${ledger.env.HTTP_HOST}:${ledger.env.HTTP_PORT}`,
-    "matching env must contain LEDGER_URL: urlOf('ledger')",
-  );
-  console.log('local-test-stack: matching ledger hold wiring check passed');
 }
 
 {

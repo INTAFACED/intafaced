@@ -72,7 +72,7 @@ const payDeposit = {
 };
 const edgeKill = { ...payDeposit, actionType: 'edge.kill', targetService: 'svc-edge', targetId: 'kill:trade' };
 const edgeReenable = { ...edgeKill, targetId: 'kill:pay' };
-const marketHalt = { ...payDeposit, actionType: 'matching.halt', targetService: 'svc-matching', targetId: 'halt:market-1' };
+const methodRegister = { ...payDeposit, actionType: 'p2p.method_register', targetService: 'svc-p2p', targetId: 'p2p.method_register' };
 
 const consumeOf = (
   a: { approvalId: string; operationId: string; payloadHash: string; targetId: string; expectedVersion: string },
@@ -93,22 +93,6 @@ describe('audience table: what each registered approval type needs', () => {
     targetId,
     expected,
   });
-  const protectiveMatching = [
-    ['halt', 'halt:market-1'],
-    ['halt_all', 'halt_all'],
-    ['reduce_only', 'reduce_only:market-1'],
-    ['post_only', 'post_only:market-1'],
-  ].map(([v, target]) => T(`matching.${v}`, 'svc-matching', target!, 'operator'));
-  const matching = [
-    ['resume', 'resume:market-1'],
-    ['resume_all', 'resume_all'],
-    ['reduce_only_resume', 'reduce_only_resume:market-1'],
-    ['post_only_resume', 'post_only_resume:market-1'],
-    ['prelaunch', 'prelaunch:market-1'],
-    ['open', 'open:market-1'],
-    ['expire', 'expire:market-1'],
-    ['delist', 'delist:market-1'],
-  ].map(([v, target]) => T(`matching.${v}`, 'svc-matching', target!, 'founder'));
   const registered = [
     ...[
       'pay.kyb_decide',
@@ -121,8 +105,6 @@ describe('audience table: what each registered approval type needs', () => {
       'pay.deposit_credit',
       'pay.registry_change',
     ].map((t) => T(t, 'svc-pay', t, 'founder')),
-    ...protectiveMatching,
-    ...matching,
     T('ledger.reconcile', 'svc-ledger', 'posting_reconcile', 'founder'),
     T('ledger.freeze', 'svc-ledger', 'posting_freeze', 'founder'),
     T('ledger.unfreeze', 'svc-ledger', 'posting_unfreeze', 'founder'),
@@ -213,42 +195,18 @@ describe('protective verbs, unknown services and the self kind', () => {
 
   it('is operator for exactly the shared protective list, and founder for a verb that list does not name on the same services', () => {
     for (const row of PROTECTIVE_OPERATOR_APPROVALS) {
-      const targetId = row.targetService === 'svc-ledger' || row.targetVerb === 'halt_all' ? row.targetVerb : `${row.targetVerb}:market-1`;
-      expect(audienceOfApproval(sub(row.actionType, row.targetService, targetId))).toBe(
+      expect(audienceOfApproval(sub(row.actionType, row.targetService, row.targetVerb))).toBe(
         row.actionType === 'ledger.freeze' ? 'founder' : 'operator',
       );
     }
-    expect(audienceOfApproval(sub('matching.resume', 'svc-matching', 'resume:market-1'))).toBe('founder');
     expect(audienceOfApproval(sub('ledger.unfreeze', 'svc-ledger', 'posting_unfreeze'))).toBe('founder');
   });
 
-  it('a protective verb is operator only when type, service and target verb all agree', () => {
-    expect(audienceOfApproval(sub('matching.halt', 'svc-matching', 'halt:market-1'))).toBe('operator');
+  it('a ledger freeze or unfreeze is founder, whatever service or target it is filed under', () => {
     expect(audienceOfApproval(sub('ledger.freeze', 'svc-ledger', 'posting_freeze'))).toBe('founder');
-    expect(audienceOfApproval(sub('matching.halt', 'svc-matching', 'open:market-1'))).toBe('founder');
-    expect(audienceOfApproval(sub('matching.halt', 'svc-pay', 'halt:market-1'))).toBe('founder');
     expect(audienceOfApproval(sub('ledger.freeze', 'svc-ledger', 'posting_unfreeze'))).toBe('founder');
-    expect(audienceOfApproval(sub('harmless.note', 'svc-matching', 'halt:market-1'))).toBe('founder');
-    for (const [t, id] of [
-      ['matching.resume', 'resume:market-1'],
-      ['matching.reduce_only_resume', 'reduce_only_resume:market-1'],
-      ['ledger.unfreeze', 'posting_unfreeze'],
-    ] as const) {
-      expect(audienceOfApproval(sub(t, t.startsWith('ledger') ? 'svc-ledger' : 'svc-matching', id))).toBe('founder');
-    }
-  });
-
-  it('two plain operators can complete a halt end to end, and a founder-only resume still needs the founders', async () => {
-    const { r } = build();
-    const a1 = r.createCaller(await admin(ADMIN));
-    const a2 = r.createCaller(await admin(ADMIN2));
-    const halt = { ...payDeposit, actionType: 'matching.halt', targetService: 'svc-matching', targetId: 'halt:market-1' };
-    const pending = await a1.actionApproval.propose(halt);
-    await expect(a2.actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_A })).resolves.toMatchObject({
-      status: 'APPROVED',
-    });
-    const resume = { ...halt, actionType: 'matching.resume', targetId: 'resume:market-1' };
-    await expect(a1.actionApproval.propose(resume)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(audienceOfApproval(sub('ledger.unfreeze', 'svc-ledger', 'posting_unfreeze'))).toBe('founder');
+    expect(audienceOfApproval(sub('ledger.freeze', 'svc-edge', 'posting_freeze'))).toBe('founder');
   });
 
   it('a target service that is not on the operator list is founder-only, including one that does not exist yet', () => {
@@ -399,16 +357,16 @@ describe('founder-only types at the door (propose, approve, reject)', () => {
     await expect(r.createCaller(await founder(F1)).actionApproval.propose(spoof)).resolves.toMatchObject({ status: 'PENDING' });
   });
 
-  it('a market halt still completes with two admin operators', async () => {
+  it('an operator action still completes with two admin operators', async () => {
     const { r } = build();
     const a1 = r.createCaller(await admin(ADMIN));
     const a2 = r.createCaller(await admin(ADMIN2));
-    const pending = await a1.actionApproval.propose(marketHalt);
+    const pending = await a1.actionApproval.propose(methodRegister);
     const approved = await a2.actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_A });
     expect(approved.status).toBe('APPROVED');
     const consumed = await r
-      .createCaller({ principal: null, service: 'svc-matching', region: 'DE', requestId: 'x' })
-      .actionApproval.consume(consumeOf(approved, 'svc-matching'));
+      .createCaller({ principal: null, service: 'svc-p2p', region: 'DE', requestId: 'x' })
+      .actionApproval.consume(consumeOf(approved, 'svc-p2p'));
     expect(consumed).toMatchObject({ status: 'CONSUMED' });
     expect(consumed.approverIsFounder).toBeUndefined();
   });
@@ -457,7 +415,7 @@ describe('payload hash binding on approve', () => {
     const { r } = build();
     const a1 = r.createCaller(await admin(ADMIN));
     const a2 = r.createCaller(await admin(ADMIN2));
-    const pending = await a1.actionApproval.propose(marketHalt);
+    const pending = await a1.actionApproval.propose(methodRegister);
     await expect(a2.actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_B })).rejects.toMatchObject({
       message: expect.stringContaining('action_approval.payload_mismatch'),
     });
@@ -557,7 +515,7 @@ describe('consume re-checks the approver and the proposer (no grandfathering)', 
         .createCaller({ principal: null, service: 'svc-pay', region: 'DE', requestId: 'x' })
         .actionApproval.consume(consumeOf(row, 'svc-pay')),
     ).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
-    const pending = await service.propose(ADMIN, marketHalt);
+    const pending = await service.propose(ADMIN, methodRegister);
     await expect(service.approve(ADMIN2, pending.approvalId, HASH_A)).resolves.toMatchObject({ status: 'APPROVED' });
   });
 
@@ -587,9 +545,9 @@ describe('consume re-checks the approver and the proposer (no grandfathering)', 
 
   it('operator-only types still consume with no founder directory at all', async () => {
     const { service } = build(null);
-    const pending = await service.propose(ADMIN, marketHalt);
+    const pending = await service.propose(ADMIN, methodRegister);
     const approved = await service.approve(ADMIN2, pending.approvalId, HASH_A);
-    await expect(service.consume('svc-matching', consumeOf(approved, 'svc-matching'))).resolves.toMatchObject({ status: 'CONSUMED' });
+    await expect(service.consume('svc-p2p', consumeOf(approved, 'svc-p2p'))).resolves.toMatchObject({ status: 'CONSUMED' });
   });
 });
 
@@ -681,7 +639,7 @@ describe('founder-level kill, freeze and unfreeze', () => {
 
   it('a market halt still accepts its operator audience', async () => {
     const { r } = build();
-    const pending = await r.createCaller(await admin(ADMIN)).actionApproval.propose(marketHalt);
+    const pending = await r.createCaller(await admin(ADMIN)).actionApproval.propose(methodRegister);
     await expect(
       r.createCaller(await admin(ADMIN2)).actionApproval.approve({ approvalId: pending.approvalId, expectedPayloadHash: HASH_A }),
     ).resolves.toMatchObject({ status: 'APPROVED', approverId: ADMIN2 });

@@ -147,7 +147,6 @@ const BASE_PORTS = {
   ledger: 14501,
   identity: 14502,
   trade: 14504,
-  matching: 14505,
   pay: 14506,
   bank: 14509,
   token: 14503,

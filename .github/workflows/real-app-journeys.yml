@@ -352,7 +352,7 @@ jobs:
           echo "stack $stack, custody $custody (tooling/scripts/launch-custody.mjs)"
           { echo "stack=$stack"; echo "console=real-app-journeys-console-$GITHUB_RUN_ID"; } >> "$GITHUB_OUTPUT"
           echo "LOCAL_STACK_CUSTODY_LAYER=$custody" >> "$GITHUB_ENV"
-          echo "LOCAL_STACK_TEST_MARKETS=$custody" >> "$GITHUB_ENV"
+          echo "LOCAL_STACK_TEST_MARKETS=off" >> "$GITHUB_ENV"
 
       - name: Install the browser
         timeout-minutes: 15
@@ -402,7 +402,7 @@ jobs:
         if: steps.shard.outputs.stack == 'shared'
         run: bash tooling/ci/journey-shard.sh start
 
-      - name: Open the TEST markets, write TEST chart history, start the TEST market maker
+      - name: Open the TEST gates
         if: steps.shard.outputs.stack == 'shared'
         env:
           SHARDS: ${{ needs.touch.outputs.shards }}
@@ -412,10 +412,6 @@ jobs:
       - name: Load the TEST content
         if: steps.shard.outputs.stack == 'shared'
         run: bash tooling/ci/journey-shard.sh content
-
-      - name: Wait for the first BTC/USDT trade
-        if: steps.shard.outputs.stack == 'shared'
-        run: bash tooling/ci/journey-shard.sh first-trade
 
       - name: Journeys in the running app (this shard)
         env:

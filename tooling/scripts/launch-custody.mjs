@@ -3,12 +3,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const LAUNCH_CUSTODY_LAYER = 'off';
-export const FROZEN_CUSTODY_LAYER = 'on';
+const CUSTOMER_MONEY_LAYER = 'on';
 const LAUNCH_ORDER = 1;
 
-export const NOT_YET_OFF = new Set([]);
-
-export const CUSTODIAL_PART = /-custodial\.pw\.mjs$/;
+/**
+ * The one walk that still needs customers' money in our ledger: J-identity-05 #7 reads what a person who died held at our
+ * own bank. It leaves this list with that bank code; nothing may be added.
+ */
+export const CUSTOMER_MONEY_WALKS = new Set(['J-identity-05']);
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const JOURNEYS_JSON = path.join(ROOT, 'docs/roadmap/journeys.json');
@@ -30,23 +32,17 @@ export function readLaunchJourneyIds(file = JOURNEYS_JSON) {
 /** Every journey on the launch list, whatever its custody switch. */
 export const readListedJourneyIds = (file = JOURNEYS_JSON) => new Set(JSON.parse(fs.readFileSync(file, 'utf8')).map((j) => j.id));
 
-export function fileCustody(file, launchIds, notYet = NOT_YET_OFF) {
-  const name = String(file)
-    .split('/')
-    .pop()
-    .replace(/\.pw\.mjs$/, '');
-  return launchIds.has(journeyIdOf(file)) && !notYet.has(name) && !CUSTODIAL_PART.test(String(file))
-    ? LAUNCH_CUSTODY_LAYER
-    : FROZEN_CUSTODY_LAYER;
+export function fileCustody(file) {
+  return CUSTOMER_MONEY_WALKS.has(journeyIdOf(file)) ? CUSTOMER_MONEY_LAYER : LAUNCH_CUSTODY_LAYER;
 }
 
-export function shardCustody(files, launchIds) {
+export function shardCustody(files) {
   const list = files.filter(Boolean);
   if (list.length === 0) throw new Error('a shard with no journey file has no custody switch');
-  const by = Map.groupBy(list, (f) => fileCustody(f, launchIds));
+  const by = Map.groupBy(list, (f) => fileCustody(f));
   if (by.size > 1)
     throw new Error(
-      `one shard mixes custody ${LAUNCH_CUSTODY_LAYER} (${by.get(LAUNCH_CUSTODY_LAYER).join(' ')}) and ${FROZEN_CUSTODY_LAYER} (${by.get(FROZEN_CUSTODY_LAYER).join(' ')}); the shard planner keeps them apart (journey-shards.mjs)`,
+      `one shard mixes custody ${LAUNCH_CUSTODY_LAYER} (${by.get(LAUNCH_CUSTODY_LAYER).join(' ')}) and ${CUSTOMER_MONEY_LAYER} (${by.get(CUSTOMER_MONEY_LAYER).join(' ')}); the shard planner keeps them apart (journey-shards.mjs)`,
     );
   return [...by.keys()][0];
 }
@@ -59,7 +55,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exit(2);
   }
   try {
-    process.stdout.write(`${shardCustody(String(argv[i + 1] ?? '').split(/\s+/), readLaunchJourneyIds())}\n`);
+    process.stdout.write(`${shardCustody(String(argv[i + 1] ?? '').split(/\s+/))}\n`);
   } catch (err) {
     console.error(`::error::${err.message}`);
     process.exit(1);

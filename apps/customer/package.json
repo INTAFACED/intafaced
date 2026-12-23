@@ -11,7 +11,6 @@
     "build:image": "node ../../tooling/scripts/tsc.mjs --noEmit -p tsconfig.build.json && vite build",
     "test": "vitest run",
     "test:deployment": "node --test deployment/host-dispatch.node-test.mjs deployment/validate-env.node-test.mjs deployment/security-headers.node-test.mjs",
-    "test:journeys": "vitest run --config vitest.journeys.config.ts",
     "test:real-app": "playwright test --config tests/real-app/real-app.playwright.config.mjs",
     "test:watch": "vitest",
     "preview": "vite preview --host 127.0.0.1 --port 3200",

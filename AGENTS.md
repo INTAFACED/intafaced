@@ -6,7 +6,7 @@ An exchange, a bank and a payments platform for millions of people. This reposit
 
 Only the owner changes these eight. Lint, hooks and CI hold parts of them, and say so when they refuse.
 
-1. **Money moves only through the recipes in `packages/ledger-client`, in one ledger (`svc-ledger`).** No balance kept elsewhere, no second money book, no order book of our own beside it, no npm `ccxt`. Outside markets and people's wallets are reached through adapters, and the ledger never overrules what they say about themselves. At launch it records only INTAFACED's own money; the custodial layer stays switched off (`LEDGER_CUSTODY_LAYER`). Read `docs/adr/2026-11-10-launch-money-model.md` before a money change.
+1. **Money moves only through the recipes in `packages/ledger-client`, in one ledger (`svc-ledger`).** No balance kept elsewhere, no second money book, no order book of our own (ours left the code, project-state decision PR #5488), no npm `ccxt`. Outside markets and people's wallets are reached through adapters, and the ledger never overrules what they say about themselves. At launch it records only INTAFACED's own money; the custodial layer stays switched off (`LEDGER_CUSTODY_LAYER`). Read `docs/adr/2026-11-10-launch-money-model.md` before a money change.
 2. **Money is never a `number`:** decimal strings between services, scaled bigint in memory, and every rounding says which way.
 3. **An idempotency key is a business key** (`deposit:crypto-native:0xabc`), never random. A money path tests its failures and has an invariant test. Ask: if this crashes exactly here, whose money is stranded?
 4. **Each piece of money state has one owner:** [`docs/agents/shape.md`](docs/agents/shape.md), part 3.

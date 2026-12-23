@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DepthSnapshot } from '@intafaced/market-data';
-import { DepthSourceError, type DepthSource } from './depth/source.js';
+import { DepthSourceError } from './depth/source.js';
 import { MuxSourceError, type CandleSource, type MarketDirectory, type RawTicker, type TickerSource } from './mux/sources.js';
 import {
   VenueMarketRegistry,
   VenueOrEngineCandleSource,
-  VenueOrEngineDepthSource,
+  VenueDepthSource,
   VenueOrEngineMarketDirectory,
   VenueOrEngineTickerSource,
   VENUE_TICKERS_KEEP_MS,
@@ -29,18 +28,13 @@ describe('svc-ws venue-source (J-cex-spot-14 #8)', () => {
     await expect(regOff.markets()).resolves.toEqual([]);
   });
 
-  it('VenueOrEngineDepthSource reads venue book with sequence when on, falls back on door_off, surfaces 500', async () => {
-    const engineSnap: DepthSnapshot = { type: 'snapshot', marketId: 'BTC-USDC', sequence: 1, bids: [['10', '1']], asks: [['11', '1']] };
-    const engine: DepthSource = {
-      markets: async () => ['BTC-USDC'],
-      snapshot: vi.fn(async () => engineSnap),
-    };
+  it('VenueDepthSource reads the venue book with its sequence, refuses a market no venue carries, surfaces 500', async () => {
     const venueFetch = vi.fn(async () =>
       jsonRes(200, {
         value: { symbol: 'BTC-USDC', sequence: 42, bids: [{ price: '50000', amount: '2' }], asks: [{ price: '50010', amount: '1' }] },
       }),
     );
-    const srcOn = new VenueOrEngineDepthSource(engine, { tradeUrl: 'http://trade', fetch: venueFetch });
+    const srcOn = new VenueDepthSource({ tradeUrl: 'http://trade', fetch: venueFetch });
     await expect(srcOn.snapshot('BTC-USDC', 20)).resolves.toEqual({
       type: 'snapshot',
       marketId: 'BTC-USDC',
@@ -48,21 +42,16 @@ describe('svc-ws venue-source (J-cex-spot-14 #8)', () => {
       bids: [['50000', '2']],
       asks: [['50010', '1']],
     });
-    expect(engine.snapshot).not.toHaveBeenCalled();
 
-    const srcOff = new VenueOrEngineDepthSource(engine, { tradeUrl: 'http://trade', fetch: doorOffFetch() });
-    await expect(srcOff.snapshot('BTC-USDC', 20)).resolves.toEqual(engineSnap);
-    expect(engine.snapshot).toHaveBeenCalledTimes(1);
+    const srcOff = new VenueDepthSource({ tradeUrl: 'http://trade', fetch: doorOffFetch() });
+    await expect(srcOff.snapshot('BTC-USDC', 20)).rejects.toBeInstanceOf(DepthSourceError);
 
-    const uuid = '00000000-0000-4000-8000-000000000001';
     venueFetch.mockClear();
-    await expect(srcOn.snapshot(uuid, 20)).resolves.toEqual(engineSnap);
+    await expect(srcOn.snapshot('00000000-0000-4000-8000-000000000001', 20)).rejects.toBeInstanceOf(DepthSourceError);
     expect(venueFetch).not.toHaveBeenCalled();
-    expect(engine.snapshot).toHaveBeenCalledTimes(2);
 
-    const srcErr = new VenueOrEngineDepthSource(engine, { tradeUrl: 'http://trade', fetch: serverErrorFetch() });
+    const srcErr = new VenueDepthSource({ tradeUrl: 'http://trade', fetch: serverErrorFetch() });
     await expect(srcErr.snapshot('BTC-USDC', 20)).rejects.toBeInstanceOf(DepthSourceError);
-    expect(engine.snapshot).toHaveBeenCalledTimes(2);
   });
 
   it('VenueOrEngineMarketDirectory resolves slash and dash venue symbols alongside own-engine markets, and falls back on door_off', async () => {

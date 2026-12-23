@@ -14,7 +14,6 @@ const SKIP_DIRS = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage'
 
 const ROOM = {
   trade: 'Trade desk',
-  matching: 'Trade desk',
   pay: 'Pay',
   bank: 'Money',
   identity: 'Account and verification',
@@ -37,7 +36,6 @@ const ROOM = {
 
 const JOURNEY = {
   trade: 'trade-*',
-  matching: 'trade-*',
   pay: 'trade-funding (withdraw)',
   bank: 'trade-wallet, trade-funding',
   identity: 'trade-onboarding',

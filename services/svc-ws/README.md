@@ -4,7 +4,7 @@ The public market-data websocket gateway, its own public origin, not behind svc-
 
 ## Why it is its own service
 
-- Not in svc-matching (holds `INTERNAL_SERVICE_SECRET`) nor svc-trade (ledger credentials); svc-edge's proxy cannot carry a socket. It must never hold `INTERNAL_SERVICE_SECRET`, `EDGE_PRINCIPAL_SECRET`, `DATABASE_URL` or a ledger client (`src/env.isolation.test.ts`). `IDENTITY_OWNERSHIP_SECRET` must match identity's `IDENTITY_WS_AUTHORITY_SECRET` and be distinct from other keys.
+- Not in svc-trade, which holds ledger credentials; svc-edge's proxy cannot carry a socket. It must never hold `INTERNAL_SERVICE_SECRET`, `EDGE_PRINCIPAL_SECRET`, `DATABASE_URL` or a ledger client (`src/env.isolation.test.ts`). `IDENTITY_OWNERSHIP_SECRET` must match identity's `IDENTITY_WS_AUTHORITY_SECRET` and be distinct from other keys.
 
 ## API
 
@@ -13,12 +13,12 @@ The public market-data websocket gateway, its own public origin, not behind svc-
 - Absence is never a live zero: a stream names what is missing, and never sends an empty list or a fabricated snapshot. Books and trades have no plain HTTP read here.
 - The single-market door never parses inbound frames; no Origin check, by design. `GET /stream` with no `market` is the multiplexed door (book, trades, ticker, candles; subscribe, unsubscribe, resync; unknown ops ignored); a request naming a market, even empty, never reaches it.
 - Candles come from svc-trade's `/api/v1/ohlcv`, not a second aggregator; empty buckets are absent.
-- A market id is checked against svc-trade's public listing; an unlisted id never reaches a depth call. svc-matching's `/markets` is unioned in too, so an id only it lists also passes (its ids may not intersect the listed ones); a listed market with no book stays open with no snapshot, never an empty sequence-0 book.
+- A market id is checked against svc-trade's public listing; an unlisted id never reaches a depth call. A listed market with no book stays open with no snapshot, never an empty sequence-0 book.
 - Over `WS_HIGH_WATER_BYTES` a delta is dropped and the client resnapshots once drained; over `WS_MAX_LAG_TICKS` it closes `1013`. Only a subscriber over high water loses deltas; connecting and `since` resumes replay from a ring capped at `maxPendingDeltas`.
 
 ## Events
 
-Publishes nothing. Consumes `intafaced.matching.order.filled`, stripped to `TradePrint`; private channels consume order, fill and position events. Own-engine depth is polled, not built from the bus: `order.accepted` carries no side, price or quantity, so a push needs svc-matching and `packages/events` changes (venue books and trades are pushed from svc-trade).
+Publishes nothing. Consumes `intafaced.matching.order.filled`, stripped to `TradePrint`; private channels consume order, fill and position events. Books and trades are pushed from svc-trade, which reads them from the outside market.
 
 Ledger: none; `@intafaced/ledger-client` only for its `/money` subpath. A write-recipe import is deleted, not the boundary.
 
@@ -32,10 +32,9 @@ Every ceiling is owner-published, blank refused: `WS_DEPTH_LIMIT` 50, `WS_HIGH_W
 
 ## Private stream and drop-copy
 
-- Need `JWT_ACCESS_SECRET`, `IDENTITY_URL`, `IDENTITY_OWNERSHIP_SECRET`; matching down is `orders.engine_unavailable`, never a blank blotter.
+- Need `JWT_ACCESS_SECRET`, `IDENTITY_URL`, `IDENTITY_OWNERSHIP_SECRET`; there is no order book of our own, so the orders and fills channels answer `orders.engine_unavailable`, never a blank blotter.
 - An unknown catalog status is `unknown`, never `ack`; positions frames only from `positionUpdated`.
 - Drop-copy: an empty session is `RECOVERY_REQUIRED`; `replayDurable: false` stays honest; not exactly-once evidence. Replay rings and `dropCopySeq` are process-local; a restart loses them.
-- A matching halt stays named until explicit non-halted or OPEN evidence.
 
 ## Not built
 

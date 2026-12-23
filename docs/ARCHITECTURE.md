@@ -13,11 +13,11 @@
 
 At launch the custody layer is off (`LEDGER_CUSTODY_LAYER`, [`adr/2026-11-10-launch-money-model.md`](adr/2026-11-10-launch-money-model.md)). A customer's order goes from `svc-edge` to `svc-trade`'s user-venue door, and from there to their own account on an outside venue (`packages/venue-adapter`, `packages/venue-hyperliquid`). Their wallet signs it, and our ledger records only INTAFACED's own money, such as our fee.
 
-Our own order book (`crates/svc-matching`), with its order holds and fills in the ledger, runs only with the custody layer on. The beta doesn't start it.
+We have no order book of our own: its server left the code on 23 December 2026 (project-state decision PR #5488).
 
 ## Services
 
-One Postgres schema and role per service. Seven are Rust under `crates/`: `svc-matching`, `svc-dex`, `svc-bank`, `svc-agents`, `svc-ledger` (the only balance store), `svc-tax`, `svc-academy`. The others are TypeScript under `services/`. The beta starts only the `launch-desk` profile of `tooling/scripts/local-stack-profile.mjs`.
+One Postgres schema and role per service. Six are Rust under `crates/`: `svc-dex`, `svc-bank`, `svc-agents`, `svc-ledger` (the only balance store), `svc-tax`, `svc-academy`. The others are TypeScript under `services/`. The beta starts only the `launch-desk` profile of `tooling/scripts/local-stack-profile.mjs`.
 
 | Service           | Owns (extend, do not copy)                                                                                                       |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |

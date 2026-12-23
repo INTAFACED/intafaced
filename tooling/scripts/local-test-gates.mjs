@@ -5,7 +5,6 @@
  *   node tooling/scripts/local-test-gates.mjs apply      do everything below, in order (idempotent)
  *   node tooling/scripts/local-test-gates.mjs operators  create / sign in the two labelled test operators
  *   node tooling/scripts/local-test-gates.mjs lifecycle  publish the market lifecycle (the "owner" stand-in)
- *   node tooling/scripts/local-test-gates.mjs open       open the books in matching (two-person approval)
  *   node tooling/scripts/local-test-gates.mjs verify     test accounts submit, test operators approve "full"
  *   node tooling/scripts/local-test-gates.mjs kyc-reject <handle> <reasonCode>   test operators reject a journey account's request
  *   node tooling/scripts/local-test-gates.mjs terms      publish TEST personal transfer limits (two-person approval)
@@ -14,8 +13,6 @@
  *   node tooling/scripts/local-test-gates.mjs withdraw-limit <tier> <asset> unset|test  clear one TEST withdrawal limit, or put it back
  *   node tooling/scripts/local-test-gates.mjs options    list the TEST paper options again, publish their lifecycles
  *   node tooling/scripts/local-test-gates.mjs futures    list the TEST perpetual, publish TEST derivatives terms and quiz
- *   node tooling/scripts/local-test-gates.mjs halt <SYMBOL>    halt one book in matching (two-person approval)
- *   node tooling/scripts/local-test-gates.mjs engine-drop <SYMBOL> <orderId>   LOCAL TEST fault: one resting order leaves the book and its cancel is lost (restarts trade; trade keeps its hold)
  *   node tooling/scripts/local-test-gates.mjs trade-audit --kind <k> --account <userId>   svc-trade operator audit rows, as one JSON line
  *   node tooling/scripts/local-test-gates.mjs resume <SYMBOL>  resume a halted book (two-person approval)
  *   node tooling/scripts/local-test-gates.mjs posting-freeze on|off   the platform posting freeze in svc-ledger (two founders)
@@ -56,10 +53,6 @@
  * No service code is bypassed. Each step uses the door the real operator would use:
  *   - lifecycle: svc-trade's signed internal route /internal/market-lifecycle
  *     (services/svc-trade/src/market-lifecycle-routes.ts), HMAC with the stack's INTERNAL_SERVICE_SECRET.
- *   - open: svc-matching POST /markets/:id/open consumes an identity action approval proposed by
- *     operator A and approved by a different signed-in operator B who passed a TOTP second factor
- *     (services/svc-identity/src/action-approval-router.ts). Only svc-trade may call that route, so the
- *     stack signs as svc-trade with its own internal secret (crates/svc-matching/src/door/mod.rs, TRADE_ONLY).
  *   - verify: identity kyc.submit by the account itself, then kyc.approve by operator A, which needs
  *     scope admin:compliance, a TOTP session and a consumed approval from operator B
  *     (services/svc-identity/src/router.ts, kyc.approve). User sessions never carry admin:compliance, so the
@@ -115,7 +108,7 @@ const RENEW_BELOW_DAYS = 7;
 const OPENABLE_SCHEDULE = 'crypto-24x7';
 const TEST_SESSION_SCHEDULE = 'test-sunday-minute';
 
-const PORT_NAMES = ['edge', 'ledger', 'identity', 'trade', 'matching'];
+const PORT_NAMES = ['edge', 'ledger', 'identity', 'trade'];
 
 export function assertLocalTarget({ home = os.homedir(), urls } = {}) {
   const probe = assertMarketTarget({ home, urls: [] });
@@ -202,7 +195,7 @@ function lifecycleIsFresh(publication, now = new Date(), renewBelowDays = RENEW_
   return Date.parse(publication.expiresAt) - now.getTime() > renewBelowDays * 86_400_000;
 }
 
-function matchingPayloadHash(actionType, fields) {
+function operatorPayloadHash(actionType, fields) {
   return `sha256:${crypto
     .createHash('sha256')
     .update(JSON.stringify({ actionType, ...fields }))
@@ -214,20 +207,6 @@ export function identityPayloadHash(targetId, fields = {}) {
     .update(JSON.stringify({ targetId, ...fields }))
     .digest('hex')}`;
 }
-
-function bookProposal(action, marketId) {
-  if (!['open', 'halt', 'resume'].includes(action)) throw new Error(`no book action ${action}`);
-  return {
-    actionType: `matching.${action}`,
-    targetService: 'svc-matching',
-    targetId: `${action}:${marketId}`,
-    expectedVersion: '1',
-    payloadHash: matchingPayloadHash(`matching.${action}`, { marketId }),
-    policyVersion: MARKERS.policyVersion,
-  };
-}
-
-const openProposal = (marketId) => bookProposal('open', marketId);
 
 function kycApproveProposal(recordId) {
   return {
@@ -986,47 +965,6 @@ function termsProposal(terms) {
   };
 }
 
-async function openBooks(ctx) {
-  const matchingBase = ctx.url('matching');
-  const listed = await fetch(`${matchingBase}/markets`, { redirect: 'error', signal: AbortSignal.timeout(15_000) }).then((r) => r.json());
-  const have = new Set((listed.markets ?? []).map((m) => (typeof m === 'string' ? m : (m.marketId ?? m.id))));
-  const markets = openableMarkets(await listMarkets(ctx)).filter((m) => !have.has(m.id));
-  const out = [];
-  if (markets.length === 0) return out;
-  const sessions = await approverSessions(ctx);
-  for (const m of markets) {
-    const ids = await twoPerson(ctx, sessions, openProposal(m.id));
-    const raw = JSON.stringify({ operatorId: sessions.a.op.userId, approvalId: ids.approvalId, operationId: ids.operationId });
-    assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
-    const res = await fetch(`${matchingBase}/markets/${encodeURIComponent(m.id)}/open`, {
-      redirect: 'error',
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...ctx.contracts.serviceAuthHeadersForBody('svc-trade', ctx.secrets.internal, raw) },
-      body: raw,
-      signal: AbortSignal.timeout(30_000),
-    });
-    const body = await res.json().catch(() => ({}));
-    if (res.status !== 200 || body.accepted !== true)
-      throw new Error(
-        `matching open for ${m.symbol} refused (${res.status}): ${JSON.stringify(body).slice(0, 300)}` +
-          (body.code === 'action_approval.not_operator'
-            ? '\n  matching reads its operator seats when it starts; after the founders enrol, run: pnpm local:stack restart matching'
-            : ''),
-      );
-    out.push({
-      symbol: m.symbol,
-      marketId: m.id,
-      approvalId: ids.approvalId,
-      operatorId: body.operatorId,
-      confirmOperatorId: body.confirmOperatorId,
-    });
-    ctx.log(
-      `matching open ${m.symbol}: accepted (operator ${body.operatorId}, confirmed by ${body.confirmOperatorId}; ${MARKERS.label}); approval ${ids.approvalId}`,
-    );
-  }
-  return out;
-}
-
 async function publishTransferTerms(ctx) {
   const sessions = await approverSessions(ctx);
   const out = [];
@@ -1043,112 +981,6 @@ async function publishTransferTerms(ctx) {
     );
   }
   return out;
-}
-
-async function setBookHalt(ctx, symbol, halted) {
-  const market = (await listMarkets(ctx)).find((m) => m.symbol === symbol);
-  if (!market) throw new Error(`no market ${symbol}`);
-  const action = halted ? 'halt' : 'resume';
-  const sessions = await approverSessions(ctx);
-  const ids = await twoPerson(ctx, sessions, bookProposal(action, market.id));
-  const raw = JSON.stringify({ operatorId: sessions.a.op.userId, approvalId: ids.approvalId, operationId: ids.operationId });
-  assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
-  const res = await fetch(`${ctx.url('matching')}/markets/${encodeURIComponent(market.id)}/${action}`, {
-    redirect: 'error',
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...ctx.contracts.serviceAuthHeadersForBody('svc-trade', ctx.secrets.internal, raw) },
-    body: raw,
-    signal: AbortSignal.timeout(30_000),
-  });
-  const body = await res.json().catch(() => ({}));
-  if (res.status !== 200 || body.accepted !== true || body.halted !== halted)
-    throw new Error(`matching ${action} for ${symbol} refused (${res.status}): ${JSON.stringify(body).slice(0, 300)}`);
-  ctx.log(`matching ${action} ${symbol}: accepted (operator ${body.operatorId}, confirmed by ${body.confirmOperatorId}; ${MARKERS.label})`);
-  return { symbol, marketId: market.id, halted: body.halted, approvalId: ids.approvalId };
-}
-
-const TRADE_CANCELS = Object.freeze({ stream: 'LOCAL_TEST_MATCHING', durable: 'trade-cancels' });
-
-function isCancelOf(bytes, orderId) {
-  try {
-    const env = JSON.parse(new TextDecoder().decode(bytes));
-    return env?.subject === 'intafaced.matching.order.cancelled' && env?.payload?.orderId === orderId;
-  } catch {
-    return false;
-  }
-}
-
-function stackTool(...args) {
-  const r = spawnSync(process.execPath, [path.join(path.dirname(SCRIPT), 'local-test-stack.mjs'), ...args], {
-    encoding: 'utf8',
-    env: process.env,
-  });
-  if (r.status !== 0) throw new Error(`local-test-stack ${args.join(' ')} failed: ${(r.stderr || r.stdout).trim().slice(-300)}`);
-}
-
-async function quietCancels(nc) {
-  const jsm = await nc.jetstreamManager();
-  for (let i = 0; i < 50 && (await jsm.consumers.info(TRADE_CANCELS.stream, TRADE_CANCELS.durable)).num_waiting > 0; i++)
-    await new Promise((r) => setTimeout(r, 200));
-}
-
-async function loseCancel(nc, orderId, { waitMs = 45_000 } = {}) {
-  const consumer = await nc.jetstream().consumers.get(TRADE_CANCELS.stream, TRADE_CANCELS.durable);
-  const others = new Map();
-  let lost = null;
-  const until = Date.now() + waitMs;
-  while (!lost && Date.now() < until) {
-    for await (const msg of await consumer.fetch({ max_messages: 100, expires: 2_000 })) {
-      if (!lost && isCancelOf(msg.data, orderId)) lost = msg;
-      else others.set(msg.seq, msg);
-    }
-  }
-  for (const msg of others.values()) msg.nak();
-  if (!lost)
-    throw new Error(`the cancel of ${orderId} never reached trade's consumer ${TRADE_CANCELS.durable}; nothing was made an orphan`);
-  lost.term();
-}
-
-/**
- * LOCAL TEST fault for J-cex-spot-18 #3: one resting order leaves the book and svc-trade never hears of it, so its row
- * stays open with its hold, the orphan an operator reconcile sweep exists to find. That is how a real orphan happens:
- * the cancel event is lost. Delivery to svc-trade is at-least-once (a durable JetStream consumer, explicit ack,
- * deliver-all; packages/events/src/jetstream-bus.ts), so stopping trade alone loses nothing: it would hear the cancel on
- * its next start. Only a message the consumer gives up on is lost (max_deliver spent, or terminated). So, with trade
- * stopped, this cancels the order in matching (its own door, signed as svc-trade, the only caller it accepts), takes
- * that one cancel off trade's durable consumer and terminates it, hands every other message it saw back for
- * redelivery, and starts trade again. No service code changes. Refuses on any stack that is not the active local one.
- */
-async function dropEngineOrder(ctx, symbol, orderId) {
-  const market = (await listMarkets(ctx)).find((m) => m.symbol === symbol);
-  if (!market) throw new Error(`no market ${symbol}`);
-  const { createRequire } = await import('node:module');
-  const { connect } = createRequire(path.join(REPO, 'packages', 'events', 'package.json'))('nats');
-  const nc = await connect({ servers: `nats://${HOST}:${ctx.marker.ports.nats}`, name: 'local-test-gates engine-drop' });
-  try {
-    stackTool('stop', 'trade');
-    assertActiveLocalStack({ stateDir: ctx.paths.stateDir, services: ['edge', 'identity', 'matching', 'ledger', 'customer'] });
-    await quietCancels(nc);
-    const route = `/markets/${encodeURIComponent(market.id)}/orders/${encodeURIComponent(orderId)}`;
-    const res = await fetch(`${ctx.url('matching')}${route}`, {
-      redirect: 'error',
-      method: 'DELETE',
-      headers: ctx.contracts.serviceAuthHeadersForBody('svc-trade', ctx.secrets.internal, ''),
-      signal: AbortSignal.timeout(30_000),
-    });
-    const body = await res.json().catch(() => ({}));
-    if (res.status !== 200 || body.cancelled !== true)
-      throw new Error(`matching dropped no order ${orderId} on ${symbol} (${res.status}): ${JSON.stringify(body).slice(0, 300)}`);
-    await loseCancel(nc, orderId);
-  } finally {
-    await nc.flush().catch(() => undefined);
-    await nc.close().catch(() => undefined);
-    stackTool('restart', 'trade');
-  }
-  ctx.log(
-    `matching ${symbol}: order ${orderId} dropped from the book and its cancel lost (${MARKERS.label} fault; trade still holds its funds)`,
-  );
-  return { symbol, marketId: market.id, orderId };
 }
 
 async function tradeAudit(ctx, { kind, account }) {
@@ -1179,7 +1011,7 @@ function postingFreezeProposal(frozen, version) {
     targetService: 'svc-ledger',
     targetId: frozen ? 'posting_freeze' : 'posting_unfreeze',
     expectedVersion: version,
-    payloadHash: matchingPayloadHash(actionType, frozen ? { reason: POSTING_FREEZE_REASON.trim() } : {}),
+    payloadHash: operatorPayloadHash(actionType, frozen ? { reason: POSTING_FREEZE_REASON.trim() } : {}),
     policyVersion: MARKERS.policyVersion,
   };
 }
@@ -2487,10 +2319,6 @@ export async function verifyAll(ctx) {
 
 export async function status(ctx) {
   const markets = openableMarkets(await listMarkets(ctx));
-  const matching = await fetch(`${ctx.url('matching')}/markets`, { redirect: 'error' })
-    .then((r) => r.json())
-    .catch(() => ({ markets: [] }));
-  const listed = new Set((matching.markets ?? []).map((m) => (typeof m === 'string' ? m : (m.marketId ?? m.id))));
   const { users, approved, pending } = listAccountsAndTiers(ctx.secrets);
   return {
     label: MARKERS.label,
@@ -2498,7 +2326,6 @@ export async function status(ctx) {
       symbol: m.symbol,
       lifecycleState: m.lifecycle?.state,
       reason: m.lifecycle?.reasonCode,
-      listedInMatching: listed.has(m.id),
     })),
     accounts: users.map((u) => ({
       handle: u.handle,
@@ -2607,14 +2434,13 @@ async function scopedConsoleSession(ctx, without) {
 }
 
 function gatesUsage() {
-  return 'usage: local-test-gates.mjs apply | operators | lifecycle | open | terms | assets | deposit-terms | withdrawal-limits | withdraw-limit <tier> <assetId> unset|test | options | futures | limits | charts | risk <SYMBOL> k=v... | p2p | verify | kyc-reject <handle> <reasonCode> | halt <SYMBOL> | resume <SYMBOL> | posting-freeze on|off | age <handle> <seconds> | scoped-session --without <scope> | status';
+  return 'usage: local-test-gates.mjs apply | operators | lifecycle | terms | assets | deposit-terms | withdrawal-limits | withdraw-limit <tier> <assetId> unset|test | options | futures | limits | charts | risk <SYMBOL> k=v... | p2p | verify | kyc-reject <handle> <reasonCode> | posting-freeze on|off | age <handle> <seconds> | scoped-session --without <scope> | status';
 }
 
 async function main() {
   const cmd = process.argv[2] ?? 'status';
   if (cmd === 'posting-freeze' && !['on', 'off', 'lift-leaked'].includes(process.argv[3]))
     die('usage: local-test-gates.mjs posting-freeze on|off|lift-leaked', 2);
-  if (cmd === 'engine-drop' && (!process.argv[3] || !process.argv[4])) die('usage: local-test-gates.mjs engine-drop <SYMBOL> <orderId>', 2);
   if (cmd === 'trade-audit') {
     const args = process.argv.slice(3);
     const value = (name) => (args.indexOf(name) >= 0 ? args[args.indexOf(name) + 1] : undefined);
@@ -2639,13 +2465,6 @@ async function main() {
       say(`operators ready: ${ops.a.handle}, ${ops.b.handle} (credentials in ${ctx.paths.operators}, mode 600)`);
     } else if (cmd === 'lifecycle') {
       for (const r of await publishLifecycles(ctx)) say(`  ${r.symbol.padEnd(10)} ${r.status}  evidence ${r.evidenceId}`);
-    } else if (cmd === 'open') {
-      const rows = await openBooks(ctx);
-      say(
-        rows.length
-          ? rows.map((r) => `  ${r.symbol} opened (approval ${r.approvalId})`).join('\n')
-          : '  every openable market is already listed in matching',
-      );
     } else if (cmd === 'verify') {
       const r = await verifyAll(ctx);
       for (const a of r.approved) say(`  ${a.ok ? 'OK     ' : 'REFUSED'} ${a.handle} ${a.tier}: ${a.why}`);
@@ -2674,8 +2493,6 @@ async function main() {
       else await seedPayKybRequirements(ctx);
       await publishFuturesTerms(ctx);
       for (const r of await publishLifecycles(ctx)) say(`  lifecycle ${r.symbol.padEnd(10)} ${r.status}`);
-      if (profileOff('matching')) say('  open      skipped: svc-matching is off in this profile');
-      else for (const r of await openBooks(ctx)) say(`  open      ${r.symbol.padEnd(10)} accepted`);
       if (profileOff('bank')) say('  terms     skipped: svc-bank is off in this profile');
       else for (const r of await publishTransferTerms(ctx)) say(`  terms     ${r.assetId.padEnd(10)} published`);
       for (const r of await publishAssetRegistry(ctx)) say(`  asset     ${r.assetId.padEnd(10)} ${r.status}`);
@@ -2715,16 +2532,6 @@ async function main() {
       if (!tier || !assetId || !value) die('usage: local-test-gates.mjs withdraw-limit <tier> <assetId> unset|test', 2);
       const r = await setWithdrawalLimit(ctx, tier, assetId, value);
       say(`  withdraw  ${r.what}: ${r.status}`);
-    } else if (cmd === 'halt' || cmd === 'resume') {
-      const symbol = process.argv[3];
-      if (!symbol) die(`usage: local-test-gates.mjs ${cmd} <SYMBOL>, for example ETH/USDT`, 2);
-      const r = await setBookHalt(ctx, symbol, cmd === 'halt');
-      say(`  ${r.symbol} ${r.halted ? 'halted' : 'resumed'} (approval ${r.approvalId})`);
-    } else if (cmd === 'engine-drop') {
-      const [symbol, orderId] = process.argv.slice(3);
-      if (!symbol || !orderId) die('usage: local-test-gates.mjs engine-drop <SYMBOL> <orderId>', 2);
-      const r = await dropEngineOrder(ctx, symbol, orderId);
-      say(`  ${r.symbol} order ${r.orderId} dropped from the book, its cancel lost; trade restarted`);
     } else if (cmd === 'trade-audit') {
       const args = process.argv.slice(3);
       const flag = (name) => {

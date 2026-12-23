@@ -37,7 +37,7 @@ const SERVICES: [&str; 14] = [
 ];
 
 /// Written out by hand, not read from the code: a service added to a door has to be added here too.
-/// `svc-market` left the code but can still have a key, and that key opens no door.
+/// `svc-market` and `svc-matching` left the code but can still have a key, and that key opens no door.
 fn admits(door: &str, service: &str) -> bool {
     match door {
         "post" => !["svc-market", "svc-matching", "svc-tax"].contains(&service),
@@ -46,9 +46,16 @@ fn admits(door: &str, service: &str) -> bool {
         }
         "balance" | "balances" | "txById" | "history" | "historyPage" | "assetsList"
         | "assetsGet" => {
-            !["svc-academy", "svc-campaigns", "svc-market", "svc-ops"].contains(&service)
+            ![
+                "svc-academy",
+                "svc-campaigns",
+                "svc-market",
+                "svc-matching",
+                "svc-ops",
+            ]
+            .contains(&service)
         }
-        "txByKey" => service != "svc-market",
+        "txByKey" => !["svc-market", "svc-matching"].contains(&service),
         "holdingsHistory" => service == "svc-bank",
         "restoreWatermark"
         | "reconciliationEvaluations"

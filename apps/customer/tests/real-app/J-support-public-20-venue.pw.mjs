@@ -37,7 +37,7 @@ import { api, toUnits } from './stack.mjs';
 
 // J-support-public-20 on the venue model (docs/roadmap/journeys.json): a support agent handles a customer's "my deposit
 // or withdrawal is missing" request without moving money, lifting a restriction or reading what they are not entitled
-// to. This file proves #1 to #8 custody off, as launch runs; the Later step #9 is J-support-public-20-custodial.pw.mjs's.
+// to. This file proves #1 to #8 custody off, as launch runs.
 //
 // #1: the records a request links to are the customer's own on the launch desk, each named by its key and checked with
 // svc-trade (support/venue-reads.ts venueLinks): an order and a withdrawal their own wallet signed on their venue account

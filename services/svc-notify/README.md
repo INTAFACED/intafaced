@@ -59,7 +59,7 @@ Publishes none. `src/event-wiring-matrix.ts` must match `src/events.ts`.
 
 ## Operation
 
-- `NOTIFY_FANOUT_ENABLED` off: consumers ack, nothing is written or sent. `NOTIFY_OUT_OF_APP_ENABLED` off: inbox still fills, out-of-app refuses `channel.disabled`; use it in an incident. Neither may combine with a non-empty `NOTIFY_REQUIRED_CHANNELS` (boot refuses). `NOTIFY_INCIDENT_SILENCE` on keeps `venueIncident.allFine` false until `NOTIFY_INCIDENT_ALL_CLEAR`; turning sending back on is not an all-clear. `MATCHING_URL` unset: venue halt unwired; never POST /halt-all.
+- `NOTIFY_FANOUT_ENABLED` off: consumers ack, nothing is written or sent. `NOTIFY_OUT_OF_APP_ENABLED` off: inbox still fills, out-of-app refuses `channel.disabled`; use it in an incident. Neither may combine with a non-empty `NOTIFY_REQUIRED_CHANNELS` (boot refuses). `NOTIFY_INCIDENT_SILENCE` on keeps `venueIncident.allFine` false until `NOTIFY_INCIDENT_ALL_CLEAR`; turning sending back on is not an all-clear.
 - Env is in `src/env.ts`; an empty string is absent (docker compose interpolates unset to one). Owner-set, no default, never invented: `NOTIFY_MAX_DELIVERY_ATTEMPTS` (1-5; blank refuses `notify.max_delivery_attempts_unset`, never 3), `NOTIFY_VERIFY_TTL_MINUTES` (1-120; blank refuses `notify.verify_ttl_unset`, never 15), `NOTIFY_INBOX_PAGE_SIZE`, `NOTIFY_INBOX_UNREAD_CAP`.
 - `NOTIFY_VERIFY_CODE_PEPPER`: Required. Blank refuses `notify.verify_code_pepper_unset` - no default.
 - A gateway URL without a 16+ character token refuses to boot (open relay). `NOTIFY_GATEWAY_TIMEOUT_MS` max 25000, the claim-lease ceiling. `NOTIFY_STATUS_MAIL_TRANSPORT=local-outbox` only in dev or test.

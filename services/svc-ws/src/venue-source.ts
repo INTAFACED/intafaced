@@ -95,38 +95,22 @@ export class VenueMarketRegistry implements MarketRegistry {
   }
 }
 
-export class VenueOrEngineDepthSource implements DepthSource {
-  constructor(
-    private readonly engine: DepthSource,
-    private readonly options: VenueFeedOptions,
-  ) {}
+export class VenueDepthSource implements DepthSource {
+  constructor(private readonly options: VenueFeedOptions) {}
 
   async markets(): Promise<readonly string[]> {
-    return this.engine.markets();
+    return new VenueMarketRegistry(this.options).markets();
   }
 
   async snapshot(marketId: string, limit: number): Promise<DepthSnapshot> {
-    if (isEngineMarketUuid(marketId)) return this.engine.snapshot(marketId, limit);
+    const notCarried = () => new DepthSourceError(`${marketId}: the venue carries no such market`, null);
+    if (isEngineMarketUuid(marketId)) throw notCarried();
     const res = await probeVenue(
       this.options,
       `/api/v1/venue/public-book?symbol=${encodeURIComponent(marketId)}&depth=${Math.min(Math.max(1, limit), 50)}`,
     );
-    if (res.kind === 'door_off' || res.kind === 'not_offered') {
-      return this.engine.snapshot(marketId, limit);
-    }
+    if (res.kind !== 'ok') throw notCarried();
     return venueDepthSnapshot(marketId, res.body);
-  }
-
-  trading(marketId: string) {
-    return this.engine.trading ? this.engine.trading(marketId) : null;
-  }
-
-  tradingOpenEvidence(marketId: string) {
-    return this.engine.tradingOpenEvidence ? this.engine.tradingOpenEvidence(marketId) : { market: false, venue: false };
-  }
-
-  venueHalted(): boolean {
-    return this.engine.venueHalted ? this.engine.venueHalted() : false;
   }
 }
 

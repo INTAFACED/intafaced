@@ -37,23 +37,7 @@ export const OUTSIDE_THE_DOOR: Readonly<Record<string, string>> = {
   ws: 'svc-ws is reached directly by the browser on its own port, not through this edge (SOCKET §13 socket.ws-behind-the-edge)',
 
   ledger: 'the money plane is halted with POST /admin/ledger/freeze (durable, attributed, admin:treasury) — not with a module flag',
-
-  matching:
-    'svc-matching is not in the catch-all proxy. Operators reach named controls through /admin/trade-ops/matching. Halt `trade` to stop new order risk at this door',
 };
-
-export const MATCHING_OPERATOR_EDGE_PATHS = {
-  halt: '/admin/trade-ops/matching/markets/:marketId/halt',
-  resume: '/admin/trade-ops/matching/markets/:marketId/resume',
-  reduceOnlyOn: '/admin/trade-ops/matching/markets/:marketId/reduce-only',
-  reduceOnlyOff: '/admin/trade-ops/matching/markets/:marketId/reduce-only/off',
-  postOnlyOn: '/admin/trade-ops/matching/markets/:marketId/post-only',
-  postOnlyOff: '/admin/trade-ops/matching/markets/:marketId/post-only/off',
-  delist: '/admin/trade-ops/matching/markets/:marketId/delist',
-  haltAll: '/admin/trade-ops/matching/halt-all',
-  resumeAll: '/admin/trade-ops/matching/resume-all',
-  health: '/admin/trade-ops/matching/health',
-} as const;
 
 export interface Resolved {
   readonly upstream: Upstream;

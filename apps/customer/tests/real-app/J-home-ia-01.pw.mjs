@@ -13,11 +13,9 @@ import { ownSpotMarket } from './own-market.mjs';
 import { otherTraderKey, otherTraderRun, sameDecimal, testDeposit, venueBalance, venueRecord, walletDoorAct } from './venue.mjs';
 import { grouped, needsYou, startedSteps, statuses, connectsWallet, homeDrawn, openMore } from './home-steps.mjs';
 
-// J-home-ia-01 #4 #5 #6 #9, in the running app (docs/roadmap/journeys.json): I open the app and see where I stand, on
+// J-home-ia-01 #4 #5 #6 #8 #9, in the running app (docs/roadmap/journeys.json): I open the app and see where I stand, on
 // the launch model, custody off as launch runs it: INTAFACED holds none of the money. Tests titled
-// "J-home-ia-01 #<n>" prove a whole step; #1, #2 and #3, the total, are in J-home-ia-01-venue.pw.mjs. #7 is later
-// (custody). Home where our own ledger holds the money is J-home-ia-01-custodial.pw.mjs, custody on, which also proves #8
-// (a loan exists only on our own ledger) and #6's ledger branch (a ledger deposit leaves Add money open).
+// "J-home-ia-01 #<n>" prove a whole step; #1, #2 and #3, the total, are in J-home-ia-01-venue.pw.mjs.
 //
 // TEST setup (beforeAll, not a step): one verified TEST person whose bank money is held at the stack's TEST partner bank
 // (`testPartner.set({ custody: 'off' })`), with four TEST pay-ins there: USDT 1000, BTC 0.01, EUR 25, then USDT
@@ -314,15 +312,16 @@ test(`${J} #9 with nothing to do, the list says nothing needs you`, async ({ bro
   await context.close();
 });
 
-test(`${J}, part of #8, custody off: the bank lends nothing, and Needs you lists no margin item`, async ({ browser }) => {
+test(`${J} #8 with the margin warning level blank, as launch runs it, the bank lends nothing and Needs you lists no margin item`, async ({
+  browser,
+}) => {
   test.setTimeout(300_000);
   const { who: fresh, page, context } = await approvedPerson(browser, 'hmm');
   const { work, settled } = needsYou(page);
   const client = await api(fresh);
   // The level blank: svc-bank publishes the owner's margin warning level (BANK_MARGIN_WARNING_LTV_BPS) only on its loan
   // products, and with custody off it lends nothing: the stack loads no loan product (local-test-seed.mjs
-  // CUSTODY_OFF_SEED), so no loan of ours has a level in force. Loans on our own ledger are #7, later (custody); a loan
-  // near its call with the level blank is checked in J-home-ia-01-custodial.pw.mjs.
+  // CUSTODY_OFF_SEED), so no loan of ours has a level in force.
   const products = await client.get(`/api/bank/trpc/loans.products?input=${encodeURIComponent(JSON.stringify({ limit: 50 }))}`);
   expect(products.status, JSON.stringify(products.body).slice(0, 300)).toBe(200);
   expect(products.body.result.data).toEqual([]);
