@@ -225,24 +225,44 @@ export class PostgresProjectionStore implements ProjectionStore {
       LIMIT ${q.limit + 1}
     `;
     if (rows.length === 0) return [];
-    const transfers = await this.sql<AddressTransferRow[]>`
-      SELECT tr.tx_hash, tr.token, tr.from_address, tr.to_address, tr.amount::text AS amount,
-             tok.symbol, tok.name, tok.decimals
-      FROM explorer_transfers tr
-      LEFT JOIN explorer_tokens tok ON tok.chain_id = tr.chain_id AND tok.address = tr.token
-      WHERE tr.chain_id = ${this.chainId}
-        AND tr.tx_hash = ANY(${this.sql.array(rows.map((r) => r.hash))}::text[])
-        AND (tr.from_address = ${address} OR tr.to_address = ${address})
-      ORDER BY tr.tx_hash, tr.log_index ASC
-    `;
-    const calls = await this.#internalCalls(
-      rows.map((r) => r.hash),
-      address,
-    );
+    const hashes = rows.map((r) => r.hash);
+    const [transfers, calls] = await Promise.all([
+      this.sql<AddressTransferRow[]>`
+        SELECT tr.tx_hash, tr.token, tr.from_address, tr.to_address, tr.amount::text AS amount,
+               tok.symbol, tok.name, tok.decimals
+        FROM explorer_transfers tr
+        LEFT JOIN explorer_tokens tok ON tok.chain_id = tr.chain_id AND tok.address = tr.token
+        WHERE tr.chain_id = ${this.chainId}
+          AND tr.tx_hash = ANY(${this.sql.array(hashes)}::text[])
+          AND (tr.from_address = ${address} OR tr.to_address = ${address})
+        ORDER BY tr.tx_hash, tr.log_index ASC
+      `,
+      this.#internalCalls(hashes, address),
+    ]);
+    const transfersByHash = new Map<string, AddressTransferRow[]>();
+    for (const t of transfers) {
+      let list = transfersByHash.get(t.tx_hash);
+      if (!list) {
+        list = [];
+        transfersByHash.set(t.tx_hash, list);
+      }
+      list.push(t);
+    }
+    const callsByHash = new Map<string, InternalCallRow[]>();
+    for (const c of calls) {
+      let list = callsByHash.get(c.tx_hash);
+      if (!list) {
+        list = [];
+        callsByHash.set(c.tx_hash, list);
+      }
+      list.push(c);
+    }
     return rows.map((r) => {
       if (r.receipt_status !== 'success' && r.receipt_status !== 'failed') {
         throw new Error(`indexer.tx_status_unreadable: ${r.hash}`);
       }
+      const txTransfers = transfersByHash.get(r.hash) ?? [];
+      const txCalls = callsByHash.get(r.hash) ?? [];
       return {
         hash: r.hash,
         blockHeight: Number(r.height),
@@ -253,19 +273,15 @@ export class PostgresProjectionStore implements ProjectionStore {
         to: r.to_address,
         status: r.receipt_status,
         revertReason: r.revert_reason,
-        transfers: transfers
-          .filter((t) => t.tx_hash === r.hash)
-          .map((t) => ({
-            token: { address: t.token, symbol: t.symbol, name: t.name, decimals: t.decimals },
-            from: t.from_address,
-            to: t.to_address,
-            amount: BigInt(t.amount),
-          })),
+        transfers: txTransfers.map((t) => ({
+          token: { address: t.token, symbol: t.symbol, name: t.name, decimals: t.decimals },
+          from: t.from_address,
+          to: t.to_address,
+          amount: BigInt(t.amount),
+        })),
         native: [
           ...carriedBy(r, address),
-          ...calls
-            .filter((c) => c.tx_hash === r.hash)
-            .map((c) => ({ from: c.from_address, to: c.to_address, amount: BigInt(c.value_wei) })),
+          ...txCalls.map((c) => ({ from: c.from_address, to: c.to_address, amount: BigInt(c.value_wei) })),
         ],
       };
     });
@@ -455,19 +471,26 @@ export class PostgresProjectionStore implements ProjectionStore {
       rows.map((r) => r.hash),
       address,
     );
+    const callsByHash = new Map<string, InternalCallRow[]>();
+    for (const c of calls) {
+      let list = callsByHash.get(c.tx_hash);
+      if (!list) {
+        list = [];
+        callsByHash.set(c.tx_hash, list);
+      }
+      list.push(c);
+    }
     return rows.map((r) => ({
       hash: r.hash,
       blockHeight: Number(r.height),
       index: r.tx_index,
       timestamp: Math.floor(new Date(r.block_time).getTime() / 1000),
-      calls: calls
-        .filter((c) => c.tx_hash === r.hash)
-        .map((c) => {
-          if (c.kind !== 'call' && c.kind !== 'create' && c.kind !== 'selfdestruct') {
-            throw new Error(`indexer.internal_kind_unreadable: ${c.tx_hash} ${c.path}`);
-          }
-          return { path: c.path, kind: c.kind, from: c.from_address, to: c.to_address, valueWei: BigInt(c.value_wei) };
-        }),
+      calls: (callsByHash.get(r.hash) ?? []).map((c) => {
+        if (c.kind !== 'call' && c.kind !== 'create' && c.kind !== 'selfdestruct') {
+          throw new Error(`indexer.internal_kind_unreadable: ${c.tx_hash} ${c.path}`);
+        }
+        return { path: c.path, kind: c.kind, from: c.from_address, to: c.to_address, valueWei: BigInt(c.value_wei) };
+      }),
     }));
   }
 

@@ -1746,8 +1746,72 @@ const KbUseRow = z.object({ article_id: z.string(), uses: z.number() });
 const KbFeedbackSummaryRow = z.object({ article_id: z.string(), version: z.number(), helpful: z.number(), unhelpful: z.number() });
 const SearchMissRow = z.object({ query: z.string(), created_at: z.date() });
 
+const DEFAULT_KB_CACHE_MS = 10_000;
+
+interface CachedPublishedKb {
+  readonly rows: readonly SupportKbArticle[];
+  readonly byId: ReadonlyMap<string, SupportKbArticle>;
+  readonly expiresAt: number;
+}
+
+export interface PostgresSupportStoreOptions {
+  readonly kbCacheMs?: number;
+  readonly nowMs?: () => number;
+}
+
 export class PostgresSupportStore implements SupportStore {
-  constructor(private readonly sql: Sql) {}
+  private readonly kbCacheMs: number;
+  private readonly nowMs: () => number;
+  private kbCache: CachedPublishedKb | null = null;
+  private kbPending: Promise<CachedPublishedKb> | null = null;
+  private kbEpoch = 0;
+
+  constructor(
+    private readonly sql: Sql,
+    options?: PostgresSupportStoreOptions,
+  ) {
+    this.kbCacheMs = options?.kbCacheMs ?? DEFAULT_KB_CACHE_MS;
+    this.nowMs = options?.nowMs ?? Date.now;
+  }
+
+  invalidateKbCache(): void {
+    this.kbEpoch += 1;
+    this.kbCache = null;
+    this.kbPending = null;
+  }
+
+  private async publishedKbSnapshot(): Promise<CachedPublishedKb | null> {
+    if (this.kbCacheMs <= 0) return null;
+    if (this.kbCache) {
+      if (this.nowMs() < this.kbCache.expiresAt) return this.kbCache;
+      this.kbCache = null;
+    }
+    if (this.kbPending) return this.kbPending;
+    const epoch = this.kbEpoch;
+    const load = (async (): Promise<CachedPublishedKb> => {
+      const rows = PgKb.array()
+        .parse(
+          await this.sql`
+          SELECT a.id, a.title_key, a.body_key, a.revision, a.published, a.updated_at, v.category, v.tags, v.audience,
+                 v.title, v.body, v.language, v.section_id
+          FROM support.kb_articles AS a
+          LEFT JOIN support.kb_article_versions AS v ON v.id = a.id AND v.version = a.revision
+          WHERE a.published = true
+          ORDER BY a.id
+        `,
+        )
+        .map(kbFromPg);
+      const byId = new Map<string, SupportKbArticle>();
+      for (const r of rows) byId.set(r.id, r);
+      const snapshot: CachedPublishedKb = { rows, byId, expiresAt: this.nowMs() + this.kbCacheMs };
+      if (this.kbEpoch === epoch) this.kbCache = snapshot;
+      return snapshot;
+    })().finally(() => {
+      if (this.kbPending === load) this.kbPending = null;
+    });
+    this.kbPending = load;
+    return load;
+  }
 
   async createTicket(input: CreateTicketRow): Promise<SupportTicket> {
     return this.sql.begin(async (tx) => insertTicketWithOpened(tx, input));
@@ -2396,6 +2460,12 @@ export class PostgresSupportStore implements SupportStore {
   }
 
   async listPublishedKb(options?: { limit?: number; audiences?: readonly SupportKbAudience[] }): Promise<SupportKbArticle[]> {
+    const cached = await this.publishedKbSnapshot();
+    if (cached) {
+      const allowed = options?.audiences ? new Set<SupportKbAudience>(options.audiences) : null;
+      const filtered = allowed ? cached.rows.filter((a) => allowed.has(a.audience ?? 'public')) : [...cached.rows];
+      return options?.limit === undefined ? filtered : filtered.slice(0, options.limit);
+    }
     const audiences = options?.audiences ? [...options.audiences] : null;
     const rows = PgKb.array().parse(
       await this.sql`
@@ -2413,6 +2483,9 @@ export class PostgresSupportStore implements SupportStore {
   }
 
   async getPublishedKb(id: string): Promise<SupportKbArticle | null> {
+    if (this.kbCache && this.nowMs() < this.kbCache.expiresAt) {
+      return this.kbCache.byId.get(id) ?? null;
+    }
     const rows = PgKb.array().parse(
       await this.sql`
       SELECT a.id, a.title_key, a.body_key, a.revision, a.published, a.updated_at, v.category, v.tags, v.audience,
@@ -2439,7 +2512,7 @@ export class PostgresSupportStore implements SupportStore {
   }
 
   async putKbRevision(input: PutKbRevisionInput): Promise<PutKbRevisionResult> {
-    return this.sql.begin(async (tx): Promise<PutKbRevisionResult> => {
+    const result = await this.sql.begin(async (tx): Promise<PutKbRevisionResult> => {
       const locked = PgKb.array().parse(
         await tx`
         SELECT id, title_key, body_key, revision, published, updated_at
@@ -2563,10 +2636,12 @@ export class PostgresSupportStore implements SupportStore {
         article: toPublicKb({ ...hidden, ...carried, audience: prev[0]?.audience ?? 'public', ...carriedText }),
       };
     });
+    if (result.status === 'ok') this.invalidateKbCache();
+    return result;
   }
 
   async setKbAudience(input: SetKbAudienceStoreInput): Promise<SetKbAudienceResult> {
-    return this.sql.begin(async (tx): Promise<SetKbAudienceResult> => {
+    const result = await this.sql.begin(async (tx): Promise<SetKbAudienceResult> => {
       const locked = PgKb.array().parse(
         await tx`
         SELECT id, title_key, body_key, revision, published, updated_at
@@ -2623,6 +2698,8 @@ export class PostgresSupportStore implements SupportStore {
       `;
       return { status: 'ok', article: toPublicKb({ ...bumped, ...carried, audience: input.audience, ...carriedText }), changed: true };
     });
+    if (result.status === 'ok' && result.changed) this.invalidateKbCache();
+    return result;
   }
 
   async saveKbDraft(input: SaveKbDraftInput): Promise<SaveKbDraftResult> {
@@ -2719,7 +2796,9 @@ export class PostgresSupportStore implements SupportStore {
 
   async publishKbDraft(input: { id: string; revision: number }): Promise<PublishKbDraftResult> {
     try {
-      return await this.pgPublishKbDraft(input);
+      const result = await this.pgPublishKbDraft(input);
+      if (result.status === 'ok') this.invalidateKbCache();
+      return result;
     } catch (err) {
       if ((err as { code?: string }).code === '23505') return { status: 'refuse', reason: 'revision_stale' };
       throw err;
