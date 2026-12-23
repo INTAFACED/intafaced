@@ -83,6 +83,48 @@ if (!(await postgresAvailable(URL))) {
   });
 
   describe('an account with no password', () => {
+    it.each(['frozen', 'closed'] as const)('reads that it is %s, and proves itself for an appeal, signed out', async (status) => {
+      const a = await passwordless();
+      await db.sql`UPDATE users SET status = ${status} WHERE id = ${a.userId}`;
+      await expect(auth.confirmWebauthnAuthentication(a.handle, await a.signedOut())).rejects.toMatchObject({
+        code: 'auth.account_frozen',
+        details: { accountState: status },
+      });
+      await expect(auth.proveAppellant({ identifier: a.handle, passkey: await a.signedOut() })).resolves.toEqual({
+        userId: a.userId,
+        status,
+      });
+      const { challenge } = await auth.startWebauthnAuthentication(a.handle);
+      await expect(auth.confirmWebauthnAuthentication(a.handle, softPasskey().assert(challenge))).rejects.toMatchObject({
+        code: 'auth.invalid_credentials',
+      });
+    });
+
+    it('freezes itself at once', async () => {
+      const a = await passwordless();
+      const passkey = await a.signedIn();
+      await expect(auth.selfFreeze({ userId: a.userId, actor: me, reason: 'temporary', passkey })).resolves.toMatchObject({
+        changed: true,
+      });
+      expect(await frozen(a.userId)).toBe(true);
+    });
+
+    it('reports that it is compromised', async () => {
+      const a = await passwordless();
+      const opened = await auth.startCompromise({ userId: a.userId, actor: me, passkey: await a.signedIn() });
+      expect(opened.changed).toBe(true);
+      expect(await frozen(a.userId)).toBe(true);
+    });
+
+    it('confirms a change to its step-up extras, once per challenge', async () => {
+      const a = await passwordless();
+      const { challenge } = await auth.startOwnerProof(a.userId);
+      await expect(auth.confirmOwner({ userId: a.userId, actor: me, passkey: a.key.assert(challenge) })).resolves.toBeUndefined();
+      await expect(auth.confirmOwner({ userId: a.userId, actor: me, passkey: a.key.assert(challenge) })).rejects.toMatchObject({
+        code: 'auth.invalid_credentials',
+      });
+    });
+
     it('resets a lost authenticator: the passkey starts it, and a passkey sign-in completes it only after the wait', async () => {
       const a = await passwordless();
       const app = await auth.startTotpEnrolment(a.userId, { ...me, stepUpVerified: true });
