@@ -90,7 +90,7 @@ describe('one action at a time may change a position on a market', () => {
     const SAME = { code: 'trade.venue_same_order_sent' };
     const reviewedAt = new Date(kit.clock).toISOString();
     const origClaim = kit.store.claimMarkets.bind(kit.store);
-    vi.spyOn(kit.store, 'claimMarkets').mockImplementationOnce(async (claim) => {
+    vi.spyOn(kit.store, 'claimMarkets').mockImplementationOnce(async (...args) => {
       const other = await kit.prepare(otherTab, market('order:once:raced-other', 'buy', '0.2'), {
         as: kit.wallet,
         reviewedAt,
@@ -98,7 +98,7 @@ describe('one action at a time may change a position on a market', () => {
       expect((await otherTab.submit(kit.principal, other.actionKey, await kit.sign(other.prepared, kit.wallet))).outcome).toMatchObject({
         accepted: true,
       });
-      return origClaim(claim);
+      return origClaim(...args);
     });
     await expect(kit.prepare(tab, market('order:once:raced-mine', 'buy', '0.2'), { reviewedAt })).rejects.toMatchObject(SAME);
     expect(await kit.positions()).toEqual([`long ${a('1.2')}`]);
