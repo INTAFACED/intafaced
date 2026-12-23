@@ -120,7 +120,7 @@ export function begin(f: Facts, j: Judged, calls: Calls): Session {
     had: hadOf(f),
     covers: coversOf(j),
     waits: new Map([...waitsOf(j)].map(([key, { size }]) => [key, size])),
-    told: new Map([...j.all, ...f.doubts].map(({ id }) => [id, f.now])),
+    told: new Map([...j.all, ...j.answer.doubts].map(({ id }) => [id, f.now])),
     looked: f.now,
     stood: new Map(),
     open: [],
@@ -286,7 +286,9 @@ class Compare {
     for (const { market, missing, covers } of j.answer.rows) {
       const was = s.covers.get(market);
       const now = parse(covers);
-      if (missing !== 'small stop' || was === undefined || !s.told.has(`small stop:${market}`) || rung.has(market)) continue;
+      // One that needs no stop had one all the same, and somebody relied on it.
+      const known = missing === null || (missing === 'small stop' && s.told.has(`small stop:${market}`));
+      if (!known || was === undefined || rung.has(market)) continue;
       if (now * 1000n >= was * 999n || this.told(`covers:${market}:${pct(now, 0)}`)) continue;
       this.ring(market, `The stops of ${shortName(market)} cover only ${pct(now, 0)} of it now, not ${pct(was, 0)}.`);
     }
@@ -347,7 +349,7 @@ class Compare {
    * the consequence of that, so it is always said.
    */
   rest(): void {
-    for (const { id, what, market, words } of [...this.j.all, ...this.f.doubts])
+    for (const { id, what, market, words } of [...this.j.all, ...this.j.answer.doubts])
       if (!this.told(id, BY_ORDERS.has(what)) && (what === 'opens' || market === null || !this.rung.has(market)))
         ringFor(this.s, this.f.now, { market, words });
   }

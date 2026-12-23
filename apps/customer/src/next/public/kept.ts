@@ -12,6 +12,10 @@ export class Kept<T> {
     private readonly how: { clock: () => number; onNews: () => void },
   ) {}
 
+  /** It was asked for, and the answer isn't here yet. */
+  get isAsking(): boolean {
+    return this.asking;
+  }
   /** What is here is being read again. */
   get renewing(): boolean {
     return this.asking && this.value !== null;
@@ -44,13 +48,17 @@ export class Kept<T> {
   }
 }
 
-/** One of them for each name. */
+/**
+ * One of them for each name. `most`: so many are asked for at once. Another one waits until somebody asks for it again, so what nobody wants
+ * any more is never read, and holds up nobody.
+ */
 export class KeptBy<T> {
   private readonly all = new Map<string, Kept<T>>();
 
   constructor(
     private readonly ask: (name: string) => Promise<T>,
     private readonly how: { clock: () => number; onNews: () => void },
+    private readonly most = Infinity,
   ) {}
 
   get(name: string, goodFor: number): T | null {
@@ -61,6 +69,7 @@ export class KeptBy<T> {
     }
     // Those that grow old together are read again one after the other, so that what somebody waits for gets through.
     if (one.value !== null && [...this.all.values()].some(({ renewing }) => renewing)) return one.value;
+    if (!one.isAsking && [...this.all.values()].filter(({ isAsking }) => isAsking).length >= this.most) return one.value;
     return one.get(goodFor);
   }
 }

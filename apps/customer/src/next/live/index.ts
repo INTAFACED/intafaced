@@ -12,6 +12,7 @@ import { standing, whatIf } from './act';
 import { keeper } from './kept';
 import * as market from './market';
 import { createOrders } from './orders/engine';
+import { createSay } from './say';
 import { api, firstStep, userId, walletNow } from './services';
 import { derive } from './store';
 import { trades } from './trades';
@@ -99,6 +100,22 @@ const who: Live<Who> = derive((get): Known<Who> => {
 
 const kept = keeper(userId);
 const watchlist = kept<readonly MarketId[]>('watchlist', ['BTC-PERP', 'ETH-PERP', 'SOL-PERP']);
+/** What the last trade sized by its risk could lose: the size of a typed line that names none. */
+const lastRisk = kept<string | null>('last-risk', null);
+const say = createSay({
+  markets: market.markets,
+  quotes: market.quotes,
+  account: account.account,
+  positions: account.positions,
+  orders: account.orders,
+  holdings: account.holdings,
+  watchlist,
+  setting: (id) => orders.seen(id)?.leverage ?? null,
+  lastRisk: () => {
+    const now = lastRisk.read();
+    return 'value' in now ? now.value : null;
+  },
+});
 const LATER = 'Not read here yet.';
 
 const plug: Plug = {
@@ -133,9 +150,14 @@ const plug: Plug = {
   kept,
   preview: orders.preview,
   whatIf,
-  say: () => ({ draft: null, parts: [], problems: [], next: [] }),
+  say,
   review: orders.review,
-  send: orders.send,
+  send: (reviewed) =>
+    orders.send(reviewed).then((answer) => {
+      const { draft } = reviewed;
+      if (answer.result === 'accepted' && draft.do === 'open' && draft.size.in === 'risk') lastRisk.set(draft.size.amount);
+      return answer;
+    }),
 };
 const EVERYTHING = never<never>(LATER);
 const CHANGE = never<never>(LATER);

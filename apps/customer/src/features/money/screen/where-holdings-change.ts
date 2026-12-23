@@ -1,7 +1,8 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { formatAmount, mul, parseAmount, type Amount } from '@intafaced/money-math';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import type { VenueArrival, VenueBalance, VenueFill, VenuePosition } from '../../trade';
-import { PAR_ASSETS, collateralPar } from './standing';
+import { PAR_ASSETS } from './standing';
 
 export interface VenueMarketSides {
   symbol: string;
@@ -56,9 +57,6 @@ export type ProvenHistory = Map<string, { at: number; movements: readonly Moveme
 const ROUNDED_DOLLAR = parseAmount('0.000001');
 const ROUNDED_COIN = parseAmount('0.00000001');
 
-/** Futures dollars (`USDC-PERP`) are USDC: a move between the two accounts isn't listed, and a futures fill names plain USDC. */
-const coinOf = (asset: string): string => collateralPar(asset) ?? asset;
-
 function marketSides(
   fill: VenueFill,
   markets: ReadonlyMap<string, VenueMarketSides>,
@@ -75,9 +73,9 @@ function movementsByCoin(history: VenueHistory, markets: ReadonlyMap<string, Ven
   const move = (asset: string, at: string, by: Amount, position?: Movement['position']) => {
     if (by === 0n && !position) return;
     const movement: Movement = { at: Date.parse(at), by, ...(position ? { position } : {}) };
-    const known = byCoin.get(coinOf(asset));
+    const known = byCoin.get(coinName(asset));
     if (known) known.push(movement);
-    else byCoin.set(coinOf(asset), [movement]);
+    else byCoin.set(coinName(asset), [movement]);
   };
   for (const a of history.arrivals) move(a.asset, a.arrivedAt, parseAmount(a.amount));
   for (const d of history.departures) move(d.asset, d.leftAt, -(parseAmount(d.amount) + parseAmount(d.fee)));
@@ -141,14 +139,14 @@ export function venueHoldingsChange(input: {
 
   const endByCoin = new Map<string, Amount>();
   const addEnd = (asset: string, qty: Amount) => {
-    if (qty !== 0n) endByCoin.set(coinOf(asset), (endByCoin.get(coinOf(asset)) ?? 0n) + qty);
+    if (qty !== 0n) endByCoin.set(coinName(asset), (endByCoin.get(coinName(asset)) ?? 0n) + qty);
   };
   for (const b of input.balances) addEnd(b.asset, parseAmount(b.total));
   for (const v of input.vaults ?? []) addEnd(v.asset, parseAmount(v.equity));
 
   const open = new Map<string, { worth: Amount; result: Amount }>();
   for (const p of input.positions ?? []) {
-    const coin = coinOf(markets.get(p.symbol)?.quoteAsset ?? 'USDC');
+    const coin = coinName(markets.get(p.symbol)?.quoteAsset ?? 'USDC');
     const { worth, result } = open.get(coin) ?? { worth: 0n, result: 0n };
     const size = parseAmount(p.size);
     const now = mul(parseAmount(p.markPrice), size, 'ceil');
