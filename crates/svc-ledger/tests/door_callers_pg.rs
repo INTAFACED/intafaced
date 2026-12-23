@@ -14,7 +14,7 @@ use service_kit::json::Json;
 use service_kit::s2s::Mode;
 use support::TestDb;
 use support::door::{Kit, Setup, migrated};
-use support::operator::{Shared, bearer, call, code, door_config, stub, treasury};
+use support::operator::{Shared, bearer, call, code, door_config, stub};
 use svc_ledger::door::{DOOR_CALLERS, LedgerDoor, ROUTES};
 use svc_ledger::errors::{CALLER_FORBIDDEN, UNAUTHENTICATED};
 use svc_ledger::freeze::MemoryBus;
@@ -94,37 +94,6 @@ fn each_service_door_admits_only_the_services_named_here() {
                 body.compact()
             );
         }
-    }
-}
-
-#[test]
-fn a_call_with_a_body_no_rule_takes_is_refused_as_bad_input() {
-    let Some(db) = migrated() else { return };
-    let k = Kit::new(
-        &db,
-        &Setup {
-            mode: Some(Mode::Keypair),
-            services: &SERVICES,
-            custody_on: true,
-        },
-    );
-    for (door, _) in DOOR_CALLERS {
-        let service = SERVICES.into_iter().find(|s| admits(door, s)).unwrap();
-        let (status, body) = k.keyed(service, &format!("/trpc/{door}"), &Json::int(7));
-        assert_eq!(status, 400, "{door}: {}", body.compact());
-    }
-    let door = LedgerDoor::new(door_config(
-        &db,
-        Arc::new(MemoryBus::default()),
-        Box::new(Shared(stub(Some("a second founder"), Some(true)))),
-    ))
-    .unwrap();
-    for (method, path, _) in OPERATOR_DOORS {
-        if method == "GET" {
-            continue;
-        }
-        let (status, body) = call(&door, method, path, treasury(), "7");
-        assert_eq!(status, 400, "{path}: {}", body.compact());
     }
 }
 

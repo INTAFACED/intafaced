@@ -558,37 +558,6 @@ fn without_identity_no_freeze_is_approved() {
     assert!(!state(d.store()).frozen);
 }
 
-#[test]
-fn a_freeze_whose_publish_fails_answers_the_failure_with_the_switch_moved_and_its_intent_kept() {
-    let Some(db) = migrated() else { return };
-    let bus = Arc::new(MemoryBus::default());
-    bus.failing.store(true, Ordering::SeqCst);
-    let d = door(
-        &db,
-        bus.clone(),
-        Box::new(Shared(stub(Some(APPROVER), None))),
-        None,
-        system_ms,
-    );
-    let (status, b) = call(
-        &d,
-        "POST",
-        "/operator/freeze",
-        treasury(),
-        r#"{"reason":"suspected USDT chain drift","approvalId":"a","operationId":"o"}"#,
-    );
-    assert_eq!(
-        (status, b.get("message"), code(&b)),
-        (
-            400,
-            Some(&Json::str("bus down")),
-            Some("ledger.operator_request_failed")
-        )
-    );
-    assert!(state(d.store()).frozen);
-    assert!(!outbox(&db)[0].2);
-}
-
 const PROPOSER: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
 #[test]

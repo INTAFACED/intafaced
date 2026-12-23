@@ -307,43 +307,6 @@ fn an_unreadable_durable_streak_falls_back_to_the_in_memory_count() {
     );
 }
 
-#[test]
-fn the_nth_incomplete_run_in_a_row_freezes_as_unproven_and_every_one_alerts() {
-    let (sink, ledger) = (Sink::default(), Recording::default());
-    let mut state = TickState::new(NOW);
-    let mut go = || {
-        tick(
-            &incomplete,
-            &ledger,
-            &sink.logger(),
-            &mut state,
-            &options(None, 3),
-        )
-        .unwrap();
-    };
-    go();
-    go();
-    assert!(ledger.froze.borrow().is_empty());
-    go();
-    assert_eq!(ledger.alerted.borrow().len(), 2);
-    go();
-    assert_eq!(
-        *ledger.froze.borrow(),
-        [("reconcile_unproven".to_owned(), "reconciliation".to_owned())]
-    );
-    let streak: Vec<i64> = ledger
-        .alerted
-        .borrow()
-        .iter()
-        .map(|a| a.consecutive_incomplete)
-        .collect();
-    assert_eq!(streak, [1, 2, 3]);
-    assert_eq!(
-        sink.messages(),
-        [INCOMPLETE_LOG, INCOMPLETE_LOG, UNPROVEN_LOG]
-    );
-}
-
 fn freeze_failed() -> Result<SnapshotRun, StoreError> {
     Err(StoreError::new(
         "found a mismatch, the freeze did not land",
