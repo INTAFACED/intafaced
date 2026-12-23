@@ -1179,6 +1179,177 @@ fn usage_settle_is_svc_agents_own_sweep_and_charges_once() {
     );
 }
 
+fn today() -> String {
+    now().iso()[0..10].to_owned()
+}
+
+fn reviewed_session(w: &World, user: &str, refusals: usize) -> String {
+    let (session, window) = w.ran(user);
+    let mut c = w.db.client();
+    for n in 0..=refusals {
+        let (status, code) = if n == 0 {
+            ("executed", None)
+        } else {
+            ("refused", Some("agents.refused.task_not_allowed"))
+        };
+        c.execute(
+            "INSERT INTO agents.agent_actions (session_id, user_id, agent_id, sequence, kind, status, refusal_code,
+                                               user_message_key, hash)
+             VALUES ($1::text::uuid, $2::text, 'probe', $3::text::int, 'completion', $4::text::agents.action_status,
+                     $5::text, 'agents.test', md5($1::text || $3::text))",
+            &[&session, &user, &(n + 100).to_string(), &status, &code],
+        )
+        .unwrap();
+    }
+    w.settle(&session, &window).unwrap();
+    session
+}
+
+fn sealed_sum(w: &World, user: &str) -> Amount {
+    let t: String = w
+        .db
+        .client()
+        .query_one(
+            "SELECT coalesce(sum(w.charged_amount), 0)::text FROM agents.usage_windows w
+               JOIN agents.agent_sessions s ON s.id = w.session_id WHERE s.user_id = $1::text AND w.sealed_at IS NOT NULL",
+            &[&user],
+        )
+        .unwrap()
+        .get(0);
+    amt(&t)
+}
+
+#[test]
+fn the_dashboard_equals_the_stored_rows_and_test_runs_stay_out_unless_asked_for() {
+    let w = world_or_skip!(custodial_world());
+    reviewed_session(&w, USER, 3);
+    reviewed_session(&w, USER, 1);
+    reviewed_session(&w, OTHER, 5);
+    let mut c = w.db.client();
+    let agent: String = c
+        .query_one(
+            "INSERT INTO agents.own_agents (owner_id, template, name, create_key) VALUES ($1::text, 'blank', 'TEST helper', 'review:me')
+             RETURNING id::text",
+            &[&USER],
+        )
+        .unwrap()
+        .get(0);
+    c.execute(
+        "INSERT INTO agents.own_agent_test_runs (agent_id, owner_id, request_id, request_key, kind, tool, input_json, checks_json, effect_json)
+         VALUES ($1::text::uuid, $2::text, 'r1', 'agents:test-run:r1', 'dry_run', 'trade.quote', '{}', '[]', '{}')",
+        &[&agent, &USER],
+    )
+    .unwrap();
+    let counts: BTreeMap<String, i64> = c
+        .query("SELECT status::text, count(*) FROM agents.agent_actions WHERE user_id = $1::text GROUP BY 1", &[&USER])
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect();
+    let sealed = sealed_sum(&w, USER);
+    let (door, _, _db) = door_of(w);
+    let me = principal(&person(USER));
+    let range = |test: bool| {
+        let mut f = vec![("from", Json::str(today())), ("to", Json::str(today()))];
+        if test {
+            f.push(("includeTest", Json::Bool(true)));
+        }
+        Json::Object(f.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+    };
+    let live = data(&query(&door, "analytics.summary", &range(false), &me));
+    let totals = live.get("totals").unwrap();
+    let n = |k: &str| counts.get(k).copied().unwrap_or(0);
+    assert_eq!(live.get("includesTest"), Some(&Json::Bool(false)));
+    assert_eq!(totals.get("sessions"), Some(&Json::int(2)));
+    assert_eq!(
+        totals.get("actions"),
+        Some(&Json::int(n("executed") + n("refused") + n("failed")))
+    );
+    assert_eq!(totals.get("executed"), Some(&Json::int(n("executed"))));
+    assert_eq!(totals.get("refused"), Some(&Json::int(4)));
+    assert_eq!(totals.get("testRuns"), Some(&Json::Null));
+    let days = match live.get("days") {
+        Some(Json::Array(d)) => d.clone(),
+        _ => panic!(),
+    };
+    assert_eq!(days.len(), 1);
+    assert_eq!(days[0].get("day"), Some(&Json::str(today())));
+    let spend = match totals.get("spend") {
+        Some(Json::Array(s)) => s.clone(),
+        _ => panic!(),
+    };
+    assert_eq!(spend.len(), 1);
+    let spent = match spend[0].get("amount") {
+        Some(Json::String(a)) => amt(a),
+        _ => panic!(),
+    };
+    assert_eq!(spent, sealed);
+    assert!(spent > Amount::ZERO);
+    let with_test = data(&query(&door, "analytics.summary", &range(true), &me));
+    assert_eq!(
+        with_test.get("totals").unwrap().get("testRuns"),
+        Some(&Json::int(1))
+    );
+}
+
+#[test]
+fn usage_by_agent_user_and_task_each_add_up_to_the_sealed_windows() {
+    let w = world_or_skip!(custodial_world());
+    reviewed_session(&w, USER, 0);
+    reviewed_session(&w, USER, 0);
+    reviewed_session(&w, OTHER, 0);
+    let total = sealed_sum(&w, USER);
+    let (door, _, _db) = door_of(w);
+    let me = principal(&person(USER));
+    let usage = data(&query(
+        &door,
+        "usage.summary",
+        &Json::obj([("limit", Json::int(500))]),
+        &me,
+    ));
+    let rows = |k: &str| match usage.get(k) {
+        Some(Json::Array(a)) => a.clone(),
+        _ => panic!("{k}"),
+    };
+    let add = |rs: &[Json]| -> Amount {
+        rs.iter()
+            .map(|r| match r.get("amount") {
+                Some(Json::String(a)) => amt(a),
+                _ => panic!(),
+            })
+            .sum()
+    };
+    assert_eq!(usage.get("windowCount"), Some(&Json::int(2)));
+    assert_eq!(add(&rows("windows")), total);
+    assert_eq!(add(&rows("total")), total);
+    assert_eq!(rows("total").len(), 1);
+    for k in ["byAgent", "byUser", "byTask"] {
+        assert_eq!(add(&rows(k)), total, "{k}");
+    }
+    assert_eq!(rows("byUser")[0].get("key"), Some(&Json::str(USER)));
+    assert_eq!(rows("byUser")[0].get("windows"), Some(&Json::int(2)));
+    assert_eq!(rows("byTask")[0].get("key"), Some(&Json::str("plan")));
+    assert!(
+        rows("windows")
+            .iter()
+            .all(|r| r.get("state") == Some(&Json::str("settled")))
+    );
+    let page = data(&query(
+        &door,
+        "usage.summary",
+        &Json::obj([("limit", Json::int(1))]),
+        &me,
+    ));
+    assert_eq!(
+        match page.get("windows") {
+            Some(Json::Array(a)) => a.len(),
+            _ => 0,
+        },
+        1
+    );
+    assert_eq!(page.get("total"), usage.get("total"));
+}
+
 #[test]
 fn retry_publishes_a_settlement_lost_before_bus_acceptance() {
     struct FailOnce(AtomicUsize, FakeBus);

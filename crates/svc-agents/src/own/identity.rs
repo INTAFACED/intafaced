@@ -259,3 +259,24 @@ pub fn call(pool: &Pool, secret: &str, owner: &Owner<'_>, now: Instant) -> Resul
         ("expiresAt", Json::str(token.expires_at.iso())),
     ]))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_blank_or_out_of_range_lifetime_refuses() {
+        for bad in [
+            None,
+            Some(0),
+            Some(-1),
+            Some(OWN_TOKEN_LIFETIME_MAX_MINUTES + 1),
+        ] {
+            assert_eq!(
+                token_lifetime(bad).err().map(|r| r.code).as_deref(),
+                Some("agents.identity.lifetime_unset")
+            );
+        }
+        assert_eq!(token_lifetime(Some(60)), Ok(60));
+    }
+}

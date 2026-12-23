@@ -136,6 +136,21 @@ impl FakeLedger {
         *b.accounts.entry(available_account(user)).or_default() += amount;
         *b.accounts.entry(format!("rail:test:{FEE}")).or_default() -= amount;
     }
+    fn balance(&self, account: &str) -> Amount {
+        self.0
+            .lock()
+            .unwrap()
+            .accounts
+            .get(account)
+            .copied()
+            .unwrap_or(Amount::ZERO)
+    }
+    fn available(&self, user: &str) -> String {
+        format_amount(self.balance(&available_account(user)))
+    }
+    fn house(&self) -> String {
+        format_amount(self.balance(&format!("house:fees:agents:{FEE}")))
+    }
     fn totals(&self) -> String {
         format_amount(self.0.lock().unwrap().accounts.values().sum())
     }
@@ -806,6 +821,60 @@ fn an_unmetered_run_commits_the_real_cost_so_the_user_cap_accumulates() {
         "agents.spend_limit"
     );
     assert_eq!(w.provider.call_count(), before);
+}
+
+#[test]
+fn metering_off_does_not_call_the_provider_again_on_a_committed_hold_that_no_longer_fits() {
+    let w = world_or_skip!();
+    let worst = worst_of("plan", None);
+    w.cap(USER_A, &format_amount(worst), "off-replay-hold");
+    let session = w.open();
+    let x = w.rt(&w.gated, &w.gateway, &w.unbilled);
+    let before = w.provider.call_count();
+    let first = think(&x, &session.id, "off-committed", "plan").unwrap();
+    assert!(!first.metered);
+    assert_eq!(first.cost, Amount::ZERO);
+    assert_eq!(
+        refusal(think(&x, &session.id, "off-committed", "plan")).code,
+        "agents.spend_limit"
+    );
+    assert_eq!(w.provider.call_count(), before + 1);
+    let (r, usage) = expected_usage("plan", None);
+    let cost = cost_of(&r, usage);
+    let rows = w.holds_of(USER_A);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].1, "committed");
+    assert_eq!(rows[0].3, Some(cost));
+    assert_eq!(w.usage_rows(&session.id), 0);
+    assert_eq!(w.ledger.available(USER_A), "1000");
+    assert_eq!(w.ledger.house(), "0");
+}
+
+#[test]
+fn metering_off_repeats_a_request_id_only_after_a_new_hold_that_fits_the_committed_total() {
+    let w = world_or_skip!();
+    w.cap(USER_A, "1000", "off-replay-fits");
+    let session = w.open();
+    let x = w.rt(&w.gated, &w.gateway, &w.unbilled);
+    let before = w.provider.call_count();
+    let first = think(&x, &session.id, "off-fits", "plan").unwrap();
+    let second = think(&x, &session.id, "off-fits", "plan").unwrap();
+    assert!(!first.metered);
+    assert!(!second.metered);
+    assert_eq!(first.cost, Amount::ZERO);
+    assert_eq!(second.cost, Amount::ZERO);
+    assert_eq!(w.provider.call_count(), before + 2);
+    let (r, usage) = expected_usage("plan", None);
+    let cost = cost_of(&r, usage);
+    let rows = w.holds_of(USER_A);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(
+        rows.iter().map(|h| h.0.as_str()).collect::<Vec<_>>(),
+        ["off-fits", "off-fits:1"]
+    );
+    assert!(rows.iter().all(|h| h.1 == "committed"));
+    assert_eq!(rows[0].3.unwrap() + rows[1].3.unwrap(), cost + cost);
+    assert_eq!(w.usage_rows(&session.id), 0);
 }
 
 #[test]

@@ -238,7 +238,102 @@ fn s(v: &str) -> Json {
     Json::str(v)
 }
 
+fn n(v: i64) -> Json {
+    Json::int(v)
+}
+
+const USER_A: &str = "11111111-1111-4111-8111-111111111111";
+const USER_B: &str = "22222222-2222-4222-8222-222222222222";
 const GUARDRAIL: &str = r#"{"limits":{"maxActionsPerSession":1},"tools":[]}"#;
+
+fn insert_session(
+    w: &World,
+    user: &str,
+    agent: &str,
+    status: &str,
+    opened_at: &str,
+    actions: i32,
+) -> String {
+    let mut c = w.db.client();
+    let id: String = c
+        .query_one(
+            "INSERT INTO agents.agent_sessions (user_id, agent_id, guardrail, guardrail_version, status, opened_at, closed_at)
+             VALUES ($1::text, $2::text, $3::text::jsonb, 1, $4::text::agents.session_status, $5::text::timestamptz,
+                     CASE WHEN $4::text = 'closed' THEN $5::text::timestamptz END)
+             RETURNING id::text",
+            &[&user, &agent, &GUARDRAIL, &status, &opened_at],
+        )
+        .unwrap()
+        .get(0);
+    for sequence in 1..=actions {
+        c.execute(
+            "INSERT INTO agents.agent_actions (session_id, user_id, agent_id, sequence, kind, status, user_message_key, hash)
+             VALUES ($1::text::uuid, $2::text, $3::text, $4::int, 'tool_call'::agents.action_kind,
+                     'executed'::agents.action_status, 'agents.action.executed', $5::text)",
+            &[&id, &user, &agent, &sequence, &format!("hash-{id}-{sequence}")],
+        )
+        .unwrap();
+    }
+    id
+}
+
+fn ids(page: &Json) -> Vec<String> {
+    list(page, "items").iter().map(|i| text(i, "id")).collect()
+}
+
+fn ops_sessions(door: &AgentsDoor, input: &Json) -> (u16, Json) {
+    call(
+        door,
+        "ops.sessions",
+        input,
+        &signed(USER_A, &["admin:read"]),
+    )
+}
+
+fn mine(door: &AgentsDoor, user: &str, input: &Json) -> (u16, Json) {
+    call(door, "session.mine", input, &signed(user, &["agents:read"]))
+}
+
+#[test]
+fn a_caller_pages_past_500_of_their_own_sessions_and_never_sees_another_users() {
+    let w = world_or_skip!();
+    let door = w.door(Ops::unwired());
+    w.exec(&format!(
+        "INSERT INTO agents.agent_sessions (user_id, agent_id, guardrail, guardrail_version, status, opened_at)
+         SELECT '{USER_A}', 'navigator', '{GUARDRAIL}'::jsonb, 1, 'open'::agents.session_status,
+                timestamptz '2026-06-01T00:00:00.000Z' - (g || ' seconds')::interval
+           FROM generate_series(1, 501) AS g"
+    ));
+    let foreign = insert_session(
+        &w,
+        USER_B,
+        "navigator",
+        "open",
+        "2026-07-01T00:00:00.000Z",
+        0,
+    );
+    let first = data(&mine(&door, USER_A, &obj(&[("limit", n(500))])));
+    assert_eq!(ids(&first).len(), 500);
+    assert!(!ids(&first).contains(&foreign));
+    let cursor = text(&first, "nextCursor");
+    let second = data(&mine(
+        &door,
+        USER_A,
+        &obj(&[("limit", n(500)), ("cursor", s(&cursor))]),
+    ));
+    assert_eq!(ids(&second).len(), 1);
+    assert_ne!(ids(&second)[0], foreign);
+    assert_eq!(second.get("nextCursor"), Some(&Json::Null));
+    let page = data(&ops_sessions(
+        &door,
+        &obj(&[("limit", n(10)), ("userId", s(USER_A))]),
+    ));
+    assert!(
+        list(&page, "items")
+            .iter()
+            .all(|r| text(r, "userId") != USER_B)
+    );
+}
 
 const ALERT_OPERATOR: &str = "51515151-5151-4151-8151-515151515151";
 

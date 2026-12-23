@@ -389,6 +389,38 @@ fn roles_make_deny_win_over_allow() {
 }
 
 #[test]
+fn roles_replay_a_retried_change_once_and_refuse_a_stale_or_skipped_change() {
+    let w = world_or_skip!();
+    assert_eq!(
+        w.grant(ANA, "runner", true, false, 1)
+            .unwrap()
+            .get("replayed"),
+        Some(&Json::Bool(false))
+    );
+    assert_eq!(
+        w.grant(ANA, "runner", true, false, 1)
+            .unwrap()
+            .get("replayed"),
+        Some(&Json::Bool(true))
+    );
+    assert_eq!(
+        code(w.grant(ANA, "runner", false, false, 1)),
+        "agents.team_change_stale"
+    );
+    assert_eq!(
+        code(w.grant(ANA, "runner", false, false, 3)),
+        "agents.team_change_stale"
+    );
+    let rows = w.rows(&format!("SELECT idempotency_key, version FROM agents.team_role_grants WHERE member_user_id = '{ANA}'"));
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0].get::<_, String>(0),
+        format!("agents:role:{BUSINESS}:{ANA}:runner:1")
+    );
+    assert_eq!(rows[0].get::<_, i32>(1), 1);
+}
+
+#[test]
 fn roles_change_only_by_a_business_admin_or_non_signing_admin_and_an_unknown_role_refuses() {
     let w = world_or_skip!();
     let as_ana = |w: &World| {
@@ -463,6 +495,23 @@ fn pool_refuses_a_blank_or_zero_limit_an_allocation_above_it_a_non_member_and_an
         "agents.fee_asset_unset"
     );
     assert!(w.rows("SELECT 1 FROM agents.team_pools").is_empty());
+}
+
+#[test]
+fn pool_keys_change_n_as_agents_pool_business_n_and_replays_it_once() {
+    let w = world_or_skip!();
+    w.pool_set("5", &[(ANA, "2")], 1).unwrap();
+    let again = w.pool_set("5", &[(ANA, "2")], 1).unwrap();
+    assert_eq!(
+        (again.get("ok"), again.get("replayed")),
+        (Some(&Json::Bool(true)), Some(&Json::Bool(true)))
+    );
+    assert_eq!(
+        code(w.pool_set("6", &[(ANA, "2")], 1)),
+        "agents.team_change_stale"
+    );
+    let key: String = w.rows("SELECT idempotency_key FROM agents.team_pools")[0].get(0);
+    assert_eq!(key, format!("agents:pool:{BUSINESS}:1"));
 }
 
 #[test]
