@@ -321,9 +321,11 @@ const darkMarks: MarkSource = {
     };
   },
 };
-const alertMarks: MarkSource = env.TRADE_URL
-  ? createTradeHttpMarkSource({ baseUrl: env.TRADE_URL, marketsLimit: env.NOTIFY_MARKETS_LIST_LIMIT })
-  : darkMarks;
+const venueMarks = env.TRADE_URL ? createVenueHttpMarkSource({ baseUrl: env.TRADE_URL }) : null;
+const ownMarketMarks =
+  env.TRADE_URL && venueMarks
+    ? createTradeHttpMarkSource({ baseUrl: env.TRADE_URL, venue: venueMarks, marketsLimit: env.NOTIFY_MARKETS_LIST_LIMIT })
+    : null;
 const whaleAllow = parseWhaleFlowAllowlist(env.NOTIFY_WHALE_FLOW_ALLOWLIST);
 const whaleMarks: MarkSource =
   env.TRADE_URL && whaleAllow.length > 0
@@ -345,7 +347,7 @@ await sql`SELECT 1 FROM notify.alert_webhook_deliveries LIMIT 1`.catch((cause) =
 });
 const alerts = new AlertService(
   new PostgresAlertStore(sql),
-  alertMarks,
+  ownMarketMarks ?? darkMarks,
   notify,
   whaleMarks,
   {
@@ -361,12 +363,12 @@ const alerts = new AlertService(
   new PostgresAlertTriggerLog(sql),
   { webhooks: alertWebhooks, policy: webhookPolicy },
 );
-alerts.attachVenueMarks(env.TRADE_URL ? createVenueHttpMarkSource({ baseUrl: env.TRADE_URL }) : darkVenueMarks);
+alerts.attachVenueMarks(venueMarks ?? darkVenueMarks);
 const watchRules = new WatchRuleService(
   alerts,
   new PostgresWatchRuleStore(sql),
   createIdentityWatchlistsClient({ identityUrl: process.env.IDENTITY_URL, secret: process.env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
-  async () => (alertMarks.marketIdsBySymbol ? alertMarks.marketIdsBySymbol() : null),
+  async () => (ownMarketMarks ? ownMarketMarks.watchableIdsBySymbol() : null),
 );
 let telegramSweepPasses = 0;
 let lastTelegramSweepAt: string | null = null;

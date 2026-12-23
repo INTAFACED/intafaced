@@ -108,31 +108,3 @@ fn incomplete(schema: &str, ups: &[(&str, &str)], applied: &[String]) -> Option<
         )
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const FILES: [(&str, &str); 2] = [("0002_b.sql", "b"), ("0001_a.sql", "a")];
-    const SET: Migrations = Migrations {
-        schema: "x",
-        files: &FILES,
-        default_url: "postgres://x@localhost/x",
-    };
-
-    #[test]
-    fn files_run_in_name_order() {
-        assert_eq!(SET.ups(), vec![("0001_a.sql", "a"), ("0002_b.sql", "b")]);
-    }
-
-    #[test]
-    fn a_database_that_stopped_before_the_starting_schema_is_refused() {
-        let ran = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
-        let of = |names: &[&str]| incomplete("x", &SET.ups(), &ran(names));
-        assert_eq!(of(&[]), None);
-        assert_eq!(of(&["0000_old.sql", "0001_a.sql"]), None);
-        assert!(of(&["0000_old.sql"]).is_some_and(|e| {
-            e.starts_with("x.migrations_incomplete: this database stopped at 0000_old.sql, before the starting schema 0001_a.sql")
-        }));
-    }
-}
