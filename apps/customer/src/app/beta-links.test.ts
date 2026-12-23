@@ -81,10 +81,7 @@ const PARKED = [
   '/uc/withdraw',
   '/trade/account',
   '/pay/bills',
-  '/partner',
-  '/lab',
   '/fees',
-  '/rulebook',
   '/uc/recharge',
 ];
 const VENUE = ['/trade/positions', '/trade/account', '/trade/futures?open=account', '/fees'];

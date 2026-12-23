@@ -57,9 +57,7 @@ async function blockerOn(path: string) {
 const waitsForOf = (id: string) => features.find((feature) => feature.id === id)?.waitsFor;
 
 describe('a blocked room names what it waits for', () => {
-  it.each([
-    ['/uc/withdraw/address', 'withdraw'],
-  ])('%s names its row %s and its reason', async (path, id) => {
+  it.each([['/uc/withdraw/address', 'withdraw']])('%s names its row %s and its reason', async (path, id) => {
     const note = await blockerOn(path);
     expect(note?.getAttribute('data-room-blocker')).toBe(id);
     expect(note?.getAttribute('role')).toBe('note');

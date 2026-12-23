@@ -241,7 +241,6 @@ export function DetailSheet({
   modeWords,
   refusalWords,
   onSession,
-  onCoach,
   onChain,
   onClose,
 }: {
@@ -254,7 +253,6 @@ export function DetailSheet({
   modeWords: (mode: string | null) => string;
   refusalWords: (code: string) => string;
   onSession: (agentId: string) => void;
-  onCoach: () => void;
   onChain: () => void;
   onClose: () => void;
 }) {
@@ -280,12 +278,6 @@ export function DetailSheet({
     foot = (
       <PressKey lime off={!g?.enabled} onPress={() => onSession(agent.id)}>
         {old.t('openSession')}
-      </PressKey>
-    );
-  else if (agent.tab === 'Coach')
-    foot = (
-      <PressKey lime onPress={onCoach}>
-        {old.t('openCoach')}
       </PressKey>
     );
   else if (parked)

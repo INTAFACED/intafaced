@@ -231,28 +231,9 @@ export const moreCopy = areaCopy({
 
 export const moreRooms = areaRooms('more', moreCopy, [
   { path: '/more', title: 'More', description: 'Explore the rest of INTAFACED', door: 'More', area: 'more', screen: 'more' },
-  {
-    path: '/academy/:slug',
-    title: 'Academy reader',
-    description: 'Read a learning path',
-    door: 'More',
-    area: 'more',
-    hidden: true,
-    kit: true,
-  },
-  {
-    path: '/learn',
-    title: 'Learn',
-    description: 'Courses and lessons from the Academy',
-    door: 'More',
-    area: 'more',
-    alias: '/help?at=learn',
-    inPlace: true,
-  },
   ...(
     [
       ['agents', 'Agents', 'Your agent fleet'],
-      ['mining', 'Mining', 'Pool activity and payouts'],
       ['support', 'Support', 'Tickets and published answers'],
     ] as const
   ).map(([slug, title, description]) => ({
@@ -313,33 +294,6 @@ export const moreRooms = areaRooms('more', moreCopy, [
     path: '/support/tickets/:ticketId',
     title: 'Support request',
     description: 'Tickets and published answers',
-    door: 'More',
-    area: 'more',
-    hidden: true,
-  },
-  {
-    path: '/mining/workers',
-    kit: true,
-    title: 'Mining workers',
-    description: 'Pool activity and payouts',
-    door: 'More',
-    area: 'more',
-    hidden: true,
-  },
-  {
-    path: '/mining/rewards',
-    kit: true,
-    title: 'Mining rewards',
-    description: 'Pool activity and payouts',
-    door: 'More',
-    area: 'more',
-    hidden: true,
-  },
-  {
-    path: '/mining/status',
-    kit: true,
-    title: 'Mining status',
-    description: 'Pool activity and payouts',
     door: 'More',
     area: 'more',
     hidden: true,

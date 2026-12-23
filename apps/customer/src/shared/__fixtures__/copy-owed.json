@@ -912,7 +912,6 @@
         "section_rate_limits",
         "section_reference",
         "section_rest",
-        "section_sandbox",
         "section_sdks",
         "section_status",
         "section_support",
@@ -1075,28 +1074,6 @@
         "walletPasskeyStepStopped",
         "walletRejected",
         "walletSecondStepExpired"
-      ]
-    },
-    "public.invitation": {
-      "es,fr": [
-        "referralRefused",
-        "refusalAlreadySet",
-        "refusalCycle",
-        "refusalDepth",
-        "refusalSelf",
-        "refusalWindowClosed",
-        "refusalWindowNotSet",
-        "tagBusy",
-        "tagChecking",
-        "tagCounted",
-        "tagInvalid",
-        "tagOff",
-        "tagRefused",
-        "tagRefusedBody",
-        "tagRevoked",
-        "tagSeen",
-        "tagUnknown",
-        "windowUnset"
       ]
     },
     "trade.desk": {

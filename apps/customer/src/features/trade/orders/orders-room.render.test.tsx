@@ -238,3 +238,86 @@ it.each([
   act(() => root.unmount());
   vi.useRealTimers();
 });
+
+// Catches: the order detail printing the refusal of a read the exchange's request limit holds, internal call and all, and never
+// asking again (#16789); the text is a valid string from another service, so no type, schema or lint sees it.
+it.each(['by itself', 'on Refresh'])('an order the request limit holds says so in plain words, and loads %s', async (how) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const id = `0x${'cd'.repeat(16)}`;
+  const asOf = '2026-11-15T00:00:00Z';
+  const read = (value: unknown) => async () => ({ ok: true, data: { venueId: 'hyperliquid', asOf, value } });
+  const heldFor = (call: string) => ({
+    ok: false,
+    reason: 'unreachable',
+    status: 503,
+    code: 'trade.venue.venue_down',
+    message: `info ${call} not sent: the venue's rate limit holds reads for 10 s more`,
+    retryAfterSeconds: 10,
+  });
+  const order = {
+    venueOrderId: '22',
+    venueClientOrderId: id,
+    symbol: 'ETH-PERP',
+    side: 'sell',
+    type: 'limit',
+    timeInForce: 'GTC',
+    price: '1620',
+    amount: '0.5',
+    filled: '0',
+    remaining: '0.5',
+    averagePrice: null,
+    status: 'open',
+    locked: '0',
+    lockedAsset: 'USDC',
+    reduceOnly: false,
+  };
+  const ours = { venueName: 'TEST venue', placedAt: asOf, origin: 'user', amendments: [], builderFee: null };
+  const orderRecord = vi.fn(async (): Promise<unknown> => ({ ok: true, data: ours }));
+  orderRecord.mockResolvedValueOnce(heldFor('historicalOrders'));
+  const fills = vi.fn(async (): Promise<unknown> => read([])());
+  fills.mockResolvedValueOnce(heldFor('userFillsByTime'));
+  const venue = { orderByClientId: read(order), orderRecord, fills, markets: read([]) };
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const passFakeTime = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const onwards = async () => {
+    if (how === 'by itself') return passFakeTime(10_000);
+    const refresh = [...host.querySelectorAll('[data-testid="venue-orders-held"] button')].find((b) => b.textContent === 'Refresh');
+    act(() => (refresh as HTMLButtonElement).click());
+    await passFakeTime(0);
+  };
+  try {
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ userId: 'u-1', api }}>
+          <TestVenueProvider owner="0x1111111111111111111111111111111111111111" api={venue}>
+            <VenueOrdersPanel
+              path="/trade/orders?product=venue"
+              owner="0x1111111111111111111111111111111111111111"
+              status={{ test: true, venue: { displayName: 'TEST venue' } } as never}
+              order={id}
+            />
+          </TestVenueProvider>
+        </TestSessionProvider>,
+      ),
+    );
+    await passFakeTime(0);
+    expect(host.textContent).toContain('The exchange is limiting requests');
+    expect(host.textContent).toContain('after a wait of 10 seconds');
+    expect(host.textContent).not.toMatch(/not sent|historicalOrders/);
+    expect(host.querySelector('[data-testid="venue-order"]')).toBeNull();
+
+    // The order is there once its record is; its fills are still held, and say the same, never that there are none.
+    await onwards();
+    expect(host.querySelector('[data-testid="venue-order-facts"]')?.textContent).toContain('1,620');
+    expect(host.querySelector('[data-testid="venue-order"] [data-testid="venue-orders-held"]')).not.toBeNull();
+    expect(host.textContent).not.toMatch(/not sent|userFillsByTime/);
+
+    await onwards();
+    expect(host.querySelector('[data-testid="venue-orders-held"]')).toBeNull();
+    expect(host.querySelector('[data-testid="venue-order"]')).not.toBeNull();
+  } finally {
+    act(() => root.unmount());
+    vi.useRealTimers();
+  }
+});

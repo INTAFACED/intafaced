@@ -7,7 +7,7 @@ import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
 import { unitOf } from '../screen/records/figures';
 import { usePreferences } from '../../../shared/preferences';
-import { useResource } from '../../../shared/resource';
+import { held, useResource } from '../../../shared/resource';
 import { stamp } from '../../../shared/time';
 import { TRADE_HISTORY_HREF } from '../../../shared/trade-history';
 import { Button, DataTable, EmptyState, Failure, Loading, Page } from '../../../shared/ui';
@@ -16,6 +16,7 @@ import { useVenueMode } from '../use-venue-mode';
 import { sendOneCancel } from '../screen/futures/cancel-one';
 import { useOrderDrop } from '../screen/futures/order-drop';
 import {
+  heldReadSeconds,
   type VenueFill,
   type VenueHistoryPage,
   type VenueHistoryQuery,
@@ -37,6 +38,7 @@ import {
   word,
   type ActionResult,
 } from '../venue/VenueKit';
+import { READS_HELD } from '../venue/poll';
 import { useVenueRead } from '../venue/shared-read';
 import { venueCopy } from '../venue/venue-copy';
 import { groupVenueFillsByOrder } from '../venue/venue-fill-groups';
@@ -55,6 +57,45 @@ import { deskName } from '../venue/desk-name';
 import { useAlikeNames } from '../venue/live-listing';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
+
+/** The wallet's own reader says a read is held, but not for how long, so the page picks its own wait. */
+const HELD_ASK_AGAIN_SECONDS = 5;
+
+function limitWaitSeconds(failure: Refusal): number | null {
+  return failure.code === READS_HELD ? HELD_ASK_AGAIN_SECONDS : heldReadSeconds(failure);
+}
+
+function askAgainAfterLimit(failure: Refusal): number | null {
+  const seconds = limitWaitSeconds(failure);
+  return seconds === null ? null : seconds * 1000;
+}
+
+function ReadFailure({
+  failure,
+  retry,
+  asksAgain = true,
+  polledMs,
+}: {
+  failure: Refusal;
+  retry: () => void;
+  asksAgain?: boolean;
+  polledMs?: number;
+}) {
+  const { t } = venueOrdersCopy.useCopy();
+  const seconds = limitWaitSeconds(failure);
+  if (seconds === null) return <Failure result={failure} retry={retry} />;
+  return (
+    <div className="lt-refusal" role="status" data-testid="venue-orders-held">
+      <h3 className="lt-refusal-title">{t('heldTitle')}</h3>
+      <p className="lt-refusal-body">
+        {t(asksAgain ? 'heldAsksAgain' : 'heldRefresh', { count: polledMs === undefined ? seconds : polledMs / 1000 })}
+      </p>
+      <Button variant="secondary" onClick={retry}>
+        {t('refresh')}
+      </Button>
+    </div>
+  );
+}
 
 /** External: How the records room lays the orders out: the chosen order in its side pane, and the market each open order waits against. */
 export type OrdersLayout = {
@@ -250,7 +291,7 @@ function VenueOpenOrders({ ctx, records }: { ctx: VenueRoomContext; records?: Or
       <OutcomeLine result={cancelResult} owner={owner} />
       {drop.review}
       {read.data === null && read.failure === null ? <Loading label={t('viewOpen')} /> : null}
-      {read.failure !== null ? <Failure result={read.failure} retry={read.reload} /> : null}
+      {read.failure !== null ? <ReadFailure failure={read.failure} retry={read.reload} polledMs={VENUE_POLL_MS} /> : null}
       {read.data !== null ? (
         read.data.value.length === 0 ? (
           <p className="lt-muted">{t('noneOpen')}</p>
@@ -352,7 +393,7 @@ function VenueHistory({ path, ctx, records }: { path: string; ctx: VenueRoomCont
   const labelDraft = draft.base === params.label ? draft.value : params.label;
   const labelBad = labelDraft.trim() !== '' && !ORDER_LABEL.test(labelDraft.trim());
   const key = `venue-history:${owner}:${search}:${round}`;
-  const { resource } = useResource((signal) => api.orderHistory(owner, historyQuery(params, null), signal), key);
+  const { resource } = useResource((signal) => api.orderHistory(owner, historyQuery(params, null), signal), key, askAgainAfterLimit);
   const [more, setMore] = useState<{ key: string; state: HistoryState } | null>(null);
   const refused = (failure: Refusal): HistoryState =>
     failure.code === 'trade.invalid_filter' || failure.code === 'trade.order_label_invalid'
@@ -474,7 +515,9 @@ function VenueHistory({ path, ctx, records }: { path: string; ctx: VenueRoomCont
           <p>{state.words}</p>
         </div>
       ) : null}
-      {state.status === 'failed' ? <Failure result={state.failure} retry={() => setRound((n) => n + 1)} /> : null}
+      {state.status === 'failed' ? (
+        <ReadFailure failure={state.failure} retry={() => setRound((n) => n + 1)} asksAgain={state === first} />
+      ) : null}
       {state.status === 'ready' ? (
         state.rows.length === 0 ? (
           <p className="lt-muted">{t('none')}</p>
@@ -568,19 +611,23 @@ function VenueExecutions({ ctx, records }: { ctx: VenueRoomContext; records?: Or
   const api = useVenueApi();
   const time = useDayTime();
   const [round, setRound] = useState(0);
-  const { resource } = useResource(async (signal) => {
-    const [fills, liqs] = await Promise.all([api.fills(owner, new Date(0).toISOString(), signal), api.liquidations(owner, signal)]);
-    if (!fills.ok) return fills;
-    const rows: ExecutionRow[] = fills.data.value.map((fill) => ({ kind: 'trade', at: fill.filledAt, fill }));
-    if (liqs.ok) {
-      for (const l of liqs.data.value) {
-        const side = l.side === 'long' ? 'sell' : 'buy';
-        for (const part of l.parts) rows.push({ kind: 'liquidation', at: part.liquidatedAt, symbol: l.symbol, side, part });
+  const { resource } = useResource(
+    async (signal) => {
+      const [fills, liqs] = await Promise.all([api.fills(owner, new Date(0).toISOString(), signal), api.liquidations(owner, signal)]);
+      if (!fills.ok) return fills;
+      const rows: ExecutionRow[] = fills.data.value.map((fill) => ({ kind: 'trade', at: fill.filledAt, fill }));
+      if (liqs.ok) {
+        for (const l of liqs.data.value) {
+          const side = l.side === 'long' ? 'sell' : 'buy';
+          for (const part of l.parts) rows.push({ kind: 'liquidation', at: part.liquidatedAt, symbol: l.symbol, side, part });
+        }
       }
-    }
-    rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-    return { ok: true as const, data: { venueId: fills.data.venueId, asOf: fills.data.asOf, rows } };
-  }, `venue-executions:${owner}:${round}`);
+      rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+      return { ok: true as const, data: { venueId: fills.data.venueId, asOf: fills.data.asOf, rows } };
+    },
+    `venue-executions:${owner}:${round}`,
+    askAgainAfterLimit,
+  );
 
   return (
     <section data-testid="venue-executions">
@@ -591,7 +638,7 @@ function VenueExecutions({ ctx, records }: { ctx: VenueRoomContext; records?: Or
         </a>
       </p>
       {resource.status === 'loading' ? <Loading label={t('viewExecutions')} /> : null}
-      {resource.status === 'failed' ? <Failure result={resource.failure} retry={() => setRound((n) => n + 1)} /> : null}
+      {resource.status === 'failed' ? <ReadFailure failure={resource.failure} retry={() => setRound((n) => n + 1)} /> : null}
       {resource.status === 'ready' ? (
         resource.data.rows.length === 0 ? (
           <p className="lt-muted">{t('noneExecutions')}</p>
@@ -768,17 +815,27 @@ function VenueOrderBody({
   const time = useDayTime();
   const [round, setRound] = useState(0);
   const key = `${owner}:${clientOrderId}:${round}`;
-  const order = useResource((signal) => api.orderByClientId(owner, clientOrderId, signal), `venue-order:${key}`).resource;
-  const record = useResource(async (signal) => {
-    const ours = await api.orderRecord(owner, clientOrderId, signal);
-    if (!ours.ok) return ours;
-    const read = await api.fills(owner, ours.data.placedAt ?? new Date(0).toISOString(), signal);
-    const fills: Read<VenueFill[]> = read.ok
-      ? { status: 'ready', data: read.data.value.filter((f) => f.venueClientOrderId === clientOrderId) }
-      : { status: 'failed', failure: read };
-    return { ok: true as const, data: { ours: ours.data, fills } };
-  }, `venue-order-record:${key}`).resource;
-  const markets = useResource((signal) => api.markets(signal), `venue-markets:${round}`).resource;
+  const order = useResource(
+    (signal) => api.orderByClientId(owner, clientOrderId, signal),
+    `venue-order:${key}`,
+    askAgainAfterLimit,
+  ).resource;
+  const record = useResource(
+    (signal) => api.orderRecord(owner, clientOrderId, signal),
+    `venue-order-record:${key}`,
+    askAgainAfterLimit,
+  ).resource;
+  const since = record.status === 'ready' ? (record.data.placedAt ?? new Date(0).toISOString()) : null;
+  const fills: Read<VenueFill[]> = useResource<VenueFill[]>(
+    async (signal) => {
+      if (since === null) return held<VenueFill[]>();
+      const read = await api.fills(owner, since, signal);
+      return read.ok ? { ok: true, data: read.data.value.filter((f) => f.venueClientOrderId === clientOrderId) } : read;
+    },
+    `venue-order-fills:${key}:${since ?? ''}`,
+    askAgainAfterLimit,
+  ).resource;
+  const markets = useResource((signal) => api.markets(signal), `venue-markets:${round}`, askAgainAfterLimit).resource;
   const retry = () => setRound((n) => n + 1);
   const missing = (
     <div className="lt-stack orders-panel" data-testid="venue-orders-panel">
@@ -791,11 +848,12 @@ function VenueOrderBody({
     </div>
   );
   if (order.status === 'loading' || record.status === 'loading') return sheet(<Loading label={t('historyTitle')} />);
-  if (order.status === 'failed') return sheet(<Failure result={order.failure} retry={retry} />);
+  if (order.status === 'failed') return sheet(<ReadFailure failure={order.failure} retry={retry} />);
   if (!order.data.value || (record.status === 'failed' && record.failure.code === 'trade.venue_order_not_found')) return missing;
-  if (record.status === 'failed') return sheet(<Failure result={record.failure} retry={retry} />);
+  if (record.status === 'failed') return sheet(<ReadFailure failure={record.failure} retry={retry} />);
+  if (fills.status === 'loading') return sheet(<Loading label={t('historyTitle')} />);
   const o = order.data.value;
-  const { ours, fills } = record.data;
+  const ours = record.data;
   const market = markets.status === 'ready' ? markets.data.value.find((m) => m.symbol === o.symbol) : undefined;
   const quote = market ? market.quoteAsset : '';
   const base = deskName(o.symbol.split('-')[0] ?? '');
@@ -835,7 +893,7 @@ function VenueOrderBody({
         {o.trigger ? <TriggerRows order={o} average={average} ended={ended} base={base} quote={quote} time={time} /> : null}
       </dl>
       <h3>{t('fills')}</h3>
-      {fills.status === 'failed' ? <Failure result={fills.failure} retry={retry} /> : null}
+      {fills.status === 'failed' ? <ReadFailure failure={fills.failure} retry={retry} /> : null}
       {fills.status === 'ready' ? (
         fills.data.length === 0 ? (
           <EmptyFills filled={o.filled} />

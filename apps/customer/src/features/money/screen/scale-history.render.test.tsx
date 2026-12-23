@@ -487,3 +487,47 @@ it('averages a choppy market and says so, and leaves a calm one as it traded', (
   expect(calm.said).not.toContain('Average, then');
   expect(calm.line.match(/[Ll]/g)).toHaveLength(167);
 });
+
+// Catches: a coin that stood at two prices 1% apart drawn as peaks over the full height, its year as a barcode, and a calm coin made flat.
+it('draws a step between two prices at its true size, over a day and over a year, and keeps the full height for real moves', () => {
+  const draw = (slots: number, step: number, closeAt: (i: number) => string | null) => {
+    const view = document.createElement('div');
+    view.innerHTML = renderToStaticMarkup(
+      <HistoryChart
+        kind="market"
+        label="Price"
+        quote="USD"
+        interval={step}
+        points={Array.from({ length: slots }, (_, i) => ({ at: `t${i}`, time: i * step, value: closeAt(i) }))}
+      />,
+    );
+    const line = view.querySelector('[data-line]')?.getAttribute('d') ?? '';
+    const heights = [...line.matchAll(/[ML][\d.]+ ([\d.]+)/g)].map((m) => Number(m[1]));
+    return {
+      share: Math.max(...heights) - Math.min(...heights),
+      shade: [...(view.querySelector('path[opacity=".1"]')?.getAttribute('d') ?? '').matchAll(/[ML]([\d.]+) ([\d.]+)/g)].map((m) => ({
+        x: Number(m[1]),
+        y: Number(m[2]),
+      })),
+      labels: [...view.querySelectorAll('.app-scale__values span')].map((el) => el.textContent),
+      said: view.textContent,
+    };
+  };
+  const minutes = 300_000,
+    day = 86_400_000;
+  const traded = (i: number) => i % 5 === 0 || i === 287;
+  const today = draw(288, minutes, (i) => (traded(i) ? (i % 100 < 50 ? '4.5342' : '4.5795') : null));
+  expect(today.share).toBeLessThan(20);
+  expect(today.labels).toEqual(['4.5795', '4.5342']);
+  const levels = ['4.6714', '4.6252', '4.5795', '4.5342'];
+  const year = draw(365, day, (i) => (i === 180 ? '4.7652' : (levels[Math.floor(i / 122) + (i % 2)] ?? null)));
+  expect(year.said).toContain('Average, then last trade. Shade: every trade.');
+  expect(year.share).toBeLessThan(18);
+  // The one wide day is shaded in its own part of the year, a sixteenth, and in no part beside it.
+  const top = Math.min(...year.shade.map((p) => p.y));
+  const wide = year.shade.filter((p) => p.y === top).map((p) => p.x);
+  expect(Math.max(...wide) - Math.min(...wide)).toBeLessThan(65);
+  const real = draw(288, minutes, (i) => (100 + Math.sin(i / 40) / 2 + (i % 2) / 100).toFixed(4));
+  expect(real.said).not.toContain('Average, then');
+  expect(real.share).toBeGreaterThan(80);
+});

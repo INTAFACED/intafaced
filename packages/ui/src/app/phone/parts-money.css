@@ -524,9 +524,13 @@
 .app-pnlhero .app-figs dd[data-part='known'] {
   font-size: var(--app-t-label);
   line-height: var(--app-lh-label);
-  white-space: normal;
 }
-.app-pnlhero .app-figs dd[data-part='known'] > * {
+/* a sentence in a figure's place wraps in its own column; an amount, always an element of its own, stays whole */
+.app-pnlhero .app-figs dd {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.app-pnlhero .app-figs dd > * {
   white-space: nowrap;
 }
 /* one column can hold a second line, so every column starts at the top */

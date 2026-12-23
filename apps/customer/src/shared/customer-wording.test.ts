@@ -9,7 +9,6 @@ import '../features/money/card-depth-copy';
 import '../features/money/transfer-depth-copy';
 import '../features/money/money-refusal-copy';
 import '../features/more/copy';
-import '../features/more/academy-grant-copy';
 import '../features/more/agents-session-copy';
 import '../features/more/support-events-copy';
 import '../features/account/copy';
@@ -73,7 +72,6 @@ const CHECKED = new Set([
   'customer.money.refusals',
   'customer.more',
   'customer.more.parts',
-  'academy-grant',
   'more.agentSessions',
   'customer.supportEvents',
   'customer.account',
