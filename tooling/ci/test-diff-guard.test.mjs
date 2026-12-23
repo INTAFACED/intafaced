@@ -83,6 +83,12 @@ test('checks 2-4: fewer assertions, a weaker matcher, a deleted test whose sourc
     'lint/oxlint-plugin-garden/rules',
     'beta/beta-host',
     'infra/backup/pg-backup',
+    'ci/hl-funding-workflows',
+    'ci/app-token',
+    'ci/main-base',
+    'scripts/local-test-seed',
+    'ci/compose-ports',
+    'ci/a-new-one',
   ])
     eq(own(`tooling/${lock}.test.mjs`), 1, `a guard's own test is judged like the product's: ${lock}`);
   eq(own('services/svc-ledger/src/post.test.ts'), 1, 'and so is a product test');

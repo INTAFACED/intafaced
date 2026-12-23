@@ -35,12 +35,11 @@ const BROWSER_TOLERANCE = /\b(maxDiffPixels|maxDiffPixelRatio|threshold)\s*:\s*(
 export const UNDECLARED_HINT =
   'If a change is intended, say why in the PR description on a line starting "Test-change:", then re-run the Rules from main job: an edit to the description starts no CI run.';
 export const DECLARED = /^\s*Test-change:\s*\S.{7,}$/m;
-// The factory's own tests go with what they test, and need no line (Nino, 23 Dec 2026, project-state#5338). One that guards
-// money, sign-in, permissions, secrets, the launch or main is judged like the product's.
-const OWN = /^(?:tooling|\.github)\//;
-const LOCK =
-  /^tooling\/(?:lint|beta|infra)\/|hook|money|ledger|custody|secret|gitleaks|kill-?switch|screening|boundary|migration|journey|launch|critical|seal|verdict|trust|workflow-writes|diff-guard|rules-from-main|base-failures|founder|identity|device|state|order|venue|audit/;
-export const goesFreely = (path) => OWN.test(path) && !LOCK.test(path);
+// Tests of the factory's own conveniences: they go, or lose a case, without a line (Nino, 23 Dec 2026, project-state#5338).
+// Each was read and guards no money, sign-in, permission, secret, launch journey or merge.
+const CONVENIENCE =
+  /^tooling\/(?:ci\/(?:look-gate\/[\w-]+|look-base|why-red|open-flaky|stack-log-window)|lint\/(?:kit-ceilings|deep-entries)|scripts\/(?:agent-models|build-beside|git-mode|stack-rule|static-encoding|tool-spawn|tsc|verify-app)|uiproof\/playwright-browsers|vitest\/[\w-]+)\.test\.mjs$/;
+export const goesFreely = (path) => CONVENIENCE.test(path);
 const count = (lines) => lines.reduce((n, l) => n + (l.match(ASSERT)?.length ?? 0), 0);
 
 // `all`: also what goes freely, to ask whether it failed before it went.
