@@ -74,7 +74,7 @@ export const CRITICAL = [
         'svc-trade',
         'admin|agents|algo|closure|copy|greeks|grid|market-facts|mm|otc|outcomes|quant|recurring|signals|statements|support',
       ),
-      'crates/(svc-matching|trade-signer)/',
+      'crates/trade-signer/',
       'packages/(venue-(adapter|contracts|hyperliquid|sim)|exchange-contract)/src/',
       contracts('(order-enums|spot-order|trade-(account|call|convert|cool|daily|desk|entry|errors|futures|limit|margin|own-agents|venue))'),
     ],
@@ -101,8 +101,8 @@ export const CRITICAL = [
     journeys: ['J-portfolio-01', 'J-wallet-01'],
   },
   {
-    flow: 'our own ledger and order book',
-    paths: ['crates/(svc-ledger|svc-matching)/', 'packages/(ledger-client|money-math)/src/'],
+    flow: 'our own ledger',
+    paths: ['crates/svc-ledger/', 'packages/(ledger-client|money-math)/src/'],
     journeys: ['J-derivatives-01', 'J-derivatives-04', 'J-portfolio-01', 'J-wallet-01'],
   },
   {

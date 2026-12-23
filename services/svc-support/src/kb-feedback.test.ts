@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { isPersonalText, QUESTION_WORDS } from '@intafaced/contracts/personal-text';
+import { BIP39_ENGLISH } from './bip39-english.js';
 import { SupportService } from './support-service.js';
 import { SUPPORT_COMMENT_SECRET_REFUSED } from './comment-secrets.js';
 
@@ -67,5 +69,21 @@ describe('article feedback and search logs (SP-kb-03)', () => {
     }
     expect(await support.listMyTickets({ userId: USER, limit: 10 })).toEqual([]);
     expect(await support.kbFeedbackSummary({ limit: 10 })).toEqual([]);
+  });
+
+  it('keeps a search nobody answered, and never one that names or opens an account', async () => {
+    const { support } = clocked({});
+    const phrase = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
+    for (const q of [`0x${'1a'.repeat(20)}`, 'ab'.repeat(32), phrase, 'someone@example.com'])
+      expect(await support.searchKb(q, { limit: 10 })).toEqual([]);
+    await support.searchKb('zebra crossing', { limit: 10 });
+    expect((await support.kbSearchMisses({ limit: 10 })).map(({ query }) => query)).toEqual(['zebra crossing']);
+  });
+
+  // Catches: a recovery phrase taken for a question because one of its words is thought to be a question's.
+  it('takes no word of a recovery phrase for a question', () => {
+    expect(BIP39_ENGLISH.filter((word) => QUESTION_WORDS.has(word))).toEqual([]);
+    for (let at = 0; at + 12 <= BIP39_ENGLISH.length; at += 12)
+      expect(isPersonalText(BIP39_ENGLISH.slice(at, at + 12).join(' '))).toBe(true);
   });
 });

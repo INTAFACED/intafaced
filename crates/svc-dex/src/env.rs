@@ -24,13 +24,10 @@ pub struct DexEnv {
     pub edge_clock_skew_seconds: Option<i64>,
     pub indexer_url: String,
     pub ops_url: Option<String>,
-    pub matching_url: String,
     pub quote_max_age_ms: Option<i64>,
     pub dex_quote_depth: Option<i64>,
-    pub internal_book_enabled: bool,
     pub clob_fee_bps: Option<i64>,
     pub clob_settlement_cost: Option<String>,
-    pub internal_book_fee_bps: Option<i64>,
     pub external_venues: Vec<ExternalConfig>,
     pub order_min_size: Option<i128>,
     pub order_restricted_tokens: Option<Vec<String>>,
@@ -223,12 +220,8 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<DexEnv, EnvError> {
     let indexer_url = url(&mut f, "INDEXER_URL", "http://localhost:4013");
     let v = f.blank("OPS_URL").map(url_field).transpose();
     let ops_url = f.field("OPS_URL", v, None);
-    let matching_url = url(&mut f, "MATCHING_URL", "http://localhost:4005");
     let quote_max_age_ms = optional_int(&mut f, "QUOTE_MAX_AGE_MS", 100, 30_000);
     let dex_quote_depth = optional_int(&mut f, "DEX_QUOTE_DEPTH", 1, 200);
-    let internal_book_enabled = f
-        .get("DEX_INTERNAL_BOOK_ENABLED")
-        .is_none_or(|v| !["0", "false", "off", "no"].contains(&v.to_lowercase().as_str()));
     let clob_fee_bps = optional_int(&mut f, "DEX_CLOB_FEE_BPS", 0, 9_999);
     let clob_settlement_cost = match f.get("DEX_CLOB_SETTLEMENT_COST").filter(|v| !v.is_empty()) {
         None => None,
@@ -240,7 +233,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<DexEnv, EnvError> {
             f.field("DEX_CLOB_SETTLEMENT_COST", e, None)
         }
     };
-    let internal_book_fee_bps = optional_int(&mut f, "DEX_INTERNAL_BOOK_FEE_BPS", 0, 9_999);
     let v = external_venues(f.get("DEX_EXTERNAL_VENUES").unwrap_or("[]"));
     let external_venues = f.field("DEX_EXTERNAL_VENUES", v, Vec::new());
     let order_min_size = transform(&mut f, "DEX_ORDER_MIN_SIZE", settings::min_size);
@@ -291,13 +283,10 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<DexEnv, EnvError> {
         edge_clock_skew_seconds: edge.clock_skew_seconds,
         indexer_url,
         ops_url,
-        matching_url,
         quote_max_age_ms,
         dex_quote_depth,
-        internal_book_enabled,
         clob_fee_bps,
         clob_settlement_cost,
-        internal_book_fee_bps,
         external_venues,
         order_min_size,
         order_restricted_tokens,

@@ -20,6 +20,8 @@ import { HL_TRADER_KEY_ENV, HyperliquidFileError, hlLiveKey, hyperliquidFileRun 
 export const TEST_VENUE = stackUrl('test-venue');
 /** The setting that points svc-trade's door at it (tooling/scripts/local-stack-services/trade.mjs). */
 const SWITCH = 'LOCAL_STACK_USER_VENUE';
+/** Whether the TEST venue refuses what Hyperliquid does not offer; on unless a file says otherwise. */
+const STRICT = 'LOCAL_STACK_VENUE_SIM_STRICT';
 
 /**
  * Turns the door on for this file and always off after it, so every other file in the shard sees the door off. Trade's
@@ -27,9 +29,18 @@ const SWITCH = 'LOCAL_STACK_USER_VENUE';
  * running, and trade no longer points at it. A worker that exits before afterAll (an uncaught error, process.exit)
  * switches the door off on its way out, so the next file in the shard does not start with it on. A worker killed outright
  * (SIGKILL, out of memory) runs no handler, so that case is not covered.
+ *
+ * `{ strict: false }` starts the TEST venue without the limits of the real one (local-test-venue.mjs `strict`), for a file
+ * whose steps were written on it. Every other file keeps them. It holds for the whole file, so a restart in it keeps the
+ * venue it started.
  */
-export function venueForThisFile(test, value = 'on', { recording = null, trader = null } = {}) {
+export function venueForThisFile(test, value = 'on', { recording = null, trader = null, strict = true } = {}) {
   let on = false;
+  const strictBefore = process.env[STRICT];
+  const strictBack = () => {
+    if (strictBefore === undefined) delete process.env[STRICT];
+    else process.env[STRICT] = strictBefore;
+  };
   const hl = hyperliquidFileSettings(value, recording, trader);
   const offOnExit = () => {
     if (!on) return;
@@ -44,6 +55,7 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
     test.setTimeout(240_000);
     on = true;
     process.once('exit', offOnExit);
+    if (!strict) process.env[STRICT] = 'off';
     // `on` is the one TEST venue; `two` adds the second (J-derivatives-28), started and stopped the same way.
     // `hl-recorded` and `hl-testnet` are Hyperliquid's test network, replayed from this file's recording or live and
     // recorded into it, for the address the file's wallet signs as.
@@ -57,6 +69,7 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
     // checked after it, so a miss never leaves the door on for the next file.
     const all = value === 'hl-recorded' ? (await venueOk(TEST_VENUE, '/replay/misses')).misses : [];
     const misses = all.filter((miss) => miss.otherAccount !== true);
+    strictBack();
     restartWithSetting('trade', SWITCH, 'off');
     on = false;
     process.off('exit', offOnExit);

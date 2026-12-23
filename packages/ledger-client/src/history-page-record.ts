@@ -49,7 +49,7 @@ export const LEDGER_HISTORY_PAGE = defineProcedure({
   path: '/trpc/historyPage',
   access: {
     caller: 'service',
-    callers: ['svc-agents', 'svc-bank', 'svc-identity', 'svc-p2p', 'svc-token', 'svc-trade', 'svc-matching', 'svc-tax'],
+    callers: ['svc-agents', 'svc-bank', 'svc-identity', 'svc-p2p', 'svc-token', 'svc-trade', 'svc-tax'],
   },
   refusals: {
     'ledger.history_cursor_invalid': 'BAD_REQUEST',

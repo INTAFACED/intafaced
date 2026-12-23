@@ -193,6 +193,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
               <AlertPopups />
             </Suspense>
           ) : null}
+          {desk && onPhone ? <ShellSearch held={held} desk keyless /> : null}
           <ProductFrame skip={t('Skip to content')} parts={frame()}>
             {body}
           </ProductFrame>

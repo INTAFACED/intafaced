@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { OPS_HOME_CONFIG } from '@intafaced/contracts/ops-public-procedures';
+import { isPersonalText } from '@intafaced/contracts/personal-text';
 import { SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import { publishedCopy, publishedLanguageFor } from '../shared/copy';
 import type { ApiClient } from '../shared/api';
@@ -42,7 +43,7 @@ function helpRows(articles: readonly KbArticle[], cap: number): HelpRow[] {
 
 async function searchHelp(api: Pick<ApiClient, 'call'>, query: string, cap: number | null, signal: AbortSignal): Promise<HelpState> {
   const q = query.trim();
-  if (q.length < HELP_MIN_CHARS) return { status: 'idle' };
+  if (q.length < HELP_MIN_CHARS || isPersonalText(q)) return { status: 'idle' };
   if (cap === null || !Number.isInteger(cap) || cap < 1) return { status: 'unset' };
   const answer = await api.call(SUPPORT_SEARCH_KB, { q, limit: cap }, { signal });
   return answer.ok ? { status: 'ready', rows: helpRows(answer.data, cap) } : { status: 'failed' };
@@ -62,7 +63,7 @@ export function useHelpResultCap(open: boolean): HelpCap {
 
 export function useHelpSearch(query: string, enabled: boolean, cap: HelpCap): HelpState {
   const api = useApi();
-  const q = query.trim();
+  const q = isPersonalText(query) ? '' : query.trim();
   const asking = enabled && q.length >= HELP_MIN_CHARS && typeof cap === 'number' ? { q, cap } : null;
   const wanted = asking ? `${asking.cap}:${asking.q}` : null;
   const [settled, setSettled] = useState<string | null>(null);

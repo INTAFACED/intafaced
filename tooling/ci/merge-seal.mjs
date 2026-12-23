@@ -135,7 +135,7 @@ export function judgeJourneys({ picked, claimed, run, report, red, mainRed = new
 
 const NOT_RUN = /\.md$|\/(?:tests?|__tests__|fixtures|stories)\/|\.(?:test|spec|compare)\.[cm]?[jt]sx?$/;
 const runs = (f) => /^(?:services|crates|packages|apps)\//.test(f) && (JOURNEY_TEST.test(f) || !NOT_RUN.test(f));
-const MONEY = /^(?:(?:services|crates)\/svc-(?:bank|ledger|matching|p2p|pay|tax|token|trade)|packages\/(?:ledger-client|money-math))\//;
+const MONEY = /^(?:(?:services|crates)\/svc-(?:bank|ledger|p2p|pay|tax|token|trade)|packages\/(?:ledger-client|money-math))\//;
 const needsCare = (f) => MONEY.test(f) || flowsOf([f]).some(({ flow }) => flow !== STACK);
 const AREA = /^(?:(?:services|crates)\/([a-z0-9-]+)|(packages\/[a-z0-9-]+)|(apps\/customer\/src\/features\/[^/]+))\//;
 export function areas(files) {

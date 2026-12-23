@@ -12,7 +12,7 @@
  *
  * What it starts, all bound to 127.0.0.1, state in ~/.intafaced/local-test-stack/:
  *   Postgres 16 (own data dir) · NATS JetStream · svc-ledger · svc-identity ·
- *   svc-matching · svc-trade · svc-pay · svc-bank · the services behind the Customer's
+ *   svc-trade · svc-pay · svc-bank · the services behind the Customer's
  *   More door, Notifications and P2P (svc-token, -p2p, -support,
  *   -notify, -agents, -quant, -tax, -campaigns) · svc-ops (the outreach intake and CRM) ·
  *   svc-protocol (the Web3 rooms' read side) · a LOCAL TEST chain (anvil, chain id 84532) when anvil is installed ·
@@ -124,7 +124,6 @@ import identity, { confirmLocalFounderEmails } from './local-stack-services/iden
 import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from './local-test-retrust.mjs';
 import indexer from './local-stack-services/indexer.mjs';
 import ledger from './local-stack-services/ledger.mjs';
-import matching from './local-stack-services/matching.mjs';
 import notify from './local-stack-services/notify.mjs';
 import ops from './local-stack-services/ops.mjs';
 import p2p from './local-stack-services/p2p.mjs';
@@ -410,7 +409,6 @@ export const S2S_SERVICES = [
   'svc-edge',
   'svc-identity',
   'svc-ledger',
-  'svc-matching',
   'svc-notify',
   'svc-ops',
   'svc-p2p',
@@ -1356,7 +1354,6 @@ const EDGE_UPSTREAMS = {
   BANK_URL: 'bank',
   PAY_URL: 'pay',
   LEDGER_URL: 'ledger',
-  MATCHING_URL: 'matching',
   TOKEN_URL: 'token',
   AGENTS_URL: 'agents',
   P2P_URL: 'p2p',
@@ -1374,7 +1371,6 @@ const EDGE_UPSTREAMS = {
 const SERVICES = [
   ledger,
   identity,
-  matching,
   trade,
   pay,
   bank,
@@ -1723,7 +1719,6 @@ async function startNodeService(def, { stop = stopForNewBuild } = {}) {
       : 'no record';
     portTaken(port, def.name, seen);
   }
-  fs.mkdirSync(path.join(P.data, 'matching'), { recursive: true, mode: 0o700 });
   if (def.name === 'identity') writeFounderPinStamp(STATE, env);
   const { argv, cwd, extra } = servicePart(def, env);
   const pid = startProc(def.name, argv, env, cwd, extra);

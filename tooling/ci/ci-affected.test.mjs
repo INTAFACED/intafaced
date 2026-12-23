@@ -116,7 +116,6 @@ test('classify: a change that reaches Rust runs the Rust job, and Rust files alo
     { files: ['packages/contracts/procedures/svc-taxes.schema.json'], expected: { full: false, affected: true, rust: false } },
     { files: ['packages/events/src/catalog.ts'], expected: { full: true, affected: false, rust: true } },
     { files: ['tooling/infra/prometheus.yaml'], expected: { full: true, affected: false, rust: true } },
-    { files: ['docs/adr/2026-09-18-matching-shared-conformance.md'], expected: { full: false, affected: false, rust: true } },
     { files: ['packages/exchange-contract/src/schemas.ts'], expected: { full: false, affected: true, rust: true } },
     { files: ['tooling/ci/gates.mjs'], expected: { full: false, affected: false, rust: false } },
     { files: ['docs/x.md'], expected: { full: false, affected: false, rust: false } },
@@ -198,7 +197,7 @@ test('reachesLook: a change a Customer room or the kit draws (#9325)', () => {
   assert(!reachesLook(['apps/customer/src/data/poll.test.ts']), 'a Customer vitest unit test draws nothing');
   assert(!reachesLook(['apps/customer/src/features/home/screen/PayYourself.render.test.tsx']), 'a render test draws nothing');
   assert(!reachesLook(['apps/customer/tests/real-app/J-cex-spot-01.pw.mjs']), 'a Playwright journey test draws nothing');
-  assert(!reachesLook(['apps/customer/vitest.journeys.config.ts']), 'a Vitest config draws nothing');
+  assert(!reachesLook(['apps/customer/vitest.config.ts']), 'a Vitest config draws nothing');
   assert(!reachesLook(['apps/customer/look-baselines/home.png']), 'a saved baseline image draws nothing');
   assert(!reachesLook(['packages/ui/src/lit/lit.test.ts']), 'a UI unit test draws nothing');
   assert(!reachesLook(['tooling/ci/look-gate/fixture-answer.test.mjs']), 'their unit test draws nothing');
@@ -293,7 +292,7 @@ test('tested packages: what turbo says a filter tests', () => {
         'apps/customer/src/features/more/agent-allowance-left.dom.test.tsx',
         'apps/customer/src/features/trade/screen/perps/desk-idle.render.test.tsx',
         'apps/customer/tests/real-app/J-cex-spot-01.pw.mjs',
-        'apps/customer/vitest.journeys.config.ts',
+        'apps/customer/vitest.config.ts',
         'apps/customer/look-baselines/home.png',
         'packages/ui/src/lit/lit.test.ts',
         'apps/customer/src/features/session/session.testkit.tsx',

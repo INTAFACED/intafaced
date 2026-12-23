@@ -109,7 +109,7 @@ export const SWITCH_EXPLAINERS: readonly SwitchExplainer[] = [
   {
     name: 'Kill switch (this room)',
     stops: 'New order placement on the whole trade module, for everyone, at the edge.',
-    doesNotStop: 'Cancels and reads. Matching keeps running. It does not touch identity, the ledger or any single account.',
+    doesNotStop: 'Cancels and reads. It does not touch identity, the ledger or any single account.',
   },
   {
     name: 'Trading restriction (one account)',
