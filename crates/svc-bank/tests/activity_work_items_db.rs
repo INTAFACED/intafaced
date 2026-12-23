@@ -211,7 +211,7 @@ fn a_loan_in_a_margin_call_is_the_borrowers_to_cure_due_when_the_grace_ends_with
             ("source", Json::str("bank")),
             ("severity", Json::str("action")),
             ("titleKey", Json::str("bank.margin.call_open")),
-            ("link", Json::str("/bank/loans")),
+            ("link", Json::str("/bank")),
             ("dueAt", Json::str(b.grace_of(&id, 2))),
             (
                 "amount",
@@ -319,7 +319,7 @@ fn only_the_signed_persons_own_records_only_bank_kinds_never_a_loan_payment_and_
     for item in &ada {
         assert_eq!(s(item, "source"), "bank");
         assert!(s(item, "id").starts_with(&format!("{}:", s(item, "kind"))));
-        assert!(s(item, "link").starts_with("/bank/"));
+        assert!(["/bank", "/bank/cards"].contains(&s(item, "link").as_str()));
     }
     let mut kinds: Vec<String> = ada.iter().map(|i| s(i, "kind")).collect();
     kinds.sort();

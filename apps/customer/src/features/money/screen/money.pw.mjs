@@ -85,7 +85,6 @@ const bankDefaults = {
   'spaces.list': () => spaces(),
   'activity.list': (input) => (input?.cursor ? activityPage2() : activityPage1()),
   'business.list': () => [],
-  'dormancy.notices': () => [],
   'deposits.pending': () => ({ items: [] }),
   'activity.notes': () => ({ notes: [] }),
   'activity.taxEffects': () => ({ label: 'TEST', effects: {} }),
@@ -443,7 +442,7 @@ const notVerified = {
 };
 
 test('not verified yet: the balance card says to verify with its reference, and is never blank (#10596)', async ({ page }) => {
-  await mock(page, { bank: { 'portfolio.summary': notVerified, 'activity.list': notVerified, 'dormancy.notices': notVerified } });
+  await mock(page, { bank: { 'portfolio.summary': notVerified, 'activity.list': notVerified } });
   await open(page);
   const block = page.getByTestId('money-head').locator('[data-slot="state-block"][data-kind="refused"]');
   await expect(block).toContainText('Verify your identity first');
@@ -461,7 +460,6 @@ test('not verified yet: the balance card says to verify with its reference, and 
   await open(page, ALL);
   const refused = page.locator('[data-slot="state-block"][data-kind="refused"]');
   await expect(refused).toContainText('Verify your identity first');
-  await expect(page.getByTestId('dormancy-notice')).toHaveCount(0);
   const activity = await page.getByTestId('if-money').innerText();
   expect(activity).not.toMatch(/could not be read|kyc|denied/i);
   await shootBoth(page, 'activity-not-verified');

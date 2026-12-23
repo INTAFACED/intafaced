@@ -9,7 +9,6 @@ export {
   type AlertQuota,
   type AlertSource,
   type AlertTrigger,
-  CATEGORY_CHANNELS,
   type CategoryPrefRow,
   channelStatus,
   createPriceAlert,

@@ -98,7 +98,7 @@ afterEach(async () => {
 describe('header search: where a page lives and the Help group', () => {
   it('shows each page with the place it lives, and a parked room says it opens to its blockers', async () => {
     await mount();
-    await type('earn');
+    await type('spaces');
     expect(rowTexts().some((text) => text?.includes('Money > '))).toBe(true);
     await type('chain');
     expect(rowTexts().find((text) => text?.includes('More > '))).toContain('Opens to its blockers');

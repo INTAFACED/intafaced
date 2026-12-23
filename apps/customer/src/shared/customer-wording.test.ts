@@ -3,15 +3,9 @@ import { registeredCopy } from './i18n';
 import '../features/money/copy';
 import '../features/money/withdrawal-copy';
 import '../features/money/card-copy';
-import '../features/money/standing-copy';
-import '../features/money/rail-copy';
-import '../features/money/repeat-buy-copy';
-import '../features/money/loan-copy';
 import '../features/money/earn-copy';
 import '../features/money/space-copy';
-import '../features/money/analytics-copy';
 import '../features/money/card-depth-copy';
-import '../features/money/business-copy';
 import '../features/money/transfer-depth-copy';
 import '../features/money/money-refusal-copy';
 import '../features/more/copy';
@@ -91,15 +85,9 @@ const CHECKED = new Set([
   'customer.money',
   'customer.money.withdrawals',
   'customer.money.cards',
-  'customer.money.standing',
-  'customer.money.railRecords',
-  'customer.money.repeat-buy',
-  'customer.money.loans',
   'customer.money.earn',
   'customer.money.space',
-  'customer.money.analytics',
   'customer.bank.cards',
-  'customer.bank.business',
   'customer.bank.transfers',
   'customer.money.refusals',
   'customer.more',

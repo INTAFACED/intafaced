@@ -38,9 +38,6 @@ async function drawn(): Promise<HTMLElement> {
 
 describe('money in and out (ramps, deposit and withdraw) sits on the desk kit, outside the older wrapper (#13987)', () => {
   it.each([
-    '/bank/ramps',
-    '/bank/ramps/accounts',
-    '/bank/ramps/cash-out',
     '/uc/recharge',
     '/uc/recharge?coin=USDT',
     '/uc/withdraw',

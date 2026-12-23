@@ -229,7 +229,7 @@ const ownPage = (room) =>
   !room.hidden &&
   room.area !== 'team' &&
   !/[:*]/.test(room.path) &&
-  (!room.business || room.path === '/pay/merchant' || room.path === '/bank/business') &&
+  (!room.business || room.path === '/pay/merchant') &&
   !isHiddenPath(room.path);
 const groupOf = (room) =>
   room.area === 'public' ? 'Information' : room.area === 'web3' ? 'Web3' : room.area === 'person' ? 'Account' : room.door;

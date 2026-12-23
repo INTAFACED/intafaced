@@ -27,24 +27,6 @@ export const positionSchema = z.object({
   unbondingDays: z.number().int().positive().nullable(),
   staking: z.enum(['staked', 'unbonding', 'unbonded']).nullable(),
 });
-const poolFacts = {
-  payoutEvery: z.literal('day'),
-  compounding: z.literal('simple'),
-  rewardAssetId: z.string(),
-  yieldSource: z.literal('pool_reserve'),
-  rateBands: z.array(z.object({ from: money, rateBps: z.number().int() })).nullable(),
-  commissionBps: z.number().int().nullable(),
-  capacity: money.nullable(),
-  unbondingDays: z.number().int().positive().nullable(),
-};
-export const earnPoolSchema = poolSchema.extend(poolFacts);
-export const earnPoolPageSchema = earnPoolSchema.extend({ status: z.enum(['open', 'closed']) });
-export const rateHistorySchema = z.object({
-  poolId: z.string(),
-  currentBps: z.number().int(),
-  changes: z.array(z.object({ rateBps: z.number().int(), effectiveAt: z.string(), reason: z.string().nullable() })),
-  earlier: z.boolean(),
-});
 
 export const ruleSchema = z.object({
   id: z.string(),

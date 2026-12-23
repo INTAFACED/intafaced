@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { TestResourceProvider, type Resource } from '../../shared/resource';
 import { TestSessionProvider } from '../session';
-import { WithdrawalAllowlist } from './WithdrawalAllowlist';
+import { WithdrawalAllowlist } from './withdrawal-allowlist/WithdrawalAllowlist';
 
 const owner = '11111111-1111-4111-8111-111111111111';
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';

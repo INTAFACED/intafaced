@@ -42,9 +42,7 @@ describe('feature registry (UI-SPEC 3.4)', () => {
       '/uc/recharge',
       '/uc/withdraw',
       '/uc/withdraw/address',
-      '/portfolio/BTC/repeat-buy',
       '/bank',
-      '/bank/earn',
       '/trade/margin',
       '/trade/copy',
       '/otc',
@@ -89,7 +87,7 @@ describe('feature registry (UI-SPEC 3.4)', () => {
       expect(isHiddenPath(path), path).toBe(false);
   });
   it('keeps the old dead ends marked blocked, so /dev/features still names the reason and the unlock', () => {
-    for (const id of ['deposit', 'withdraw', 'repeat-buy', 'margin-futures-options', 'p2p', 'more-rooms'])
+    for (const id of ['deposit', 'withdraw', 'margin-futures-options', 'p2p', 'more-rooms'])
       expect(featureById(id)?.status, id).toBe('blocked');
     expect(featureById('business-pay')?.status, 'business-pay opens from the signed-in session').toBe('live');
     expect(featureById('bank-overview')?.paths).toContain('/bank');

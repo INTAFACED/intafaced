@@ -17,6 +17,7 @@ use svc_bank::cards::Settings;
 use svc_bank::cards::issuer::Issuer;
 use svc_bank::cards::moves::partner::key;
 use svc_bank::cards::moves::partner_book::book;
+use svc_bank::cards::secrets;
 use svc_bank::cards::terms::{PartnerTerms, parse_cashback_rates, sim_partner_for};
 
 fn id(a: &Json) -> String {
@@ -568,6 +569,44 @@ fn declines_a_typed_pin_by_name_on_a_card_with_no_pin_set() {
     let tapped = authorize_with(&k, &c, "auth-no-pin", "1", &[("pin", Json::str("4321"))]).ok();
     assert_eq!(text(&tapped, "declineCode"), "bank.card_pin_not_set");
     assert_eq!(k.ledger.available(HOLDER, "USDT"), "10");
+}
+
+// Catches: a card that pays on a wrong PIN, or still pays on the right one after too many wrong tries.
+#[test]
+fn a_wrong_pin_declines_and_too_many_wrong_tries_block_even_the_right_one() {
+    let Some(k) = kit(Opts {
+        issuer: Issuer::sim(PartnerTerms {
+            test_secrets: true,
+            ..PartnerTerms::nothing_reported()
+        }),
+        settings: Settings {
+            pin_try_limit: Some(3),
+            ..Settings::default()
+        },
+        ..Opts::default()
+    }) else {
+        return;
+    };
+    k.ledger.fund(HOLDER, "USDT", "10");
+    let c = issue(&k, CardAsk::default());
+    k.door
+        .cards_deps(now(), |d| secrets::set_pin(d, &c, HOLDER, &uuid(), "2468"))
+        .unwrap();
+    let tap = |reference: &str, pin: &str| {
+        let a = authorize_with(&k, &c, reference, "1", &[("pin", Json::str(pin))]).ok();
+        (text(&a, "decision"), text(&a, "declineCode"))
+    };
+    let declined = |code: &str| ("declined".to_owned(), code.to_owned());
+
+    assert_eq!(tap("auth-right", "2468").0, "approved");
+    assert_eq!(tap("auth-wrong-1", "1111"), declined("bank.card_pin_wrong"));
+    assert_eq!(tap("auth-wrong-2", "1111"), declined("bank.card_pin_wrong"));
+    assert_eq!(
+        tap("auth-wrong-3", "1111"),
+        declined("bank.card_pin_blocked")
+    );
+    assert_eq!(tap("auth-late", "2468"), declined("bank.card_pin_blocked"));
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "9");
 }
 
 #[test]

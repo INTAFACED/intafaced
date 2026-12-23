@@ -8,8 +8,9 @@
 )]
 
 use crate::card_ops_kit::{
-    CardAsk, Fail, HOLDER, Kit, Opts, amount_text, authorize, capture, count, fund_pot, in_space,
-    issue, kit, resume, reverse, round_up_into_space, row, set_status, text,
+    CUSTOMER, CardAsk, Fail, HOLDER, Kit, Opts, amount_text, authorize, authorize_with, call,
+    capture, count, fund_pot, in_space, issue, kit, resume, reverse, round_up_into_space, row,
+    set_status, text, uuid,
 };
 
 use service_kit::json::Json;
@@ -172,6 +173,126 @@ fn declines_above_the_per_authorisation_ceiling() {
     assert_eq!(text(&over, "declineCode"), "bank.card_limit_exceeded");
     let on_the_line = authorize(&k, &c, "auth-2", "200").ok();
     assert_eq!(text(&on_the_line, "decision"), "approved");
+}
+
+fn verdict(a: &Json) -> (String, String) {
+    (text(a, "decision"), text(a, "declineCode"))
+}
+
+fn declined(code: &str) -> (String, String) {
+    ("declined".to_owned(), code.to_owned())
+}
+
+// Catches: a card that pays in a kind of shop, at a shop or in a country its own holder blocked.
+#[test]
+fn declines_what_the_cardholder_blocked_and_pays_again_once_the_block_is_lifted() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "100");
+    let c = card(&k);
+    let own = |path: &str, fields: &[(&str, &str)]| {
+        let mut input = vec![("cardId".to_owned(), Json::str(c.clone()))];
+        input.extend(
+            fields
+                .iter()
+                .map(|(name, v)| ((*name).to_owned(), Json::str(*v))),
+        );
+        call(&k, HOLDER, CUSTOMER, path, &Json::Object(input)).ok()
+    };
+    let block =
+        |kind: &str, value: &str| own("cards.controls.block", &[("kind", kind), ("value", value)]);
+    let buy = |reference: &str, category: &str, merchant: &str, country: &str| {
+        let shop = [
+            ("merchantCategory", Json::str(category)),
+            ("merchant", Json::str(merchant)),
+            ("merchantCountry", Json::str(country)),
+        ];
+        verdict(&authorize_with(&k, &c, reference, "5", &shop).ok())
+    };
+    let Some(Json::Array(first)) = block("category", "gambling").get("controls").cloned() else {
+        panic!("no controls")
+    };
+    block("merchant", "TEST Casino Shop");
+    block("country", "us");
+
+    assert_eq!(
+        buy("auth-1", "gambling", "TEST Bookmaker", "DE"),
+        declined("bank.card_category_blocked")
+    );
+    assert_eq!(
+        buy("auth-2", "groceries", " test casino SHOP ", "DE"),
+        declined("bank.card_merchant_blocked")
+    );
+    assert_eq!(
+        buy("auth-3", "groceries", "TEST Grocer", "us"),
+        declined("bank.card_country_blocked")
+    );
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "100");
+    assert_eq!(k.ledger.journal_len(), 0);
+
+    assert_eq!(
+        buy("auth-4", "groceries", "TEST Grocer", "DE").0,
+        "approved"
+    );
+    own(
+        "cards.controls.lift",
+        &[("controlId", text(&first[0], "id").as_str())],
+    );
+    assert_eq!(
+        buy("auth-5", "gambling", "TEST Bookmaker", "DE").0,
+        "approved"
+    );
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "90");
+}
+
+// Catches: a card that spends past its daily limit, or refuses the last amount that still fits it.
+#[test]
+fn declines_what_is_over_the_daily_limit_counting_what_the_card_already_spent_today() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "100");
+    let c = card(&k);
+    let limits = Json::obj([
+        ("cardId", Json::str(c.clone())),
+        ("commandId", Json::str(uuid())),
+        ("perAuthorizationLimit", Json::str("20.5")),
+        ("dailyLimit", Json::str("30")),
+    ]);
+    call(&k, HOLDER, CUSTOMER, "cards.setLimits", &limits).ok();
+    let buy = |reference: &str, amount: &str| verdict(&authorize(&k, &c, reference, amount).ok());
+
+    assert_eq!(buy("auth-1", "15").0, "approved");
+    assert_eq!(
+        buy("auth-2", "15.000000000000000001"),
+        declined("bank.card_daily_limit_exceeded")
+    );
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "85");
+    assert_eq!(buy("auth-3", "15").0, "approved");
+    assert_eq!(
+        buy("auth-4", "0.01"),
+        declined("bank.card_daily_limit_exceeded")
+    );
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "70");
+}
+
+// Catches: a card made for one payment that pays a second time while the first is still open.
+#[test]
+fn declines_a_second_payment_on_a_card_made_for_one() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "100");
+    let c = issue(
+        &k,
+        CardAsk {
+            uses: Some(1),
+            ..CardAsk::default()
+        },
+    );
+    let first = authorize(&k, &c, "auth-1", "5").ok();
+    assert_eq!(text(&first, "decision"), "approved");
+    assert_eq!(
+        verdict(&authorize(&k, &c, "auth-2", "5").ok()),
+        declined("bank.card_use_limit_reached")
+    );
+    assert_eq!(k.ledger.held(&id(&first), HOLDER, "USDT"), "5");
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "95");
 }
 
 #[test]

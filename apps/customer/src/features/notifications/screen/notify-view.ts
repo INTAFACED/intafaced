@@ -156,7 +156,6 @@ const STORED_LINK: readonly (readonly [RegExp, (id: string, markets?: ReadonlyMa
   [/^\/profile\/rank$/, () => '/uc/account'],
   [new RegExp(`^/token/stakes/${ID}$`), () => '/token'],
   [new RegExp(`^/trade/futures/positions/${ID}$`), () => '/trade/futures'],
-  [new RegExp(`^/bank/loans/(?!detail$)${ID}$`), (id) => `/bank/loans/detail?loan=${encodeURIComponent(decoded(id))}`],
   [new RegExp(`^/agents/sessions/${ID}$`), () => '/agents'],
   [new RegExp(`^/(?:trade|markets)/(${UUID.source})$`, 'i'), (id, markets) => marketDesk(markets?.get(id.toLowerCase()))],
 ];

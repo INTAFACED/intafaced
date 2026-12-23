@@ -53,13 +53,14 @@ const named = (rows) => rows.find((s) => s.kind === 'named' && s.name === SPACE)
 /** Every USDT space of the person added up: the main balance plus the named space. */
 const held = (rows) => rows.filter((s) => s.assetId === 'USDT').reduce((sum, s) => sum + toUnits(s.balance), 0n);
 
-/** Opens the move form from main into the space and fills it, up to the review. */
+/** Opens Add money on the space, which moves from main, and fills it, up to the review. */
 async function reviewMove(page, rows, amount) {
-  await page.goto('/bank/transfers');
-  await page.getByLabel('From your space').selectOption(main(rows).id);
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.goto('/bank/spaces');
+  await page
+    .locator(`[data-testid="money-space"][data-space="${named(rows).id}"]`)
+    .getByRole('button', { name: 'Add money', exact: true })
+    .click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('To which of your accounts').selectOption(named(rows).id);
   await dialog.getByLabel(/Amount/).fill(amount);
   await dialog.getByRole('button', { name: 'Review' }).click();
   return dialog;
@@ -85,9 +86,9 @@ test(`${J} #1 moves TEST 20 from the main balance into a space: instant, no fee,
   });
   const dialog = await reviewMove(page, before, '20');
   const answered = page.waitForResponse((res) => res.url().includes('/api/bank/trpc/transfers.create'));
-  await dialog.getByRole('button', { name: 'Confirm' }).click();
+  await dialog.getByRole('button', { name: 'Add money', exact: true }).click();
   const original = (await (await answered).json()).result.data;
-  await expect(dialog.getByText(/ledger/i).first()).toBeVisible();
+  await expect(dialog.getByText('Confirmed by the service')).toBeVisible();
   expect(sent).toHaveLength(1);
   expect(original.amount).toMatch(/^20(\.0+)?$/);
 
@@ -123,7 +124,7 @@ test(`${J} #2 tries to move more than is available: refused by name, and nothing
   page.on('request', (req) => req.method() === 'POST' && req.url().includes('/api/bank/trpc/transfers.') && sent.push(req.url()));
   const dialog = await reviewMove(page, before, '81');
   await expect(dialog.getByRole('alert')).toContainText('The amount exceeds the available quantity in this space.');
-  await expect(dialog.getByRole('button', { name: 'Confirm' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Add money', exact: true })).toHaveCount(0);
   expect(sent).toEqual([]);
 
   // The bank refuses it by its code too, when asked directly, and posts nothing.
