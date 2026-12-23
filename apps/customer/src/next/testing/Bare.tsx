@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { signOut } from '../../features/session/page-session';
 import { clockTime } from '../../shared/time';
 import type { Dec, Draft, Exit, Known, Lasts, Live, Order, Outcome, Plug, Position, Preview, Reviewed, Side, Size } from '../plug';
+import type { MarketsPart } from '../plug/markets';
 import type { Shared } from '../plug/shared';
 import './bare.css';
 
@@ -56,6 +57,7 @@ export function Bare({ plug }: { plug: Plug }) {
       <SharedWithMe plug={plug} />
       <Orders plug={plug} />
       <Waiting plug={plug} market={market} />
+      {plug.daily ? <Around daily={plug.daily} market={market} /> : null}
       <Fills plug={plug} />
     </main>
   );
@@ -317,6 +319,85 @@ function Waiting({ plug, market }: { plug: Plug; market: string }) {
                 {one.state === 'ready' && one.draft ? <Do plug={plug} draft={one.draft} ready words="Review what waited" /> : null}{' '}
                 <button onClick={() => void waits.drop(one.id).then((answer) => say(answer, 'It doesn’t wait any more.'))}>
                   {one.state === 'ready' ? 'Let it pass' : 'Take it away'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Shown>
+    </section>
+  );
+}
+
+/** A person's lists and price alerts. */
+function Around({ daily, market }: { daily: MarketsPart; market: string }) {
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState('');
+  const [again, setAgain] = useState(false);
+  const [told, setTold] = useState('');
+  const [lists, alerts, ways] = [useLive(daily.lists), useLive(daily.alerts), useLive(daily.alerts.ways)];
+  const { way, away, problem } = daily.alerts.look({ market, price, again });
+  const say = (asked: Promise<object>, good: string) =>
+    void asked.then((answer) => setTold('refused' in answer && 'words' in answer ? String(answer.words) : good));
+  return (
+    <section aria-label="Lists and alerts">
+      <h2>Lists and alerts</h2>
+      <p role="status" data-bare="around-told">
+        {told}
+      </p>
+      <p>
+        <Field name="List name" value={name} onChange={setName} />{' '}
+        <button onClick={() => say(daily.lists.make(name, [market]), 'The list is there.')}>Make a list with {market}</button>
+      </p>
+      <Shown of={lists} name="Lists">
+        {(rows) => (
+          <ul data-bare="lists">
+            {rows.map((one) => (
+              <li key={one.id}>
+                {one.name}: {one.markets.join(', ') || 'empty'}{' '}
+                <button onClick={() => say(daily.lists.change(one.id, { add: [market] }), 'Added.')}>Add {market}</button>{' '}
+                <button onClick={() => say(daily.lists.change(one.id, { remove: [market] }), 'Taken out.')}>Take {market} out</button>{' '}
+                <button onClick={() => say(daily.lists.drop(one.id), 'The list is gone.')}>Drop</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Shown>
+      <p>
+        <Field name="Alert price" value={price} onChange={setPrice} />{' '}
+        <label>
+          <input type="checkbox" checked={again} onChange={(event) => setAgain(event.target.checked)} /> Every time
+        </label>{' '}
+        <button onClick={() => say(daily.alerts.make({ market, price, again }), 'The alert is set.')}>Set an alert</button>{' '}
+        <span data-bare="alert-look">{problem ?? `Rings when it goes ${way} by ${away}.`}</span>
+      </p>
+      <Shown of={alerts} name="Alerts">
+        {({ list, watched, room }) => (
+          <ul data-bare="alerts" data-watched={watched} data-room={room ?? 'not known'}>
+            {list.map((one) => (
+              <li key={one.id} data-state={one.state}>
+                {one.market} {one.way} to {one.price} ({one.state}
+                {one.again ? ', every time' : ''}){one.rang ? ` rang at ${one.rang.price}` : ''} {one.why}{' '}
+                <button onClick={() => say(daily.alerts.change(one.id, { price }), 'It has the other price.')}>
+                  Give it the price above
+                </button>{' '}
+                <button onClick={() => say(daily.alerts.pause(one.id, one.state !== 'paused'), 'Done.')}>
+                  {one.state === 'paused' ? 'Go on' : 'Pause'}
+                </button>{' '}
+                <button onClick={() => say(daily.alerts.remove(one.id), 'The alert is gone.')}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Shown>
+      <Shown of={ways} name="How alerts reach you">
+        {(all) => (
+          <ul data-bare="ways">
+            {all.map((one) => (
+              <li key={one.id} data-state={one.state}>
+                {one.id}: {one.words}{' '}
+                <button onClick={() => say(daily.alerts.turn(one.id, one.state !== 'on'), 'Done.')}>
+                  {one.state === 'on' ? 'Switch off' : 'Switch on'}
                 </button>
               </li>
             ))}
