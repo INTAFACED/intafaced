@@ -119,7 +119,6 @@ describe('linkFor', () => {
       ['/trade/orders/o1', '/trade/orders/o1'],
       ['/trade/futures', '/trade/futures'],
       ['/p2p/orders/t1', '/p2p/orders/t1'],
-      ['/uc/ad', '/uc/ad'],
       ['/verification', '/verification'],
       ['/uc/safe', '/uc/safe'],
       ['/uc/account', '/uc/account'],

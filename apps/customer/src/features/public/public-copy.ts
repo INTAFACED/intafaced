@@ -50,10 +50,8 @@ const messages = {
   'An invitation to INTAFACED': 'An invitation to INTAFACED',
   'Money, trading and payments through one account.': 'Money, trading and payments through one account.',
   'This invitation address is invalid': 'This invitation address is invalid',
-  'Create an invitation from your account': 'Create an invitation from your account',
   'Open invitations': 'Open invitations',
   'Ask the sender for a complete invitation link.': 'Ask the sender for a complete invitation link.',
-  'Your personal invitation tools are available after sign-in.': 'Your personal invitation tools are available after sign-in.',
   'Your account comes first.': 'Your account comes first.',
   'Sign in or create your account, then accept this invitation. The service checks whether the link is active and whether a referral can be attached. Rewards are not promised by this link.':
     'Sign in or create your account, then accept this invitation. The service checks whether the link is active and whether a referral can be attached. Rewards are not promised by this link.',
@@ -183,11 +181,8 @@ export const publicCopy: ReturnType<typeof defineCopy<typeof messages>> = define
     'An invitation to INTAFACED': 'Una invitación a INTAFACED',
     'Money, trading and payments through one account.': 'Dinero, operaciones y pagos en una sola cuenta.',
     'This invitation address is invalid': 'La dirección de esta invitación no es válida',
-    'Create an invitation from your account': 'Crea una invitación desde tu cuenta',
     'Open invitations': 'Abrir invitaciones',
     'Ask the sender for a complete invitation link.': 'Pide al remitente un enlace de invitación completo.',
-    'Your personal invitation tools are available after sign-in.':
-      'Tus herramientas personales de invitación están disponibles al iniciar sesión.',
     'Your account comes first.': 'Tu cuenta es lo primero.',
     'Sign in or create your account, then accept this invitation. The service checks whether the link is active and whether a referral can be attached. Rewards are not promised by this link.':
       'Inicia sesión o crea tu cuenta y acepta esta invitación. El servicio comprueba si el enlace está activo y si puede asociarse un referido. Este enlace no promete recompensas.',
@@ -315,10 +310,8 @@ export const publicCopy: ReturnType<typeof defineCopy<typeof messages>> = define
     'An invitation to INTAFACED': 'Une invitation à INTAFACED',
     'Money, trading and payments through one account.': 'Argent, négociation et paiements dans un seul compte.',
     'This invitation address is invalid': 'L’adresse de cette invitation est invalide',
-    'Create an invitation from your account': 'Créez une invitation depuis votre compte',
     'Open invitations': 'Ouvrir les invitations',
     'Ask the sender for a complete invitation link.': 'Demandez à l’expéditeur un lien d’invitation complet.',
-    'Your personal invitation tools are available after sign-in.': 'Vos outils d’invitation personnels sont disponibles après connexion.',
     'Your account comes first.': 'Votre compte passe avant tout.',
     'Sign in or create your account, then accept this invitation. The service checks whether the link is active and whether a referral can be attached. Rewards are not promised by this link.':
       'Connectez-vous ou créez votre compte, puis acceptez cette invitation. Le service vérifie si le lien est actif et si un parrainage peut être associé. Ce lien ne promet aucune récompense.',

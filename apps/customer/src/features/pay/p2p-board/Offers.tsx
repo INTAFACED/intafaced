@@ -20,7 +20,6 @@ import {
   useAppProduct,
 } from '@intafaced/ui/app';
 import { num } from '../../../data';
-import { betaHidden, blockedFeatureFor } from '../../../app/feature-registry';
 import { waitsForCopy } from '../../../app/waits-for-copy';
 import { shortReference } from '../../../shared/reference';
 import { useResource, type Resource } from '../../../shared/resource';
@@ -40,7 +39,6 @@ import { useOfferChoice } from './offer-choice';
 import { BoardOfferSheet } from './OfferSheet';
 import { fiatLimits, initials, methodNames, personName, priceNow, useArrival, useEscrowNames, usePersonRecord } from './parts';
 
-const CREATE_OFFER = '/uc/ad/create';
 const BOARD_ASSETS = ['USDC', 'USDT'];
 const BLANK = '–';
 
@@ -107,6 +105,7 @@ function OffersPanel({ pay, userId, arrival, first }: Props & { first: OfferPage
   const [filter, setFilter] = useState(() => landingQuery(first.offers, arrival));
   const [open, setOpen] = useState<Open | null>(null);
   const laptop = useAppProduct() === 'desktop';
+  const posting = usePosting();
   const { selected, choose, close, current, placeMarketHeading } = useOfferChoice(userId, arrival.offerId);
   const query = { ...filter, ...(arrival.makerId ? { makerId: arrival.makerId } : {}) };
   const list = useResource(
@@ -252,7 +251,7 @@ function OffersPanel({ pay, userId, arrival, first }: Props & { first: OfferPage
         </AppState>
         {filter.fiatAmount ? <PLine>{words.t('fiatAmountFloats')}</PLine> : null}
         <PLine>
-          {list.resource.status === 'ready' ? t(isTestBuild() ? 'openTest' : 'open') : null} <PostingLine />
+          {list.resource.status === 'ready' ? t(isTestBuild() ? 'openTest' : 'open') : null} {posting}
         </PLine>
       </Panel>
       {open ? (
@@ -266,7 +265,6 @@ function OffersPanel({ pay, userId, arrival, first }: Props & { first: OfferPage
           pay={pay}
           userId={userId}
           offerId={selected.id}
-          filter={filter}
           methods={names}
           onMarketChange={list.reload}
           current={current}
@@ -277,22 +275,10 @@ function OffersPanel({ pay, userId, arrival, first }: Props & { first: OfferPage
   );
 }
 
-export function usePosting(): { words: string; href?: string } {
+export function usePosting(): string {
   const { t } = p2pDepth.useCopy();
   const reasons = waitsForCopy.useCopy();
-  const waits = betaHidden(CREATE_OFFER) ? blockedFeatureFor(CREATE_OFFER)?.waitsFor : undefined;
-  return waits ? { words: t('offersNonePostWaits', { reason: reasons.t(waits) }) } : { words: t('offersNonePost'), href: CREATE_OFFER };
-}
-
-function PostingLine() {
-  const { words, href } = usePosting();
-  return href ? (
-    <a className="app-link" href={href}>
-      {words}
-    </a>
-  ) : (
-    <>{words}</>
-  );
+  return t('offersNonePostWaits', { reason: reasons.t('a provider that encrypts your payment details') });
 }
 
 function Options<Value extends string>({

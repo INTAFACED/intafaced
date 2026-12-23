@@ -30,10 +30,8 @@ export function Facts({ label, head, rows }: { label: string; head: readonly Rea
 
 export type LinkItem = { href: string; name: ReactNode; sub?: ReactNode };
 
-export const shownLinks = (links: readonly LinkItem[]) => links.filter((link) => !betaDropsLink(link.href));
-
 export function LinkList({ links }: { links: readonly LinkItem[] }) {
-  const shown = shownLinks(links);
+  const shown = links.filter((link) => !betaDropsLink(link.href));
   if (shown.length === 0) return null;
   return (
     <ul className="lf-links">

@@ -11,6 +11,7 @@ import { AuthError, type ApiKeyActionScope, type AuthService, type KycRecordView
 import { userCopy } from './user-copy.js';
 import type { RankService } from './rank/rank-service.js';
 import type { FreezeService } from './affiliates/freeze-service.js';
+import { PARTNER_REJECT_CATEGORIES, type PartnerApplication, type PartnerApplicationService } from './affiliates/partner-application.js';
 import { MemoryAccrualStore } from './affiliates/accrual-store.js';
 import type { CommissionRow } from './affiliates/commission.js';
 import { MemoryLedger, formatAmount, houseFees, parseAmount, recipes, rewardsEngine, userAvailable } from '@intafaced/ledger-client';
@@ -704,6 +705,32 @@ describe('kyc.reject names a reason from the owner list (I-kyc-compliance-01)', 
     expect(checked).toEqual([[RECORD, { reasonCode: 'document_unreadable', customerNote: null, noteVisible: false }]]);
     expect(consumed).toEqual([]);
     expect(stub.calls.filter((c) => c.method === 'rejectKycRecord')).toHaveLength(0);
+  });
+});
+
+describe('affiliates.myPartnerApplication', () => {
+  it("never shows a rejected person the operator's own note, only the reason category", async () => {
+    const application = {
+      id: CONFIRM_KYC,
+      userId: USER,
+      qualifiedCount: 3,
+      requiredCount: 3,
+      decidedBy: OPERATOR,
+      decisionReason: 'TEST note for operators',
+      reapplyAt: null,
+      createdAt: new Date('2026-07-28T09:00:00.000Z'),
+      decidedAt: new Date('2026-07-28T10:00:00.000Z'),
+    };
+    const shown = async (decided: Pick<PartnerApplication, 'state' | 'rejectCategory'>) => {
+      const partnerApplications = partial<PartnerApplicationService>({ latestOf: async () => ({ ...application, ...decided }) });
+      const api = createIdentityRouter(stub.auth, stub.rank, { partnerApplications }).createCaller(await ctx(['identity:read']));
+      return api.affiliates.myPartnerApplication();
+    };
+    const rejectCategory = PARTNER_REJECT_CATEGORIES[0];
+    const rejected = await shown({ state: 'rejected', rejectCategory });
+    expect(rejected).toMatchObject({ state: 'rejected', rejectCategory, approvalReason: null });
+    expect(JSON.stringify(rejected)).not.toContain('TEST note');
+    expect(await shown({ state: 'approved', rejectCategory: null })).toMatchObject({ approvalReason: 'TEST note for operators' });
   });
 });
 

@@ -465,7 +465,7 @@ if (!db) {
       await reconciles('40');
     });
 
-    it('a welcome reward is owed at its claim, paid once to the wallet connected then, and that money deposited back never ticks the deposit task (J-campaigns-04 #3 #4)', async () => {
+    it('a welcome reward is refused once its window closed, owed at its claim, paid once to the wallet connected then, and that money deposited back never ticks the deposit task (J-campaigns-04 #3 #4)', async () => {
       await seed('50', '20');
       const usdc = (amount: string) => ({ asset: 'USDC', amount });
       const s = new CampaignService({ sql: db.sql, timeZone: () => 'UTC', participants });
@@ -504,6 +504,15 @@ if (!db) {
       });
       await welcome.onSignUp({ userId: ME, eventId: `user.created:${ME}`, at: '2039-12-31T23:59:00.000Z' });
       await welcome.onWelcomeEvent({ userId: ME, event: 'identity.verified', eventId: 'kyc-1', at: '2040-01-01T00:00:00.000Z' });
+
+      const late = '00000000-0000-4000-8000-0000000000a2';
+      people.set(late, person(late));
+      await welcome.onSignUp({ userId: late, eventId: `user.created:${late}`, at: '2039-12-24T00:00:00.000Z' });
+      await welcome.onWelcomeEvent({ userId: late, event: 'identity.verified', eventId: 'kyc-late', at: '2039-12-25T00:00:00.000Z' });
+      await expect(welcome.welcomeClaim({ accountId: late, event: 'identity.verified', forwarded: FORWARDED })).rejects.toMatchObject({
+        code: 'campaigns.claim_expired',
+      });
+      expect(await db.sql`SELECT 1 FROM campaigns.reward_intents WHERE account_id = ${late}`).toHaveLength(0);
 
       const claim = await welcome.welcomeClaim({ accountId: ME, event: 'identity.verified', forwarded: FORWARDED });
       expect(claim).toMatchObject({ created: true, reward: { state: 'owed', amount: '5', owed: { txId: expect.any(String) } } });

@@ -396,7 +396,7 @@ export async function subscribeNotificationEvents(
           titleKey: 'notify.p2p.offer.paused.title',
           bodyKey: 'notify.p2p.offer.paused.body',
           params: { instrumentId: payload.instrumentId, methodId: payload.methodId, count: String(payload.offerIds.length) },
-          href: '/uc/ad',
+          href: '/p2p',
           severity: 'action',
           sourceSubject: p2pOfferPaused.subject,
           sourceIdempotencyKey: `${payload.instrumentId}:maker`,
