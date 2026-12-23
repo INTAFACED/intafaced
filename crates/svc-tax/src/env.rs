@@ -123,3 +123,30 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<TaxEnv, EnvError> {
         raw: source.clone(),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Catches: removing assert_no_local_test_fixtures from svc-tax::env::load lets staging/prod boot on a ZZ stand-in sanctions list or screening fail-closed off.
+    #[test]
+    fn refuses_local_test_fixtures_for_staging_prod_unset_and_empty_app_env() {
+        for app_env in [Some("staging"), Some("prod"), None, Some("")] {
+            for stand_in in [
+                ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
+                ("INTAFACED_SANCTIONS_REGIONS", "ZZ:local-test-stand-in"),
+            ] {
+                let mut m = BTreeMap::new();
+                if let Some(v) = app_env {
+                    m.insert("APP_ENV".to_owned(), v.to_owned());
+                }
+                m.insert(stand_in.0.to_owned(), stand_in.1.to_owned());
+                let err = load(&m).unwrap_err();
+                assert!(
+                    err.message
+                        .contains(crate::posture::LOCAL_TEST_FIXTURE_REFUSE_CODE)
+                );
+            }
+        }
+    }
+}

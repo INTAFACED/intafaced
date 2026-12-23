@@ -10,6 +10,8 @@ mod keeper;
 mod order_journal;
 #[path = "order_session.rs"]
 mod order_session;
+#[path = "wire_replay.rs"]
+mod wire_replay;
 
 // The helpers the files share: `use crate::<helper>;`, never a `mod` of their own.
 mod wallet;
