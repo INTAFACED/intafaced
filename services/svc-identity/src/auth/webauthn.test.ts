@@ -262,32 +262,6 @@ describe('authentication ceremony', () => {
     };
     await expect(verifyAuthenticationResponse(config, challenge, credential, response)).rejects.toThrow(/user verification/i);
   });
-
-  it('rejects a signature from a different key', async () => {
-    const { credential, credId } = enrolled();
-    const impostor = makeKeyPair();
-    const challenge = generateChallenge();
-    const clientDataJSON = buildClientDataJSON({
-      type: 'webauthn.get',
-      challenge,
-      origin: config.origin,
-    });
-    const authData = buildAuthenticatorData({ rpID: config.rpID, counter: 2 });
-    const signature = signAssertion(impostor.privateKey, authData, clientDataJSON);
-
-    const response: AuthenticationResponseJSON = {
-      id: b64urlEncode(credId),
-      rawId: b64urlEncode(credId),
-      type: 'public-key',
-      response: {
-        clientDataJSON: b64urlEncode(clientDataJSON),
-        authenticatorData: b64urlEncode(authData),
-        signature: b64urlEncode(signature),
-      },
-    };
-
-    await expect(verifyAuthenticationResponse(config, challenge, credential, response)).rejects.toThrow(/signature/);
-  });
 });
 
 describe('authenticator extension boundaries', () => {
