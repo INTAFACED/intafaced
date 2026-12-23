@@ -36,6 +36,7 @@ export type WalletRead =
   | 'orderByClientId'
   | 'orderHistory'
   | 'leverage'
+  | 'openingRoom'
   | 'isolatedMargin'
   | 'fundingPayments'
   | 'feeTier'
@@ -105,9 +106,9 @@ export function walletReader(
           const from = new Date(typeof arg === 'string' ? arg : '');
           if (Number.isNaN(from.getTime())) return refused('error', 'trade.venue.invalid_since', 'since is required (an ISO time)', 400);
           value = read === 'fills' ? await reads.fills(account, from) : await reads.fundingPayments(account, from);
-        } else if (read === 'leverage' || read === 'isolatedMargin') {
+        } else if (read === 'leverage' || read === 'openingRoom' || read === 'isolatedMargin') {
           if (typeof arg !== 'string' || arg === '') return refused('error', 'trade.venue_request_invalid', 'symbol is required', 400);
-          value = read === 'leverage' ? await reads.leverage(account, arg) : await reads.isolatedMargin(account, arg);
+          value = await reads[read](account, arg);
         } else if (read === 'balances') value = await reads.balances(account);
         else if (read === 'accountMode') value = await reads.accountMode(account);
         else if (read === 'accountSummary') value = await reads.accountSummary(account);
