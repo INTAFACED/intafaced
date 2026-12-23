@@ -70,6 +70,37 @@ const ADMIN_WRITE_CALLS: [&str; 13] = [
     "routes.withdraw",
 ];
 
+const EXECUTE_CALLS: [&str; 28] = [
+    "copyIntel.runSession",
+    "marketplace.install",
+    "merchant.runSession",
+    "navigator.ask",
+    "navigator.onchain.bind",
+    "navigator.onchain.revoke",
+    "navigator.runSession",
+    "own.approval.approve",
+    "own.run",
+    "own.schedules.cancel",
+    "own.schedules.create",
+    "own.session.close",
+    "own.session.open",
+    "own.tool.try",
+    "own.triggers.create",
+    "run.background.askMore",
+    "run.background.pause",
+    "run.background.resume",
+    "run.background.start",
+    "run.background.stop",
+    "run.complete",
+    "scanner.runSession",
+    "session.close",
+    "session.open",
+    "support.runSession",
+    "team.runs.close",
+    "team.runs.open",
+    "team.runs.run",
+];
+
 const PERSON_MFA_CALLS: [&str; 1] = ["ops.reconcileSpendHolds"];
 const COACH_RUN_CALLS: [&str; 1] = ["coach.journal"];
 const OWN_DELEGATABLE_READS: [&str; 3] = ["own.assistant.state", "own.catalogue", "own.status"];
@@ -281,6 +312,7 @@ fn call_table_matches_hand_pinned_access_and_delegation_policy() {
     let mut service_seen = 0;
     let mut admin_read_seen = 0;
     let mut admin_write_seen = 0;
+    let mut execute_seen = 0;
     let mut mfa_seen = 0;
     let mut coach_seen = 0;
     let mut team_post_seen = 0;
@@ -329,9 +361,22 @@ fn call_table_matches_hand_pinned_access_and_delegation_policy() {
                     admin_write_seen += 1;
                 } else if g.scope == "agents:execute" {
                     assert!(
+                        EXECUTE_CALLS.contains(&call.path),
+                        "{} has agents:execute",
+                        call.path
+                    );
+                    execute_seen += 1;
+                    assert!(
                         matches!(call.pre, Pre::PersonOnly(_)),
                         "{} has agents:execute without Pre::PersonOnly",
                         call.path
+                    );
+                } else {
+                    assert!(
+                        !EXECUTE_CALLS.contains(&call.path),
+                        "{} lost agents:execute (now {})",
+                        call.path,
+                        g.scope
                     );
                 }
             }
@@ -402,6 +447,7 @@ fn call_table_matches_hand_pinned_access_and_delegation_policy() {
     assert_eq!(service_seen, SERVICE_CALLS.len());
     assert_eq!(admin_read_seen, ADMIN_READ_CALLS.len());
     assert_eq!(admin_write_seen, ADMIN_WRITE_CALLS.len());
+    assert_eq!(execute_seen, EXECUTE_CALLS.len());
     assert_eq!(mfa_seen, PERSON_MFA_CALLS.len());
     assert_eq!(coach_seen, COACH_RUN_CALLS.len());
     assert_eq!(team_post_seen, TEAM_POST_CALLS.len());
@@ -412,7 +458,8 @@ fn door_enforces_callers_scopes_delegation_and_region_across_all_196_calls() {
     let d = door(&[]);
     let restricted = door(&[
         ("INTAFACED_SCREENING_FAIL_CLOSED", "on"),
-        ("INTAFACED_SANCTIONED_REGIONS", "KP"),
+        ("INTAFACED_SANCTIONS_LIST_SOURCE", "ofac-2026-test"),
+        ("INTAFACED_SANCTIONS_REGIONS", "KP:sanctioned"),
     ]);
 
     for call in &door::calls::CALLS {
@@ -550,10 +597,22 @@ fn door_enforces_callers_scopes_delegation_and_region_across_all_196_calls() {
                         region: "KP",
                         ..READ
                     };
+                    let (st, body) = hit(&restricted, call, &blocked, None);
                     assert_eq!(
-                        hit(&restricted, call, &blocked, None).0,
-                        403,
-                        "{} admitted sanctioned region KP",
+                        st, 403,
+                        "{} admitted sanctioned region KP: {body}",
+                        call.path
+                    );
+                    assert!(
+                        body.contains("denied.region_blocked"),
+                        "{} did not return denied.region_blocked for KP: {body}",
+                        call.path
+                    );
+                    let (ok_st, ok_body) = hit(&restricted, call, &READ, None);
+                    assert!(
+                        !ok_body.contains("denied.region_blocked")
+                            && !ok_body.contains("denied.screening_unconfigured"),
+                        "{} refused allowed region DE ({ok_st}): {ok_body}",
                         call.path
                     );
                 }
