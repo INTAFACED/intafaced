@@ -81,21 +81,28 @@ describe('an address the beta does not offer says so (#15209)', () => {
   });
 
   // Catches: an old link or notification to a room that left the app ending on "Not found", or on the lesson that shares its shape (/academy/:slug); the rows are data and no type ties them to the room table.
-  it.each([
+  const LEFT = [
     ['/trade/copy?tab=follows', '/trade', 'Copy'],
     ['/academy/rooms', '/home', 'Academy rooms'],
     ['/agents/runs/42', '/agents', 'Agent run'],
     ['/chain/tx/0xabc', '/home', 'Chain'],
     ['/wallet/receive', '/wallet', 'Wallet'],
-  ])('%s, whose room left the app, opens %s and names the room', async (from, to, title) => {
+  ] as const;
+  it.each(LEFT)('%s, whose room left the app, opens %s on the beta and names the room', async (from, to, title) => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     const note = await open(from);
     expect(location.pathname).toBe(to);
     expect(note?.textContent).toBe(`${title} is not offered in this beta, so this page opened instead.`);
   });
+  it.each(LEFT)('%s, whose room left the app, opens %s in every other build and names the room', async (from, to, title) => {
+    const note = await open(from);
+    expect(location.pathname).toBe(to);
+    expect(note?.textContent).toBe(`${title} is no longer in the app, so this page opened instead.`);
+  });
 
   // Catches: a row that sends an old address to a page the beta does not show, or that a room in the table quietly answers before it.
-  it('every address of a room that left opens a page the beta shows', () => {
+  it('every address of a room that left opens a page the app has, and one the beta shows', () => {
+    for (const { path, gone } of goneRooms) expect(findRoom(path.replace(/:\w+|\*/g, 'x1'))?.gone, path).toBe(gone);
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     for (const { path, gone } of goneRooms) {
       const old = path.replace(/:\w+|\*/g, 'x1');

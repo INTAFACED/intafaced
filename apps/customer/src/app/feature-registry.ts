@@ -594,7 +594,7 @@ function leftTheApp(path: string): boolean {
 }
 export function betaHidden(href: string): boolean {
   const [path] = splitHref(href);
-  return betaHides(path) || betaOffFeatureFor(href) !== undefined || leftTheApp(path);
+  return betaRooms() !== undefined && (betaHides(path) || betaOffFeatureFor(href) !== undefined || leftTheApp(path));
 }
 const EVERY_NEED: BetaAccess = { business: true, venue: true };
 function betaSwitchedOff(path: string): boolean {

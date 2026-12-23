@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
@@ -92,6 +92,21 @@ it('lets a message lead to a Web3 room, but never to the Team desk, and never ma
   expect(safeReturnTo('/wallet/venue')).toBe('/home');
   expect(inboxRoomHref('/money')).toBe('/money');
   for (const path of ['/ops', '/platform', '//external.invalid', '/nowhere-at-all']) expect(inboxRoomHref(path), path).toBeUndefined();
+});
+
+// Catches: a notice, push or email sent with a link to a page that left the app or was never in it (a margin call's loan, an agent's run); svc-notify writes its links as text, so no type ties them to the room table.
+it('every link svc-notify writes opens a page the app has', () => {
+  for (const file of ['events.ts', 'market-halt-notice.ts', 'alerts/service.ts', 'merchant-email/merchant-email.ts']) {
+    const source = readFileSync(new URL(`../../../../services/svc-notify/src/${file}`, import.meta.url), 'utf8');
+    const links = [...source.matchAll(/'(\/[^'\n]*)'|`(\/[^`\n]*)`/g)].map(([, plain, filled]) =>
+      (plain ?? filled!).replace(/\$\{[^}]*\}/g, 'x1'),
+    );
+    expect(links, file).not.toEqual([]);
+    for (const link of links) {
+      const room = findRoom(link.split('?')[0]!);
+      expect(room && !room.gone, `${file}: ${link}`).toBe(true);
+    }
+  }
 });
 
 it('keeps team rooms out of sign-in return targets', () => {

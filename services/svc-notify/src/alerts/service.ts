@@ -998,6 +998,7 @@ export class AlertService {
     const copy = FIRE_COPY[alert.kind];
     const stockBody = alert.kind === 'price' ? FIRED_COPY[alert.source].plain : copy.bodyKey;
     const noteBody = alert.kind === 'price' ? FIRED_COPY[alert.source].noted : 'notify.alert.price.crossed.message.body';
+    const market = await this.marketLabel(alert.marketId, at, marketKindOf(alert));
     return this.notify.create({
       userId: alert.userId,
       kind: copy.kind,
@@ -1005,7 +1006,7 @@ export class AlertService {
       bodyKey: !alert.message ? stockBody : usesPlaceholder(alert.message) ? 'notify.alert.price.crossed.message.body' : noteBody,
       ...(alert.channels !== null ? { askedChannels: alert.channels, onlyAsked: true } : {}),
       params: {
-        market: await this.marketLabel(alert.marketId, at, marketKindOf(alert)),
+        market,
         firedAt: `${at.toISOString().slice(0, 19).replace('T', ' ')} UTC`,
         alertId: alert.id,
         alertKind: alert.kind,
@@ -1018,7 +1019,7 @@ export class AlertService {
         ...(alert.name ? { name: alert.name } : {}),
         ...(alert.message ? { message: renderAlertMessage(alert.message, alert, markPrice, at) } : {}),
       },
-      ...deskLink(alert),
+      ...deskLink(alert, market),
       severity: 'action',
       sourceSubject: copy.sourceSubject,
       sourceIdempotencyKey: repeatNumber === null ? onceKey(alert) : `${alert.id}:n${repeatNumber}`,
@@ -1033,8 +1034,9 @@ export class AlertService {
 
 const onceKey = (alert: PriceAlert): string => (alert.fireCount === 0 ? `${alert.id}:once` : `${alert.id}:once:${alert.fireCount + 1}`);
 
-function deskLink(alert: PriceAlert): { href: string } {
-  if (marketKindOf(alert) !== 'venue') return { href: `/markets/${alert.marketId}` };
+function deskLink(alert: PriceAlert, market: string): { href: string } {
+  if (marketKindOf(alert) !== 'venue')
+    return { href: market === alert.marketId ? '/trade' : `/trade/spot/${encodeURIComponent(market.replace('/', '-'))}` };
   if (alert.marketId.endsWith('-PERP')) return { href: `/trade/perps?symbol=${encodeURIComponent(alert.marketId)}` };
   return { href: `/trade/spot/${encodeURIComponent(alert.marketId)}` };
 }

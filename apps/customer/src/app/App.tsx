@@ -118,9 +118,12 @@ function NotOfferedNote({ path }: { path: string }) {
   if (!from) return null;
   return (
     <p className="room-blocker" role="note" data-not-offered={from}>
-      {t('{page} is not offered in this beta, so this page opened instead.', {
-        page: room ? roomTitle(room, requestedLocale) : t('That page'),
-      })}
+      {t(
+        betaRooms()
+          ? '{page} is not offered in this beta, so this page opened instead.'
+          : '{page} is no longer in the app, so this page opened instead.',
+        { page: room ? roomTitle(room, requestedLocale) : t('That page') },
+      )}
     </p>
   );
 }
