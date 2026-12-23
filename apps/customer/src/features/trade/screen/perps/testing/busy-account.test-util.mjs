@@ -153,6 +153,9 @@ const payment = (symbol, side, amount, msAgo) => ({
   periodAt: at(msAgo),
 });
 
+/** The same positions, some of them at another size. */
+export const busyPositions = (sizes) => answer(BUSY_POSITIONS.map((one) => ({ ...one, size: sizes[one.symbol] ?? one.size })));
+
 export async function routeBusyAccount(page, { rounds = 12, positions = BUSY_POSITIONS, orders = BUSY_ORDERS } = {}) {
   const fills = busyFills(rounds);
   const on = (path, reply) =>

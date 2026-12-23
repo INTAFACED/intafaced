@@ -41,6 +41,8 @@ export type RunAction = (
     /** When the person opened the review this order comes from: the same order signed after that is never sent again. */
     reviewedAt?: string;
     onSigned?: () => void;
+    /** Asked in the step in which it leaves, after everything that can still refuse it. False takes it back: nothing goes out. */
+    leaves?: () => boolean;
     resendLostWithSameSignature?: boolean;
     /** It closes a whole position, so no order that is still unanswered stands in its way. */
     whole?: boolean;
@@ -213,10 +215,11 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     actionKey: string,
     prepared: PreparedAnswer['prepared'],
     signature: KeptSignature,
+    leaves: () => boolean = () => true,
   ): Promise<ActionResult> => {
     const { intent } = leave.action;
-    return memory.leaving(leave, proofOf(leave, actionKey, prepared), () =>
-      submitSigned(now, actionKey, prepared, signature, isCancel(intent)),
+    return memory.leaving(leave, proofOf(leave, actionKey, prepared), async () =>
+      leaves() ? submitSigned(now, actionKey, prepared, signature, isCancel(intent)) : { kind: 'rejected' },
     );
   };
 
@@ -269,13 +272,13 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
           const kept = signatures.get(answer.actionKey);
           if (opts.resendLostWithSameSignature && kept) {
             opts.onSigned?.();
-            return sendSigned(now, leave, answer.actionKey, p, kept);
+            return sendSigned(now, leave, answer.actionKey, p, kept, opts.leaves);
           }
           return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce, ...(cancel ? { cancel } : {}) };
         }
         case 'resend':
           opts.onSigned?.();
-          return sendSigned(now, leave, answer.actionKey, p, next.signature);
+          return sendSigned(now, leave, answer.actionKey, p, next.signature, opts.leaves);
         case 'wait':
           if (signer.role === 'agent') break;
           promptedHere.add(answer.actionKey);
@@ -288,7 +291,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       if ('kind' in signature) return signature;
       signatures.set(answer.actionKey, signature);
       opts.onSigned?.();
-      return sendSigned(now, leave, answer.actionKey, p, signature);
+      return sendSigned(now, leave, answer.actionKey, p, signature, opts.leaves);
     })().then((result) => noted(key, result));
     inFlight.set(key, job);
     void job.finally(() => inFlight.delete(key));

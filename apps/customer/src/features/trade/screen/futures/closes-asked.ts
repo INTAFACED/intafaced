@@ -68,17 +68,32 @@ export interface LostClose {
   readonly state: 'sending' | 'unanswered' | 'refused_again';
 }
 type Row = Pick<VenuePosition, 'symbol' | 'side'>;
+/** A close that was lost, and what the venue said of it in the end. */
+export interface EndedClose {
+  readonly close: LostClose;
+  readonly order: VenueOrder;
+}
 
 const NONE_LOST: readonly LostClose[] = [];
+const NONE_ENDED: readonly EndedClose[] = [];
 const lostCloses = new Map<string, readonly LostClose[]>();
+/** Kept here and not in a window, so that what is known of a close is known in every window, whoever read it. */
+const endedCloses = new Map<string, readonly EndedClose[]>();
 const lostWatchers = new Set<() => void>();
 const rowOf = (owner: string, { symbol, side }: Row) => `${owner}:${symbol}:${side}`.toLowerCase();
 
 export const lostClosesOf = (owner: string, row: Row): readonly LostClose[] => lostCloses.get(rowOf(owner, row)) ?? NONE_LOST;
 
-function putLost(owner: string, row: Row, next: readonly LostClose[]): void {
+function putLost(
+  owner: string,
+  row: Row,
+  next: readonly LostClose[],
+  ended: readonly EndedClose[] = endedCloses.get(rowOf(owner, row)) ?? NONE_ENDED,
+): void {
   if (next.length > 0) lostCloses.set(rowOf(owner, row), next);
   else lostCloses.delete(rowOf(owner, row));
+  if (ended.length > 0) endedCloses.set(rowOf(owner, row), ended);
+  else endedCloses.delete(rowOf(owner, row));
   for (const watcher of lostWatchers) watcher();
 }
 
@@ -88,9 +103,13 @@ function putLost(owner: string, row: Row, next: readonly LostClose[]): void {
  */
 export function endLostClosesOfGone(owner: string, open: readonly VenuePosition[]): void {
   const held = new Set(open.filter((one) => parseAmount(one.size) > 0n).map((one) => rowOf(owner, one)));
-  const gone = [...lostCloses.keys()].filter((key) => key.startsWith(`${owner}:`.toLowerCase()) && !held.has(key));
+  const asked = new Set([...lostCloses.keys(), ...endedCloses.keys()]);
+  const gone = [...asked].filter((key) => key.startsWith(`${owner}:`.toLowerCase()) && !held.has(key));
   if (gone.length === 0) return;
-  for (const key of gone) lostCloses.delete(key);
+  for (const key of gone) {
+    lostCloses.delete(key);
+    endedCloses.delete(key);
+  }
   for (const watcher of lostWatchers) watcher();
 }
 
@@ -100,6 +119,8 @@ function watchLost(watcher: () => void): () => void {
 }
 export const useLostCloses = (owner: string, row: Row): readonly LostClose[] =>
   useSyncExternalStore(watchLost, () => lostClosesOf(owner, row));
+export const useEndedCloses = (owner: string, row: Row): readonly EndedClose[] =>
+  useSyncExternalStore(watchLost, () => endedCloses.get(rowOf(owner, row)) ?? NONE_ENDED);
 
 /**
  * The lost close this ask has to repeat. A part never goes out beside a lost one, because both could sell.
@@ -112,11 +133,15 @@ export const lostCloseToRepeat = (lost: readonly LostClose[], part: number, whol
 
 const NO_ANSWER: ActionResult = { kind: 'unknown', clientOrderId: null, nonce: null };
 
-/** Only the venue's own answer for this order ends a lost close. A refusal of the repeat says nothing about the first one. */
+/**
+ * Only the venue's own answer for this order ends a lost close. A refusal of the repeat says nothing about the first one.
+ * `leaves` is asked in the step in which the order goes out: false takes it back, and then nothing was sent.
+ */
 export async function sendClose(
   run: RunAction,
   owner: string,
   { position, intent, part, sentBefore }: { position: Row; intent: OrderIntent; part: number; sentBefore: boolean },
+  leaves?: () => boolean,
 ): Promise<ActionResult> {
   const key = intent.clientOrderKey;
   const update = (to: (was: LostClose) => LostClose | null) =>
@@ -125,23 +150,45 @@ export async function sendClose(
       position,
       lostClosesOf(owner, position).flatMap((one) => (one.intent.clientOrderKey === key ? (to(one) ?? []) : one)),
     );
-  if (!sentBefore) putLost(owner, position, [...lostClosesOf(owner, position), { intent, part, clientOrderId: null, state: 'sending' }]);
-  const opts = { ...(part === 100 && { whole: true }), ...(sentBefore && { resendLostWithSameSignature: true }) };
+  let noted = sentBefore;
+  const note = () => {
+    if (noted) return;
+    noted = true;
+    putLost(owner, position, [...lostClosesOf(owner, position), { intent, part, clientOrderId: null, state: 'sending' }]);
+  };
+  if (!leaves) note();
+  const opts = {
+    ...(part === 100 && { whole: true }),
+    ...(sentBefore && { resendLostWithSameSignature: true }),
+    ...(leaves && {
+      leaves: () => {
+        const goes = leaves();
+        if (goes) note();
+        return goes;
+      },
+    }),
+  };
   const answer = await run(intent, opts).catch(() => NO_ANSWER);
   if (answer.kind === 'unknown' || answer.kind === 'waiting') {
+    note();
     const id = answer.kind === 'unknown' ? answer.clientOrderId : null;
     update((was) => ({ ...was, clientOrderId: id ?? was.clientOrderId, state: 'unanswered' }));
   } else if (answer.kind === 'outcome' || !sentBefore) update(() => null);
   else update((was) => ({ ...was, state: 'refused_again' }));
+  // This one went out, so its row speaks of it and no longer of the ones before.
+  if (answer.kind === 'outcome' || answer.kind === 'unknown') {
+    const own = endedCloses.get(rowOf(owner, position))?.filter(({ close }) => close.intent.clientOrderKey === key);
+    putLost(owner, position, lostClosesOf(owner, position), own ?? NONE_ENDED);
+  }
   return answer;
 }
 
-/** True the first time this lost close is settled, so its row is read again once. */
-export function lostCloseSettled(owner: string, row: Row, close: LostClose): boolean {
+/** True the first time this lost close is settled, so its row is read again once. What it came to is known from then on. */
+export function lostCloseSettled(owner: string, row: Row, close: LostClose, order: VenueOrder): boolean {
   const lost = lostClosesOf(owner, row);
   const left = lost.filter((one) => one.intent.clientOrderKey !== close.intent.clientOrderKey);
   if (left.length === lost.length) return false;
-  putLost(owner, row, left);
+  putLost(owner, row, left, [...(endedCloses.get(rowOf(owner, row)) ?? NONE_ENDED), { close, order }]);
   return true;
 }
 
@@ -149,7 +196,7 @@ export async function readBackLostCloses(venue: VenueApi, owner: string, row: Ro
   const settled = await Promise.all(
     lostClosesOf(owner, row).map(async (one) => {
       const order = await orNull(settledClose(venue, { owner, elsewhere: null }, one.clientOrderId), QUOTE_MAX_MS);
-      return order !== null && lostCloseSettled(owner, row, one);
+      return order !== null && lostCloseSettled(owner, row, one, order);
     }),
   );
   return settled.includes(true);
