@@ -30,6 +30,7 @@ const RAW_TEXT: readonly { kind: string; pattern: RegExp }[] = [
   { kind: 'an internal code (service.reason_code)', pattern: /\b[a-z][a-z0-9]*\.[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g },
   { kind: 'a placeholder host', pattern: /[a-z0-9-]+(?:\.[a-z0-9-]+)*\.invalid\b/gi },
   { kind: 'a loopback or documentation address', pattern: /\b(?:127\.0\.0\.1|(?:192\.0\.2|198\.51\.100|203\.0\.113)\.\d{1,3})\b/g },
+  { kind: "the exchange's own name for the futures account's dollars (say it with coinName)", pattern: /\b(?:USDC|USDT|USD)-PERP\b/g },
 ];
 
 export function rawTextIn(text: string): string[] {

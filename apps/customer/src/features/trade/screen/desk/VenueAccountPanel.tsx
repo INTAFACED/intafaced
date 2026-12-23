@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
@@ -575,7 +576,7 @@ export function WithdrawalLine({ withdrawal, asOf }: { withdrawal: VenueWithdraw
       <div>
         <dt>{v('Amount')}</dt>
         <dd className="lt-num">
-          {balance(displayAmount(withdrawal.amount))} {withdrawal.asset}
+          {balance(displayAmount(withdrawal.amount))} {coinName(withdrawal.asset)}
         </dd>
       </div>
       <div>

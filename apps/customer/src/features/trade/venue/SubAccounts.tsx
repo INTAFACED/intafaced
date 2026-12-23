@@ -1,3 +1,4 @@
+import { coinName, isFuturesBalance } from '@intafaced/contracts/coin-name';
 import { useVenueRead } from './shared-read';
 import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
@@ -125,7 +126,7 @@ export function SubAccountsPanel({
             <select value={coin ?? ''} onChange={(e) => setAsset(e.target.value)} aria-label={t('Move asset')}>
               {coins.map((one) => (
                 <option key={one} value={one}>
-                  {one}
+                  {isFuturesBalance(one) ? `${coinName(one)} · ${t('Perp account')}` : one}
                 </option>
               ))}
             </select>

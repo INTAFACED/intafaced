@@ -76,7 +76,7 @@ it('J-derivatives-05 #7: the margin move sends the venue’s own margin asset, n
     (button as HTMLButtonElement).click();
     await vi.advanceTimersByTimeAsync(10);
   });
-  expect(document.querySelector('[data-testid="sub-account-review"] [data-line="left"]')?.textContent).toBe('240.5 USDC-PERP');
+  expect(document.querySelector('[data-testid="sub-account-review"] [data-line="left"]')?.textContent).toBe('240.5 USDC');
   expect(run).not.toHaveBeenCalled();
   await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
   await act(async () => {

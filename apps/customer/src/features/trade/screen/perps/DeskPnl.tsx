@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useMemo, useState, type ReactNode } from 'react';
 import { localeNumber } from '@intafaced/i18n/display';
 import { ButtonLink, Segmented } from '@intafaced/ui/lit';
@@ -38,7 +39,6 @@ import {
   RANGE_NAME,
   RANGE_WORD,
   RANGES,
-  perpUnit,
   rangeChange,
   dayPnlSince,
   timeText,
@@ -125,7 +125,7 @@ function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; v
   const read = useAccountHistory(owner, range);
   const equity = summary.data?.value ?? null;
   const history = read.data?.value ?? null;
-  const asset = perpUnit(history?.asset ?? '');
+  const asset = coinName(history?.asset ?? '');
   const day = range === 'day' ? dayPnlSince(history?.pnl ?? null) : null;
   const change = range === 'day' ? (day ? amountAtStep(day.change, 'USDC') : null) : rangeChange(history?.pnl ?? null);
   const sign = change === null ? 'flat' : signOf(change);
@@ -154,7 +154,7 @@ function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; v
         <section aria-label={t('Value')}>
           <p className="pdl-note">{t('Value')}</p>
           <p className="pdl-figure lt-num" data-testid="perps-pnl-value">
-            {equity ? `${shown(moneyAtStep(equity.equity))} ${perpUnit(equity.asset)}` : '—'}
+            {equity ? `${shown(moneyAtStep(equity.equity))} ${coinName(equity.asset)}` : '—'}
           </p>
           <TimeLine
             label={words('Value chart', { range: words(RANGE_NAME[range]) })}

@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useMemo, useRef, useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { BANK_PAY_YOURSELF_SUMMARY } from '@intafaced/contracts/bank-pay-yourself-procedures';
@@ -332,20 +333,26 @@ export function MoveOut({
       {legs ? (
         <ol data-testid="move-out-legs">
           <li data-leg="withdrawal" data-nonce={legs.w.nonce}>
-            {t('legWithdrawal', { venue: venue.name, amount: displayAmount(legs.w.amount, 2), asset: legs.w.asset, wallet: owner })}{' '}
-            <span data-tx={legs.w.txHash ?? ''}>{legs.w.txHash ?? null}</span> <span data-fee>{feeText(t, legs.w.fee, legs.w.asset)}</span>{' '}
+            {t('legWithdrawal', {
+              venue: venue.name,
+              amount: displayAmount(legs.w.amount, 2),
+              asset: coinName(legs.w.asset),
+              wallet: owner,
+            })}{' '}
+            <span data-tx={legs.w.txHash ?? ''}>{legs.w.txHash ?? null}</span>{' '}
+            <span data-fee>{feeText(t, legs.w.fee, coinName(legs.w.asset))}</span>{' '}
             <span data-network-fee>
               {legs.w.networkFee.known
-                ? t('networkFee', { fee: `${displayAmount(legs.w.networkFee.value, 2)} ${legs.w.asset}` })
+                ? t('networkFee', { fee: `${displayAmount(legs.w.networkFee.value, 2)} ${coinName(legs.w.asset)}` })
                 : t('networkFeeUnknown')}
             </span>
           </li>
           {legs.at === 'send' ? (
             <li data-leg="send">
-              {t('legSent', { amount: displayAmount(legs.arrived, 2), asset: legs.w.asset, partner: partnerName })}{' '}
+              {t('legSent', { amount: displayAmount(legs.arrived, 2), asset: coinName(legs.w.asset), partner: partnerName })}{' '}
               <span data-tx={legs.tx}>{legs.tx}</span>{' '}
               <span data-fee>
-                {partnerFee === null ? t('feeUnknown') : t('fee', { fee: `${displayAmount(partnerFee, 2)} ${legs.w.asset}` })}
+                {partnerFee === null ? t('feeUnknown') : t('fee', { fee: `${displayAmount(partnerFee, 2)} ${coinName(legs.w.asset)}` })}
               </span>
             </li>
           ) : null}

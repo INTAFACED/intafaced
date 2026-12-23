@@ -1,8 +1,9 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../../shared/money';
-import { amountAtStep, moneyUnit, priceAtTick } from '../../venue/own-step';
+import { amountAtStep, priceAtTick } from '../../venue/own-step';
 import { uiCopy } from '../../../../shared/ui-copy';
 import {
   draftId,
@@ -236,7 +237,7 @@ export function VenueSplitReview({
           <div>
             <dt>{v('Venue locks')}</dt>
             <dd className="lt-num" data-line="lock">
-              {money(lockTotal)} {moneyUnit(first.value.lock.asset)}
+              {money(lockTotal)} {coinName(first.value.lock.asset)}
             </dd>
           </div>
           <div>

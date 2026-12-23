@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { navigate } from '../../../app/location';
@@ -5,7 +6,6 @@ import { compare, dec, ratio, str, sub, times, toFixedString } from '../../../da
 import { fmtPct } from '../../../data/format';
 import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
-import { unitOf } from '../screen/records/figures';
 import { usePreferences } from '../../../shared/preferences';
 import { held, useResource } from '../../../shared/resource';
 import { stamp } from '../../../shared/time';
@@ -337,7 +337,7 @@ function VenueOpenOrders({ ctx, records }: { ctx: VenueRoomContext; records?: Or
                     {records ? <FromMarket order={o} prices={records.pricesOf(o.symbol)} /> : null}
                     <td className="lt-num">{displayAmount(o.amount)}</td>
                     <td className="lt-num">{displayAmount(o.filled)}</td>
-                    <td className="lt-num">{`${displayAmount(o.locked)} ${records ? unitOf(o.lockedAsset) : o.lockedAsset}`}</td>
+                    <td className="lt-num">{`${displayAmount(o.locked)} ${coinName(o.lockedAsset)}`}</td>
                     <td data-cell="origin" data-origin={origin}>
                       {originWord(t, origin)}
                       {o.label ? (
@@ -888,7 +888,7 @@ function VenueOrderBody({
         <Row label={v('Filled')}>{`${displayAmount(o.filled)} ${base}`}</Row>
         <Row label={t('remaining')}>{`${displayAmount(o.remaining)} ${base}`}</Row>
         <Row label={t('average')}>{average ? `${displayAmount(average)} ${quote}` : v('Not known')}</Row>
-        <Row label={t('locked')}>{`${displayAmount(o.locked)} ${o.lockedAsset}`}</Row>
+        <Row label={t('locked')}>{`${displayAmount(o.locked)} ${coinName(o.lockedAsset)}`}</Row>
         {ended ? <Row label={t('reason')}>{reason}</Row> : null}
         {o.trigger ? <TriggerRows order={o} average={average} ended={ended} base={base} quote={quote} time={time} /> : null}
       </dl>

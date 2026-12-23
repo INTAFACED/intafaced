@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { ScrollTable } from '../../more';
@@ -39,11 +40,17 @@ export function CrossCollateral({ summary, venue }: { summary: AsOf<VenueAccount
           ) : (
             <ScrollTable
               label={t('collateralTitle')}
-              headers={[t('hAsset'), t('hAmount'), t('hValue', { asset: s.asset }), t('hHaircut'), t('hCredit', { asset: s.asset })]}
+              headers={[
+                t('hAsset'),
+                t('hAmount'),
+                t('hValue', { asset: coinName(s.asset) }),
+                t('hHaircut'),
+                t('hCredit', { asset: coinName(s.asset) }),
+              ]}
             >
               {rows.map((r) => (
                 <tr key={r.asset} data-asset={r.asset}>
-                  <td>{r.asset}</td>
+                  <td>{coinName(r.asset)}</td>
                   <td className="lt-mono" data-cell="amount" data-value={r.amount}>
                     {r.amount}
                   </td>
@@ -63,7 +70,7 @@ export function CrossCollateral({ summary, venue }: { summary: AsOf<VenueAccount
           <p data-testid="buying-power" data-value={s.buyingPower ?? ''}>
             {s.buyingPower === undefined
               ? t('buyingPowerNone', { venue: venue.name })
-              : t('buyingPower', { amount: s.buyingPower, asset: s.asset, venue: venue.name })}
+              : t('buyingPower', { amount: s.buyingPower, asset: coinName(s.asset), venue: venue.name })}
           </p>
         </>
       ) : null}
@@ -113,7 +120,7 @@ export function CrossPositions({ owner, venue, asset, revision }: { owner: strin
               {p.unrealisedPnl}
             </td>
             <td data-cell="margin" data-value={p.margin}>
-              {t('sharedMargin', { amount: p.margin, asset })}
+              {t('sharedMargin', { amount: p.margin, asset: coinName(asset) })}
             </td>
             <td data-cell="liquidation" data-value={p.liquidationPrice.known ? p.liquidationPrice.value : ''}>
               {p.liquidationPrice.known || ('none' in p.liquidationPrice && p.liquidationPrice.none) ? (

@@ -1,4 +1,6 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useMemo, useState } from 'react';
+import { BalanceCoin } from '../../venue/BalanceCoin';
 import { useBalance, useDeskView } from './desk-view';
 import { Segmented } from '@intafaced/ui/lit';
 import { usePreferences } from '../../../../shared/preferences';
@@ -244,7 +246,9 @@ function AccountPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
             <tbody>
               {rows.map((b) => (
                 <tr key={b.asset} data-asset={b.asset}>
-                  <th scope="row">{b.asset}</th>
+                  <th scope="row">
+                    <BalanceCoin asset={b.asset} />
+                  </th>
                   <td className="lt-num" data-cell="free">
                     {shown(b.free)}
                   </td>
@@ -264,10 +268,10 @@ function AccountPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
       {summary.failure ? <p data-testid="venue-summary-unread">{t('Not reported')}</p> : null}
       {s ? (
         <dl className="lt-kv" data-testid="venue-summary" data-asset={s.asset}>
-          <SummaryLine name="equity" label={t('Equity')} value={`${s.equity} ${s.asset}`} />
-          <SummaryLine name="free" label={t('Summary free')} value={`${s.free} ${s.asset}`} />
-          <SummaryLine name="used" label={t('Used margin')} value={`${s.usedMargin} ${s.asset}`} />
-          <SummaryLine name="maintenance" label={t('Maintenance margin')} value={`${s.maintenanceMargin} ${s.asset}`} />
+          <SummaryLine name="equity" label={t('Equity')} value={`${s.equity} ${coinName(s.asset)}`} />
+          <SummaryLine name="free" label={t('Summary free')} value={`${s.free} ${coinName(s.asset)}`} />
+          <SummaryLine name="used" label={t('Used margin')} value={`${s.usedMargin} ${coinName(s.asset)}`} />
+          <SummaryLine name="maintenance" label={t('Maintenance margin')} value={`${s.maintenanceMargin} ${coinName(s.asset)}`} />
           <SummaryLine
             name="ratio"
             balance={false}

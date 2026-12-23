@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useReveal } from '../../../../shared/reveal';
 import { useBalance, useDeskView } from './desk-view';
 import { useOrderDrop } from './order-drop';
@@ -60,7 +61,7 @@ import {
   orderTypeWords,
 } from '../../venue/VenueKit';
 import { groupVenueFillsByOrder, type VenueFillGroup, type VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
-import { closedPositionsOf, moneyUnit, type ClosedPosition } from './venue-history-logic';
+import { closedPositionsOf, type ClosedPosition } from './venue-history-logic';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
@@ -221,7 +222,7 @@ export function Blotter({
     () =>
       shownOrders && {
         ...shownOrders,
-        value: liveFirst(shownOrders.value, (one) => one.status).map((one) => ({ ...one, lockedAsset: moneyUnit(one.lockedAsset) })),
+        value: liveFirst(shownOrders.value, (one) => one.status).map((one) => ({ ...one, lockedAsset: coinName(one.lockedAsset) })),
       },
     [shownOrders],
   );

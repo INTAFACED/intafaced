@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Select } from '@intafaced/ui/lit';
@@ -777,7 +778,7 @@ function AccountMetrics({ owner, venues }: { owner: string; venues: readonly Ven
           ) : null}
           {summary ? (
             <>
-              <p className="lt-hint">{t('metricsLead', { venue: v.name, asset: summary.value.asset })}</p>
+              <p className="lt-hint">{t('metricsLead', { venue: v.name, asset: coinName(summary.value.asset) })}</p>
               <dl>
                 <dt>{t('metricsEquity')}</dt>
                 <dd className="lt-mono" data-metric="equity">
@@ -926,11 +927,11 @@ function IsolatedMargin({
           </p>
           <AsOfLine asOf={now.asOf} />
           <label className="lt-field">
-            <span>{t('marginAmount', { asset: now.value.asset })}</span>
+            <span>{t('marginAmount', { asset: coinName(now.value.asset) })}</span>
             <input
               ref={bringIntoView}
               inputMode="decimal"
-              aria-label={t('marginAmount', { asset: now.value.asset })}
+              aria-label={t('marginAmount', { asset: coinName(now.value.asset) })}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
             />

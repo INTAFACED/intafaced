@@ -1,10 +1,8 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { fillResultOf } from '@intafaced/venue-contracts';
 import { decOrNull, ratio, times } from '../../../../data/decimal';
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { VenueFill } from '../../venue-api';
-import { moneyUnit } from '../../venue/venue-fill-result';
-
-export { moneyUnit };
 
 export interface ClosedPosition {
   readonly symbol: string;
@@ -98,7 +96,7 @@ export function closedTradesOf(fills: readonly VenueFill[], settledIn: (symbol: 
       const venueFee = parseAmount(f.venueFee);
       const builderFee = parseAmount(f.builderFee);
       const realised = f.realisedPnl === null ? 0n : parseAmount(f.realisedPnl);
-      const feeAsset = moneyUnit(f.feeAsset);
+      const feeAsset = coinName(f.feeAsset);
       const pays = (venue: bigint, builder: bigint, made: bigint) => {
         open.venueFee += venue;
         open.builderFee += builder;

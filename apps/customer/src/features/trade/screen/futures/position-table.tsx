@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useState, type FocusEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { TriangleAlert } from 'lucide-react';
@@ -14,7 +15,6 @@ import { positionCopy } from './position-copy';
 import { positionValue } from './position-figures';
 import { signedMoney } from './signed-money';
 import { inHeldOrder, liquidationDistance, nearLiquidation, type StopState } from './position-urgency';
-import { moneyUnit } from './venue-history-logic';
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -109,7 +109,7 @@ function unitOf(rows: readonly VenuePosition[], perps: readonly VenueMarket[]): 
   const units = new Set(
     rows.map((row) => {
       const m = perps.find((one) => one.symbol === row.symbol);
-      return m ? moneyUnit(m.marginAccount?.known ? m.marginAccount.value.collateralAsset : m.quoteAsset) : null;
+      return m ? coinName(m.marginAccount?.known ? m.marginAccount.value.collateralAsset : m.quoteAsset) : null;
     }),
   );
   return units.size === 1 ? [...units][0]! : null;

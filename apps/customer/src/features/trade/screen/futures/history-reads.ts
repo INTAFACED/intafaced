@@ -1,9 +1,9 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useMemo } from 'react';
 import type { AsOf, VenueFill, VenueMarket } from '../../venue-api';
 import { useVenueApi, VENUE_POLL_MS } from '../../venue/VenueKit';
 import { useVenueRead } from '../../venue/shared-read';
 import { inDeskFills, newestOf, rangeStart, type HistoryRange } from './history-model';
-import { moneyUnit } from './venue-history-logic';
 
 const DAY_MS = 86_400_000;
 const FUNDING_WINDOW_MS = 90 * DAY_MS;
@@ -33,7 +33,7 @@ export function useHistoryReads({
   const funding = useVenueRead((signal) => venue.fundingPayments(owner, since, signal), `funding:${owner}`, VENUE_POLL_MS);
   const settledIn = useMemo(() => {
     const units = new Map(
-      perps.map((m) => [m.symbol, moneyUnit(m.marginAccount?.known ? m.marginAccount.value.collateralAsset : m.quoteAsset)]),
+      perps.map((m) => [m.symbol, coinName(m.marginAccount?.known ? m.marginAccount.value.collateralAsset : m.quoteAsset)]),
     );
     return (symbol: string) => units.get(symbol) ?? null;
   }, [perps]);

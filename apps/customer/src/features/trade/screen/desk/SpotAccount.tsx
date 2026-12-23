@@ -1,3 +1,4 @@
+import { isFuturesBalance } from '@intafaced/contracts/coin-name';
 import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { useWallet } from '../../../protocol';
@@ -14,13 +15,12 @@ import { spotVenueCopy } from './venue-copy';
 
 const isAboveZero = (amount: string) => parseAmount(amount) > 0n;
 const holds = (row: VenueBalance) => isAboveZero(row.free) || isAboveZero(row.locked);
-const MARGIN_ASSET = /-PERP$/;
 
 function spotHoldings(balances: readonly VenueBalance[], market: Pick<VenueMarket, 'baseAsset' | 'quoteAsset'>) {
   const own = [market.quoteAsset, market.baseAsset].map(
     (asset) => balances.find((row) => row.asset === asset) ?? { asset, free: '0', locked: '0' },
   );
-  const others = balances.filter((row) => !own.some((one) => one.asset === row.asset) && !MARGIN_ASSET.test(row.asset) && holds(row));
+  const others = balances.filter((row) => !own.some((one) => one.asset === row.asset) && !isFuturesBalance(row.asset) && holds(row));
   return [...own, ...others].map(({ asset, free, locked }) => ({ asset, free, locked }));
 }
 

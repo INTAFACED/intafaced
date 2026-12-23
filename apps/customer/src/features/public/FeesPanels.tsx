@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useState, type ReactNode, type Ref } from 'react';
 import {
   Amount,
@@ -787,7 +788,7 @@ export function OtherFees({ fees, opened = false }: { fees: VenuePublicFees | nu
       {words}
     </span>
   );
-  const network = terms?.networkFee.known ? `${terms.networkFee.value} ${terms.asset}` : t('notPublished');
+  const network = terms?.networkFee.known ? `${terms.networkFee.value} ${coinName(terms.asset)}` : t('notPublished');
   return (
     <div data-fees="withdrawal">
       <Panel surface="ledger" headingId="fees-other" title={t('otherTitle')}>
@@ -819,7 +820,7 @@ export function OtherFees({ fees, opened = false }: { fees: VenuePublicFees | nu
                           })}
                     </span>
                   }
-                  trailing={end(terms.fee.known ? `${terms.fee.value} ${terms.asset}` : t('notPublished'))}
+                  trailing={end(terms.fee.known ? `${terms.fee.value} ${coinName(terms.asset)}` : t('notPublished'))}
                 />
               </li>
             ) : (

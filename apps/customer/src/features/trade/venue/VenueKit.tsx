@@ -1,3 +1,5 @@
+import { coinName } from '@intafaced/contracts/coin-name';
+import { BalanceCoin } from './BalanceCoin';
 import { reloadVenueReads, useFreshAsOf, useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
@@ -323,7 +325,7 @@ export function BalanceTable({ label, rows, hidden: hiddenProp }: { label: strin
       dense
       scroll
       columns={[
-        { key: 'asset', label: t('Asset'), cell: (b) => b.asset },
+        { key: 'asset', label: t('Asset'), cell: (b) => <BalanceCoin asset={b.asset} /> },
         { key: 'free', label: t('Free'), align: 'end', cell: (b) => amount(b.free), cellMarks: () => ({ 'data-cell': 'free' }) },
         { key: 'used', label: t('Used'), align: 'end', cell: (b) => amount(b.locked), cellMarks: () => ({ 'data-cell': 'used' }) },
         { key: 'total', label: t('Total'), align: 'end', cell: (b) => amount(b.total), cellMarks: () => ({ 'data-cell': 'total' }) },
@@ -631,7 +633,7 @@ export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: 
 }
 
 function orderLockWords(o: Pick<VenueOrder, 'locked' | 'lockedAsset'>, amount: (text: string) => string): string {
-  const coin = o.lockedAsset.replace(/-PERP$/, '');
+  const coin = coinName(o.lockedAsset);
   return coin !== o.lockedAsset && parseAmount(o.locked) === 0n ? UNKNOWN : `${amount(o.locked)} ${coin}`;
 }
 

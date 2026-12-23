@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useSummit } from '../summit/summit-context';
 import { Suspense, useState, type CSSProperties } from 'react';
 import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
@@ -31,7 +32,6 @@ import { usePractice } from '../../../../shared/practice';
 
 export type Range = 'day' | 'week' | 'month' | 'all';
 
-export const perpUnit = (asset: string): string => asset.replace(/-PERP$/, '');
 export const NOT_OFFERED = 'trade.venue.not_offered';
 export const RANGES: readonly Range[] = ['day', 'week', 'month', 'all'];
 export const RANGE_WORD = { day: '1D', week: '1W', month: '1M', all: 'ALL' } as const;
@@ -149,7 +149,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   const whole = all.data?.value.accountValue;
   const ranges = ACCOUNT_RANGES.filter((r) => READ_OF[r] !== 'all' || r === 'ALL' || (whole?.known && cutRange(whole.value, r, now)));
   const points = history?.accountValue.known ? (cutRange(history.accountValue.value, range, now) ?? []) : [];
-  const asset = perpUnit(history?.asset ?? equity?.asset ?? '');
+  const asset = coinName(history?.asset ?? equity?.asset ?? '');
   const rows = equity
     ? [
         { name: t('Free to trade'), value: equity.free, inCents: moneyDownToCent },
@@ -192,7 +192,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
       <p className="account-balance lt-num">
         <span className="lt-sr">{t('Equity')} </span>
         <span data-testid="perps-account-equity">
-          {equity ? <Rolling text={`${shown(moneyAtCent(equity.equity))} ${perpUnit(equity.asset)}`} /> : '—'}
+          {equity ? <Rolling text={`${shown(moneyAtCent(equity.equity))} ${coinName(equity.asset)}`} /> : '—'}
         </span>
       </p>
       {dayFailed && daySilent ? null : dayFailed ? (

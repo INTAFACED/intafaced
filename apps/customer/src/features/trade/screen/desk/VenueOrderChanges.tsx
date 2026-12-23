@@ -1,7 +1,8 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useRef, useState } from 'react';
 import { num } from '../../../../data';
 import { displayAmount, parseAmount } from '../../../../shared/money';
-import { amountAtStep } from '../../venue/own-step';
+import { amountWithCoin } from '../../venue/own-step';
 import { useWhenSet } from '../../../../shared/outside';
 import {
   draftId,
@@ -88,7 +89,7 @@ function replaced(t: T, answer: ActionResult, newId: string): Note {
     text: t('Replace done', {
       id: order?.venueClientOrderId ?? newId,
       price: displayAmount(order?.price ?? ''),
-      lock: `${displayAmount(order?.locked ?? '')} ${order?.lockedAsset ?? ''}`,
+      lock: `${displayAmount(order?.locked ?? '')} ${coinName(order?.lockedAsset ?? '')}`,
     }),
   };
 }
@@ -124,7 +125,7 @@ function cancelledThenPlaced(t: T, result: CancelThenPlace, reviewed: { id: stri
         text: t('Replace done', {
           id: order?.venueClientOrderId ?? reviewed.id,
           price: displayAmount(order?.price ?? reviewed.price),
-          lock: order ? `${displayAmount(order.locked)} ${order.lockedAsset}` : reviewed.lock,
+          lock: order ? `${displayAmount(order.locked)} ${coinName(order.lockedAsset)}` : reviewed.lock,
         }),
       };
     }
@@ -263,7 +264,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
         tone: 'good',
         text: t('Amend done', {
           amount: displayAmount(after?.remaining ?? terms.amount),
-          lock: `${displayAmount(after?.locked ?? '')} ${after?.lockedAsset ?? ''}`,
+          lock: `${displayAmount(after?.locked ?? '')} ${coinName(after?.lockedAsset ?? '')}`,
         }),
       },
       next,
@@ -288,7 +289,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
       const note = cancelledThenPlaced(t, result, {
         id: intent.clientOrderKey,
         price: intent.price,
-        lock: `${amountAtStep(preview.lock.amount, preview.lock.asset)} ${preview.lock.asset}`,
+        lock: amountWithCoin(preview.lock.amount, preview.lock.asset),
       });
       if (result.kind === 'not_cancelled') return { note, next: nextAfter(result.answer, false) };
       if (result.kind === 'unsure' || (result.kind === 'placed' && result.answer.kind !== 'outcome')) return { note, next: 'send again' };
@@ -371,7 +372,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
           <p data-testid="venue-replace-id">{t('Replace id', { id: shown.replacement.intent.clientOrderKey })}</p>
           <p data-testid="venue-replace-lock">
             {t('Replace lock', {
-              lock: `${amountAtStep(shown.replacement.preview.lock.amount, shown.replacement.preview.lock.asset)} ${shown.replacement.preview.lock.asset}`,
+              lock: amountWithCoin(shown.replacement.preview.lock.amount, shown.replacement.preview.lock.asset),
             })}
           </p>
         </div>

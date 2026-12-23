@@ -1,9 +1,7 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import { fillResultOf } from '@intafaced/venue-contracts';
 import type { VenueFill } from '../venue-api';
-import { moneyUnit } from './own-step';
-
-export { moneyUnit };
 
 /** External: The venue answers with at most this many fills, so a list this long may start in the middle of its oldest day. */
 export const VENUE_FILLS_KEPT = 10_000;
@@ -16,7 +14,7 @@ export function venueFillResult(fill: VenueFill, asset: string): string | null {
       price: parseAmount(fill.price),
       venueFee: parseAmount(fill.venueFee),
       builderFee: parseAmount(fill.builderFee),
-      feeAsset: moneyUnit(fill.feeAsset),
+      feeAsset: coinName(fill.feeAsset),
       realisedPnl: fill.realisedPnl === null ? null : parseAmount(fill.realisedPnl),
     },
     asset,

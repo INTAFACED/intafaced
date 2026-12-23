@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
@@ -10,7 +11,6 @@ import { venueCopy } from './venue-copy';
 import { PracticeMark } from '../../../shared/PracticeMark';
 import { PricesAway } from './PricesAway';
 import { usePricesAway } from './prices-away';
-import { moneyUnit } from './own-step';
 
 export const bpsPercent = (bps: number): string => String(bps / 100);
 
@@ -61,7 +61,7 @@ function ExactAmount({ value }: { value: VenuePreview['venueFee'] }) {
   return (
     <>
       <Known value={value.known ? { known: true, value: value.value.amount } : { known: false }} />{' '}
-      {value.known ? moneyUnit(value.value.asset) : ''}
+      {value.known ? coinName(value.value.asset) : ''}
     </>
   );
 }
@@ -215,7 +215,7 @@ export function ReviewDialog({
           <div>
             <dt>{t(p.atTrigger ? 'Venue locks then' : 'Venue locks')}</dt>
             <dd className="lt-num lt-end" data-line="lock">
-              {displayAmount(p.lock.amount)} {moneyUnit(p.lock.asset)}
+              {displayAmount(p.lock.amount)} {coinName(p.lock.asset)}
             </dd>
           </div>
           <div>

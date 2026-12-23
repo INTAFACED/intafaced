@@ -1,9 +1,11 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useState } from 'react';
 import { Button, ButtonLink, Field, Select } from '@intafaced/ui/lit';
 import { ScrollTable } from '../../more';
 import { displayAmount, parseAmount, formatAmount } from '../../../shared/money';
 import { usePolled } from '../../protocol';
 import { draftId, keys, type AsOf, type VenueAccountMode, type VenueAccountModeRead, type VenueBalance } from '../venue-api';
+import { BalanceCoin } from '../venue/BalanceCoin';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { keepsDraft, useTradingAddress, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { useSendReview, type SendReview } from '../venue/use-send-review';
@@ -71,7 +73,9 @@ function Balances({ rows, title, name, t }: { rows: readonly VenueBalance[] | nu
         <ScrollTable label={title} headers={[t('hAsset'), t('hFree'), t('hLocked'), t('hTotal')]}>
           {rows.map((b) => (
             <tr key={b.asset} data-asset={b.asset}>
-              <td>{b.asset}</td>
+              <td>
+                <BalanceCoin asset={b.asset} />
+              </td>
               <td className="lt-mono" data-cell="free" data-value={b.free}>
                 {displayAmount(b.free, 2)}
               </td>
@@ -245,7 +249,7 @@ function PortfolioOffer({ read, venue }: { read: VenueAccountModeRead & { mode: 
         <p className="lt-hint">{t('pmUnreported', { venue })}</p>
       </section>
     );
-  const figure = (v: string | null) => (v === null ? t('pmValueUnknown') : `${v} ${pm.asset}`);
+  const figure = (v: string | null) => (v === null ? t('pmValueUnknown') : `${v} ${coinName(pm.asset)}`);
   return (
     <section
       className="lt-stack"

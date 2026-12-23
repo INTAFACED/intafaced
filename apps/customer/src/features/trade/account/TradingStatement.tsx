@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { ScrollTable } from '../../more';
@@ -54,9 +55,9 @@ export function venueEntries(rows: readonly Record<string, string>[], venue: str
       key: `venue:${r.record}:${r.id ?? i}`,
       record: r.record ?? '',
       time: r.time ?? '',
-      what: r.market ? `${r.market}${r.side ? ` · ${r.side}` : ''}` : (r.asset ?? ''),
-      amount: `${r.amount ?? ''}${r.asset ? ` ${r.asset}` : ''}`.trim(),
-      fee: r.fee ? `${r.fee} ${r.fee_asset ?? ''}`.trim() : null,
+      what: r.market ? `${r.market}${r.side ? ` · ${r.side}` : ''}` : coinName(r.asset ?? ''),
+      amount: `${r.amount ?? ''}${r.asset ? ` ${coinName(r.asset)}` : ''}`.trim(),
+      fee: r.fee ? `${r.fee} ${coinName(r.fee_asset ?? '')}`.trim() : null,
       source: r.source || venue,
       ref: r.source_ref ?? '',
       chainTx: r.record === 'withdrawal' && /^0x[0-9a-f]{64}$/i.test(r.source_ref ?? '') ? (r.source_ref ?? null) : null,
@@ -139,7 +140,7 @@ export function TradingStatement({ status, owner }: { status: VenueUp; owner: st
         amount: r.amount ?? '',
         price: r.price ?? '',
         fee: r.fee ?? '',
-        feeAsset: r.fee_asset ?? '',
+        feeAsset: coinName(r.fee_asset ?? ''),
       }));
     setMade({ at: 'made', job: job.data, csv: file.data.csv, liquidations, entries });
   }

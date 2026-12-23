@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { coinName } from '@intafaced/contracts/coin-name';
 import { Button, StateBlock } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { ScrollTable, Waiting } from '../../more';
@@ -10,6 +11,7 @@ import { usePolled } from '../../protocol';
 import { isNotOffered, type VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { useVenueApi } from '../venue/VenueKit';
+import { BalanceCoin } from '../venue/BalanceCoin';
 import { AccountStrip, AccountWaiting } from './AccountStrip';
 import { tradingAccountCopy } from './trading-account-copy';
 import { AccountModePanel } from './AccountMode';
@@ -206,7 +208,9 @@ function VenueAccount({
         <ScrollTable label={t('tradingTitle')} headers={[t('hAsset'), t('hFree'), t('hLocked'), t('hTotal')]}>
           {rows.map((b) => (
             <tr key={b.asset} data-asset={b.asset}>
-              <td>{b.asset}</td>
+              <td>
+                <BalanceCoin asset={b.asset} />
+              </td>
               <td className="lt-mono" data-cell="free">
                 {displayAmount(b.free, 2)}
               </td>
@@ -279,15 +283,15 @@ function CrossMargin({
         {t('tradingSource', { venue: venue.name })} · <AsOf iso={summary.data?.asOf} t={t} />
       </p>
       <dl className="lt-kv">
-        <CrossLine name="equity" label={t('crossEquity')} value={`${cross.equity} ${s.asset}`} />
-        <CrossLine name="maintenance" label={t('crossMaintenance')} value={`${cross.maintenanceMargin} ${s.asset}`} />
+        <CrossLine name="equity" label={t('crossEquity')} value={`${cross.equity} ${coinName(s.asset)}`} />
+        <CrossLine name="maintenance" label={t('crossMaintenance')} value={`${cross.maintenanceMargin} ${coinName(s.asset)}`} />
         <CrossLine
           name="ratio"
           label={t('crossRatio')}
           value={cross.marginRatio.known ? `${percentOf(cross.marginRatio.value)}%` : t('notReported')}
           raw={cross.marginRatio.known ? cross.marginRatio.value : ''}
         />
-        <CrossLine name="liquidation" label={t('crossLiquidation')} value={`${cross.liquidationEquity} ${s.asset}`} />
+        <CrossLine name="liquidation" label={t('crossLiquidation')} value={`${cross.liquidationEquity} ${coinName(s.asset)}`} />
       </dl>
       <p className="lt-hint" data-line="cross-rule">
         {cross.rule}
@@ -303,7 +307,7 @@ function FreeMargin({ summary, venue }: { summary: ReturnType<typeof useAccountS
   if (!s) return null;
   return (
     <p data-testid="free-margin" data-value={s.free}>
-      {t('freeMargin', { amount: s.free, asset: s.asset, venue: venue.name })} · <AsOf iso={summary.data?.asOf} t={t} />
+      {t('freeMargin', { amount: s.free, asset: coinName(s.asset), venue: venue.name })} · <AsOf iso={summary.data?.asOf} t={t} />
     </p>
   );
 }

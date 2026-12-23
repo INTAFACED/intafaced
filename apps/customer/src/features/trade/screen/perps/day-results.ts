@@ -1,6 +1,7 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/money-math';
 import type { VenueFill, VenueFundingPayment, VenueMarket } from '../../venue-api';
-import { moneyUnit, VENUE_FILLS_KEPT, venueFillResult } from '../../venue/venue-fill-result';
+import { VENUE_FILLS_KEPT, venueFillResult } from '../../venue/venue-fill-result';
 import { utcDay, utcMonth } from '../../../../shared/time';
 
 const DAY_MS = 86_400_000;
@@ -65,7 +66,7 @@ export interface MonthSum {
 
 export function monthFunding(payments: readonly VenueFundingPayment[], month: string, asset: string): string | null {
   const paid = payments.filter((p) => utcMonth(Date.parse(p.periodAt)) === month);
-  return paid.some((p) => moneyUnit(p.asset) !== asset)
+  return paid.some((p) => coinName(p.asset) !== asset)
     ? null
     : formatAmount(paid.reduce((sum, p) => add(sum, parseAmount(p.amount)), ZERO));
 }

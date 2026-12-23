@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useRef, useState } from 'react';
 import type { z } from 'zod';
 import { Button, Switch } from '@intafaced/ui/lit';
@@ -33,13 +34,13 @@ function When({ iso }: { iso: string }) {
 
 const kindWords = (t: T, a: Alert) =>
   a.kind === 'margin'
-    ? t('raKindMargin', { level: a.level, asset: a.asset })
+    ? t('raKindMargin', { level: a.level, asset: coinName(a.asset) })
     : a.kind === 'margin_call'
       ? t('raKindCall', { level: a.level })
       : t('raKindLiquidation', { level: a.level });
 
 const askedWords = (t: T, a: Alert) =>
-  a.asked === null ? t('raAskedNone') : t('raAsked', { asked: a.asked, asset: a.asset, level: a.level });
+  a.asked === null ? t('raAskedNone') : t('raAsked', { asked: a.asked, asset: coinName(a.asset), level: a.level });
 
 function AlertTable({ alerts, testId }: { alerts: readonly Alert[]; testId: string }) {
   const { t } = positionsCopy.useCopy();
@@ -91,7 +92,7 @@ export function RiskAlertsPanel({ owner, symbol, venueName }: { owner: string; s
   const [said, setSaid] = useState<{ tone: 'ok' | 'refused'; text: string } | null>(null);
   const busy = useRef(false);
 
-  const asset = view?.asset ?? '';
+  const asset = coinName(view?.asset ?? '');
   const setting = view?.setting ?? null;
   const on = setting?.on ?? false;
   const marginValue = margin ?? setting?.marginLevel ?? '';

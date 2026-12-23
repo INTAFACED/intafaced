@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { displayAmount } from '../../../../shared/money';
@@ -395,7 +396,9 @@ export function VenueChartOrders({
       tone: 'good',
       text: t('Moved', {
         price: displayAmount(order?.price ?? to),
-        lock: order ? `${displayAmount(order.locked)} ${order.lockedAsset}` : amountWithCoin(preview.lock.amount, preview.lock.asset),
+        lock: order
+          ? `${displayAmount(order.locked)} ${coinName(order.lockedAsset)}`
+          : amountWithCoin(preview.lock.amount, preview.lock.asset),
       }),
     });
   };

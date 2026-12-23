@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { draftId, keys, type AsOf, type VenueAccountSummary } from '../venue-api';
@@ -159,10 +160,10 @@ function CrossFigures({ t, summary }: { t: T; summary: AsOf<VenueAccountSummary>
   const ratio = s.marginRatio.known ? s.marginRatio.value : null;
   return (
     <dl className="lt-kv" data-testid="margin-mode-figures">
-      <Line name="equity" label={t('equity')} value={s.equity} shown={`${s.equity} ${s.asset}`} />
-      <Line name="maintenance" label={t('maintenance')} value={s.maintenanceMargin} shown={`${s.maintenanceMargin} ${s.asset}`} />
+      <Line name="equity" label={t('equity')} value={s.equity} shown={`${s.equity} ${coinName(s.asset)}`} />
+      <Line name="maintenance" label={t('maintenance')} value={s.maintenanceMargin} shown={`${s.maintenanceMargin} ${coinName(s.asset)}`} />
       <Line name="ratio" label={t('ratio')} value={ratio ?? ''} shown={ratio === null ? t('notReported') : `${percentOf(ratio)}%`} />
-      <Line name="free" label={t('free')} value={s.free} shown={`${s.free} ${s.asset}`} />
+      <Line name="free" label={t('free')} value={s.free} shown={`${s.free} ${coinName(s.asset)}`} />
       <div data-line="as-of">
         <dt>{t('asOfLabel')}</dt>
         <dd data-as-of={summary.asOf}>{clockTime(summary.asOf, timeZone, { seconds: true })}</dd>

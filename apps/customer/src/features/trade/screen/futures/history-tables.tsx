@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { fmtPrice, UNKNOWN } from '../../../../data';
 import { displayAmount, parseAmount } from '../../../../shared/money';
@@ -15,7 +16,6 @@ import { oneUnit, type HistoryTrade } from './history-model';
 import { MoreRows, useRowsInSteps } from './history-steps';
 import { futuresVenueCopy } from './venue-copy';
 import { signedText } from './signed';
-import { moneyUnit } from './venue-history-logic';
 
 export function signOf(value: string | null): Record<string, string> {
   const n = value === null ? null : parseAmount(value);
@@ -200,7 +200,7 @@ export function DeskFillsTable({ fills, list }: { fills: readonly VenueFill[]; l
             cell: (f) => shown(f.builderFee),
             cellMarks: () => ({ 'data-cell': 'builder-fee' }),
           },
-          { key: 'fee-asset', label: v('Fee asset'), cell: (f) => moneyUnit(f.feeAsset), cellMarks: () => ({ 'data-cell': 'fee-asset' }) },
+          { key: 'fee-asset', label: v('Fee asset'), cell: (f) => coinName(f.feeAsset), cellMarks: () => ({ 'data-cell': 'fee-asset' }) },
           {
             key: 'realised',
             label: v('Realised result'),

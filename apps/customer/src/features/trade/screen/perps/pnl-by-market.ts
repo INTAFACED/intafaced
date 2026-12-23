@@ -1,6 +1,7 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { add, formatAmount, neg, parseAmount, sub, ZERO, type Amount } from '@intafaced/money-math';
 import type { VenueFill, VenueFundingPayment } from '../../venue-api';
-import { moneyUnit, venueFillResult } from '../../venue/venue-fill-result';
+import { venueFillResult } from '../../venue/venue-fill-result';
 import { closedTradesOf } from '../futures/venue-history-logic';
 
 export interface MarketPnl {
@@ -45,7 +46,7 @@ export function pnlByMarket(
   for (const p of payments ?? []) {
     if (Date.parse(p.periodAt) < from) continue;
     const held = of(p.symbol);
-    held.funding = held.funding === null || moneyUnit(p.asset) !== asset ? null : add(held.funding, parseAmount(p.amount));
+    held.funding = held.funding === null || coinName(p.asset) !== asset ? null : add(held.funding, parseAmount(p.amount));
   }
   const closed = closedTradesOf(fills, () => asset).filter((t) => Date.parse(t.closedAt) >= from);
   const rows = [...sums].map(([symbol, s]): MarketPnl => {

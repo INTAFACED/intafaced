@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { displayAmount as written, formatAmount, parseAmount } from '../../../shared/money';
 
 const MILLIONTH = 10n ** 12n;
@@ -27,12 +28,9 @@ export function averageAtStep(average: string, prices: readonly string[]): strin
 export const amountAtStep = (amount: string, asset: string): string =>
   written(nearest(amount, asset.startsWith('USD') ? MILLIONTH : HUNDRED_MILLIONTH));
 
-/** External: The venue names a coin on its perpetuals side after that side (`USDC-PERP`); the money is the same as the coin without that ending. */
-export const moneyUnit = (asset: string): string => asset.replace(/-PERP$/, '');
-
 /** An amount with the coin beside it, as a person knows that coin; `shown` hides or dresses the figure. */
 export const amountWithCoin = (amount: string, asset: string, shown: (figure: string) => string = (figure) => figure): string =>
-  `${shown(amountAtStep(amount, asset))} ${moneyUnit(asset)}`;
+  `${shown(amountAtStep(amount, asset))} ${coinName(asset)}`;
 
 export function moneyAtCent(money: string): string {
   const cents = nearest(money, CENT);

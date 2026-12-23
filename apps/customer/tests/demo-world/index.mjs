@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fixtureAnswer } from '../../../../tooling/ci/look-gate/fixture-answer.mjs';
 import { headlinesAnswer } from './headlines.mjs';
 import { homeWorld } from './home.mjs';
@@ -13,8 +14,8 @@ const repeated = (calls, from = calls) =>
   Object.fromEntries(Object.entries(calls).map(([k, v]) => [k, typeof v === 'string' ? from[v] : v]));
 
 function load() {
-  const dir = new URL('../../../../tooling/shots/recording/', import.meta.url);
-  const recorded = (name) => JSON.parse(readFileSync(new URL(name, dir), 'utf8'), unpacked);
+  const dir = join(import.meta.dirname, '../../../../tooling/shots/recording');
+  const recorded = (name) => JSON.parse(readFileSync(join(dir, name), 'utf8'), unpacked);
   const beta = recorded('beta.json');
   const prices = beta.calls.trpc?.['GET /api/ops/trpc/valuation.prices']?.json?.result?.data;
   if (prices?.test && prices.source === 'TEST price list') prices.source = "INTAFACED's beta price list";

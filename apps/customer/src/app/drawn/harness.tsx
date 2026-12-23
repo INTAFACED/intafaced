@@ -16,7 +16,9 @@ type Answer = { status: number; json: unknown } | 'network-down' | null;
 export type Part = {
   name: string;
   route: string;
-  answer?: (call: { module: string | null; procedure: string; method: string }) => Answer;
+  now?: number;
+  prepare?: () => void;
+  answer?: (call: { module: string | null; procedure: string; method: string; href: string; body: string }) => Answer;
   act?: (root: HTMLElement) => Promise<void> | void;
 };
 
@@ -55,6 +57,7 @@ export async function renderPart(part: Part): Promise<string> {
   vi.resetModules();
   localStorage.clear();
   sessionStorage.clear();
+  part.prepare?.();
   localStorage.setItem('intafaced.customer.view.v1', JSON.stringify(VIEW));
   screenOf('desktop');
   document.head.innerHTML = '';
@@ -64,7 +67,7 @@ export async function renderPart(part: Part): Promise<string> {
   document.head.append(style);
   document.documentElement.removeAttribute('data-look');
   let inFlight = 0;
-  vi.setSystemTime(FROZEN);
+  vi.setSystemTime(part.now ?? FROZEN);
   vi.spyOn(Math, 'random').mockImplementation(seeded(20261026));
   vi.spyOn(crypto, 'randomUUID').mockImplementation(counted());
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -72,13 +75,14 @@ export async function renderPart(part: Part): Promise<string> {
     try {
       const href = new URL(input instanceof Request ? input.url : String(input), ORIGIN).href;
       const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
-      const own = part.answer?.({ ...call(href), method }) ?? null;
+      const body = typeof init?.body === 'string' ? init.body : '';
+      const own = part.answer?.({ ...call(href), method, href, body }) ?? null;
       if (own === 'network-down') throw new TypeError('Failed to fetch');
       const answer =
         own ??
-        fixtureAnswer(href, method, typeof init?.body === 'string' ? init.body : '', {
+        fixtureAnswer(href, method, body, {
           signedIn: !SIGNED_OUT.includes(part.route),
-          now: FROZEN,
+          now: part.now ?? FROZEN,
         });
       return answer
         ? new Response(JSON.stringify(answer.json), { status: answer.status, headers: { 'content-type': 'application/json' } })

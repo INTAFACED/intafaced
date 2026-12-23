@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
 import { useBalance, useDeskView } from './desk-view';
 import type { AsOf, VenueBalance, VenueMarket } from '../../venue-api';
@@ -66,7 +67,7 @@ export function VenueCollateral({
   const held = balances?.value ?? [];
   const freeOf = (asset: string) => held.find((b) => b.asset === asset)?.free ?? '0';
   const power = taken ? buyingPower(taken, freeOf) : null;
-  const others = taken ? held.filter((b) => !taken.some((c) => c.asset === b.asset) && parseAmount(b.total) > 0n) : [];
+  const others = taken ? held.filter((b) => !taken.some((c) => c.asset === coinName(b.asset)) && parseAmount(b.total) > 0n) : [];
   return (
     <section className="lt-panel" aria-label={t('Collateral title', { venue: venueName })} data-testid="venue-collateral">
       <h2 className="lt-panel-title">{t('Collateral title', { venue: venueName })}</h2>
@@ -133,7 +134,7 @@ export function VenueCollateral({
               <ul aria-label={t('Not taken title', { venue: venueName })} data-testid="venue-not-taken">
                 {others.map((b) => (
                   <li key={b.asset} data-asset={b.asset}>
-                    {t('Not taken row', { asset: b.asset, venue: venueName, symbol: deskName(market.symbol) })}
+                    {t('Not taken row', { asset: coinName(b.asset), venue: venueName, symbol: deskName(market.symbol) })}
                   </li>
                 ))}
               </ul>

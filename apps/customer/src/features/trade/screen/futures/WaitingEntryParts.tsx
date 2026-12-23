@@ -1,9 +1,10 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import type { ReactNode } from 'react';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { DecimalInput } from '@intafaced/ui/lit/templates';
 import { fmtPrice } from '../../../../data/format';
 import { displayAmount, parseAmount } from '../../../../shared/money';
-import { amountAtStep, moneyUnit, priceAtTick } from '../../venue/own-step';
+import { amountAtStep, priceAtTick } from '../../venue/own-step';
 import { kindThatWaits, waitsAbove, type WaitingEntry, type EntryKind } from '../../venue/waiting-entry';
 import type { OrderIntent, VenueMarket, VenuePreview } from '../../venue-api';
 import { priceStepOf } from '../perps/price-step';
@@ -155,7 +156,7 @@ export function WaitingEntryRows({
         ? t('Until lock unread')
         : parseAmount(holds.value) === 0n
           ? t('Until nothing locked')
-          : t('Until locked', { locked: amountAtStep(holds.value, preview.lock.asset), asset: moneyUnit(preview.lock.asset) }),
+          : t('Until locked', { locked: amountAtStep(holds.value, preview.lock.asset), asset: coinName(preview.lock.asset) }),
     ],
     ['estimates', 'Review estimates', t('Estimates value', { price: at(intent.price), quote })],
     ['short', 'Review short', t('Short value')],

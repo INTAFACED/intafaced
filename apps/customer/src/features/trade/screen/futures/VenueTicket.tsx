@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useSummit } from '../summit/summit-context';
 import { widerThanCap, worstPriceSlippageBps } from './order-slippage';
 import { leverageFieldId } from './leverage-field';
@@ -12,7 +13,7 @@ import { Button, ButtonLink, Checkbox, Field, Segmented, Select, Switch, useToas
 import { useLocation } from '../../../../app/location';
 import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
-import { amountAtStep, moneyUnit, priceAtTick } from '../../venue/own-step';
+import { amountAtStep, priceAtTick } from '../../venue/own-step';
 import { useTimeout, useWhenSet } from '../../../../shared/outside';
 import { STALE_AFTER_MS } from './data';
 import { UNKNOWN, fmtPrice } from '../../../../data/format';
@@ -3130,14 +3131,14 @@ function PerpCommitRows({ preview, opens }: { preview: VenuePreview; opens: Open
         <dt>{t('Total to commit')}</dt>
         <dd className="lt-num">
           <span data-line="total">
-            <Known value={total === null ? { known: false } : { known: true, value: total }} /> {moneyUnit(preview.lock.asset)}
+            <Known value={total === null ? { known: false } : { known: true, value: total }} /> {coinName(preview.lock.asset)}
           </span>
           {commit?.extraLock ? (
             <span className="lt-kv-note" data-line="total-note">
               {t('Total lock note', {
                 extra: displayAmount(commit.extraLock),
                 marginAndFees: displayAmount(commit.marginAndFees),
-                asset: moneyUnit(preview.lock.asset),
+                asset: coinName(preview.lock.asset),
               })}
             </span>
           ) : null}

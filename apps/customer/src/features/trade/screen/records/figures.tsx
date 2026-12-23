@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { SCALE, dec } from '../../../../data/decimal';
 import { PLUS } from '../../../../data/format';
 import { num } from '../../../../data/figures';
@@ -14,9 +15,6 @@ export function trendOf(value: string | null | undefined): Gain {
 export function centsText(value: string, signed = false): string {
   return `${signed && trendOf(value) === 'gain' ? PLUS : ''}${num.cents(value)}`;
 }
-
-/** External: The coin a balance is in. A venue names the futures side of a coin "USDC-PERP"; the money itself is USDC. */
-export const unitOf = (asset: string) => asset.replace(/-PERP$/, '');
 
 /** External: A venue amount in its own asset, two places, the asset named beside it; one the venue didn't give says so. */
 export function Amount({
@@ -40,7 +38,7 @@ export function Amount({
   return (
     <span className="rec-amount" data-metric={metric}>
       {centsText(value, signed)}
-      {asset ? <small>{unitOf(asset)}</small> : null}
+      {asset ? <small>{coinName(asset)}</small> : null}
     </span>
   );
 }

@@ -45,6 +45,7 @@ export const venueCopy = defineCopy('trade.venue', {
 
   Balances: 'Venue balances',
   Asset: 'Asset',
+  'Perp account': 'Perp account',
   Free: 'Free',
   Used: 'Used',
   Total: 'Total',

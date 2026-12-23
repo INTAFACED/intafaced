@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import type { VenueBuilderFeeRow, VenueFill, VenueFundingPayment, VenueLiquidation } from '../../venue-api';
 
 export type VenueBill =
@@ -48,7 +49,7 @@ export function billsOf(input: {
   const ours = new Map(input.builderFees.map((r) => [r.fillId, r]));
   const bills: VenueBill[] = [];
   for (const p of input.funding)
-    bills.push({ kind: 'funding', venueRef: p.paymentId, symbol: p.symbol, amount: p.amount, asset: p.asset, at: p.periodAt });
+    bills.push({ kind: 'funding', venueRef: p.paymentId, symbol: p.symbol, amount: p.amount, asset: coinName(p.asset), at: p.periodAt });
   for (const f of input.fills) {
     if (f.realisedPnl !== null)
       bills.push({ kind: 'close', venueRef: f.fillId, symbol: f.symbol, amount: f.realisedPnl, asset: f.feeAsset, at: f.filledAt });

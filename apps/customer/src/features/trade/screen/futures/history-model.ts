@@ -1,8 +1,9 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { parseAmount, formatAmount } from '../../../../shared/money';
 import type { VenueFill, VenueFundingPayment } from '../../venue-api';
 import type { VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
 import { csvLine } from './history-csv';
-import { closedTradesOf, moneyUnit, type ClosedTrade } from './venue-history-logic';
+import { closedTradesOf, type ClosedTrade } from './venue-history-logic';
 
 export const HISTORY_RANGES = ['1D', '7D', '30D', '90D'] as const;
 export type HistoryRange = (typeof HISTORY_RANGES)[number];
@@ -30,7 +31,7 @@ function withFunding(
 ): HistoryTrade[] {
   const bySymbol = new Map<string, { at: number; side: HeldSide; amount: bigint; asset: string }[]>();
   for (const p of payments ?? []) {
-    const one = { at: Date.parse(p.periodAt), side: p.side, amount: parseAmount(p.amount), asset: moneyUnit(p.asset) };
+    const one = { at: Date.parse(p.periodAt), side: p.side, amount: parseAmount(p.amount), asset: coinName(p.asset) };
     const list = bySymbol.get(p.symbol);
     if (list) list.push(one);
     else bySymbol.set(p.symbol, [one]);
@@ -198,7 +199,7 @@ export function fillsCsv(fills: readonly VenueFill[]): string {
       f.role,
       f.venueFee,
       f.builderFee,
-      moneyUnit(f.feeAsset),
+      coinName(f.feeAsset),
       f.realisedPnl,
       f.fillId,
       f.venueClientOrderId,

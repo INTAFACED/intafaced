@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useMemo } from 'react';
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import { priceAtTick } from '../../venue/own-step';
@@ -247,7 +248,7 @@ function Payments({ payments, markets }: { payments: readonly VenueFundingPaymen
               </td>
               <td data-cell="direction">{parseAmount(p.amount) < 0n ? t('paid') : t('received')}</td>
               <td className="lt-num" data-cell="amount">
-                {t('Amount value', { amount: shown(unsigned(p.amount)), asset: p.asset })}
+                {t('Amount value', { amount: shown(unsigned(p.amount)), asset: coinName(p.asset) })}
               </td>
             </tr>
           ))}
@@ -268,7 +269,7 @@ function Statement({ payments, venueName }: { payments: readonly VenueFundingPay
     positions.set(key, [...(positions.get(key) ?? []), p]);
   }
   const totals = new Map<string, bigint>();
-  for (const p of payments) totals.set(p.asset, (totals.get(p.asset) ?? 0n) + parseAmount(p.amount));
+  for (const p of payments) totals.set(coinName(p.asset), (totals.get(coinName(p.asset)) ?? 0n) + parseAmount(p.amount));
   return (
     <section aria-label={t('Statement title')} data-testid="venue-funding-statement">
       <h3 className="lt-panel-title">{t('Statement title')}</h3>
@@ -298,14 +299,14 @@ function Statement({ payments, venueName }: { payments: readonly VenueFundingPay
                       <time dateTime={r.periodAt}>{stamp(r.periodAt, timeZone)}</time>
                     </td>
                     <td className="lt-num" data-cell="amount">
-                      {t('Amount value', { amount: shown(r.amount), asset: r.asset })}
+                      {t('Amount value', { amount: shown(r.amount), asset: coinName(r.asset) })}
                     </td>
                   </tr>
                 ))}
                 <tr data-position-total={key}>
                   <th scope="row">{t('Statement position total')}</th>
                   <td className="lt-num" data-cell="amount">
-                    {t('Amount value', { amount: shown(formatAmount(sum)), asset: first.asset })}
+                    {t('Amount value', { amount: shown(formatAmount(sum)), asset: coinName(first.asset) })}
                   </td>
                 </tr>
               </tbody>

@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useSummit } from '../summit/summit-context';
 import { Fragment, memo, useContext, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
@@ -73,7 +74,7 @@ import { perpsChartCopy } from './chart-copy';
 import type { DeskOptions } from './options-state';
 import { perpsCopy } from './copy';
 import { spotVenueCopy } from '../desk/venue-copy';
-import { dayPnl, perpUnit, useAccountHistory } from './DeskAccount';
+import { dayPnl, useAccountHistory } from './DeskAccount';
 import type { PanelHead } from './Panel';
 import { DeskIcon } from './desk-icons';
 import { under } from './redesign/place';
@@ -1094,7 +1095,7 @@ function PnlHead({
       </p>
     );
   const day = dayPnl(history.data?.value.pnl ?? null);
-  const quote = perpUnit(history.data?.value?.asset ?? market.quoteAsset);
+  const quote = coinName(history.data?.value?.asset ?? market.quoteAsset);
   const masked = hideBalances || hidePnl;
   const money = (v: string, written: (bare: string) => string) =>
     masked ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${written(v.replace(/^-/, ''))} ${quote}`;

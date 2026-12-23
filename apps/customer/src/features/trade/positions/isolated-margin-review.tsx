@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { SendReviewSheet } from '../screen/desk/SendReviewSheet';
 import { ReviewRows, type ReviewRow } from '../screen/futures/ProtectReview';
@@ -42,7 +43,7 @@ export function useIsolatedMarginReview({
         why: t(change.direction === 'add' ? 'marginAboveFree' : 'marginAboveRemovable', {
           venue: on.name,
           most: displayAmount(most),
-          asset: now.asset,
+          asset: coinName(now.asset),
         }),
       };
     return { change, now, asOf: read.data.asOf };
@@ -65,7 +66,7 @@ export function useIsolatedMarginReview({
     const signed = change.direction === 'add' ? parseAmount(change.amount) : -parseAmount(change.amount);
     const after = formatAmount(parseAmount(now.margin) + signed);
     const free = formatAmount(parseAmount(now.free) - signed);
-    const figure = (value: string) => `${displayAmount(value)} ${now.asset}`;
+    const figure = (value: string) => `${displayAmount(value)} ${coinName(now.asset)}`;
     return [
       ['change', t(change.direction === 'add' ? 'marginAdd' : 'marginRemove'), figure(change.amount), change.amount],
       ['margin-now', t('marginNow'), figure(now.margin), now.margin],

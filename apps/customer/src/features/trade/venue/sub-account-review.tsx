@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import type { subAccountAssets } from '../venue-api';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { SendReviewSheet } from '../screen/desk/SendReviewSheet';
@@ -30,7 +31,11 @@ export function useSubAccountReview(owner: string, send: (move: SubAccountMove) 
     const left = parseAmount(free) - parseAmount(move.amount);
     if (left < 0n)
       return {
-        why: t(out ? 'Sub move above its free' : 'Sub move above free', { free: displayAmount(free), asset: move.asset, name: move.name }),
+        why: t(out ? 'Sub move above its free' : 'Sub move above free', {
+          free: displayAmount(free),
+          asset: coinName(move.asset),
+          name: move.name,
+        }),
       };
     return { move, left: formatAmount(left), asOf: read.data.asOf };
   };
@@ -51,13 +56,13 @@ export function useSubAccountReview(owner: string, send: (move: SubAccountMove) 
   const out = facts?.move.direction === 'out_of_sub_account';
   const rows = facts
     ? ([
-        ['amount', t('Amount'), `${displayAmount(facts.move.amount)} ${facts.move.asset}`],
+        ['amount', t('Amount'), `${displayAmount(facts.move.amount)} ${coinName(facts.move.asset)}`],
         ['from', t('Sub move from'), out ? facts.move.name : t('Sub move main')],
         ['to', t('Sub move to'), out ? t('Sub move main') : facts.move.name],
         [
           'left',
           out ? t('Sub move left in', { name: facts.move.name }) : t('Sub move left'),
-          `${displayAmount(facts.left)} ${facts.move.asset}`,
+          `${displayAmount(facts.left)} ${coinName(facts.move.asset)}`,
         ],
       ] as const)
     : [];
@@ -69,7 +74,7 @@ export function useSubAccountReview(owner: string, send: (move: SubAccountMove) 
       <SendReviewSheet
         review={review}
         testId="sub-account-review"
-        title={t(out ? 'Sub move title out' : 'Sub move title', { asset: facts.move.asset, name: facts.move.name })}
+        title={t(out ? 'Sub move title out' : 'Sub move title', { asset: coinName(facts.move.asset), name: facts.move.name })}
         confirmLabel={t('Sub move confirm')}
         asOf={facts.asOf}
         signedBy="wallet or engine"
