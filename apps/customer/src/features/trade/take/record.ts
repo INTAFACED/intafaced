@@ -1,6 +1,7 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { fillChainFrom } from '@intafaced/venue-contracts';
 import { ZERO, dec, ratio, str, times, type Scaled } from '../../../data/decimal';
-import { VENUE_FILLS_KEPT, moneyUnit } from '../venue/venue-fill-result';
+import { VENUE_FILLS_KEPT } from '../venue/venue-fill-result';
 import type { AccountRecord, VenueFill } from '../venue-api';
 import { restingExits } from '../screen/futures/exit-figures';
 import { stopOf } from '../screen/futures/position-urgency';
@@ -60,7 +61,7 @@ function dealOf(fill: VenueFill): Deal | null {
     price,
     venueFee,
     builderFee,
-    feeAsset: moneyUnit(fill.feeAsset),
+    feeAsset: coinName(fill.feeAsset),
     filledAt: new Date(fill.filledAt),
     positionBefore,
   };

@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ButtonLink } from '@intafaced/ui/lit';
@@ -21,7 +22,6 @@ import { usePublicStep } from '../venue/public-reads';
 import { useVenueRead } from '../venue/shared-read';
 import { VENUE_POLL_MS, useEventTime, useVenueAccount, useVenueApi, word } from '../venue/VenueKit';
 import { venueCopy } from '../venue/venue-copy';
-import { moneyUnit } from '../venue/venue-fill-result';
 import { onStep, sumDecimals, type VenueMarket } from '../venue-api';
 import { unpack, type Claim } from './code';
 import { offerOf, type BestRead } from './plan';
@@ -304,7 +304,7 @@ function Mine({
   };
 
   const { sized, limit } = plan;
-  const asset = moneyUnit(market.quoteAsset);
+  const asset = coinName(market.quoteAsset);
   const stepOff = trade.stop === null && plan.stop !== '' && !onStep(plan.stop, priceStepOf(market, plan.stop));
   const stopNear = trade.stop === null && plan.stop !== '' && plan.own?.is === 'too_late';
   const price = (at: string) => fmtPrice(at, market.tickSize);
