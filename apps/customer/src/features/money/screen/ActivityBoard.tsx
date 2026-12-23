@@ -34,7 +34,6 @@ import { useReveal } from '../../../shared/reveal';
 import { heldLevelWords, uiCopy } from '../../../shared/ui-copy';
 import { useSession } from '../../session';
 import { StateNote } from './activity-app';
-import { DormancyNotice } from './DormancyNotice';
 import { EntryPanel, EntrySheet, placeWord } from './ActivityEntry';
 import { ActivityEmpty, ConnectNote, DeskEmpty, OnItsWay, useArriving } from './ActivityEmpty';
 import {
@@ -558,7 +557,6 @@ export function ActivityBoard({
           {coming.map((one) => (
             <OnItsWay key={one.id} entry={one} hidden={hidden} />
           ))}
-          {chip === 'fees' ? <DormancyNotice /> : null}
           <DeskLedger
             read={everything ? 'all' : 'some'}
             keys={rows.length > 0}
@@ -614,7 +612,6 @@ export function ActivityBoard({
       {coming.map((one) => (
         <OnItsWay key={one.id} entry={one} hidden={hidden} />
       ))}
-      {chip === 'fees' ? <DormancyNotice /> : null}
       <Col>
         <section className="app-panel" aria-label={monthTitle} data-testid="money-month">
           <div className="app-panel__head">
