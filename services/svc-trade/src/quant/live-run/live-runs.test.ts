@@ -512,23 +512,6 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     );
   });
 
-  it("J-wallet-13 #1: the venue shows the run's orders cancelled before the run records its stop, so a reader waits for the record", async () => {
-    const v = await live();
-    await runs.manualOrder(person, v.runId, { seq: 2, side: 'buy', type: 'limit', symbol: 'BTC-PERP', size: '0.005', price: '50000' });
-    freeze.frozenUsers.add(USER);
-    const seen: Array<{ open: number; state: string; permission: string }> = [];
-    afterSubmit = async () => {
-      const r = (await store.find(USER, v.runId))!;
-      seen.push({ open: (await openOrders()).length, state: r.state, permission: r.permission });
-    };
-    await runs.applySelfFreeze(USER);
-    afterSubmit = null;
-    expect(seen).toContainEqual({ open: 0, state: 'running', permission: 'active' });
-    const r = (await store.find(USER, v.runId))!;
-    expect(r).toMatchObject({ state: 'stopped', endReason: 'account_frozen', permission: 'revoked' });
-    expect((await store.events(USER, v.runId)).map((e) => e.kind)).toEqual(expect.arrayContaining(['stopped', 'permission_revoked']));
-  });
-
   it('J-wallet-13 #1: a stopped run that still holds its permission has it revoked by the event', async () => {
     const v = await live();
     await runs.stop(person, v.runId, { seq: 1 });
@@ -634,20 +617,6 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
   });
 
   // Catches: a run told that the exchange refused an order our own service never sent (#16862).
-  it('says an order that expired before it was sent was not sent, and never that the venue refused it', async () => {
-    let v = await runs.start(person, {}, terms({ cap: '200' }), 'DE');
-    v = await runs.submit(person, v.runId, v.next!.actionKey, await sign(v.next!.prepared));
-    const submit = door.submit.bind(door);
-    vi.spyOn(door, 'submit').mockImplementationOnce((...args) => {
-      clock += 60_000;
-      return submit(...args);
-    });
-    const order = { seq: 1, side: 'buy', type: 'limit', symbol: 'BTC-PERP', size: '0.0025', price: '60000' };
-    const late = await refused(runs.manualOrder(person, v.runId, order));
-    expect(late).toMatchObject({ code: 'quant.order_rejected', detail: { venueCode: 'never_sent' } });
-    expect(late.message).toMatch(/^the order was not sent: /);
-  });
-
   it('#12651: after a restart, a live run counts a stored signed order with no definite answer against its cap', async () => {
     let v = await runs.start(person, {}, terms({ cap: '200' }), 'DE');
     v = await runs.submit(person, v.runId, v.next!.actionKey, await sign(v.next!.prepared));

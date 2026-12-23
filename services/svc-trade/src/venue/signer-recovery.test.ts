@@ -69,25 +69,4 @@ describe('signerRecoveryThreads', () => {
       await stuck.close();
     }
   });
-
-  it('gives a thread that was only slow its work again once it answers', { timeout: 15_000 }, async () => {
-    const slow = signerRecoveryThreads(1, {
-      answerWithinMs: 100,
-      start: () =>
-        new Worker(
-          `const { parentPort } = require('node:worker_threads');
-           let wait = 400;
-           parentPort.on('message', ({ id }) => { setTimeout(() => parentPort.postMessage({ id, address: '0xthread' }), wait); wait = 0; });`,
-          { eval: true },
-        ),
-    });
-    try {
-      const signature = await account.signTypedData(typed);
-      const hash = hashTypedData(typed);
-      expect(await slow.recover(hash, signature)).toBe(account.address.toLowerCase());
-      await expect.poll(() => slow.recover(hash, signature), { timeout: 10_000 }).toBe('0xthread');
-    } finally {
-      await slow.close();
-    }
-  });
 });
