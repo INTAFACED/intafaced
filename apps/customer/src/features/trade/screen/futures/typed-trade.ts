@@ -2,7 +2,7 @@ import { add, dec, SCALE, str, sub, type Scaled } from '../../../../data/decimal
 import type { VenueMarket } from '../../venue-api';
 import { slippageLimit, valuedAt } from '../desk/venue-desk';
 import { priceStepOf } from '../perps/price-step';
-import { riskFees, sizeFromRisk, type RiskSize } from './risk-strip';
+import { lossAtStop, riskFees, sizeFromRisk, type RiskSize } from './risk-strip';
 import type { ExitEntry } from './ticket-draft';
 import { exitPriceOf, exitResultAt, type ExitBasis } from './ticket-exits';
 import { nearestStep } from './ticket-size';
@@ -237,7 +237,7 @@ export function figuresOf(trade: TypedTrade, facts: TradeFacts): TradeFigures | 
       if (small) return { ok: false, reason: 'too_small', least: small.minSize, risks: null };
       size = trade.size.amount;
     }
-    if (stop !== null) loses = lossAt(size, bound, stop, fees);
+    if (stop !== null) loses = lossAtStop({ size, entry: bound, stop, side, fees: paid });
   }
 
   const targetAt = trade.target && exitPriceOf('take_profit', trade.target, { ...basis, stop });
@@ -258,12 +258,6 @@ export function figuresOf(trade: TypedTrade, facts: TradeFacts): TradeFigures | 
 }
 
 const tooSmall = (small: Small): TradeRefusal => ({ ok: false, reason: 'too_small', least: small.minSize, risks: small.minLoss });
-
-const lossAt = (size: string, entry: string, stop: string, fees: { in: string; out: string }): string | null => {
-  const [amount, from, at, paidIn, paidOut] = [size, entry, stop, fees.in, fees.out].map((one) => dec(one));
-  if (amount == null || from == null || at == null || paidIn == null || paidOut == null) return null;
-  return str(ceilDiv(amount * lossOf(from, at, { in: paidIn, out: paidOut }).all, SCALE));
-};
 
 const meetsBook = (side: Side, price: string, book: Quotes | null): boolean => {
   const at = above(price);

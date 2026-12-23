@@ -16,9 +16,10 @@ import { closingSide } from './venue-protect-logic';
 export type ExitNote = { symbol: string; tone: 'good' | 'bad'; text: string; code?: string | null; held?: HeldExit };
 type Waiting = { symbol: string; kind: LineKind; to: string; from: string | null };
 
-const SENT_WORDS = { stop: 'Stop moved', target: 'Target moved', entry: 'Stop placed' } as const;
-const ROLE = { stop: 'stop_loss', entry: 'stop_loss', target: 'take_profit' } as const;
-const KIND_WORDS = { stop: 'kind_stop_loss', target: 'kind_take_profit' } as const;
+const SENT_WORDS = { stop: 'Stop moved', target: 'Target moved', entry: 'Stop placed', take: 'Target placed' } as const;
+export const ROLE = { stop: 'stop_loss', entry: 'stop_loss', target: 'take_profit', take: 'take_profit' } as const;
+const EARLIER_WORDS = { stop_loss: 'Stop earlier', take_profit: 'Target earlier' } as const;
+const UNKNOWN_WORDS = { stop_loss: 'Stop unknown', take_profit: 'Target unknown' } as const;
 
 /** Sends a stop or a target somebody reviewed, and says what the venue answered: moved, refused, or not known until its orders are read. */
 export function useExitSend(owner: string, openOrders: readonly VenueOrder[] | null, onChanged: () => void) {
@@ -36,7 +37,7 @@ export function useExitSend(owner: string, openOrders: readonly VenueOrder[] | n
     held: { symbol, role: ROLE[kind], price: to },
   });
 
-  async function send({ kind, to, order, position: held, clientOrderId }: ExitReview): Promise<void> {
+  async function send({ kind, to, size, order, position: held, clientOrderId }: ExitReview): Promise<void> {
     const bad = (text: string, code: string | null = null) => setNote({ symbol: held.symbol, tone: 'bad', text, code });
     setWaiting(null);
     try {
@@ -47,15 +48,15 @@ export function useExitSend(owner: string, openOrders: readonly VenueOrder[] | n
         ? await moveTrigger({ ...request, venueClientOrderId: order.venueClientOrderId! })
         : await placeStop({
             ...request,
-            kind: 'stop_loss',
+            kind: ROLE[kind],
             side: closingSide(held.side),
-            quantity: held.size,
+            quantity: size,
             triggerSource: 'mark',
             clientOrderId: clientOrderId!,
           });
       if (answer.ok) {
         if (order?.trigger) exitMoved(order.venueClientOrderId!, order.trigger.price, to);
-        if (kind !== 'target') keepStopDistance(owner, held.symbol, to, distanceOf(held.markPrice, to));
+        if (ROLE[kind] === 'stop_loss') keepStopDistance(owner, held.symbol, to, distanceOf(held.markPrice, to));
         return setNote(heldNote(held.symbol, kind, to));
       }
       if (answer.by === 'unfinished') return bad(t('No answer'));
@@ -63,11 +64,11 @@ export function useExitSend(owner: string, openOrders: readonly VenueOrder[] | n
         const at = { kind: t(`kind_${ROLE[kind]}`), price: displayAmount(to), from: displayAmount(order?.trigger?.price ?? '') };
         return bad(t('Both rest', { ...at, detail: answer.message }), answer.code);
       }
-      if (answer.by === 'earlier') return bad(t('Stop earlier', { price: displayAmount(answer.at) }));
+      if (answer.by === 'earlier') return bad(t(EARLIER_WORDS[ROLE[kind]], { price: displayAmount(answer.at) }));
       if (answer.by === 'unknown') {
         setWaiting({ symbol: held.symbol, kind, to: answer.at, from: order?.trigger?.price ?? null });
         const price = displayAmount(answer.at);
-        return bad(kind === 'entry' ? t('Stop unknown', { price }) : t('Move unknown', { kind: t(KIND_WORDS[kind]), price }));
+        return bad(order ? t('Move unknown', { kind: t(`kind_${ROLE[kind]}`), price }) : t(UNKNOWN_WORDS[ROLE[kind]], { price }));
       }
       bad(t(answer.by === 'venue' && order ? 'Venue refused move' : 'Not moved', { detail: answer.message }), answer.code);
     } catch {

@@ -40,7 +40,7 @@ class CountingSource implements DepthSource {
     this.calls.push(marketId);
     if (this.failNext) {
       this.failNext = false;
-      throw new Error('svc-matching unreachable');
+      throw new Error('the source is unreachable');
     }
     return snapshot(marketId, (this.sequence += 1));
   }

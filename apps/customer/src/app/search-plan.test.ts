@@ -79,7 +79,7 @@ const SAVED = new Map([
 ]);
 function ask(typed: string, positions: readonly VenuePosition[] = [], over: Partial<AnswerWorld> = {}) {
   const read = readAsk(typed, COINS, SAVED);
-  if (!read) throw new Error(`"${typed}" was read as a plain search`);
+  if (!read || read.verb === 'risk') throw new Error(`"${typed}" was not read as something to do`);
   return answerAsk(read, {
     markets: MARKETS,
     account: { connected: true, owner: '0x1', hidden: false, positions, orders: [], spotFree: null },

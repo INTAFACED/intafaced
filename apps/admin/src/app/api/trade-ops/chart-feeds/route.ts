@@ -1,5 +1,5 @@
 import { tradeOpsRoute } from '@/lib/trade-ops/bff';
-import { readMatchingApproval } from '@/lib/trade-ops/matching-edge';
+import { readApproval } from '@/lib/trade-ops/approval-read';
 import { ok, refused, type Outcome } from '@/lib/trade-ops/outcome';
 import type { TradeCtx } from '@/lib/trade-ops/edge';
 import { actionOf, CHART_FEED_ACTION_TYPE, CHART_FEED_TARGET_SERVICE, reasonReady } from '@/lib/trade-ops/chart-feed-model';
@@ -44,7 +44,7 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
   if (typeof body.approvalId !== 'string' || !TOKEN.test(body.approvalId.trim()))
     return bad('trade_ops.approval_id_invalid', 'Enter the id of an APPROVED request.');
   const approvalId = body.approvalId.trim();
-  const approval = await readMatchingApproval(ctx, approvalId);
+  const approval = await readApproval(ctx, approvalId);
   if (approval.kind !== 'ok') return approval;
   const a = approval.data;
   if (a.status !== 'APPROVED')

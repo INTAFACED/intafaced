@@ -32,7 +32,8 @@ export type SearchAsk =
   | { verb: 'cancel'; coin: string | null; side: 'buy' | 'sell' | null; unread: readonly string[] }
   | { verb: 'alert'; coin: string | null; price: string | null; crosses: 'above' | 'below' | null; unread: readonly string[] }
   | WaitAsk
-  | PlannedAsk;
+  | PlannedAsk
+  | RiskAsk;
 
 /** An order that waits: what has to happen, and what to prepare then. Whatever is still missing is null. */
 export interface WaitAsk {
@@ -49,6 +50,19 @@ export interface WaitAsk {
   unread: readonly string[];
 }
 export type WaitedAct = Extract<SearchAsk, { verb: 'buy' | 'sell' | 'close' | 'stop' }>;
+
+export type RiskAsk =
+  | { verb: 'risk'; about: 'all' | 'stops' | 'weekend' | 'offline'; coin: null; unread: readonly string[] }
+  | {
+      verb: 'risk';
+      about: 'move';
+      coin: string | null;
+      /** What moves when no single coin is named. */
+      group: 'all' | 'stocks' | 'crypto' | null;
+      falls: boolean;
+      by: { percent: string } | { price: string };
+      unread: readonly string[];
+    };
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(' '));
 
@@ -159,7 +173,7 @@ function pieceOf(token: string, coins: CoinWords): Piece[] {
   return [{ is: 'word', text: token }];
 }
 
-type PlainAsk = Exclude<SearchAsk, WaitAsk | PlannedAsk>;
+type PlainAsk = Exclude<SearchAsk, WaitAsk | PlannedAsk | RiskAsk>;
 type Verb = PlainAsk['verb'];
 function verbOf(pieces: readonly Piece[]): { verb: Verb; at: number } | null {
   const find = (set: ReadonlySet<string>) => pieces.findIndex((piece) => piece.is === 'word' && set.has(piece.text));
@@ -182,6 +196,85 @@ function verbOf(pieces: readonly Piece[]): { verb: Verb; at: number } | null {
       piece.is === 'word' && piece.text === 'let' && pieces.some((later, j) => j > i && later.is === 'word' && later.text === 'know'),
   );
   return letMeKnow >= 0 ? { verb: 'alert', at: letMeKnow } : null;
+}
+
+const RISK_TOPICS: readonly (readonly ['all' | 'stops' | 'weekend' | 'offline', RegExp])[] = [
+  [
+    'offline',
+    /\boffline\b|\b(lose|losing|without) (my |the )?(internet|connection|wifi)\b|\b(close|shut) (my |the )?(laptop|computer|phone)\b/,
+  ],
+  ['weekend', /\bweekends?\b/],
+  ['stops', /\b(no|without|missing) (a )?stop([ -]?loss)?(es|s)?\b/],
+  ['all', /\b(hurts?|my (biggest )?risks?|at risk|(can|could) go wrong|liquidated( first)?|(can|could|would|do) i lose)\b/],
+];
+const TRADES = words('buy purchase sell cancel');
+const ASKS_FOR_ALERT = /\b(tell|alert|notify|remind|ping|let)\b.*\b(when|if|once|at|know)\b/;
+const MOVE_OPENS = /^(?:(?:and )?what if|what happens (?:if|when)|how much (?:do|would|will|could) i lose if|suppose)\s+/;
+const FALLS = words('fall falls drop drops crash crashes dip dips sink sinks tank tanks dump dumps lose loses');
+const RISES = words('rise rises pump pumps rally rallies jump jumps gain gains climb climbs');
+const REACHES = words('hit hits reach reaches touch touches');
+const GOES = words('go goes is moves move');
+const GROUPS: ReadonlyMap<string, 'all' | 'stocks' | 'crypto'> = new Map([
+  ...['everything', 'it all', 'all', 'market', 'markets', 'prices', 'all prices', 'every price', 'all markets'].map(
+    (w) => [w, 'all'] as const,
+  ),
+  ...['stocks', 'stock market', 'stocks and funds', 'shares'].map((w) => [w, 'stocks'] as const),
+  ...['crypto', 'coins', 'all coins', 'crypto market'].map((w) => [w, 'crypto'] as const),
+]);
+const USUAL_MOVE = '10';
+const MOST_PERCENT = { falls: 100, rises: 1000 } as const;
+
+function readMoveAsk(text: string, coins: CoinWords): RiskAsk | null {
+  const opens = MOVE_OPENS.exec(text);
+  if (!opens) return null;
+  const said = text.slice(opens[0].length).split(' ').filter(Boolean);
+  const at = said.findIndex((word, i) => i > 0 && [FALLS, RISES, REACHES, GOES].some((set) => set.has(word)));
+  if (at < 0) return null;
+  const who = said
+    .slice(0, at)
+    .join(' ')
+    .replace(/^(?:the price of|the|my|all my) /, '');
+  const how = said.slice(at);
+  const group = GROUPS.get(who) ?? null;
+  const coin = group ? null : (coins.get(who) ?? null);
+  const unread = group || coin ? [] : [who];
+  const down = how.some((word) => FALLS.has(word) || word === 'down');
+  const up = how.some((word) => RISES.has(word) || word === 'up');
+  if (GOES.has(how[0]!) && !down && !up && !how.includes('to')) return null;
+  const target = how.includes('to') || REACHES.has(how[0]!);
+  let number: string | null = null;
+  for (const word of how) {
+    const digits = word.replace(/^\$/, '').replace(/%$/, '');
+    const read = readNumber(digits);
+    if (read !== null && number === null) number = read;
+    else if (!/^(?:by|to|down|up|another|percent|per|cent|%|\$|or|so|now|usd|usdc|dollars)$/.test(word) && word !== how[0])
+      unread.push(word);
+  }
+  const percent = how.some((word) => word.endsWith('%') || word === 'percent');
+  const base = { verb: 'risk', about: 'move', coin, group } as const;
+  if (target && !percent) {
+    if (number === null) return null;
+    return { ...base, falls: !up, by: { price: number }, unread: group ? [...unread, number] : unread };
+  }
+  const by = number ?? USUAL_MOVE;
+  const falls = !up;
+  if (Number(by) > MOST_PERCENT[falls ? 'falls' : 'rises']) unread.push(`${by}%`);
+  return { ...base, falls, by: { percent: by }, unread };
+}
+
+/** A question about what an account could lose. Read before the trading words, because "no stop" holds one and asks for nothing to be placed. */
+function readRisk(typed: string, coins: CoinWords): RiskAsk | null {
+  const text = typed
+    .toLowerCase()
+    .replaceAll('’', "'")
+    .replace(/[?!]|,(?!\d)/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .join(' ');
+  if (coins.has(text) || ASKS_FOR_ALERT.test(text) || text.split(' ').some((word) => TRADES.has(word))) return null;
+  const topic = RISK_TOPICS.find(([, asks]) => asks.test(text));
+  if (topic && topic[0] !== 'all') return { verb: 'risk', about: topic[0], coin: null, unread: [] };
+  return readMoveAsk(text, coins) ?? (topic ? { verb: 'risk', about: 'all', coin: null, unread: [] } : null);
 }
 
 const NOTHING_SAVED: SavedLines = new Map();
@@ -239,6 +332,8 @@ function readByName(text: string, coins: CoinWords, saved: SavedLines, read: (li
 function readLine(text: string, coins: CoinWords): SearchAsk | null {
   const waits = readWait(text, coins);
   if (waits !== 'no condition') return waits;
+  const risk = readRisk(text, coins);
+  if (risk) return risk;
   const planned = readPlan(text, coins);
   if (planned) return planned;
   const read = readPieces(piecesOf(text, coins)) ?? partOff(text, coins);

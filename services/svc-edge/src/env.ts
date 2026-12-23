@@ -28,10 +28,6 @@ const schema = baseEnvSchema
 
       IDENTITY_URL: z.string().url().default('http://localhost:4002'),
 
-      MATCHING_URL: z.string().url().optional(),
-
-      MATCHING_EDGE_SIGNING_SECRET: z.string().min(32).optional(),
-
       EDGE_PRINCIPAL_PRIVATE_KEY: z.string().min(40).optional(),
       EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: z.coerce.number().int().min(1).max(300).optional(),
 

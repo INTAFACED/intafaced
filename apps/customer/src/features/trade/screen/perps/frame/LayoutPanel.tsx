@@ -22,7 +22,7 @@ import '../redesign-panels.css';
 import '../options.css';
 import '../scanner.css';
 import { Panel, type PanelHead } from '../Panel';
-import { PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from '../PerpsChart';
+import { PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartPreviewed, type ChartViewState } from '../PerpsChart';
 import {
   CHART_SYNC_PARTS,
   canRemove,
@@ -37,6 +37,7 @@ import {
   swapPanels,
   withGrids,
   onAccount,
+  orderColour,
   removePanel,
   resetLayout,
   resetStateOf,
@@ -52,6 +53,7 @@ import { inRoom, measureRoom } from '../layouts-room';
 import { rememberRemoved } from '../../summit/desk-plan';
 import { usePanelName, wordsOf } from './panel-names';
 import { ContractChart, PanelBody, totalsHost } from './PanelBody';
+import { ChartPreview } from './ChartPreview';
 import { WhenNear } from './WhenNear';
 import { newChartId, type ChartOwn } from '../desk-chart-record';
 import type { SyncChartHost } from '../../../../../shared/chart-sync';
@@ -146,6 +148,7 @@ export function LayoutPanel({
       return { id: made, live: new Set([...live(), made]) };
     },
   };
+  const bookPick = useState<boolean | null>(null);
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const [keys, setKeys] = useState<HTMLElement | null>(null);
   const placeName = usePanelName(desk, panel);
@@ -321,50 +324,88 @@ export function LayoutPanel({
   const hostsTotals = panel === totalsHost(desk);
   const totals = hostsTotals ? <div data-testid="perps-totals">{parts.totals}</div> : null;
   const totalsHere = hostsTotals && parts.account && panel.type !== 'account' ? parts.account(totals) : totals;
+  const bookStartsOpen =
+    (parts.kind === 'spot' && !wide) || ((roomForBook || visitor) && same.length === 1 && !linkedBook && !leavesBookShut(desk));
+  const chartOf = holdsOptions(desk) && same[0] === panel ? options : undefined;
+  const preview =
+    wide && isChart && same.find((one) => followsTheDesk(desk, one)) === panel ? (
+      <ChartPreview market={shown} markets={mixedMarkets(parts)} draw={drawPreview} />
+    ) : null;
+  function drawPreview(market: VenueMarket, previewed: ChartPreviewed) {
+    return (
+      <WithLayers parts={parts} shown={market}>
+        {(layers) => (
+          <PerpsChart
+            preview={previewed}
+            view={[chartView[0], doesNothing]}
+            chartOf={chartOf}
+            own={panel.id === unsavedChart ? undefined : { ...own, claim: writesNothing }}
+            market={market}
+            followsRows={false}
+            test={parts.status.test}
+            venueId={parts.status.venue.id}
+            venueName={parts.status.venue.displayName}
+            layers={layers}
+            head={{ ...head, market }}
+            name={name}
+            testId={testId}
+            bookStartsOpen={bookStartsOpen}
+            bookPick={[bookPick[0], doesNothing]}
+            spot={market.kind === 'spot' ? NO_SPOT_PARTS : undefined}
+          />
+        )}
+      </WithLayers>
+    );
+  }
   if (isChart && drawsContract(options) && holdsOptions(desk) && same[0] === panel)
     return (
-      <Panel name={name} head={head} testId={testId} type={panel.type}>
-        <Suspense fallback={<div className="pd-later" data-tall aria-busy="true" />}>
-          <ContractChart options={options} base={shown.baseAsset} />
-        </Suspense>
-      </Panel>
+      <>
+        <Panel name={name} head={head} testId={testId} type={panel.type}>
+          <Suspense fallback={<div className="pd-later" data-tall aria-busy="true" />}>
+            <ContractChart options={options} base={shown.baseAsset} />
+          </Suspense>
+        </Panel>
+        {preview}
+      </>
     );
   if (isChart)
     return (
-      <WhenNear always={false} tall>
-        <WithLayers parts={parts} shown={shown}>
-          {(layers) => (
-            <PerpsChart
-              view={chartView}
-              chartOf={holdsOptions(desk) && same[0] === panel ? options : undefined}
-              own={panel.id === unsavedChart ? undefined : own}
-              onHost={(host) => onChartHost(panel.id, host)}
-              market={shown}
-              followsRows={colour !== undefined || same.length === 1}
-              test={parts.status.test}
-              venueId={parts.status.venue.id}
-              venueName={parts.status.venue.displayName}
-              layers={layers}
-              head={head}
-              name={name}
-              testId={testId}
-              bookStartsOpen={
-                (parts.kind === 'spot' && !wide) || ((roomForBook || visitor) && same.length === 1 && !linkedBook && !leavesBookShut(desk))
-              }
-              spot={spotChart}
-              onAlertAt={(price) => openAlert(shown.symbol, price)}
-              alertItems={[
-                {
-                  key: 'alert',
-                  label: t('Chart alert', { symbol: deskName(shown.symbol) }),
-                  onSelect: () => openAlert(shown.symbol),
-                  testId: `${testId}-alert`,
-                },
-              ]}
-            />
-          )}
-        </WithLayers>
-      </WhenNear>
+      <>
+        <WhenNear always={false} tall>
+          <WithLayers parts={parts} shown={shown}>
+            {(layers) => (
+              <PerpsChart
+                view={chartView}
+                chartOf={chartOf}
+                own={panel.id === unsavedChart ? undefined : own}
+                onHost={(host) => onChartHost(panel.id, host)}
+                market={shown}
+                followsRows={colour !== undefined || same.length === 1}
+                test={parts.status.test}
+                venueId={parts.status.venue.id}
+                venueName={parts.status.venue.displayName}
+                layers={layers}
+                head={head}
+                name={name}
+                testId={testId}
+                bookStartsOpen={bookStartsOpen}
+                bookPick={bookPick}
+                spot={spotChart}
+                onAlertAt={(price) => openAlert(shown.symbol, price)}
+                alertItems={[
+                  {
+                    key: 'alert',
+                    label: t('Chart alert', { symbol: deskName(shown.symbol) }),
+                    onSelect: () => openAlert(shown.symbol),
+                    testId: `${testId}-alert`,
+                  },
+                ]}
+              />
+            )}
+          </WithLayers>
+        </WhenNear>
+        {preview}
+      </>
     );
   return (
     <Panel
@@ -411,6 +452,18 @@ export function LayoutPanel({
       </WhenNear>
     </Panel>
   );
+}
+
+const doesNothing = () => undefined;
+const writesNothing = (): never => {
+  throw new Error('a previewed chart keeps nothing');
+};
+const NO_SPOT_PARTS: SpotChart = {};
+
+/** The charts whose market is the one the ticket is on, and so the one ⌘K changes. */
+function followsTheDesk(desk: DeskWorkspaceV2, panel: DeskPanel): boolean {
+  const colour = desk.links?.members[panel.id];
+  return colour === undefined ? typeof panel.settings.symbol !== 'string' : colour === orderColour(desk);
 }
 
 const spotChartOf = (parts: DeskParts, shown: VenueMarket, first: boolean): SpotChart =>

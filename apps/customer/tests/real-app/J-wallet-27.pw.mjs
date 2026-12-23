@@ -70,7 +70,7 @@ const TEST_USD = 10n ** 6n;
 
 test.describe.configure({ mode: 'default' });
 test.use({ baseURL: PASSKEY_ORIGIN });
-venueForThisFile(test);
+venueForThisFile(test, 'on', { strict: false });
 
 /** The person's own device from #2 on: its tab, and the authenticator that holds their backup post-quantum passkey. */
 let device = null;

@@ -59,6 +59,15 @@ export interface VirtualRows {
   overscan?: number;
 }
 
+/**
+ * Keeps a row as it was drawn while nothing it shows has changed. `drawnFrom` lists everything besides the row
+ * that the cells, marks and labels read; a handler in a cell has to reach the newest state by itself.
+ */
+export interface KeptRows<Row> {
+  same: (before: Row, after: Row) => boolean;
+  drawnFrom: readonly unknown[];
+}
+
 interface TableBase<Row> {
   caption: string;
   columns: readonly Column<Row>[];
@@ -77,6 +86,7 @@ interface TableBase<Row> {
   headMarks?: DataMarks;
   busy?: boolean;
   view?: TableViewControl;
+  keep?: KeptRows<Row>;
 }
 
 export type TableProps<Row> = TableBase<Row> &
@@ -113,6 +123,34 @@ function moveFocus(event: React.KeyboardEvent<HTMLElement>, count: number, revea
 }
 
 type RenderRow<Row> = (row: Row, index: number, extra?: { ref: (node: HTMLTableRowElement | null) => void }) => React.ReactNode;
+
+interface KeptRowProps<Row> {
+  row: Row;
+  index: number;
+  picked: boolean;
+  stop: boolean;
+  columns: string;
+  keep: KeptRows<Row>;
+  draw: RenderRow<Row>;
+}
+
+class KeptRow<Row> extends React.Component<KeptRowProps<Row>> {
+  override shouldComponentUpdate(after: KeptRowProps<Row>) {
+    const before = this.props;
+    return !(
+      before.index === after.index &&
+      before.picked === after.picked &&
+      before.stop === after.stop &&
+      before.columns === after.columns &&
+      before.keep.drawnFrom.length === after.keep.drawnFrom.length &&
+      before.keep.drawnFrom.every((one, at) => Object.is(one, after.keep.drawnFrom[at])) &&
+      after.keep.same(before.row, after.row)
+    );
+  }
+  override render() {
+    return this.props.draw(this.props.row, this.props.index);
+  }
+}
 
 function SortMark({ order }: { order: ReturnType<typeof ariaSortOf> }) {
   const way = order === 'ascending' ? 'up' : order === 'descending' ? 'down' : null;
@@ -201,6 +239,7 @@ export function Table<Row>({
   dense = false,
   scroll = false,
   view,
+  keep,
 }: TableProps<Row>) {
   const inMode = columns.filter((c) => mode === 'pro' || !c.pro);
   const cols = view ? arrangeColumns(inMode, view.value.order, view.value.hide) : inMode;
@@ -208,11 +247,15 @@ export function Table<Row>({
   const windowed = virtual !== undefined && rows.length > (virtual.after ?? 50);
   const body = React.useRef<HTMLTableSectionElement>(null);
   const tableRef = React.useRef<HTMLTableElement>(null);
-  const wholeColumns = useWholeColumns(cols.map((c) => c.key).join('\n'));
+  const colKeys = cols.map((c) => c.key).join('\n');
+  const wholeColumns = useWholeColumns(colKeys);
   const keys = rows.map(rowKey);
+  const latest = React.useRef({ keys, onSelect });
+  latest.current = { keys, onSelect };
   const stop = Math.max(0, selected === undefined ? 0 : keys.indexOf(selected));
   const focusRow = (index: number) => body.current?.querySelectorAll<HTMLElement>('tr[data-row]')[index]?.focus();
   const onGridKey = (event: React.KeyboardEvent, index: number) => {
+    const { keys, onSelect } = latest.current;
     if (!onSelect || event.target !== event.currentTarget) return;
     const step = gridKey(event.key, index, keys.length);
     if (step === null) return;
@@ -369,7 +412,7 @@ export function Table<Row>({
           onSelect
             ? (event) => {
                 if (event.target instanceof Element && event.target.closest(ROW_KEEPS)) return;
-                onSelect(key);
+                latest.current.onSelect?.(key);
               }
             : undefined
         }
@@ -455,7 +498,22 @@ export function Table<Row>({
       ) : (
         <tbody ref={body} onKeyDown={virtual ? (event) => moveFocus(event, rows.length) : undefined}>
           {emptyRow}
-          {rows.map((row, index) => renderRow(row, index))}
+          {rows.map((row, index) =>
+            keep ? (
+              <KeptRow
+                key={rowKey(row)}
+                row={row}
+                index={index}
+                picked={selected === rowKey(row)}
+                stop={index === stop}
+                columns={colKeys}
+                keep={keep}
+                draw={renderRow}
+              />
+            ) : (
+              renderRow(row, index)
+            ),
+          )}
         </tbody>
       )}
     </table>

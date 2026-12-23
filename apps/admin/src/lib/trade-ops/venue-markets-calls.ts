@@ -2,7 +2,7 @@ import 'server-only';
 import type { ActionApproval } from '@intafaced/contracts';
 import { parseApproval } from './approvals-parse';
 import { edgeCall, trpcSpec, type TradeCtx } from './edge';
-import { readMatchingApproval } from './matching-edge';
+import { readApproval } from './approval-read';
 import { ok, refused, type Outcome } from './outcome';
 import {
   VENUE_DELISTING_SCHEDULE_ACTION,
@@ -154,7 +154,7 @@ export function proposeVenueChange(ctx: TradeCtx, req: VenueChangeRequest): Prom
 }
 
 export async function approvedVenueChange(ctx: TradeCtx, approvalId: string, req: VenueChangeRequest): Promise<Outcome<ActionApproval>> {
-  const approval = await readMatchingApproval(ctx, approvalId);
+  const approval = await readApproval(ctx, approvalId);
   if (approval.kind !== 'ok') return approval;
   const a = approval.data;
   if (a.status !== 'APPROVED')

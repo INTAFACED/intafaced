@@ -1,12 +1,20 @@
 import { useRef, useState } from 'react';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
 import { priceAtTick } from '../../venue/own-step';
-import type { BreakevenAnswer, OrderIntent, ProtectionRequest, VenueMarket, VenuePosition } from '../../venue-api';
+import {
+  partOf,
+  type BreakevenAnswer,
+  type OrderIntent,
+  type ProtectionRequest,
+  type VenueMarket,
+  type VenuePosition,
+} from '../../venue-api';
 import { useSendReview, type ReviewCheck, type ReviewRead } from '../../venue/use-send-review';
 import { outcomeText, useVenueApi, useWhenConnected, type RunAction } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import type { DeskSigner, SessionSigning } from '../../venue/session-signer';
-import { lostClosesOf, newCloseIntent, sendClose } from './closes-asked';
+import { closeOrder } from './close-order';
+import { lostClosesOf, sendClose } from './closes-asked';
 import { samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
 import { runExitMove } from './exit-move-steps';
@@ -116,7 +124,13 @@ export function useBreakeven(
   async function partOfIt(part: number, position: VenuePosition, market: VenueMarket | undefined): Promise<PartClose | string> {
     if (!market || !closing) return t('Trigger market unread', { symbol: deskName(position.symbol) });
     if (lostClosesOf(owner, position).length > 0) return t('Half waits');
-    const intent = await newCloseIntent(venue, owner, { market, position, part, closeSlippageBps: closing.closeSlippageBps });
+    const intent = await closeOrder(venue, {
+      owner,
+      position,
+      market,
+      amount: part === 100 ? position.size : partOf(position.size, part, market.lotSize),
+      closeSlippageBps: closing.closeSlippageBps,
+    });
     const left = parseAmount(position.size) - parseAmount(intent.amount);
     if (
       parseAmount(intent.amount) <= 0n ||

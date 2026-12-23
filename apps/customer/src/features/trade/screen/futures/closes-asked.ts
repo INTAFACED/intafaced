@@ -1,24 +1,12 @@
 import { useSyncExternalStore } from 'react';
-import {
-  draftId,
-  heldReadSeconds,
-  keys,
-  partOf,
-  type OrderIntent,
-  type VenueApi,
-  type VenueMarket,
-  type VenueOrder,
-  type VenuePosition,
-} from '../../venue-api';
+import { heldReadSeconds, type OrderIntent, type VenueApi, type VenueOrder, type VenuePosition } from '../../venue-api';
 import type { ActionResult, RunAction } from '../../venue/VenueKit';
 import { shownOnDesk } from '../../venue/send-memory';
 import { SETTLED_STATUSES } from '../../venue/venue-words';
-import { closeMarketPrice, closeWorstPrice } from './close-prices';
 import { closeIntent, type CloseLeg, type FlattenLeg } from './flatten-logic';
 import type { CloseQuote } from './FlattenReviewSheet';
 
 const QUOTE_MAX_MS = 3_000;
-const CLOSE_BEST_PRICES_MAX_MS = 3_000;
 
 export interface ClosePlace {
   readonly owner: string;
@@ -70,37 +58,6 @@ export async function readBackCloses(venue: VenueApi, owner: string): Promise<vo
 
 const orNull = <T>(answer: Promise<T>, ms: number): Promise<T | null> =>
   Promise.race([answer.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
-
-/** The order that closes a part of a position. It is reduce-only, so whatever has changed by then it can only make it smaller. */
-export async function newCloseIntent(
-  venue: VenueApi,
-  owner: string,
-  {
-    market,
-    position,
-    part,
-    closeSlippageBps,
-  }: { market: VenueMarket; position: VenuePosition; part: number; closeSlippageBps: number | null },
-): Promise<OrderIntent> {
-  const type = market.orderTypes.includes('market') ? 'market' : 'limit';
-  const best =
-    type === 'market' ? await venue.bestPrices(position.symbol, AbortSignal.timeout(CLOSE_BEST_PRICES_MAX_MS)).catch(() => null) : null;
-  return {
-    kind: 'place_order',
-    symbol: position.symbol,
-    side: position.side === 'long' ? 'sell' : 'buy',
-    type,
-    amount: part === 100 ? position.size : partOf(position.size, part, market.lotSize),
-    price:
-      type === 'market'
-        ? closeMarketPrice(position, market.tickSize, best?.ok ? best.data : null, closeSlippageBps)
-        : closeWorstPrice(position, market.tickSize, closeSlippageBps),
-    timeInForce: 'IOC',
-    reduceOnly: true,
-    clientOrderKey: keys.close(owner, position.symbol, draftId()),
-    builderFee: null,
-  };
-}
 
 /** One position's own closes that the venue has not answered for. It outlives the window that sent them. */
 export interface LostClose {
@@ -185,14 +142,19 @@ export async function readBackLostCloses(venue: VenueApi, owner: string, row: Ro
   return settled.includes(true);
 }
 
+export async function quoteOf(venue: VenueApi, owner: string, intent: OrderIntent): Promise<CloseQuote | null> {
+  const quote = await orNull(venue.preview(owner, intent, { maxMs: 0 }), QUOTE_MAX_MS);
+  if (quote?.ok) return { fees: quote.data.value };
+  return quote && heldReadSeconds(quote) === null && quote.code ? { refuses: quote.message } : null;
+}
+
 export async function quotesOf(venue: VenueApi, owner: string, legs: readonly FlattenLeg[]): Promise<ReadonlyMap<string, CloseQuote>> {
   const quotes = new Map<string, CloseQuote>();
   await Promise.all(
     legs.map(async (leg) => {
       if (leg.kind === 'cancel' || leg.checking) return;
-      const quote = await orNull(venue.preview(owner, closeIntent(leg), { maxMs: 0 }), QUOTE_MAX_MS);
-      if (quote?.ok) quotes.set(leg.id, { fees: quote.data.value });
-      else if (quote && heldReadSeconds(quote) === null && quote.code) quotes.set(leg.id, { refuses: quote.message });
+      const quote = await quoteOf(venue, owner, closeIntent(leg));
+      if (quote) quotes.set(leg.id, quote);
     }),
   );
   return quotes;

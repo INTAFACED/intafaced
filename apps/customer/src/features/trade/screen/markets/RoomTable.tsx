@@ -7,7 +7,7 @@ import { usePreferences } from '../../../../shared/preferences';
 import { assetName, marketsCopy } from './copy';
 import { direction, isHiddenPath, marketName, type Decimal, type MarketData } from './deps';
 import { useDayLines, withDayRange } from './day-lines';
-import { FavoriteStar, ListingState, MaintenanceFlag, PriceCell, SparkCell, SparkContext, StateTag } from './MarketsList';
+import { FavoriteStar, ListingState, MaintenanceFlag, PriceCell, NoDayPrice, SparkCell, SparkContext, StateTag } from './MarketsList';
 import { Pct } from './parts';
 import { isSessionShut, opensLabel, type ListingStatusMap } from './listing-status';
 import { permille, type AssetFacts } from './room-model';
@@ -200,7 +200,7 @@ export function RoomTable({
     ));
     const range = shown('range', t('24h range'), ({ market, ticker }) => {
       const at = permille(ticker?.last, ticker?.low24h, ticker?.high24h);
-      if (at === null) return <Dash said={t('No 24h range')} />;
+      if (at === null) return <NoDayPrice />;
       return (
         <span
           className="mk-range"
@@ -358,7 +358,7 @@ export function RoomTable({
 
   const sorted = useMemo(() => sortRows(entries, sorting, sort), [entries, sorting, sort]);
   const page = useMemo(() => sorted.slice(0, limit), [sorted, limit]);
-  const { lines, days } = useDayLines(page);
+  const { lines, days, daysLoading } = useDayLines(page);
   const shown = useMemo(() => page.map((entry) => withDayRange(entry, days)), [page, days]);
   const more = Math.min(PAGE_SIZE, sorted.length - shown.length);
   const anyPausedShown = shown.some((entry) => isPaused(entry) && !isAnnounced(entry.market) && entry.market.listing !== 'delisted');
@@ -370,7 +370,7 @@ export function RoomTable({
   };
 
   return (
-    <SparkContext.Provider value={{ lines, days }}>
+    <SparkContext.Provider value={{ lines, days, daysLoading }}>
       <div className="mk-grid" onFocus={followFocus}>
         <GridTable
           presentation="trace"

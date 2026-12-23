@@ -1,6 +1,6 @@
 import { tradeOpsRoute } from '@/lib/trade-ops/bff';
 import type { TradeCtx } from '@/lib/trade-ops/edge';
-import { readMatchingApproval } from '@/lib/trade-ops/matching-edge';
+import { readApproval } from '@/lib/trade-ops/approval-read';
 import { ok, refused, type Outcome } from '@/lib/trade-ops/outcome';
 import { buildProposal, parseDraft, versionStates, type FeeVersionRow } from '@/lib/trade-ops/fees-versions-model';
 import {
@@ -79,7 +79,7 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
       const approvalId = str(body.approvalId).trim();
       const proposal = await proposalBody(ctx, body);
       if (proposal.kind !== 'ok') return proposal;
-      const approval = await readMatchingApproval(ctx, approvalId);
+      const approval = await readApproval(ctx, approvalId);
       if (approval.kind !== 'ok') return approval;
       const a = approval.data;
       if (a.status !== 'APPROVED')
@@ -132,7 +132,7 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
     case 'notice-publish': {
       if (!UUID.test(str(body.noticeId))) return bad('trade_ops.notice_missing', 'Save the notice draft first.');
       if (!TOKEN.test(str(body.approvalId).trim())) return bad('trade_ops.approval_id_invalid', 'Enter the id of an APPROVED request.');
-      const approval = await readMatchingApproval(ctx, str(body.approvalId).trim());
+      const approval = await readApproval(ctx, str(body.approvalId).trim());
       if (approval.kind !== 'ok') return approval;
       const a = approval.data;
       if (a.status !== 'APPROVED')

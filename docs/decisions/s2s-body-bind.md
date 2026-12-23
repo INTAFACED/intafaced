@@ -6,7 +6,7 @@ v1 HMAC signed `service\ntimestamp`, not the body, so a captured signature repla
 
 - Only `require` gives body integrity; `accept-both` still accepts a captured v1 call. Outside exact `dev`/`test` (staging included) a service holding `INTERNAL_SERVICE_SECRET` refuses to boot (`config.s2s_body_bind_not_required`) unless the value is exactly `require`. Compose still defaults to `accept-both`, so the host `.env` must say `require` before deploying.
 - There is no `off` mode (once callers sign v2, a verifier ignoring the digest rejects every call); rollback is a redeploy of the previous build. The tRPC door is `require` in code; the variable decides only raw `/internal` routes.
-- If a verifier runs old code, roll verifiers (svc-ledger, svc-matching) before callers, or v2 callers get 401s. Each verifier warns on every accepted v1 call naming the caller; silence for a full 300 s window across every caller's duty cycle means `require` is safe.
+- If a verifier runs old code, roll verifiers (svc-ledger) before callers, or v2 callers get 401s. Each verifier warns on every accepted v1 call naming the caller; silence for a full 300 s window across every caller's duty cycle means `require` is safe.
 - Raw-route verifiers must install `retainRawBody`, and tRPC services must pass the whole request to `edgeContext(req)`, or `require` has no bytes (`body-unavailable`).
 
 ## Traps

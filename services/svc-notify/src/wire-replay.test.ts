@@ -68,7 +68,6 @@ import { PostgresAlertTriggerLog } from './alerts/trigger-log.js';
 import { parseNumberList, PostgresAlertWebhookStore, webhookTestLoopback, type AlertWebhookPolicy } from './alerts/webhook.js';
 import { createDarkWhaleMarkSource } from './alerts/whale-mark.js';
 import type { MarkSource } from './alerts/types.js';
-import { loadMatchingVenueIncident } from './matching-venue-incident.js';
 import { presentVenueIncident } from './venue-incident-truth.js';
 
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
@@ -132,15 +131,7 @@ const SETUPS: ReadonlyArray<[string, Record<string, string>]> = [
   ],
 ];
 
-const PROCESS_SETTINGS = [
-  'INTERNAL_SERVICE_SECRET',
-  'IDENTITY_URL',
-  'TRADE_URL',
-  'MATCHING_URL',
-  'P2P_URL',
-  'S2S_AUTH_MODE',
-  'BANK_PLANS_JSON',
-] as const;
+const PROCESS_SETTINGS = ['INTERNAL_SERVICE_SECRET', 'IDENTITY_URL', 'TRADE_URL', 'P2P_URL', 'S2S_AUTH_MODE', 'BANK_PLANS_JSON'] as const;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -313,9 +304,8 @@ async function build(sql: TestDatabase['sql'], values: Record<string, string>) {
     createIdentityWatchlistsClient({ identityUrl: process.env.IDENTITY_URL, secret: process.env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
     async () => (darkMarks.marketIdsBySymbol ? darkMarks.marketIdsBySymbol() : null),
   );
-  const loadVenueIncident = async () =>
+  const loadVenueIncident = () =>
     presentVenueIncident({
-      load: await loadMatchingVenueIncident({ matchingUrl: env.MATCHING_URL }),
       incidentSilence: env.NOTIFY_INCIDENT_SILENCE || !env.NOTIFY_OUT_OF_APP_ENABLED,
       allClear: env.NOTIFY_INCIDENT_ALL_CLEAR,
     });

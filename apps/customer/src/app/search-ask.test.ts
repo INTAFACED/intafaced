@@ -15,9 +15,10 @@ const COINS = new Map(
   }),
 );
 const read = (text: string) => readAsk(text, COINS);
+const moves = (over: object) => ({ verb: 'risk', about: 'move', coin: null, group: null, unread: [], ...over });
 const trade = (over: object) => ({ venue: 'any', limit: null, unread: [], amount: null, ...over });
 
-describe('what a person typed, read as an order, a close, a cancel or an alert', () => {
+describe('what a person typed, read as an order, a close, a cancel, an alert or a question about risk', () => {
   // Catches: a sentence read as another order than it says; every reading is a valid order, so nothing else would notice.
   it.each([
     ['buy eth 25', trade({ verb: 'buy', coin: 'ETH', amount: { in: 'either', amount: '25' } })],
@@ -55,6 +56,7 @@ describe('what a person typed, read as an order, a close, a cancel or an alert',
     ['cancel my btc stop', { verb: 'cancel', coin: 'BTC', side: null, unread: ['stop'] }],
     ['alert me if sol drops below 90', { verb: 'alert', coin: 'SOL', price: '90', crosses: 'below', unread: [] }],
     ['let me know when eth goes over 4,000', { verb: 'alert', coin: 'ETH', price: '4000', crosses: 'above', unread: [] }],
+    ['tell me if btc drops 5%', { verb: 'alert', coin: 'BTC', price: null, crosses: 'below', unread: ['5%'] }],
   ])('%s', (text, meant) => expect(read(text)).toEqual(meant));
 
   // Catches: a condition or a second amount dropped in silence, leaving an order the person did not ask for.
@@ -187,4 +189,31 @@ describe('a sentence with a condition is an order that waits, or nothing', () =>
     expect(read('put a stop on my btc if it falls to 40k')).toEqual({ verb: 'stop', coin: 'BTC', price: '40000', unread: [] });
     expect(read('when do i get paid')).toBeNull();
   });
+});
+
+describe('what a person typed, read as a question about what could hurt them', () => {
+  // Catches: "no stop" or "tell me what can hurt me" read as a stop to place or an alert to set, and a guess where a word was not read.
+  it.each([
+    ['What can hurt me?', { verb: 'risk', about: 'all', coin: null, unread: [] }],
+    ['tell me what can hurt me', { verb: 'risk', about: 'all', coin: null, unread: [] }],
+    ['what can go wrong', { verb: 'risk', about: 'all', coin: null, unread: [] }],
+    ['which position gets liquidated first', { verb: 'risk', about: 'all', coin: null, unread: [] }],
+    ['how much can i lose', { verb: 'risk', about: 'all', coin: null, unread: [] }],
+    ['my risk', { verb: 'risk', about: 'all', coin: null, unread: [] }],
+    ['no stop', { verb: 'risk', about: 'stops', coin: null, unread: [] }],
+    ['which positions have no stop?', { verb: 'risk', about: 'stops', coin: null, unread: [] }],
+    ['positions without a stop-loss', { verb: 'risk', about: 'stops', coin: null, unread: [] }],
+    ['what happens over the weekend', { verb: 'risk', about: 'weekend', coin: null, unread: [] }],
+    ['what if i go offline', { verb: 'risk', about: 'offline', coin: null, unread: [] }],
+    ['what if I close my laptop', { verb: 'risk', about: 'offline', coin: null, unread: [] }],
+    ['what if btc falls 5%', moves({ coin: 'BTC', falls: true, by: { percent: '5' } })],
+    ['what if the price of bitcoin drops by 2.5 percent', moves({ coin: 'BTC', falls: true, by: { percent: '2.5' } })],
+    ['what if everything crashes', moves({ group: 'all', falls: true, by: { percent: '10' } })],
+    ['what happens if stocks go up 3%', moves({ group: 'stocks', falls: false, by: { percent: '3' } })],
+    ['how much do i lose if eth goes to $1,500', moves({ coin: 'ETH', falls: true, by: { price: '1500' } })],
+    ['what if btc hits 40k', moves({ coin: 'BTC', falls: true, by: { price: '40000' } })],
+    ['what if pancakes falls 5%', moves({ falls: true, by: { percent: '5' }, unread: ['pancakes'] })],
+    ['what if btc falls 5% tomorrow', moves({ coin: 'BTC', falls: true, by: { percent: '5' }, unread: ['tomorrow'] })],
+    ['what if btc falls 200%', moves({ coin: 'BTC', falls: true, by: { percent: '200' }, unread: ['200%'] })],
+  ])('%s', (text, meant) => expect(read(text)).toEqual(meant));
 });

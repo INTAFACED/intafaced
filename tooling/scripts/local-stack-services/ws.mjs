@@ -29,7 +29,6 @@ export default ({ c, secrets, urlOf, PORTS, CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_
       delete shared[key];
     return {
       ...shared,
-      MATCHING_URL: urlOf('matching'),
       TRADE_URL: urlOf('trade'),
       IDENTITY_URL: urlOf('identity'),
       IDENTITY_OWNERSHIP_SECRET: secrets.wsAuthority,
