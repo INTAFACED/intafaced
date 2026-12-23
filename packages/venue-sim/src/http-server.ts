@@ -958,8 +958,9 @@ async function route(
         sim.switches.withdrawalArrivalSeconds = n;
       }
       if (body.fastWithdrawals !== undefined) {
-        if (!Array.isArray(body.fastWithdrawals)) throw new VenueWireError('fastWithdrawals must be a list');
-        sim.switches.fastWithdrawals = body.fastWithdrawals.map(fastWithdrawalIn);
+        if (body.fastWithdrawals !== null && !Array.isArray(body.fastWithdrawals))
+          throw new VenueWireError('fastWithdrawals must be a list, or null for a venue that has none');
+        sim.switches.fastWithdrawals = body.fastWithdrawals?.map(fastWithdrawalIn);
       }
       if (body.withdrawalsHeld !== undefined) {
         if (typeof body.withdrawalsHeld !== 'boolean') throw new VenueWireError('withdrawalsHeld must be true or false');
