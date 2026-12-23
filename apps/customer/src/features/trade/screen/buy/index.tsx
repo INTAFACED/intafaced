@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BuyCard, ORDERS_HREF } from './BuyCard';
 import { buyCopy } from './copy';
+import { coinOptions } from './order-plan';
 import { VenueTradeChecking, VenueTradeRoom } from '../venue-trade/VenueTrade';
 import { YourOrders } from './YourOrders';
 import { BuyPrices } from './BuyPrices';
@@ -82,7 +83,9 @@ function FormPage({ asset, initialSide }: { asset: string | null; initialSide: '
     setJump((now) => ({ asset: base, turn: now.turn + 1 }));
   };
   const lead = useBusiestCoin(form);
-  useWhenSet(visiting && picked === null ? lead : null, pick);
+  const first = form.markets.status === 'ready' ? (coinOptions(form.markets.data)[0]?.base ?? null) : null;
+  // `pick` draws the card again, which would empty an amount typed before the busiest coin was known
+  useWhenSet(visiting && picked === null ? lead : null, (base) => (base === first ? setPicked(base) : pick(base)));
   const card = (
     <BuyCard
       key={jump.turn}
@@ -131,7 +134,7 @@ function FormPage({ asset, initialSide }: { asset: string | null; initialSide: '
           action={history}
         />
         <EmailProofNotice />
-        {visiting ? <VisitorPrice base={picked} /> : null}
+        {visiting ? <VisitorPrice base={picked ?? first} /> : null}
         <div data-testid="buy-desk" className="app-tradepage">
           {card}
           <div className="app-tradepage__side">
