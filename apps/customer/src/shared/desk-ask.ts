@@ -28,7 +28,8 @@ type Ask =
       take?: { risk: string; stop: string; target: string | null };
     }
   | { kind: 'close'; symbol: string; side?: 'long' | 'short'; percent: number }
-  | { kind: 'stop'; symbol: string; side: 'long' | 'short'; price?: string }
+  /** `beside`: stops that were placed somewhere else may stay beside it. */
+  | { kind: 'stop'; symbol: string; side: 'long' | 'short'; price?: string; beside?: true }
   | { kind: 'breakeven'; symbol: string; side: 'long' | 'short'; closes?: number }
   | { kind: 'flip'; symbol: string; side: 'long' | 'short' }
   /** `spares`: the markets that were left out by name, so nothing of theirs is touched or offered. */

@@ -95,6 +95,7 @@ export function PositionAsked({
         resting={account.openOrders.data?.value ?? null}
         initialKind={stopKindOn(market!)}
         initialTrigger={ask.price}
+        beside={ask.beside}
       />
     );
   if (ask.kind === 'breakeven')

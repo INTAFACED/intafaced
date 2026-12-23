@@ -3,6 +3,7 @@ import { num } from '../data/figures';
 import {
   isStopOf,
   partOf,
+  inTheWay,
   stopsResting,
   type EntryStopFacts,
   type ProtectionView,
@@ -472,7 +473,11 @@ export function closeRow(position: VenuePosition, percent: number, { markets, ac
 
 /** Prices of the stops on a position that were placed somewhere else, so that they can't be moved from here. */
 export const stopsElsewhere = (position: VenuePosition, { orders, exits }: OwnAccount): readonly string[] =>
-  orders && exits ? stopsResting(position, orders, exits).elsewhere : [];
+  orders && exits
+    ? stopsResting(position, orders, exits)
+        .elsewhere.filter((one) => inTheWay(one))
+        .map(({ price }) => price)
+    : [];
 
 function stopRow(position: VenuePosition, price: string | null, { markets, account, t }: AnswerWorld): AnswerRow | null {
   const market = coinOfMarket(markets, position.symbol);
@@ -480,7 +485,9 @@ function stopRow(position: VenuePosition, price: string | null, { markets, accou
   const long = position.side === 'long';
   const words = { coin: market.coinName, side: t(position.side) };
   const size = { amount: account.hidden ? HIDDEN : num.exact(position.size), symbol: market.coin };
-  const old = price === null ? [] : (account.orders ?? []).filter((o) => isStopOf(position, o)).map((o) => num.price(o.trigger!.price));
+  const resting = (account.orders ?? []).filter((o) => isStopOf(position, o)).map((o) => o.trigger!.price);
+  const ours = account.exits ? stopsResting(position, account.orders ?? [], account.exits).ours : null;
+  const old = price === null ? [] : (ours?.flatMap((p) => p.triggerPrice ?? p.currentTrigger ?? []) ?? resting).map((at) => num.price(at));
   const moves = old.length > 0;
   return {
     key: `stop:${position.symbol}`,

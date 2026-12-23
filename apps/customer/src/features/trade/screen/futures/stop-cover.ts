@@ -31,20 +31,40 @@ export const isEngineStopOf = (position: Pick<VenuePosition, 'symbol' | 'side'>,
 
 const idOf = ({ venueClientOrderId }: Pick<VenueOrder, 'venueClientOrderId'>) => venueClientOrderId?.toLowerCase() ?? '';
 
-/** The stops that rest on a position now: those we can cancel, and the prices of those that were placed somewhere else. */
-export function stopsResting(
-  position: Pick<VenuePosition, 'symbol' | 'side'>,
-  orders: readonly VenueOrder[],
-  protections: readonly ProtectionView[],
-): { readonly ours: readonly ProtectionView[]; readonly elsewhere: readonly string[] } {
+export interface StopsResting {
+  /** Those we can cancel. */
+  readonly ours: readonly ProtectionView[];
+  /** Those that were placed somewhere else. */
+  readonly elsewhere: readonly StopElsewhere[];
+}
+
+export interface StopElsewhere {
+  readonly price: string;
+  /** Our service takes no second one for the whole position beside it. */
+  readonly whole: boolean;
+  /** The liquidation comes before it, so it closes nothing. */
+  readonly late: boolean;
+}
+
+/** Whether a stop we can't cancel keeps a new one away. `beside`: the new one is no move, and may stand next to those for a part. */
+export const inTheWay = ({ whole, late }: StopElsewhere, beside = false): boolean => whole || !(late || beside);
+
+/** The stops that rest on a position now. */
+export function stopsResting(position: VenuePosition, orders: readonly VenueOrder[], protections: readonly ProtectionView[]): StopsResting {
   const known = new Map(protections.filter((p) => p.actionKey && p.venueClientOrderId).map((p) => [idOf(p), p]));
   const resting = orders.filter((o) => isStopOf(position, o)).map((o) => ({ o, p: known.get(idOf(o)) }));
+  // The exchange writes a stop on the whole position, whatever its size becomes, with size 0.
+  const sizeOf = ({ remaining }: VenueOrder) => (parseAmount(remaining) > 0n ? remaining : position.size);
   return {
     ours: [
-      ...resting.flatMap(({ o, p }) => (p ? [{ ...p, quantity: o.remaining, triggerPrice: o.trigger!.price }] : [])),
+      ...resting.flatMap(({ o, p }) => (p ? [{ ...p, quantity: sizeOf(o), triggerPrice: o.trigger!.price }] : [])),
       ...protections.filter((p) => isEngineStopOf(position, p)),
     ],
-    elsewhere: resting.flatMap(({ o, p }) => (p ? [] : [o.trigger!.price])),
+    elsewhere: resting.flatMap(({ o, p }): StopElsewhere[] => {
+      const { price } = o.trigger!;
+      const whole = parseAmount(o.remaining) >= parseAmount(position.size);
+      return p ? [] : [{ price, whole, late: lateStop(position, price) }];
+    }),
   };
 }
 

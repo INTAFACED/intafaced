@@ -612,7 +612,7 @@ describe('a stop from a typed line is the one stop of the position afterwards', 
       actionKey: `key:${id}`,
     }));
   };
-  const typed = async (price: string, waited?: WaitedOrder) => {
+  const typed = async (price: string, waited?: WaitedOrder, beside?: boolean) => {
     act(() =>
       root.render(
         <TestVenueProvider
@@ -632,6 +632,7 @@ describe('a stop from a typed line is the one stop of the position afterwards', 
             onClose={() => undefined}
             initialKind="stop_loss"
             initialTrigger={price}
+            beside={beside}
           />
         </TestVenueProvider>,
       ),
@@ -761,6 +762,28 @@ describe('a stop from a typed line is the one stop of the position afterwards', 
     expect(refusal()).toContain('Your stop at 2,350 was not placed here');
     expect(refusal()).toContain('Nothing was sent.');
     expect(steps).toEqual([]);
+  });
+
+  // Catches: a position left without a stop that works, because one that comes after the liquidation was placed somewhere else; or that one unnamed.
+  it.each([
+    ['one that comes too late stays, and the review says so', '0', '1900', undefined],
+    ['one for a part stays beside a stop that is no move', '0.2', '2350', true],
+  ])('of the stops that were placed somewhere else, %s', async (_name, size, price, beside) => {
+    holds(['0x01', '0', '1950']);
+    held.orders = [...held.orders, stopOrder(size, '0x99', price)];
+    await typed('2400', undefined, beside);
+    expect(goes()).toEqual(['Your stop at 1,950 USDC for 0.83 ETH']);
+    expect(review()?.querySelector('[data-line="stays"]')?.textContent).toContain(Number(price).toLocaleString('en'));
+    await confirm('Confirm move');
+    expect(steps).toEqual(['place 0.83 at 2400', 'cancel key:0x01']);
+  });
+
+  it('one for the whole position that was placed somewhere else is in the way of every other', async () => {
+    holds();
+    held.orders = [stopOrder('0.83', '0x99', '1900')];
+    await typed('2400', undefined, true);
+    expect(review()).toBeNull();
+    expect(refusal()).toContain('Your stop at 1,900 was not placed here');
   });
 
   // Catches: an old stop cancelled although the new one was refused, or a stop that came meanwhile left out of the review that is confirmed.

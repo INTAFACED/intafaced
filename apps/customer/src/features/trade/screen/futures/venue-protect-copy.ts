@@ -120,6 +120,8 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Review goes': 'Cancelled after that',
   'Review goes value': 'Your stop at {price} for {size}',
   'Review goes other': 'Your {price} for {size}',
+  'Review stays': 'Stays as it is',
+  'Review stays value': 'Your stop at {prices}, not placed here',
   'Stop position gone': 'That position is closed, so there is nothing to put a stop on. Nothing was sent.',
   'Stop stands': 'Your stop at {price} already covers the whole position. Nothing was sent.',
   'Stop elsewhere': {

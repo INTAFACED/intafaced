@@ -6,7 +6,7 @@ import { useSendReview, type SendReview } from '../../venue/use-send-review';
 import { useVenueApi, type ActionResult } from '../../venue/VenueKit';
 import { samePrice } from './exit-figures';
 import type { ArmFacts, DropFacts } from './ProtectReview';
-import { sameJudgement, samePosition, stopsLost, stopsResting } from './stop-cover';
+import { inTheWay, sameJudgement, samePosition, stopsLost, stopsResting } from './stop-cover';
 import { earlierExit, exitAnswered, exitSignatures, exitUnanswered, sameExitTerms } from './unanswered-exits';
 import { venueProtectCopy } from './venue-protect-copy';
 import { coverage, firesAtOnce, stopStandsAt } from './venue-protect-logic';
@@ -73,6 +73,8 @@ export interface ArmAsk {
   readonly requestOn: (position: VenuePosition | null) => ProtectionRequest | { readonly why: string };
   /** It becomes the one stop of the position, so every stop that rests on it goes. */
   readonly takesOver?: boolean;
+  /** Stops that were placed somewhere else may stay beside it. A move can't leave one. */
+  readonly beside?: boolean;
 }
 
 const sameStops = (was: readonly ProtectionView[] = [], now: readonly ProtectionView[] = []) => {
@@ -104,10 +106,12 @@ export function useArmReview({
   function takenOver(
     request: ProtectionRequest,
     { position, orders = [], all = [] }: Now,
-  ): Pick<ArmFacts, 'goes' | 'stands'> | { why: string } {
+    beside: boolean,
+  ): Pick<ArmFacts, 'goes' | 'stands' | 'stays' | 'beside'> | { why: string } {
     if (!position) return { why: t('Stop position gone') };
     const { ours, elsewhere } = stopsResting(position, orders, all);
-    if (elsewhere.length > 0) return { why: t('Stop elsewhere', { count: elsewhere.length, prices: elsewhere.map(num.exact).join(', ') }) };
+    const kept = elsewhere.filter((one) => inTheWay(one, beside)).map(({ price }) => num.exact(price));
+    if (kept.length > 0) return { why: t('Stop elsewhere', { count: kept.length, prices: kept.join(', ') }) };
     const stands = ours.find(
       (p) =>
         samePrice(p.triggerPrice, request.triggerPrice) &&
@@ -117,15 +121,15 @@ export function useArmReview({
     );
     const goes = ours.filter((p) => p !== stands);
     if (stands && goes.length === 0) return { why: t('Stop stands', { price: num.exact(request.triggerPrice) }) };
-    return { goes, stands: stands !== undefined };
+    return { goes, stands: stands !== undefined, stays: elsewhere.map(({ price }) => price), beside };
   }
 
-  async function readArm({ where, requestOn, takesOver = false }: ArmAsk): Promise<ArmFacts | { why: string }> {
+  async function readArm({ where, requestOn, takesOver = false, beside = false }: ArmAsk): Promise<ArmFacts | { why: string }> {
     const now = await exitsOrPosition(takesOver);
     if (!now) return { why: t('Review unread') };
     const wanted = requestOn(now.position);
     if ('why' in wanted) return wanted;
-    const over = takesOver ? takenOver(wanted, now) : {};
+    const over = takesOver ? takenOver(wanted, now, beside) : {};
     if ('why' in over) return over;
     const old = where === 'venue' ? (over.goes ?? []).flatMap((p) => (p.restsOn === 'venue' && p.venueClientOrderId) || []) : [];
     const request = old.length === 0 ? wanted : { ...wanted, replaces: old.length === 1 ? old[0]! : old };
@@ -146,9 +150,9 @@ export function useArmReview({
       if (!now) return { why: t('Review unread') };
       if (!samePosition(was.position, now.position)) return 'changed';
       if (!sameJudgement(was.position, now.position, stopStandsAt(was.request, was.position))) return 'changed';
-      const over = was.goes === undefined ? {} : takenOver(was.request, now);
+      const over = was.goes === undefined ? {} : takenOver(was.request, now, was.beside === true);
       if ('why' in over) return over;
-      if (!sameStops(was.goes, over.goes) || was.stands !== over.stands) return 'changed';
+      if (!sameStops(was.goes, over.goes) || was.stands !== over.stands || was.stays?.join() !== over.stays?.join()) return 'changed';
       const passed = wouldFireNow(was.request, now.position);
       return passed ? { why: passed } : 'same';
     },

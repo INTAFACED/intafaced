@@ -160,6 +160,7 @@ export function ProtectDialog({
   resting = null,
   initialKind = 'take_profit',
   initialTrigger,
+  beside,
 }: {
   market: VenueMarket;
   position: VenuePosition | null;
@@ -174,6 +175,8 @@ export function ProtectDialog({
   resting?: readonly VenueOrder[] | null;
   initialKind?: ProtectionKind;
   initialTrigger?: string;
+  /** Beside the stops that were placed somewhere else. */
+  beside?: boolean;
 }) {
   const { t } = venueProtectCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -247,7 +250,7 @@ export function ProtectDialog({
       typedQuantity === null &&
       request.triggerPrice === canonical(initialTrigger);
     if (!asTyped) return void armReview.open({ requestOn: () => request, where });
-    void armReview.open({ requestOn: (now) => ({ ...request, quantity: now?.size ?? request.quantity }), where, takesOver: true });
+    void armReview.open({ requestOn: (now) => ({ ...request, quantity: now?.size ?? request.quantity }), where, takesOver: true, beside });
   }
 
   /** The price that was typed opens its review once. After that only the button here does. */

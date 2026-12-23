@@ -246,8 +246,9 @@ describe('an order that waits', () => {
     expect(ask(typed).note).toContain(words);
   });
 
-  const stopAt = (id: string, price: string) =>
+  const stopAt = (id: string, price: string, over: Partial<VenueOrder> = {}) =>
     order(id, 'BTC-PERP', 'sell', {
+      ...over,
       reduceOnly: true,
       trigger: { price, source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null },
     });
@@ -284,6 +285,10 @@ describe('an order that waits', () => {
     expect(suggested(elsewhere)).toContain('close half');
     expect(suggested(elsewhere)).not.toContain('move my stop');
     expect(ask(typed, { account: { ...account, exits: null } }).rows).toHaveLength(1);
+    // One that the liquidation comes before closes nothing, so it keeps no other away and isn't said to go.
+    const long = { ...position('BTC-PERP', 'long', '0.25'), liquidationPrice: { known: true as const, value: '0.4' } };
+    const tooLate = { ...ACCOUNT, positions: [long], orders: [stopAt('9', '0.3', { remaining: '0' })], exits: [] };
+    expect(ask('stop btc 0.5', { account: tooLate }).rows.map(({ label }) => label)).toEqual(['Put a stop on your Bitcoin long at 0.5000']);
   });
 
   // Catches: a price read off the last trade while the server watches the mark, so that the order asks the moment it is set.

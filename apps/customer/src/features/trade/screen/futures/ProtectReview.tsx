@@ -21,6 +21,9 @@ export interface ArmFacts {
   readonly goes?: readonly ProtectionView[];
   /** The one asked for rests already, so only `goes` are left to cancel. */
   readonly stands?: boolean;
+  /** The prices of the stops that were placed somewhere else and rest beside this one. */
+  readonly stays?: readonly string[];
+  readonly beside?: boolean;
 }
 
 export interface MoveFacts {
@@ -93,7 +96,7 @@ export function ArmReview<A>({
   note?: string;
 }) {
   const { t, price, size, order, held, mark } = useWords(market);
-  const { request, position, where, goes = [], stands = false } = shown;
+  const { request, position, where, goes = [], stands = false, stays = [] } = shown;
   const stop = stopStandsAt(request, position);
   const covers = position ? coverage(request.quantity, position.size) : null;
   const rows: ReviewRow[] = [
@@ -122,6 +125,9 @@ export function ArmReview<A>({
       const words = { size: size(old.quantity), price: at ? price(at) : t(`kind_${old.kind}`).toLowerCase() };
       return [`goes:${old.id}`, t('Review goes'), t(at ? 'Review goes value' : 'Review goes other', words), at ?? ''];
     }),
+    ...(stays.length > 0
+      ? [['stays', t('Review stays'), t('Review stays value', { prices: stays.map(price).join(', ') }), stays.join()] as const]
+      : []),
     ...mark(position),
   ];
   const moves = goes.length > 0;
