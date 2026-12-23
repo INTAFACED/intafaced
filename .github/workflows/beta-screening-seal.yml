@@ -9,7 +9,7 @@ name: Beta screening seal
 # ~/.intafaced/beta/state/screening.local.json and vendors.local.json (mode 600). No value reaches a log, the artifact in
 # clear, or a chat. intafaced has no self-hosted runner, so nothing here can write to the box itself. (Failure it
 # prevents: the beta link read "blocked" from 21 Nov 2026 because the fixture lived only in these secrets. The owner's
-# decisions: tooling/ci/ci-review/REVIEW.md's entry of 2026-11-22 for the fixture, and project-state decision PR #4050
+# decisions: 2026-11-22-beta-sanctions-fixture in tooling/ci/ci-review/owner-decisions.json for the fixture, and project-state decision PR #4050
 # for the vendor keys, his words of 25 Nov 2026: "Yes, CI and the beta may use my Turnkey and OpenSanctions keys".)
 #
 # Ends: with one dispatch on main: one run, seconds long.
