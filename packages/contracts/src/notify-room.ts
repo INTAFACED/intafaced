@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { waitSchema } from './alert-wait.js';
 
 const date = z.string().datetime({ offset: true });
 
@@ -87,6 +88,7 @@ export const priceAlertSchema = z.object({
   webhookUrl: z.string().max(2048).nullable().optional(),
   checkedAt: date.nullable().optional(),
   unwatched: z.object({ from: date, to: date }).nullable().optional(),
+  wait: waitSchema.nullable().optional(),
 });
 
 export const alertEvaluationSchema = z.object({

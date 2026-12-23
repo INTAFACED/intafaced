@@ -28,7 +28,7 @@ import { protectionCheck, samePrice } from '../../../charts';
 import { pricePane } from '../../../charts';
 import { chartOrdersCopy } from './venue-chart-orders-copy';
 import { Button, ChartMark, ChartOverlay, Field, Select } from '@intafaced/ui/lit';
-import { deskName } from '../../venue/desk-name';
+import { deskName, namesIn } from '../../venue/desk-name';
 
 type Side = 'buy' | 'sell';
 type T = ReturnType<typeof chartOrdersCopy.useCopy>['t'];
@@ -95,7 +95,7 @@ function notPlaced(t: T, answer: ActionResult): Note | null {
     case 'outcome':
       return answer.outcome.accepted
         ? null
-        : { tone: 'bad', text: t('Refused', { detail: answer.outcome.refusal.detail }), code: answer.outcome.refusal.code };
+        : { tone: 'bad', text: t('Refused', { detail: namesIn(answer.outcome.refusal.detail) }), code: answer.outcome.refusal.code };
   }
 }
 

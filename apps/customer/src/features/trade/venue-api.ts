@@ -89,7 +89,7 @@ import {
   spotConditionalListSchema,
   spotFeeReviewSchema,
 } from '@intafaced/contracts/trade-venue-door';
-import { tellListed } from './venue/desk-name';
+import { namesIn, tellListed } from './venue/desk-name';
 
 export * from '@intafaced/contracts/trade-venue-door';
 
@@ -400,6 +400,7 @@ export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wai
 }
 
 type Refused = Extract<ApiResult<never>, { ok: false }>;
+const named = <T>(answer: ApiResult<T>): ApiResult<T> => (answer.ok ? answer : { ...answer, message: namesIn(answer.message) });
 const refusedBy = new WeakMap<ApiClient, { readonly answers: Map<string, { answer: Refused; at: number }>; status: string | null }>();
 const ASKED_AGAIN_AFTER_MS = 5 * 60_000;
 const VARIES_WITHIN_AN_OFFER: ReadonlySet<string> = new Set(['leverageBps', 'since']);
@@ -424,7 +425,7 @@ export function venueApi(api: ApiClient) {
     const offer = offerOf(path, query);
     const known = refused.answers.get(offer);
     if (known && Date.now() - known.at < ASKED_AGAIN_AFTER_MS) return known.answer;
-    const answer = await api.rest(`/venue${path}`, schema, { query, signal });
+    const answer = named(await api.rest(`/venue${path}`, schema, { query, signal }));
     if (!answer.ok && isNotOffered(answer)) refused.answers.set(offer, { answer, at: Date.now() });
     return answer;
   };
@@ -436,8 +437,8 @@ export function venueApi(api: ApiClient) {
     refused.status = says;
     return answer;
   };
-  const write = <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<ApiResult<T>> =>
-    api.rest(`/venue${path}`, schema, { method: 'POST', body });
+  const write = async <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<ApiResult<T>> =>
+    named(await api.rest(`/venue${path}`, schema, { method: 'POST', body }));
   const ownRead = async <T>(
     which: WalletRead,
     path: string,

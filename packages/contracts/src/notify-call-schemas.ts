@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { noticeCategorySchema } from './status-page.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
+import { waitSchema } from './alert-wait.js';
 import { alertMarketSchema } from './notify-room.js';
 
 export const CHANNEL_IDS = ['inapp', 'email', 'push', 'sms'] as const;
@@ -208,6 +209,7 @@ export const priceAlertOutput = z.object({
   webhookUrl: z.string().nullable(),
   checkedAt: z.string().nullable().optional(),
   unwatched: alertUnwatchedSpan.nullable().optional(),
+  wait: waitSchema.nullable().optional(),
 });
 
 export const alertLimitsOutput = z.object({

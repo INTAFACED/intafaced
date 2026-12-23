@@ -2,6 +2,7 @@ import type { AlertEngineHealth, AlertOpsReader, AlertSweepFailure, AlertSweepRe
 import type { AlertOwnerValues, AlertPlan } from './owner-values.js';
 import type { CreateResult, NotifyService } from '../notify-service.js';
 import { acceptAlertMark, outOfAppRequiredRefusal } from './accepted-mark.js';
+import type { WaitAnswer } from '@intafaced/contracts/alert-wait';
 import { compareDecimalStrings, isValidPositivePrice } from './decimal.js';
 import {
   evaluatePortfolioAlert,
@@ -36,6 +37,23 @@ import {
   nextCrossingOf,
 } from './types.js';
 import { darkVenueMarks, type VenueMarkSource } from './venue-http-mark.js';
+import {
+  firedFromWire,
+  firedWire,
+  isWaiting,
+  judgeWait,
+  standingOf,
+  WAIT_ENDED,
+  WAIT_READY,
+  waitEndedMessage,
+  waitEnds,
+  waitHref,
+  waitMessage,
+  type CandleReader,
+  type PositionReader,
+  type WaitingAlert,
+  type WaitMessage,
+} from './waits.js';
 import { createDarkWhaleMarkSource } from './whale-mark.js';
 import {
   checkWebhookUrl,
@@ -268,6 +286,13 @@ function assertAlertExpiry(expiresAt: Date | null | undefined, limits: AlertLimi
   return expiresAt;
 }
 
+function waitExpiry(expiresAt: Date | null | undefined, now: Date): Date {
+  const ends = waitEnds(expiresAt, now);
+  if (ends === 'past') throw new AlertLimitError('alert.expiry_in_past', 'expiry must be in the future');
+  if (ends === 'too_far') throw new AlertLimitError('alert.expiry_too_far', 'an order waits for three days at most');
+  return ends;
+}
+
 const FIRE_COPY: Record<
   SourcedAlertKind,
   { readonly kind: string; readonly titleKey: string; readonly bodyKey: string; readonly sourceSubject: string }
@@ -398,6 +423,13 @@ export class AlertService {
     this.venueMarks = venue;
   }
 
+  private readonly watchingSince = new Date();
+  private positions: PositionReader = async () => 'unknown';
+
+  attachPositions(positions: PositionReader): void {
+    this.positions = positions;
+  }
+
   private marksFor(marketKind: AlertMarketKind): MarkSource {
     return marketKind === 'venue' ? this.venueMarks : this.marks;
   }
@@ -458,12 +490,13 @@ export class AlertService {
     }
     const name = assertAlertText('name', input.name, this.limits);
     const message = assertAlertText('message', input.message, this.limits);
-    const expiresAt = assertAlertExpiry(input.expiresAt, this.limits, now);
+    const expiresAt = input.wait ? waitExpiry(input.expiresAt, now) : assertAlertExpiry(input.expiresAt, this.limits, now);
     const extras = assertAlertExtras(input.extras, this.limits);
     const frequency = assertAlertFrequency(input.frequency, input.condition ?? 'greater_than', this.limits);
     const channels = assertAlertChannels(input.channels);
     const webhookUrl = await checkWebhookUrl(input.webhookUrl, this.delivery.policy, this.delivery.resolve ?? systemResolve);
     if (input.marketKind === 'venue') await this.assertVenueListed(kind, input.marketId);
+    if (input.wait && input.wait.plan.symbol !== input.marketId) await this.assertVenueListed(kind, input.wait.plan.symbol);
     let maxOpen: number | undefined;
     if (kind === 'price') {
       const { maxActivePrice } = await this.ownerLimits(input.plan);
@@ -648,6 +681,7 @@ export class AlertService {
     const row = await this.store.get(userId, id);
     if (!row) return null;
     if (row.status === 'cancelled') throw new AlertNotEditableError(row.status);
+    if (row.wait) throw new AlertNotEditableError('a waiting order');
     const condition = edit.condition ?? row.condition;
     if (!(ALERT_CONDITIONS as readonly string[]).includes(condition)) {
       throw new AlertLimitError('alert.extra_condition_invalid', `condition=${String(condition)}`);
@@ -671,8 +705,16 @@ export class AlertService {
   async setActive(userId: string, id: string, active: boolean, now: Date = new Date()): Promise<PriceAlert | null> {
     await this.store.expireDue(now);
     const row = active ? await this.store.get(userId, id) : null;
+    if (row?.wait && (row.wait.fired || row.status === 'expired')) throw new AlertNotEditableError('a waiting order that already ended');
     if (row?.status === 'fired') return this.rearm(row, { ...row, condition: nextCrossingOf(row.condition) }, now);
     return this.store.setStopped(userId, id, !active, now);
+  }
+
+  /** What the person did with the question: the first answer stays, except that a review opened later still counts as opened. */
+  async answerWait(userId: string, id: string, answer: WaitAnswer): Promise<PriceAlert | null> {
+    const row = await this.store.answerWait(userId, id, answer);
+    if (row && !row.wait?.answer) throw new AlertNotEditableError('still waiting');
+    return row;
   }
 
   private async rearm(row: PriceAlert, next: AlertEditState, now: Date): Promise<PriceAlert | null> {
@@ -818,7 +860,12 @@ export class AlertService {
 
     const checked: string[] = [];
     let checkedTo = at;
+    const candles = oncePerPass(this.venueMarks.candles);
     for (const alert of actives) {
+      if (isWaiting(alert)) {
+        results.push({ alertId: alert.id, userId: alert.userId, ...(await this.applyWait(alert, { mark: quote, at, candles })) });
+        continue;
+      }
       const route = quoteRoute(alert);
       const ownQuote = route.kind === 'whale' ? whaleQuote : route.kind === 'side' ? sideQuote(bySide, route.side) : quote;
       if (ownQuote.kind === 'ok') {
@@ -868,7 +915,10 @@ export class AlertService {
         : route.kind === 'side'
           ? sideQuote((await this.sourcedBook({ marketId: alert.marketId, marketKind }, [route.side], at)).sides, route.side)
           : await this.sourcedQuote(alert.marketId, at, marketKind);
-    const applied = await this.applyEvaluation(alert, quote, at);
+    const applied =
+      isWaiting(alert) && alert.status === 'active'
+        ? await this.applyWait(alert, { mark: quote, at, candles: this.venueMarks.candles })
+        : await this.applyEvaluation(alert, quote, at);
     const refreshed = (await this.store.get(userId, alertId)) ?? alert;
     return {
       alert: refreshed,
@@ -962,6 +1012,74 @@ export class AlertService {
     return { outcome, notificationId };
   }
 
+  /**
+   * One look at a waiting order. The message comes first and carries what happened, so a stop between it and the row is finished by
+   * the next look with the same message, never with a second one.
+   */
+  private async applyWait(
+    alert: WaitingAlert,
+    { mark, at, candles }: { readonly mark: MarkQuote; readonly at: Date; readonly candles: CandleReader },
+  ): Promise<{ outcome: AlertEvalOutcome; notificationId: string | null }> {
+    const key = onceKey(alert);
+    const told =
+      typeof this.notify.findBySource === 'function' ? await this.notify.findBySource(alert.userId, WAIT_READY.sourceSubject, key) : null;
+    let message: WaitMessage;
+    let fired = told ? firedFromWire(told.params['fired']) : null;
+    if (told && fired) {
+      message = { titleKey: told.titleKey, bodyKey: told.bodyKey, params: told.params };
+    } else {
+      const verdict = await judgeWait(alert, { now: at, mark, candles, watchingSince: this.watchingSince });
+      if (verdict.kind === 'unread')
+        return { outcome: { kind: 'refuse', code: 'alert.price_unavailable', detail: verdict.detail }, notificationId: null };
+      if (verdict.kind === 'hold') {
+        const last = alert.checkedAt?.getTime() ?? -Infinity;
+        if (verdict.judgedTo && verdict.judgedTo.getTime() - last >= ALERT_CHECK_KEPT_EVERY_MS)
+          await this.store.judgedTo(alert.id, verdict.judgedTo);
+        return { outcome: stillWaiting(mark), notificationId: null };
+      }
+      if (verdict.kind === 'ended') {
+        if (verdict.unread)
+          await this.notify.create({
+            userId: alert.userId,
+            kind: WAIT_ENDED.kind,
+            ...waitEndedMessage(alert, verdict.unread),
+            href: waitHref(alert),
+            severity: 'action',
+            sourceSubject: WAIT_ENDED.sourceSubject,
+            sourceIdempotencyKey: `${alert.id}:ended`,
+          });
+        await this.store.settleWait(alert.id, {
+          status: 'expired',
+          unread: verdict.unread && { from: verdict.unread.from.toISOString(), to: verdict.unread.to.toISOString() },
+        });
+        return { outcome: { kind: 'refuse', code: 'alert.not_active', detail: 'the waiting order ended' }, notificationId: null };
+      }
+      fired = verdict;
+      const { plan, owner, held } = alert.wait;
+      const now =
+        plan.do === 'order' || owner === null ? 'unknown' : await this.positions({ userId: alert.userId, owner, symbol: plan.symbol });
+      message = waitMessage(alert, verdict, standingOf(plan, held, now));
+    }
+
+    const created = await this.notify.create({
+      userId: alert.userId,
+      kind: WAIT_READY.kind,
+      ...message,
+      href: waitHref(alert),
+      severity: 'action',
+      sourceSubject: WAIT_READY.sourceSubject,
+      sourceIdempotencyKey: key,
+    });
+    const notificationId = created.notification?.id ?? created.dispatch?.notificationId ?? told?.id ?? null;
+    const outcome: AlertEvalOutcome = { kind: 'fire', markPrice: fired.price };
+    if (notificationId === null && at < alert.expiresAt) return { outcome, notificationId };
+    if ((await this.ownerLimits()).triggerLogDays !== null)
+      await this.triggerLog.record(triggerOf(alert, fired.price, fired.at, notificationId, alert.fireCount + 1));
+    const owed = !alert.wait.answer && (await this.deliveryOwed(alert.userId, created, notificationId));
+    await this.store.settleWait(alert.id, { status: 'fired', fired: firedWire(fired), at, owed });
+    return { outcome, notificationId };
+  }
+
   private async deliveryOwed(userId: string, created: CreateResult, notificationId: string | null): Promise<boolean> {
     if (!created.dispatch?.retry) return false;
     if (notificationId === null || typeof this.notify.deliveriesFor !== 'function') return true;
@@ -1030,6 +1148,23 @@ export class AlertService {
     const status = typeof this.notify.channelStatus === 'function' ? this.notify.channelStatus() : [];
     return outOfAppRequiredRefusal(status);
   }
+}
+
+/** A close is judged by its candle, so a missing live price does not end the wait; the sweep still counts that it had none. */
+const stillWaiting = (mark: MarkQuote): AlertEvalOutcome =>
+  mark.kind === 'ok'
+    ? { kind: 'hold', markPrice: mark.price }
+    : { kind: 'refuse', code: 'alert.price_unavailable', detail: mark.detail ?? mark.reason };
+
+/** Several orders that wait for the same candle read it once per look. */
+function oncePerPass(read: CandleReader): CandleReader {
+  const reads = new Map<string, ReturnType<CandleReader>>();
+  return (symbol, interval, span) => {
+    const key = [symbol, interval, span.since.getTime(), span.before.getTime()].join('|');
+    const known = reads.get(key) ?? read(symbol, interval, span);
+    reads.set(key, known);
+    return known;
+  };
 }
 
 const onceKey = (alert: PriceAlert): string => (alert.fireCount === 0 ? `${alert.id}:once` : `${alert.id}:once:${alert.fireCount + 1}`);
