@@ -53,7 +53,18 @@ function goesOn(event: Event, { button, pointerId, mouse }: Press): boolean {
  * Holding Close on a position sends it, or half of it, without a review, because that can only make the position smaller. Every other
  * way to move money keeps its one review.
  */
-export function useHeldPress({ onTap, onHold, onStop }: { onTap: () => void; onHold: () => void; onStop: () => void }): HeldPress {
+export function useHeldPress({
+  onTap,
+  onHold,
+  onStop,
+  onBusy,
+}: {
+  onTap: () => void;
+  onHold: () => void;
+  onStop: () => void;
+  /** Pressed while the button is disabled. That press stays without effect, also when the button is ready before it is let go. */
+  onBusy: () => void;
+}): HeldPress {
   const [press, setPress] = useState<object | null>(null);
   const [held, setHeld] = useState(false);
   const now = useRef<'up' | 'down' | 'held'>('up');
@@ -112,10 +123,11 @@ export function useHeldPress({ onTap, onHold, onStop }: { onTap: () => void; onH
     keys: {
       onPointerDown: (event) => {
         const button = event.currentTarget;
-        spent.current = false;
-        // A browser hears a press on a disabled button too, and gives a finger that lands just beside a button to that button.
+        spent.current = button.disabled;
+        if (button.disabled) return onBusy();
+        // A browser gives a finger that lands just beside a button to that button.
         const down = { button, pointerId: event.pointerId, mouse: event.pointerType === 'mouse', x: event.clientX, y: event.clientY };
-        if (event.button !== 0 || !event.isPrimary || button.disabled || !isUnder(down)) return;
+        if (event.button !== 0 || !event.isPrimary || !isUnder(down)) return;
         at.current = down;
         button.setPointerCapture?.(event.pointerId);
         to('down');

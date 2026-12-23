@@ -20,6 +20,17 @@ async function gate(page, address) {
   };
 }
 
+/** The keys and fields that these words lie over, by name. */
+const covers = async (words, keys) => {
+  const over = await words.boundingBox();
+  const all = await keys.evaluateAll((every) =>
+    every.map((one) => [one.textContent || one.getAttribute('aria-label'), one.getBoundingClientRect().toJSON()]),
+  );
+  return all
+    .filter(([, box]) => over.x < box.right && box.left < over.x + over.width && over.y < box.bottom && box.top < over.y + over.height)
+    .map(([name]) => name);
+};
+
 /** The desk with a trading session started, and the key that closes half of the BTC position. */
 async function readyToHold(page, width, height) {
   let world;
@@ -105,7 +116,8 @@ test('holding Close 50% with the mouse sends one order that can only reduce, and
 test.describe('on a phone', () => {
   test.use({ isMobile: true, hasTouch: true });
 
-  // Catches: words beside the key that push it, or the whole page, away from a finger that is still, so that no hold ever gets to its end.
+  // Catches: words beside the key that push it, or the whole page, away from a finger that is still, so that no hold ever gets to its end;
+  // and words that lie over the row's other keys once the finger is gone.
   test('a finger that holds still sends one order, also after a hold it took back', async ({ page }) => {
     const { world, close, half } = await readyToHold(page, 390, 844);
     const finger = await page.context().newCDPSession(page);
@@ -118,8 +130,10 @@ test.describe('on a phone', () => {
     await press();
     await expect(page.getByTestId('venue-close-holding')).toBeVisible();
     await lift();
-    await expect(page.getByTestId('venue-close-let-go')).toBeVisible();
+    const says = page.getByTestId('venue-close-let-go');
+    await expect(says).toBeVisible();
     expect(await half.boundingBox()).toEqual({ x, y, width, height });
+    expect(await covers(says, page.locator('tr[data-symbol="BTC-PERP"]').locator('button, input'))).toEqual([]);
     expect(world.intents).toEqual([]);
 
     await press();

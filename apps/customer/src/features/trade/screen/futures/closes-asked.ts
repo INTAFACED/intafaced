@@ -99,19 +99,26 @@ function putLost(
 
 /**
  * The venue lists every position this owner has open. A lost close whose position is not among them was asked for one that is gone, so
- * it ends here: a new position on the same market and side is closed by its own size.
+ * it ends here: a new position on the same market and side is closed by its own size. Answers with those, for whoever says what became
+ * of them.
  */
-export function endLostClosesOfGone(owner: string, open: readonly VenuePosition[]): void {
+export function endLostClosesOfGone(owner: string, open: readonly VenuePosition[]): readonly LostClose[] {
   const held = new Set(open.filter((one) => parseAmount(one.size) > 0n).map((one) => rowOf(owner, one)));
   const asked = new Set([...lostCloses.keys(), ...endedCloses.keys()]);
   const gone = [...asked].filter((key) => key.startsWith(`${owner}:`.toLowerCase()) && !held.has(key));
-  if (gone.length === 0) return;
+  if (gone.length === 0) return NONE_LOST;
+  const lost = gone.flatMap((key) => lostCloses.get(key) ?? NONE_LOST);
   for (const key of gone) {
     lostCloses.delete(key);
     endedCloses.delete(key);
   }
   for (const watcher of lostWatchers) watcher();
+  return lost;
 }
+
+/** What the venue says of a lost close whose row is gone. Null: nothing definite. */
+export const endOfLostClose = (venue: VenueApi, owner: string, clientOrderId: string | null): Promise<VenueOrder | null> =>
+  settledClose(venue, { owner, elsewhere: null }, clientOrderId);
 
 function watchLost(watcher: () => void): () => void {
   lostWatchers.add(watcher);

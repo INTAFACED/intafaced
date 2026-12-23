@@ -2,8 +2,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '@intafaced/ui/lit';
+import { authoredRefusal } from '../../../../shared/api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
-import type { VenueApi, VenueMarket, VenuePosition } from '../../venue-api';
+import type { VenueApi, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { createVenueActions, type Acting } from '../../venue/send-action';
 import { deskMemory } from '../../venue/send-memory';
 import { holdBook } from '../../venue/unanswered';
@@ -88,16 +90,18 @@ const row = () =>
   act(() =>
     root.render(
       <TestVenueProvider owner={OWNER} api={api}>
-        <CloseControl
-          position={long}
-          old={false}
-          figuresAsOf={ASOF}
-          market={market}
-          owner={OWNER}
-          run={run}
-          closeSlippageBps={50}
-          onDone={() => undefined}
-        />
+        <ToastProvider closeLabel="Close message">
+          <CloseControl
+            position={long}
+            old={false}
+            figuresAsOf={ASOF}
+            market={market}
+            owner={OWNER}
+            run={run}
+            closeSlippageBps={50}
+            onDone={() => undefined}
+          />
+        </ToastProvider>
       </TestVenueProvider>,
     ),
   );
@@ -128,12 +132,15 @@ async function percent(value: string) {
 const LONG_ENOUGH = 2_000;
 
 describe('holding Close on a position’s row sends it (#16794)', () => {
-  // Catches: a hold that sends another amount than the row says, sends twice, or opens a review on top of what it sent.
+  // Catches: a hold that sends another amount than the row says, sends twice, or opens a review on top of what it sent; and a whole
+  // position that disappears without a word that it was closed.
   it.each([
     ['100', '0.25'],
     ['50', '0.125'],
   ])('a hold on Close %s%% sends one order that can only reduce, for %s', async (part, amount) => {
     if (part !== '100') await percent(part);
+    const order = partial<VenueOrder>({ status: 'filled', amount, filled: amount });
+    run.mockImplementation(answers({ ...FILLED, outcome: { definite: true, accepted: true, venueRef: null, order, asOf: ASOF } }));
     await pointer('pointerdown');
     await pass(400);
     expect(seen('venue-close-holding')?.dataset.worst).toBe('59691');
@@ -155,6 +162,9 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     });
     expect(seen('venue-close-review')).toBeNull();
     expect(seen('venue-close-outcome')).not.toBeNull();
+    // The whole takes its row along, so it is said outside the row too.
+    const outside = document.querySelector('[data-slot="toast"]')?.textContent;
+    expect(outside).toBe(part === '100' ? 'Close of 0.25 BTC: Filled on the venue.' : undefined);
     await pass(LONG_ENOUGH);
     expect(run).toHaveBeenCalledTimes(1);
   });
@@ -272,6 +282,24 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     expect(says()).toEqual(['venue-close-let-go']);
   });
 
+  // Catches: a press on the button while it is still busy, which the browser turns into a tap once the button is ready again.
+  it('a press while a close is still being sent says so, and opens nothing when it is let go after the answer', async () => {
+    let arrives = () => {};
+    run.mockImplementation(answers(new Promise((resolve) => (arrives = () => resolve(FILLED)))));
+    await pointer('pointerdown');
+    await pass(LONG_ENOUGH);
+    await release();
+    await pointer('pointerdown');
+    await pass(600);
+    expect(seen('venue-close-sending')?.textContent).toBe('The close is still being sent. This press did nothing.');
+    arrives();
+    await pass(100);
+    await release();
+    await pass(LONG_ENOUGH);
+    expect(seen('venue-close-review')).toBeNull();
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   // Catches: a button that looks full while letting go still takes the close back, or that is not full when the close is sent.
   it('the button is full only once the close is sent', async () => {
     const answer = await bestPrices();
@@ -369,12 +397,15 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
   });
 
   // Catches: a hold that goes on when what it would cost, or where the price is now, could not be read.
-  it('fees that could not be read send nothing', async () => {
-    preview.mockResolvedValue({ ok: false, reason: 'unreachable', message: 'TEST no answer' });
+  it('fees that could not be read send nothing, and the row sends nobody after a request that never was', async () => {
+    preview.mockResolvedValue(authoredRefusal('uncertain', { key: 'connectionUncertain' }));
     await pointer('pointerdown');
     await pass(LONG_ENOUGH);
     await release();
     expect(run).not.toHaveBeenCalled();
+    expect(seen('venue-close-refused')?.textContent).toBe(
+      'The venue’s prices could not be read, so nothing was sent. Try again in a moment.',
+    );
   });
 
   it('a price that could not be read again just before it is sent sends nothing', async () => {
