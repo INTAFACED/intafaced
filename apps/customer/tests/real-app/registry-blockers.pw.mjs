@@ -21,8 +21,6 @@ import { publishedNotices } from './notices.mjs';
 //   publishes first: with nothing published the room shows `shows`, its empty statement, exactly; with notices published
 //   it shows each one's own card and not the empty statement.
 const SWEEP = {
-  deposit: { at: '/uc/recharge', shows: 'Needs a payment partner, which is not connected.' },
-  withdraw: { at: '/uc/withdraw', shows: 'no custody signer is set up' },
   'repeat-buy': { at: '/portfolio/BTC/repeat-buy', waitsFor: true },
   'bank-recovery-claim': { proof: 'its reason is that its journey does not yet prove the claim' },
   'bank-direct-debits': { at: '/bank/direct-debits', shows: 'not a scheme, not a creditor anyone knows' },
@@ -50,16 +48,6 @@ const SWEEP = {
   },
   'execution-quote': { proof: 'its reason is that it is not a first-release customer path' },
   'simulated-markets': { noRoute: true },
-  'request-bills-global': { at: '/pay/bills', waitsFor: true },
-  'pay-request-detail': { at: '/pay/request/TEST-not-a-record', shows: 'The request service is not connected' },
-  'pay-scheduled-preferences': { at: '/pay/scheduled', shows: 'No service stores a payment for a later date' },
-  'pay-contacts': { at: '/pay/contacts', shows: 'Saved contacts, groups and pools are not stored by any service.' },
-  'pay-payment-detail': { at: '/pay/history/TEST-not-a-record', shows: 'Reporting a payment and getting it back are not connected.' },
-  'pay-claim': { at: '/pay/claim/TEST-not-a-record', shows: 'Sending to someone without an account is not connected' },
-  'pay-cases': { at: '/pay/cases', shows: 'The case desk is not connected' },
-  'pay-terms': { at: '/pay/send/limits', shows: 'No limits are published, so none is shown.' },
-  'pay-scan': { at: '/pay/scan', shows: 'A payment code or link from this app opens Send' },
-  'pay-bill-detail': { at: '/pay/bills/invoices/TEST-not-a-record', shows: 'there is no biller network behind INTAFACED' },
   'oauth-apps': {
     proof:
       'a bare /oauth/authorize names the missing request fields; a well-formed request is refused with oauth.lifetime_unset while the lifetimes are blank (svc-identity oauth.pg.test.ts), and the page shows that refusal in words',

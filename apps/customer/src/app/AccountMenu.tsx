@@ -113,13 +113,6 @@ function Profiles({ parts, close }: { parts: BarParts; close: () => void }) {
           {t('businessGone')}
         </li>
       ) : null}
-      {profiles.status === 'ready' && profiles.businesses.length === 0 && !isHiddenPath('/pay/onboarding') ? (
-        <li>
-          <a className={`${parts}-account-item`} href="/pay/onboarding" onClick={close} data-testid="open-business">
-            {t('openBusiness')}
-          </a>
-        </li>
-      ) : null}
       <li>
         <a className={`${parts}-account-item`} href="/uc/account#subaccount-list-heading" onClick={close}>
           {t('subAccounts')}

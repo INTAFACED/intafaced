@@ -5,7 +5,7 @@ import { ROOT, api, fund, restartWith } from './stack.mjs';
 import { codeOf, withKey } from './developer.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { PASSKEY_ORIGIN, addAuthenticator, addPasskey, forgetSession, nextCode, virtualAuthenticator } from './identity-factors.mjs';
-import { openBusiness, paidCardPayment, payApiOf, signInWithCode, verifiedBusiness } from './merchant.mjs';
+import { approvedBusiness, paidCardPayment, payApiOf, signInWithCode } from './merchant.mjs';
 import { tableIn } from './tables.mjs';
 
 // J-developer-15, in the running app (docs/roadmap/journeys.json): run keys for sub-accounts, teams and agents. One
@@ -76,10 +76,7 @@ test.beforeAll(async ({ browser }) => {
   await signInWithCode(page, who, '/uc/safe');
   const { secret, step } = await addAuthenticator(page, totp);
   Object.assign(who, { totp, secret, step });
-  await forgetSession(page);
-  await signInWithCode(page, who, '/pay/merchant');
-  merchantId = await openBusiness(page, who, 'TEST Agent Payout Ltd');
-  await verifiedBusiness(page, who, merchantId);
+  merchantId = await approvedBusiness(who, 'TEST Agent Payout Ltd');
   await forgetSession(page);
   await signInWithCode(page, who, '/uc/safe');
   await addPasskey(page, who);
@@ -429,10 +426,7 @@ test(`${J} #7 the API explorer with a live key builds a write: a typed refusal; 
     await signInWithCode(sbPage, sbWho, '/uc/safe');
     const { secret, step } = await addAuthenticator(sbPage, totp);
     Object.assign(sbWho, { totp, secret, step });
-    await forgetSession(sbPage);
-    await signInWithCode(sbPage, sbWho, '/pay/merchant');
-    const merchantId = await openBusiness(sbPage, sbWho);
-    await verifiedBusiness(sbPage, sbWho, merchantId);
+    const merchantId = await approvedBusiness(sbWho);
     await forgetSession(sbPage);
     await signInWithCode(sbPage, sbWho, '/uc/safe');
     await addPasskey(sbPage, sbWho);

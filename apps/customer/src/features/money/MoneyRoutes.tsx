@@ -9,12 +9,6 @@ import { useSession } from '../session';
 import { MutationDialog, type ActionSpec, type BankActionContext } from './components';
 import { BankRoutes } from './rooms';
 import { RepeatBuy } from './repeat-buy';
-import { Withdrawal } from './Withdrawal';
-import { WithdrawalAllowlist } from './withdrawal-allowlist/WithdrawalAllowlist';
-import { WithdrawalApprovals } from './WithdrawalApprovals';
-import { WithdrawalAddresses } from './WithdrawalAddresses';
-import { ApproveAddress } from './ApproveAddress';
-import { Deposit } from './Deposit';
 import { pendingKey, pendingOutcomes, restorePendingOutcomes } from './pending-outcomes';
 import './money.css';
 import './bank-room.css';
@@ -48,7 +42,6 @@ function MoneyRooms({ path }: { path: string }) {
   const rendered = useRef(rendering);
   rendered.current = rendering;
   const sameContext = () => mounted.current && version.current === context && location.href === context.href && api.canWrite();
-  const sameReadContext = () => mounted.current && version.current === context && location.href === context.href && api.canWrite();
   const pending = pendingOutcomes(userId);
   const [action, setAction] = useState<OpenedAction | null>(null);
   const [revision, setRevision] = useState(0);
@@ -104,31 +97,7 @@ function MoneyRooms({ path }: { path: string }) {
   const pathname = path.split('?')[0]!.replace(/\/$/, '') || '/';
   const match = pathname.match(/^\/(?:portfolio|money\/asset)\/([^/]+)(\/repeat-buy)?$/);
   let content;
-  if (pathname === '/uc/recharge') content = <Deposit />;
-  else if (pathname === '/uc/withdraw/address')
-    content = <WithdrawalAddresses key={`addresses:${revision}:${context.epoch}`} open={open} />;
-  else if (pathname === '/approveAddress') content = <ApproveAddress search={new URL(context.href).search} />;
-  else if (pathname === '/uc/withdraw/allowlist')
-    content = (
-      <WithdrawalAllowlist
-        key={`withdrawal-allowlist:${context.epoch}`}
-        context={{ current: sameReadContext }}
-        search={new URL(context.href).search}
-      />
-    );
-  else if (pathname === '/uc/withdraw/approvals')
-    content = (
-      <WithdrawalApprovals
-        key={`withdrawal-approvals:${context.epoch}`}
-        context={{ current: sameReadContext }}
-        search={new URL(context.href).search}
-      />
-    );
-  else if (pathname === '/uc/withdraw')
-    content = (
-      <Withdrawal key={`withdrawal:${context.epoch}`} context={{ current: sameReadContext }} search={new URL(context.href).search} />
-    );
-  else if (match?.[2])
+  if (match?.[2])
     content = <RepeatBuy key={`${pathname}:${revision}:${context.epoch}`} asset={decodeURIComponent(match[1]!)} open={open} />;
   else
     content = (

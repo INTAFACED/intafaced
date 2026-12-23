@@ -62,7 +62,6 @@ describe('a blocked room names what it waits for', () => {
     ['/otc', 'execution-quote'],
     ['/trade/copy', 'copy'],
     ['/trade/options', 'margin-futures-options'],
-    ['/uc/withdraw/address', 'withdraw'],
     ['/bank/ramps', 'bank-ramps'],
     ['/bank/analytics', 'bank-analytics'],
     ['/bank/business', 'bank-business'],
@@ -79,8 +78,8 @@ describe('a blocked room names what it waits for', () => {
     expect(await blockerOn('/trade/bots')).toBeNull();
   });
   it('a blocked row with no customer words names none: its reason is for the team', async () => {
-    expect(features.find((feature) => feature.id === 'deposit')?.waitsFor).toBeUndefined();
-    expect(await blockerOn('/uc/recharge')).toBeNull();
+    expect(features.find((feature) => feature.id === 'security-page')?.waitsFor).toBeUndefined();
+    expect(await blockerOn('/security')).toBeNull();
   });
 });
 

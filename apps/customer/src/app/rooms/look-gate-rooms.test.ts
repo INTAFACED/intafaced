@@ -19,7 +19,7 @@ describe('the look gate opens every room (#14328)', () => {
   it('has every room in the room table with a fixed address as a target', () => {
     const targets = new Set(sweepRoutes());
     const fixed = rooms.map((room) => room.path).filter((path) => !/[:*]/.test(path));
-    expect(fixed.length).toBeGreaterThan(300);
+    expect(fixed.length).toBeGreaterThan(100);
     expect(fixed.filter((path) => !targets.has(path))).toEqual([]);
   });
 });

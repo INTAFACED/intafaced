@@ -22,48 +22,37 @@ describe('console address', () => {
   });
 });
 
-const personal = 'Personal' as const;
-const business = 'Business' as const;
-
 describe('/ops and /platform room', () => {
   it('opens the console for a founder whose entitlement is enabled', () => {
-    const html = renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind: 'enabled' }} mode={personal} />);
+    const html = renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind: 'enabled' }} />);
     expect(html).toContain('href="https://console.example.com/ops"');
     expect(html).toContain('Open Team');
     expect(html).not.toContain('not configured');
   });
   it('tells a founder the address is not configured, and offers no dead link, when it is missing', () => {
-    const html = renderToString(<TeamDeskView href={undefined} check={{ kind: 'enabled' }} mode={personal} />);
+    const html = renderToString(<TeamDeskView href={undefined} check={{ kind: 'enabled' }} />);
     expect(html).toContain('not configured');
     expect(html).not.toContain('Open Team');
   });
   it.each(['not_operator', 'revoked', 'unconfigured'] as const)(
     'offers no console link to a %s account even when the address is set',
     (kind) => {
-      const html = renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind }} mode={personal} />);
+      const html = renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind }} />);
       expect(html).not.toContain('console.example.com');
       expect(html).not.toContain('Open Team');
       expect(html).toContain('Nothing to open here');
     },
   );
-  it('points a business user at merchant admin, with no founder control', () => {
-    const html = renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind: 'not_operator' }} mode={business} />);
-    expect(html).toContain('href="/pay/merchant"');
-    expect(html).toContain('Open merchant admin');
-    expect(html).not.toContain('Open Team');
-  });
   it('asks a signed-out visitor to sign in instead of offering the console', () => {
-    const html = renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind: 'signed_out' }} mode={personal} />);
+    const html = renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind: 'signed_out' }} />);
     expect(html).toContain('href="/login"');
     expect(html).not.toContain('Open Team');
   });
   it('says the check is running, and when it failed offers a retry but no console link', () => {
-    expect(renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind: 'checking' }} mode={personal} />)).toContain(
+    expect(renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind: 'checking' }} />)).toContain(
       'Checking founder access',
     );
-    const html = renderToString(
-      <TeamDeskView href="https://console.example.com/ops" check={{ kind: 'unread', retry: () => {} }} mode={personal} />,
-    );
+    const html = renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind: 'unread', retry: () => {} }} />);
     expect(html).toContain('could not be checked');
     expect(html).toContain('Retry');
     expect(html).not.toContain('Open Team');

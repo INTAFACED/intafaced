@@ -47,15 +47,7 @@ export function DormancyNotice() {
       className="app-c12"
     >
       {notice.state === 'noticed' ? (
-        <Banner
-          icon="clock"
-          title={t('noticed', words)}
-          actions={
-            <a className="app-door" href={`/uc/withdraw?asset=${encodeURIComponent(notice.assetId)}`}>
-              {t('withdraw')}
-            </a>
-          }
-        />
+        <Banner icon="clock" title={t('noticed', words)} />
       ) : (
         <Banner
           icon="clock"

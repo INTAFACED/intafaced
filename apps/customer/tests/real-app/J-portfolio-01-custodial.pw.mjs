@@ -179,7 +179,7 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
 
   // The quick actions sit beside the total, each going somewhere real.
   const actions = page.getByTestId('money-actions');
-  for (const action of ['Buy', 'Sell', 'Convert', 'Send', 'Receive'])
+  for (const action of ['Buy', 'Sell', 'Convert'])
     await expect(actions.locator('a').filter({ hasText: new RegExp(`^${action}$`) })).toHaveAttribute('href', /^\//);
 });
 

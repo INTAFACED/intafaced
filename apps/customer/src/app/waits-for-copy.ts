@@ -1,7 +1,6 @@
 import { defineCopy } from '../shared/i18n';
 
 const messages = {
-  'custody withdrawals to be connected': 'custody withdrawals to be connected',
   'published settlement rules for live option orders': 'published settlement rules for live option orders',
   'approval of the leader fee share and of the countries where copy trading is allowed':
     'approval of the leader fee share and of the countries where copy trading is allowed',
@@ -21,8 +20,6 @@ const messages = {
   'a card issuer and published card terms: a card made here is a simulation, not a real card':
     'a card issuer and published card terms: a card made here is a simulation, not a real card',
   'a provider that encrypts your payment details': 'a provider that encrypts your payment details',
-  'connected services for payment requests, bill pay and sending abroad':
-    'connected services for payment requests, bill pay and sending abroad',
 } as const;
 
 export type WaitsFor = keyof typeof messages;
@@ -30,7 +27,6 @@ type EveryReason = Record<WaitsFor, string>;
 
 export const waitsForCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.waits-for', messages, {
   es: {
-    'custody withdrawals to be connected': 'la conexión de los retiros en custodia',
     'published settlement rules for live option orders': 'unas reglas de liquidación publicadas para las órdenes reales de opciones',
     'approval of the leader fee share and of the countries where copy trading is allowed':
       'la aprobación de la parte de comisión del líder y de los países donde se permite el copy trading',
@@ -52,11 +48,8 @@ export const waitsForCopy: ReturnType<typeof defineCopy<typeof messages>> = defi
     'a card issuer and published card terms: a card made here is a simulation, not a real card':
       'un emisor de tarjetas y unas condiciones de tarjeta publicadas: una tarjeta creada aquí es una simulación, no una tarjeta real',
     'a provider that encrypts your payment details': 'un proveedor que cifre tus datos de pago',
-    'connected services for payment requests, bill pay and sending abroad':
-      'servicios conectados para solicitudes de pago, pago de facturas y envíos al extranjero',
   } satisfies EveryReason,
   fr: {
-    'custody withdrawals to be connected': 'la connexion des retraits en conservation',
     'published settlement rules for live option orders': 'des règles de règlement publiées pour les ordres réels d’options',
     'approval of the leader fee share and of the countries where copy trading is allowed':
       'l’approbation de la part de commission du meneur et des pays où le copy trading est autorisé',
@@ -81,7 +74,5 @@ export const waitsForCopy: ReturnType<typeof defineCopy<typeof messages>> = defi
     'a card issuer and published card terms: a card made here is a simulation, not a real card':
       'un émetteur de cartes et des conditions de carte publiées : une carte créée ici est une simulation, pas une vraie carte',
     'a provider that encrypts your payment details': 'un prestataire qui chiffre vos coordonnées de paiement',
-    'connected services for payment requests, bill pay and sending abroad':
-      'des services connectés pour les demandes de paiement, le paiement de factures et les envois à l’étranger',
   } satisfies EveryReason,
 });

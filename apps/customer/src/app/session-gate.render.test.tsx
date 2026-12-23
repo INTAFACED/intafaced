@@ -118,10 +118,10 @@ describe('no room renders while the stored session is still restoring (#8658)', 
     const box = document.body.querySelector<HTMLInputElement>('input[name="global-search"]')!;
     await act(async () => {
       box.focus();
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'Pay');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'Loans');
       box.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(document.body.querySelector('.tb-search-panel')?.textContent).toContain('Pay > Pay');
+    expect(document.body.querySelector('.tb-search-panel')?.textContent).toContain('Money > Loans');
     state.restoring = false;
     state.signedIn = true;
     await act(async () => root.render(appElement()));
@@ -129,8 +129,8 @@ describe('no room renders while the stored session is still restoring (#8658)', 
       await vi.waitFor(() => expect(host.querySelector('[data-testid="home-total"]')).not.toBeNull());
     });
     expect(location.pathname).toBe('/home');
-    expect(document.body.querySelector<HTMLInputElement>('input[name="global-search"]')?.value).toBe('Pay');
-    expect(document.body.querySelector('.tb-search-panel')?.textContent).toContain('Pay > Pay');
+    expect(document.body.querySelector<HTMLInputElement>('input[name="global-search"]')?.value).toBe('Loans');
+    expect(document.body.querySelector('.tb-search-panel')?.textContent).toContain('Money > Loans');
   });
 });
 

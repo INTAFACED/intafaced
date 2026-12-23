@@ -18,7 +18,7 @@ import { betaHides, setBetaAccess } from '../../src/app/beta-volt.ts';
 // Each step takes its picture with `stepPicture()` on the screen its words name, before it moves on.
 //
 // The hosted beta: steps 1 to 4 and 7 test only the doors, More
-// tiles and search results the hosted beta shows; the parked and blocked rooms are J-home-ia-13's. The beta's build differs
+// tiles and search results the hosted beta shows. The beta's build differs
 // from the stack's in two ways: vite.config.ts `betaVolt` defines `__BETA_VOLT_ROOMS__`, the rooms list made by
 // `betaRoomList(beta-screens.json's rooms, the route table)`, and every menu, More tile, search result and room route reads
 // it at run time (apps/customer/src/app/beta-volt.ts `betaRooms`). Each page here is given that same value, made the same
@@ -29,6 +29,7 @@ import { betaHides, setBetaAccess } from '../../src/app/beta-volt.ts';
 // than the beta.
 const J = 'J-home-ia-02';
 const RUN = Date.now().toString(36);
+
 // A published help article in the platform's own catalogue (svc-support kb-catalog, kb-account-access).
 const ARTICLE = 'Sign-in and account access';
 
@@ -222,14 +223,14 @@ test(`${J} #1 the top bar holds Home, Money, Account and one Trade key to the li
 
 // #2's route table: the app's one list of rooms (apps/customer/src/app/navigation.ts), read here as the app reads it, with
 // the beta's rule. A room is a page of its own when it is no alias, no parameter route, not hidden (in the beta: not hidden
-// by the beta), not a founder desk and not one of the merchant portal's inner pages. It is listed under its door, or under
+// by the beta), not a founder desk and not one of the Business mode's own pages. It is listed under its door, or under
 // Web3, Account or Information for the rooms outside every door.
 const ownPage = (room) =>
   !room.alias &&
   !room.hidden &&
   room.area !== 'team' &&
   !/[:*]/.test(room.path) &&
-  (!room.business || room.path === '/pay/merchant' || room.path === '/bank/business') &&
+  (!room.business || room.path === '/bank/business') &&
   !isHiddenPath(room.path);
 const groupOf = (room) =>
   room.area === 'public' ? 'Information' : room.area === 'web3' ? 'Web3' : room.area === 'person' ? 'Account' : room.door;
@@ -277,7 +278,7 @@ test(`${J} #2 More and All services have a tile for every room of the one route 
     .toEqual(want);
   const shown = await readIndex();
   for (const group of shown) for (const link of group.links) expect(link.text, `${link.href} is named`).not.toBe('');
-  // The parked and blocked rooms are J-home-ia-13's: the beta lists none of them.
+  // The beta lists none of the parked rooms.
   for (const parked of ['/chain', '/dex', '/protocol']) await expect(index.locator(`a[href="${parked}"]`), parked).toHaveCount(0);
 
   // Every tile More shows is a room the beta shows.
@@ -469,19 +470,11 @@ test(`${J} #6 a search that finds nothing says so plainly, and one miss is count
   await expect(after.panel).not.toContainText(who.handle);
 });
 
-// #7's Business-only rooms: the route table's rooms marked `business` that a search can offer, Merchant home aside (it is
-// not Business-only: it is how a Personal account finds the merchant set-up, navigation.ts searchRooms). The hosted beta's
-// are those it shows an account that has a business.
+// #7's Business-only rooms: the route table's rooms marked `business` that a search can offer. The hosted beta's are those
+// it shows an account that has a business.
 const businessOnly = (hidden) =>
   rooms.filter(
-    (room) =>
-      room.business &&
-      room.path !== '/pay/merchant' &&
-      !room.alias &&
-      !room.hidden &&
-      room.area !== 'team' &&
-      !/[:*]/.test(room.path) &&
-      !hidden(room.path),
+    (room) => room.business && !room.alias && !room.hidden && room.area !== 'team' && !/[:*]/.test(room.path) && !hidden(room.path),
   );
 
 test(`${J} #7 in Business mode "developer" finds the merchant Developer room under Pay and opens /pay/developer; in Personal mode Business-only rooms are absent from search`, async ({

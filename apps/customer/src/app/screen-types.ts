@@ -14,7 +14,6 @@ export type ScreenId =
   | 'trade/margin'
   | 'trade/records'
   | 'charts'
-  | 'pay'
   | 'more'
   | 'notifications'
   | 'account';

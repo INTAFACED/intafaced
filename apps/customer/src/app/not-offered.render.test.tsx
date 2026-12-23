@@ -14,7 +14,9 @@ vi.mock('../shared/lazy-room', async (real) => ({
 import { App } from './App';
 import { betaRoomList } from './beta-volt';
 import betaScreens from './beta-screens.json';
-import { rooms } from './navigation';
+import { betaHidden } from './feature-registry';
+import { findRoom, rooms } from './navigation';
+import { goneRooms } from './gone-rooms';
 import { TestSessionProvider } from '../features/session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -76,5 +78,28 @@ describe('an address the beta does not offer says so (#15209)', () => {
   it('outside the beta the address keeps its room and no note shows', async () => {
     expect(await open('/portfolio/BTC/repeat-buy')).toBeNull();
     expect(location.pathname).toBe('/portfolio/BTC/repeat-buy');
+  });
+
+  // Catches: an old link or notification to a room that left the app ending on "Not found"; the rows are data and no type ties them to the room table.
+  it.each([
+    ['/uc/recharge?asset=BTC&network=btc', '/home', 'Deposit'],
+    ['/pay/request/r1', '/home', 'Payment request'],
+    ['/uc/withdraw/address', '/home', 'Addresses'],
+  ])('%s, whose room left the app, opens %s and names the room', async (from, to, title) => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    const note = await open(from);
+    expect(location.pathname).toBe(to);
+    expect(note?.textContent).toBe(`${title} is not offered in this beta, so this page opened instead.`);
+  });
+
+  // Catches: a row that sends an old address to a page the beta does not show, or that a room in the table quietly answers before it.
+  it('every address of a room that left opens a page the beta shows', () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    for (const { path, gone } of goneRooms) {
+      const old = path.replace(/:\w+|\*/g, 'x1');
+      expect(findRoom(old)?.gone, old).toBe(gone);
+      expect(betaHidden(old), old).toBe(true);
+      expect(betaScreens.rooms, old).toContain(gone);
+    }
   });
 });

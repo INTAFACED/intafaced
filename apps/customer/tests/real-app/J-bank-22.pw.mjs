@@ -143,7 +143,7 @@ async function inBusiness(page, who, name) {
       .catch(() => null);
     await page.getByRole('button', { name: 'Account menu' }).click();
     await page.getByTestId('profile-business').filter({ hasText: name }).click();
-    await page.waitForURL('**/pay/merchant');
+    await page.waitForURL('**/home');
     await saved;
     await page.goto('/bank/business/cards');
     const shown = page.getByTestId('cards-business');

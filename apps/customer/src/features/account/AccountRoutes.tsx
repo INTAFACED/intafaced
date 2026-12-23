@@ -4,7 +4,6 @@ import { Verification } from './Verification';
 import { Security, securityPart } from './Security';
 import { Account } from './Account';
 import { Notifications } from './Notifications';
-import { BusinessVerification } from './BusinessVerification';
 import { Promotions } from './Promotions';
 import { PromotionPoints } from './PointsProgramme';
 import { PromotionPerks } from './PerksRoom';
@@ -38,7 +37,6 @@ function AccountRooms({ path }: { path: string }) {
   if (clean === '/uc/trading-permissions') return <TradingPermissions />;
   if (clean === '/verification') return <Verification />;
   if (clean === '/notifications') return <Notifications />;
-  if (clean === '/identbusiness') return <BusinessVerification />;
   if (clean?.replace(/\/+$/, '') === '/uc/promotion/points') return <PromotionPoints />;
   if (clean?.replace(/\/+$/, '') === '/uc/promotion/perks') return <PromotionPerks />;
   if (clean?.startsWith('/uc/promotion') || clean === '/uc/invitingmining') return <Promotions path={path} />;

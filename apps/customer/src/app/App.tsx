@@ -179,7 +179,7 @@ export function App() {
   const openingHome = path === '/' && Boolean(session);
   const frameKey = web3Frame ? 'web3' : path === '/' ? '/home' : path;
   const alias = desktop ? room?.alias : (room?.phoneAlias ?? room?.alias);
-  const notOffered = alias || arrival ? undefined : betaAddressRedirect(path);
+  const notOffered = alias || arrival ? undefined : (room?.gone ?? betaAddressRedirect(path));
   const signedInArrival = path === '/register' ? publicAuthContext(path, search).destination : '/home';
   const destination = session ? signedInArrival : DESK_PATH;
   const redirectTo = room && alias ? resolveAlias(room, path, search, alias) : arrival && sessionKnown ? destination : notOffered;
@@ -230,7 +230,6 @@ export function App() {
     room &&
     !visitorHome &&
     ['home', 'money', 'pay', 'more', 'person'].includes(room.area) &&
-    path !== '/pay/checkout' &&
     !isAcademyPath(path) &&
     !isLaunchCataloguePath(path) &&
     !isQuantPreviewPath(path);

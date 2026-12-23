@@ -68,10 +68,7 @@ describe('account, security, rewards, verification and order-record rooms sit on
     },
   );
 
-  it.each([
-    ['money', '/approveAddress'],
-    ['more', '/uc/innovation/myorders'],
-  ] as const)('the %s room %s draws with no old wrapper around it', async (area, path) => {
+  it.each([['more', '/uc/innovation/myorders']] as const)('the %s room %s draws with no old wrapper around it', async (area, path) => {
     act(() => root.render(<LegacyRoom area={area} path={path} />));
     const room = await drawn();
     expect(room.closest('.desk-room')).not.toBeNull();
