@@ -464,6 +464,33 @@ fn a_recorded_mismatch_ends_the_incomplete_streak() {
 }
 
 #[test]
+fn with_no_limit_staleness_is_off_and_an_unreadable_time_pages_but_freezes_nothing() {
+    let sink = Sink::default();
+    let off = with_last(verified(Some(500), Some("1"), None));
+    once(&green, &off, &sink).unwrap();
+    assert!(off.froze.borrow().is_empty());
+    assert!(sink.fatal().is_empty());
+
+    let unreadable = Recording {
+        last: Some(Err(StoreError::new("reconcile_runs unreadable", None))),
+        ..Recording::default()
+    };
+    tick(
+        &green,
+        &unreadable,
+        &sink.logger(),
+        &mut TickState::new(NOW),
+        &options(Some(24), 3),
+    )
+    .unwrap();
+    assert!(unreadable.froze.borrow().is_empty());
+    assert_eq!(
+        sink.messages(),
+        ["LEDGER RECONCILIATION STALENESS CHECK FAILED — last verified time unreadable"]
+    );
+}
+
+#[test]
 fn runs_due_controls_from_the_tick_and_does_not_freeze_when_that_hook_throws() {
     let sink = Sink::default();
     let ledger = Recording {
