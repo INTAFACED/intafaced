@@ -373,6 +373,94 @@ describe('CopyService', () => {
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
+  it('settleFeeShare omitted fillFeeAmount uses fills.fee_amount — never notional×bps', async () => {
+    const ledger = new MemoryLedger();
+    await ledger.post(
+      recipes.deposit({
+        userId: FOLLOWER,
+        assetId: 'USDT',
+        amount: parseAmount('100'),
+        rail: 'test',
+        railRef: 'copy-fill-fee',
+      }),
+    );
+    await ledger.post(
+      recipes.feeCharge({
+        mode: 'asset',
+        chargeId: 'copy-fill-fee-seed',
+        userId: FOLLOWER,
+        module: 'trade',
+        assetId: 'USDT',
+        amount: parseAmount('10'),
+      }),
+    );
+
+    const fillId = 'fill-actual-fee';
+    const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
+      feeShareLaw: publishedFee,
+      jurisdictionLaw: publishedJur,
+      lookupLeaderFill: anyLeaderFill(),
+      lookupFollowerFillFee: async (id) =>
+        id === fillId
+          ? {
+              fillId,
+              userId: FOLLOWER,
+              feeAsset: 'USDT',
+              feeAmount: parseAmount('0.7'),
+              createdAt: new Date(TEST_NOW_MS + 60_000),
+            }
+          : null,
+    });
+    const follow = await svc.follow(principal, {
+      leaderId: LEADER,
+      region: 'SG',
+      permittedMarkets: ['BTC-USDT'],
+      maxNotionalPerOrder: '1000',
+      maxAggregateExposure: '10000',
+      expiresAt: futureExpiry,
+    });
+    await planOneMirror(svc, follow.followId, fillId);
+    const settled = await svc.settleFeeShare(principal, {
+      followId: follow.followId,
+      fillId,
+      assetId: 'USDT',
+      followerFillNotional: '1000',
+      protocolFeeBps: 10_000,
+    });
+    expect(settled.settled).toBe(true);
+    expect(settled.protocolFee).toBe('0.7');
+    expect(settled.cappedLeaderShare).toBe('0.35');
+    expect(formatAmount((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount)).toBe('0.35');
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('settleFeeShare omitted fillFeeAmount without a fill row refuses — never invents', async () => {
+    const svc = new CopyService(new MemoryLedger(), {
+      feeShareLaw: publishedFee,
+      jurisdictionLaw: publishedJur,
+      lookupLeaderFill: anyLeaderFill(),
+    });
+    const follow = await svc.follow(principal, {
+      leaderId: LEADER,
+      region: 'SG',
+      permittedMarkets: ['BTC-USDT'],
+      maxNotionalPerOrder: '1000',
+      maxAggregateExposure: '10000',
+      expiresAt: futureExpiry,
+    });
+    await planOneMirror(svc, follow.followId, 'fill-no-row');
+    await expect(
+      svc.settleFeeShare(principal, {
+        followId: follow.followId,
+        fillId: 'fill-no-row',
+        assetId: 'USDT',
+        followerFillNotional: '1000',
+        protocolFeeBps: 10_000,
+      }),
+    ).rejects.toMatchObject({ code: 'trade.copy_settle_refused' });
+  });
+
   it('settleFeeShare using only the leader fill id refuses the follower check', async () => {
     const leaderFillId = 'leader-fill-only';
     const followerFillId = 'follower-fill-unused';
