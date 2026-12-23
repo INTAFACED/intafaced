@@ -130,6 +130,8 @@ it('keeps the order in the address until it was read, however slow the start', a
   await act(async () => await vi.waitFor(() => expect(toast()).toContain('We keep trying')));
   expect(window.location.search).toContain('wait=w1');
   await act(async () => await vi.waitFor(() => expect(deskAskWaiting()).not.toBeNull(), { timeout: 8_000 }));
+  expect(deskAskWaiting()?.wait).toBe('w1');
+  expect(asked).toEqual([]);
   expect(window.location.search).toBe('?symbol=BTC-PERP');
 }, 15_000);
 
