@@ -99,7 +99,7 @@ function Trades({ journal, picked, t, wide }: { journal: TradeJournal; picked: s
     },
   ];
   const columns: Column<JournalTrade>[] = [
-    { key: 'market', label: t('Journal market'), cell: (r) => r.symbol },
+    { key: 'market', label: t('Journal market'), cell: (r) => deskName(r.symbol) },
     { key: 'side', label: t('Journal side'), cell: (r) => (r.side === 'long' ? t('Journal long') : t('Journal short')) },
     { key: 'closed', label: t('Journal closed'), cell: (r) => when(r.closedAt) },
     {

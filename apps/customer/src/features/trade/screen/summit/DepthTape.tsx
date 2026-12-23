@@ -112,7 +112,7 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
       ),
     };
   const words = (amount: bigint) => sizeWords(amount, places.current?.at ?? 0);
-  const unit = choice.unit === 'quote' ? market.quoteAsset : market.baseAsset;
+  const unit = choice.unit === 'quote' ? market.quoteAsset : deskName(market.baseAsset);
   const quote = market.quoteAsset;
   const short = (value: string) => sizeWords(parseAmount(value), 0);
 
