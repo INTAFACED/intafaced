@@ -4,27 +4,9 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { expect, test } from './journey.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
-import { settledAction } from './header-action.mjs';
 import { DEVICE_KEY, EDGE, ORIGIN, ROOT, pause } from './stack.mjs';
 import { untilBalanceRead } from './pay-read-retry.mjs';
-import { signUp, verify } from './desk.mjs';
-import { addAuthenticator, forgetSession, nextCode } from './identity-factors.mjs';
-
-/**
- * A person who may open a business: signed up, verified "full" by the stack's TEST operators, with an authenticator,
- * and signed in again with its code (opening a business needs a second factor). Lands on `destination`.
- */
-export async function businessReadyPerson(page, prefix, destination = '/pay/merchant') {
-  const { totp } = await import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
-  const who = await signUp(page, prefix);
-  await verify(page, who);
-  await signInWithCode(page, who, '/uc/safe');
-  const { secret, step } = await addAuthenticator(page, totp);
-  Object.assign(who, { totp, secret, step });
-  await forgetSession(page);
-  await signInWithCode(page, who, destination);
-  return who;
-}
+import { nextCode } from './identity-factors.mjs';
 
 /**
  * The sign-in form, with the authenticator's next code once the person has one. The form is used only once the page's
@@ -78,74 +60,6 @@ export async function foundersScript(script, args) {
 /** Puts a business on its TEST tier through the two founders (`local-test-merchant-pricing.mjs`); returns what they read back. */
 const merchantTier = (merchantId, kind = 'open') => foundersScript('local-test-merchant-pricing.mjs', [merchantId, '--tier', kind]);
 
-/** Step 1 of setup, as the owner fills it: a TEST business with the stack's TEST starter fee. Stays on onboarding and
- * returns the new merchant's id. The stack enforces merchant controls (PAY_MERCHANT_CONTROLS=required), so the founders
- * then put the business on its TEST tier, with TEST intake caps and a TEST fee, before any journey takes a payment. */
-export async function openBusiness(page, who, legalName = 'TEST Merchant Ltd') {
-  await page.goto('/pay/onboarding/business');
-  const created = page.waitForResponse((r) => r.url().includes('merchant.create') && r.request().method() === 'POST');
-  await page.getByLabel('Legal business name *').fill(legalName);
-  await page.getByLabel('Country code *').fill('DE');
-  await page.getByLabel('Type of business *').fill('online shop');
-  await page.getByLabel('Contact email *').fill(who.email);
-  await page.getByRole('button', { name: 'Create my account' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Create my account' }).click();
-  const sent = await (await created).json();
-  await expect(page.getByText('Your merchant account exists.')).toBeVisible();
-  const merchantId = (Array.isArray(sent) ? sent[0] : sent).result.data.id;
-  expect((await merchantTier(merchantId)).onTier, `the founders put ${merchantId} on its TEST tier`).toBe(true);
-  return merchantId;
-}
-
-/**
- * Once the stack's category table has categories (J-merchant-02 #7 adds one), approval needs a chosen category that
- * INTAFACED takes (RC-merchant-08). The owner picks a standard one if there is one, else the first taken one with its
- * terms set; an empty table asks nothing.
- */
-async function chooseTakenCategory(page) {
-  await page.goto('/pay/compliance');
-  const section = page
-    .locator('section[data-testid="pay-section"]')
-    .filter({ has: page.getByRole('heading', { name: 'Business category' }) });
-  const all = section.getByRole('list', { name: 'Every category' });
-  await expect(section.getByTestId('category-no-rule').or(all)).toBeVisible();
-  if (!(await all.isVisible())) return;
-  // A standard category (cards, crypto and bank transfer) first, so a journey's business can take every method whatever
-  // categories earlier journeys added; otherwise the first one taken.
-  const items = await all.getByRole('listitem').all();
-  const texts = await Promise.all(items.map(async (item) => (await item.textContent()) ?? ''));
-  // The class is the first fact under each category (CategoryFacts): its exact word, never a label that contains it.
-  const classes = await Promise.all(items.map(async (item) => ((await item.locator('dd').first().textContent()) ?? '').trim()));
-  const standard = (i) => classes[i] === 'Standard';
-  const order = [...items.keys()].sort((x, y) => Number(!standard(x)) - Number(!standard(y)));
-  for (const i of order) {
-    const item = items[i];
-    const text = texts[i];
-    if (text.includes('Not taken') || text.includes('Not set.')) continue;
-    await section.getByLabel('Your business category').selectOption({ label: await item.getAttribute('aria-label') });
-    await section.getByRole('button', { name: 'Save category' }).click();
-    await expect(section.getByText('Your category was saved.')).toBeVisible();
-    return;
-  }
-}
-
-/** Step 2 of setup: the owner sends a TEST verification reference, then the stack's founder pair approves it through
- * svc-pay's two-person door (`local-test-world.mjs approve-kyb`). The owner signs in again after, for the new grant. */
-export async function verifiedBusiness(page, who, merchantId) {
-  await sentForReview(page, who);
-  await approveKyb(merchantId);
-}
-
-/** The owner chooses a category and sends the verification reference from /pay/onboarding/verification; it reads In review. */
-export async function sentForReview(page, who) {
-  await chooseTakenCategory(page);
-  await page.goto('/pay/onboarding/verification');
-  await page.getByLabel('Verification file reference *').fill(`TEST-kyb-${who.handle}`);
-  await page.getByRole('button', { name: 'Send for review' }).click();
-  await page.getByRole('dialog').locator('[data-testid="form-stack"] > button').last().click();
-  await expect(page.getByText('INTAFACED is reviewing it')).toBeVisible();
-}
-
 /**
  * The stack's TEST founder pair approves the business's verification (svc-pay's KYB decision door). Asynchronous, as
  * `foundersScript` is: the founders' sign-ins can wait out TOTP steps (about a minute), and a worker blocked that long
@@ -165,28 +79,6 @@ export async function approveKyb(merchantId) {
   const decided = JSON.parse(stdout.trim().split('\n').pop());
   expect(decided.kybStatus).toBe('approved');
   return decided;
-}
-
-/**
- * Every pay call the page makes that the service refuses, as "status procedure". Each refusal's own words (the service's
- * message and code, and its request id) go on the test as a `refused-pay-call` annotation, so a refusal that happens once
- * in a while names its cause in the report (#7962: a lone 401 on merchant.starterFee).
- */
-export function refusedPayCalls(page) {
-  const refused = [];
-  const info = test.info();
-  page.on('response', async (res) => {
-    const url = new URL(res.url());
-    if (!url.pathname.startsWith('/api/pay/') || res.status() < 400) return;
-    const call = `${res.status()} ${url.pathname.replace('/api/pay/trpc/', '')}`;
-    refused.push(call);
-    const body = await res.json().catch(() => null);
-    const error = (Array.isArray(body) ? body[0] : body)?.error;
-    const words = [error?.message, error?.data?.code, error?.data?.intafacedCode, res.headers()['x-request-id']];
-    const description = `${call}: ${words.map((word) => word ?? '-').join(' | ')}`;
-    info.annotations.push({ type: 'refused-pay-call', description });
-  });
-  return refused;
 }
 
 /** A stable uuid for a journey key, so a retried create names the same thing (idempotency keys are business keys). */
@@ -239,21 +131,12 @@ export async function payApiOf(who, kept) {
   if (!token) throw new Error(`sign-in refused: ${JSON.stringify(login).slice(0, 300)}`);
   return {
     mutate: (procedure, input) => send(`/api/pay/trpc/${procedure}`, input, token),
-    query: (procedure, input) => send(`/api/pay/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`, undefined, token),
-    /** The same person after "Confirm it's you" (`auth.stepUpPay` with a fresh code): a token that may refund or pay out. */
-    async steppedUp(merchantId, scopes, totpCode) {
-      const minted = await send('/api/identity/trpc/auth.stepUpPay', { merchantId, scopes, factorProof: { totpCode } }, token);
-      return { mutate: (procedure, input) => send(`/api/pay/trpc/${procedure}`, input, minted.accessToken) };
-    },
-    /** The same query, answered whole (status and parsed body) and never thrown, so a step can read a refusal's typed code. */
-    answer: async (procedure, input) => {
-      const { status, body } = await request(
-        `/api/pay/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`,
+    query: (procedure, input) =>
+      send(
+        `/api/pay/trpc/${procedure}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`,
         undefined,
         token,
-      );
-      return { status, body };
-    },
+      ),
   };
 }
 
@@ -281,114 +164,27 @@ export async function paidCardPayment(api, merchantId, { key, amount, assetId = 
   return api.mutate('payment.capture', { paymentId: created.id });
 }
 
-/** The rooms whose header action moves money out: Pay out or Issue a refund. */
-export const MONEY_ROOMS = ['/pay/money', '/pay/payouts', '/pay/payouts/destinations', '/pay/settlements', '/pay/refunds'];
-
-/** The rooms that list the business's own records, so a new business has none and each must say so honestly. */
-const LIST_ROOMS = [
-  '/pay/payments',
-  '/pay/links',
-  '/pay/products',
-  '/pay/refunds',
-  '/pay/disputes',
-  '/pay/customers',
-  '/pay/invoices',
-  '/pay/subscriptions',
-  '/pay/payouts',
-  '/pay/payouts/destinations',
-  '/pay/settlements',
-  '/pay/conversion',
-  '/pay/developer/keys',
-];
-
-/** What an honest empty room shows: the kit's empty state, the card naming what it waits for, or a refusal in words. */
-const HONEST =
-  '[data-slot="state-block"][data-kind="empty"], [data-slot="state-block"][data-kind="refused"], [data-testid="pfo-soon"], [data-testid="failure"]';
-
-/** Every room the portal's navigation reaches from the page, with its own address. */
-async function navRooms(page) {
-  const hrefs = await page.locator('nav a[href^="/pay/"]').evaluateAll((links) => links.map((a) => a.getAttribute('href')));
-  return [...new Set(hrefs)];
-}
-
 /**
- * The person opens each room from navigation, starting at the business home: each shows its own heading and finishes
- * loading, never "no access", never an error block or an uncertain failure, no refused read, no console error, and no
- * room asks the founder's console for anything. A room that lists the business's records shows an honest state for a
- * new business: the kit's empty state, the card naming what it waits for, or a typed refusal in words. Each room whose
- * header action moves money out records that action as drawn (`action`). Returns each room and the states it showed.
+ * An approved TEST business of `who`, who has an authenticator (opening a business needs a second factor), made through
+ * svc-pay's own doors: the app has no screen for it. It opens with the stack's TEST starter fee. The stack enforces
+ * merchant controls (PAY_MERCHANT_CONTROLS=required), so the founders put it on its TEST tier before any payment. Then
+ * the owner sends a TEST verification reference and the founder pair approves it. The owner signs in again after, for
+ * the new grant. Returns the merchant's id.
  */
-export async function everyRoomOpens(page) {
-  const refused = refusedPayCalls(page);
-  const errors = [];
-  const asked = [];
-  const onConsole = (msg) => msg.type() === 'error' && errors.push(msg.text());
-  const onRequest = (req) => req.url().includes('/api/') && asked.push(req.url());
-  page.on('console', onConsole);
-  page.on('request', onRequest);
-  await page.goto('/pay/merchant');
-  await expect(page.locator('main h1').first()).toBeVisible();
-  await expect(page.locator('nav a[href^="/pay/"]').first()).toBeVisible();
-  const visited = new Map();
-  const queue = await navRooms(page);
-  while (queue.length) {
-    const room = queue.shift();
-    if (visited.has(room)) continue;
-    await page.goto(room);
-    const content = page.getByTestId('pp');
-    await expect(page.locator('main h1').first(), room).toBeVisible();
-    await expect(content.locator('[data-slot="state-block"][data-kind="loading"]'), `${room} finishes loading`).toHaveCount(0);
-    await expect(page.getByText('You don’t have access'), room).toHaveCount(0);
-    await expect(content.locator('[data-slot="state-block"][data-kind="error"]'), `${room} shows no error`).toHaveCount(0);
-    await expect(content.locator('[data-testid="failure"][role="alert"]'), `${room} shows no uncertain failure`).toHaveCount(0);
-    if (LIST_ROOMS.includes(room))
-      await expect(content.locator(HONEST).first(), `${room}: a new business's list says honestly that it is empty`).toBeVisible();
-    const states = {
-      empty: await content.locator('[data-slot="state-block"][data-kind="empty"]').count(),
-      waiting: await content.getByTestId('pfo-soon').count(),
-      refused:
-        (await content.locator('[data-slot="state-block"][data-kind="refused"]').count()) + (await content.getByTestId('failure').count()),
-    };
-    for (const block of await content.locator('[data-slot="state-block"][data-kind="empty"], [data-testid="pfo-soon"]').all())
-      await expect(block, `${room}: the state says something`).not.toHaveText(/^\s*$/);
-    if (MONEY_ROOMS.includes(room)) {
-      // The room's own money action, as drawn: a live link and where it goes, or switched off with its reason.
-      states.action = await settledAction(page.getByTestId('plo-heading'));
-    }
-    visited.set(room, states);
-    for (const next of await navRooms(page)) if (!visited.has(next)) queue.push(next);
-  }
-  page.off('console', onConsole);
-  page.off('request', onRequest);
-  expect(visited.size).toBeGreaterThan(20);
-  for (const room of [...LIST_ROOMS, ...MONEY_ROOMS]) expect([...visited.keys()], `${room} is reached`).toContain(room);
-  expect(refused).toEqual([]);
-  expect(errors).toEqual([]);
-  expect(asked.filter((url) => /founderAdmin/i.test(url))).toEqual([]);
-  return visited;
-}
-
-let drainCtx;
-/**
- * One whole pass of svc-pay's merchant webhook drain, begun after this call, through its signed job door
- * (`/internal/jobs/webhook-drain`): what the 15 s timer's next pass does, without waiting for it. Answers what that pass
- * did ({ ok, delivered, failed, unknown, disabled, paused? }); anything but a 200 fails the step with the answer.
- */
-export async function drainPayWebhooks() {
-  drainCtx ??= import('../../../../tooling/scripts/local-test-gates.mjs').then((gates) => gates.makeContext({ log: () => {} }));
-  const ctx = await drainCtx;
-  const raw = '{}';
-  const res = await fetch(`${ctx.url('pay')}/internal/jobs/webhook-drain`, {
-    method: 'POST',
-    redirect: 'error',
-    headers: {
-      'content-type': 'application/json',
-      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
-    },
-    body: raw,
-    signal: AbortSignal.timeout(120_000),
+export async function approvedBusiness(who, legalName = 'TEST Merchant Ltd') {
+  const pay = await payApiOf(who, (step) => {
+    who.step = step;
   });
-  const answer = await res.json().catch(() => null);
-  if (res.status !== 200) throw new Error(`svc-pay webhook drain door refused: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
-  return answer;
+  const { starterFee } = await pay.query('merchant.starterFee');
+  const { id } = await pay.mutate('merchant.create', {
+    mode: 'gateway',
+    pricing: { feeBps: starterFee.bps },
+    settlementPrefs: { businessDetails: { legalName, country: 'DE', businessType: 'online shop', contactEmail: who.email } },
+    legalName,
+  });
+  expect((await merchantTier(id)).onTier, `the founders put ${id} on its TEST tier`).toBe(true);
+  const sent = await pay.mutate('merchant.submitKyb', { merchantId: id, kybRef: `TEST-kyb-${who.handle}` });
+  expect(sent.kybStatus).toBe('pending');
+  await approveKyb(id);
+  return id;
 }

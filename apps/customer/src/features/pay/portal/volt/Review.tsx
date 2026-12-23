@@ -1,30 +1,12 @@
-import { useSyncExternalStore, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { ApiResult } from '../../../../shared/api';
 import { uiCopy as sharedUi, uiMessage } from '../../../../shared/ui-copy';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { payAuthoredMessage, payCopy } from '../../copy';
-import type { MoneyKind } from '../access/money-step';
-import { payStepUp } from '../access/step-up-store';
-import { stepUpCopy } from '../access/step-up-copy';
-import { useNow } from '../hooks';
-import { ExactMoneyScope } from '../ui/ExactMoneyScope';
 import { usePortalReview } from '../ui/PortalReview';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
-
-function StepUpNote({ kind }: { kind: MoneyKind }) {
-  const { t } = stepUpCopy.useCopy();
-  useSyncExternalStore(payStepUp.subscribe, payStepUp.getSnapshot, payStepUp.getSnapshot);
-  useNow(15_000);
-  const minutes = payStepUp.minutesLeft(kind);
-  if (minutes === null) return null;
-  return (
-    <p className="lt-hint" role="status">
-      {minutes === 1 ? t('suNoteOne') : t('suNoteMany', { n: minutes })}
-    </p>
-  );
-}
 
 function Outcome({ result, title, refreshed }: { result: ApiResult<unknown> | null; title: string; refreshed: boolean }) {
   const { t, languageFor, requestedLocale } = sharedUi.useCopy();
@@ -66,7 +48,6 @@ export function Review<T>({
   disabled = false,
   disabledReason,
   variant = 'secondary',
-  stepUp,
   ready = true,
   notReadyReason,
 }: {
@@ -78,12 +59,11 @@ export function Review<T>({
   disabled?: boolean;
   disabledReason?: string;
   variant?: 'primary' | 'secondary' | 'sell';
-  stepUp?: MoneyKind;
   ready?: boolean;
   notReadyReason?: string;
 }) {
   const { t: ui, languageFor: uiLanguage } = sharedUi.useCopy();
-  const { opened, busy, result, unknown, open, close, confirm } = usePortalReview<T>({ perform, onConfirmed, disabled, stepUp, ready });
+  const { opened, busy, result, unknown, open, close, confirm } = usePortalReview<T>({ perform, onConfirmed, disabled, ready });
   const tone = variant === 'secondary' ? 'secondary' : 'primary';
   const refreshed = Boolean(onConfirmed);
   return (
@@ -102,8 +82,7 @@ export function Review<T>({
         >
           <div data-testid="form-stack">
             <p className="lt-hint">{description}</p>
-            {review === undefined ? null : <ExactMoneyScope>{review}</ExactMoneyScope>}
-            {stepUp && <StepUpNote kind={stepUp} />}
+            {review}
             <Outcome result={result} title={title} refreshed={refreshed} />
             {!ready && notReadyReason ? <p className="lt-hint">{notReadyReason}</p> : null}
             <Button tone={tone} disabled={!ready || busy || unknown} onClick={() => void confirm()}>

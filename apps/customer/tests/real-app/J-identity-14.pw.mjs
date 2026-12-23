@@ -1,8 +1,7 @@
-// World: book, freeze, gates
+// World: book, gates
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test, expect } from './journey.mjs';
-import { ADMIN, founderSignIn } from './admin.mjs';
 import { fundedTrader, openDesk, openOrders, reviewLimit, signIn } from './desk.mjs';
 import { api, mailedLines, signOutBrowser, signUpInBrowser, tool } from './stack.mjs';
 
@@ -102,62 +101,6 @@ test.afterAll(() => {
       // Already lifted, or never restricted.
     }
   }
-});
-
-// ── The platform posting freeze, as the founders' freeze desk does it (A asks, B approves, A runs) ─────────────────────
-
-const founders = { a: null, b: null };
-async function founderPages(browser) {
-  for (const key of ['a', 'b']) {
-    if (founders[key]) continue;
-    founders[key] = await (await browser.newContext()).newPage();
-    await founderSignIn(founders[key], key);
-    await founders[key].goto(`${ADMIN}/`, { waitUntil: 'load' });
-  }
-  return founders;
-}
-const freezeStep = (page, body) =>
-  page.evaluate(async (payload) => {
-    const session = await (await fetch('/api/session', { cache: 'no-store' })).json();
-    const res = await fetch('/api/ledger-freeze', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-intafaced-csrf': session.csrf },
-      body: JSON.stringify(payload),
-    });
-    return { status: res.status, body: await res.json() };
-  }, body);
-const decode = (text) => JSON.parse(Buffer.from(text.slice('ifa1.'.length), 'base64url').toString('utf8'));
-const readFreeze = (page) => page.evaluate(async () => (await fetch('/api/ledger-freeze', { cache: 'no-store' })).json());
-async function setPostingFreeze(browser, frozen) {
-  const { a, b } = await founderPages(browser);
-  const record = await readFreeze(a);
-  expect(record.ok, JSON.stringify(record)).toBe(true);
-  if (record.state.frozen === frozen) return;
-  const version = record.state.version;
-  const request = frozen
-    ? { kind: 'ledger.freeze', reason: `LOCAL TEST ${J} #2 posting freeze`, version }
-    : { kind: 'ledger.unfreeze', version };
-  const confirm = frozen ? 'FREEZE LEDGER' : 'UNFREEZE LEDGER';
-  const proposed = await freezeStep(a, { step: 'propose', request, confirm });
-  expect(proposed.body.ok, JSON.stringify(proposed.body)).toBe(true);
-  const packet = decode(proposed.body.packet);
-  const approved = await freezeStep(b, { step: 'approve', request, confirm, approvalId: packet.approvalId });
-  expect(approved.body.ok, JSON.stringify(approved.body)).toBe(true);
-  const ran = await freezeStep(a, { step: 'execute', request, confirm, approvalId: packet.approvalId, operationId: packet.operationId });
-  expect(ran.body.ok, JSON.stringify(ran.body)).toBe(true);
-  expect((await readFreeze(a)).state.frozen).toBe(frozen);
-}
-let freezeOn = false;
-// A freeze left on refuses every later journey's posts on this stack, so a test that stopped inside one lifts it here.
-test.afterEach(async ({ browser }) => {
-  if (!freezeOn) return;
-  founders.a = null;
-  founders.b = null;
-  await setPostingFreeze(browser, false);
-  freezeOn = false;
-});
-test.afterAll(async () => {
-  for (const key of ['a', 'b']) await founders[key]?.context().close();
 });
 
 // ── The steps ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -304,50 +247,6 @@ test(`${J} #2 opens a refusal on any screen: the same reason wording everywhere`
 
   // Refused everywhere, nothing moved.
   expect((await client.balances()).USDT).toEqual(before);
-});
-
-test(`${J} #2 ledger.frozen shows the platform message and never "account restricted"`, async ({ page, browser }) => {
-  test.setTimeout(360_000);
-  // A verified sender with TEST USDT and a recipient: the platform freeze, not a missing level or balance, refuses it.
-  const recipient = person('apt');
-  const other = await browser.newContext();
-  try {
-    await signUpInBrowser(await other.newPage(), recipient);
-  } finally {
-    await other.close();
-  }
-  const who = await fundedTrader(page, 'apf', '100');
-  await signIn(page, who);
-  const client = await api(who);
-  const before = (await client.balances()).USDT;
-  try {
-    freezeOn = true;
-    await setPostingFreeze(browser, true);
-    await page.goto('/pay');
-    const to = page.getByRole('textbox', { name: 'Handle', exact: true });
-    await to.fill(recipient.handle);
-    await to.press('Tab');
-    await expect(page.getByTestId('recipient-handle').first()).toHaveText(`@${recipient.handle}`);
-    await page.getByLabel('Amount to send').fill('5');
-    await page.getByTestId('pay-review').click();
-    const sent = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/transfers.toUser') && r.request().method() === 'POST');
-    await page.getByTestId('pay-send').click();
-    const answer = await sent;
-    expect(JSON.stringify(await answer.json())).toContain('ledger.frozen');
-    // The platform message, where Pay answers the send (the confirmation dialog's alert), and nowhere on the page a word
-    // that makes it this account's restriction.
-    const shown = page.getByRole('alertdialog').getByRole('alert');
-    await expect(shown).toContainText('Money movement is paused for everyone');
-    await expect(shown).toContainText(
-      'Money movement is paused across the platform right now. Your account is not on hold. Nothing was done.',
-    );
-    await expect(page.locator('body')).not.toContainText(/account (is )?restricted|restricted on your account|restricted/i);
-    await expect(page.getByTestId('pay-receipt')).toHaveCount(0);
-    expect((await client.balances()).USDT).toEqual(before);
-  } finally {
-    await setPostingFreeze(browser, false);
-    freezeOn = false;
-  }
 });
 
 test(`${J} #3 files an appeal: one open appeal at a time, a second is refused, a final closure refuses with "appeal not allowed"`, async ({

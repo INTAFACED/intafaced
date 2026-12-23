@@ -498,7 +498,7 @@ test(`${J} #6 on our own ledger: a brand-new account's Get started list has regi
     const open = await startedSteps(page);
     expect(statuses(open)).toEqual({ register: 'done', secure: 'todo', deposit: 'todo', trade: 'todo', alert: 'todo' });
     expect(open.secure.href).toBe('/uc/safe');
-    expect(open.deposit.href).toBe('/uc/recharge');
+    expect(open.deposit.href).toBe('/wallet/venue');
     expect(open.trade.href).toBe('/trade/buy');
     expect(open.alert.href).toBe('/notifications?view=alerts');
     // Identity verification is not among them: no step of the tile is it, and none leads to Verification.

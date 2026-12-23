@@ -54,7 +54,7 @@ const PROMISES = [
   /\bd[’']ici là\b/i,
   /\btant que\b[^.]{0,60}\b(?:connect|publi|activ|configur|disponible|fournis|nommé)/i,
 ];
-const OTHER_LANES = ['/features/trade/screen/', '/features/trade/', '/features/pay/portal/', '/features/pay/merchant'];
+const OTHER_LANES = ['/features/trade/screen/', '/features/trade/', '/features/pay/portal/'];
 const FACTS = [
   ['Not signed out yet. Reloading would sign you back in.', 'the session is still active; says what a reload does'],
   ['Not chosen yet', 'the customer has not picked a value in this form'],

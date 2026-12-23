@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * LOCAL TEST merchant pricing — puts one TEST business on a TEST risk tier through svc-pay's own two-founder doors. Every
- * business a journey opens goes on its `open` tier at once (merchant.mjs openBusiness), since the stack runs with
+ * business a journey opens goes on its `open` tier at once (merchant.mjs approvedBusiness), since the stack runs with
  * PAY_MERCHANT_CONTROLS=required and an untiered business can take no payment. J-merchant-07 then moves its business to the
  * USDT-only kinds: it reads Pricing and Fees on each (#3) and needs today's payout limit exceeded (#6, which puts the
  * business back on its priced tier after). The payout steps after #3 (#6, #7, #8) rely on the priced tier's caps and
@@ -9,7 +9,7 @@
  *
  *   node tooling/scripts/local-test-merchant-pricing.mjs <merchantId> --tier open|priced|blank|capped [--payout-not-charged]
  *
- *   --tier open           the tier every business a journey opens starts on (merchant.mjs openBusiness): TEST caps and a TEST
+ *   --tier open           the tier every business a journey opens starts on (merchant.mjs approvedBusiness): TEST caps and a TEST
  *                         fee for every asset a journey takes a payment in (JOURNEY_OPEN_ASSETS)
  *   --tier priced         the business's own tier, with a TEST tier-layer USDT fee (JOURNEY_PRICING_RULE)
  *   --tier blank          a second tier of its own with no fee at all, so the calculator has nothing to price

@@ -76,7 +76,7 @@ export function AnalyticsRoom() {
               title={depth.t('analyticsFirstTitle')}
               body={depth.t('analyticsFirstBody')}
               points={[depth.t('analyticsFirstCategories'), depth.t('analyticsFirstBudgets'), depth.t('analyticsFirstCompare')]}
-              action={{ label: depth.t('analyticsFirstAction'), href: '/uc/recharge' }}
+              action={{ label: depth.t('analyticsFirstAction'), href: '/wallet/venue' }}
             />
           ) : null}
           {assetId && (

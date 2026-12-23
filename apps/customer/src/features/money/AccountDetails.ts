@@ -1,1 +1,1 @@
-export { AccountDetailsByCurrency, AccountDetailsList, AccountDetailsPanel } from './account-details/AccountDetails';
+export { AccountDetailsList } from './account-details/AccountDetails';

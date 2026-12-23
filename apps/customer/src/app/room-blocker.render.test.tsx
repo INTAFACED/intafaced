@@ -58,7 +58,6 @@ const waitsForOf = (id: string) => features.find((feature) => feature.id === id)
 
 describe('a blocked room names what it waits for', () => {
   it.each([
-    ['/uc/withdraw/address', 'withdraw'],
     ['/bank/ramps', 'bank-ramps'],
     ['/bank/analytics', 'bank-analytics'],
     ['/bank/business', 'bank-business'],
@@ -73,8 +72,8 @@ describe('a blocked room names what it waits for', () => {
     expect(await blockerOn('/trade/buy')).toBeNull();
   });
   it('a blocked row with no customer words names none: its reason is for the team', async () => {
-    expect(features.find((feature) => feature.id === 'deposit')?.waitsFor).toBeUndefined();
-    expect(await blockerOn('/uc/recharge')).toBeNull();
+    expect(features.find((feature) => feature.id === 'security-page')?.waitsFor).toBeUndefined();
+    expect(await blockerOn('/security')).toBeNull();
   });
 });
 

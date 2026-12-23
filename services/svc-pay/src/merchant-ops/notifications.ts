@@ -180,4 +180,3 @@ export class NotificationService {
     );
   }
 }
-export { NOTIFICATION_KINDS };

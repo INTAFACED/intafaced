@@ -7,7 +7,7 @@ import { api, ORIGIN } from './stack.mjs';
 // J-home-ia-07, in the running app (docs/roadmap/journeys.json): I switch between personal and business, and use my account
 // menu. One test per step, titled "J-home-ia-07 #<n>", run in order. Two TEST people: an owner who opens a TEST business
 // account at the bank (svc-bank `business.create`), and the person on the journey, verified, who starts with no business, is added
-// to it as a viewer, and later removed by the owner (`business.addMember`, `business.removeMember`).
+// to it as a viewer, and then removed by the owner (`business.addMember`, `business.removeMember`).
 const J = 'J-home-ia-07';
 const RUN = Date.now().toString(36);
 
@@ -90,51 +90,19 @@ test(`${J} #1 opens the avatar menu with no business: a profile summary, Persona
   // Display: the theme row (IA-SPEC 1.7 names it Theme and shows the theme drawn) opens the Display room.
   const display = menu.getByRole('link', { name: /^Theme (Dark|Light)$/ });
   await expect(display).toHaveAttribute('href', '/view');
-  await expect(menu.getByTestId('open-business')).toHaveText('Open a business account');
-  await expect(menu.getByTestId('open-business')).toHaveAttribute('href', '/pay/onboarding');
   await display.click();
   await expect(page).toHaveURL((url) => url.pathname === '/view');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
 });
 
-test(`${J} #2 picks the business membership: mode becomes Business, search shows business rooms and /pay/merchant opens`, async ({
-  page,
-}) => {
+test(`${J} #3 has the membership removed by an owner, then reloads: the app falls back to Personal and says so`, async ({ page }) => {
   await bankWrite(owner, 'business.addMember', { accountId, userId: personId, role: 'viewer' });
   await signIn(page, person);
-  // Personal: business rooms are not offered.
-  await page.goto('/home');
-  const personal = await search(page, 'payouts');
-  await expect(personal.getByRole('option', { name: 'Open Help', exact: true })).toBeVisible();
-  await expect(personal.getByRole('option', { name: /Payouts/ })).toHaveCount(0);
-
-  const menu = await openMenu(page);
-  await expect(menu.getByTestId('open-business')).toHaveCount(0);
-  await menu
-    .getByTestId('profile-business')
-    .filter({ hasText: `${businessName} · Business` })
-    .click();
-  await expect(page).toHaveURL((url) => url.pathname === '/pay/merchant');
-  // The room itself opened: its own heading, and the one action of a business that isn't set up.
-  const room = page.locator('#main');
-  await expect(room.getByRole('heading', { level: 1, name: 'Business overview', exact: true })).toBeVisible();
-  await expect(room.getByRole('link', { name: 'Start setup', exact: true })).toBeVisible();
-  // The mode is Business: search offers business rooms, and the account menu names it and marks it.
-  await page.goto('/home');
-  const business = await search(page, 'payouts');
-  await expect(business.getByRole('option', { name: /Payouts/ }).first()).toBeVisible();
-  const again = await openMenu(page);
-  await expect(again.getByTestId('account-summary')).toContainText(`Business: ${businessName}`);
-  await expect(again.getByTestId('profile-business')).toHaveAttribute('aria-pressed', 'true');
-  await expect(again.getByTestId('profile-personal')).toHaveAttribute('aria-pressed', 'false');
-});
-
-test(`${J} #3 has the membership removed by an owner, then reloads: the app falls back to Personal and says so`, async ({ page }) => {
-  await signIn(page, person);
-  // Business is in view (kept on this device from #2's choice is not assumed: it is chosen again here).
+  // Business is in view: the person picks it, and the menu says so.
   let menu = await openMenu(page);
   await menu.getByTestId('profile-business').filter({ hasText: businessName }).click();
-  await expect(page).toHaveURL((url) => url.pathname === '/pay/merchant');
+  await expect(page).toHaveURL((url) => url.pathname === '/home');
+  await expect((await openMenu(page)).getByTestId('account-summary')).toContainText(`Business: ${businessName}`);
 
   await bankWrite(owner, 'business.removeMember', { accountId, userId: personId, requestId: uuidOf(`${J}:remove:${RUN}`) });
   // A fresh load of Home reads the memberships again.

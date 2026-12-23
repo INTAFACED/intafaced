@@ -59,8 +59,6 @@ export const moreCopy = defineCopy('more', {
   'Bank line': 'Spaces, transfers, earn, loans and cards',
   'Spaces tile': 'Spaces',
   'Spaces line': 'Organise funds for your goals',
-  'Merchant tile': 'Merchant',
-  'Merchant line': 'Accept payments and run your business',
   'Academy tile': 'Academy',
   'Academy line': 'Learning paths and certificates',
   'Agents tile': 'Agents',

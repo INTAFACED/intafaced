@@ -25,16 +25,7 @@ function isPayRoom(path: string): boolean {
   return pathname.startsWith('/pay/');
 }
 
-const MONEY_DESK_PATHS: ReadonlySet<string> = new Set([
-  '/bank/ramps',
-  '/bank/ramps/accounts',
-  '/bank/ramps/cash-out',
-  '/uc/recharge',
-  '/uc/withdraw',
-  '/uc/withdraw/address',
-  '/uc/withdraw/allowlist',
-  '/uc/withdraw/approvals',
-]);
+const MONEY_DESK_PATHS: ReadonlySet<string> = new Set(['/bank/ramps', '/bank/ramps/accounts', '/bank/ramps/cash-out']);
 
 function roomFrame(area: LegacyArea, path: string, desktop: boolean): string | null {
   const route = (path.split('?')[0] ?? path).replace(/(.)\/$/, '$1');

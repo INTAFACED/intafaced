@@ -24,7 +24,6 @@ import { registerClosureCheckRoute } from './closure-check.js';
 import { registerSupportRecordOwnershipRoute } from './support-record-ownership.js';
 import { registerCustodyDepositRoutes } from './custody/deposits/routes.js';
 import { registerWithdrawalAddressRoute } from './withdrawal-addresses.js';
-import { registerSubscriptionCycleRoutes } from './subscriptions/internal-cycle-routes.js';
 import { registerCaptureReconcileRoutes } from './capture-reconcile-routes.js';
 import { registerMerchantEmailInviteRoutes } from './merchant-ops/team-email-claim-routes.js';
 import { registerMerchantWatchMetricsRoutes } from './agents/merchant-watch-metrics-routes.js';
@@ -49,7 +48,6 @@ import { KybInformationRequestService } from './kyb-information-requests.js';
 import { KYB_DOC_KEY_ENV, parseKybDocKey } from './kyb-documents.js';
 import { KYB_MALWARE_SCANNER_ENV, openKybMalwareScanner } from './kyb-malware-scan.js';
 import { createSubMerchantRouter } from './submerchant-router.js';
-import { createSubscriptionRouter } from './subscription-router.js';
 import { createPayNamespaces } from './namespaces/index.js';
 import { teamReadFromSql } from './merchant-team-read.js';
 import { loadSweepStaleAfterSeconds } from './custody/sweeps/service.js';
@@ -144,7 +142,6 @@ export function createReplayPayRouter() {
       ),
     ),
     createSubMerchantRouter(subMerchants, pay, sql),
-    createSubscriptionRouter(stub('subscriptions'), pay, subMerchants),
     createPayNamespaces({
       founderAuthority,
       metrics: stub('metrics'),
@@ -217,7 +214,6 @@ async function registerRest(app: ReturnType<typeof Fastify>) {
     records: stub('custodyDepositBook.records'),
   });
   registerWithdrawalAddressRoute(app, { ...door, addresses: stub('withdrawalAddresses') });
-  registerSubscriptionCycleRoutes(app, { ...door, subscriptions: stub('subscriptions'), bodyBind: 'require' });
   registerCaptureReconcileRoutes(app, { ...door, pay: stub('pay'), mode: 'off' });
   registerMerchantEmailInviteRoutes(app, { ...door, claim: stub('claimEmailTeamInvites') });
   registerMerchantWatchMetricsRoutes(app, { ...door, store: stub('merchantWatchMetricsStore'), bodyBind: 'require' });

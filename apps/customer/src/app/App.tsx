@@ -219,7 +219,6 @@ export function App() {
     !visitorHome &&
     !(room.open && !restoreFailed) &&
     ['home', 'money', 'pay', 'more', 'person'].includes(room.area) &&
-    path !== '/pay/checkout' &&
     !isAcademyPath(path);
   const guestSupport = path === '/support/new' && !session && !restoreFailed;
   const guestRequest = guestSupport && !desktop;
