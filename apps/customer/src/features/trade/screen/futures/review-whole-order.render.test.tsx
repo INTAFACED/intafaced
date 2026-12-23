@@ -8,6 +8,7 @@ import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
+import { setPractice } from '../../../../shared/practice';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -110,6 +111,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  setPractice(false);
   if (root) {
     const mounted = root;
     root = null;
@@ -344,5 +346,48 @@ describe('the review names the whole order it sends (#12923 3)', () => {
     await press(button(ticket(), 'Review long'));
     await press(button(offer()!, 'Place as 2 orders'));
     expect(row(splitReview()!, 'limit-price')?.textContent).toBe('58,000 USDC');
+  });
+});
+
+describe('the lines about the whole account and the home exchange never hold up an order (#16801)', () => {
+  const shut: VenueMarket['session'] = {
+    known: true,
+    value: {
+      state: 'closed',
+      homeMarket: 'US stock market',
+      offHoursMode: { known: false },
+      offHoursBand: { known: false },
+      offHoursMaxLeverageBps: null,
+      reopensAt: '2026-11-25T14:30:00Z',
+      offHoursRule: { known: false },
+      schedule: { publishedBy: 'TEST', covers: 'stocks' },
+    },
+  };
+
+  it('Confirm sends while the account is still being counted', async () => {
+    setPractice(true);
+    mockState.markets = [{ ...BTC, triggerSources: ['mark'], session: shut }];
+    run.mockResolvedValue({ kind: 'outcome', outcome: { definite: true, accepted: true, legs: [] } });
+    render();
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    const sheet = review()!;
+    expect(row(sheet, 'home-shut')?.textContent).toMatch(/^Wall Street is shut, opens Wednesday/);
+    expect(row(sheet, 'account-lasts')?.dataset.counted).toBe('no');
+    await press(button(sheet, 'Open long'));
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('a split order’s review has both lines, and neither is there without a reason', async () => {
+    setPractice(true);
+    mockState.markets = [{ ...BTC, triggerSources: ['mark'], maxOrderQty: '0.005', session: shut }];
+    render({ ...STATUS, ordersPerAction: 3 });
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    await press(button(offer()!, 'Place as 2 orders'));
+    expect(row(splitReview()!, 'home-shut')).not.toBeNull();
+    expect(row(splitReview()!, 'account-lasts')).not.toBeNull();
+    act(() => setPractice(false));
+    expect(row(splitReview()!, 'account-lasts')).toBeNull();
   });
 });
