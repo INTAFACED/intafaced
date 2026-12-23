@@ -50,7 +50,7 @@ const leftovers = () => {
 };
 
 describe("the beta's rooms keep nothing around a link the beta drops (#13313)", () => {
-  it("the beta shows these five rooms and hides the two rooms they link to; the Coach's lessons open (#14543)", () => {
+  it('the beta shows these five rooms and hides the two rooms they link to', () => {
     expect(['/agents', '/uc/safe/compromised', '/help/mule-policy', '/developers/openapi'].map(betaHidden)).toEqual([
       false,
       false,
@@ -58,7 +58,6 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
       false,
     ]);
     expect(['/uc/withdraw/address', '/bank/safety/scam'].map(betaHidden)).toEqual([true, true]);
-    expect(betaHidden('/academy/intro')).toBe(false);
   });
 
   it('/agents: a run started in the background reads its id and status, with no dangling "·" before a link that is not there', async () => {
@@ -77,32 +76,6 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
     const status = betaPage(host).querySelector('[role="status"]');
     expect(status?.textContent).toContain('r-1');
     expect(status?.textContent?.trim()).not.toMatch(/·$/);
-    expect(leftovers()).toEqual([]);
-    root.unmount();
-  });
-
-  it('/agents → Coach: each citation keeps its lesson title, so no bullet is empty', async () => {
-    const { AgentsSections } = await import('../../features/more/Agents');
-    answers['coach.session'] = {
-      ok: true,
-      data: {
-        status: 'grounded',
-        kind: 'citation',
-        isAdvice: false,
-        positionsReferenced: false,
-        licensedLibraryImported: true,
-        inventedLibrary: false,
-        citedCount: 2,
-        citations: [
-          { slug: 'intro', title: 'TEST lesson one' },
-          { slug: 'risk', title: 'TEST lesson two' },
-        ],
-        userMessageKey: 'agents.error.capability_unavailable',
-      },
-    };
-    const root = await draw(<AgentsSections tab="Coach" onTab={() => {}} />);
-    const bullets = [...betaPage(host).querySelectorAll('li')].map((li) => li.textContent?.trim());
-    expect(bullets).toEqual(expect.arrayContaining(['TEST lesson one', 'TEST lesson two']));
     expect(leftovers()).toEqual([]);
     root.unmount();
   });

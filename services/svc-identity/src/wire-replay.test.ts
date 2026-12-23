@@ -50,7 +50,6 @@ import { createDisableUserRouter } from './disable-user-router.js';
 import { parseFounderPair } from './controls/founder-controls.js';
 import { createFounderControlsRouter } from './controls/founder-controls-router.js';
 import { createOperatorOpsRouter } from './ops/ops-router.js';
-import { createLearnerCardRouter } from './ops/learner-card.js';
 import { createPreferencesRouter } from './preferences/preferences-router.js';
 import { createMembershipRouter } from './membership/membership-router.js';
 import { OAuthService } from './oauth/oauth.js';
@@ -117,8 +116,6 @@ import { parseDeveloperRoles } from './auth/developer-team.js';
 import { parseRatePolicy } from './auth/api-rate-limits.js';
 import { createApiRateLimitsRouter } from './api-rate-limits-router.js';
 import { parseRotateOverlapMaxSeconds } from './auth/developer-key-rotate.js';
-import { createDeveloperSandboxesRouter } from './developer-sandboxes-router.js';
-import { parseSandboxBaseUrl, parseSandboxCapByTier } from './auth/developer-sandboxes.js';
 import { StaffDirectory } from './staff/staff-directory.js';
 import { createStaffRouter } from './staff/staff-router.js';
 import { createActionApprovalRouter } from './action-approval-router.js';
@@ -298,16 +295,6 @@ export function createReplayIdentityRouter() {
       leadCheck: httpLeadCheck({ s2s: undefined, url: env.IDENTITY_CLOSURE_TRADE_URL, secret: closureSecret }),
     }),
     createApiRateLimitsRouter(sql, ratePolicy),
-    createDeveloperSandboxesRouter({
-      sql,
-      gate: auth,
-      kycTier: (userId, executor) => (auth as { kycTier: (u: unknown, e: unknown) => never }).kycTier(userId, executor),
-      capByTier: parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER),
-      ratePolicy,
-      mayMint: passkeyMintRule(sql),
-      sandboxCapByTier: parseSandboxCapByTier(env.IDENTITY_SANDBOXES_MAX_BY_TIER),
-      baseUrl: parseSandboxBaseUrl(env.IDENTITY_SANDBOX_BASE_URL),
-    }),
     createGrantsRouter(sql),
     createSessionRevokeAllRouter(sql),
     createSessionRevokeRouter(sql),
@@ -323,7 +310,6 @@ export function createReplayIdentityRouter() {
     createDisableUserRouter(founderControls),
     createFounderControlsRouter(founderControls, stub('customerDetails'), stub('accountLimits')),
     createOperatorOpsRouter(sql),
-    createLearnerCardRouter(sql),
     createPreferencesRouter(sql, {
       displayCurrencies: env.IDENTITY_DISPLAY_CURRENCIES,
       watchlists: {

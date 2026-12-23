@@ -19,7 +19,6 @@ export type HelpPlace =
 const PARTS = [
   ['/help/official-channels', 'officialChannels', 'shield'],
   ['/help/mule-policy', 'mulePolicy', 'flag'],
-  ['/learn', 'learn', 'spark'],
   ['/status', 'status', 'pulse'],
   ['/notice', 'notices', 'bell'],
 ] as const;

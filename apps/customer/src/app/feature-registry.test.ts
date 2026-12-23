@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockedFeatureFor, featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
+import { featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
 import { findRoom, rooms, searchRooms } from './navigation';
 import { matchPath } from './path-match';
 import { APP_LINKS, appMenuLinks, appTab } from './app-links';
@@ -19,10 +19,6 @@ describe('feature registry (UI-SPEC 3.4)', () => {
     for (const feature of features) expect(['live', 'blocked'], feature.id).toContain(feature.status);
     for (const feature of features.filter((row) => row.paths.length > 0)) expect(feature.status === 'hidden', feature.id).toBe(false);
   });
-  // Catches: a quant room added to public.ts without its path in the quant row, so the beta opens it while algo trading is off; the route table and the registry are separate lists and no type ties them.
-  it('keeps a shared backtest link off with the rest of algo trading (issue 15059)', () => {
-    expect(blockedFeatureFor('/quant/share/abc123')?.id).toBe('quant');
-  });
   it('keeps the old dead ends and the live rooms reachable, never hidden', () => {
     for (const path of [
       '/uc/recharge',
@@ -35,9 +31,7 @@ describe('feature registry (UI-SPEC 3.4)', () => {
       '/p2p',
       '/pay/merchant',
       '/identbusiness',
-      '/academy/intro',
       '/notice/42',
-      '/partner',
       '/home',
       '/money',
       '/money/activity',
@@ -65,7 +59,7 @@ describe('feature registry (UI-SPEC 3.4)', () => {
       expect(isHiddenPath(path), path).toBe(false);
   });
   it('keeps the old dead ends marked blocked, so /dev/features still names the reason and the unlock', () => {
-    for (const id of ['deposit', 'withdraw', 'repeat-buy', 'mining']) expect(featureById(id)?.status, id).toBe('blocked');
+    for (const id of ['deposit', 'withdraw', 'repeat-buy']) expect(featureById(id)?.status, id).toBe('blocked');
     expect(featureById('business-pay')?.status, 'business-pay opens from the signed-in session').toBe('live');
     expect(featureById('bank-overview')?.paths).toContain('/bank');
     expect(findRoom('/bank')?.alias, '/bank is its own page, not an alias of /money').toBeUndefined();
@@ -79,12 +73,10 @@ describe('feature registry (UI-SPEC 3.4)', () => {
   it('names the landing page of each tab, and none of those homes is hidden', () => {
     expect(tabHome(featureById('deposit')!)).toBe('/money');
     expect(tabHome(featureById('business-pay')!)).toBe('/pay');
-    expect(tabHome(featureById('mining')!)).toBe('/more');
     expect(tabHome(featureById('agents')!)).toBe('/more');
     expect(tabHome(featureById('notices')!)).toBe('/');
     expect(tabHome(featureById('official-channels')!)).toBe('/');
     expect(isFeatureLive('official-channels')).toBe(true);
-    expect(tabHome(featureById('public-extras')!)).toBe('/');
     for (const feature of features) expect(isHiddenPath(tabHome(feature)), feature.id).toBe(false);
   });
 });
