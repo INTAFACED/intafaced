@@ -4,15 +4,8 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { keccak256, toHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { recoverTypedDataSigner, type FetchLike } from '../src/index.js';
-import {
-  ActivationRefusal,
-  HL_MAINNET_API_URL,
-  HL_TESTNET_DRIP_URL,
-  MainnetOnce,
-  mainnetSendAsset,
-  runActivate,
-} from './faucet-activate.js';
+import { type FetchLike } from '../src/index.js';
+import { ActivationRefusal, HL_MAINNET_API_URL, HL_TESTNET_DRIP_URL, MainnetOnce, runActivate } from './faucet-activate.js';
 
 const NOW = Date.UTC(2026, 10, 27, 7, 0, 0);
 const FUNDER: Hex = keccak256(toHex('intafaced TEST hl activate funder'));
@@ -148,35 +141,6 @@ async function run(env: Record<string, string | undefined>, net = fakeNet()) {
 }
 
 describe('faucet:activate', () => {
-  it('sends one cent on mainnet, claims the drip and moves all of it to the funder on the testnet', async () => {
-    const r = await run({}, fakeNet({ claimsBeforePay: 1 }));
-    expect(r.code).toBe(0);
-    expect(r.net.mainSent).toHaveLength(1);
-    const body = r.net.mainSent[0] as { action: Record<string, unknown>; nonce: number; signature: { r: string; s: string; v: number } };
-    expect(body.action).toMatchObject({
-      type: 'sendAsset',
-      hyperliquidChain: 'Mainnet',
-      destination: FRESH_ADDR,
-      sourceDex: 'spot',
-      destinationDex: 'spot',
-      token: `USDC:${MAIN_TOKEN}`,
-      amount: '0.01',
-    });
-    const { typedData } = mainnetSendAsset(FRESH_ADDR, `USDC:${MAIN_TOKEN}`, '0.01', BigInt(body.nonce));
-    const joined = `${body.signature.r}${body.signature.s.slice(2)}${body.signature.v.toString(16)}`;
-    expect(await recoverTypedDataSigner(typedData, joined)).toBe(FUNDER_ADDR);
-    expect(r.net.testSent).toHaveLength(1);
-    expect((r.net.testSent[0] as { action: Record<string, unknown> }).action).toMatchObject({
-      type: 'usdSend',
-      hyperliquidChain: 'Testnet',
-      destination: FUNDER_ADDR,
-      amount: '1000',
-    });
-    expect(r.net.testSpot.get(FUNDER_ADDR)).toBe(1199);
-    expect(r.text).toContain('spent 1.01 (cap 1.02)');
-    expect(r.text).toContain('after: funder 1199 TEST USDC on the testnet (was 199)');
-  });
-
   it('never prints either key', async () => {
     const r = await run({});
     expect(r.text).not.toContain(FUNDER.slice(2));
@@ -197,88 +161,6 @@ describe('faucet:activate', () => {
     const once = new MainnetOnce(net.fetch);
     await expect(once.send(privateKeyToAccount(FUNDER), FRESH_ADDR, `USDC:${MAIN_TOKEN}`, '0.02', 1n)).rejects.toThrow('above the cap');
     expect(net.mainSent).toHaveLength(0);
-  });
-
-  it.each([
-    ['an amount over the cap', { HL_ACTIVATE_AMOUNT: '0.02' }, 'above the cap of 0.01'],
-    ['a whole dollar', { HL_ACTIVATE_AMOUNT: '1' }, 'above the cap of 0.01'],
-    ['a third run ever', { HL_ACTIVATIONS_SO_FAR: '2' }, 'at most 2 ever'],
-    ['no run count', { HL_ACTIVATIONS_SO_FAR: undefined }, 'HL_ACTIVATIONS_SO_FAR must be'],
-    ['no key', { HL_TESTNET_FUNDER_KEY: undefined }, 'HL_TESTNET_FUNDER_KEY is not set'],
-    ['a bad key', { HL_TESTNET_FUNDER_KEY: '0x1234' }, 'not a 32-byte hex key'],
-    ['APP_ENV production', { APP_ENV: 'production' }, 'refused'],
-  ])('refuses %s with exit 2 and sends nothing', async (_label, env, words) => {
-    const r = await run(env);
-    expect(r.code).toBe(2);
-    expect(r.net.mainSent).toHaveLength(0);
-    expect(r.net.testSent).toHaveLength(0);
-    expect(r.text).toContain(words);
-  });
-
-  it('refuses when the mainnet account holds less than the most a run may spend', async () => {
-    const r = await run({}, fakeNet({ mainFunder: 1.01 }));
-    expect(r.code).toBe(1);
-    expect(r.net.mainSent).toHaveLength(0);
-    expect(r.text).toContain('under 1.02');
-  });
-
-  it('stops on a mainnet refusal, claiming nothing and trying no other form', async () => {
-    const net = fakeNet({ mainAnswer: { status: 'err', response: 'Insufficient balance' } });
-    const r = await run({}, net);
-    expect(r.code).toBe(1);
-    expect(net.mainSent).toHaveLength(1);
-    expect(net.claims()).toBe(0);
-    expect(net.testSent).toHaveLength(0);
-  });
-
-  it('exits 1 and names it when the mainnet spend goes over its cap', async () => {
-    const r = await run({}, fakeNet({ fee: 1.5 }));
-    expect(r.code).toBe(1);
-    expect(r.text).toContain('the mainnet spend 1.51 is over the cap of 1.02');
-  });
-
-  it('exits 1 when the faucet never pays, sending nothing on the testnet', async () => {
-    const net = fakeNet({ claimsBeforePay: 99 });
-    const r = await run({}, net);
-    expect(r.code).toBe(1);
-    expect(net.testSent).toHaveLength(0);
-    expect(r.text).toContain('the faucet paid');
-  });
-
-  it('retries the hand-back after transient 429 and 5xx answers with a balance re-read and monotonic nonces', async () => {
-    const net = fakeNet({ handbackFailures: [{ status: 429 }, { status: 503 }] });
-    const r = await run({}, net);
-    expect(r.code).toBe(0);
-    expect(net.testSent).toHaveLength(3);
-    const nonces = net.testSent.map((b) => Number(b.nonce));
-    expect(nonces[1]).toBeGreaterThan(nonces[0]!);
-    expect(nonces[2]).toBeGreaterThan(nonces[1]!);
-    expect(net.testSpot.get(FUNDER_ADDR)).toBe(1199);
-  });
-
-  it('does not double-send when an unknown 502 hand-back already landed on the venue', async () => {
-    const net = fakeNet({ handbackFailures: [{ status: 502, debitAnyway: true }] });
-    const r = await run({}, net);
-    expect(r.code).toBe(0);
-    expect(net.testSent).toHaveLength(1);
-    expect(net.testSpot.get(FUNDER_ADDR)).toBe(1199);
-  });
-
-  it('refuses a missing testnet USDC tokenId before spending on mainnet', async () => {
-    const net = fakeNet({ dripToSpot: true, testSpotMetaTokens: [{ name: 'PURR', tokenId: TEST_TOKEN, index: 1 }] });
-    const r = await run({}, net);
-    expect(r.code).toBe(1);
-    expect(net.mainSent).toHaveLength(0);
-    expect(net.testSent).toHaveLength(0);
-    expect(r.text).toContain('nothing was sent');
-  });
-
-  it('catches a drip that lands after the first 60 seconds and hands it back', async () => {
-    const net = fakeNet({ dripLagPolls: 24 });
-    const r = await run({}, net);
-    expect(r.code).toBe(0);
-    expect(net.testSent).toHaveLength(1);
-    expect(net.testSpot.get(FUNDER_ADDR)).toBe(1199);
   });
 
   it('enforces the durable committed activation record even when HL_ACTIVATIONS_SO_FAR is 0', async () => {

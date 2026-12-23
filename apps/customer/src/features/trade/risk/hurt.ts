@@ -1,7 +1,7 @@
 import { liquidationPriceOf, maintenanceMarginOf, type DeductedMarginTier } from '@intafaced/venue-contracts';
 import { SCALE, ZERO, add, dec, ratio, str, sub, times, type Scaled } from '../../../data/decimal';
 import type { ProtectionView, VenueAccountMode, VenueFill, VenueMarket, VenueOrder, VenuePosition } from '../venue-api';
-import { restingExits, samePrice } from '../screen/futures/exit-figures';
+import { restingExits, samePrice, stopWorth, type StopWorth } from '../screen/futures/exit-figures';
 import { liquidationDistance } from '../screen/futures/position-urgency';
 import { lostStop } from '../screen/futures/lost-stop';
 
@@ -209,27 +209,11 @@ export function firstOut(account: HurtAccount): { first: FirstOut | null; unknow
 
 // What closes a position before the exchange does, and what only looks like it.
 
-/**
- * What a stop is worth when the price falls fast. Only `counts` protects: it closes at the market, lives at the exchange, and its price
- * comes before the liquidation. `unsure`: the exchange doesn't say where the liquidation is, so nobody can tell which comes first.
- */
-export type StopWorth = 'counts' | 'late' | 'limit' | 'server' | 'unsure';
-
 export interface Exit {
   readonly price: string;
   readonly size: string;
   readonly by: 'stop' | 'target';
   readonly worth: StopWorth;
-}
-
-const isLimit = (type: string): boolean => /limit/i.test(type);
-
-function comesBefore(position: VenuePosition, price: string): StopWorth {
-  const { liquidationPrice: end } = position;
-  if (!end.known) return end.none ? 'counts' : 'unsure';
-  const [stop, out] = [dec(price), dec(end.value)];
-  if (stop === null || out === null) return 'unsure';
-  return (position.side === 'long' ? stop > out : stop < out) ? 'counts' : 'late';
 }
 
 export function exitsOf(position: VenuePosition, { orders, protections }: Pick<HurtAccount, 'orders' | 'protections'>): Exit[] {
@@ -241,7 +225,7 @@ export function exitsOf(position: VenuePosition, { orders, protections }: Pick<H
       price: order.trigger!.price,
       size: sizeOf(order.remaining),
       by: role === 'stop_loss' ? 'stop' : 'target',
-      worth: isLimit(order.type) ? 'limit' : comesBefore(position, order.trigger!.price),
+      worth: stopWorth(position, order),
     })),
   );
   const followed = (protections ?? []).flatMap((one): Exit[] => {
