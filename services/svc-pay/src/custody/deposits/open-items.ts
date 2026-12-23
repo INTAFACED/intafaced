@@ -11,13 +11,7 @@ import {
   payCustodyOpenItemsInputSchema,
   payCustodyOpenItemsReplySchema,
 } from '@intafaced/contracts/pay-custody-deposit';
-import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
-import { founderProcedure } from '../../namespaces/founder-procedure.js';
-import type { FounderAuthority } from '../../founder-authority.js';
-import { PAY_FOUNDER_ADMIN_DEPOSIT_OPEN_ITEMS_LIST } from '@intafaced/contracts/pay-founder-admin-procedures';
-import { mountRecord } from '@intafaced/contracts/procedure-mount';
-import { payRefusal } from '../../record-refusal.js';
 
 const HELD = [...PAY_CUSTODY_DEPOSIT_HELD_STATUSES];
 
@@ -109,27 +103,4 @@ function toItem(row: ItemRow): PayCustodyOpenItem {
     reason: row.reason,
     detectedAt: row.detected_at.toISOString(),
   };
-}
-
-export interface DepositOpenItemsMountDeps {
-  readonly sql: Sql;
-}
-
-export function createDepositOpenItemsRouter(deps: DepositOpenItemsMountDeps & { founderAuthority: FounderAuthority }) {
-  const founder = founderProcedure(deps.founderAuthority);
-  const items = new CustodyOpenItems(deps);
-  return router({
-    list: mountRecord(
-      PAY_FOUNDER_ADMIN_DEPOSIT_OPEN_ITEMS_LIST,
-      async ({ input }) => {
-        try {
-          return await items.list(input);
-        } catch (error) {
-          if (error instanceof TRPCError) throw error;
-          throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'pay.custody_open_items_unavailable', cause: error });
-        }
-      },
-      { refusalOf: payRefusal, founder },
-    ),
-  });
 }

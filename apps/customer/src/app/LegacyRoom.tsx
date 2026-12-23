@@ -20,11 +20,6 @@ function isBankRoom(path: string): boolean {
   return !/^\/bank\/ramps(?:\/|$)/.test(pathname);
 }
 
-function isPayRoom(path: string): boolean {
-  const pathname = path.split(/[?#]/)[0] ?? path;
-  return pathname.startsWith('/pay/');
-}
-
 function roomFrame(area: LegacyArea, path: string, desktop: boolean): string | null {
   const route = (path.split('?')[0] ?? path).replace(/(.)\/$/, '$1');
   const room = findRoom(route);
@@ -32,7 +27,6 @@ function roomFrame(area: LegacyArea, path: string, desktop: boolean): string | n
   if (desktop && room?.ownDesktopFrame) return null;
   if (room?.kit) return 'desk-room';
   if (area === 'money' && isBankRoom(path)) return 'bank-room';
-  if (area === 'pay') return isPayRoom(path) ? 'pay-room' : 'if-business';
   return 'desk-room';
 }
 

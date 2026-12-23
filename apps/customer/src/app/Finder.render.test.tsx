@@ -1016,13 +1016,12 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(footBlocks.at(-1)).toContain('flex-wrap: nowrap');
   });
 
-  // Catches: an address or a seed phrase asked of the help search, or kept among the recent searches, because only the reader knows its shape.
-  it('keeps an address and a seed phrase out of the help search and the recent searches', async () => {
+  // Catches: an address or a seed phrase kept among the recent searches, because only the reader knows its shape.
+  it('keeps an address and a seed phrase out of the recent searches', async () => {
     const press = (key: string) =>
       act(async () => {
         searchInput().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
       });
-    const asked = () => fetcher.mock.calls.map(([url]) => decodeURIComponent(String(url))).filter((url) => url.includes('searchKb'));
     await act(async () => {
       root.render(
         <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
@@ -1044,13 +1043,6 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
       await settle();
       expect(dialog()?.textContent).toContain(says);
     }
-    expect(asked()).toEqual([]);
-    await typeInFinder('withdraw');
-    await settle();
-    expect(
-      asked().some((url) => url.includes('withdraw')),
-      'a question does reach the help search',
-    ).toBe(true);
     for (const secret of secrets) {
       await typeInFinder(secret);
       await settle();

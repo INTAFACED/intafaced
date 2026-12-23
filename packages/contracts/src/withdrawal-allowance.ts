@@ -5,7 +5,6 @@ const amount = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amounts are unsigned deci
 const figures = z.object({ perTx: amount, rolling24h: amount }).strict();
 
 export const withdrawalAllowanceInputSchema = z.object({ userId: z.string().guid(), assetId: assetIdSchema.min(1).max(16) }).strict();
-export type WithdrawalAllowanceInput = z.infer<typeof withdrawalAllowanceInputSchema>;
 
 export const withdrawalAllowanceSchema = z
   .object({
