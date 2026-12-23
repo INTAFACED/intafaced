@@ -903,7 +903,7 @@ export function CloseControl({
   const lost = useLostCloses(owner, position);
   const [settled, setSettled] = useState<readonly { readonly close: LostClose; readonly order: VenueOrder }[]>([]);
   const [byHold, setByHold] = useState(false);
-  const [letGo, setLetGo] = useState(false);
+  const [stopped, setStopped] = useState(false);
   const saidNow = result?.result.kind === 'unknown' || result?.result.kind === 'waiting' ? result.key : null;
 
   async function readPosition(was: VenuePosition): Promise<'open' | 'gone' | 'unread'> {
@@ -948,11 +948,14 @@ export function CloseControl({
       }
     },
     check: async (was) => {
-      const found = await readPosition(was.position);
+      const [found, price] = await Promise.all([readPosition(was.position), byHold ? insideWorst(was) : ('same' as const)]);
       if (found === 'gone') return { why: t('Close gone') };
-      if (found === 'unread') return old ? { why: t('Close unread') } : 'same';
+      if (found === 'unread') return old || byHold ? { why: t('Close unread') } : 'same';
       if (parseAmount(held.current.position.size) !== parseAmount(was.position.size)) return 'changed';
-      return byHold ? insideWorst(was) : 'same';
+      if (!byHold || price !== 'same') return price;
+      // A finger already lifted on a busy page is heard before this goes on.
+      await new Promise((resolve) => setTimeout(resolve));
+      return press.holds() ? 'same' : 'changed';
     },
     differs: (was, now) => was.intent.amount !== now.intent.amount,
     send: async (facts) => {
@@ -976,7 +979,7 @@ export function CloseControl({
   function reviewClose() {
     if (!market || part === null) return;
     setProblem(null);
-    setLetGo(false);
+    setStopped(false);
     setSettled([]);
     held.current = { position, asOf: figuresAsOf };
     void review.open({ market, part });
@@ -1044,19 +1047,25 @@ export function CloseControl({
       setByHold(holdSends);
       reviewClose();
     },
-    onLetGo: () => {
+    onStop: () => {
       review.close();
-      setLetGo(true);
+      setStopped(true);
     },
   });
   const ready = byHold ? review.shown : null;
+  /** A hold sends only what its row says. An unanswered close, another size or another share there says something else. */
+  const rowDiffers =
+    ready !== null && (lost.length > 0 || ready.part !== part || parseAmount(ready.position.size) !== parseAmount(position.size));
   /** What a person has to see before it is sent: a changed size, a lost close that goes again, a refusal, a session to start. */
   const needsLook =
-    ready !== null && (review.changed || ready.sentBefore || ready.small !== null || ready.preview === null || sessionFirst);
-  useWhenSet(needsLook ? ready : null, () => {
+    ready !== null && (review.changed || rowDiffers || ready.sentBefore || ready.small !== null || ready.preview === null || sessionFirst);
+  const toReview = () => {
     press.end();
     setByHold(false);
-  });
+  };
+  useWhenSet(needsLook ? ready : null, toReview);
+  /** At the venue's request limit the row says that the review opens by itself, so it does. */
+  useWhenSet(byHold ? waiting : null, toReview);
   /** While a held close is checked nobody waits to confirm, so the review's words about that are left out. */
   const reviewSays = byHold && review.stage === 'checking' ? null : review.problem;
   const stopsHold = press.held ? (problem ?? reviewSays) : null;
@@ -1117,6 +1126,8 @@ export function CloseControl({
     );
   }
   const holding = holdSays();
+  /** How far the button is filled: while the figures can be read, while the last look runs, and full once the close is sent. */
+  const filled = review.stage === 'sending' ? 'sent' : review.stage === 'checking' ? 'check' : 'read';
 
   const notes = (
     <>
@@ -1125,9 +1136,9 @@ export function CloseControl({
           {t('Close reading')}
         </p>
       ) : null}
-      {letGo ? (
+      {stopped ? (
         <CloseSays className="lt-quiet" role="status" data-testid="venue-close-let-go">
-          {t('Hold let go')}
+          {t('Hold stopped')}
         </CloseSays>
       ) : null}
       {waiting !== null ? (
@@ -1328,7 +1339,7 @@ export function CloseControl({
             <Button
               tone="secondary"
               className="xd-hold"
-              data-holding={(press.held && ready !== null) || undefined}
+              data-hold={holding === null || reading ? undefined : filled}
               title={holdSends ? t('Hold hint') : undefined}
               disabled={market === null || part === null || (!press.held && (waiting !== null || reading)) || review.stage === 'sending'}
               {...press.keys}

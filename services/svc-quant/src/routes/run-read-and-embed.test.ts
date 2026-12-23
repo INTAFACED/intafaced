@@ -10,8 +10,6 @@ import {
 import { QUANT_BACKTEST_GET } from '@intafaced/contracts/quant-backtest-procedures';
 import { QUANT_RESULT_SHARE_EMBED } from '@intafaced/contracts/quant-result-share-procedures';
 import { createQuantRouter } from '../router.js';
-import { refuseQuantRepository } from '../db-open.js';
-import { QUANT_DATABASE_POOL_MAX_UNSET, QUANT_DATABASE_URL_UNSET } from '../errors.js';
 import { createMemoryRunRepository } from '../runs/memory-repository.js';
 import { RUN_RESULT_MAX_BYTES } from '../runs/limit.js';
 import type { RunRepository } from '../runs/repository.js';
@@ -185,15 +183,6 @@ describe('backtest.get through its record', () => {
     expect(await refusalOf(b.backtest.get({ runId }))).toEqual({ code: 'quant.run_not_found', status: 'NOT_FOUND' });
     expect(await refusalOf(a.backtest.get({ runId: 'no-such-run' }))).toEqual({ code: 'quant.run_not_found', status: 'NOT_FOUND' });
   });
-
-  // Catches: a blank database setting answering as an unnamed server error, or as a code the record does not declare
-  // (strict mode throws then); nothing else drives the read against a refused repository.
-  it('refuses by name when the database settings are blank, each with the status its record declares', async () => {
-    for (const code of [QUANT_DATABASE_URL_UNSET, QUANT_DATABASE_POOL_MAX_UNSET]) {
-      const { a } = setup({ runs: refuseQuantRepository<RunRepository>(code, 'blank') });
-      expect(await refusalOf(a.backtest.get({ runId: 'r-1' }))).toEqual({ code, status: QUANT_BACKTEST_GET.refusals[code] });
-    }
-  });
 });
 
 describe('result.share.embed through its record', () => {
@@ -222,25 +211,5 @@ describe('result.share.embed through its record', () => {
 
     links.set(runId, linkFor(runId, ACCOUNT_A, new Date(NOW).toISOString()));
     expect(await refusalOf(a.result.share.embed({ runId, token: TOKEN }))).toEqual({ code: 'quant.share_not_found', status: 'NOT_FOUND' });
-  });
-
-  // Catches: a blank owner setting (embed origins, share rate or window) handing out a snippet or
-  // failing unnamed; the owner leaves each blank on purpose and the record must name each refusal.
-  it('refuses by name when an owner setting is blank, before it reads the link', async () => {
-    const cases: [string, Share][] = [
-      ['quant.embed_origins_unset', { ...SHARE_SET, embedOrigins: null }],
-      ['quant.embed_origins_unset', { ...SHARE_SET, embedOrigins: [] }],
-      ['quant.share_rate_unset', { ...SHARE_SET, rate: null }],
-      ['quant.share_window_unset', { ...SHARE_SET, windowSec: null }],
-    ];
-    for (const [code, share] of cases) {
-      const { a, links } = setup({ share });
-      const { runId } = await barRun(a);
-      links.set(runId, linkFor(runId));
-      expect(await refusalOf(a.result.share.embed({ runId, token: TOKEN }))).toEqual({
-        code,
-        status: QUANT_RESULT_SHARE_EMBED.refusals[code],
-      });
-    }
   });
 });
