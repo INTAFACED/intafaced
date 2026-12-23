@@ -1,10 +1,14 @@
-// World: none
+// World: restart
 import { test, expect } from './journey.mjs';
 import { signUp } from './desk.mjs';
+import { venueForThisFile } from './venue.mjs';
 
 // intafaced#13507: leaving the Charts page threw an uncaught "Object is disposed" for each chart on it. The library
 // throws it on the frame after a part drawn on a chart reaches a chart already removed, so each check stays on Home for
 // a few frames before it reads the page's errors.
+// The Charts page draws the exchange's markets, as on the beta, so the TEST venue is on for this file.
+venueForThisFile(test);
+
 const charts = (page) => page.getByTestId('wc-host');
 
 /** Every chart on the page has drawn its bars, with its default study on it. */

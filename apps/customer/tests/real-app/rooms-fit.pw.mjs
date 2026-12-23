@@ -1,6 +1,7 @@
-// World: none
+// World: restart
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
+import { venueForThisFile } from './venue.mjs';
 
 // Rooms whose live data can draw them wider than a phone, or with text a person can't read, where the look gate's
 // fixtures show neither. One test per room, signed in as a verified TEST person, so each room is measured as that person
@@ -116,22 +117,20 @@ function overlapsInPage() {
 }
 
 // The rooms that drew the most overlapping text on a phone, signed in, on the running stack.
-for (const path of [
-  '/support',
-  '/trade/spot/BTC-USDT',
-  '/charts',
-  '/money/pnl',
-  '/trade/screener',
-  '/uc/safe/compromised',
-  '/bank/cards',
-]) {
+const noTextOverText = (path) =>
   test(`rooms fit: ${path} draws no text over other text on a phone`, async ({ page }) => {
     await page.setViewportSize(PHONE);
     await signIn(page, who);
     await open(page, path);
     expect(await page.evaluate(overlapsInPage), `${path} text drawn over other text at 390px`).toEqual([]);
   });
-}
+for (const path of ['/support', '/trade/spot/BTC-USDT', '/money/pnl', '/trade/screener', '/uc/safe/compromised', '/bank/cards'])
+  noTextOverText(path);
+// The Charts page draws the exchange's markets, as on the beta, so the TEST venue is on for this room.
+test.describe(() => {
+  venueForThisFile(test);
+  noTextOverText('/charts');
+});
 
 /**
  * Colours that are no kit role token's value, each once drawn in these rooms on the running stack. Each
