@@ -440,7 +440,10 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       target: Dec | 'none';
       /** Waits until the market gets there. */
       when?: Dec;
-      /** `rests` when absent. */
+      /**
+       * `rests` when absent. `maker only` is "post only": for a limit, and refused when it would trade at once. Where `mode` is `test` the
+       * engine doesn't offer `now or never` and `until` yet: it refuses them in words, so a screen leaves them out there.
+       */
       lasts?: 'rests' | 'now or never' | 'maker only' | { until: Time };
       closesOnly?: boolean;
       /** How far a market order may run from the best price, as a share. The person's own setting when absent. */
@@ -717,7 +720,11 @@ export interface Plug {
   /** What a watched account made in a range by the exchange's own books, before its parts are read. */
   gained?(range: Range): Live<{ total: Dec; way: readonly Point[] }>;
   holds: Live<readonly Hold[]>;
-  /** What became of an order that had no answer, the newest first. Also of one that was sent on another page of the app. */
+  /**
+   * What became of an order that had no answer, the newest first. Also of one that was sent on another page of the app. Watch it for as long
+   * as you show it: what a screen showed for three seconds counts as heard. Without that, the next review of the same kind is refused once
+   * and says it, so that nobody sends an order again that did arrive.
+   */
   told?: Live<readonly Told[]>;
   watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void };
 

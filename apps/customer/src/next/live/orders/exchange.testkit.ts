@@ -73,6 +73,8 @@ export function exchange() {
     taker: '4.5',
     /** How many reads still show a position after it closed. */
     slow: 0,
+    /** How many reads of its fills don't show the last ones yet. */
+    fillsBehind: 0,
     submits: 0,
     /** What happens at the exchange while an action is on its way to it. */
     onTheWay: null as null | (() => void),
@@ -98,6 +100,7 @@ export function exchange() {
     const amount = o.reduceOnly ? min(most, open) : most;
     if (amount <= ZERO) return o;
     const is = was + way * amount;
+    const before = entry.get(o.symbol) ?? ZERO;
     if (was === ZERO || was > ZERO !== is > ZERO) entry.set(o.symbol, at);
     else if (abs(is) > abs(was)) entry.set(o.symbol, (abs(was) * entry.get(o.symbol)! + amount * at) / abs(is));
     size.set(o.symbol, is);
@@ -108,8 +111,9 @@ export function exchange() {
       side: o.side,
       amount: str(amount),
       price: str(at),
-      positionBefore: str(abs(was)),
-      realisedPnl: '0',
+      venueClientOrderId: o.venueClientOrderId,
+      positionBefore: str(was),
+      realisedPnl: open === ZERO ? null : str(was > ZERO ? times(sub(at, before), amount) : times(sub(before, at), amount)),
       venueFee: str((value * 45n) / 100_000n),
       builderFee: str(value / 10_000n),
       filledAt: now(),
@@ -188,6 +192,7 @@ export function exchange() {
     const meets = side === 'buy' ? best(symbol).ask : best(symbol).bid;
     const limit = dec(intent.price)!;
     const crosses = side === 'buy' ? limit >= meets : limit <= meets;
+    if (intent.timeInForce === 'ALO' && crosses) return refusal('venue_rejected', 'Post only order would have immediately matched');
     const part = fault === 'nothing' || !crosses ? ZERO : fault === 'half' ? roundLot(amount / 2n, symbol) : amount;
     let done = trade(o, meets, part);
     if (intent.timeInForce === 'IOC' && live(done)) done = { ...done, status: 'canceled', remaining: '0' };
@@ -295,7 +300,7 @@ export function exchange() {
         maxLeverageBps: 500_000,
         marginModes: ['cross', 'isolated'],
         orderTypes: ['market', 'limit'],
-        timeInForce: ['GTC', 'IOC'],
+        timeInForce: ['GTC', 'IOC', 'ALO'],
         triggerSources: ['mark'],
         marginAssets: ['USDC'],
         mark: { known: true, value: str(price.get(one.symbol)!) },
@@ -315,7 +320,11 @@ export function exchange() {
       }),
     positions: read(positions),
     openOrders: read(() => [...orders.values()].filter(live)),
-    fills: read(() => fills),
+    fills: async (_owner: string, since: string) => {
+      const hidden = state.fillsBehind > 0 ? 1 : 0;
+      state.fillsBehind -= hidden;
+      return as(fills.slice(0, fills.length - hidden).filter((one) => String(one.filledAt) >= since));
+    },
     fundingPayments: read(() => []),
     entryExits: async () => ok({ exits: [] }),
     accountSummary: read(() => ({

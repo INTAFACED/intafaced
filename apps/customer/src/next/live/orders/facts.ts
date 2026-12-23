@@ -16,6 +16,7 @@ import {
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { OwedExit } from './guards';
 import { soFar, type SoFar } from './so-far';
+import { tradesOf } from '../trades-of';
 import { refusedAs, type Refusal } from './words';
 
 /** No market order on a price older than this. */
@@ -98,6 +99,42 @@ export async function readSoFar(
     if (found) return found;
   }
   return null;
+}
+
+const LOOKS = 3;
+/**
+ * What each trade earned that these orders just ended, by its market: the figure that its line in the list of trades shows, from the
+ * exchange's own fills and funding. Its list can run a moment behind its answer. A trade that it doesn't show in time isn't in the map.
+ */
+export async function readResults(
+  venue: Pick<VenueApi, 'fills' | 'fundingPayments'>,
+  owner: string,
+  closes: readonly { readonly market: string; readonly orders: readonly string[] }[],
+): Promise<Map<string, string>> {
+  const results = new Map<string, string>();
+  let back = 0;
+  for (let look = 0; look < LOOKS; look += 1) {
+    const since = new Date(Date.now() - BACK_MS[back]!).toISOString();
+    const [fills, payments] = await Promise.all([venue.fills(owner, since), venue.fundingPayments(owner, since)]);
+    let older = false;
+    if (fills.ok && payments.ok) {
+      const trades = tradesOf(fills.data.value, payments.data.value, new Map());
+      for (const { market, orders } of closes) {
+        const ids = orders.map((id) => id.toLowerCase());
+        const last = fills.data.value
+          .filter((one) => one.symbol === market && ids.includes(one.venueClientOrderId?.toLowerCase() ?? ''))
+          .reduce((latest, one) => Math.max(latest, Date.parse(one.filledAt)), 0);
+        const trade = last > 0 ? trades.find((one) => one.market === market && one.closedAt === last) : undefined;
+        if (trade) results.set(market, trade.result);
+        // It closed, and it began before what was read.
+        else if (last > 0 && back + 1 < BACK_MS.length) older = true;
+      }
+    }
+    if (results.size === closes.length || look === LOOKS - 1) break;
+    if (older) back += 1;
+    else await new Promise((resolve) => setTimeout(resolve, 700));
+  }
+  return results;
 }
 
 const valueOf = <T>(answer: ApiResult<{ value: T }>): T | null => (answer.ok ? answer.data.value : null);

@@ -125,7 +125,7 @@ function notYet(draft: Open): string | null {
   if (draft.closesOnly) return 'To make a position smaller, close a part of it.';
   if (draft.size.in === 'free')
     return "A share of what is free isn't possible here yet. Set the size in coins, by its value or by what it may lose.";
-  if (draft.lasts !== undefined && draft.lasts !== 'rests')
+  if (draft.lasts !== undefined && draft.lasts !== 'rests' && draft.lasts !== 'maker only')
     return 'An order rests here until it fills or you cancel it. Nothing else is possible here yet.';
   return null;
 }
@@ -297,6 +297,17 @@ export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Ju
   // The stop and the target.
   const meets = best ? (side === 'buy' ? best.ask : best.bid) : mark;
   const rests = draft.kind === 'limit' && price !== null && limitRests(side, 'GTC', price, meets);
+  if (draft.lasts === 'maker only') {
+    if (draft.kind !== 'limit')
+      stops('price', 'next.post_needs_price', "A market order trades at once, so it can't be post only. Set a price for it.");
+    else if (!market.timeInForce.includes('ALO')) stops('price', 'next.post_not_offered', `Post only isn't possible in ${coin}.`);
+    else if (price !== null && !rests)
+      stops(
+        'price',
+        'next.post_would_trade',
+        `At ${shown(price)} it would trade at once, and post only means that it waits. Set a price ${side === 'buy' ? 'below' : 'above'} ${shown(meets!)}.`,
+      );
+  }
   const against = rests ? price : mark;
   const exits: ExitLeg[] = [];
   for (const [kind, at] of [
