@@ -969,6 +969,49 @@ fn with_the_risk_sweep_switched_off_neither_the_timer_nor_staff_can_sell_collate
     assert_eq!(liquidation_rows(&k, &o.loan.id), 0);
 }
 
+#[test]
+fn every_staff_door_that_moves_loan_money_or_a_rate_wants_a_second_person() {
+    let Some(mut k) = kit() else { return };
+    k.settings.risk_sweep_enabled = true;
+    let now = live(&k);
+    let o = seize_seed(&k, now);
+    k.prices.btc("5200");
+    let posted = k.ledger.journal().len();
+    let door = k.door();
+    let loan = obj(&[("loanId", Json::str(o.loan.id.clone()))]);
+    let doors = [
+        ("ops.seizeLoan", loan.clone()),
+        ("ops.abandonPendingLoan", loan),
+        (
+            "ops.fundLoanReserve",
+            obj(&[
+                ("debtAssetId", Json::str("USDT")),
+                ("fundingId", Json::str("f-alone")),
+                ("amount", Json::str("1")),
+            ]),
+        ),
+        (
+            "ops.setLoanProductRate",
+            obj(&[
+                ("productId", Json::str(o.loan.product_id.clone())),
+                ("fromAprBps", Json::int(o.loan.apr_bps)),
+                ("aprBps", Json::int(o.loan.apr_bps + 100)),
+                ("reason", Json::str("TEST: one person alone")),
+            ]),
+        ),
+    ];
+    for (path, input) in doors {
+        let a = call(&door, loans_kit::OPERATOR, OPS, path, &input);
+        assert_eq!(a.cause(), "action_approval.missing", "{path}");
+    }
+    assert_eq!(k.ledger.journal().len(), posted);
+    assert_eq!(k.status(&o.loan.id), "active");
+    assert_eq!(
+        k.count("SELECT count(*) FROM bank.loan_product_rate_changes"),
+        0
+    );
+}
+
 fn seed_product(k: &Kit) -> Product {
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "1");
