@@ -187,6 +187,9 @@ test('when the past prices don’t come it asks again, and in the end it rings r
   expect(night.read().watch.log.at(-1)?.words).toMatch(/^Nobody traded BTC /);
 });
 
+/** The last hour before "back at 07:00": it lies in the night in every time zone this may run in. */
+const justBeforeBack = (atMs: number) => new Date(atMs).getHours() === 6;
+
 test('a ring that no longer stands in for a stop says so once, and never looks good again while the past nights are worked out anew', async () => {
   goToBed();
   // The past nights arrive: on each of them the price fell through the ring and the forced close within the hour.
@@ -196,7 +199,7 @@ test('a ring that no longer stands in for a stop says so once, and never looks g
     openMs: first + i * HOUR,
     open: flat,
     high: flat,
-    low: i % 24 === 4 ? parse('37500') : flat,
+    low: justBeforeBack(first + i * HOUR) ? parse('37500') : flat,
     close: flat,
   }));
   await after(3_000);
@@ -296,7 +299,7 @@ test('money that comes in lets the past nights be worked out again', async () =>
     openMs: first + i * HOUR,
     open: flat,
     high: flat,
-    low: i % 24 === 4 ? parse('37500') : flat,
+    low: justBeforeBack(first + i * HOUR) ? parse('37500') : flat,
     close: flat,
   }));
   await after(3_000);
