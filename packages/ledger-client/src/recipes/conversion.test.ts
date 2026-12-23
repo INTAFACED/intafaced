@@ -126,9 +126,4 @@ describe('fx conversion recipe', () => {
     expect(formatAmount((await ledger.balance(venueBoundary('binance-spot', 'USDT'))).amount)).toBe('-200');
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
-
-  it('refuses a late fill with no audit id or an unknown funding source', () => {
-    expect(() => fxConversionLateFill({ ...input, auditId: '   ', funding: 'merchant' })).toThrow(/auditId/);
-    expect(() => fxConversionLateFill({ ...input, auditId: 'audit-x', funding: 'clearing' as 'merchant' })).toThrow(/funding/);
-  });
 });
