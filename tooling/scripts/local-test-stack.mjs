@@ -71,7 +71,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { apiSecurityHeaders, securityHeaders, signingSecurityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
+import {
+  apiSecurityHeaders,
+  lookSecurityHeaders,
+  securityHeaders,
+  signingSecurityHeaders,
+} from '../../apps/customer/deployment/render-security-headers.mjs';
 import { APEX_DESCRIPTOR_PATH, APEX_PRODUCT } from '../../apps/customer/deployment/host-dispatch.mjs';
 import { anvilBin, chainRecordPath, chainStatus, CHAIN_PORTS, GATE_URL, runSeedScript, TEST_CHAIN_ID } from './local-test-chain.mjs';
 import {
@@ -3075,6 +3080,18 @@ function serveSigningPage(site, req, res) {
   res.end(req.method === 'HEAD' ? undefined : fs.readFileSync(file));
 }
 
+/** /walk-away as nginx.conf serves it: the page by its one name, a 404 for any other, and never the app. */
+function serveWalkAwayPage(dist, rel, req, res) {
+  const file = path.join(dist, 'walk-away.html');
+  if (rel !== 'walk-away' || !fs.existsSync(file)) {
+    res.writeHead(404, lookSecurityHeaders());
+    return void res.end();
+  }
+  const html = fs.readFileSync(file);
+  res.writeHead(200, { ...lookSecurityHeaders(), 'content-type': MIME['.html'], 'content-length': html.length });
+  res.end(req.method === 'HEAD' ? undefined : html);
+}
+
 const API_SECURITY = apiSecurityHeaders();
 const HL_TESTNET_READ_ORIGIN = 'https://api.hyperliquid-testnet.xyz';
 const CSP_REPORT_PATH = '/__csp-report';
@@ -3273,6 +3290,7 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     const rel = path.normalize(decoded).replace(/^([/\\])+/, '');
     const file = path.join(dist, rel);
     if (rel.split(path.sep).some((seg) => seg.startsWith('.'))) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
+    if (site === SITES.customer && /^walk-away(?:\.html)?(?:\/|$)/.test(rel)) return serveWalkAwayPage(dist, rel, req, res);
     let target = null;
     if (insideDir(dist, file) && rel !== '' && rel !== 'index.html' && rel !== 'sign.html') {
       try {

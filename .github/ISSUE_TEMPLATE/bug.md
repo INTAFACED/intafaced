@@ -7,6 +7,7 @@ assignees: ''
 ---
 
 <!-- Title: the area and the symptom, in plain words. Never a guessed cause. -->
+<!-- This repository is public. A security hole or a way to lose money goes in the private INTAFACED/project-state, never here. -->
 
 ## Seen
 

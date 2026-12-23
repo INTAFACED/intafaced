@@ -53,6 +53,7 @@ export function publicMarkets(states: VenueMarketStates, tickers: VenueTickersRe
       marginModes: [],
       makerFeeBps: UNKNOWN,
       takerFeeBps: UNKNOWN,
+      feeTerms: m.feeTerms,
       listedBy: UNKNOWN,
       oracleRule: UNKNOWN,
       markRule: UNKNOWN,

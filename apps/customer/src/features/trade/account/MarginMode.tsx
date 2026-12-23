@@ -3,6 +3,7 @@ import { Button } from '@intafaced/ui/lit';
 import { draftId, keys, type AsOf, type VenueAccountSummary } from '../venue-api';
 import { useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { CROSS_READ_DEADLINE_MS, crossSwitchRefusal, readCrossPlan, type CrossPlan, type CrossTarget } from './margin-mode';
+import { deskName } from '../venue/desk-name';
 import { marginModeCopy } from './margin-mode-copy';
 import { usePreferences } from '../../../shared/preferences';
 import { clockTime } from '../../../shared/time';
@@ -200,8 +201,8 @@ function SignedLine({ t, results, venue }: { t: T; results: { symbol: string; re
       data-accepted={all ? 'true' : 'false'}
     >
       {all
-        ? t('switched', { venue, markets: results.map((r) => r.symbol).join(', ') })
-        : t('switchRefused', { venue, symbol: failed?.symbol ?? '', detail: failed ? detail(failed.result) : '' })}
+        ? t('switched', { venue, markets: results.map((r) => deskName(r.symbol)).join(', ') })
+        : t('switchRefused', { venue, symbol: failed ? deskName(failed.symbol) : '', detail: failed ? detail(failed.result) : '' })}
     </p>
   );
 }
@@ -261,7 +262,7 @@ function CrossAnswer({
           <ul data-testid="margin-mode-targets">
             {plan.targets.map((target) => (
               <li key={target.symbol} data-symbol={target.symbol} data-leverage-bps={target.leverageBps}>
-                {t('targetLine', { symbol: target.symbol, leverage: times(target.leverageBps) })}
+                {t('targetLine', { symbol: deskName(target.symbol), leverage: times(target.leverageBps) })}
               </li>
             ))}
           </ul>

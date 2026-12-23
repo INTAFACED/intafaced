@@ -4,6 +4,7 @@ import {
   ApproveBuilderFeeTypes,
   CreateSubAccountRequest,
   SendAssetTypes,
+  SendToEvmWithDataTypes,
   SpotSendTypes,
   SubAccountTransferRequest,
   UpdateIsolatedMarginRequest,
@@ -25,6 +26,7 @@ export class SigningCrossCheckError extends Error {
 
 const LIBRARY_TYPES: Readonly<Record<string, Record<string, readonly { name: string; type: string }[]>>> = {
   'HyperliquidTransaction:Withdraw': Withdraw3Types,
+  'HyperliquidTransaction:SendToEvmWithData': SendToEvmWithDataTypes,
   'HyperliquidTransaction:UsdSend': UsdSendTypes,
   'HyperliquidTransaction:SpotSend': SpotSendTypes,
   'HyperliquidTransaction:SendAsset': SendAssetTypes,

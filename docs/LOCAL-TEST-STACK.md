@@ -6,8 +6,8 @@ Open http://localhost:3210 for passkeys (bound to a hostname); http://127.0.0.1:
 
 - `LOCAL_STACK_S2S=dual` needs a stopped stack; `keypair` is refused because `local:fund` and the seeds sign with the shared secret. With keys on, an operator's KYC review is refused (`auth.kyc_agent_refused`), so most journeys fail at step one.
 - `LOCAL_STACK_STATE=<absolute path>` selects another state folder; use it for every later command.
-- Up to four stacks, one per checkout (`LOCAL_STACK_SLOT=<0-3>`); a cold start needs about 5.5 GB and 4 cores, so start them one after another.
-- `LOCAL_STACK_CUSTODY_LAYER=off` starts with `LEDGER_CUSTODY_LAYER` off (beta and launch-desk CI shards, #11019, #11077; the launch build, OWNER 226, OWNER 288, `docs/adr/2026-11-10-launch-money-model.md`). svc-ledger refuses to boot it off on a book holding a customer balance (`ledger.custody_layer_open_balances`): switch only onto a fresh database. Then `local:fund <person>` refuses (exit 3, `local_test.custody_layer_off`; the tools follow the switch recorded in `run/processes.json` (`local-test-stack.mjs custody`), not their own environment), the living test market does not start, the seed leaves out earn pools and loan products, and Edge's kill-state file is written once as an explicit all-on list (without it Edge halts every module).
+- One stack per checkout. An agent gets slots 0 and 1 only (`LOCAL_STACK_SLOT`), never on a Mac, and only for a change a person can see (`tooling/scripts/stack-rule.mjs`). One takes about 6.5 GB (`tooling/scripts/stack-slots.json`), so start them one after another.
+- `LOCAL_STACK_CUSTODY_LAYER=off` starts with `LEDGER_CUSTODY_LAYER` off (beta, launch-desk CI shards and the launch build, `docs/adr/2026-11-10-launch-money-model.md`). svc-ledger refuses to boot it off on a book holding a customer balance (`ledger.custody_layer_open_balances`): switch only onto a fresh database. Then `local:fund <person>` refuses (exit 3, `local_test.custody_layer_off`; the tools follow the switch recorded in `run/processes.json` (`local-test-stack.mjs custody`), not their own environment), the living test market does not start, the seed leaves out earn pools and loan products, and Edge's kill-state file is written once as an explicit all-on list (without it Edge halts every module).
 - `/ws` has the owner's limits blank, so streams refuse by `ws.*_unset`.
 
 ## Check your own journey
@@ -16,16 +16,15 @@ A builder may run its own stack before pushing. A local pass never counts: a ste
 
 ## Every Customer door is reachable
 
-`pnpm local:stack:test` fails if an Edge route or Customer module points at a service the stack neither starts nor lists with a reason in `EDGE_ABSENT`. Not connected on purpose:
+Not connected on purpose:
 
-| Door               | Not connected             | Why                                                                                                                                                                         |
-| ------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Navigator / Agents | Model provider            | `AGENTS_PROVIDER=mock`; metering at labelled TEST rates charges TEST USDT (OWNER 107).                                                                                      |
-| P2P                | Offer caps                | Owner-unpublished, unset. `P2P_FEE_BPS=0` is a LOCAL TEST free cut. `LOCAL_TEST_KMS=1` seals instrument details; unset, a sealed row refuses `p2p.instrument_kms_required`. |
-| Notifications      | Email, push, SMS          | No gateway; the in-app inbox works.                                                                                                                                         |
-| Quant              | Data lake, venue vault    | Not connected.                                                                                                                                                              |
-| Token              | Emissions, yield, buyback | Background jobs off.                                                                                                                                                        |
-| Protocol           | Chain node                | `PROTOCOL_RPC_URL` closed port; reads refuse (`rail.crypto`).                                                                                                               |
+| Door               | Not connected          | Why                                                                                                                                                                         |
+| ------------------ | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Navigator / Agents | Model provider         | `AGENTS_PROVIDER=mock`; metering at labelled TEST rates charges TEST USDT (OWNER 107).                                                                                      |
+| P2P                | Offer caps             | Owner-unpublished, unset. `P2P_FEE_BPS=0` is a LOCAL TEST free cut. `LOCAL_TEST_KMS=1` seals instrument details; unset, a sealed row refuses `p2p.instrument_kms_required`. |
+| Notifications      | Email, push, SMS       | No gateway; the in-app inbox works.                                                                                                                                         |
+| Quant              | Data lake, venue vault | Not connected.                                                                                                                                                              |
+| Protocol           | Chain node             | `PROTOCOL_RPC_URL` closed port; reads refuse (`rail.crypto`).                                                                                                               |
 
 Not started: DEX. A start with a new TEST chain empties the Indexer's rows first (a new chain begins at block 0; old rows halt it, `indexer.halted`).
 

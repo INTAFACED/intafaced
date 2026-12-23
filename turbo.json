@@ -451,10 +451,17 @@
     },
     "@intafaced/svc-trade#typecheck": {
       "outputs": [],
-      "dependsOn": ["^build", "@intafaced/i18n#build", "@intafaced/money-math#build", "@intafaced/ui#build"],
+      "dependsOn": [
+        "^build",
+        "@intafaced/account-reader#build",
+        "@intafaced/i18n#build",
+        "@intafaced/money-math#build",
+        "@intafaced/ui#build"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/customer/**",
+        "$TURBO_ROOT$/packages/account-reader/**",
         "$TURBO_ROOT$/packages/i18n/**",
         "$TURBO_ROOT$/packages/money-math/**",
         "$TURBO_ROOT$/packages/ui/**",
@@ -466,6 +473,7 @@
       "outputs": [],
       "dependsOn": [
         "^build",
+        "@intafaced/account-reader#build",
         "@intafaced/auth#build",
         "@intafaced/contracts#build",
         "@intafaced/db#build",
@@ -482,6 +490,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/admin/**",
         "$TURBO_ROOT$/apps/customer/**",
+        "$TURBO_ROOT$/packages/account-reader/**",
         "$TURBO_ROOT$/packages/auth/**",
         "$TURBO_ROOT$/packages/contracts/**",
         "$TURBO_ROOT$/packages/db/**",

@@ -418,6 +418,8 @@ function subOf(line: SourceLine, t: T): string | null {
     case 'withdrawal': {
       const parts: string[] = [];
       if (detail.destination) parts.push(t('To {address}', { address: detail.destination }));
+      if (detail.network) parts.push(t('On {network}', { network: detail.network }));
+      if (detail.slow) parts.push(t(detail.slow === 'late' ? 'Taking longer than usual' : 'No answer yet'));
       parts.push(detail.txHash ? t('Hash {hash}', { hash: detail.txHash }) : t('Hash not known'));
       parts.push(
         detail.fee.known

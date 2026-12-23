@@ -1,0 +1,259 @@
+/** Each position with what stands between it and a forced close: its stops in time, and who shares its money. */
+import type { Missing } from './answer';
+import type { Exit, Facts, Open } from './facts';
+import {
+  HOUR,
+  ONE,
+  abs,
+  div,
+  figures,
+  forcedCloseOf,
+  max,
+  min,
+  mul,
+  parse,
+  sum,
+  toStep,
+  type Amount,
+  type Figures,
+  type Look,
+  type Place,
+  type Pos,
+} from './sums';
+import { MOST, ONE_BY_ONE, behind, stands, takes, type Leg, type Loose, type Sure } from './worst';
+
+/** A stop nearer to the price than this goes off in an ordinary hour, so none is offered. */
+const CLOSE = parse('0.005');
+/** Ten percent is a price of five figures, so a hair less is ten percent too. */
+const ALL_OF_IT = MOST - parse('0.001');
+
+export interface Row extends Leg {
+  open: Open;
+  place: Place;
+  /** The nearer of the forced close worked out for the end of the night and the one the exchange shows now. */
+  forced: Amount | null;
+  /** Null: nothing is missing. */
+  what: Missing | null;
+  /** How much of the position its stops in time cover. */
+  share: Amount;
+  /** The dollars that funding takes until then, at today's rate and price. */
+  hold: Amount;
+  /** Stops that come before the forced close and still don't hold, and how far past their price they do. */
+  fell: readonly Sure[];
+  upTo: Amount | null;
+  /** Its stop goes with a smaller target. */
+  hangs: boolean;
+  /** Only because waiting orders for coins count as paid. */
+  paying: boolean;
+}
+
+export const hoursOf = ({ paid, until }: Facts): number => Math.max(0, Math.floor(until / HOUR) - Math.floor(paid / HOUR));
+const ahead = ({ dir }: Pos | Open, mark: Amount, price: Amount): boolean => price > 0n && (dir === 1 ? price < mark : price > mark);
+
+/**
+ * Stops on the losing side, and those of them that sell at the market whatever happens on the way, the nearest first. Once these close
+ * all of it, one farther away is no longer needed, and then it says nothing about how far the price can go.
+ */
+export function stopsOf(open: Open, mark: Amount): { firm: readonly Exit[]; sure: readonly Exit[] } {
+  const dir = BigInt(open.dir);
+  const firm = open.exits.filter(({ kind, price }) => kind === 'stop' && ahead(open, mark, price));
+  const free = firm
+    .filter((x) => !x.limited && !x.hangs && dir * (x.price - x.worst) >= mul(x.price, ALL_OF_IT))
+    .sort((a, b) => (a.price > b.price === (open.dir === 1) ? -1 : 1));
+  let left = open.size;
+  const sure = free.filter(({ size }) => {
+    const needed = left > 0n;
+    left -= size;
+    return needed;
+  });
+  return { firm, sure };
+}
+
+/** `sums` are those of the whole place. */
+export function rowOf(open: Open, pos: Pos, place: Place, f: Facts, sums: Figures): Row {
+  const market = f.look.market(open.market)!;
+  const price = f.look.live(open.market)!;
+  const { mark } = price;
+  const dir = BigInt(open.dir);
+  const shown = open.forced;
+  const ours = f.money ? forcedCloseOf(place, f.look, pos, sums) : shown;
+  const nearer = open.dir === 1 ? max : min;
+  const forced = ours === null || shown === null ? (ours ?? shown) : nearer(ours, shown);
+  const { firm, sure } = stopsOf(open, mark);
+  // Where the money is shared, a nearer stop can move the forced close away from the next one. That is for the sum of all.
+  const outs = sure.filter((x) => forced === null || (f.money && pos.iso === null) || dir * (x.price - forced) > 0n);
+  const loose = firm.filter((x) => !outs.includes(x));
+  const share = min(ONE, div(sum(outs.map(({ size }) => size)), open.size, 'floor'));
+  const hangs = firm.some((x) => x.hangs);
+  const why = (): Missing => {
+    if (outs.length > 0) return 'small stop';
+    if (sure.length > 0) return 'late stop';
+    if (hangs) return 'unsure stop';
+    return firm.length > 0 ? 'limit stop' : 'no stop';
+  };
+  const hold = mul(mul(open.size, price.index), price.funding) * dir * BigInt(hoursOf(f));
+  return {
+    open,
+    pos,
+    place,
+    market,
+    mark,
+    forced,
+    outs,
+    loose,
+    // One that sells no worse than the price now only helps.
+    other: [...open.other, ...open.exits.filter((x) => !firm.includes(x)).map((x) => ({ ...x, anywhere: false }))].filter(
+      ({ anywhere, worst }) => anywhere || dir * (mark - worst) > 0n,
+    ),
+    what: share === ONE ? null : why(),
+    share,
+    hold,
+    fell: [],
+    upTo: null,
+    hangs,
+    paying: false,
+  };
+}
+
+/** Whoever stands on the same money: a position with margin of its own alone, or all that share the account's. */
+export interface Pot {
+  rows: readonly Row[];
+  /** What all of them take while they stand still, and at their worst. */
+  still: Amount;
+  worst: Amount;
+  /** Behind them, funding paid. */
+  money: Amount;
+  /** What waiting orders for coins have already been counted to take out of it. */
+  spent: Amount;
+}
+export const takesNow = (r: Row): Amount => stands(r, r.mark);
+export const takesAtWorst = (r: Row): Amount => (r.what === null ? takes(r) : takesNow(r));
+export const total = (rows: readonly Row[], of: (r: Row) => Amount): Amount => sum(rows.map(of));
+
+/** `was` is the same place before the night's funding: there the exchange shows its own forced closes. */
+export function potsOf(rows: readonly Row[], place: Place, was: Place, look: Look, spent: Amount): Pot[] {
+  const before = figures(was, look);
+  const mine = rows.filter((r) => r.place === place);
+  const shared = mine.filter((r) => r.pos.iso === null);
+  return [...mine.filter((r) => r.pos.iso !== null).map((r) => [r]), ...(shared.length > 0 ? [shared] : [])].map((pot) => {
+    // Where the exchange shows a forced close that is a little nearer than ours, it is right.
+    const less = pot.reduce((most, r) => {
+      const { open } = r;
+      const ours = forcedCloseOf(
+        was,
+        look,
+        was.pos.find(({ market }) => market === open.market)!,
+        before,
+      );
+      if (open.forced === null || ours === null) return most;
+      return max(most, stands(r, ours) - stands(r, open.forced));
+    }, 0n);
+    return {
+      rows: pot,
+      still: total(pot, takesNow),
+      worst: 0n,
+      money: behind(place, look, pot[0]!.pos) - less,
+      spent: pot === shared ? spent : 0n,
+    };
+  });
+}
+
+/** What the position makes from now when each stop in time fires at its own price: below zero is a loss. */
+export function atStops({ pos, mark, outs }: Row): Amount {
+  let left = pos.size;
+  let made = 0n;
+  for (const { price, size } of outs) {
+    const sold = min(left, size);
+    left -= sold;
+    made += mul(sold, price - mark) * BigInt(pos.dir);
+  }
+  return made;
+}
+
+/** How far past their price its stops may fill until the exchange steps in, while everything else stands still. */
+export function reachOf(r: Row, { still, money }: Pot): Amount {
+  let [low, high] = [0n, MOST];
+  for (let i = 0; i < 8; i += 1) {
+    const middle = (low + high) / 2n;
+    if (still - takesNow(r) + takes(r, middle) <= money) low = middle;
+    else high = middle;
+  }
+  return low;
+}
+
+/** Five percent away, or half the way to the forced close when that is nearer, but no closer than `CLOSE`. Never a step farther: `later` counts on that. */
+function halfway({ market, pos, mark, forced }: Row): Amount | null {
+  const away = max(mul(mark, CLOSE), min(mark / 20n, forced === null ? mark : abs(mark - forced) / 2n));
+  const price = pos.dir === 1 ? toStep(market, mark - away, 'up') : toStep(market, mark + away, 'down');
+  return ahead(pos, mark, price) ? price : null;
+}
+
+export interface Repair {
+  price: Amount;
+  /** It only holds once the stops that are there now are gone: one jump could fill them first, at a worse price. */
+  instead: boolean;
+}
+export interface Repairs {
+  by: ReadonlyMap<Row, Repair>;
+  /** They don't hold when every stop fills at its worst price: for that so much money is missing. */
+  short: Amount | null;
+}
+/** What the person had, where that still works. */
+function had({ pos, mark, open, outs, what }: Row): Amount | null {
+  if (what === 'small stop') return outs.at(-1)?.price ?? null;
+  if (what === 'late stop' || what === 'no stop') return null;
+  return open.exits.find(({ kind, price }) => kind === 'stop' && ahead(pos, mark, price))?.price ?? null;
+}
+/** Each step is a fifth nearer than the one before, and the nearest is half a percent away. */
+const STEPS = 14;
+function priceAt(r: Row, step: number): Amount | null {
+  const { market, pos, mark } = r;
+  const dir = BigInt(pos.dir);
+  const half = halfway(r);
+  if (half === null) return null;
+  const away = max(mul(mark, CLOSE), (abs(mark - half) * 8n ** BigInt(step)) / 10n ** BigInt(step));
+  const price = toStep(market, mark - dir * away, pos.dir === 1 ? 'up' : 'down');
+  const old = had(r);
+  const nearer = old !== null && dir * (old - price) > 0n ? old : price;
+  return ahead(pos, mark, nearer) ? nearer : null;
+}
+/**
+ * The stops that repair everything on the same money, all of them set together: next to the ones that are there, else in place of them.
+ * Where none hold in a crash, it is still better to have some, and the money that is missing.
+ */
+export function repairsOf({ rows, money }: Pot): Repairs {
+  const missing = rows.filter(({ what }) => what !== null);
+  const kept = total(
+    rows.filter(({ what }) => what === null),
+    (r) => takes(r),
+  );
+  const inDanger = (all: readonly Leg[]): Amount => kept + sum(all.map((l) => takes(l))) - money;
+  const legOf = (r: Row, price: Amount, loose: readonly Loose[]): Leg => {
+    // The exchange rounds the last price of a stop, and may round it away from the person.
+    const worst = toStep(r.market, mul(price, ONE - BigInt(r.pos.dir) * MOST), r.pos.dir === 1 ? 'down' : 'up');
+    return { ...r, outs: [{ price, size: r.pos.size, worst }], loose };
+  };
+  const old = ({ loose, outs }: Row): readonly Loose[] => [...loose, ...outs];
+  /** So many old ones are only weighed roughly, and one more would change that. They go. */
+  const many = (r: Row): boolean => old(r).length > ONE_BY_ONE;
+  for (const instead of missing.some((r) => old(r).length > 0) ? [false, true] : [false]) {
+    if (!instead && missing.some(many)) continue;
+    for (let step = 0; step < STEPS; step += 1) {
+      const prices = missing.map((r) => priceAt(r, step));
+      if (prices.includes(null)) break;
+      if (inDanger(missing.map((r, i) => legOf(r, prices[i]!, instead ? [] : old(r)))) > 0n) continue;
+      const by = missing.map((r, i): [Row, Repair] => [r, { price: prices[i]!, instead: instead && old(r).length > 0 }]);
+      return { by: new Map(by), short: null };
+    }
+  }
+  const by = new Map<Row, Repair>();
+  const all = missing.map((r): Leg | null => {
+    // What is there comes in time, and only a crash is too much for it.
+    if (r.fell.length > 0) return { ...r, outs: r.fell, loose: r.loose.filter((x) => !r.fell.includes(x)) };
+    const price = priceAt(r, 0);
+    if (price === null) return null;
+    by.set(r, { price, instead: many(r) });
+    return legOf(r, price, many(r) ? [] : old(r));
+  });
+  return { by, short: all.includes(null) ? null : inDanger(all as Leg[]) };
+}

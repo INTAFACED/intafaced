@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import type { VenueWithdrawalNetwork } from '@intafaced/contracts/protocol-venue-account';
 import { useResource } from '../../../shared/resource';
 import { readWallet } from '../../money';
 import { useApi } from '../../session';
@@ -11,6 +12,7 @@ import { nativeCurrency, sameAddress, toBaseUnits, tokenLabel, type Destination 
 import { usePolled } from './use-polled';
 
 const HELD_EVERY_MS = 15_000;
+const NO_PAYOUTS: readonly VenueWithdrawalNetwork[] = [];
 
 export interface SendToken {
   id: string;
@@ -32,7 +34,11 @@ const nativeToken = (chainId: number): SendToken[] => {
   return [{ id, chainId, address: null, symbol: native.symbol, label: native.symbol, name: native.symbol, decimals: native.decimals }];
 };
 
-function sendTokens(pools: readonly PoolToken[], deposit: VenueDepositRoute | null): SendToken[] {
+function sendTokens(
+  pools: readonly PoolToken[],
+  deposit: VenueDepositRoute | null,
+  payouts: readonly VenueWithdrawalNetwork[],
+): SendToken[] {
   const listed = deposit?.chainId === APP_CHAIN_ID && pools.some((pool) => sameAddress(pool.address, deposit.token));
   const coin: SendToken[] =
     deposit && !listed
@@ -59,6 +65,24 @@ function sendTokens(pools: readonly PoolToken[], deposit: VenueDepositRoute | nu
     })),
     ...(deposit && deposit.chainId !== APP_CHAIN_ID ? nativeToken(deposit.chainId) : []),
     ...coin,
+    // What a withdrawal arrived as, where that is another token than the one the venue takes in.
+    ...payouts
+      .filter((to) => deposit !== null && [APP_CHAIN_ID, deposit.chainId].includes(to.chainId) && !sameAddress(to.token, deposit.token))
+      .filter((to) => to.chainId !== APP_CHAIN_ID || !pools.some((pool) => sameAddress(pool.address, to.token)))
+      .map((to) => {
+        const symbol = deposit ? depositCoin(deposit) : 'USDC';
+        const id = to.chainId === APP_CHAIN_ID ? to.token : `${to.chainId}:${to.token}`;
+        return {
+          id,
+          chainId: to.chainId,
+          address: to.token,
+          symbol,
+          label: `${symbol} (${to.network})`,
+          name: symbol,
+          decimals: to.tokenDecimals,
+          onlyIfHeld: true,
+        };
+      }),
   ];
 }
 
@@ -72,9 +96,11 @@ export function useSendTokens(): SendTokenList {
   const api = useMemo(() => createProtocolApi(transport), [transport]);
   const pairs = useResource((signal) => api.ammPairs(signal), 'send:pairs').resource;
   const venue = useVenueMode();
-  const deposit = venue.mode === 'on' && venue.status.available ? (venue.status.deposit ?? null) : null;
+  const up = venue.mode === 'on' && venue.status.available ? venue.status : null;
+  const deposit = up?.deposit ?? null;
+  const payouts = up?.withdrawalNetworks ?? NO_PAYOUTS;
   const pools = pairs.status === 'ready' ? pairs.data.tokens : null;
-  const tokens = useMemo(() => sendTokens(pools ?? [], deposit), [pools, deposit]);
+  const tokens = useMemo(() => sendTokens(pools ?? [], deposit, payouts), [pools, deposit, payouts]);
   const unread = pairs.status === 'failed' || (venue.mode === 'checking' && venue.retrying === true);
   const reading = pairs.status === 'loading' || (venue.mode === 'checking' && !venue.retrying);
   return { tokens, state: reading ? 'reading' : unread ? 'partly' : 'read' };
