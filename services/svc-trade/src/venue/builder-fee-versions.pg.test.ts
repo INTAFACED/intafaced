@@ -90,7 +90,6 @@ describe('builder-fee versions (PG-hard, TEST venue over loopback)', () => {
     admin = new TradeOpsAdmin({
       sql: db.sql,
       approvals: book,
-      ledger: null,
       reconcileOrder: async () => {
         throw new Error('unused');
       },

@@ -1,13 +1,4 @@
-import type { Amount } from '@intafaced/ledger-client';
-
 export const CANCEL_ALL_AFTER_REJECTED = 'trade.cancel_all_after_rejected' as const;
-
-export type CancelAllAfterOrder = {
-  readonly orderId: string;
-  readonly callerId: string;
-  readonly status: 'open' | 'cancelled';
-  readonly holdAmount: Amount;
-};
 
 export type ArmedCancelAllAfter = {
   readonly countdownId: string;
@@ -39,29 +30,4 @@ export function armCancelAllAfter(input: {
       deadlineMs: input.nowMs + input.timeoutSec * 1000,
     },
   };
-}
-
-export function expireCancelAllAfter(input: {
-  readonly armed: ArmedCancelAllAfter | null;
-  readonly nowMs: number;
-  readonly orders: readonly CancelAllAfterOrder[];
-  readonly alreadyExpiredIds: ReadonlySet<string>;
-}): { readonly orders: readonly CancelAllAfterOrder[]; readonly cancelledIds: readonly string[]; readonly releasedHold: Amount } {
-  const untouched = {
-    orders: input.orders,
-    cancelledIds: [] as const,
-    releasedHold: 0n as Amount,
-  };
-  if (input.armed == null || input.armed.timeoutSec === 0) return untouched;
-  if (input.alreadyExpiredIds.has(input.armed.countdownId)) return untouched;
-  if (input.nowMs < input.armed.deadlineMs) return untouched;
-  const cancelledIds: string[] = [];
-  let released = 0n;
-  const orders = input.orders.map((order) => {
-    if (order.callerId !== input.armed!.callerId || order.status !== 'open') return order;
-    cancelledIds.push(order.orderId);
-    released += order.holdAmount;
-    return { ...order, status: 'cancelled' as const, holdAmount: 0n as Amount };
-  });
-  return { orders, cancelledIds, releasedHold: released as Amount };
 }

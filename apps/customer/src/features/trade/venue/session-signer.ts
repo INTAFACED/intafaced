@@ -8,8 +8,9 @@ import {
   type SessionView,
   type SignResult,
   type TradingSessionApi,
-} from '../../protocol';
-import type { TypedDataDocument, WalletConnected } from '../../protocol';
+  type TypedDataDocument,
+  type WalletConnected,
+} from '../../protocol/plain';
 import { isReversal } from '@intafaced/venue-contracts';
 import type { ApiResult } from '../../../shared/api';
 import { preparedAnswerSchema, walletTypedData, type SubmitAnswer, type VenueIntent } from '../venue-api';

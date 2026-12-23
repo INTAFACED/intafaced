@@ -88,11 +88,15 @@ fn buyback_body(set: &str, recipe: &str) -> Json {
 }
 
 #[test]
-fn buyback_a_key_proven_svc_token_or_svc_pay_may_not_post_a_buyback_recipe_and_nothing_books() {
+fn buyback_no_key_proven_service_may_post_a_buyback_recipe_and_nothing_books() {
     for recipe in BUYBACK {
-        for service in ["svc-token", "svc-pay"] {
+        for service in ["svc-trade", "svc-token", "svc-pay"] {
             let Some(db) = migrated() else { return };
-            let k = kit(&db, Some(Mode::Dual), &["svc-token", "svc-pay"]);
+            let k = kit(
+                &db,
+                Some(Mode::Dual),
+                &["svc-trade", "svc-token", "svc-pay"],
+            );
             buyback_book(&k, "grant", recipe);
             let body = buyback_body("grant", recipe);
             let before = total(&k);
@@ -113,7 +117,7 @@ fn buyback_a_key_proven_svc_token_or_svc_pay_may_not_post_a_buyback_recipe_and_n
 }
 
 #[test]
-fn key_required_dual_refuses_a_shared_secret_buyback_even_under_the_granted_name_and_counts_it() {
+fn key_required_dual_refuses_a_shared_secret_buyback_and_counts_it() {
     for recipe in BUYBACK {
         let Some(db) = migrated() else { return };
         let k = kit(&db, Some(Mode::Dual), &["svc-trade"]);
@@ -127,7 +131,10 @@ fn key_required_dual_refuses_a_shared_secret_buyback_even_under_the_granted_name
         assert_eq!(total(&k), before, "{recipe}");
         assert_eq!(
             counts(&k),
-            [("unbound", "svc-trade".to_owned(), 1)],
+            [
+                ("recipe", "svc-trade".to_owned(), 1),
+                ("unbound", "svc-trade".to_owned(), 1)
+            ],
             "{recipe}"
         );
     }

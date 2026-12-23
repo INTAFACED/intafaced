@@ -3,7 +3,6 @@ import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import type { LiquidationPosition } from './liquidation-planner.js';
 
-const SCALE = 10n ** 18n;
 const BPS = 10_000;
 const BPS_BIG = 10_000n;
 

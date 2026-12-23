@@ -1,6 +1,4 @@
 import type { Sql } from 'postgres';
-import { parseAmount } from '@intafaced/ledger-client';
-import { TradeOpsError } from '../admin/common.js';
 import type { IndexParams, IndexSourceConfig } from './index-construction.js';
 
 export const FUNDING_RATE_UNSET = 'trade.funding_rate_unset';
@@ -67,73 +65,6 @@ export interface IndexSourcesVersion {
   readonly reason: string | null;
   readonly approvalId: string | null;
   readonly createdAt: string | null;
-}
-
-const SIGNED_DECIMAL = /^-?(?:0|[1-9]\d*)(?:\.\d{1,18})?$/;
-const POSITIVE_DECIMAL = /^(?:0|[1-9]\d*)(?:\.\d{1,18})?$/;
-
-function badParam(message: string): never {
-  throw new TradeOpsError('funding_param_invalid', message);
-}
-
-function intIn(value: number | null | undefined, label: string, min: number, max: number): number | null {
-  if (value == null) return null;
-  if (!Number.isSafeInteger(value) || value < min || value > max) badParam(`${label} must be an integer from ${min} to ${max}, or blank`);
-  return value;
-}
-
-export function validateFundingParams(input: FundingParams): FundingParams {
-  let baseComponent: string | null = null;
-  if (input.baseComponent != null) {
-    const text = input.baseComponent.trim();
-    if (!SIGNED_DECIMAL.test(text)) badParam('baseComponent must be a signed exact decimal string, or blank');
-    baseComponent = text;
-  }
-  let cap: string | null = null;
-  if (input.cap != null) {
-    const text = input.cap.trim();
-    if (!POSITIVE_DECIMAL.test(text) || parseAmount(text) <= 0n) badParam('cap must be a positive exact decimal string, or blank');
-    cap = text;
-  }
-  let periodAnchor: string | null = null;
-  if (input.periodAnchor != null) {
-    const ms = Date.parse(input.periodAnchor);
-    if (!Number.isFinite(ms)) badParam('periodAnchor must be an ISO-8601 instant, or blank');
-    periodAnchor = new Date(ms).toISOString();
-  }
-  return {
-    baseComponent,
-    cap,
-    cadenceSeconds: intIn(input.cadenceSeconds, 'cadenceSeconds', 1, 86_400),
-    trimRatioBps: intIn(input.trimRatioBps, 'trimRatioBps', 0, 4_999),
-    minSamples: intIn(input.minSamples, 'minSamples', 1, 1_000_000),
-    periodSeconds: intIn(input.periodSeconds, 'periodSeconds', 1, 31_536_000),
-    periodAnchor,
-  };
-}
-
-const SOURCE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
-const MAX_SOURCES = 16;
-
-export function validateIndexSources(input: IndexSourcesConfig): IndexSourcesConfig {
-  if (input.sources.length > MAX_SOURCES) badParam(`at most ${MAX_SOURCES} index sources`);
-  const seen = new Set<string>();
-  const sources = input.sources.map((s) => {
-    const sourceId = s.sourceId.trim();
-    if (!SOURCE_ID.test(sourceId)) badParam('sourceId must be 1-64 characters of letters, digits, . _ : -');
-    if (seen.has(sourceId)) badParam(`sourceId ${sourceId} is listed twice`);
-    seen.add(sourceId);
-    if (!Number.isSafeInteger(s.weight) || s.weight < 1 || s.weight > 1_000_000) badParam('weight must be an integer from 1 to 1000000');
-    return { sourceId, weight: s.weight, enabled: s.enabled === true };
-  });
-  return {
-    sources,
-    params: {
-      minSources: intIn(input.params.minSources, 'minSources', 1, MAX_SOURCES),
-      outlierBandBps: intIn(input.params.outlierBandBps, 'outlierBandBps', 1, 10_000),
-      maxAgeSeconds: intIn(input.params.maxAgeSeconds, 'maxAgeSeconds', 1, 86_400),
-    },
-  };
 }
 
 interface ParamsRow {

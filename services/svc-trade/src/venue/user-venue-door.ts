@@ -16,6 +16,7 @@ import { compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } 
 import { AuthError, isApiKeyPrincipal, requireTradeTier, TIER_ORDER, tradeTier, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance';
+import type { VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
 import { venueBoundPrice } from './venue-price.js';
 import { perpFactsOf } from './perp-facts.js';
@@ -513,6 +514,15 @@ const ORDER_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set([
   'move_position',
 ]);
 const UNSIGNED_HOLD_MS = 15_000;
+const LAPSED: VenueActionSettled = { state: 'lapsed', detail: null };
+
+type AcceptedAction = Extract<VenueSubmitOutcome, { definite: true; accepted: true }>;
+/** The exchange can take several orders as one action and refuse some of them. A stop alone isn't the order it was sent with. */
+function saidOfOrders(intent: VenueIntent, action: AcceptedAction): Extract<VenueSubmitOutcome, { definite: true }> {
+  if (intent.kind !== 'place_orders' || !action.legs) return action;
+  const orders = action.legs.filter((_, i) => !intent.orders[i]?.trigger);
+  return orders.find((leg) => leg.accepted) ?? orders[0] ?? action;
+}
 
 const UNKNOWN_RATES: VenueFeeRates = { makerFeeBps: { known: false }, takerFeeBps: { known: false } };
 
@@ -3228,6 +3238,57 @@ export class UserVenueDoor {
       }
     }
     return { orders, leverage };
+  }
+
+  /** Signed by the person's own wallet or trading session. Our engines sign with keys of their own. */
+  private async signedByThePerson(principal: Principal, { signer }: PreparedVenueAction): Promise<boolean> {
+    if (signer.role === 'owner') return true;
+    const approvals = await this.deps.store.agentApprovals(principal.userId, signer.address.toLowerCase());
+    return approvals.some((row) => row.businessKey.startsWith(SESSION_KEY_PREFIX));
+  }
+
+  /**
+   * What became of an action whose answer never came back. One that was never sent is withdrawn first, under the same claim
+   * as sending, so the answer `never_sent` stays true: a submit that arrives later finds it withdrawn.
+   */
+  async settleUnanswered(principal: Principal, actionKey: string): Promise<VenueActionSettled> {
+    const key = (actionKey ?? '').trim();
+    const row = key ? await this.deps.store.find(principal.userId, key) : null;
+    if (!row || !(await this.signedByThePerson(principal, row.prepared)))
+      throw new UserVenueDoorError(`no action of yours under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);
+    const unsent = await this.withdrawUnsent(principal, key);
+    if (unsent === 'withdrawn' || unsent === 'refused') return { state: 'never_sent', detail: null };
+    if (unsent !== 'signed') return { state: 'waiting', detail: null };
+    if (row.prepared.intent.kind === 'place_order') {
+      const { state, refusal } = await this.orderByKey(principal, key);
+      if (state === 'refused') return refusal?.code === 'nonce_rejected' ? LAPSED : { state, detail: refusal?.detail ?? null };
+      return { state: state === 'accepted' ? state : 'waiting', detail: null };
+    }
+    const signed = (await this.deps.store.find(principal.userId, key)) ?? row;
+    const last = signed.lastOutcome;
+    if (last?.definite) {
+      const said = last.accepted ? saidOfOrders(signed.prepared.intent, last) : last;
+      return said.accepted ? { state: 'accepted', detail: null } : { state: 'refused', detail: said.refusal.detail };
+    }
+    // Asked for the time first: an order that isn't there after its deadline can't arrive any more.
+    const over = await this.cannotLand(signed.prepared, this.deps.now());
+    const stands = await this.anyLegStands(signed.prepared);
+    if (stands) return { state: 'accepted', detail: null };
+    return over && stands !== null ? LAPSED : { state: 'waiting', detail: null };
+  }
+
+  /** Whether the venue shows one of the orders sent as one action. Null: it can't be asked now. */
+  private async anyLegStands({ intent, venueId, account }: PreparedVenueAction): Promise<boolean | null> {
+    if (intent.kind !== 'place_orders') return false;
+    try {
+      const venue = await this.venue();
+      for (const { clientOrderKey, trigger } of intent.orders)
+        if (!trigger && (await venue.orderByClientId(account, venueClientOrderId(venueId, clientOrderKey))).value) return true;
+      return false;
+    } catch (err) {
+      if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return null;
+      throw err;
+    }
   }
 
   private async assertSessionKeyOfThisSignIn(principal: Principal, signerAddress: string): Promise<void> {

@@ -1,6 +1,7 @@
 import { practiceCopy } from '../../../shared/practice-copy';
 import { usePractice } from '../../../shared/practice';
-import type { VenueMarket } from '../venue-api';
+import type { VenueIntent, VenueMarket } from '../venue-api';
+import type { ActionResult } from './send-action';
 import { useVenueRead } from './shared-read';
 import { useVenueApi } from './venue-words';
 
@@ -42,3 +43,18 @@ export function lastPriceText(t: PracticeWords, { last }: Away, now: number): st
 
 export const awayText = (t: PracticeWords, away: Away, now = Date.now()): string =>
   `${t('away')} ${lastPriceText(t, away, now)} ${t('awayOnly')}`;
+
+/** The market of the order this sends, or none: a cancel and a change of settings go out whatever the prices do. */
+function orderedMarket(intent: VenueIntent): string | undefined {
+  if (intent.kind === 'place_orders') return intent.orders[0]?.symbol;
+  return intent.kind === 'place_order' || intent.kind === 'amend_order' || intent.kind === 'replace_order' ? intent.symbol : undefined;
+}
+
+export function awayRefusal(
+  t: PracticeWords,
+  awayOf: (symbol: string | undefined) => Away | null,
+  intent: VenueIntent,
+): ActionResult | null {
+  const away = awayOf(orderedMarket(intent));
+  return away && { kind: 'refused', code: 'trade.venue.feed_stale', message: awayText(t, away), beforeWallet: true };
+}

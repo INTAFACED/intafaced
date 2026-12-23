@@ -1450,7 +1450,7 @@ export function Ticket({
       if (created.data.restsOn !== 'venue') return { is: 'set', held: created.data.restsOn === 'entry' };
       prepared = created.data;
     }
-    const answer = await signPrepared(prepared, exitSignatures.current);
+    const answer = await signPrepared(prepared, { intent: null, signatures: exitSignatures.current });
     const firstSendInDoubt = again?.prepared !== undefined;
     if (answer.kind === 'outcome' || (answer.kind !== 'unknown' && !firstSendInDoubt)) {
       const refusal = refusalOf(answer, (r) => outcomeText(v, r));

@@ -43,7 +43,7 @@ export function useMoveTrigger(owner: string) {
           const refusal = { ok: false, by: 'door', message: asked.message, code: asked.code ?? null } as const;
           return { kind: 'refused', refusal, again: true };
         }
-        const answer = await sign(asked.data).catch(() => null);
+        const answer = await sign(asked.data, { intent: null }).catch(() => null);
         if (answer === null || answer.kind === 'unknown')
           return { kind: 'refused', refusal: { ok: false, by: 'unknown', at: input.triggerPrice }, again: false };
         const refused = refusalOf(answer, (r) => outcomeText(v, r));

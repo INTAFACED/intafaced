@@ -8,22 +8,27 @@ import { venueApi, type LiquidationPrice, type MaybeKnown, type VenueApi } from 
 import { publicVenueApi, useUnverified } from './public-reads';
 import { venueCopy } from './venue-copy';
 import { formatAmount, parseAmount } from '../../../shared/money';
-import type { ActionResult } from './VenueKit';
+import { SESSION_NEEDED, type ActionResult } from './send-action';
+import { ORDER_NOT_SENT } from './send-memory';
 import { entryKindOf } from './waiting-entry';
 
 type T = ReturnType<typeof venueCopy.useCopy>['t'];
 
 export const VenueApiContext = createContext<VenueApi | null>(null);
 
+/** What the signed-in person calls our services with. Null where a page stands without a sign-in of its own. */
+export function useSessionApi(): ApiClient | null {
+  try {
+    return useSession().api;
+  } catch {
+    return null;
+  }
+}
+
 export function useVenueApi(): VenueApi {
   const override = useContext(VenueApiContext);
   const unverified = useUnverified();
-  let api: ApiClient | null = null;
-  try {
-    api = useSession().api;
-  } catch (error) {
-    if (!override) throw error;
-  }
+  const api = useSessionApi();
   return useMemo(() => {
     if (override) return override;
     if (!api) throw new Error('SessionProvider is required');
@@ -104,7 +109,7 @@ export function outcomeText(t: T, result: ActionResult, approval?: { confirm?: s
     case 'refused':
       if (result.code === 'idempotency.conflict') return t('Outcome id conflict');
       if (result.code === 'trade.email_proof_required') return t('Outcome email proof');
-      if (result.code === 'trade.venue_session_needed') return result.message;
+      if (result.code === SESSION_NEEDED || ORDER_NOT_SENT.has(result.code ?? '')) return result.message;
       return result.beforeWallet && /step_up/.test(result.code ?? '')
         ? t('Outcome step up', { detail: result.message })
         : refusedText(t, result.code, result.message);

@@ -10,7 +10,7 @@ The public market-data websocket gateway, its own public origin, not behind svc-
 
 - Amounts are decimal strings. Frames are `DepthSnapshot | DepthDelta`/`TradePrint` from `@intafaced/market-data`, unextended; no order ids or aggressor side.
 - `applyDelta` refuses a mismatched `fromSequence`; never renumber. A delta is emitted whenever the sequence advances, even with no level change.
-- Absence is never a live zero: `404 NoBook`/`NoTape`/`NoBlotter`/`NoPositions`, never an empty list or fabricated snapshot; upstream down is `502`.
+- Absence is never a live zero: a stream names what is missing, and never sends an empty list or a fabricated snapshot. Books and trades have no plain HTTP read here.
 - The single-market door never parses inbound frames; no Origin check, by design. `GET /stream` with no `market` is the multiplexed door (book, trades, ticker, candles; subscribe, unsubscribe, resync; unknown ops ignored); a request naming a market, even empty, never reaches it.
 - Candles come from svc-trade's `/api/v1/ohlcv`, not a second aggregator; empty buckets are absent.
 - A market id is checked against svc-trade's public listing; an unlisted id never reaches a depth call. svc-matching's `/markets` is unioned in too, so an id only it lists also passes (its ids may not intersect the listed ones); a listed market with no book stays open with no snapshot, never an empty sequence-0 book.

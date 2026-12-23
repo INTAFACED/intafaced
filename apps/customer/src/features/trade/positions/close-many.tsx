@@ -189,7 +189,7 @@ export function useCloseMany({
   }
 
   async function closeOne(leg: CloseLeg, row: HeldRow): Promise<ActionResult> {
-    const answer = await run(closeIntent(leg), { venueId: row.venue.id }).catch(() => NO_ANSWER);
+    const answer = await run(closeIntent(leg), { whole: true, venueId: row.venue.id }).catch(() => NO_ANSWER);
     if (answer.kind === 'unknown' || answer.kind === 'waiting')
       await closeUnanswered(venue, placeOf(row), leg, answer.kind === 'unknown' ? answer.clientOrderId : null);
     else closeAnswered(placeOf(row));

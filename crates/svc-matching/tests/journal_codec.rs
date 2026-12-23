@@ -38,7 +38,13 @@ fn every_record_is_written_as_the_typescript_writes_it() {
         let got = encode(&record);
         match (text(case, "encoded"), &got) {
             (Some(want), Ok(line)) if want == line => {}
-            (None, Err(_)) => refused += 1,
+            (None, Err(e)) => {
+                refused += 1;
+                let why = text(case, "throws").unwrap();
+                if why.starts_with("journalled order: ") && why != e.message {
+                    differ.push(format!("{name}\n  want {why}\n  got  {e}"));
+                }
+            }
             (want, got) => differ.push(format!("{name}\n  want {want:?}\n  got  {got:?}")),
         }
     }
@@ -49,7 +55,10 @@ fn every_record_is_written_as_the_typescript_writes_it() {
         cases.len(),
         differ.join("\n")
     );
-    assert_eq!(refused, 23, "the TypeScript refuses 23 of the records");
+    assert_eq!(
+        refused, 104,
+        "23 the TypeScript refuses, 81 of a kind that left"
+    );
 }
 
 #[test]
