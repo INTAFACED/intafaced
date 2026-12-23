@@ -37,7 +37,7 @@ import { useHistoryReads } from './history-reads';
 import { signedText } from './signed';
 import { futuresVenueCopy } from './venue-copy';
 import { deskName } from '../../venue/desk-name';
-import type { OwnTrade } from '../../take/ShareTrade';
+import type { OwnTrade } from '../../take/own';
 
 const ShareTrade = lazyPart(() => import('../../take/ShareTrade').then((m) => ({ default: m.ShareTrade })));
 

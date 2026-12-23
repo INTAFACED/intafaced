@@ -432,9 +432,22 @@ function Dangers({ plug }: { plug: Plug }) {
       </Shown>
       <Shown of={leaving} name="When you leave">
         {(one) => (
-          <p data-bare="leaving">
-            {one.words} {one.fix ? <Do key={JSON.stringify(one.fix)} plug={plug} draft={one.fix} ready words="Review the stop" /> : null}
-          </p>
+          <>
+            <p data-bare="leaving">
+              {one.words} {one.fix ? <Do key={JSON.stringify(one.fix)} plug={plug} draft={one.fix} ready words="Review the stop" /> : null}
+            </p>
+            <h3>Can I walk away?</h3>
+            {one.walk ? (
+              <p data-bare="walk" data-is={one.walk.is}>
+                {one.walk.words}. {one.walk.line}{' '}
+                {one.walk.fix ? (
+                  <Do key={JSON.stringify(one.walk.fix)} plug={plug} draft={one.walk.fix} ready words="Review what is missing" />
+                ) : null}
+              </p>
+            ) : (
+              <p>Still reading.</p>
+            )}
+          </>
         )}
       </Shown>
     </section>

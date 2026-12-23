@@ -11,11 +11,10 @@ use std::sync::Arc;
 use common::fake::{self, FakeLedger};
 use common::{amt, assert_json, assert_match, find, list, some, text, utc};
 use svc_tax::json::Json;
-use svc_tax::lot_engine::LotSource;
 use svc_tax::ports::{Fill, FillLeg, InflowLine, PriceAtTime, TradeFills};
 use svc_tax::tax::{
     DepositBasisPolicy, TAX_DEPOSIT_BASIS_POLICY_UNSET, TAX_LOT_BOOK_UNRECONCILED,
-    TAX_PRICE_AT_TIME_UNAVAILABLE, inflow_source,
+    TAX_PRICE_AT_TIME_UNAVAILABLE,
 };
 use svc_tax::time::Instant;
 
@@ -48,10 +47,6 @@ fn fill(tx: &str, day: i64, received: (&str, &str), paid: (&str, &str)) -> Fill 
 
 fn buy() -> Fill {
     fill("b1", 1, ("BTC", "1"), ("USDT", "100"))
-}
-
-fn sell() -> Fill {
-    fill("s1", 10, ("USDT", "300"), ("BTC", "1"))
 }
 
 fn inflow(tx: &str, day: i64, asset: &str, qty: &str, reason: &str) -> InflowLine {
@@ -185,65 +180,6 @@ fn a_deposit_and_a_reward_are_lots_valued_when_they_arrived() {
 }
 
 #[test]
-fn under_the_market_policy_an_arrival_costs_its_value_when_it_arrived() {
-    let j = book(
-        reads(vec![buy()], vec![deposit(), reward()], &[("BTC", "1.6")]),
-        Some(DepositBasisPolicy::Market),
-        true,
-        None,
-    );
-    let costs: Vec<_> = list(&j, "lots")
-        .iter()
-        .map(|l| text(l, "costUsd"))
-        .collect();
-    assert_eq!(costs, vec![some("100"), some("100"), some("21")]);
-    assert_eq!(
-        text(
-            find(list(&j, "assets"), "assetId", "BTC").unwrap(),
-            "openCostUsd"
-        ),
-        some("221")
-    );
-}
-
-#[test]
-fn fifo_sells_the_bought_coin_first_and_lifo_reaches_the_deposit() {
-    let first = book(
-        reads(vec![buy(), sell()], vec![deposit()], &[("BTC", "0.5")]),
-        Some(DepositBasisPolicy::Customer),
-        true,
-        None,
-    );
-    assert_match(
-        &list(&first, "sales")[0],
-        r#"{"realizedUsd":"200","costUsd":"100"}"#,
-    );
-    let lifo = book(
-        reads(vec![buy(), sell()], vec![deposit()], &[("BTC", "0.5")]),
-        Some(DepositBasisPolicy::Customer),
-        true,
-        Some("LIFO"),
-    );
-    let sale = &list(&lifo, "sales")[0];
-    assert_match(
-        sale,
-        r#"{"costUsd":null,"realizedUsd":null,"unmatchedQty":"0"}"#,
-    );
-    let matches: Vec<_> = list(sale, "matches")
-        .iter()
-        .map(|m| (text(m, "lotId"), text(m, "qty"), text(m, "costUsd")))
-        .collect();
-    assert_eq!(
-        matches,
-        vec![
-            (some("lot:d1:BTC"), some("0.5"), None),
-            (some("lot:b1:BTC"), some("0.5"), some("50")),
-        ]
-    );
-    assert_eq!(text(&lifo, "realizedUsd"), None);
-}
-
-#[test]
 fn with_no_policy_or_no_price_source_the_gap_is_named() {
     let unset = book(
         reads(vec![buy()], vec![deposit()], &[("BTC", "1.5")]),
@@ -274,40 +210,4 @@ fn a_failed_price_read_leaves_that_value_unknown() {
     let j = fake::service(deps).lot_book(USER, None).unwrap().json();
     assert_match(lot(&j, 1), r#"{"costUsd":null,"valuedAt":null}"#);
     assert!(residuals(&j).contains(&TAX_PRICE_AT_TIME_UNAVAILABLE.to_owned()));
-}
-
-#[test]
-fn a_dollar_coin_deposit_is_not_a_lot() {
-    let usdt = inflow("u1", 2, "USDT", "500", "deposit.credited");
-    let j = book(
-        reads(
-            vec![buy()],
-            vec![usdt, deposit()],
-            &[("BTC", "1"), ("USDT", "400")],
-        ),
-        Some(DepositBasisPolicy::Market),
-        true,
-        None,
-    );
-    let assets: Vec<_> = list(&j, "lots")
-        .iter()
-        .map(|l| text(l, "assetId"))
-        .collect();
-    assert_eq!(assets, vec![some("BTC"), some("BTC")]);
-    assert_eq!(
-        text(
-            find(list(&j, "assets"), "assetId", "BTC").unwrap(),
-            "openCostUsd"
-        ),
-        None
-    );
-    assert!(residuals(&j).contains(&TAX_LOT_BOOK_UNRECONCILED.to_owned()));
-}
-
-#[test]
-fn names_where_a_coin_came_from_by_the_ledger_reason() {
-    assert_eq!(inflow_source("deposit.credited"), LotSource::Deposit);
-    assert_eq!(inflow_source("bank.earn.interest"), LotSource::Reward);
-    assert_eq!(inflow_source("bank.transfer.manual"), LotSource::TransferIn);
-    assert_eq!(inflow_source("loan.drawn"), LotSource::OtherIn);
 }

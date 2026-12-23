@@ -9,9 +9,9 @@ import { displayAmount, displayCents } from '../../../shared/money';
 import { dropSharedTrade } from '../../../shared/shared-trade';
 import { uiCopy } from '../../../shared/ui-copy';
 import type { DeskParts } from '../screen/futures/desk-parts';
-import { lossInCents, sizeFromRisk } from '../screen/futures/risk-strip';
+import { lossInCents, riskFees, sizeFromRisk } from '../screen/futures/risk-strip';
 import { exitResultAt } from '../screen/futures/ticket-exits';
-import { riskFees, riskSizeText } from '../screen/futures/VenueTicket';
+import { riskSizeText } from '../screen/futures/VenueTicket';
 import { futuresVenueCopy } from '../screen/futures/venue-copy';
 import { priceStepOf } from '../screen/perps/price-step';
 import { useSummit } from '../screen/summit/summit-context';
@@ -24,7 +24,7 @@ import { venueCopy } from '../venue/venue-copy';
 import { moneyUnit } from '../venue/venue-fill-result';
 import { onStep, sumDecimals, type VenueMarket } from '../venue-api';
 import { unpack, type Claim } from './code';
-import { offerOf, type BestRead } from './plan';
+import { samePlace, termsOf, type BestRead } from './plan';
 import { lookUp, type SharedTrade } from './record';
 import { takeCopy } from './take-copy';
 
@@ -182,14 +182,10 @@ interface Terms {
 
 /** What the trade costs the reader: the same sizing as the ticket's, counted from the worst price it may fill at. */
 function planOf(trade: SharedTrade, { risk, ownStop }: Terms, market: VenueMarket, best: BestRead | null, builderBps: string | null) {
-  const stop = trade.stop?.price ?? ownStop.trim();
-  const { side, entry, target } = trade;
-  // Without a stop on their side only the way to their target can say that it is too late.
-  const theirs = trade.stop?.price ?? (target === null ? null : str(dec(entry)! * 2n - dec(target)!));
-  const offer = theirs === null ? null : offerOf({ side, entry, stop: theirs, target, best, market });
-  const own = trade.stop !== null || stop === '' ? offer : offerOf({ side, entry, stop, target, best, market });
-  const limit = own?.is === 'open' ? own.limit : null;
-  if (limit === null || stop === '' || (offer !== null && offer.is !== 'open')) return { offer, own, limit, stop, sized: null };
+  const terms = termsOf(trade, ownStop, market, best);
+  const { limit, stop } = terms;
+  const { side } = trade;
+  if (limit === null || stop === '') return { ...terms, sized: null };
   const sized = sizeFromRisk({
     risk,
     entry: limit,
@@ -200,11 +196,8 @@ function planOf(trade: SharedTrade, { risk, ownStop }: Terms, market: VenueMarke
     fees: riskFees(market, builderBps),
     minNotional: market.minOrderNotional ?? null,
   });
-  return { offer, own, limit, stop, sized };
+  return { ...terms, sized };
 }
-
-const samePlace = (a: SharedTrade, b: SharedTrade) =>
-  a.closedAt === b.closedAt && a.size === b.size && a.entry === b.entry && a.stop?.price === b.stop?.price && a.target === b.target;
 
 function Mine({
   claim,

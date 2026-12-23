@@ -68,11 +68,14 @@ export class StoreVenueRoutingGate implements VenueRoutingGate {
   }
 
   async admitPlace(venueId: string, intent: PlaceUserOrderIntent, at: Date): Promise<void> {
-    const listing = await this.store.latestListing(venueId, intent.symbol);
+    const [listing, limits] = await Promise.all([
+      this.store.latestListing(venueId, intent.symbol),
+      this.store.latestLimits(venueId, intent.symbol),
+    ]);
     if (!listing) {
       throw new VenueRouteRefusal('trade.venue_market_not_listed', `${intent.symbol} is not a market INTAFACED shows on this venue`);
     }
-    const shown = shownOf(listing, await this.store.latestLimits(venueId, intent.symbol), at);
+    const shown = shownOf(listing, limits, at);
     if (shown.routing === 'stop') {
       throw new VenueRouteRefusal('trade.venue_routing_stopped', `INTAFACED stopped routing new orders to ${intent.symbol}`);
     }

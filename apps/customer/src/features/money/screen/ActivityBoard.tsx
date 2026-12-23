@@ -57,6 +57,7 @@ import { hasFilters, NO_FILTERS, rangeProblem, type ActivityFilters } from './ac
 import { activityDeskCopy } from './activity-desk-copy';
 import { activityPageCopy } from './activity-page-copy';
 import type { ActivityVisit } from './activity-return';
+import type { Covered } from './wallet-transfers';
 import { dayOf, monthName, monthOf, whenOf, zoneWord } from './activity-time';
 import { assetFromSearch, entryFromSearch, fillFromSearch, ledgerEmpty, tabFromSearch, tabHref, type Tab } from './activity-view';
 import { moneyCopy } from './copy';
@@ -79,6 +80,8 @@ export type BoardRead = {
   readonly unreadNetworks?: readonly string[];
   /** The networks of the wallet nothing here reads. */
   readonly elsewhere?: readonly string[];
+  /** The networks of the wallet where only some coins were looked for, and only since a day. */
+  readonly covered?: readonly Covered[];
   readonly part: boolean;
   readonly retry: () => void;
   readonly feed: ActivityFeed | null;
@@ -257,11 +260,21 @@ export function ActivityBoard({
   const unreadPlace = (place: Place) =>
     place === 'wallet' && read.unreadNetworks?.length ? `${placeWord(place, t)} (${read.unreadNetworks.join(', ')})` : placeWord(place, t);
   const unreadWords = partial ? d('Some sources unread', { places: read.unread.map(unreadPlace).join(', ') }) : null;
-  const elsewhere = read.elsewhere?.length ? (
-    <p className="app-pline" data-testid="money-wallet-elsewhere">
-      {t('Wallet unlisted', { networks: read.elsewhere.join(', ') })}
-    </p>
-  ) : null;
+  const elsewhere = (
+    <>
+      {read.elsewhere?.length ? (
+        <p className="app-pline" data-testid="money-wallet-elsewhere">
+          {t('Wallet unlisted', { networks: read.elsewhere.join(', ') })}
+        </p>
+      ) : null}
+      {read.covered?.map(({ network, coins, since, partly }) => (
+        <p key={network} className="app-pline" data-testid="money-wallet-covered">
+          {t('Wallet coins since', { network, coins, day: dayOf(since, timeZone, now) })}
+          {partly ? ` ${t('Wallet coin partly', { asset: partly })}` : null}
+        </p>
+      ))}
+    </>
+  );
 
   const onAsset = (next: string | null) => navigate(tabHref(chip, next));
   const clear = () => {

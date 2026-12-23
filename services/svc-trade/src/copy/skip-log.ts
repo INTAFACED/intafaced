@@ -118,6 +118,8 @@ const BY_ACCOUNT_CODE_TABLE: Record<AgentAccountCode | UserVenueDoorCode, CopySk
   'trade.instant_cap_unset': 'refused',
   'trade.instant_cap_invalid': 'refused',
   'trade.instant_over_cap': 'refused',
+  'trade.instant_limit_only': 'refused',
+  'trade.instant_worth_unknown': 'refused',
   'trade.slippage_invalid': 'refused',
   'trade.slippage_above_cap': 'refused',
   'trade.user_venue_off': 'refused',

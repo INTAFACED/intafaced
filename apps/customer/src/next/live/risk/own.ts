@@ -1,0 +1,103 @@
+/** What "Can I walk away?" rests on, from the reads the rest of this front already makes. The exchange isn't asked for the account twice. */
+import { add, dec, str, ZERO } from '../../../data/decimal';
+import { createTradingSessionApi } from '../../../features/protocol/plain';
+import { VENUE_POLL_MS } from '../../../features/trade/venue/poll';
+import type { Quote, Known, MarketId } from '../../plug';
+import { balances, heldPositions, mode, openOrders, orderId, orNull, own, ownListing, placed, summary } from '../account';
+import { quotes } from '../market';
+import { answered, api, read, venue, venueStatus } from '../services';
+import { has, perKey, type Answer, type Get } from '../store';
+import type { Around } from './dangers';
+import { untold, type Own } from './walk';
+
+const MINUTE = 60_000;
+/** As many lines as our service gives. */
+const BOOK_LINES = 50;
+
+const programs = own(
+  (one) => `next-programs:${one}`,
+  (from, one, signal) => from.agents(one, signal),
+  MINUTE,
+);
+/** The programs INTAFACED holds for this person. One that can't be read is left out, and then it counts as somebody else's. */
+const ourPrograms = own<readonly string[]>(
+  (one) => `next-our-programs:${one}`,
+  async (from, one, signal) => {
+    const [stops, coins, session] = await Promise.all([
+      from.protectionAgent(one, signal),
+      from.spotAgent(one, signal),
+      createTradingSessionApi(api.read()).session(one),
+    ]);
+    const held = [
+      ...(stops.ok ? [stops.data.agentAddress] : []),
+      ...(coins.ok ? [coins.data.agentAddress] : []),
+      ...(session.ok && session.data.current ? [session.data.current.agentAddress] : []),
+    ];
+    return { ok: true, data: { value: held.map((address) => address.toLowerCase()), asOf: new Date().toISOString() } };
+  },
+  MINUTE,
+);
+/** How many sub-accounts hold money or a position. One that can't be read makes the number unknown. */
+const subAccounts = own<number>(
+  (one) => `next-sub-accounts-in-use:${one}`,
+  async (from, one, signal) => {
+    const listed = await from.subAccounts(one, signal);
+    if (!listed.ok) return listed;
+    let used = 0;
+    for (const { subAccount } of listed.data.value) {
+      const [money, held] = await Promise.all([from.balances(one, signal, subAccount), from.positions(one, signal, { subAccount })]);
+      if (!money.ok) return money;
+      if (!held.ok) return held;
+      if (held.data.value.length > 0 || money.data.value.some(({ total }) => (dec(total) ?? ZERO) !== ZERO)) used += 1;
+    }
+    return { ok: true, data: { value: used, asOf: listed.data.asOf } };
+  },
+  MINUTE,
+);
+/** The book of a market that is held, for how much of the position it would take. */
+const heldBook = perKey((market) =>
+  read(`next-held-book:${market}`, (signal) => venue.read().book(market, BOOK_LINES, signal), 2 * MINUTE, undefined, VENUE_POLL_MS),
+);
+
+const loading = (one: Answer<unknown>): boolean => !has(one) && one.missing === 'loading';
+const quotesOf = (one: Known<Readonly<Record<MarketId, Quote>>>) => (one.is === 'known' || one.is === 'old' ? one.value : {});
+
+/** Null while a part of it is on its way for the first time. */
+export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed' | 'silent' | 'now'>): Own | null {
+  const [positions, orders, listed, how] = [heldPositions(get), openOrders(get), get(ownListing), mode(get)];
+  const [keys, ours, subs, dated] = [programs(get), ourPrograms(get), subAccounts(get), placed(get)];
+  if ([positions, orders, listed, how, keys, ours, subs, dated].some(loading) || !has(positions) || !has(orders)) return null;
+  const shares = has(how) && how.value.mode === 'unified';
+  const [money, sums] = [balances(get), summary(get)];
+  const books = new Map(positions.value.map(({ symbol }) => [symbol, answered(get(heldBook(symbol)))]));
+  if (loading(shares ? money : sums) || [...books.values()].some(loading)) return null;
+  const cross = has(sums) && sums.value.crossAvailable?.known ? dec(sums.value.crossAvailable.value) : null;
+  const needs = has(sums) ? dec(sums.value.maintenanceMargin) : null;
+  const parts = [positions, orders, ...(shares && has(money) ? [money] : []), ...(!shares && has(sums) ? [sums] : [])];
+  const index = quotesOf(get(quotes));
+  return {
+    now,
+    at: parts.some((one) => one.late) ? null : Math.min(...parts.map((one) => one.at)),
+    positions: positions.value.filter((one) => (dec(one.size) ?? ZERO) > ZERO),
+    orders: orders.value,
+    placedAt: new Map((orNull(dated) ?? []).map((one) => [orderId(one.order), Date.parse(one.placedAt)])),
+    markets: orNull(listed) ?? [],
+    pricedAt: has(listed) && !listed.late ? listed.at : null,
+    index: (market) => index[market]?.index ?? null,
+    book: (market) => {
+      const one = books.get(market);
+      if (!one || !has(one)) return null;
+      const plain = (rows: readonly { price: string; amount: string }[]) => rows.map(({ price, amount }) => ({ price, size: amount }));
+      return { bids: plain(one.value.bids), asks: plain(one.value.asks), at: one.at };
+    },
+    how: has(how) ? { mode: how.value.mode } : null,
+    crossEquity: cross === null || needs === null ? null : str(add(cross, needs)),
+    dollars: shares && has(money) ? { total: money.value.find(({ asset }) => asset === 'USDC')?.total ?? '0', at: money.at } : null,
+    programs: orNull(keys),
+    ours: new Set(orNull(ours) ?? []),
+    subAccountsInUse: orNull(subs),
+    ...untold(get(venueStatus).up?.venue.practice === true, orNull(listed)),
+    silent,
+    closed,
+  };
+}

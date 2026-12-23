@@ -464,6 +464,8 @@ export type VenueRefusalCode =
   | 'market_off_hours'
   | 'unknown_order'
   | 'order_final'
+  /** Ours, never a venue's: our own service stopped the action, so nothing reached the venue. */
+  | 'never_sent'
   | 'test_venue_outside_test'
   | 'invalid_client_order_key'
   | 'nonce_rejected'
@@ -1091,7 +1093,12 @@ export interface UserVenueSession {
   readonly reopensAt: Date | null;
   readonly offHoursRule: MaybeKnown<string>;
   /** Present when the session is worked out from hours the market's operator publishes, and not reported live by the venue. */
-  readonly schedule?: { readonly publishedBy: string; readonly covers: 'stocks' | 'indices' | 'commodities' | 'currencies' };
+  readonly schedule?: {
+    readonly publishedBy: string;
+    readonly covers: 'stocks' | 'indices' | 'commodities' | 'currencies';
+    /** The home exchange's last close, where the market's change counts from it: 4 PM in New York for a US stock, holidays and half days counted. */
+    readonly lastCloseAt?: Date;
+  };
   /** The weekend or holiday that runs now, or the next one: a day or longer without an outside price. Null when it isn't published. */
   readonly longClose?: {
     readonly closesAt: Date;

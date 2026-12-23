@@ -11,6 +11,7 @@ import { isTestVenue } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, startTestVenueServer } from '@intafaced/venue-sim';
 import { MemoryApprovalBook } from '../admin/common.js';
 import { TradeOpsAdmin, type VenueMarketsRead } from '../admin/service.js';
+import { invalidateFeeScheduleCache } from '../spot/fee-schedule-store.js';
 import { principalFor } from '../spot/testing.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
@@ -66,6 +67,7 @@ describe('builder-fee versions (PG-hard, TEST venue over loopback)', () => {
   }, 60_000);
   beforeEach(async () => {
     await db.sql`TRUNCATE trade.fee_schedule_versions, trade.operator_audit RESTART IDENTITY CASCADE`;
+    invalidateFeeScheduleCache(db.sql);
     book = new MemoryApprovalBook();
     now = new Date('2026-11-09T10:00:00.000Z');
     doorOn = true;

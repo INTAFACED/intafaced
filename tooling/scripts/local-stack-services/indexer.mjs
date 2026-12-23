@@ -1,4 +1,5 @@
 import { SECOND_CHAIN_ID, SECOND_GATE_URL } from '../local-test-chain.mjs';
+import { explorerWalletNetworks, userVenueKind } from '../local-test-venue.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 
 function testValue(name) {
@@ -25,6 +26,7 @@ export default ({ c, secrets, dbUrl, PORTS, UNUSED, testChain }) => ({
       INDEXER_TX_DROP_WINDOW_SECONDS: testValue('INDEXER_TX_DROP_WINDOW_SECONDS'),
       ...(chain ? { INDEXER_POOL_FACTORY_ADDRESS: chain.factory } : {}),
       INDEXER_SEARCH_NETWORKS: chain ? JSON.stringify([{ chainId: SECOND_CHAIN_ID, rpcUrl: SECOND_GATE_URL }]) : '',
+      INDEXER_WALLET_NETWORKS: explorerWalletNetworks(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) ?? '', process.env),
     };
   },
 });

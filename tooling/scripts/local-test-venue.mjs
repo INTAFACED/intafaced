@@ -174,9 +174,34 @@ export const LIVE_TEST_NETWORK_SWITCH = 'LOCAL_STACK_LIVE_TEST_NETWORK';
 
 export const HL_TESTNET_WALLET_NODE = Object.freeze({ chainId: 421614, url: 'https://sepolia-rollup.arbitrum.io/rpc' });
 
+/** The same test network at a free node that still knows old balances, which the one above drops within the hour. It serves no other network. */
+export const HL_TESTNET_BALANCE_NODE = Object.freeze({ chainId: 421614, url: 'https://arbitrum-sepolia.gateway.tenderly.co' });
+
 export function walletProviderNodes(kind, env) {
   if (kind !== 'hl-testnet' || liveTestNetworkRefusal(kind, env)) return '';
   return JSON.stringify({ [HL_TESTNET_WALLET_NODE.chainId]: HL_TESTNET_WALLET_NODE.url });
+}
+
+/**
+ * What the explorer reads on Arbitrum Sepolia for one wallet: the two test USDC a wallet holds there, the one Hyperliquid's test
+ * bridge takes (its contract calls itself USDC2) and Circle's, which its fast withdrawals pay. From the first block of 1 October 2026.
+ */
+export function explorerWalletNetworks(kind, env) {
+  if (kind !== 'hl-testnet' || liveTestNetworkRefusal(kind, env)) return '';
+  return JSON.stringify([
+    {
+      chainId: HL_TESTNET_WALLET_NODE.chainId,
+      rpcUrl: HL_TESTNET_WALLET_NODE.url,
+      startHeight: 314_457_584,
+      logRange: 10_000_000,
+      readsPerSecond: 5,
+      tokens: [
+        { address: '0x1baabb04529d43a73232b713c0fe471f7c7334d5', symbol: 'USDC' },
+        { address: '0x75faf114eafb1bdbe2f0316df893fd58ce46aa4d', symbol: 'USDC' },
+      ],
+      coin: { symbol: 'ETH', rpcUrl: HL_TESTNET_BALANCE_NODE.url, readsPerSecond: 3 },
+    },
+  ]);
 }
 
 const LIVE_KINDS = {

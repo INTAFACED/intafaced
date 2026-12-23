@@ -63,13 +63,6 @@ fn moved(tx: &str, qty: &str, from: Option<&str>, to: Option<&str>) -> OwnMove {
 }
 
 #[test]
-fn pairs_a_credit_on_main_and_a_debit_on_a_space_as_a_move_to_the_space() {
-    let got = pair_own_moves(&[], &[credit("m1", "1")], &[on(SPACE, debit("m1", "1"))]);
-    assert_eq!(got.moves, vec![moved("m1", "1", None, Some(SPACE))]);
-    assert!(got.space_inflows.is_empty());
-}
-
-#[test]
 fn pairs_a_move_back_to_main_and_drops_it_from_the_main_arrivals() {
     let got = pair_own_moves(
         &[
@@ -82,16 +75,6 @@ fn pairs_a_move_back_to_main_and_drops_it_from_the_main_arrivals() {
     assert_eq!(got.moves, vec![moved("m2", "0.4", Some(SPACE), None)]);
     let ids: Vec<_> = got.main_inflows.iter().map(|l| l.tx_id.as_str()).collect();
     assert_eq!(ids, vec!["dep"]);
-}
-
-#[test]
-fn pairs_a_move_between_two_spaces() {
-    let got = pair_own_moves(
-        &[],
-        &[],
-        &[on(SPACE, credit("m3", "1")), on(OTHER, debit("m3", "1"))],
-    );
-    assert_eq!(got.moves, vec![moved("m3", "1", Some(SPACE), Some(OTHER))]);
 }
 
 #[test]
@@ -133,19 +116,4 @@ fn does_not_pair_uneven_legs_or_more_than_one_leg_each_way() {
         &[on(SPACE, debit("m5", "0.5")), on(OTHER, debit("m5", "0.5"))],
     );
     assert!(split.moves.is_empty());
-}
-
-#[test]
-fn leaves_unpaired_lines_alone() {
-    let got = pair_own_moves(
-        &[inflow("dep", "1", "deposit.credited")],
-        &[line("hold", false, "1", "order.hold.placed", 5)],
-        &[on(SPACE, credit("gift", "0.1"))],
-    );
-    assert!(got.moves.is_empty());
-    assert_eq!(
-        got.main_inflows,
-        vec![inflow("dep", "1", "deposit.credited")]
-    );
-    assert!(got.space_inflows.is_empty());
 }

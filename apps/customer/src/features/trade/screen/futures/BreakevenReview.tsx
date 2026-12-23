@@ -10,7 +10,7 @@ import { deskName } from '../../venue/desk-name';
 export function BreakevenReview<A>({ review, shown }: { review: SendReview<A, BreakevenFacts>; shown: BreakevenFacts }) {
   const { t } = exitLinesCopy.useCopy();
   const v = venueCopy.useCopy().t;
-  const { answer, position, stopsNow, symbol, assets } = shown;
+  const { answer, position, stopsNow, symbol, assets, thenCloses } = shown;
   const quote = assets?.quote ?? '';
   const price = (value: string) => `${displayAmount(value)}${quote ? ` ${quote}` : ''}`;
   const rows: Array<[line: string, label: string, value: string, data?: string]> = [
@@ -45,12 +45,23 @@ export function BreakevenReview<A>({ review, shown }: { review: SendReview<A, Br
       }),
     ],
   ];
+  if (thenCloses) {
+    const base = assets?.base ?? deskName(symbol);
+    const { intent, left } = thenCloses;
+    const closes = { side: word(v, 'side', intent.side), amount: displayAmount(intent.amount), base, price: price(intent.price ?? '') };
+    rows.push(['closes', t('Half review closes'), t('Half review closes value', closes), intent.amount]);
+    rows.push(['left', t('Half review left'), `${displayAmount(left)} ${base}`, left]);
+  }
   return (
     <SendReviewSheet
       review={review}
       testId="breakeven-review"
-      title={t('Breakeven review title', { symbol: deskName(symbol) })}
-      confirmLabel={t('Confirm breakeven')}
+      title={
+        thenCloses
+          ? t('Half review title', { symbol: deskName(symbol), part: String(thenCloses.part) })
+          : t('Breakeven review title', { symbol: deskName(symbol) })
+      }
+      confirmLabel={t(thenCloses ? 'Confirm half' : 'Confirm breakeven')}
       asOf={shown.readAt}
     >
       <dl className="lt-kv">
@@ -63,6 +74,7 @@ export function BreakevenReview<A>({ review, shown }: { review: SendReview<A, Br
           </div>
         ))}
       </dl>
+      {thenCloses ? <p className="lt-hint">{t('Half note')}</p> : null}
       {answer.replaces.length > 0 ? <p className="lt-hint">{t('Breakeven review replaces')}</p> : null}
     </SendReviewSheet>
   );
