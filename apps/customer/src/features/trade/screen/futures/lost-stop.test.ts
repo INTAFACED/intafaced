@@ -65,6 +65,13 @@ describe('a stop the open position lost', () => {
     expect(lostStop(LONG, [stop({ cancelReason: 'margin' })], OPENED, [])?.cancelReason).toBe('margin');
   });
 
+  // Catches: part of an entry filled, the rest cancelled, and nobody told that the stop left with it and the position stands bare.
+  it('counts a stop that left with its entry only when that entry opened this position', () => {
+    const left = (parentClientOrderId: string) => lostStop(LONG, [stop({ cancelReason: 'entry_ended', parentClientOrderId })], OPENED, []);
+    expect(left('0xentry')?.cancelReason).toBe('entry_ended');
+    expect(left('0xanother')).toBeNull();
+  });
+
   it('counts no stop an earlier position had', () => {
     const fills = [fill('buy', '0.02', '10:05:00'), fill('sell', '0.02', '10:20:00'), ...OPENED];
     expect(lostStop(LONG, [stop({ placedAt: '2026-12-05T10:10:00.000Z' })], fills, [])).toBeNull();

@@ -1,6 +1,8 @@
 import { z } from 'zod';
-import { OPS_RESTORE_ARCHIVE_UNCONFIGURED, OPS_RESTORE_ARCHIVE_UNPROBED } from './ops-call-schemas.js';
 
+export const OPS_RESTORE_ARCHIVE_UNCONFIGURED = 'ops.restore_archive_unconfigured' as const;
+export const OPS_RESTORE_ARCHIVE_UNPROBED = 'ops.restore_archive_unprobed' as const;
+export const OPS_RESTORE_STORAGE_UNCONFIGURED = 'ops.restore_storage_unconfigured' as const;
 export const OPS_RESTORE_WATERMARKS_DISAGREE = 'ops.restore_watermarks_disagree' as const;
 export const OPS_RESTORE_TARGET_UNSET = 'ops.restore_target_unset' as const;
 export const OPS_RESTORE_STEP_OUT_OF_ORDER = 'ops.restore_step_out_of_order' as const;
