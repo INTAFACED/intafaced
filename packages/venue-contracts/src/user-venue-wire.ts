@@ -81,6 +81,8 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'liquidationEquity',
   'balance',
   'fromVolume',
+  'neededVolume',
+  'tradedVolume',
   'volume',
   'inOrders',
   'staked',

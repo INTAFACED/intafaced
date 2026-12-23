@@ -1,5 +1,5 @@
 import type { DepthHub } from '../depth/hub.js';
-import type { MarketDirectory } from './sources.js';
+import { lookUpMarket, type MarketDirectory } from './sources.js';
 
 export interface ResolvedMarket {
   readonly id: string;
@@ -22,12 +22,10 @@ export class HubMarketResolver implements MarketResolver {
   async resolve(input: string): Promise<ResolvedMarket | null> {
     if (!input.includes('/')) {
       if (await this.#hub.ensureKnownMarket(input)) {
-        await this.#directory.refresh();
-        return { id: input, symbol: this.#directory.symbolFor(input) };
+        return { id: input, symbol: await lookUpMarket(this.#directory, () => this.#directory.symbolFor(input)) };
       }
     }
-    await this.#directory.refresh();
-    const id = this.#directory.idForSymbol(input);
+    const id = await lookUpMarket(this.#directory, () => this.#directory.idForSymbol(input));
     if (id === null) return null;
     if (!(await this.#hub.ensureKnownMarket(id))) return null;
     return { id, symbol: input };
