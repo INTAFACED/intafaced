@@ -237,8 +237,9 @@ test(`${J} #1 With the owner's agent-account ceiling switched off for one restar
     const accountId = answered.request().postDataJSON().accountId;
     expect(accountId).toBeTruthy();
     await expect(createRoom.getByRole('alert')).toHaveText(
-      'Refused: no ceiling for agent accounts is set yet, so no agent account can be made (agents.account_ceiling_unset). Nothing was made.',
+      'Refused: no ceiling for agent accounts is set yet, so no agent account can be made. Nothing was made.',
     );
+    await expect(createRoom.getByRole('alert')).toHaveAttribute('data-code', 'agents.account_ceiling_unset');
     await expect(page.getByTestId('step-up-confirm')).toHaveCount(0);
     await expect(createRoom.getByRole('status')).toHaveCount(0);
     await expect(page.getByTestId('agent-connect__accounts')).toContainText('You have no agent account yet.');
@@ -256,6 +257,9 @@ test(`${J} #1 With the owner's agent-account ceiling switched off for one restar
   const { session } = await person();
   expect(body200(await session.get(`${BASE}/terms`)).ceiling).not.toBeNull();
 });
+
+/** An amount as the page writes it, with commas. */
+const grouped = (amount) => amount.replace(/^\d+/, (whole) => whole.replace(/\B(?=(\d{3})+$)/g, ','));
 
 /** Opens Connect your assistant and waits for its heading. */
 async function openConnectPage(page) {
@@ -280,7 +284,7 @@ test(`${J} #2 With the TEST ceiling back, opens Connect your assistant: what the
   await expect(cannot.getByRole('heading', { name: 'What it cannot do' })).toBeVisible();
   await expect(cannot.getByRole('listitem')).toHaveText(['Move money between your accounts', 'Withdraw', 'Bank', 'Pay', 'Use cards']);
   // The TEST ceiling is back: the page names it, and Create agent account is a live control.
-  await expect(page.getByTestId('agent-connect__ceiling')).toContainText(`${terms.ceiling} ${terms.asset}`);
+  await expect(page.getByTestId('agent-connect__ceiling')).toContainText(`${grouped(terms.ceiling)} ${terms.asset}`);
   const create = page.getByTestId('agent-connect__create').getByRole('button', { name: 'Create agent account', exact: true });
   await expect(create).toBeEnabled();
   await create.click();
@@ -289,6 +293,53 @@ test(`${J} #2 With the TEST ceiling back, opens Connect your assistant: what the
   // Opening the page and the form made nothing.
   expect(body200(await session.get(BASE)).accounts).toEqual([]);
 });
+
+/**
+ * Where a venue wants traded volume before it opens an account (the TEST venue switched to want 100000 and to count 40.5): the
+ * sheet on /agents and the page say so, with what it counts for this wallet, before there is anything to type or confirm. Once
+ * it counts enough, the page offers the form as ever; `onForm` checks that.
+ */
+async function volumeSaidFirst(browser, { account, walletKey, venueInfo }, onForm) {
+  const wants = `${venueInfo.venue.displayName} opens a sub-account only for a wallet that has traded at least 100,000 USD there.`;
+  const context = await browser.newContext({ baseURL: PASSKEY_ORIGIN });
+  try {
+    const page = await context.newPage();
+    const testWallet = await installTestWallet(page, { chainId: venueInfo.chainId, privateKey: walletKey });
+    const picture = async (name) => test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' });
+    await signIn(page, account);
+    await page.goto('/agents');
+    await page.getByRole('link', { name: 'Connect your assistant', exact: true }).first().click();
+    const sheet = page.getByRole('dialog', { name: 'Connect your assistant', exact: true });
+    await expect(sheet.getByTestId('agents-connect__volume')).toHaveText(
+      `${wants} Connect your wallet to see how much it counts for yours.`,
+    );
+    await expect(sheet.getByRole('textbox')).toHaveCount(0);
+    await picture('volume wanted, in the sheet');
+
+    await openConnectPage(page);
+    const createRoom = page.getByTestId('agent-connect__create');
+    const create = createRoom.getByRole('button', { name: 'Create agent account', exact: true });
+    await expect(create).toBeDisabled();
+    await createRoom.getByRole('button', { name: 'Connect TEST Wallet', exact: true }).click();
+    await expect(createRoom.getByTestId('agent-connect__volume')).toHaveText(
+      `${wants} It counts 40.5 USD for your wallet, so you can’t create an agent account.`,
+    );
+    await expect(create).toBeDisabled();
+    await expect(createRoom.getByRole('textbox')).toHaveCount(0);
+    await createRoom.scrollIntoViewIfNeeded();
+    await picture('volume wanted, on the page');
+
+    await venue('/test/switches', { subAccountVolume: { neededVolume: '100000', tradedVolume: '100000' } });
+    await openConnectPage(page);
+    await create.click();
+    await expect(createRoom.getByTestId('agent-connect__volume')).toHaveCount(0);
+    await expect(page.getByLabel('Cap (USDC)')).toBeVisible();
+    await onForm(createRoom);
+    expect(testWallet.requests).toEqual([]);
+  } finally {
+    await context.close();
+  }
+}
 
 /**
  * A signature the wallet rejects, the first one asked for (#3), by the second TEST person (see the top of this file).
@@ -399,19 +450,24 @@ test(`${J} #3 Creates an agent account with a cap of TEST 200 USDC and funds it 
     // Where the venue's agent permission would reach the person's other accounts: the TEST venue switched to declare
     // that, and svc-trade restarted so it reads the venue afresh. The app says so with the create form, before anything
     // is sent or signed, and that our policy check is then the only limit.
-    await venue('/test/switches', { declaredAgentPermissionReach: 'owner_accounts' });
+    // The same restart shows a venue that wants traded volume first, and what the app says of it.
+    await venue('/test/switches', {
+      declaredAgentPermissionReach: 'owner_accounts',
+      subAccountVolume: { neededVolume: '100000', tradedVolume: '40.5' },
+    });
     restartTrade({ LOCAL_STACK_USER_VENUE: 'on' });
     try {
       await settleSockets();
       expect(body200(await session.get(`${BASE}/terms`)).agentPermission).toEqual({ venue: venueName, reach: 'owner_accounts' });
       expect((await venue('/venue')).venue.agentPermissionReach).toBe('owner_accounts');
-      await openCreate();
-      await expect(reach).toHaveAttribute('data-reach', 'owner_accounts');
-      await expect(reach).toHaveText(OTHERS);
+      await volumeSaidFirst(browser, { account: s.account, walletKey: s.walletKey, venueInfo }, async (room) => {
+        await expect(room.getByTestId('agent-connect__reach')).toHaveAttribute('data-reach', 'owner_accounts');
+        await expect(room.getByTestId('agent-connect__reach')).toHaveText(OTHERS);
+      });
       expect(testWallet.requests).toEqual([]);
       expect(body200(await session.get(BASE)).accounts).toEqual([]);
     } finally {
-      await venue('/test/switches', { declaredAgentPermissionReach: 'own_account_only' });
+      await venue('/test/switches', { declaredAgentPermissionReach: 'own_account_only', subAccountVolume: null });
       restartTrade({ LOCAL_STACK_USER_VENUE: 'on' });
       await settleSockets();
     }
@@ -686,7 +742,8 @@ test(`${J} #4 Funds 100 more: refused agents.account_cap_exceeded naming 50.00 o
   expect(shown.intafacedCode).toBe('agents.account_cap_exceeded');
   expect(same(shown.room, '50.00')).toBe(true);
   expect(shown.message).toContain('50 USDC of room');
-  await expect(controls.getByRole('alert')).toHaveText(`Refused: ${shown.message} (agents.account_cap_exceeded)`);
+  await expect(controls.getByRole('alert')).toHaveText(`Refused: ${shown.message}`);
+  await expect(controls.getByRole('alert')).toHaveAttribute('data-code', 'agents.account_cap_exceeded');
 
   // Before the wallet is asked: after both asks there is nothing to sign, and no move kept under either's key.
   const view = body200(await session.get(`${BASE}/${accountId}`));
@@ -732,7 +789,8 @@ test(`${J} #5 Raises the cap above the owner's TEST ceiling: refused agents.acco
   expect(shown.intafacedCode).toBe('agents.account_cap_above_ceiling');
   expect(same(shown.ceiling, terms.ceiling)).toBe(true);
   expect(shown.message).toContain(`ceiling of ${terms.ceiling}`);
-  await expect(controls.getByRole('alert')).toHaveText(`Refused: ${shown.message} (agents.account_cap_above_ceiling)`);
+  await expect(controls.getByRole('alert')).toHaveText(`Refused: ${shown.message}`);
+  await expect(controls.getByRole('alert')).toHaveAttribute('data-code', 'agents.account_cap_above_ceiling');
 
   // The cap stays 200.00, as our API answers it and as the account's row shows it.
   const view = await rowShows(page, session, { accountId, subAccount }, 'Open');
@@ -776,7 +834,10 @@ test(`${J} #6 Connects the assistant, first asking for a withdraw scope, then wi
     expect(refusedRes.status()).toBe(403);
     const refusedBody = await refusedRes.json();
     expect(refusedBody.error?.data?.intafacedCode ?? refusedBody.error?.data?.cause?.code).toBe('auth.agent_scope_forbidden');
-    await expect(page.getByTestId('agent-connect__refusal')).toContainText('auth.agent_scope_forbidden');
+    await expect(page.getByTestId('agent-connect__refusal')).toHaveText(
+      'Refused: an assistant’s key cannot hold the withdraw permission. No key was made.',
+    );
+    await expect(page.getByTestId('agent-connect__refusal')).toHaveAttribute('data-code', 'auth.agent_scope_forbidden');
     expect(await listKeys()).toEqual(keysBefore);
     expect(body200(await session.get(`${BASE}/connections`)).connections).toEqual([]);
 
@@ -1487,7 +1548,8 @@ test(`${J} #13 Presses Close agent account while the perp is still open: refused
   expect(res).toMatchObject({ symbol: 'BTC-PERP', side: 'long' });
   expect(same(res.size, '0.001')).toBe(true);
   expect(res.message).toContain('BTC-PERP');
-  await expect(controls.getByRole('alert')).toHaveText(`Refused: ${res.message} (agents.account_close_open_position)`);
+  await expect(controls.getByRole('alert')).toHaveText(`Refused: ${res.message}`);
+  await expect(controls.getByRole('alert')).toHaveAttribute('data-code', 'agents.account_close_open_position');
   // Nothing changes: the account stays open, the position and both balances are as they were.
   expect(body200(await session.get(`${BASE}/${accountId}`)).status).toBe('open');
   expect((await record('/positions', { account: await acct(owner(), subAccount) })).value).toEqual(before.positions);
@@ -1979,9 +2041,8 @@ test(`${J} #19 Connects the assistant with an expiry longer than the venue allow
     expect(tooLong.body.maxDays).toBe(maxDays);
     expect(tooLong.body.message).toContain(`at most ${maxDays} days`);
     expect(tooLong.body.message).toContain(venueInfo.displayName);
-    await expect(page.getByTestId('agent-connect__refusal')).toHaveText(
-      `Refused: ${tooLong.body.message} (agents.key_expiry_above_venue_max)`,
-    );
+    await expect(page.getByTestId('agent-connect__refusal')).toHaveText(`Refused: ${tooLong.body.message}`);
+    await expect(page.getByTestId('agent-connect__refusal')).toHaveAttribute('data-code', 'agents.key_expiry_above_venue_max');
     // Refused before any step-up is spent: the same connect without one is refused the same way.
     const longRes = refused(
       await session.post(`${BASE}/${second.accountId}/connections`, { keyId: tooLong.keyId }),
