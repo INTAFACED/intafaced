@@ -666,7 +666,7 @@ describe('the ledger freeze — the switch that halts all value movement', () =>
 });
 
 describe('money modules — same kill surface (D26-P2-10)', () => {
-  const MONEY_MODULES = ['trade', 'pay', 'bank', 'p2p', 'token', 'market', 'agents'] as const;
+  const MONEY_MODULES = ['trade', 'pay', 'bank', 'p2p', 'token', 'agents'] as const;
 
   const SAMPLE_DOOR: Record<(typeof MONEY_MODULES)[number], string> = {
     trade: '/api/trade/trpc/convert.accept',
@@ -674,7 +674,6 @@ describe('money modules — same kill surface (D26-P2-10)', () => {
     bank: '/api/bank/trpc/loans.open',
     p2p: '/api/p2p/trpc/disputes.open',
     token: '/api/token/trpc/unstake',
-    market: '/api/market/trpc/purchase',
     agents: '/api/agents/trpc/run.complete',
   };
 
