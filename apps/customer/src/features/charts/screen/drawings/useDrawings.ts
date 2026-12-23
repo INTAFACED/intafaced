@@ -229,7 +229,7 @@ const REFUSAL_CODE: Partial<Record<ModelRefusal | Refusal, string>> = {
 };
 
 const DIALOG = 'dialog[open], [role="alertdialog"], [role="dialog"]:not([data-drawing-keys]):not([data-trading-keys])';
-const dialogOverChart = () => [...document.querySelectorAll(DIALOG)].some((el) => el.closest('[hidden], [inert]') === null);
+export const dialogOverChart = () => [...document.querySelectorAll(DIALOG)].some((el) => el.closest('[hidden], [inert]') === null);
 
 type Refused = { refused: ModelRefusal | Refusal };
 const isPointRefusal = (value: unknown): value is Refused => typeof value === 'object' && value !== null && 'refused' in value;

@@ -11,6 +11,8 @@ const messages = {
   'Opens to its blockers': 'Opens to its blockers',
   'Open Help': 'Open Help',
   'Searching Help': 'Searching Help',
+  'Help isn’t searched for these words alone. Add another word, or open Help.':
+    'Help isn’t searched for these words alone. Add another word, or open Help.',
   'Help articles did not load.': 'Help articles did not load.',
   'Searching your activity': 'Searching your activity',
   'Some of your activity did not load.': 'Some of your activity did not load.',
@@ -53,6 +55,8 @@ export const searchCopy = defineCopy('customer.search', messages, {
     'Opens to its blockers': 'Se abre en lo que lo bloquea',
     'Open Help': 'Abrir la Ayuda',
     'Searching Help': 'Buscando en la Ayuda',
+    'Help isn’t searched for these words alone. Add another word, or open Help.':
+      'Estas palabras solas no se buscan en la Ayuda. Añade otra palabra o abre la Ayuda.',
     'Help articles did not load.': 'Los artículos de ayuda no se cargaron.',
     'Searching your activity': 'Buscando en tu actividad',
     'Some of your activity did not load.': 'Parte de tu actividad no se cargó.',
@@ -96,6 +100,8 @@ export const searchCopy = defineCopy('customer.search', messages, {
     'Opens to its blockers': 'S’ouvre sur ce qui le bloque',
     'Open Help': 'Ouvrir l’Aide',
     'Searching Help': 'Recherche dans l’Aide',
+    'Help isn’t searched for these words alone. Add another word, or open Help.':
+      'Ces mots seuls ne sont pas recherchés dans l’Aide. Ajoutez un mot ou ouvrez l’Aide.',
     'Help articles did not load.': 'Les articles d’aide n’ont pas pu se charger.',
     'Searching your activity': 'Recherche dans votre activité',
     'Some of your activity did not load.': 'Une partie de votre activité n’a pas pu se charger.',

@@ -1,5 +1,5 @@
-import { add, dec, decOrNull, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
-import { closableSize, exitOf, feeBasis, netAt, restingExits, type FeeBasis } from '../../features/trade/screen/futures/exit-figures';
+import { add, dec, decOrNull, ratio, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
+import { closableSize, exitOf, restingExits } from '../../features/trade/screen/futures/exit-figures';
 import { positionValue } from '../../features/trade/screen/futures/position-figures';
 import { cutRange, READ_OF } from '../../features/trade/screen/perps/account-ranges';
 import { askable, venueFigures } from '../../features/home/screen/pay-yourself';
@@ -21,6 +21,7 @@ import { PAR_ASSETS } from '../../features/money/screen/standing';
 import type { ApiResult } from '../../shared/api';
 import type { Account, Event, Exit, Fill, Guard, Holding, Known, Live, Order, Past, Point, Position, Range, Who } from '../plug';
 import { quotes } from './market';
+import { leaves, soFar, wayOutBps, wholeAt, type SoFar } from './orders/so-far';
 import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
 import { all, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
 
@@ -225,18 +226,30 @@ const KINDS = { stop_loss: 'stop', take_profit: 'target' } as const;
 export const orderId = (one: Pick<VenueOrder, 'venueClientOrderId' | 'venueOrderId'>): string =>
   one.venueClientOrderId ?? one.venueOrderId ?? '';
 
-function exit(position: VenuePosition, orders: readonly VenueOrder[], role: 'stop_loss' | 'take_profit', fees: FeeBasis): Exit | null {
+/** What leaving costs in hundredths of a percent, and what the trade paid and closed until now. Null: not known. */
+interface Trade {
+  readonly sum: SoFar | null;
+  readonly bps: Scaled | null;
+}
+
+function exit(position: VenuePosition, orders: readonly VenueOrder[], role: 'stop_loss' | 'take_profit', { sum, bps }: Trade): Exit | null {
   // the exit we placed first; one that was placed elsewhere protects just as well
-  const order = exitOf(position, orders, role) ?? restingExits(position, orders, role)[0];
+  const all = restingExits(position, orders, role);
+  const order = exitOf(position, orders, role) ?? all[0];
   if (!order?.trigger) return null;
+  const at = order.trigger.price;
+  const size = dec(position.size) ?? ZERO;
   const whole = closableSize(order, position) === closableSize(null, position);
-  const moved = sub(dec(order.trigger.price) ?? ZERO, dec(position.entryPrice) ?? ZERO);
-  const open = times(position.side === 'long' ? moved : -moved, dec(position.size) ?? ZERO);
+  const covered = sumOf(all.map((one) => dec(closableSize(one, position)) ?? ZERO));
+  const moved = sub(dec(at) ?? ZERO, dec(position.entryPrice) ?? ZERO);
   return {
     orderId: orderId(order),
-    trigger: order.trigger.price,
-    result: whole ? netAt(position, order.trigger.price, fees) : null,
-    open: str(open),
+    trigger: at,
+    result: whole && sum && bps !== null ? str(wholeAt(position, sum, at, bps)) : null,
+    open: str(times(position.side === 'long' ? moved : -moved, size)),
+    ...(whole && sum?.parted && bps !== null ? { rest: str(leaves(position, position.size, at, bps)) } : {}),
+    // rounded down: never said to cover more than it does
+    ...(covered < size ? { covers: str((covered * SCALE) / size) } : {}),
   };
 }
 
@@ -261,29 +274,20 @@ function guardsOf(position: VenuePosition, orders: readonly VenueOrder[]): Guard
   );
 }
 
-function fundingPaid(position: VenuePosition, payments: readonly VenueFundingPayment[], openedAt: number): Scaled {
-  return payments
-    .filter((one) => one.symbol === position.symbol && Date.parse(one.periodAt) >= openedAt)
-    .reduce((sum, one) => sub(sum, dec(one.amount) ?? ZERO), ZERO);
-}
-
 function positionOf(
   one: VenuePosition,
   open: Answer<VenueOrder[]>,
-  fills: readonly VenueFill[] | null,
-  payments: readonly VenueFundingPayment[] | null,
+  sum: SoFar | null,
   market: VenueMarket | undefined,
   up: VenueUp | null,
 ): Position {
   const orders = has(open) ? open.value : null;
-  const fees: FeeBasis = fills && up ? feeBasis(one, fills, market, up) : { ok: false, missing: 'history' };
-  const openedAt = fees.ok && fees.trade ? Date.parse(fees.trade) : null;
+  const trade: Trade = { sum, bps: market && up ? wayOutBps({ market, status: up }) : null };
   const mark = dec(one.markPrice) ?? ZERO;
   const profit = dec(one.unrealisedPnl) ?? ZERO;
   const liquidation = one.liquidationPrice.known ? one.liquidationPrice.value : null;
   const gap = liquidation === null ? null : sub(mark, dec(liquidation) ?? ZERO);
-  const paid =
-    fees.ok && payments && openedAt !== null ? { fees: str(fees.openingFees), funding: str(fundingPaid(one, payments, openedAt)) } : null;
+  const paid = sum ? { fees: sum.fees, funding: sum.funding } : null;
   const unread = [
     ...(one.liquidationPrice.known || one.liquidationPrice.none ? [] : (['liquidation'] as const)),
     ...(paid ? [] : (['paid'] as const)),
@@ -303,23 +307,31 @@ function positionOf(
     liquidation,
     ...(!one.liquidationPrice.known && one.liquidationPrice.none ? { noLiquidation: true } : {}),
     room: gap === null ? null : decOrNull(ratio(gap < ZERO ? -gap : gap, mark)),
-    stop: orders ? exit(one, orders, 'stop_loss', fees) : null,
-    target: orders ? exit(one, orders, 'take_profit', fees) : null,
+    stop: orders ? exit(one, orders, 'stop_loss', trade) : null,
+    target: orders ? exit(one, orders, 'take_profit', trade) : null,
     guards: orders ? guardsOf(one, orders) : [],
     guardsRead: !has(open) ? 'unknown' : open.late ? 'old' : 'known',
     paid,
-    openedAt,
+    ...(sum?.parted ? { taken: sum.realised } : {}),
+    openedAt: sum?.from ?? null,
     ...(unread.length > 0 ? { unread } : {}),
   };
 }
 
 const orNull = <T>(one: Answer<T>): T | null => (has(one) ? one.value : null);
 
+/** What each open trade made or lost so far, by market. One that is missing here began before what was read. */
+export const soFars: Live<ReadonlyMap<string, SoFar>> = live(whose, (get) =>
+  all([heldPositions(get), readFills(get), funding(get)], (held, made, paid) => {
+    const known = held.map((one) => [one.symbol, soFar(one, made, paid)] as const);
+    return new Map(known.filter((one): one is readonly [string, SoFar] => one[1] !== null));
+  }),
+);
+
 export const positions: Live<readonly Position[]> = live(whose, (get) => {
   const held = heldPositions(get);
   const open = openOrders(get);
-  const made = orNull(readFills(get));
-  const paid = orNull(funding(get));
+  const sums = get(soFars);
   const rules = get(listing).data?.value ?? [];
   const { up } = get(venueStatus);
   return map(held, (rows) =>
@@ -327,8 +339,7 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
       positionOf(
         one,
         open,
-        made,
-        paid,
+        'value' in sums ? (sums.value.get(one.symbol) ?? null) : null,
         rules.find((market) => market.symbol === one.symbol),
         up,
       ),

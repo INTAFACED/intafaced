@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isPersonalText, QUESTION_WORDS } from '@intafaced/contracts/personal-text';
-import { BIP39_ENGLISH } from './bip39-english.js';
+import { BIP39_ENGLISH } from '@intafaced/contracts/bip39-english';
 import { SupportService } from './support-service.js';
 import { SUPPORT_COMMENT_SECRET_REFUSED } from './comment-secrets.js';
 
