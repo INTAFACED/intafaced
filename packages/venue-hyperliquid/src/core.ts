@@ -1,16 +1,20 @@
 import { parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueReadsHeldError,
+  ACCOUNT_RATE_TERMS,
   VENUE_CANDLE_INTERVALS,
   VenueRefusalError,
   refuseTestVenueOutsideTest,
   type AsOf,
+  type MaybeKnown,
   type UserVenueAccount,
   type UserVenueDescriptor,
+  type UserVenueFeeTerms,
   type VenueRefusalCode,
 } from '@intafaced/venue-contracts';
 import { AccountFeed, type AccountMove } from './account-feed.js';
 import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
+import { deployedMarketTerms } from './fee-rates.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
 import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
@@ -207,6 +211,7 @@ export interface HlMarket {
   readonly maxLeverage: number | null;
   readonly onlyIsolated: boolean;
   readonly marginTiers: readonly HlMarginTier[] | null;
+  readonly feeTerms: MaybeKnown<UserVenueFeeTerms>;
   readonly dex: HlDex | null;
 }
 
@@ -690,6 +695,7 @@ export abstract class HyperliquidCore {
         maxLeverage: int(u.maxLeverage, 'maxLeverage'),
         onlyIsolated: u.onlyIsolated === true,
         marginTiers: marginTiersOf(u, tables),
+        feeTerms: { known: true, value: ACCOUNT_RATE_TERMS },
         dex: null,
         canonical: true,
       });
@@ -724,6 +730,7 @@ export abstract class HyperliquidCore {
         maxLeverage: null,
         onlyIsolated: false,
         marginTiers: null,
+        feeTerms: { known: true, value: ACCOUNT_RATE_TERMS },
         dex: null,
         canonical: pair.isCanonical === true,
       });
@@ -836,6 +843,9 @@ export abstract class HyperliquidCore {
         maxLeverage: int(u.maxLeverage, 'maxLeverage'),
         onlyIsolated: u.onlyIsolated === true,
         marginTiers: marginTiersOf(u, tables),
+        // External: an "aligned" collateral lowers these fees again, and the venue's info endpoint doesn't say which coins are; USDC
+        // isn't (Hyperliquid's aligned-quote-assets page and the fees of public fills, read 23 Dec 2026).
+        feeTerms: token?.name === PERP_QUOTE ? deployedMarketTerms(u) : { known: false },
         dex: { name, fullName, collateral, openInterestCapNotional: capOf(coin) },
         canonical: true,
       });
