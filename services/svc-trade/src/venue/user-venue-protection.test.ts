@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
@@ -486,6 +487,78 @@ describe('an instant order is held to the largest instant order', () => {
     );
     expect(await refusal(() => prep(d, { owner, signer, intent: limit('0.01'), instant: true, instantMaxQuote: '0' }))).toBe(
       'trade.instant_cap_invalid',
+    );
+  });
+});
+
+describe('what one press may send without its review', () => {
+  const press = (over: Partial<PlaceUserOrderIntent>, best = { bid: a('60000') as Amount | null, ask: a('60010') as Amount | null }) => {
+    const { d, asked } = door(50, best, TEST_SPREAD_LIMIT_BPS, a('20000'));
+    const intent = order({ symbol: 'BAR-PERP', type: 'limit', timeInForce: 'GTC', price: a('60000'), ...over });
+    return refusal(() => prep(d, { owner, signer, intent, instant: true, instantMaxQuote: '10000' })).then((code) => ({ code, asked }));
+  };
+
+  // Catches: a largest order judged on the margin, rounded, or on a sell's own price while the book pays more; no type or schema knows the value.
+  it.each([
+    ['a buy of exactly the largest', { amount: a('0.166666666666666666') }, 'passed'],
+    ['a buy one unit in the last place over it', { amount: a('0.166666666666666667') }, 'trade.instant_over_cap'],
+    ['a sell of exactly the largest at the bid', { side: 'sell' as const, amount: a('0.166666666666666666') }, 'passed'],
+    [
+      'a sell priced under the bid, worth more at the bid',
+      { side: 'sell' as const, price: a('59000'), amount: a('0.168') },
+      'trade.instant_over_cap',
+    ],
+    [
+      'a sell priced over the bid, on its own price',
+      { side: 'sell' as const, price: a('62000'), amount: a('0.162') },
+      'trade.instant_over_cap',
+    ],
+    ['a close is held to the same largest order', { reduceOnly: true, side: 'sell' as const, amount: a('1') }, 'trade.instant_over_cap'],
+  ])('%s', async (_says, over, code) => {
+    const answer = await press(over);
+    expect(answer.code).toBe(code);
+    expect(answer.asked.prepares).toBe(code === 'passed' ? 1 : 0);
+  });
+
+  // Catches: a market order, an order that waits, or several at once going out without the review that says their terms.
+  it('refuses a market order, an order that waits for a price, and several orders together', async () => {
+    const waits: Partial<PlaceUserOrderIntent> = { trigger: { role: 'stop_loss', price: a('61000'), source: 'mark' } };
+    expect((await press({ type: 'market', timeInForce: 'IOC', amount: a('0.001') })).code).toBe('trade.instant_limit_only');
+    expect((await press({ ...waits, amount: a('0.001') })).code).toBe('trade.instant_limit_only');
+    const { d, asked } = door(50, undefined, TEST_SPREAD_LIMIT_BPS, a('20000'));
+    const legs = [1, 2].map((n) => order({ type: 'limit', timeInForce: 'GTC', price: a('60000'), clientOrderKey: `split:t:${n}` }));
+    const together: PrepareRequest['intent'] = { kind: 'place_orders', actionKey: 'split:t', orders: legs };
+    expect(await refusal(() => prep(d, { owner, signer, intent: together, instant: true }))).toBe('trade.instant_limit_only');
+    expect(asked.prepares).toBe(0);
+  });
+
+  // Catches: a sell that nobody can value now passing as if it were worth its own price.
+  it('refuses a sell while there is no bid to value it at; a buy needs none', async () => {
+    const noBid = { bid: null, ask: a('60010') as Amount | null };
+    expect((await press({ side: 'sell', amount: a('0.01') }, noBid)).code).toBe('trade.instant_worth_unknown');
+    expect((await press({ amount: a('0.01') }, noBid)).code).toBe('passed');
+  });
+
+  // Invariant: whatever is asked, nothing is prepared at once that could trade for more than the largest order.
+  it('never prepares an order that could be worth more than the largest one', async () => {
+    const units = (max: bigint) => fc.bigInt({ min: 1n, max });
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom('buy' as const, 'sell' as const),
+        units(a('0.4')),
+        units(a('90000')),
+        fc.option(units(a('90000')), { nil: null }),
+        async (side, amount, price, bid) => {
+          const { code, asked } = await press({ side, amount, price }, { bid, ask: a('90001') });
+          const mostPaid = side === 'buy' ? price : bid === null ? null : bid > price ? bid : price;
+          const tooMuch = mostPaid === null || amount * mostPaid > a('10000') * a('1');
+          if (tooMuch) {
+            expect(asked.prepares).toBe(0);
+            expect(code).not.toBe('passed');
+          } else expect(code.startsWith('trade.instant')).toBe(false);
+        },
+      ),
+      { numRuns: 200 },
     );
   });
 });
