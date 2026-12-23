@@ -285,5 +285,15 @@ if (!db) {
       expect(await owedOnBook(reward.rewardKey)).toBe(parseAmount('10'));
       expect(await reconciles()).toBe(parseAmount('10'));
     });
+
+    it('a reward in another asset than USDC fails by name: nothing is owed and the ledger is never asked', async () => {
+      const c = await joined({ budget: { asset: 'USDT', limit: '100' }, reward: { asset: 'USDT', amount: '10' } });
+      await complete(c.id);
+      const claimed = await tasks.claim({ campaignId: c.id, accountId: ME });
+      expect(claimed.reward).toMatchObject({ state: 'failed', reason: CUSTODY_LAYER_OFF_CODE, owed: null });
+      await reconcileLater();
+      expect((await tasks.progress({ campaignId: c.id, accountId: ME })).reward?.state).toBe('failed');
+      expect(wire.mode.posts).toEqual([]);
+    });
   });
 }

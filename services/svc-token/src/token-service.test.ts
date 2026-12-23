@@ -197,6 +197,35 @@ describe('svc-token money PG-hard', () => {
       });
     });
 
+    it('publishes the owner ladder over the version it names, and the next discount read charges it', async () => {
+      const original = await readSchedule();
+      try {
+        await restoreFeeSchedule(null);
+        const cached = new TokenService(sql, ledger, { ...options, feeScheduleTtlMs: 60_000 });
+        await publishFeeSchedule();
+        await openStake(USER_A, '10000');
+        expect((await cached.accessOf(USER_A)).feeDiscountBps).toBe(0);
+
+        const before = await cached.feeDiscountScheduleRow();
+        expect(before.version).toMatch(/^sha256:/);
+        const ladder = {
+          basis: 'staked',
+          tiers: [
+            { minStake: '0', discountBps: 0 },
+            { minStake: '5000.0', discountBps: 1_500 },
+          ],
+        };
+        const published = await cached.publishFeeDiscountSchedule({ schedule: ladder, expectedVersion: before.version });
+        expect(published.previousVersion).toBe(before.version);
+        expect(published.schedule.tiers[1]).toEqual({ minStake: '5000', discountBps: 1_500 });
+        expect(await readSchedule()).toEqual(published.schedule);
+        expect(await cached.feeDiscountScheduleRow()).toEqual({ schedule: published.schedule, version: published.version });
+        expect((await cached.accessOf(USER_A)).feeDiscountBps).toBe(1_500);
+      } finally {
+        await restoreFeeSchedule(original);
+      }
+    });
+
     it('refuses a publish over a version that is no longer stored, and writes nothing', async () => {
       const original = await readSchedule();
       try {
@@ -214,6 +243,36 @@ describe('svc-token money PG-hard', () => {
         ).rejects.toMatchObject({ code: 'token.fee_discount_stale' });
         expect((await token.feeDiscountScheduleRow()).version).toBe(first.version);
         expect(await readSchedule()).toEqual(first.schedule);
+      } finally {
+        await restoreFeeSchedule(original);
+      }
+    });
+
+    it('refuses a ladder the door does not accept before it reads or writes the row', async () => {
+      const original = await readSchedule();
+      try {
+        await restoreFeeSchedule(null);
+        await expect(
+          token.publishFeeDiscountSchedule({
+            schedule: {
+              basis: 'staked',
+              tiers: [
+                { minStake: '0', discountBps: 2_000 },
+                { minStake: '1000', discountBps: 1_000 },
+              ],
+            },
+            expectedVersion: 'unset',
+          }),
+        ).rejects.toMatchObject({ code: 'token.fee_discount_invalid' });
+        expect(await readSchedule()).toBeNull();
+        await sql`UPDATE token.token_params SET fee_discount_schedule = '{"basis":"balance","tiers":[]}'::jsonb WHERE id = true`;
+        const row = await token.feeDiscountScheduleRow();
+        expect(row.schedule).toEqual({ basis: 'balance', tiers: [] });
+        const replaced = await token.publishFeeDiscountSchedule({
+          schedule: { basis: 'staked', tiers: [{ minStake: '0', discountBps: 0 }] },
+          expectedVersion: row.version,
+        });
+        expect(replaced.previousVersion).toBe(row.version);
       } finally {
         await restoreFeeSchedule(original);
       }

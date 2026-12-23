@@ -320,6 +320,22 @@ if (!db) {
       await reconciles(parseAmount('50'));
     });
 
+    it('a paused campaign pays nothing; resumed, the voucher redeems', async () => {
+      await fundPot('50');
+      const c = await live();
+      await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-PAUSE', actor: A });
+      const v = await vouchers.claim({ code: 'TEST-PAUSE', accountId: ME, source: ADDRESS });
+      await campaigns().transition({ id: c.id, action: 'pause', revision: c.revision, actor: A });
+      expect(await code(vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 1, accountId: ME }))).toBe('campaign.not_active');
+      await campaigns()
+        .issueVoucher({ campaignId: c.id, code: 'TEST-PAUSE2', actor: A })
+        .catch(() => undefined);
+      expect(await code(vouchers.claim({ code: 'TEST-PAUSE2', accountId: YOU, source: ADDRESS }))).toBe('campaigns.voucher_invalid');
+      await campaigns().transition({ id: c.id, action: 'resume', revision: c.revision, actor: A });
+      expect((await vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 1, accountId: ME })).redemption.reward.state).toBe('owed');
+      await reconciles(parseAmount('50'));
+    });
+
     it('on a campaign with participation rules, a frozen account’s redemption is still withheld, and the rules still refuse one they leave out (#10262)', async () => {
       await fundPot('50');
       const c = await live({ participation: { exclusions: ['business'], regionScope: 'platform', restrictedRegions: null } });

@@ -496,6 +496,20 @@ if (!db) {
     } as const;
     const earning = (over: Partial<CampaignDefinitionInput> = {}) => joined({ tasks: null, earning: [EARN], ...over });
 
+    it('below the condition, in another asset, or by someone who did not join, a fill earns nothing', async () => {
+      await earnFees('100');
+      await fundPot('TEST-earn-2', '100');
+      const c = await earning();
+      expect(await tasks.onFill(fill(ME, { quoteAmount: '9.99' }))).toBe(0);
+      const BTC_EUR = '0b6f6a8e-4d1c-4f7a-9a31-5c2e7d9b1a03';
+      expect(await tasks.onFill(fill(ME, { marketId: BTC_EUR, quoteAmount: '500' }))).toBe(0);
+      expect(await tasks.onFill(fill(YOU, { quoteAmount: '500' }))).toBe(0);
+      expect(await tasks.onFill(fill(ME, { marketId: ETH_USDC, quoteAmount: '100' }))).toBe(1);
+      const [n] = await db!.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM campaigns.reward_intents WHERE campaign_id = ${c.id}`;
+      expect(n!.n).toBe(1);
+      await reconciles(parseAmount('100'));
+    });
+
     it('never pays past the per person limit or the budget: the last reward is cut to the room left, then none', async () => {
       await earnFees('100');
       await fundPot('TEST-earn-3', '100');
@@ -508,6 +522,34 @@ if (!db) {
       await tasks.onFill(fill(YOU, { quoteAmount: '600' }));
       await tasks.onFill(fill(YOU, { quoteAmount: '600' }));
       expect(await owedTo(YOU)).toBe(parseAmount('2'));
+      await reconciles(parseAmount('100'));
+    });
+
+    it('reads each name in its own asset: a fee charged in BTC, a quantity in BTC or a deposit in another coin earns nothing in USDC', async () => {
+      await earnFees('100');
+      await fundPot('TEST-earn-6', '100');
+      const c = await earning({
+        earning: [
+          { name: 'TEST fee', trigger: 'trade.fill.settled', minAmount: null, formula: 'fee * 2' },
+          { name: 'TEST qty', trigger: 'trade.fill.settled', minAmount: null, formula: 'qty * 10' },
+          { name: 'TEST big deposit', trigger: 'pay.deposit_credit.posted', minAmount: '100', formula: '5' },
+        ],
+      });
+      expect(await tasks.onFill(fill(ME, { quoteAmount: '250', feeAmount: '0.001', feeAsset: 'BTC', qty: '0.01' }))).toBe(0);
+      expect(await tasks.onFill(fill(ME, { quoteAmount: '250', feeAmount: '0.25', feeAsset: 'USDC', qty: '0.01' }))).toBe(1);
+      const deposit = (eventId: string, asset: string) => ({
+        trigger: 'pay.deposit_credit.posted' as const,
+        eventId,
+        userId: ME,
+        at: new Date(BASE_NOW + 1).toISOString(),
+        values: { amount: '100' },
+        assets: { amount: asset },
+      });
+      expect(await tasks.onEarningEvent(deposit('dep-doge', 'DOGE'))).toBe(0);
+      expect(await tasks.onEarningEvent(deposit('dep-usdt', 'USDC'))).toBe(1);
+      const rows = await db!.sql<{ amount: string }[]>`
+        SELECT amount::text AS amount FROM campaigns.reward_intents WHERE campaign_id = ${c.id} ORDER BY amount`;
+      expect(rows.map((r) => r.amount)).toEqual(['0.500000000000000000', '5.000000000000000000']);
       await reconciles(parseAmount('100'));
     });
 
