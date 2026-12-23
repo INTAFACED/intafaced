@@ -173,7 +173,7 @@ it('suppresses premature No total and no-price refusals on Money while valuation
   const v = {
     asOf,
     rows: [{ asset: 'USDC', total: '4210', free: '4210', withdrawable: '4210', locked: '0', split: null, orders: [] }],
-    vaults: { read: false, detail: '' } as VenueVaults,
+    vaults: { read: false, notOffered: false } as VenueVaults,
     staking: { read: false, detail: '' },
   };
   const w = { ok: true, asOf, block: '1', chainId: 421614, rows: [{ symbol: 'USDC', amount: '100', token: null }], unread: [] as string[] };
@@ -319,8 +319,12 @@ it('suppresses premature No total and no-price refusals on Money while valuation
     expect(card('trade')).toContain('Unavailable');
     expect(total()).toBe('');
     expect(tid('standing-prices')?.textContent).not.toContain('None of what you hold');
-    await show(published, false, false, '0', { ...w, rows: [] }, { ...v, rows: [], vaults: { read: false, detail: '', notOffered: true } });
+    const vaultsLine = () => tid('source-venue-vaults-unread')?.textContent;
+    expect(vaultsLine()).toMatch(/^What you hold in .+ vaults couldn’t be read just now, so it isn’t shown or counted here\.$/);
+    await show(published, false, false, '0', { ...w, rows: [] }, { ...v, rows: [], vaults: { read: false, notOffered: true } });
     expect(card('trade')).toContain('$0.00');
+    // #16853: the exchange's own refusal, "Hyperliquid does not offer vaultHoldings", was printed here.
+    expect(vaultsLine()).toMatch(/^If you have money in a .+ vault, it isn’t shown or counted here\.$/);
     await show(
       published,
       false,

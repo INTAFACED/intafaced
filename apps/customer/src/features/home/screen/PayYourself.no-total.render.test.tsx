@@ -192,7 +192,7 @@ describe('Valuation price outages on standing and spendable', () => {
           data: {
             asOf: SUMMARY.realised.asOf,
             rows: [{ asset: 'USDC', total: '4210', withdrawable: '4210', locked: '0' }],
-            vaults: { read: false, detail: '' },
+            vaults: { read: false, notOffered: false },
             staking: { read: false, detail: '' },
           } as never,
           failure: venueFail as never,

@@ -15,7 +15,7 @@ const VENUE_CHAIN = 421614;
 const AS_OF = '2026-12-22T12:00:00.000Z';
 const STATUS = { available: true, test: true, chainId: VENUE_CHAIN, venue: { id: 'test', displayName: 'TEST venue' }, deposit: null };
 const PRICES = { published: true, test: true, source: 'TEST', asOf: AS_OF, prices: [{ asset: 'USDC', usd: '1' }] };
-const VENUE = { asOf: AS_OF, rows: [], vaults: { read: false, detail: '', notOffered: true }, staking: { read: false, detail: '' } };
+const VENUE = { asOf: AS_OF, rows: [], vaults: { read: false, notOffered: true }, staking: { read: false, detail: '' } };
 
 const holds = (chainId: number, rows: { symbol: string; token: string | null; amount: string }[], unread: string[] = []): WalletRead => ({
   ok: true,
