@@ -419,6 +419,8 @@ function orderOf(one: VenueOrder, at: number): Order {
     at,
     // a trigger that may open something is an entry, whatever the venue calls it
     role: one.reduceOnly && role ? role : 'entry',
+    // until its entry fills it protects nothing, also when the venue doesn't say which one that is
+    ...(one.waitsForEntry ? { waitsFor: one.parentClientOrderId ?? 'its entry' } : {}),
   };
 }
 
