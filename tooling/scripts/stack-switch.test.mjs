@@ -21,7 +21,7 @@ test('the new version loads while the old one serves, and no old part ever runs 
     'entry.mjs',
     `import './loads.mjs'; import fs from 'node:fs'; import http from 'node:http';
 const say = (w) => fs.appendFileSync(process.env.TOLD, w + ' ' + process.env.PART + '\\n');
-const server = http.createServer((q, a) => (q.url === '/slow' ? setTimeout(() => a.end('kept'), 600) : a.end('ok')));
+const server = http.createServer((q, a) => (q.url === '/slow' ? (say('asked'), setTimeout(() => a.end('kept'), 600)) : a.end('ok')));
 process.on('SIGTERM', () => server.close(() => { say('stopped'); process.exit(0); }));
 server.listen(Number(process.env.PORT), '127.0.0.1', () => say('running'));`,
   );
@@ -34,6 +34,7 @@ server.listen(Number(process.env.PORT), '127.0.0.1', () => say('running'));`,
   };
   const get = (at, url) => fetch(`http://127.0.0.1:${at}${url}`, { headers: { connection: 'close' } }).then((r) => r.text());
   const until = async (done) => {
+    // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the outcome of a real process: there is nothing to await
     while (!(await done())) await new Promise((r) => setTimeout(r, 20));
   };
   const children = [];
@@ -72,14 +73,14 @@ server.listen(Number(process.env.PORT), '127.0.0.1', () => say('running'));`,
       pause: async () => {
         assert.deepEqual(lines().sort(), ['loaded new door', 'loaded new money'], 'both are loaded, and neither runs yet');
         asked = get(ports[1], '/slow');
-        await new Promise((r) => setTimeout(r, 100));
+        await until(() => lines().includes('asked old door'));
       },
       migrate: async () => fs.appendFileSync(told, 'new tables\n'),
       healthy,
     };
     await switchParts(parts, seams);
     assert.equal(await asked, 'kept', 'an answer that was promised still comes');
-    assert.deepEqual(lines().slice(2), ['stopped old door', 'stopped old money', 'new tables', 'running new money', 'running new door']);
+    assert.deepEqual(lines().slice(3), ['stopped old door', 'stopped old money', 'new tables', 'running new money', 'running new door']);
 
     const bad = { ...parts[0], argv: [process.execPath, put('bad.mjs', `import './none.mjs';`)] };
     const refused = await switchParts([bad, parts[1]], { ...seams, pause: () => assert.fail('the door shut for a version that cannot load') }).catch((e) => e); // prettier-ignore

@@ -190,7 +190,7 @@ test('an update never closes the beta: what people ask is held only from the swi
     paths.status,
     JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z', upSince: '2026-11-23T04:00:00Z' }),
   );
-  invite(paths, '2026-11-23T08:59:00Z');
+  invite(paths);
   const { io, seen } = fakes(paths, { readyAfter: 4 });
   const end = await round(paths, io);
   assert.deepEqual(
@@ -205,7 +205,6 @@ test('an update never closes the beta: what people ask is held only from the swi
       'check: app',
       ...Array(5).fill('readied: app'),
     ],
-    'though a tester is using it',
   );
   assert.deepEqual([end.state, end.sha], ['up', NEW]);
 });
@@ -702,9 +701,8 @@ test('#14660: `back` to a version that did not pass everything is refused: the a
   assert.equal(JSON.parse(fs.readFileSync(paths.served, 'utf8')).held, undefined, 'no hold kept');
 });
 
-const invite = (paths, used = '2026-11-23T08:30:00Z') => {
+const invite = (paths) => {
   fs.writeFileSync(paths.invited, JSON.stringify({ kind: 'intafaced-beta-invited', tokens: { tester1: '2026-11-22T10:00:00Z' } }));
-  fs.writeFileSync(paths.seen, JSON.stringify({ tokens: { tester1: used } }));
 };
 const steps = (seen) => seen.map((s) => s.step);
 

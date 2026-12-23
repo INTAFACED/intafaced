@@ -420,30 +420,6 @@ test("the front names when the viewer's account changed, and an open tab reloads
     vm.runInNewContext(WATCH_SCRIPT, sandbox);
     return { tick: async () => tick?.(), reloads: () => reloads, settle: () => new Promise((r) => setImmediate(r)) };
   };
-  const asked = [];
-  const on = {};
-  let look = null;
-  vm.runInNewContext(WATCH_SCRIPT, {
-    document: { querySelectorAll: () => [] },
-    addEventListener: (type, fn) => (on[type] ??= []).push(fn),
-    fetch: async (url) => (asked.push(url), { json: async () => ({ hold: null, changed: null }) }),
-    setInterval: (fn, ms) => (ms === 15000 && (look = fn), ms),
-    clearInterval: () => {},
-    location: { reload: () => {} },
-  });
-  await look();
-  for (const type of ['pointerdown', 'keydown', 'wheel']) {
-    for (const fn of on[type]) fn({ target: {} });
-    await look();
-    await look();
-  }
-  const idle = '/__beta/state';
-  const touched = `${idle}?used=1`;
-  assert.deepEqual(
-    asked,
-    [idle, idle, touched, idle, touched, idle, touched, idle],
-    'a tap, key or scroll is told once, with the next look',
-  );
   const quiet = run([{ hold: null, changed: null }]);
   for (let n = 0; n < 3; n++) await quiet.tick();
   await quiet.settle();
@@ -663,7 +639,7 @@ test("every address-taking identity call is refused at the front for any address
   }
 });
 
-test('#12399: failed identity calls, signed out included, and app crashes are logged by viewer at the front; only a touched page marks the viewer seen', async () => {
+test('#12399: failed identity calls, signed out included, and app crashes are logged by viewer at the front', async () => {
   const fs = await import('node:fs');
   const os = await import('node:os');
   const path = await import('node:path');
@@ -673,7 +649,6 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
   const { readFrontEvents } = await import('./beta-testers.mjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-events-'));
   const eventsFile = path.join(dir, 'front-events.log');
-  const seenFile = path.join(dir, 'seen.json');
   const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
   const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
   const token = viewerToken('alice@gmail.com');
@@ -691,7 +666,7 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
     });
   });
   const upPort = await listen(upstream);
-  const front = frontApp({ upstream: upPort, dir, statusFile: '/nonexistent/status.json', eventsFile, seenFile });
+  const front = frontApp({ upstream: upPort, dir, statusFile: '/nonexistent/status.json', eventsFile });
   const port = await listen(front);
   const send = (method, p, body, cookie = `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`) =>
     new Promise((resolve, reject) => {
@@ -762,13 +737,6 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
     assert.ok(events.every((e) => Number.isFinite(e.time)));
     assert.ok(!fs.readFileSync(eventsFile, 'utf8').includes('alice@gmail.com'), 'never an address in the log');
     assert.equal(fs.statSync(eventsFile).mode & 0o777, 0o600);
-    await send('GET', '/__beta/state');
-    assert.equal(fs.existsSync(seenFile), false, 'a tab nobody touches asks every 15 s, and marks nobody');
-    await send('GET', '/__beta/state?used=1');
-    assert.ok(
-      Date.parse(JSON.parse(fs.readFileSync(seenFile, 'utf8')).tokens[token]) > Date.now() - 60_000,
-      'a touch marks the viewer seen',
-    );
   } finally {
     front.close();
     upstream.close();
@@ -936,10 +904,10 @@ test('a revoked tester gets nothing from the front: no app, no call; everyone el
 
 test('under the test runner a front refuses the live beta folder and names the fix; its own folder is served (#13727)', async () => {
   const { frontApp } = await import('./beta-front.mjs');
-  assert.throws(() => frontApp(), /live beta's statusFile, changedFile, invitedFile, eventsFile, seenFile, answersFile .*pass dir: /);
+  assert.throws(() => frontApp(), /live beta's statusFile, changedFile, invitedFile, eventsFile, answersFile .*pass dir: /);
   assert.throws(
-    () => frontApp({ dir: ownBetaDir(), seenFile: join(homedir(), '.intafaced', 'beta', 'seen.json') }),
-    /live beta's seenFile /,
+    () => frontApp({ dir: ownBetaDir(), eventsFile: join(homedir(), '.intafaced', 'beta', 'front-events.log') }),
+    /live beta's eventsFile /,
   );
   const front = frontApp({ dir: ownBetaDir() });
   assert.equal(typeof front.listen, 'function');
@@ -1353,7 +1321,8 @@ test('while the beta switches versions an order waits and is sent once; whoever 
   const h = await frontHarness({ pauseFile });
   const place = { path: '/api/trade/trpc/orders.place', body: { side: 'buy' } };
   const order = () => h.ask(place.path, { body: place.body });
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // The front answers this one itself, so by then it has read everything sent before it.
+  const read = () => h.ask('/__beta/state', { method: 'GET' });
   try {
     fs.writeFileSync(pauseFile, '');
     const gone = http.request({
@@ -1366,13 +1335,13 @@ test('while the beta switches versions an order waits and is sent once; whoever 
     gone.on('error', () => {});
     gone.end('{}');
     const held = order();
-    await wait(300);
+    await read();
     assert.equal(h.seen.length, 0, 'nothing reaches a version that is leaving');
     gone.destroy();
-    await wait(200);
+    await read();
     fs.rmSync(pauseFile);
     assert.equal((await held).status, 200);
-    await wait(200);
+    await read();
     assert.equal(h.seen.length, 1, 'the one that waited, once');
 
     fs.writeFileSync(pauseFile, '');

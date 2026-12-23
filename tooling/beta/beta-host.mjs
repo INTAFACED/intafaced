@@ -947,7 +947,13 @@ const roundIo = {
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   now: () => Date.now(),
   paidCeiling: BETA_PAID_SIGNATURES_PER_MONTH,
-  front: (paths) => syncFront(paths),
+  front: (paths) => {
+    try {
+      syncFront(paths);
+    } catch (err) {
+      log(paths, `front: ${err.message}`);
+    }
+  },
   newer: (paths) => SELF.startsWith(paths.checkout + path.sep) && selfHash() !== LOADED,
 };
 

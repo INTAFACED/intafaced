@@ -55,9 +55,7 @@
  * line in front-events.log by viewer, call name and typed code, never an address or a body; the same script sends each
  * uncaught error and rejected promise of the app's own code to BEACON_PATH, logged there by viewer with its words (any
  * address in them blanked) and the room it happened in. beta-testers.mjs reads that file and beta-reports.mjs files
- * what a builder must fix. A touch of the page (tap, key, wheel) goes along with the tab's next look and marks the viewer
- * seen in seen.json, which the round counts. The look alone does not: it runs every 15 s in a tab nobody is using too, and a
- * forgotten tab would hold every fix back for an hour.
+ * what a builder must fix.
  *
  * The tour (#14350): a viewer who only wants to click through the beta turns it on for their own browser with
  * TOUR_ON_PATH (a first-party cookie, TOUR_COOKIE) and off with TOUR_OFF_PATH. With it on, the app's page also gets
@@ -328,7 +326,6 @@ const ANSWERS_FILE = path.join(LIVE_DIR, 'answers.json');
 export const MOVE_ANSWERS = Object.freeze(['yes', 'not-yet', 'no']);
 const WHY_MAX = 1000;
 export const FRONT_EVENT = Object.freeze({ identity: 'front.identity_failure', client: 'front.client_error' });
-const SEEN_EVERY_MS = 60_000;
 const EVENTS_MAX_BYTES = 5 * 1024 * 1024;
 const BEACON_MAX_BYTES = 4 * 1024;
 const BEACONS_PER_MINUTE = 20;
@@ -339,25 +336,6 @@ function writePrivate(file, value) {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, `${JSON.stringify(value)}\n`, { mode: 0o600 });
   fs.renameSync(tmp, file);
-}
-
-function seenRecorder(file) {
-  let doc = null;
-  return (token, now = Date.now()) => {
-    if (!token) return;
-    if (!doc) {
-      try {
-        doc = JSON.parse(fs.readFileSync(file, 'utf8'));
-      } catch {}
-      if (!doc || typeof doc.tokens !== 'object' || doc.tokens === null)
-        doc = { kind: 'intafaced-beta-seen', label: 'TEST beta: when the front last saw each viewer', tokens: {} };
-    }
-    if (now - Date.parse(doc.tokens[token] ?? '') < SEEN_EVERY_MS) return;
-    doc.tokens[token] = new Date(now).toISOString();
-    try {
-      writePrivate(file, doc);
-    } catch {}
-  };
 }
 
 function eventLogger(file) {
@@ -555,11 +533,11 @@ function holdPage(kind, status = null) {
 }
 
 export const WATCH_SCRIPT =
-  `(()=>{let seen;let used=false;const edits=new WeakSet();if(typeof addEventListener==='function'){addEventListener('input',e=>edits.add(e.target),true);for(const k of ['pointerdown','keydown','wheel'])addEventListener(k,()=>{used=true},{capture:true,passive:true})}
+  `(()=>{let seen;const edits=new WeakSet();if(typeof addEventListener==='function')addEventListener('input',e=>edits.add(e.target),true);
 ` +
   `const editing=()=>typeof document!=='undefined'&&Array.from(document.querySelectorAll('input,textarea,select,[contenteditable]')).some(el=>edits.has(el));
 ` +
-  `const look=async()=>{const q=used?'?used=1':'';used=false;try{const s=await(await fetch('${STATE_PATH}'+q,{cache:'no-store'})).json();if(s.hold){clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen&&!editing()){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
+  `const look=async()=>{try{const s=await(await fetch('${STATE_PATH}',{cache:'no-store'})).json();if(s.hold){clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen&&!editing()){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
   `(()=>{if(typeof addEventListener!=='function')return;let sent=0;const report=(kind,message)=>{if(sent>=5)return;sent++;try{navigator.sendBeacon('${BEACON_PATH}',JSON.stringify({kind,message:String(message).slice(0,${WORDS_MAX}),where:location.pathname}))}catch{}};` +
   `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;if(/^ResizeObserver loop /.test(String(e.message)))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
   `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n` +
@@ -755,16 +733,14 @@ export function frontApp({
   invitedFile = path.join(dir, 'invited.json'),
   cacheMs = 1000,
   eventsFile = path.join(dir, 'front-events.log'),
-  seenFile = path.join(dir, 'seen.json'),
   answersFile = path.join(dir, 'answers.json'),
   pauseFile = path.join(dir, 'pause'),
   mailUpstream = MAIL.upstream,
 } = {}) {
-  refuseLiveFilesUnderTest({ statusFile, changedFile, invitedFile, eventsFile, seenFile, answersFile });
+  refuseLiveFilesUnderTest({ statusFile, changedFile, invitedFile, eventsFile, answersFile });
   const status = statusReader(statusFile, cacheMs);
   const changes = statusReader(changedFile, cacheMs);
   const invited = statusReader(invitedFile, cacheMs);
-  const markSeen = seenRecorder(seenFile);
   const record = eventLogger(eventsFile);
   const beacons = new Map();
   const refusalOf = refusalFrom(invited);
@@ -873,7 +849,6 @@ export function frontApp({
     }
     if (pathname === STATE_PATH) {
       const viewer = who;
-      if (req.url === `${STATE_PATH}?used=1`) markSeen(viewer);
       const changed = (viewer && changes()?.tokens?.[viewer]) || null;
       return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ hold: holdOf(status()), changed }));
     }

@@ -2554,8 +2554,8 @@ async function cmdSwitch(flags) {
   const all = [...sides, ...services.map((p) => ({ ...p, after: [...p.after, ...sides.map((s) => s.name)] })), ...sites];
   const moved = all.filter((p) => !ownedAlive(procs[p.name]) || restartReason(procs[p.name], p.extra.build, p.extra.settings));
   if (!moved.length) return say('  switch: nothing that runs has changed, so nothing restarts');
-  // The door's own service always restarts, last to go and last to come: it stops once everything it passed on is answered.
-  const parts = all.filter((p) => moved.includes(p) || (p.name === 'edge' && moved.some((m) => services.some((s) => s.name === m.name))));
+  // Edge always goes too, and first: it stops only once everything it passed on is answered.
+  const parts = all.filter((p) => moved.includes(p) || p.name === 'edge');
   say(`  switch: ${parts.map((p) => p.name).join(', ')}`);
   ensurePostgres(secrets);
   ensureStreams();
