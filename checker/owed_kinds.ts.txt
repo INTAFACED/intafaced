@@ -1,0 +1,38 @@
+
+    // Temporary, checker only: rewards the dropped kinds had already written (a draw never wrote one), in every state their code could leave.
+    for (const [type, period, hold, keyOf] of [
+      ['competition', 'competition:1', true, (c: string) => `competition:${c}:1:${ME}`],
+      ['competition', 'competition:1:m1', true, (c: string) => `competition:${c}:1:${ME}:m1`],
+      ['pool', 'pool:1', false, (c: string) => `pool:${c}:1:${ME}`],
+      ['distribution', 'distribution', false, (c: string) => `distribution:${c}:${ME}`],
+      ['drop', 'drop:drp_TEST', false, () => `drop:drp_TEST:${ME}`],
+    ] as const)
+      for (const campaignState of ['active', 'paused', 'ended', 'closed'] as const)
+        for (const from of ['qualified', 'posting', 'pending_retry', 'owed', 'owed with a wallet'] as const)
+          it(`CHECKER ${period} ${campaignState}: a reward left ${from} is paid once`, async () => {
+            await seed('50', '20');
+            const c = await joined();
+            const key = keyOf(c.id);
+            await db.sql`UPDATE campaigns.campaigns SET type = ${type}, state = ${campaignState} WHERE id = ${c.id}`;
+            await db.sql`
+              INSERT INTO campaigns.reward_intents (reward_key, campaign_id, account_id, period, asset, amount, state, hold_until, form, last_attempt_at)
+              VALUES (${key}, ${c.id}, ${ME}, ${period}, 'USDC', '3.5', 'qualified', ${hold ? new Date('2020-05-31T00:00:00Z') : null}, 'paid', null)`;
+            await db.sql`INSERT INTO campaigns.redemption_attempts (reward_key, outcome) VALUES (${key}, 'qualified')`;
+            const saga = new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(wire.ledger), reconcileAfterSeconds: 1, rewardCeiling: CEILING });
+            if (from === 'posting' || from === 'pending_retry')
+              await db.sql`UPDATE campaigns.reward_intents SET state = ${from}, attempts = 1, last_attempt_at = now() - interval '1 day' WHERE reward_key = ${key}`;
+            if (from.startsWith('owed')) await saga.attempt(key);
+            if (from === 'owed with a wallet') await db.sql`UPDATE campaigns.reward_intents SET pay_to_wallet = ${MY_WALLET} WHERE reward_key = ${key}`;
+            // The passes the service still runs, in their order, before and after the person opens their rewards.
+            for (let i = 0; i < 3; i += 1) {
+              await tasks.releaseHolds();
+              await tasks.settleLocks();
+              await saga.reconcile();
+              await payer.pass();
+              const mine = (await tasks.myRewards({ accountId: ME, forwarded: FORWARDED })).rewards;
+              expect(mine.map((r) => [r.rewardKey, r.amount])).toEqual([[key, '3.5']]);
+            }
+            expect(await recordOf(key)).toMatchObject({ state: 'paid', amount: '3.5' });
+            expect(world.transfers.filter((t) => t.from === OURS)).toEqual([expect.objectContaining({ to: MY_WALLET, units: 3_500_000n })]);
+            await reconciles('20');
+          });

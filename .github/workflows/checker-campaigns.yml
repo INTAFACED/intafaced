@@ -1,0 +1,77 @@
+name: Checker (temporary)
+on:
+  push:
+    branches: ['checker/campaigns']
+permissions:
+  contents: read
+concurrency:
+  group: checker-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  OLD: aac4c07e0a8052f38b58c7decac26cf34ec2836a
+
+jobs:
+  campaigns:
+    name: campaigns ${{ matrix.g }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        g:
+          [
+            'owed 0/1',
+            'named 0/2',
+            'named 1/2',
+            'auto 0/5',
+            'auto 1/5',
+            'auto 2/5',
+            'auto 3/5',
+            'auto 4/5',
+          ]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: intafaced, POSTGRES_PASSWORD: intafaced, POSTGRES_DB: intafaced }
+        ports: ['5432:5432']
+        options: --name pg --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced" --health-interval 1s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
+      REQUIRE_POSTGRES: '1'
+      G: '${{ matrix.g }}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .node-version, cache: pnpm }
+      - run: git fetch -q --depth=1 origin "$OLD" && git worktree add -q --detach ../today "$OLD"
+      - run: pnpm install --frozen-lockfile && cd ../today && pnpm install --frozen-lockfile --prefer-offline
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - run: cp -a .turbo ../today/ 2>/dev/null || true; pnpm turbo run build --filter=@intafaced/svc-campaigns^... && cd ../today && pnpm turbo run build --filter=@intafaced/svc-campaigns^...
+      - run: |
+          psql postgres://intafaced:intafaced@localhost:5432/intafaced -c 'CREATE DATABASE intafaced_test' -c 'ALTER SYSTEM SET max_connections=500' -c 'ALTER SYSTEM SET fsync=off'
+          docker restart pg && for i in $(seq 30); do pg_isready -h 127.0.0.1 -p 5432 -U intafaced && break; sleep 1; done
+      - name: Rewards already owed by a dropped kind
+        if: startsWith(matrix.g, 'owed')
+        run: |
+          for d in . ../today; do
+            python3 - "$d" <<'P'
+          import sys
+          p=sys.argv[1]+'/services/svc-campaigns/src/reward-payer.pg.test.ts'; s=open(p).read().rstrip()
+          assert s.endswith('  });\n}'); open(p,'w').write(s[:-len('  });\n}')]+open('checker/owed_kinds.ts.txt').read()+'  });\n}\n')
+          P
+            (cd $d/services/svc-campaigns && pnpm exec vitest run src/reward-payer.pg.test.ts --reporter=verbose 2>&1 | grep -E "CHECKER|Tests |Error|FAIL" | sed 's/^/'"$(basename $(cd ../..; pwd))"' /' | tail -130)
+          done
+      - name: The lines the tests that left run
+        if: startsWith(matrix.g, 'auto')
+        run: |
+          cd ../today && V=$(node -p "require('./services/svc-campaigns/node_modules/vitest/package.json').version")
+          pnpm --filter @intafaced/svc-campaigns add -D "@vitest/coverage-v8@$V" --config.minimum-release-age=0 --config.frozen-lockfile=false 2>&1 | tail -3
+          cd services/svc-campaigns && pnpm exec vitest run $(for t in competitions distributions draws drops pools trial-passes; do echo src/$t.pg.test.ts; done) src/wire-replay.test.ts --coverage.enabled --coverage.provider=v8 --coverage.reporter=json --coverage.include='src/**/*.ts' 2>&1 | tail -8; ls -la coverage || true
+      - name: Planted mistakes
+        if: ${{ !startsWith(matrix.g, 'owed') }}
+        run: python3 checker/camp.py "$G"
