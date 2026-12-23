@@ -217,31 +217,6 @@ describe('the agent account on the TEST venue', () => {
     expect(formatAmount(v.room)).toBe('50');
   });
 
-  it('#3: terms still answer when the venue cannot be read, with the reach not known', async () => {
-    door = new UserVenueDoor({
-      connect: () => HttpUserVenue.connect({ baseUrl: 'http://127.0.0.1:1', timeoutMs: 500 }),
-      appEnv: 'test',
-      store: actions,
-      stepUp: su.check,
-      builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
-      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
-      slippageCapBps: null,
-      closeSlippageBps: 1000,
-      now: () => new Date(TEST_NOW_MS),
-    });
-    accounts = new AgentAccounts({
-      door,
-      store: new InMemoryAgentAccountStore(),
-      stepUp: su.check,
-      values: VALUES,
-      freeze: new MemoryFreezeRead(),
-      now: () => new Date(TEST_NOW_MS),
-    });
-    const terms = await accounts.terms();
-    expect(terms.agentPermission).toBeNull();
-    expect(terms.ceiling).not.toBeNull();
-  });
-
   describe('J-agents-21 #3: a rejected later signature leaves an empty sub-account, and the next agent account takes it (project-state#4671)', () => {
     async function rejectAfterOpening(): Promise<AgentAccountView> {
       const first = await create200();

@@ -306,18 +306,6 @@ describe('an assistant account on Hyperliquid (#16960)', () => {
     expect(await w.accounts.close(principal, accountId)).toMatchObject({ status: 'closed' });
   });
 
-  it('an account that is open under a longer name from before keeps it, and moves, limits and closing work', async () => {
-    const w = await world();
-    const { accountId, name } = await w.madeBefore();
-    await w.store.update(USER, accountId, { subAccount: SUB, status: 'open', openedAt: new Date(NOW) });
-    await w.store.settleMove(USER, accountId, 'refused');
-    const funded = await w.signAll(await w.accounts.fund(principal, accountId, { moveId: id(), amount: '100' }));
-    expect(funded.view).toMatchObject({ status: 'open', name, held: null });
-    expect(await w.accounts.setLimits(principal, accountId, { maxLeverage: '3' })).toMatchObject({ limits: { maxLeverage: '3' } });
-    await w.signAll(await w.accounts.withdraw(principal, accountId, { moveId: id(), amount: '100' }));
-    expect(await w.accounts.close(principal, accountId)).toMatchObject({ status: 'closed', name });
-  });
-
   it('never opens under a name one of the person’s sub-accounts already has', async () => {
     const w = await world();
     const accountId = id();

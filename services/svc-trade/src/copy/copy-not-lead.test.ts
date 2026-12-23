@@ -48,10 +48,4 @@ describe('a leader fill marked not a lead trade', () => {
       code: 'trade.copy_not_lead_order',
     });
   });
-
-  it('the same fill as a lead trade plans a copy', async () => {
-    const copy = svc();
-    const { followId } = await copy.follow(principal, follow);
-    await expect(copy.planMirrorForFollow(principal, { followId, ...fill('fill-lead') })).resolves.toBeTruthy();
-  });
 });

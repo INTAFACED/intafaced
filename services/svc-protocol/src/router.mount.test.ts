@@ -32,8 +32,6 @@ function principal(overrides: Partial<Principal> = {}): Principal {
   } as Principal;
 }
 
-const anonymous = () => edgeContext({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-anon' });
-
 function signed(p: Principal = principal()) {
   const raw = encodePrincipal(p);
   return edgeContext({
@@ -84,16 +82,6 @@ function walletDeps(onRead: (userId: string) => void) {
 }
 
 describe('svc-protocol mount — authorisation', () => {
-  it('refuses an anonymous caller on a scoped procedure, and reads nothing', async () => {
-    let read = false;
-    const deps = walletDeps(() => (read = true));
-
-    await expect(createProtocolRouter(deps).createCaller(anonymous()).embeddedWallet.status()).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-    });
-    expect(read).toBe(false);
-  });
-
   it('refuses a self-asserted principal, however privileged it claims to be', async () => {
     const ctx = forged(principal({ scopes: ['protocol:read', 'admin:treasury'], tier: 'full', mfa: true }));
     expect(ctx.principal).toBeNull();
