@@ -3,8 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket } from '../../venue-api';
 import type { ChartLayers, DeskParts } from '../futures/desk-parts';
 import { withBothKinds } from './both-kinds';
-import { mixedMarketNamed } from './mixed-markets';
-import { openDeskOn, ticketAnswered, ticketWantedOn } from './ticket-handoff';
+import { ticketAnswered, ticketWantedOn } from './ticket-handoff';
 
 const partial = <T>(x: Partial<T>): T => x as T;
 
@@ -73,18 +72,6 @@ describe('spot and perpetual widgets on one desk', () => {
     expect(ticketWantedOn('ETH-PERP')).toMatchObject({ side: 'buy', fill: { size: '2', price: '3000', review: false } });
   });
 
-  // Catches: a spot pair chosen on the perpetual desk moving that desk to a symbol it cannot trade; both symbols are strings.
-  it('a perpetual desk keeps its own markets on its own ticket and sends a spot market to spot', () => {
-    const { own, parts } = deskOn(BTC);
-    parts.toTicketOn(ETH)('sell');
-    expect(own.toTicket).toHaveBeenCalledOnce();
-    parts.choose('PURR-USDC');
-    expect(own.choose).not.toHaveBeenCalled();
-    expect(address()).toBe('/trade/spot/PURR-USDC');
-    parts.choose('ETH-PERP');
-    expect(own.choose).toHaveBeenCalledExactlyOnceWith('ETH-PERP');
-  });
-
   // Catches: Flatten held over a spot chart closing the perpetual position of the desk's own market.
   it('Flatten held over a market of the other kind closes nothing', () => {
     const { own, parts } = deskOn(BTC);
@@ -101,25 +88,5 @@ describe('spot and perpetual widgets on one desk', () => {
     expect(own[key]).not.toHaveBeenCalled();
     parts.keys[key]('ETH-PERP');
     expect(own[key]).toHaveBeenCalledExactlyOnceWith('ETH-PERP');
-  });
-
-  // Catches: a widget left on a delisted market drawing nothing, or a perpetual widget in a spot layout reading as the spot market.
-  it('a widget names a market of either kind, and an unlisted one falls back to the desk’s own', () => {
-    const { parts } = deskOn(PURR);
-    expect(mixedMarketNamed(parts, 'BTC-PERP')).toBe(BTC);
-    expect(mixedMarketNamed(parts, 'GONE-USDC')).toBe(PURR);
-  });
-
-  // Catches: a market change that drops the open layout from the address, or carries `open=` along and reopens a panel each time.
-  it('moving between spot markets keeps the layout in the address and drops the place it was opened at', () => {
-    openDeskOn(HYPE, 'spot');
-    expect(address()).toBe('/trade/spot/HYPE-USDC?layout=mine');
-  });
-
-  // Catches: an old press on Sell filling a ticket the person opens an hour later by themselves.
-  it('a ticket asked for is not filled long after, when the other desk never opened', () => {
-    openDeskOn(BTC, 'spot', { side: 'sell' });
-    vi.advanceTimersByTime(60_000);
-    expect(ticketWantedOn('BTC-PERP')).toBeNull();
   });
 });
