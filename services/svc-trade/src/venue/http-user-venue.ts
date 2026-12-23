@@ -137,14 +137,24 @@ export type ConnectedHttpUserVenue = HttpUserVenue & UserVenueReads;
 const BOOK_STREAM_RETRY_MS = 1_000;
 const BOOK_STREAM_SILENT_MS = 40_000;
 
-/** An answer as it came and what was read out of it. */
+/** A list of markets as it came, up to the end of the list, and what was read out of it. */
 interface ReadOut {
-  readonly text: string;
-  readonly value: unknown;
+  readonly list: string;
+  readonly read: object;
+}
+
+/** What follows a list: when it was read. Every answer carries its own time, also while nothing in the list has moved. */
+const LIST_END = '],"asOf":';
+const READ_AT = /^,"asOf":"[^"\\]*","reportedAt":(?:null|"[^"\\]*")\}$/;
+
+/** Where the list ends and only its times follow, or 0 for an answer laid out another way. */
+function endOfList(text: string): number {
+  const end = text.lastIndexOf(LIST_END) + 1;
+  return READ_AT.test(text.slice(end)) ? end : 0;
 }
 
 export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook' | 'watchTrades' | 'watchMarks'> {
-  /** The last list of markets. It is long and asked for all the time, so the very same text is not read out twice. */
+  /** The last list of markets. It is long and asked for all the time, so the very same list is not read out twice. */
   private lastMarkets: ReadOut | null = null;
 
   private constructor(
@@ -226,7 +236,8 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     let parsed: unknown;
     try {
       text = await res.text();
-      if (res.ok && path === '/markets' && this.lastMarkets?.text === text) return { ok: true, value: this.lastMarkets.value as T };
+      const again = res.ok && path === '/markets' ? this.sameMarkets(text) : null;
+      if (again) return { ok: true, value: again as T };
       parsed = JSON.parse(text);
     } catch (err) {
       if (err instanceof SyntaxError) return { ok: false, failure: { kind: 'error_after_send', detail: 'the answer is not JSON' } };
@@ -241,7 +252,8 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     if (!res.ok) return { ok: false, failure: { kind: 'error_after_send', detail: `HTTP ${res.status}` } };
     try {
       const value = decodeVenueWire<T>(parsed);
-      if (path === '/markets') this.lastMarkets = { text, value };
+      if (path === '/markets' && typeof value === 'object' && value !== null)
+        this.lastMarkets = { list: text.slice(0, endOfList(text)), read: value };
       return { ok: true, value };
     } catch (err) {
       return {
@@ -249,6 +261,14 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
         failure: { kind: 'error_after_send', detail: `the answer did not parse: ${err instanceof Error ? err.message : String(err)}` },
       };
     }
+  }
+
+  /** The list read out last, with this answer's own time, when this answer holds the very same list. */
+  private sameMarkets(text: string): object | null {
+    const last = this.lastMarkets;
+    const end = endOfList(text);
+    if (!last || end === 0 || end !== last.list.length || !text.startsWith(last.list)) return null;
+    return { ...last.read, ...decodeVenueWire<object>(JSON.parse(`{${text.slice(end + 1)}`)) };
   }
 
   private async read<T>(path: string, body: unknown): Promise<T> {
