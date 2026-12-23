@@ -54,6 +54,7 @@ import {
 import { SessionOffer } from '../../venue/SessionOffer';
 import { ReviewDialog } from '../../venue/VenueReview';
 import { venueCopy } from '../../venue/venue-copy';
+import { refusedText } from '../../venue/venue-words';
 import { futuresVenueCopy } from './venue-copy';
 import { slippageLimit, valueOf, valuedAt } from '../desk/venue-desk';
 import { betaRooms } from '../../../../app/beta-volt';
@@ -149,6 +150,8 @@ import {
 import { canonical, exitSource, exitWrongSide, limitRests, protectionClientId } from './venue-protect-logic';
 import type { ProtectionKind, RoutePreview } from '../../venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
+import { PricesAway } from '../../venue/PricesAway';
+import { usePricesAway } from '../../venue/prices-away';
 
 const OFF_STEP_STILL_REFUSED_PRECISION = 18;
 /**
@@ -439,6 +442,8 @@ export function Ticket({
   const bought = value === null ? null : sizeOfValue(value, sizeAt, quotes?.ask ?? null, side);
   const sizeId = useId();
   const shortId = useId();
+  const awayId = useId();
+  const away = usePricesAway(market.symbol);
   const exitPosition = heldPosition && parseAmount(heldPosition.size) > 0n ? heldPosition : null;
   const leverageDraft = draft.leverage;
   const setLeverageDraft = (leverage: LeverageDraft) => edit({ leverage });
@@ -1079,7 +1084,7 @@ export function Ticket({
       if (!route.ok) {
         tellRefused(route.code, route.message);
         setProblemCode(route.code ?? null);
-        return setProblem(v('Outcome refused', { detail: route.message }));
+        return setProblem(refusedText(v, route));
       }
       const { chosen } = route.data;
       if (
@@ -1111,7 +1116,7 @@ export function Ticket({
       if (ticketChangedSincePress()) return;
       const now = fresh?.ok ? fresh.data.value.find((m) => m.symbol === market.symbol) : undefined;
       const room = now ? roomLeft(now) : null;
-      const refused = v('Outcome refused', { detail: preview.message });
+      const refused = refusedText(v, preview);
       setProblemCode(preview.code ?? null);
       return setProblem(room === null ? refused : `${refused}. ${r('Room left', { room: displayAmount(room), base: market.baseAsset })}`);
     }
@@ -1182,7 +1187,7 @@ export function Ticket({
       if (!answered.ok) {
         tellRefused(answered.code, answered.message);
         setProblemCode(answered.code ?? null);
-        return setProblem(v('Outcome refused', { detail: answered.message }));
+        return setProblem(refusedText(v, answered));
       }
       if (!matchesMarket(answered.data)) return setProblem(t('Review another market'));
       deadline = marketDeadline(deadline, answered.data.asOf);
@@ -1258,7 +1263,7 @@ export function Ticket({
       if (!answered.ok) {
         tellRefused(answered.code, answered.message);
         setProblemCode(answered.code ?? null);
-        return setProblem(v('Outcome refused', { detail: answered.message }));
+        return setProblem(refusedText(v, answered));
       }
       if (!matchesMarket(answered.data)) return setProblem(t('Review another market'));
       previews.push(answered.data);
@@ -1615,7 +1620,7 @@ export function Ticket({
     if (!(box instanceof HTMLInputElement) || box.getAttribute('inputmode') !== 'decimal' || box.closest('[data-lit-part="leverage-step"]'))
       return;
     event.preventDefault();
-    if (short === null && !addFunds) void (ladder ? requestReview(openLadderReview) : openReview());
+    if (short === null && away === null && !addFunds) void (ladder ? requestReview(openLadderReview) : openReview());
   };
   const riskFields = (
     <>
@@ -1673,8 +1678,8 @@ export function Ticket({
     <Button
       tone="primary"
       data-lit-order-side={side}
-      disabled={short !== null}
-      aria-describedby={short !== null ? shortId : undefined}
+      disabled={short !== null || away !== null}
+      aria-describedby={away !== null ? awayId : short !== null ? shortId : undefined}
       onClick={() => void (ladder ? requestReview(openLadderReview) : openReview())}
     >
       {ladder ? l(side === 'buy' ? 'Review ladder long' : 'Review ladder short') : side === 'buy' ? t('Review long') : t('Review short')}
@@ -2264,6 +2269,7 @@ export function Ticket({
             </a>
           </p>
         ) : null}
+        <PricesAway away={away} id={awayId} />
         <div className="pdt-keys">
           <Button tone="secondary" onClick={clearTicketKeepingSideAndType} data-testid="perps-ticket-clear">
             {t('Clear ticket')}
@@ -2308,7 +2314,7 @@ export function Ticket({
               quote: market.quoteAsset,
             })}
           </p>
-          <Button tone="primary" disabled={bandRefusal !== null} onClick={() => void requestReview(openSplitReview, true)}>
+          <Button tone="primary" disabled={bandRefusal !== null || away !== null} onClick={() => void requestReview(openSplitReview, true)}>
             {r('Split button', { count: String(offer.parts.length) })}
           </Button>
         </section>

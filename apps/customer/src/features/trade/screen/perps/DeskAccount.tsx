@@ -25,6 +25,7 @@ import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
 import { DeskIcon } from './desk-icons';
 import { deskMarketsCopy } from './markets-copy';
 import { stamp } from '../../../../shared/time';
+import { usePractice } from '../../../../shared/practice';
 
 export type Range = 'day' | 'week' | 'month' | 'all';
 
@@ -81,13 +82,17 @@ export function AccountInfo({
   const { t } = deskMarketsCopy.useCopy();
   const unverified = useUnverified();
   const here = useLocation();
+  // Practice money can't be deposited, so there is nothing to press here.
+  const practice = usePractice();
   return (
     <>
       <div className="account-head">
         <h2 data-panel-title="">{t('Perp account')}</h2>
-        <ButtonLink tone="quiet" size="sm" className="deposit" href={accountSheetHref(here, true)}>
-          {t('Deposit')}
-        </ButtonLink>
+        {practice ? null : (
+          <ButtonLink tone="quiet" size="sm" className="deposit" href={accountSheetHref(here, true)}>
+            {t('Deposit')}
+          </ButtonLink>
+        )}
       </div>
       <div className="account-step">{nextStep}</div>
       {warning}

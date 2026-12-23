@@ -234,6 +234,9 @@ function matchesHyperliquid(
   );
 }
 
+/** Our own stand-ins, whose signatures mean nothing to any real exchange. */
+const PLAY_MONEY_DOMAINS: ReadonlySet<unknown> = new Set(['INTAFACED TEST venue simulator', 'INTAFACED Practice']);
+
 function matchesTestSimulator(
   domain: Record<string, unknown>,
   types: unknown,
@@ -244,7 +247,7 @@ function matchesTestSimulator(
 ): boolean {
   if (!context.test) return false;
   if (!exactKeys(domain, ['name', 'version', 'chainId'])) return false;
-  if (domain.name !== 'INTAFACED TEST venue simulator' || domain.version !== '1') return false;
+  if (!PLAY_MONEY_DOMAINS.has(domain.name) || domain.version !== '1') return false;
   if (!positiveChainId(domain.chainId)) return false;
   if (primaryType !== 'Action') return false;
   if (!typesMatch(types, 'Action', SIM_ACTION_FIELDS, SIM_DOMAIN_FIELDS)) return false;
@@ -299,7 +302,7 @@ export function matchesOwnerActionTypedData(typedData: unknown, expected: Expect
   if (typedData.domain.name === 'HyperliquidSignTransaction') {
     return matchesHyperliquid(typedData.domain, typedData.types, typedData.primaryType, typedData.message, expected, context);
   }
-  if (typedData.domain.name === 'INTAFACED TEST venue simulator') {
+  if (PLAY_MONEY_DOMAINS.has(typedData.domain.name)) {
     return matchesTestSimulator(typedData.domain, typedData.types, typedData.primaryType, typedData.message, expected, context);
   }
   return false;

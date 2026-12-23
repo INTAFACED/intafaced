@@ -71,6 +71,7 @@ import {
   sizeToClose,
   whereItRests,
 } from './venue-protect-logic';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 type PT = ReturnType<typeof venueProtectCopy.useCopy>['t'];
 type Field = 'triggerPrice' | 'limitPrice' | 'trailingDistance';
@@ -506,6 +507,7 @@ export function ProtectDialog({
       <Sheet
         open
         title={t('Protect title', { symbol: market.symbol })}
+        mark={<PracticeMark />}
         onClose={onClose}
         closeLabel={ui('closeDialog')}
         closeLang={uiLanguage('closeDialog')}
@@ -1057,6 +1059,7 @@ export function ReverseDialog({
     <Sheet
       open
       title={t('Reverse title', { symbol: snapshot.symbol })}
+      mark={<PracticeMark />}
       onClose={onClose}
       closeLabel={ui('closeDialog')}
       closeLang={uiLanguage('closeDialog')}

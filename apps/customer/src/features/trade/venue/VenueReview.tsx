@@ -7,6 +7,9 @@ import { displayAmount, parseAmount } from '../../../shared/money';
 import { draftId, keys, type AsOf, type OrderIntent, type VenuePreview, type VenueUp } from '../venue-api';
 import { AsOfLine, Known, KnownAmount, OutcomeLine, word, type ActionResult, type RunAction, type VenueAccount } from './VenueKit';
 import { venueCopy } from './venue-copy';
+import { PracticeMark } from '../../../shared/PracticeMark';
+import { PricesAway } from './PricesAway';
+import { usePricesAway } from './prices-away';
 
 export const bpsPercent = (bps: number): string => String(bps / 100);
 
@@ -116,6 +119,7 @@ export function ReviewDialog({
   const { t } = venueCopy.useCopy();
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const p = preview.value;
+  const away = usePricesAway(intent.symbol);
   const carries = carriesBuilderFee(p);
   const requiredBps = requiredBuilderFeeBps(status, p);
   const approved = carries ? builderApproved(account, status, requiredBps) : true;
@@ -163,6 +167,7 @@ export function ReviewDialog({
       ) : null}
       <OutcomeLine result={approving} owner={owner} approval={{ confirm: confirmLabel }} />
       {beforeConfirm}
+      <PricesAway away={away} />
       <div className="lt-row">
         <Button
           tone={approved === false ? 'secondary' : 'primary'}
@@ -170,6 +175,7 @@ export function ReviewDialog({
             approved === null ||
             busy ||
             confirmDisabled ||
+            away !== null ||
             (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
           }
           onClick={() => void confirm()}
@@ -192,7 +198,14 @@ export function ReviewDialog({
   );
 
   return (
-    <Sheet open title={title} onClose={onClose} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
+    <Sheet
+      open
+      title={title}
+      mark={<PracticeMark />}
+      onClose={onClose}
+      closeLabel={ui('closeDialog')}
+      closeLang={uiLanguage('closeDialog')}
+    >
       <div data-testid="venue-review" data-order-first={orderFirst || undefined} className="lt-stack">
         {!orderFirst && beforeConfirm ? actions : null}
         <dl className="lt-kv">

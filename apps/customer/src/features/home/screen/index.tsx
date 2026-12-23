@@ -79,6 +79,7 @@ import { Arrival, useArriving } from './Arrival';
 import '@intafaced/ui/app/parts-home.css';
 import './command.css';
 import { HomeDesk, type DeskView } from './HomeDesk';
+import { PracticeMark } from '../../../shared/PracticeMark';
 
 type ActionId = 'deposit' | 'withdraw' | 'pay' | 'trade';
 type ActionMode = 'normal' | 'new' | 'refused' | 'verify';
@@ -523,6 +524,7 @@ function HomeFace({
     head: (_test) => (
       <div data-testid="home-label" className="app-balance__label">
         <AreaKey onPress={() => setWhere(true)}>{command.t('Total balance')}</AreaKey>
+        <PracticeMark />
         {fresh ? null : (
           <IconKey
             icon="eye"

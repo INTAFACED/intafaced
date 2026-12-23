@@ -101,6 +101,8 @@ import {
   type SpendingSent,
 } from './withdraw-from-spending';
 import { num } from '../../../data';
+import { usePractice } from '../../../shared/practice';
+import { PracticeMoves } from '../../../shared/PracticeMoves';
 
 export type MoveStart = MoveTab;
 
@@ -235,6 +237,7 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
   const held = usePartnerSpaces();
   const partner = partnerReadOf(held.failure ? null : held.data, held.failure);
   const mounted = useMounted();
+  const practice = usePractice();
   const [revision, setRevision] = useState(0);
 
   const routeOk: VenueDepositRoute | null = route === 'checking' ? null : route;
@@ -857,6 +860,7 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
       keys={isHiddenPath('/wallet') ? undefined : <Door href="/wallet">{t('Need wallet door')}</Door>}
     />
   );
+  if (practice && tab !== 'send') return plain(<PracticeMoves />);
   if (needWallet && !(tab === 'deposit' && (from === 'address' || from === 'partner'))) return plain(needWalletNote);
   if (!venueUp && tab !== 'send' && !fromSpending) return plain(<Note center tight disc="alert" name={t('Venue off')} />);
 

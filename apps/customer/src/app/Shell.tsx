@@ -26,6 +26,7 @@ import { openSearch } from '../shared/search-entry';
 import { deskFrame } from './products/desk/desk-frame';
 import { desktopFrame } from './products/desktop/desktop-frame';
 import { phoneFrame } from './products/phone/phone-frame';
+import { PracticeMark } from '../shared/PracticeMark';
 
 const AlertPopups = lazyPart(
   () => import('../features/notifications/screen/AlertPopups').then((m) => ({ default: m.AlertPopups })),
@@ -137,9 +138,23 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
       <BrandBar />
     </a>
   );
+  // Every page says it, because side lists and searches show balances and orders too. A signed-in phone's bar has no brand.
+  const markBesideBell = session !== null && product === 'phone';
   const app = {
-    brand,
-    bell: session ? <LazyBell path={path} /> : null,
+    brand: markBesideBell ? (
+      brand
+    ) : (
+      <>
+        {brand}
+        <PracticeMark />
+      </>
+    ),
+    bell: session ? (
+      <>
+        {markBesideBell ? <PracticeMark /> : null}
+        <LazyBell path={path} />
+      </>
+    ) : null,
     account: session ? <AccountButton avatar onSignOut={signOut} /> : null,
     guest,
     labels,

@@ -4,6 +4,7 @@ import { displayAmount } from '../../../../shared/money';
 import { direction, fmtPct } from '../../../../data';
 import { StatusChip } from '../../../charts';
 import { withInterval, type ChartInterval, type ListedInterval } from '../../../../shared/chart-intervals';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 import { intervalName } from './OwnInterval';
 import { intervalLabel } from '../desk/VenueMarketData';
 import type { ChartLayers } from '../futures/VenueFuturesDesk';
@@ -276,6 +277,7 @@ export const OrderBar = memo(function OrderBar({
           <TooltipContent>{position}</TooltipContent>
         </Tooltip>
       )}
+      <PracticeMark />
       <div className="ohlc" ref={readoutAt} />
     </div>
   );

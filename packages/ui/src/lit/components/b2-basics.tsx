@@ -586,6 +586,7 @@ function MoveHandle({
 export function Sheet({
   open,
   title,
+  mark,
   description,
   onClose,
   role = 'dialog',
@@ -599,6 +600,7 @@ export function Sheet({
 }: {
   open: boolean;
   title: string;
+  mark?: React.ReactNode;
   titleLang?: string;
   description?: React.ReactNode;
   onClose: () => void;
@@ -654,6 +656,7 @@ export function Sheet({
       <header className="lt-sheet-head">
         <h2 className="lt-sheet-title" id={titleLang ? titleId : undefined} lang={titleLang}>
           {title}
+          {mark}
         </h2>
         {closeButton ? (
           <button type="button" className="lt-button lt-button-secondary" aria-label={closeLabel} lang={closeLang} onClick={onClose}>

@@ -192,6 +192,9 @@ const AGENT_ACCOUNT_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set<VenueInt
   'sub_account_transfer',
 ]);
 
+/** Said only by an exchange whose balances and orders are play money. */
+const saysPractice = (venue: UserVenue['venue']) => (venue.practice === true ? { practice: true as const } : {});
+
 const published = (value: Amount | undefined): string | null => (value === undefined ? null : formatAmount(value));
 
 function dayMove(price: Amount | undefined, open: Amount | undefined): Pick<VenueTickerRow, 'open' | 'change' | 'changePct'> {
@@ -1093,7 +1096,7 @@ export class UserVenueDoor {
         id: venue.venue.id,
         displayName: venue.venue.displayName,
         proofLevel: venue.venue.proofLevel,
-        ...(venue.venue.practice === true ? { practice: true as const } : {}),
+        ...saysPractice(venue.venue),
       },
       ordersPerAction: deskOrdersTogether(venue.venue),
       reversesTogether: ordersTakenTogether(venue.venue) >= 2,
@@ -1500,7 +1503,7 @@ export class UserVenueDoor {
     return {
       venueId: read.venueId,
       value: {
-        venue: { id: venue.venue.id, displayName: venue.venue.displayName },
+        venue: { id: venue.venue.id, displayName: venue.venue.displayName, ...saysPractice(venue.venue) },
         markets: read.value.map((m) => ({
           symbol: m.symbol,
           kind: m.kind,

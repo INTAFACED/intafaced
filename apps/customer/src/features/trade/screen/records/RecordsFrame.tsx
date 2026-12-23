@@ -3,6 +3,7 @@ import { Key, PaneEmpty, PaneTabs, Skel, Workspace } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/records.css';
 import { savePreferences } from '../../../../shared/preferences';
 import { recordsCopy } from './records-copy';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 export type RecordsRoom = 'orders' | 'positions' | 'journal' | 'account' | 'rules' | 'downloads';
 
@@ -34,7 +35,10 @@ export function RecordsFrame({
   return (
     <Workspace side={side} sideLabel={t('side')} testId="records-room">
       <header className="rec-bar" data-room={room}>
-        <h1 className="app-title">{title ?? t(room)}</h1>
+        <h1 className="app-title">
+          {title ?? t(room)}
+          {room === 'rules' || room === 'downloads' ? null : <PracticeMark />}
+        </h1>
         {sub !== undefined && <span className="rec-bar-sub">{sub}</span>}
         <PaneTabs label={t('family')} value={room} tabs={FAMILY.map((f) => ({ id: f.id, label: t(f.id), href: f.href }))} />
         {tools !== undefined && <div className="ws-tools">{tools}</div>}

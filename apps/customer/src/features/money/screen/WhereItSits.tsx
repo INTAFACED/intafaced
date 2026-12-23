@@ -72,6 +72,7 @@ import { Stamp } from '../../../shared/Stamp';
 import { AppFrame } from './activity-app';
 import { MoveMoneySheet, type MoveStart } from '../move/MoveMoneySheet';
 import { MoneyDesk, MoneyDeskBefore } from './MoneyDesk';
+import { PracticeMark } from '../../../shared/PracticeMark';
 
 const RECENT_LINES = 5;
 
@@ -420,6 +421,7 @@ function Read({
                   <div className="app-balance__label">
                     <h2 id="assets-total-title" className="app-label app-t2">
                       {t('Total title')}
+                      <PracticeMark />
                     </h2>
                     <IconKey
                       icon="eye"

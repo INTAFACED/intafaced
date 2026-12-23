@@ -46,6 +46,8 @@ import { useVenueMode, venueApi } from '../../trade';
 import { sleep as pause } from '@intafaced/contracts/sleep';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
+import { usePractice } from '../../../shared/practice';
+import { PracticeMoves } from '../../../shared/PracticeMoves';
 
 const FOLLOW_MS = 120_000;
 const FOLLOW_EVERY_MS = 1_500;
@@ -201,6 +203,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
     (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [], made: null } })),
     `venue-wallet:${userId ?? 'out'}`,
   );
+  const practice = usePractice();
   const [opened, setOpened] = useState<VenueConnection | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -683,7 +686,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
 
   const balance = (
     <>
-      {(live || desktop) && venueReady && route ? <BetaMoney chainId={route.chainId} /> : null}
+      {(live || desktop) && venueReady && route && !practice ? <BetaMoney chainId={route.chainId} /> : null}
       {live && figure === 'unread' ? <p role="status">{t('venueBalanceUnread')}</p> : null}
       {live && figure && figure !== 'unread' ? (
         <dl data-panel="venue-balance">
@@ -808,7 +811,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
     </>
   );
   const profitLock =
-    owner && !blocked ? (
+    owner && !blocked && !practice ? (
       <ProfitLock
         owner={owner}
         busy={busy || withdrawAsk !== null || unsettled}
@@ -836,11 +839,11 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
         step={stepSection}
         balance={balance}
         locked={!live}
-        amount={amountField}
-        deposit={depositButton}
+        amount={practice ? <PracticeMoves /> : amountField}
+        deposit={practice ? null : depositButton}
         depositSaid={depositSaid}
-        destination={destinationGroup}
-        withdraw={withdrawButton}
+        destination={practice ? null : destinationGroup}
+        withdraw={practice ? null : withdrawButton}
         withdrawSaid={ownOnly}
         follow={followUp}
         lock={profitLock}
@@ -865,9 +868,15 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
                 <p>{t('actionsNote')}</p>
                 {balance}
                 {live && venueReady && route ? <DepositTerms route={route} t={t} /> : null}
-                {amountField}
-                {depositButton} {destinationGroup}
-                {withdrawButton}
+                {practice ? (
+                  <PracticeMoves />
+                ) : (
+                  <>
+                    {amountField}
+                    {depositButton} {destinationGroup}
+                    {withdrawButton}
+                  </>
+                )}
                 {ownOnly}
                 {depositSaid}
                 {followUp}

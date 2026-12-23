@@ -39,6 +39,8 @@ import { useDeskView } from '../screen/futures/desk-view';
 import { onDesk, signedText } from '../screen/futures/signed';
 import { useRowPick } from '../screen/perps/panel-market';
 import { chooseSigner, signedKindOf, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
+import { practiceCopy } from '../../../shared/practice-copy';
+import { awayText, useAwayMarkets } from './prices-away';
 
 export { ReadProblem, VENUE_POLL_MS, readAllVenueOrders };
 export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
@@ -274,6 +276,12 @@ function keyOf(intent: VenueIntent, actionKey: string | undefined): string {
   return actionKey ?? '';
 }
 
+const PRICES_AWAY = 'trade.venue.feed_stale';
+/** The market of the order this sends, or none: a cancel and a change of settings go out whatever the prices do. */
+function orderedMarket(intent: VenueIntent): string | undefined {
+  if (intent.kind === 'place_orders') return intent.orders[0]?.symbol;
+  return intent.kind === 'place_order' || intent.kind === 'amend_order' || intent.kind === 'replace_order' ? intent.symbol : undefined;
+}
 const isCancel = (intent: VenueIntent): boolean => intent.kind === 'cancel_order' || intent.kind === 'cancel_orders';
 
 export const SESSION_NEEDED = 'trade.venue_session_needed';
@@ -329,6 +337,10 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
   const session = given === undefined ? fromDesk : given;
   const sessionNow = useRef(session);
   sessionNow.current = session;
+  const { t: practiceWords } = practiceCopy.useCopy();
+  const awayOf = useAwayMarkets();
+  const awayNow = useRef(awayOf);
+  awayNow.current = awayOf;
   const signers = useRef(new Map<string, DeskSigner>());
   const inFlight = useRef(new Map<string, Promise<ActionResult>>());
   const signatures = useRef(new Map<string, KeptSignature>());
@@ -367,6 +379,8 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
       if (running) return running;
       const job = (async (): Promise<ActionResult> => {
         if (!owner) return { kind: 'wallet_failed', message: t('Signer not on venue network') };
+        const away = awayNow.current(orderedMarket(intent));
+        if (away) return { kind: 'refused', code: PRICES_AWAY, message: awayText(practiceWords, away), beforeWallet: true };
         const choice = chooseSigner(signedKindOf(intent), owner, sessionNow.current, signers.current.get(key));
         if ('needs' in choice) return { kind: 'refused', code: SESSION_NEEDED, message: t('Session needed'), beforeWallet: true };
         const signer = choice.signer;
@@ -440,7 +454,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
       void job.finally(() => inFlight.current.delete(key));
       return job;
     },
-    [owner, venue, wallet, connect, submitSigned, t],
+    [owner, venue, wallet, connect, submitSigned, t, practiceWords],
   );
 
   const resend = useCallback(
