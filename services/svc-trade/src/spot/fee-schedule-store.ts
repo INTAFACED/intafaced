@@ -24,7 +24,6 @@ interface VersionDbRow {
 }
 
 const DEFAULT_FEE_SCHEDULE_CACHE_MS = 5_000;
-let feeScheduleCacheMsOverride: number | null = null;
 
 interface CachedFeeScheduleWindow {
   readonly row: { version: string; schedule: Record<string, unknown> } | null;
@@ -44,18 +43,9 @@ const feeScheduleCache = new WeakMap<Sql, CachedFeeScheduleWindow>();
 const feeScheduleEpoch = new WeakMap<Sql, number>();
 const parsedScheduleCache = new WeakMap<object, OwnerFeeSchedule>();
 
-function currentCacheMs(): number {
-  if (feeScheduleCacheMsOverride !== null) return feeScheduleCacheMsOverride;
-  return process.env.VITEST ? 0 : DEFAULT_FEE_SCHEDULE_CACHE_MS;
-}
-
 export function invalidateFeeScheduleCache(sql: Sql): void {
   feeScheduleEpoch.set(sql, (feeScheduleEpoch.get(sql) ?? 0) + 1);
   feeScheduleCache.delete(sql);
-}
-
-export function setFeeScheduleCacheMsForTest(ms: number | null): void {
-  feeScheduleCacheMsOverride = ms;
 }
 
 const feeVersionLabel = (version: string): string => `v${version}`;
@@ -79,53 +69,42 @@ function scheduleOf(row: Pick<VersionDbRow, 'version' | 'schedule'>): OwnerFeeSc
 }
 
 export async function feeScheduleRowAt(sql: Sql, at: Date): Promise<{ version: string; schedule: Record<string, unknown> } | null> {
-  const cacheMs = currentCacheMs();
   const atMs = at.getTime();
-  if (cacheMs > 0) {
-    const hit = feeScheduleCache.get(sql);
-    if (hit && Date.now() < hit.expiresAt && atMs >= hit.validFromMs && atMs < hit.validUntilMs) {
-      return hit.row;
-    }
-    const epoch = feeScheduleEpoch.get(sql) ?? 0;
-    const atIso = at.toISOString();
-    const rows = await sql<BoundaryDbRow[]>`
-      (SELECT version::text, schedule, effective_at, false AS upcoming
-         FROM trade.fee_schedule_versions
-        WHERE effective_at <= ${atIso}
-        ORDER BY effective_at DESC, fee_schedule_versions.version DESC
-        LIMIT 1)
-      UNION ALL
-      (SELECT NULL::text AS version, NULL::jsonb AS schedule, effective_at, true AS upcoming
-         FROM trade.fee_schedule_versions
-        WHERE effective_at > ${atIso}
-        ORDER BY effective_at ASC, fee_schedule_versions.version ASC
-        LIMIT 1)`;
-    const active = rows.find((r) => !r.upcoming);
-    const upcoming = rows.find((r) => r.upcoming);
-    const row =
-      active && active.version !== null && active.schedule !== null
-        ? { version: active.version, schedule: parseScheduleObject(active.schedule) }
-        : null;
-    const validFromMs = active ? new Date(active.effective_at).getTime() : Number.NEGATIVE_INFINITY;
-    const validUntilMs = upcoming ? new Date(upcoming.effective_at).getTime() : Number.POSITIVE_INFINITY;
-    // Only replace the cached window when no invalidation raced and this lookup covers "now" or advances past the cached window.
-    if ((feeScheduleEpoch.get(sql) ?? 0) === epoch) {
-      const existing = feeScheduleCache.get(sql);
-      const nowMs = Date.now();
-      if (!existing || nowMs >= existing.expiresAt || validUntilMs >= existing.validUntilMs) {
-        feeScheduleCache.set(sql, { row, validFromMs, validUntilMs, expiresAt: nowMs + cacheMs });
-      }
-    }
-    return row;
+  const hit = feeScheduleCache.get(sql);
+  if (hit && Date.now() < hit.expiresAt && atMs >= hit.validFromMs && atMs < hit.validUntilMs) {
+    return hit.row;
   }
-  const [row] = await sql<VersionDbRow[]>`
-    SELECT version::text, schedule
-      FROM trade.fee_schedule_versions
-     WHERE effective_at <= ${at.toISOString()}
-     ORDER BY effective_at DESC, fee_schedule_versions.version DESC
-     LIMIT 1`;
-  if (!row) return null;
-  return { version: row.version, schedule: parseScheduleObject(row.schedule) };
+  const epoch = feeScheduleEpoch.get(sql) ?? 0;
+  const atIso = at.toISOString();
+  const rows = await sql<BoundaryDbRow[]>`
+    (SELECT version::text, schedule, effective_at, false AS upcoming
+       FROM trade.fee_schedule_versions
+      WHERE effective_at <= ${atIso}
+      ORDER BY effective_at DESC, fee_schedule_versions.version DESC
+      LIMIT 1)
+    UNION ALL
+    (SELECT NULL::text AS version, NULL::jsonb AS schedule, effective_at, true AS upcoming
+       FROM trade.fee_schedule_versions
+      WHERE effective_at > ${atIso}
+      ORDER BY effective_at ASC, fee_schedule_versions.version ASC
+      LIMIT 1)`;
+  const active = rows.find((r) => !r.upcoming);
+  const upcoming = rows.find((r) => r.upcoming);
+  const row =
+    active && active.version !== null && active.schedule !== null
+      ? { version: active.version, schedule: parseScheduleObject(active.schedule) }
+      : null;
+  const validFromMs = active ? new Date(active.effective_at).getTime() : Number.NEGATIVE_INFINITY;
+  const validUntilMs = upcoming ? new Date(upcoming.effective_at).getTime() : Number.POSITIVE_INFINITY;
+  // Only replace the cached window when no invalidation raced and this lookup covers "now" or advances past the cached window.
+  if ((feeScheduleEpoch.get(sql) ?? 0) === epoch) {
+    const existing = feeScheduleCache.get(sql);
+    const nowMs = Date.now();
+    if (!existing || nowMs >= existing.expiresAt || validUntilMs >= existing.validUntilMs) {
+      feeScheduleCache.set(sql, { row, validFromMs, validUntilMs, expiresAt: nowMs + DEFAULT_FEE_SCHEDULE_CACHE_MS });
+    }
+  }
+  return row;
 }
 
 export async function feeScheduleAt(sql: Sql, base: OwnerFeeSchedule, at: Date): Promise<OwnerFeeSchedule> {

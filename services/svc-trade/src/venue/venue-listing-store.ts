@@ -232,7 +232,6 @@ const DEFAULT_LISTING_CACHE_MS = 5_000;
 
 interface CachedVenueSlice<T> {
   readonly rows: readonly T[];
-  readonly bySymbol: ReadonlyMap<string, T>;
   readonly expiresAt: number;
 }
 
@@ -255,7 +254,7 @@ export class SqlVenueListingStore implements VenueListingStore {
     private readonly sql: Sql,
     options?: SqlVenueListingStoreOptions,
   ) {
-    this.cacheMs = options?.cacheMs ?? (process.env.VITEST ? 0 : DEFAULT_LISTING_CACHE_MS);
+    this.cacheMs = options?.cacheMs ?? DEFAULT_LISTING_CACHE_MS;
     this.nowMs = options?.nowMs ?? Date.now;
   }
 
@@ -275,8 +274,6 @@ export class SqlVenueListingStore implements VenueListingStore {
     return rows.map(listingOf);
   }
   async latestListing(venueId: string, symbol: string) {
-    const cached = this.fresh(this.listingsCache, venueId);
-    if (cached) return cached.bySymbol.get(symbol) ?? null;
     const rows = await this.sql<
       ListingRow[]
     >`SELECT ${this.sql.unsafe(LISTING_COLUMNS)} FROM trade.venue_listings WHERE venue_id = ${venueId} AND symbol = ${symbol} ORDER BY version DESC LIMIT 1`;
@@ -295,8 +292,6 @@ export class SqlVenueListingStore implements VenueListingStore {
     return rows.map(limitOf);
   }
   async latestLimits(venueId: string, symbol: string) {
-    const cached = this.fresh(this.limitsCache, venueId);
-    if (cached) return cached.bySymbol.get(symbol) ?? null;
     const rows = await this.sql<
       LimitRow[]
     >`SELECT ${this.sql.unsafe(LIMIT_COLUMNS)} FROM trade.venue_routed_limits WHERE venue_id = ${venueId} AND symbol = ${symbol} ORDER BY version DESC LIMIT 1`;
@@ -321,9 +316,7 @@ export class SqlVenueListingStore implements VenueListingStore {
             SELECT DISTINCT ON (symbol) ${this.sql.unsafe(LISTING_COLUMNS)}
               FROM trade.venue_listings WHERE venue_id = ${venueId} ORDER BY symbol, version DESC`
         ).map(listingOf);
-        const bySymbol = new Map<string, VenueListingVersion>();
-        for (const r of rows) bySymbol.set(r.symbol, r);
-        const slice: CachedVenueSlice<VenueListingVersion> = { rows, bySymbol, expiresAt: this.nowMs() + this.cacheMs };
+        const slice: CachedVenueSlice<VenueListingVersion> = { rows, expiresAt: this.nowMs() + this.cacheMs };
         if (this.listingsEpoch === epoch) this.listingsCache.set(venueId, slice);
         return slice;
       })().finally(() => {
@@ -350,9 +343,7 @@ export class SqlVenueListingStore implements VenueListingStore {
             SELECT DISTINCT ON (symbol) ${this.sql.unsafe(LIMIT_COLUMNS)}
               FROM trade.venue_routed_limits WHERE venue_id = ${venueId} ORDER BY symbol, version DESC`
         ).map(limitOf);
-        const bySymbol = new Map<string, VenueLimitVersion>();
-        for (const r of rows) bySymbol.set(r.symbol, r);
-        const slice: CachedVenueSlice<VenueLimitVersion> = { rows, bySymbol, expiresAt: this.nowMs() + this.cacheMs };
+        const slice: CachedVenueSlice<VenueLimitVersion> = { rows, expiresAt: this.nowMs() + this.cacheMs };
         if (this.limitsEpoch === epoch) this.limitsCache.set(venueId, slice);
         return slice;
       })().finally(() => {

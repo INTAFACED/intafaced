@@ -1,8 +1,8 @@
 import type { Sql } from 'postgres';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { AsOf, PlaceUserOrderIntent, UserVenueAccount, UserVenueAccountSummary } from '@intafaced/venue-contracts';
-import { feeScheduleHistory, feeScheduleRowAt, setFeeScheduleCacheMsForTest } from '../spot/fee-schedule-store.js';
+import { feeScheduleHistory, feeScheduleRowAt, invalidateFeeScheduleCache } from '../spot/fee-schedule-store.js';
 import { builderFeesAt } from './builder-fee-versions.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { MemoryVenueListingStore, SqlVenueListingStore, type VenueLimitVersion, type VenueListingVersion } from './venue-listing-store.js';
@@ -24,10 +24,6 @@ function fakeSql(handler: (query: string, values: unknown[]) => unknown[] | Prom
   });
   return { sql: fn as never, queries: () => count };
 }
-
-afterEach(() => {
-  setFeeScheduleCacheMsForTest(null);
-});
 
 describe('svc-trade DB read caches and parallelization', () => {
   it('StoreVenueRoutingGate.admitPlace fetches latestListing and latestLimits concurrently', async () => {
@@ -86,7 +82,7 @@ describe('svc-trade DB read caches and parallelization', () => {
     await pending;
   });
 
-  it('SqlVenueListingStore caches latestListings/latestLimitsBySymbol, serves single-symbol reads from cache, and invalidates on write', async () => {
+  it('SqlVenueListingStore caches list reads with write invalidation while single-symbol order-gate reads always hit SQL fresh', async () => {
     let now = 10_000;
     let routing: 'show' | 'stop' = 'show';
     const listingRow = () => ({
@@ -130,20 +126,25 @@ describe('svc-trade DB read caches and parallelization', () => {
       return [];
     });
 
-    const store = new SqlVenueListingStore(sql, { cacheMs: 5_000, nowMs: () => now });
+    // Default constructor enables list cache in tests just like production
+    const store = new SqlVenueListingStore(sql, { nowMs: () => now });
     const [a, b] = await Promise.all([store.latestListings('v1'), store.latestListings('v1')]);
     expect(a).toHaveLength(1);
     expect(b).toHaveLength(1);
     expect(queries()).toBe(1);
-
-    const single = await store.latestListing('v1', 'BTC-PERP');
-    expect(single?.routing).toBe('show');
-    expect(await store.latestListing('v1', 'MISSING-PERP')).toBeNull();
+    expect(await store.latestListings('v1')).toHaveLength(1);
     expect(queries()).toBe(1);
 
     await store.latestLimitsBySymbol('v1');
-    expect((await store.latestLimits('v1', 'BTC-PERP'))?.maxOrderQty).toBe(parseAmount('10'));
+    await store.latestLimitsBySymbol('v1');
     expect(queries()).toBe(2);
+
+    // Order-gate single-symbol reads (latestListing / latestLimits) MUST bypass cache and see an external stop immediately
+    routing = 'stop';
+    expect((await store.latestListing('v1', 'BTC-PERP'))?.routing).toBe('stop');
+    expect((await store.latestLimits('v1', 'BTC-PERP'))?.maxOrderQty).toBe(parseAmount('10'));
+    expect(queries()).toBe(4);
+    routing = 'show';
 
     const writeRow: VenueListingVersion = {
       venueId: 'v1',
@@ -161,7 +162,7 @@ describe('svc-trade DB read caches and parallelization', () => {
       recordedAt: new Date('2026-01-02T00:00:00Z'),
     };
     expect(await store.appendListing(writeRow)).toBe('written');
-    expect((await store.latestListing('v1', 'BTC-PERP'))?.routing).toBe('stop');
+    expect((await store.latestListings('v1'))[0]?.routing).toBe('stop');
 
     const limWrite: VenueLimitVersion = {
       venueId: 'v1',
@@ -189,8 +190,7 @@ describe('svc-trade DB read caches and parallelization', () => {
     expect(queries()).toBe(beforeExpiry + 1);
   });
 
-  it('feeScheduleRowAt and builderFeesAt collapse 200 sequential calls to 1 SQL query and invalidate on feeScheduleHistory', async () => {
-    setFeeScheduleCacheMsForTest(5_000);
+  it('feeScheduleRowAt and builderFeesAt collapse 200 sequential calls to 1 SQL query by default and invalidate on feeScheduleHistory', async () => {
     const versions = [
       {
         version: '1',
@@ -243,6 +243,10 @@ describe('svc-trade DB read caches and parallelization', () => {
     await feeScheduleHistory(sql);
     await feeScheduleRowAt(sql, new Date('2026-06-01T00:00:01Z'));
     expect(queries()).toBe(4);
+
+    invalidateFeeScheduleCache(sql);
+    await feeScheduleRowAt(sql, new Date('2026-06-01T00:00:02Z'));
+    expect(queries()).toBe(5);
   });
 
   it('VenueMarginSamples skips redundant SQL writes for unchanged readings and keeps DB truth on conflict', async () => {
