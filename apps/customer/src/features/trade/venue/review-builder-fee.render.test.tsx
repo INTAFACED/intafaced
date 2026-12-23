@@ -4,6 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
+import { TestSessionProvider } from '../../session';
 import type { OrderIntent, VenuePreview, VenueUp } from '../venue-api';
 import type { VenueAccount } from './VenueKit';
 import { ReviewDialog } from './VenueReview';
@@ -74,19 +75,21 @@ function review(value: VenuePreview, approved: string) {
   };
   act(() =>
     root!.render(
-      <ReviewDialog
-        title="Review: open long"
-        preview={{ venueId: 'test-venue', asOf: '2026-12-04T00:00:00Z', value }}
-        intent={INTENT}
-        status={STATUS}
-        account={account}
-        owner="0x1111111111111111111111111111111111111111"
-        run={run}
-        confirmLabel="Open long"
-        result={null}
-        onConfirm={onConfirm}
-        onClose={vi.fn()}
-      />,
+      <TestSessionProvider>
+        <ReviewDialog
+          title="Review: open long"
+          preview={{ venueId: 'test-venue', asOf: '2026-12-04T00:00:00Z', value }}
+          intent={INTENT}
+          status={STATUS}
+          account={account}
+          owner="0x1111111111111111111111111111111111111111"
+          run={run}
+          confirmLabel="Open long"
+          result={null}
+          onConfirm={onConfirm}
+          onClose={vi.fn()}
+        />
+      </TestSessionProvider>,
     ),
   );
   const sheet = document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
