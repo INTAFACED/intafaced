@@ -5,8 +5,11 @@ export interface AskedExit {
 }
 export type HeldLeg = { readonly symbol: string; readonly side: 'long' | 'short' };
 
-/** `wait` is the waiting order an ask came from. It counts as answered only once the person answered a review they could read. */
-export type DeskAsk = { wait?: string } & Ask;
+/**
+ * `wait` is the waiting order an ask came from. It counts as answered only once the person answered a review they could read.
+ * `byKey`: Enter on a typed line asked for it, so its review is ready for the next Enter.
+ */
+export type DeskAsk = { wait?: string; byKey?: true } & Ask;
 type Ask =
   | {
       kind: 'order';
@@ -26,7 +29,8 @@ type Ask =
   | { kind: 'stop'; symbol: string; side: 'long' | 'short'; price?: string }
   | { kind: 'breakeven'; symbol: string; side: 'long' | 'short'; closes?: number }
   | { kind: 'flip'; symbol: string; side: 'long' | 'short' }
-  | { kind: 'close-many'; legs: readonly HeldLeg[]; keeps: string | null }
+  /** `spares`: the markets that were left out by name, so nothing of theirs is touched or offered. */
+  | { kind: 'close-many'; legs: readonly HeldLeg[]; keeps: string | null; spares: readonly string[] }
   | { kind: 'cancel'; name: string; ids: readonly string[] }
   | { kind: 'cancel'; symbol: string }
   | { kind: 'alert'; symbol: string; price?: string; crosses?: 'above' | 'below' };

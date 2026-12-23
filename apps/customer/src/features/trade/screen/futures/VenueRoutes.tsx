@@ -49,6 +49,7 @@ import {
 } from '../../risk/daily-loss-source';
 import { TradeLimitRefused } from '../../risk/TradeLimitParts';
 import { PracticeMark } from '../../../../shared/PracticeMark';
+import { useKeyboardStart, useStood } from '../../venue/keyboard-start';
 import { deskName } from '../../venue/desk-name';
 
 const depthOf = (levels: readonly { amount: string }[]) => sumDecimals(levels.map((l) => l.amount));
@@ -333,6 +334,8 @@ export function RoutedReview({
   priceNotice,
   unsettled = false,
   priceExpired,
+  byKey = false,
+  warned = false,
   title,
   route,
   intent,
@@ -361,6 +364,9 @@ export function RoutedReview({
   priceNotice?: ReactNode;
   unsettled?: boolean;
   priceExpired?: () => boolean;
+  /** Enter on a typed line opened it, so the next Enter sends, as soon as nothing in it has to be read or ticked first (`warned`). */
+  byKey?: boolean;
+  warned?: boolean;
   intent: OrderIntent;
   tick: string;
   size?: ReactNode;
@@ -478,6 +484,16 @@ export function RoutedReview({
 
   const filled = result?.kind === 'outcome' && result.outcome.accepted ? result.outcome : null;
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
+  const blocked =
+    busy ||
+    unsettled ||
+    !!expiryNotice ||
+    holds.waits ||
+    step === 'approval' ||
+    approvalNow === 'reading' ||
+    (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed');
+  const stood = useStood(byKey);
+  const start = useKeyboardStart(byKey, stood && !blocked && !warned && !holds.asks && hold.ticks === null && approved && chosen !== null);
   return (
     <Sheet
       open
@@ -487,7 +503,7 @@ export function RoutedReview({
       closeLabel={ui('closeDialog')}
       closeLang={uiLanguage('closeDialog')}
     >
-      <div data-testid="venue-route-review" className="lt-stack">
+      <section data-testid="venue-route-review" className="lt-stack" {...start.review}>
         {!chosen ? (
           <div role="alert" data-testid="venue-route-none">
             <p className="lt-callout lt-callout-bad">{t('Why none')}</p>
@@ -623,15 +639,8 @@ export function RoutedReview({
         {chosen ? (
           <Button
             tone={step === 'approval' ? 'secondary' : 'primary'}
-            disabled={
-              busy ||
-              unsettled ||
-              !!expiryNotice ||
-              holds.waits ||
-              step === 'approval' ||
-              approvalNow === 'reading' ||
-              (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
-            }
+            disabled={blocked}
+            {...start.send}
             onClick={() => {
               setStep('review');
               void confirm();
@@ -660,7 +669,7 @@ export function RoutedReview({
           <TradeLimitRefused view={tradeLimit} code={result.code ?? ''} />
         ) : null}
         {after}
-      </div>
+      </section>
     </Sheet>
   );
 }

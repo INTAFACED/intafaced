@@ -4,6 +4,7 @@ import { useCommandValue } from '../../../../shared/command-values';
 import { deskAskWaiting, isWholeTrade, subscribeDeskAsk, takeDeskAsk, type DeskAsk } from '../../../../shared/desk-ask';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useWhenSet } from '../../../../shared/outside';
+import { TypedLine } from '../../venue/keyboard-start';
 import { useVenueAccount, useVenueActions } from '../../venue/VenueKit';
 import { CancelAsked, type CancelAsk } from '../desk/CancelAsked';
 import type { DeskParts } from '../futures/desk-parts';
@@ -32,6 +33,7 @@ export function DeskAsks({ parts }: { parts: Parts }) {
       ...(order.price ? { price: order.price } : {}),
       whole: {
         ...(order.value ? { value: order.value } : {}),
+        ...(order.byKey ? { byKey: true } : {}),
         ...(isWholeTrade(order) ? { plan: { risk: order.risk ?? '', stop: order.stop ?? null, target: order.target ?? null } } : {}),
       },
       ...(order.take ? { take: order.take } : {}),
@@ -64,27 +66,31 @@ export function DeskAsks({ parts }: { parts: Parts }) {
   });
   if (!review || !parts.owner) return null;
   const onClose = () => setReview(null);
+  /** A flip always has something to read first, and a stop without a price still has its form to fill in. */
+  const enterSends = review.byKey === true && review.kind !== 'flip' && !(review.kind === 'stop' && !review.price);
   return (
-    <div className="pd-asked" data-lit-keys={review.kind === 'cancel' ? undefined : 'row'}>
-      {review.kind === 'cancel' ? (
-        <CancelHere parts={parts} owner={parts.owner} asked={review} onClose={onClose} />
-      ) : (
-        <Suspense fallback={null}>
-          {review.kind === 'close-many' ? (
-            <CloseManyTyped ask={review} perps={parts.perps} status={parts.status} owner={parts.owner} onClose={onClose} />
-          ) : (
-            <PositionAsked
-              ask={review}
-              perps={parts.perps}
-              status={parts.status}
-              owner={parts.owner}
-              onAnswered={() => answered(review.wait)}
-              onClose={onClose}
-            />
-          )}
-        </Suspense>
-      )}
-    </div>
+    <TypedLine.Provider value={enterSends}>
+      <div className="pd-asked" data-lit-keys={review.kind === 'cancel' ? undefined : 'row'}>
+        {review.kind === 'cancel' ? (
+          <CancelHere parts={parts} owner={parts.owner} asked={review} onClose={onClose} />
+        ) : (
+          <Suspense fallback={null}>
+            {review.kind === 'close-many' ? (
+              <CloseManyTyped ask={review} perps={parts.perps} status={parts.status} owner={parts.owner} onClose={onClose} />
+            ) : (
+              <PositionAsked
+                ask={review}
+                perps={parts.perps}
+                status={parts.status}
+                owner={parts.owner}
+                onAnswered={() => answered(review.wait)}
+                onClose={onClose}
+              />
+            )}
+          </Suspense>
+        )}
+      </div>
+    </TypedLine.Provider>
   );
 }
 

@@ -4,7 +4,8 @@ import { useOrderDrop } from './order-drop';
 import { sendOneCancel } from './cancel-one';
 import { surelyNotSent } from '../../venue/send-action';
 import { couldBeRead, useSendReview, type ReviewCheck } from '../../venue/use-send-review';
-import { Fragment, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { TypedLine, useKeyboardStart } from '../../venue/keyboard-start';
+import { Fragment, Suspense, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Segmented, Tooltip, TooltipContent, TooltipTrigger } from '@intafaced/ui/lit';
@@ -1084,6 +1085,16 @@ export function CloseControl({
   const refused = problem ?? (facts ? null : reviewSays);
   const tooSmall = facts?.small ? { ...smallestWords(facts.small), part: facts.part } : null;
   const wholeOnly = tooSmall !== null && tooSmall.part < 100;
+  const start = useKeyboardStart(
+    useContext(TypedLine),
+    review.armed &&
+      !review.changed &&
+      review.problem === null &&
+      !sessionFirst &&
+      !tooSmall &&
+      !facts?.sentBefore &&
+      facts?.preview != null,
+  );
   useWhenSet(asked?.percent ?? null, reviewClose);
   const dismiss = () => {
     if (couldBeRead(review)) asked?.onAnswered?.();
@@ -1201,7 +1212,7 @@ export function CloseControl({
       onClose={dismiss}
       closeButton={false}
     >
-      <div className="lt-stack" data-testid="venue-close-review">
+      <section className="lt-stack" data-testid="venue-close-review" {...start.review}>
         {review.changed ? (
           <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
             {v('Review changed')}
@@ -1286,13 +1297,14 @@ export function CloseControl({
               tone="primary"
               busy={review.stage === 'checking' || review.stage === 'sending'}
               disabled={!review.armed}
+              {...start.send}
               onClick={() => void review.confirm()}
             >
               {t('Close confirm')}
             </Button>
           )}
         </div>
-      </div>
+      </section>
     </Sheet>
   ) : null;
   if (asked)
@@ -1308,7 +1320,7 @@ export function CloseControl({
             closeLabel={ui('closeDialog')}
             closeLang={uiLanguage('closeDialog')}
           >
-            <div className="lt-stack">
+            <section className="lt-stack" {...start.review}>
               {notes}
               {refused && market && !reading ? (
                 <div className="lt-actions">
@@ -1317,7 +1329,7 @@ export function CloseControl({
                   </Button>
                 </div>
               ) : null}
-            </div>
+            </section>
           </Sheet>
         )}
       </div>

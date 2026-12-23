@@ -31,6 +31,7 @@ export { nearestStep } from './screen/futures/ticket-size';
 export { openingFeeBps, ticketSummary } from './screen/futures/ticket-summary';
 export {
   figuresOf,
+  stopAway,
   type TradeFacts,
   type TradeFigures,
   type TradeRefusal,
