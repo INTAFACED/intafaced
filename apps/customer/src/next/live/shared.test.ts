@@ -30,7 +30,8 @@ const fill = (minute: number, side: 'buy' | 'sell', amount: string, price: strin
   filledAt: new Date(T0 + minute * 60_000).toISOString(),
   positionBefore,
 });
-const position = (side: 'long' | 'short', size: string, symbol = MARKET) => ({ symbol, side, size, entryPrice: '100' }) as VenuePosition;
+const position = (side: 'long' | 'short', size: string, symbol = MARKET) =>
+  ({ symbol, side, size, entryPrice: '100', liquidationPrice: { known: true, value: '60' } }) as VenuePosition;
 const exit = (role: 'stop_loss' | 'take_profit', price: string) =>
   ({
     symbol: MARKET,
