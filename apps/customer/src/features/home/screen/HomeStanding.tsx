@@ -13,7 +13,7 @@ import { HeroNumber } from '../../../shared/hero-number';
 import type { VerificationGap } from '../../../shared/verification-gap';
 import { useSession } from '../../session';
 import { lazyRoom } from '../../../shared/lazy-room';
-import { noPartner, partlyRead, usePartnerStanding, useStanding } from '../../money';
+import { noPartner, partlyRead, someUnread, usePartnerStanding, useStanding } from '../../money';
 import { StandingTotal, type DrawnFace } from '../../money';
 import { standingCopy } from '../../money';
 import { commandCopy } from './command-copy';
@@ -101,7 +101,10 @@ export function useHomeStanding(): ReturnType<typeof useStanding>['standing'] | 
 interface HomeValuation {
   standing: ReturnType<typeof useStanding>['standing'];
   wallet: boolean;
+  /** A balance is missing for now, so weights and exposure wait. */
   partial: boolean;
+  /** A read failed. While it is still being read this is false, and no line says it failed. */
+  unread: boolean;
   /** The spending account opens after verification, so the figures leave it out. */
   verify: boolean;
   /** The level it opens with, when the bank's gate named one. */
@@ -112,6 +115,7 @@ const homeValuation = (read: Parameters<typeof partlyRead>[0], wallet: boolean):
   standing: read.standing,
   wallet,
   partial: partlyRead(read),
+  unread: someUnread(read),
   verify: read.partner.state === 'unread' && noPartner(read.partner),
   needs: read.partner.state === 'unread' ? read.partner.gap?.needs : undefined,
 });
