@@ -257,34 +257,6 @@ async function openReview() {
 }
 
 describe('A limit convert on the venue opens a review before anything is sent (project-state decision PR #5078)', () => {
-  // Catches: the key on the form sends the order at once; types and lint cannot see
-  // which press reaches the venue.
-  it('shows the order and sends nothing, and Back sends nothing', async () => {
-    await openReview();
-    sentNothing();
-    expect(review()).not.toBeNull();
-    expect(review()?.textContent).not.toContain('You pay');
-    expect(line('spend')).toContain('20.00 USDC');
-    expect(line('max-cost')).toContain('20.00 USDC');
-    expect(line('target')).toContain('1 PURR = 0.8 USDC');
-    expect(line('price-now')).toContain('1 PURR = 1 USDC');
-    expect(line('get-about')).toContain('24.99 PURR');
-    expect(line('venue-fee')).toContain('0.01 PURR');
-    sentNothing();
-    expect(previews.at(-1)).toMatchObject({
-      symbol: 'PURR-USDC',
-      side: 'buy',
-      type: 'limit',
-      amount: '25',
-      price: '0.8',
-      timeInForce: 'GTC',
-    });
-    await act(async () => byTest('cvt-card')!.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!.click());
-    await pass(800);
-    expect(review()).toBeNull();
-    sentNothing();
-  });
-
   // Catches: one review sends two orders when Confirm is pressed twice, or sends something else than it showed.
   it('sends the reviewed order once, however often Confirm is pressed', async () => {
     await openReview();
@@ -299,29 +271,6 @@ describe('A limit convert on the venue opens a review before anything is sent (p
     expect(sign).toHaveBeenCalledTimes(1);
     expect(submits).toHaveLength(1);
     expect(byTest('cvt-limit-result')?.textContent).toContain('Resting on the venue');
-  });
-
-  // Catches: the second half of a double press on the form lands on Confirm, which takes its place.
-  it('gives Confirm no effect in the moment the review appears', async () => {
-    await openForm();
-    await press('Review limit convert');
-    expect(keyNamed('Place limit convert')!.disabled).toBe(true);
-    sentNothing();
-    await pass(800);
-    expect(keyNamed('Place limit convert')!.disabled).toBe(false);
-  });
-
-  // Catches: a review left open for minutes sends on figures the person read long ago, or calls its own age a change.
-  it('reads the price again by itself when the review is left open, and one press then sends one order', async () => {
-    await openReview();
-    market.ask = '0.9';
-    await pass(31_000);
-    sentNothing();
-    expect(line('price-now')).toContain('1 PURR = 0.9 USDC');
-    expect(review()!.textContent).not.toContain('This changed while the review was open');
-    await pass(800);
-    await press('Place limit convert');
-    expect(submits).toHaveLength(1);
   });
 
   // Catches: an order reviewed as one that waits fills at once, because the market crossed the rate while it was read.

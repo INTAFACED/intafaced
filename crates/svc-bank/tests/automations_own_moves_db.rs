@@ -487,13 +487,13 @@ fn record_deposit(b: &Bank, user: &str, move_id: &str, deposit: &str) -> Answer 
 }
 
 fn get(b: &Bank, user: &str, move_id: &str) -> Json {
-    call(
-        b,
-        user,
-        "ownMoves.get",
-        &format!(r#"{{"moveId":"{move_id}"}}"#),
-    )
-    .ok()
+    let Json::Array(moves) = list(b, user) else {
+        panic!("list")
+    };
+    moves
+        .into_iter()
+        .find(|m| field(m, "id") == Json::str(move_id))
+        .expect("the move is listed")
 }
 
 fn list(b: &Bank, user: &str) -> Json {

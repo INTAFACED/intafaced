@@ -8,39 +8,6 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{pg, with};
 
-pub fn published_wording(raw: Option<&str>) -> Option<String> {
-    let text = raw.unwrap_or("").trim();
-    (!text.is_empty()).then(|| text.to_owned())
-}
-
-pub fn region_notice(ctx: &Ctx<'_>, wording: Option<&str>) -> Json {
-    let refused = ctx.jurisdiction.check_open(ctx.region).err();
-    let field = |v: Option<String>| v.map_or(Json::Null, Json::str);
-    let blocked = refused.is_some();
-    let blocked_by = refused
-        .as_ref()
-        .filter(|r| r.code == "denied.region_blocked")
-        .and_then(|_| ctx.jurisdiction.blocked_by(ctx.region));
-    Json::obj([
-        ("region", Json::str(ctx.region)),
-        ("blocked", Json::Bool(blocked)),
-        ("code", field(refused.as_ref().map(|r| r.code.clone()))),
-        (
-            "restriction",
-            field(refused.as_ref().map(|r| r.message.clone())),
-        ),
-        ("blockedBy", field(blocked_by.map(str::to_owned))),
-        (
-            "wording",
-            field(if blocked {
-                published_wording(wording)
-            } else {
-                None
-            }),
-        ),
-    ])
-}
-
 pub fn sent_by(d: &Deps<'_>, user_id: &str, transfer_id: &str) -> Result<bool, Refusal> {
     with(d.store, |c| {
         let rows = c
@@ -88,10 +55,6 @@ pub fn assert_extras_allow(
 
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     match ctx.call.path {
-        "safety.regionNotice" => Some(Ok(region_notice(
-            ctx,
-            d.w.settings.blocked_region_notice.as_deref(),
-        ))),
         "safety.transferSent" => {
             let text = |k: &str| ctx.input.get(k).as_str().unwrap_or_default().to_owned();
             Some(
@@ -188,15 +151,5 @@ mod tests {
             panic!()
         };
         assert_eq!(e.row.code, "bank.extra_controls_unset");
-    }
-
-    #[test]
-    fn blank_wording_is_none() {
-        assert_eq!(published_wording(Some("  ")), None);
-        assert_eq!(published_wording(None), None);
-        assert_eq!(
-            published_wording(Some(" Not here. ")).as_deref(),
-            Some("Not here.")
-        );
     }
 }

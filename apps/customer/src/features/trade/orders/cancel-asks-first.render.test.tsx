@@ -62,16 +62,6 @@ const account = {
   converts: [] as Partial<Conversion>[],
   unread: false,
 };
-const WAITING: Partial<Conversion> = {
-  actionKey: 'convert-1',
-  venueClientOrderId: '0x0c',
-  market: 'BTC-USDC',
-  side: 'buy',
-  from: 'USDC',
-  to: 'BTC',
-  limitPrice: '50000',
-  state: 'resting',
-};
 const answer = (value: unknown) =>
   Promise.resolve(
     account.unread
@@ -231,11 +221,3 @@ it('the orders room asks for the listed markets, and keeps the code where a coin
 });
 
 // Catches: a waiting limit convert that can no longer be cancelled once its order is missing from the open orders read; no type links the two lists.
-it('a waiting limit convert whose order is not in the list yet is cancelled by its own id on the first press', async () => {
-  account.converts = [WAITING];
-  await show(ROOMS[1]!.node(), { ...BUY, status: 'canceled' });
-  await press('Cancel');
-  expect(review()).toBeNull();
-  expect(run).toHaveBeenCalledOnce();
-  expect(run.mock.calls[0]![0]).toEqual({ kind: 'cancel_orders', orders: [{ symbol: 'BTC-USDC', venueClientOrderId: '0x0c' }] });
-});

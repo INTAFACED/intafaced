@@ -8,26 +8,14 @@
 )]
 
 use crate::card_ops_kit::{
-    CardAsk, Fail, HOLDER, Kit, Opts, amount_text, authorize, capture, count, fund_pot, in_space,
-    issue, kit, resume, reverse, round_up_into_space, row, set_status, text,
+    CardAsk, Fail, HOLDER, Kit, Opts, amount_text, authorize, capture, count, in_space, issue, kit,
+    resume, reverse, round_up_into_space, row, set_status, text,
 };
 
 use service_kit::json::Json;
-use svc_bank::cards::Settings;
-use svc_bank::loans::prices::MarkQuality;
 
 fn plain() -> Option<Kit> {
     kit(Opts::default())
-}
-
-fn paying() -> Option<Kit> {
-    kit(Opts {
-        settings: Settings {
-            simulator_pays: true,
-            ..Settings::default()
-        },
-        ..Opts::default()
-    })
 }
 
 fn card(k: &Kit) -> String {
@@ -534,16 +522,10 @@ fn resumes_a_partial_capture_that_lost_its_reply_and_returns_the_remainder() {
 }
 
 #[test]
-fn resuming_a_capture_that_lost_its_reply_rounds_it_up_once_and_closes_a_used_up_card() {
+fn resuming_a_capture_that_lost_its_reply_rounds_it_up_once() {
     let Some(k) = plain() else { return };
     k.ledger.fund(HOLDER, "USDT", "500");
-    let c = issue(
-        &k,
-        CardAsk {
-            uses: Some(1),
-            ..CardAsk::default()
-        },
-    );
+    let c = card(&k);
     let space = round_up_into_space(&k, HOLDER, "1");
     let auth = id(&authorize(&k, &c, "auth-1", "4.30").ok());
 
@@ -557,13 +539,6 @@ fn resuming_a_capture_that_lost_its_reply_rounds_it_up_once_and_closes_a_used_up
     assert_eq!(in_space(&k, &space), "0.7");
     assert_eq!(k.ledger.booked("bank.transfer."), 1);
     assert_eq!(k.ledger.available(HOLDER, "USDT"), "495");
-    assert_eq!(
-        row(
-            &k,
-            &format!("SELECT status::text FROM bank.cards WHERE id = '{c}'")
-        ),
-        vec![Some("closed".to_owned())]
-    );
 
     let again = resume(&k, &c, "auth-1").ok();
     assert_eq!(text(&again, "held"), "0");
@@ -590,12 +565,11 @@ fn resuming_a_finished_capture_rounds_nothing_up_under_a_rule_made_since() {
 
 #[test]
 fn refuses_a_settlement_that_disagrees_with_the_amount_its_row_was_claimed_for() {
-    let Some(k) = paying() else { return };
+    let Some(k) = plain() else { return };
     k.ledger.fund(HOLDER, "USDT", "500");
     let c = issue(
         &k,
         CardAsk {
-            cashback_bps: Some(500),
             ..CardAsk::default()
         },
     );
@@ -729,6 +703,23 @@ fn refuses_to_capture_against_a_declined_authorisation_which_holds_nothing() {
 }
 
 #[test]
+fn conserves_value_across_issue_authorise_decline_partial_capture_and_reversal() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "1000");
+    let c = card(&k);
+    authorize(&k, &c, "auth-1", "300").ok();
+    capture(&k, &c, "auth-1", "180").ok();
+    authorize(&k, &c, "auth-2", "90").ok();
+    reverse(&k, &c, "auth-2").ok();
+    let declined = authorize(&k, &c, "auth-3", "5000").ok();
+    assert_eq!(text(&declined, "decision"), "declined");
+    assert_eq!(k.ledger.total("USDT"), "1000");
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "820");
+    assert_eq!(k.ledger.rail("card-sim", "USDT"), "180");
+    assert_eq!(k.ledger.all_holds("USDT"), "0");
+}
+
+#[test]
 fn refuses_an_authorisation_reference_this_card_has_never_seen() {
     let Some(k) = plain() else { return };
     let c = card(&k);
@@ -738,243 +729,15 @@ fn refuses_an_authorisation_reference_this_card_has_never_seen() {
     );
 }
 
-fn cashback_card(k: &Kit, bps: i64) -> String {
-    issue(
-        k,
-        CardAsk {
-            cashback_bps: Some(bps),
-            ..CardAsk::default()
-        },
-    )
-}
-
 #[test]
-fn pays_cashback_out_of_a_pot_funded_from_real_bank_revenue() {
-    let Some(k) = paying() else { return };
-    k.ledger.fund(HOLDER, "USDT", "500");
-    let funded = fund_pot(&k, "USDT", "10").ok();
-    assert_eq!(text(&funded, "capacity"), "10");
-    let c = cashback_card(&k, 100);
-    authorize(&k, &c, "auth-1", "200").ok();
-    let r = capture(&k, &c, "auth-1", "200").ok();
-    let cb = r.get("cashback").unwrap();
-    assert_eq!(text(cb, "status"), "paid");
-    assert_eq!(text(cb, "amount"), "2");
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "302");
-    assert_eq!(k.ledger.pot("USDT"), "8");
-    assert_eq!(k.ledger.total("USDT"), "510");
-}
-
-#[test]
-fn refuses_simulated_cashback_on_the_captured_amount_and_leaves_the_capture_standing() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "USDT", "500");
-    fund_pot(&k, "USDT", "10").ok();
-    let c = cashback_card(&k, 100);
-    authorize(&k, &c, "auth-1", "200").ok();
-    let r = capture(&k, &c, "auth-1", "50").ok();
-    let cb = r.get("cashback").unwrap();
-    assert_eq!(text(cb, "status"), "refused");
-    assert_eq!(text(cb, "reason"), "bank.rewards_issuer_unset");
-    assert_eq!(text(cb, "amount"), "0.5");
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "450");
-    assert_eq!(k.ledger.pot("USDT"), "10");
-}
-
-#[test]
-fn pays_nothing_at_all_on_a_reversed_authorisation() {
-    let Some(k) = paying() else { return };
-    k.ledger.fund(HOLDER, "USDT", "500");
-    fund_pot(&k, "USDT", "10").ok();
-    let c = cashback_card(&k, 100);
-    let auth = id(&authorize(&k, &c, "auth-1", "200").ok());
-    reverse(&k, &c, "auth-1").ok();
-    assert!(cashback_row(&k, &auth).is_empty());
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "500");
-    assert_eq!(k.ledger.pot("USDT"), "10");
-}
-
-#[test]
-fn refuses_cashback_by_name_when_the_pot_is_unfunded_and_leaves_the_capture_standing() {
-    let Some(k) = paying() else { return };
-    k.ledger.fund(HOLDER, "USDT", "500");
-    let c = cashback_card(&k, 100);
-    authorize(&k, &c, "auth-1", "200").ok();
-    let r = capture(&k, &c, "auth-1", "200").ok();
-    let cb = r.get("cashback").unwrap();
-    assert_eq!(text(cb, "status"), "refused");
-    assert_eq!(text(cb, "reason"), "bank.cashback_pot_unfunded");
-    assert_eq!(text(cb, "amount"), "2");
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "300");
-    assert_eq!(k.ledger.rail("card-sim", "USDT"), "200");
-    let auth = text(&r, "authorizationId");
-    let auth = if auth == "null" {
-        auth_row(&k, &c, "auth-1")[4].clone().unwrap()
-    } else {
-        auth
-    };
-    let rec = cashback_row(&k, &auth);
-    assert_eq!(
-        (rec[0].as_deref(), rec[1].as_deref()),
-        (Some("rejected"), Some("bank.cashback_pot_unfunded"))
-    );
-    let posts = k.ledger.journal_len();
-    let resumed = resume(&k, &c, "auth-1").ok();
-    assert_eq!(resumed.get("resumed"), Some(&Json::Array(Vec::new())));
-    let rec = cashback_row(&k, &auth);
-    assert_eq!(rec[0].as_deref(), Some("rejected"));
-    assert_eq!(k.ledger.journal_len(), posts);
-    assert_eq!(k.ledger.booked("reward:"), 0);
-}
-
-#[test]
-fn leaves_an_unknown_cashback_post_unsettled_and_retries_it_without_a_second_reward() {
-    let Some(k) = paying() else { return };
-    k.ledger.fund(HOLDER, "USDT", "500");
-    fund_pot(&k, "USDT", "10").ok();
-    let c = cashback_card(&k, 100);
-    let landed = id(&authorize(&k, &c, "auth-landed", "200").ok());
-    let missed = id(&authorize(&k, &c, "auth-missed", "200").ok());
-    let key = |a: &str| format!("reward:bank.card.cashback:{a}");
-
-    k.ledger.fail_on(
-        &key(&landed),
-        Fail::LandThenRefuse("ledger.unavailable".to_owned()),
-    );
-    let l = capture(&k, &c, "auth-landed", "80").ok();
-    let cb = l.get("cashback").unwrap();
-    assert_eq!(
-        (text(cb, "status"), text(cb, "reason")),
-        ("refused".to_owned(), "ledger.unavailable".to_owned())
-    );
-    assert_eq!(text(cb, "amount"), "0.8");
-    assert_eq!(k.ledger.booked(&key(&landed)), 1);
-
-    k.ledger.fail_on(&key(&missed), Fail::Unknown);
-    let m = capture(&k, &c, "auth-missed", "80").ok();
-    let cb = m.get("cashback").unwrap();
-    assert_eq!(
-        (text(cb, "status"), text(cb, "reason")),
-        ("refused".to_owned(), "bank.post_failed".to_owned())
-    );
-    assert_eq!(text(cb, "amount"), "0.8");
-    assert_eq!(k.ledger.booked(&key(&missed)), 0);
-    k.ledger.heal();
-
-    for (auth, reference) in [(&landed, "auth-landed"), (&missed, "auth-missed")] {
-        let rec = cashback_row(&k, auth);
-        assert_eq!(
-            (rec[0].as_deref(), rec[1].as_deref()),
-            (Some("pending"), None)
-        );
-        assert_eq!(amount_text(rec[2].clone()), "0.8");
-        assert_eq!(
-            kinds(&settlements(&k, auth)),
-            vec![pair("capture", "settled"), pair("reversal", "settled")]
-        );
-        assert_eq!(
-            capture(&k, &c, reference, "80").code(),
-            "bank.card_authorization_closed"
-        );
-    }
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "340.8");
-
-    let landed_tx = k.ledger.tx_id(&key(&landed)).unwrap();
-    let r = resume(&k, &c, "auth-landed").ok();
-    assert_eq!(r.get("resumed"), Some(&Json::Array(Vec::new())));
-    assert_eq!(k.ledger.booked(&key(&landed)), 1);
-    let rec = cashback_row(&k, &landed);
-    assert_eq!(
-        (rec[0].as_deref(), rec[3].as_deref(), rec[1].as_deref()),
-        (Some("settled"), Some(landed_tx.as_str()), None)
-    );
-    resume(&k, &c, "auth-missed").ok();
-    assert_eq!(k.ledger.booked(&key(&missed)), 1);
-    let rec = cashback_row(&k, &missed);
-    assert_eq!(rec[0].as_deref(), Some("settled"));
-    assert_eq!(rec[3], k.ledger.tx_id(&key(&missed)));
-    resume(&k, &c, "auth-landed").ok();
-    resume(&k, &c, "auth-missed").ok();
-    assert_eq!(k.ledger.booked(&key(&landed)), 1);
-    assert_eq!(k.ledger.booked(&key(&missed)), 1);
-    assert_eq!(
-        count(
-            &k,
-            &format!(
-                "SELECT count(*) FROM bank.card_settlements WHERE authorization_id IN ('{landed}', '{missed}')"
-            )
-        ),
-        4
-    );
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "341.6");
-    assert_eq!(k.ledger.pot("USDT"), "8.4");
-    assert_eq!(k.ledger.total("USDT"), "510");
-}
-
-#[test]
-fn pays_nothing_and_records_nothing_when_the_card_earns_no_cashback() {
+fn a_capture_earns_no_cashback_and_records_none() {
     let Some(k) = plain() else { return };
     k.ledger.fund(HOLDER, "USDT", "500");
     let c = card(&k);
     let auth = id(&authorize(&k, &c, "auth-1", "200").ok());
     let r = capture(&k, &c, "auth-1", "200").ok();
-    assert_eq!(
-        r.get("cashback").unwrap().compact(),
-        r#"{"status":"none","amount":"0"}"#
-    );
+    assert_eq!(text(&r, "captured"), "200");
     assert!(cashback_row(&k, &auth).is_empty());
-}
-
-#[test]
-fn pays_one_cashback_per_authorisation_however_many_times_a_capture_is_re_driven() {
-    let Some(k) = paying() else { return };
-    k.ledger.fund(HOLDER, "USDT", "500");
-    fund_pot(&k, "USDT", "10").ok();
-    let c = cashback_card(&k, 100);
-    authorize(&k, &c, "auth-1", "200").ok();
-    capture(&k, &c, "auth-1", "200").ok();
-    assert_eq!(
-        capture(&k, &c, "auth-1", "200").code(),
-        "bank.card_authorization_closed"
-    );
-    assert_eq!(count(&k, "SELECT count(*) FROM bank.card_cashback"), 1);
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "302");
-}
-
-#[test]
-fn snapshots_the_rate_so_re_rating_the_card_later_cannot_rewrite_what_was_promised() {
-    let Some(k) = paying() else { return };
-    k.ledger.fund(HOLDER, "USDT", "500");
-    fund_pot(&k, "USDT", "10").ok();
-    let c = cashback_card(&k, 100);
-    let auth = id(&authorize(&k, &c, "auth-1", "200").ok());
-    capture(&k, &c, "auth-1", "200").ok();
-    k.db.client()
-        .execute(
-            "UPDATE bank.cards SET cashback_bps = 500 WHERE id = $1::text::uuid",
-            &[&c],
-        )
-        .unwrap();
-    assert_eq!(cashback_row(&k, &auth)[4].as_deref(), Some("100"));
-}
-
-#[test]
-fn conserves_value_across_issue_authorise_decline_partial_capture_reversal_and_cashback() {
-    let Some(k) = paying() else { return };
-    k.ledger.fund(HOLDER, "USDT", "1000");
-    fund_pot(&k, "USDT", "25").ok();
-    let c = cashback_card(&k, 250);
-    authorize(&k, &c, "auth-1", "300").ok();
-    capture(&k, &c, "auth-1", "180").ok();
-    authorize(&k, &c, "auth-2", "90").ok();
-    reverse(&k, &c, "auth-2").ok();
-    let declined = authorize(&k, &c, "auth-3", "5000").ok();
-    assert_eq!(text(&declined, "decision"), "declined");
-    assert_eq!(k.ledger.total("USDT"), "1025");
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "824.5");
-    assert_eq!(k.ledger.rail("card-sim", "USDT"), "180");
-    assert_eq!(k.ledger.pot("USDT"), "20.5");
-    assert_eq!(k.ledger.all_holds("USDT"), "0");
 }
 
 #[test]
@@ -1000,7 +763,6 @@ fn converting(k: &Kit, limit: &'static str) -> String {
         k,
         CardAsk {
             asset: Some("BTC"),
-            settlement: Some("USDT"),
             limit: Some(limit),
             ..CardAsk::default()
         },
@@ -1008,210 +770,18 @@ fn converting(k: &Kit, limit: &'static str) -> String {
 }
 
 #[test]
-fn refuses_by_name_when_no_rate_can_be_got_and_records_no_decision_at_all() {
+fn declines_a_card_that_settles_in_another_asset_and_converts_nothing() {
     let Some(k) = plain() else { return };
     k.ledger.fund(HOLDER, "BTC", "1");
     let c = converting(&k, "1");
-    assert_eq!(
-        authorize(&k, &c, "auth-1", "100").code(),
-        "bank.mark_missing"
-    );
-    assert_eq!(
-        count(
-            &k,
-            &format!("SELECT count(*) FROM bank.card_authorizations WHERE card_id = '{c}'")
-        ),
-        0
-    );
+    k.db.client()
+        .execute("UPDATE bank.cards SET settlement_asset_id = 'USDT'", &[])
+        .unwrap();
+    let a = authorize(&k, &c, "auth-1", "0.5").ok();
+    assert_eq!(text(&a, "decision"), "declined");
+    assert_eq!(text(&a, "declineCode"), "bank.card_not_active");
     assert_eq!(count(&k, "SELECT count(*) FROM bank.card_conversions"), 0);
     assert_eq!(k.ledger.available(HOLDER, "BTC"), "1");
-}
-
-#[test]
-fn refuses_a_stale_rate_rather_than_spending_on_a_memory() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "BTC", "1");
-    k.rates.set("50000", 120_000, MarkQuality::Mid);
-    let c = converting(&k, "1");
-    assert_eq!(
-        authorize(&k, &c, "auth-1", "100").code(),
-        "bank.mark_unusable"
-    );
-    assert_eq!(k.ledger.available(HOLDER, "BTC"), "1");
-}
-
-#[test]
-fn holds_the_converted_amount_in_the_funding_asset_and_nothing_in_the_settlement_asset() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "BTC", "1");
-    k.rates.set("50000", 0, MarkQuality::Mid);
-    let c = converting(&k, "1");
-    let a = authorize(&k, &c, "auth-1", "100").ok();
-    assert_eq!(text(&a, "decision"), "approved");
-    assert_eq!(text(&a, "amount"), "0.002");
-    assert_eq!(k.ledger.held(&id(&a), HOLDER, "BTC"), "0.002");
-    assert_eq!(k.ledger.available(HOLDER, "BTC"), "0.998");
-    let conv = a.get("conversion").unwrap();
-    assert_eq!(text(conv, "settlementAssetId"), "USDT");
-    assert_eq!(text(conv, "rateQuality"), "mid");
-    assert_eq!(text(conv, "settlementAmount"), "100");
-    assert_eq!(text(conv, "rate"), "50000");
-    assert_eq!(k.ledger.total("BTC"), "1");
-    assert_eq!(k.ledger.total("USDT"), "0");
-}
-
-#[test]
-fn captures_at_the_rate_the_authorisation_was_decided_on_not_the_rate_at_capture_time() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "BTC", "1");
-    k.rates.set("50000", 0, MarkQuality::Mid);
-    let c = converting(&k, "1");
-    let auth = id(&authorize(&k, &c, "auth-1", "100").ok());
-    k.rates.set("30000", 0, MarkQuality::Mid);
-    let asked = k.rates.asked();
-    let r = capture(&k, &c, "auth-1", "100").ok();
-    assert_eq!(k.rates.asked(), asked);
-    assert_eq!(text(&r, "captured"), "0.002");
-    assert_eq!(text(&r, "returned"), "0");
-    let settlement = r.get("settlement").unwrap();
-    assert_eq!(text(settlement, "assetId"), "USDT");
-    assert_eq!(text(settlement, "rate"), "50000");
-    assert_eq!(k.ledger.held(&auth, HOLDER, "BTC"), "0");
-}
-
-#[test]
-fn splits_a_partial_capture_at_the_frozen_rate_and_the_hold_still_ends_at_zero() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "BTC", "1");
-    k.rates.set("50000", 0, MarkQuality::Mid);
-    let c = converting(&k, "1");
-    let auth = id(&authorize(&k, &c, "auth-1", "100").ok());
-    k.rates.set("10", 0, MarkQuality::Mid);
-    let r = capture(&k, &c, "auth-1", "40").ok();
-    assert_eq!(text(&r, "captured"), "0.0008");
-    assert_eq!(text(&r, "returned"), "0.0012");
-    assert_eq!(k.ledger.held(&auth, HOLDER, "BTC"), "0");
-    assert_eq!(k.ledger.available(HOLDER, "BTC"), "0.9992");
-}
-
-#[test]
-fn refuses_a_capture_larger_than_the_merchant_authorised_in_the_merchants_own_currency() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "BTC", "1");
-    k.rates.set("50000", 0, MarkQuality::Mid);
-    let c = converting(&k, "1");
-    authorize(&k, &c, "auth-1", "100").ok();
-    assert_eq!(
-        capture(&k, &c, "auth-1", "100.01").code(),
-        "bank.card_capture_exceeds_authorization"
-    );
-}
-
-#[test]
-fn re_drives_a_pending_converted_hold_at_the_stored_funding_amount_not_a_fresh_quote() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "BTC", "1");
-    k.rates.set("50000", 0, MarkQuality::Mid);
-    let c = converting(&k, "1");
-    k.ledger.fail_on("withdraw.hold:", Fail::Unknown);
-    assert_eq!(authorize(&k, &c, "auth-1", "100").0, 500);
-    k.ledger.heal();
-    let asked = k.rates.asked();
-    k.rates.set("45000", 0, MarkQuality::Mid);
-    let redriven = authorize(&k, &c, "auth-1", "100").ok();
-    assert_eq!(k.rates.asked(), asked);
-    assert_eq!(text(&redriven, "decision"), "approved");
-    assert_eq!(text(&redriven, "amount"), "0.002");
-    assert_eq!(text(redriven.get("conversion").unwrap(), "rate"), "50000");
-    assert_eq!(k.ledger.held(&id(&redriven), HOLDER, "BTC"), "0.002");
-    assert_eq!(k.ledger.available(HOLDER, "BTC"), "0.998");
-    let hold = auth_row(&k, &c, "auth-1")[2].clone();
-    authorize(&k, &c, "auth-1", "100").ok();
-    assert_eq!(auth_row(&k, &c, "auth-1")[2], hold);
-    assert_eq!(k.rates.asked(), asked);
-}
-
-#[test]
-fn re_quotes_nothing_on_a_redelivered_authorisation_and_holds_exactly_once() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "BTC", "1");
-    k.rates.set("50000", 0, MarkQuality::Mid);
-    let c = converting(&k, "1");
-    let first = authorize(&k, &c, "auth-1", "100").ok();
-    k.rates.set("1000", 0, MarkQuality::Mid);
-    let second = authorize(&k, &c, "auth-1", "100").ok();
-    assert_eq!(id(&second), id(&first));
-    assert_eq!(text(&second, "amount"), "0.002");
-    assert_eq!(text(second.get("conversion").unwrap(), "rate"), "50000");
-    assert_eq!(k.ledger.held(&id(&first), HOLDER, "BTC"), "0.002");
-    assert_eq!(k.ledger.available(HOLDER, "BTC"), "0.998");
-    assert_eq!(count(&k, "SELECT count(*) FROM bank.card_conversions"), 1);
-}
-
-#[test]
-fn declines_on_the_converted_amount_when_it_breaches_the_funding_asset_ceiling() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "BTC", "1");
-    k.rates.set("50000", 0, MarkQuality::Mid);
-    let c = converting(&k, "0.001");
-    let a = authorize(&k, &c, "auth-1", "100").ok();
-    assert_eq!(text(&a, "decision"), "declined");
-    assert_eq!(text(&a, "declineCode"), "bank.card_limit_exceeded");
-    assert_eq!(text(a.get("conversion").unwrap(), "rate"), "50000");
-    assert_eq!(k.ledger.available(HOLDER, "BTC"), "1");
-}
-
-#[test]
-fn consults_no_rate_source_for_a_card_charged_in_the_asset_it_draws_on() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "USDT", "500");
-    let c = card(&k);
-    let a = authorize(&k, &c, "auth-1", "100").ok();
-    assert_eq!(text(&a, "decision"), "approved");
-    assert_eq!(a.get("conversion"), Some(&Json::Null));
-    assert_eq!(k.ledger.held(&id(&a), HOLDER, "USDT"), "100");
-    let r = capture(&k, &c, "auth-1", "100").ok();
-    assert_eq!(r.get("settlement"), Some(&Json::Null));
-    assert_eq!(k.rates.asked(), 0);
-    assert_eq!(k.ledger.held(&id(&a), HOLDER, "USDT"), "0");
-}
-
-#[test]
-fn moves_value_only_through_the_ledger_and_holds_no_conversion_balance_anywhere() {
-    let Some(k) = plain() else { return };
-    k.ledger.fund(HOLDER, "BTC", "1");
-    k.rates.set("50000", 0, MarkQuality::Mid);
-    let c = converting(&k, "1");
-    let auth = id(&authorize(&k, &c, "auth-1", "100").ok());
-    capture(&k, &c, "auth-1", "100").ok();
-    assert_eq!(k.ledger.total("BTC"), "1");
-    assert_eq!(k.ledger.held(&auth, HOLDER, "BTC"), "0");
-    assert_eq!(k.ledger.available(HOLDER, "BTC"), "0.998");
-    let names: Vec<String> =
-        k.db.client()
-            .query(
-                "SELECT column_name::text FROM information_schema.columns \
-              WHERE table_schema = 'bank' AND table_name = 'card_conversions'",
-                &[],
-            )
-            .unwrap()
-            .iter()
-            .map(|r| r.get(0))
-            .collect();
-    let money_shaped = [
-        "balance",
-        "available",
-        "held",
-        "outstanding",
-        "running",
-        "total",
-    ];
-    assert!(
-        names
-            .iter()
-            .all(|n| !money_shaped.iter().any(|m| n.to_lowercase().contains(m)))
-    );
-    assert!(!names.contains(&"updated_at".to_owned()));
 }
 
 #[test]
@@ -1264,7 +834,6 @@ fn a_card_move_without_its_founders_approval_moves_nothing() {
 fn every_other_staff_door_for_card_money_wants_a_second_person_and_moves_nothing_without_one() {
     let Some(k) = plain() else { return };
     k.ledger.fund(HOLDER, "USDT", "500");
-    k.ledger.fees("USDT", "5");
     let c = card(&k);
     let auth = id(&authorize(&k, &c, "auth-1", "100").ok());
     let journal = k.ledger.journal_len();
@@ -1272,26 +841,9 @@ fn every_other_staff_door_for_card_money_wants_a_second_person_and_moves_nothing
     let held = || ("authorizationRef", Json::str("auth-1"));
     let amount = || ("amount", Json::str("3"));
     let doors = [
-        (
-            "ops.cardThreeDSChallenge",
-            Json::obj([
-                on(),
-                ("challengeId", Json::str(HOLDER)),
-                ("challengeRef", Json::str("3ds-alone")),
-                amount(),
-            ]),
-        ),
         ("ops.cardCapture", Json::obj([on(), held(), amount()])),
         ("ops.cardReverse", Json::obj([on(), held()])),
         ("ops.cardResumeSettlement", Json::obj([on(), held()])),
-        (
-            "ops.fundCashbackPot",
-            Json::obj([
-                ("windowId", Json::str("w-alone")),
-                ("assetId", Json::str("USDT")),
-                amount(),
-            ]),
-        ),
     ];
     for (path, input) in doors {
         let a = crate::card_ops_kit::call(
@@ -1306,9 +858,4 @@ fn every_other_staff_door_for_card_money_wants_a_second_person_and_moves_nothing
     assert_eq!(k.desk.consumed(), 1);
     assert_eq!(k.ledger.journal_len(), journal);
     assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "100");
-    assert_eq!(k.ledger.pot("USDT"), "0");
-    assert_eq!(
-        count(&k, "SELECT count(*) FROM bank.card_3ds_challenges"),
-        0
-    );
 }

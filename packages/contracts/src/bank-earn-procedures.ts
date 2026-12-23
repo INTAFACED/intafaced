@@ -45,54 +45,6 @@ export const BANK_EARN_POOLS = defineProcedure({
   ],
 });
 
-export const BANK_EARN_POOL = defineProcedure({
-  ...base,
-  name: 'bank.earn.pool',
-  kind: 'query',
-  path: 'earn.pool',
-  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  input: z.object({ poolId: z.string().guid() }),
-  output: z.object({
-    id: z.string(),
-    assetId: assetIdSchema,
-    kind: z.enum(['flexible', 'fixed']),
-    name: z.string(),
-    aprBps: z.number().int(),
-    termDays: z.number().int().nullable(),
-    minDeposit: amountString,
-    status: z.enum(['open', 'closed']),
-    statusRevision: z.number().int(),
-    ...poolFacts,
-  }),
-  samples: [
-    { verdict: 'accept', input: { poolId: '11111111-1111-4111-8111-111111111111' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const BANK_EARN_RATE_HISTORY = defineProcedure({
-  ...base,
-  name: 'bank.earn.rateHistory',
-  kind: 'query',
-  path: 'earn.rateHistory',
-  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  input: z.object({
-    poolId: z.string().guid(),
-    limit: z.number().int().min(1).max(200).optional(),
-    before: z.string().datetime({ offset: true }).optional(),
-  }),
-  output: z.object({
-    poolId: z.string(),
-    currentBps: z.number().int(),
-    changes: z.array(z.object({ rateBps: z.number().int(), effectiveAt: z.string(), reason: z.string().nullable() })),
-    earlier: z.boolean(),
-  }),
-  samples: [
-    { verdict: 'accept', input: { poolId: '11111111-1111-4111-8111-111111111111' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
 export const BANK_EARN_POSITIONS = defineProcedure({
   ...base,
   name: 'bank.earn.positions',
@@ -131,15 +83,6 @@ export const BANK_EARN_POSITIONS = defineProcedure({
   ],
 });
 
-export const BANK_EARN_RISK_DISCLOSURE = defineProcedure({
-  ...base,
-  name: 'bank.earn.riskDisclosure',
-  kind: 'query',
-  path: 'earn.riskDisclosure',
-  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  output: z.object({ slashing: z.string(), ownership: z.string() }),
-});
-
 export const BANK_EARN_INTEREST_HISTORY = defineProcedure({
   ...base,
   name: 'bank.earn.interestHistory',
@@ -158,20 +101,6 @@ export const BANK_EARN_INTEREST_HISTORY = defineProcedure({
   }),
   samples: [
     { verdict: 'accept', input: { poolId: '11111111-1111-4111-8111-111111111111' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const BANK_EARN_SET_AUTO_RENEW = defineProcedure({
-  ...base,
-  name: 'bank.earn.setAutoRenew',
-  kind: 'mutation',
-  path: 'earn.setAutoRenew',
-  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  input: z.object({ positionId: z.string().guid(), on: z.boolean() }),
-  output: z.object({ positionId: z.string(), autoRenew: z.boolean(), maturesAt: z.string().nullable() }),
-  samples: [
-    { verdict: 'accept', input: { positionId: '11111111-1111-4111-8111-111111111111', on: true } },
     { verdict: 'refuse', input: 42 },
   ],
 });

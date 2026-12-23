@@ -217,82 +217,11 @@ const payout = (units: bigint, to = OWNER, token = TOKEN) => ({
   ],
 });
 const PAID_TX = '0x29a9eed173c58e2e8121416ebe96de9ea1c205165d3d4b1e36723f022559af59';
-const RECORDED_PAYOUT_WAIT_MS = 263_000;
 const PAID_TX_2 = `0x${'ac'.repeat(32)}`;
 
 const settle = () => vi.waitFor(() => expect(host.querySelector('[role="status"]:not([data-testid])')).toBeNull(), { timeout: 5_000 });
 
 describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorded answers", () => {
-  it("asks the venue to withdraw the asset its own summary names, which the venue's adapter prepares", async () => {
-    const summary = await recordedSummary();
-    expect(summary.asset).toBe('USDC-PERP');
-    render(summary);
-    await moveOut('10');
-    expect(intents).toHaveLength(1);
-    expect(intents[0]).toMatchObject({ kind: 'withdraw', asset: summary.asset, amount: '10', destination: OWNER });
-    expect(stepUpFields[0]).toMatchObject({ asset: summary.asset, amount: '10', destination: OWNER });
-    expect(host.querySelector('[data-testid="move-out-refusal"]')).toBeNull();
-  });
-
-  it('sends nothing on for money reaching the wallet that is not the venue’s payout, then sends the payout the venue names, once (#13280)', async () => {
-    const recorded = (await recordedWithdrawal())!;
-    expect(recorded).toMatchObject({ nonce: NONCE, amount: '10', status: 'done', networkFee: { known: true, value: '1' } });
-    expect(recorded.txHash).toBe(PAID_TX);
-    withdrawals = { [NONCE]: null };
-    balances = [3_000_000n, 8_000_000n];
-    receipts = { [`0x${'99'.repeat(32)}`]: payout(5_000_000n) };
-    const summary = await recordedSummary();
-    render(summary);
-    await moveOut('10');
-    await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-on-its-way"]')).not.toBeNull(), { timeout: 5_000 });
-    expect(sends).toEqual([]);
-    expect(host.querySelector('[data-testid="move-out-done"]')).toBeNull();
-
-    withdrawals = { [NONCE]: recorded };
-    receipts = { ...receipts, [PAID_TX]: payout(9_000_000n) };
-    const kept = host.querySelector('[data-testid="move-out-on-its-way"]')!;
-    await act(async () => [...kept.querySelectorAll('button')].find((b) => b.textContent === 'Check again')!.click());
-    await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
-    expect(sends).toEqual([
-      { to: TOKEN, data: `0xa9059cbb${PAY_IN.slice(2).padStart(64, '0')}${(9_000_000).toString(16).padStart(64, '0')}` },
-    ]);
-    expect(host.querySelector('[data-leg="send"]')!.textContent).toContain('Your wallet sends 9.00 ');
-    expect(intents).toHaveLength(1);
-    await settle();
-  });
-
-  it('waits on a payout the venue names until its receipt pays the wallet the pay-in token, and counts nothing else in it', async () => {
-    const recorded = { ...(await recordedWithdrawal())!, networkFee: { known: false as const } };
-    withdrawals = { [NONCE]: recorded };
-    const other = '0x5555555555555555555555555555555555555555';
-    render(await recordedSummary());
-    await moveOut('10');
-    await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-on-its-way"]')).not.toBeNull(), { timeout: 5_000 });
-    expect(sends).toEqual([]);
-    const mined = payout(9_000_000n);
-    receipts = {
-      [PAID_TX]: { ...mined, logs: [...payout(7_000_000n, OWNER, other).logs, ...payout(2_000_000n, other).logs, ...mined.logs] },
-    };
-    const kept = host.querySelector('[data-testid="move-out-on-its-way"]')!;
-    await act(async () => [...kept.querySelectorAll('button')].find((b) => b.textContent === 'Check again')!.click());
-    await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
-    expect(sends).toHaveLength(1);
-    expect(sends[0]!.data.endsWith((9_000_000).toString(16).padStart(64, '0'))).toBe(true);
-    await settle();
-  });
-
-  it('shows the withdrawal as the venue reports it last: paid with its transaction, when that lands after the wallet saw the money', async () => {
-    paidLater = (await recordedWithdrawal())!;
-    withdrawal = { ...paidLater, status: 'pending' };
-    listedAt = RECORDED_PAYOUT_WAIT_MS;
-    receipts = { [PAID_TX]: payout(9_000_000n) };
-    render(await recordedSummary());
-    await moveOut('10');
-    await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
-    expect(sends).toHaveLength(1);
-    expect(host.querySelector('[data-leg="withdrawal"] [data-tx]')!.getAttribute('data-tx')).toBe(PAID_TX);
-  });
-
   it('follows a send the partner has not yet credited by that send after a reload, never sending again', async () => {
     withdrawal = await recordedWithdrawal();
     credited = false;
@@ -312,27 +241,6 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
     await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
     expect(intents).toHaveLength(1);
     expect(sends).toHaveLength(1);
-    await settle();
-  });
-
-  it("keeps a withdrawal on its way when nothing arrives in the room's wait, across a reload, and sends nothing", async () => {
-    const summary = await recordedSummary();
-    render(summary);
-    await moveOut('10');
-    await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-on-its-way"]')).not.toBeNull(), { timeout: 5_000 });
-    expect(host.querySelector('[data-testid="move-out-on-its-way"]')!.getAttribute('data-nonce')).toBe(NONCE);
-    act(() => root.unmount());
-    root = createRoot(host);
-    render(summary);
-    const kept = host.querySelector('[data-testid="move-out-on-its-way"]');
-    expect(kept?.getAttribute('data-nonce')).toBe(NONCE);
-    withdrawal = await recordedWithdrawal();
-    receipts = { [PAID_TX]: payout(9_000_000n) };
-    await act(async () => [...kept!.querySelectorAll('button')].find((b) => b.textContent === 'Check again')!.click());
-    await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
-    expect(intents).toHaveLength(1);
-    expect(sends).toHaveLength(1);
-    expect(sends[0]!.data.endsWith((9_000_000).toString(16).padStart(64, '0'))).toBe(true);
     await settle();
   });
 

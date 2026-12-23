@@ -469,20 +469,6 @@ fn the_balance_page_names_each_personal_sends_fee_and_state_other_entries_fee_st
 }
 
 #[test]
-fn lists_the_wallet_selector_the_main_account_then_each_named_space_and_no_one_else() {
-    let Some((b, _, _)) = setup() else { return };
-    let savings = create(&b, ADA, "USDT", "Savings");
-    create(&b, BOB, "USDT", "Bobs");
-    let out = call(&b, ADA, "portfolio.balanceAccounts", "").ok();
-    assert_eq!(
-        out.compact(),
-        format!(
-            r#"{{"accounts":[{{"accountId":"main","walletType":"main","name":null}},{{"accountId":"{savings}","walletType":"space","name":"Savings"}}]}}"#
-        )
-    );
-}
-
-#[test]
 fn counts_a_users_space_balances_free_and_locked_with_their_main_balance() {
     let Some((b, book, _)) = setup() else { return };
     let t = now();
@@ -581,8 +567,6 @@ fn reads_the_callers_main_account_and_own_named_spaces_only_archived_ones_too() 
     want.sort();
     assert_eq!(asked, want);
     assert!(!asked.iter().any(|(_, id)| *id == bobs));
-    let accounts = call(&b, ADA, "portfolio.balanceAccounts", "").ok();
-    assert_eq!(arr(&accounts, "accounts").len(), 2);
 }
 
 #[test]

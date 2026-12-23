@@ -3,7 +3,6 @@ pub mod kind;
 pub mod partner;
 pub mod pay;
 pub mod records;
-pub mod saved;
 pub mod service;
 
 use service_kit::json::Json;
@@ -248,14 +247,6 @@ pub fn transfers_list(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, TrpcError> {
     ]))
 }
 
-fn saved_json(s: &saved::Saved) -> Result<Json, FeedError> {
-    Ok(Json::obj([
-        ("name", Json::str(s.name.clone())),
-        ("filter", saved::body(&s.filter)?),
-        ("createdAt", Json::str(s.created_at.clone())),
-    ]))
-}
-
 fn opt_str(s: Option<String>) -> Json {
     s.map_or(Json::Null, Json::String)
 }
@@ -280,25 +271,6 @@ fn handle(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, FeedError>> {
     let store = d.store();
     Some(match ctx.call.path {
         "activity.list" => with_feed(d, |f| f.list(user, &query_of(input))).map(page_json),
-        "activity.get" => {
-            let id = text(input, "id").unwrap_or_default();
-            with_feed(d, |f| f.get(user, &id)).map(|found| {
-                let page = service::asset_page_of(if found.lines.is_empty() {
-                    std::slice::from_ref(&found.item)
-                } else {
-                    &found.lines
-                });
-                Json::obj([
-                    ("item", found.item.json()),
-                    (
-                        "lines",
-                        Json::Array(found.lines.iter().map(Item::json).collect()),
-                    ),
-                    ("complete", Json::Bool(found.complete)),
-                    ("assetPage", opt_str(page)),
-                ])
-            })
-        }
         "activity.taxEffects" => match &d.w.feed.tax_effects {
             None => Err(FeedError::TaxEffectMapUnset),
             Some(m) => Ok(Json::obj([
@@ -345,55 +317,6 @@ fn handle(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, FeedError>> {
                     ("updatedAt", Json::str(n.updated_at)),
                 ])
             })
-        }
-        "activity.dispute.open" => {
-            let id = text(input, "id").unwrap_or_default();
-            one_line(&id)
-                .and_then(|()| with_feed(d, |f| f.get(user, &id)))
-                .and_then(|_| {
-                    records::open_dispute(
-                        store,
-                        user,
-                        &id,
-                        &text(input, "reason").unwrap_or_default(),
-                        &text(input, "disputeId").unwrap_or_default(),
-                    )
-                })
-                .map(|o| {
-                    Json::obj([
-                        ("disputeId", Json::str(o.dispute_id)),
-                        ("activityId", Json::str(o.activity_id)),
-                        ("status", Json::str("open")),
-                        ("reason", Json::str(o.reason)),
-                        ("createdAt", Json::str(o.created_at)),
-                    ])
-                })
-        }
-        "activity.savedFilters.list" => saved::list(store, user, int(input, "limit"))
-            .and_then(|rows| rows.iter().map(saved_json).collect::<Result<Vec<_>, _>>())
-            .map(Json::Array),
-        "activity.savedFilters.save" => {
-            let filter = input
-                .get("filter")
-                .to_json()
-                .unwrap_or(Json::Object(Vec::new()));
-            saved::save(
-                store,
-                user,
-                &text(input, "name").unwrap_or_default(),
-                &filter,
-            )
-            .and_then(|(s, replayed)| {
-                let Json::Object(mut f) = saved_json(&s)? else {
-                    return Ok(Json::Null);
-                };
-                f.push(("replayed".to_owned(), Json::Bool(replayed)));
-                Ok(Json::Object(f))
-            })
-        }
-        "activity.savedFilters.remove" => {
-            saved::remove(store, user, &text(input, "name").unwrap_or_default())
-                .map(|deleted| Json::obj([("deleted", Json::Bool(deleted))]))
         }
         _ => return None,
     })

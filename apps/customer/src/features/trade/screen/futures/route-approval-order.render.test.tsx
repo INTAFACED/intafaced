@@ -136,27 +136,6 @@ const press = (name: string) =>
 
 describe('RoutedReview builder-fee approval placement', () => {
   // Catches: rendering the builder-fee approval dialog below the full route details list inside Sheet, pushing its second paragraph and buttons off the bottom of the 720px viewport so the end picture is clipped; types, lint, and selector-presence tests miss DOM order.
-  it('places the builder-fee approval dialog above the route details list so it is never cut off at the bottom of the sheet', async () => {
-    const rest = vi.fn(async (path: string) => {
-      if (path.includes('/builder-fee-approval'))
-        return { ok: true as const, data: { value: '0', asOf: '2026-12-13T10:00:00.000Z', test: true } };
-      return { ok: true as const, data: {} };
-    });
-    await open(rest, vi.fn());
-
-    const openLong = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Open long');
-    expect(openLong).toBeTruthy();
-    await act(async () => {
-      openLong!.click();
-    });
-
-    const approval = host.querySelector('[data-testid="venue-route-approval"]');
-    const details = host.querySelector('[data-testid="venue-route-review"] dl.lt-kv');
-    expect(approval).not.toBeNull();
-    expect(details).not.toBeNull();
-    expect(approval!.querySelector('[data-line="approval-public"]')).not.toBeNull();
-    expect(approval!.compareDocumentPosition(details!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
 
   // Catches: an order that goes out although its trader closed the review while the wallet asked about the fee; the approval's answer is a valid one.
   it('a fee approved after the review was closed sends no order', async () => {

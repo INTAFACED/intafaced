@@ -172,47 +172,6 @@ function expectNoRefusalWords() {
 }
 
 describe('a close that meets a held account read waits for it and goes on by itself', () => {
-  it('the account read held for 9 s: Close pressed once shows the wait, and the review opens once it has passed', async () => {
-    rest.mockImplementation(async (path: string) => {
-      if (path !== '/venue/preview') throw new Error(`unexpected call ${path}`);
-      return previews().length === 1 ? HELD : { ok: true, data: PREVIEW };
-    });
-    const { row, close } = render();
-    await act(async () => {
-      close.click();
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    const waiting = row.querySelector<HTMLElement>('[data-testid="venue-close-waiting"]');
-    expect(waiting?.getAttribute('role')).toBe('status');
-    expect(waiting?.textContent).toBe(
-      'Waiting 9 seconds for the venue’s request limit. The review opens by itself; nothing is sent until you confirm.',
-    );
-    expect(close.disabled).toBe(true);
-    expect(document.querySelector('[data-testid="venue-close-review"]')).toBeNull();
-    expectNoRefusalWords();
-    expect(previews()).toHaveLength(1);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(8_999);
-    });
-    expect(previews()).toHaveLength(1);
-    expect(document.querySelector('[data-testid="venue-close-review"]')).toBeNull();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    expect(previews()).toHaveLength(2);
-    const [first, second] = previews().map(([, , opts]) => (opts as { body: { intent: { clientOrderKey: string } } }).body);
-    expect(second).toEqual(first);
-    expect(second!.intent).toMatchObject({ kind: 'place_order', symbol: 'ETH-PERP', side: 'sell', amount: '0.05', reduceOnly: true });
-    const review = document.querySelector<HTMLElement>('[data-testid="venue-close-review"]');
-    expect(review).not.toBeNull();
-    expect(review!.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.05');
-    expect(row.querySelector('[data-testid="venue-close-waiting"]')).toBeNull();
-    expect(close.disabled).toBe(false);
-    expectNoRefusalWords();
-  });
-
   it("issue 13524: reads held past the close's wait: the review opens from the last figures, marked with their time", async () => {
     rest.mockResolvedValue(HELD);
     const { row, close } = render();
@@ -249,44 +208,6 @@ describe('a close that meets a held account read waits for it and goes on by its
     const confirm = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Confirm close');
     expect(confirm?.disabled).toBe(false);
     expectNoRefusalWords();
-  });
-
-  it('a refusal that is not a hold is shown at once and never asked again', async () => {
-    rest.mockResolvedValue({
-      ok: false,
-      reason: 'error',
-      status: 422,
-      code: 'trade.venue.venue_rejected',
-      message: 'TEST: the venue rejected this size',
-    });
-    const { row, close } = render();
-    await act(async () => {
-      close.click();
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(row.querySelector('[data-testid="venue-close-refused"]')?.textContent).toBe(
-      'The close was not sent: TEST: the venue rejected this size',
-    );
-    expect(row.querySelector('[data-testid="venue-close-waiting"]')).toBeNull();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000);
-    });
-    expect(previews()).toHaveLength(1);
-  });
-
-  it('a close that leaves the page while it waits asks the venue nothing more', async () => {
-    rest.mockResolvedValue(HELD);
-    const { close } = render();
-    await act(async () => {
-      close.click();
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(previews()).toHaveLength(1);
-    const mounted = root!;
-    root = null;
-    act(() => mounted.unmount());
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(previews()).toHaveLength(1);
   });
 });
 

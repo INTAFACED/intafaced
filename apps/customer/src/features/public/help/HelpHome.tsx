@@ -63,7 +63,7 @@ type T = ReturnType<typeof copy.useCopy>['t'];
 
 const CHIPS = {
   new: [
-    ['chipTestMoney', 'test money'],
+    ['chipBetaMoney', 'beta money'],
     ['chipPasskey', 'passkey'],
     ['chipFirstOrder', 'first order'],
   ],
