@@ -3,7 +3,7 @@ import { useBalance, useDeskView } from './desk-view';
 import { useOrderDrop } from './order-drop';
 import { sendOneCancel } from './cancel-one';
 import { useSendReview } from '../../venue/use-send-review';
-import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
+import { Fragment, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Segmented } from '@intafaced/ui/lit';
@@ -13,7 +13,9 @@ import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { amountAtStep, amountWithCoin, priceAtTick } from '../../venue/own-step';
+import { lazyPart } from '../../../../shared/lazy-room';
 import { useWhenSet } from '../../../../shared/outside';
+import { usePractice } from '../../../../shared/practice';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
 import { rowTime, stamp } from '../../../../shared/time';
@@ -112,6 +114,9 @@ import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 import { PracticeMark } from '../../../../shared/PracticeMark';
 import { deskName } from '../../venue/desk-name';
+import { takeCopy } from '../../take/take-copy';
+
+const ShareTrade = lazyPart(() => import('../../take/ShareTrade').then((m) => ({ default: m.ShareTrade })));
 
 function VenueCalculatorWithFees({
   market,
@@ -460,7 +465,9 @@ function PositionsTable({
   const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
   const protections = saidBy(exits).data?.protections ?? null;
   const lostOf = (row: VenuePosition) => lostStop(row, protections, fills, resting);
-  const [open, setOpen] = useState<{ kind: 'protect' | 'stop' | 'reverse'; position: VenuePosition } | null>(null);
+  const [open, setOpen] = useState<{ kind: 'protect' | 'stop' | 'reverse' | 'share'; position: VenuePosition } | null>(null);
+  const share = takeCopy.useCopy().t;
+  const practice = usePractice();
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
   const marketOf = (symbol: string) => perps.find((m) => m.symbol === symbol) ?? null;
   const dialogMarket = open ? marketOf(open.position.symbol) : null;
@@ -516,6 +523,18 @@ function PositionsTable({
       >
         {p('Reverse key')}
       </Button>
+      {practice ? null : (
+        <>
+          {' '}
+          <Button
+            tone="secondary"
+            aria-label={share('Share on row', { symbol: deskName(row.symbol) })}
+            onClick={() => setOpen({ kind: 'share', position: row })}
+          >
+            {share('Share')}
+          </Button>
+        </>
+      )}
       <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} again={() => onBreakeven(row.symbol)} />
     </>
   );
@@ -668,7 +687,7 @@ function PositionsTable({
       )}
       <PositionTotals rows={sorting.rows} perps={perps} hidden={sorting.tableProps.view?.value.hide ?? []} at={totalsAt} />
       {said.quiet ? <LastSaidLine of={said.data} /> : <AsOfLine of={positions} />}
-      {open && dialogMarket && open.kind !== 'reverse' ? (
+      {open && dialogMarket && (open.kind === 'protect' || open.kind === 'stop') ? (
         <ProtectDialog
           market={dialogMarket}
           position={liveOf(open.position.symbol)}
@@ -695,6 +714,15 @@ function PositionsTable({
           onClose={() => setOpen(null)}
           onSetStop={(position) => setOpen({ kind: 'stop', position })}
         />
+      ) : null}
+      {open?.kind === 'share' ? (
+        <Suspense fallback={null}>
+          <ShareTrade
+            owner={owner}
+            own={{ symbol: open.position.symbol, side: open.position.side, openedAt: null, closedAt: null }}
+            onClose={() => setOpen(null)}
+          />
+        </Suspense>
       ) : null}
     </div>
   );
