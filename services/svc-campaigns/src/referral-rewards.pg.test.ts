@@ -6,6 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import type { CampaignDefinitionInput, CampaignReferral } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
+import { CampaignsError } from './codes.js';
 import { ReferralService } from './referrals.js';
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -201,6 +202,33 @@ describe.skipIf(!available)('referral rewards (Postgres)', () => {
     expect(released).toBe(0);
     expect(await r.onFill({ userId: invitee, fillId: `fill-${invitee}`, marketId: 'market-1', quoteAmount: '500', at: LATER })).toBe(true);
     expect(await intentsOf(id)).toHaveLength(2);
+  });
+
+  // Catches: a tier table saved out of order, in another asset, or with nothing under it, which would pay a referrer
+  // less as they bring more people or pay in an asset the budget does not hold.
+  it('tiers that fall, change asset, or have no flat reward under them are refused on save', async () => {
+    const code = async (referral: CampaignReferral) => {
+      seq += 1;
+      const err = await campaigns()
+        .create({
+          definition: { name: `TEST bad tiers ${seq}`, type: 'referral', budget: { asset: 'USDC', limit: '100' }, referral },
+          actor: A,
+        })
+        .then(
+          () => null,
+          (e: unknown) => e,
+        );
+      expect(err).toBeInstanceOf(CampaignsError);
+      return (err as CampaignsError).code;
+    };
+    const t = (qualified: number, asset = 'USDC', amount = '20') => ({ qualified, reward: { asset, amount } });
+    expect(await code(programme({ tiers: [t(5), t(3)] }))).toBe('campaigns.referral_invalid');
+    expect(await code(programme({ tiers: [t(3), t(3)] }))).toBe('campaigns.referral_invalid');
+    expect(await code(programme({ tiers: [t(3, 'USDT')] }))).toBe('campaigns.referral_invalid');
+    expect(await code(programme({ tiers: [t(3, 'USDC', '0')] }))).toBe('campaigns.referral_invalid');
+    expect(await code(programme({ rewards: { referrer: null, referee: { asset: 'USDC', amount: '5' } }, tiers: [t(3)] }))).toBe(
+      'campaigns.referral_invalid',
+    );
   });
 
   // Invariant over everything the suite wrote: each qualified invitee has exactly the sides its programme rewards,
