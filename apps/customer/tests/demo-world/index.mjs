@@ -17,7 +17,7 @@ function load() {
   const recorded = (name) => JSON.parse(readFileSync(new URL(name, dir), 'utf8'), unpacked);
   const beta = recorded('beta.json');
   const prices = beta.calls.trpc?.['GET /api/ops/trpc/valuation.prices']?.json?.result?.data;
-  if (prices?.test && prices.source === 'TEST price list') prices.source = 'Simulation prices';
+  if (prices?.test && prices.source === 'TEST price list') prices.source = "INTAFACED's beta price list";
   const calls = { signedOut: repeated(beta.calls.signedOut, beta.calls.signedIn), signedIn: { ...beta.calls.signedIn } };
   for (const group of [calls.signedOut, calls.signedIn]) {
     for (const { json } of Object.values(group)) {
