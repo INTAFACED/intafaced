@@ -10,6 +10,7 @@ import { helpHref } from '../features/public/help-guards';
 import { HIDDEN_FEATURE_ARTICLES } from '../features/more/support-desk';
 import type { KbArticle } from '../features/more/support-schemas';
 import { isHiddenPath } from './feature-registry';
+import { looksSecret } from './search-secret';
 
 export type HelpCap = number | null | 'loading' | 'failed';
 const HELP_MIN_CHARS = 2;
@@ -69,7 +70,7 @@ export function useHelpResultCap(open: boolean): HelpCap {
 
 export function useHelpSearch(query: string, enabled: boolean, cap: HelpCap): HelpState {
   const api = useApi();
-  const q = query.trim();
+  const q = looksSecret(query) ? '' : query.trim();
   const asking = enabled && q.length >= HELP_MIN_CHARS && typeof cap === 'number' ? { q, cap } : null;
   const wanted = asking ? `${asking.cap}:${asking.q}` : null;
   const [settled, setSettled] = useState<string | null>(null);

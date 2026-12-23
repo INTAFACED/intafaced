@@ -1,7 +1,7 @@
 import { Suspense, useRef, useState, useSyncExternalStore } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
 import { useCommandValue } from '../../../../shared/command-values';
-import { deskAskWaiting, subscribeDeskAsk, takeDeskAsk, type DeskAsk } from '../../../../shared/desk-ask';
+import { deskAskWaiting, isWholeTrade, subscribeDeskAsk, takeDeskAsk, type DeskAsk } from '../../../../shared/desk-ask';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useWhenSet } from '../../../../shared/outside';
 import { useVenueAccount, useVenueActions } from '../../venue/VenueKit';
@@ -12,6 +12,8 @@ import { openDeskAlert } from './alerts-open';
 import { useWaitInAddress } from './waits';
 
 const PositionAsked = lazyPart(() => import('../futures/position-asked').then((m) => ({ default: m.PositionAsked })));
+const CloseManyTyped = lazyPart(() => import('../futures/typed-exits').then((m) => ({ default: m.CloseManyTyped })));
+type CloseManyAsk = Extract<DeskAsk, { kind: 'close-many' }>;
 
 type Parts = Pick<DeskParts, 'perps' | 'owner' | 'toTicketOn' | 'reviewTicket' | 'status' | 'market'>;
 
@@ -20,14 +22,17 @@ export function DeskAsks({ parts }: { parts: Parts }) {
   useCommandValue('market', parts.market.symbol);
   useWaitInAddress(parts.owner);
   const ask = useSyncExternalStore(subscribeDeskAsk, deskAskWaiting, () => null);
-  const [review, setReview] = useState<CancelAsk | PositionAsk | null>(null);
+  const [review, setReview] = useState<CancelAsk | PositionAsk | CloseManyAsk | null>(null);
   const put = (order: Extract<DeskAsk, { kind: 'order' }>) => {
     const market = parts.perps.find((one) => one.symbol === order.symbol);
     if (!market) return false;
     const taken = parts.toTicketOn(market)(order.side, {
       size: order.size ?? '',
       ...(order.price ? { price: order.price } : {}),
-      whole: order.value ? { value: order.value } : {},
+      whole: {
+        ...(order.value ? { value: order.value } : {}),
+        ...(isWholeTrade(order) ? { plan: { risk: order.risk ?? '', stop: order.stop ?? null, target: order.target ?? null } } : {}),
+      },
     });
     return taken !== false;
   };
@@ -35,7 +40,7 @@ export function DeskAsks({ parts }: { parts: Parts }) {
   const filledEarly = useRef<DeskAsk | null>(null);
   const waitsForWallet = ask !== null && ask.kind !== 'alert' && parts.owner === null;
   useWhenSet(waitsForWallet ? ask : null, (early) => {
-    if (early.kind === 'order' && put(early)) filledEarly.current = early;
+    if (early.kind === 'order' && !isWholeTrade(early) && put(early)) filledEarly.current = early;
   });
   const reviewWhatStands = (order: Extract<DeskAsk, { kind: 'order' }>) => {
     if ((order.size || order.value) && parts.market.symbol === order.symbol) parts.reviewTicket?.();
@@ -62,7 +67,11 @@ export function DeskAsks({ parts }: { parts: Parts }) {
         <CancelHere parts={parts} owner={parts.owner} asked={review} onClose={onClose} />
       ) : (
         <Suspense fallback={null}>
-          <PositionAsked ask={review} perps={parts.perps} status={parts.status} owner={parts.owner} onClose={onClose} />
+          {review.kind === 'close-many' ? (
+            <CloseManyTyped ask={review} perps={parts.perps} status={parts.status} owner={parts.owner} onClose={onClose} />
+          ) : (
+            <PositionAsked ask={review} perps={parts.perps} status={parts.status} owner={parts.owner} onClose={onClose} />
+          )}
         </Suspense>
       )}
     </div>

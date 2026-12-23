@@ -65,6 +65,9 @@ export const positionsCopy = defineCopy('trade.positions', {
   closeAllConfirm: 'Confirm and close {count}',
   closeAllCancel: 'Keep them open',
   closeAllNone: 'There are no open positions to close.',
+  closeSomeTitle: 'Close positions: review',
+  closeSomeLead:
+    'Each position below is closed once, at the market, by its own signed order. {keeps} stays open, with the stops and targets it has.',
   closeAllRow: '{side} {size} {symbol} on {venue}',
   closeAnswers: 'What each close did',
   closeReading: 'Reading your positions for the review. Nothing is sent until you confirm.',

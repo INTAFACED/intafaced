@@ -22,12 +22,9 @@ import { useVenueRead } from '../../venue/shared-read';
 import { saidBy, type Said } from '../../venue/last-said';
 import { LastSaidLine } from '../../venue/LastSaidLine';
 import {
-  draftId,
   heldReadSeconds,
   isNotOffered,
-  keys,
   leverageTimes,
-  partOf,
   type AsOf,
   type VenueFill,
   type VenueMarket,
@@ -67,11 +64,12 @@ import { futuresVenueCopy } from './venue-copy';
 import { SessionFirst, useSessionFirst, useSessionRefused } from '../../venue/VenueSession';
 import { smallestWords, underSmallestOrder, type UnderSmallest } from './smallest-order';
 import { AtMark } from './at-mark';
-import { closeMarketPrice, closeWorstPrice, reverseWorstPrice } from './close-prices';
+import { reverseWorstPrice } from './close-prices';
 import {
   lostClosesOf,
   lostCloseSettled,
   lostCloseToRepeat,
+  newCloseIntent,
   readBackLostCloses,
   sendClose,
   useLostCloses,
@@ -730,7 +728,6 @@ const POSITION_SORT: DeskColumnKeys<VenuePosition> = {
 };
 
 const CLOSE_HOLD_WAIT_MAX_MS = 15_000;
-const CLOSE_BEST_PRICES_MAX_MS = 3_000;
 const CLOSE_POSITION_MAX_MS = 3_000;
 const reduceOnlyMayGoUnread = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
 
@@ -864,34 +861,13 @@ export function CloseControl({
     void review.open({ market, part: 100 });
   }
 
-  async function newClose(market: VenueMarket, part: number, position: VenuePosition): Promise<OrderIntent> {
-    const type = market.orderTypes.includes('market') ? 'market' : 'limit';
-    const best =
-      type === 'market' ? await venue.bestPrices(position.symbol, AbortSignal.timeout(CLOSE_BEST_PRICES_MAX_MS)).catch(() => null) : null;
-    return {
-      kind: 'place_order',
-      symbol: position.symbol,
-      side: position.side === 'long' ? 'sell' : 'buy',
-      type,
-      amount: part === 100 ? position.size : partOf(position.size, part, market.lotSize),
-      price:
-        type === 'market'
-          ? closeMarketPrice(position, market.tickSize, best?.ok ? best.data : null, closeSlippageBps)
-          : closeWorstPrice(position, market.tickSize, closeSlippageBps),
-      timeInForce: 'IOC',
-      reduceOnly: true,
-      clientOrderKey: keys.close(owner, position.symbol, draftId()),
-      builderFee: null,
-    };
-  }
-
   async function readReview(
     market: VenueMarket,
     part: number,
     { position, asOf: positionAsOf }: typeof held.current,
   ): Promise<CloseFacts | null> {
     const again = lostCloseToRepeat(lostClosesOf(owner, position), part, position.size);
-    const intent = again?.intent ?? (await newClose(market, part, position));
+    const intent = again?.intent ?? (await newCloseIntent(venue, owner, { market, position, part, closeSlippageBps }));
     waitStop.current?.abort();
     const stop = new AbortController();
     waitStop.current = stop;

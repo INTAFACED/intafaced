@@ -1,26 +1,34 @@
 import { useRef, useState } from 'react';
-import { displayAmount, parseAmount } from '../../../../shared/money';
+import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
 import { priceAtTick } from '../../venue/own-step';
-import type { BreakevenAnswer, ProtectionRequest, VenueMarket, VenuePosition } from '../../venue-api';
+import type { BreakevenAnswer, OrderIntent, ProtectionRequest, VenueMarket, VenuePosition } from '../../venue-api';
 import { useSendReview, type ReviewCheck, type ReviewRead } from '../../venue/use-send-review';
-import { outcomeText, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
+import { outcomeText, useVenueApi, useWhenConnected, type RunAction } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import type { DeskSigner, SessionSigning } from '../../venue/session-signer';
+import { lostClosesOf, newCloseIntent, sendClose } from './closes-asked';
 import { samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
 import { runExitMove } from './exit-move-steps';
 import type { HeldExit } from './use-held-exit';
 import { mayPass, refusalOf, useExitSigner, useSignPrepared } from './VenueProtect';
 import { closingSide, firesAtOnce, protectionClientId } from './venue-protect-logic';
-import { isStopOf } from './stop-cover';
+import { underSmallestOrder } from './smallest-order';
+import { isEngineStopOf, isStopOf, stopLeft } from './stop-cover';
 import { earlierExit, exitAnswered, exitSignatures, exitUnanswered } from './unanswered-exits';
 import { deskName } from '../../venue/desk-name';
 
 export type BreakevenNote = { tone: 'good' | 'bad'; text: string; code: string | null; held?: HeldExit; onceHeld?: string };
 
-export type BreakevenPlace = 'row' | 'chart';
+export type BreakevenPlace = 'row' | 'chart' | 'typed';
 
-type BreakevenAsk = { readonly symbol: string; readonly place: BreakevenPlace };
+/** `closes` is the percent that is closed once the new stop stands. */
+type BreakevenAsk = { readonly symbol: string; readonly place: BreakevenPlace; readonly closes?: number };
+interface PartClose {
+  readonly intent: OrderIntent;
+  readonly part: number;
+  readonly left: string;
+}
 
 export interface BreakevenFacts extends BreakevenAsk {
   readonly clientOrderId: string;
@@ -30,6 +38,7 @@ export interface BreakevenFacts extends BreakevenAsk {
   readonly stopsNow: readonly string[];
   readonly assets: { readonly base: string; readonly quote: string } | null;
   readonly readAt: string;
+  readonly thenCloses: PartClose | null;
 }
 
 type StepRefusal = { message: string; code: string | null; unknown?: 'place_stop' | 'cancel_stop' };
@@ -44,6 +53,7 @@ export function useBreakeven(
   onChanged: () => void,
   signing?: SessionSigning | null,
   marketOf: (symbol: string) => VenueMarket | undefined = () => undefined,
+  closing: { readonly run: RunAction; readonly closeSlippageBps: number | null } | null = null,
 ) {
   const { t } = exitLinesCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -75,7 +85,7 @@ export function useBreakeven(
       setNote({ tone: 'bad', text: t('Breakeven refused', { detail: answer.message }), code: answer.code ?? null });
       return { ok: true, value: null };
     }
-    if (answer.data.steps.length === 0 && answer.data.next === 'done') {
+    if (ask.closes === undefined && answer.data.steps.length === 0 && answer.data.next === 'done') {
       setNote(doneNote(answer.data, ask.symbol));
       return { ok: true, value: null };
     }
@@ -85,6 +95,8 @@ export function useBreakeven(
     if (!position) return unsent(t('Line position gone', { symbol: deskName(ask.symbol) }));
     const market = marketOf(ask.symbol);
     const stopsNow = orders.data.value.filter((o) => isStopOf(position, o)).map((o) => o.trigger!.price);
+    const part = ask.closes === undefined ? null : await partOfIt(ask.closes, position, market);
+    if (typeof part === 'string') return unsent(part);
     return {
       ok: true,
       value: {
@@ -96,7 +108,76 @@ export function useBreakeven(
         stopsNow,
         assets: market ? { base: deskName(market.baseAsset), quote: market.quoteAsset } : null,
         readAt: positions.data.asOf,
+        thenCloses: part,
       },
+    };
+  }
+
+  async function partOfIt(part: number, position: VenuePosition, market: VenueMarket | undefined): Promise<PartClose | string> {
+    if (!market || !closing) return t('Trigger market unread', { symbol: deskName(position.symbol) });
+    if (lostClosesOf(owner, position).length > 0) return t('Half waits');
+    const intent = await newCloseIntent(venue, owner, { market, position, part, closeSlippageBps: closing.closeSlippageBps });
+    const left = parseAmount(position.size) - parseAmount(intent.amount);
+    if (
+      parseAmount(intent.amount) <= 0n ||
+      left <= 0n ||
+      underSmallestOrder(market, { size: intent.amount, markPrice: position.markPrice })
+    )
+      return t('Half too small');
+    const preview = await venue.preview(owner, intent);
+    return preview.ok ? { intent, part, left: formatAmount(left) } : t('Half not ready', { detail: preview.message });
+  }
+
+  /** What the exchange itself says stands now. Asked again after anything that went wrong, never worked out from what was sent. */
+  async function standsNow(symbol: string): Promise<string> {
+    const [positions, orders, engine] = await Promise.all([
+      venue.positions(owner).catch(() => null),
+      venue.openOrders(owner).catch(() => null),
+      venue.protections(owner).catch(() => null),
+    ]);
+    if (!positions?.ok || !orders?.ok) return t('Stands unread');
+    const position = positions.data.value.find((p) => holds(p, symbol));
+    if (!position) return t('Stands flat', { symbol: deskName(symbol) });
+    const market = marketOf(symbol);
+    const protections = engine?.ok ? engine.data.protections : [];
+    const prices = [
+      ...orders.data.value.filter((o) => isStopOf(position, o)).map((o) => o.trigger!.price),
+      ...protections.filter((p) => isEngineStopOf(position, p)).flatMap((p) => p.triggerPrice ?? []),
+    ];
+    const { covers, whole } = stopLeft(position, { openOrders: orders.data.value, protections, leaving: new Set() });
+    const words = {
+      size: displayAmount(position.size),
+      base: deskName(market?.baseAsset ?? symbol),
+      price: prices.map((price) => displayAmount(price)).join(', '),
+    };
+    return covers === null
+      ? t('Stands bare', words)
+      : whole
+        ? t('Stands covered', words)
+        : t('Stands part', { ...words, covers: displayAmount(covers) });
+  }
+
+  /** The part that was asked for goes only behind a new stop that stands. */
+  async function closePart(
+    { position, thenCloses, symbol }: BreakevenFacts,
+    about: BreakevenNote,
+    stands: boolean,
+  ): Promise<BreakevenNote> {
+    if (!thenCloses || !closing) return about;
+    if (!stands) return { tone: 'bad', text: [about.text, t('Half not sent'), await standsNow(symbol)].join(' '), code: about.code };
+    const answer = await sendClose(closing.run, owner, { position, intent: thenCloses.intent, part: thenCloses.part, sentBefore: false });
+    const filled = answer.kind === 'outcome' && answer.outcome.accepted ? (answer.outcome.order?.filled ?? null) : null;
+    const closed = filled !== null && samePrice(filled, thenCloses.intent.amount);
+    const said = t('Half sent', {
+      amount: displayAmount(thenCloses.intent.amount),
+      base: deskName(marketOf(symbol)?.baseAsset ?? symbol),
+      outcome: outcomeText(v, answer),
+    });
+    const good = closed && about.tone === 'good';
+    return {
+      tone: good ? 'good' : 'bad',
+      text: [said.replace(/[^.]$/, '$&.'), about.text, good ? t('Half covered') : await standsNow(symbol)].join(' '),
+      code: answer.kind === 'refused' ? (answer.code ?? null) : about.code,
     };
   }
 
@@ -144,7 +225,9 @@ export function useBreakeven(
 
   async function send(reviewed: BreakevenFacts): Promise<void> {
     const { symbol, clientOrderId, signer } = reviewed;
-    const setNote = noteFor(reviewed);
+    const say = noteFor(reviewed);
+    let moved = false;
+    let note = null as BreakevenNote | null;
     const sameAsReviewed = (answer: BreakevenAnswer) =>
       samePrice(answer.triggerPrice, reviewed.answer.triggerPrice) &&
       samePrice(answer.quantity, reviewed.answer.quantity) &&
@@ -169,24 +252,27 @@ export function useBreakeven(
           if (refused) return { kind: 'refused', refusal: refused, again: mayPass(result) };
         }
         if (answer.data.next !== 'done') return { kind: 'more', placed: answer.data.steps.some((step) => step.does === 'place_stop') };
-        setNote(doneNote(answer.data, symbol));
+        note = doneNote(answer.data, symbol);
+        moved = true;
         return { kind: 'done' };
       });
       if (end.kind === 'refused') {
         const { message: detail, code } = end.refusal;
         const price = displayAmount(reviewed.answer.triggerPrice);
         const done = doneNote(reviewed.answer, symbol);
-        setNote(
+        moved = end.placed || end.refusal.unknown === 'cancel_stop';
+        note =
           end.refusal.unknown === 'place_stop'
             ? { tone: 'bad', text: t('Breakeven unknown', { price }), code, held: done.held, onceHeld: done.text }
             : end.refusal.unknown === 'cancel_stop'
               ? { tone: 'bad', text: t('Breakeven old unknown', { price }), code }
-              : { tone: 'bad', text: t(end.placed ? 'Breakeven both rest' : 'Breakeven refused', { detail }), code },
-        );
+              : { tone: 'bad', text: t(end.placed ? 'Breakeven both rest' : 'Breakeven refused', { detail }), code };
       }
-      if (end.kind === 'unfinished') setNote({ tone: 'bad', text: t('Breakeven not finished', { count: String(MOST_CALLS) }), code: null });
+      if (end.kind === 'unfinished') note = { tone: 'bad', text: t('Breakeven not finished', { count: String(MOST_CALLS) }), code: null };
+      if (note) say(await closePart(reviewed, note, moved));
     } catch {
-      setNote({ tone: 'bad', text: t('No answer'), code: null });
+      const stands = reviewed.thenCloses ? await standsNow(symbol) : '';
+      say({ tone: 'bad', text: `${t('No answer')} ${stands}`.trim(), code: null });
     } finally {
       onChanged();
     }
@@ -194,10 +280,10 @@ export function useBreakeven(
 
   const review = useSendReview<BreakevenAsk, BreakevenFacts>({ scope: owner, read, check, send, noAnswer: t('Line not read') });
   const busy = review.stage !== 'idle' || review.shown !== null;
-  const run = (symbol: string, place: BreakevenPlace) => {
+  const run = (symbol: string, place: BreakevenPlace, closes?: number) => {
     if (busy) return;
     setSaid(null);
-    void review.open({ symbol, place });
+    void review.open({ symbol, place, ...(closes === undefined ? {} : { closes }) });
   };
   const noteAt = (place: BreakevenPlace, symbol: string) =>
     said && said.owner === owner && said.place === place && said.symbol === symbol ? said.note : null;

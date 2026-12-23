@@ -947,4 +947,76 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     const footBlocks = [...finderCss.matchAll(/\.finder-foot\s*\{([^}]*)\}/g)].map((m) => m[1] ?? '');
     expect(footBlocks.at(-1)).toContain('flex-wrap: nowrap');
   });
+
+  // Catches: an address or a seed phrase asked of the help search, or kept among the recent searches, because only the reader knows its shape.
+  it('keeps an address and a seed phrase out of the help search and the recent searches', async () => {
+    const press = (key: string) =>
+      act(async () => {
+        searchInput().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      });
+    const asked = () => fetcher.mock.calls.map(([url]) => decodeURIComponent(String(url))).filter((url) => url.includes('searchKb'));
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness />
+        </TestSessionProvider>,
+      );
+    });
+    const secrets = ['0x' + 'ab'.repeat(20), 'legal winner thank year wave sausage worth useful legal winner thank yellow'];
+    const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(400)));
+    await openViaKey();
+    vi.useFakeTimers({ now: FIXED_NOW });
+    for (const secret of secrets) {
+      await typeInFinder(secret);
+      await settle();
+      expect(dialog()?.textContent).toContain('No results for');
+    }
+    expect(asked()).toEqual([]);
+    await typeInFinder('withdraw');
+    await settle();
+    expect(
+      asked().some((url) => url.includes('withdraw')),
+      'a question does reach the help search',
+    ).toBe(true);
+    for (const secret of secrets) {
+      await typeInFinder(secret);
+      await settle();
+      await press('Enter');
+      if (!dialog()) await openViaKey();
+    }
+    const kept = Array.from({ length: localStorage.length }, (_, at) => localStorage.getItem(localStorage.key(at)!)).join();
+    for (const secret of secrets) expect(kept).not.toContain(secret);
+  });
+
+  // Catches: a line saved under a name that the next opening doesn’t know, or a name that does something without its row being chosen.
+  it('saves a line under a name, and reads the name back as that line', async () => {
+    const line = 'long btc risk $200 stop 90000 target 2r';
+    const options = () => [...dialog()!.querySelectorAll<HTMLElement>('.finder-results [role="option"]')];
+    const settle = (check: () => void) =>
+      vi.waitFor(async () => {
+        await act(async () => undefined);
+        check();
+      });
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness helpCap={null} />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey();
+    await typeInFinder(`save ${line} as scalp`);
+    await settle(() =>
+      expect(options().map((row) => row.getAttribute('aria-label') ?? row.textContent)).toEqual([
+        expect.stringContaining('Save as “scalp”'),
+      ]),
+    );
+    expect(localStorage.getItem('intafaced.search.words.v1')).toBeNull();
+    await act(async () => options()[0]!.click());
+    expect(JSON.parse(localStorage.getItem('intafaced.search.words.v1')!)).toEqual([['scalp', line]]);
+    await typeInFinder('scalp');
+    await settle(() => expect(dialog()!.textContent).toContain('Connect your trading wallet'));
+    await typeInFinder('scalpx');
+    await settle(() => expect(dialog()!.textContent).toContain('No results for "scalpx"'));
+  });
 });

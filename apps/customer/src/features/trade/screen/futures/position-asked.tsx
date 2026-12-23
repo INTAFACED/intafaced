@@ -10,10 +10,11 @@ import { ReadProblem, useVenueAccount, useVenueActions } from '../../venue/Venue
 import { futuresVenueCopy } from './venue-copy';
 import { CloseControl } from './VenueBlotter';
 import { ProtectDialog } from './VenueProtect';
+import { BreakevenTyped, FlipTyped } from './typed-exits';
 import { stopKindOn } from './venue-protect-logic';
 import { PracticeMark } from '../../../../shared/PracticeMark';
 
-export type PositionAsk = Extract<DeskAsk, { kind: 'close' | 'stop' }>;
+export type PositionAsk = Extract<DeskAsk, { kind: 'close' | 'stop' | 'breakeven' | 'flip' }>;
 
 export function PositionAsked({
   ask,
@@ -41,7 +42,7 @@ export function PositionAsked({
   const position = found ?? now;
   const market = perps.find((one) => one.symbol === ask.symbol) ?? null;
   const venueName = status.venue.displayName;
-  if (!position || (ask.kind === 'stop' && !market))
+  if (!position || (ask.kind !== 'close' && !market))
     return (
       <Sheet
         open
@@ -78,6 +79,34 @@ export function PositionAsked({
         resting={account.openOrders.data?.value ?? null}
         initialKind={stopKindOn(market!)}
         initialTrigger={ask.price}
+      />
+    );
+  if (ask.kind === 'breakeven')
+    return (
+      <BreakevenTyped
+        symbol={ask.symbol}
+        closes={ask.closes}
+        markets={perps}
+        owner={owner}
+        run={run}
+        closeSlippageBps={status.closeSlippageBps ?? null}
+        onDone={account.reload}
+        onClose={onClose}
+      />
+    );
+  if (ask.kind === 'flip')
+    return (
+      <FlipTyped
+        position={position}
+        live={data?.value.find((one) => one.symbol === ask.symbol && parseAmount(one.size) > 0n) ?? null}
+        market={market!}
+        status={status}
+        owner={owner}
+        run={run}
+        fills={account.fills.data?.value ?? null}
+        resting={account.openOrders.data?.value ?? null}
+        onDone={account.reload}
+        onClose={onClose}
       />
     );
   return (

@@ -1,6 +1,18 @@
 import type { WaitFrame } from '@intafaced/contracts/alert-wait';
-import { formatAmount, parseAmount } from '../shared/money';
 import { movableAmount, type MoveAsk, type MoveAskTab } from '../shared/move-ask';
+import {
+  readBehindName,
+  readForget,
+  readNumber,
+  readPartOff,
+  readPlan,
+  readSave,
+  type CoinWords,
+  type PlannedAsk,
+  type SavedLines,
+} from './search-plan';
+
+export { readNumber, type CoinWords };
 
 export type AskedAmount =
   { in: 'dollars'; amount: string } | { in: 'coins'; amount: string } | { in: 'either'; amount: string } | { in: 'share'; percent: number };
@@ -19,7 +31,8 @@ export type SearchAsk =
   | { verb: 'stop'; coin: string | null; price: string | null; unread: readonly string[] }
   | { verb: 'cancel'; coin: string | null; side: 'buy' | 'sell' | null; unread: readonly string[] }
   | { verb: 'alert'; coin: string | null; price: string | null; crosses: 'above' | 'below' | null; unread: readonly string[] }
-  | WaitAsk;
+  | WaitAsk
+  | PlannedAsk;
 
 /** An order that waits: what has to happen, and what to prepare then. Whatever is still missing is null. */
 export interface WaitAsk {
@@ -36,8 +49,6 @@ export interface WaitAsk {
   unread: readonly string[];
 }
 export type WaitedAct = Extract<SearchAsk, { verb: 'buy' | 'sell' | 'close' | 'stop' }>;
-
-export type CoinWords = ReadonlyMap<string, string>;
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(' '));
 
@@ -79,24 +90,8 @@ const ALSO_PLAIN_WORDS: ReadonlySet<string> = new Set(
 );
 
 const NAME_WORDS_MOST = 3;
-const GROUPED = /^\d{1,3}(,\d{3})+(\.\d+)?$/;
-const PLAIN = /^(\d+(\.\d+)?|\.\d+)$/;
 const ZERO_SO_FAR = /^[$@]?0*\.?0*$/;
 const POINT_JUST_TYPED = /\d\.$/;
-const TIMES: Readonly<Record<string, bigint>> = { k: 1_000n, m: 1_000_000n };
-
-export function readNumber(text: string): string | null {
-  const scale = TIMES[text.at(-1) ?? ''];
-  const digits = scale ? text.slice(0, -1) : text;
-  const bare = GROUPED.test(digits) ? digits.replaceAll(',', '') : digits;
-  if (!PLAIN.test(bare)) return null;
-  try {
-    const value = parseAmount(bare.startsWith('.') ? `0${bare}` : bare) * (scale ?? 1n);
-    return value > 0n ? formatAmount(value) : null;
-  } catch {
-    return null;
-  }
-}
 
 type Piece =
   | { is: 'word'; text: string }
@@ -164,7 +159,7 @@ function pieceOf(token: string, coins: CoinWords): Piece[] {
   return [{ is: 'word', text: token }];
 }
 
-type PlainAsk = Exclude<SearchAsk, WaitAsk>;
+type PlainAsk = Exclude<SearchAsk, WaitAsk | PlannedAsk>;
 type Verb = PlainAsk['verb'];
 function verbOf(pieces: readonly Piece[]): { verb: Verb; at: number } | null {
   const find = (set: ReadonlySet<string>) => pieces.findIndex((piece) => piece.is === 'word' && set.has(piece.text));
@@ -189,13 +184,72 @@ function verbOf(pieces: readonly Piece[]): { verb: Verb; at: number } | null {
   return letMeKnow >= 0 ? { verb: 'alert', at: letMeKnow } : null;
 }
 
-export function readAsk(text: string, coins: CoinWords): SearchAsk | null {
+const NOTHING_SAVED: SavedLines = new Map();
+const isPlain = (word: string) => WAIT_WORDS.has(word) || MOVES.has(word) || word === 'save' || word === 'forget';
+
+export function readAsk(text: string, coins: CoinWords, saved: SavedLines = NOTHING_SAVED): SearchAsk | null {
+  const read = (line: string) => readLine(line, coins);
+  return readSave(text, coins, isPlain, read) ?? readForget(text, saved) ?? readByName(text, coins, saved, read) ?? read(text);
+}
+
+/** "scalp eth 500": the line kept under that name, for another coin or with another figure. Anything that doesn't fit makes it nothing. */
+function readByName(text: string, coins: CoinWords, saved: SavedLines, read: (line: string) => SearchAsk | null): SearchAsk | null {
+  const called = readBehindName(text, coins, saved);
+  const ask = called && read(called.line);
+  if (!called || !ask) return null;
+  const { name, coin, figure, percent, unread } = called;
+  const no = (why: 'prices' | 'figure'): SearchAsk => ({ verb: 'saved', coin: coin ?? ask.coin, name, why, unread: [] });
+  if (unread.length) return { verb: 'saved', coin: coin ?? ask.coin, name, why: 'figure', unread };
+  if (coin === null && figure === null && percent === null) return ask;
+  const elsewhere = coin !== null && ask.coin !== null && coin !== ask.coin;
+  const on = coin ?? ask.coin;
+  const amountOf = (said: AskedAmount | null): AskedAmount | null =>
+    !figure ? said : { in: figure.dollars ? 'dollars' : said && said.in !== 'share' ? said.in : 'either', amount: figure.amount };
+  switch (ask.verb) {
+    case 'plan': {
+      const priced = ask.entry !== null || ask.bare !== null || ask.stop?.unit === 'price' || ask.target?.unit === 'price';
+      if (elsewhere && priced) return no('prices');
+      if (percent !== null) return no('figure');
+      if (!figure) return { ...ask, coin: on };
+      if (ask.risk !== null) return { ...ask, coin: on, risk: figure.amount };
+      const to = figure.dollars ? 'dollars' : ask.amount?.in;
+      return to
+        ? { ...ask, coin: on, bare: ask.amount ? ask.bare : null, amount: { in: to, amount: figure.amount } }
+        : ask.bare
+          ? no('figure')
+          : { ...ask, coin: on, bare: { amount: figure.amount, behindName: false } };
+    }
+    case 'buy':
+    case 'sell':
+      if (elsewhere && ask.limit !== null) return no('prices');
+      return percent !== null ? no('figure') : { ...ask, coin: on, amount: amountOf(ask.amount) };
+    case 'close':
+      return figure ? no('figure') : { ...ask, coin: on, percent: percent ?? ask.percent };
+    case 'breakeven':
+      return figure || (percent !== null && (ask.closes === null || percent >= 100))
+        ? no('figure')
+        : { ...ask, coin: on, closes: percent ?? ask.closes };
+    case 'flip':
+      return figure || percent !== null ? no('figure') : { ...ask, coin: on };
+    default:
+      return no('figure');
+  }
+}
+
+function readLine(text: string, coins: CoinWords): SearchAsk | null {
   const waits = readWait(text, coins);
   if (waits !== 'no condition') return waits;
-  const read = readPieces(piecesOf(text, coins));
+  const planned = readPlan(text, coins);
+  if (planned) return planned;
+  const read = readPieces(piecesOf(text, coins)) ?? partOff(text, coins);
   if (read?.coin !== null || !(read.verb === 'buy' || read.verb === 'sell')) return read;
   const again = readPieces(piecesOf(text, coins, true));
   return again?.verb === read.verb && again.coin !== null && again.unread.length === 0 ? again : read;
+}
+
+function partOff(text: string, coins: CoinWords): PlainAsk | null {
+  const part = readPartOff(text, coins);
+  return part && { verb: 'close', ...part, unread: [] };
 }
 
 function readPieces(pieces: readonly Piece[]): PlainAsk | null {

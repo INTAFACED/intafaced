@@ -43,6 +43,7 @@ export {
 } from './venue/VenueKit';
 export { WalletBar } from './venue/WalletBar';
 export { useAccountHistoryOf } from './venue/account-history';
+export { useTradeFacts } from './venue/trade-facts';
 export { READ_OF, cutRange, type AccountRange } from './screen/perps/account-ranges';
 export { VenueFrame as VoltVenueFrame } from './venue/volt/VoltVenue';
 export { venueCopy } from './venue/venue-copy';

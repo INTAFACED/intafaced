@@ -402,6 +402,15 @@
   & .finder-option .app-row__name {
     white-space: nowrap;
   }
+  /* A row whose hint holds amounts somebody acts on shows it whole, below its name. */
+  & .finder-dialog .finder-option[data-whole] .app-row__main {
+    display: grid;
+    gap: 2px;
+  }
+  & .finder-option[data-whole] :is(.app-row__name, .app-row__sub) {
+    overflow: visible;
+    white-space: normal;
+  }
   & .app-row.finder-card[data-market] {
     grid-template-columns: var(--app-cmd-card-w) minmax(0, 1fr);
     grid-template-rows: auto;

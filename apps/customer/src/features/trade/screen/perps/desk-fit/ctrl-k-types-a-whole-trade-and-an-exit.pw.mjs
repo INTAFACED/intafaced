@@ -1,0 +1,54 @@
+import { routeBreakeven, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openWindow, picture, venueAnswers } from '../testing/command-window.test-util.mjs';
+import { expect, test } from '@playwright/test';
+
+useDemoNode();
+
+const chosen = (page) => page.locator('.finder-dialog .finder-results [role=option][aria-selected=true]');
+const cutOff = (row) =>
+  row.evaluate((one) =>
+    [one, ...one.querySelectorAll('*')]
+      .filter((part) => part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).overflowX !== 'visible')
+      .map((part) => part.className),
+  );
+
+// Catches: a whole trade typed in ⌘K that loses its stop or its target on the way through the real window, desk and ticket.
+test('a trade typed in one line opens the review with its size, stop and target', async ({ page }) => {
+  const { input, sent } = await openWindow(page);
+  await input.fill('long btc risk $200 stop 57500 target 2r');
+  await expect(chosen(page)).toContainText('stop 57,500');
+  await expect(chosen(page)).toContainText('at most');
+  await picture(page, 'whole-trade-1440');
+  expect(await cutOff(chosen(page)), 'nothing in the row is cut off').toEqual([]);
+  await input.press('Enter');
+  const review = page.getByTestId('venue-review');
+  await expect(review.locator('[data-line="stop_loss"]')).toHaveAttribute('data-price', '57500');
+  await expect(review.locator('[data-line="stop_loss"]')).toHaveAttribute('data-sent', 'yes');
+  await expect(review.locator('[data-line="take_profit"]')).toHaveAttribute('data-sent', 'yes');
+  const loses = Number(await review.locator('[data-line="risk-loss"]').getAttribute('data-loss'));
+  expect(loses).toBeGreaterThan(190);
+  expect(loses).toBeLessThanOrEqual(200);
+  await picture(page, 'whole-trade-review-1440');
+  expect(sent).toEqual([]);
+});
+
+// Catches: “half off” closing half with the stop left where it was, or either of them sent before the one review that shows both.
+test('"btc half off, stop to entry" opens one review with the new stop and the part that closes', async ({ page }) => {
+  const { input, sent } = await openWindow(page, {
+    answers: async (on) => {
+      await venueAnswers(on);
+      await routeBreakeven(on, { entryPrice: '57638.2', openingFees: '7.9253', exactPrice: '57701.6345', triggerPrice: '57702' });
+    },
+  });
+  await input.fill('btc half off, stop to entry');
+  await expect(chosen(page)).toContainText('BTC');
+  await picture(page, 'half-off-1440');
+  expect(await cutOff(chosen(page)), 'nothing in the row is cut off').toEqual([]);
+  await input.press('Enter');
+  const review = page.getByTestId('breakeven-review');
+  await expect(review.locator('[data-line="to"]')).toHaveAttribute('data-value', '57702');
+  await expect(review.locator('[data-line="closes"]')).toHaveAttribute('data-value', '0.125');
+  await expect(review.locator('[data-line="left"]')).toHaveAttribute('data-value', '0.125');
+  await picture(page, 'half-off-review-1440');
+  expect(sent).toEqual([]);
+});

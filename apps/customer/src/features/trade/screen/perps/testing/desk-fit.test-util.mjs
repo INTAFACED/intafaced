@@ -472,6 +472,39 @@ export async function routeOwnerSignedReview(page) {
   });
 }
 
+const TEST_BREAKEVEN = {
+  symbol: 'BTC-PERP',
+  side: 'sell',
+  quantity: '0.25',
+  entryPrice: '58790.2',
+  openingFees: '1.3766',
+  closeFeeBps: '5.5',
+  exactPrice: '58828.0617',
+  triggerPrice: '58829',
+  replaces: [`0x${'810004'.padStart(32, '0')}`],
+  next: 'call_again',
+};
+export const routeBreakeven = (page, figures = {}) =>
+  page.route(/\/api\/v1\/venue\/protections\/breakeven(\?|$)/, (route) => {
+    const status = demoAnswer('http://demo/api/v1/venue/status', 'GET', null, { signedIn: true, now: DEMO_NOW }).json;
+    const prepared = {
+      venueId: status.venue.id,
+      signer: route.request().postDataJSON().signer,
+      nonce: '1',
+      venueClientOrderId: `0x${'1'.padStart(32, '0')}`,
+      typedData: {
+        domain: { name: 'TEST venue', version: '1', chainId: status.chainId },
+        types: { Order: [{ name: 'action', type: 'string' }] },
+        primaryType: 'Order',
+        message: { action: 'TEST-breakeven' },
+      },
+      digest: `0x${'ab'.repeat(32)}`,
+    };
+    return route.fulfill({
+      json: { ...TEST_BREAKEVEN, ...figures, steps: [{ does: 'place_stop', actionKey: 'TEST-breakeven', prepared, reused: false }] },
+    });
+  });
+
 export function venueAsks(page) {
   const asked = { previews: [], sent: [] };
   page.on('request', (r) => {

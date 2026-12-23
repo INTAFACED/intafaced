@@ -1,0 +1,362 @@
+import { english } from 'viem/accounts';
+import { describe, expect, it } from 'vitest';
+import type { TradeFacts, VenueMarket, VenueOrder, VenuePosition } from '../features/trade/plain';
+import type { DeskAsk } from '../shared/desk-ask';
+import { searchAnswerCopy } from './search-answer-copy';
+import { answerAsk, type AnswerWorld } from './search-answers';
+import { nearestCoin, readAsk } from './search-ask';
+import { looksSecret } from './search-secret';
+
+const COINS = new Map(
+  Object.entries({ btc: 'BTC', bitcoin: 'BTC', 'btc-perp': 'BTC', eth: 'ETH', sol: 'SOL', gold: 'GOLD', 'xyz:gold-perp': 'GOLD' }),
+);
+const known = <T>(value: T) => ({ known: true, value }) as const;
+const market = (symbol: string, coin: string, last: string) => ({
+  symbol,
+  name: symbol,
+  coin,
+  coinName: { BTC: 'Bitcoin', ETH: 'Ethereum' }[coin] ?? coin,
+  perp: true,
+  last,
+  lot: '0.001',
+  desk: `/trade/futures/${symbol}`,
+});
+const MARKETS = [
+  market('BTC-PERP', 'BTC', '45000'),
+  market('ETH-PERP', 'ETH', '2000'),
+  market('SOL-PERP', 'SOL', '90'),
+  market('xyz:GOLD-PERP', 'GOLD', '4000'),
+  market('flx:GOLD-PERP', 'GOLD', '4001'),
+];
+const FACTS: TradeFacts = {
+  market: {
+    symbol: 'BTC-PERP',
+    kind: 'perpetual',
+    tickSize: '1',
+    lotSize: '0.001',
+    minOrderNotional: '10',
+    mark: known('45000'),
+    makerFeeBps: known('1.5'),
+    takerFeeBps: known('4.5'),
+  } as VenueMarket,
+  builderBps: '1',
+  feesUnread: false,
+  book: { bid: '44999', ask: '45000' },
+  slippageCapBps: '50',
+};
+const position = (symbol: string, side: 'long' | 'short', size: string, entryPrice: string, markPrice: string) =>
+  ({
+    symbol,
+    side,
+    size,
+    entryPrice,
+    markPrice,
+    unrealisedPnl: '0',
+    marginMode: 'cross',
+    margin: '1',
+    leverageBps: 100_000,
+    liquidationPrice: { known: false },
+  }) as VenuePosition;
+const LONG_BTC = position('BTC-PERP', 'long', '0.25', '43000', '45000');
+const SHORT_ETH = position('ETH-PERP', 'short', '3', '2100', '2000');
+const LONG_SOL = position('SOL-PERP', 'long', '10', '95', '90');
+const STOP_ON_BTC = {
+  symbol: 'BTC-PERP',
+  side: 'sell',
+  reduceOnly: true,
+  status: 'open',
+  remaining: '0.25',
+  venueClientOrderId: '0x01',
+  trigger: { role: 'stop_loss', price: '42000', source: 'mark', state: 'waiting' },
+} as Partial<VenueOrder> as VenueOrder;
+
+const SAVED = new Map([
+  ['scalp', 'long btc risk $200 stop 2% target 2r'],
+  ['dip', 'long btc risk $200 stop 44200'],
+  ['half', 'btc half off'],
+]);
+function ask(typed: string, positions: readonly VenuePosition[] = [], over: Partial<AnswerWorld> = {}) {
+  const read = readAsk(typed, COINS, SAVED);
+  if (!read) throw new Error(`"${typed}" was read as a plain search`);
+  return answerAsk(read, {
+    markets: MARKETS,
+    account: { connected: true, owner: '0x1', hidden: false, positions, orders: [], spotFree: null },
+    onFutures: true,
+    spotForm: false,
+    signedIn: true,
+    typed,
+    top: ['BTC', 'ETH'],
+    here: null,
+    near: (word) => nearestCoin(word, COINS),
+    facts: () => FACTS,
+    saved: SAVED,
+    t: searchAnswerCopy.forLocale('en').t,
+    ...over,
+  });
+}
+const handed = (typed: string, positions?: readonly VenuePosition[], over?: Partial<AnswerWorld>) =>
+  ask(typed, positions, over).rows.flatMap<DeskAsk>((row) => (row.act.do === 'desk' ? [row.act.ask] : []));
+
+const order = (over: object) => ({ kind: 'order', symbol: 'BTC-PERP', side: 'buy', ...over });
+const price = (text: string) => ({ unit: 'price', text });
+
+describe('a whole trade typed in one line', () => {
+  // Catches: a stop, a target, a risk or a price that is lost or changes places between the line and the desk.
+  it.each([
+    ['long btc risk $200 stop 44200 target 2r', { risk: '200', stop: price('44200'), target: { unit: 'r', text: '2' } }],
+    ['Long BTC, risk 200, SL 44,200, TP 47100', { risk: '200', stop: price('44200'), target: price('47100') }],
+    ['risk $200 long btc stop loss at 44200 2r', { risk: '200', stop: price('44200'), target: { unit: 'r', text: '2' } }],
+    ['long btc $200 risk stop 44.2k take profit 5%', { risk: '200', stop: price('44200'), target: { unit: 'percent', text: '5' } }],
+    ['buy $500 of btc stop 44200', { value: '500', stop: price('44200') }],
+    ['buy 0.5 btc at 44900 stop 44200 target 47000', { size: '0.5', price: '44900', stop: price('44200'), target: price('47000') }],
+    ['long btc risk 200 44900 stop 44200', { risk: '200', price: '44900', stop: price('44200') }],
+    ['short btc risk $200 stop 46000 target 2r', { side: 'sell', risk: '200', stop: price('46000'), target: { unit: 'r', text: '2' } }],
+    ['BTC long 45200, SL 44100, TP 47100 risk $200', { risk: '200', price: '45200', stop: price('44100'), target: price('47100') }],
+    [
+      'BTC/USDT LONG\nEntry: 44900\nSL: 44100\nTP: 47100\nrisk $200',
+      { risk: '200', price: '44900', stop: price('44100'), target: price('47100') },
+    ],
+  ])('%s', (typed, meant) => {
+    expect(handed(typed)).toEqual([order(meant)]);
+    expect(ask(typed).choose).toBe(false);
+  });
+
+  // Catches: a row that says something else than the ticket will send, or leaves out what the stop costs.
+  it('says the size, the stop with what it can lose, and the target with what it makes', () => {
+    const [row] = ask('long btc risk $200 stop 44200 target 2r').rows;
+    expect(row!.label).toBe('Long 0.186 BTC at about 45,000.00');
+    expect(row!.hint).toMatch(/^stop 44,200\.00, loses \$199\.\d\d at most · target 46,7\d\d\.00, makes about \$3\d\d\.\d\d$/);
+  });
+
+  // Catches: a pasted signal with no size that gets one invented, or that loses its stop on the way to the ticket.
+  it('opens a pasted signal without a size with everything else filled in, and asks for the size', () => {
+    const { rows, note } = ask('BTC long 45200, SL 44100, TP 47100');
+    expect(rows[0]!.act).toMatchObject({ ask: order({ price: '45200', stop: price('44100'), target: price('47100') }) });
+    expect(rows[1]!.act).toEqual({ do: 'type', text: 'BTC long 45200, SL 44100, TP 47100 risk $' });
+    expect(note).toContain('no size yet');
+  });
+
+  // Catches: any one word that found no place, and still an order to press.
+  it.each([
+    'long btc risk $200 stop 44200 target 2r tomorrow',
+    'long btc risk 1% stop 44200',
+    'long btc 10x risk $200 stop 44200',
+    'long btc risk $200 stop 44200 stop 43000',
+    'BTC long 45200 SL 44100 TP1 47000 TP2 48000 risk $200',
+    'long btc eth risk $200 stop 44200',
+    'long btc risk $200 $500 stop 44200',
+    'long btc risk $200 stop to entry',
+    'long btc spot risk $200 stop 44200',
+    'long btc risk $200 stop 44,20',
+    'btc half off, stop to entry, eth',
+    'btc half off tomorrow, stop to entry',
+    'close everything except btc and pancakes',
+    'flip eth 0.5',
+    'scalp tomorrow',
+  ])('offers nothing to press for "%s"', (typed) => expect(handed(typed, [LONG_BTC, SHORT_ETH])).toEqual([]));
+
+  // Catches: a half-typed line that acts on the half that is there.
+  it.each([
+    'long btc risk',
+    'long btc risk $200',
+    'long btc risk $200 stop',
+    'long btc risk $200 stop 44200 target',
+    'long risk $200 stop 44200',
+  ])('waits for the rest of "%s"', (typed) => {
+    expect(handed(typed)).toEqual([]);
+    expect(ask(typed).note).toBeTruthy();
+  });
+
+  // Catches: a refusal that leaves the trader guessing which stop would be taken.
+  it('refuses a stop that can’t work in one line with a price that can, and offers that line', () => {
+    const wrong = ask('long btc risk $200 stop 46000');
+    expect(wrong.note).toMatch(/^A stop on a long goes below 45,000\.00\. The nearest that works is 44,9\d\d\.00\.$/);
+    const close = ask('long btc risk $200 stop 44980');
+    expect(close.note).toMatch(/more than 40% of the risk\. The nearest that works is 44,9\d\d\.00\.$/);
+    for (const { rows } of [wrong, close]) {
+      const [again] = rows;
+      expect(again!.act.do).toBe('type');
+      expect(handed((again!.act as { text: string }).text)).toHaveLength(1);
+    }
+  });
+
+  // Catches: the price taken for an amount, or the other way round.
+  it('asks when a number can be the entry or the amount', () => {
+    const { rows, choose } = ask('long btc 45200 stop 44100 target 47100');
+    expect(choose).toBe(true);
+    expect(rows.flatMap((row) => (row.act.do === 'desk' ? [row.act.ask] : []))).toEqual([
+      order({ price: '45200', stop: price('44100'), target: price('47100') }),
+      order({ value: '45200', stop: price('44100'), target: price('47100') }),
+    ]);
+    expect(ask('long btc 500 stop 44100').rows.map((row) => row.key)).toEqual(['plan:BTC-PERP:dollars', 'plan:BTC-PERP:coins']);
+  });
+
+  it('asks which market when a name stands for two', () => {
+    for (const typed of ['long gold risk $200 stop 3900', 'buy gold $50']) {
+      const { rows, choose, note } = ask(typed);
+      expect([choose, note]).toEqual([true, 'More than one market has that name. Choose one, nothing is chosen for you.']);
+      expect(rows.map((row) => (row.act.do === 'desk' && 'symbol' in row.act.ask ? row.act.ask.symbol : null))).toEqual([
+        'xyz:GOLD-PERP',
+        'flx:GOLD-PERP',
+      ]);
+    }
+  });
+
+  // Catches: a trader who thinks the new stop also covers what they already held.
+  it('says what the whole position is afterwards, and what its stops cover', () => {
+    const typed = 'long btc risk $200 stop 44200';
+    expect(ask(typed, [LONG_BTC]).note).toBe(
+      'You hold this already. After it, your whole Bitcoin long is 0.436 BTC. This stop covers the 0.186 BTC you add. The 0.25 BTC you had has no stop.',
+    );
+    const account = { connected: true, owner: '0x1', hidden: false, positions: [LONG_BTC], orders: [STOP_ON_BTC], spotFree: null };
+    expect(ask(typed, [], { account }).note).toContain('The 0.25 BTC you had keeps its own stop.');
+    expect(ask(typed, [], { account: { ...account, hidden: true } }).note).not.toMatch(/0\.\d/);
+    const against = ask('short btc risk $200 stop 46000', [LONG_BTC]);
+    expect(against.note).toContain('You hold a Bitcoin long');
+    expect(against.rows.map((row) => row.act)).toEqual([
+      { do: 'type', text: 'flip btc' },
+      { do: 'type', text: 'close btc' },
+    ]);
+  });
+
+  // Catches: figures worked out from a price or a fee that was never read.
+  it('offers nothing before it can work the figures out', () => {
+    const typed = 'long btc risk $200 stop 44200';
+    expect(ask(typed, [], { facts: () => 'reading' })).toMatchObject({ rows: [], note: 'Reading the price and your fees.' });
+    expect(ask(typed, [], { facts: () => null }).rows).toEqual([]);
+    expect(ask(typed, [], { facts: () => ({ ...FACTS, builderBps: null }) }).rows).toEqual([]);
+  });
+});
+
+describe('the ways out, typed', () => {
+  const HELD = [LONG_BTC, SHORT_ETH, LONG_SOL];
+  it.each<[string, DeskAsk]>([
+    ['btc half off, stop to entry', { kind: 'breakeven', symbol: 'BTC-PERP', side: 'long', closes: 50 }],
+    ['close half btc and move the stop to breakeven', { kind: 'breakeven', symbol: 'BTC-PERP', side: 'long', closes: 50 }],
+    ['take 25% off btc, sl to be', { kind: 'breakeven', symbol: 'BTC-PERP', side: 'long', closes: 25 }],
+    ['eth stop to entry', { kind: 'breakeven', symbol: 'ETH-PERP', side: 'short' }],
+    ['move my stop on btc to entry', { kind: 'breakeven', symbol: 'BTC-PERP', side: 'long' }],
+    ['btc half off', { kind: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 }],
+    ['flip eth', { kind: 'flip', symbol: 'ETH-PERP', side: 'short' }],
+    ['reverse my btc to short', { kind: 'flip', symbol: 'BTC-PERP', side: 'long' }],
+    [
+      'close everything except btc',
+      {
+        kind: 'close-many',
+        keeps: 'Bitcoin',
+        legs: [
+          { symbol: 'ETH-PERP', side: 'short' },
+          { symbol: 'SOL-PERP', side: 'long' },
+        ],
+      },
+    ],
+    ['flatten all but btc and eth', { kind: 'close-many', keeps: 'Bitcoin, Ethereum', legs: [{ symbol: 'SOL-PERP', side: 'long' }] }],
+  ])('%s', (typed, meant) => expect(handed(typed, HELD)).toEqual([meant]));
+
+  // Catches: a stop "at entry" that would sell at once, a flip to the side already held, and closing the one that had to stay.
+  it('says why when there is nothing to do', () => {
+    expect(ask('sol stop to entry', HELD)).toMatchObject({ rows: [], note: expect.stringContaining('is under its entry, 95.00') });
+    expect(ask('flip btc to long', HELD)).toMatchObject({ rows: [], note: 'Your Bitcoin position is a long already.' });
+    expect(ask('close everything except btc', [LONG_BTC])).toMatchObject({ rows: [], note: 'You have nothing open besides Bitcoin.' });
+    expect(ask('flip btc', [SHORT_ETH]).note).toBe('You have no open Bitcoin position.');
+  });
+
+  it('leaves the searches alone that only look like one of these', () => {
+    for (const text of ['flip', 'stop', 'save money', 'forget password', 'entry', 'everything']) {
+      const read = readAsk(text, COINS, SAVED);
+      expect([text, read === null || read.verb === 'stop']).toEqual([text, true]);
+    }
+  });
+});
+
+describe('a line under a name of one’s own', () => {
+  it.each([
+    ['save scalp2: long btc risk $200 stop 2% target 2r', 'scalp2'],
+    ['save scalp2 long btc risk $200 stop 2% target 2r', 'scalp2'],
+    ['save long btc risk $200 stop 2% target 2r as scalp2', 'scalp2'],
+    ['long btc risk $200 stop 2% target 2r, save as scalp2', 'scalp2'],
+  ])('%s', (typed, name) => {
+    expect(ask(typed).rows.map((row) => row.act)).toEqual([{ do: 'save', name, line: 'long btc risk $200 stop 2% target 2r' }]);
+    expect(handed(typed)).toEqual([]);
+  });
+
+  // Catches: a name that hides a coin or a word of the box, and a line kept that nothing can read later.
+  it('keeps no line it can’t read, and no name that means something already', () => {
+    expect(ask('save btc: flip eth').note).toContain('already means something');
+    expect(ask('save close: flip eth').note).toContain('already means something');
+    expect(ask('save moon: long btc to the moon').rows).toEqual([]);
+    expect(ask('save flip eth').rows.map((row) => row.act.do)).toEqual(['type']);
+  });
+
+  // Catches: "scalp eth 500" that keeps the old coin or the old risk, or prices of one coin used on another.
+  it('uses a saved line again, with the coin and the figure typed behind it', () => {
+    const line = { stop: { unit: 'percent', text: '2' }, target: { unit: 'r', text: '2' } };
+    expect(handed('scalp')).toEqual([order({ ...line, risk: '200' })]);
+    expect(handed('scalp btc 500')).toEqual([order({ ...line, risk: '500' })]);
+    expect(handed('scalp eth 500')).toEqual([order({ ...line, risk: '500', symbol: 'ETH-PERP' })]);
+    expect(handed('dip 300')).toEqual([order({ risk: '300', stop: price('44200') })]);
+    expect(ask('dip eth')).toMatchObject({ rows: [], note: expect.stringContaining('holds prices of another coin') });
+    expect(handed('half 25%', [LONG_BTC])).toEqual([{ kind: 'close', symbol: 'BTC-PERP', side: 'long', percent: 25 }]);
+    expect(ask('forget scalp').rows.map((row) => row.act)).toEqual([{ do: 'forget', name: 'scalp' }]);
+  });
+});
+
+// Catches: another row taking the first place, and the Enter key, while the price a trade is sized with is still being read.
+it('says that it still reads, so that nothing else is offered in its place', () => {
+  const line = 'long btc risk $200 stop 44200 target 2r';
+  expect(ask(line, [], { facts: () => 'reading' })).toMatchObject({ rows: [], reads: true });
+  const unread = { connected: true, owner: '0x1', hidden: false, positions: null, orders: null, spotFree: null } as const;
+  for (const typed of [line, 'flip btc', 'close everything except btc', 'btc half off, stop to entry'])
+    expect([typed, ask(typed, [], { account: unread }).reads]).toEqual([typed, true]);
+  expect(ask(line).reads).toBeUndefined();
+});
+
+// Catches: “stop 44.200”, written for forty-four thousand, becoming a stop at 44.20 that protects nothing, or an amount of 45.2 coins.
+it.each([
+  ['long btc risk $200 stop 44.200', 'long btc risk $200 stop 44200'],
+  ['btc long 45.200, sl 44100, tp 47100', 'btc long 45200, sl 44100, tp 47100'],
+  ['long btc risk 200 stop 44200 target 47.100', 'long btc risk 200 stop 44200 target 47100'],
+])('asks what a dot means in “%s”', (typed, meant) => {
+  const { rows, note } = ask(typed);
+  expect(rows.map((row) => row.act)).toEqual([{ do: 'type', text: meant }]);
+  expect(note).toContain('write it without the dot');
+});
+it.each(['long sol risk 200 stop 88.125', 'long btc 0.125 stop 44200'])('reads the dot in “%s” as it stands', (typed) => {
+  expect(ask(typed).note ?? '').not.toContain('write it without the dot');
+});
+
+// Catches: an address or a key on its way to the help search, and an everyday question kept from it.
+it('tells an address, a key and a seed phrase from a question', () => {
+  const words = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
+  for (const secret of [
+    '0x1111111111111111111111111111111111111111',
+    'send to 0x1111111111111111111111111111111111111111',
+    '0x11',
+    'ab'.repeat(32),
+    '5'.repeat(51),
+    words,
+    words
+      .split(' ')
+      .map((word, at) => `${at + 1}. ${word}`)
+      .join('\n'),
+    words.split(' ').slice(0, 6).join(', '),
+  ])
+    expect([secret, looksSecret(secret)]).toEqual([secret, true]);
+  for (const question of [
+    'how do i withdraw usdc',
+    'why was my deposit not credited yet',
+    'fees',
+    'reset two factor',
+    'long btc risk $200 stop 44200 target 2r',
+  ])
+    expect([question, looksSecret(question)]).toEqual([question, false]);
+});
+
+// Catches: a word that people ask help with, and that seed phrases hold too, letting a phrase through to the help search.
+it('finds every phrase of twelve words drawn from the list seed phrases come from', () => {
+  let seed = 16_794;
+  const next = () => english[(seed = (seed * 48_271) % 2_147_483_647) % english.length]!;
+  const missed = Array.from({ length: 400 }, () => Array.from({ length: 12 }, next).join(' ')).filter((phrase) => !looksSecret(phrase));
+  expect(missed).toEqual([]);
+  expect(english.filter((word) => !looksSecret(Array(5).fill(word).join(' ')))).toEqual([]);
+});
