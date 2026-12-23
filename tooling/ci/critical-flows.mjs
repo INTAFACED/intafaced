@@ -109,6 +109,12 @@ export const CRITICAL = [
     ],
     journeys: ['J-cex-spot-01'],
   },
+  {
+    // Its walk builds every Docker image, so main doesn't repeat it after each merge (ON_CHANGE in journey-shards.mjs).
+    flow: 'the test build in Docker',
+    paths: ['Dockerfile$', '\\.dockerignore$', 'docker-compose[^/]*\\.yml$', 'tooling/scripts/local-test-compose-env\\.mjs$'],
+    journeys: ['J-home-ia-11'],
+  },
 ];
 
 // Tests, words, styles and pictures: none of them can place an order or move money.
