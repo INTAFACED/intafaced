@@ -1271,9 +1271,10 @@ export function CloseControl({
       !facts?.sentBefore &&
       facts?.preview != null,
     () => {
-      if (review.armed) return sessionFirst || wholeOnly ? null : 'read first';
+      if (sessionFirst && !wholeOnly) return 'session first';
+      if (review.armed) return 'read first';
       confirms.onClick();
-      return null;
+      return review.stage === 'idle' ? 'too early' : null;
     },
   );
   useWhenSet(asked?.percent ?? null, reviewClose);
@@ -1408,7 +1409,10 @@ export function CloseControl({
             {review.problem}
           </p>
         ) : null}
-        <UnsentNote why={start.unsent} confirm={t('Close confirm')} />
+        <UnsentNote
+          why={wholeOnly && facts.grewFrom ? null : start.unsent}
+          confirm={t(wholeOnly ? 'Close whole instead' : 'Close confirm')}
+        />
         {facts.grewFrom ? (
           <p className="lt-callout" role="status" data-testid="venue-close-grew" data-from={facts.grewFrom}>
             {t(facts.asked.part === 100 ? 'Close grew whole' : 'Close grew', {
@@ -1480,7 +1484,7 @@ export function CloseControl({
         )}
         <AsOfLine asOf={facts.preview ? facts.preview.asOf : facts.positionAsOf} />
         <p className="lt-quiet">{t('Close review note')}</p>
-        {wholeOnly ? null : <SessionFirst />}
+        {wholeOnly ? null : <SessionFirst box />}
         <div className="lt-actions">
           <Button tone="secondary" onClick={dismiss}>
             {v('Cancel')}

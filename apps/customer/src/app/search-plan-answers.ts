@@ -161,8 +161,12 @@ function lineOf(ask: PlanAsk, over: Partial<PlanAsk> = {}): string {
     .join(' ');
 }
 
-const EXAMPLE = (coin: string) => `long ${coin.toLowerCase()} risk $200 stop 2% target 2r`;
-export const planExample = (coin: string, t: AnswerCopy): AnswerRow[] => [tryRow(EXAMPLE(coin), EXAMPLE(coin), t)];
+const EXAMPLE = (coin: string, side: PlanAsk['side']) =>
+  `${side === 'buy' ? 'long' : 'short'} ${coin.toLowerCase()} risk $200 stop 2% target 2r`;
+export function planExample(coin: string, side: PlanAsk['side'], t: AnswerCopy): AnswerRow[] {
+  const line = EXAMPLE(coin, side);
+  return [tryRow(line, line, t)];
+}
 
 export function plans(ask: PlanAsk, coinName: string | null, world: AnswerWorld): Answer {
   const { t, account, markets, typed } = world;
