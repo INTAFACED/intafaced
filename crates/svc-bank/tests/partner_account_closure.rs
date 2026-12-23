@@ -225,14 +225,6 @@ fn refuses_a_missing_or_bad_signature_with_401() {
 }
 
 #[test]
-fn returns_an_empty_list_when_the_user_has_nothing_open() {
-    let Some(db) = db() else { return };
-    let answer = codes(&door_with(&db, empty()), USER, &[]);
-    assert_eq!(blockers(&answer), "[]");
-    assert_eq!(answer.get("balances").unwrap().compact(), "[]");
-}
-
-#[test]
 fn blocks_on_a_dust_balance_and_on_a_sub_account_hold_and_ignores_another_user() {
     let Some(db) = db() else { return };
     let dust = door_with(

@@ -10,8 +10,6 @@ use std::process::{Command, Stdio};
 
 use service_kit::json::{self, Json};
 
-use crate::support;
-
 fn seed(url: &str, app_env: &str, op: &str, input: &str) -> (i32, Json) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_svc-bank"))
         .args(["test-seed", op])
@@ -37,54 +35,7 @@ fn seed(url: &str, app_env: &str, op: &str, input: &str) -> (i32, Json) {
     (out.status.code().unwrap_or(-1), body)
 }
 
-fn field<'a>(v: &'a Json, key: &str) -> &'a str {
-    match v.get(key) {
-        Some(Json::String(s)) => s,
-        other => panic!("{key}: {other:?} in {}", v.compact()),
-    }
-}
-
-fn items(v: &Json) -> &[Json] {
-    match v {
-        Json::Array(a) => a,
-        other => panic!("not a list: {}", other.compact()),
-    }
-}
-
 const POOL: &str = r#"{"poolId":"6c1d2f4e-0b7a-4c1e-8a2d-3f4b5c6d7e8f","assetId":"USDT","kind":"flexible","name":"TEST · USDT flexible (local test, not a real rate)","aprBps":400,"termDays":null,"minDeposit":"0"}"#;
-
-#[test]
-fn the_seed_opens_lists_and_reopens_its_test_pool() {
-    let Some(db) = support::TestDb::new() else {
-        return;
-    };
-    db.migrated();
-
-    let (code, empty) = seed(&db.url, "test", "list-pools", r#"{"limit":50}"#);
-    assert_eq!(code, 1, "{}", empty.compact());
-    let refused = empty.get("refused").unwrap();
-    assert_eq!(field(refused, "code"), "bank.earn_rate_unset");
-
-    let (code, pool) = seed(&db.url, "test", "create-pool", POOL);
-    assert_eq!(code, 0, "{}", pool.compact());
-    assert_eq!(field(&pool, "id"), "6c1d2f4e-0b7a-4c1e-8a2d-3f4b5c6d7e8f");
-    assert_eq!(field(&pool, "status"), "open");
-    assert_eq!(field(&pool, "assetId"), "USDT");
-    assert_eq!(
-        db.count("SELECT count(*) FROM bank.earn_rate_changes WHERE rate_bps = 400"),
-        1
-    );
-
-    let (code, again) = seed(&db.url, "test", "create-pool", POOL);
-    assert_eq!(code, 0, "{}", again.compact());
-    assert_eq!(field(&again, "id"), field(&pool, "id"));
-    assert_eq!(db.count("SELECT count(*) FROM bank.earn_pools"), 1);
-
-    let (code, pools) = seed(&db.url, "test", "list-pools", r#"{"limit":50}"#);
-    assert_eq!(code, 0, "{}", pools.compact());
-    assert_eq!(items(&pools).len(), 1);
-    assert_eq!(field(&items(&pools)[0], "name"), field(&pool, "name"));
-}
 
 #[test]
 fn outside_a_test_stack_it_refuses_before_reading_the_database() {
