@@ -545,7 +545,7 @@ fn convert_cash_offers_and_carry_handle_down_off_slippage_and_venue_retry() {
         "{body:?}"
     );
 
-    // Rate moved (409), valid carry (200), venue 503 leaves leg sending and retry pays once.
+    // Rate moved (409) leaves balance untouched (60 EUR), valid carry (200) debits exactly 20 -> 40 EUR.
     assert_eq!(
         call(
             &bank,
@@ -557,6 +557,10 @@ fn convert_cash_offers_and_carry_handle_down_off_slippage_and_venue_retry() {
         .0,
         409
     );
+    let (st, body) = call(&bank, "GET", "/trpc/convertCash.offers", &ada, "");
+    assert_eq!(st, 200);
+    assert!(body.compact().contains(r#""available":"60""#), "{body:?}");
+
     assert_eq!(
         call(
             &bank,
@@ -568,6 +572,49 @@ fn convert_cash_offers_and_carry_handle_down_off_slippage_and_venue_retry() {
         .0,
         200
     );
+    let (st, body) = call(&bank, "GET", "/trpc/convertCash.offers", &ada, "");
+    assert_eq!(st, 200);
+    assert!(body.compact().contains(r#""available":"40""#), "{body:?}");
+
+    // Idempotency conflict: different spend or different user under quote_0001 both refuse 409.
+    let bob = user_headers(BOB);
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/convertCash.carry",
+            &ada,
+            &carry("quote_0001", "21", "21.6")
+        )
+        .0,
+        409
+    );
+    assert_eq!(
+        call(
+            &bank,
+            "POST",
+            "/trpc/convertCash.carry",
+            &bob,
+            &carry("quote_0001", "20", "21.6")
+        )
+        .0,
+        409
+    );
+
+    // Ownership isolation on convertCash.leg: Ada reads her leg, Bob reads null.
+    let leg_url = "/trpc/convertCash.leg?input=%7B%22legKey%22%3A%22convert-cash%3A1111111111111111111111111111111111111111%3Aquote_0001%22%7D";
+    let (st, body) = call(&bank, "GET", leg_url, &ada, "");
+    assert_eq!(st, 200);
+    assert!(
+        body.compact().contains(r#""paid":"20""#)
+            && body.compact().contains(r#""delivered":"21.6""#),
+        "{body:?}"
+    );
+    let (st, body) = call(&bank, "GET", leg_url, &bob, "");
+    assert_eq!(st, 200);
+    assert!(body.compact().contains(r#""leg":null"#), "{body:?}");
+
+    // Venue 503 leaves leg sending and retry pays once, debiting exactly 10.333333 -> 29.666667 EUR.
     {
         world.lock().unwrap().venue_fails = true;
     }
@@ -595,6 +642,12 @@ fn convert_cash_offers_and_carry_handle_down_off_slippage_and_venue_retry() {
         )
         .0,
         200
+    );
+    let (st, body) = call(&bank, "GET", "/trpc/convertCash.offers", &ada, "");
+    assert_eq!(st, 200);
+    assert!(
+        body.compact().contains(r#""available":"29.666667""#),
+        "{body:?}"
     );
     let paid = world.lock().unwrap().paid.clone();
     assert_eq!(paid.len(), 2);
