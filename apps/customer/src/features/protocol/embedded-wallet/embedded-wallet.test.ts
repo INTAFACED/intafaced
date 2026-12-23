@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import type { ProtocolEmbeddedWalletProvider } from '@intafaced/contracts/protocol-embedded-wallet';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GAS_SPONSOR_UNSET, type ProtocolEmbeddedWalletProvider } from '@intafaced/contracts/protocol-embedded-wallet';
 import { clientRefusal, embeddedRefusal } from './use-embedded-wallet';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { embeddedWalletClient, ownerProviderClient, testProviderClient } from './provider-client';
-import { createEmbeddedWalletApi } from './embedded-wallet-api';
+import { createEmbeddedWalletApi, type EmbeddedWalletApi } from './embedded-wallet-api';
+import { walletMaker } from './make-wallet';
 import type { ApiClient } from '../../../shared/api';
 
 const { t } = embeddedWalletCopy.forLocale('en');
@@ -44,6 +45,59 @@ describe('embedded wallet refusals', () => {
       body: 'TEST wallet provider has reached its signing limit, which you cannot fix from here. Nothing was signed or sent. Try again later.',
       reference: 'wallet.embedded_provider_busy',
     });
+  });
+});
+
+// Catches: a wallet that our service made after the app stopped waiting, told as "Nothing was made" (seen on the beta, #16713).
+describe('#16713 the answer to making a wallet is lost', () => {
+  afterEach(() => void vi.useRealTimers());
+  const WALLET = {
+    address: '0x1111111111111111111111111111111111111111',
+    providerWalletId: 'w-1',
+    provider: 'test' as const,
+    idempotencyKey: 'wallet:TEST-person',
+    createdAt: '2026-12-23T03:58:56.000Z',
+    test: true,
+    holdsKey: false as const,
+  };
+  const gasSponsor = { set: false as const, code: GAS_SPONSOR_UNSET };
+  function service(madeAfterMs: number) {
+    vi.useFakeTimers();
+    const passkeys: unknown[] = [];
+    let madeAt = Infinity;
+    const embedded: Pick<EmbeddedWalletApi, 'status' | 'create'> = {
+      status: async () => ({ ok: true, data: { provider: TEST, wallet: Date.now() >= madeAt ? WALLET : null, gasSponsor } }),
+      create: async (passkey) => {
+        passkeys.push(passkey);
+        madeAt = Math.min(madeAt, Date.now() + madeAfterMs);
+        return { ok: false, reason: 'uncertain', message: 'No answer' };
+      },
+    };
+    const make = walletMaker(() => ownerProviderClient({ create: async () => ({ ok: true, data: PASSKEY }) }));
+    const press = async () => {
+      const result = make(embedded);
+      await vi.advanceTimersByTimeAsync(40_000);
+      return result;
+    };
+    return { press, passkeys };
+  }
+
+  it('finds the wallet our service made in the meantime, and carries on with it', async () => {
+    const { press, passkeys } = service(12_000);
+    expect(await press()).toEqual({ status: 'made', wallet: WALLET, provider: TEST, before: false });
+    expect(passkeys).toEqual([PASSKEY]);
+  });
+
+  it('says it does not know while no wallet shows, and the next press takes the one that was made', async () => {
+    const { press, passkeys } = service(60_000);
+    const first = await press();
+    if (first.status !== 'refused') throw new Error(`expected no answer, got ${first.status}`);
+    const said = embeddedRefusal(first.failure, first.provider, t);
+    expect(said).toMatchObject({ variant: 'unreachable', title: 'We can’t tell if your wallet was made' });
+    expect(said.body).not.toMatch(/nothing was made/i);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await press()).toEqual({ status: 'made', wallet: WALLET, provider: TEST, before: false });
+    expect(passkeys).toEqual([PASSKEY]);
   });
 });
 
