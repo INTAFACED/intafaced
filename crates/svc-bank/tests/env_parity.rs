@@ -1,4 +1,9 @@
-#![allow(clippy::unwrap_used, clippy::panic, reason = "a test")]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a test"
+)]
 
 use std::collections::BTreeMap;
 
@@ -30,7 +35,12 @@ fn base_env(extra: &[(&str, &str)]) -> BTreeMap<String, String> {
 }
 
 #[test]
-fn bank_env_refuses_bad_ports_batch_sizes_urls_secrets_options_and_prod_dev_material() {
+fn bank_env_loads_base_and_refuses_bad_ports_batch_sizes_urls_secrets_options_and_prod_dev_material()
+ {
+    let loaded = svc_bank::env::load(&base_env(&[])).expect("base test env loads cleanly");
+    assert_eq!(loaded.int("HTTP_PORT"), Some(4009));
+    assert_eq!(loaded.int("TRANSFER_BATCH_SIZE"), Some(200));
+
     let cases: &[(&[(&str, &str)], &str)] = &[
         (&[("HTTP_PORT", "abc")], "HTTP_PORT"),
         (&[("HTTP_PORT", "80.5")], "HTTP_PORT"),
@@ -52,11 +62,11 @@ fn bank_env_refuses_bad_ports_batch_sizes_urls_secrets_options_and_prod_dev_mate
         (&[("IDENTITY_URL", "not-a-url")], "IDENTITY_URL"),
         (&[("PAY_URL", "not-a-url")], "PAY_URL"),
         (&[("TRADE_URL", "not-a-url")], "TRADE_URL"),
+        // In production posture, dev database credentials (bank:bank) must be refused
         (
             &[
                 ("APP_ENV", "production"),
                 ("BANK_STEP_UP_MONEY_OUT", "required"),
-                ("BANK_TEST_PARTNER", "on"),
             ],
             "config.dev_material_in_production_posture",
         ),
