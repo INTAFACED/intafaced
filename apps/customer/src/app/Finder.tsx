@@ -41,6 +41,7 @@ import { dayTime } from '../features/home/screen/clock';
 import { copyText } from '../shared/copy-text';
 import { savePreferences, usePreferences } from '../shared/preferences';
 import { useProduct } from '../shared/product';
+import { useSinceClose } from '../shared/since-close';
 import { stamp } from '../shared/time';
 import { defineCopy } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
@@ -1816,7 +1817,8 @@ function SearchPanel({
                   <OffReference off={market.off} />
                   <small className={trend === 'gain' ? 'app-gain' : trend === 'loss' ? 'app-down' : undefined}>
                     {changeText(market.change)}
-                    {history && history.length > 1 && history.every((p) => p.trim() && Number.isFinite(Number(p))) && (
+                    <Since at={market.close?.at} />
+                    {!market.close && history && history.length > 1 && history.every((p) => p.trim() && Number.isFinite(Number(p))) && (
                       <MarketSpark {...spark(market.symbol)} points={history} trend={trend} />
                     )}
                   </small>
@@ -2001,6 +2003,12 @@ function trendOf(change: Decimal | null): 'gain' | 'loss' | 'flat' {
 }
 const changeText = (change: Decimal | null) => (change === null ? UNKNOWN : num.move(change));
 
+/** Beside a US stock's change: the close it counts from. */
+function Since({ at }: { at: string | undefined }) {
+  const since = useSinceClose()(at);
+  return since ? <span className="finder-since"> {since.short}</span> : null;
+}
+
 function MarketLine({
   market,
   logo,
@@ -2026,7 +2034,9 @@ function MarketLine({
         <span className="app-row__name">{market.name}</span>
         <span className="app-row__sub">{market.perp ? market.coinName : `${market.coinName}, spot`}</span>
       </span>
-      {points && points.length > 1 ? <MarketSpark opening={opening} times={times} points={points} trend={trend} /> : null}
+      {points && points.length > 1 ? (
+        <MarketSpark opening={market.close?.price ?? opening} times={times} points={points} trend={trend} />
+      ) : null}
       <span className="app-row__end finder-end">
         <span className="app-row__value app-num" data-money>
           {market.last ? num.priceIn(market.last, market.quote) : UNKNOWN}
@@ -2034,6 +2044,7 @@ function MarketLine({
         <OffReference off={market.off} />
         <span className={`app-row__note app-num${trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : ''}`}>
           {changeText(market.change)}
+          <Since at={market.close?.at} />
         </span>
       </span>
     </>

@@ -2,8 +2,9 @@ import { useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
 import { Button, EmptyState, Radio, Select, StateBlock, formatAsOf } from '@intafaced/ui/lit';
-import { direction, fmtPct, fmtPrice, useAtVenueMark, useVenueMark, useVenueTickers, venuePrices } from '../../../../data';
+import { deskPrices, direction, fmtPct, fmtPrice, useAtVenueMark, useVenueMark, useVenueTickers } from '../../../../data';
 import { compareDecimal } from '../../../../data/decimal';
+import { useSinceClose } from '../../../../shared/since-close';
 import type { VenueMarket } from '../../venue-api';
 import { isComplete, isOpen } from '../options/ChainTab';
 import { useCheckStatus } from '../options/check';
@@ -68,8 +69,10 @@ export function OptionChain({
   const { t: o } = optionsCopy.useCopy();
   const policy = useOptionsPolicy();
   const read = useVenueTickers();
-  const tickers = useMemo(() => venuePrices(read), [read]);
-  const change = useAtVenueMark(tickers.status === 'ready' ? tickers.data[under.symbol] : undefined)?.changePct24h ?? null;
+  const tickers = useMemo(() => deskPrices(read), [read]);
+  const ticker = useAtVenueMark(tickers.status === 'ready' ? tickers.data[under.symbol] : undefined);
+  const change = ticker?.changePct24h ?? null;
+  const since = useSinceClose()(ticker?.sinceClose?.at);
   const mark = useVenueMark(under.symbol, under.mark.known ? under.mark.value : null);
   const markets = useOptionMarkets();
   const writer = useRoomWriter();
@@ -104,6 +107,11 @@ export function OptionChain({
                 <span className="chart-change lt-num" data-sign={direction(change) ?? undefined}>
                   <DeskIcon name="triangle" />
                   <span>{fmtPct(change)}</span>
+                  {since ? (
+                    <span className="chart-since" title={since.full}>
+                      {since.short}
+                    </span>
+                  ) : null}
                 </span>
               ) : null}
               <Choices

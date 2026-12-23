@@ -14,6 +14,8 @@ interface HomeHours {
   readonly words: string;
   readonly until: string;
   readonly day: (date: string) => Day;
+  /** The minute the home exchange closes for the day, where a market's change counts from that close. */
+  readonly closes?: (date: string) => number | null;
 }
 
 const PUBLISHED_BY = 'trade.xyz';
@@ -51,13 +53,16 @@ const US_STOCK_HOLIDAYS: ReadonlySet<string> = new Set([
 ]);
 const US_STOCK_EARLY_CLOSES: ReadonlySet<string> = new Set(['2026-12-24', '2027-11-26']);
 
+const opensInNewYork = (date: string) => !isWeekend(date) && !US_STOCK_HOLIDAYS.has(date);
+/** External: New York's own trading day ends at 4 PM, and at 1 PM on the early closes above (the exchanges' calendar, same page). */
+const newYorkClose = (date: string): number | null => (opensInNewYork(date) ? (US_STOCK_EARLY_CLOSES.has(date) ? at(13) : at(16)) : null);
+
 /** External: an overnight session belongs to the day it ends in, so none starts on the evening before a holiday (both pages above). */
 function usStockDay(overnightFrom: number | null): (date: string) => Day {
-  const trades = (date: string) => !isWeekend(date) && !US_STOCK_HOLIDAYS.has(date);
   return (date) => ({
     open: [
-      ...(trades(date) ? [[overnightFrom === null ? at(4) : 0, US_STOCK_EARLY_CLOSES.has(date) ? at(13) : at(20)] as const] : []),
-      ...(overnightFrom !== null && trades(addDays(date, 1)) ? [[overnightFrom, MIDNIGHT] as const] : []),
+      ...(opensInNewYork(date) ? [[overnightFrom === null ? at(4) : 0, US_STOCK_EARLY_CLOSES.has(date) ? at(13) : at(20)] as const] : []),
+      ...(overnightFrom !== null && opensInNewYork(addDays(date, 1)) ? [[overnightFrom, MIDNIGHT] as const] : []),
     ],
   });
 }
@@ -142,7 +147,7 @@ const JAPANESE_HOLIDAYS: ReadonlySet<string> = new Set([
 ]);
 
 const NEW_YORK = { timeZone: 'America/New_York', until: CALENDARS_UNTIL } as const;
-const US_STOCKS = { ...NEW_YORK, homeMarket: 'US stock market', covers: 'stocks' } as const;
+const US_STOCKS = { ...NEW_YORK, homeMarket: 'US stock market', covers: 'stocks', closes: newYorkClose } as const;
 const FUTURES_WORDS =
   'Sunday 6:00 PM to Friday 5:00 PM New York time, with a break from 5:00 to 6:00 PM Monday to Thursday; shorter on US holidays';
 
@@ -339,12 +344,26 @@ function longCloseAt(hours: HomeHours, nowMs: number): { readonly from: Date; re
   return null;
 }
 
+function lastCloseAt({ closes, timeZone, until }: HomeHours, nowMs: number): Date | null {
+  const today = new Date(wallClock(nowMs, timeZone)).toISOString().slice(0, 10);
+  if (!closes || today > until) return null;
+  for (let i = 0; i < SCAN_DAYS; i += 1) {
+    const date = addDays(today, -i);
+    if (date < CALENDARS_FROM) return null;
+    const minute = closes(date);
+    const closedAt = minute === null ? null : instantOf(date, minute, timeZone);
+    if (closedAt !== null && closedAt <= nowMs) return new Date(closedAt);
+  }
+  return null;
+}
+
 export type HomeTerms = Pick<UserVenueMarket, 'session' | 'tradingHours'>;
 
 /** What is published about each market's home market at one moment; a market with no published schedule is not known. */
 export function homeTermsAt(now: Date): (coin: string) => HomeTerms {
   const states = new Map<HomeHours, ReturnType<typeof homeStateAt>>();
   const longCloses = new Map<HomeHours, ReturnType<typeof longCloseAt>>();
+  const closedAts = new Map<HomeHours, Date | null>();
   return (coin) => {
     const published = BY_COIN.get(coin);
     if (!published) return { session: { known: false }, tradingHours: { known: false } };
@@ -353,6 +372,8 @@ export function homeTermsAt(now: Date): (coin: string) => HomeTerms {
     const state = states.get(hours) ?? null;
     if (!longCloses.has(hours)) longCloses.set(hours, longCloseAt(hours, now.getTime()));
     const longClose = longCloses.get(hours) ?? null;
+    if (!closedAts.has(hours)) closedAts.set(hours, lastCloseAt(hours, now.getTime()));
+    const closedAt = closedAts.get(hours) ?? null;
     return {
       tradingHours: { known: true, value: `24/7 on the venue. Outside price: ${hours.words}.` },
       session:
@@ -368,7 +389,7 @@ export function homeTermsAt(now: Date): (coin: string) => HomeTerms {
                 offHoursMaxLeverageBps: null,
                 reopensAt: state.reopensAt,
                 offHoursRule: { known: false },
-                schedule: { publishedBy: PUBLISHED_BY, covers: hours.covers },
+                schedule: { publishedBy: PUBLISHED_BY, covers: hours.covers, ...(closedAt ? { lastCloseAt: closedAt } : {}) },
                 longClose: longClose && { closesAt: longClose.from, reopensAt: longClose.until, bandBps, bandMoves },
               },
             },

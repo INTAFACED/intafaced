@@ -100,6 +100,7 @@ import { venueProtectCopy } from './venue-protect-copy';
 import { openingFeeBps, ticketSummary } from './ticket-summary';
 import { feeRows } from './ticket-fee-rows';
 import { AccountLastsRow, HomeShutRow } from './HonestLines';
+import { WaitingOrdersRow } from './WaitingOrdersRow';
 import { useTicketFundingRow } from './TicketFunding';
 import { TicketExit } from './TicketExit';
 import { TicketSize } from './TicketSize';
@@ -165,6 +166,7 @@ import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import { PricesAway } from '../../venue/PricesAway';
 import { usePricesAway } from '../../venue/prices-away';
 import { deskName } from '../../venue/desk-name';
+import { CancelAsked, type CancelAsk } from '../desk/CancelAsked';
 import { RenewedNotice, renewedFrom, useReviewRenewal, type PriceShown, type Renewed } from './review-renewal';
 import { useTierTick } from './OpeningHolds';
 
@@ -418,6 +420,7 @@ export function Ticket({
   } | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [last, setLast] = useState<ActionResult | null>(null);
+  const [cancelling, setCancelling] = useState<CancelAsk | null>(null);
   const [ring, setRing] = useState<'buy' | 'sell' | null>(null);
   const [, keepRisk] = useRiskAmount();
   /** The stop picked on the chart this review is for. Its risk can be changed in the review; `typed` is an amount not reviewed yet, and
@@ -1797,6 +1800,16 @@ export function Ticket({
   const reviewWaits = review && entryAsked(review.intent);
   const honestRows = (intent: OrderIntent, amount: string, terms: VenuePreview['perpetual'] | null, exits: readonly ExitLeg[] = []) => (
     <>
+      {stated.sent || elsewhere !== null ? null : (
+        <WaitingOrdersRow
+          asked={{ symbol: intent.symbol, side: intent.side, reduceOnly: intent.reduceOnly, size: amount }}
+          asset={market.baseAsset}
+          account={account}
+          onCancel={
+            (status.cancelsPerAction ?? 0) < 1 ? null : (ids) => setCancelling({ kind: 'cancel', name: deskName(market.symbol), ids })
+          }
+        />
+      )}
       <HomeShutRow session={market.session} />
       {terms ? (
         <AccountLastsRow
@@ -3094,6 +3107,18 @@ export function Ticket({
               ) : null}
             </>
           }
+        />
+      ) : null}
+      {cancelling ? (
+        <CancelAsked
+          status={status}
+          market={market}
+          markets={[market]}
+          owner={owner}
+          run={run}
+          account={account}
+          asked={cancelling}
+          onClose={() => setCancelling(null)}
         />
       ) : null}
     </section>
