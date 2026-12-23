@@ -209,7 +209,6 @@ const messages = {
   'Longs pay shorts when positive': 'Longs pay shorts when the rate is positive',
   'Your 24h': 'Your 24h',
   None: 'None',
-  'No 24h range': 'No 24h range',
   'Low {low}, high {high}': 'Low {low}, high {high}',
   'Spot pays no funding': 'Spot pays no funding',
   'Spot has no open interest': 'Spot has no open interest',

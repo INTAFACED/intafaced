@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
-import { fmtAmount, fmtPct, fmtPrice } from '../../../../data';
+import { fmtAmount, fmtPct, fmtPrice, UNKNOWN } from '../../../../data';
 import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, parseAmount } from '../../../../shared/money';
@@ -25,10 +25,8 @@ import { useVenueRead } from '../../venue/shared-read';
 import { saidBy, type Said } from '../../venue/last-said';
 import { LastSaidLine } from '../../venue/LastSaidLine';
 import {
-  draftId,
   heldReadSeconds,
   isNotOffered,
-  keys,
   leverageTimes,
   partOf,
   type AsOf,
@@ -70,7 +68,7 @@ import { futuresVenueCopy } from './venue-copy';
 import { SessionFirst, useSessionFirst, useSessionRefused } from '../../venue/VenueSession';
 import { smallestWords, underSmallestOrder, type UnderSmallest } from './smallest-order';
 import { AtMark } from './at-mark';
-import { closeMarketPrice, closeWorstPrice, reverseWorstPrice } from './close-prices';
+import { reverseWorstPrice } from './close-prices';
 import {
   lostClosesOf,
   lostCloseSettled,
@@ -113,6 +111,8 @@ import { positionCopy } from './position-copy';
 import { LiquidationAway, PositionTotals, StopCell, useHeldOrder, useNearLiquidation } from './position-table';
 import { liveFirst, stopOf, urgencyOf } from './position-urgency';
 import { useRowStop } from './use-row-stop';
+import { useKeepSizes } from './use-keep-sizes';
+import { closeOrder } from './close-order';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 import { PracticeMark } from '../../../../shared/PracticeMark';
@@ -508,7 +508,18 @@ function PositionsTable({
     summit ? URGENT_FIRST : OPENING_SORT,
   );
   const rowStop = useRowStop({ owner, reads: { ...reads, positions: said.data?.value ?? null }, perps, status, onDone, headAt: totalsAt });
-  const still = useHeldOrder(sorting.rows, symbolOf, sorting.sorts, rowStop.picked !== null);
+  const keeps = useKeepSizes({
+    owner,
+    positions: said.data?.value ?? null,
+    fills,
+    perps,
+    run,
+    status,
+    onDone,
+    headAt: totalsAt,
+    table: rowStop.at,
+  });
+  const still = useHeldOrder(sorting.rows, symbolOf, sorting.sorts, rowStop.picked !== null || keeps.active);
   const pick = useRowPick(rowStop.picked ? [] : rows, symbolOf, symbolOf);
   const inView = useRowInView();
   const closeOf = (row: VenuePosition) => (
@@ -525,7 +536,7 @@ function PositionsTable({
   );
   const keysOf = (row: VenuePosition) => (
     <>
-      {rowStop.isPicked(row.symbol) ? rowStop.keysCell() : ownKeysOf(row)}
+      {rowStop.isPicked(row.symbol) ? rowStop.keysCell() : (keeps.keysCell(row) ?? ownKeysOf(row))}
       <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} again={() => onBreakeven(row.symbol)} />
     </>
   );
@@ -597,7 +608,7 @@ function PositionsTable({
       key: 'size',
       label: t('Quantity column'),
       align: 'end',
-      cell: (row) => shown(row.size),
+      cell: keeps.cell,
       cellMarks: () => ({ 'data-cell': 'size' }),
     },
     {
@@ -688,6 +699,8 @@ function PositionsTable({
             cell: (row: VenuePosition) =>
               rowStop.isPicked(row.symbol) ? (
                 rowStop.stopCell()
+              ) : keeps.closesWhole(row.symbol) ? (
+                <span className="pd-stop-to">{UNKNOWN}</span>
               ) : (
                 <span {...(stopFor.get(row.symbol)?.kind === 'set' ? rowStop.tipOf(row.symbol) : {})}>
                   <StopCell stop={stopFor.get(row.symbol) ?? { kind: 'unread' }} tick={tickOf(row.symbol)} />
@@ -707,6 +720,10 @@ function PositionsTable({
       data-last-known={said.quiet || undefined}
       {...(summit ? still.holds : {})}
       {...rowStop.table}
+      onKeyDownCapture={(event) => {
+        rowStop.table.onKeyDownCapture(event);
+        if (!rowStop.picked) keeps.onKeyDownCapture(event);
+      }}
     >
       <ReadProblem failure={failure} venueName={venueName} kept={said.data !== null} />
       <RowsNote total={said.data?.value.length} shown={positions?.value.length} />
@@ -729,11 +746,12 @@ function PositionsTable({
           empty={desk.empty}
         />
       )}
-      {rowStop.head ?? (
+      {rowStop.head ?? keeps.head ?? (
         <PositionTotals rows={sorting.rows} perps={perps} hidden={sorting.tableProps.view?.value.hide ?? []} at={totalsAt} />
       )}
       {said.quiet ? <LastSaidLine of={said.data} /> : <AsOfLine of={positions} />}
       {rowStop.sheet}
+      {keeps.sheet}
       {open && dialogMarket && (open.kind === 'protect' || open.kind === 'stop') ? (
         <ProtectDialog
           market={dialogMarket}
@@ -805,7 +823,6 @@ const POSITION_SORT: DeskColumnKeys<VenuePosition> = {
 };
 
 const CLOSE_HOLD_WAIT_MAX_MS = 15_000;
-const CLOSE_BEST_PRICES_MAX_MS = 3_000;
 const CLOSE_POSITION_MAX_MS = 3_000;
 const reduceOnlyMayGoUnread = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
 
@@ -949,34 +966,21 @@ export function CloseControl({
     void review.open({ market, part: 100 });
   }
 
-  async function newClose(market: VenueMarket, part: number, position: VenuePosition): Promise<OrderIntent> {
-    const type = market.orderTypes.includes('market') ? 'market' : 'limit';
-    const best =
-      type === 'market' ? await venue.bestPrices(position.symbol, AbortSignal.timeout(CLOSE_BEST_PRICES_MAX_MS)).catch(() => null) : null;
-    return {
-      kind: 'place_order',
-      symbol: position.symbol,
-      side: position.side === 'long' ? 'sell' : 'buy',
-      type,
-      amount: part === 100 ? position.size : partOf(position.size, part, market.lotSize),
-      price:
-        type === 'market'
-          ? closeMarketPrice(position, market.tickSize, best?.ok ? best.data : null, closeSlippageBps)
-          : closeWorstPrice(position, market.tickSize, closeSlippageBps),
-      timeInForce: 'IOC',
-      reduceOnly: true,
-      clientOrderKey: keys.close(owner, position.symbol, draftId()),
-      builderFee: null,
-    };
-  }
-
   async function readReview(
     market: VenueMarket,
     part: number,
     { position, asOf: positionAsOf }: typeof held.current,
   ): Promise<CloseFacts | null> {
     const again = lostCloseToRepeat(lostClosesOf(owner, position), part, position.size);
-    const intent = again?.intent ?? (await newClose(market, part, position));
+    const intent =
+      again?.intent ??
+      (await closeOrder(venue, {
+        owner,
+        position,
+        market,
+        amount: part === 100 ? position.size : partOf(position.size, part, market.lotSize),
+        closeSlippageBps,
+      }));
     waitStop.current?.abort();
     const stop = new AbortController();
     waitStop.current = stop;

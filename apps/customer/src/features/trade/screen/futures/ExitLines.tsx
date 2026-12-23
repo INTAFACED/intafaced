@@ -12,7 +12,7 @@ import { observeResize, useContainerQueryWidth } from '../../../../shared/outsid
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { useSendReview } from '../../venue/use-send-review';
 import { useExitFacts, type ExitDraft } from './use-exit-facts';
-import { useExitSend } from './use-exit-send';
+import { ROLE, useExitSend } from './use-exit-send';
 import { usePickedStop } from './picked-stop';
 import { ExitLineReview, type ExitReview, type LineKind } from './ExitLineReview';
 import { withAcceptedMoves } from './accepted-moves';
@@ -29,6 +29,10 @@ import { useDeskView } from './desk-view';
 import { ChartLookContext, drawsOrderKind, orderKindOf } from '../../../charts';
 import { clearOfBar, useOpenBar } from '../perps/drawing-bar-room';
 import { chartOwnLabel, LABEL_START_PX, placeKey, placeLabel, type PlacedLabel } from './label-rows';
+import { PointedPrice, type PointedAnswer } from './PointedPrice';
+import type { StartTrade } from './PointedTrade';
+import { useRiskAmount } from './risk-amount';
+import { pointedExit, sideAt, targetSize } from './point-price';
 import { deskName } from '../../venue/desk-name';
 
 type Draft = ExitDraft;
@@ -60,6 +64,8 @@ export interface ExitLinesProps {
   breakeven: (symbol: string) => void;
   breakevenBusy: boolean;
   breakevenNote: BreakevenNote | null;
+  /** A price on the chart answers for the position: null while what the account holds is only what was last known. */
+  startTrade?: StartTrade | null;
   onChanged: () => void;
 }
 
@@ -74,18 +80,20 @@ export function ExitLines({
   breakeven,
   breakevenBusy,
   breakevenNote,
+  startTrade = null,
   onChanged,
 }: ExitLinesProps) {
   const { t } = exitLinesCopy.useCopy();
   const openOrders = withAcceptedMoves(listed);
   const { hideBalances } = useDeskView();
   const summit = useSummit();
+  const [risk] = useRiskAmount();
   const onComputer = useAppProduct() === 'desktop';
   const tag = onComputer && position ? entryOf?.(position) : undefined;
   const bar = useOpenBar(summit ? host : null);
   const roomWidth = useContainerQueryWidth(host?.element.parentElement ?? null, 'room');
   const pressBoxes = roomWidth === null || roomWidth <= TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX;
-  const facts = useExitFacts(owner, market.tickSize);
+  const facts = useExitFacts(owner, market);
   const { send, note, setNote, waiting } = useExitSend(owner, openOrders, onChanged);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -113,8 +121,8 @@ export function ExitLines({
   const shownTarget = drawn(target);
   const trade = basis?.ok ? basis.trade : null;
   const opened = position ? openingStop(owner, position, trade, stopPricesOf(position, openOrders), deviceStore()) : null;
-  const figures = (price: string, exit: VenueOrder | null, of: VenuePosition | null = position) => {
-    const size = of ? closableSize(exit, of) : null;
+  const figures = (price: string, exit: VenueOrder | null, of: VenuePosition | null = position, part: string | null = null) => {
+    const size = of ? (part ?? closableSize(exit, of)) : null;
     if (!of || !basis || size === null) return { net: null, r: null };
     const slice = { size, before: '0' };
     const net = netAt(of, price, basis, slice);
@@ -151,7 +159,7 @@ export function ExitLines({
       review={review}
       shown={review.shown}
       market={market}
-      figures={figures(review.shown.to, review.shown.order, review.shown.position)}
+      figures={figures(review.shown.to, review.shown.order, review.shown.position, review.shown.size)}
     />
   ) : null;
   if (!host || !position || hideBalances) return sheet;
@@ -309,6 +317,53 @@ export function ExitLines({
     actions,
     { top: pane.top, bottom: pane.top + pane.height, end: plotEnd },
   );
+  const ask = (next: Pick<Draft, 'kind' | 'to' | 'share'>, order: VenueOrder | null = null) => {
+    if (busy) return;
+    if (!asked) setNote(null);
+    const draftNow = { symbol: market.symbol, venueClientOrderId: order?.venueClientOrderId ?? null, ...next };
+    setDraft(draftNow);
+    void review.open(draftNow);
+  };
+  const pointedAt = (price: string, mark: string | null): PointedAnswer | null => {
+    const side = sideAt(position, price, mark);
+    if (side === null) return null;
+    const at = { price, lot: market.lotSize };
+    const now = pointedExit(position, openOrders, side, at);
+    const tone = side === 'target' ? 'buy' : 'sell';
+    const add =
+      side === 'stop' && startTrade
+        ? {
+            words: t('Point add', { risk: displayAmount(risk), asset: market.quoteAsset }),
+            act: () => startTrade(position.side === 'long' ? 'buy' : 'sell', { risk, stop: price }),
+          }
+        : null;
+    const half = side === 'target' ? targetSize(position, openOrders, { ...at, share: 'half' }) : null;
+    const also = half === null ? add : { words: t('Point half'), act: () => ask({ kind: 'take', to: price, share: 'half' }) };
+    if (now.does === 'nothing')
+      return {
+        tone,
+        words: t(side === 'target' ? 'Point targets set' : 'Point stops set', { count: now.set }),
+        net: null,
+        act: null,
+        also,
+      };
+    const order = now.does === 'move' ? now.order : null;
+    if (order && samePrice(order.trigger?.price, price)) return null;
+    const { net } = figures(price, order, position, now.does === 'place' ? now.size : null);
+    const caption = side === 'stop' ? 'Point stop' : net !== null && parseAmount(net) <= 0n ? 'Point close' : 'Point target';
+    return {
+      tone,
+      words: t(caption, { price: displayAmount(price), result: resultWords(t, net, market.quoteAsset) }),
+      net,
+      act: () => ask(order ? { kind: side, to: price } : { kind: side === 'stop' ? 'entry' : 'take', to: price }, order),
+      also,
+    };
+  };
+  const rowsTaken = [
+    ...placed,
+    ...chartLabelledRows.map((y) => chartOwnLabel(y, plotEnd)),
+    ...(entryAt.y !== null && actionsAt.free ? [{ y: actionsAt.y, start: actionsAt.x, end: actionsAt.x + actions.w }] : []),
+  ];
   const edges = { top: priceAt(pane.top), bottom: priceAt(pane.top + pane.height) };
   const overlay =
     stage && pane.height > 0 && edges.top && edges.bottom
@@ -380,7 +435,7 @@ export function ExitLines({
                   <Button
                     tone="quiet"
                     size="sm"
-                    disabled={busy || picked !== null || breakevenBusy || (asked !== null && asked.kind !== 'target')}
+                    disabled={busy || picked !== null || breakevenBusy || (asked !== null && ROLE[asked.kind] === 'stop_loss')}
                     aria-label={t('Breakeven on chart', { symbol: deskName(market.symbol) })}
                     onClick={() => breakeven(market.symbol)}
                   >
@@ -396,6 +451,16 @@ export function ExitLines({
   return (
     <div className="lt-stack-tight lt-tight" data-testid="exit-lines">
       {overlay}
+      {startTrade ? (
+        <PointedPrice
+          host={host}
+          market={market}
+          mark={position.markPrice}
+          off={busy || review.shown !== null || drag !== null || asked !== null || picked !== null}
+          taken={rowsTaken}
+          answer={pointedAt}
+        />
+      ) : null}
       {sheet}
       {review.problem && !review.shown ? (
         <p className={NOTE_CLASS.bad} role="alert" data-testid="exit-lines-problem">

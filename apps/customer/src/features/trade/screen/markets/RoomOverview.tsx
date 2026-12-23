@@ -6,7 +6,8 @@ import { observeResize } from '../../../../shared/outside';
 import type { MarketAccount } from '../../../../shared/market-account';
 import { marketsCopy } from './copy';
 import { visitorCopy } from '../venue-trade/visitor-copy';
-import { direction, marketName, type Decimal } from './deps';
+import { readsVenueDay, withDayRange } from './day-lines';
+import { direction, marketName, useVenueDays, type Decimal } from './deps';
 import { Pct } from './parts';
 import {
   assetMoves,
@@ -25,6 +26,7 @@ import {
 import { baseName, displayName, isPerp, shortFundingPlaces, volumeText, type Entry } from './select';
 
 const STICK = 54;
+const DAYS_READ_ALONE = 36;
 const trendOf = (value: Decimal | null | undefined) => {
   const d = direction(value);
   return d === 'up' ? 'gain' : d === 'down' ? 'loss' : undefined;
@@ -49,7 +51,14 @@ function DayRanges({
     const more = (dec(entry.ticker?.quoteVolume24h) ?? -1n) > (dec(was?.ticker?.quoteVolume24h) ?? -1n);
     if (!was || more) lead.set(entry.market.base, entry);
   }
-  const rows = [...lead.values()].flatMap((entry) => {
+  const leads = [...lead.values()];
+  const read = useVenueDays(
+    leads.filter(readsVenueDay).map((entry) => entry.market.symbol),
+    DAYS_READ_ALONE,
+  );
+  const days = read.status === 'ready' ? read.data : {};
+  const rows = leads.flatMap((one) => {
+    const entry = withDayRange(one, days);
     const low = dec(entry.ticker?.low24h),
       high = dec(entry.ticker?.high24h),
       last = dec(entry.ticker?.last);
