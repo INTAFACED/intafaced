@@ -450,4 +450,51 @@ mod tests {
         );
         assert!(verify_with_opt(Some(RAW), Some(&sig), None, Some(&key), now, "DE").is_none());
     }
+
+    // Catches: ed25519_matches accepting a wrong edge key, missing public key, or over-long principal lifetime; runtime crypto/expiry check missed by types and HMAC-only tests.
+    #[test]
+    fn ed25519_principal_checks_key_and_lifetime_limits() {
+        let secret = "placeholder-edge-principal-secret-32-chars";
+        let now = Instant(1_795_046_400_000);
+        let pub_key = "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg";
+        let uid = "11111111-1111-4111-8111-111111111111";
+        let raw_2m = r#"{"sub":"11111111-1111-4111-8111-111111111111","scopes":["trade:read"],"tier":"basic","mfa":false,"sid":"22222222-2222-4222-8222-222222222222","userId":"11111111-1111-4111-8111-111111111111","expiresAt":"2026-11-19T00:02:00.000Z","iat":1795046400}"#;
+        let raw_5m = r#"{"sub":"11111111-1111-4111-8111-111111111111","scopes":["trade:read"],"tier":"basic","mfa":false,"sid":"22222222-2222-4222-8222-222222222222","userId":"11111111-1111-4111-8111-111111111111","expiresAt":"2026-11-19T00:05:00.000Z","iat":1795046400}"#;
+        let raw_hmac = r#"{"sub":"11111111-1111-4111-8111-111111111111","scopes":["trade:read"],"tier":"basic","mfa":false,"sid":"22222222-2222-4222-8222-222222222222","userId":"11111111-1111-4111-8111-111111111111","expiresAt":"2026-11-19T00:10:00.000Z"}"#;
+        let valid_sig = "ed25519:gzSx-qH4jmd8NStWM53kDoKJhbWRox1VJYJAnp2siwhn7IhiJ0P9RibwWHLu7Lq_Fmp0UsQfFOii4uis8cs2Ag";
+        let other_key_sig = "ed25519:_8GXEPF2SZA-oUFh0HRvCAwvZ8HkMdtPnU0lGE93YZjpEMsFuRUQKEzutjVp0fC3XgCYe_J6vQc9pGyIlK_1Bw";
+        let over_lifetime_sig = "ed25519:CqdhvHuTZ5vpWhTMCDWSAXIKEVc-BwKf_QcYcSv_71THe4YJtwzec4vYO2gI9g2flYJ66_8-T5XDKYAFkZupAg";
+        let hmac_sig = "c74d56267c196ef5c2b6bd2dacb936967ea5f1d05c8a5706020d8a13be158ce5";
+        let key = EdgeKey::from_env("svc-tax", pub_key, Some(120), Some(10)).unwrap();
+
+        let cases = [
+            (
+                "right key and limits",
+                Some(&key),
+                raw_2m,
+                valid_sig,
+                Some(uid),
+            ),
+            ("public key unset", None, raw_2m, valid_sig, None),
+            ("another key", Some(&key), raw_2m, other_key_sig, None),
+            (
+                "lifetime over max",
+                Some(&key),
+                raw_5m,
+                over_lifetime_sig,
+                None,
+            ),
+            (
+                "shared-secret form",
+                Some(&key),
+                raw_hmac,
+                hmac_sig,
+                Some(uid),
+            ),
+        ];
+        for (name, k, raw, sig, want) in cases {
+            let got = verify_with(Some(raw), Some(sig), secret, k, now, "DE").map(|p| p.user_id);
+            assert_eq!(got.as_deref(), want, "{name}");
+        }
+    }
 }

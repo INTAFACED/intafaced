@@ -1,14 +1,9 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { fetchTransfer } from '@/lib/ops-desk/browser';
 import { displayCell } from '@/lib/ops-desk/model';
 import { ownServerFailureText, type OwnFetch } from '@/lib/ops-desk/own-server';
-import { transferIdOf } from '@/lib/transfer-id';
 import { formatAsOf } from '@/lib/as-of';
 import './desk.css';
-
-type Load = { readonly state: 'idle' } | { readonly state: 'loading' } | { readonly state: 'done'; readonly result: OwnFetch };
 
 export function RecordView({ result }: { result: OwnFetch }) {
   if (!result.ok) {
@@ -49,76 +44,5 @@ export function RecordView({ result }: { result: OwnFetch }) {
         ))}
       </dl>
     </div>
-  );
-}
-
-export function TransferRecord({ id }: { id: string }) {
-  const [load, setLoad] = useState<Load>({ state: 'idle' });
-  const busy = useRef(false);
-  async function read() {
-    if (busy.current) return;
-    busy.current = true;
-    setLoad({ state: 'loading' });
-    try {
-      setLoad({ state: 'done', result: await fetchTransfer(id) });
-    } finally {
-      busy.current = false;
-    }
-  }
-  return (
-    <div className="dk-stack" data-testid="transfer-detail">
-      <div className="dk-row">
-        <button type="button" className="adm-btn" onClick={() => void read()} disabled={load.state === 'loading'}>
-          {load.state === 'loading' ? 'Reading…' : load.state === 'done' ? 'Read the record again' : 'Read the full transfer record'}
-        </button>
-        <span className="dk-muted">svc-bank logs your account and this id each time it hands out a record.</span>
-      </div>
-      {load.state === 'done' && <RecordView result={load.result} />}
-    </div>
-  );
-}
-
-export function TransferLookup() {
-  const [typed, setTyped] = useState('');
-  const [asked, setAsked] = useState<string | null>(null);
-  const id = typed.trim();
-  const valid = transferIdOf(id) !== null;
-  return (
-    <form
-      className="dk-stack"
-      data-testid="transfer-lookup"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (valid) setAsked(id);
-      }}
-    >
-      <h3>Look up one transfer</h3>
-      <p className="dk-muted">
-        Paste a standing-order execution id or a one-off send id, as support has it from the customer. svc-bank gives the same answer for an
-        id it does not hold and for one that is not in its format.
-      </p>
-      <div className="adm-field">
-        <label htmlFor="transfer-lookup-id">Transfer id</label>
-        <input
-          id="transfer-lookup-id"
-          className="adm-input"
-          value={typed}
-          maxLength={64}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(e) => {
-            setTyped(e.target.value);
-            setAsked(null);
-          }}
-        />
-      </div>
-      <div className="dk-row">
-        <button type="submit" className="adm-btn" disabled={!valid}>
-          Find this transfer
-        </button>
-        {!valid && <span className="dk-why">Enter a transfer id first (8 to 64 characters, as svc-bank issues them).</span>}
-      </div>
-      {asked !== null && <TransferRecord key={asked} id={asked} />}
-    </form>
   );
 }

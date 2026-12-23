@@ -1,21 +1,15 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import { EmptyState } from '../../ui-kit';
 import { useSession } from '../../../session';
 import { useResource, type Resource } from '../../../../shared/resource';
 import { useLifetime } from '../../../../shared/lifetime';
 import { useWhenSet } from '../../../../shared/outside';
 import { createPortalApi } from '../api';
-import { PortalFailure, PortalLoading } from '../components';
-import { portalCopy } from '../copy';
 import type { MemberRole, MerchantRecord } from '../schemas';
 import type { Need } from './capabilities';
 import { allows, canOwnerWrite as ownerMayWrite, resolveAccess, type Access, type Ready } from './resolve';
 import type { MyAccess } from './schemas';
-import { NoBusiness } from './NoBusiness';
 import { publishAccess } from './shared-access';
-import { moneyReasonFor, type MoneyKind, type PayoutAct } from './money-step';
 import { scopesOfAccessToken } from './session-scopes';
-import { StepUpHost } from './step-up';
 
 type TeamMe = { merchantId: string; userId: string; role: MemberRole };
 
@@ -28,11 +22,9 @@ export type MerchantAccessValue = {
   can: (need: Need) => boolean;
   canOwnerWrite: boolean;
   sessionScopes: ReadonlySet<string> | null;
-  moneyReason: (kind: MoneyKind, act?: PayoutAct) => string | null;
 };
 
 const Context = createContext<MerchantAccessValue | null>(null);
-export const MerchantAccessContext = Context;
 
 export function MerchantAccessProvider({ children }: { children: ReactNode }) {
   const { api, userId, session } = useSession();
@@ -58,18 +50,11 @@ export function MerchantAccessProvider({ children }: { children: ReactNode }) {
       can: (need) => allows(access, need),
       canOwnerWrite: ownerMayWrite(access),
       sessionScopes,
-      moneyReason: (kind, act) => moneyReasonFor(kind, access, act),
     };
   }, [userId, accessToken, myAccess.resource, merchant.resource, team.resource, myAccess.reload, merchant.reload, team.reload]);
   useWhenSet(value, publishAccess);
   useLifetime(() => publishAccess(null));
-  const merchantId = value.access.status === 'ready' ? value.access.merchantId : null;
-  return (
-    <Context.Provider value={value}>
-      {children}
-      <StepUpHost userId={userId} merchantId={merchantId} />
-    </Context.Provider>
-  );
+  return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
 export function useMerchantAccess(): MerchantAccessValue {
@@ -83,14 +68,4 @@ export function useOptionalMerchantAccess(): MerchantAccessValue | null {
 
 export function readyAccess(value: MerchantAccessValue | null): Ready | null {
   return value && value.access.status === 'ready' ? value.access : null;
-}
-
-export function Requires({ need, children }: { need: Need; children: ReactNode }) {
-  const { t } = portalCopy.useCopy();
-  const { access, can, reload } = useMerchantAccess();
-  if (access.status === 'loading') return <PortalLoading rows={4} />;
-  if (access.status === 'failed') return <PortalFailure result={access.failure} retry={reload} />;
-  if (access.status === 'none') return <NoBusiness />;
-  if (can(need)) return <>{children}</>;
-  return <EmptyState title={t('noRoleTitle')}>{need === 'owner' ? t('ownerOnlyBody') : t('noRoleBody')}</EmptyState>;
 }

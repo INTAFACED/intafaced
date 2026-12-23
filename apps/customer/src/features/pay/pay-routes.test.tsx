@@ -6,7 +6,8 @@ const MERCHANT = '11111111-1111-4111-8111-111111111111';
 const answers: { myAccess: unknown; merchant: unknown } = { myAccess: null, merchant: null };
 import { PayRoutes } from './PayRoutes';
 import betaScreens from '../../app/beta-screens.json';
-import { betaRoomList, betaShownHref } from '../../app/beta-volt';
+import { betaRoomList, betaShownHref, setBetaAccess } from '../../app/beta-volt';
+import { betaHidden } from '../../app/feature-registry';
 import { rooms } from '../../app/navigation';
 import { TestSessionProvider } from '../session';
 import { TestResourceProvider } from '../../shared/resource';
@@ -27,11 +28,15 @@ const owner = {
 };
 
 describe('/pay/developer in the beta build', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setBetaAccess({});
+  });
 
   it('draws the developer keys room at /pay/developer, never a blank room, when the beta keeps the keys address off', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
-    expect(betaShownHref('/pay/developer/keys')).toBe('/pay/developer');
+    setBetaAccess({ business: true });
+    expect(betaShownHref('/pay/developer/keys', undefined, betaHidden)).toBe('/pay/developer');
     answers.myAccess = ready({ memberships: [owner] });
     answers.merchant = ready({
       id: MERCHANT,

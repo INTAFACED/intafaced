@@ -31,11 +31,7 @@ export async function fetchDesk(
 }
 
 export async function fetchTransfer(id: string, signal?: AbortSignal): Promise<OwnFetch> {
-  return fetchOutcome(`/api/pay-ops/transfer?id=${encodeURIComponent(id)}`, signal);
-}
-
-export async function fetchPage(readId: string, cursor: string, signal?: AbortSignal): Promise<OwnFetch> {
-  return fetchOutcome(`/api/pay-ops/page?read=${encodeURIComponent(readId)}&cursor=${encodeURIComponent(cursor)}`, signal);
+  return fetchOutcome(`/api/bank-ops/transfer?id=${encodeURIComponent(id)}`, signal);
 }
 
 export async function fetchCustomerBalances(userId: string, signal?: AbortSignal): Promise<OwnFetch> {

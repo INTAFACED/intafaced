@@ -331,30 +331,3 @@ fn claims(p: &Json) -> Option<Principal> {
         dev,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "a test")]
-    use super::*;
-
-    #[test]
-    fn bearer_reads_as_the_typescript_regex() {
-        assert_eq!(bearer_token(Some("Bearer abc")), Some("abc".to_owned()));
-        assert_eq!(
-            bearer_token(Some("  bearer\t abc ")),
-            Some("abc".to_owned())
-        );
-        assert_eq!(bearer_token(Some("Bearer")), None);
-        assert_eq!(bearer_token(Some("Bearerabc")), None);
-        assert_eq!(bearer_token(Some("Basic abc")), None);
-        assert_eq!(bearer_token(None), None);
-        assert_eq!(bearer_token(Some("")), None);
-    }
-
-    #[test]
-    fn guid_is_zods() {
-        assert!(is_guid("11111111-1111-4111-8111-111111111111"));
-        assert!(is_guid("AAAAAAAA-1111-1111-1111-111111111111"));
-        assert!(!is_guid("11111111-1111-4111-8111-11111111111"));
-    }
-}

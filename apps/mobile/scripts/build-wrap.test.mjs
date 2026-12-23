@@ -121,7 +121,7 @@ test(
     try {
       const result = await run([script, '--output', output], { env });
       assert.equal(result.status, 0, result.stderr);
-      assert.deepEqual(requests, ['/customer-deployment.json', '/', '/bank/transfers']);
+      assert.deepEqual(requests, ['/customer-deployment.json', '/', '/bank/spaces']);
       assert.deepEqual(readFileSync(join(output, 'index.html')), readFileSync(join(customerDist, 'index.html')));
       assert.ok(existsSync(join(output, 'native-unavailable.html')));
       const receipt = JSON.parse(readFileSync(join(output, 'native-stage.json')));

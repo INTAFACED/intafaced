@@ -5,7 +5,6 @@ import { Icon, OnlyOn, Panel, PanelLink, Row, Rows, Skel } from '@intafaced/ui/a
 import type { UiLocale } from '../../../shared/i18n';
 import { useResource, type Resource } from '../../../shared/resource';
 import { useSession } from '../../session';
-import { isHiddenPath } from '../../../app/feature-registry';
 import { HIDDEN_FEATURE_ARTICLES, SUPPORT_TICKETS_HREF, customerStatus, supportNewHref } from '../../more';
 import { helpHref, type HelpArticle } from '../help-guards';
 import { helpCategoryHref } from '../help-library';
@@ -18,7 +17,7 @@ const REQUESTS = 200;
 
 export type ArticleTopic = { topic: { id: string; name: string }; count: number; articles: HelpArticle[] } | null;
 
-const shownHere = (article: HelpArticle) => !(isHiddenPath('/uc/recharge') && HIDDEN_FEATURE_ARTICLES.has(article.id));
+const shownHere = (article: HelpArticle) => !HIDDEN_FEATURE_ARTICLES.has(article.id);
 
 export function useArticleTopic(id: string | null): Resource<ArticleTopic> {
   const { api, userId } = useSession();

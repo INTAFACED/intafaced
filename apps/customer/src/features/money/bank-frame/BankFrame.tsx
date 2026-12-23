@@ -10,12 +10,11 @@ export function bankRoomProps(room: BankRoom, description: string, title?: strin
   return {
     title: title ?? copyText(bankLabels[room]),
     description,
-    roomAction:
-      room !== 'Ramps' ? (
-        <a className="lt-button lt-button-secondary" href="/bank">
-          <Text k="rooms.bank.overview" />
-        </a>
-      ) : undefined,
+    roomAction: (
+      <a className="lt-button lt-button-secondary" href="/bank">
+        <Text k="rooms.bank.overview" />
+      </a>
+    ),
   };
 }
 
