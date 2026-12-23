@@ -5,8 +5,8 @@ Every value path is a pure recipe here; services call `ledger.post(recipes.<name
 ## Sealed notes
 
 - **Chargeback** (`src/recipes/chargeback.ts`) `chargebackOpen`, `chargebackShortfall`, `chargebackWon`, and `chargebackShortfallRecovered` are live in `src/recipes/live-path-inventory.ts`. All four are posted from `services/svc-pay/src/chargeback-ledger.ts`. No dispute fee is configured, so none is posted.
-- **Market listing / premium fees** are §13 unwired (D26-P1-M2): recipes exist so the vendor lifecycle can book owner-published fees without inventing magnitudes; no svc-market writer yet (VendorService moves no value; commerce wire is M1).
-- **Market purchase** (`marketPurchase`) is live via svc-market commerce — commission bps still owner-gated upstream.
+- **Market listing / premium fees** are §13 unwired (D26-P1-M2): recipes exist so the vendor lifecycle can book owner-published fees without inventing magnitudes; no production service posts them.
+- **Market purchase** (`marketPurchase`, `marketPurchaseHold`, `marketPurchaseRefund`, `marketPurchaseRelease`) is §13 unwired: the marketplace service left the code until its turn, and no service may post these.
 - Conformance + MemoryLedger prove sum-to-zero; Postgres proves CHECK constraints.
 - **orderHoldAmend** is qty-up extra size on the existing `orderHold` pot (sequenced key). Not a second hold. No caller posts it: `services/svc-trade/src/spot/qty-up-amend.ts` only reduces remaining quantity and does not post it.
 - **D26-P2-11 live-path closure:** every registry key is `live` (production caller) or an explicit §13 socket — machine inventory in `src/recipes/live-path-inventory.ts` (executed by `live-path-inventory.test.ts`). `chargebackOpen`, `chargebackShortfall`, `chargebackWon`, and `chargebackShortfallRecovered` are live in that inventory. `chargebackOpen` is posted from `services/svc-pay/src/chargeback-ledger.ts`. Do not invent recipes to close a path; socket it.

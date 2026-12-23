@@ -6,7 +6,7 @@ export { PartnerHolds, usePartnerWithdrawable, type PartnerWithdrawable } from '
 export { PartnerSend } from './partner-send/PartnerSend';
 export { useSupportedAssets, type SupportedAssets, supportedAssetsSchema } from './supported-assets-reads';
 export { loadOrdersPanel } from './loaders';
-export { readWallet, walletRowKey, type VenueRow, type WalletNetwork } from './screen/where-it-sits';
+export { readWallet, walletHoldings, walletRowKey, type VenueRow, type WalletNetwork } from './screen/where-it-sits';
 export { AccountDetailsByCurrency } from './AccountDetails';
 export { DerivedTotalTag } from './screen/total-note';
 export { RecentSourceActivity } from './screen/SourceActivity';
@@ -20,7 +20,8 @@ export { standingCopy } from './screen/standing-copy';
 export { type HomeHolding, type HomePortfolio, moneyUnitOf, useDisplayRate, useHomePortfolio } from './screen/portfolio-source';
 export { noPartner, partlyRead } from './screen/partner-read';
 export { type PartnerRead, usePartnerStanding, useStanding } from './screen/standing-data';
-export { type SourceLine, isClosingPerpFill, venueLines, venueWithdrawalLines, walletLines } from './screen/activity-sources';
+export { type SourceLine, isClosingPerpFill, venueLines, venueWithdrawalLines } from './screen/activity-sources';
+export { useWalletTransfers } from './screen/wallet-transfers';
 export { useLotBook, useValueOverTime } from './screen/pnl-source';
 export { withdrawStepUpCopy } from './withdraw-step-up-copy';
 export { MoveMoneySheet, type MoveStart } from './move/MoveMoneySheet';

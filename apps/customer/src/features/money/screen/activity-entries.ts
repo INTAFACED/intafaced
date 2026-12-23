@@ -387,7 +387,7 @@ function drawLine(line: SourceLine, owner: string | null, hold: Entry['facts'][n
   if (line.source === 'wallet') {
     const incoming = line.direction === 'in';
     const who = shortRef(line.counterparty ?? '');
-    const words = t(incoming ? 'From {who}' : 'To {who}', { who });
+    const words = t('{place}, {venue}', { place: t(incoming ? 'From {who}' : 'To {who}', { who }), venue: line.sourceName });
     return {
       title: t(incoming ? 'Received {asset}' : 'Sent {asset}', { asset: line.asset }),
       detail: words,

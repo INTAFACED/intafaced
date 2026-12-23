@@ -392,22 +392,30 @@ export abstract class HyperliquidCore {
     }
   }
 
-  protected async info(body: Record<string, Json>, { fresh = false }: { fresh?: boolean } = {}): Promise<Json> {
+  /** `withinMs`: the oldest answer this caller can use, where that is newer than the read is kept for. */
+  protected async info(
+    body: Record<string, Json>,
+    { fresh = false, withinMs }: { fresh?: boolean; withinMs?: number } = {},
+  ): Promise<Json> {
     if (!this.shareReads) return parseJson(await this.readOnce(body));
     if (this.ownRead()) return parseJson(await this.readOnce(body, { retry429: true }));
     const key = JSON.stringify(body);
     const user = typeof body.user === 'string' ? body.user.toLowerCase() : null;
-    const streamed = this.marketStream?.answer(body);
+    const type = String(body.type);
+    const rare = RARE_READS.has(type);
+    // A rare read is good for minutes, so it opens a stream only for a caller that needs it newer than that.
+    const stream = rare && withinMs === undefined ? null : this.marketStream;
+    const streamed = stream?.answer(body);
     if (streamed !== undefined) {
-      if (user !== null) this.kept.delete(key);
+      if (rare) this.keep(key, { text: streamed, user, type });
+      else if (user !== null) this.kept.delete(key);
       this.streamed(body, streamed);
       return parseJson(streamed);
     }
-    const type = String(body.type);
     const now = this.clock().getTime();
     const kept = this.kept.get(key);
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
-    if (!fresh && kept && !paidSince && now - kept.atMs < (this.keepMs[type] ?? freshFor(type))) return parseJson(kept.text);
+    if (!fresh && kept && !paidSince && now - kept.atMs < (withinMs ?? this.keepMs[type] ?? freshFor(type))) return parseJson(kept.text);
     let inFlight = fresh ? undefined : this.reading.get(key);
     if (this.laneOf() === 'order' && inFlight?.waitsForRoom() === true) inFlight = undefined;
     if (!inFlight) {
@@ -418,17 +426,17 @@ export abstract class HyperliquidCore {
         startedMs = this.clock().getTime();
         return this.readOnce(body, { retry429: true, onRoom: () => (waitsForRoom = false) });
       };
-      const live = this.marketStream?.untilLive(body) ?? null;
+      const live = stream?.untilLive(body) ?? null;
       const onceLive = () => {
-        const text = this.marketStream?.answer(body);
+        const text = stream?.answer(body);
         if (text === undefined) return send();
         this.streamed(body, text);
         return text;
       };
       const read: Promise<string> = (live === null ? send() : live.then(onceLive))
         .then((answered) => {
-          this.marketStream?.seed(body, answered, startedMs);
-          const newer = type === 'l2Book' ? this.marketStream?.answer(body) : undefined;
+          stream?.seed(body, answered, startedMs);
+          const newer = type === 'l2Book' ? stream?.answer(body) : undefined;
           const text = newer ?? answered;
           if (text !== answered) this.streamed(body, text);
           if (epoch === this.epochOf(user, type)) this.keep(key, { text, user, type });

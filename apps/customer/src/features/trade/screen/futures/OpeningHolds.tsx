@@ -14,6 +14,17 @@ import { TradeLimitConfirm } from '../../risk/TradeLimitParts';
 import type { ProjectedVenueTier } from './venue-risk-logic';
 import { TierWaits, VenueTierConfirm } from './VenueTierConfirm';
 
+/** A tick is for the margin tier it was given for: a renewed review that lands in another tier asks again. */
+export function useTierTick(tier: ProjectedVenueTier | null, leverageBps: number | null) {
+  const [acceptedFor, setAcceptedFor] = useState<string | null>(null);
+  const asked = tier && `${tier.current}:${tier.projected}:${tier.maxLeverageBps}:${leverageBps}`;
+  return {
+    accepted: asked !== null && acceptedFor === asked,
+    accept: (on: boolean) => setAcceptedFor(on ? asked : null),
+    clear: () => setAcceptedFor(null),
+  };
+}
+
 export function useOpeningHolds({
   symbol,
   venue,
@@ -33,7 +44,7 @@ export function useOpeningHolds({
   coolDown?: CoolDownView | null;
   tradeLimit?: TradeLimitView | null;
 }) {
-  const [tierAccepted, setTierAccepted] = useState(false);
+  const tierTick = useTierTick(tier === 'unread' ? null : tier, leverageBps);
   const [lossAccepted, setLossAccepted] = useState(false);
   const [coolAccepted, setCoolAccepted] = useState(false);
   const [tradesAccepted, setTradesAccepted] = useState(false);
@@ -49,8 +60,8 @@ export function useOpeningHolds({
           symbol={symbol}
           tier={tier}
           leverageTimes={leverageBps === null ? null : leverageTimes(leverageBps)}
-          accepted={tierAccepted}
-          onAccept={setTierAccepted}
+          accepted={tierTick.accepted}
+          onAccept={tierTick.accept}
         />
       ) : null}
       {needsLoss && dailyLoss ? <DailyLossConfirm view={dailyLoss} accepted={lossAccepted} onAccept={setLossAccepted} /> : null}
@@ -62,7 +73,7 @@ export function useOpeningHolds({
     ticks,
     waits:
       tier === 'unread' ||
-      (needsTier && !tierAccepted) ||
+      (needsTier && !tierTick.accepted) ||
       (needsLoss && !lossAccepted) ||
       (coolWarn !== null && !coolAccepted) ||
       (tradesWarn !== null && !tradesAccepted),

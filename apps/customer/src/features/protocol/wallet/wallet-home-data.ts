@@ -1,14 +1,22 @@
 import { useMemo } from 'react';
-import { formatAmount, mul, parseAmount } from '@intafaced/money-math';
+import { formatAmount, mul, parseAmount, sum } from '@intafaced/money-math';
 import { BANK_CARDS_LIST } from '@intafaced/contracts/bank-cards-procedures';
 import type { VenueDeposit, VenueWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 import { useResource } from '../../../shared/resource';
-import { venueLines, walletLines, walletRowKey, useStanding, venueWithdrawalLines, type SourceLine, type WalletNetwork } from '../../money';
+import {
+  venueLines,
+  walletHoldings,
+  walletRowKey,
+  useStanding,
+  useWalletTransfers,
+  venueWithdrawalLines,
+  type SourceLine,
+  type WalletNetwork,
+} from '../../money';
 import { useApi, useSession } from '../../session';
 import { venueApi, type VenueFill, type VenueUp } from '../../trade';
 import { networkLabel } from '../blockers';
-import { createExplorerApi } from '../explorer/explorer-api';
-import { createVenueAccountApi, depositCoin } from '../venue-wallet/venue-account-api';
+import { createVenueAccountApi, depositCoin, type VenueDepositRoute } from '../venue-wallet/venue-account-api';
 import { nativeCurrency } from './transfer';
 import { usePolled } from './use-polled';
 
@@ -18,16 +26,109 @@ const PRICE_EVERY_MS = 30_000;
 const ALL_FILLS_SINCE = new Date(0).toISOString();
 
 export interface HeldRow {
+  key: string;
   symbol: string;
   token: string | null;
+  network: string;
   amount: string | null;
   valueUsd: string | null;
-  /** Set when the coin sits on another network than the one this page reads. */
-  network?: string;
 }
 
+/**
+ * `coin` and `gas` are the venue's network's own two, listed also at zero. `others` is everything else the wallet holds, on any
+ * network. `unread` names each network, or coin, that didn't answer. `held` adds up the coin, and the gas, over the networks;
+ * null when nothing was found while something went unread.
+ */
 export type Held =
-  { state: 'reading' } | { state: 'unread' } | { state: 'read'; asOf: string; coin: HeldRow; gas: HeldRow; others: HeldRow[] };
+  | { state: 'reading' }
+  | { state: 'unread' }
+  | {
+      state: 'read';
+      asOf: string;
+      coin: HeldRow;
+      gas: HeldRow;
+      others: HeldRow[];
+      networks: string[];
+      unread: string[];
+      held: { coin: string | null; gas: string | null; gasUsd: string | null };
+    };
+
+export const isZero = (amount: string | null) => amount !== null && !/[1-9]/.test(amount);
+
+/** Null when no row is known, and when the rows found hold nothing while others went unread: that is not a zero. */
+export function totalOf(amounts: readonly (string | null)[], unread: boolean): string | null {
+  const known = amounts.filter((amount) => amount !== null);
+  if (known.length === 0) return null;
+  const total = formatAmount(sum(known.map((amount) => parseAmount(amount))));
+  return isZero(total) && (unread || known.length < amounts.length) ? null : total;
+}
+
+function heldOf(
+  networks: readonly WalletNetwork[],
+  deposit: VenueDepositRoute | null,
+  valued: readonly { key?: string; valueUsd: string | null }[],
+  gasBid: string | null,
+): Held {
+  const holdings = walletHoldings(networks);
+  const here = networks[0];
+  if (holdings.state !== 'read') return holdings;
+  if (!here) return { state: 'unread' };
+  const answer = here.data?.ok ? here.data : null;
+  const paid = deposit?.chainId === here.chainId ? deposit : null;
+  const native = nativeCurrency(here.chainId);
+  const coinSymbol = paid ? depositCoin(paid) : 'USDC';
+  const gasSymbol = native?.symbol ?? 'ETH';
+  const usdOf = (key: string, symbol: string, token: string | null, amount: string) => {
+    if (token === null && isZero(amount)) return '0';
+    const read = valued.find((row) => row.key === key)?.valueUsd ?? null;
+    if (read !== null || token !== null || symbol !== gasSymbol || gasBid === null) return read;
+    return formatAmount(mul(parseAmount(amount), parseAmount(gasBid)));
+  };
+  const rows = networks.flatMap(({ chainId, name, data }) =>
+    data?.ok
+      ? data.rows.map(({ symbol, token, amount }): HeldRow => {
+          const key = walletRowKey(chainId, token);
+          return { key, symbol, token, network: name, amount, valueUsd: usdOf(key, symbol, token, amount) };
+        })
+      : [],
+  );
+  const own = answer ? rows.slice(0, answer.rows.length) : [];
+  const listed = (row: HeldRow | undefined, symbol: string, token: string | null, asked: boolean): HeldRow => {
+    if (row) return row;
+    const amount = answer && asked && !answer.unread.includes(symbol) ? '0' : null;
+    const valueUsd = amount !== null && token === null ? '0' : null;
+    return { key: walletRowKey(here.chainId, token ?? symbol), symbol, token, network: here.name, amount, valueUsd };
+  };
+  const coinRow = own.find((row) =>
+    paid ? row.token?.toLowerCase() === paid.token.toLowerCase() : row.symbol === coinSymbol && row.token !== null,
+  );
+  const gasRow = own.find((row) => row.token === null);
+  const coin = listed(coinRow, coinSymbol, paid?.token ?? coinSymbol, paid !== null);
+  const gas = listed(gasRow, gasSymbol, null, native !== null);
+  const others = rows.filter((row) => row !== coinRow && row !== gasRow);
+  const unread = [...holdings.missing, ...holdings.elsewhere];
+  const coins = [coin, ...others.filter((row) => row.token !== null && row.symbol === coin.symbol)];
+  const gases = [gas, ...others.filter((row) => row.token === null && row.symbol === gas.symbol)];
+  const total = (list: readonly HeldRow[], of: 'amount' | 'valueUsd') =>
+    totalOf(
+      list.map((row) => row[of]),
+      unread.length > 0,
+    );
+  return {
+    state: 'read',
+    asOf: holdings.asOf,
+    coin,
+    gas,
+    others,
+    networks: networks.filter(({ data }) => data?.ok).map(({ name }) => name),
+    unread,
+    held: {
+      coin: total(coins, 'amount'),
+      gas: total(gases, 'amount'),
+      gasUsd: gases.some((row) => row.valueUsd === null) ? null : total(gases, 'valueUsd'),
+    },
+  };
+}
 
 function usePerpBid(asset: string, venueOn: boolean): string | null {
   const { api } = useSession();
@@ -37,21 +138,6 @@ function usePerpBid(asset: string, venueOn: boolean): string | null {
     PRICE_EVERY_MS,
   );
   return read.data?.value.bid ?? null;
-}
-
-/** What the venue paid out to this wallet on another network than its own: the person's money, wherever it landed. */
-function landedElsewhere(
-  networks: readonly WalletNetwork[],
-  chainId: number,
-  payouts: readonly { chainId: number; token: string }[] | undefined,
-) {
-  return networks.flatMap(({ chainId: on, name, data }) =>
-    on === chainId || !data?.ok
-      ? []
-      : data.rows
-          .filter((row) => payouts?.some((to) => to.chainId === on && to.token.toLowerCase() === row.token?.toLowerCase()))
-          .map((row) => ({ on, network: name, row })),
-  );
 }
 
 export function useWalletHeld(address: string, chainId: number, venue: VenueUp | null) {
@@ -69,56 +155,14 @@ export function useWalletHeld(address: string, chainId: number, venue: VenueUp |
     },
     'USD',
   );
-  const { wallet, networks, standing, partner } = read;
+  const { networks, reloadWallet, standing, partner } = read;
   const valued = standing.parts.find((part) => part.id === 'wallet')?.rows ?? [];
-  const data = wallet.data;
-  const gasSymbol = nativeCurrency(chainId)?.symbol ?? 'ETH';
-  const gasBid = usePerpBid(gasSymbol, venue !== null);
-  const held: Held = !data
-    ? { state: wallet.failure ? 'unread' : 'reading' }
-    : !data.ok
-      ? { state: 'unread' }
-      : (() => {
-          const paid = deposit?.chainId === chainId ? deposit : null;
-          const coinSymbol = paid ? depositCoin(paid) : 'USDC';
-          const valueOf = (token: string | null) => valued.find((row) => row.key === walletRowKey(chainId, token))?.valueUsd ?? null;
-          const coinRow = data.rows.find((row) =>
-            paid ? row.token?.toLowerCase() === paid.token.toLowerCase() : row.symbol === coinSymbol && row.token !== null,
-          );
-          const gasRow = data.rows.find((row) => row.token === null);
-          const nothing = (asked: boolean, symbol: string) => (asked && !data.unread.includes(symbol) ? '0' : null);
-          const rowOf = (row: (typeof data.rows)[number] | undefined, symbol: string, asked: boolean): HeldRow => ({
-            symbol,
-            token: row?.token ?? null,
-            amount: row?.amount ?? nothing(asked, symbol),
-            valueUsd: row ? valueOf(row.token) : null,
-          });
-          const gas = rowOf(gasRow, gasSymbol, nativeCurrency(chainId) !== null);
-          const gasUsd =
-            gas.amount === null
-              ? null
-              : !/[1-9]/.test(gas.amount)
-                ? '0'
-                : (gas.valueUsd ?? (gasBid === null ? null : formatAmount(mul(parseAmount(gas.amount), parseAmount(gasBid)))));
-          return {
-            state: 'read' as const,
-            asOf: data.asOf,
-            coin: rowOf(coinRow, coinSymbol, paid !== null),
-            gas: { ...gas, valueUsd: gasUsd },
-            others: [
-              ...data.rows.filter((row) => row !== coinRow && row !== gasRow).map((row) => ({ ...row, valueUsd: valueOf(row.token) })),
-              ...landedElsewhere(networks, chainId, venue?.withdrawalNetworks).map(({ on, network, row }) => ({
-                ...row,
-                network,
-                valueUsd: valued.find((held) => held.key === walletRowKey(on, row.token))?.valueUsd ?? null,
-              })),
-            ],
-          };
-        })();
+  const gasBid = usePerpBid(nativeCurrency(chainId)?.symbol ?? 'ETH', venue !== null);
+  const held = heldOf(networks, deposit, valued, gasBid);
   const trading = standing.parts.find((part) => part.id === 'venue');
   return {
     held,
-    reload: wallet.reload,
+    reload: reloadWallet,
     partner,
     spendingUsd: standing.parts.find((part) => part.id === 'partner')?.valueUsd ?? null,
     trading: venue && trading ? { state: trading.state, valueUsd: trading.valueUsd } : null,
@@ -139,7 +183,14 @@ export type WalletMove = SourceLine & { name: 'toTrading' | 'fromTrading' | 'rec
 export type WalletMoves =
   | { state: 'reading' }
   | { state: 'unread' }
-  | { state: 'read'; lines: WalletMove[]; depositing: VenueDeposit | null; withdrawing: VenueWithdrawal | null };
+  | {
+      state: 'read';
+      lines: WalletMove[];
+      /** The networks whose token transfers were not read, so none of them are in `lines`. */
+      unread: string[];
+      depositing: VenueDeposit | null;
+      withdrawing: VenueWithdrawal | null;
+    };
 
 function walletMoves(
   address: string,
@@ -163,7 +214,6 @@ function walletMoves(
 export function useWalletMoves(address: string, chainId: number, venueOn: boolean, limit = RECENT_MOVES): WalletMoves {
   const transport = useApi();
   const account = useMemo(() => createVenueAccountApi(transport), [transport]);
-  const explorer = useMemo(() => createExplorerApi(transport), [transport]);
   const key = `${chainId}:${venueOn}:${address.toLowerCase()}`;
   const venue = usePolled(
     async (signal) => {
@@ -178,22 +228,19 @@ export function useWalletMoves(address: string, chainId: number, venueOn: boolea
     `wallet-home:venue-moves:${key}`,
     MOVES_EVERY_MS,
   );
-  const chain = usePolled((signal) => explorer.addressTxs(chainId, address, signal), `wallet-home:chain-moves:${key}`, MOVES_EVERY_MS);
-  if (!venue.data && !chain.data) return { state: venue.failure && chain.failure ? 'unread' : 'reading' };
+  const { networks, lines: moved } = useWalletTransfers(address, chainId, MOVES_EVERY_MS);
+  const waiting = networks.some((network) => network.state === 'reading');
+  const answered = networks.some((network) => network.state === 'read' || network.state === 'unlisted');
+  if (!venue.data && !answered) return { state: venue.failure && !waiting ? 'unread' : 'reading' };
   if (!venue.data && !venue.failure) return { state: 'reading' };
   const deposits = venue.data?.deposits ?? [];
   const withdrawals = venue.data?.withdrawals ?? [];
-  const lines = walletMoves(
-    address,
-    deposits,
-    withdrawals,
-    chain.data ? walletLines(chain.data.rows, networkLabel(chainId).name) : [],
-    limit,
-  );
-  if (lines.length === 0 && (venue.failure || (!chain.data && !chain.failure))) return { state: venue.failure ? 'unread' : 'reading' };
+  const lines = walletMoves(address, deposits, withdrawals, moved, limit);
+  if (lines.length === 0 && (venue.failure || waiting)) return { state: venue.failure ? 'unread' : 'reading' };
   return {
     state: 'read',
     lines,
+    unread: networks.filter((network) => network.state === 'unread' || network.state === 'unlisted').map((network) => network.name),
     depositing: deposits.find((deposit) => deposit.status === 'confirming') ?? null,
     withdrawing: withdrawals.find((w) => w.status === 'pending' && w.destination?.toLowerCase() === address.toLowerCase()) ?? null,
   };

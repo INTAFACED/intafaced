@@ -1006,7 +1006,7 @@ function WalletOn({
   t,
 }: {
   network: WalletNetwork;
-  /** The venue's own network: coins here can move to the venue, and the records page lists what moved them. */
+  /** The venue's own network: coins here can move to the venue. */
   onVenue: boolean;
   valued: ValuedPart | undefined;
   t: T;
@@ -1034,7 +1034,7 @@ function WalletOn({
         >
           {data.rows.map((row) => {
             const source = t('Source wallet', { network, block: data.block });
-            const href = onVenue ? entriesHrefOf(valued, row.symbol) : null;
+            const href = row.token === null ? null : entriesHrefOf(valued, row.symbol);
             return (
               <tr key={row.token ?? row.symbol} data-asset={row.symbol} data-token={row.token ?? 'native'}>
                 <AssetCell asset={row.symbol} entries={href ? { href, source } : null} t={t} />

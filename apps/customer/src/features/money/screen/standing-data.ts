@@ -1,5 +1,5 @@
 import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { OPS_VALUATION_PRICES } from '@intafaced/contracts/ops-public-procedures';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import { useApi, useSession } from '../../session';
@@ -106,7 +106,13 @@ function useWalletNetworks(
     ],
     [chainId, network, wallet.data, other.data, unlisted, both, canAsk, canAskHere],
   );
-  return { wallet, networks };
+  const { reload } = wallet;
+  const { reload: reloadOther } = other;
+  const reloadWallet = useCallback(() => {
+    reload();
+    reloadOther();
+  }, [reload, reloadOther]);
+  return { wallet, networks, reloadWallet };
 }
 
 export type VenueVaults =
@@ -328,7 +334,7 @@ export function useStanding(
   },
   unit: 'USD' | 'BTC',
 ) {
-  const { wallet, networks } = useWalletNetworks(owner, chainId, names.network, names.deposit, names.withdrawalNetworks);
+  const { wallet, networks, reloadWallet } = useWalletNetworks(owner, chainId, names.network, names.deposit, names.withdrawalNetworks);
   const snapshot = useVenueRead(owner);
   const venue = snapshot.failure ? { ...snapshot, data: null } : snapshot;
   const withdrawals = useWithdrawalsRead(owner);
@@ -382,5 +388,5 @@ export function useStanding(
     unit,
     venueQuotes,
   );
-  return { wallet, networks, venue, partner, withdrawals, standing: result, pricesFailed: failed, prices };
+  return { wallet, networks, reloadWallet, venue, partner, withdrawals, standing: result, pricesFailed: failed, prices };
 }

@@ -9,7 +9,7 @@ export const SERVICE_NAMES = [
   'svc-edge',
   'svc-identity',
   'svc-ledger',
-  'svc-market',
+  'svc-market', // left the code, but a deployed keyring still names it, and a name that is unknown here stops every server at start
   'svc-matching',
   'svc-mining-pool',
   'svc-notify',

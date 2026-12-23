@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { div, formatAmount, parseAmount, sum } from '@intafaced/money-math';
+import { div, formatAmount, parseAmount } from '@intafaced/money-math';
 import {
   Coin,
   Icon,
@@ -36,7 +36,7 @@ import { accountLinkOf } from '../venue-wallet/AccountLink';
 import { shortAddress } from './eip1193';
 import { receivePayload } from './transfer';
 import type { WalletAddress } from './use-wallet-address';
-import type { Held, HeldRow, WalletMove, WalletMoves } from './wallet-home-data';
+import { isZero, totalOf, type Held, type HeldRow, type WalletMove, type WalletMoves } from './wallet-home-data';
 import { AddressCode, RECEIVE_ID, useLinks, usePqStatus, type Wallet, type WalletT } from './wallet-home-parts';
 import { NO_FIGURE } from '../../../shared/money';
 
@@ -50,7 +50,6 @@ type Own = ReturnType<typeof useEmbeddedWallet>;
 type Backup = 'done' | 'due' | 'later' | null;
 type Trading = { state: string; valueUsd: string | null } | null;
 
-const isZero = (amount: string | null) => amount !== null && !/[1-9]/.test(amount);
 const focusReceive = () => {
   const pane = document.getElementById(RECEIVE_ID);
   pane?.scrollIntoView({ block: 'nearest' });
@@ -65,10 +64,11 @@ function heldRows(held: Held): HeldRow[] {
   return held.state === 'read' ? [held.coin, held.gas, ...held.others] : [];
 }
 
-function walletValue(rows: readonly HeldRow[]): { total: string | null; unvalued: number } {
-  const priced = rows.filter((row) => row.valueUsd !== null).map((row) => parseAmount(row.valueUsd ?? '0'));
+function walletValue(held: Held): { total: string | null; unvalued: number } {
+  const rows = heldRows(held);
   const unvalued = rows.filter((row) => row.valueUsd === null && (row.amount === null || !isZero(row.amount))).length;
-  return { total: priced.length > 0 ? formatAmount(sum(priced)) : null, unvalued };
+  const priced = rows.flatMap((row) => (row.valueUsd === null ? [] : [row.valueUsd]));
+  return { total: totalOf(priced, unvalued > 0 || (held.state === 'read' && held.unread.length > 0)), unvalued };
 }
 
 function shareOf(value: string | null, total: string | null): string | null {
@@ -140,7 +140,10 @@ function DeskActions({
 function WalletButton({ view, held, onOpen, t }: { view: WalletAddress; held: Held; onOpen: () => void; t: WalletT }) {
   const { hideBalances } = usePreferences();
   const read = view.readable && held.state === 'read' ? held : null;
-  const name = hideBalances || !read ? t('homeTitle') : t('cardName', { amount: num.cents(read.coin.amount), coin: read.coin.symbol });
+  const name =
+    hideBalances || !read || read.held.coin === null
+      ? t('homeTitle')
+      : t('cardName', { amount: num.cents(read.held.coin), coin: read.coin.symbol });
   return (
     <Press className="wl-title" aria-label={name} aria-haspopup="dialog" onClick={onOpen}>
       {t('homeTitle')}
@@ -179,7 +182,8 @@ function Head({
   const { hideBalances, timeZone } = usePreferences();
   const read = view.readable && held.state === 'read' ? held : null;
   const rows = read ? heldRows(read) : [];
-  const value = walletValue(rows);
+  const value = walletValue(held);
+  const partly = read && read.unread.length > 0 ? t('inWalletPartly', { what: read.unread.join(', ') }) : null;
   const unknown = !view.readable ? t('cardWrongNetwork') : held.state === 'unread' ? t('desk_unread') : t('desk_reading');
   const money = (amount: string | null, words = t('desk_notValued')) =>
     amount === null ? <span className="wl-quiet">{words}</span> : <Masked hidden={hideBalances}>{num.money(amount)}</Masked>;
@@ -187,21 +191,25 @@ function Head({
     {
       key: 'value',
       label: t('desk_value'),
-      value: read ? money(value.total) : <span className="wl-quiet">{unknown}</span>,
-      sub: read && value.unvalued > 0 ? t('desk_unvalued', { n: String(value.unvalued) }) : t('desk_valueSub', { network }),
+      value: read ? money(value.total, partly ? t('desk_unread') : undefined) : <span className="wl-quiet">{unknown}</span>,
+      sub:
+        partly ??
+        (read && value.unvalued > 0
+          ? t('desk_unvalued', { n: String(value.unvalued) })
+          : t('desk_valueSub', { network: read ? read.networks.join(', ') : network })),
       testId: 'wallet-desk-value',
     },
     {
       key: 'coin',
       label: read?.coin.symbol ?? 'USDC',
-      value: read && read.coin.amount !== null ? <Masked hidden={hideBalances}>{num.cents(read.coin.amount)}</Masked> : NO_FIGURE,
+      value: read && read.held.coin !== null ? <Masked hidden={hideBalances}>{num.cents(read.held.coin)}</Masked> : NO_FIGURE,
       sub: t('tokenSub'),
     },
     {
       key: 'gas',
       label: read?.gas.symbol ?? 'ETH',
-      value: read && read.gas.amount !== null ? <Masked hidden={hideBalances}>{num.coin(read.gas.amount)}</Masked> : NO_FIGURE,
-      sub: read?.gas.valueUsd ? <Masked hidden={hideBalances}>≈ {num.money(read.gas.valueUsd)}</Masked> : t('ethSub'),
+      value: read && read.held.gas !== null ? <Masked hidden={hideBalances}>{num.coin(read.held.gas)}</Masked> : NO_FIGURE,
+      sub: read?.held.gasUsd ? <Masked hidden={hideBalances}>≈ {num.money(read.held.gasUsd)}</Masked> : t('ethSub'),
     },
     ...(venue
       ? [
@@ -244,7 +252,7 @@ function Head({
     .map((row) => {
       const share = shareOf(row.valueUsd, value.total);
       return {
-        key: row.token ?? row.symbol,
+        key: row.key,
         label: marketName(row.symbol),
         value: row.valueUsd === null ? t('desk_notValued') : hideBalances ? HIDDEN : num.money(row.valueUsd),
         note: share === null ? undefined : num.share(share),
@@ -293,13 +301,15 @@ function Assets({
 }) {
   const { hideBalances } = usePreferences();
   const rows = heldRows(held);
-  const value = walletValue(rows);
+  const value = walletValue(held);
   const use = (row: HeldRow) =>
     held.state === 'read' && row === held.coin
       ? t('tokenSub')
       : held.state === 'read' && row === held.gas
         ? t('ethSub')
-        : t('desk_otherUse');
+        : held.state === 'read' && row.network !== held.coin.network
+          ? t('desk_otherUseOn', { network: row.network })
+          : t('desk_otherUse');
   return (
     <Pane
       title={t('inWalletTitle')}
@@ -360,7 +370,7 @@ function Assets({
               const share = shareOf(row.valueUsd, value.total);
               const price = priceOf(row);
               return (
-                <tr key={`${row.network ?? ''}:${row.token ?? row.symbol}`} data-asset={row.symbol}>
+                <tr key={row.key} data-asset={row.symbol} data-network={row.network}>
                   <th scope="row">
                     <a className="wl-asset" href={coinHref(row.symbol)}>
                       <Coin asset={row.symbol} />
@@ -368,7 +378,7 @@ function Assets({
                     </a>
                   </th>
                   <td>{use(row)}</td>
-                  <td data-wide="">{row.network ?? network}</td>
+                  <td data-wide="">{row.network}</td>
                   <td data-end="">
                     {row.amount === null ? (
                       <span className="wl-quiet">{t('chainUnread')}</span>
@@ -407,6 +417,11 @@ function Assets({
           )}
         </table>
       )}
+      {view.readable && held.state === 'read' && held.unread.length > 0 ? (
+        <p role="status" className="wl-pad wl-quiet" data-testid="wallet-home-unread">
+          {t('inWalletPartly', { what: held.unread.join(', ') })}
+        </p>
+      ) : null}
     </Pane>
   );
 }
@@ -653,9 +668,10 @@ function History({ moves, coin, network, t }: { moves: WalletMoves; coin: string
     line.name === 'toTrading' || line.name === 'fromTrading'
       ? t('desk_withTrading')
       : line.counterparty
-        ? t(line.direction === 'in' ? 'desk_from' : 'desk_to', { address: shortAddress(line.counterparty) })
+        ? `${t(line.direction === 'in' ? 'desk_from' : 'desk_to', { address: shortAddress(line.counterparty) })} · ${line.sourceName}`
         : line.sourceName;
   const lines = moves.state === 'read' ? moves.lines : [];
+  const partly = moves.state === 'read' && moves.unread.length > 0 ? t('recentPartly', { networks: moves.unread.join(', ') }) : null;
   return (
     <Pane
       title={t('desk_historyTitle')}
@@ -677,7 +693,9 @@ function History({ moves, coin, network, t }: { moves: WalletMoves; coin: string
       ) : moves.state === 'unread' ? (
         <PaneEmpty>{t('recentUnread')}</PaneEmpty>
       ) : lines.length === 0 ? (
-        <PaneEmpty>{t('desk_historyNone', { coin, network })}</PaneEmpty>
+        partly ? null : (
+          <PaneEmpty>{t('desk_historyNone', { coin, network })}</PaneEmpty>
+        )
       ) : (
         <table className="wl-table">
           <caption className="app-sr">{t('desk_historyTitle')}</caption>
@@ -717,6 +735,11 @@ function History({ moves, coin, network, t }: { moves: WalletMoves; coin: string
           </tbody>
         </table>
       )}
+      {partly ? (
+        <p className="wl-pad wl-quiet" data-testid="wallet-desk-history-partly">
+          {partly}
+        </p>
+      ) : null}
     </Pane>
   );
 }

@@ -541,6 +541,48 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(review().disabled).toBe(true);
   });
 
+  // Catches: the ticket working from the balance that may leave the account while the exchange says what may be traded (#16689), and a
+  // Max that the ticket then refuses for its fee; every number on the way is a valid amount.
+  it('with a position open, each side offers what the exchange says it may open, and Max is not held back', () => {
+    mockState.best = { bid: '46780', ask: '46794' };
+    mockState.balances = [{ asset: 'USDC-PERP', free: '9.884569', locked: '9.3588', total: '19.243369' }];
+    mockState.positions = [
+      {
+        ...mockState.positions[0]!,
+        size: '0.002',
+        entryPrice: '46812',
+        markPrice: '46794',
+        marginMode: 'cross',
+        margin: '4.6794',
+        leverageBps: 200_000,
+      },
+    ];
+    mockState.markets = mockState.markets.map((one) => (one.symbol === 'BTC-PERP' ? { ...one, lotSize: '0.00001' } : one));
+    mockState.room = {
+      symbol: 'BTC-PERP',
+      leverageBps: 200_000,
+      markPrice: '46794',
+      buy: { margin: '14.552934', size: '0.00622' },
+      sell: { margin: '23.911734', size: '0.01022' },
+    };
+    render(perps());
+    chooseType('Market');
+    for (const [side, margin, size] of [
+      ['Long', '14.55', '0.00622'],
+      ['Short', '23.91', '0.01022'],
+    ] as const) {
+      press(side);
+      expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.textContent).toContain(`Margin available ${margin}`);
+      expect(ticket().textContent).toContain(`Largest now: ${size} BTC`);
+      type(box('perps-ticket-size'), size);
+      expect(ticket().querySelector('[data-testid="venue-margin-short"]')).toBeNull();
+      expect(button(`Review ${side.toLowerCase()}`)!.disabled).toBe(false);
+      type(box('perps-ticket-size'), '0.02');
+      expect(ticket().querySelector('[data-testid="venue-margin-short"]')).not.toBeNull();
+      type(box('perps-ticket-size'), '');
+    }
+  });
+
   it('with no position, the leverage set on the market gives the margin and the estimated cost before the review', () => {
     mockState.best = { bid: '59999.9', ask: '60000.1' };
     mockState.balances = [{ asset: 'USDC-PERP', free: '3000', locked: '0', total: '3000' }];

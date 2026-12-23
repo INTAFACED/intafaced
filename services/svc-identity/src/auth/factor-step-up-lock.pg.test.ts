@@ -20,6 +20,7 @@ import { createIdentityRouter } from '../router.js';
 import { createEnrollPasskeyRouter } from '../enroll-passkey-router.js';
 import { createUnenrollPasskeyRouter } from '../unenroll-passkey-router.js';
 import { createStepUpRouter } from '../step-up-router.js';
+import { createSecurityLockRouter } from '../security-lock-router.js';
 import { totp } from './totp.js';
 import { encodeCbor } from './cbor.js';
 import { b64urlEncode, buildAuthenticatorData, buildClientDataJSON, coseKeyFromJwk, type RegistrationResponseJSON } from './webauthn.js';
@@ -268,6 +269,45 @@ if (!available) {
     ).rejects.toMatchObject(precondition('identity.step_up_target'));
 
     expect(await stateOf(userId)).toEqual({ totp: false, credIds: [credentialId] });
+  });
+
+  // Catches: a thief on a signed-in device changing the password under a security lock, opening it without a fresh second step or before its wait, or moving its end; only a browser walk that no longer runs checked it.
+  it('a security lock stops a password change; opening it takes a fresh step-up and the whole wait, and locking again withdraws that', async () => {
+    const { userId, key } = await accountWithPasskey();
+    const c = await sessionCtx(userId, true);
+    const lock = createSecurityLockRouter(securityLock, securityStepUp).createCaller(c).securityLock;
+    const change = () =>
+      auth.changePassword({
+        userId,
+        sessionId: c.principal!.sid,
+        actor: VERIFIED_FACTOR,
+        currentPassword: 'correct horse battery staple',
+        newPassword: 'another long passphrase entirely',
+      });
+    const clientRequestId = randomUUID();
+
+    expect(await lock.set()).toMatchObject({ locked: true, unlocksAt: null });
+    await expect(change()).rejects.toMatchObject({ code: 'identity.security_locked' });
+    await expect(lock.requestUnlock({ clientRequestId })).rejects.toMatchObject(precondition('identity.step_up_required'));
+    expect(await lock.read()).toMatchObject({ locked: true, unlocksAt: null });
+
+    const stepUpApprovalId = await mintWithPasskey(
+      c,
+      key,
+      'identity.step_up.security_lock_unlock',
+      'account.securityLock.unlock',
+      clientRequestId,
+      { clientRequestId },
+    );
+    const asked = await lock.requestUnlock({ clientRequestId, stepUpApprovalId });
+    expect(Date.parse(asked.unlocksAt!) - Date.parse(asked.unlockRequestedAt!)).toBe(600_000);
+    expect(await new SecurityLock(db.sql, 0).requestUnlock(userId)).toMatchObject({ locked: true, unlocksAt: asked.unlocksAt });
+    await expect(change()).rejects.toMatchObject({ code: 'identity.security_locked' });
+    expect(await lock.set()).toMatchObject({ locked: true, unlocksAt: null, unlockRequestedAt: null });
+    expect(await lock.read()).toMatchObject({ locked: true, unlocksAt: null });
+
+    expect(await new SecurityLock(db.sql, 0).requestUnlock(userId)).toMatchObject({ locked: false });
+    await change();
   });
 
   it('refuses every add/remove passkey and TOTP enrol door with identity.security_locked while a security lock holds, even with valid step-ups', async () => {

@@ -170,7 +170,7 @@ export function WalletCard({
 }) {
   const { hideBalances } = usePreferences();
   const read = view.readable && held.state === 'read' ? held : null;
-  const amount = read ? num.cents(read.coin.amount) : '—';
+  const amount = read && read.held.coin !== null ? num.cents(read.held.coin) : '—';
   const { whole, cents } = splitNumber(amount);
   const coin = read?.coin.symbol ?? 'USDC';
   const gas = read?.gas.symbol ?? 'ETH';
@@ -207,7 +207,10 @@ export function WalletCard({
         foot={
           <>
             <span>
-              {gas} <span className="app-num app-mask">{hideBalances ? HIDDEN : read ? num.coin(read.gas.amount) : '—'}</span>
+              {gas}{' '}
+              <span className="app-num app-mask">
+                {hideBalances ? HIDDEN : read && read.held.gas !== null ? num.coin(read.held.gas) : '—'}
+              </span>
             </span>
             <span className="app-grow" />
             {status}
@@ -266,7 +269,7 @@ function HeldLine({ row, sub, cents = false, t }: { row: HeldRow; sub?: string; 
   const name = marketName(row.symbol);
   const unit = cents || row.valueUsd === null ? name : `≈ ${num.money(row.valueUsd)}`;
   return (
-    <li data-asset={row.symbol}>
+    <li data-asset={row.symbol} data-network={row.network}>
       <Row
         lead={<Coin asset={row.symbol} />}
         name={name}
@@ -310,6 +313,8 @@ export function InYourWallet({
   t: WalletT;
 }) {
   const { timeZone } = usePreferences();
+  const several = held.state === 'read' && [held.coin, held.gas, ...held.others].some((row) => row.network !== held.coin.network);
+  const on = (row: HeldRow, use?: string) => (several ? [use, row.network].filter(Boolean).join(' · ') : use);
   return (
     <Panel
       surface="ledger"
@@ -341,18 +346,18 @@ export function InYourWallet({
           />
         ) : (
           <Rows label={t('inWalletTitle')}>
-            <HeldLine row={held.coin} sub={t('tokenSub')} cents t={t} />
-            <HeldLine row={held.gas} sub={t('ethSub')} t={t} />
+            <HeldLine row={held.coin} sub={on(held.coin, t('tokenSub'))} cents t={t} />
+            <HeldLine row={held.gas} sub={on(held.gas, t('ethSub'))} t={t} />
             {held.others.map((row) => (
-              <HeldLine
-                key={`${row.network ?? ''}:${row.token}`}
-                row={row}
-                sub={row.network ? t('heldOn', { network: row.network }) : undefined}
-                t={t}
-              />
+              <HeldLine key={row.key} row={row} sub={on(row)} t={t} />
             ))}
           </Rows>
         )}
+        {view.readable && held.state === 'read' && held.unread.length > 0 ? (
+          <p role="status" className="app-pline" data-testid="wallet-home-unread">
+            {t('inWalletPartly', { what: held.unread.join(', ') })}
+          </p>
+        ) : null}
       </div>
     </Panel>
   );
@@ -739,7 +744,7 @@ export function RecentPanel({ moves, t }: { moves: WalletMoves; t: WalletT }) {
               <Row
                 lead={lead(MOVE_ICON[line.name])}
                 name={t(`recent_${line.name}`, { asset: marketName(line.asset) })}
-                sub={when(line.at)}
+                sub={line.sourceName ? `${when(line.at)} · ${line.sourceName}` : when(line.at)}
                 value={hideBalances ? HIDDEN : one ? amountOf(line) : `${amountOf(line)} ${marketName(line.asset)}`}
                 note={stateOf(line)}
                 trend={line.direction === 'in' && line.state === 'completed' ? 'gain' : undefined}
@@ -750,6 +755,7 @@ export function RecentPanel({ moves, t }: { moves: WalletMoves; t: WalletT }) {
           ))}
         </Rows>
       )}
+      {moves.state === 'read' && moves.unread.length > 0 ? <PLine>{t('recentPartly', { networks: moves.unread.join(', ') })}</PLine> : null}
     </Panel>
   );
 }

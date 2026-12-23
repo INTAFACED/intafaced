@@ -56,6 +56,7 @@ import {
   venueLiquidationAlertSchema,
   venueWithdrawalSchema,
   venueLeverageSchema,
+  venueOpeningRoomSchema,
   venuePublicFeesSchema,
   venueFeeTierSchema,
   venuePreviewSchema,
@@ -585,6 +586,12 @@ export function venueApi(api: ApiClient) {
     statementFile: (id: string) => api.rest(`/venue/statements/${encodeURIComponent(id)}/file`, venueStatementFileSchema, {}),
     leverage: (owner: string, symbol: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('leverage', '/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal),
+    /** Null where the browser doesn't read the exchange itself: nobody else has this figure newer than half an hour. */
+    openingRoom: async (owner: string, symbol: string, signal?: AbortSignal) => {
+      const reader = await walletReaderOf(api);
+      if (signal?.aborted) return authoredRefusal('aborted', { key: 'beforeDispatch' });
+      return reader ? reader.read('openingRoom', owner, asOf(venueOpeningRoomSchema.nullable()), symbol) : null;
+    },
     builderFeeApproval: (owner: string, signal?: AbortSignal, venueId?: string) =>
       read('/builder-fee-approval', asOf(decimalSchema), { owner, venueId }, signal),
     riskLimits: (symbol: string, signal?: AbortSignal) => read('/risk-limits', venueRiskLimitsSchema, { symbol }, signal),
