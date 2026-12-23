@@ -20,7 +20,6 @@ import type { ApiKeyList, ApiKeyRecord } from '@intafaced/contracts/api-keys';
 import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
 import { num } from '../../data';
 import { NO_FIGURE } from '../../shared/money';
-import { betaDropsLink } from '../../app/beta-links';
 import { navigate } from '../../app/location';
 import type { ApiResult } from '../../shared/api';
 import { useMounted } from '../../shared/outside';
@@ -1196,13 +1195,12 @@ function AfterCompromise({
   at: (iso: string) => string;
 }) {
   const reported = open.notes[0]?.createdAt ?? null;
-  const links = {
+  const links: Partial<Record<(typeof open.checklist)[number]['item'], string>> = {
     password: '/uc/safe#password',
     second_factor: '/uc/safe#authenticator',
     devices: '/uc/safe#devices',
     api_keys: '/uc/safe/api-keys',
-    addresses: '/uc/withdraw/address',
-  } as const;
+  };
   const done = 1 + open.checklist.filter((entry) => entry.doneAt !== null).length + (reported ? 1 : 0);
   return (
     <DeskPane
@@ -1216,7 +1214,7 @@ function AfterCompromise({
             key={item}
             mark={doneAt !== null}
             name={p(`case_${item}`)}
-            href={doneAt || betaDropsLink(links[item]) ? undefined : links[item]}
+            href={doneAt ? undefined : links[item]}
             what={doneAt ? at(doneAt) : p('toDo')}
             act={doneAt ? <StatusWord tone="done">{p('done')}</StatusWord> : undefined}
           />

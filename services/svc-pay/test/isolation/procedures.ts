@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { ISOLATION_TIER } from './control-seed.js';
 import {
   EVM_DESTINATION,
-  PROVIDER_TERMS_ID,
   MERCHANT_KEY_SCOPES,
   REGISTRY_NETWORK_ID,
   REGISTRY_VENUE_ID,
@@ -48,12 +47,7 @@ export const FOUNDER_PREFIXES = [
   'payHalts.history',
   'payHalts.operatorStatus',
   'payHalts.pendingClears',
-  'b2bRamp.founderStatus',
 ] as const;
-
-export const FOUNDER_FLAG_OFF: Readonly<Record<string, string>> = {
-  'b2bRamp.founderStatus': 'pay.b2b_ramp_off',
-};
 
 const NOBODY = ghost();
 const control = (over: Record<string, unknown> = {}) => ({
@@ -132,17 +126,6 @@ export const FOUNDER_INPUTS: Record<string, (w: World) => unknown> = {
   }),
   'founderAdmin.registries.preview': () => ({ registry: 'network', change: networkChange() }),
   'founderAdmin.registries.history': () => ({ registry: 'venue', limit: 10 }),
-  'founderAdmin.providerTerms.list': () => ({}),
-  'founderAdmin.providerTerms.history': () => ({ providerId: PROVIDER_TERMS_ID, limit: 10 }),
-  'founderAdmin.providerTerms.quote': () => ({ providerId: PROVIDER_TERMS_ID, assetCode: 'USD', amount: '100' }),
-  'founderAdmin.providerTerms.set': () => ({
-    providerId: `test-${randomUUID().slice(0, 8)}`,
-    fees: null,
-    rounding: null,
-    reserve: null,
-    expectedVersion: null,
-    reason: 'TEST isolation drill',
-  }),
   'founderAdmin.changes.submit': (w) => ({
     requestId: randomUUID(),
     merchantId: w.control.changeMerchantId,
@@ -752,33 +735,6 @@ export const MERCHANT_PROCS: MerchantProc[] = [
     input: (i) => ({ endpointId: i.endpointId, requestId: randomUUID(), since: new Date(Date.now() - 3_600_000).toISOString() }),
   },
   { path: 'merchantOps.webhooks.deliveries.attempts', scope: 'pay:read', own: 'ok', input: (i) => ({ deliveryId: i.deliveryId }) },
-  {
-    path: 'b2bRamp.status',
-    scope: 'pay:read',
-    own: 'service',
-    ownCause: 'pay.b2b_ramp_off',
-    input: (i) => ({ merchantId: i.merchantId }),
-  },
-  {
-    path: 'b2bRamp.credit',
-    scope: 'pay:write',
-    own: 'service',
-    ownCause: 'pay.b2b_ramp_off',
-    input: (i) => ({
-      merchantId: i.merchantId,
-      bankLineId: 'bank-line-1',
-      amount: '10.00',
-      asset: 'USD',
-      clientSettledAmount: '999999.00',
-    }),
-  },
-  {
-    path: 'b2bRamp.get',
-    scope: 'pay:read',
-    own: 'service',
-    ownCause: 'pay.b2b_ramp_off',
-    input: (i) => ({ creditId: i.paymentId }),
-  },
 ];
 
 export const keyCanCall = (p: MerchantProc): boolean => !p.sessionOnly && MERCHANT_KEY_SCOPES.includes(p.scope);

@@ -35,7 +35,7 @@ type Row = { symbol: string; token: string | null; amount: string };
 const holds = (chainId: number, rows: Row[]) => ({ ok: true, chainId, address: OWNER, block: '16', asOf: AS_OF, rows, unread: [] });
 const DOWN = { ok: false };
 const PRICES = { published: true, test: true, source: 'TEST', asOf: AS_OF, prices: [{ asset: 'USDC', usd: '1' }] };
-const VENUE = { asOf: AS_OF, rows: [], vaults: { read: false, detail: '', notOffered: true }, staking: { read: false, detail: '' } };
+const VENUE = { asOf: AS_OF, rows: [], vaults: { read: false, notOffered: true }, staking: { read: false, detail: '' } };
 const ARRIVED = {
   hash: `0x${'ab'.repeat(32)}`,
   timestamp: 1_766_404_800,

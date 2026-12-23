@@ -297,14 +297,6 @@ export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
     control: { kind: 'edge-module', module: 'token' },
   },
   {
-    id: 'mining.submitShare',
-    module: 'mining-pool',
-    method: 'POST',
-    path: '/api/mining/submitShare',
-    what: 'submit an observed share for ledger-backed PPLNS payout',
-    control: { kind: 'edge-module', module: 'mining-pool' },
-  },
-  {
     id: 'agents.session.open',
     module: 'agents',
     method: 'POST',

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
 import { useResource } from '../../shared/resource';
 import { useWhenSet } from '../../shared/outside';
-import { isHiddenPath } from '../../app/feature-registry';
 import { useApi, useSession } from '../session';
 import { MONEY_ARTICLE_ID, MoneyTerms, helpHref, kbArticleText, kbPlainText } from '../public';
 import { t as legacyText } from './copy';
@@ -11,6 +10,7 @@ import { EmptyNote, KitRead } from './volt-parts';
 import { deskCopy } from './support-desk-copy';
 import { HIDDEN_FEATURE_ARTICLES, KB_CATEGORIES, inKbCategory, kbCategoryCounts, type KbCategory } from './support-desk';
 import type { KbArticle } from './support-schemas';
+import { isPersonalText } from '@intafaced/contracts/personal-text';
 import { SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import { readRelated, sendArticleFeedback } from './support-calls';
 import { useSupportFields } from './support-fields';
@@ -52,12 +52,15 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
   const F = useSupportFields();
   const api = useApi(),
     { userId } = useSession();
-  const depositsHidden = isHiddenPath('/uc/recharge');
   const [carried] = useState(() => readDeskSearch(userId));
   const [draft, setDraft] = useState(carried),
     [search, setSearch] = useState(carried),
     [category, setCategory] = useState<KbCategory>('all');
-  const kb = useResource((signal) => api.call(SUPPORT_SEARCH_KB, { q: search, limit: 50 }, { signal }), `kb:${search}`);
+  const kb = useResource(
+    async (signal) =>
+      isPersonalText(search) ? { ok: true as const, data: [] } : api.call(SUPPORT_SEARCH_KB, { q: search, limit: 50 }, { signal }),
+    `kb:${search}`,
+  );
   useWhenSet(carried, (q) => keepDeskSearch(userId, q));
   const desktop = useAppProduct() === 'desktop';
   if (desktop)
@@ -72,7 +75,7 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
         searched={search !== ''}
         read={kb.resource}
         retry={kb.reload}
-        hidden={depositsHidden ? HIDDEN_FEATURE_ARTICLES : EMPTY}
+        hidden={HIDDEN_FEATURE_ARTICLES}
         onStartRequest={onStartRequest}
       />
     );
@@ -96,7 +99,7 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
       </form>
       <KitRead resource={kb.resource} retry={kb.reload}>
         {(rows) => {
-          const visible = rows.filter((row) => row.published !== false && !(depositsHidden && HIDDEN_FEATURE_ARTICLES.has(row.id)));
+          const visible = rows.filter((row) => row.published !== false && !HIDDEN_FEATURE_ARTICLES.has(row.id));
           if (visible.length === 0)
             return (
               <EmptyNote
@@ -132,7 +135,7 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
               </p>
               <div className="lt-stack" data-testid="support-articles">
                 {shown.map((row) => (
-                  <Article key={row.id} row={row} action={action} hiddenIds={depositsHidden ? HIDDEN_FEATURE_ARTICLES : EMPTY} />
+                  <Article key={row.id} row={row} action={action} hiddenIds={HIDDEN_FEATURE_ARTICLES} />
                 ))}
               </div>
               <F.Press tone="quiet" onClick={onStartRequest}>
@@ -146,7 +149,6 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
   );
 }
 
-const EMPTY: ReadonlySet<string> = new Set();
 function Article({ row, action, hiddenIds }: { row: KbArticle; action: KitAction; hiddenIds: ReadonlySet<string> }) {
   const copy = deskCopy.useCopy();
   const [opened, setOpened] = useState(false);

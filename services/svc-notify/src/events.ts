@@ -34,7 +34,6 @@ import {
   p2pEscrowRefunded,
   p2pEscrowReleased,
   p2pOfferPaused,
-  academyDiscussionPostDeleted,
   p2pRemarkCaseOpened,
   p2pTraderPosted,
   p2pTradeDisputed,
@@ -407,30 +406,6 @@ export async function subscribeNotificationEvents(
   );
 
   attachments.push(
-    await attach(
-      bus,
-      'academyDiscussionPostDeleted',
-      academyDiscussionPostDeleted.subject,
-      'notify-academy-discussion-post-deleted',
-      async (payload) => {
-        nakIfRetryable(
-          await notify.create({
-            userId: payload.authorId,
-            kind: 'academy.discussion_post.deleted',
-            titleKey: 'notify.academy.discussion_post.deleted.title',
-            bodyKey: 'notify.academy.discussion_post.deleted.body',
-            params: { count: String(payload.posts), course: payload.courseTitle, reason: payload.reason },
-            href: null,
-            severity: 'info',
-            sourceSubject: academyDiscussionPostDeleted.subject,
-            sourceIdempotencyKey: `${payload.eventId}:author`,
-          }),
-        );
-      },
-    ),
-  );
-
-  attachments.push(
     await attach(bus, 'p2pTraderPosted', p2pTraderPosted.subject, 'notify-p2p-trader-posted', async (payload) => {
       nakIfRetryable(
         await notify.create({
@@ -621,7 +596,7 @@ export async function subscribeNotificationEvents(
             requestId: payload.requestId,
             sequence: payload.sequence,
           },
-          href: `/pay/request/${payload.requestId}`,
+          href: null,
           severity: 'action',
           sourceSubject: personalRequestCreated.subject,
           sourceIdempotencyKey: `${payload.requestId}:${payload.sequence}`,
@@ -645,7 +620,7 @@ export async function subscribeNotificationEvents(
             requestId: payload.requestId,
             ledgerTxId: payload.ledgerTxId,
           },
-          href: `/pay/request/${payload.requestId}`,
+          href: null,
           severity: 'info',
           sourceSubject: personalRequestSettled.subject,
           sourceIdempotencyKey: payload.requestId,
@@ -849,7 +824,7 @@ export async function subscribeNotificationEvents(
             txHash: payload.txHash,
             ledgerTxId: payload.ledgerTxId,
           },
-          href: `/uc/recharge?asset=${encodeURIComponent(payload.assetId)}&network=${encodeURIComponent(payload.networkId)}`,
+          href: null,
           severity: 'info',
           sourceSubject: payDepositCreditPosted.subject,
           sourceIdempotencyKey: payload.depositId,

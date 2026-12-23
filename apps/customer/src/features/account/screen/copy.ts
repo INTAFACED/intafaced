@@ -8,7 +8,6 @@ const messages = {
   'Trading permissions': 'Trading permissions',
   Verification: 'Verification',
   Display: 'Display',
-  'Account ID': 'Account ID',
   'Copy account ID': 'Copy account ID',
   Copy: 'Copy',
   Copied: 'Copied',

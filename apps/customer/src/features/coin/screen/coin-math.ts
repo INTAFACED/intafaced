@@ -11,8 +11,14 @@ export interface Move {
   direction: Direction;
 }
 
+/** The candles from the first one that traded: the chart's line starts at its close. */
+export function drawnFrom(candles: readonly Candle[]): readonly Candle[] {
+  const first = candles.findIndex((candle) => !candle.filled);
+  return first < 0 ? [] : candles.slice(first);
+}
+
 export function moveSince(candles: readonly Candle[], price: Decimal | null): Move | null {
-  const base = candles[0]?.filled ? undefined : candles[0]?.o;
+  const base = drawnFrom(candles)[0]?.c;
   const from = dec(base);
   const to = dec(price);
   if (base === undefined || from === null || to === null) return null;
@@ -39,6 +45,19 @@ export function tickerMove(ticker: TickerRow | null): Move | null {
     changeRatio: decOrNull(ratio(diff, from)),
     direction: diff > 0n ? 'up' : diff < 0n ? 'down' : 'flat',
   };
+}
+
+/** The change over a span, for the figure at the top and the one on its button: from the first price of the line to its last. The price now can be the mark, which isn't on the line. */
+export function rangeMove(
+  candles: Loadable<Candle[]>,
+  rangeId: string,
+  ticker: TickerRow | null,
+): { move: Move | null; fromTicker: boolean } {
+  const drawn = candles.status === 'ready' ? drawnFrom(candles.data) : [];
+  const last = drawn.findLast((candle) => !candle.filled);
+  if (last) return { move: moveSince(drawn, last.c), fromTicker: false };
+  const move = rangeId === '1D' && candles.status !== 'empty' ? tickerMove(ticker) : null;
+  return { move, fromTicker: move !== null };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

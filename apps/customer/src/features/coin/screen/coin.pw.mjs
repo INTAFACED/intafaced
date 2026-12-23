@@ -126,7 +126,7 @@ test('loaded, 1440x900: the desk: the price with its keys, the day and the chart
   });
   expect(heroType.role).toMatch(/^\d+(\.\d+)?px\/\d+(\.\d+)?px$/);
   expect(heroType.figure).toBe(heroType.role);
-  await expect(page.getByTestId('change')).toContainText('1,812.40 (2.75%)');
+  await expect(page.getByTestId('change')).toContainText('492.40 (0.73%)');
   await expect(page.getByTestId('change')).toContainText('past 24 h');
   await expect(page.getByTestId('change').locator('[data-arrow="up"]')).toHaveCount(1);
   await expect(page.getByTestId('price-label')).toHaveText('Last trade price');
@@ -215,7 +215,7 @@ test('the day change holds on a 5-minute edge: the page and its candles keep one
   await mock(page, {}, { now: edge - 1 });
   await open(page);
   await ready(page);
-  await expect(page.getByTestId('change')).toContainText('1,812.40 (2.75%)');
+  await expect(page.getByTestId('change')).toContainText('492.40 (0.73%)');
 });
 
 test('your activity: none of this coin says so; a failed read says it failed, never none', async ({ page }) => {
@@ -341,6 +341,13 @@ test('range pills are a ToggleGroup: arrow keys move between them, Enter picks, 
   await open(page);
   await ready(page);
   const pill = (label) => page.getByTestId('coin-ranges').locator('button', { hasText: new RegExp(`^${label}$`) });
+  // Catches: the top and the chosen button giving two changes for one span, each worked out from its own source (#16842).
+  const agrees = async (label) => {
+    const beside = (await pill(label).locator('xpath=following-sibling::span').innerText()).replace(/^[+−-]/, '');
+    expect(beside).toMatch(/^[\d.]+%$/);
+    await expect(page.getByTestId('change')).toContainText(`(${beside})`);
+  };
+  await agrees('1D');
   await pill('1D').focus();
   await page.keyboard.press('ArrowRight');
   expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('1W');
@@ -348,13 +355,17 @@ test('range pills are a ToggleGroup: arrow keys move between them, Enter picks, 
   await expect(pill('1W')).toHaveAttribute('aria-pressed', 'true');
   await expect(pill('1D')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByTestId('change')).toContainText('past week');
+  await agrees('1W');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('change')).toContainText('past month');
+  await agrees('1M');
   await pill('3M').click();
   await expect(page.getByTestId('change')).toContainText('past 3 months');
+  await agrees('3M');
   await pill('1Y').click();
   await expect(page.getByTestId('change')).toContainText('past year');
+  await agrees('1Y');
   const asked = api.seen('ohlcv').filter((call) => call.symbol === 'BTC/USDT');
   const has = (timeframe, limit) => asked.some((call) => call.timeframe === timeframe && call.limit === limit);
   expect(has('5m', 288)).toBe(true);
@@ -365,6 +376,52 @@ test('range pills are a ToggleGroup: arrow keys move between them, Enter picks, 
   expect(asked.some((call) => call.timeframe === '1w')).toBe(false);
   await shot(page, 'simple-range-1y');
 });
+
+/** Trades in one interval of five, at only two prices, and the first interval opens at the other price than it closes at. */
+const quietCandles = ({ timeframe, limit }) => {
+  const step = { '5m': 300_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 }[timeframe];
+  const end = Math.floor(Date.now() / step) * step;
+  return Array.from({ length: limit }, (_, i) => i)
+    .filter((i) => i % 5 === 2)
+    .map((i, n) => {
+      const [open, close] = n % 2 ? ['60000.00', '60600.00'] : ['60600.00', '60000.00'];
+      return [end - (limit - 1 - i) * step, open, '60600.00', '60000.00', i + 5 >= limit ? '60600.00' : close, '1'];
+    });
+};
+for (const [kind, world] of [
+  ['hardly trades', () => ({ ohlcv: quietCandles })],
+  [
+    'trades all the time, its mark price a little off the last trade',
+    () => {
+      const prices = venueTickers();
+      prices.value['BTC-PERP'].mark = '91300';
+      return { venueMarketStates: venueMarketStates(), venueTickers: prices, venueChartMarkets: venueChartMarkets(), venueChartCandles };
+    },
+  ],
+]) {
+  // Catches: the top or a span's button counting from or to a price the line doesn't draw, and the line's end coloured from another start (#16842).
+  test(`a coin that ${kind}: on every span the top, its button and the line's first and last price agree`, async ({ page }) => {
+    await mock(page, world());
+    await open(page, '/coin/BTC');
+    await ready(page);
+    const chart = page.getByTestId('coin-chart');
+    for (const span of ['1D', '1W', '1M', '3M', '1Y']) {
+      const beside = page.getByTestId('coin-ranges').locator('.cn-return').filter({ hasText: span });
+      await beside.getByRole('button').click();
+      await expect(chart.getByRole('slider')).toBeVisible();
+      const closes = await chart
+        .locator('.app-scale__tables tbody tr')
+        .evaluateAll((rows) => rows.map((row) => row.cells[1].textContent.replaceAll(',', '').match(/\d+(?:\.\d+)?/)?.[0]).filter(Boolean));
+      const [first, last] = [Number(closes[0]), Number(closes.at(-1))];
+      expect(last).toBeGreaterThan(first);
+      const share = `${((last / first - 1) * 100).toFixed(2)}%`;
+      await expect(beside.locator('.app-num'), `${span} on its button`).toHaveText(`+${share}`);
+      const change = (last - first).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      await expect(page.getByTestId('change'), `${span} at the top`).toContainText(`${change} (${share})`);
+      await expect(chart.locator('.app-scale__wedge'), `the end of the line on ${span}`).toHaveClass(/app-gain/);
+    }
+  });
+}
 
 test('tooltips in the details open on keyboard focus', async ({ page }) => {
   await mock(page);

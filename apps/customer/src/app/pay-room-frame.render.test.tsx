@@ -56,8 +56,8 @@ const SHEETS = readdirSync('src/features/pay', { recursive: true, encoding: 'utf
   .filter((file) => file.endsWith('.css'))
   .map((file) => 'src/features/pay/' + file);
 
-describe('the merchant portal renders on the kit, outside the older wrapper', () => {
-  for (const path of ['/pay/merchant', '/pay/onboarding', '/pay/settings/profile']) {
+describe('the pay rooms render on the kit, outside the older wrapper', () => {
+  for (const path of ['/pay/developer']) {
     it(`${path} draws in .pay-room with no .legacy-room or .if-business around it`, async () => {
       const main = await open(path, '.pay-room');
       expect(main.querySelector('.legacy-room, .if-business')).toBeNull();

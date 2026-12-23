@@ -76,6 +76,18 @@ export const RECIPE_SOCKETS = {
     reason:
       '§13 — D26-P1-M2 premium placement fee recipe; amount required (no invent rates). No production service posts this; the marketplace service left the code until its turn (project-state decision PR #5314).',
   },
+  academyPurchase: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a course purchase recorded as our revenue at the wallet it was paid into. The academy service left the code (project-state decision PR #5485), so no production service posts this and svc-ledger grants it to nobody.',
+  },
+  academyPurchaseRefund: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — a course purchase given back from the wallet it was paid into. The academy service left the code (project-state decision PR #5485), so no production service posts this and svc-ledger grants it to nobody.',
+  },
   marketPurchase: {
     kind: 'socket',
     socket: '§13',

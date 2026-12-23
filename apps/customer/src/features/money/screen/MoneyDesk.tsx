@@ -4,6 +4,7 @@ import { div, formatAmount, parseAmount } from '@intafaced/money-math';
 import type { PartnerWithdrawable } from '..';
 import { WalletBar, type VenueUp } from '../../trade';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
+import { levelName, uiCopy } from '../../../shared/ui-copy';
 import { moneyCopy, assetName } from './copy';
 import { VALUATION_REFRESH_MS, vaultsUnavailable, type PartnerRead, type VenueRead } from './standing-data';
 import { noPartner, partlyRead } from './partner-read';
@@ -70,6 +71,7 @@ export function MoneyDesk(props: DeskProps) {
   const { t, standing, venue, valuation } = props;
   const { displayCurrency, hideBalances: hidden, timeZone } = usePreferences();
   const money = moneyCopy.useCopy();
+  const ui = uiCopy.useCopy().t;
   const partial = partlyRead(props);
   const holdings = useMemo(
     () => deskHoldings(standing, venue.data?.rows ?? null, valuation, partial ? null : standing.totalUsd),
@@ -124,7 +126,11 @@ export function MoneyDesk(props: DeskProps) {
                       {t('Incomplete')}
                     </p>
                   ) : props.partner.state === 'unread' && !hidden ? (
-                    <p className="money-desk__note">{t('Spending not opened')}</p>
+                    <p className="money-desk__note">
+                      {props.partner.gap
+                        ? t('Spending needs level', { level: levelName(ui, props.partner.gap.needs) })
+                        : t('Spending not opened')}
+                    </p>
                   ) : null}
                   {standing.parts
                     .filter((p) => !hidden && p.elsewhere.length > 0)
@@ -614,10 +620,7 @@ function Ready({
 }
 
 function DeskLinks({ t }: { t: T }) {
-  const links = [
-    ...(isHiddenPath('/uc/assets') ? [] : [{ href: '/uc/assets', label: t('Supported assets') }]),
-    ...(isHiddenPath('/uc/withdraw/address') ? [] : [{ href: '/uc/withdraw/address', label: t('Desk addresses') }]),
-  ];
+  const links = [...(isHiddenPath('/uc/assets') ? [] : [{ href: '/uc/assets', label: t('Supported assets') }])];
   if (links.length === 0) return null;
   return (
     <p className="money-desk__links">

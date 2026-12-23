@@ -858,14 +858,14 @@ describe('the account panel', () => {
     },
   });
 
-  it('shows the equity, today’s change exact, the value over a range, and what the account can still use', () => {
+  it('shows the equity and today’s change in cents, the value over a range, and what the account can still use', () => {
     state.polled[`perps-account-summary:${OWNER}`] = summary;
     state.polled[`perps-account-history:${OWNER}:day`] = history('day', ['1700', '1769.417'], ['-13240.583', '-13171.166']);
     state.polled[`perps-account-history:${OWNER}:week`] = history('week', ['1500', '1600', '1769.417'], ['0', '1']);
     render(<AccountInfo status={STATUS} owner={OWNER} />);
     const panel = host;
-    expect($('[data-testid="perps-account-equity"]')?.textContent).toBe('1,769.417 USDC');
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('+69.417 USDC (+4.08%) Today');
+    expect($('[data-testid="perps-account-equity"]')?.textContent).toBe('1,769.42 USDC');
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('+69.42 USDC (+4.08%) Today');
     expect($('[data-testid="perps-account-today"]')?.getAttribute('data-sign')).toBe('up');
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One day');
     expect(panel.querySelector('[data-testid="venue-test"]')).toBeNull();
@@ -924,7 +924,7 @@ describe('the account panel', () => {
     const readout = $('.lt-timeline-readout')!;
     expect(readout.textContent).toContain(HIDDEN_MASK);
     const text = host.textContent ?? '';
-    for (const figure of ['1,769.417', '1769.417', '69.417', '1,700', '1700']) expect(text).not.toContain(figure);
+    for (const figure of ['1,769.4', '1769.4', '69.4', '1,700', '1700']) expect(text).not.toContain(figure);
   });
 
   it('names the perpetual account it shows, its figures in USDC, never the venue account whole in USDC-PERP (#12978)', () => {
@@ -971,13 +971,13 @@ describe('the account panel', () => {
     expect(accountSheetHref('/trade/futures?open=account', false)).toBe('/trade/futures');
   });
 
-  it('today’s change is the P&L since 00:00 UTC of the series’ own last day, exact; no point near the start, no figure (#12971)', () => {
+  it('today’s change is the P&L since 00:00 UTC of the series’ own last day, in cents; no point near the start, no figure (#12971)', () => {
     const at = (time: string, value: string) => ({ at: `2026-12-01T${time}:00.000Z`, value });
     const yesterday = { at: '2026-11-30T09:00:00.000Z', value: '-99' };
     const of = (...value: { at: string; value: string }[]) => todayChange({ known: true, value });
-    expect(of(yesterday, at('00:00', '-13240.583'), at('12:00', '-13240.6'))).toBe('-0.017');
-    expect(of(yesterday, { at: '2026-11-30T22:40:00.000Z', value: '0.1' }, at('01:00', '0.2'), at('12:00', '0.3'))).toBe('0.2');
-    expect(of(yesterday, { at: '2026-11-30T22:00:00.000Z', value: '0.1' }, at('01:20', '0.2'), at('12:00', '0.3'))).toBe('0.1');
+    expect(of(yesterday, at('00:00', '-13240.583'), at('12:00', '-13240.6'))).toBe('-0.02');
+    expect(of(yesterday, { at: '2026-11-30T22:40:00.000Z', value: '0.1' }, at('01:00', '0.2'), at('12:00', '0.3'))).toBe('0.20');
+    expect(of(yesterday, { at: '2026-11-30T22:00:00.000Z', value: '0.1' }, at('01:20', '0.2'), at('12:00', '0.3'))).toBe('0.10');
     expect(of(yesterday, at('01:31', '0.2'), at('12:00', '0.3'))).toBeNull();
     expect(of({ at: '2026-11-30T22:29:00.000Z', value: '0.1' }, at('12:00', '0.3'))).toBeNull();
     expect(of(at('12:00', '5'))).toBeNull();

@@ -148,7 +148,7 @@ describe('merchant email templates', () => {
       expect(rendered.html).toContain('<!DOCTYPE html>');
       expect(rendered.html).toContain(`<a href="${rendered.href}">`);
       expect(rendered.text).toContain(rendered.href);
-      expect(rendered.href.startsWith('/pay/')).toBe(true);
+      expect(rendered.href).toBe('/home');
       expect(rendered.href).not.toContain('?');
       expect(rendered.href).not.toContain(CONFIRMED);
       expect(rendered.text).not.toContain(CONFIRMED);
@@ -229,7 +229,7 @@ describe('merchant email through the notify pipeline', () => {
     expect(money).toMatchObject({ status: 'sent' });
     expect(spy.sent).toHaveLength(1);
     expect(spy.sent[0]?.address).toBe(CONFIRMED);
-    expect(spy.sent[0]?.href).toBe('/pay/payments/pay-1');
+    expect(spy.sent[0]?.href).toBe('/home');
   });
 
   it('records notify.email_provider_unset when the email gateway is blank and does not call the transport', async () => {
@@ -291,7 +291,7 @@ describe('merchant email through the notify pipeline', () => {
     const eml = await readFile(join(dir, files[0]!), 'utf8');
     expect(eml).toContain('text/plain');
     expect(eml).toContain('text/html');
-    expect(eml).toContain('/pay/payouts/set-1');
+    expect(eml).toContain('/home');
     expect(eml).toContain(CONFIRMED);
     expect(eml).not.toContain(CANARY);
     const page = await inbox(h.notify);

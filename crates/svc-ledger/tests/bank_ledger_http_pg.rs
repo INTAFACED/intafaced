@@ -62,7 +62,7 @@ fn wired(custody_on: bool) -> Option<(TestDb, Arc<Kit>, LedgerHttp)> {
         &db,
         &Setup {
             mode: Some(Mode::Keypair),
-            services: &["svc-bank", "svc-academy"],
+            services: &["svc-bank", "svc-p2p"],
             custody_on,
         },
     ));
@@ -290,7 +290,7 @@ fn an_input_a_recipe_refuses_another_services_call_and_a_recipe_the_bank_may_not
         ("recipe", s("bankTransfer")),
         ("input", transfer_input("12.5")),
     ]);
-    let (status, reply) = k.keyed("svc-academy", "/trpc/postRecipe", &body);
+    let (status, reply) = k.keyed("svc-p2p", "/trpc/postRecipe", &body);
     assert_eq!(status, 403, "{}", reply.compact());
     assert_eq!(k.rows(&transfer_key()), 0);
 

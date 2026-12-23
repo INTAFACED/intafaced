@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { exposure } from '../../../shared/trace';
-import { equityAtRisk, holdingLines, nearestLiquidation, returnSince, spotHeld } from './coin-desk';
-import { coinMarkets, heldEverywhere, pickMarket, positionOf } from './coin-math';
+import { equityAtRisk, holdingLines, nearestLiquidation, spotHeld } from './coin-desk';
+import { coinMarkets, heldEverywhere, pickMarket, positionOf, rangeMove } from './coin-math';
 import type { Candle, Holding, Loadable, MarketRow, TickerRow } from './deps';
 
 describe('positionOf (J-portfolio-10 #4)', () => {
@@ -223,23 +223,19 @@ describe('the Coin room holding lines', () => {
 });
 
 describe('the change over each chart range', () => {
-  const DAY = 86_400_000;
-  const now = 400 * DAY;
-  const daily: Candle[] = Array.from({ length: 100 }, (_, i) => ({
-    t: now - (100 - i) * DAY,
-    o: '1',
-    h: '1',
-    l: '1',
-    c: String(50 + i),
-    v: '0',
-    filled: false,
-  }));
+  const candle = (t: number, o: string, c: string, filled = false): Candle => ({ t, o, h: o, l: c, c, v: '1', filled });
+  const read = (data: Candle[]): Loadable<Candle[]> => ({ status: 'ready', data, asOf: 0 });
 
-  // Catches: a return measured from the wrong candle, or invented for a range the history doesn't reach.
-  it('measures from the close a whole range ago, and says nothing when the history is shorter', () => {
-    expect(returnSince(daily, '160', 7, now)).toBe('0.118881118881118881');
-    expect(returnSince(daily, '160', 90, now)).toBe('1.666666666666666667');
-    expect(returnSince(daily, '160', 365, now)).toBeNull();
-    expect(returnSince(null, '160', 7, now)).toBeNull();
+  // Catches: a change measured from the first candle's open while the line starts at its close, so a coin that trades at two
+  // prices said 0.00% at the top beside a line that rose 1% (#16842); every source is a decimal string, so types accept any.
+  it('measures from the first price the line draws, never the open, the quiet start or the venue’s own day', () => {
+    const purr = ticker('4.5795', '4.5795');
+    const rows = [candle(1, '4.5795', '4.5342'), candle(2, '4.5342', '4.5795')];
+    expect(rangeMove(read(rows), '1D', purr)).toMatchObject({ move: { base: '4.5342', change: '0.0453' }, fromTicker: false });
+    expect(rangeMove(read([candle(0, '4.4', '4.4', true), ...rows]), '1D', purr).move?.base).toBe('4.5342');
+    const marked = rangeMove(read([...rows, candle(3, '4.5795', '4.5795', true)]), '1D', ticker('4.6', '4.5795')).move;
+    expect(marked).toMatchObject({ price: '4.5795', change: '0.0453', changeRatio: '0.009990737064972873' });
+    expect(rangeMove({ status: 'loading' }, '1D', purr)).toMatchObject({ move: { change: '0' }, fromTicker: true });
+    expect(rangeMove({ status: 'loading' }, '1W', purr).move).toBeNull();
   });
 });

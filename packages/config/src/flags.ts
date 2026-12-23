@@ -84,7 +84,7 @@ export const FLAG_REGISTRY: readonly FlagDef[] = [
   def('platform.open', 'identity', 'IV', 'Fully open registration', NOT_ENFORCED),
   def('token.tge', 'token', 'IV', 'TGE + listing', NOT_ENFORCED),
   def('token.staking', 'token', 'IV', 'Staking live', NOT_ENFORCED),
-  def('academy.tournament', 'academy', 'IV', 'Tournament engine', serviceEnv('svc-academy', 'ACADEMY_TOURNAMENT_ENABLED')),
+  def('academy.tournament', 'academy', 'IV', 'Tournament engine', NOT_ENFORCED),
 
   def('identity.seasonEngine', 'identity', 'V', 'Seasonal XP + ladders', NOT_ENFORCED),
   def('launch.limitedDrops', 'launch', 'V', 'Limited drops', NOT_ENFORCED),

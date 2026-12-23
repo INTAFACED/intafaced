@@ -24,7 +24,7 @@ async function card({ total, giftDaysAgo }: { total: string; giftDaysAgo: number
   const trade = { symbol: 'BTC-PERP', price: '90000', amount: '0.01', role: 'taker', venueFee: '0.5', builderFee: '0', feeAsset: 'USDC' };
   const fills = [
     { ...trade, fillId: 'open', side: 'buy', realisedPnl: null, filledAt: at(3) },
-    { ...trade, fillId: 'close', side: 'sell', realisedPnl: '-12.643261', filledAt: at(2) },
+    { ...trade, fillId: 'close', side: 'sell', price: '88735.6739', realisedPnl: '-12.643261', filledAt: at(2) },
   ];
   state.api = {
     balances: answer([{ asset: 'USDC-PERP', free: total, locked: '0', total }]),
@@ -68,5 +68,5 @@ it('says what was held seven days ago, or that it is not known, and never less t
   expect((await card({ total: '11.356739', giftDaysAgo: 20 })).cells).toEqual([['USDC', '25 USDC', '11.356739 USDC', '−13.643261 USDC']]);
   const missing = await card({ total: '9.356739', giftDaysAgo: 4 });
   expect(missing.cells).toEqual([['USDC', 'Not known', '9.356739 USDC', 'Not known']]);
-  expect(missing.note).toContain('didn’t list everything');
+  expect(missing.note).toContain('isn’t in the lists we read');
 });
