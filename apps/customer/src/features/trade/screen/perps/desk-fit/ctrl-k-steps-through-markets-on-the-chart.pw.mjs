@@ -42,6 +42,12 @@ test('desk at 1710x980: the arrows in ⌘K show each market on the chart, and Es
   expect(await marketDrawn(chart)).toBe('BTC-PERP');
   await picture(page, 'steps-to-eth');
 
+  await input.fill('eth');
+  await expect(row(page, 'ETH-PERP')).toHaveAttribute('aria-selected', 'true');
+  await input.press('ArrowDown');
+  await expect(row(page, 'Your Ethereum short')).toHaveAttribute('aria-selected', 'true');
+  await expect(preview.locator('input.chart-symbol'), 'a row that is no market leaves the chart where it is').toHaveValue('ETH-PERP');
+
   await input.fill('buy 1 eth');
   await expect(preview).toHaveCount(0);
   await input.fill('');

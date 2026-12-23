@@ -14,7 +14,11 @@ export function mayBeginAnAsk(typed: string): boolean {
   return /^[$@.\d]/.test(first) || BEGINS_AN_ASK.some((word) => word.startsWith(first));
 }
 
-/** Shows the chosen market row on the desk's chart: at once for an arrow or the pointer, and after a short rest for a name that is typed. */
+/**
+ * Shows the chosen market row on the desk's chart: at once for an arrow or the pointer, and after a short rest for a name that is typed.
+ * A row that is no market, and a name that is still being typed, leave the chart on the market it shows. An order that is asked for gives
+ * the desk its own chart back, because the answer is about that one.
+ */
 export function useStepsOnChart({
   on,
   typed,
@@ -31,6 +35,10 @@ export function useStepsOnChart({
   const [rested, setRested] = useState(typed);
   useTimeout(() => setRested(typed), rested === typed ? null : TYPED_RESTS_MS, typed);
   const named = rested === typed && typed !== openedWith && !mayBeginAnAsk(typed);
-  usePreviewOnDesk(on && !asks && (typed === '' || steppedIn === typed || named) ? market : null);
+  const [last, setLast] = useState<string | null>(null);
+  const names = typed === '' || steppedIn === typed || named ? market : null;
+  const shown = on && !asks ? (names ?? last) : null;
+  if (shown !== last) setLast(shown);
+  usePreviewOnDesk(shown);
   return () => setSteppedIn(typed);
 }

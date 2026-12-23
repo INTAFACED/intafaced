@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket } from '../../venue-api';
@@ -54,6 +54,7 @@ const candle = (hour: number, open: string, close: string) => ({
 let reads: Record<string, unknown>;
 let asked: string[];
 let failing: Set<string>;
+let spent: number | undefined;
 let chartMarketsRead: VenueMarketsRead;
 const LOADING = { status: 'loading' as const };
 const VENUE_OFF = { status: 'ready' as const, data: { kind: 'off' as const }, asOf: 0 };
@@ -113,6 +114,7 @@ beforeEach(() => {
   localStorage.clear();
   asked = [];
   failing = new Set();
+  spent = undefined;
   chartMarketsRead = { status: 'off' };
   sent.mockReset();
   reads = {
@@ -206,7 +208,7 @@ vi.mock('../chart/PriceChart', () => ({
 }));
 
 const onAlertAt = vi.fn();
-const draw = (testId = 'perps-chart') =>
+const draw = (testId = 'perps-chart', looksAt: Pick<ComponentProps<typeof PerpsChart>, 'preview' | 'day'> = {}) =>
   act(() =>
     root.render(
       <TestVenueProvider
@@ -216,7 +218,7 @@ const draw = (testId = 'perps-chart') =>
           if (failing.has(key))
             return {
               data: null,
-              failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+              failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down', retryAfterSeconds: spent },
               reload: vi.fn(),
             };
           const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
@@ -238,6 +240,7 @@ const draw = (testId = 'perps-chart') =>
             <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
               <DeskViewProvider value={{ hideBalances: false }}>
                 <PerpsChart
+                  {...looksAt}
                   market={BTC}
                   test
                   venueName="TEST Venue"
@@ -279,5 +282,16 @@ describe('the perp chart while a new range is read', () => {
     expect(byId('perps-chart').textContent).toContain('No chart from TEST Venue');
     expect(byId('perps-chart').textContent).toContain('TEST Venue isn’t answering');
     expect(byId('perps-chart').textContent).not.toContain('TEST down');
+  });
+
+  // Catches: the drawn chart of a market that is looked at in ⌘K emptied, with "No chart", once the reads that the venue allows are used up; only a real walk down the list on the beta showed it.
+  it('a market that is looked at keeps its drawn day while the venue’s reads are used up, and says that it reads again', () => {
+    spent = 7;
+    failing.add('venue-candles:BTC-PERP:5m');
+    draw('perps-chart', { preview: { rest: 'resting' }, day: [candle(1, '58000', '58500'), candle(2, '58500', '59000')] });
+    const words = byId('perps-chart-preview').textContent;
+    expect(byId('perps-chart-preview').querySelector('[data-testid="pc-host"]')).not.toBeNull();
+    expect(words).not.toContain('No chart');
+    expect(words?.split('Reading the venue again in a moment…')).toHaveLength(2);
   });
 });
