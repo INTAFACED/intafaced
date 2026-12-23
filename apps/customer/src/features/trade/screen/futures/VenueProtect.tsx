@@ -264,7 +264,7 @@ export function ProtectDialog({
     try {
       const create = () => connected(() => createThroughHolds(request));
       /** Until this one went out, whatever goes from here is the order that waited. After it, the person asks for something of their own. */
-      const once = waited?.asks() ? waited : null;
+      const once = waited?.went() ? null : waited;
       const name = request.clientOrderId;
       const created = await (once && rests !== 'venue'
         ? once.send(name, create, (answer) => !answer.ok && answer.reason !== 'uncertain')

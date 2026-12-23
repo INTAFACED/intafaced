@@ -297,6 +297,7 @@ describe('a waiting order goes out at most once', () => {
     const both = await Promise.all([one.yes(first), two.yes(second)]);
     expect(both.map(({ kind }) => kind).sort()).toEqual(['outcome', 'refused']);
     expect(await two.yes()).toEqual(no('trade.wait_answered'));
+    expect([one.waited.asks(), two.waited.asks()]).toEqual([false, false]);
     expect(await one.yes()).toEqual(no('trade.wait_answered'));
     expect(world.submit).toHaveBeenCalledTimes(1);
     expect(service.kept.answer).toBe('opened');

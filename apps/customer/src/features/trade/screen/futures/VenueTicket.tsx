@@ -452,12 +452,20 @@ export function Ticket({
   const [pointed, setPointed] = useState<{ stop: string; typed: string | null; changed: boolean; refused: Refused | null } | null>(null);
   const [resized, setResized] = useState<object | null>(null);
   const notices = useToastIfAny();
-  /** The waiting order in this ticket. It stays that order until it went out or the ticket is filled or cleared for another one. */
-  const waited = useRef<(WaitInReview & { symbol: string }) | null>(null);
+  /** The waiting order this ticket was filled with, as it was filled. Until it went out, or the ticket is filled or cleared again. */
+  const waited = useRef<{ order: WaitInReview; symbol: string; side: 'buy' | 'sell'; fill: TicketFill } | null>(null);
+  /** Null once the person made another order of it: that one is their own, and the waiting one still asks in the list. */
+  const waitedHere = (): WaitInReview | null => {
+    const held = waited.current;
+    if (!held || held.symbol !== market.symbol || held.side !== side || reduceOnly || ladder || draft.entersOn !== null) return null;
+    const { price, size: coins, whole } = held.fill;
+    const sameSize = whole?.value ? typedIn === 'quote' && draft.value === whole.value : typedIn === 'base' && typedSize === coins;
+    return sameSize && (price === undefined ? !priceTyped : priceTyped && typedPrice === price) ? held.order : null;
+  };
   /** Whatever the ticket sends for it leaves under one name, also when it goes in parts. A cancel or a fee is no part of it. */
   const once = (intent: VenueIntent, name = keyOf(intent, undefined)) => {
-    const order = waited.current;
-    if (order?.symbol !== market.symbol || natureOf(intent) === null) return {};
+    const order = natureOf(intent) === null ? null : waitedHere();
+    if (!order) return {};
     return { around: (send: () => Promise<ActionResult>) => order.send(name, send, surelyNotSent) };
   };
   const run: RunAction = (intent, opts) => sends(intent, { ...once(intent, opts?.actionKey), ...opts });
@@ -907,8 +915,9 @@ export function Ticket({
     void resizeReview();
   });
   useImperativeHandle(handle, () => ({
-    fill(on, { size: given, price: at, review: opens = true, whole, take, waited: order }) {
-      waited.current = order ? { ...order, symbol: market.symbol } : null;
+    fill(on, fill) {
+      const { size: given, price: at, review: opens = true, whole, take, waited: order } = fill;
+      waited.current = order ? { order, symbol: market.symbol, side: on, fill } : null;
       setWholeOrder(null);
       const mine = take?.pointed ? handTyped(ownDraft, side) : null;
       if (take && mine) {
@@ -1093,7 +1102,7 @@ export function Ticket({
     </>
   );
   function closedReview() {
-    if (waited.current?.symbol === market.symbol) waited.current.left();
+    waitedHere()?.left();
   }
   function leaveRenewal() {
     if (renewal.reading) request.current++;

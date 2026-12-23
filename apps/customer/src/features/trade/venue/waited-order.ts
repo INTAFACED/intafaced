@@ -13,8 +13,10 @@ type Refusal = Extract<ActionResult, { kind: 'refused' }>;
 export interface WaitedOrder {
   /** `name`: the order that leaves. The same one may be sent again: its own key keeps it one. */
   readonly send: <T>(name: string, send: () => Promise<T>, surelyNotSent: (answer: T) => boolean) => Promise<T | Refusal>;
-  /** Nothing of it is on its way and nothing went out, so it still asks. */
+  /** Nothing of it went out here or is on its way, and our service didn't say that it was answered elsewhere. */
   readonly asks: () => boolean;
+  /** It went out here, or may have. Whatever is sent after that is no part of it. */
+  readonly went: () => boolean;
 }
 
 export interface WaitInReview extends WaitedOrder {
@@ -28,7 +30,9 @@ export function waitedOrder(api: ApiClient, id: string, say: (words: WaitedWords
   const no = (words: WaitedWords, code: string): Refusal => ({ kind: 'refused', code, message: say(words), beforeWallet: true });
   /** The try our service gave it to, or may have. */
   let taken: string | null = null;
-  let went: string | null = null;
+  let wentAs: string | null = null;
+  /** Answered somewhere else, and that doesn't change any more. */
+  let over = false;
   let leaving = false;
 
   const giveBack = async (): Promise<boolean> => {
@@ -48,9 +52,11 @@ export function waitedOrder(api: ApiClient, id: string, say: (words: WaitedWords
   };
 
   return {
-    asks: () => !leaving && went === null,
+    asks: () => !leaving && !over && wentAs === null,
+    went: () => wentAs !== null,
     async send(name, send, surelyNotSent) {
-      if (went !== null) return went === name ? send() : no('Answered before', 'trade.wait_answered');
+      if (wentAs !== null && wentAs === name) return send();
+      if (over || wentAs !== null) return no('Answered before', 'trade.wait_answered');
       if (leaving) return no('Not taken', 'trade.wait_not_taken');
       leaving = true;
       try {
@@ -60,16 +66,17 @@ export function waitedOrder(api: ApiClient, id: string, say: (words: WaitedWords
         const answer = await takeWait(api, id, taken);
         if (answer === 'answered') {
           taken = null;
+          over = true;
           return no('Answered before', 'trade.wait_answered');
         }
         if (answer === 'unread') return no('Not taken', 'trade.wait_not_taken');
-        went = name;
+        wentAs = name;
         const said = await send();
-        if (surelyNotSent(said)) went = null;
+        if (surelyNotSent(said)) wentAs = null;
         return said;
       } finally {
         leaving = false;
-        if (went === null) void giveBackSoon();
+        if (wentAs === null) void giveBackSoon();
       }
     },
   };

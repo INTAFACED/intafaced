@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { movedOn } from '../../../../shared/asked-now';
 import { askDesk, deskAskWaiting, takeDeskAsk, type DeskAsk } from '../../../../shared/desk-ask';
+import { ToastProvider } from '@intafaced/ui/lit';
 import { forgetDeviceSessionKeys } from '../../../../shared/device-session-key';
 import { savePreferences } from '../../../../shared/preferences';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
@@ -213,20 +214,22 @@ function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
         }}
       >
         <TestSessionProvider value={{ api: { call: answered, ...venue.session }, userId: owner === null || venue.session ? 'u1' : null }}>
-          <AlertForm />
-          <VenueFuturesDesk
-            mode={{ mode: 'on', status: venue.status, reload: vi.fn() }}
-            symbol="BTC-PERP"
-            frame={(parts) => (
-              <>
-                <output data-testid="market-here">{parts.market.symbol}</output>
-                <button data-testid="choose-eth" onClick={() => parts.choose('ETH-PERP')} />
-                <DeskAsks parts={parts} />
-                <Keys parts={parts} bound={bound} />
-                {parts.ticket}
-              </>
-            )}
-          />
+          <ToastProvider closeLabel="Dismiss">
+            <AlertForm />
+            <VenueFuturesDesk
+              mode={{ mode: 'on', status: venue.status, reload: vi.fn() }}
+              symbol="BTC-PERP"
+              frame={(parts) => (
+                <>
+                  <output data-testid="market-here">{parts.market.symbol}</output>
+                  <button data-testid="choose-eth" onClick={() => parts.choose('ETH-PERP')} />
+                  <DeskAsks parts={parts} />
+                  <Keys parts={parts} bound={bound} />
+                  {parts.ticket}
+                </>
+              )}
+            />
+          </ToastProvider>
         </TestSessionProvider>
       </TestVenueProvider>,
     ),
@@ -1056,6 +1059,13 @@ describe('an order that waited is sent once, and closing its review is no answer
     await act(async () => open(testId)!.closest('dialog')!.querySelector<HTMLElement>('button[aria-label="Close dialog"]')!.click());
     await pass(10);
   };
+  const STILL_ASKS = 'Nothing was sent. This order still asks';
+  /** Goes back from whatever is open, without a yes. */
+  const leaveAll = async () => {
+    for (const no of document.querySelectorAll<HTMLElement>('dialog[open] button'))
+      if (['Close dialog', 'Back'].includes(no.getAttribute('aria-label') ?? no.textContent!)) await act(async () => no.click());
+    await pass(100);
+  };
   /** Our service's own rule: one try takes an order, and only that try can give it back. */
   const service = { answer: null as string | null, by: null as string | null };
   /** What reaches the exchange. */
@@ -1094,6 +1104,8 @@ describe('an order that waited is sent once, and closing its review is no answer
     expect(open(review)).not.toBeNull();
     await press(review, no);
     expect(open(review)).toBeNull();
+    await leaveAll();
+    expect(document.body.textContent).toContain(STILL_ASKS);
     expect(service.answer).toBeNull();
     expect(answered.mock.calls.filter(([record]) => record === NOTIFY_ANSWER_WAIT)).toEqual([]);
     expect(goes).not.toHaveBeenCalled();
@@ -1141,7 +1153,8 @@ describe('an order that waited is sent once, and closing its review is no answer
     expect(service.answer).toBeNull();
   });
 
-  // Catches: the same waiting order going out from a second tab, or another device, that still shows its review.
+  // Catches: the same waiting order going out from a second tab, or another device, that still shows its review; or that page saying
+  // afterwards that the order still asks.
   it.each<[string, DeskAsk, string, string, ('mark' | 'last')[]?]>([
     ['a close', WAITED, 'venue-close-review', 'Confirm close'],
     ['a stop the venue keeps', WAITED_STOP, 'protect-arm-review', 'Confirm exit order'],
@@ -1164,6 +1177,9 @@ describe('an order that waited is sent once, and closing its review is no answer
     expect(submit).not.toHaveBeenCalled();
     if (triggerSources.length === 0) expect(createProtection).not.toHaveBeenCalled();
     expect(service).toEqual({ answer: 'opened', by: 'another tab' });
+    await leaveAll();
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(document.body.textContent).not.toContain(STILL_ASKS);
   });
 
   it('a close with nothing left to close keeps asking until the person says no', async () => {
@@ -1198,6 +1214,29 @@ describe('an order that waited is sent once, and closing its review is no answer
     await press('venue-review', 'Add to long');
     expect(goes).toHaveBeenCalledTimes(2);
     expect(service.answer).toBe('opened');
+  });
+
+  // Catches: a ticket that can't send anything any more, because the order it was filled with was answered elsewhere.
+  it('another order typed over it is the person’s own', async () => {
+    const reviews = async (amount: string) => {
+      const field = ticketField('Size (BTC)');
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      act(() => {
+        set.call(field, amount);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => void field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+      await pass(10);
+      await press('venue-review', 'Add to long');
+    };
+    await ask(BUY);
+    Object.assign(service, { answer: 'opened', by: 'another tab' });
+    await press('venue-review', 'Add to long');
+    await reviews('0.1');
+    expect(goes).not.toHaveBeenCalled();
+    await reviews('0.2');
+    expect(goes).toHaveBeenCalledTimes(1);
+    expect(service).toEqual({ answer: 'opened', by: 'another tab' });
   });
 });
 
