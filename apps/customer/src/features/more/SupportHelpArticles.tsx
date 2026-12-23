@@ -11,6 +11,7 @@ import { EmptyNote, KitRead } from './volt-parts';
 import { deskCopy } from './support-desk-copy';
 import { HIDDEN_FEATURE_ARTICLES, KB_CATEGORIES, inKbCategory, kbCategoryCounts, type KbCategory } from './support-desk';
 import type { KbArticle } from './support-schemas';
+import { isPersonalText } from '@intafaced/contracts/personal-text';
 import { SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import { readRelated, sendArticleFeedback } from './support-calls';
 import { useSupportFields } from './support-fields';
@@ -57,7 +58,11 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
   const [draft, setDraft] = useState(carried),
     [search, setSearch] = useState(carried),
     [category, setCategory] = useState<KbCategory>('all');
-  const kb = useResource((signal) => api.call(SUPPORT_SEARCH_KB, { q: search, limit: 50 }, { signal }), `kb:${search}`);
+  const kb = useResource(
+    async (signal) =>
+      isPersonalText(search) ? { ok: true as const, data: [] } : api.call(SUPPORT_SEARCH_KB, { q: search, limit: 50 }, { signal }),
+    `kb:${search}`,
+  );
   useWhenSet(carried, (q) => keepDeskSearch(userId, q));
   const desktop = useAppProduct() === 'desktop';
   if (desktop)
