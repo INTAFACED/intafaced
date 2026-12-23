@@ -1018,6 +1018,14 @@ export interface UserVenueSession {
   readonly offHoursRule: MaybeKnown<string>;
   /** Present when the session is worked out from hours the market's operator publishes, and not reported live by the venue. */
   readonly schedule?: { readonly publishedBy: string; readonly covers: 'stocks' | 'indices' | 'commodities' | 'currencies' };
+  /** The weekend or holiday that runs now, or the next one: a day or longer without an outside price. Null when it isn't published. */
+  readonly longClose?: {
+    readonly closesAt: Date;
+    readonly reopensAt: Date | null;
+    /** How far the price may move from the last outside price in that time, and how often that band may itself move each way. */
+    readonly bandBps: number;
+    readonly bandMoves: number;
+  } | null;
 }
 
 export interface UserVenueMarginAccountRule {
