@@ -595,6 +595,12 @@ describe('the stop its owner asked for', () => {
     const close = { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } as const;
     for (const draft of [buy(), close]) expect(await tab.review(draft)).toMatchObject({ refused: 'next.market_cancel_only' });
   });
+
+  it('passes on what our service refuses, in its words', async () => {
+    const w = world();
+    w.state.preview = { code: 'identity.account_frozen', message: 'your account is frozen' };
+    expect(await w.tab().review(buy())).toEqual({ refused: 'identity.account_frozen', words: 'Your account is frozen.' });
+  });
 });
 
 describe('a close', () => {

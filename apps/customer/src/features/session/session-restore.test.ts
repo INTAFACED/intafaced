@@ -178,6 +178,42 @@ describe('session controller', () => {
     expect(outage.controller.getState().session?.accessToken).toBe('t8');
     outage.controller.stop();
   });
+  it('a tab that slept past its token refreshes on the 401 instead of signing out; a refused refresh still signs out', async () => {
+    const slept = build((_call, n) => ok(session('t' + n, 60_000)));
+    await slept.controller.start();
+    vi.setSystemTime(nowMs() + 30 * 60_000);
+    slept.controller.unauthorized('t1');
+    expect(slept.controller.getState().session?.accessToken).toBe('t1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(slept.calls).toHaveLength(2);
+    expect(slept.controller.getState().session?.accessToken).toBe('t2');
+    slept.controller.unauthorized('t1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(slept.calls).toHaveLength(2);
+    slept.controller.stop();
+
+    const offline = build((_call, n) =>
+      n === 1 ? ok(session('t1', 60_000)) : n <= 3 ? new Response('', { status: 503 }) : ok(session('t' + n)),
+    );
+    await offline.controller.start();
+    await vi.advanceTimersByTimeAsync(31_050);
+    expect(offline.calls).toHaveLength(3);
+    vi.setSystemTime(nowMs() + 60_000);
+    offline.controller.unauthorized('t1');
+    expect(offline.controller.getState().session?.accessToken).toBe('t1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(offline.calls).toHaveLength(4);
+    expect(offline.controller.getState().session?.accessToken).toBe('t4');
+    offline.controller.stop();
+
+    const ended = build((_call, n) => (n === 1 ? ok(session('t1', 60_000)) : refusal(401, 'auth.session_invalid')));
+    await ended.controller.start();
+    vi.setSystemTime(nowMs() + 30 * 60_000);
+    ended.controller.unauthorized('t1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended.controller.getState().session).toBeNull();
+    ended.controller.stop();
+  });
   it('logout drops the trading-session key this tab holds (J-wallet-22 #8): nothing on the device signs with it after', async () => {
     const m = new Map<string, string>([
       ['intafaced.venue-session-key:u-1', '{"address":"0x1"}'],
@@ -416,6 +452,39 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     controller.stop();
   });
 
+  it('switching back while a re-entry is in flight wins, and a failed switch-back keeps the timer armed', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { controller, tab } = build(
+      (n) => ok(session('main' + n, 60_000)),
+      async (main) => {
+        if (main.accessToken !== 'main1') await gate;
+        return asked(main);
+      },
+    );
+    await controller.start();
+    await controller.enterSubAccount(SUB);
+    await vi.advanceTimersByTimeAsync(SILENT);
+    const leaving = controller.leaveSubAccount();
+    release();
+    await leaving;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.getState().session).toMatchObject({ accessToken: 'main3' });
+    expect(controller.getState().session?.subAccountId).toBeUndefined();
+    expect(tab.value).toBeNull();
+    controller.stop();
+
+    const down = build((n) => (n === 1 ? ok(session('main1', 60_000)) : new Response('', { status: 503 })));
+    await down.controller.start();
+    await down.controller.enterSubAccount(SUB);
+    expect((await down.controller.leaveSubAccount()).kind).toBe('unavailable');
+    expect(down.controller.getState().session).toMatchObject({ accessToken: 'sub-of-main1', subAccountId: SUB });
+    const before = down.calls.length;
+    await vi.advanceTimersByTimeAsync(SILENT);
+    expect(down.calls.length).toBeGreaterThan(before);
+    down.controller.stop();
+  });
+
   it('signing out while switching: nothing is switched and the late answer is dropped', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -469,6 +538,18 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     expect(someoneElse.controller.getState()).toMatchObject({ session: { accessToken: 'main1' }, notice: null });
     expect(tab.value).toBeNull();
     someoneElse.controller.stop();
+  });
+
+  it('switching back or signing out forgets the sub-account', async () => {
+    const { controller, tab } = build((n) => ok(session('main' + n)));
+    await controller.start();
+    await controller.enterSubAccount(SUB);
+    await controller.leaveSubAccount();
+    expect(tab.value).toBeNull();
+    await controller.enterSubAccount(SUB);
+    await controller.logout();
+    expect(tab.value).toBeNull();
+    controller.stop();
   });
 });
 

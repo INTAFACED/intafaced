@@ -1,6 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { venueAccountSummarySchema } from '@intafaced/contracts/trade-venue-door';
-import { retryAsk, sendVenueWithdrawal, withdrawKey, withdrawWays, arrivesOf, defaultWay, type WithdrawAsk } from './move-flow';
+import {
+  followDeposit,
+  followWithdrawal,
+  retryAsk,
+  sendVenueWithdrawal,
+  withdrawKey,
+  withdrawWays,
+  arrivesOf,
+  defaultWay,
+  type WithdrawAsk,
+} from './move-flow';
 
 const OWNER = '0xAbCdEf0000000000000000000000000000000001';
 const ASK: WithdrawAsk = {
@@ -119,6 +129,62 @@ describe('invariant: a retry never builds a new withdrawal key', () => {
     }
     {
       expect(withdrawKey(OWNER, 1762678800000)).toBe('venue-withdraw:0xabcdef0000000000000000000000000000000001:1762678800000');
+    }
+  });
+});
+
+describe('following', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1762678800000);
+  });
+  afterEach(() => vi.useRealTimers());
+  const opts = (onRecord = vi.fn()) => ({
+    pause: async () => {},
+    every: () => 1,
+    until: Number.MAX_SAFE_INTEGER,
+    alive: () => true,
+    onRecord,
+  });
+
+  // Catches: a follow loop that stops early, runs past the sheet closing or its deadline, or misses a deposit whose hash differs in case, so the receipt shows a wrong or no record; timing and case are invisible to types and untested elsewhere.
+  it('follows a withdrawal and a deposit to their records, stopping on settle, close or deadline', async () => {
+    {
+      const reads = [Promise.reject(new Error('down')), null, { status: 'pending' }, { status: 'completed' }, { status: 'never' }];
+      const read = vi.fn(async () => reads.shift() as never);
+      const onRecord = vi.fn();
+      const last = await followWithdrawal(read, 'n1', opts(onRecord));
+      expect(last).toEqual({ status: 'completed' });
+      expect(read).toHaveBeenCalledTimes(4);
+      expect(onRecord).toHaveBeenCalledTimes(2);
+    }
+    {
+      let open = true;
+      const read = vi.fn(async () => {
+        open = false;
+        return { status: 'pending' } as never;
+      });
+      const last = await followWithdrawal(read, 'n1', { ...opts(), alive: () => open });
+      expect(last).toBeNull();
+      expect(read).toHaveBeenCalledTimes(1);
+    }
+    {
+      const last = await followWithdrawal(async () => ({ status: 'pending' }) as never, 'n1', { ...opts(), until: 0 });
+      expect(last).toBeNull();
+    }
+    {
+      const lists = [
+        null,
+        [{ txHash: '0xOTHER', status: 'credited' }],
+        [{ txHash: '0xABC', status: 'confirming' }],
+        [{ txHash: '0xabc', status: 'credited' }],
+      ];
+      const read = vi.fn(async () => lists.shift() as never);
+      const onRecord = vi.fn();
+      const last = await followDeposit(read, '0xAbC', { ...opts(onRecord), every: 1 });
+      expect(last).toMatchObject({ status: 'credited' });
+      expect(read).toHaveBeenCalledTimes(4);
+      expect(onRecord).toHaveBeenCalledTimes(2);
     }
   });
 });

@@ -124,3 +124,22 @@ it('asked to pay in a token it cannot send, it says so without an address and le
   expect(form().textContent).toContain('You were asked to pay in a token that can’t be sent from here.');
   expect(form().textContent).not.toContain('00ee');
 });
+
+// Catches: a send the network is sure to refuse offered as if it could go, ending in "the wallet could not complete the request"; only a live balance tells.
+it('a wallet with no coin for the network fee is told so before Review, and shown the way that needs none', async () => {
+  usdc = 250_000_000n;
+  eth = 0n;
+  await open(`?to=${FRIEND}&pick=${DEPOSIT.token}`);
+  await type(0, '100');
+  expect(review().disabled).toBe(true);
+  expect(form().textContent).toContain('This wallet holds no ETH on Arbitrum Sepolia.');
+  expect(form().querySelector('a')?.getAttribute('href')).toBe('/wallet/venue');
+});
+
+// Catches: every token the app's pools trade listed for a person who holds none of them, so the one they hold is hard to find.
+it('a pool token the wallet holds none of is not offered', async () => {
+  chainId = 84532;
+  pooled = 0n;
+  await open('', 3);
+  expect(options()).toEqual(['Choose a token', 'ETH · 0.5', 'ETH · balance not known', 'USDC · balance not known']);
+});
