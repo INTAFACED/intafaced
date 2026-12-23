@@ -226,6 +226,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
   const results = async () =>
     (await ownAgentResults({ venue, allowances, plans: store, events: store, now: () => clock }, person, [AGENT])).agents[0]!;
 
+  const GRID: OwnAgentRules = { kind: 'grid', base: 'BTC', lower: '58000', upper: '62000', grids: 2, perGrid: '20' };
   const DCA: OwnAgentRules = { kind: 'dca', base: 'BTC', amount: '20', every: 'daily' };
 
   // Catches: the switch read only before the quote: the order signs after the pause, and its allowance stays held.
@@ -281,6 +282,18 @@ describe('what a trading agent does by itself (TEST venue)', () => {
       asked: expect.any(String),
       left: expect.any(String),
     });
+  });
+
+  // Catches: Stop leaving the plan due, so the next pass still trades, or new rules saved over a plan that is running.
+  it('a stopped agent sends nothing more, and its rules cannot change under it while it runs', async () => {
+    await running(DCA);
+    await expect(plans.save(person, { agentId: AGENT, planId: uuid('97a'), rules: GRID }, 'DE')).rejects.toMatchObject({
+      code: 'agents.plan_running',
+    });
+    expect((await plans.stop(person, AGENT)).status).toBe('stopped');
+    later(86_400_000);
+    await plans.tick();
+    expect(await fills()).toEqual([]);
   });
 });
 

@@ -16,10 +16,12 @@ import {
   type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
+import { venueStatusSchema } from '@intafaced/contracts/trade-venue-door';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryEntryExitStore } from './entry-exit-store.js';
 import { VenueEntryExits } from './entry-exits.js';
+import { stopWorstPrice } from './close-slippage.js';
 import { FixedFeeSaver } from './fee-saver-client.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
@@ -320,6 +322,20 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
     expect(await t.store.find(t.person.userId, t.base)).toBeNull();
   });
 
+  // Catches: signing an exit at a price the review never showed, or one the venue fires or refuses the moment the entry fills; the
+  // venue answers both only after the entry has filled.
+  it.each([
+    ['a stop above the mark of a long', {}, { stop_loss: '3050' }, 'trade.protection_wrong_side'],
+    ['a target below the mark of a long', {}, { take_profit: '2900' }, 'trade.protection_wrong_side'],
+    ['a stop above the limit a long waits at', { ...LIMIT, price: a('2800') }, { stop_loss: '2850' }, 'trade.protection_wrong_side'],
+  ] as const)('%s is refused before anything is signed', async (_what, entry, at, code) => {
+    const t = await trader();
+    await expect(t.door.prepare(t.person, { owner: t.owner, signer: t.bySession, intent: group(t.base, entry, at) })).rejects.toMatchObject(
+      { code },
+    );
+    expect(await t.store.find(t.person.userId, t.base)).toBeNull();
+  });
+
   // Catches: the worst price of an exit changed between review and signature, by our setting or by the app, and signed unseen.
   it('an exit whose worst price is not the one our tolerance gives is refused: review it again', async () => {
     const t = await trader();
@@ -346,6 +362,31 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       reused: true,
       prepared: { digest: made.prepared.digest },
     });
+  });
+
+  // Catches: a stop shown as armed that protects nothing, because the order it was signed with only made a position smaller; the
+  // venue takes it, and only what it would close shows it.
+  it('an order that only makes a position smaller takes no exits, and one that turns it round does', async () => {
+    const t = await trader();
+    await t.wallets(plain({ clientOrderKey: `${t.base}-held` }));
+    const short = (size: string) => {
+      const { orders, ...rest } = group(t.base, { side: 'sell', price: a('2990'), amount: a(size) }, {});
+      const [entry] = orders;
+      const exit = plain({
+        amount: a(size),
+        price: stopWorstPrice('buy', { from: a('3150'), tick: a('0.1'), closeSlippageBps: CLOSE_BPS }),
+        reduceOnly: true,
+        clientOrderKey: `${t.base}:stop_loss`,
+        parentClientOrderKey: entry!.clientOrderKey,
+        trigger: { role: 'stop_loss', source: 'mark', price: a('3150') },
+      });
+      return { ...rest, orders: [entry!, exit] };
+    };
+    for (const size of ['0.4', '1'])
+      await expect(t.enter(short(size))).rejects.toMatchObject({ code: 'trade.venue_exits_protect_nothing', status: 400 });
+    expect(await t.position()).toMatchObject({ side: 'long', size: a('1') });
+    expect((await t.enter(short('2'))).outcome).toMatchObject({ accepted: true });
+    expect(await t.position()).toMatchObject({ side: 'short', size: a('1') });
   });
 
   describe('an answer that never came', () => {
@@ -422,6 +463,29 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       ]);
     });
 
+    // Catches: a changed price silently dropping the exits the trader reviewed: the venue does not say whether a change keeps them.
+    it('is not changed while the venue holds its exits: refused in words, nothing sent', async () => {
+      const t = await trader();
+      await waiting(t);
+      sim.declareAmendsInPlace(true);
+      try {
+        const actionKey = `change:${t.base}`;
+        const intent = {
+          kind: 'amend_order' as const,
+          symbol: ETH,
+          venueClientOrderId: venueClientOrderId(sim.venue.id, `${t.base}:entry`),
+          amount: a('0.5'),
+          price: a('3000'),
+        };
+        await expect(t.door.prepare(t.person, { owner: t.owner, signer: t.byWallet, actionKey, intent })).rejects.toMatchObject({
+          code: 'trade.venue_order_holds_exits',
+          status: 409,
+        });
+      } finally {
+        sim.declareAmendsInPlace(false);
+      }
+    });
+
     // Catches: a waiting exit counted as the stop that stays, so the only real stop could be cancelled without a word.
     it('an exit that still waits is no stop: the only standing stop is not cancelled without asking', async () => {
       const t = await trader();
@@ -473,6 +537,31 @@ describe('an entry that waits for its price: a breakout or a touch the venue hol
       ...over,
     });
   const at = (price: string, role: 'stop_loss' | 'take_profit') => ({ trigger: { role, source: 'mark' as const, price: a(price) } });
+
+  // Catches: an order the trader meant for later filling at once, a worst price past the owner's cap, or an old venue asked for what
+  // it can't hold; every one is a valid order on its own, so only a check against the mark and the venue stops it.
+  it('refused before anything is signed, with the reason', async () => {
+    const t = await trader();
+    const refused = async (over: Partial<PlaceUserOrderIntent>, expected: Record<string, unknown>, by = t) => {
+      const intent = waits(by, over);
+      await expect(by.door.prepare(by.person, { owner: by.owner, signer: by.bySession, intent })).rejects.toMatchObject(expected);
+      await expect(by.door.preview(by.person, by.owner, intent)).rejects.toMatchObject(expected);
+    };
+    const now = { code: 'trade.venue_entry_fires_now', status: 409 };
+    await refused(
+      { ...at('2900', 'stop_loss'), price: a('2914.5') },
+      { ...now, message: expect.stringContaining('must be above the mark price') },
+    );
+    await refused(at('3100', 'take_profit'), { ...now, message: expect.stringContaining('must be below the mark price') });
+    await refused({ side: 'sell', ...at('3000', 'stop_loss'), price: a('2985') }, now);
+    await refused({ price: a('3115.6') }, { code: 'trade.venue.price_outside_protection' });
+    await refused({ price: a('3099') }, { code: 'trade.venue_request_invalid' });
+    sim.declareEntersOnTrigger(false);
+    const elsewhere = await trader();
+    await refused({}, { refusal: { code: 'not_offered', detail: expect.stringContaining('not offered by this venue') } }, elsewhere);
+    expect(venueStatusSchema.parse(encodeVenueWire(await elsewhere.door.status()))).toMatchObject({ entersOnTrigger: false });
+    expect(await t.store.find(t.person.userId, `${t.base}:entry`)).toBeNull();
+  });
 
   // Catches: a crash or a lost answer between the signature and the venue leaving a breakout nobody can see, or placing a second one:
   // the venue would hold both, and both would fire. Nothing is locked while it waits, so no money is stranded at any of these points.

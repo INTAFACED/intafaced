@@ -223,6 +223,32 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     expect((await position()).margin).toBe(add(start.margin, a('10')));
   });
 
+  it('sends nothing before the venue lists the agent permission, or while the account is frozen', async () => {
+    await isolatedLong();
+    const start = await position();
+    const level = sub(start.withResult, a('20'));
+    const v = await engine.set(person, {
+      owner,
+      symbol: ETH,
+      triggerLevel: formatAmount(level),
+      amountEach: '10',
+      cap: '50',
+      permissionCap: '50',
+    });
+    expect(v.permission?.approved).toBe(false);
+    await marginTo(sub(level, a('1')));
+    expect(await engine.tick()).toEqual({ sent: 0 });
+    expect(store.rows).toHaveLength(0);
+
+    await engine.submitPermission(person, { owner, symbol: ETH, actionKey: v.next!.actionKey, signature: await signed(v.next!) });
+    freeze.frozenUsers.add(person.userId);
+    expect(await engine.tick()).toEqual({ sent: 0 });
+    expect(store.rows).toHaveLength(0);
+    freeze.frozenUsers.delete(person.userId);
+    expect(await engine.tick()).toEqual({ sent: 1 });
+    expect((await position()).margin).toBe(add(start.margin, a('10')));
+  });
+
   it('keeps a signed top-up with no definite venue outcome in sending on freeze or key stop so the permission cap is never exceeded', async () => {
     await isolatedLong();
     const start = await position();
