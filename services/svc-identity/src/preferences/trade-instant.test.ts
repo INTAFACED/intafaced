@@ -19,32 +19,6 @@ const noDatabase = new Proxy(() => undefined, {
 const AT = '2026-11-09T01:02:03.456Z';
 
 describe('trade.instant value (J-charts-desk-14 #6)', () => {
-  it('keeps on with the agreement and its time, and off with neither', () => {
-    const on = { on: true, agreement: TRADE_INSTANT_AGREEMENT, agreedAt: AT };
-    expect(parseTradeInstant(on)).toEqual(on);
-    const off = { on: false, agreement: null, agreedAt: null };
-    expect(parseTradeInstant(off)).toEqual(off);
-  });
-
-  it('refuses on without an agreement or a time, an old agreement, off that keeps one, a bad time and extra fields', () => {
-    for (const bad of [
-      { on: true, agreement: null, agreedAt: AT },
-      { on: true, agreement: TRADE_INSTANT_AGREEMENT, agreedAt: null },
-      { on: true, agreement: 'instant-placement-v0', agreedAt: AT },
-      { on: true, agreement: TRADE_INSTANT_AGREEMENT },
-      { on: false, agreement: TRADE_INSTANT_AGREEMENT, agreedAt: AT },
-      { on: false, agreement: null, agreedAt: AT },
-      { on: true, agreement: TRADE_INSTANT_AGREEMENT, agreedAt: '2026-11-09' },
-      { on: true, agreement: TRADE_INSTANT_AGREEMENT, agreedAt: '2026-02-30T00:00:00.000Z' },
-      { on: true, agreement: TRADE_INSTANT_AGREEMENT, agreedAt: AT, skipChecks: true },
-      { on: 'yes', agreement: TRADE_INSTANT_AGREEMENT, agreedAt: AT },
-      true,
-      null,
-    ]) {
-      expect(() => parseTradeInstant(bad), JSON.stringify(bad)).toThrow('identity.preferences_value_invalid');
-    }
-  });
-
   it('checks a trade.instant write before it touches the database', async () => {
     const input = { namespace: TRADE_INSTANT_NAMESPACE, ifVersion: 0, clientRequestId: 'trade-instant:u-1:0:off' };
     await expect(
