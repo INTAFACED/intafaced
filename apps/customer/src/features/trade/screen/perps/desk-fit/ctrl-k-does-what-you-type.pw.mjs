@@ -119,10 +119,15 @@ test('the buy form stands as it was approved, and its Actions menu opens over it
   const middle = (box) => box.y + box.height / 2;
   const label = await form.locator('.finder-form__label').first().boundingBox();
   expect(Math.abs(middle(label) - middle(field)), 'Amount stands on its field’s line').toBeLessThanOrEqual(1);
-  for (const fact of await form.locator('.finder-form__facts [data-line]').all()) {
-    const [name, value] = [await fact.locator('dt').boundingBox(), await fact.locator('dd').boundingBox()];
-    expect(Math.abs(middle(name) - middle(value)), 'each name stands on its value’s line').toBeLessThanOrEqual(2);
-  }
+  // Both ends of a line are measured at one instant: a fact that arrives in between moves the lines below it.
+  const apart = await form.locator('.finder-form__facts [data-line]').evaluateAll((facts) =>
+    facts.map((fact) => {
+      const middle = (box) => box.y + box.height / 2;
+      return Math.abs(middle(fact.querySelector('dt').getBoundingClientRect()) - middle(fact.querySelector('dd').getBoundingClientRect()));
+    }),
+  );
+  expect(apart.length, 'the form shows its facts').toBeGreaterThan(0);
+  expect(Math.max(...apart), 'each name stands on its value’s line').toBeLessThanOrEqual(2);
   await picture(page, 'form-1440');
   await page.keyboard.press('Control+k');
   const menu = form.locator('.finder-actions');

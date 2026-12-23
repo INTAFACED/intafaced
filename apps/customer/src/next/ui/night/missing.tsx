@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Checked } from '../../night';
 import type { Answer, Nights, Reason } from '../../night/answer';
 import { Icon } from './art';
+import { quantity } from './say';
 
 export function Uncertain({ answer, know }: { answer: Answer; know(): void }) {
   const programs = answer.doubts.some((d) => d.what === 'keys');
@@ -81,6 +82,7 @@ export function Repair({ reason: r, line }: { reason: Reason; line: string }) {
         </span>
       )}
       {r.todo && <b>{r.todo}</b>}
+      {r.each != null && <span>Each order closes {quantity(r.each)}</span>}
       {r.price != null && <CopyPrice key={r.price} price={r.price} />}
     </div>
   );
@@ -109,11 +111,14 @@ export function Offer({
       </h3>
       <div className="explanation">
         {a.offer !== null && <p>{a.offer}</p>}
-        <p>
-          {allowed
-            ? 'I can ring only while this page stays open, sound is on and your device stays awake. A ring closes nothing.'
-            : 'A ring can’t take the place of what’s missing.'}
-        </p>
+        {a.wait !== null && <p>{a.wait}</p>}
+        {(allowed || a.wait === null) && (
+          <p>
+            {allowed
+              ? 'I can ring only while this page stays open, sound is on and your device stays awake. A ring closes nothing.'
+              : 'A ring can’t take the place of what’s missing.'}
+          </p>
+        )}
         {note && (
           <p className="amber" role="alert">
             {note}
@@ -145,9 +150,9 @@ export function Receipt({
   const past =
     n && n.nights.length > 0
       ? `${n.nights.length} × ${n.hours} h`
-      : n
+      : n && n.reading.length === 0
         ? 'Unavailable'
-        : a === null
+        : a === null || n
           ? 'Reading…'
           : c?.positions === 0
             ? 'Not needed'
