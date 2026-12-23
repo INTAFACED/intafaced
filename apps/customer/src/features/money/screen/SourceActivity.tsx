@@ -162,7 +162,7 @@ function Sources({
           <PLine>{t('Lede')}</PLine>
           {status || !owner ? (
             <div className="app-actwallet">
-              <WalletBar />
+              <WalletBar uses={reading.walletChainIds} />
             </div>
           ) : null}
           <div className="app-actnotes">

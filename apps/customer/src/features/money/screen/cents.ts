@@ -16,6 +16,9 @@ const CENT = SCALE / 100n;
 /** How far an amount is above the whole cent below it. */
 const above = (value: Scaled) => ((value % CENT) + CENT) % CENT;
 
+/** An amount under a cent that is written as none stays a hair from zero, which `num` writes as "<$0.01". */
+const written = (cents: Scaled, exact: Scaled): Decimal => str(cents !== 0n || exact === 0n ? cents : exact < 0n ? -1n : 1n);
+
 interface Edge {
   readonly key: string | null;
   readonly from: string;
@@ -32,8 +35,6 @@ type Step = readonly [edge: Edge, way: 1n | -1n];
  *
  * What goes into a sum also leaves it, so an amount can move to a whole cent when others on a closed round move with it. Such a
  * round always exists: one amount alone between two cents would leave its sum between two cents as well.
- *
- * An amount under a cent that is written as none stays a hair from zero, which `num` writes as "<$0.01".
  */
 export function centsThatAddUp(lines: readonly Line[]): Map<string, Decimal> {
   const edge = (key: string | null, from: string, to: string, exact: Scaled): Edge => ({ key, from, to, exact, now: exact });
@@ -85,11 +86,7 @@ export function centsThatAddUp(lines: readonly Line[]): Map<string, Decimal> {
       }
     }
   }
-  return new Map(
-    edges.flatMap(({ key, exact, now }) =>
-      key === null ? [] : [[key, str(now !== 0n || exact === 0n ? now : exact < 0n ? -1n : 1n)] as const],
-    ),
-  );
+  return new Map(edges.flatMap(({ key, exact, now }) => (key === null ? [] : [[key, written(now, exact)] as const])));
 }
 
 /** The parts of one total, in whole cents that add up to that total rounded as usual. An unknown part stays unknown. */
@@ -100,4 +97,24 @@ export function partsThatAddUp(total: Decimal | null, parts: readonly (Decimal |
     ...parts.map((usd, i) => ({ key: String(i), from: 'total', to: PAGE, usd })),
   ]);
   return parts.map((_, i) => cents.get(String(i)) ?? null);
+}
+
+/**
+ * A row in which `given` and `result` make `other`, such as cost, result and worth. The result is already in the cents it has in
+ * the sums of the page, `given` is rounded as usual, and `other` follows, so it can be a cent and a half off. Where that would
+ * put it below zero, `given` follows instead. A row whose exact amounts don't make each other is left as it is.
+ */
+export function rowThatAddsUp(
+  row: { given: Decimal | null; result: Decimal | null; other: Decimal | null },
+  resultInCents: Decimal,
+): { given: Decimal | null; other: Decimal | null } {
+  const [given, result, other, cents] = [dec(row.given), dec(row.result), dec(row.other), dec(resultInCents)];
+  if (given === null || result === null || other === null || cents === null) return row;
+  const off = given + result - other;
+  if ((off < 0n ? -off : off) * 2n >= CENT) return row;
+  const by = roundScaled(cents, 2);
+  const follows = roundScaled(given, 2) + by;
+  return follows >= 0n
+    ? { given: row.given, other: written(follows, other) }
+    : { given: written(roundScaled(other, 2) - by, given), other: row.other };
 }
