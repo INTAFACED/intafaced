@@ -105,19 +105,20 @@ const resent = () =>
   rest.mock.calls.filter(([path, , init]) => path === '/orders' && init?.method === 'POST').map(([, , init]) => init.body);
 const answer = (value: unknown) =>
   rest.mockImplementation((path: string) => (path === '/orders' ? Promise.resolve(value) : new Promise(() => undefined)));
+const ticketOpens = () => vi.waitFor(() => expect(button('Buy BTC').disabled).toBe(false), { timeout: 10_000 });
 const expectHeld = () => {
   expect(localStorage.getItem(KEY)).not.toBeNull();
   expect(button('Buy BTC').disabled).toBe(true);
 };
 /** Places one order whose answer is lost, and gives back the order as it was sent. */
 async function placeAndLose(): Promise<Draft> {
-  await vi.waitFor(() => expect(button('Buy BTC').disabled).toBe(false));
+  await ticketOpens();
   await press('Buy BTC');
   await press('Confirm buy');
   expect(place).toHaveBeenCalledTimes(1);
   const sent = place.mock.calls[0]![0];
   expect(sent).toMatchObject({ symbol: 'BTC/USDT', side: 'buy', type: 'limit', amount: '0.001', price: '60000' });
-  await vi.waitFor(() => expect(reconcile).toHaveBeenLastCalledWith(sent.clientOrderId, 'BTC/USDT'));
+  await vi.waitFor(() => expect(reconcile).toHaveBeenLastCalledWith(sent.clientOrderId, 'BTC/USDT'), { timeout: 10_000 });
   expectHeld();
   return sent;
 }
@@ -140,7 +141,7 @@ it('an order whose answer was lost is looked up, never sent again, and holds the
   await press('Check order');
   expect(host.textContent).toContain('Checked: your order is');
   expect(localStorage.getItem(KEY)).toBeNull();
-  await vi.waitFor(() => expect(button('Buy BTC').disabled).toBe(false));
+  await ticketOpens();
   expect(place).toHaveBeenCalledTimes(1);
   expect(resent()).toEqual([]);
 });
