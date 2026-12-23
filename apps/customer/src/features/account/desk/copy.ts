@@ -91,6 +91,7 @@ const messages = {
   limitsLevelUnread: 'Your level could not be read, so its limits are not shown.',
   limitsRetry: 'Try again',
   limitsNoLevel: 'Verify first: no level, no withdrawal limit.',
+  limitsTradingOnly: 'These limits start at Basic verification. Your Basic covers trading only.',
   preferences: 'Preferences',
   prefTheme: 'Theme',
   prefLanguage: 'Language',
