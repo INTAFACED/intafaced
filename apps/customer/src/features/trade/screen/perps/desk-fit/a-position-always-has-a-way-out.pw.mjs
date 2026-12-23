@@ -1,4 +1,4 @@
-import { across, openDesk, publishLiveFigures, routeOwnerSignedReview, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { across, hiddenText, openDesk, publishLiveFigures, routeOwnerSignedReview, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { routeBusyAccount } from '../testing/busy-account.test-util.mjs';
 import { routeSessionVenue } from '../testing/session-venue.test-util.mjs';
 import { expect, test } from '@playwright/test';
@@ -17,7 +17,7 @@ const drawnOver = (locator) =>
       .map((top) => (top ? `${top.tagName}.${top.className} "${top.textContent}"` : 'out of view'));
   });
 
-// Catches: a close or a reverse with no trading session running that ends at a sentence, an answer drawn over the Close key and its percent, or a reverse that leaves the new position without a stop and no way to one; only a laid-out desk shows any of it.
+// Catches: a close or a reverse with no trading session running that ends at a sentence, an answer that ends below the edge of its panel (#16702) or is drawn over the Close key and its percent, or a reverse that leaves the new position without a stop and no way to one; only a laid-out desk shows any of it.
 for (const [width, height] of [
   [1440, 900],
   [2560, 1440],
@@ -58,7 +58,7 @@ for (const [width, height] of [
 
     const outcome = close.getByTestId('venue-close-outcome');
     await expect(outcome).toBeVisible();
-    await outcome.scrollIntoViewIfNeeded();
+    await expect.poll(() => hiddenText(outcome), { message: 'the whole answer can be read without scrolling' }).toEqual([]);
     await shot(page, `close-answer-in-row-${width}`);
     expect(await drawnOver(closeKey)).toEqual([]);
     expect(await drawnOver(percent)).toEqual([]);

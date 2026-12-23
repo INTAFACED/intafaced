@@ -1,8 +1,10 @@
-import { useMemo, type ReactNode } from 'react';
+import { Suspense, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { localeNumber } from '@intafaced/i18n/display';
 import { Button, Segmented, Select } from '@intafaced/ui/lit';
 import { displayAmount, displayCents } from '../../../../shared/money';
+import { lazyPart } from '../../../../shared/lazy-room';
+import { usePractice } from '../../../../shared/practice';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import type { AsOf, VenueFill, VenueMarket } from '../../venue-api';
 import type { VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
@@ -35,6 +37,9 @@ import { useHistoryReads } from './history-reads';
 import { signedText } from './signed';
 import { futuresVenueCopy } from './venue-copy';
 import { deskName } from '../../venue/desk-name';
+import type { OwnTrade } from '../../take/ShareTrade';
+
+const ShareTrade = lazyPart(() => import('../../take/ShareTrade').then((m) => ({ default: m.ShareTrade })));
 
 export type HistoryList = 'trades' | 'orders';
 export interface HistoryChoice extends HistoryFilter {
@@ -239,6 +244,8 @@ export function HistoryTrades({
   const sum = useMemo(() => (seen && whole ? sumOfTrades(seen.trades) : null), [seen, whole]);
   const list = `${filter.range}:${filter.market}:${filter.side}`;
   const full = fills.length >= VENUE_FILLS_KEPT;
+  const practice = usePractice();
+  const [sharing, setSharing] = useState<OwnTrade | null>(null);
   return (
     <>
       <HistoryBar choice={choice} choose={choose} markets={markets} at={at}>
@@ -277,10 +284,17 @@ export function HistoryTrades({
           )
         ) : (
           <>
-            {seen.trades.length > 0 ? <ClosedTradesTable trades={seen.trades} list={list} tickOf={tickOf} /> : null}
+            {seen.trades.length > 0 ? (
+              <ClosedTradesTable trades={seen.trades} list={list} tickOf={tickOf} share={practice ? undefined : setSharing} />
+            ) : null}
             {seen.fills.length > 0 ? <DeskFillsTable fills={seen.fills} list={list} /> : null}
           </>
         )}
+        {sharing ? (
+          <Suspense fallback={null}>
+            <ShareTrade owner={owner} own={sharing} onClose={() => setSharing(null)} />
+          </Suspense>
+        ) : null}
         {sum ? <SumLine sum={sum} count={seen!.trades.length} place="foot" /> : null}
         <AsOfLine of={recent} />
         {seen && seen.trades.length > 0 ? (
