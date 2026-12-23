@@ -20,6 +20,7 @@ const market = (coin: string, coinName: string, last: string | null, perp = true
   perp,
   last,
   lot: '0.001',
+  step: { tickSize: '0.01' },
   desk: perp ? `/trade/futures/${coin}-PERP` : `/trade/spot/${coin}-USDC`,
 });
 const MARKETS = [
@@ -161,6 +162,53 @@ describe('what the command window offers for a sentence', () => {
     expect(ask('stop eth at 1900', { account })).toMatchObject({ rows: [], note: expect.stringContaining('goes above it') });
     expect(handed('stop at 45000', { account, here: 'BTC' })).toEqual([{ ...long, price: '45000' }]);
     expect(ask('protect my purr', { account }).note).toBe('You have no open PURR position.');
+  });
+
+  // Catches: “stop eth 20”, meant as 20 away, that opens a stop at a price of 20 without a question.
+  it.each([
+    [
+      'stop eth 20',
+      { ETH: ['long', '2000', '2100'] },
+      [
+        ['20', '20 as the price'],
+        ['1980', '20 from the entry'],
+      ],
+    ],
+    // The price is past that distance from the entry already, so the distance starts at the price.
+    [
+      'stop eth 20',
+      { ETH: ['long', '2000', '1970'] },
+      [
+        ['20', '20 as the price'],
+        ['1950', '20 from the price now'],
+      ],
+    ],
+    ['stop eth 20', { ETH: ['short', '2000', '2050'] }, [['2070', '20 from the price now']]],
+    [
+      'stop eth 9000',
+      { ETH: ['short', '2000', '2050'] },
+      [
+        ['9000', '9,000 as the price'],
+        ['11000', '9,000 from the entry'],
+      ],
+    ],
+    // Near the price it can only be one, and with a coin of its own the others stay out of it.
+    ['stop eth 1500', { ETH: ['long', '2000', '1950'], BTC: ['long', '50000', '50000'] }, [['1500', null]]],
+  ] as const)('asks whether the figure in “%s” is a price or a distance', (typed, held, expected) => {
+    const positions = Object.entries(held).map(([coin, [side, entryPrice, markPrice]]) => ({
+      ...position(`${coin}-PERP`, side, '2'),
+      entryPrice,
+      markPrice,
+    }));
+    const { rows, choose, note } = ask(typed, { account: { ...ACCOUNT, positions } });
+    const asked = expected.some(([, words]) => words !== null);
+    expect([choose, note?.startsWith('Is ') ?? false]).toEqual([asked, asked]);
+    expect(rows.map(({ act, hint }) => [act.do === 'desk' && act.ask.kind === 'stop' && act.ask.price, hint])).toEqual(
+      expected.map(([price, words]) => [
+        price,
+        words === null ? expect.not.stringMatching(/as the price|from the/) : expect.stringContaining(words),
+      ]),
+    );
   });
 
   // Catches: a side or coin left out of the filter, so orders nobody named are cancelled, or a stop goes without a word.

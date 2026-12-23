@@ -763,15 +763,6 @@ describe('is right, and has to stay right', () => {
     target: '46200',
   });
   refuses('long btc 500', /stop/i);
-  reads('long btc 5 stop 44100', {
-    do: 'open',
-    market: 'BTC-PERP',
-    side: 'long',
-    size: { in: 'base', amount: '5' },
-    kind: 'market',
-    stop: '44100',
-    target: 'none',
-  });
   refuses('btc long', /how much/i);
   reads('eth stop 1600', { do: 'protect', market: 'ETH-PERP', stop: '1600', target: 'keep' });
   reads('eth stop to entry', { do: 'protect', market: 'ETH-PERP', stop: entry, target: 'keep' });
@@ -1079,6 +1070,50 @@ describe('read against the account the exchange gives', () => {
       draft: null,
       problems: [{ words: expect.stringMatching(/can’t be read/) }],
     });
+  });
+
+  // Catches: a bare number read as dollars, or as coins, without asking, because it is small or the other way is under the smallest order.
+  it.each([
+    ['short doge 13 stop 0.05205', '$13, or 13 DOGE for 0.62 USDC.', { in: 'quote', amount: '13' }, { in: 'base', amount: '13' }],
+    ['long sol 9 stop 57', '$9, or 9 SOL for 517.52 USDC.', { in: 'quote', amount: '9' }, { in: 'base', amount: '9' }],
+    ['long btc 5 stop 44100', '$5, or 5 BTC for 225,240.00 USDC.', { in: 'quote', amount: '5' }, { in: 'base', amount: '5' }],
+  ])('asks whether the number in “%s” is dollars or coins, and either way goes on once', (line, words, dollars, coins) => {
+    const type = (typed: string) => createSay({ ...deps, positions: now([]) })(typed, null);
+    const { draft, problems, next } = type(line);
+    expect(draft).toBeNull();
+    expect(problems.map((one) => one.words)).toEqual([`Dollars or coins? ${words}`]);
+    expect(next.map((one) => type(one).draft)).toMatchObject([{ size: dollars }, { size: coins }]);
+  });
+
+  it.each([
+    ['short doge $13 stop 0.05205', { in: 'quote', amount: '13' }],
+    ['short doge 13 usd stop 0.05205', { in: 'quote', amount: '13' }],
+    ['short 13 doge stop 0.05205', { in: 'base', amount: '13' }],
+    ['long btc 0.5 stop 44100', { in: 'base', amount: '0.5' }],
+  ])('asks nothing about “%s”', (line, size) => {
+    expect(createSay({ ...deps, positions: now([]) })(line, null).draft).toMatchObject({ size });
+  });
+
+  // Catches: an entry above the price on a long, meant as “once it gets there”, that buys at once without a word about it.
+  it.each([
+    [
+      'long btc entry 47000 risk 200 stop 44200',
+      '47,000 is above the price, so this buys at once, at about 45,048. It doesn’t wait for 47,000.',
+    ],
+    [
+      'long btc limit 47000 risk 200 stop 44200',
+      '47,000 is above the price, so this buys at once, at about 45,048. It doesn’t wait for 47,000.',
+    ],
+    [
+      'short btc risk 200 at 43000 stop 46000',
+      '43,000 is below the price, so this sells at once, at about 45,048. It doesn’t wait for 43,000.',
+    ],
+    ['long btc entry 45048 risk 200 stop 44200', null],
+    ['long btc entry 45000 risk 200 stop 44200', null],
+  ])('says whether “%s” waits', (line, words) => {
+    const { draft, problems } = createSay({ ...deps, positions: now([]) })(line, null);
+    expect(draft).toMatchObject({ do: 'open', kind: 'limit' });
+    expect(problems).toEqual(words === null ? [] : [{ field: 'price', words, weight: 'warns' }]);
   });
 
   // Catches: a size in dollars taken for granted where the exchange doesn't say how large a trade can be at all.

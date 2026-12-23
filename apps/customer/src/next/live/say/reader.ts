@@ -7,7 +7,7 @@
 import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../plug';
 import { shelf } from '../../base/command/markets';
 import { plain } from '../../base/command/match';
-import { coinOf as shortName } from '../orders/words';
+import { coinOf as shortName, passedWords } from '../orders/words';
 import {
   abs,
   div,
@@ -1163,13 +1163,15 @@ export function say(
   if (risk) how = { in: 'risk', amount: text(risk.unit === '%' ? round(mul(free!.equity, risk.n / 100n), 2) : risk.n) };
   else if (size && size.unit === '%' && free) how = { in: 'quote', amount: text(round(mul(free.free, size.n / 100n), 2)) };
   else if (size && size.unit === '$') how = { in: 'quote', amount: text(size.n) };
-  else if (size && (size.coins || size.n < 10n * ONE)) how = { in: 'base', amount: text(size.n) };
+  // Nobody means cents.
+  else if (size && (size.coins || size.n < ONE)) how = { in: 'base', amount: text(size.n) };
   else if (size) {
-    // "long btc 500" can't mean 500 bitcoin for somebody with 10,000 dollars. "long sol 20" can mean both.
+    // "long btc 500" can't mean 500 bitcoin for somebody with 10,000 dollars. "long sol 20" can mean both, and so can "short doge 13":
+    // that 13 of them are less than the smallest order doesn't say what somebody meant.
     const worth = mul(size.n, start);
     // Null: the exchange doesn't say it, so the most it can be isn't known either.
     const most = m.kind === 'spot' ? 1n : m.maxLeverage === null ? null : BigInt(Math.floor(m.maxLeverage));
-    if ((!free || most === null || worth <= free.equity * most) && worth >= 10n * ONE) {
+    if (!free || most === null || worth <= free.equity * most) {
       const f = named[0]?.t,
         ways = [
           swap(t0!, `$${num(size.n)}`),
@@ -1231,6 +1233,10 @@ export function say(
         `flip ${coin}`,
         `close ${coin}`,
       );
+  }
+  if (limit !== null) {
+    const passed = passedWords(side!, text(start), text((dir === 1 ? b.ask : b.bid) ?? mark));
+    if (passed) problems.push({ field: 'price', words: passed, weight: 'warns' });
   }
   if (targetAim === undefined && st !== 'none') on('target 2r');
   if (limit === null && !atMarket) on(`at ${num(toStep(m, dir === 1 ? start - start / 200n : start + start / 200n)).replace(/,/g, '')}`);

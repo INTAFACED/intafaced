@@ -3,6 +3,7 @@ import { num } from '../data/figures';
 import {
   isStopOf,
   partOf,
+  stopAway,
   inTheWay,
   stopsResting,
   type EntryStopFacts,
@@ -27,11 +28,14 @@ import {
   flips,
   forgets,
   futuresOf,
+  nearlyAt,
   notAsSaved,
+  pastPrice,
   planExample,
   plans,
   saveRow,
   saves,
+  tellRow,
 } from './search-plan-answers';
 import { waitExamples, waits } from './search-wait-answers';
 
@@ -47,6 +51,8 @@ export interface AnswerMarket {
   last: string | null;
   mark?: string | null;
   lot: string;
+  /** The steps its prices move in. */
+  step?: { readonly tickSize: string; readonly priceSignificantFigures?: number | null };
   desk: string;
 }
 
@@ -83,6 +89,8 @@ export interface AnswerRow {
   value?: { text: string; trend: 'gain' | 'loss' | 'flat' };
   /** Its hint holds amounts somebody acts on, so it is shown whole and never cut off. */
   whole?: true;
+  /** One of the answers to what is asked, so it stands beside the others even when it only writes the line out. */
+  choice?: true;
 }
 export interface Answer {
   rows: AnswerRow[];
@@ -278,6 +286,8 @@ function trades(ask: TradeAsk, coinName: string, world: AnswerWorld): Answer {
       t('Which market'),
       true,
     );
+  if (perp && ask.limit !== null && isPastLimit(ask, perp))
+    return chosenOf([...futures, tellRow(ask.coin, coinName, ask.limit, t)], readings.length, t);
   if (spotMarket && ask.limit !== null) {
     if (futures.length) return chosenOf(futures, readings.length, t);
     return answer(
@@ -337,6 +347,8 @@ function worthOf(reading: { in: 'dollars' | 'coins'; amount: string }, market: A
 }
 
 const line = (...parts: (string | null)[]) => parts.filter(Boolean).join(' · ');
+const isPastLimit = ({ verb, limit }: TradeAsk, { last }: AnswerMarket): boolean =>
+  limit !== null && last !== null && pastPrice(verb, limit, last);
 
 function futuresRow(
   ask: TradeAsk,
@@ -344,7 +356,12 @@ function futuresRow(
   market: AnswerMarket,
   { t, account }: AnswerWorld,
 ): AnswerRow {
-  const at = ask.limit ? t('At limit', { market: market.name, price: num.price(ask.limit) }) : t('At market', { market: market.name });
+  const limit = ask.limit ? num.price(ask.limit) : '';
+  const at = !ask.limit
+    ? t('At market', { market: market.name })
+    : isPastLimit(ask, market)
+      ? line(market.name, t(ask.verb === 'buy' ? 'Limit now buy' : 'Limit now sell', { now: num.price(market.last), price: limit }))
+      : t('At limit', { market: market.name, price: limit });
   const position = account.positions?.find((p) => p.symbol === market.symbol && held(p));
   const size =
     reading === null
@@ -479,7 +496,32 @@ export const stopsElsewhere = (position: VenuePosition, { orders, exits }: OwnAc
         .map(({ price }) => price)
     : [];
 
-function stopRow(position: VenuePosition, price: string | null, { markets, account, t }: AnswerWorld): AnswerRow | null {
+/** One way to take the figure of a stop. `as`: it can be a price or a distance, and which of the two it is here. */
+interface StopRead {
+  readonly price: string | null;
+  readonly as?: 'Plan is price' | 'Plan is distance' | 'Stop from now';
+}
+const crossed = ({ side, markPrice }: VenuePosition, price: string | null): boolean =>
+  price !== null && (side === 'long' ? parseAmount(price) >= parseAmount(markPrice) : parseAmount(price) <= parseAmount(markPrice));
+
+/** “stop eth 20” with the price at 2,000: asked about as in a new trade. A distance the price has passed already is measured from the price. */
+function stopReads(position: VenuePosition, price: string | null, { markets, waitsFor }: AnswerWorld): readonly StopRead[] {
+  if (price === null || nearlyAt(price, position.markPrice)) return [{ price }];
+  const step = coinOfMarket(markets, position.symbol)?.step;
+  const away = (from: string) => step && stopAway(position.side === 'long' ? 'buy' : 'sell', from, price, step);
+  const fromEntry = away(position.entryPrice);
+  const fromNow = waitsFor ? null : away(position.markPrice);
+  const distance: StopRead | null =
+    fromEntry && !crossed(position, fromEntry)
+      ? { price: fromEntry, as: 'Plan is distance' }
+      : fromNow
+        ? { price: fromNow, as: 'Stop from now' }
+        : null;
+  return [{ price, as: 'Plan is price' }, ...(distance ? [distance] : [])];
+}
+
+function stopRow(position: VenuePosition, { price, as }: StopRead, typed: string | null, world: AnswerWorld): AnswerRow | null {
+  const { markets, account, t } = world;
   const market = coinOfMarket(markets, position.symbol);
   if (!market) return null;
   const long = position.side === 'long';
@@ -490,12 +532,17 @@ function stopRow(position: VenuePosition, price: string | null, { markets, accou
   const old = price === null ? [] : (ours?.flatMap((p) => p.triggerPrice ?? p.currentTrigger ?? []) ?? resting).map((at) => num.price(at));
   const moves = old.length > 0;
   return {
-    key: `stop:${position.symbol}`,
+    key: `stop:${position.symbol}${as ? `:${as}` : ''}`,
     label: price === null ? t('Stop open', words) : t(moves ? 'Stop moves' : 'Stop at', { ...words, price: num.price(price) }),
     hint:
       price === null
         ? t('Stop form')
-        : line(t(long ? 'Stop sells' : 'Stop buys', size), moves ? t('Stop goes', { count: old.length, prices: old.join(', ') }) : null),
+        : line(
+            t(long ? 'Stop sells' : 'Stop buys', size),
+            as ? t(as, { typed: num.exact(typed) }) : null,
+            moves ? t('Stop goes', { count: old.length, prices: old.join(', ') }) : null,
+          ),
+    ...(as ? { whole: true as const } : {}),
     tag: t('Position'),
     icon: 'shield',
     act: {
@@ -516,9 +563,7 @@ function stops(ask: Extract<SearchAsk, { verb: 'stop' }>, coinName: string | nul
   if ('note' in every) return every;
   const inView = coin === null && price !== null ? every.filter((p) => coinOfMarket(markets, p.symbol)?.coin === here) : [];
   const held = inView.length ? inView : every;
-  const crossed = ({ side, markPrice }: VenuePosition) =>
-    price !== null && (side === 'long' ? parseAmount(price) >= parseAmount(markPrice) : parseAmount(price) <= parseAmount(markPrice));
-  const able = held.filter((p) => !crossed(p));
+  const able = held.flatMap((p) => stopReads(p, price, world).flatMap((read) => (crossed(p, read.price) ? [] : { p, read })));
   const [first] = held;
   if (!able.length && first)
     return answer(
@@ -536,10 +581,11 @@ function stops(ask: Extract<SearchAsk, { verb: 'stop' }>, coinName: string | nul
         },
       ),
     );
-  const elsewhere = price === null ? [] : able.flatMap((p) => stopsElsewhere(p, world.account));
-  const movable = elsewhere.length ? able.filter((p) => !stopsElsewhere(p, world.account).length) : able;
+  const elsewhere = price === null ? [] : [...new Set(able.map(({ p }) => p))].flatMap((p) => stopsElsewhere(p, world.account));
+  const movable = elsewhere.length ? able.filter(({ p }) => !stopsElsewhere(p, world.account).length) : able;
   if (!movable.length) return answer([], stopElsewhere(elsewhere, t));
-  const rows = movable.flatMap((p) => stopRow(p, price, world) ?? []);
+  const rows = movable.flatMap(({ p, read }) => stopRow(p, read, price, world) ?? []);
+  if (movable.some(({ read }) => read.as)) return answer(rows, t('Plan stop unclear', { typed: num.exact(price) }), true);
   return rows.length > 1 ? answer(rows, t('Each review'), true) : answer(rows);
 }
 
