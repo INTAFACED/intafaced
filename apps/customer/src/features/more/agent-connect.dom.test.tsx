@@ -13,6 +13,7 @@ let revokeWaiting = false;
 let walletOn = false;
 let abandonAnswers = true;
 let subAccountOpened = false;
+let dailyLoss = '25';
 let permission: unknown = { venue: 'TEST venue simulator', reach: 'own_account_only' };
 const OPENING_NEXT = {
   actionKey: 'agent:account:x:create',
@@ -34,6 +35,7 @@ const ACCOUNT = {
   next: null,
   test: true,
 };
+const LIMITS = () => ({ maxOrderNotional: null, maxLeverage: '2', maxDailyLoss: dailyLoss });
 const KEY_ID = '22222222-2222-4222-8222-222222222222';
 const RECORD = {
   id: KEY_ID,
@@ -82,7 +84,8 @@ const api = {
     calls.push({ kind: opts.method ?? 'GET', target: path, body: opts.body });
     if (doorOff) return { ok: false, reason: 'not_mounted', message: 'off', code: 'trade.user_venue_off' };
     if (path === '/venue/agent-accounts/terms') return { ok: true, data: { ceiling, asset: 'USDC', agentPermission: permission } };
-    if (path === '/venue/agent-accounts' && opts.method !== 'POST') return { ok: true, data: { accounts: [ACCOUNT] } };
+    if (path === '/venue/agent-accounts' && opts.method !== 'POST')
+      return { ok: true, data: { accounts: [{ ...ACCOUNT, limits: LIMITS() }] } };
     if (path === '/venue/agent-accounts/connections')
       return {
         ok: true,
@@ -126,6 +129,13 @@ const api = {
           next: OPENING_NEXT,
         },
       };
+    }
+    if (path === `/venue/agent-accounts/${ACCOUNT.accountId}/limits`) {
+      const ask = opts.body as { maxDailyLoss: string; stepUpApprovalId?: string };
+      if (Number(ask.maxDailyLoss) > Number(dailyLoss) && ask.stepUpApprovalId !== `approval-1:${dailyLoss}`)
+        return { ok: false, reason: 'error', message: 'Confirm this with your passkey first', code: 'identity.step_up_required' };
+      dailyLoss = ask.maxDailyLoss;
+      return { ok: true, data: { ...ACCOUNT, limits: LIMITS() } };
     }
     if (path.endsWith('/abandon'))
       return abandonAnswers
@@ -178,8 +188,18 @@ vi.mock('../session/webauthn', () => ({
   requestPasskeyAssertion: async () => ({ ok: true, data: { id: 'TEST' } }),
 }));
 vi.mock('../money/StepUpConfirm', () => ({
-  StepUpConfirm: ({ onApproved, request }: { onApproved: (id: string) => void; request: () => { scope: string } }) => (
-    <button type="button" data-scope={request().scope} onClick={() => onApproved('approval-1')}>
+  StepUpConfirm: ({
+    onApproved,
+    request,
+  }: {
+    onApproved: (id: string) => void;
+    request: () => { scope: string; fields: Record<string, string> };
+  }) => (
+    <button
+      type="button"
+      data-scope={request().scope}
+      onClick={() => onApproved(['approval-1', request().fields.maxDailyLossFrom].filter(Boolean).join(':'))}
+    >
       TEST confirm
     </button>
   ),
@@ -243,6 +263,7 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     walletOn = false;
     abandonAnswers = true;
     subAccountOpened = false;
+    dailyLoss = '25';
     permission = { venue: 'TEST venue simulator', reach: 'own_account_only' };
   });
 
@@ -427,6 +448,35 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     expect(calls.filter((c) => c.target === `/venue/agent-accounts/connections/${KEY_ID}/revoke`).map((c) => c.body)).toEqual([{}]);
     expect(host.querySelector('[data-testid="agent-connect__said"]')?.textContent).toContain('you rejected the signature');
     expect(button(host, 'Sign the venue’s revoke')).toBeTruthy();
+  });
+
+  // Catches: a confirmation asked for with values other than the ones on screen, or a tighter cap that asks for one; both routes answer the same shape, so types miss it.
+  it('saves a lower cap at once, and a higher one only after a confirmation of the values it shows', async () => {
+    const host = await render();
+    const controls = host.querySelector('[data-testid="agent-connect__manage"]') as HTMLElement;
+    const save = async (value: string) => {
+      const form = controls.querySelector('[data-testid="agent-connect__set-limits"]') as HTMLFormElement;
+      (form.querySelector('input[name=maxDailyLoss]') as HTMLInputElement).value = value;
+      await act(async () => form.requestSubmit());
+      await settle();
+    };
+    const said = () => controls.querySelector('[data-testid="agent-connect__said"]')?.textContent;
+    await save('10');
+    expect(said()).toBe('Caps saved.');
+    expect(button(controls, 'TEST confirm')).toBeUndefined();
+
+    await save('40');
+    expect(said()).toBeUndefined();
+    expect(controls.querySelector('[data-testid="agent-connect__loosen"] li')?.textContent).toBe('Daily-loss cap: from 10 USDC to 40 USDC');
+    expect(button(controls, 'TEST confirm').dataset.scope).toBe('trade.step_up.venue.agentLimits');
+    dailyLoss = '5';
+    await click(button(controls, 'TEST confirm'));
+    expect(said()).toContain('nothing was changed');
+    expect(controls.querySelector('[data-testid="agent-connect__loosen"] li')?.textContent).toBe('Daily-loss cap: from 5 USDC to 40 USDC');
+    await click(button(controls, 'TEST confirm'));
+    expect(said()).toBe('Caps saved.');
+    expect(dailyLoss).toBe('40');
+    expect(controls.querySelector('[data-testid="agent-connect__set-limits"]')).toBeTruthy();
   });
 
   it('stacks each Activity row as labelled fields, so a long code and both order ids stay inside the panel (#14581)', async () => {

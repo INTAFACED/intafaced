@@ -41,3 +41,4 @@ export { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './
 export { canonical, closingSide, exitWrongSide, limitRests, protectionClientId } from './screen/futures/venue-protect-logic';
 export { clampToBand, planSplitOrders, takenAssets } from './screen/futures/venue-risk-logic';
 export { priceStepOf } from './screen/perps/price-step';
+export { behindSince, decidesAt, isWait, waitState, type WaitRow } from './screen/perps/wait-rows';

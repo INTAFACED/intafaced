@@ -38,7 +38,7 @@ import { useTradeFacts } from '../features/trade';
 import { entrySays, hrefOfEntry, useEveryEntry, type EveryEntry } from '../features/money';
 import { assetName, homeCopy } from '../features/home/screen/copy';
 import { dayTime } from '../features/home/screen/clock';
-import { copyText } from '../features/pay/screen/share';
+import { copyText } from '../shared/copy-text';
 import { savePreferences, usePreferences } from '../shared/preferences';
 import { useProduct } from '../shared/product';
 import { stamp } from '../shared/time';
@@ -47,7 +47,6 @@ import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
 import { coinHref, findRoom, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
 import { useHelpResultCap, useHelpSearch, type HelpState } from './search-help';
-import { paymentHref, usePaymentSearch, type PaymentState } from './search-payment';
 import { searchCopy } from './search-copy';
 import { useNow, useTimeout, useWhenSet } from '../shared/outside';
 import { useCommittedRef } from '../shared/committed-ref';
@@ -449,10 +448,7 @@ export default function Finder({
 function SearchData({
   helpCap,
   ...props
-}: Omit<
-  PanelProps,
-  'help' | 'payment' | 'activity' | 'source' | 'index' | 'ask' | 'own' | 'risk' | 'saved' | 'tradeFacts' | 'fromVenue'
-> & {
+}: Omit<PanelProps, 'help' | 'activity' | 'source' | 'index' | 'ask' | 'own' | 'risk' | 'saved' | 'tradeFacts' | 'fromVenue'> & {
   helpCap: number | null | undefined;
 }) {
   const catalogue = useMarketCatalogue();
@@ -469,7 +465,7 @@ function SearchData({
     return out;
   }, [venue]);
   const desktop = useAppProduct() === 'desktop';
-  const { session, mode, profiles, userId } = useSession();
+  const { session, userId } = useSession();
   const signedIn = Boolean(session);
   const { favorites } = useFavorites(userId);
   const { language } = usePreferences();
@@ -498,7 +494,6 @@ function SearchData({
   const asksRisk = signedIn && ask?.verb === 'risk';
   const ownerCap = useHelpResultCap(true);
   const help = useHelpSearch(understood(ask) ? '' : props.query, true, helpCap === undefined ? ownerCap : helpCap);
-  const payment = usePaymentSearch(props.query, session && mode === 'Business' ? profiles.active : null);
   const own = useOwnAccount(props.values, signedIn && (desktop || ask !== null));
   const risk = useOwnRisk(useSearchOwner(props.values), asksRisk);
   const [planned, second] = ask?.verb === 'plan' && ask.coin !== null && index ? futuresOf(ask.coin, index.tradable) : [];
@@ -506,7 +501,6 @@ function SearchData({
   const panel = {
     ...props,
     help,
-    payment,
     source: markets,
     index,
     ask,
@@ -550,7 +544,6 @@ interface PanelProps {
   query: string;
   pages: Row[];
   help: HelpState;
-  payment: PaymentState;
   activity: EveryEntry | null;
   active: number;
   setActive: (index: number) => void;
@@ -581,7 +574,6 @@ function SearchPanel({
   query,
   pages,
   help,
-  payment,
   activity,
   active,
   setActive,
@@ -872,19 +864,6 @@ function SearchPanel({
   const widgetRow = useRef<HTMLDivElement>(null);
   const widgetLinks = () => Array.from(widgetRow.current?.querySelectorAll<HTMLAnchorElement>('a') ?? []);
 
-  const paymentList = ((): Row[] =>
-    payment.status === 'ready'
-      ? [
-          {
-            key: `payment:${payment.payment.id}`,
-            group: 'Your activity',
-            label: payment.payment.id,
-            hint: hideBalances ? '••••' : `${payment.payment.amount} ${payment.payment.assetId}`,
-            href: paymentHref(payment.payment.id),
-            icon: 'pay',
-          },
-        ]
-      : [])();
   const activityList = ((): Row[] => {
     if (!activity || !words.length || isSlash) return [];
     return activity.entries
@@ -1153,7 +1132,7 @@ function SearchPanel({
       },
     ];
   };
-  const elsewhere = () => [...helpList, ...paymentList, ...activityList];
+  const elsewhere = () => [...helpList, ...activityList];
   const move = ((): (Row & { sized: boolean }) | null => {
     const asked = isSlash || isHiddenPath('/money/move') ? null : readMove(trimmed);
     if (!asked || (asked.tab === 'send' && isHiddenPath('/wallet/send'))) return null;
@@ -1249,7 +1228,7 @@ function SearchPanel({
               ...answer.rows.filter(({ act }) => act.do === 'type').map((one) => rowOf(one, 'Try')),
               ...(meant.length ? [] : see),
             ]),
-        ...(understood(ask) ? [] : [...actionRows, ...pages, ...helpList, ...paymentList, ...(named ? [] : past)]),
+        ...(understood(ask) ? [] : [...actionRows, ...pages, ...helpList, ...(named ? [] : past)]),
       ];
     }
     if (source.status !== 'ready') return [...leading, ...pages, ...trailing, ...elsewhere()];
@@ -1314,17 +1293,10 @@ function SearchPanel({
   };
   const found = answer !== null || rows.some((row) => row.key !== 'help:all');
   const activityReading = words.length > 0 && !isSlash && activity?.state === 'reading';
-  const settled =
-    !loading &&
-    help.status !== 'loading' &&
-    help.status !== 'waiting' &&
-    payment.status !== 'loading' &&
-    !activityReading &&
-    words.length > 0;
+  const settled = !loading && help.status !== 'loading' && help.status !== 'waiting' && !activityReading && words.length > 0;
   const answered =
     (source.status === 'ready' || source.status === 'empty') &&
-    (help.status === 'ready' || help.status === 'unset' || help.status === 'idle') &&
-    payment.status !== 'failed';
+    (help.status === 'ready' || help.status === 'unset' || help.status === 'idle');
   const missed = !isSlash && !found && settled && answered;
   const tries = missed && desktop && index ? sentences(index, own) : [];
   const listed = !words.length
@@ -1959,22 +1931,12 @@ function SearchPanel({
               {note}
             </p>
           ))}
-          {!found && settled && payment.status !== 'failed' && !tries.length && (
+          {!found && settled && !tries.length && (
             <div className="finder-none" role="status">
               <span className="finder-none__name">{t('No match.')}</span>
               <span className="finder-none__sub">{t('No results for "{query}"', { query })}</span>
               <span className="finder-none__sub">{t('Try a market like BTC, or a screen like Fees.')}</span>
             </div>
-          )}
-          {payment.status === 'loading' && (
-            <p className="tb-empty finder-note" role="status">
-              {t('Looking up the payment')}
-            </p>
-          )}
-          {payment.status === 'failed' && (
-            <p className="tb-empty finder-note" role="status">
-              {t('The payment lookup did not load.')}
-            </p>
           )}
         </div>
         {!desktop && words.length > 0 && selectedMarket && (
