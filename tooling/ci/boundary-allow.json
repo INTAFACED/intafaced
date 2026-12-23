@@ -103,6 +103,11 @@
     },
     {
       "rule": "R-host",
+      "file": "packages/account-reader/src/only-reads.test.ts",
+      "reason": "proves the one address the reader asks, with a fake fetch"
+    },
+    {
+      "rule": "R-host",
       "file": "tooling/ci/boundary-scan.mjs",
       "reason": "the rule itself"
     },
@@ -110,6 +115,11 @@
       "rule": "R-host",
       "file": "tooling/ci/boundary-scan.test.mjs",
       "reason": "the planted faults of the rule itself"
+    },
+    {
+      "rule": "R-reader",
+      "file": "tooling/ci/boundary-scan.mjs",
+      "reason": "the rule itself"
     },
     {
       "rule": "R-reader",
