@@ -197,28 +197,42 @@ const LOCK_ROUNDING_SHARE = 10_000n;
 const least = (a: bigint, b: bigint) => (a < b ? a : b);
 
 /**
- * What holds a lock the venue doesn't split itself. The margin its positions use comes first, because the venue names that
- * figure; then the open orders; then the rest of what the venue keeps back for the positions. The three add up to the lock.
+ * What holds a lock. `margin` is what the venue says the positions use, never more: what it holds for them beyond that is `beyond`.
+ * Their margin comes first, then the open orders, then `beyond`, then the `rest` nobody explains. Together they are the lock, give
+ * or take the venue's own rounding. `uses` is the positions' margin where the lock falls short of it, and null otherwise.
  */
-export function lockHolders(row: Pick<VenueRow, 'locked' | 'orders' | 'marginFor'>): {
-  byPositions: string;
+export function lockHolders(row: Pick<VenueRow, 'locked' | 'orders' | 'marginFor' | 'split'>): {
+  margin: string;
+  beyond: string;
   byOrders: string;
   rest: string;
+  uses: string | null;
 } {
   const locked = parseAmount(row.locked);
-  const kept = least(locked, parseAmount(row.marginFor?.amount ?? '0'));
-  const used = (row.marginFor?.positions ?? []).reduce((sum, position) => sum + parseAmount(position.margin), 0n);
-  const orders = row.orders.reduce((sum, order) => sum + parseAmount(order.locked), 0n);
-  let byPositions = least(kept, used);
-  let byOrders = least(locked - byPositions, orders);
-  byPositions += least(locked - byPositions - byOrders, kept - byPositions);
-  let rest = locked - byPositions - byOrders;
-  if (rest * LOCK_ROUNDING_SHARE < locked) {
+  const isRounding = (amount: bigint) => (amount < 0n ? -amount : amount) * LOCK_ROUNDING_SHARE < locked;
+  const kept = least(locked, parseAmount(row.split?.collateral ?? row.marginFor?.amount ?? '0'));
+  const positions = row.marginFor?.positions ?? [];
+  const used = positions.length > 0 ? positions.reduce((sum, position) => sum + parseAmount(position.margin), 0n) : kept;
+  const orders = row.split ? parseAmount(row.split.inOrders) : row.orders.reduce((sum, order) => sum + parseAmount(order.locked), 0n);
+  let byOrders = least(locked - least(kept, used), orders);
+  let beyond = least(kept, locked - byOrders) - used;
+  if (isRounding(beyond)) beyond = 0n;
+  const margin = beyond < 0n ? used + beyond : used;
+  const uses = beyond < 0n ? formatAmount(used) : null;
+  if (beyond < 0n) beyond = 0n;
+  let rest = locked - margin - byOrders - beyond;
+  if (isRounding(rest)) {
     if (byOrders > 0n) byOrders += rest;
-    else byPositions += rest;
+    else if (beyond > 0n) beyond += rest;
     rest = 0n;
   }
-  return { byPositions: formatAmount(byPositions), byOrders: formatAmount(byOrders), rest: formatAmount(rest) };
+  return {
+    margin: formatAmount(margin),
+    beyond: formatAmount(beyond),
+    byOrders: formatAmount(byOrders),
+    rest: formatAmount(rest),
+    uses,
+  };
 }
 
 export function shortOrderId(id: string): string {
