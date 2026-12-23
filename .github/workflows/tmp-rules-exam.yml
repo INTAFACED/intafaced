@@ -2,11 +2,11 @@
 name: Rules exam (temporary)
 on:
   push:
-    branches: [check/rules-16565-5207]
+    branches: [check/rules-16565-app-5207]
 permissions:
   contents: read
 concurrency:
-  group: rules-exam-16565
+  group: rules-exam-app-16565
   cancel-in-progress: true
 jobs:
   exam:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        part: [1, 2, 3]
     services:
       postgres:
         image: postgres:16-alpine
@@ -55,10 +55,10 @@ jobs:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
-      - name: Build the four services
-        run: pnpm turbo run build --filter=@intafaced/svc-trade... --filter=@intafaced/svc-p2p... --filter=@intafaced/svc-identity... --filter=@intafaced/svc-campaigns... '--filter=!./apps/*'
+      - name: Build what the app needs
+        run: pnpm turbo run build --filter=@intafaced/customer^...
       - name: Plant
-        run: node tmp-check/run.mjs "${{ matrix.part }}/14" "$RUNNER_TEMP/result-${{ matrix.part }}.json"
+        run: node tmp-check/run.mjs "${{ matrix.part }}/3" "$RUNNER_TEMP/result-${{ matrix.part }}.json"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

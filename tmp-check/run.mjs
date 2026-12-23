@@ -27,11 +27,11 @@ const vitest = (pkg, args) => {
   const json = path.join(process.env.RUNNER_TEMP, 'vitest.json');
   fs.rmSync(json, { force: true });
   const t0 = Date.now();
-  const r = spawnSync('pnpm', ['exec', 'vitest', ...args, '--reporter=json', `--outputFile=${json}`], { cwd: path.join(root, 'services', pkg), encoding: 'utf8', timeout: 900_000, maxBuffer: 1 << 28 });
+  const r = spawnSync('pnpm', ['exec', 'vitest', ...args, '--reporter=json', `--outputFile=${json}`], { cwd: path.join(root, 'apps', pkg), encoding: 'utf8', timeout: 900_000, maxBuffer: 1 << 28 });
   const j = fs.existsSync(json) ? JSON.parse(fs.readFileSync(json, 'utf8')) : null;
   const failed = [];
   for (const f of j?.testResults ?? []) {
-    const name = path.relative(path.join(root, 'services', pkg), f.name);
+    const name = path.relative(path.join(root, 'apps', pkg), f.name);
     const bad = f.assertionResults.filter((a) => a.status === 'failed');
     for (const a of bad) failed.push({ file: name, test: a.fullName, why: (a.failureMessages?.[0] ?? '').split('\n').slice(0, 2).join(' ').slice(0, 260) });
     if (f.status === 'failed' && !bad.length) failed.push({ file: name, test: '(the file did not load)', why: (f.message ?? '').slice(0, 260) });
@@ -41,7 +41,7 @@ const vitest = (pkg, args) => {
 const rows = [];
 for (const m of all.filter((_, x) => x % n === k - 1)) {
   const { f, was, s } = apply(m);
-  const rel = path.relative(`services/${m.pkg}`, m.file);
+  const rel = path.relative(`apps/${m.pkg}`, m.file);
   let near, whole;
   try {
     fs.writeFileSync(f, s);
