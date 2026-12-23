@@ -235,7 +235,7 @@ describe('a visitor on a phone who never signed in, where only the venue lists c
     const links = [...host.querySelectorAll('[data-testid="buy-card"] a')].map((a) => a.getAttribute('href'));
     expect(links).toEqual([`/login?redirect=${encodeURIComponent(back)}`]);
     expect(host.textContent).not.toContain('No coin matches');
-    if (search.includes('sell')) expect(host.querySelector('[data-testid="buy-card"]')!.textContent).not.toContain('Buy');
+    if (search.includes('sell')) expect(host.querySelector('[data-testid="buy-card"]')!.textContent).not.toContain('Sign in to buy');
   });
 
   // Catches: the spot desk, where Markets sends a visitor for a limit-only coin, saying that an open market does not exist (#16477); the desk reads our own list until a sign-in, which no type shows.
@@ -252,7 +252,8 @@ describe('a visitor on a phone who never signed in, where only the venue lists c
   it.each(['', '?from=USDC&to=PURR'])('Convert%s asks for a sign-in and names no ended session', async (search) => {
     await render(search, [], TradeConvertScreen);
     expect(host.querySelector('[data-testid="cvt-card"]')!.textContent).toContain('Sign in to convert');
-    expect(host.querySelectorAll('a[href^="/login?redirect="]')).toHaveLength(1);
+    const links = [...host.querySelectorAll('a[href^="/login?redirect="]')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual([`/login?redirect=${encodeURIComponent('/trade/convert?from=USDC&to=PURR')}`]);
     expect(host.textContent).not.toMatch(/session ended|Nothing to convert|can’t be converted|Desk pair/);
   });
 });

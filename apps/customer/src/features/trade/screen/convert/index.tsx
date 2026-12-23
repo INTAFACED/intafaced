@@ -549,7 +549,7 @@ function ConvertCard({
   }
 
   const signedOut = !session;
-  const loginHref = signInHref();
+  const loginHref = signInHref(`/trade/convert?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
   const quoteLoading = state.status === 'loading' || (quote !== null && expired);
   const canReview =
     quote !== null &&
