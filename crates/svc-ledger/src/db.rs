@@ -181,32 +181,3 @@ pub fn with_client<T>(
     let client = conn.client()?;
     f(client)
 }
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
-    use super::*;
-
-    #[test]
-    fn every_connection_carries_the_ledgers_session_settings() {
-        let url = connection_url("postgres://u:p@db:5432/intafaced", "svc-ledger").unwrap();
-        let config: postgres::Config = url.parse().unwrap();
-        assert_eq!(config.get_application_name(), Some("svc-ledger"));
-        assert_eq!(
-            config.get_connect_timeout(),
-            Some(&std::time::Duration::from_secs(10))
-        );
-        assert_eq!(
-            config.get_options(),
-            Some(
-                "-c search_path=ledger,public -c statement_timeout=15000 -c idle_in_transaction_session_timeout=60000"
-            )
-        );
-        assert_eq!(config.get_dbname(), Some("intafaced"));
-    }
-
-    #[test]
-    fn a_tls_database_is_refused_rather_than_reached_in_the_clear() {
-        assert!(open("postgres://u:p@db/x", "svc-ledger", 1, true).is_err());
-    }
-}

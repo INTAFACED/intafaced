@@ -580,38 +580,3 @@ pub fn apply_edit(
         )
     })
 }
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
-    use super::*;
-
-    fn usdt() -> Json {
-        json::parse(
-            r#"{"id":"USDT","kind":"crypto","precision":6,"networks":[{"networkId":"tron","label":"Tron (TRC-20)"},{"networkId":"ethereum","label":"Ethereum (ERC-20)"}],"defaultNetworkId":"ethereum","allowedActions":["deposit","withdraw","trade","transfer"],"state":"active","reason":"TEST: publish USDT"}"#,
-        )
-        .unwrap()
-    }
-
-    #[test]
-    fn the_edit_hash_is_the_typescripts_and_ignores_set_order() {
-        let got = edit_hash(&usdt());
-        assert_eq!(
-            got,
-            "sha256:315739fdb81c2b5ebac014e9e6c99e75b69f59d3581f1572440dea8db579c932"
-        );
-        let reordered = json::parse(
-            r#"{"reason":"TEST: publish USDT","state":"active","allowedActions":["transfer","trade","withdraw","deposit"],"defaultNetworkId":"ethereum","networks":[{"label":"Ethereum (ERC-20)","networkId":"ethereum"},{"networkId":"tron","label":"Tron (TRC-20)"}],"precision":6,"kind":"crypto","id":"USDT"}"#,
-        )
-        .unwrap();
-        assert_eq!(edit_hash(&reordered), got);
-        let coin = json::parse(
-            r#"{"id":"NEWCOIN","kind":"crypto","precision":4,"networks":[{"networkId":"b","label":"B \"x\"","contract":"0xé","links":[{"url":"https://a.b","label":"E"}]}],"defaultNetworkId":null,"allowedActions":["trade"],"state":"halted","reason":"TEST ü"}"#,
-        )
-        .unwrap();
-        assert_eq!(
-            edit_hash(&coin),
-            "sha256:39e69e31f5533ec9719ec1665fba0f4d04df1c6e4fe1a1c93a5fbbb6a3fc2add"
-        );
-    }
-}

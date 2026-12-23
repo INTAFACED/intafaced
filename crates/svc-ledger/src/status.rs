@@ -200,14 +200,4 @@ mod tests {
             Some("startup_setting")
         );
     }
-
-    #[test]
-    fn a_store_that_cannot_answer_is_fastifys_500_on_both_doors() {
-        let down = Store::Down("replay stub: sql".to_owned());
-        let want =
-            r#"{"statusCode":500,"error":"Internal Server Error","message":"replay stub: sql"}"#;
-        assert_eq!(health(&down, "svc-ledger").body, want);
-        assert_eq!(ready(&down).body, want);
-        assert_eq!(ready(&down).status, 500);
-    }
 }

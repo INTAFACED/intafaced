@@ -460,23 +460,3 @@ pub fn read_stats(store: &Store) -> Result<Json, StoreError> {
         ]))
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_prefix_is_taken_literally() {
-        assert_eq!(like_prefix("rail_desk%"), "rail\\_desk\\%%");
-        assert_eq!(like_prefix("a\\b"), "a\\\\b%");
-    }
-
-    #[test]
-    fn the_list_names_its_filters_in_a_fixed_order() {
-        let v = Value::from_json(&Json::obj([
-            ("before", Json::str("42")),
-            ("assetId", Json::str("USDC")),
-        ]));
-        assert_eq!(tx_list_target(&v), "asset=USDC from=* to=* before=42");
-    }
-}

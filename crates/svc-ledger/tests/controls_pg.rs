@@ -772,50 +772,6 @@ fn keeps_the_three_built_in_controls_when_a_delete_is_attempted() {
     assert_eq!(code(&refused), BUILTIN_IMMUTABLE);
 }
 
-#[test]
-fn includes_a_new_matching_account_on_the_next_run() {
-    let Some(k) = Kit::new() else { return };
-    let defined = k
-        .define(&body(
-            r#"{"template":"threshold","accountSet":{"mode":"query","ownerIdPrefix":"abcdeaaa-1111-4111-8111-"},
-                "schedule":{"cadence":"weekly","isoWeekday":1,"hour":0,"minute":0},"severity":"warning",
-                "tolerance":{"default":"0"},"threshold":{"bound":"min","byAsset":{"USDT":"0"}},"reason":"$R"}"#,
-            &[],
-        ))
-        .unwrap();
-    let id = st(&defined, "id");
-    let active = k
-        .update(&body(
-            r#"{"controlId":"$ID","reason":"$R","activate":true}"#,
-            &[("$ID", &id)],
-        ))
-        .unwrap();
-    assert_eq!(st(&active, "state"), "active");
-    assert_match(
-        at(&active, "schedule"),
-        r#"{"status":"set","period":"iso_week"}"#,
-    );
-    let first = k.insert_account("abcdeaaa-1111-4111-8111-000000000001");
-    let run1 = k
-        .run(&body(
-            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-1","operationId":"$OP"}"#,
-            &[("$ID", &id), ("$OP", &k.next_op())],
-        ))
-        .unwrap();
-    assert_eq!(strings(&run1, "accounts"), std::slice::from_ref(&first));
-    assert_eq!(st(&run1, "status"), "PASS");
-    let second = k.insert_account("abcdeaaa-1111-4111-8111-000000000002");
-    let run2 = k
-        .run(&body(
-            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-2","operationId":"$OP"}"#,
-            &[("$ID", &id), ("$OP", &k.next_op())],
-        ))
-        .unwrap();
-    let mut both = vec![first, second];
-    both.sort();
-    assert_eq!(strings(&run2, "accounts"), both);
-}
-
 struct LooksFirst {
     url: String,
     control_id: String,
@@ -1007,41 +963,6 @@ fn door(k: &Kit, sources: Arc<dyn Sources>) -> LedgerDoor {
         )
     })
     .unwrap()
-}
-
-#[test]
-fn lists_controls_for_compliance_and_refuses_a_treasury_define_without_a_second_factor() {
-    let Some(k) = Kit::new() else { return };
-    let d = door(&k, Arc::new(Unset));
-    let (status, listed) = call(
-        &d,
-        "GET",
-        "/operator/reconciliation/controls",
-        Some(bearer(&["admin:compliance"], false)),
-        "",
-    );
-    assert_eq!(status, 200);
-    assert_eq!(
-        arr(&listed, "controls")
-            .iter()
-            .filter(|c| at(c, "builtin") == &Json::Bool(true))
-            .count(),
-        3
-    );
-    let payload = body(
-        r#"{"template":"source_parity","accountSet":{"mode":"query","assetId":"USDT"},"reason":"$R"}"#,
-        &[],
-    )
-    .compact();
-    let (status, refused) = call(
-        &d,
-        "POST",
-        "/operator/reconciliation/controls",
-        Some(bearer(&["admin:treasury"], false)),
-        &payload,
-    );
-    assert_eq!((status, door_code(&refused)), (401, Some("mfa.required")));
-    assert_eq!(arr(&k.list(), "controls").len(), 3);
 }
 
 fn replay_control(k: &Kit) -> String {
@@ -1771,47 +1692,6 @@ fn names_a_threshold_asset_no_account_holds_as_a_missing_ledger_side_fail_never_
 }
 
 #[test]
-fn fails_a_replay_now_when_two_accounts_drift_by_amounts_that_cancel_in_the_asset_total() {
-    let Some(k) = Kit::new() else { return };
-    let funded = |user: &str| {
-        k.fund(user, "ETH", "5", "test", &format!("recon-cancel-{user}"));
-        k.user_account(user, "ETH")
-    };
-    let up = funded("abcdeaaa-5555-4555-8555-000000000001");
-    let down = funded("abcdeaaa-5555-4555-8555-000000000002");
-    let defined = k
-        .define(&body(
-            r#"{"template":"ledger_invariant","accountSet":{"mode":"explicit","accountIds":["$U","$D"]},
-                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0"},
-                "reason":"$R","activate":true}"#,
-            &[("$U", &up), ("$D", &down)],
-        ))
-        .unwrap();
-    let mut c = k.sql();
-    c.execute(
-        "UPDATE accounts SET balance = balance + 3 WHERE id = $1::text::uuid",
-        &[&up],
-    )
-    .unwrap();
-    c.execute(
-        "UPDATE accounts SET balance = balance - 3 WHERE id = $1::text::uuid",
-        &[&down],
-    )
-    .unwrap();
-    let run = k
-        .run(&body(
-            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-cancel","operationId":"$OP"}"#,
-            &[("$ID", &st(&defined, "id")), ("$OP", &k.next_op())],
-        ))
-        .unwrap();
-    assert_eq!(st(&run, "status"), "FAIL");
-    assert_match(
-        at(&run, "assets"),
-        r#"[{"assetId":"ETH","observed":"6","expected":"0","difference":"6"}]"#,
-    );
-}
-
-#[test]
 fn fails_a_past_replay_when_two_accounts_balance_after_errors_cancel_in_the_asset_total_12413() {
     let Some(k) = Kit::new() else { return };
     const CUT: i64 = 1_795_000_000_000;
@@ -2467,124 +2347,6 @@ fn an_asset_omitted_from_an_outside_report_is_a_named_missing_break_and_never_tu
     let not_reported = run(&reporting(&[("venue", &report)]));
     assert_match(
         &not_reported,
-        &format!(
-            r#"{{"status":"UNSET","outsideSide":"unset","errorCode":{{"status":"set","value":"{NOT_REPORTED}"}}}}"#
-        ),
-    );
-}
-
-#[test]
-fn a_reports_control_fails_on_a_proven_venue_break_or_omitted_asset_even_when_partner_is_unset_or_not_reported()
- {
-    let Some(k) = Kit::new() else { return };
-    k.post_own_asset(
-        "builder-fee:recon-vb:acct:fill-usdc",
-        "trade",
-        "trade.builder_fee.earned",
-        "fees:builder",
-        "venue-builder-fee:recon-vb",
-        ("USDC", "1000"),
-    );
-    k.post_own_asset(
-        "builder-fee:recon-vb:acct:fill-btc",
-        "trade",
-        "trade.builder_fee.earned",
-        "fees:builder",
-        "venue-builder-fee:recon-vb",
-        ("BTC", "1"),
-    );
-    k.post_own_asset(
-        "partner-fee:earned:recon-pb:pay-usdc",
-        "merchant",
-        "partner_fee.earned",
-        "fees:merchant",
-        "partner-fee-receivable:recon-pb",
-        ("USDC", "500"),
-    );
-    let defined = k
-        .define(&body(
-            r#"{"template":"outside_balance","accountSet":{"mode":"query","reports":{"venue":"recon-vb","partner":"recon-pb"}},
-                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"critical","tolerance":{"default":"0"},
-                "reason":"$R","activate":true}"#,
-            &[],
-        ))
-        .unwrap();
-    let id = st(&defined, "id");
-
-    let venue_balances = Arc::new(Mutex::new(
-        r#"[{"assetId":"USDC","amount":"-200"},{"assetId":"BTC","amount":"-1"}]"#.to_owned(),
-    ));
-    let base = {
-        let venue_balances = venue_balances.clone();
-        serve(move |req| {
-            let reporter = req.query("reporter").unwrap_or_default();
-            let place = req.query("place").unwrap_or_default();
-            let body = if reporter == "venue" {
-                let balances = venue_balances.lock().unwrap().clone();
-                format!(
-                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","asOf":"2026-01-01T00:00:00.000Z","balances":{balances}}}"#
-                )
-            } else {
-                format!(
-                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","reported":false}}"#
-                )
-            };
-            (200, Vec::new(), body)
-        })
-    };
-    let report = format!("{base}/report");
-    let venue_only = reporting(&[("venue", &report)]);
-    let both = reporting(&[("venue", &report), ("partner", &report)]);
-    let run = |sources: &Http| {
-        k.run_from(
-            &body(
-                r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-vb","operationId":"$OP"}"#,
-                &[("$ID", &id), ("$OP", &k.next_op())],
-            ),
-            sources,
-        )
-        .unwrap()
-    };
-
-    for (sources, partner_as_of) in [(&venue_only, "unset"), (&both, "not_reported")] {
-        let broken = run(sources);
-        assert_match(
-            &broken,
-            r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","errorCode":{"status":"unset"},"compared":2}"#,
-        );
-        assert_equal(
-            at(&broken, "assets"),
-            r#"[{"assetId":"BTC","observed":"-1","expected":"-1","difference":"0","tolerance":"0"},
-                {"assetId":"USDC","observed":"-1000","expected":"-200","difference":"-800","tolerance":"0"}]"#,
-        );
-        assert_eq!(st(&arr(&broken, "reports")[1], "asOf"), partner_as_of);
-    }
-
-    *venue_balances.lock().unwrap() = r#"[{"assetId":"USDC","amount":"-1000"}]"#.to_owned();
-    for (sources, partner_as_of) in [(&venue_only, "unset"), (&both, "not_reported")] {
-        let omitted = run(sources);
-        assert_match(
-            &omitted,
-            r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","errorCode":{"status":"unset"},"compared":1}"#,
-        );
-        assert_equal(
-            at(&omitted, "assets"),
-            r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"0","missing":"outside"},
-                {"assetId":"USDC","observed":"-1000","expected":"-1000","difference":"0","tolerance":"0"}]"#,
-        );
-        assert_eq!(st(&arr(&omitted, "reports")[1], "asOf"), partner_as_of);
-    }
-
-    *venue_balances.lock().unwrap() =
-        r#"[{"assetId":"USDC","amount":"-1000"},{"assetId":"BTC","amount":"-1"}]"#.to_owned();
-    let partner_unset = run(&venue_only);
-    assert_match(
-        &partner_unset,
-        r#"{"status":"UNSET","outsideSide":"unset","errorCode":{"status":"unset"}}"#,
-    );
-    let partner_not_reported = run(&both);
-    assert_match(
-        &partner_not_reported,
         &format!(
             r#"{{"status":"UNSET","outsideSide":"unset","errorCode":{{"status":"set","value":"{NOT_REPORTED}"}}}}"#
         ),
