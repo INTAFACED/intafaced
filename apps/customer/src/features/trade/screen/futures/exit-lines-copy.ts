@@ -75,7 +75,6 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   Breakeven: 'Breakeven',
   'Breakeven on chart': 'Move the stop on {symbol} to breakeven',
   'Breakeven on row': 'Breakeven {symbol}',
-  'Old rests too': 'The one at {price} still rests there too.',
   'Stop moved': 'The venue holds your stop at {price}.',
   'Target moved': 'The venue holds your target at {price}.',
   'Stop placed': 'Your stop rests on the venue at {price}, reduce-only for the whole position.',
@@ -85,6 +84,8 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Venue refused move': 'The venue refused the move: {detail} Your order stays where the venue holds it.',
   'Both rest':
     'Both rest now: the new {kind} at {price} and the old one at {from}, which could not be cancelled. Move either one to clear the other, or cancel one under Exit orders. The reason: {detail}',
+  'Old unknown':
+    'Your new {kind} at {price} rests. The venue has not said whether the old one at {from} was cancelled: while your open orders show it, both rest. Move either one to clear the other.',
   'Move unknown':
     'The venue has not said whether your {kind} moved to {price}. It is shown where the venue last held it until the move is read there. No other move of it is sent until this one is answered.',
   'Stop unknown':

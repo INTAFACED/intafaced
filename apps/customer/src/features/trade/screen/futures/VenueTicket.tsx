@@ -58,6 +58,7 @@ import {
 } from '../../venue/VenueKit';
 import { SessionOffer } from '../../venue/SessionOffer';
 import { ReviewDialog, builderApproved, carriesBuilderFee, requiredBuilderFeeBps } from '../../venue/VenueReview';
+import { surelyNotSent } from '../../venue/send-action';
 import { REVIEW_SETTLE_MS } from '../../venue/use-send-review';
 import { venueCopy } from '../../venue/venue-copy';
 import { refusedText } from '../../venue/venue-words';
@@ -220,6 +221,8 @@ export interface TicketFill {
   whole?: { value?: string; plan?: TicketPlan; byKey?: true };
   /** `pointed`: the stop was picked on the chart, so its review has the field to change the risk. */
   take?: { risk: string; stop: string; target: string | null; pointed?: true };
+  /** The person sent this order, or closed a review of it that they could read. */
+  onAnswered?: () => void;
 }
 interface Refused {
   readonly why: string;
@@ -440,7 +443,13 @@ export function Ticket({
   const [pointed, setPointed] = useState<{ stop: string; typed: string | null; changed: boolean; refused: Refused | null } | null>(null);
   const [resized, setResized] = useState<object | null>(null);
   const notices = useToastIfAny();
+  const asker = useRef<{ symbol: string; onAnswered: () => void } | null>(null);
+  const tellAsker = () => {
+    if (asker.current?.symbol === market.symbol) asker.current.onAnswered();
+    asker.current = null;
+  };
   const answered = (answer: ActionResult, partlySent = false) => {
+    if (partlySent || !surelyNotSent(answer)) tellAsker();
     const accepted = answer.kind === 'outcome' && answer.outcome.accepted;
     if (accepted && !partlySent) {
       writesOfThePress.current = true;
@@ -688,6 +697,7 @@ export function Ticket({
   }
 
   function clearTicket() {
+    asker.current = null;
     clearTicketKeepingSideAndType();
     edit({ fromRisk: false });
   }
@@ -873,7 +883,8 @@ export function Ticket({
   );
   useWhenSet(worthStillRead ? null : resized, () => void resizeReview());
   useImperativeHandle(handle, () => ({
-    fill(on, { size: given, price: at, review: opens = true, whole, take }) {
+    fill(on, { size: given, price: at, review: opens = true, whole, take, onAnswered }) {
+      asker.current = onAnswered ? { symbol: market.symbol, onAnswered } : null;
       const mine = take?.pointed ? handTyped(ownDraft, side) : null;
       if (take && mine) {
         if (mine.side !== on) return setSide(mine.side);
@@ -948,6 +959,7 @@ export function Ticket({
       if (opens) void openReview({ side: on, type: 'limit', price: at, sized: null, ...sizing });
     },
     key(on, kind) {
+      asker.current = null;
       setSide(on);
       edit({ ladder: false, entersOn: null });
       clearChecks();
@@ -1052,6 +1064,10 @@ export function Ticket({
       <StopsCover part={coverReviewed} className="lt-callout lt-callout-warn" />
     </>
   );
+  /** A review that is closed while it could be read was answered. One that went out and was refused, or is out of date, was not. */
+  function closedReview() {
+    if (!stated.sent && !unsettled && expiryNotice === null) tellAsker();
+  }
   function leaveRenewal() {
     if (renewal.reading) request.current++;
   }
@@ -2964,6 +2980,7 @@ export function Ticket({
           tradeLimit={tradeLimit}
           onConfirm={() => void confirmSplit()}
           onClose={() => {
+            closedReview();
             leaveRenewal();
             setSplitReview(null);
             setSplitResult(null);
@@ -3065,6 +3082,7 @@ export function Ticket({
             }
           }}
           onClose={() => {
+            closedReview();
             request.current++;
             setRouted(null);
             setAttached(null);
@@ -3162,6 +3180,7 @@ export function Ticket({
           onRingEnd={() => setRing(null)}
           onConfirm={() => void confirm()}
           onClose={() => {
+            closedReview();
             request.current++;
             setReview(null);
             setPointed(null);

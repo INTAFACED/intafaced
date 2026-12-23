@@ -377,12 +377,15 @@ export function setPriceAlertActive(
   );
 }
 
-/** Its detail is the order somebody just answered, if that is what changed. */
+/** Its detail is the order whose review just opened, or that somebody just answered, if that is what changed. */
 export const WAITS_CHANGED = 'intafaced:waits-changed';
 const announced = <T>(result: ApiResult<T>, answered: string | null = null): ApiResult<T> => {
   if (result.ok) window.dispatchEvent(new CustomEvent(WAITS_CHANGED, { detail: answered }));
   return result;
 };
+
+/** Its review is open here, so its message stops asking. The order itself stays on the list until it is answered. */
+export const waitReviewOpens = (id: string): void => void window.dispatchEvent(new CustomEvent(WAITS_CHANGED, { detail: id }));
 
 export type NewWait = ProcedureInput<typeof NOTIFY_CREATE_WAIT>;
 /** An order that waits: a price alert that carries what to prepare. */
