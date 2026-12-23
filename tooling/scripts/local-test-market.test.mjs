@@ -69,13 +69,15 @@ try {
   run(home, ['hold', 'BTC/USDT']);
   assert.ok(Number.isFinite(JSON.parse(readFileSync(holdFile, 'utf8'))['BTC/USDT']));
   const realApp = resolve(dirname(script), '../../apps/customer/tests/real-app');
+  const movesTheMarket = join(home, 'J-planted-01.pw.mjs');
+  writeFileSync(movesTheMarket, '// World: book, market\n');
   const between = spawnSync(
     process.execPath,
     [
       '--input-type=module',
       '-e',
       `const w = await import(${JSON.stringify(join(realApp, 'world-restore.mjs'))});
-       await w.enterFile(${JSON.stringify(join(realApp, 'J-cex-spot-10-custodial.pw.mjs'))});
+       await w.enterFile(${JSON.stringify(movesTheMarket)});
        await w.enterFile(${JSON.stringify(join(realApp, 'J-cex-spot-05.pw.mjs'))});`,
     ],
     { env: { ...process.env, HOME: home, TEST_PARALLEL_INDEX: 'hold-leak' }, encoding: 'utf8' },

@@ -18,7 +18,6 @@ const ALLOWED_SERVICE_DIRS = new Set([
   'svc-identity',
   'svc-token',
   'svc-ledger',
-  'svc-matching',
   'svc-edge',
   'svc-support',
   'svc-indexer',

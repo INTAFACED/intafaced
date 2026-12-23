@@ -4,7 +4,7 @@ Tooling reads this path (`tooling/ci/secret-scan.mjs`). No secret value here. Ge
 
 ## 1 · What must be rotatable
 
-- `EDGE_PRINCIPAL_SECRET`: restart all holders together. `INTERNAL_SERVICE_SECRET`: restart all callers and svc-ledger together; verify with a money path (`pnpm order-path-smoke`), not health. If `INTERNAL_SERVICE_BODY_BIND` is `require` anywhere, set it everywhere before blaming the secret. `JWT_ACCESS_SECRET`: every holder together; every session dies.
+- `EDGE_PRINCIPAL_SECRET`: restart all holders together. `INTERNAL_SERVICE_SECRET`: restart all callers and svc-ledger together; verify with a money path (a launch walk that posts to the ledger), not health. If `INTERNAL_SERVICE_BODY_BIND` is `require` anywhere, set it everywhere before blaming the secret. `JWT_ACCESS_SECRET`: every holder together; every session dies.
 - Notify gateway tokens `NOTIFY_EMAIL_GATEWAY_TOKEN`, `NOTIFY_PUSH_GATEWAY_TOKEN`, `NOTIFY_SMS_GATEWAY_TOKEN`: a gateway URL with no token is fatal at boot. A `PAY_*_WEBHOOK_SECRET` changes at its sender at the same moment.
 - Wallet keys: `PAY_CRYPTO_HOT_WALLET_KEY` / `PAY_CRYPTO_DEPOSIT_MNEMONIC`.
 - `.env.example` `dev-only-*` placeholders on a staging or prod host are a disclosure: rotate. `docker-compose.yml` publishes its ports on loopback only: keep it so on a shared host.

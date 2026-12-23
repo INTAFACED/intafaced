@@ -9,10 +9,8 @@ import { countMarkets, clockUtc, oldestAsOf, sumTallies } from '@/lib/trade-ops/
 import { loadMarkets, ORDER_READ_LIMIT } from '@/lib/trade-ops/markets-load';
 import type { Outcome } from '@/lib/trade-ops/outcome';
 import { readKillSwitchSnapshot } from '@/lib/trade-ops/reads';
-import { readMatchingHealth } from '@/lib/trade-ops/matching-edge';
 import { readReconcileStatus } from '@/lib/trade-ops/desk-reads';
 import { sweepLeftOpen, sweepLine } from '@/lib/trade-ops/order-read';
-import { venueLines } from '@/components/trade-ops/venue-metrics';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,15 +25,10 @@ export default async function HealthPage() {
   requireModulePage('tradeops');
   const { session, config } = await requireFounderPage();
   const ctx = { session, config };
-  const [kill, bundle, venue, recon] = await Promise.all([
-    readKillSwitchSnapshot(),
-    loadMarkets(ctx),
-    readMatchingHealth(ctx),
-    readReconcileStatus(ctx),
-  ]);
+  const [kill, bundle, recon] = await Promise.all([readKillSwitchSnapshot(), loadMarkets(ctx), readReconcileStatus(ctx)]);
   const { markets, orders, views } = bundle;
 
-  const reads: Outcome<unknown>[] = [kill, markets, orders, venue, recon];
+  const reads: Outcome<unknown>[] = [kill, markets, orders, recon];
   const asOf = oldestAsOf(reads.map((r) => (r.kind === 'ok' ? r.asOf : null)));
   const anyRefused = reads.some((r) => r.kind === 'refused');
   const anyUnknown = reads.some((r) => r.kind === 'unknown');
@@ -86,29 +79,6 @@ export default async function HealthPage() {
               value={null}
               reason={why(kill)}
               code={codeOf(kill)}
-              href="/trade-ops/kill-switch"
-              linkLabel="Open kill switch"
-            />
-          )}
-
-          {venue.kind === 'ok' ? (
-            <HealthTile
-              title="Venue / matching"
-              state="live"
-              asOf={venue.data.asOf}
-              value={venue.data.venueHalted ? 'Halted' : 'Running'}
-              lines={venueLines(venue.data, new Map(markets.kind === 'ok' ? markets.data.map((m) => [m.id, m.symbol] as const) : []))}
-              href="/trade-ops/kill-switch"
-              linkLabel="Open kill switch"
-            />
-          ) : (
-            <HealthTile
-              title="Venue / matching"
-              state={stateOf(venue)}
-              value={null}
-              reason={why(venue)}
-              code={codeOf(venue)}
-              lines={['Whether the venue is halted, how many orders rest and how many journal records exist could not be read.']}
               href="/trade-ops/kill-switch"
               linkLabel="Open kill switch"
             />
@@ -226,8 +196,8 @@ export default async function HealthPage() {
             value={asOf ? clockUtc(asOf) : null}
             reason={asOf ? undefined : 'No read came back, so there is no time to show.'}
             lines={[
-              'This is the oldest of the reads above (kill switch, markets, open orders, venue, reconcile).',
-              `Kill switch ${at(kill)} · Markets ${at(markets)} · Orders ${at(orders)} · Venue ${at(venue)} · Reconcile ${at(recon)}`,
+              'This is the oldest of the reads above (kill switch, markets, open orders, reconcile).',
+              `Kill switch ${at(kill)} · Markets ${at(markets)} · Orders ${at(orders)} · Reconcile ${at(recon)}`,
             ]}
             href="/trade-ops"
             linkLabel="Reload this page"

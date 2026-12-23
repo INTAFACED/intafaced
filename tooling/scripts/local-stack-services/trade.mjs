@@ -66,7 +66,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, TEST_FUTURES_LADDER_POLICY })
     AGENTS_URL: urlOf('agents'),
     CAMPAIGNS_URL: urlOf('campaigns'),
     QUANT_URL: urlOf('quant'),
-    MATCHING_URL: urlOf('matching'),
     LEDGER_CUSTODY_LAYER: startCustodyLayer(),
     NOTIFY_URL: urlOf('notify'),
     TOKEN_URL: urlOf('token'),

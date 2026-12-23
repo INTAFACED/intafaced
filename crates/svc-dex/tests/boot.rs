@@ -6,7 +6,6 @@
     reason = "a test: a failure is the point"
 )]
 
-use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -99,15 +98,8 @@ fn the_quote_max_age_is_one_empty_pass_through_never_2000() {
     assert!(!b.contains("QUOTE_MAX_AGE_MS:-2000"));
 }
 
-fn env_of(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-    pairs
-        .iter()
-        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-        .collect()
-}
-
 #[test]
-fn the_clob_fee_settlement_cost_and_internal_book_fee_pass_through_empty() {
+fn the_clob_fee_and_settlement_cost_pass_through_empty() {
     let b = block("svc-dex");
     for (key, line) in [
         (
@@ -118,32 +110,11 @@ fn the_clob_fee_settlement_cost_and_internal_book_fee_pass_through_empty() {
             "DEX_CLOB_SETTLEMENT_COST",
             "DEX_CLOB_SETTLEMENT_COST: '${DEX_CLOB_SETTLEMENT_COST:-}'",
         ),
-        (
-            "DEX_INTERNAL_BOOK_FEE_BPS",
-            "DEX_INTERNAL_BOOK_FEE_BPS: ${DEX_INTERNAL_BOOK_FEE_BPS:-}",
-        ),
     ] {
         assert_eq!(count(&b, line), 1, "svc-dex's block holds `{line}` once");
         assert_eq!(assignments(&b, key), 1, "{key} is set once");
     }
-    assert!(!COMPOSE.contains(&format!(
-        "DEX_INTERNAL_BOOK_FEE_BPS: ${{DEX_INTERNAL_BOOK_FEE_BPS:-{}}}",
-        20
-    )));
     assert!(!b.contains("DEX_CLOB_FEE_BPS:-0") && !b.contains("DEX_CLOB_SETTLEMENT_COST:-0"));
-
-    let base = [
-        ("NODE_ENV", "test"),
-        ("EDGE_PRINCIPAL_SECRET", "ssssssssssssssssssssssssssssssss"),
-    ];
-    let unset = svc_dex::env::load(&env_of(&base)).unwrap();
-    assert_eq!(unset.internal_book_fee_bps, None);
-    let mut seven = env_of(&base);
-    seven.insert("DEX_INTERNAL_BOOK_FEE_BPS".to_owned(), "7".to_owned());
-    assert_eq!(
-        svc_dex::env::load(&seven).unwrap().internal_book_fee_bps,
-        Some(7)
-    );
 }
 
 const ZZ_LIST: &str = "ZZ:local-test-stand-in";
