@@ -1,10 +1,5 @@
-import { z } from 'zod';
 import { Icon, Key } from '@intafaced/ui/app';
-import { sessionSchema } from '../session';
 import { recoveryCodeCopy } from './recovery-code-copy';
-
-export const signInAnswerSchema = sessionSchema.extend({ recoveryCodesLeft: z.number().int().min(0).optional() });
-export type SignInAnswer = z.infer<typeof signInAnswerSchema>;
 
 export function RecoveryCodeUsed({
   left,

@@ -4,7 +4,7 @@ import { useFocusStep } from '../../shared/focus-step';
 import { CardNote, Door, Icon, Key, Row, Rows, StatusWord, TextField } from '@intafaced/ui/app';
 import type { ApiResult, DeviceAuthorisation } from '../../shared/api';
 import { useSession, type Session } from '../session';
-import { validAuthSession } from './public-auth-guards';
+import { validAuthSession } from './sign-in-answer';
 import { RefusalWords, WayInFailure, WayInFoot, WayInLede, WayInRefusal } from './way-in/WayInFrame';
 import { deviceApprovalCopy } from './device-approval-copy';
 import { IDENTITY_AUTH_DEVICE_COMPLETE, IDENTITY_AUTH_DEVICE_APPROVE } from '@intafaced/contracts/identity-auth-procedures';

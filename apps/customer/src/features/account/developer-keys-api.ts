@@ -28,7 +28,7 @@ import {
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
-import { requestPasskeyAssertion } from '../session';
+import { requestPasskeyAssertion } from '../session/plain';
 import type { ApiKeysCopyKey } from './api-keys-copy';
 import { subaccountsIn, type Subaccount } from './subaccount-guards';
 import { callAs } from '../../shared/api';

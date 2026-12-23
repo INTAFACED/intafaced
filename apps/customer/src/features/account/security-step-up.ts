@@ -1,5 +1,5 @@
 import type { ApiClient, ApiResult } from '../../shared/api';
-import { signAssertion } from '../session';
+import { signAssertion } from '../session/plain';
 import type { SamePersonActionType } from '@intafaced/contracts/action-approval';
 import { callAs } from '../../shared/api';
 import { IDENTITY_STEP_UP_BEGIN, IDENTITY_STEP_UP_COMPLETE } from '@intafaced/contracts/identity-step-up-procedures';
