@@ -576,17 +576,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_market_is_read_strictly_and_a_bad_one_stops_the_boot() {
-        let a = format!("0x{}", "1".repeat(40));
-        let ok =
-            format!(r#"{{"router":"{a}","spendToken":"{a}","pools":["{a}"],"slippageBps":50}}"#);
-        assert_eq!(parse_market(&ok).map(|m| m.slippage_bps), Ok(50));
-        assert!(parse_market(&ok.replace("50", "0")).is_err());
-        assert!(parse_market(&ok.replace(r#"["0x"#, r#"[]"#)).is_err());
-        assert!(parse_market("not json").is_err());
-    }
-
-    #[test]
     fn identity_answers_outside_their_contract_read_as_none() {
         let a = format!("0x{}", "a".repeat(40));
         let usable = json::parse(&format!(

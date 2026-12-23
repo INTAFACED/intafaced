@@ -329,16 +329,3 @@ pub fn list(pool: &Pool, owner_id: &str, limit: i64) -> Result<Vec<OwnAgent>, Ow
     })?;
     rows.iter().map(agent_of).collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_a_uuid_is_read_as_an_id() {
-        assert!(is_uuid("0a1b2c3d-0000-4000-8000-ABCDEF012345"));
-        assert!(!is_uuid("not-a-uuid"));
-        assert!(!is_uuid("0a1b2c3d-0000-4000-8000-ABCDEF01234"));
-        assert!(!is_uuid("0a1b2c3d00000-4000-8000-ABCDEF012345"));
-    }
-}

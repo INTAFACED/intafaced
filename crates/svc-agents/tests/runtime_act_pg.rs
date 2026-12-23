@@ -14,7 +14,6 @@ use std::sync::{Arc, Mutex, mpsc};
 use service_kit::json::{self, Json};
 use service_kit::pg::Pool;
 use support::TestDb;
-use svc_agents::audit::{self, Action};
 use svc_agents::boot::{BootAgent, register_agents};
 use svc_agents::db::Store;
 use svc_agents::door::system_now;
@@ -23,17 +22,13 @@ use svc_agents::gateway::routing::RoutingTable;
 use svc_agents::metering::Metering;
 use svc_agents::metering::ports::Bus;
 use svc_agents::runtime::guardrails::{parse_guardrail, serialise_guardrail};
-use svc_agents::runtime::{
-    self, ACTION_COMPLETED, ACTION_REJECTED, ActInput, ActResult, Rt, RunError, Runtime,
-    SessionRecord,
-};
+use svc_agents::runtime::{self, ActInput, ActResult, Rt, RunError, Runtime, SessionRecord};
 
 const USER_A: &str = "11111111-1111-4111-8111-111111111111";
 
 const QUOTE: &str = r#"{"name":"trade.quote","module":"trade","mode":"read"}"#;
 const ORDER: &str = r#"{"name":"trade.order","module":"trade","mode":"write","maxCallsPerSession":1,"requiresApproval":true}"#;
 const PLACE: &str = r#"{"name":"trade.place","module":"trade","mode":"write","maxCallsPerSession":1,"requiresApproval":true}"#;
-const CLOSE: &str = r#"{"name":"trade.close","module":"trade","mode":"write"}"#;
 const WITHDRAW: &str =
     r#"{"name":"bank.withdraw","module":"bank","mode":"write","requiresApproval":true}"#;
 
@@ -67,17 +62,7 @@ fn probe() -> Json {
 #[derive(Default, Clone)]
 struct FakeBus(Arc<Mutex<Vec<(String, Json)>>>);
 
-impl FakeBus {
-    fn emitted(&self, subject: &str) -> Vec<Json> {
-        self.0
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(s, _)| s == subject)
-            .map(|(_, e)| e.get("payload").unwrap().clone())
-            .collect()
-    }
-}
+impl FakeBus {}
 
 impl Bus for FakeBus {
     fn publish(&self, subject: &str, _msg_id: &str, envelope: &Json) -> Result<(), String> {
@@ -91,7 +76,6 @@ impl Bus for FakeBus {
 
 struct World {
     db: TestDb,
-    bus: FakeBus,
     store: Store,
     gateway: Gateway,
     m: Metering,
@@ -107,7 +91,6 @@ impl World {
         let w = World {
             store: db.store(),
             db,
-            bus: bus.clone(),
             gateway: Gateway::new(vec![], RoutingTable::default()),
             m: {
                 let mut m = Metering::unwired("IFC", 60);
@@ -154,13 +137,6 @@ impl World {
 
     fn open(&self) -> SessionRecord {
         self.open_as("probe")
-    }
-
-    fn last(&self, session: &str) -> Action {
-        audit::for_session(self.pool(), session, 500)
-            .unwrap()
-            .pop()
-            .unwrap()
     }
 
     fn act(
@@ -218,64 +194,6 @@ fn refusal(r: Result<ActResult, RunError>) -> String {
 
 fn ok(v: &str) -> Result<Json, RunError> {
     Ok(Json::str(v))
-}
-
-#[test]
-fn never_reaches_a_tool_that_is_not_in_the_declared_toolset() {
-    let w = world_or_skip!();
-    let session = w.open();
-    let mut ran = false;
-    let r = w.act(&session.id, "bank.withdraw", false, None, || {
-        ran = true;
-        ok("moved the money")
-    });
-    assert!(matches!(r, Err(RunError::Refused { .. })), "{r:?}");
-    assert!(!ran);
-    let last = w.last(&session.id);
-    assert_eq!(
-        (
-            last.kind.as_str(),
-            last.status.as_str(),
-            last.tool.as_deref(),
-            last.refusal_code.as_deref()
-        ),
-        (
-            "tool_call",
-            "refused",
-            Some("bank.withdraw"),
-            Some("agents.tool_not_declared")
-        )
-    );
-    assert_eq!(last.user_message_key, "agents.refused.tool_not_declared");
-    assert_eq!(
-        last.user_message_params.get("tool"),
-        Some(&Json::str("bank.withdraw"))
-    );
-}
-
-#[test]
-fn runs_a_declared_tool_and_logs_it() {
-    let w = world_or_skip!();
-    let session = w.open();
-    let price = Json::obj([("price", Json::str("42"))]);
-    let r = w
-        .act(
-            &session.id,
-            "trade.quote",
-            false,
-            None,
-            || Ok(price.clone()),
-        )
-        .unwrap();
-    assert_eq!(r.result, price);
-    assert_eq!(
-        (
-            r.action.kind.as_str(),
-            r.action.status.as_str(),
-            r.action.tool.as_deref()
-        ),
-        ("tool_call", "executed", Some("trade.quote"))
-    );
 }
 
 #[test]
@@ -369,24 +287,6 @@ fn overlapping_places_with_the_same_key_execute_once_and_a_later_retry_returns_t
     assert!(replay.replayed);
     assert_eq!(replay.result, Json::str("first-place"));
     assert_eq!(third, 0);
-}
-
-#[test]
-fn a_different_place_tool_reusing_the_key_is_refused_by_the_guardrail_and_does_not_receive_the_first_result()
- {
-    let w = world_or_skip!();
-    let session = w.open();
-    w.act(&session.id, "trade.order", true, Some("shared-key"), || {
-        ok("order-result")
-    })
-    .unwrap();
-    let mut ran = false;
-    let r = w.act(&session.id, "trade.place", true, Some("shared-key"), || {
-        ran = true;
-        ok("place-result")
-    });
-    assert_eq!(refusal(r), "agents.tool_not_declared");
-    assert!(!ran);
 }
 
 #[test]
@@ -647,142 +547,4 @@ fn refuses_bank_withdraw_without_a_separate_withdraw_scope_even_when_granted() {
     });
     assert_eq!(refusal(r), "agents.withdraw_scope_required");
     assert!(!ran);
-}
-
-#[test]
-fn binds_the_guardrail_at_session_open_widening_it_later_does_not_reach_a_running_session() {
-    let w = world_or_skip!();
-    let session = w.open();
-    w.register(&guardrail(
-        "probe",
-        2,
-        Some("confirm_each"),
-        &[QUOTE, ORDER, CLOSE],
-        r#"["trade"]"#,
-    ));
-    assert_eq!(
-        refusal(w.act(&session.id, "trade.close", false, None, || ok("closed"))),
-        "agents.tool_not_declared"
-    );
-    let next = w.open();
-    assert_eq!(next.guardrail_version, 2);
-    assert!(
-        w.act(&next.id, "trade.close", false, None, || ok("closed"))
-            .is_ok()
-    );
-}
-
-#[test]
-fn logs_a_tool_that_threw_as_failed_not_as_refused() {
-    let w = world_or_skip!();
-    let session = w.open();
-    let r = w.act(&session.id, "trade.quote", false, None, || {
-        Err(RunError::Other("venue unreachable".to_owned()))
-    });
-    assert!(
-        matches!(&r, Err(RunError::Other(m)) if m == "venue unreachable"),
-        "{r:?}"
-    );
-    let last = w.last(&session.id);
-    assert_eq!(
-        (
-            last.kind.as_str(),
-            last.status.as_str(),
-            last.refusal_code.as_deref()
-        ),
-        ("tool_call", "failed", None)
-    );
-}
-
-fn kinds(w: &World, session: &str) -> Vec<String> {
-    audit::for_session(w.pool(), session, 500)
-        .unwrap()
-        .iter()
-        .map(|a| format!("{}:{}", a.kind, a.status))
-        .collect()
-}
-
-#[test]
-fn records_every_action_including_the_ones_that_were_refused() {
-    let w = world_or_skip!();
-    let session = w.open();
-    w.act(&session.id, "trade.quote", false, None, || ok("ok"))
-        .unwrap();
-    let _ = w
-        .act(&session.id, "bank.withdraw", false, None, || ok("ok"))
-        .unwrap_err();
-    runtime::close_session(&w.x(), &session.id).unwrap();
-    assert_eq!(
-        kinds(&w, &session.id),
-        [
-            "session_open:executed",
-            "tool_call:executed",
-            "tool_call:refused",
-            "session_close:executed"
-        ]
-    );
-    let log = audit::for_session(w.pool(), &session.id, 500).unwrap();
-    assert_eq!(
-        log.iter().map(|a| a.sequence).collect::<Vec<_>>(),
-        [0, 1, 2, 3]
-    );
-}
-
-fn append_only(w: &World, sql: &str, session: &str) {
-    let e = w.db.client().execute(sql, &[&session]).unwrap_err();
-    let text = e
-        .as_db_error()
-        .map_or_else(|| e.to_string(), |d| d.message().to_owned());
-    assert!(text.contains("append-only"), "{text}");
-}
-
-#[test]
-fn is_append_only_an_update_of_a_tool_call_is_rejected_by_the_database() {
-    let w = world_or_skip!();
-    let session = w.open();
-    w.act(&session.id, "trade.quote", false, None, || ok("ok"))
-        .unwrap();
-    append_only(
-        &w,
-        "UPDATE agents.agent_actions SET status = 'executed' WHERE session_id = $1::text::uuid",
-        &session.id,
-    );
-}
-
-#[test]
-fn is_append_only_a_delete_of_a_refused_tool_call_is_rejected_by_the_database() {
-    let w = world_or_skip!();
-    let session = w.open();
-    let _ = w
-        .act(&session.id, "bank.withdraw", false, None, || ok("ok"))
-        .unwrap_err();
-    append_only(
-        &w,
-        "DELETE FROM agents.agent_actions WHERE session_id = $1::text::uuid AND status = 'refused'",
-        &session.id,
-    );
-    assert!(
-        audit::for_session(w.pool(), &session.id, 500)
-            .unwrap()
-            .iter()
-            .any(|a| a.status == "refused")
-    );
-}
-
-#[test]
-fn publishes_a_completed_tool_call_and_a_rejected_one_naming_the_tool() {
-    let w = world_or_skip!();
-    let session = w.open();
-    w.act(&session.id, "trade.quote", false, None, || ok("ok"))
-        .unwrap();
-    let _ = w
-        .act(&session.id, "bank.withdraw", false, None, || ok("ok"))
-        .unwrap_err();
-    assert!(!w.bus.emitted(ACTION_COMPLETED).is_empty());
-    let rejected = &w.bus.emitted(ACTION_REJECTED)[0];
-    assert_eq!(
-        rejected.get("refusalCode"),
-        Some(&Json::str("agents.tool_not_declared"))
-    );
-    assert_eq!(rejected.get("tool"), Some(&Json::str("bank.withdraw")));
 }

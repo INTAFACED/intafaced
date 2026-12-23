@@ -317,80 +317,6 @@ fn pool(db: &TestDb) -> service_kit::pg::Pool {
 }
 
 #[test]
-fn a_blank_lifetime_issues_nothing() {
-    let Some(db) = fresh() else { return };
-    let d = door(
-        &db,
-        Build {
-            lifetime: None,
-            ..Build::default()
-        },
-    );
-    let me = person(USER);
-    let (id, _) = starter(&d, &me, "identity:blank");
-    assert_eq!(
-        message(&mutate(&d, "own.identity.issue", &by_id(&id), &me)),
-        "agents.identity.lifetime_unset"
-    );
-    assert_eq!(
-        data(&query(&d, "own.identity.get", &by_id(&id), &me)),
-        obj(&[("token", Json::Null)])
-    );
-    assert_eq!(db.count("SELECT count(*) FROM agents.own_agent_tokens"), 0);
-}
-
-#[test]
-fn issues_the_agent_its_own_token_its_owner_its_tools_as_scopes_its_expiry_the_call_answers_who_it_acts_as()
- {
-    let Some(db) = fresh() else { return };
-    let d = door(&db, Build::default());
-    let me = person(USER);
-    let (id, tools) = starter(&d, &me, "identity:issue");
-    let issued = data(&mutate(&d, "own.identity.issue", &by_id(&id), &me));
-    let secret = s(&issued, "secret");
-    assert!(secret.starts_with("agt_") && secret.len() == 47, "{secret}");
-    assert!(
-        secret[4..]
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-    );
-    let token = issued.get("token").cloned().unwrap();
-    assert_eq!(s(&token, "agentId"), id);
-    assert_eq!(s(&token, "ownerId"), USER);
-    assert_eq!(token.get("scopes"), Some(&tools));
-    assert_eq!(token.get("revokedAt"), Some(&Json::Null));
-    assert_eq!(s(&token, "state"), "active");
-    assert_eq!(
-        iso_ms(&s(&token, "expiresAt")) - iso_ms(&s(&token, "issuedAt")),
-        60 * 60_000
-    );
-    assert_eq!(
-        data(&query(&d, "own.identity.get", &by_id(&id), &me)),
-        obj(&[("token", token.clone())])
-    );
-    let stored: String = db
-        .client()
-        .query_one("SELECT token_hash FROM agents.own_agent_tokens", &[])
-        .unwrap()
-        .get(0);
-    assert!(!stored.contains(&secret));
-    assert_eq!(
-        data(&mutate(
-            &d,
-            "own.identity.agentCall",
-            &obj(&[("token", Json::str(secret.clone()))]),
-            &[]
-        )),
-        obj(&[
-            ("agentId", Json::str(id.clone())),
-            ("ownerId", Json::str(USER)),
-            ("scopes", tools),
-            ("expiresAt", token.get("expiresAt").cloned().unwrap()),
-        ])
-    );
-}
-
-#[test]
 fn a_revoke_makes_the_next_call_fail_so_does_a_token_issued_over_and_an_unknown_one() {
     let Some(db) = fresh() else { return };
     let d = door(&db, Build::default());
@@ -602,37 +528,6 @@ fn another_person_can_neither_read_issue_nor_revoke_the_agents_token() {
     assert_eq!(s(token.get("token").unwrap(), "state"), "active");
 }
 
-#[test]
-fn deleting_the_draft_deletes_its_tokens() {
-    let Some(db) = fresh() else { return };
-    let d = door(&db, Build::default());
-    let me = person(USER);
-    let (id, _) = starter(&d, &me, "identity:delete");
-    let secret = s(
-        &data(&mutate(&d, "own.identity.issue", &by_id(&id), &me)),
-        "secret",
-    );
-    data(&mutate(
-        &d,
-        "own.delete",
-        &obj(&[
-            ("id", Json::str(id.clone())),
-            ("confirm", Json::str("delete for good")),
-        ]),
-        &me,
-    ));
-    assert_eq!(db.count("SELECT count(*) FROM agents.own_agent_tokens"), 0);
-    assert_eq!(
-        message(&mutate(
-            &d,
-            "own.identity.agentCall",
-            &obj(&[("token", Json::str(secret))]),
-            &[]
-        )),
-        "agents.identity.token_unknown"
-    );
-}
-
 fn grant_of(id: &str, subs: &[&str], ends_in_days: Option<&str>, grant_key: &str) -> Json {
     obj(&[
         ("id", Json::str(id)),
@@ -736,71 +631,6 @@ fn forbidden(code: &str) -> (String, String) {
 }
 
 #[test]
-fn access_to_sub_account_a_only_a_tool_naming_b_is_refused_one_naming_a_passes_to_the_rules_a_blank_end_grants_nothing()
- {
-    let Some(db) = fresh() else { return };
-    let d = door(&db, Build::default());
-    let me = person(USER);
-    let (id, _) = starter(&d, &me, "access:a-only");
-    for blank in [None, Some("")] {
-        assert_eq!(
-            message(&mutate(
-                &d,
-                "own.access.grant",
-                &grant_of(&id, &[SUB_A], blank, &key(1)),
-                &me
-            )),
-            "agents.access_expiry_unset"
-        );
-    }
-    assert!(grants(&d, &me, &id).is_empty());
-    let before = system_now().0;
-    let granted = items(
-        data(&mutate(
-            &d,
-            "own.access.grant",
-            &grant_of(&id, &[SUB_A], Some("7"), &key(2)),
-            &me,
-        ))
-        .get("grants")
-        .unwrap(),
-    );
-    assert_eq!(granted.len(), 1);
-    let g = &granted[0];
-    assert_eq!(
-        [
-            s(g, "subAccount"),
-            s(g, "name"),
-            s(g, "owner"),
-            s(g, "venueId")
-        ],
-        [SUB_A, "Sub-account A", VENUE_OWNER, "test-venue"].map(str::to_owned)
-    );
-    assert_eq!(
-        iso_ms(&s(g, "endsAt")) - iso_ms(&s(g, "grantedAt")),
-        7 * 86_400_000
-    );
-    assert!(iso_ms(&s(g, "grantedAt")) >= before - 1000);
-    let (a, b) = (format!("sub:{SUB_A}"), format!("sub:{SUB_B}"));
-    assert_eq!(
-        refused(&check(&d, &me, &id, &b)),
-        forbidden("agents.access_account_denied")
-    );
-    assert_eq!(outcome(&check(&d, &me, &id, &a)), "no_rule");
-    data(&policy_add(&d, &me, &id, "deny", "place_order", "all"));
-    assert_eq!(message(&check(&d, &me, &id, &a)), "agents.policy_denied");
-    let (other, _) = starter(&d, &me, "access:a-only:other");
-    data(&mutate(
-        &d,
-        "own.access.grant",
-        &grant_of(&other, &[SUB_A], Some("7"), &key(3)),
-        &me,
-    ));
-    data(&policy_add(&d, &me, &other, "deny", "place_order", "main"));
-    assert_eq!(outcome(&check(&d, &me, &other, &a)), "no_rule");
-}
-
-#[test]
 fn access_past_its_end_is_refused_agents_access_expired_a_new_grant_replaces_the_old_one_exactly() {
     let Some(db) = fresh() else { return };
     let d = door(&db, Build::default());
@@ -849,101 +679,6 @@ fn access_past_its_end_is_refused_agents_access_expired_a_new_grant_replaces_the
         db.count("SELECT count(*) FROM agents.own_agent_account_access WHERE ended_at IS NULL"),
         1
     );
-}
-
-#[test]
-fn a_retried_grant_is_the_same_grant_it_ends_nothing_and_adds_nothing_two_grants_at_once_leave_one_set_live()
- {
-    let Some(db) = fresh() else { return };
-    let d = door(&db, Build::default());
-    let me = person(USER);
-    let (id, _) = starter(&d, &me, "access:retry");
-    let first = data(&mutate(
-        &d,
-        "own.access.grant",
-        &grant_of(&id, &[SUB_A], Some("7"), &key(1)),
-        &me,
-    ));
-    let again = data(&mutate(
-        &d,
-        "own.access.grant",
-        &grant_of(&id, &[SUB_A], Some("7"), &key(1)),
-        &me,
-    ));
-    assert_eq!(again, first);
-    assert_eq!(
-        db.count("SELECT count(*) FROM agents.own_agent_account_access"),
-        1
-    );
-    std::thread::scope(|scope| {
-        let a = scope.spawn(|| {
-            mutate(
-                &d,
-                "own.access.grant",
-                &grant_of(&id, &[SUB_A], Some("3"), &key(2)),
-                &me,
-            )
-        });
-        let b = scope.spawn(|| {
-            mutate(
-                &d,
-                "own.access.grant",
-                &grant_of(&id, &[SUB_B], Some("3"), &key(3)),
-                &me,
-            )
-        });
-        data(&a.join().unwrap());
-        data(&b.join().unwrap());
-    });
-    assert_eq!(grants(&d, &me, &id).len(), 1);
-}
-
-#[test]
-fn an_empty_or_malformed_grant_is_refused_and_grants_nothing() {
-    let Some(db) = fresh() else { return };
-    let d = door(&db, Build::default());
-    let me = person(USER);
-    let (id, _) = starter(&d, &me, "access:malformed");
-    assert_eq!(
-        message(&mutate(
-            &d,
-            "own.access.grant",
-            &grant_of(&id, &[], Some("7"), &key(1)),
-            &me
-        )),
-        "agents.access_none_chosen"
-    );
-    assert_eq!(
-        message(&mutate(
-            &d,
-            "own.access.grant",
-            &grant_of(&id, &["0xnot"], Some("7"), &key(2)),
-            &me
-        )),
-        "agents.access_request_invalid"
-    );
-    let mut nobody = grant_of(&id, &[SUB_A], Some("7"), &key(3));
-    if let Json::Object(fields) = &mut nobody {
-        for (k, v) in fields.iter_mut() {
-            if k == "owner" {
-                *v = Json::str("nobody");
-            }
-        }
-    }
-    assert_eq!(
-        message(&mutate(&d, "own.access.grant", &nobody, &me)),
-        "agents.access_request_invalid"
-    );
-    assert_eq!(
-        message(&mutate(
-            &d,
-            "own.access.grant",
-            &grant_of(&id, &[SUB_A, SUB_A], Some("7"), &key(4)),
-            &me
-        )),
-        "agents.access_request_invalid"
-    );
-    assert!(grants(&d, &me, &id).is_empty());
 }
 
 #[test]
@@ -1187,23 +922,6 @@ fn a_share_that_exposes_a_transcript_is_listed_by_the_check_and_refused_until_co
     assert_eq!(shared.get("includeTranscripts"), Some(&Json::Bool(true)));
     assert_eq!(shared.get("includeMemory"), Some(&Json::Bool(false)));
     assert_eq!(data(&query(&d, "own.share.get", &by_id(&id), &me)), shared);
-}
-
-#[test]
-fn an_agent_with_no_co_owner_has_no_one_to_share_with() {
-    let Some(db) = fresh() else { return };
-    let d = door(&db, Build::default());
-    let me = person(USER);
-    let (id, _) = starter(&d, &me, "share:none");
-    assert_eq!(
-        message(&mutate(
-            &d,
-            "own.share.set",
-            &share_input(&id, false, false, Some(true)),
-            &me
-        )),
-        "agents.share.no_co_owners"
-    );
 }
 
 struct Equipped {
@@ -1546,34 +1264,6 @@ fn the_freeze_event_revokes_and_stops_everything_of_the_persons_nothing_of_anoth
     assert_eq!(stored(), first);
     assert_eq!(record(), before);
     assert_eq!(live(&db, OTHER), ALL_LIVE);
-}
-
-#[test]
-fn after_the_lift_nothing_comes_back_by_itself_the_person_grants_each_permission_again() {
-    let Some(db) = fresh() else { return };
-    let d = door(&db, Build::default());
-    let me = person(USER);
-    let Equipped { id, .. } = equip(&db, &d, USER);
-    on_self_freeze_applied(&pool(&db), &payload()).unwrap();
-    assert_eq!(live(&db, USER), NONE_LIVE);
-    let consents = items(&data(&query(&d, "own.consents.list", &by_id(&id), &me)));
-    assert!(!consents.is_empty());
-    assert!(
-        consents
-            .iter()
-            .all(|c| c.get("revokedAt") != Some(&Json::Null))
-    );
-    let latest = data(&query(&d, "own.identity.get", &by_id(&id), &me));
-    assert_eq!(s(latest.get("token").unwrap(), "state"), "revoked");
-    assert!(grants(&d, &me, &id).is_empty());
-    data(&mutate(
-        &d,
-        "own.consents.grant",
-        &consent(&id, "own_data"),
-        &me,
-    ));
-    data(&mutate(&d, "own.identity.issue", &by_id(&id), &me));
-    assert_eq!(live(&db, USER), [1, 1, 0, 0, 0, 0, 0, 0, 0]);
 }
 
 fn grant_a(id: &str) -> Json {

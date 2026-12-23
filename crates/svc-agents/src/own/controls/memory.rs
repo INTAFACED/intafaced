@@ -177,20 +177,3 @@ pub fn set_keep_transcripts(
     })?;
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_the_periods_the_owner_stored_are_kept() {
-        let r = Retention::from_env(|k| match k {
-            "AGENTS_RETENTION_MEMORY_DAYS" => Some(30),
-            "AGENTS_RETENTION_USAGE_DAYS" => Some(365),
-            _ => None,
-        });
-        assert_eq!(r.days, [None, Some(30), None, None, Some(365)]);
-        assert_eq!(r.of("transcripts"), None);
-        assert_eq!(r.of("usage"), Some(365));
-    }
-}

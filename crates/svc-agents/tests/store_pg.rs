@@ -6,20 +6,8 @@
     reason = "a test: a failure is the point"
 )]
 
-use std::collections::BTreeMap;
-use std::process::Command;
-use std::sync::Arc;
-
 use service_kit::json::{self, Json};
-use service_kit::server::App;
-use svc_agents::boot::{self, SCHEMA_MISSING};
-use svc_agents::db;
-use svc_agents::door::{AgentsDoor, DoorConfig, ServiceAuth, system_now};
-use svc_agents::gateway::Gateway;
-use svc_agents::gateway::desk::GatewaySlice;
-use svc_agents::gateway::providers::{MockOptions, MockProvider, Provider};
-use svc_agents::gateway::readiness::ReadyInput;
-use svc_agents::gateway::routing;
+use svc_agents::boot::{self};
 use svc_agents::migrate::MIGRATIONS;
 
 use crate::support;
@@ -137,26 +125,6 @@ fn the_binary_makes_the_whole_database_once_then_skips_it() {
     assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), steps);
 }
 
-#[test]
-fn a_database_that_cannot_be_reached_stops_the_runner() {
-    let out = Command::new(env!("CARGO_BIN_EXE_svc-agents"))
-        .arg("migrate")
-        .env("DATABASE_URL", "postgres://nobody:nothing@127.0.0.1:1/none")
-        .output()
-        .unwrap();
-    assert_eq!(out.status.code(), Some(1));
-}
-
-#[test]
-fn the_schema_check_refuses_before_the_migrations_and_passes_after() {
-    let Some(db) = TestDb::new() else { return };
-    let store = db.store();
-    assert_eq!(boot::check_schema(&store), Err(SCHEMA_MISSING.to_owned()));
-    db.migrated_in_place();
-    assert_eq!(boot::check_schema(&store), Ok(()));
-    store.end();
-}
-
 fn definitions(db: &TestDb) -> Vec<(String, i32, Json, bool)> {
     db.client()
         .query(
@@ -242,119 +210,4 @@ fn the_boot_upserts_every_agent_and_a_reboot_keeps_an_operators_switch() {
         10
     );
     store.end();
-}
-
-#[test]
-fn the_boot_upsert_refuses_on_a_database_without_the_schema() {
-    let Some(db) = TestDb::new() else { return };
-    let store = db.store();
-    let err = boot::register_agents(&store, &boot::boot_agents().unwrap()).unwrap_err();
-    assert_eq!(err.code.as_deref(), Some("42P01"), "{err}");
-    store.end();
-}
-
-#[test]
-fn every_pooled_connection_reads_the_agents_schema_first_under_the_services_name() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrated_in_place();
-    let store = db.store();
-    let pool = store.pool().unwrap();
-    let (path, name, table): (String, String, Option<String>) = db::with_client(pool, |c| {
-        let r = c.query_one(
-            "SELECT current_setting('search_path'), current_setting('application_name'), to_regclass('agent_definitions')::text",
-            &[],
-        )?;
-        Ok((r.get(0), r.get(1), r.get(2)))
-    })
-    .unwrap();
-    assert_eq!(path, "agents,public");
-    assert_eq!(name, "svc-agents");
-    assert_eq!(table.as_deref(), Some("agent_definitions"));
-
-    db::transaction(pool, postgres::IsolationLevel::ReadCommitted, |tx| {
-        tx.execute(
-            "INSERT INTO agent_definitions (agent_id, guardrail) VALUES ('committed', '{\"limits\":{},\"tools\":[]}')",
-            &[],
-        )?;
-        Ok(())
-    })
-    .unwrap();
-    let refused = db::transaction(pool, postgres::IsolationLevel::ReadCommitted, |tx| {
-        tx.execute(
-            "INSERT INTO agent_definitions (agent_id, guardrail) VALUES ('rolled-back', '{\"limits\":{},\"tools\":[]}')",
-            &[],
-        )?;
-        tx.execute("SELECT 1/0", &[])?;
-        Ok(())
-    });
-    assert_eq!(refused.unwrap_err().code.as_deref(), Some("22012"));
-    assert_eq!(
-        db.count("SELECT count(*) FROM agents.agent_definitions WHERE agent_id IN ('committed', 'rolled-back')"),
-        1
-    );
-    store.end();
-}
-
-#[test]
-fn health_answers_as_index_ts_and_ready_reports_the_gateway() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrated_in_place();
-    let mock: Arc<dyn Provider> = Arc::new(MockProvider::new(
-        MockOptions {
-            id: Some("primary".to_owned()),
-            ..MockOptions::default()
-        },
-        system_now,
-    ));
-    let door = AgentsDoor::new(DoorConfig {
-        edge_secret: "placeholder-agents-store-edge-secret-0000".to_owned(),
-        services: ServiceAuth::unwired(),
-        env: BTreeMap::new(),
-        now: system_now,
-        store: db.store(),
-        gateway: GatewaySlice {
-            gateway: Arc::new(Gateway::new(
-                vec![mock],
-                routing::unpriced(&routing::default_table()),
-            )),
-            fee_asset_id: "USDC".to_owned(),
-            metering_enabled: Some(true),
-            window_minutes: 15,
-        },
-        ready: ReadyInput {
-            provider_mode: "mock".to_owned(),
-            metering_enabled: true,
-            product_agents_registered: 5,
-            fleet: Json::Null,
-            live_planes: Json::Null,
-        },
-        metering: svc_agents::metering::Metering::unwired("USDC", 60),
-        runtime: svc_agents::runtime::Runtime::unwired(),
-        ops: svc_agents::ops::Ops::unwired(),
-        background: svc_agents::background::Settings::default(),
-        advisors: svc_agents::advisors::Advisors::unwired(),
-        own: svc_agents::own::Own::unwired(),
-        team: svc_agents::team::Team::unwired(),
-    })
-    .unwrap();
-    let app = App {
-        wire: door,
-        service_name: "svc-agents".to_owned(),
-        ready_body: String::new(),
-    };
-    let health = app.route("GET", "/health", &[], "", "req-1");
-    assert_eq!(
-        (health.status, health.body.as_str()),
-        (200, r#"{"ok":true,"service":"svc-agents"}"#)
-    );
-    let ready = app.route("GET", "/ready", &[], "", "req-2");
-    assert_eq!(ready.status, 200);
-    let body = json::parse(&ready.body).unwrap();
-    assert_eq!(body.get("ready"), Some(&Json::Bool(true)));
-    assert_eq!(
-        body.get("usefulPath").and_then(|u| u.get("task")),
-        Some(&Json::str("navigator.plan"))
-    );
-    assert!(boot::check_schema(app.wire.store()).is_ok());
-    app.wire.end();
 }

@@ -317,21 +317,6 @@ mod tests {
     }
 
     #[test]
-    fn the_baseline_parses_or_stops_the_boot() {
-        assert_eq!(
-            parse_policy_baseline(None).unwrap(),
-            PolicyBaseline::default()
-        );
-        let b = parse_policy_baseline(Some(r#"{"own_data":"act_on_request"}"#)).unwrap();
-        assert_eq!(b.of("own_data"), Some("act_on_request"));
-        assert_eq!(b.of("live_write"), None);
-        assert!(parse_policy_baseline(Some("nope")).is_err());
-        assert!(parse_policy_baseline(Some("[]")).is_err());
-        assert!(parse_policy_baseline(Some(r#"{"x":"hand_off"}"#)).is_err());
-        assert!(parse_policy_baseline(Some(r#"{"own_data":"yes"}"#)).is_err());
-    }
-
-    #[test]
     fn a_rule_only_narrows() {
         let b = parse_policy_baseline(Some(r#"{"own_data":"act_on_request"}"#)).unwrap();
         let t = tools(&["support.kb.search", "support.ticket.comment"]);

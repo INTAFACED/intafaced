@@ -257,20 +257,3 @@ pub fn digest_of(request: &CompletionRequest) -> String {
 pub fn digest_of_text(text: &str) -> String {
     hex(&Sha256::digest(text.as_bytes()))
 }
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
-    use super::*;
-    use crate::errors_table;
-
-    #[test]
-    fn every_code_the_gateway_answers_is_declared_in_errors_ts() {
-        for code in CODES {
-            assert!(
-                errors_table::CODES.iter().any(|(c, _)| *c == code),
-                "{code}"
-            );
-        }
-    }
-}

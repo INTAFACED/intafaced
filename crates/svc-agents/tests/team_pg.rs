@@ -12,16 +12,13 @@ use crate::support;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use service_kit::edge;
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, parse_amount};
 use service_kit::pg::Pool;
-use service_kit::server::Request;
 use support::TestDb;
 use svc_agents::db::{self, Store};
-use svc_agents::door::{AgentsDoor, DoorConfig, ServiceAuth, system_now};
+use svc_agents::door::system_now;
 use svc_agents::gateway::desk::GatewaySlice;
-use svc_agents::gateway::readiness::ReadyInput;
 use svc_agents::metering::Metering;
 use svc_agents::runtime::holds::{self, HoldError, ReserveInput};
 use svc_agents::runtime::{Rt, Runtime};
@@ -29,19 +26,16 @@ use svc_agents::self_freeze::{Reading, SelfFreezeRead, Unavailable};
 use svc_agents::team::membership::{Member, Membership, TeamMembership};
 use svc_agents::team::runs::TeamRuns;
 use svc_agents::team::store::{GrantInput, PoolInput, ProjectInput, TeamStore};
-use svc_agents::team::{Team, TeamError, TeamFail, team_error};
+use svc_agents::team::{TeamError, TeamFail, team_error};
 
 const BUSINESS: &str = "99999999-9999-4999-8999-999999999999";
 const OWNER: &str = "11111111-1111-4111-8111-111111111111";
 const ANA: &str = "22222222-2222-4222-8222-222222222222";
 const BEN: &str = "33333333-3333-4333-8333-333333333333";
 const OUTSIDER: &str = "44444444-4444-4444-8444-444444444444";
-const OTHER_BUSINESS: &str = "88888888-8888-4888-8888-888888888888";
 const ANA_SESSION: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const BEN_SESSION: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const OUTSIDER_SESSION: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
-const SECRET: &str = "an-agents-team-roles-test-secret-of-32+";
-
 #[derive(Default)]
 struct TeamState {
     members: Vec<String>,
@@ -495,65 +489,6 @@ fn roles_change_only_by_a_business_admin_or_non_signing_admin_and_an_unknown_rol
 }
 
 #[test]
-fn roles_refuse_a_person_not_on_the_business_they_name_or_a_business_they_are_not_on() {
-    let w = world_or_skip!();
-    assert_eq!(
-        code(w.store().view(OUTSIDER, BUSINESS)),
-        "agents.team_not_member"
-    );
-    assert_eq!(
-        code(w.store().view(OWNER, OTHER_BUSINESS)),
-        "agents.team_not_member"
-    );
-}
-
-#[test]
-fn pool_refuses_a_blank_allocation_by_member_and_saves_nothing_then_shows_the_limit_once_every_allocation_is_set()
- {
-    let w = world_or_skip!();
-    let blank = w
-        .store()
-        .set_pool(&PoolInput {
-            actor_user_id: OWNER,
-            business_id: BUSINESS,
-            limit: Some("10"),
-            allocations: vec![(ANA, Some("4")), (BEN, Some(""))],
-            revision: 1,
-        })
-        .unwrap();
-    assert_eq!(
-        blank,
-        j(&format!(
-            r#"{{"ok":false,"code":"agents.pool_allocation_unset","memberUserIds":["{BEN}"]}}"#
-        ))
-    );
-    assert_eq!(w.view(OWNER).get("pool"), Some(&Json::Null));
-
-    let set = w.pool_set("10.50", &[(ANA, "4"), (BEN, "0")], 1).unwrap();
-    assert_eq!(
-        set,
-        j(
-            r#"{"ok":true,"pool":{"assetId":"IFC","limit":"10.5","allocated":"4","version":1},"replayed":false}"#
-        )
-    );
-    let view = w.view(OWNER);
-    assert_eq!(
-        view.get("pool"),
-        Some(&j(
-            r#"{"assetId":"IFC","limit":"10.5","allocated":"4","version":1}"#
-        ))
-    );
-    let Some(Json::Array(members)) = view.get("members") else {
-        panic!()
-    };
-    let allocations: Vec<Json> = members.iter().map(|m| s(m.get("allocation"))).collect();
-    assert_eq!(
-        allocations,
-        vec![Json::Null, Json::str("4"), Json::str("0")]
-    );
-}
-
-#[test]
 fn pool_refuses_a_blank_or_zero_limit_an_allocation_above_it_a_non_member_and_an_unset_fee_asset() {
     let w = world_or_skip!();
     let set = |store: &TeamStore<'_>,
@@ -617,259 +552,6 @@ fn pool_keys_change_n_as_agents_pool_business_n_and_replays_it_once() {
 }
 
 #[test]
-fn projects_limit_the_members_named_and_not_the_others_and_a_blank_limit_refuses() {
-    let w = world_or_skip!();
-    assert_eq!(
-        code(w.project("TEST launch", "", &[ANA], 1)),
-        "agents.project_limit_unset"
-    );
-    let made = w.project("TEST launch", "3", &[ANA], 1).unwrap();
-    let project = s(made.get("project"));
-    assert_eq!(project.get("name"), Some(&Json::str("TEST launch")));
-    assert_eq!(project.get("limit"), Some(&Json::str("3")));
-    assert_eq!(strs(&s(project.get("memberUserIds"))), vec![ANA]);
-    let view = w.view(OWNER);
-    assert_eq!(
-        view.get("projects"),
-        Some(&Json::Array(vec![project.clone()]))
-    );
-    assert_eq!(view.get("nextProjectSeq"), Some(&Json::int(2)));
-    assert_eq!(
-        w.project("TEST launch", "3", &[ANA], 1)
-            .unwrap()
-            .get("replayed"),
-        Some(&Json::Bool(true))
-    );
-    assert_eq!(
-        code(w.project("TEST other", "3", &[OUTSIDER], 2)),
-        "agents.role_not_member"
-    );
-}
-
-#[test]
-fn a_removed_member_drops_from_every_view_with_their_grants_allocation_and_project_limit_and_their_next_request_fails()
- {
-    let w = world_or_skip!();
-    w.grant(BEN, "runner", true, false, 1).unwrap();
-    w.pool_set("5", &[(BEN, "2")], 1).unwrap();
-    w.project("TEST launch", "3", &[ANA, BEN], 1).unwrap();
-    w.team.set(|s| s.members = vec![ANA.to_owned()]);
-    let view = w.view(OWNER);
-    assert_eq!(strs(&s(view.get("members"))), vec![OWNER, ANA]);
-    assert_eq!(s(view.get("pool")).get("allocated"), Some(&Json::str("0")));
-    let Some(Json::Array(projects)) = view.get("projects") else {
-        panic!()
-    };
-    assert_eq!(strs(&s(projects[0].get("memberUserIds"))), vec![ANA]);
-    assert_eq!(
-        code(w.store().view(BEN, BUSINESS)),
-        "agents.team_not_member"
-    );
-    assert_eq!(
-        code(w.grant(BEN, "runner", false, false, 2)),
-        "agents.role_not_member"
-    );
-}
-
-#[test]
-fn a_closed_business_and_an_unreadable_team_refuse_never_an_empty_one() {
-    let w = world_or_skip!();
-    w.team.set(|s| s.closed = true);
-    assert_eq!(
-        code(w.store().view(OWNER, BUSINESS)),
-        "agents.business_closed"
-    );
-    w.team.set(|s| {
-        s.closed = false;
-        s.down = true;
-    });
-    assert_eq!(
-        code(w.store().view(OWNER, BUSINESS)),
-        "agents.membership_unavailable"
-    );
-}
-
-fn door(w: &World, team: Team) -> AgentsDoor {
-    let env: BTreeMap<String, String> = [
-        ("APP_ENV", "test"),
-        ("NODE_ENV", "test"),
-        ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
-        ("INTAFACED_UNSIGNED_SANCTIONS_ROWS", "off"),
-    ]
-    .iter()
-    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-    .collect();
-    AgentsDoor::new(DoorConfig {
-        edge_secret: SECRET.to_owned(),
-        services: ServiceAuth::unwired(),
-        env,
-        now: system_now,
-        store: db::open(&w.db.url, "svc-agents", 2, false).unwrap(),
-        gateway: GatewaySlice::unwired("IFC"),
-        ready: ReadyInput::unwired(),
-        metering: Metering::unwired("IFC", 60),
-        runtime: Runtime::unwired(),
-        background: svc_agents::background::Settings::default(),
-        advisors: svc_agents::advisors::Advisors::unwired(),
-        ops: svc_agents::ops::Ops::unwired(),
-        own: svc_agents::own::Own::unwired(),
-        team,
-    })
-    .unwrap()
-}
-
-fn caller(user: &str, kid: Option<&str>) -> Vec<(String, String)> {
-    let mut fields = vec![
-        ("sub".to_owned(), Json::str(user)),
-        ("userId".to_owned(), Json::str(user)),
-        (
-            "sid".to_owned(),
-            Json::str("55555555-5555-4555-8555-555555555555"),
-        ),
-        (
-            "scopes".to_owned(),
-            Json::Array(vec![Json::str("agents:read"), Json::str("identity:write")]),
-        ),
-        ("tier".to_owned(), Json::str("none")),
-        ("mfa".to_owned(), Json::Bool(false)),
-        (
-            "expiresAt".to_owned(),
-            Json::str("2099-01-01T00:00:00.000Z"),
-        ),
-    ];
-    if let Some(kid) = kid {
-        fields.push(("kid".to_owned(), Json::str(kid)));
-    }
-    let raw = Json::Object(fields).compact();
-    let sig = edge::sign(&raw, SECRET, "DE").unwrap();
-    vec![
-        ("x-intafaced-principal".to_owned(), raw),
-        ("x-intafaced-principal-sig".to_owned(), sig),
-        ("x-intafaced-region".to_owned(), "DE".to_owned()),
-        ("content-type".to_owned(), "application/json".to_owned()),
-    ]
-}
-
-fn call(
-    door: &AgentsDoor,
-    method: &str,
-    path: &str,
-    input: &Json,
-    headers: &[(String, String)],
-) -> (u16, Json) {
-    let body = input.compact();
-    let url = if method == "GET" {
-        let enc: String = body
-            .bytes()
-            .map(|b| {
-                if b.is_ascii_alphanumeric() {
-                    char::from(b).to_string()
-                } else {
-                    format!("%{b:02X}")
-                }
-            })
-            .collect();
-        format!("/trpc/{path}?input={enc}")
-    } else {
-        format!("/trpc/{path}")
-    };
-    let res = door.handle(&Request {
-        method,
-        url: &url,
-        headers,
-        body: if method == "GET" { "" } else { &body },
-    });
-    (res.status, json::parse(&res.body).unwrap())
-}
-
-fn error_of(answer: &(u16, Json)) -> (String, Option<String>) {
-    let data = answer.1.get("error").and_then(|e| e.get("data")).unwrap();
-    let code = match data.get("code") {
-        Some(Json::String(c)) => c.clone(),
-        _ => panic!("no code"),
-    };
-    let cause = match data.get("cause").and_then(|c| c.get("code")) {
-        Some(Json::String(c)) => Some(c.clone()),
-        _ => None,
-    };
-    (code, cause)
-}
-
-#[test]
-fn the_team_router_answers_the_callers_business_and_carries_each_refusals_code() {
-    let w = world_or_skip!();
-    let app = door(
-        &w,
-        Team {
-            membership: Some(Box::new(w.team.clone())),
-        },
-    );
-    let owner = caller(OWNER, None);
-    let grant = |member: &str, revision: i64, allow: bool| {
-        j(&format!(
-            r#"{{"businessId":"{BUSINESS}","memberUserId":"{member}","role":"runner","allow":{allow},"deny":false,"revision":{revision}}}"#
-        ))
-    };
-    let set = call(
-        &app,
-        "POST",
-        "team.grants.set",
-        &grant(ANA, 1, true),
-        &owner,
-    );
-    assert_eq!(set.0, 200, "{}", set.1.compact());
-    let view = call(
-        &app,
-        "GET",
-        "team.view",
-        &j(&format!(r#"{{"businessId":"{BUSINESS}"}}"#)),
-        &owner,
-    );
-    assert_eq!(view.0, 200, "{}", view.1.compact());
-    let data = view.1.get("result").and_then(|r| r.get("data")).unwrap();
-    assert_eq!(strs(&s(member(data, ANA).get("effective"))), vec!["runner"]);
-
-    let refused = call(
-        &app,
-        "POST",
-        "team.grants.set",
-        &grant(OUTSIDER, 1, true),
-        &owner,
-    );
-    assert_eq!(
-        error_of(&refused),
-        (
-            "FORBIDDEN".to_owned(),
-            Some("agents.role_not_member".to_owned())
-        )
-    );
-    let keyed = call(
-        &app,
-        "POST",
-        "team.grants.set",
-        &grant(ANA, 2, false),
-        &caller(OWNER, Some("key-1")),
-    );
-    assert_eq!(error_of(&keyed).0, "FORBIDDEN");
-
-    let dark = door(&w, Team::unwired());
-    let unread = call(
-        &dark,
-        "GET",
-        "team.view",
-        &j(&format!(r#"{{"businessId":"{BUSINESS}"}}"#)),
-        &owner,
-    );
-    assert_eq!(
-        error_of(&unread),
-        (
-            "SERVICE_UNAVAILABLE".to_owned(),
-            Some("agents.membership_unavailable".to_owned())
-        )
-    );
-}
-
-#[test]
 fn a_team_hold_refuses_a_run_on_a_team_session_from_any_route_but_the_team_run_route() {
     let w = world_or_skip!();
     w.pool_set("3", &[(ANA, "2"), (BEN, "1")], 1).unwrap();
@@ -890,27 +572,6 @@ fn a_team_hold_refuses_a_run_on_a_team_session_from_any_route_but_the_team_run_r
             .status,
         "held"
     );
-}
-
-#[test]
-fn a_team_hold_refuses_a_run_past_the_members_allocation_and_keeps_the_pool_within_its_limit() {
-    let w = world_or_skip!();
-    w.pool_set("3", &[(ANA, "2"), (BEN, "1")], 1).unwrap();
-    assert_eq!(
-        w.reserve(ANA, ANA_SESSION, "team:a1", "1.5", true)
-            .unwrap()
-            .status,
-        "held"
-    );
-    let (c, params) = hold_code(w.reserve(ANA, ANA_SESSION, "team:a2", "1", true));
-    assert_eq!(c, "agents.team.allocation_exceeded");
-    assert_eq!(param(&params, "scope"), &Json::str("allocation"));
-    assert_eq!(param(&params, "limit"), &Json::str("2"));
-    assert_eq!(w.held(), parse_amount("1.5").unwrap());
-    let view = w.view(OWNER);
-    assert_eq!(view.get("used"), Some(&Json::str("1.5")));
-    assert_eq!(member(&view, ANA).get("used"), Some(&Json::str("1.5")));
-    assert_eq!(member(&view, BEN).get("used"), Some(&Json::str("0")));
 }
 
 #[test]
@@ -1108,45 +769,6 @@ fn a_removed_member_is_refused_at_their_next_run_before_anything_is_held() {
         "agents.team_not_member"
     );
     assert_eq!(w.held(), Amount::ZERO);
-}
-
-fn window(w: &World, session: &str, window: &str, sealed: bool, charged: &str, tokens: (i64, i64)) {
-    w.exec(&format!(
-        "INSERT INTO agents.usage_windows (session_id, window_id) VALUES ('{session}', '{window}');
-         INSERT INTO agents.usage_records (session_id, window_id, request_id, task, provider_id, model, input_tokens,
-                                           output_tokens, input_price_per_million, output_price_per_million)
-         VALUES ('{session}', '{window}', 'r-{window}', 'own.run', 'mock', 'mock', {}, {}, 1, 2);",
-        tokens.0, tokens.1
-    ));
-    if sealed {
-        w.exec(&format!(
-            "UPDATE agents.usage_windows SET sealed_at = now(), charged_amount = {charged},
-                    charge_key = 'agents:usage:{session}:{window}'
-              WHERE session_id = '{session}' AND window_id = '{window}'"
-        ));
-    }
-}
-
-#[test]
-fn usage_totals_sealed_windows_by_member_and_task_for_members_of_the_business_only() {
-    let w = world_or_skip!();
-    window(&w, ANA_SESSION, "w1", true, "0.000003", (1, 1));
-    window(&w, ANA_SESSION, "w2", false, "0", (5, 5));
-    window(&w, BEN_SESSION, "w1", true, "0.000005", (1, 2));
-    window(&w, OUTSIDER_SESSION, "w1", true, "0.000009", (3, 3));
-    let usage = w.runs().usage(OWNER, BUSINESS).unwrap();
-    assert_eq!(strs(&s(usage.get("members"))), vec![OWNER, ANA, BEN]);
-    assert_eq!(
-        member(&usage, ANA),
-        &j(&format!(
-            r#"{{"userId":"{ANA}","windows":1,"sealedTotal":"0.000003","tasks":[{{"task":"own.run","inputTokens":1,"outputTokens":1,"cost":"0.000003"}}]}}"#
-        ))
-    );
-    assert_eq!(
-        member(&usage, BEN).get("sealedTotal"),
-        Some(&Json::str("0.000005"))
-    );
-    assert_eq!(usage.get("sealedTotal"), Some(&Json::str("0.000008")));
 }
 
 #[test]

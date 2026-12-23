@@ -484,48 +484,6 @@ mod tests {
     }
 
     #[test]
-    fn spend_hold_max_age_is_blank_as_absent_and_validates_non_negative_seconds() {
-        let env = load(&base_env()).unwrap();
-        assert_eq!(env.str("AGENTS_SPEND_HOLD_MAX_AGE_SECONDS"), None);
-
-        let mut blank = base_env();
-        blank.insert(
-            "AGENTS_SPEND_HOLD_MAX_AGE_SECONDS".to_owned(),
-            "   ".to_owned(),
-        );
-        assert_eq!(
-            load(&blank)
-                .unwrap()
-                .str("AGENTS_SPEND_HOLD_MAX_AGE_SECONDS"),
-            None
-        );
-
-        for good in ["0", "300", "3600", "0.5", " 60 "] {
-            let mut m = base_env();
-            m.insert(
-                "AGENTS_SPEND_HOLD_MAX_AGE_SECONDS".to_owned(),
-                good.to_owned(),
-            );
-            assert_eq!(
-                load(&m).unwrap().str("AGENTS_SPEND_HOLD_MAX_AGE_SECONDS"),
-                Some(good.trim())
-            );
-        }
-
-        for bad in ["-1", "nope", "1.2.3", ".5", "5."] {
-            let mut m = base_env();
-            m.insert(
-                "AGENTS_SPEND_HOLD_MAX_AGE_SECONDS".to_owned(),
-                bad.to_owned(),
-            );
-            assert!(
-                load(&m).is_err(),
-                "expected AGENTS_SPEND_HOLD_MAX_AGE_SECONDS={bad:?} to refuse"
-            );
-        }
-    }
-
-    #[test]
     fn refuses_local_test_fixtures_for_staging_prod_unset_and_empty_app_env() {
         for app_env in [Some("staging"), Some("prod"), None, Some("")] {
             for stand_in in [

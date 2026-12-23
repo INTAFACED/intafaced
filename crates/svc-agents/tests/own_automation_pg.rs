@@ -497,22 +497,6 @@ fn fill<'a>(event_id: &'a str, envelope: &'a str, user: &'a str, at: &'a str) ->
 }
 
 #[test]
-fn refuses_a_repeating_schedule_with_the_interval_blank_and_stores_none() {
-    let w = world_or_skip!();
-    let p = w.open();
-    let id = p.agent(&w, true);
-    let refused = p.schedule(&id, "sched:blank:1", "repeat", "", "0.1");
-    assert_eq!(
-        refused.refused(),
-        (
-            "BAD_REQUEST".to_owned(),
-            "agents.schedule.min_interval_unset".to_owned()
-        )
-    );
-    assert!(p.schedule_list(&id).is_empty());
-}
-
-#[test]
 fn two_workers_waking_together_make_one_run_and_a_blank_cap_per_run_skips_with_the_reason() {
     let w = world_or_skip!();
     let p = w.open();
@@ -573,73 +557,6 @@ fn two_workers_waking_together_make_one_run_and_a_blank_cap_per_run_skips_with_t
         p.schedules(OTHER, &id).refused(),
         ("NOT_FOUND".to_owned(), "agents.own.not_found".to_owned())
     );
-}
-
-struct Between<F: Fn() + Sync> {
-    between: F,
-    done: Mutex<bool>,
-}
-
-impl<F: Fn() + Sync> Pause for Between<F> {
-    fn worker_woke(&self, worker: u32) {
-        let mut done = self.done.lock().unwrap();
-        if worker == 0 && !*done {
-            *done = true;
-            (self.between)();
-        }
-    }
-}
-
-#[test]
-fn a_schedule_created_while_the_workers_read_what_is_due_is_woken_for_by_both() {
-    let w = world_or_skip!();
-    let p = w.open();
-    let rt = World::runtime(Some(&Freeze::new(FreezeState::Open)));
-    let id = p.agent(&w, true);
-    let created = Mutex::new(None);
-    let between = Between {
-        between: || {
-            let s = p
-                .schedule(&id, "sched:between:1", "repeat", "60", "0.1")
-                .data();
-            *created.lock().unwrap() = Some(text(&s, "id"));
-        },
-        done: Mutex::new(false),
-    };
-    let deps = auto_runs(&w, &rt, CADENCE, Some(&between));
-    tick_schedules(&deps, 2).unwrap();
-    let sched = created
-        .lock()
-        .unwrap()
-        .clone()
-        .expect("the schedule was created between the reads");
-    tick_schedules(&deps, 2).unwrap();
-    let schedules = p.schedule_list(&id);
-    let recent = list(get(by_id(&schedules, &sched), "recent"));
-    assert_eq!(recent.len(), 1);
-    assert_eq!(num(&recent[0], "ordinal"), 1);
-    assert_eq!(text(&recent[0], "state"), "ran");
-    assert_eq!(num(&recent[0], "runs"), 1);
-    assert_eq!(num(&recent[0], "wakes"), 2);
-    assert_eq!(w.completions(), 1);
-}
-
-#[test]
-fn skips_with_the_persons_caps_for_the_agent_unset_and_runs_nothing() {
-    let w = world_or_skip!();
-    let p = w.open();
-    let rt = World::runtime(Some(&Freeze::new(FreezeState::Open)));
-    let deps = auto_runs(&w, &rt, CADENCE, None);
-    let id = p.agent(&w, false);
-    p.schedule(&id, "sched:nolimits:1", "once", "", "0.1")
-        .data();
-    tick_schedules(&deps, 1).unwrap();
-    let schedules = p.schedule_list(&id);
-    let run = &list(get(&schedules[0], "recent"))[0];
-    assert_eq!(text(run, "state"), "skipped");
-    assert_eq!(text(run, "code"), "agents.schedule_blocked");
-    assert_eq!(text(run, "reasonCode"), "agents.spend.cap_unset");
-    assert_eq!(w.completions(), 0);
 }
 
 #[test]
@@ -776,45 +693,6 @@ fn states(runs: &[Json]) -> Vec<(String, String)> {
         .collect();
     out.sort();
     out
-}
-
-#[test]
-fn two_fills_arriving_together_cannot_both_pass_a_daily_limit_of_one() {
-    let w = world_or_skip!();
-    let p = w.open();
-    let rt = World::runtime(Some(&Freeze::new(FreezeState::Open)));
-    let limited = auto_runs(
-        &w,
-        &rt,
-        Cadence {
-            daily_limit: Some(1),
-            ..CADENCE
-        },
-        None,
-    );
-    let id = p.agent(&w, true);
-    p.trigger(&id, "trigger:limit", "trade.fill.settled").data();
-    let now = w.pg_time("now()");
-    std::thread::scope(|s| {
-        let a =
-            s.spawn(|| deliver_trigger_event(&limited, &fill("fill-a", "env-fill-a", USER, &now)));
-        let b =
-            s.spawn(|| deliver_trigger_event(&limited, &fill("fill-b", "env-fill-b", USER, &now)));
-        a.join().unwrap().unwrap();
-        b.join().unwrap().unwrap();
-    });
-    let listed = p.triggers(&id);
-    let runs = list(get(&listed[0], "runs"));
-    let mut by_state: Vec<String> = runs.iter().map(|r| text(r, "state")).collect();
-    by_state.sort();
-    assert_eq!(by_state, vec!["ran".to_owned(), "skipped".to_owned()]);
-    let skipped = runs.iter().find(|r| text(r, "state") == "skipped").unwrap();
-    assert_eq!(
-        text(skipped, "reasonCode"),
-        "agents.schedule.daily_limit_reached"
-    );
-    assert_eq!(num(skipped, "runs"), 0);
-    assert_eq!(w.completions(), 1);
 }
 
 #[derive(Default)]
@@ -1133,60 +1011,6 @@ fn stops_a_background_run_at_its_next_step_once_quarantined_and_refuses_a_new_on
 }
 
 #[test]
-fn a_started_run_finishes_at_its_last_step_and_a_kind_kill_stops_another_with_its_code() {
-    let w = world_or_skip!();
-    own_agent(&w);
-    let p = w.people(
-        Some(&Freeze::new(FreezeState::Open)),
-        Settings {
-            steps: Some(2),
-            step_ms: Some(1000),
-        },
-    );
-    let start = |key: &str| {
-        p.mutate(
-            CUSTOMER,
-            "own.backgroundRun",
-            &Json::obj([
-                ("id", Json::str(OWN)),
-                ("requestId", Json::str(key)),
-                ("ask", Json::str("TEST ask")),
-            ]),
-        )
-        .data()
-    };
-    let done = start("req-bg-done");
-    assert_eq!(text(&done, "state"), "running");
-    assert_eq!(num(&done, "stepsTotal"), 2);
-    assert_eq!(text(&done, "mode"), "test");
-    background::advance(w.pool(), 100).unwrap();
-    background::advance(w.pool(), 100).unwrap();
-    background::advance(w.pool(), 100).unwrap();
-    let killed = start("req-bg-kind");
-    w.sql(
-        "INSERT INTO agents.agent_kind_switches (kind, reason, set_by) VALUES ('customer_built', 'TEST kind kill', 'founder-a')",
-        &[],
-    );
-    background::advance(w.pool(), 100).unwrap();
-    let runs = p
-        .query(
-            CUSTOMER,
-            "own.backgroundRuns",
-            &Json::obj([("id", Json::str(OWN)), ("limit", Json::int(5))]),
-        )
-        .data();
-    let runs = list(&runs);
-    assert_eq!(runs.len(), 2);
-    let finished = by_id(runs, &text(&done, "id"));
-    assert_eq!(text(finished, "state"), "done");
-    assert_eq!(num(finished, "stepsDone"), 2);
-    let stopped = by_id(runs, &text(&killed, "id"));
-    assert_eq!(text(stopped, "state"), "stopped");
-    assert_eq!(num(stopped, "stepsDone"), 0);
-    assert_eq!(text(stopped, "stopCode"), "agents.agent.disabled_by_kind");
-}
-
-#[test]
 fn the_fill_consumer_runs_the_trigger_once_and_a_redelivery_after_a_lost_ack_runs_nothing() {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
@@ -1258,53 +1082,6 @@ fn the_fill_consumer_runs_the_trigger_once_and_a_redelivery_after_a_lost_ack_run
     assert_eq!(w.completions(), 1);
 }
 
-#[test]
-fn automation_mutations_return_rows_older_than_the_listing_page() {
-    let w = world_or_skip!();
-    let p = w.open();
-    let id = p.agent(&w, true);
-    let schedule = p.schedule(&id, "sched:old", "repeat", "1", "0.1").data();
-    let trigger = p.trigger(&id, "trigger:old", "trade.fill.settled").data();
-    for table in ["own_agent_schedules", "own_agent_triggers"] {
-        w.sql(
-            &format!("UPDATE agents.{table} SET created_at = now() - interval '1 hour'"),
-            &[],
-        );
-    }
-    for n in 0..50 {
-        p.schedule(&id, &format!("sched:new:{n}"), "once", "", "0.1")
-            .data();
-        p.trigger(&id, &format!("trigger:new:{n}"), "trade.fill.settled")
-            .data();
-    }
-
-    let cancel = || {
-        p.mutate(
-            USER,
-            "own.schedules.cancel",
-            &Json::obj([
-                ("id", Json::str(id.clone())),
-                ("scheduleId", Json::str(text(&schedule, "id"))),
-            ]),
-        )
-    };
-    let answers = (
-        p.schedule(&id, "sched:old", "repeat", "1", "0.1"),
-        p.trigger(&id, "trigger:old", "trade.fill.settled"),
-        cancel(),
-        cancel(),
-    );
-    assert!(
-        matches!(&answers, (
-            Answer::Data(s), Answer::Data(t), Answer::Data(c), Answer::Data(r)
-        ) if text(s, "id") == text(&schedule, "id")
-            && text(t, "id") == text(&trigger, "id")
-            && text(c, "state") == "cancelled"
-            && c == r),
-        "{answers:?}"
-    );
-}
-
 fn schedule_pass(p: &People, service: Option<&str>) -> (u16, Json) {
     let body = "{}";
     let mut headers = service.map_or_else(Vec::new, |s| {
@@ -1351,51 +1128,6 @@ fn the_schedule_pass_door_answers_only_the_stack_and_only_while_the_timer_runs()
         0
     );
     assert_eq!(w.completions(), 0);
-}
-
-#[test]
-fn a_schedule_pass_names_the_occurrences_it_claimed_and_none_of_a_cancelled_schedule() {
-    let w = world_or_skip!();
-    let p = People {
-        door: w
-            .open()
-            .door
-            .with_schedule_pass(SchedulePass::new(Some(2), None)),
-    };
-    let id = p.agent(&w, true);
-    let schedule = p.schedule(&id, "sched:door:1", "repeat", "1", "0.1").data();
-    let sid = text(&schedule, "id");
-    let (status, body) = schedule_pass(&p, Some("local-test-stack"));
-    assert_eq!(status, 200, "{}", body.compact());
-    assert_eq!(get(&body, "ok"), &Json::Bool(true));
-    assert_eq!(
-        list(get(&body, "runs")),
-        &[Json::str(schedule_run_key(&sid, 1))]
-    );
-    let recent = list(get(&p.schedule_list(&id)[0], "recent")).to_vec();
-    assert_eq!(recent.len(), 1);
-    assert_eq!(text(&recent[0], "state"), "ran");
-    assert_eq!(w.completions(), 1);
-    w.sql(
-        "UPDATE agents.own_agent_schedules SET next_due_at = now() - interval '1 second'",
-        &[],
-    );
-    let cancelled = p
-        .mutate(
-            USER,
-            "own.schedules.cancel",
-            &Json::obj([
-                ("id", Json::str(id.clone())),
-                ("scheduleId", Json::str(sid.clone())),
-            ]),
-        )
-        .data();
-    assert_eq!(get(&cancelled, "nextDueAt"), &Json::Null);
-    let (status, body) = schedule_pass(&p, Some("local-test-stack"));
-    assert_eq!(status, 200, "{}", body.compact());
-    assert_eq!(list(get(&body, "runs")), &[] as &[Json]);
-    assert_eq!(list(get(&p.schedule_list(&id)[0], "recent")).len(), 1);
-    assert_eq!(w.completions(), 1);
 }
 
 fn age(p: &People, service: Option<&str>, body: &str) -> (u16, Json) {

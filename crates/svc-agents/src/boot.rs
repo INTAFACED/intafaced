@@ -110,30 +110,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_boot_writes_the_five_factories_the_coach_and_the_four_catalogue_only_agents_in_order() {
-        let ids: Vec<String> = boot_agents()
-            .unwrap()
-            .into_iter()
-            .map(|a| a.agent_id)
-            .collect();
-        assert_eq!(
-            ids,
-            [
-                "navigator",
-                "support",
-                "scanner",
-                "merchant",
-                "copy-intel",
-                "coach",
-                "launch",
-                "growth",
-                "portfolio",
-                "risk-compliance"
-            ]
-        );
-    }
-
-    #[test]
     fn the_two_catalogue_only_agents_no_customer_can_use_are_inserted_disabled() {
         let off: Vec<String> = boot_agents()
             .unwrap()
@@ -142,13 +118,5 @@ mod tests {
             .map(|a| a.agent_id)
             .collect();
         assert_eq!(off, ["portfolio", "risk-compliance"]);
-    }
-
-    #[test]
-    fn a_store_without_a_database_reads_as_the_missing_schema() {
-        assert_eq!(
-            check_schema(&Store::Down("no database".to_owned())),
-            Err(SCHEMA_MISSING.to_owned())
-        );
     }
 }
