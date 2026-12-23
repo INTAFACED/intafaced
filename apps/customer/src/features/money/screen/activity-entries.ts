@@ -8,6 +8,7 @@ import {
   orderLines,
   perpFillOf,
   recordCloses,
+  sameMove,
   VENUE_ACCOUNT,
   WALLET_ACCOUNT,
   type LineState,
@@ -440,24 +441,24 @@ export function sourceEntries(
   },
 ): Entry[] {
   const { owner, t, bank } = from;
-  const moved = new Map<string, 'deposit' | 'withdrawal'>();
+  const moved = new Map<string, SourceLine>();
   for (const line of lines)
-    if (line.source === 'venue' && (line.kind === 'deposit' || line.kind === 'withdrawal')) moved.set(line.ref.toLowerCase(), line.kind);
+    if (line.source === 'venue' && (line.kind === 'deposit' || line.kind === 'withdrawal')) moved.set(line.ref.toLowerCase(), line);
+  const twinOf = (line: SourceLine) => {
+    const venue = line.source === 'wallet' ? moved.get(line.ref.toLowerCase()) : undefined;
+    return venue && venue.kind === (line.direction === 'out' ? 'deposit' : 'withdrawal') && sameMove(line, venue) ? venue : null;
+  };
+  const twins = lines.filter((line) => twinOf(line) !== null);
   const sentTo = new Map(
-    lines.flatMap((line) =>
-      line.source === 'wallet' && line.direction === 'out' && line.counterparty
-        ? [[line.ref.toLowerCase(), line.counterparty] as const]
-        : [],
-    ),
+    twins.flatMap((line) => (line.direction === 'out' && line.counterparty ? [[line.ref.toLowerCase(), line.counterparty] as const] : [])),
   );
-  const wallet = new Set(lines.filter((line) => line.source === 'wallet').map((line) => `${line.direction}:${line.ref}`));
+  const wallet = new Set(twins.map((line) => `${line.direction}:${line.ref}`));
   const orders = new Map(
     from.orders.flatMap(({ order }) => (order.venueClientOrderId ? [[order.venueClientOrderId.toLowerCase(), order] as const] : [])),
   );
   return lines.flatMap((line) => {
     const received = line.direction === 'in' && (line.source === 'wallet' || (line.source === 'venue' && line.kind === 'transfer_in'));
-    const twin = moved.get(line.ref.toLowerCase());
-    if (line.source === 'wallet' && twin === (line.direction === 'out' ? 'deposit' : 'withdrawal')) return [];
+    if (twinOf(line)) return [];
     const order = line.detail?.kind === 'trade' && line.detail.order ? (orders.get(line.detail.order.toLowerCase()) ?? null) : null;
     const drawn = drawLine(line, owner, holdFact(line, lines, order, t), bank, t);
     const money = drawn.money ?? { amount: line.amount, asset: line.asset };

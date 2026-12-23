@@ -1,5 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { fillParts, typeOf, venueLines, type SourceLine, type VenueOrderRead } from './activity-sources';
+import { sourceEntries } from './activity-entries';
+import { activityPageCopy } from './activity-page-copy';
+import { fillParts, typeOf, venueLines, walletLines, type SourceLine, type VenueOrderRead } from './activity-sources';
+import { moneyCopy } from './copy';
+
+// Catches: ETH that left in the same transaction as a deposit of USDC hidden behind that deposit's one line, or taken for
+// where the deposit went (#16783). Both lines have one type.
+it('ETH that left with a deposit keeps its own line, and the deposit still says where it went', () => {
+  const [me, bridge, relayer] = ['aa', 'b1', 'c1'].map((end) => `0x${end.padStart(40, '0')}`) as [string, string, string];
+  const at = '2026-12-22T12:00:00.000Z';
+  const usdc = { address: `0x${'d1'.padStart(40, '0')}`, symbol: 'USDC', decimals: 6 };
+  const wallet = walletLines(
+    [
+      {
+        hash: '0xD1',
+        timestamp: Date.parse(at) / 1000,
+        from: me,
+        to: bridge,
+        status: 'success',
+        transfers: [{ token: usdc, from: me, to: bridge, amount: '25000000', direction: 'out' }],
+        native: [{ from: me, to: relayer, amount: '1000000000000000', direction: 'out' }],
+      },
+    ],
+    'TEST network',
+    { symbol: 'ETH', decimals: 18 },
+  );
+  const entries = (asset: string) =>
+    sourceEntries(
+      [
+        ...venueLines(
+          [],
+          [{ depositRef: 'd1', txHash: '0xd1', asset, amount: '25', status: 'credited', confirmations: 1, required: 1, seenAt: at }],
+          'TEST venue',
+        ),
+        ...wallet,
+      ],
+      { owner: me, orders: [], notes: new Map(), t: activityPageCopy.forLocale('en').t, bank: moneyCopy.forLocale('en').t },
+    ).map((entry) => [entry.title, entry.money.amount, entry.money.asset, entry.address]);
+  expect(entries('USDC')).toEqual([
+    ['Deposit to trading account', '25', 'USDC', bridge],
+    ['Sent ETH', '0.001', 'ETH', relayer],
+  ]);
+  // A deposit of ETH itself is one move, so it stays one line.
+  expect(entries('ETH')).toHaveLength(1);
+});
 
 describe('venueLines', () => {
   it('a fill is one trade line with what was paid and the fee, as the venue records them', () => {

@@ -1034,7 +1034,7 @@ function WalletOn({
         >
           {data.rows.map((row) => {
             const source = t('Source wallet', { network, block: data.block });
-            const href = row.token === null ? null : entriesHrefOf(valued, row.symbol);
+            const href = entriesHrefOf(valued, row.symbol);
             return (
               <tr key={row.token ?? row.symbol} data-asset={row.symbol} data-token={row.token ?? 'native'}>
                 <AssetCell asset={row.symbol} entries={href ? { href, source } : null} t={t} />

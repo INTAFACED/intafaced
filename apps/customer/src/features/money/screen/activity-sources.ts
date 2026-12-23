@@ -118,6 +118,8 @@ export interface SourceLine {
     | null;
   entry?: { id: string; noted: boolean; note?: string };
   counterparty?: string;
+  /** The network's own coin, such as ETH. It has a line of its own, also in a transaction that moved a token. */
+  native?: true;
 }
 
 export interface IndexedTx {
@@ -133,37 +135,51 @@ export interface IndexedTx {
     amount: string;
     direction: 'in' | 'out' | 'self';
   }[];
+  native: readonly { from: string; to: string; amount: string; direction: 'in' | 'out' | 'self' }[];
 }
 
 const shortAddress = (address: string) => (address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address);
 
-export function walletLines(rows: readonly IndexedTx[], network: string): SourceLine[] {
+/** `coin`: what the network calls its own coin. */
+export function walletLines(rows: readonly IndexedTx[], network: string, coin: { symbol: string; decimals: number | null }): SourceLine[] {
   const out: SourceLine[] = [];
   for (const row of rows) {
-    row.transfers.forEach((transfer, index) => {
-      if (transfer.direction === 'self') return;
-      const decimals = transfer.token.decimals;
-      const amount = decimals === null ? transfer.amount : trimZeros(formatUnits(BigInt(transfer.amount), decimals));
-      const incoming = transfer.direction === 'in';
+    const add = (
+      id: string,
+      moved: { from: string; to: string; amount: string; direction: 'in' | 'out' | 'self' },
+      asset: string,
+      decimals: number | null,
+      native?: true,
+    ) => {
+      if (moved.direction === 'self') return;
+      const incoming = moved.direction === 'in';
       out.push({
-        id: `wallet:${row.hash.toLowerCase()}:${index}`,
+        id: `wallet:${row.hash.toLowerCase()}:${id}`,
         source: 'wallet',
         sourceName: network,
         kind: incoming ? 'transfer_in' : 'transfer_out',
         direction: incoming ? 'in' : 'out',
-        asset: transfer.token.symbol ?? shortAddress(transfer.token.address),
-        amount,
+        asset,
+        amount: decimals === null ? moved.amount : trimZeros(formatUnits(BigInt(moved.amount), decimals)),
         ...(decimals === null ? { baseUnits: true as const } : {}),
         at: new Date(row.timestamp * 1000).toISOString(),
         ref: row.hash.toLowerCase(),
         state: row.status === 'success' ? 'completed' : 'failed',
         detail: null,
-        counterparty: (incoming ? transfer.from : transfer.to).toLowerCase(),
+        counterparty: (incoming ? moved.from : moved.to).toLowerCase(),
+        ...(native ? { native } : {}),
       });
-    });
+    };
+    row.transfers.forEach((transfer, index) =>
+      add(String(index), transfer, transfer.token.symbol ?? shortAddress(transfer.token.address), transfer.token.decimals),
+    );
+    row.native.forEach((move, index) => add(`native:${index}`, move, coin.symbol, coin.decimals, true));
   }
   return out;
 }
+
+/** Whether the venue's deposit or withdrawal in the same transaction already is this wallet line, so one move isn't listed twice. */
+export const sameMove = (line: SourceLine, venue: Pick<SourceLine, 'asset'>): boolean => !line.native || line.asset === venue.asset;
 
 export const isHeld = (order: Pick<VenueOrderRead, 'locked'>): boolean => parseAmount(order.locked) > 0n;
 
