@@ -6,6 +6,7 @@
     reason = "a test helper: each test file uses part of it, and a failure is the point"
 )]
 
+pub mod books;
 pub mod door;
 pub mod operator;
 #[path = "../../../service-kit/tests/support/pg_template.rs"]

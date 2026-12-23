@@ -1,9 +1,10 @@
 import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderIntent, VenueApi } from '../venue-api';
-import { createVenueActions, type Acting } from './send-action';
+import { createVenueActions, surelyNotSent, type Acting } from './send-action';
 import { deskMemory, noOrders, planMemory, shownOnDesk, type SendMemory } from './send-memory';
 import { holdBook, type Held } from './unanswered';
+import { waitedOrder } from './waited-order';
 
 const partial = <T>(x: Partial<T>): T => x as T;
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -240,5 +241,113 @@ describe('today’s desk and the new front share one memory of an order without 
     expect(world.submit).not.toHaveBeenCalled();
     const onSigned = () => void written.add(order('b').clientOrderKey);
     expect(await through(world, plan).run(order('b'), { onSigned })).toMatchObject({ kind: 'outcome' });
+  });
+});
+
+/** Our service, which gives a waiting order to one try only. Each message to it can be lost on the way there or on the way back. */
+function waitService() {
+  const kept = { answer: null as string | null, by: null as string | null };
+  const lose: ('there' | 'back' | 'neither')[] = [];
+  const call = async (_record: unknown, { answer, by }: { answer: string; by: string }) => {
+    const lost = lose.shift();
+    const said = () => {
+      if (answer === 'not_sent' && kept.by === by) Object.assign(kept, { answer: null, by: null });
+      else if (answer === 'opened' && kept.answer === null) Object.assign(kept, { answer, by });
+      else if (answer === 'opened' && kept.by !== by) return { ok: false, reason: 'error', status: 409, code: 'alert.wait_answered' };
+      return { ok: true, data: { alert: { wait: { ...kept } } } };
+    };
+    if (lost === 'there') return { ok: false, reason: 'uncertain', message: 'no answer' };
+    const answered = said();
+    return lost === 'back' ? { ok: false, reason: 'uncertain', message: 'no answer' } : answered;
+  };
+  return { kept, lose, call };
+}
+
+describe('a waiting order goes out at most once', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', browser());
+    vi.stubGlobal('window', new EventTarget());
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** One page with that order's review open. Every yes there makes an order of its own, as the reviews do. */
+  function page(world: World, service: ReturnType<typeof waitService>, name: string) {
+    const waited = waitedOrder({ call: service.call } as never, 'w1', (words) => words);
+    const actions = desk(world);
+    let presses = 0;
+    const yes = (draft = `${name}-${++presses}`) =>
+      actions.run(order(draft), { around: (send) => waited.send(order(draft).clientOrderKey, send, surelyNotSent) });
+    return { yes, waited };
+  }
+  const no = (code: string) => expect.objectContaining({ kind: 'refused', code });
+  const refusedOnce = ({ submit }: World) =>
+    submit.mockResolvedValueOnce({ ok: false, reason: 'error', message: 'too small', code: 'trade.venue.refused' } as never);
+
+  // Catches: two tabs or two devices that both say yes to one waiting order, at the same moment or one after the other.
+  it.each([
+    ['an order of its own', 'one', 'two'],
+    ['an order with the same key', 'same', 'same'],
+  ])('only the first of two pages that say yes sends it, each with %s', async (_, first, second) => {
+    const [world, service] = [exchange(), waitService()];
+    const [one, two] = [page(world, service, 'one'), page(world, service, 'two')];
+    const both = await Promise.all([one.yes(first), two.yes(second)]);
+    expect(both.map(({ kind }) => kind).sort()).toEqual(['outcome', 'refused']);
+    expect(await two.yes()).toEqual(no('trade.wait_answered'));
+    expect([one.waited.asks(), two.waited.asks()]).toEqual([false, false]);
+    expect(await one.yes()).toEqual(no('trade.wait_answered'));
+    expect(world.submit).toHaveBeenCalledTimes(1);
+    expect(service.kept.answer).toBe('opened');
+  });
+
+  // Catches: an order that went out and keeps asking, because the message that says so was lost.
+  it.each(['there', 'back'] as const)(
+    'sends nothing while our service’s answer is lost on the way %s, and once when it comes',
+    async (way) => {
+      const [world, service] = [exchange(), waitService()];
+      const { yes, waited } = page(world, service, 'one');
+      service.lose.push(way, 'there');
+      expect(await yes()).toEqual(no('trade.wait_not_taken'));
+      expect(world.submit).not.toHaveBeenCalled();
+      expect(waited.asks()).toBe(true);
+      expect(await yes()).toMatchObject({ kind: 'outcome' });
+      expect(world.submit).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(service.kept.answer).toBe('opened');
+    },
+  );
+
+  it('one that may have gone out never asks again; the same order may be sent again under its own key', async () => {
+    const [world, service] = [exchange(), waitService()];
+    const { yes, waited } = page(world, service, 'one');
+    world.at.road = 'never arrives';
+    expect(await yes('a')).toMatchObject({ kind: 'unknown' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(service.kept.answer).toBe('opened');
+    expect(waited.asks()).toBe(false);
+    refusedOnce(world);
+    expect(await yes('a')).toMatchObject({ kind: 'refused' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(service.kept.answer).toBe('opened');
+    expect(await page(world, service, 'two').yes()).toEqual(expect.objectContaining({ kind: 'refused' }));
+    expect(world.submit).toHaveBeenCalledTimes(2);
+  });
+
+  // Catches: a close that the exchange refused and that never asks again, or one given back after it was sent on the second try.
+  it('one the exchange refused asks again, also when the first message about that is lost', async () => {
+    const [world, service] = [exchange(), waitService()];
+    refusedOnce(world);
+    service.lose.push('neither', 'there');
+    expect(await page(world, service, 'one').yes()).toMatchObject({ kind: 'refused', code: 'trade.venue.refused' });
+    expect(service.kept.answer).toBe('opened');
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(service.kept.answer).toBeNull();
+    expect(await page(world, service, 'two').yes()).toMatchObject({ kind: 'outcome' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(service.kept.answer).toBe('opened');
+    expect(world.submit).toHaveBeenCalledTimes(2);
   });
 });

@@ -113,6 +113,30 @@ test('holding Close 50% with the mouse sends one order that can only reduce, and
   expect(world.intents.map(({ side, amount, reduceOnly }) => [side, amount, reduceOnly])).toEqual([['sell', '0.125', true]]);
 });
 
+// Catches: a close taken back at the last moment, after which the next hold and the review are both refused for an order that never was.
+test('a hold taken back while its order is made ready frees its market: the next hold sends at once', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { world, close, half } = await readyToHold(page, 1710, 1107);
+  const ready = await gate(page, /\/api\/v1\/venue\/prepare$/);
+  for (const backOut of [() => page.keyboard.press('Escape'), () => page.mouse.up()]) {
+    ready.shut();
+    const asked = page.waitForRequest(/\/venue\/prepare$/);
+    await half.hover();
+    await page.mouse.down();
+    await asked;
+    await backOut();
+    await expect(page.getByTestId('venue-close-let-go')).toBeVisible();
+    await page.mouse.up();
+    ready.open();
+  }
+  expect(world.sent).toEqual([]);
+  await half.hover();
+  await page.mouse.down();
+  await expect(close.getByTestId('venue-close-outcome')).toHaveText('Close of 0.125 BTC: Filled on the venue.');
+  await page.mouse.up();
+  expect(world.sent).toHaveLength(1);
+});
+
 test.describe('on a phone', () => {
   test.use({ isMobile: true, hasTouch: true });
 

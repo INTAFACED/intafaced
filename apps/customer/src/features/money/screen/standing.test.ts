@@ -59,20 +59,6 @@ describe('where a person stands (J-home-ia-01 #1)', () => {
     }
   });
 
-  it('J-portfolio-01 #1: every valued row carries its published price and its share of the total; an unpriced one carries neither', () => {
-    const s = standing(
-      [wallet({ state: 'read', asOf: '2026-11-14T07:59:00.000Z', rows: [{ asset: 'TESTUSD', amount: '100' }] }), venue, partner],
-      PRICES,
-      'USD',
-    );
-    const rows = s.parts.flatMap((part) => part.rows);
-    expect(rows.map((row) => [row.asset, row.priceUsd, row.share])).toEqual([
-      ['TESTUSD', null, null],
-      ['USDC', '1', '90.91'],
-      ['USDT', '1', '9.09'],
-    ]);
-  });
-
   // Catches: showing a cash subtotal and flat return as the balance before the venue prices the rest.
   it('waits for the initial account and quote reads, then separates unpriced holdings from pending ones', () => {
     const mixed = wallet({

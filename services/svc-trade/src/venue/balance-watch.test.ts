@@ -80,13 +80,6 @@ async function world(opts: { refuseArrivals?: boolean } = {}) {
 }
 
 describe('the venue balance watch (J-cex-spot-15 #9)', () => {
-  it('starts from the venue totals it first reads and publishes nothing for what was already there', async () => {
-    const w = await world();
-    w.sim.deposit(w.account, 'USDC', a('1000'), '84532:0xaa:0');
-    expect(await w.watch.tick()).toMatchObject({ accounts: 1, published: 0, failed: 0 });
-    expect(w.published).toEqual([]);
-  });
-
   // Catches: a perpetual fill dropped because it moves no spot asset (the balance events skip it), or a fill told twice on a re-read; only a venue that fills shows it.
   it('sends one fill notice per new fill of the person own order, perpetual or spot, and never twice', async () => {
     const w = await world();

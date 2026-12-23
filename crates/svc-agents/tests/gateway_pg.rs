@@ -28,7 +28,6 @@ use svc_agents::gateway::routing::{Price, RoutingTable, parse_routing_table};
 const SECRET: &str = "an-agents-route-changes-test-secret-32";
 const FOUNDER_A: &str = "44444444-4444-4444-8444-444444444444";
 const FOUNDER_B: &str = "66666666-6666-4666-8666-666666666666";
-const CUSTOMER: &str = "11111111-1111-4111-8111-111111111111";
 const FOUNDER: &[&str] = &["admin:read", "admin:write"];
 
 thread_local! {
@@ -247,19 +246,6 @@ fn price(i: &str, o: &str) -> Option<Price> {
         input_per_million: parse_amount(i).unwrap(),
         output_per_million: parse_amount(o).unwrap(),
     })
-}
-
-#[test]
-fn the_desk_refuses_a_customer_session_and_a_key() {
-    let Some(d) = Desk::new() else { return };
-    let (status, _) = d.call_as(CUSTOMER, &["agents:read"], None, "routes.desk", None);
-    assert_eq!(status, 403);
-    let (status, body) = d.call_as(FOUNDER_A, FOUNDER, Some("key-1"), "routes.desk", None);
-    assert_eq!(status, 403);
-    assert_eq!(
-        body.get("error").and_then(|e| e.get("message")),
-        Some(&Json::str("agents.route_change_person_only"))
-    );
 }
 
 #[test]

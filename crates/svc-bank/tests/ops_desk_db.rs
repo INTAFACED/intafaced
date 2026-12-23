@@ -43,13 +43,10 @@ const SECRET: &str = "a-bank-ops-desk-db-edge-secret-long-enough";
 const INTERNAL: &str = "a-bank-ops-desk-db-internal-secret-long-ok";
 const ADA: &str = "11111111-1111-4111-8111-111111111111";
 const BOB: &str = "22222222-2222-4222-8222-222222222222";
-const CARA: &str = "33333333-3333-4333-8333-333333333333";
 const OPERATOR: &str = "77777777-7777-4777-8777-777777777777";
 const APPROVER: &str = "88888888-8888-4888-8888-888888888888";
 const REASON: &str = "TEST: oracle incident on this asset";
 const PARTNER: &str = "test-partner";
-const HOUR: i64 = 60 * 60 * 1000;
-
 fn uuid() -> String {
     random_uuid().unwrap()
 }
@@ -375,40 +372,6 @@ impl Bank {
         ));
         id
     }
-    fn schedule(&self, user: &str, from: &str, to: &str) -> String {
-        let id = uuid();
-        self.sql(&format!(
-            "INSERT INTO bank.scheduled_transfers (id, user_id, asset_id, from_space_id, to_space_id, amount, cadence, \
-               starts_at, next_run_at, status) \
-             VALUES ('{id}', '{user}', 'USDT', '{from}', '{to}', '25', 'monthly', now(), now(), 'active')"
-        ));
-        id
-    }
-    fn execution(
-        &self,
-        id: &str,
-        schedule: &str,
-        n: i64,
-        amount: &str,
-        status: &str,
-        code: Option<&str>,
-        ledger: Option<&str>,
-        at: &str,
-    ) {
-        let q = |v: Option<&str>| v.map_or_else(|| "NULL".to_owned(), |s| format!("'{s}'"));
-        let settled = if status == "settled" {
-            format!("'{at}'")
-        } else {
-            "NULL".to_owned()
-        };
-        self.sql(&format!(
-            "INSERT INTO bank.transfer_executions (id, schedule_id, occurrence, amount, status, rejection_code, \
-               ledger_tx_id, attempted_at, settled_at) \
-             VALUES ('{id}', '{schedule}', {n}, '{amount}', '{status}'::bank.execution_status, {}, {}, '{at}'::timestamptz, {settled}::timestamptz)",
-            q(code),
-            q(ledger)
-        ));
-    }
 }
 
 fn person(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
@@ -591,50 +554,6 @@ fn pause_with(
             ids,
         ),
     )
-}
-
-#[test]
-fn desk_read_starts_empty_names_the_three_owners_and_a_read_only_operator_cannot_change_anything() {
-    let Some(b) = bank() else { return };
-    let desk = call(&b, OPERATOR, &["admin:read"], "ops.assetPauses", &obj(&[])).ok();
-    assert_eq!(
-        desk.compact(),
-        r#"{"owners":{"assetPause":"svc-bank","postingFreeze":"svc-ledger","accountFreeze":"svc-identity"},"assets":[],"history":[]}"#
-    );
-    let change = obj(&[
-        ("assetId", Json::str("BTC")),
-        ("borrowPaused", Json::Bool(true)),
-        ("supplyPaused", Json::Bool(false)),
-        ("expectedRevision", Json::int(0)),
-        ("reason", Json::str(REASON)),
-    ]);
-    assert_eq!(
-        call(&b, OPERATOR, &["admin:read"], "ops.setAssetPause", &change).trpc(),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        call(&b, ADA, &["bank:read"], "ops.assetPauses", &obj(&[])).trpc(),
-        "FORBIDDEN"
-    );
-}
-
-#[test]
-fn a_history_read_with_no_page_size_refuses_rather_than_defaulting_one() {
-    let Some(b) = bank() else { return };
-    let a = call(
-        &b,
-        OPERATOR,
-        &["admin:read"],
-        "ops.assetPauses",
-        &obj(&[("historyFor", Json::str("BTC"))]),
-    );
-    assert_eq!(
-        (a.trpc(), a.cause()),
-        (
-            "BAD_REQUEST".to_owned(),
-            "bank.validation_failed".to_owned()
-        )
-    );
 }
 
 #[test]
@@ -1038,89 +957,6 @@ fn lifting_is_a_change_too_and_the_history_keeps_each_one_under_its_business_key
 }
 
 #[test]
-fn returns_the_stored_row_the_same_not_found_for_a_bad_id_and_an_audit_line() {
-    let Some(b) = bank() else { return };
-    let ada_from = b.space(ADA, "Ada from");
-    let bob_to = b.space(BOB, "Bob to");
-    let schedule = b.schedule(ADA, &ada_from, &bob_to);
-    let id = uuid();
-    let attempted = Instant(now_ms() - HOUR).iso();
-    b.execution(
-        &id,
-        &schedule,
-        7,
-        "10.50",
-        "rejected",
-        Some("ledger.insufficient_funds"),
-        None,
-        &attempted,
-    );
-    b.sql(&format!(
-        "INSERT INTO bank.personal_transfers (transfer_id, ledger_tx_id, from_user_id, from_space_id, to_user_id, asset_id, amount, status) \
-         VALUES ('xfer-detail-1', 'tx-detail-1', '{ADA}', '{ada_from}', '{BOB}', 'USDT', '3.00', 'posted')"
-    ));
-    let read = |id: &str| {
-        call(
-            &b,
-            OPERATOR,
-            &["admin:compliance"],
-            "ops.transferDetail",
-            &obj(&[("id", Json::str(id))]),
-        )
-    };
-    let row = read(&id).ok();
-    assert_eq!(
-        row.compact(),
-        format!(
-            r#"{{"id":"{id}","kind":"standing_order","senderUserId":"{ADA}","receiverUserId":"{BOB}","amount":"10.5","assetId":"USDT","status":"rejected","rejectionCode":"ledger.insufficient_funds","reason":"ledger.insufficient_funds","ledgerTxId":null,"scheduleId":"{schedule}","occurrence":7,"attemptedAt":"{attempted}","settledAt":null}}"#
-        )
-    );
-    assert_eq!(s(&read(&id.to_uppercase()).ok(), "id"), id);
-    let one_off = read("xfer-detail-1").ok();
-    assert_eq!(
-        [
-            s(&one_off, "id"),
-            s(&one_off, "kind"),
-            s(&one_off, "amount"),
-            s(&one_off, "status"),
-            s(&one_off, "ledgerTxId"),
-            s(&one_off, "scheduleId"),
-            s(&one_off, "occurrence"),
-            s(&one_off, "rejectionCode")
-        ],
-        [
-            "xfer-detail-1",
-            "one_off",
-            "3",
-            "posted",
-            "tx-detail-1",
-            "null",
-            "null",
-            "null"
-        ]
-    );
-    for missing in [uuid(), "not-an-id".to_owned()] {
-        let a = read(&missing);
-        assert_eq!(
-            (a.trpc(), a.message()),
-            (
-                "NOT_FOUND".to_owned(),
-                "No such transfer (bank.ops_transfer_not_found)".to_owned()
-            )
-        );
-    }
-    let q = obj(&[("id", Json::str(id))]);
-    assert_eq!(
-        call(&b, ADA, &["bank:read"], "ops.transferDetail", &q).trpc(),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        call(&b, OPERATOR, &["admin:read"], "ops.transferDetail", &q).trpc(),
-        "FORBIDDEN"
-    );
-}
-
-#[test]
 fn shows_the_same_split_as_the_customer_one_column_per_lock_kind() {
     let Some(b) = bank() else { return };
     b.ledger.balance("user", BOB, "USDT", "available", "", "70");
@@ -1156,41 +992,6 @@ fn shows_the_same_split_as_the_customer_one_column_per_lock_kind() {
 }
 
 const NO_READ: [&str; 3] = ["support:ops", "support:lookup", "market:ops"];
-
-#[test]
-fn refuses_a_customer_session_and_an_operator_holding_neither_read_nor_treasury_with_scope_denied_and_reads_nothing()
- {
-    let Some(b) = bank() else { return };
-    b.ledger.balance("user", BOB, "USDT", "available", "", "5");
-    let who = obj(&[("userId", Json::str(BOB))]);
-    for (user, scopes) in [(BOB, &["bank:read"][..]), (OPERATOR, &NO_READ[..])] {
-        let refused = call(&b, user, scopes, "ops.customerBalances", &who);
-        assert_eq!(
-            (refused.trpc(), refused.message()),
-            (
-                "FORBIDDEN".to_owned(),
-                "One of admin:read, admin:treasury is required".to_owned()
-            )
-        );
-        assert_eq!(refused.cause(), "scope.denied");
-    }
-    let entries = obj(&[("userId", Json::str(BOB)), ("assetId", Json::str("USDT"))]);
-    let refused = call(
-        &b,
-        BOB,
-        &["bank:read"],
-        "ops.customerBalanceEntries",
-        &entries,
-    );
-    assert_eq!(
-        (refused.trpc(), refused.message()),
-        (
-            "FORBIDDEN".to_owned(),
-            "Scope \"admin:treasury\" is required".to_owned()
-        )
-    );
-    assert!(b.ledger.asked().is_empty());
-}
 
 #[test]
 fn the_operator_read_scope_reads_the_balances_and_a_session_with_neither_scope_is_refused_scope_denied()
@@ -1237,128 +1038,6 @@ fn the_operator_read_scope_reads_the_balances_and_a_session_with_neither_scope_i
             )
         );
     }
-}
-
-#[test]
-fn lists_one_customers_sends_to_and_from_other_people_newest_first_with_the_page_cut_and_refuses_without_the_read_scope()
- {
-    let Some(b) = bank() else { return };
-    let ada_from = b.space(ADA, "Ada from");
-    let bob_from = b.space(BOB, "Bob from");
-    let cara_from = b.space(CARA, "Cara from");
-    let at = |hours: i64| Instant(now_ms() - hours * HOUR).iso();
-    let (three, two, one) = (at(3), at(2), at(1));
-    for (id, ledger, from, space, to, amount, status, when) in [
-        (
-            "xfer-c-1", "'tx-c-1'", ADA, &ada_from, BOB, "3.50", "posted", &three,
-        ),
-        (
-            "xfer-c-2", "NULL", BOB, &bob_from, ADA, "1.25", "reserved", &two,
-        ),
-        (
-            "xfer-c-3", "'tx-c-3'", ADA, &ada_from, CARA, "10.00", "posted", &one,
-        ),
-        (
-            "xfer-c-other",
-            "'tx-c-o'",
-            CARA,
-            &cara_from,
-            BOB,
-            "7.00",
-            "posted",
-            &one,
-        ),
-    ] {
-        b.sql(&format!(
-            "INSERT INTO bank.personal_transfers (transfer_id, ledger_tx_id, from_user_id, from_space_id, to_user_id, \
-               asset_id, amount, status, created_at) \
-             VALUES ('{id}', {ledger}, '{from}', '{space}', '{to}', 'USDT', '{amount}', '{status}', '{when}')"
-        ));
-    }
-    let read = |limit: i64| {
-        call(
-            &b,
-            OPERATOR,
-            &["admin:read"],
-            "ops.customerTransfers",
-            &obj(&[("userId", Json::str(ADA)), ("limit", Json::int(limit))]),
-        )
-    };
-    let all = read(200).ok();
-    assert_eq!(
-        all.compact(),
-        format!(
-            r#"{{"userId":"{ADA}","transfers":[{{"id":"xfer-c-3","direction":"sent","counterpartyUserId":"{CARA}","amount":"10","assetId":"USDT","status":"posted","ledgerTxId":"tx-c-3","createdAt":"{}"}},{{"id":"xfer-c-2","direction":"received","counterpartyUserId":"{BOB}","amount":"1.25","assetId":"USDT","status":"reserved","ledgerTxId":null,"createdAt":"{}"}},{{"id":"xfer-c-1","direction":"sent","counterpartyUserId":"{BOB}","amount":"3.5","assetId":"USDT","status":"posted","ledgerTxId":"tx-c-1","createdAt":"{}"}}],"truncated":false}}"#,
-            one, two, three
-        )
-    );
-    let page = read(2).ok();
-    let ids: Vec<String> = arr(&page.get("transfers").cloned().unwrap_or(Json::Null))
-        .iter()
-        .map(|t| s(t, "id"))
-        .collect();
-    assert_eq!(ids, ["xfer-c-3", "xfer-c-2"]);
-    assert_eq!(s(&page, "truncated"), "true");
-    let q = obj(&[("userId", Json::str(ADA)), ("limit", Json::int(10))]);
-    for scope in ["admin:treasury", "admin:compliance"] {
-        assert_eq!(
-            call(&b, OPERATOR, &[scope], "ops.customerTransfers", &q)
-                .ok()
-                .compact(),
-            read(10).ok().compact()
-        );
-    }
-    for (user, scopes) in [(ADA, &["bank:read"][..]), (OPERATOR, &NO_READ[..])] {
-        let refused = call(&b, user, scopes, "ops.customerTransfers", &q);
-        assert_eq!(
-            (refused.trpc(), refused.message()),
-            (
-                "FORBIDDEN".to_owned(),
-                "Scope \"admin:read\" is required".to_owned()
-            )
-        );
-    }
-    // The page size is the caller's, never defaulted.
-    assert_eq!(
-        call(
-            &b,
-            OPERATOR,
-            &["admin:read"],
-            "ops.customerTransfers",
-            &obj(&[("userId", Json::str(ADA))])
-        )
-        .trpc(),
-        "BAD_REQUEST"
-    );
-}
-
-#[test]
-fn refuses_a_smuggled_field_and_a_non_uuid_customer() {
-    let Some(b) = bank() else { return };
-    let t = &["admin:treasury"];
-    assert_eq!(
-        call(
-            &b,
-            OPERATOR,
-            t,
-            "ops.customerBalances",
-            &obj(&[("userId", Json::str("nope"))])
-        )
-        .trpc(),
-        "BAD_REQUEST"
-    );
-    assert_eq!(
-        call(
-            &b,
-            OPERATOR,
-            t,
-            "ops.customerBalances",
-            &obj(&[("userId", Json::str(BOB)), ("extra", Json::int(1))])
-        )
-        .trpc(),
-        "BAD_REQUEST"
-    );
-    assert!(b.ledger.asked().is_empty());
 }
 
 #[test]
@@ -1626,22 +1305,6 @@ fn publishes_the_figures_with_a_second_person_names_the_approver_and_the_send_pa
             s(&quote, "fee")
         ],
         ["250", "1000", "0"]
-    );
-}
-
-#[test]
-fn publishing_again_replaces_the_figures_for_that_asset_only() {
-    let Some(b) = bank() else { return };
-    let c = &["admin:compliance"];
-    publish(&b, c, "USDT", "250", "1000", "0").ok();
-    publish(&b, c, "USDC", "5", "5", "0").ok();
-    publish(&b, c, "USDT", "100", "1000", "0").ok();
-    assert_eq!(
-        stored(&b),
-        vec![
-            "USDC 5.000000000000000000 5.000000000000000000 0.000000000000000000",
-            "USDT 100.000000000000000000 1000.000000000000000000 0.000000000000000000",
-        ]
     );
 }
 

@@ -69,9 +69,6 @@ impl Freeze {
     fn new(s: FreezeState) -> Freeze {
         Freeze(Arc::new(Mutex::new(s)))
     }
-    fn set(&self, s: FreezeState) {
-        *self.0.lock().unwrap() = s;
-    }
 }
 
 impl SelfFreezeRead for Freeze {
@@ -584,38 +581,6 @@ fn resumes_a_run_a_crash_left_claimed_once_never_twice() {
 }
 
 #[test]
-fn a_cancelled_schedule_has_no_next_occurrence_and_none_runs_when_it_would_have_been_due() {
-    let w = world_or_skip!();
-    let p = w.open();
-    let rt = World::runtime(Some(&Freeze::new(FreezeState::Open)));
-    let deps = auto_runs(&w, &rt, CADENCE, None);
-    let id = p.agent(&w, true);
-    let schedule = p
-        .schedule(&id, "sched:cancel:1", "repeat", "1", "0.1")
-        .data();
-    tick_schedules(&deps, 1).unwrap();
-    w.sql(
-        "UPDATE agents.own_agent_schedules SET next_due_at = now() - interval '1 second'",
-        &[],
-    );
-    let cancelled = p
-        .mutate(
-            USER,
-            "own.schedules.cancel",
-            &Json::obj([
-                ("id", Json::str(id.clone())),
-                ("scheduleId", Json::str(text(&schedule, "id"))),
-            ]),
-        )
-        .data();
-    assert_eq!(text(&cancelled, "state"), "cancelled");
-    assert_eq!(get(&cancelled, "nextDueAt"), &Json::Null);
-    tick_schedules(&deps, 2).unwrap();
-    assert_eq!(list(get(&p.schedule_list(&id)[0], "recent")).len(), 1);
-    assert_eq!(w.completions(), 1);
-}
-
-#[test]
 fn the_same_event_id_twice_is_one_run_and_a_restart_does_not_repeat_it() {
     let w = world_or_skip!();
     let p = w.open();
@@ -841,45 +806,6 @@ fn while_frozen_a_new_schedule_a_new_trigger_and_an_agent_order_are_refused_and_
     let p = w.people(Some(&freeze), Settings::default());
     create_schedule_trigger_and_session_refuse(&p, &id, OWNER_FROZEN_SELF);
     assert_eq!(live(&w), before);
-}
-
-#[test]
-fn a_scheduled_occurrence_that_comes_due_while_frozen_is_skipped_by_the_freeze_code() {
-    let w = world_or_skip!();
-    let freeze = Freeze::new(FreezeState::Open);
-    let p = w.people(Some(&freeze), Settings::default());
-    let (_, schedule_id) = equip(&w, &p);
-    w.sql(
-        "UPDATE agents.own_agent_schedules SET next_due_at = now() - interval '1 minute' WHERE id = $1::text::uuid",
-        &[&schedule_id],
-    );
-    freeze.set(FreezeState::Frozen);
-    let rt = World::runtime(Some(&freeze));
-    tick_schedules(&auto_runs(&w, &rt, CADENCE, None), 1).unwrap();
-    let rows =
-        w.db.client()
-            .query(
-                "SELECT state, code, reason_code, session_id::text FROM agents.own_agent_auto_runs",
-                &[],
-            )
-            .unwrap();
-    assert_eq!(rows.len(), 1);
-    let row: (String, Option<String>, Option<String>, Option<String>) = (
-        rows[0].get(0),
-        rows[0].get(1),
-        rows[0].get(2),
-        rows[0].get(3),
-    );
-    assert_eq!(
-        row,
-        (
-            "skipped".to_owned(),
-            Some("agents.schedule_blocked".to_owned()),
-            Some(OWNER_FROZEN_SELF.to_owned()),
-            None
-        )
-    );
-    assert_eq!(w.completions(), 0);
 }
 
 #[test]

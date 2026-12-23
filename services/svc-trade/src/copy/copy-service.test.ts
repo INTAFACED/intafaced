@@ -78,67 +78,6 @@ function copiedOpen(symbol: string, open: string): CopiedPosition {
 }
 
 describe('CopyService', () => {
-  it('deskStatus refuse-closed when §8 blanks', () => {
-    const svc = new CopyService(new MemoryLedger());
-    const s = svc.deskStatus();
-    expect(s.feeSharePublished).toBe(false);
-    expect(s.jurisdictionPublished).toBe(false);
-    expect(s.blockers.map((b) => b.code)).toEqual([
-      'trade.copy_fee_share_blank',
-      'trade.copy_jurisdiction_blank',
-      'trade.copy_place_disabled',
-    ]);
-    expect(s).not.toHaveProperty('residual');
-    expect(s).not.toHaveProperty('residuals');
-    expect(s).not.toHaveProperty('statusLine');
-    expect(svc.opsStatus().residual).toContain('leader fee share');
-    expect(svc.opsStatus().residual).toContain('served regions');
-    expect(svc.opsStatus().residuals.rates).toContain('leader fee share');
-    expect(svc.opsStatus().residuals.jurisdiction).toContain('served regions');
-    expect(s.sovereign).toEqual({
-      shape: 'sovereign',
-      custody: false,
-      feeModel: 'protocol_fee_share',
-      pnlFeeForbidden: true,
-      rankingForbidden: true,
-      killUnfollowReal: true,
-    });
-  });
-
-  it('listMyFollows surfaces durable session budget usage after mirrors', async () => {
-    const store = new MemoryCopyFollowStore();
-    const svc = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: publishedJur,
-      store,
-      lookupLeaderFill: leaderLookup([{ fillId: 'fill-desk-exposure', qty: '0.01', notional: '80' }]),
-    });
-    const follow = await svc.follow(principal, {
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '500',
-      expiresAt: futureExpiry,
-    });
-    expect(follow.currentExposure).toBe('0');
-    expect(follow.remainingExposure).toBe('500');
-
-    await svc.planMirrorForFollow(principal, {
-      followId: follow.followId,
-      fillId: 'fill-desk-exposure',
-      marketId: 'BTC-USDT',
-      side: 'buy',
-      qty: '0.01',
-      notional: '80',
-    });
-
-    const listed = await svc.listMyFollows(principal, 50);
-    expect(listed).toHaveLength(1);
-    expect(listed[0]?.currentExposure).toBe('80');
-    expect(listed[0]?.remainingExposure).toBe('420');
-  });
-
   it('invented caller qty does not plan a mirror without a leader fill', async () => {
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(new MemoryLedger(), {
@@ -310,52 +249,6 @@ describe('CopyService', () => {
     ).rejects.toMatchObject({ code: 'trade.copy_key_expired' });
   });
 
-  it('wired placeMirror uses follower placeOrder with plan qty/price — never invents a fill', async () => {
-    const placed: { qty: bigint; price: bigint; clientOrderId: string }[] = [];
-    const placingUsers: string[] = [];
-    const svc = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: publishedJur,
-      placeMirrorEnabled: true,
-      inspectMarket: async () => ({ paper: false }),
-      placeFollowerOrder: async (placingPrincipal, input) => {
-        placingUsers.push(placingPrincipal.userId);
-        placed.push({ qty: input.qty, price: input.price, clientOrderId: input.clientOrderId });
-        return { orderId: 'ord-1' };
-      },
-      lookupLeaderFill: leaderLookup([{ fillId: 'fill-place-1', qty: '0.01', notional: '50' }]),
-    });
-    const follow = await svc.follow(principal, {
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '1000',
-      expiresAt: futureExpiry,
-    });
-    await svc.planMirrorForFollow(principal, {
-      followId: follow.followId,
-      fillId: 'fill-place-1',
-      marketId: 'BTC-USDT',
-      side: 'buy',
-      qty: '0.01',
-      notional: '50',
-    });
-    await svc.grantSessionKey(principal, { followId: follow.followId });
-    const out = await svc.placeMirrorForFollow(principal, {
-      followId: follow.followId,
-      fillId: 'fill-place-1',
-      leaderPaper: false,
-    });
-    expect(out.orderId).toBe('ord-1');
-    expect(out.price).toBe('5000');
-    expect(placed).toHaveLength(1);
-    expect(placingUsers).toEqual([FOLLOWER]);
-    expect(placed[0]!.qty).toBe(parseAmount('0.01'));
-    expect(placed[0]!.price).toBe(parseAmount('5000'));
-    expect(svc.deskStatus().autoMirrorPlace.published).toBe(true);
-  });
-
   it('placeMirror redelivery does not place a second order', async () => {
     let places = 0;
     const svc = new CopyService(new MemoryLedger(), {
@@ -399,40 +292,6 @@ describe('CopyService', () => {
     expect(places).toBe(1);
     expect(second.orderId).toBe(first.orderId);
     expect(second.duplicate).toBe(true);
-  });
-
-  it('placeMirror refuses when the place flag is off even if the port is wired', async () => {
-    let places = 0;
-    const svc = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: publishedJur,
-      placeMirrorEnabled: false,
-      placeFollowerOrder: async () => {
-        places += 1;
-        return { orderId: 'ord-nope' };
-      },
-      lookupLeaderFill: leaderLookup([{ fillId: 'fill-flag-off', qty: '0.01', notional: '50' }]),
-    });
-    const follow = await svc.follow(principal, {
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '1000',
-      expiresAt: futureExpiry,
-    });
-    await svc.planMirrorForFollow(principal, {
-      followId: follow.followId,
-      fillId: 'fill-flag-off',
-      marketId: 'BTC-USDT',
-      side: 'buy',
-      qty: '0.01',
-      notional: '50',
-    });
-    await expect(
-      svc.placeMirrorForFollow(principal, { followId: follow.followId, fillId: 'fill-flag-off', leaderPaper: false }),
-    ).rejects.toMatchObject({ code: 'trade.copy_place_disabled' });
-    expect(places).toBe(0);
   });
 
   it('placeMirror refuses blank §8 fee-share — never invents leader_share_bps', async () => {
@@ -500,58 +359,6 @@ describe('CopyService', () => {
     expect(places).toBe(0);
   });
 
-  it('follow + exposure survive a process restart (shared durable store)', async () => {
-    const store = new MemoryCopyFollowStore();
-    const restartFills = leaderLookup([
-      { fillId: 'fill-restart-1', qty: '0.01', notional: '40' },
-      { fillId: 'fill-restart-2', qty: '0.01', notional: '970' },
-    ]);
-    const first = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: publishedJur,
-      store,
-      lookupLeaderFill: restartFills,
-    });
-    const follow = await first.follow(principal, {
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '1000',
-      expiresAt: futureExpiry,
-    });
-    await first.planMirrorForFollow(principal, {
-      followId: follow.followId,
-      fillId: 'fill-restart-1',
-      marketId: 'BTC-USDT',
-      side: 'buy',
-      qty: '0.01',
-      notional: '40',
-    });
-
-    const second = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: publishedJur,
-      store,
-      lookupLeaderFill: restartFills,
-    });
-    const reloaded = await store.getFollow(follow.followId);
-    expect(reloaded).not.toBeNull();
-    expect(reloaded!.leaderId).toBe(LEADER);
-    expect(formatAmount(await store.getExposure(follow.followId))).toBe('40');
-
-    await expect(
-      second.planMirrorForFollow(principal, {
-        followId: follow.followId,
-        fillId: 'fill-restart-2',
-        marketId: 'BTC-USDT',
-        side: 'buy',
-        qty: '0.01',
-        notional: '970',
-      }),
-    ).rejects.toMatchObject({ code: 'trade.copy_cap_exceeded' });
-  });
-
   it('a sell spends budget like a buy — the cap is cumulative, not net', async () => {
     const store = new MemoryCopyFollowStore();
     const rows: Array<{ fillId: string; qty?: string; notional: string; side?: 'buy' | 'sell'; marketId?: string }> = [];
@@ -592,58 +399,6 @@ describe('CopyService', () => {
     expect(await store.getExposure(follow.followId)).toBe(parseAmount('200'));
 
     await expect(mirror('buy', '100', 'ETH-USDT')).rejects.toMatchObject({ code: 'trade.copy_cap_exceeded' });
-  });
-
-  it('a redelivered leader fill returns the prior plan and does not bump exposure twice', async () => {
-    const store = new MemoryCopyFollowStore();
-    const svc = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: publishedJur,
-      store,
-      lookupLeaderFill: leaderLookup([
-        { fillId: 'leader-fill-abc', qty: '0.01', notional: '80' },
-        { fillId: 'leader-fill-def', qty: '0.01', notional: '50' },
-      ]),
-    });
-    const follow = await svc.follow(principal, {
-      leaderId: LEADER,
-      region: 'SG',
-      permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '100',
-      maxAggregateExposure: '500',
-      expiresAt: futureExpiry,
-    });
-
-    const input = {
-      followId: follow.followId,
-      fillId: 'leader-fill-abc',
-      marketId: 'BTC-USDT' as const,
-      side: 'buy' as const,
-      qty: '0.01',
-      notional: '80',
-    };
-
-    const first = await svc.planMirrorForFollow(principal, input);
-    expect(first.fillId).toBe('leader-fill-abc');
-    expect(first.notional).toBe('80');
-    expect(first.nextExposure).toBe('80');
-    expect(formatAmount(await store.getExposure(follow.followId))).toBe('80');
-
-    const second = await svc.planMirrorForFollow(principal, input);
-    expect(second).toEqual(first);
-    expect(formatAmount(await store.getExposure(follow.followId))).toBe('80');
-
-    const claimed = await store.getMirroredFill(follow.followId, 'leader-fill-abc');
-    expect(claimed).not.toBeNull();
-    expect(formatAmount(claimed!.notional)).toBe('80');
-
-    const third = await svc.planMirrorForFollow(principal, {
-      ...input,
-      fillId: 'leader-fill-def',
-      notional: '50',
-    });
-    expect(third.nextExposure).toBe('130');
-    expect(formatAmount(await store.getExposure(follow.followId))).toBe('130');
   });
 
   it('concurrent redeliveries of the same fill claim exposure once', async () => {

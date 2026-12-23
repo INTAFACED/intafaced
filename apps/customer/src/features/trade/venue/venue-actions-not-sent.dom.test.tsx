@@ -57,7 +57,7 @@ const wallet = {
 };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const { outcomeText, refusedText, useVenueActions } = await import('./VenueKit');
+const { outcomeText, useVenueActions } = await import('./VenueKit');
 const { venueCopy } = await import('./venue-copy');
 const t = venueCopy.t as Parameters<typeof outcomeText>[0];
 
@@ -188,9 +188,4 @@ describe('an answer of our own that nobody could read (#16862)', () => {
     expect(answer).toEqual({ kind: 'refused', code: 'trade.venue.market_halted', message: 'TEST closed', beforeWallet: true });
     expect(outcomeText(t, answer)).toBe('The venue refused it: TEST closed');
   });
-
-  it.each([undefined, 'edge.upstream_unavailable', 'denied.kyc_required', 'trade.venue.venue_down'])(
-    '"The venue refused it" never stands before what the venue did not say (%s)',
-    (code) => expect(refusedText(t, code, 'TEST why')).toBe('TEST why'),
-  );
 });

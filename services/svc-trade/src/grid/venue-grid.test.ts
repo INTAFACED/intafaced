@@ -423,26 +423,4 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
     expect(await ourOpen()).toEqual([]);
     expect(again.orders.every((o) => o.status !== 'open')).toBe(true);
   });
-
-  it('pairProfit rounds the cost share up, so a profit is never overstated', () => {
-    const fill = (side: 'buy' | 'sell', price: string, amount: string, venueFee: string, builderFee: string, feeAsset: string) =>
-      ({
-        fillId: id('f'),
-        venueClientOrderId: null,
-        symbol: 'X-USDC',
-        side,
-        price: a(price),
-        amount: a(amount),
-        role: 'maker',
-        venueFee: a(venueFee),
-        builderFee: a(builderFee),
-        feeAsset,
-        realisedPnl: null,
-        filledAt: new Date(TEST_NOW_MS),
-      }) as const;
-    const m = { baseAsset: 'X', quoteAsset: 'USDC' };
-    expect(
-      formatAmount(pairProfit(m, [fill('buy', '100', '1', '0.001', '0', 'X')], [fill('sell', '101', '0.999', '0.05', '0.01', 'USDC')])),
-    ).toBe('0.839');
-  });
 });

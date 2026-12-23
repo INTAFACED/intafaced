@@ -109,7 +109,36 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Arm confirm': 'Confirm exit order',
   'Move review title': 'Review moving your {kind} on {symbol}',
   'Move confirm': 'Confirm move',
-  'Move review note': 'Nothing is sent until you confirm. The new one is placed first, then the old one is cancelled.',
+  'Move review note': {
+    one: 'Nothing is sent until you confirm. The new one is placed first, then the old one is cancelled.',
+    other: 'Nothing is sent until you confirm. The new one is placed first, then the {count} old ones are cancelled.',
+  },
+  'Stands review note': {
+    one: 'Nothing is sent until you confirm. This stop rests already, so only the old one is cancelled.',
+    other: 'Nothing is sent until you confirm. This stop rests already, so only the {count} old ones are cancelled.',
+  },
+  'Review goes': 'Cancelled after that',
+  'Review goes value': 'Your stop at {price} for {size}',
+  'Review goes other': 'Your {price} for {size}',
+  'Review stays': 'Stays as it is',
+  'Review stays value': 'Your stop at {prices}, not placed here',
+  'Stop position gone': 'That position is closed, so there is nothing to put a stop on. Nothing was sent.',
+  'Stop stands': 'Your stop at {price} already covers the whole position. Nothing was sent.',
+  'Stop elsewhere': {
+    one: 'Your stop at {prices} was not placed here, so it can’t be cancelled from here, and a second one beside it is not a move. Cancel it where you placed it, then ask again. Nothing was sent.',
+    other:
+      'Your stops at {prices} were not placed here, so they can’t be cancelled from here, and another one beside them is not a move. Cancel them where you placed them, then ask again. Nothing was sent.',
+  },
+  'Stops moved': {
+    one: 'The venue holds your stop at {to} for the whole position, and the one at {from} is cancelled.',
+    other: 'The venue holds your stop at {to} for the whole position, and the ones at {from} are cancelled.',
+  },
+  'Stops stay': {
+    one: 'Your stop at {to} rests, but the old one at {from} was not cancelled: {detail} Both rest until you cancel the old one in the list below.',
+    other:
+      'Your stop at {to} rests, but the old ones at {from} were not cancelled: {detail} They all rest until you cancel the old ones in the list below.',
+  },
+  'Stop cancel unknown': 'the venue has not said whether it is gone.',
   'Cancel review title': 'Review cancelling your {kind} on {symbol}',
   'Cancel confirm': 'Confirm cancel',
   'Keep order': 'Keep it',

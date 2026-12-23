@@ -2,8 +2,8 @@ import { useReveal } from '../../../../shared/reveal';
 import { useBalance, useDeskView } from './desk-view';
 import { useOrderDrop } from './order-drop';
 import { sendOneCancel } from './cancel-one';
-import { surelyNotSent } from '../../venue/send-action';
-import { couldBeRead, useSendReview, type ReviewCheck } from '../../venue/use-send-review';
+import type { WaitedOrder } from '../../venue/waited-order';
+import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
 import { TypedLine, useKeyboardStart } from '../../venue/keyboard-start';
 import { Fragment, Suspense, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -942,7 +942,7 @@ export function CloseControl({
   run: RunAction;
   closeSlippageBps: number | null;
   onDone: () => void;
-  asked?: { percent: number; onAnswered?: () => void; onClose: () => void };
+  asked?: { percent: number; waited?: WaitedOrder | undefined; onClose: () => void };
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
@@ -1041,10 +1041,9 @@ export function CloseControl({
     send: async (facts) => {
       setHeldWhy(null);
       const { intent, asset, market, part } = facts;
-      const answer = await (hold === 'held' ? sendHeld(facts) : sendClose(run, owner, facts));
+      const answer = await (hold === 'held' ? sendHeld(facts) : sendClose(run, owner, { ...facts, waited: asked?.waited }));
       if (answer === null) return;
       if (sessionRefused(answer)) return setReopens({ market, part });
-      if (!surelyNotSent(answer)) asked?.onAnswered?.();
       setResult({ key: intent.clientOrderKey, amount: intent.amount, asset, result: answer });
       if (part === 100 && !asked) {
         const rowGone = !lostClosesOf(owner, facts.position).some((one) => one.intent.clientOrderKey === intent.clientOrderKey);
@@ -1067,21 +1066,17 @@ export function CloseControl({
 
   /** Sends a held close. Until it leaves, the person can still take it back, and then it answers null: nothing was sent. */
   async function sendHeld(facts: CloseFacts): Promise<ActionResult | null> {
-    let back = false;
-    const takenBack = new Promise<null>((resolve) => {
-      takeBack.current = () => {
-        back = true;
-        resolve(null);
-      };
-    });
+    const back = new AbortController();
+    const takenBack = new Promise<null>((resolve) => back.signal.addEventListener('abort', () => resolve(null)));
+    takeBack.current = () => back.abort();
     const leaves = () => {
-      if (!press.holds() || back) return false;
+      if (!press.holds()) return false;
       press.end();
       setPressedAgain(false);
       setHold('sent');
       return true;
     };
-    const answer = await Promise.race([sendClose(run, owner, facts, leaves), takenBack]);
+    const answer = await Promise.race([sendClose(run, owner, facts, { leaves, givenUp: back.signal }), takenBack]);
     if (answer === null) return null;
     toReview();
     return answer;
@@ -1241,7 +1236,6 @@ export function CloseControl({
   );
   useWhenSet(asked?.percent ?? null, reviewClose);
   const dismiss = () => {
-    if (couldBeRead(review)) asked?.onAnswered?.();
     review.close();
     setHeldWhy(null);
     asked?.onClose();

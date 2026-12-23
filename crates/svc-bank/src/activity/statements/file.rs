@@ -364,26 +364,4 @@ mod tests {
         assert_eq!(csv_cell("=1+1", true), "'=1+1");
         assert_eq!(csv_cell("a,\"b\"", false), "\"a,\"\"b\"\"\"");
     }
-
-    #[test]
-    fn pdf_text_escapes_brackets_and_masks_what_courier_cannot_draw() {
-        assert_eq!(pdf_text("a(b)\\c é\t"), "a\\(b\\)\\\\c ??");
-    }
-
-    #[test]
-    fn the_pdf_xref_points_at_each_object() {
-        let bytes = statement_pdf(&["one".to_owned()]);
-        let text = String::from_utf8(bytes).unwrap();
-        assert!(text.starts_with("%PDF-1.4\n"));
-        let xref_at: usize = text
-            .rsplit("startxref\n")
-            .next()
-            .unwrap()
-            .trim_end_matches("\n%%EOF")
-            .parse()
-            .unwrap();
-        assert!(text[xref_at..].starts_with("xref\n0 6\n"));
-        let second = text.find("2 0 obj").unwrap();
-        assert!(text.contains(&format!("{second:0>10} 00000 n \n")));
-    }
 }

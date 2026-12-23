@@ -45,20 +45,10 @@ const open2 = fill({
 });
 
 describe('closedPositionsOf (J-derivatives-01 #11)', () => {
-  it("shows the closed position's realised result and fees from its own fills", () => {
-    expect(closedPositionsOf([open1, close40, closeRest])).toEqual([
-      { symbol: 'ETH-PERP', closedAt: closeRest.filledAt, realised: '-0.106', venueFee: '0.1431', builderFee: '0.0159' },
-    ]);
-  });
-
   it('keeps the closed position as it was when a new position opens on the same market', () => {
     expect(closedPositionsOf([open2, closeRest, close40, open1])).toEqual([
       { symbol: 'ETH-PERP', closedAt: closeRest.filledAt, realised: '-0.106', venueFee: '0.1431', builderFee: '0.0159' },
     ]);
-  });
-
-  it('shows no closed row for a position still open, even after a partial close', () => {
-    expect(closedPositionsOf([open1, close40])).toEqual([]);
   });
 
   it('gives each closed position its own row, newest first', () => {

@@ -33,3 +33,30 @@ export const VENUE_ACTION_SETTLE = defineProcedure({
     { verdict: 'refuse', input: {} },
   ],
 });
+
+/** `free`: it holds no market any more. `sent`: it was signed, so the exchange may have it, and only its answer frees the market. */
+export const venueActionReleasedSchema = z.object({ state: z.enum(['free', 'sent']) });
+export type VenueActionReleased = z.infer<typeof venueActionReleasedSchema>;
+
+/** The person gave up an action that was made ready and never sent, so its market is free for the next one at once. */
+export const VENUE_ACTION_RELEASE = defineProcedure({
+  service: 'svc-trade',
+  module: 'trade',
+  transport: 'trpc',
+  name: 'trade.venueAction.release',
+  kind: 'mutation',
+  path: 'venueAction.release',
+  access: { caller: 'scope', scope: 'trade:write', check: 'venueTradeClear' },
+  refusals: {
+    'trade.user_venue_off': 'SERVICE_UNAVAILABLE',
+    'trade.venue_request_invalid': 'BAD_REQUEST',
+    'trade.venue_action_unknown': 'NOT_FOUND',
+  },
+  input: z.object({ actionKey: z.string().min(1).max(300) }),
+  output: venueActionReleasedSchema,
+  samples: [
+    { verdict: 'accept', input: { actionKey: 'order:0x1111111111111111111111111111111111111111:ETH-PERP:test-0001:close' } },
+    { verdict: 'refuse', input: { actionKey: '' } },
+    { verdict: 'refuse', input: {} },
+  ],
+});

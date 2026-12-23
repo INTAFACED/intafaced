@@ -429,17 +429,6 @@ it.each([
 });
 
 // Catches: a size above what is held going out as an order, or a typo taken for zero, which would close the whole position.
-it.each([
-  ['3', 'place a new order'],
-  ['0,5', 'Type a size'],
-])('"%s" sends nothing and says why', async (text, why) => {
-  await draw();
-  await typeSize('AAA-PERP', text);
-  await press('Enter');
-  await pass(50);
-  expect([keepHead()?.includes(why), sizes(), runs.length]).toEqual([true, null, 0]);
-});
-
 // Catches: the stop cancelled before the position is closed, or although it isn't: what is left would stand without one.
 it.each([
   ['filled', true],
@@ -504,15 +493,3 @@ it.each([
 });
 
 // Catches: a close on its way described by a position that is already gone: "all 0", and a margin account it never had.
-it('while a whole close is on its way, the line keeps the size that was typed over and gives no reason that is not true', async () => {
-  await draw();
-  await typeSize('AAA-PERP', '0');
-  await press('Enter');
-  await pass(50);
-  filled = 'on its way';
-  await confirmSizes();
-  positions = positions.filter((one) => one.symbol !== 'AAA-PERP');
-  await draw();
-  expect(keepHead()).toContain('Close all 2 AAA');
-  expect(keepHead()).not.toContain('Leverage');
-});

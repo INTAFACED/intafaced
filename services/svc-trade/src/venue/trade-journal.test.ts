@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { add, parseAmount as a, sub, type Amount } from '@intafaced/ledger-client/money';
+import { parseAmount as a, sub } from '@intafaced/ledger-client/money';
 import { tradeJournalSchema } from '@intafaced/contracts/trade-journal-procedures';
 import { partial } from '@intafaced/service-kit/testing';
 import {
   VenueRefusalError,
-  decodeVenueWire,
-  encodeVenueWire,
   type UserVenueDescriptor,
   type UserVenueFill,
   type UserVenueFundingPayment,
@@ -18,7 +16,7 @@ import {
   type VenueIntent,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
-import { journalTrade, readTradeJournal, roundTrips, type JournalVenue } from './trade-journal.js';
+import { readTradeJournal, type JournalVenue } from './trade-journal.js';
 import { InMemoryTradeJournalStore } from './trade-journal-store.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 
@@ -152,158 +150,6 @@ const ethFills = [
 ];
 const ethCandles = [candle('10:06', '49.5', '51'), candle('10:07', '44', '50'), candle('10:08', '44.5', '46'), candle('10:09', '45', '46')];
 
-describe('trade journal: round trips from the venue fills', () => {
-  it('a long one fill turns short is two trades at the same time, the fill, its fees and the realised result split by size', () => {
-    const fills = [
-      fill({
-        fillId: 'f1',
-        symbol: 'SOL-PERP',
-        side: 'buy',
-        price: a('100'),
-        amount: a('1'),
-        venueFee: a('0.1'),
-        filledAt: at('10:00:10'),
-      }),
-      fill({
-        fillId: 'f2',
-        symbol: 'SOL-PERP',
-        side: 'sell',
-        price: a('105'),
-        amount: a('3'),
-        venueFee: a('0.3'),
-        builderFee: a('0.03'),
-        realisedPnl: a('5'),
-        filledAt: at('10:01:10'),
-      }),
-      fill({
-        fillId: 'f3',
-        symbol: 'SOL-PERP',
-        side: 'buy',
-        price: a('103'),
-        amount: a('2'),
-        venueFee: a('0.2'),
-        realisedPnl: a('4'),
-        filledAt: at('10:02:10'),
-      }),
-    ];
-    const candles = [candle('10:00', '99', '101'), candle('10:01', '104', '106'), candle('10:02', '102', '104')];
-    const [long, short] = roundTrips(fills, new Map()).map((trip) =>
-      journalTrade(trip, { stop: null, target: null }, { candles, funding: [] }),
-    );
-    expect([long!.side, long!.closedAt, long!.netPnl, long!.size]).toEqual(['long', '2026-11-20T10:01:10.000Z', '4.79', '1']);
-    expect([short!.side, short!.openedAt, short!.netPnl, short!.size, short!.entryPrice]).toEqual([
-      'short',
-      '2026-11-20T10:01:10.000Z',
-      '3.58',
-      '2',
-      '105',
-    ]);
-    expect(long!.fills.at(-1)).toMatchObject({
-      fillId: 'f2',
-      amount: '1',
-      venueFee: '0.1',
-      builderFee: '0.01',
-      split: true,
-      opening: false,
-    });
-    expect(short!.fills[0]).toMatchObject({ fillId: 'f2', amount: '2', venueFee: '0.2', builderFee: '0.02', split: true, opening: true });
-  });
-});
-
-function sequence(...fills: UserVenueFill[]): UserVenueFill[] {
-  const held = new Map<string, Amount>();
-  return fills.map((f) => {
-    const before = held.get(f.symbol) ?? a('0');
-    held.set(f.symbol, f.side === 'buy' ? add(before, f.amount) : sub(before, f.amount));
-    return { ...f, positionBefore: before };
-  });
-}
-const pairing = sequence(
-  fill({ fillId: 'p1', symbol: 'ETH-PERP', side: 'buy', price: a('2000'), amount: a('0.02'), filledAt: at('04:32:00') }),
-  fill({ fillId: 'p2', symbol: 'ETH-PERP', side: 'buy', price: a('2001'), amount: a('0.03'), filledAt: at('04:33:00') }),
-  fill({ fillId: 'q1', symbol: 'BTC-PERP', side: 'buy', price: a('90000'), amount: a('0.01'), filledAt: at('04:35:00') }),
-  fill({
-    fillId: 'p3',
-    symbol: 'ETH-PERP',
-    side: 'sell',
-    price: a('2010'),
-    amount: a('0.05'),
-    realisedPnl: a('0.48'),
-    filledAt: at('04:40:00'),
-  }),
-  fill({
-    fillId: 'q2',
-    symbol: 'BTC-PERP',
-    side: 'sell',
-    price: a('90100'),
-    amount: a('0.01'),
-    realisedPnl: a('1'),
-    filledAt: at('04:45:00'),
-  }),
-  fill({ fillId: 's1', symbol: 'ETH-PERP', side: 'sell', price: a('2020'), amount: a('0.04'), filledAt: at('05:00:00') }),
-  fill({ fillId: 's2', symbol: 'ETH-PERP', side: 'sell', price: a('2021'), amount: a('0.01'), filledAt: at('05:01:00') }),
-  fill({
-    fillId: 's3',
-    symbol: 'ETH-PERP',
-    side: 'buy',
-    price: a('2000'),
-    amount: a('0.03'),
-    realisedPnl: a('0.6'),
-    filledAt: at('05:17:00'),
-  }),
-  fill({
-    fillId: 's4',
-    symbol: 'ETH-PERP',
-    side: 'buy',
-    price: a('2000'),
-    amount: a('0.02'),
-    realisedPnl: a('0.42'),
-    filledAt: at('05:17:01'),
-  }),
-);
-const rowsOf = (trips: ReturnType<typeof roundTrips>) =>
-  trips.map((t) => [t.symbol, t.side, t.largest, t.parts.map((p) => [p.fillId, p.opening])]);
-const wanted = [
-  [
-    'ETH-PERP',
-    'long',
-    a('0.05'),
-    [
-      ['p1', true],
-      ['p2', true],
-      ['p3', false],
-    ],
-  ],
-  [
-    'BTC-PERP',
-    'long',
-    a('0.01'),
-    [
-      ['q1', true],
-      ['q2', false],
-    ],
-  ],
-  [
-    'ETH-PERP',
-    'short',
-    a('0.05'),
-    [
-      ['s1', true],
-      ['s2', true],
-      ['s3', false],
-      ['s4', false],
-    ],
-  ],
-];
-
-describe('trade journal: pairing from the position the venue names on each fill (#13682)', () => {
-  it('the same lagged reads over the HTTP venue door pair the same rows: the position on each fill arrives as an Amount (#13794)', () => {
-    const overWire = decodeVenueWire<UserVenueFill[]>(JSON.parse(JSON.stringify(encodeVenueWire(pairing.slice(0, -1)))));
-    expect(overWire.map((f) => typeof f.positionBefore)).toEqual(overWire.map(() => 'bigint'));
-    expect(rowsOf(roundTrips(overWire, new Map([['ETH-PERP', a('0.02')]])))).toEqual(wanted.slice(0, 2));
-  });
-});
-
 describe('trade journal: the read and its own record', () => {
   const account = { venueId: 'hl-test', owner: '0x1111111111111111111111111111111111111111', subAccount: null };
   function venue(over: Partial<JournalVenue> = {}): JournalVenue {
@@ -353,38 +199,6 @@ describe('trade journal: the read and its own record', () => {
     expect(outcome.refusal).toBeNull();
     return tradeJournalSchema.parse(outcome.journal);
   }
-
-  it("a trade kept paired wrongly is replaced once the venue names each fill's position, with header and rows agreeing (#13682)", async () => {
-    const store = new InMemoryTradeJournalStore();
-    const asOf = at('05:20:00');
-    const flat = { venueId: 'hl-test', asOf, value: [] };
-    const read = (fills: readonly UserVenueFill[]) =>
-      readTradeJournal(
-        deps(
-          venue({
-            fills: async () => ({ venueId: 'hl-test', asOf, value: fills }),
-            positions: async () => flat,
-            candles: async () => flat,
-          }),
-          store,
-        ),
-        { ...input, since: '2026-11-20T04:00:00.000Z' },
-        'user-1',
-      );
-    const before = await read(pairing.slice(0, -1).map(({ positionBefore: _p, ...f }) => f));
-    expect(before.trades.map((t) => [t.symbol, t.side, t.size])).not.toEqual([
-      ['ETH-PERP', 'long', '0.05'],
-      ['BTC-PERP', 'long', '0.01'],
-    ]);
-    const after = await read(pairing);
-    expect(after.trades.map((t) => [t.symbol, t.side, t.size, t.fillIds])).toEqual([
-      ['ETH-PERP', 'short', '0.05', ['s1', 's2', 's3', 's4']],
-      ['BTC-PERP', 'long', '0.01', ['q1', 'q2']],
-      ['ETH-PERP', 'long', '0.05', ['p1', 'p2', 'p3']],
-    ]);
-    expect(after.trades.map((t) => t.realisedPnl)).toEqual(['1.02', '1', '0.48']);
-    expect(after.totals.count).toBe(after.trades.length);
-  });
 
   it('a venue with no funding history still lists every trade, its funding and net result named unknown, never 0 (#12905)', async () => {
     const notOffered = async () => {

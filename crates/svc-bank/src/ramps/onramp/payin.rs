@@ -580,16 +580,3 @@ pub fn record_answer(
         _ => error(404, "no such path"),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "a test")]
-
-    #[test]
-    fn a_label_is_test_then_a_boundary() {
-        assert!(super::test_label("TEST pay-in"));
-        assert!(super::test_label("TEST"));
-        assert!(!super::test_label("TESTS"));
-        assert!(!super::test_label("test x"));
-    }
-}

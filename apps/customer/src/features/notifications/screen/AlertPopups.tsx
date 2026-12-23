@@ -100,7 +100,10 @@ function FiredAlertWatch({ userId }: { userId: string }) {
               label: t('Let it pass'),
               onPress: () => {
                 answered();
-                void answerWait(env.api, waitId, 'passed');
+                void answerWait(env.api, waitId, 'passed').then((said) => {
+                  const sent = said.ok && said.data.alert.wait?.answer === 'opened';
+                  toast.add({ title: t(!said.ok ? 'Not passed' : sent ? 'Answered before' : 'Passed') });
+                });
               },
             },
           ]

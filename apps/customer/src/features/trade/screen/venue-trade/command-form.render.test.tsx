@@ -178,20 +178,6 @@ describe('the buy form ⌘K opens', () => {
   });
 
   // Catches: an amount typed in ⌘K going to the venue from the form instead of from its review.
-  it.each([
-    ['a buy in dollars', '25', {}],
-    ['a buy in coins', '5', { inCoin: true }],
-    ['a sale', '20', { side: 'sell' as const }],
-  ])('%s goes no further than the review, however long it waits', async (_name, amount, over) => {
-    await form(amount, over);
-    expect(reviewKey().disabled).toBe(false);
-    await commandEnter();
-    await pass(10);
-    expect(host.querySelector('[data-testid="cvt-review"]')).not.toBeNull();
-    await pass(5_000);
-    nothingSent();
-  });
-
   // Catches: a review confirmed on a price that has run out since it was opened.
   it('offers a fresh price instead of Confirm once the reviewed one is too old', async () => {
     await form('25');

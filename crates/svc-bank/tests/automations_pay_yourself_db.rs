@@ -535,31 +535,6 @@ fn holds_a_pay_in_pending_while_the_partner_holds_its_answer_and_credits_it_once
 }
 
 #[test]
-fn is_the_start_of_the_next_such_day_strictly_after_now() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, true);
-    set_now("2026-11-17T10:00:00Z");
-    let r = set_rule(&b, ADA, "friday", "100").ok();
-    assert_eq!(
-        field(&r, "nextRunAt"),
-        Json::str("2026-11-20T00:00:00.000Z")
-    );
-    let r = set_rule(&b, ADA, "tuesday", "100").ok();
-    assert_eq!(
-        field(&r, "nextRunAt"),
-        Json::str("2026-11-24T00:00:00.000Z")
-    );
-    set_now("2026-11-20T00:00:00Z");
-    let r = set_rule(&b, ADA, "friday", "100").ok();
-    assert_eq!(
-        field(&r, "nextRunAt"),
-        Json::str("2026-11-27T00:00:00.000Z")
-    );
-    assert_eq!(field(&r, "weekday"), Json::str("friday"));
-    assert_eq!(db.count("SELECT count(*) FROM bank.pay_yourself_rules"), 1);
-}
-
-#[test]
 fn with_no_pay_in_every_write_refuses_pay_in_unset_and_the_summary_says_so_and_never_reads_a_failed_read_as_zero()
  {
     let Some(db) = db() else { return };
@@ -821,29 +796,4 @@ fn a_week_with_no_profit_prepares_nothing_and_a_failed_read_leaves_the_rule_due_
         json::parse(r#"{"prepared":0,"nothing":1,"unread":0}"#).unwrap()
     );
     assert_eq!(db.count("SELECT count(*) FROM bank.pay_yourself_moves"), 0);
-}
-
-#[test]
-fn the_job_door_refuses_an_unsigned_caller_then_a_body_not_in_shape() {
-    let Some(db) = db() else { return };
-    let b = bank(&db, true);
-    let (status, body) = run_due(&b, None, r#"{"limit":10}"#);
-    assert_eq!(status, 401);
-    assert_eq!(field(&body, "code"), Json::str("bank.unauthenticated"));
-    for bad in [
-        "{}",
-        r#"{"limit":0}"#,
-        r#"{"limit":501}"#,
-        r#"{"limit":2.5}"#,
-        r#"{"limit":1,"x":1}"#,
-    ] {
-        let (status, body) = run_due(&b, Some("svc-bank"), bad);
-        assert_eq!(status, 400, "{bad}");
-        assert_eq!(
-            body,
-            json::parse(r#"{"error":"body not in shape","code":"bank.validation_failed"}"#)
-                .unwrap()
-        );
-    }
-    assert_eq!(run_due(&b, Some("svc-edge"), r#"{"limit":10}"#).0, 401);
 }

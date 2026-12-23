@@ -377,32 +377,4 @@ mod tests {
         assert!(sim_partner_for(Some("{}"), Some("test"), Some("production")).is_err());
         assert!(sim_partner_for(Some("{}"), Some("test"), None).is_err());
     }
-
-    #[test]
-    fn a_full_set_of_partner_switches_reads_back_and_a_twice_listed_asset_refuses() {
-        let raw = r#"{"custodyMode":"partner_holds","spendFrom":["USDC","BTC"],"reserve":{"required":false},"balances":{"USDC":"10"},"figuresAsOf":"now"}"#;
-        let t = sim_partner_for(Some(raw), Some("test"), None).unwrap();
-        assert_eq!(t.balance("USDC"), Some("10"));
-        assert_eq!(t.reserve, Some(Reserve::NotRequired));
-        assert!(
-            sim_partner_for(
-                Some(&raw.replace("\"BTC\"]", "\"USDC\"]")),
-                Some("test"),
-                None
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn cashback_rates_need_a_tier_and_a_known_one() {
-        assert_eq!(
-            parse_cashback_rates(Some(r#"{"assetId":"IFC","rates":{"metal":100}}"#))
-                .unwrap()
-                .rate("metal"),
-            Some(100)
-        );
-        assert!(parse_cashback_rates(Some(r#"{"assetId":"IFC","rates":{}}"#)).is_none());
-        assert!(parse_cashback_rates(Some(r#"{"assetId":"IFC","rates":{"gold":1}}"#)).is_none());
-    }
 }

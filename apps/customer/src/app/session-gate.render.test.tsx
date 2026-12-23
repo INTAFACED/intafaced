@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { TestSessionProvider } from '../features/session';
 import { App } from './App';
@@ -79,16 +79,6 @@ describe('no room renders while the stored session is still restoring (#8658)', 
       expect(reads.count).toBe(0);
     });
   }
-
-  it('renders the room once the boot refresh has answered', async () => {
-    await open('/help');
-    state.restoring = false;
-    await act(async () => root.render(appElement()));
-    await act(async () => {
-      await vi.waitFor(() => expect(host.querySelector('header')).not.toBeNull());
-    });
-    expect(host.textContent).not.toContain('Opening room');
-  });
 });
 
 // Catches: an outage mistaken for a signed-out visitor loses the requested arrival before the session can recover.

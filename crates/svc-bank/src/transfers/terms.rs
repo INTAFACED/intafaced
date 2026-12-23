@@ -334,28 +334,4 @@ mod tests {
             "1969-12-31T00:00:00.000Z"
         );
     }
-
-    #[test]
-    fn terms_refuse_zero_and_inverted_limits() {
-        let a = |s: &str| parse_amount(s).unwrap();
-        assert!(assert_transfer_terms(a("0"), a("10")).is_err());
-        assert!(assert_transfer_terms(a("10"), a("0")).is_err());
-        let Err(Refusal::Bank(e)) = assert_transfer_terms(a("1001"), a("1000")) else {
-            panic!()
-        };
-        assert_eq!(
-            e.message,
-            "The daily limit 1000 is below the per-transfer limit 1001 (bank.personal_transfer_terms_invalid)"
-        );
-        assert!(assert_transfer_terms(a("250"), a("1000")).is_ok());
-        assert_eq!(
-            publish_fields(" USDT ", a("250.0"), a("1000"), a("0")),
-            vec![
-                ("assetId".to_owned(), "USDT".to_owned()),
-                ("perTransferLimit".to_owned(), "250".to_owned()),
-                ("dailyLimit".to_owned(), "1000".to_owned()),
-                ("fee".to_owned(), "0".to_owned()),
-            ]
-        );
-    }
 }

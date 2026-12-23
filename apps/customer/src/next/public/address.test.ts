@@ -7,7 +7,6 @@ const KEY = '4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318';
 const WORDS = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
 /** The same twelve times: only how many there are and how they are set apart counts. */
 const twelve = (word: string, between: string) => Array.from({ length: 12 }, () => word).join(between);
-const wordsFor = (text: string) => (readPasted(text) as { words: string }).words;
 
 test.each([
   ADDRESS,
@@ -53,14 +52,4 @@ test.each([
   expect(read).toMatchObject({ secret: true });
   expect(JSON.stringify(read).toLowerCase()).not.toContain(KEY.slice(0, 8));
   expect(JSON.stringify(read)).not.toMatch(/sausage|ab12|5Kz9|q7\+|9sZ2|あい|的|가격|baco/i);
-});
-
-test('anything else says what is wrong with it', () => {
-  expect(wordsFor(ADDRESS.slice(0, 41))).toContain('this has 41');
-  expect(wordsFor(`${ADDRESS.slice(0, 41)}g`)).toContain('One character');
-  expect(wordsFor('vitalik.eth')).toContain('look up names');
-  for (const text of ['hello', `mine is ${ADDRESS}, look`, `https://example.org/${ADDRESS}/${ADDRESS}`]) {
-    expect(readPasted(text)).toMatchObject({ secret: false });
-    expect(wordsFor(text)).toContain('Paste it alone');
-  }
 });

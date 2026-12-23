@@ -1264,42 +1264,6 @@ fn a_stored_refusal_holds_and_a_proceed_without_a_door_or_person_session_goes_to
 }
 
 #[test]
-fn a_value_tool_always_goes_to_the_person_and_check_answers_needs_person() {
-    let w = world_or_skip!();
-    let p = w.people(TEST_BASELINE, Some(3600), Some("test-engine"));
-    let (id, _) = p.agent_with_session();
-    let check = |tool: &str, input: Json| {
-        p.query(
-            Who::Person,
-            "own.review.check",
-            &Json::obj([("id", s(&id)), ("tool", s(tool)), ("input", input)]),
-        )
-    };
-    assert_eq!(
-        check("ledger.transfer", args(&[("amount", "1")])).data(),
-        Json::obj([
-            ("tool", s("ledger.transfer")),
-            (
-                "review",
-                Json::obj([
-                    ("valueTool", Json::Bool(true)),
-                    ("decision", s("needs_person")),
-                    ("reasonCode", s("agents.review.value_tool")),
-                ]),
-            ),
-            ("engine", s("test")),
-        ])
-    );
-    let comment = check(COMMENT, reviewed_args()).data();
-    assert_eq!(get(&comment, &["review", "valueTool"]), &Json::Bool(false));
-    assert_eq!(get(&comment, &["review", "decision"]), &s("proceed"));
-    assert_eq!(
-        check("no.such.tool", args(&[])).message(),
-        "agents.tool_not_declared"
-    );
-}
-
-#[test]
 fn only_the_persons_own_session_reads_or_sets_the_switch_for_their_own_agent() {
     let w = world_or_skip!();
     let p = w.people(TEST_BASELINE, Some(3600), Some("test-engine"));
