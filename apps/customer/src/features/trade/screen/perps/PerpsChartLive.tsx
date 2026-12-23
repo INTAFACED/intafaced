@@ -39,7 +39,7 @@ export const LastPrice = memo(function LastPrice({
       data-testid="perps-chart-last"
       data-trade-id={last?.tradeId}
     >
-      {price ? displayAmount(price) : t('No print')}
+      {price ? displayAmount(price) : t(tape.data ? 'No print' : tape.failure ? 'Price unread' : 'Price reading')}
     </span>
   );
 });
@@ -50,12 +50,15 @@ export const ChartReadProblem = memo(function ChartReadProblem({
   failure,
   reload,
   offersRetry,
+  said,
 }: {
   symbol: string;
   venueName: string;
   failure: SharedRead<unknown>['failure'];
   reload: () => void;
   offersRetry: boolean;
+  /** The chart itself says that its candles are read again in a moment. */
+  said: boolean;
 }) {
   const unverified = useUnverified();
   const tape = useVenueTape(symbol, TAPE_ROWS);
@@ -64,6 +67,7 @@ export const ChartReadProblem = memo(function ChartReadProblem({
       failure={failure ?? (unverified ? null : tape.failure)}
       venueName={venueName}
       retry={offersRetry ? (failure ? reload : tape.reload) : undefined}
+      kept={said}
     />
   );
 });

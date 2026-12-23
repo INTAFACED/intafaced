@@ -23,7 +23,7 @@ import { PAR_ASSETS } from '../../features/money/screen/standing';
 import type { ApiResult } from '../../shared/api';
 import type { Account, Event, Exit, Fill, Guard, Holding, Known, Live, Order, Past, Point, Position, Range, Who } from '../plug';
 import { quotes } from './market';
-import { leaves, soFar, wayOutBps, wholeAt, type SoFar } from './orders/so-far';
+import { evenAt, leaves, soFar, wayOutBps, wholeAt, type SoFar } from './orders/so-far';
 import type { Whole } from './orders/plans';
 import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
@@ -322,6 +322,7 @@ function positionOf(
     marginMode: one.marginMode,
     liquidation,
     ...(!one.liquidationPrice.known && one.liquidationPrice.none ? { noLiquidation: true } : {}),
+    ...(sum && market && trade.bps !== null ? { breakEven: evenAt(one, sum, market, trade.bps) } : {}),
     room: gap === null ? null : decOrNull(ratio(gap < ZERO ? -gap : gap, mark)),
     stop: orders ? exit(one, orders, 'stop_loss', trade) : null,
     target: orders ? exit(one, orders, 'take_profit', trade) : null,
@@ -419,6 +420,8 @@ function orderOf(one: VenueOrder, at: number): Order {
     at,
     // a trigger that may open something is an entry, whatever the venue calls it
     role: one.reduceOnly && role ? role : 'entry',
+    // until its entry fills it protects nothing, also when the venue doesn't say which one that is
+    ...(one.waitsForEntry ? { waitsFor: one.parentClientOrderId ?? 'its entry' } : {}),
   };
 }
 

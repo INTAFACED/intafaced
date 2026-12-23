@@ -4,9 +4,8 @@ import {
   reconciliationDecimalSchema,
   type ReconciliationLifecycle,
 } from '@intafaced/contracts/ledger-reconciliation';
-import { CASE_REF, DEPOSIT_ADDRESS, NETWORK_ID, REASON_MAX, REASON_MIN, UUID } from '@/lib/approval-fields';
+import { CASE_REF, REASON_MAX, REASON_MIN, UUID } from '@/lib/approval-fields';
 import { RESTORE_NO, RESTORE_SERVICES, type RestoreServiceName } from '@/lib/restore';
-import { STAFF_HOLD_AMOUNT_PATTERN, STAFF_HOLD_ASSET_PATTERN } from '@intafaced/contracts/ops-staff-holds';
 import { kycSelfieDecisionSchema, type KycSelfieDecision } from '@intafaced/contracts/identity-kyc-selfie';
 import { approvalPolicySetFieldsSchema, type ConsoleSettablePolicyActionType } from '@intafaced/contracts/action-approval-policy';
 import {
@@ -70,14 +69,6 @@ export type DeskRequest =
   | { readonly kind: 'identity.staff.invite'; readonly requestId: string; readonly email: string; readonly displayName: string }
   | { readonly kind: 'identity.account.unfreeze'; readonly userId: string; readonly reason: string; readonly version: string }
   | {
-      readonly kind: 'pay.deposit_address.unfreeze';
-      readonly userId: string;
-      readonly networkId: string;
-      readonly address: string;
-      readonly freezeId: string;
-      readonly reason: string;
-    }
-  | {
       readonly kind: 'identity.account.close';
       readonly userId: string;
       readonly reasonCode: AccountCloseReasonCode;
@@ -110,21 +101,6 @@ export type DeskRequest =
       readonly reason: string;
       readonly version: string;
     }
-  | {
-      readonly kind: 'ops.hold.release';
-      readonly holdNo: string;
-      readonly userId: string;
-      readonly assetId: string;
-      readonly amount: string;
-      readonly reason: string;
-    }
-  | {
-      readonly kind: 'ops.hold.confirm';
-      readonly holdNo: string;
-      readonly userId: string;
-      readonly assetId: string;
-      readonly reason: string;
-    }
   | { readonly kind: 'ops.reconciliation_alert.accept'; readonly alertId: string; readonly evidenceHash: string; readonly reason: string }
   | {
       readonly kind: 'ops.ledger.reverse';
@@ -149,7 +125,6 @@ export const SELFIE_DECISIONS = kycSelfieDecisionSchema.options;
 export type SelfieDecision = KycSelfieDecision;
 const AUTH_KEY_ID = /^[a-z0-9][a-z0-9._-]{0,31}$/;
 const EVIDENCE_HASH = /^[0-9a-f]{64}$/;
-const HOLD_NO = /^[1-9][0-9]{0,18}$/;
 const REVERSAL_NO = /^[1-9][0-9]{0,18}$/;
 export const STAMP_KIND = /^[a-z0-9][a-z0-9._:-]{0,63}$/;
 export const WATERMARK = /^[\x21-\x7e]{1,256}$/;
@@ -232,21 +207,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (typeof raw.userId !== 'string' || !UUID.test(raw.userId) || !validReason(raw.reason)) return null;
     if (typeof raw.version !== 'string' || !/^(?:0|[1-9]\d{0,39})$/.test(raw.version)) return null;
     return { kind: 'identity.account.unfreeze', userId: raw.userId, reason: raw.reason, version: raw.version };
-  }
-  if (raw.kind === 'pay.deposit_address.unfreeze') {
-    if (keys !== 'address,freezeId,kind,networkId,reason,userId') return null;
-    if (typeof raw.userId !== 'string' || !UUID.test(raw.userId) || !validReason(raw.reason)) return null;
-    if (typeof raw.freezeId !== 'string' || !UUID.test(raw.freezeId)) return null;
-    if (typeof raw.networkId !== 'string' || !NETWORK_ID.test(raw.networkId)) return null;
-    if (typeof raw.address !== 'string' || !DEPOSIT_ADDRESS.test(raw.address)) return null;
-    return {
-      kind: 'pay.deposit_address.unfreeze',
-      userId: raw.userId,
-      networkId: raw.networkId,
-      address: raw.address,
-      freezeId: raw.freezeId,
-      reason: raw.reason,
-    };
   }
   if (raw.kind === 'identity.account.close') {
     if (keys !== 'kind,reason,reasonCode,userId,version') return null;
@@ -393,23 +353,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (keys !== 'kind') return null;
     return { kind: 'ops.console_mode.off' };
   }
-  if (raw.kind === 'ops.hold.release' || raw.kind === 'ops.hold.confirm') {
-    const release = raw.kind === 'ops.hold.release';
-    if (keys !== (release ? 'amount,assetId,holdNo,kind,reason,userId' : 'assetId,holdNo,kind,reason,userId')) return null;
-    if (typeof raw.holdNo !== 'string' || !HOLD_NO.test(raw.holdNo)) return null;
-    if (typeof raw.userId !== 'string' || !UUID.test(raw.userId)) return null;
-    if (typeof raw.assetId !== 'string' || !STAFF_HOLD_ASSET_PATTERN.test(raw.assetId) || !validReason(raw.reason)) return null;
-    if (!release) return { kind: 'ops.hold.confirm', holdNo: raw.holdNo, userId: raw.userId, assetId: raw.assetId, reason: raw.reason };
-    if (typeof raw.amount !== 'string' || !STAFF_HOLD_AMOUNT_PATTERN.test(raw.amount) || !/[1-9]/.test(raw.amount)) return null;
-    return {
-      kind: 'ops.hold.release',
-      holdNo: raw.holdNo,
-      userId: raw.userId,
-      assetId: raw.assetId,
-      amount: raw.amount,
-      reason: raw.reason,
-    };
-  }
   if (raw.kind === 'ops.reconciliation_alert.accept') {
     if (keys !== 'alertId,evidenceHash,kind,reason') return null;
     if (typeof raw.alertId !== 'string' || !UUID.test(raw.alertId)) return null;
@@ -534,8 +477,6 @@ export function confirmPhrase(request: DeskRequest): string {
       return `INVITE ${request.email.toUpperCase()}`;
     case 'identity.account.unfreeze':
       return `UNFREEZE ACCOUNT ${request.userId.slice(0, 8)}`;
-    case 'pay.deposit_address.unfreeze':
-      return `UNFREEZE ADDRESS ${request.address.slice(0, 10)}`;
     case 'identity.account.close':
       return `CLOSE ACCOUNT ${request.userId.slice(0, 8)}`;
     case 'identity.account.reopen':
@@ -546,10 +487,6 @@ export function confirmPhrase(request: DeskRequest): string {
       return `MOVE TIER ${request.userId.slice(0, 8)}`;
     case 'identity.account.limit_override':
       return `RAISE LIMIT ${request.userId.slice(0, 8)}`;
-    case 'ops.hold.release':
-      return `RELEASE HOLD ${request.holdNo}`;
-    case 'ops.hold.confirm':
-      return `CONFIRM HOLD ${request.holdNo}`;
     case 'ops.reconciliation_alert.accept':
       return `ACCEPT ALERT ${request.alertId.slice(0, 8)}`;
     case 'ops.ledger.reverse':
@@ -609,8 +546,6 @@ export function describeRequest(request: DeskRequest): string {
       return `Invite ${request.displayName} (${request.email}) to the console as staff. They get a one-time link by email and set their own password at first connection. They hold no role, and so can do nothing, until roles are given to them.`;
     case 'identity.account.unfreeze':
       return `Lift the staff freeze on account ${request.userId} ("${request.reason}"): its owner can sign in again. Sessions, API keys and sub-accounts revoked by the freeze stay revoked. Identity applies it only if the account is still at control version ${request.version}.`;
-    case 'pay.deposit_address.unfreeze':
-      return `Lift the compliance freeze on deposit address ${request.address} (${request.networkId}) of account ${request.userId} ("${request.reason}"). Deposits held by the freeze are judged again, and each one that has its confirmations is credited once, under the same key as any deposit. svc-pay lifts it only if freeze ${request.freezeId.slice(0, 8)} is still the open one, and refuses the founder who approved it as the one who runs it.`;
     case 'identity.account.close':
       return `Close account ${request.userId} (reason code ${request.reasonCode.replace(/_/g, ' ')}: "${request.reason}"). Its owner is signed out and cannot sign in; sessions, API keys and sub-accounts are revoked. Identity refuses while the account still has open products or balances, and applies it only if the account is still at control version ${request.version}. ${request.reasonCode === 'customer_request' ? 'Closed at the customer’s request, it can be reopened later.' : 'Closed for this reason, it cannot be reopened.'}`;
     case 'identity.account.reopen':
@@ -621,10 +556,6 @@ export function describeRequest(request: DeskRequest): string {
       return `Override the ${request.rail} limit of account ${request.userId} for ${request.assetId} until ${request.expiresAt} ("${request.reason}"): per transaction ${request.perTx ?? 'the base figure'}, over 24 hours ${request.rolling24h ?? 'the base figure'}. This goes above the owner’s ceiling, so both people must be founders. After the end time the base limit applies again. Identity sets it only if the override is still at version ${request.version}. No money moves.`;
     case 'identity.account.tier_move':
       return `Move account ${request.userId} onto tier "${request.tierId}" ("${request.reason}"). The account takes that tier's terms as identity holds them. Identity refuses a tier with any blank term, and applies it only if the account is still at tier version ${request.version}. Both people must be founders.`;
-    case 'ops.hold.release':
-      return `Release ${request.amount} ${request.assetId} of staff hold ${request.holdNo} back to customer ${request.userId} ("${request.reason}"). svc-ops posts it in the ledger under the hold's next release number; it refuses more than is still held, and does nothing while another action on the hold is settling.`;
-    case 'ops.hold.confirm':
-      return `Confirm staff hold ${request.holdNo} on customer ${request.userId} ("${request.reason}"): whatever ${request.assetId} is still held when it runs moves out of the customer's balance to the owner-named account. It cannot be undone from this console. svc-ops refuses while the owner has named no such account (owner.decision).`;
     case 'ops.reconciliation_alert.accept':
       return `Accept the discrepancy on reconciliation alert ${request.alertId} ("${request.reason}"). The alert closes as accepted and its evidence is frozen at hash ${request.evidenceHash}: a later failure with the same figures changes nothing, and different figures open a new alert. svc-ops refuses if the evidence no longer has that hash. No balance or freeze changes, and nothing is posted to the ledger.`;
     case 'ops.ledger.reverse':

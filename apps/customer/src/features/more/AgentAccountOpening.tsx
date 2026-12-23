@@ -14,14 +14,13 @@ import {
 } from './agent-connect-api';
 import { agentConnectCopy as copy } from './agent-connect-copy';
 import { Said } from './AgentAccountControls';
-import { STEP_KEY, isUnlinked, refusalText, refusedNote, type Note, type Words } from './agent-connect-shared';
+import { STEP_KEY, refusalText, refusedNote, type Note, type Words } from './agent-connect-shared';
 
 const stepWords = (t: Words, step: AgentNext['step']) => (STEP_KEY[step] ? t(STEP_KEY[step]!) : step);
 
 const heldNote = (t: Words, held: NonNullable<AgentAccount['held']>): Note => ({
+  ...refusedNote(t, held),
   text: t('openingHeld', { message: refusalText(t, held) }),
-  failed: true,
-  unlinked: isUnlinked(held.code),
 });
 
 /** Signs what is left of an account's opening, one signature after another, and says how it ended. Null: the page is gone. */
@@ -43,7 +42,7 @@ export function useOpening(setBusy: (what: string) => void): (view: AgentAccount
       if (signed.status !== 'signed') {
         if (signed.status === 'rejected' && view.status === 'opening') {
           const ended = await abandonAgentAccount(api, view.accountId);
-          if (!ended.ok) return { text: t('rejectedNotEnded', { message: refusalText(t, ended) }), failed: true };
+          if (!ended.ok) return { ...refusedNote(t, ended), text: t('rejectedNotEnded', { message: refusalText(t, ended) }) };
           const kept = ended.data.subAccount !== null;
           return { text: kept ? t('rejectedSubAccountKept', { name: ended.data.name }) : t('rejected'), failed: true };
         }

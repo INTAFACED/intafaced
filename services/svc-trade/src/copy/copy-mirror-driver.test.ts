@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
+import { InsufficientFundsError, MemoryLedger, orderHoldAccount, parseAmount, stampPostAttempts } from '@intafaced/ledger-client';
+import { rawFund, rawHold } from '@intafaced/ledger-client/testing/raw-posts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readyTestAdmission } from '../controls/test-admission.js';
 import { AgentAccountError } from '../venue/agent-account.js';
@@ -122,6 +123,19 @@ function setup(
 }
 
 describe('the copy driver', () => {
+  it('copies a new leader fill once, as the follower, at the fixed amount on the lot step', async () => {
+    const ctx = setup([fill('11111111-1111-4111-8111-111111111111')]);
+    const follow = await ctx.follow();
+    await ctx.svc.grantSessionKey(principal, { followId: follow.followId });
+
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
+    expect(ctx.placed).toHaveLength(1);
+    expect(ctx.placed[0]).toMatchObject({ userId: FOLLOWER, qty: parseAmount('0.00044'), price: parseAmount('45000') });
+
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 0 });
+    expect(ctx.placed).toHaveLength(1);
+  });
+
   it('copies nothing until the follower grants automatic copying, and nothing after they revoke it', async () => {
     const ctx = setup([fill('22222222-2222-4222-8222-222222222222')]);
     const follow = await ctx.follow();
@@ -153,6 +167,46 @@ describe('the copy driver', () => {
     expect([...paused.placed, ...elsewhere.placed, ...off.placed]).toEqual([]);
   });
 
+  it('counts a refused copy and carries on with the next fill', async () => {
+    const ctx = setup([
+      fill('66666666-6666-4666-8666-666666666666', {
+        qty: parseAmount('0.00001'),
+        notional: parseAmount('30'),
+        price: parseAmount('3000000'),
+      }),
+      fill('77777777-7777-4777-8777-777777777777'),
+    ]);
+    const follow = await ctx.follow();
+    await ctx.svc.grantSessionKey(principal, { followId: follow.followId });
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 1, refused: 1, failed: 0 });
+    expect(ctx.placed).toHaveLength(1);
+  });
+
+  it('moves past every fill it dealt with, so a leader with many fills is copied to the newest, each fill once', async () => {
+    const ids = ['a1', 'a2', 'a3'].map((n, i) => `aaaaaaa${i}-aaaa-4aaa-8aaa-aaaaaaaaaaa${i}`);
+    const ctx = setup(ids.map((id) => fill(id)));
+    const follow = await ctx.follow();
+    await ctx.svc.grantSessionKey(principal, { followId: follow.followId });
+    expect(await ctx.svc.runMirrorSweep({ fillsPerFollow: 2 })).toEqual({ placed: 2, refused: 0, failed: 0 });
+    expect(await ctx.svc.runMirrorSweep({ fillsPerFollow: 2 })).toEqual({ placed: 1, refused: 0, failed: 0 });
+    expect(await ctx.svc.runMirrorSweep({ fillsPerFollow: 2 })).toEqual({ placed: 0, refused: 0, failed: 0 });
+    expect(ctx.placed.map((p) => p.clientOrderId)).toHaveLength(3);
+  });
+
+  it('tries a refused fill once: the next sweep does not refuse it again', async () => {
+    const ctx = setup([
+      fill('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', {
+        qty: parseAmount('0.00001'),
+        notional: parseAmount('30'),
+        price: parseAmount('3000000'),
+      }),
+    ]);
+    const follow = await ctx.follow();
+    await ctx.svc.grantSessionKey(principal, { followId: follow.followId });
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 1, failed: 0 });
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 0 });
+  });
+
   it('copies none of the fills the leader made while copying was off, once it is turned back on', async () => {
     const fills = [fill('cccccccc-cccc-4ccc-8ccc-cccccccccccc')];
     const ctx = setup(fills);
@@ -163,6 +217,41 @@ describe('the copy driver', () => {
     await ctx.svc.grantSessionKey(principal, { followId: follow.followId });
     expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 0 });
     expect(ctx.placed).toEqual([]);
+  });
+
+  it('keeps copying for other follows when one fails, and tries the failed fill again next sweep', async () => {
+    const other = { ...principal, sub: LEADER.replace('a2', 'b1'), userId: LEADER.replace('a2', 'b1') } as Principal;
+    let broken = true;
+    const ctx = setup([fill('dddddddd-dddd-4ddd-8ddd-dddddddddddd')], {
+      place: (userId) => {
+        if (broken && userId === FOLLOWER) throw new Error('connection reset');
+      },
+    });
+    const mine = await ctx.follow();
+    const theirs = await ctx.follow(other);
+    await ctx.svc.grantSessionKey(principal, { followId: mine.followId });
+    await ctx.svc.grantSessionKey(other, { followId: theirs.followId });
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 1 });
+    expect(ctx.placed.map((p) => p.userId)).toEqual([other.userId]);
+    broken = false;
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
+    expect(ctx.placed.map((p) => p.userId)).toEqual([other.userId, FOLLOWER]);
+  });
+
+  it('copies for a follow with a loss limit while its result reads, and refuses while it cannot', async () => {
+    const ok = setup([fill('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')], {
+      readResultFigure: async () => ({ figure: parseAmount('-1'), missing: null }),
+    });
+    const f = await ok.follow(principal, { maxLoss: '50' });
+    await ok.svc.grantSessionKey(principal, { followId: f.followId });
+    expect(await ok.svc.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
+
+    const unread = setup([fill('ffffffff-ffff-4fff-8fff-ffffffffffff')], {
+      readResultFigure: async () => ({ figure: null, missing: 'mark' }),
+    });
+    const g = await unread.follow(principal, { maxLoss: '50' });
+    await unread.svc.grantSessionKey(principal, { followId: g.followId });
+    expect(await unread.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 1, failed: 0 });
   });
 
   it('stops placing as the follower once the envelope has expired', async () => {
@@ -275,6 +364,26 @@ describe('a copy the venue or the copy account refuses (#12976)', () => {
       expect(told).toEqual([]);
     });
   }
+  it('tries a copy again when the ledger refused a retried hold whose earlier attempt booked it, skipping nothing', async () => {
+    const book = new MemoryLedger();
+    const orderId = '12976000-0000-4000-8000-0000000000f1';
+    await book.post(rawFund({ userId: FOLLOWER, assetId: 'USDT', amount: parseAmount('20'), ref: 'TEST-copy' }));
+    await book.post(rawHold({ orderId, userId: FOLLOWER, assetId: 'USDT', amount: parseAmount('20') }));
+    let retried = true;
+    const { ctx, told, followId } = await twoTrades(() => {
+      if (!retried) return null;
+      const err = new InsufficientFundsError(`user:${FOLLOWER}:USDT:available`, 'USDT', '20', '0');
+      stampPostAttempts(err, 2);
+      return err;
+    });
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 1 });
+    expect((await ctx.svc.skipLog(principal, { followId })).items).toEqual([]);
+    expect(told).toEqual([]);
+    expect((await book.balance(orderHoldAccount(FOLLOWER, 'USDT', orderId))).amount).toBe(parseAmount('20'));
+    retried = false;
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 2, refused: 0, failed: 0 });
+    expect(ctx.placed.map((p) => p.clientOrderId)).toEqual([FIRST, SECOND].map((id) => copyMirrorClientOrderId(followId, id)));
+  });
 });
 
 describe('a copy refused at placing gives back what its plan took (#12985)', () => {
@@ -318,6 +427,25 @@ describe('a copy refused at placing gives back what its plan took (#12985)', () 
     const copied = () => ctx.placed.map((p) => p.clientOrderId);
     const clientId = (fillId: string) => copyMirrorClientOrderId(followId, fillId);
     return { ctx, store, followId, copied, clientId };
+  }
+
+  const caps: Array<[string, { maxAggregateExposure?: string; maxPerMarket?: string; maxPerDay?: string }]> = [
+    ['most in total', { maxAggregateExposure: '40' }],
+    ['most per contract', { maxPerMarket: '40' }],
+    ['most per day', { maxPerDay: '40' }],
+  ];
+
+  for (const [cap, limits] of caps) {
+    it(`a follow whose ${cap} fits two copies copies the two trades after the refused one`, async () => {
+      const { ctx, store, followId, copied, clientId } = await threeTrades(limits);
+      expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 2, refused: 1, failed: 0 });
+      expect(copied()).toEqual([clientId(SECOND), clientId(THIRD)]);
+      expect(await store.getMirroredFill(followId, FIRST)).toBeNull();
+      expect(await store.getExposure(followId)).toBe(COPY * 2n);
+      expect(await store.sumCopiedBuys(followId, {})).toBe(COPY * 2n);
+      const log = await ctx.svc.skipLog(principal, { followId });
+      expect(log.items.map((r) => r.leaderFillId)).toEqual([FIRST]);
+    });
   }
 
   it('a sweep stopped after the skip row and before the cursor moves places nothing for that fill once the refusal clears', async () => {

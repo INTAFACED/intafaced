@@ -84,7 +84,6 @@ fn bank(db: &TestDb, age_open: bool) -> Bank {
     .with_partner(Wiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(freeze.clone()),
-        custody_layer: "off".to_owned(),
         cash_legs: None,
         pay_in: None,
     })

@@ -32,23 +32,23 @@ test('every real journey file declares at least what it changes, and the CLI pas
   assert.equal(cli.status, 0, cli.stderr);
 });
 
-test('planted: the run-1247 leak (#7539). One file rests a bid and holds the maker, the next restarts the maker; undeclared, both fail', () => {
-  const rests = "await me.post('/api/v1/orders', { symbol });\ntool('local-test-market.mjs', 'hold', 'BTC/USDT');\n";
-  const restarts = "tool('local-test-market.mjs', 'start');\ntool('local-test-stack.mjs', 'restart', 'trade');\n";
+test('planted: the run-1247 leak (#7539). One file rests a bid and sets a gate, the next restarts a service; undeclared, both fail', () => {
+  const rests = "await me.post('/api/v1/orders', { symbol });\ntool('local-test-gates.mjs', 'risk', 'BTC/USDT');\n";
+  const restarts = "tool('local-test-stack.mjs', 'restart', 'trade');\n";
   const dir = plant({
     'J-planted-02.pw.mjs': `// World: none\n${rests}`,
     'J-planted-03.pw.mjs': `// World: book, gates\n${restarts}`,
   });
   const rows = Object.fromEntries(scan(dir).map((r) => [r.file, r]));
-  assert.deepEqual(rows['J-planted-02.pw.mjs'].missing.sort(), ['book', 'market']);
-  assert.deepEqual(rows['J-planted-03.pw.mjs'].missing.sort(), ['market', 'restart']);
+  assert.deepEqual(rows['J-planted-02.pw.mjs'].missing.sort(), ['book', 'gates']);
+  assert.deepEqual(rows['J-planted-03.pw.mjs'].missing.sort(), ['restart']);
   const cli = run(dir);
   assert.equal(cli.status, 1);
-  assert.match(cli.stderr, /J-planted-02\.pw\.mjs: changes (?:book, market|market, book) but does not declare it/);
-  assert.match(cli.stderr, /J-planted-03\.pw\.mjs: changes (?:.*market.*restart|.*restart.*market)/);
+  assert.match(cli.stderr, /J-planted-02\.pw\.mjs: changes (?:book, gates|gates, book) but does not declare it/);
+  assert.match(cli.stderr, /J-planted-03\.pw\.mjs: changes restart but does not declare it/);
   const fixed = plant({
-    'J-planted-02.pw.mjs': `// World: book, market\n${rests}`,
-    'J-planted-03.pw.mjs': `// World: market, restart\n${restarts}`,
+    'J-planted-02.pw.mjs': `// World: book, gates\n${rests}`,
+    'J-planted-03.pw.mjs': `// World: restart\n${restarts}`,
   });
   assert.equal(run(fixed).status, 0);
 });
@@ -61,8 +61,6 @@ test('planted: a file with no World line fails, naming the line it needs', () =>
 });
 
 test('each shared part is found directly, through a computed subcommand, and through the screens', () => {
-  assert.deepEqual([...directWorld("tool('local-test-market.mjs', 'move', 'BTC/USDT', '+1%')")], ['market']);
-  assert.deepEqual([...directWorld("tool('local-test-market.mjs', cmd)")], ['market']);
   assert.deepEqual([...directWorld("tool('local-test-stack.mjs', 'restart', 'trade')")], ['restart']);
   assert.deepEqual([...directWorld("tool('local-test-stack.mjs', what, 'trade')")].sort(), ['restart', 'stack']);
   assert.deepEqual([...directWorld("tool('local-test-stack.mjs', 'age-addresses')")], ['stack']);
@@ -86,13 +84,12 @@ test('each shared part is found directly, through a computed subcommand, and thr
   assert.deepEqual([...directWorld("await call('POST', `${EDGE}/api/v1/algo`, body)")], ['book']);
   assert.deepEqual([...directWorld("const name = side === 'buy' ? 'Confirm buy' : 'Confirm sell';")], ['book']);
   assert.deepEqual([...directWorld("tool('local-test-gates.mjs', which, 'on')")].sort(), ['freeze', 'gates']);
-  assert.deepEqual([...directWorld("tool('local-test-market.mjs', 'ensure')")], ['market']);
-  assert.deepEqual([...directWorld('tool("local-test-market.mjs", "stop")')], ['market']);
-  assert.deepEqual([...directWorld("tool(`local-test-market.mjs`, 'move', 'BTC/USDT', '+7%')")], ['market']);
-  assert.deepEqual([...directWorld('tool("local-test-market.mjs", "status")')], []);
+  assert.deepEqual([...directWorld('tool("local-test-chain.mjs", "stop")')], ['restart']);
+  assert.deepEqual([...directWorld("tool(`local-test-chain.mjs`, 'gate', 'closed')")], ['gates']);
+  assert.deepEqual([...directWorld('tool("local-test-chain.mjs", "status")')], []);
   assert.deepEqual([...directWorld('tool("local-test-gates.mjs", "posting-freeze", "on")')], ['freeze']);
   assert.deepEqual(
-    [...directWorld("execFileSync(process.execPath, [path.join(ROOT, 'tooling/scripts/local-test-seed.mjs'), 'age-loan'])")],
+    [...directWorld("execFileSync(process.execPath, [path.join(ROOT, 'tooling/scripts/local-test-seed.mjs'), 'apply'])")],
     ['stack'],
   );
   assert.deepEqual([...directWorld("import { LOCAL_TEST_DEVICE_KEY } from '../../../../tooling/scripts/local-test-device.mjs';")], []);
@@ -111,7 +108,7 @@ test('a helper passes on what the helpers it calls change, however deep', () => 
     'deep.mjs': [
       "import { tool } from './stack.mjs';",
       'export function bottom() {',
-      "  return tool('local-test-market.mjs', 'stop');",
+      "  return tool('local-test-stack.mjs', 'stop');",
       '}',
       'export async function middle() {',
       '  await bottom();',
@@ -128,9 +125,9 @@ test('a helper passes on what the helpers it calls change, however deep', () => 
     ].join('\n'),
   });
   const helpers = helperWorld(dir);
-  assert.deepEqual([...helpers.get('top')], ['market']);
+  assert.deepEqual([...helpers.get('top')], ['restart']);
   assert.deepEqual([...helpers.get('bystander')], []);
-  assert.deepEqual([...fileWorld('await top();', helpers)], ['market']);
+  assert.deepEqual([...fileWorld('await top();', helpers)], ['restart']);
   assert.deepEqual([...fileWorld('await bystander();', helpers)], []);
   assert.ok(helpers.get('openDesk').has('book'), 'a harmless openDesk does not hide the one that places orders');
 });
@@ -141,5 +138,5 @@ test('the World line: none, known parts only, and none never mixed with a part',
   assert.equal(declaredWorld('// world: none\n'), null);
   assert.throws(() => declaredWorld('// World: weather\n'), /unknown world part/);
   assert.throws(() => declaredWorld('// World: none, book\n'), /unknown world part/);
-  assert.deepEqual(Object.keys(WORLD), ['book', 'market', 'restart', 'freeze', 'gates', 'stack']);
+  assert.deepEqual(Object.keys(WORLD), ['book', 'restart', 'freeze', 'gates', 'stack']);
 });

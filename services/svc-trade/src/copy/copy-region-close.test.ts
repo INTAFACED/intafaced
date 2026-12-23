@@ -1,7 +1,7 @@
 import { CopyService } from '../controls/test-admission.js';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
-import { MemoryLedger, parseAmount, recipes, formatAmount, userAvailable } from '@intafaced/ledger-client';
-import { type LookupFollowerFillFeePort, type LookupLeaderFillPort } from './copy-service.js';
+import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
+import { type LookupLeaderFillPort } from './copy-service.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import { copyRegionClosed } from './follows.js';
 import { COPY_JURISDICTION_RESIDUAL } from './errors.js';
@@ -32,16 +32,6 @@ const sgOnly: CopyJurisdictionLaw = { published: true, allowedRegions: ['SG'] };
 const none: CopyJurisdictionLaw = { published: true, allowedRegions: [] };
 const futureExpiry = '2099-12-01T00:00:00.000Z';
 
-function lookupFillFee(feeAmount: string): LookupFollowerFillFeePort {
-  return async (fillId) => ({
-    fillId,
-    userId: FOLLOWER,
-    feeAsset: 'USDT',
-    feeAmount: parseAmount(feeAmount),
-    createdAt: new Date(TEST_NOW_MS + 60_000),
-  });
-}
-
 function anyLeaderFill(): LookupLeaderFillPort {
   return async (fillId) => ({
     fillId,
@@ -58,6 +48,15 @@ describe('copyRegionClosed', () => {
     const err = copyRegionClosed({ published: false }, 'SG');
     expect(err?.code).toBe('trade.copy_jurisdiction_blank');
     expect(err?.residual).toBe(COPY_JURISDICTION_RESIDUAL);
+  });
+
+  it('published empty allowlist closes every region', () => {
+    expect(copyRegionClosed(none, 'SG')?.code).toBe('trade.copy_jurisdiction_blocked');
+  });
+
+  it('off-allowlist is closed; listed region is open', () => {
+    expect(copyRegionClosed(sgOnly, 'US')?.code).toBe('trade.copy_jurisdiction_blocked');
+    expect(copyRegionClosed(sgOnly, 'SG')).toBeNull();
   });
 });
 
@@ -97,69 +96,62 @@ describe('CopyService close follows in closed regions', () => {
     expect(listed[0]?.newIntentFenced).toBe(true);
   });
 
-  it('settleFeeShare after region close refuses and does not pay the leader', async () => {
+  it('unpublished law closeFollowsInClosedRegions detaches all regions and never flattens', async () => {
     const store = new MemoryCopyFollowStore();
-    const ledger = new MemoryLedger();
-    await ledger.post(
-      recipes.deposit({
-        userId: FOLLOWER,
-        assetId: 'USDT',
-        amount: parseAmount('100'),
-        rail: 'test',
-        railRef: 'copy-region-close',
-      }),
-    );
-    await ledger.post(
-      recipes.feeCharge({
-        mode: 'asset',
-        chargeId: 'copy-region-close-fee',
-        userId: FOLLOWER,
-        module: 'trade',
-        assetId: 'USDT',
-        amount: parseAmount('10'),
-      }),
-    );
-    const open = new CopyService(ledger, {
+    let flattenCalls = 0;
+    const open = new CopyService(new MemoryLedger(), {
       feeShareLaw: publishedFee,
       jurisdictionLaw: sgOnly,
       store,
-      lookupFollowerFillFee: lookupFillFee('1'),
-      lookupLeaderFill: anyLeaderFill(),
+      flattenCopyPosition: async () => {
+        flattenCalls += 1;
+        return { orderIds: ['invented'] };
+      },
     });
-    const follow = await open.follow(principal, {
+    await open.follow(principal, {
       leaderId: LEADER,
       region: 'SG',
       permittedMarkets: ['BTC-USDT'],
-      maxNotionalPerOrder: '1000',
-      maxAggregateExposure: '10000',
+      maxNotionalPerOrder: '100',
+      maxAggregateExposure: '1000',
       expiresAt: futureExpiry,
     });
-    await open.planMirrorForFollow(principal, {
-      followId: follow.followId,
-      fillId: 'fill-region-close-settle',
-      marketId: 'BTC-USDT',
-      side: 'buy',
-      qty: '0.001',
-      notional: '10',
-    });
-    const closed = new CopyService(ledger, {
+    const unpublished = new CopyService(new MemoryLedger(), {
       feeShareLaw: publishedFee,
-      jurisdictionLaw: none,
+      jurisdictionLaw: { published: false },
       store,
-      lookupFollowerFillFee: lookupFillFee('1'),
-      lookupLeaderFill: anyLeaderFill(),
+      flattenCopyPosition: async () => {
+        flattenCalls += 1;
+        return { orderIds: ['invented'] };
+      },
     });
-    await expect(
-      closed.settleFeeShare(principal, {
-        followId: follow.followId,
-        fillId: 'fill-region-close-settle',
-        assetId: 'USDT',
-        followerFillNotional: '1000',
-        protocolFeeBps: 10,
-      }),
-    ).rejects.toMatchObject({ code: 'trade.copy_jurisdiction_blocked' });
-    expect((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount).toBe(0n);
-    expect(formatAmount((await ledger.balance(userAvailable(FOLLOWER, 'USDT'))).amount)).toBe('90');
+    const result = await unpublished.closeFollowsInClosedRegions();
+    expect(result).toEqual({ scanned: 1, closed: 1, alreadyClosed: 0, stillOpen: 0, flattenInvented: false });
+    expect(flattenCalls).toBe(0);
+    expect((await unpublished.listMyFollows(principal, 50))[0]?.relationshipState).toBe('DETACHED');
+    const again = await unpublished.closeFollowsInClosedRegions();
+    expect(again.alreadyClosed).toBe(1);
+    expect(again.closed).toBe(0);
+  });
+
+  it('sweep leaves an allowlisted follow open', async () => {
+    const store = new MemoryCopyFollowStore();
+    const svc = new CopyService(new MemoryLedger(), {
+      feeShareLaw: publishedFee,
+      jurisdictionLaw: sgOnly,
+      store,
+    });
+    await svc.follow(principal, {
+      leaderId: LEADER,
+      region: 'SG',
+      permittedMarkets: ['BTC-USDT'],
+      maxNotionalPerOrder: '100',
+      maxAggregateExposure: '1000',
+      expiresAt: futureExpiry,
+    });
+    const result = await svc.closeFollowsInClosedRegions();
+    expect(result).toEqual({ scanned: 1, closed: 0, alreadyClosed: 0, stillOpen: 1, flattenInvented: false });
+    expect((await svc.listMyFollows(principal, 50))[0]?.relationshipState).toBe('ACTIVE');
   });
 
   it('placeMirror spends the follower book — leader cannot place, paper cannot go live', async () => {

@@ -41,6 +41,7 @@ import {
   type UserVenueWithdrawal,
   type UserVenueWithdrawalTerms,
   type UserVenueArrival,
+  type UserVenueDeparture,
   type UserVenueDeposit,
   type UserVenueBuilderClaim,
   type UserVenueAssetRoute,
@@ -50,7 +51,9 @@ import {
   type VenueBestPrices,
   type VenuePerpetualPrice,
   type VenueSpotDay,
+  VENUE_BOOK_FIGURES,
   type VenueBook,
+  type VenueBookFigures,
   type VenueBookLevel,
   type VenueBookListener,
   type VenueTradesListener,
@@ -71,6 +74,7 @@ import {
   FILLS_GRID_MS,
   FILLS_PAGE_CAP,
   FUNDING_PAGE_CAP,
+  HL_SUB_ACCOUNT_VOLUME,
   HL_TESTNET_BRIDGE_CHAIN_ID,
   HL_TESTNET_BRIDGE_PAYS,
   HyperliquidCore,
@@ -126,20 +130,20 @@ import {
   SPOT_MAX_DECIMALS,
 } from './wire.js';
 
+/** External: the coin Hyperliquid's `nativeTokenFee` is in. */
+const NATIVE_TOKEN = 'HYPE';
+
 interface AccountCredit {
   readonly kind: UserVenueArrival['kind'];
   readonly ref: string;
   readonly txHash: string;
   readonly asset: string;
   readonly amount: Amount;
+  readonly fee: Amount;
   readonly at: Date;
 }
 
-/**
- * External: "Up to 10 sub-accounts can be created after reaching $100,000 in volume" (Hyperliquid's documentation, read 23 Dec 2026).
- * Its test network holds to it too: "Cannot create sub-accounts until enough volume traded. Required: $100000. Traded: $0."
- */
-const SUB_ACCOUNT_VOLUME = parseAmount('100000');
+const SUB_ACCOUNT_VOLUME = parseAmount(HL_SUB_ACCOUNT_VOLUME);
 
 const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
 
@@ -422,9 +426,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     }
   }
 
-  async l2Book(symbol: string): Promise<AsOf<HlBook>> {
+  /** External: `nSigFigs` joins the levels at 2, 3 or 4 leading figures; left out, each level is a price of its own. */
+  async l2Book(symbol: string, figures?: VenueBookFigures): Promise<AsOf<HlBook>> {
     const m = await this.market(symbol);
-    const book = obj(await this.info({ type: 'l2Book', coin: m.coin }), 'l2Book');
+    const book = obj(await this.info({ type: 'l2Book', coin: m.coin, ...(figures ? { nSigFigs: figures } : {}) }), 'l2Book');
     const [bids, asks] = arr(book.levels, 'l2Book levels');
     const side = (levels: Json | undefined, what: string): HlBookLevel[] =>
       arr(levels, what).map((l) => {
@@ -458,6 +463,13 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         ...(sequence !== undefined ? { sequence } : {}),
       },
     };
+  }
+
+  async wideBook(symbol: string, figures: VenueBookFigures): Promise<AsOf<VenueBook>> {
+    if (!VENUE_BOOK_FIGURES.includes(figures)) throw new RangeError(`a wide book keeps 2, 3 or 4 figures, not ${figures}`);
+    const read = await this.l2Book(symbol, figures);
+    const side = (levels: readonly HlBookLevel[]): VenueBookLevel[] => levels.map((l) => ({ price: l.price, amount: l.size }));
+    return { ...read, value: { symbol: read.value.symbol, bids: side(read.value.bids), asks: side(read.value.asks) } };
   }
 
   watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {
@@ -908,9 +920,27 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         maintenanceMargin: maintenance,
         marginRatio: compare(equity, ZERO) > 0 ? { known: true, value: div(maintenance, equity, 'ceil') } : { known: false },
         crossAvailable: await this.crossAvailable(account, p),
+        ...(mode === 'standard' ? {} : { whole: await this.wholeAccount(account, mode) }),
       },
       typeof p.time === 'number' ? p.time : undefined,
     );
+  }
+
+  /**
+   * External: a unified account's money stands in its spot balances, open profit and margin included, and its perpetuals state
+   * holds only the part its positions use. Portfolio margin counts coins at rates of its own, and no figure for the whole is given.
+   */
+  private async wholeAccount(account: UserVenueAccount, mode: VenueAccountMode | null): Promise<MaybeKnown<Amount>> {
+    if (mode !== 'unified') return { known: false };
+    try {
+      const spot = obj(await this.info({ type: 'spotClearinghouseState', user: this.user(account) }), 'spotClearinghouseState');
+      const held = arr(spot.balances, 'spot balances').map((row) => obj(row, 'spot balance'));
+      const usdc = held.find((row) => row.coin === PERP_QUOTE);
+      return { known: true, value: usdc ? amt(usdc.total, 'spot total') : ZERO };
+    } catch (error) {
+      this.warn(`venue account: what the whole account is worth left not known: ${messageOf(error)}`);
+      return { known: false };
+    }
   }
 
   protected async crossAvailable(account: UserVenueAccount, state: { [key: string]: Json }): Promise<MaybeKnown<Amount>> {
@@ -1553,15 +1583,66 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         asset: c.asset,
         amount: c.amount,
         arrivedAt: c.at,
+        ...(c.fee === ZERO ? {} : { accountFee: c.fee }),
       })),
     );
+  }
+
+  /**
+   * External: the same list, for what left. A `send` or a `spotTransfer` takes its fee on top of its amount, an `internalTransfer` out of
+   * it (a transfer of 888 with a fee of 1 took 888 and brought 887). `feeToken` is empty without a fee, and on older entries, whose fee is
+   * USDC. `nativeTokenFee` is HYPE; the venue takes one or the other, never both. A `withdraw` is listed minutes after the money left,
+   * without where it went, and its `nonce` is the signed one times 1000 (0 on the oldest). Shapes as the testnet answers them.
+   */
+  async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
+    const user = this.user(account);
+    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime: 0 }), 'ledger updates');
+    const seen = new Map<string, number>();
+    const value: UserVenueDeparture[] = [];
+    for (const entry of raw) {
+      const e = obj(entry, 'ledger update');
+      const delta = obj(e.delta, 'ledger delta');
+      const kind = delta.type === 'withdraw' ? 'withdrawal' : 'transfer_out';
+      if (kind === 'transfer_out') {
+        if (delta.type !== 'internalTransfer' && delta.type !== 'spotTransfer' && delta.type !== 'send') continue;
+        const from = str(delta.user, 'transfer user').toLowerCase();
+        if (from !== user || str(delta.destination, 'transfer destination').toLowerCase() === user) continue;
+      }
+      const txHash = str(e.hash, `${kind} hash`).toLowerCase();
+      if (!/^0x[0-9a-f]{64}$/.test(txHash)) throw new Error(`venue answer: ${kind} hash ${txHash} is not a 32-byte hash`);
+      const base = `${kind === 'withdrawal' ? 'withdrawal' : 'transfer'}:${txHash}`;
+      const n = seen.get(base) ?? 0;
+      seen.set(base, n + 1);
+      const listedMs = int(e.time, `${kind} time`);
+      const inUsdc = delta.type === 'withdraw' || delta.type === 'internalTransfer';
+      const token = inUsdc ? PERP_QUOTE : str(delta.token, 'transfer token');
+      const fromPerps = inUsdc || (delta.type === 'send' && delta.sourceDex !== 'spot');
+      const kept = typeof delta.fee === 'string' ? amt(delta.fee, `${kind} fee`) : ZERO;
+      const gas = typeof delta.nativeTokenFee === 'string' ? amt(delta.nativeTokenFee, `${kind} native fee`) : ZERO;
+      const fee = kept === ZERO ? { paid: gas, token: NATIVE_TOKEN } : { paid: kept, token: String(delta.feeToken || PERP_QUOTE) };
+      const listed = inUsdc ? amt(delta.usdc, `${kind} usdc`) : amt(delta.amount, 'transfer amount');
+      const nonce =
+        kind === 'withdrawal' ? /^(\d+)000$/.exec(String(delta.nonce))?.[1] : delta.nonce == null ? undefined : String(delta.nonce);
+      value.push({
+        departureId: `${base}${n === 0 ? '' : `/${n}`}`,
+        kind,
+        asset: fromPerps && token === PERP_QUOTE ? PERP_COLLATERAL_ASSET : token,
+        amount: delta.type === 'internalTransfer' ? sub(listed, kept) : listed,
+        destination: kind === 'withdrawal' ? null : str(delta.destination, 'transfer destination').toLowerCase(),
+        leftAt: new Date(kind === 'withdrawal' && nonce !== undefined ? Math.min(Number(nonce), listedMs) : listedMs),
+        ...(fee.paid === ZERO ? {} : { accountFee: fee.paid, ...(fee.token === token ? {} : { accountFeeAsset: fee.token }) }),
+        ...(nonce === undefined ? {} : { nonce }),
+      });
+    }
+    return this.asOf(value.sort((a, b) => a.leftAt.getTime() - b.leftAt.getTime()));
   }
 
   /**
    * External: `userNonFundingLedgerUpdates` lists a bridge deposit as `deposit`, and money another account sent on the
    * venue as `internalTransfer` (usdSend, perps USDC), `spotTransfer` (spotSend) or `send` (sendAsset, whose
    * `destinationDex` is `spot` or a perps dex, `''` the first). Both sides of a send list it, so only one to this account
-   * from another is a credit. Shapes as the testnet answers them.
+   * from another is a credit. An `internalTransfer` that opens the account brings its amount less the fee (1000 with a fee of 1 brought
+   * 999); the sender pays the fee of the others. Shapes as the testnet answers them.
    */
   private async credits(account: UserVenueAccount): Promise<readonly AccountCredit[]> {
     const user = this.user(account);
@@ -1586,12 +1667,14 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const inUsdc = delta.type === 'deposit' || delta.type === 'internalTransfer';
       const token = inUsdc ? PERP_QUOTE : str(delta.token, 'transfer token');
       const toPerps = inUsdc || (delta.type === 'send' && delta.destinationDex !== 'spot');
+      const fee = delta.type === 'internalTransfer' && typeof delta.fee === 'string' ? amt(delta.fee, 'transfer fee') : ZERO;
       value.push({
         kind,
         ref: `${base}${n === 0 ? '' : `/${n}`}`,
         txHash,
         asset: toPerps && token === PERP_QUOTE ? PERP_COLLATERAL_ASSET : token,
-        amount: inUsdc ? amt(delta.usdc, `${kind} usdc`) : amt(delta.amount, 'transfer amount'),
+        amount: inUsdc ? sub(amt(delta.usdc, `${kind} usdc`), fee) : amt(delta.amount, 'transfer amount'),
+        fee,
         at,
       });
     }

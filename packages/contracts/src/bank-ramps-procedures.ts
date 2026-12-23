@@ -1,31 +1,9 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
-import { destinationViewOutput, rampProgrammeOutput, amountString, onrampOutput, offrampOutput } from './bank-call-schemas.js';
+import { destinationViewOutput, amountString } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
-
-export const BANK_RAMPS_PROGRAMME = defineProcedure({
-  ...base,
-  name: 'bank.ramps.programme',
-  kind: 'query',
-  path: 'ramps.programme',
-  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  output: rampProgrammeOutput,
-});
-
-export const BANK_RAMPS_FIAT_SETTLE = defineProcedure({
-  ...base,
-  name: 'bank.ramps.fiatSettle',
-  kind: 'query',
-  path: 'ramps.fiatSettle',
-  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  output: z.object({
-    canSettle: z.literal(true),
-    onrampRailId: z.string(),
-    offrampRailId: z.string(),
-  }),
-});
 
 export const BANK_RAMPS_DESTINATIONS_APPROVAL_CONFIRM_LINK = defineProcedure({
   ...base,
@@ -208,63 +186,6 @@ export const BANK_RAMPS_DESTINATIONS_REMOVE = defineProcedure({
   output: z.object({ destinationId: z.string(), removed: z.literal(true) }),
   samples: [
     { verdict: 'accept', input: { destinationId: '11111111-1111-4111-8111-111111111111', idempotencyKey: 'USDC' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const BANK_RAMPS_OFFRAMP = defineProcedure({
-  ...base,
-  name: 'bank.ramps.offramp',
-  kind: 'mutation',
-  path: 'ramps.offramp',
-  access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
-  input: z.object({
-    offrampId: z.string().guid(),
-    assetId: assetIdSchema.min(1).max(16),
-    amount: amountString,
-    kind: z.enum(['crypto', 'fiat']).default('crypto'),
-    destinationRef: z.string().min(1).max(256).optional(),
-    clientRef: z.string().min(1).max(128),
-  }),
-  output: offrampOutput,
-  samples: [
-    { verdict: 'accept', input: { offrampId: '11111111-1111-4111-8111-111111111111', assetId: 'USDC', amount: '1', clientRef: 'USDC' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const BANK_RAMPS_ONRAMPS = defineProcedure({
-  ...base,
-  name: 'bank.ramps.onramps',
-  kind: 'query',
-  path: 'ramps.onramps',
-  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  input: z
-    .object({
-      limit: z.number().int().min(1).max(200).optional(),
-    })
-    .optional(),
-  output: z.array(onrampOutput),
-  samples: [
-    { verdict: 'accept', input: {} },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const BANK_RAMPS_OFFRAMPS = defineProcedure({
-  ...base,
-  name: 'bank.ramps.offramps',
-  kind: 'query',
-  path: 'ramps.offramps',
-  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  input: z
-    .object({
-      limit: z.number().int().min(1).max(200).optional(),
-    })
-    .optional(),
-  output: z.array(offrampOutput),
-  samples: [
-    { verdict: 'accept', input: {} },
     { verdict: 'refuse', input: 42 },
   ],
 });

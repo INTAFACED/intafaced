@@ -2,8 +2,10 @@ import { useReveal } from '../../../../shared/reveal';
 import { useBalance, useDeskView } from './desk-view';
 import { useOrderDrop } from './order-drop';
 import { sendOneCancel } from './cancel-one';
-import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
-import { Fragment, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { surelyNotSent } from '../../venue/send-action';
+import { couldBeRead, useSendReview, type ReviewCheck } from '../../venue/use-send-review';
+import { TypedLine, useKeyboardStart } from '../../venue/keyboard-start';
+import { Fragment, Suspense, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Segmented, Tooltip, TooltipContent, TooltipTrigger } from '@intafaced/ui/lit';
@@ -15,7 +17,7 @@ import { displayAmount, parseAmount } from '../../../../shared/money';
 import { amountAtStep, amountWithCoin, priceAtTick } from '../../venue/own-step';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useHeldColumns } from '../../../../shared/held-columns';
-import { useWhenSet } from '../../../../shared/outside';
+import { useTimeout, useWhenSet } from '../../../../shared/outside';
 import { usePractice } from '../../../../shared/practice';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
@@ -74,6 +76,7 @@ import {
   lostCloseSettled,
   lostCloseToRepeat,
   readBackLostCloses,
+  endLostClosesOfGone,
   sendClose,
   useLostCloses,
   type LostClose,
@@ -205,6 +208,7 @@ export function Blotter({
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
   const tags = useMemo(() => heldTags(owner), [owner]);
   const held = saidBy(account.positions);
+  useWhenSet(account.positions.data, (read) => endLostClosesOfGone(owner, read.value));
   const resting = saidBy(account.openOrders);
   const fills = saidBy(account.fills).data;
   const open = resting.data?.value ?? null;
@@ -596,7 +600,7 @@ function PositionsTable({
           <span className="lt-stack-tight">
             {deskName(row.symbol)}
             {docked ? (
-              <StopCell stop={{ kind: 'lost', stop: lost }} tick={tickOf(row.symbol)} />
+              <StopCell stop={{ kind: 'lost', stop: lost }} side={row.side} tick={tickOf(row.symbol)} />
             ) : (
               <LostStopWarning stop={lost} testId="position-lost-stop" />
             )}
@@ -706,7 +710,7 @@ function PositionsTable({
                 <span className="pd-stop-to">{UNKNOWN}</span>
               ) : (
                 <span {...(stopFor.get(row.symbol)?.kind === 'set' ? rowStop.tipOf(row.symbol) : {})}>
-                  <StopCell stop={stopFor.get(row.symbol) ?? { kind: 'unread' }} tick={tickOf(row.symbol)} />
+                  <StopCell stop={stopFor.get(row.symbol) ?? { kind: 'unread' }} side={row.side} tick={tickOf(row.symbol)} />
                 </span>
               ),
             cellMarks: () => ({ 'data-cell': 'stop' }),
@@ -828,6 +832,8 @@ const POSITION_SORT: DeskColumnKeys<VenuePosition> = {
 
 const CLOSE_HOLD_WAIT_MAX_MS = 15_000;
 const CLOSE_POSITION_MAX_MS = 3_000;
+/** Long enough to read that nothing was sent. */
+const STOPPED_SAID_MS = 4_000;
 const reduceOnlyMayGoUnread = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
 
 interface CloseFacts {
@@ -878,15 +884,15 @@ export function CloseControl({
   run: RunAction;
   closeSlippageBps: number | null;
   onDone: () => void;
-  asked?: { percent: number; onClose: () => void };
+  asked?: { percent: number; onAnswered?: () => void; onClose: () => void };
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const v = venueCopy.useCopy().t;
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const venue = useVenueApi();
-  const opening = useAppProduct() === 'desktop' ? '100' : '40';
-  const [percent, setPercent] = useState(asked ? String(asked.percent) : opening);
+  const desktop = useAppProduct() === 'desktop';
+  const [percent, setPercent] = useState(asked ? String(asked.percent) : desktop ? '100' : '40');
   const part = closePart(percent);
   const [result, setResult] = useState<{ key: string; amount: string; asset: string; result: ActionResult } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -902,12 +908,14 @@ export function CloseControl({
   const lost = useLostCloses(owner, position);
   const [settled, setSettled] = useState<readonly { readonly close: LostClose; readonly order: VenueOrder }[]>([]);
   const [byHold, setByHold] = useState(false);
-  const [letGo, setLetGo] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  useTimeout(() => setStopped(false), stopped ? STOPPED_SAID_MS : null);
   const saidNow = result?.result.kind === 'unknown' || result?.result.kind === 'waiting' ? result.key : null;
 
   async function readPosition(was: VenuePosition): Promise<'open' | 'gone' | 'unread'> {
     const now = await Promise.race([venue.positions(owner).catch(() => null), reduceOnlyMayGoUnread(CLOSE_POSITION_MAX_MS)]);
     if (!now?.ok) return 'unread';
+    endLostClosesOfGone(owner, now.data.value);
     const open = now.data.value.find((p) => p.symbol === was.symbol && p.side === was.side);
     if (!open || parseAmount(open.size) <= 0n) return 'gone';
     held.current = { position: open, asOf: now.data.asOf };
@@ -947,11 +955,14 @@ export function CloseControl({
       }
     },
     check: async (was) => {
-      const found = await readPosition(was.position);
+      const [found, price] = await Promise.all([readPosition(was.position), byHold ? insideWorst(was) : ('same' as const)]);
       if (found === 'gone') return { why: t('Close gone') };
-      if (found === 'unread') return old ? { why: t('Close unread') } : 'same';
+      if (found === 'unread') return old || byHold ? { why: t('Close unread') } : 'same';
       if (parseAmount(held.current.position.size) !== parseAmount(was.position.size)) return 'changed';
-      return byHold ? insideWorst(was) : 'same';
+      if (!byHold || price !== 'same') return price;
+      // A finger already lifted on a busy page is heard before this goes on.
+      await new Promise((resolve) => setTimeout(resolve));
+      return press.holds() ? 'same' : 'changed';
     },
     differs: (was, now) => was.intent.amount !== now.intent.amount,
     send: async (facts) => {
@@ -960,6 +971,7 @@ export function CloseControl({
       const { intent, asset, market, part } = facts;
       const answer = await sendClose(run, owner, facts);
       if (sessionRefused(answer)) return setReopens({ market, part });
+      if (!surelyNotSent(answer)) asked?.onAnswered?.();
       setResult({ key: intent.clientOrderKey, amount: intent.amount, asset, result: answer });
       onDone();
     },
@@ -975,7 +987,9 @@ export function CloseControl({
   function reviewClose() {
     if (!market || part === null) return;
     setProblem(null);
-    setLetGo(false);
+    setStopped(false);
+    // What an earlier close came to would stand beside what becomes of this one. One without an answer stays, on a line of its own.
+    if (saidNow === null) setResult(null);
     setSettled([]);
     held.current = { position, asOf: figuresAsOf };
     void review.open({ market, part });
@@ -1043,19 +1057,25 @@ export function CloseControl({
       setByHold(holdSends);
       reviewClose();
     },
-    onLetGo: () => {
+    onStop: () => {
       review.close();
-      setLetGo(true);
+      setStopped(true);
     },
   });
   const ready = byHold ? review.shown : null;
+  /** A hold sends only what its row says. An unanswered close, another size or another share there says something else. */
+  const rowDiffers =
+    ready !== null && (lost.length > 0 || ready.part !== part || parseAmount(ready.position.size) !== parseAmount(position.size));
   /** What a person has to see before it is sent: a changed size, a lost close that goes again, a refusal, a session to start. */
   const needsLook =
-    ready !== null && (review.changed || ready.sentBefore || ready.small !== null || ready.preview === null || sessionFirst);
-  useWhenSet(needsLook ? ready : null, () => {
+    ready !== null && (review.changed || rowDiffers || ready.sentBefore || ready.small !== null || ready.preview === null || sessionFirst);
+  const toReview = () => {
     press.end();
     setByHold(false);
-  });
+  };
+  useWhenSet(needsLook ? ready : null, toReview);
+  /** At the venue's request limit the row says that the review opens by itself, so it does. */
+  useWhenSet(byHold ? waiting : null, toReview);
   /** While a held close is checked nobody waits to confirm, so the review's words about that are left out. */
   const reviewSays = byHold && review.stage === 'checking' ? null : review.problem;
   const stopsHold = press.held ? (problem ?? reviewSays) : null;
@@ -1070,8 +1090,19 @@ export function CloseControl({
   const refused = problem ?? (facts ? null : reviewSays);
   const tooSmall = facts?.small ? { ...smallestWords(facts.small), part: facts.part } : null;
   const wholeOnly = tooSmall !== null && tooSmall.part < 100;
+  const start = useKeyboardStart(
+    useContext(TypedLine),
+    review.armed &&
+      !review.changed &&
+      review.problem === null &&
+      !sessionFirst &&
+      !tooSmall &&
+      !facts?.sentBefore &&
+      facts?.preview != null,
+  );
   useWhenSet(asked?.percent ?? null, reviewClose);
   const dismiss = () => {
+    if (couldBeRead(review)) asked?.onAnswered?.();
     review.close();
     asked?.onClose();
   };
@@ -1106,6 +1137,10 @@ export function CloseControl({
     );
   }
   const holding = holdSays();
+  /** Beside the key and over the row, so that nothing in the table moves when it comes or goes. */
+  const tip = holding ?? (stopped ? <p data-testid="venue-close-let-go">{t('Hold stopped')}</p> : null);
+  /** How far the button is filled: while the figures can be read, while the last look runs, and full once the close is sent. */
+  const filled = review.stage === 'sending' ? 'sent' : review.stage === 'checking' ? 'check' : 'read';
 
   const notes = (
     <>
@@ -1113,11 +1148,6 @@ export function CloseControl({
         <p className="lt-quiet" role="status" data-testid="venue-close-reading">
           {t('Close reading')}
         </p>
-      ) : null}
-      {letGo ? (
-        <CloseSays className="lt-quiet" role="status" data-testid="venue-close-let-go">
-          {t('Hold let go')}
-        </CloseSays>
       ) : null}
       {waiting !== null ? (
         <p className="lt-quiet" role="status" data-testid="venue-close-waiting">
@@ -1184,7 +1214,7 @@ export function CloseControl({
       onClose={dismiss}
       closeButton={false}
     >
-      <div className="lt-stack" data-testid="venue-close-review">
+      <section className="lt-stack" data-testid="venue-close-review" {...start.review}>
         {review.changed ? (
           <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
             {v('Review changed')}
@@ -1269,13 +1299,14 @@ export function CloseControl({
               tone="primary"
               busy={review.stage === 'checking' || review.stage === 'sending'}
               disabled={!review.armed}
+              {...start.send}
               onClick={() => void review.confirm()}
             >
               {t('Close confirm')}
             </Button>
           )}
         </div>
-      </div>
+      </section>
     </Sheet>
   ) : null;
   if (asked)
@@ -1291,7 +1322,16 @@ export function CloseControl({
             closeLabel={ui('closeDialog')}
             closeLang={uiLanguage('closeDialog')}
           >
-            <div className="lt-stack">{notes}</div>
+            <section className="lt-stack" {...start.review}>
+              {notes}
+              {refused && market && !reading ? (
+                <div className="lt-actions">
+                  <Button tone="secondary" onClick={reviewClose} data-testid="venue-close-again">
+                    {v('Try again')}
+                  </Button>
+                </div>
+              ) : null}
+            </section>
           </Sheet>
         )}
       </div>
@@ -1306,16 +1346,17 @@ export function CloseControl({
         value={percent}
         onChange={setPercent}
         aria-invalid={part === null || undefined}
-        hint={part === null ? t('Close percent range') : undefined}
+        hint={part === null ? t('Close percent range') : desktop ? undefined : t('Hold shares')}
       />
-      <Tooltip open={holding !== null}>
+      {/* Only words: it lies over the key for a moment before it is put in its place, and may not count there as something in front of it. */}
+      <Tooltip open={tip !== null} disableHoverablePopup>
         <TooltipTrigger
           render={
             <Button
               tone="secondary"
               className="xd-hold"
-              data-holding={(press.held && ready !== null) || undefined}
-              title={holdSends ? t('Hold hint') : undefined}
+              data-hold={holding === null || reading ? undefined : filled}
+              title={part === null ? undefined : t(holdSends ? 'Hold hint' : 'Hold hint other')}
               disabled={market === null || part === null || (!press.held && (waiting !== null || reading)) || review.stage === 'sending'}
               {...press.keys}
             />
@@ -1323,7 +1364,11 @@ export function CloseControl({
         >
           {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
         </TooltipTrigger>
-        {holding === null ? null : <TooltipContent role="status">{holding}</TooltipContent>}
+        {tip === null ? null : (
+          <TooltipContent role="status" className="xd-hold-tip" side={desktop ? 'inline-start' : 'top'}>
+            {tip}
+          </TooltipContent>
+        )}
       </Tooltip>
       <div className="pd-close-notes">{notes}</div>
       {sheet}

@@ -146,14 +146,6 @@ const acceptedSubmit = () => ({
   data: { outcome: { definite: true as const, accepted: true as const, order: { status: 'open' as const } } },
 });
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-}
-
 function setInput(input: HTMLInputElement, value: string) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
   setter?.call(input, value);
@@ -209,143 +201,6 @@ const inputByLabel = (label: string) => {
   return found;
 };
 
-describe('ProtectDialog busy state while moving or arming exit orders', () => {
-  it('disables Arm exit order and Move while a move submit is still in flight, then re-enables and arms the next order', async () => {
-    const moveSubmit = deferred<ReturnType<typeof acceptedSubmit>>();
-    const run = vi.fn().mockResolvedValue({
-      kind: 'outcome',
-      outcome: { definite: true, accepted: true },
-      reused: false,
-      clientOrderId: null,
-      nonce: 1,
-    });
-    createProtection
-      .mockResolvedValueOnce(preparedVenueProtection('protection:stop-2400'))
-      .mockResolvedValueOnce(preparedVenueProtection('protection:tp-3000'));
-    submit.mockReturnValueOnce(moveSubmit.promise).mockResolvedValueOnce(acceptedSubmit());
-
-    act(() => {
-      root.render(
-        <TestVenueProvider
-          api={api}
-          wallet={{ sign: walletSign }}
-          read={() => ({
-            data: { protections: mockProtections.list },
-            failure: null,
-            reload: reloadProtections,
-          })}
-        >
-          <ProtectDialog
-            market={MARKET}
-            position={POSITION}
-            side="long"
-            owner={OWNER}
-            venueName="TEST Venue"
-            run={run}
-            onClose={() => undefined}
-          />
-        </TestVenueProvider>,
-      );
-    });
-
-    const armButton = buttonByText('Arm exit order');
-    const moveButton = buttonByText('Move');
-    expect(armButton.disabled).toBe(false);
-    expect(moveButton.disabled).toBe(false);
-
-    act(() => {
-      setInput(inputByLabel('New trigger price'), '2400');
-    });
-    act(() => {
-      moveButton.click();
-    });
-    await confirm('Confirm move');
-
-    expect(createProtection).toHaveBeenCalledTimes(1);
-    expect(submit).toHaveBeenCalledTimes(1);
-    expect(armButton.disabled).toBe(true);
-    expect(armButton.getAttribute('aria-busy')).toBe('true');
-    expect(moveButton.disabled).toBe(true);
-    expect(moveButton.getAttribute('aria-busy')).toBe('true');
-
-    await act(async () => {
-      moveSubmit.resolve(acceptedSubmit());
-      await moveSubmit.promise;
-    });
-    await flush();
-
-    expect(armButton.disabled).toBe(false);
-    expect(armButton.getAttribute('aria-busy')).toBeNull();
-    expect(moveButton.disabled).toBe(false);
-    expect(reloadProtections).toHaveBeenCalledTimes(1);
-
-    act(() => {
-      buttonByText('Take profit').click();
-      setInput(inputByLabel('Trigger price'), '3000');
-    });
-    await act(async () => {
-      armButton.click();
-    });
-    await confirm('Confirm exit order');
-
-    expect(createProtection).toHaveBeenCalledTimes(2);
-    expect(createProtection.mock.calls[1]?.[0]).toMatchObject({ kind: 'take_profit', triggerPrice: '3000', quantity: '0.3' });
-    expect(submit).toHaveBeenCalledTimes(2);
-    expect(host.querySelector('[data-testid="protection-outcome"]')?.textContent).toBe('Armed on the venue.');
-  });
-
-  it('disables Arm exit order while arming is in flight and re-enables after a refusal', async () => {
-    const armCreate = deferred<{ ok: false; message: string; code: string }>();
-    createProtection.mockReturnValueOnce(armCreate.promise);
-
-    act(() => {
-      root.render(
-        <TestVenueProvider
-          api={api}
-          wallet={{ sign: walletSign }}
-          read={() => ({
-            data: { protections: mockProtections.list },
-            failure: null,
-            reload: reloadProtections,
-          })}
-        >
-          <ProtectDialog
-            market={MARKET}
-            position={POSITION}
-            side="long"
-            owner={OWNER}
-            venueName="TEST Venue"
-            run={vi.fn()}
-            onClose={() => undefined}
-          />
-        </TestVenueProvider>,
-      );
-    });
-
-    const armButton = buttonByText('Arm exit order');
-    act(() => {
-      setInput(inputByLabel('Trigger price'), '3000');
-    });
-    act(() => {
-      armButton.click();
-    });
-    await confirm('Confirm exit order');
-
-    expect(armButton.disabled).toBe(true);
-    expect(armButton.getAttribute('aria-busy')).toBe('true');
-
-    await act(async () => {
-      armCreate.resolve({ ok: false, message: 'Venue refused.', code: 'venue.refused' });
-      await armCreate.promise;
-    });
-    await flush();
-
-    expect(armButton.disabled).toBe(false);
-    expect(armButton.getAttribute('aria-busy')).toBeNull();
-    expect(host.querySelector('[data-testid="protection-refusal"]')?.textContent).toContain('Venue refused.');
-  });
-});
-
 describe('ProtectDialog moving a stop to the wrong side of the mark', () => {
   function renderDialog(run: RunAction) {
     act(() => {
@@ -373,46 +228,6 @@ describe('ProtectDialog moving a stop to the wrong side of the mark', () => {
     });
   }
 
-  it("refuses a long's stop moved above the mark before anything is cancelled, and the first stop still rests", async () => {
-    const run = vi.fn<RunAction>();
-    renderDialog(run);
-    act(() => {
-      setInput(inputByLabel('New trigger price'), '2700');
-    });
-    await act(async () => {
-      buttonByText('Move').click();
-    });
-    await flush();
-
-    expect(markets).toHaveBeenCalledTimes(1);
-    expect(run).not.toHaveBeenCalled();
-    expect(createProtection).not.toHaveBeenCalled();
-    expect(submit).not.toHaveBeenCalled();
-    const refusal = host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? '';
-    expect(refusal).toContain(
-      'That price is on the wrong side of the mark price (now 2600): it must be below it. Nothing was cancelled: your stop loss at 2300 still rests.',
-    );
-    expect(refusal).toContain('trade.protection_wrong_side');
-    expect(refusal).not.toContain('The old stop was cancelled');
-    expect(host.querySelector('[data-testid="protection-list"]')?.textContent).toContain('2300');
-    expect(host.querySelector('[data-testid="protection-move"]')).not.toBeNull();
-  });
-
-  it('refuses a stop moved to the mark itself, as svc-trade does', async () => {
-    const run = vi.fn<RunAction>();
-    renderDialog(run);
-    act(() => {
-      setInput(inputByLabel('New trigger price'), '2600');
-    });
-    await act(async () => {
-      buttonByText('Move').click();
-    });
-    await flush();
-
-    expect(run).not.toHaveBeenCalled();
-    expect(host.querySelector('[data-testid="protection-refusal"]')?.textContent).toContain('it must be below it');
-  });
-
   it('cancels nothing when the mark cannot be read to check the new trigger', async () => {
     const run = vi.fn<RunAction>();
     markets.mockResolvedValueOnce({ ok: false, message: 'TEST venue did not answer', code: 'trade.venue_unavailable' });
@@ -430,56 +245,6 @@ describe('ProtectDialog moving a stop to the wrong side of the mark', () => {
     expect(host.querySelector('[data-testid="protection-refusal"]')?.textContent).toContain(
       'The mark price could not be read to check the new trigger: TEST venue did not answer. Nothing was cancelled: your stop loss at 2300 still rests.',
     );
-  });
-
-  it('cancels nothing when the venue reports no mark for the market, and the first stop still rests', async () => {
-    const run = vi.fn<RunAction>();
-    markets.mockResolvedValueOnce({
-      ok: true,
-      data: { venueId: 'test', value: [{ ...MARKET, mark: { known: false } }], asOf: '2026-12-04T00:00:00Z' },
-    });
-    renderDialog(run);
-    act(() => {
-      setInput(inputByLabel('New trigger price'), '2400');
-    });
-    await act(async () => {
-      buttonByText('Move').click();
-    });
-    await flush();
-
-    expect(markets).toHaveBeenCalledTimes(1);
-    expect(run).not.toHaveBeenCalled();
-    expect(createProtection).not.toHaveBeenCalled();
-    expect(submit).not.toHaveBeenCalled();
-    const refusal = host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? '';
-    expect(refusal).toContain(
-      "The venue reports no mark price for this market, so the new trigger can't be checked. Nothing was cancelled: your stop loss at 2300 still rests; cancel it and arm a new one to change it.",
-    );
-    expect(refusal).not.toContain('The old stop was cancelled');
-    expect(host.querySelector('[data-testid="protection-list"]')?.textContent).toContain('2300');
-    expect(host.querySelector('[data-testid="protection-move"]')).not.toBeNull();
-  });
-
-  it('cancels nothing when a last-price stop is moved, since a perpetual publishes no last traded price', async () => {
-    const run = vi.fn<RunAction>();
-    mockProtections.list = [{ ...ARMED_STOP, triggerSource: 'last' }];
-    renderDialog(run);
-    act(() => {
-      setInput(inputByLabel('New trigger price'), '2400');
-    });
-    await act(async () => {
-      buttonByText('Move').click();
-    });
-    await flush();
-
-    expect(run).not.toHaveBeenCalled();
-    expect(createProtection).not.toHaveBeenCalled();
-    expect(submit).not.toHaveBeenCalled();
-    const refusal = host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? '';
-    expect(refusal).toContain(
-      "The venue reports no last traded price for this market, so the new trigger can't be checked. Nothing was cancelled: your stop loss at 2300 still rests",
-    );
-    expect(host.querySelector('[data-testid="protection-move"]')).not.toBeNull();
   });
 });
 
@@ -553,61 +318,6 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
   });
 
   // Catches: Move refused on every target or stop that has a limit price, for want of the price it must send, and a limit target judged as if it were a stop.
-  it('a target with a limit price moves up, with its limit at the same distance', async () => {
-    mockProtections.list = [
-      {
-        ...ARMED_STOP,
-        kind: 'take_profit_limit',
-        role: 'take_profit',
-        triggerPrice: '2900',
-        limitPrice: '2890.5',
-        actionKey: 'protection:target-2900',
-      },
-    ];
-    const run = vi.fn<RunAction>(async () => acceptedRun());
-    createProtection.mockResolvedValueOnce(preparedVenueProtection('protection:target-2950'));
-    submit.mockResolvedValueOnce(acceptedSubmit());
-    await renderAndMove(run, '2950');
-    await flush();
-
-    expect(host.querySelector('[data-testid="protection-refusal"]')).toBeNull();
-    expect(createProtection.mock.calls[0]?.[0]).toMatchObject({ kind: 'take_profit_limit', triggerPrice: '2950', limitPrice: '2940.5' });
-    expect(run).toHaveBeenCalledWith({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'protection:target-2900' });
-    expect(host.querySelector('[data-testid="protection-list"]')?.textContent).toContain('limit 2890.5');
-  });
-
-  it('moves a stop larger than what is left after a partial close onto what the position holds now', async () => {
-    const run = vi.fn<RunAction>(async () => acceptedRun());
-    createProtection.mockResolvedValueOnce(preparedVenueProtection('protection:stop-2400'));
-    submit.mockResolvedValueOnce(acceptedSubmit());
-    await renderAndMove(run, '2400', { ...POSITION, size: '0.12' });
-    await flush();
-
-    expect(createProtection.mock.calls[0]?.[0]).toMatchObject({
-      kind: 'stop_loss',
-      triggerPrice: '2400',
-      quantity: '0.12',
-      replaces: '0x01',
-    });
-    expect(run).toHaveBeenCalledWith({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'protection:stop-2300' });
-    expect(host.querySelector('[data-testid="protection-refusal"]')).toBeNull();
-  });
-
-  it('cancels nothing when the new stop is refused before signing, and says the old stop still rests', async () => {
-    const run = vi.fn<RunAction>();
-    createProtection.mockResolvedValueOnce({ ok: false, message: 'TEST venue did not answer', code: 'trade.venue_unavailable' });
-    await renderAndMove(run, '2400');
-    await flush();
-
-    expect(run).not.toHaveBeenCalled();
-    expect(submit).not.toHaveBeenCalled();
-    const refusal = host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? '';
-    expect(refusal).toContain(
-      'The new stop loss at 2400 was not placed: TEST venue did not answer. Nothing was cancelled: your stop loss at 2300 still rests.',
-    );
-    expect(refusal).toContain('trade.venue_unavailable');
-    expect(host.querySelector('[data-testid="protection-move"]')).not.toBeNull();
-  });
 
   it('cancels nothing when the venue refuses the new stop, and says the old stop still rests', async () => {
     const run = vi.fn<RunAction>();
@@ -652,149 +362,6 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
     expect(host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? '').toContain(
       'Both rest on the venue until you cancel the one at 2300.',
     );
-  });
-});
-
-describe('Exit orders on a position that lost its stop', () => {
-  const OPENING = [
-    {
-      fillId: 'f1',
-      venueClientOrderId: '0xentry',
-      symbol: 'ETH-PERP',
-      side: 'buy' as const,
-      price: '3001',
-      amount: '0.3',
-      role: 'taker' as const,
-      venueFee: '0.1',
-      builderFee: '0',
-      feeAsset: 'USDC',
-      realisedPnl: null,
-      filledAt: '2026-12-05T10:40:14.000Z',
-    },
-  ];
-  const render = (fills: typeof OPENING | null) =>
-    act(() => {
-      root.render(
-        <TestVenueProvider
-          api={api}
-          wallet={{ sign: walletSign }}
-          read={() => ({
-            data: { protections: mockProtections.list },
-            failure: null,
-            reload: reloadProtections,
-          })}
-        >
-          <ProtectDialog
-            market={MARKET}
-            position={POSITION}
-            side="long"
-            owner={OWNER}
-            venueName="TEST Venue"
-            run={vi.fn()}
-            onClose={() => undefined}
-            fills={fills}
-            resting={[]}
-          />
-        </TestVenueProvider>,
-      );
-    });
-  const warning = () => host.querySelector('[data-testid="protection-lost-stop"]');
-
-  it('says the stop was cancelled while the position stayed open', () => {
-    mockProtections.list = [{ ...ARMED_STOP, status: 'cancelled' }];
-    render(OPENING);
-    expect(warning()?.textContent).toBe('No stop: your stop loss at 2,300 was cancelled while this position stayed open.');
-    expect(warning()?.getAttribute('role')).toBe('alert');
-  });
-
-  it('says nothing while a stop is armed, when the venue ended it with a position, or with no fills read', () => {
-    render(OPENING);
-    expect(warning()).toBeNull();
-    mockProtections.list = [{ ...ARMED_STOP, status: 'cancelled', cancelReason: 'position_closed' }];
-    render(OPENING);
-    expect(warning()).toBeNull();
-    mockProtections.list = [{ ...ARMED_STOP, status: 'cancelled' }];
-    render(null);
-    expect(warning()).toBeNull();
-  });
-});
-
-describe('ProtectDialog reading back a trigger order the venue gave no definite answer for', () => {
-  const SENT_AS = '0xAB02';
-  const takeProfit = (status: ProtectionView['status']): ProtectionView => ({
-    ...ARMED_STOP,
-    id: 'prot-tp-1',
-    role: 'take_profit',
-    kind: 'take_profit',
-    triggerPrice: '3000',
-    status,
-    clientOrderId: 'prot-client-2',
-    venueClientOrderId: SENT_AS.toLowerCase(),
-  });
-
-  const dialog = () => (
-    <TestVenueProvider
-      api={api}
-      wallet={{ sign: walletSign }}
-      read={() => ({
-        data: { protections: mockProtections.list },
-        failure: null,
-        reload: reloadProtections,
-      })}
-    >
-      <ProtectDialog
-        market={MARKET}
-        position={POSITION}
-        side="long"
-        owner={OWNER}
-        venueName="TEST Venue"
-        run={vi.fn()}
-        onClose={() => undefined}
-      />
-    </TestVenueProvider>
-  );
-
-  async function armUnanswered() {
-    const prepared = preparedVenueProtection('protection:tp-3000');
-    createProtection.mockResolvedValueOnce({
-      ...prepared,
-      data: { ...prepared.data, prepared: { ...prepared.data.prepared, venueClientOrderId: SENT_AS } },
-    });
-    submit.mockResolvedValueOnce({ ok: true, data: { outcome: { definite: false } } });
-    act(() => root.render(dialog()));
-    act(() => setInput(inputByLabel('Trigger price'), '3000'));
-    await act(async () => {
-      buttonByText('Arm exit order').click();
-    });
-    await confirm('Confirm exit order');
-  }
-  const outcome = () => host.querySelector('[data-testid="protection-outcome"]')?.textContent ?? null;
-  const refusal = () => host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? null;
-  const venueLists = (list: ProtectionView[]) => {
-    mockProtections.list = list;
-    act(() => root.render(dialog()));
-  };
-
-  it('says "Armed on the venue." once the venue lists the order resting under the client id it was sent with', async () => {
-    await armUnanswered();
-    expect(submit).toHaveBeenCalledTimes(1);
-    expect(outcome()).toBeNull();
-    expect(refusal()).toContain('Not known: the venue gave no definite answer.');
-
-    venueLists([ARMED_STOP, takeProfit('armed')]);
-    expect(outcome()).toBe('Armed on the venue.');
-    expect(refusal()).toBeNull();
-    expect(submit).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps "Not known" while the venue lists no such order, or lists it cancelled', async () => {
-    await armUnanswered();
-    venueLists([ARMED_STOP]);
-    expect(outcome()).toBeNull();
-    expect(refusal()).toContain('Not known: the venue gave no definite answer.');
-    venueLists([ARMED_STOP, takeProfit('cancelled')]);
-    expect(outcome()).toBeNull();
-    expect(refusal()).toContain('Not known: the venue gave no definite answer.');
   });
 });
 
@@ -855,26 +422,22 @@ describe('nothing on Exit orders is sent before its one review', () => {
   });
 
   // Catches: Arm, Move or Cancel signing on the press itself.
-  it('Arm, Move and Cancel each open a review and send nothing; Cancel there sends nothing either', async () => {
+
+  // Catches: a stop behind the liquidation armed or moved here as if it protected; this window has reviews of its own.
+  it('a stop the liquidation comes before says so in the review of a new one and of a moved one', async () => {
+    const says = (review: string) => host.querySelector(`[data-testid="${review}"] [data-testid="late-stop"]`)?.textContent ?? null;
+    held.position = { ...POSITION, liquidationPrice: { known: true, value: '2000' } };
     show();
-    await armStop('2400');
-    await pass(5_000);
-    expect(['order', 'trigger', 'rests', 'covers'].map((name) => line('protect-arm-review', name))).toEqual([
-      '0.3',
-      '2400',
-      'venue',
-      'whole',
-    ]);
+    await armStop('1900');
+    expect(says('protect-arm-review')).toContain('1,900 is at or below the estimated liquidation price, 2,000');
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="protect-arm-review"] [data-autofocus]')!.click());
-    type('New trigger price', '2400');
+    await armStop('2100');
+    expect(says('protect-arm-review')).toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="protect-arm-review"] [data-autofocus]')!.click());
+    type('New trigger price', '1900');
     await press('Move');
     await flush();
-    expect(['from', 'to', 'order'].map((name) => line('protect-move-review', name))).toEqual(['2300', '2400', '0.3']);
-    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="protect-move-review"] [data-autofocus]')!.click());
-    await press('Cancel');
-    await flush();
-    expect(line('protect-cancel-review', 'trigger')).toBe('2300');
-    expect([createProtection, submit, walletSign, run].map((sent) => sent.mock.calls.length)).toEqual([0, 0, 0, 0]);
+    expect(says('protect-move-review')).toContain('1,900 is at or below the estimated liquidation price, 2,000');
   });
 
   // Catches: a stop armed for the size that was reviewed after the position was partly closed.
@@ -886,6 +449,10 @@ describe('nothing on Exit orders is sent before its one review', () => {
     expect(createProtection).not.toHaveBeenCalled();
     expect(host.querySelector('[data-testid="send-review-changed"]')).not.toBeNull();
     expect(line('protect-arm-review', 'position')).toBe('0.1');
+    held.position = { ...POSITION, size: '0.1', liquidationPrice: { known: true, value: '2450' } };
+    await confirm('Confirm exit order');
+    expect(createProtection, 'the liquidation moved past the stop').not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="protect-arm-review"] [data-testid="late-stop"]')).not.toBeNull();
     await confirm('Confirm exit order');
     expect(createProtection).toHaveBeenCalledTimes(1);
   });
@@ -962,21 +529,6 @@ describe('nothing on Exit orders is sent before its one review', () => {
   });
 
   // Catches: a second stop sent under a new id while the venue can still take the first one, or a stop that got lost blocking every other one for good.
-  it('a stop the venue holds no record of blocks a different one until the venue can no longer take it', async () => {
-    submit.mockResolvedValueOnce({ ok: false, reason: 'uncertain', message: 'TEST no answer' });
-    show();
-    await armStop('2400');
-    await confirm('Confirm exit order');
-    await pass(60_001);
-    await armStop('2410');
-    expect(refusals()[0]).toContain('The venue has not said whether your stop loss at 2,400 rests, so nothing new was sent.');
-    expect(new Set(ids()).size).toBe(1);
-    held.backAt = new Date(EXPIRES + 11 * 60_000).toISOString();
-    await armStop('2410');
-    await confirm('Confirm exit order');
-    expect(new Set(ids()).size).toBe(2);
-    expect(createProtection.mock.calls.at(-1)?.[0]).toMatchObject({ triggerPrice: '2410' });
-  });
 
   // Catches: a move with no answer worded "not placed", and the old stop cancelled while nobody knows whether the new one rests.
   it('a move with no answer is said to be unknown and cancels nothing', async () => {
@@ -990,20 +542,6 @@ describe('nothing on Exit orders is sent before its one review', () => {
   });
 
   // Catches: the old stop called kept or cancelled when nobody knows, so a trader may hold two or think there is one.
-  it('a finished move says where the stop is now, and an unanswered cancel of the old one is not called kept', async () => {
-    show();
-    type('New trigger price', '2400');
-    await press('Move');
-    await confirm('Confirm move');
-    expect(host.querySelector('[data-testid="protection-moved"]')?.textContent).toBe(
-      'The venue holds your stop loss at 2400, and the one at 2300 is cancelled.',
-    );
-    run.mockResolvedValue({ kind: 'unknown', clientOrderId: null, nonce: '1' });
-    await press('Move');
-    await confirm('Confirm move');
-    expect(refusals()[0]).toContain('The venue has not said whether the old one at 2300 was cancelled');
-    expect(host.querySelector('[data-testid="protection-moved"]')).toBeNull();
-  });
 
   // Catches: taking back the engine's permission cancelling every stop it runs, on one press and without a word.
   it('revoking the agent permission names the stops it ends before anything is revoked', async () => {

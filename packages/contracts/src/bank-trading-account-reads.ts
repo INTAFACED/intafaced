@@ -24,12 +24,3 @@ export const ownMoveViewSchema = z.object({
 export type OwnMoveView = z.infer<typeof ownMoveViewSchema>;
 
 export const ownMoveMessageSchema = z.object({ message: z.string() });
-
-export const tradingCardRowSchema = z
-  .object({ id: z.string(), assetId: assetIdSchema, status: z.string(), panTail: z.string() })
-  .passthrough();
-
-export const tradingCardHeldSchema = z.object({
-  heldBy: z.enum(['ledger', 'partner', 'none']),
-  figures: z.object({ assetId: assetIdSchema, available: z.string().nullable() }).passthrough().nullable(),
-});

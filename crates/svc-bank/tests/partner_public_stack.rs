@@ -51,7 +51,6 @@ fn bank(writes: Option<&str>) -> BankDoor {
     .with_partner(Wiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(NotWired),
-        custody_layer: "off".to_owned(),
         cash_legs: None,
         pay_in: None,
     })
@@ -180,17 +179,6 @@ fn on_a_public_stack_a_persons_session_cannot_fund_or_switch_their_own_test_part
         )),
         "bank.test_partner_tools_only"
     );
-    let read = b.handle_from(
-        &Request {
-            method: "GET",
-            url: "/trpc/testPartner.switches",
-            headers: &person(ADA),
-            body: "",
-        },
-        "req-public-stack",
-        "127.0.0.1",
-    );
-    assert_eq!(read.status, 200, "{}", read.body);
 }
 
 #[test]

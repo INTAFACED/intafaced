@@ -137,18 +137,6 @@ const schema = serviceEnvSchema
       /** The owner's stream-token lifetime, whole seconds from 1 to 3600 (J-developer-09 #2): how long a token from `POST /api/v1/stream/token` opens the private stream. Blank = unset: every mint refuses `identity.stream_token_ttl_unset`. */
       IDENTITY_STREAM_TOKEN_TTL_SECONDS: z.string().optional().default(''),
       API_KEY_SIGNING_OPTIONAL: z.string().optional().default(''),
-      /**
-       * svc-ledger base URL for the ONE money path this service has: the
-       * affiliate / IB commission fan-out (§0.6 — identity stores no balances).
-       *
-       * OPTIONAL AND UNDEFAULTED, unlike the sibling services that default to
-       * `http://localhost:4001`. A default here would have svc-identity claim a
-       * ledger connection in every deployment, including ones where affiliates
-       * are off — and the payout path would then fail at post time against a
-       * host that is not there, instead of refusing up front with
-       * `affiliate.payout.ledger_unwired`. Unset is a legible state, not a gap.
-       */
-      LEDGER_URL: z.string().url().optional(),
       PAY_URL: z.string().url().optional(),
       PASSKEY_MAX_PER_ACCOUNT: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;

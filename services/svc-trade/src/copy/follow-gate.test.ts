@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
+import { rawFund } from '@intafaced/ledger-client/testing/raw-posts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readyTestAdmission } from '../controls/test-admission.js';
 import { CopyService, type VenueFollowsPort } from './copy-service.js';
@@ -70,9 +71,7 @@ async function setup(
 ) {
   const ledger = new MemoryLedger();
   if (opts.usdt) {
-    await ledger.post(
-      recipes.deposit({ userId: FOLLOWER, assetId: 'USDT', amount: parseAmount(opts.usdt), rail: 'test', railRef: 'gate-fund' }),
-    );
+    await ledger.post(rawFund({ userId: FOLLOWER, assetId: 'USDT', amount: parseAmount(opts.usdt), ref: 'gate-fund' }));
   }
   const store = opts.store ?? new MemoryCopyFollowStore();
   const copy = new CopyService(ledger, {

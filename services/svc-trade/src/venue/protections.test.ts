@@ -1095,6 +1095,80 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     }
   });
 
+  // Catches: a stop moved with the size it was placed for after a part has closed: a venue refuses it as more than is open, and the stop can't be moved any more.
+  it('a stop moved after a part has closed is placed for what is open now, also when more closes halfway, and the stop never covers less', async () => {
+    sim.declareMovesTriggersInPlace(false);
+    door = doorOn(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }));
+    build();
+    const account = await door.account(owner);
+    const stops = async () =>
+      (await sim.openOrders(account)).value
+        .filter((o) => o.symbol === ETH && o.trigger?.role === 'stop_loss' && o.trigger.state === 'waiting')
+        .map((o) => [formatAmount(o.trigger!.price), formatAmount(o.remaining)])
+        .sort();
+    const closePart = async (amount: string) => {
+      const part = await door.prepare(person, {
+        owner,
+        signer: { role: 'owner', address: owner },
+        intent: {
+          kind: 'place_order',
+          symbol: ETH,
+          side: 'sell',
+          type: 'market',
+          amount: a(amount),
+          price: a('2500'),
+          timeInForce: 'IOC',
+          reduceOnly: true,
+          clientOrderKey: `order:${owner}:${id('part')}`,
+          builderFee: null,
+        },
+      });
+      expect((await send(part)).outcome).toMatchObject({ definite: true, accepted: true });
+    };
+    try {
+      await flat();
+      await long('1');
+      const made = await p.create(person, base({ kind: 'stop_loss', triggerPrice: '2900' }), REGION);
+      if (made.restsOn !== 'venue') throw new Error('expected the venue');
+      expect((await send(made)).outcome).toMatchObject({ accepted: true });
+      const step = async () => {
+        const asked = await p.move(person, {
+          owner,
+          symbol: ETH,
+          venueClientOrderId: made.prepared.venueClientOrderId!,
+          triggerPrice: '2950',
+        });
+        expect((await send(asked)).outcome).toMatchObject({ definite: true, accepted: true });
+        return [asked.does, asked.next, await stops()];
+      };
+      // 1 bought, 0.6 sold: 0.4 is open, and the old stop still says 1.
+      await closePart('0.6');
+      expect(await step()).toEqual([
+        'place',
+        'call_again',
+        [
+          ['2900', '1'],
+          ['2950', '0.4'],
+        ],
+      ]);
+      // 0.1 more goes before the old one is off, so 0.3 is open: the new one is made anew for that, behind the old one.
+      await closePart('0.1');
+      expect(await step()).toEqual(['cancel', 'call_again', [['2900', '1']]]);
+      expect(await step()).toEqual([
+        'place',
+        'call_again',
+        [
+          ['2900', '1'],
+          ['2950', '0.3'],
+        ],
+      ]);
+      expect(await step()).toEqual(['cancel', 'done', [['2950', '0.3']]]);
+    } finally {
+      sim.declareMovesTriggersInPlace(true);
+      await flat();
+    }
+  });
+
   it('J-derivatives-32: a stop dragged back to a trigger it was moved to before is moved there on the venue', async () => {
     await flat();
     await long('1');

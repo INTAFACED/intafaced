@@ -6,14 +6,8 @@ export type TradeResolution = (typeof TRADE_RESOLUTIONS)[number];
 
 export const TERMINAL_STATUSES: ReadonlySet<TradeStatus> = new Set<TradeStatus>(['released', 'cancelled']);
 
-const ESCROW_HOLDING_STATUSES: ReadonlySet<TradeStatus> = new Set<TradeStatus>(['escrowed', 'fiat_sent', 'disputed']);
-
 export function isTerminal(status: TradeStatus): boolean {
   return TERMINAL_STATUSES.has(status);
-}
-
-export function holdsEscrow(status: TradeStatus): boolean {
-  return ESCROW_HOLDING_STATUSES.has(status);
 }
 
 const EDGES: Readonly<Record<TradeStatus, readonly TradeStatus[]>> = {
@@ -112,22 +106,4 @@ export function withDeadline(existing: Deadlines, status: TradeStatus, at: Date 
   const key = DEADLINE_KEY[status];
   if (!key || !at) return existing;
   return { ...existing, [key]: at.toISOString() };
-}
-
-export type TimeoutAction = 'settle_or_void' | 'refund' | 'open_dispute' | 'escalate_dispute';
-
-export function timeoutActionFor(status: TradeStatus): TimeoutAction | null {
-  switch (status) {
-    case 'created':
-      return 'settle_or_void';
-    case 'escrowed':
-      return 'refund';
-    case 'fiat_sent':
-      return 'open_dispute';
-    case 'disputed':
-      return 'escalate_dispute';
-    case 'released':
-    case 'cancelled':
-      return null;
-  }
 }

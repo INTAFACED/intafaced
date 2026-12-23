@@ -1,17 +1,13 @@
-import { payLedgerOver } from '../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount as amt, type Amount } from '@intafaced/ledger-client';
+import type { Sql } from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
-import { RailRegistry } from '../rails/registry.js';
-import { CardSandboxAdapter } from '../rails/card-sandbox.js';
-import { BankPayoutAbsentAdapter } from '../rails/bank-payout.js';
 import { PayGuardRefusal, composeGuards } from '../seams/guards.js';
-import { UserMoneyService } from '../user-money-service.js';
 import { loadWithdrawalLimitMode, loadWithdrawalLimits } from './config.js';
 import { createWithdrawalLimitGuards, type KycTierOf } from './guards.js';
 import { createIdentityLimitOverrideClient, type LimitOverride, type LimitOverrideOf } from './identity-override.js';
@@ -24,7 +20,6 @@ const migrations = readdirSync(drizzleDir)
   .sort()
   .map((f) => readFileSync(join(drizzleDir, f), 'utf8'));
 
-const SECRET = 'svc-pay-withdrawal-limit-test-secret-at-least-32-chars';
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 
@@ -48,8 +43,6 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase;
   let sql!: TestDatabase['sql'];
-  let ledger: MemoryLedger;
-  let rails: RailRegistry;
 
   beforeAll(async () => {
     const admin = await openAdmin();
@@ -59,9 +52,7 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
   }, 120_000);
 
   beforeEach(async () => {
-    await truncatePayForTest(sql, 'pay', `TRUNCATE pay.withdrawals, pay.deposits RESTART IDENTITY CASCADE`);
-    ledger = new MemoryLedger();
-    rails = new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 }), new BankPayoutAbsentAdapter()]);
+    await truncatePayForTest(sql, 'pay', `TRUNCATE pay.withdrawals RESTART IDENTITY CASCADE`);
   }, 30_000);
 
   afterAll(async () => {
@@ -69,22 +60,28 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
     await adminStop();
   }, 30_000);
 
-  const money = (env: Record<string, string>, tierOf?: KycTierOf, overrideOf: LimitOverrideOf | null = noOverride) =>
-    new UserMoneyService(sql, payLedgerOver(ledger), rails, {
-      operatorCreditRails: ['card-sandbox'],
-      guards: composeGuards(createWithdrawalLimitGuards({ sql, env, tierOf, overrideOf: overrideOf ?? undefined })),
-    });
-
-  async function fund(service: UserMoneyService, userId = USER) {
-    await service.credit({
-      userId,
-      assetId: 'USDT',
-      amount: amt('500'),
-      rail: 'card-sandbox',
-      railRef: `seed-${userId}`,
-      creditedBy: '99999999-9999-4999-8999-999999999999',
-    });
-  }
+  // The withdraw path waits at the tag before-purge-2026-12-22. This claims a row the way it did, one transaction for the
+  // limit check and the claim, and calls it sent.
+  const money = (env: Record<string, string>, tierOf?: KycTierOf, overrideOf: LimitOverrideOf | null = noOverride) => {
+    const guards = composeGuards(createWithdrawalLimitGuards({ sql, env, tierOf, overrideOf: overrideOf ?? undefined }));
+    return {
+      withdraw: (input: ReturnType<typeof request>): Promise<{ id: string; status: string }> =>
+        sql.begin(async (tx) => {
+          const [prior] = await tx<Array<{ id: string; status: string }>>`
+            SELECT id, status FROM pay.withdrawals WHERE user_id = ${input.userId} AND client_ref = ${input.clientRef} FOR UPDATE`;
+          const claimed = prior && prior.status !== 'failed';
+          await guards.beforeUserMoneyWithdrawal({ tx: tx as unknown as Sql, ...input, replay: { kind: claimed ? 'replay' : 'fresh' } });
+          if (claimed) return prior;
+          const [row] = await tx<Array<{ id: string; status: string }>>`
+            INSERT INTO pay.withdrawals (user_id, asset_id, amount, rail, destination, client_ref, status, rail_ref)
+            VALUES (${input.userId}, ${input.assetId}, ${formatAmount(input.amount)}::numeric, ${input.rail},
+                    ${tx.json(input.destination)}, ${input.clientRef}, 'sent', ${`test-${input.clientRef}`})
+            ON CONFLICT (user_id, client_ref) DO UPDATE SET status = 'sent', updated_at = now()
+            RETURNING id, status`;
+          return row!;
+        }),
+    };
+  };
   const request = (amount: string, clientRef: string, userId = USER) => ({
     userId,
     assetId: 'USDT',
@@ -128,13 +125,11 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
 
   it('off: no limit is checked', async () => {
     const service = money({}, undefined);
-    await fund(service);
     expect((await service.withdraw(request('400', 'big'))).status).toBe('sent');
   });
 
   it('required with no limit for the tier and asset: refuses with a typed error and leaves no claim', async () => {
     const service = money({ PAY_WITHDRAWAL_LIMITS: 'required' }, basic);
-    await fund(service);
     expect((await refusal(service.withdraw(request('1', 'unset')))).code).toBe('pay.guard_withdrawal_limit_unset');
     const noTier = money(
       { ...REQUIRED, PAY_WITHDRAWAL_LIMITS_BY_TIER: JSON.stringify({ full: { USDT: { perTx: '5', rolling24h: '5' } } }) },
@@ -146,14 +141,12 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
 
   it('required with no tier source wired: refuses, because a missing answer is not evidence of a high tier', async () => {
     const service = money(REQUIRED, undefined);
-    await fund(service);
     expect((await refusal(service.withdraw(request('1', 'untiered')))).code).toBe('pay.guard_withdrawal_tier_unwired');
     expect(await sql`SELECT 1 FROM pay.withdrawals`).toHaveLength(0);
   });
 
   it('per-transaction limit: over refuses with the allowance; exactly at passes', async () => {
     const service = money(REQUIRED, basic);
-    await fund(service);
     const over = await refusal(service.withdraw(request('10.000000000000000001', 'over')));
     expect(over.code).toBe('pay.guard_withdrawal_limit_exceeded');
     expect(over.remaining).toEqual({ perTx: '10', rolling24h: '15' });
@@ -163,7 +156,6 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
 
   it('rolling 24h: counts sent, held and pending; a hit returns what is left; failed and older than 24h do not count', async () => {
     const service = money(REQUIRED, basic);
-    await fund(service);
     expect((await service.withdraw(request('10', 'a'))).status).toBe('sent');
     const hit = await refusal(service.withdraw(request('6', 'b')));
     expect(hit.code).toBe('pay.guard_withdrawal_limit_exceeded');
@@ -179,7 +171,6 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
 
   it('a failed claim reopened by a retry counts from the retry, not from when it was first made', async () => {
     const service = money(REQUIRED, basic);
-    await fund(service);
     expect((await service.withdraw(request('10', 'old'))).status).toBe('sent');
     await sql`UPDATE pay.withdrawals SET status = 'failed', created_at = now() - interval '30 hours', updated_at = now() - interval '30 hours' WHERE client_ref = 'old'`;
     expect((await service.withdraw(request('10', 'old'))).status).toBe('sent');
@@ -201,7 +192,6 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
       fetchImpl,
     });
     const service = money(REQUIRED, tierOf);
-    await fund(service);
     expect((await service.withdraw(request('10', 'wired'))).status).toBe('sent');
     tier = undefined;
     expect((await refusal(service.withdraw(request('1', 'dark')))).code).toBe('pay.guard_unavailable');
@@ -210,8 +200,6 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
 
   it('one customer reaching their limit does not touch another', async () => {
     const service = money(REQUIRED, basic);
-    await fund(service);
-    await fund(service, OTHER);
     expect((await service.withdraw(request('10', 'a'))).status).toBe('sent');
     expect((await service.withdraw(request('5', 'b'))).status).toBe('sent');
     expect((await service.withdraw(request('10', 'a2', OTHER))).status).toBe('sent');
@@ -219,7 +207,6 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
 
   it('two parallel withdrawals that together pass the 24h limit: exactly one is admitted', async () => {
     const service = money(REQUIRED, basic);
-    await fund(service);
     const results = await Promise.all([
       service.withdraw(request('9', 'p1')).then(
         (r) => r.status,
@@ -236,7 +223,6 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
 
   it('a retry of a withdrawal already claimed is not counted twice', async () => {
     const service = money(REQUIRED, basic);
-    await fund(service);
     const first = await service.withdraw(request('10', 'same'));
     const again = await service.withdraw(request('10', 'same'));
     expect(again.id).toBe(first.id);
@@ -252,7 +238,6 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
 
     it('a raise lets a withdrawal through above the base; a null figure keeps the base figure', async () => {
       const service = money(REQUIRED, basic, fixed({ perTx: amt('12'), rolling24h: null }));
-      await fund(service);
       expect((await service.withdraw(request('12', 'raised'))).status).toBe('sent');
       const hit = await refusal(service.withdraw(request('4', 'rolling')));
       expect(hit.code).toBe('pay.guard_withdrawal_limit_exceeded');
@@ -262,7 +247,6 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
     it('a lowered limit refuses with the override as the allowance, and the base returns once identity stops answering it', async () => {
       let override: Omit<LimitOverride, 'expiresAt'> | null = { perTx: amt('4'), rolling24h: amt('6') };
       const service = money(REQUIRED, basic, async () => override && { ...override, expiresAt: inAnHour() });
-      await fund(service);
       const low = await refusal(service.withdraw(request('5', 'low')));
       expect(low.code).toBe('pay.guard_withdrawal_limit_exceeded');
       expect(low.remaining).toEqual({ perTx: '4', rolling24h: '6' });
@@ -273,7 +257,6 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
 
     it('no override read wired refuses, since a lowered limit must never be skipped; a failed read refuses with no claim', async () => {
       const unwired = money(REQUIRED, basic, null);
-      await fund(unwired);
       expect((await refusal(unwired.withdraw(request('1', 'unwired')))).code).toBe('pay.guard_withdrawal_override_unwired');
       const dark = money(REQUIRED, basic, async () => {
         throw new Error('identity unreachable: limit override not read');
@@ -284,7 +267,6 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
 
     it('an override never stands in for an unset base figure', async () => {
       const service = money({ PAY_WITHDRAWAL_LIMITS: 'required' }, basic, fixed({ perTx: amt('100'), rolling24h: amt('100') }));
-      await fund(service);
       expect((await refusal(service.withdraw(request('1', 'nobase')))).code).toBe('pay.guard_withdrawal_limit_unset');
     });
 
@@ -312,7 +294,6 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
         now: () => clock,
       });
       const service = money(REQUIRED, basic, overrideOf);
-      await fund(service);
       expect((await service.withdraw(request('20', 'wired'))).status).toBe('sent');
       await sql`UPDATE pay.withdrawals SET updated_at = now() - interval '25 hours' WHERE client_ref = 'wired'`;
       clock = new Date(clock.getTime() + 61_000);

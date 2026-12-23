@@ -1,17 +1,32 @@
 import type { IconName } from '@intafaced/ui/app';
 import { num } from '../data/figures';
-import { partOf, type TradeFacts, type VenueOrder, type VenuePosition } from '../features/trade/plain';
+import { partOf, type EntryStopFacts, type TradeFacts, type VenueOrder, type VenuePosition } from '../features/trade/plain';
 import type { DeskAsk } from '../shared/desk-ask';
 import { formatAmount, parseAmount } from '../shared/money';
 import type { AnswerCopy } from './search-answer-copy';
 import type { AskedAmount, RiskAsk, SearchAsk } from './search-ask';
+import type { ConvertAsk } from './search-convert';
+import { converts } from './search-convert-answers';
+import type { MarketView } from './search-markets';
 import type { NewWait } from '../features/notifications';
 import type { SavedLines } from './search-plan';
-import { breakevens, closesRest, flips, forgets, futuresOf, notAsSaved, planExample, plans, saveRow, saves } from './search-plan-answers';
+import {
+  breakevens,
+  closesAll,
+  closesRest,
+  flips,
+  forgets,
+  futuresOf,
+  notAsSaved,
+  planExample,
+  plans,
+  saveRow,
+  saves,
+} from './search-plan-answers';
 import { waitExamples, waits } from './search-wait-answers';
 
-/** A sentence that asks for something to be done. What asks about risk is answered in search-hurt.ts. */
-export type ActAsk = Exclude<SearchAsk, RiskAsk>;
+/** A sentence that asks for something to be done. What asks about risk is answered in search-hurt.ts, what asks about worth in search-convert-answers.ts. */
+export type ActAsk = Exclude<SearchAsk, RiskAsk | ConvertAsk>;
 
 export interface AnswerMarket {
   symbol: string;
@@ -43,6 +58,7 @@ export type AnswerAct =
   | { do: 'wait'; wait: NewWait }
   | { do: 'save'; name: string; line: string }
   | { do: 'forget'; name: string }
+  | { do: 'copy'; text: string }
   | { do: 'more' };
 
 export interface AnswerRow {
@@ -78,7 +94,12 @@ export interface AnswerWorld {
   near: (word: string) => string | null;
   /** What the ticket would size an order with in this market. Null when it could not be read. */
   facts?: (symbol: string) => TradeFacts | 'reading' | null;
+  /** Where a stop at the entry with its fees would stand. Null when it could not be read. */
+  entryStop?: (position: VenuePosition) => EntryStopFacts | 'reading' | null;
   saved?: SavedLines;
+  /** A coin's dollar markets, the one its price is shown from first. */
+  pricesOf?: (coin: string) => readonly MarketView[];
+  now?: number;
   t: AnswerCopy;
 }
 
@@ -90,14 +111,18 @@ const EXAMPLE_DOLLARS = '$50';
 const answer = (rows: AnswerRow[], note: string | null = null, choose = false): Answer => ({ rows, note, choose });
 const isLive = (o: VenueOrder) => (o.status === 'open' || o.status === 'partially_filled') && o.venueClientOrderId !== null;
 const held = (p: VenuePosition) => parseAmount(p.size) > 0n;
-const protects = (o: VenueOrder) => o.reduceOnly || Boolean(o.trigger);
+/** Only an order that closes a position somebody holds protects one. While the positions aren't read it may, and then it is said. */
+const protects = (order: VenueOrder, { positions }: OwnAccount) =>
+  (order.reduceOnly || Boolean(order.trigger)) &&
+  (positions === null || positions.some((p) => held(p) && p.symbol === order.symbol && (p.side === 'long') === (order.side === 'sell')));
 
 const coinOfMarket = (markets: readonly AnswerMarket[], symbol: string) => markets.find((m) => m.symbol === symbol) ?? null;
 
 const onScreen = (ask: ActAsk, here: string | null): ActAsk =>
   ask.verb === 'alert' && ask.coin === null && ask.price !== null && !ask.unread.length ? { ...ask, coin: here } : ask;
 
-export function answerAsk(typed: ActAsk, world: AnswerWorld): Answer {
+export function answerAsk(typed: ActAsk | ConvertAsk, world: AnswerWorld): Answer {
+  if (typed.verb === 'convert') return converts(typed, world);
   const { t } = world;
   const ask = onScreen(typed, world.here);
   const said = ask.unread.join(' ');
@@ -115,7 +140,9 @@ export function answerAsk(typed: ActAsk, world: AnswerWorld): Answer {
     case 'sell':
       return ask.coin && coinName ? trades({ ...ask, coin: ask.coin }, coinName, world) : answer(examples(ask, world), t('Which coin'));
     case 'close':
-      return closes(ask.coin, coinName, ask.percent, world);
+      return ask.every && !world.waitsFor
+        ? closesAll(closes(null, null, 100, world), world)
+        : closes(ask.coin, coinName, ask.percent, world);
     case 'stop':
       return stops(ask.coin, coinName, ask.price, world);
     case 'cancel':
@@ -512,7 +539,7 @@ export function cancelRow(order: VenueOrder, { markets, t, account }: AnswerWorl
     hint: line(
       t('Order at', { price: num.price(order.trigger?.price ?? order.price) }),
       market.name,
-      protects(order) ? t('Protects this') : null,
+      protects(order, account) ? t('Protects this') : null,
     ),
     tag: t('Order'),
     icon: 'close',
@@ -530,7 +557,7 @@ function cancels(coin: string | null, coinName: string | null, side: 'buy' | 'se
   const single = wanted.flatMap((o) => cancelRow(o, world) ?? []);
   if (!single.length) return answer([], coinName ? t('No coin orders', { coin: coinName }) : t('No orders'));
   if (single.length === 1) return answer(single);
-  const guards = wanted.filter(protects).length;
+  const guards = wanted.filter((order) => protects(order, account)).length;
   const desk = wanted.map((o) => coinOfMarket(markets, o.symbol)?.desk).find(Boolean) ?? '';
   const every: AnswerRow = {
     key: `cancel:all:${coin ?? ''}:${side ?? ''}`,

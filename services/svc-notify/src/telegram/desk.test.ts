@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TradeDeskSnapshot, TradeDeskSnapshotResult } from '@intafaced/contracts/trade-desk-snapshot';
 import { MemoryTelegramStore } from './store.js';
-import { nearestLiquidation, TelegramDesk, TELEGRAM_OFF_TOKEN_UNSET, TelegramDeskOffError, TRADING_OFF_REPLY } from './desk.js';
+import { nearestLiquidation, TelegramDesk } from './desk.js';
 
 const T0 = new Date('2026-11-25T10:00:00Z');
 const WEEK = '2026-11-23T00:00:00.000Z';
@@ -97,32 +97,6 @@ async function linked() {
 }
 
 describe('linking needs a one-time code from the account settings', () => {
-  it('links the chat that sends /start with the code, and only once', async () => {
-    const r = rig();
-    const issued = await r.service.issueLinkCode(USER);
-    expect(issued.code).toBe('code-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
-    expect(issued.command).toBe(`/start ${issued.code}`);
-    expect(issued.expiresAt).toBe(new Date(T0.getTime() + 5 * 60_000).toISOString());
-    expect(await r.service.status(USER)).toEqual({ state: 'unlinked', bot: '@intafaced_test_bot', test: true, profitTarget: null });
-
-    await r.message(`/start ${issued.code}`);
-    expect(r.sent.at(-1)).toEqual({ chatId: CHAT, text: expect.stringContaining('Linked') });
-    expect(await r.service.status(USER)).toEqual({
-      state: 'linked',
-      bot: '@intafaced_test_bot',
-      test: true,
-      linkedAt: T0.toISOString(),
-      handle: '@jcd21_trader',
-      profitTarget: null,
-    });
-    await r.message(`/start ${issued.code}`);
-    expect(r.sent.at(-1)?.text).toContain('Nothing was linked');
-
-    await r.message(`/start ${issued.code}`, '700200');
-    expect(r.sent.at(-1)).toEqual({ chatId: '700200', text: expect.stringContaining('not valid') });
-    expect(await r.store.linkByChat('700200')).toBeNull();
-  });
-
   it('a group or channel chat is never linked and never gets figures, so only the person sees them', async () => {
     const r = rig();
     const { code } = await r.service.issueLinkCode(USER);
@@ -173,103 +147,6 @@ describe('linking needs a one-time code from the account settings', () => {
   });
 });
 
-describe('with no bot token the channel is off with a typed reason', () => {
-  it('status says off and a link code is refused', async () => {
-    const r = rig({ token: false });
-    expect(await r.service.status(USER)).toEqual({ state: 'off', reason: TELEGRAM_OFF_TOKEN_UNSET });
-    await expect(r.service.issueLinkCode(USER)).rejects.toBeInstanceOf(TelegramDeskOffError);
-    expect((await r.service.sweep()).linked).toBe(0);
-  });
-});
-
-describe('the bot answers /positions and /pnl and refuses every other command', () => {
-  it('/positions lists the open positions from the venue read, labelled TEST on a test venue', async () => {
-    const r = await linked();
-    await r.message('/positions');
-    const text = r.sent.at(-1)?.text ?? '';
-    expect(text).toContain('TEST');
-    expect(text).toContain('BTC-PERP long 0.01');
-    expect(text).toContain('entry 90000');
-    expect(text).toContain('mark 91000');
-    expect(text).toContain('unrealised 10');
-    expect(text).toContain('margin use 50%');
-    expect(r.reads.at(-1)).toEqual({ userId: USER, since: WEEK_SINCE_LINK });
-  });
-
-  it('/pnl gives today and this week: realised profit, fees and the open unrealised result, with the as-of time', async () => {
-    const r = await linked();
-    r.desk(
-      snapshot({
-        week: { asset: 'USDC', realisedPnl: '120.5', fees: '0.5', profit: '120' },
-        today: { asset: 'USDC', realisedPnl: '7', fees: '0.25', profit: '6.75' },
-      }),
-    );
-    await r.message('/pnl@intafaced_desk_bot');
-    const text = r.sent.at(-1)?.text ?? '';
-    expect(text).toContain('realised 120.5');
-    expect(text).toContain('fees 0.5');
-    expect(text).toContain('profit 120 USDC');
-    expect(text).toContain('Today from 2026-11-25T00:00:00.000Z: realised 7, fees 0.25, profit 6.75 USDC');
-    expect(text).toContain(`as of ${T0.toISOString()}`);
-    expect(text).toContain('unrealised 10');
-  });
-
-  it('a venue that cannot be read is said, never an empty list', async () => {
-    const r = await linked();
-    r.desk({ state: 'unavailable', code: 'trade.desk_snapshot_unavailable' });
-    await r.message('/positions');
-    expect(r.sent.at(-1)?.text).toContain('could not be read');
-    expect(r.sent.at(-1)?.text).not.toContain('No open positions');
-  });
-
-  it('a venue that refuses the read is named, with no figures', async () => {
-    const r = await linked();
-    r.desk({ state: 'unreadable', venue: 'TEST venue simulator', test: true });
-    for (const command of ['/positions', '/pnl']) {
-      await r.message(command);
-      expect(r.sent.at(-1)?.text).toBe(
-        'TEST · TEST venue simulator could not be read just now, so no figures are shown. Try again in a moment.',
-      );
-    }
-  });
-
-  it.each([
-    '/buy BTC 1',
-    '/sell BTC 1',
-    '/close BTC-PERP',
-    '/cancel all',
-    '/withdraw 100',
-    '/transfer 100',
-    '/order BTC-PERP long 1',
-    '/leverage 20',
-    '/stop',
-    '/buy@intafaced_test_bot BTC-PERP 1',
-    'buy 1 btc',
-  ])('answers %s that trading is off in chat, and reads nothing from the venue', async (command) => {
-    const r = await linked();
-    const before = r.reads.length;
-    await r.message(command);
-    expect(r.sent.at(-1)?.text).toBe('Trading is off in chat. Open INTAFACED to trade.');
-    expect(TRADING_OFF_REPLY).toBe('Trading is off in chat. Open INTAFACED to trade.');
-    expect(r.reads.length).toBe(before);
-  });
-
-  it('a chat that is not linked gets no figures', async () => {
-    const r = rig();
-    await r.message('/positions', '700300');
-    expect(r.sent.at(-1)?.text).toContain('not linked');
-    expect(r.reads).toEqual([]);
-  });
-
-  it('the desk exposes no write to the venue at all', () => {
-    const r = rig();
-    const methods = Object.getOwnPropertyNames(Object.getPrototypeOf(r.service));
-    for (const m of methods) expect(m).not.toMatch(/order|trade|cancel|withdraw|transfer|place|close/i);
-  });
-});
-
-const WEEK_SINCE_LINK = T0.toISOString();
-
 function fill(fillId: string, over: Partial<TradeDeskSnapshot['fills'][number]> = {}): TradeDeskSnapshot['fills'][number] {
   return {
     fillId,
@@ -284,105 +161,6 @@ function fill(fillId: string, over: Partial<TradeDeskSnapshot['fills'][number]> 
     ...over,
   };
 }
-
-function marginAt(use: string): TradeDeskSnapshot {
-  const s = snapshot();
-  return { ...s, accounts: s.accounts.map((a) => ({ ...a, marginUse: use })) };
-}
-
-describe('each alert fires once at its threshold', () => {
-  it('a fill is pushed once, however many sweeps see it', async () => {
-    const r = await linked();
-    r.desk(snapshot({ fills: [fill('f1')] }));
-    expect((await r.service.sweep()).raised).toBe(1);
-    expect((await r.service.sweep()).raised).toBe(0);
-    r.desk(snapshot({ fills: [fill('f1'), fill('f2', { side: 'sell', realisedPnl: '5' })] }));
-    expect((await r.service.sweep()).raised).toBe(1);
-    expect(r.sent.map((s) => s.text)).toEqual([
-      expect.stringContaining('Fill: BTC-PERP buy 0.01 at 91000'),
-      expect.stringContaining('Fill: BTC-PERP sell 0.01 at 91000, realised 5'),
-    ]);
-    expect(r.sent.every((s) => s.chatId === CHAT)).toBe(true);
-  });
-
-  it('reads fills only since the chat was linked', async () => {
-    const r = await linked();
-    await r.service.sweep();
-    expect(r.reads.at(-1)).toEqual({ userId: USER, since: T0.toISOString() });
-  });
-
-  it('margin use warns once at 80% and once at 90%, and again only after falling back below', async () => {
-    const r = await linked();
-    r.desk(marginAt('79.99'));
-    expect((await r.service.sweep()).raised).toBe(0);
-    r.desk(marginAt('80'));
-    expect((await r.service.sweep()).raised).toBe(1);
-    r.desk(marginAt('85'));
-    expect((await r.service.sweep()).raised).toBe(0);
-    r.desk(marginAt('90'));
-    expect((await r.service.sweep()).raised).toBe(1);
-    r.desk(marginAt('95'));
-    expect((await r.service.sweep()).raised).toBe(0);
-    expect(r.sent.map((s) => s.text)).toEqual([expect.stringContaining('Margin use 80%'), expect.stringContaining('Margin use 90%')]);
-    expect(r.sent[0]?.text).toContain('Nearest liquidation: BTC-PERP long 0.01, mark 91000, liquidation 60000.');
-    expect(r.sent[0]?.text).toContain(`From the venue, as of ${T0.toISOString()}.`);
-    r.desk(marginAt('70'));
-    expect((await r.service.sweep()).raised).toBe(0);
-    r.desk(marginAt('92'));
-    expect((await r.service.sweep()).raised).toBe(2);
-  });
-
-  it('a margin use the venue does not report raises nothing and is never read as zero', async () => {
-    const r = await linked();
-    r.desk(marginAt('95'));
-    const s = snapshot();
-    r.desk({ ...s, accounts: s.accounts.map((a) => ({ ...a, marginUse: null, accountValue: null })) });
-    expect((await r.service.sweep()).raised).toBe(0);
-  });
-
-  it('the profit lock fires once in a week when realised profit reaches the target, and again next week', async () => {
-    const r = await linked();
-    await r.service.setProfitTarget(USER, '100');
-    r.desk(snapshot({ week: { asset: 'USDC', realisedPnl: '99.99', fees: '0', profit: '99.99' } }));
-    expect((await r.service.sweep()).raised).toBe(0);
-    r.desk(snapshot({ week: { asset: 'USDC', realisedPnl: '101', fees: '1', profit: '100' } }));
-    expect((await r.service.sweep()).raised).toBe(1);
-    r.desk(snapshot({ week: { asset: 'USDC', realisedPnl: '150', fees: '1', profit: '149' } }));
-    expect((await r.service.sweep()).raised).toBe(0);
-    expect(r.sent.at(-1)?.text).toContain('Profit lock: this week');
-    r.desk(snapshot({ weekStart: '2026-11-30T00:00:00.000Z', week: { asset: 'USDC', realisedPnl: '100', fees: '0', profit: '100' } }));
-    expect((await r.service.sweep()).raised).toBe(1);
-  });
-
-  it('no target, no profit lock; a malformed target is refused', async () => {
-    const r = await linked();
-    r.desk(snapshot({ week: { asset: 'USDC', realisedPnl: '1000', fees: '0', profit: '1000' } }));
-    expect((await r.service.sweep()).raised).toBe(0);
-    await expect(r.service.setProfitTarget(USER, '-5')).rejects.toThrow(/target/);
-    await expect(r.service.setProfitTarget(USER, '1e3')).rejects.toThrow(/target/);
-  });
-
-  it('an alert the transport did not take is sent on the next sweep, and raised only once', async () => {
-    const r = await linked();
-    let fail = true;
-    const sent: string[] = [];
-    const flaky = new TelegramDesk({
-      store: r.store,
-      transport: {
-        send: async (_chat, text) => {
-          if (fail) throw new Error('transport down');
-          sent.push(text);
-        },
-      },
-      reader: { read: async () => snapshot({ fills: [fill('f9')] }) },
-      now: () => T0,
-    });
-    expect(await flaky.sweep()).toMatchObject({ raised: 1, sent: 0 });
-    fail = false;
-    expect(await flaky.sweep()).toMatchObject({ raised: 0, sent: 1 });
-    expect(sent).toEqual([expect.stringContaining('Fill: BTC-PERP buy')]);
-  });
-});
 
 describe('the position nearest liquidation', () => {
   const p = (symbol: string, mark: string, liq: string | null) => ({

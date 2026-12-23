@@ -4,7 +4,6 @@ import { MemoryCommandLog } from '../preferences/account.js';
 import type { NoticeApprovalConsumer } from '../notices/board.js';
 import { ChannelSettings, MemoryChannelSettingsStore } from './channel-settings.js';
 import { ContactPolicy, MemoryContactPolicyStore, type ContactPolicyInput } from './contact-policy.js';
-import { MemoryTemplateStore, MessageTemplates } from './templates.js';
 
 const outcome = (p: Promise<unknown>): Promise<string> =>
   p.then(
@@ -59,41 +58,11 @@ const POLICY: ContactPolicyInput = {
 };
 
 describe('ops-config four-eyes binds the approval to its action type', () => {
-  it('names the action type its approval has to carry, on every proposal', async () => {
-    const settings = new ChannelSettings(new MemoryChannelSettingsStore(), null, new MemoryCommandLog(), status as never);
-    expect(await settings.proposal({ channel: 'email', enabled: false })).toMatchObject({ actionType: CONFIG });
-    const templates = new MessageTemplates(new MemoryTemplateStore(), null, new MemoryCommandLog(), null);
-    expect(await templates.proposal({ key: 'login_code', subject: 'TEST {{brand}}', body: '{{code}} {{antiPhishingCode}}' })).toMatchObject(
-      {
-        actionType: CONFIG,
-      },
-    );
-    const policy = new ContactPolicy(new MemoryContactPolicyStore(), null, new MemoryCommandLog());
-    expect(await policy.proposal(POLICY)).toMatchObject({ actionType: CONFIG });
-  });
-
   it('refuses a channel change on an approval for another action and leaves the channel as it was', async () => {
     const store = new MemoryChannelSettingsStore();
     const settings = new ChannelSettings(store, approvalsFor(WRONG), new MemoryCommandLog(), status as never);
     expect(await outcome(settings.set(ACTOR, { channel: 'email', enabled: false, ...change }))).toBe('notify.approval_spent');
     expect(await store.history('email')).toEqual([]);
-  });
-
-  it('refuses a template edit on an approval for another action and saves no version', async () => {
-    const store = new MemoryTemplateStore();
-    const templates = new MessageTemplates(store, approvalsFor(WRONG), new MemoryCommandLog(), null);
-    expect(
-      await outcome(
-        templates.set(ACTOR, { key: 'login_code', subject: 'TEST {{brand}}', body: '{{code}} {{antiPhishingCode}}', ...change }),
-      ),
-    ).toBe('notify.approval_spent');
-    expect(await store.history('login_code')).toEqual([]);
-  });
-
-  it('refuses a contact policy publish on an approval for another action and publishes nothing', async () => {
-    const policy = new ContactPolicy(new MemoryContactPolicyStore(), approvalsFor(WRONG), new MemoryCommandLog());
-    expect(await outcome(policy.publish(ACTOR, { ...POLICY, ...change }))).toBe('notify.approval_spent');
-    expect(await policy.current()).toEqual({ status: 'not_published' });
   });
 
   it('applies a change on an approval for notify.config', async () => {

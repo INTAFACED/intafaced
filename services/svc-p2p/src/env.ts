@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { edgeEnvSchema, loadEnv, serviceEnvSchema, internalServiceEnvSchema, s2sEnvSchema } from '@intafaced/config';
-import { parseCustodyLayer } from '@intafaced/ledger-client';
 import { parseOwnerIntegerEnv } from './fee-bps-env.js';
 
 const bool = z
@@ -21,26 +20,12 @@ const schema = serviceEnvSchema
       SERVICE_NAME: z.string().default('svc-p2p'),
       HTTP_PORT: z.coerce.number().int().default(4004),
 
-      LEDGER_URL: z.string().url().default('http://localhost:4001'),
-
       IDENTITY_URL: z.string().url().optional(),
 
       PROTOCOL_URL: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().url().optional()),
       /** RC-p2p-02: which token on the escrow's chain carries each P2P asset, `{"USDC": {"address": "0x…", "decimals": 6}}`.
        * NO DEFAULT */
       P2P_CONTRACT_ESCROW_TOKENS: z.string().optional(),
-
-      LEDGER_CUSTODY_LAYER: z
-        .string()
-        .optional()
-        .transform((raw, ctx) => {
-          try {
-            return parseCustodyLayer(raw);
-          } catch (err) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, message: err instanceof Error ? err.message : String(err) });
-            return z.NEVER;
-          }
-        }),
 
       P2P_TRADING_ENABLED: bool.default(true),
 

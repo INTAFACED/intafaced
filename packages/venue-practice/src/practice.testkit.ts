@@ -6,7 +6,7 @@ import { keccak256, toHex } from 'viem';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent, UserVenueAccount, VenueIntent, VenueSigner, VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import type { ListedCoin } from './market.js';
-import type { RealTrade } from './engine.js';
+import type { RealBook, RealTrade } from './engine.js';
 import { practiceTypedData } from './signing.js';
 import { PracticeStore } from './store.js';
 import { PracticeVenue } from './venue.js';
@@ -47,6 +47,8 @@ export interface World {
   readonly path: string;
   readonly warnings: string[];
   readonly rates: { timeMs: number; rate: string; premium: string | null }[];
+  /** The real market's book in wide steps, by its coin and its figures: "BTC 3". */
+  readonly wide: Map<string, RealBook>;
   readonly opens: { openMs: number; open: string; high: string; low: string; close: string; volume: string }[];
   restart(): void;
   close(): void;
@@ -64,7 +66,7 @@ export function world(over: { readonly path?: string; readonly start?: string; r
   let store = new PracticeStore(path);
   let trades = 0;
   const time = { now: Date.parse(over.now ?? '2026-12-22T10:10:00Z') };
-  const kept: Pick<World, 'warnings' | 'rates' | 'opens'> = { warnings: [], rates: [], opens: [] };
+  const kept: Pick<World, 'warnings' | 'rates' | 'opens' | 'wide'> = { warnings: [], rates: [], opens: [], wide: new Map() };
   const open = () =>
     new PracticeVenue({
       id: 'practice',
@@ -79,6 +81,11 @@ export function world(over: { readonly path?: string; readonly start?: string; r
       history: {
         candles: async () => kept.opens,
         fundingHistory: async ({ startMs }) => kept.rates.filter((r) => r.timeMs >= startMs),
+        wideBook: async ({ coin, figures }) => {
+          const book = kept.wide.get(`${coin} ${figures}`);
+          if (!book) throw new Error('no answer');
+          return book;
+        },
       },
     });
   const w: World = {

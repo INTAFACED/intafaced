@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dec, str } from '../../data/decimal';
-import { dayRange, queue, slippageBps, standsAt } from './figures';
+import { dayRange, figuresAt, joined, queue, slippageBps, standsAt } from './figures';
 import { cents } from './orders/words';
 import { tradesOf } from './trades-of';
 
@@ -34,6 +34,45 @@ describe('what a size costs in the book', () => {
     expect(cost['5000']?.sell).toBeNull();
     expect(cost['1000000']?.buy).toBeNull();
     expect(slippageBps({ asks: [], bids: [] })['1000']).toEqual({ buy: null, sell: null });
+  });
+});
+
+describe('the book in wide steps', () => {
+  it('asks the exchange for the figures that make the step, at any price', () => {
+    // 46,720: four figures are steps of 10, three of 100, two of 1,000, and it joins no wider than that
+    expect(['1', '10', '25', '100', '1000', '10000'].map((step) => figuresAt('46720', step))).toEqual([null, '4', '4', '3', '2', '2']);
+    expect(['0.1', '1', '10'].map((step) => figuresAt('1502.3', step))).toEqual([null, '4', '3']);
+    expect(['0.00001', '0.0001'].map((step) => figuresAt('0.12345', step))).toEqual([null, '4']);
+    expect([figuresAt(undefined, '10'), figuresAt('46720', '0')]).toEqual([null, null]);
+  });
+  // Catches: a wall counted twice where the live book and the wide one meet, or an old size shown at a price that the live book sees.
+  it('is live as far as the live book reaches, and the exchange’s wide one behind that', () => {
+    const near = [
+      { price: '46719', size: '1' },
+      { price: '46712', size: '2' },
+      { price: '46705', size: '4' },
+    ];
+    const far = [
+      { price: '46710', size: '9' },
+      { price: '46700', size: '11' },
+      { price: '46690', size: '30' },
+    ];
+    // 46,710 holds 1 and 2 now, whatever was there before. The live book ends inside 46,700, where the wide one saw 11.
+    expect(joined(near, far, '10', 'bids')).toEqual([
+      { price: '46710', size: '3' },
+      { price: '46700', size: '11' },
+      { price: '46690', size: '30' },
+    ]);
+    const asks = [
+      { price: '46721', size: '1' },
+      { price: '46731', size: '5' },
+    ];
+    expect(joined(asks, [{ price: '46740', size: '2' }], '10', 'asks')).toEqual([
+      { price: '46730', size: '1' },
+      { price: '46740', size: '5' },
+    ]);
+    expect(joined(near, [], '10', 'bids')).toHaveLength(2);
+    expect(joined([], far, '10', 'bids')).toEqual(far);
   });
 });
 

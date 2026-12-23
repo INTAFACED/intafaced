@@ -1,7 +1,8 @@
 import { div, mul } from '@intafaced/money-math';
 import { add, compare, dec, SCALE, str, sub, times, ZERO, type Scaled } from '../../../../data/decimal';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
-import { closableSize, guardsNow } from './exit-figures';
+import { closableSize, guardsNow, stopWorth, type StopWorth } from './exit-figures';
+import type { Risked } from './risk-amount';
 
 export interface Uncovered {
   readonly symbol: string;
@@ -10,11 +11,16 @@ export interface Uncovered {
   readonly rest: string;
 }
 
+/** Positions with no stop that counts, by why the stop that waits doesn't. */
+export type WeakStops = Readonly<Record<Exclude<StopWorth, 'counts' | 'server'>, readonly string[]>>;
+
 export interface RiskTotals {
   readonly open: string | null;
   readonly ifStops: string | null;
   readonly ifTargets: string | null;
+  /** Positions with no stop that closes them before the exchange does: `weakStops` names the ones that do have one waiting. */
   readonly noStop: readonly string[];
+  readonly weakStops: WeakStops;
   readonly noTarget: readonly string[];
   readonly stopsPart: readonly Uncovered[];
   readonly targetsPart: readonly Uncovered[];
@@ -110,6 +116,7 @@ export function riskOf(
     const now = at(p, p.markPrice, 'open');
     open = open === null || now === null ? null : add(open, now);
   }
+  const weakStops = { late: [] as string[], limit: [] as string[], unsure: [] as string[] };
   const exitsOf = (kind: 'stop' | 'target', figure: 'ifStops' | 'ifTargets') => {
     const none: string[] = [];
     const part: Uncovered[] = [];
@@ -119,8 +126,10 @@ export function riskOf(
     }
     let total: Scaled | null = ZERO;
     for (const p of positions) {
-      const mine = orders.filter((o) => closes(o, p) && !!o.trigger && (kind === 'stop' ? isStop(o) : isTarget(o)));
+      const waiting = orders.filter((o) => closes(o, p) && !!o.trigger && (kind === 'stop' ? isStop(o) : isTarget(o)));
+      const mine = kind === 'stop' ? waiting.filter((o) => stopWorth(p, o) === 'counts') : waiting;
       if (mine.length === 0) {
+        for (const worth of new Set(waiting.map((o) => stopWorth(p, o)))) if (worth !== 'counts') weakStops[worth].push(p.symbol);
         none.push(p.symbol);
         continue;
       }
@@ -146,6 +155,7 @@ export function riskOf(
     ifStops: stops.none.length > 0 || stops.total === null ? null : str(stops.total),
     ifTargets: !anyTarget || targets.total === null ? null : str(targets.total),
     noStop: stops.none,
+    weakStops,
     noTarget: targets.none,
     stopsPart: stops.part,
     targetsPart: targets.part,
@@ -156,7 +166,7 @@ export function riskOf(
 }
 
 type RiskSizeRefusal =
-  | { readonly reason: 'no_risk' | 'no_entry' | 'no_stop' | 'fee_unpublished' }
+  | { readonly reason: 'no_entry' | 'no_stop' | 'fee_unpublished' | Extract<Risked, { ok: false }>['reason'] }
   | { readonly reason: 'fee_unread' }
   | { readonly reason: 'stop_wrong_side'; readonly against: 'mark' | 'entry'; readonly price: string }
   | {

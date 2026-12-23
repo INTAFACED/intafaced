@@ -226,6 +226,7 @@ export function decodeVenueWire<T>(value: unknown): T {
 
 const MONEY_VALUE_PARENTS: ReadonlySet<string> = new Set([
   'crossAvailable',
+  'whole',
   'liquidationPrice',
   'maintenanceMargin',
   'marginRatio',

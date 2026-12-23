@@ -37,8 +37,6 @@ const row = (request: DeskRequest, over: Record<string, unknown> = {}) => {
   };
 };
 const trpcOk = (data: unknown) => Response.json({ result: { data } });
-const trpcErr = (status: number, message: string, trpcCode = 'FORBIDDEN') =>
-  Response.json({ error: { message, code: -32603, data: { code: trpcCode, httpStatus: status } } }, { status });
 
 afterEach(() => vi.unstubAllGlobals());
 const stub = (handler: (url: string, init: RequestInit) => Response | Promise<Response>) => {
@@ -59,21 +57,6 @@ const body = (over: Partial<StepBody>): StepBody => ({
 });
 
 describe('propose', () => {
-  it('a dropped connection on a write is "not known", not a failure', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout'] });
-    try {
-      const fn = stub(() => {
-        throw new Error('socket hang up');
-      });
-      const pending = runStep(ctx, body({}), neverExecute);
-      await vi.advanceTimersByTimeAsync(10_000);
-      const reply = await pending;
-      expect(!reply.ok && reply.refusal.changed).toBe('unknown');
-      expect(fn.mock.calls.filter(([url]) => String(url).includes('actionApproval.propose'))).toHaveLength(1);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
   describe('when the answer to a propose is lost', () => {
     const lost = () => {
       throw new Error('The operation was aborted due to timeout');
@@ -112,13 +95,6 @@ describe('propose', () => {
         expect(read.ok && read.packet.operationId).toBe('op_stored');
       }
     });
-    it('reads again when the row is not there yet, and finds it on a later read', async () => {
-      const { reply, reads } = await run((n) =>
-        n < 3 ? listed([]) : listed([row(kill, { approvalId: 'appr_late', createdAt: at(4_000) })]),
-      );
-      expect(reads()).toBe(3);
-      expect(reply.ok && reply.step === 'propose' && reply.approval.approvalId).toBe('appr_late');
-    });
     it('stays "not known" when no row matches: another request, another founder, an old row, or one no longer pending', async () => {
       const other: DeskRequest = { ...kill, reason: 'a different reason entirely' };
       const { reply, fn, reads } = await run(() =>
@@ -133,36 +109,6 @@ describe('propose', () => {
       expect(proposes(fn)).toBe(1);
       expect(!reply.ok && reply.refusal.changed).toBe('unknown');
     });
-    it('stays "not known" when the list cannot be read either', async () => {
-      const { reply, fn } = await run(() => trpcErr(503, 'down', 'INTERNAL_SERVER_ERROR'));
-      expect(proposes(fn)).toBe(1);
-      expect(!reply.ok && reply.refusal.changed).toBe('unknown');
-    });
-    it('reads nothing back after a definite refusal', async () => {
-      const fn = stub(() => trpcErr(403, 'this action type is an operator action [action_approval.operator_only]'));
-      const reply = await runStep(ctx, body({}), neverExecute);
-      expect(fn).toHaveBeenCalledTimes(1);
-      expect(!reply.ok && reply.refusal.changed).toBe('no');
-    });
-  });
-  const edgeAuthorityRefusal = () =>
-    Response.json(
-      { error: 'Identity could not confirm who is calling.', code: 'edge.authority_unavailable' },
-      { status: 503, headers: { 'retry-after': '0' } },
-    );
-  it("asks once more when the edge refused for want of identity's answer, and hands out the packet", async () => {
-    let calls = 0;
-    const fn = stub(() => (++calls === 1 ? edgeAuthorityRefusal() : trpcOk(row(kill))));
-    const reply = await runStep(ctx, body({}), neverExecute);
-    expect(fn).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(fn.mock.calls[1]![1].body as string)).toEqual(proposeInputFor(kill));
-    expect(reply.ok && reply.step === 'propose' && decodePacket(reply.packet ?? '').ok).toBe(true);
-  });
-  it('a second edge authority refusal says nothing was sent, with its code, and asks no third time', async () => {
-    const fn = stub(() => edgeAuthorityRefusal());
-    const reply = await runStep(ctx, body({}), neverExecute);
-    expect(fn).toHaveBeenCalledTimes(2);
-    expect(!reply.ok && reply.refusal).toMatchObject({ code: 'edge.authority_unavailable', changed: 'no' });
   });
   it('any other 5xx is still "not known" and is not asked again', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });

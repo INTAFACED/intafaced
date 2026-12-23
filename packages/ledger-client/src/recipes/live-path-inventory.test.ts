@@ -45,7 +45,7 @@ function scanProductionRecipeCallers(): Map<string, string[]> {
         stack.push(full);
         continue;
       }
-      if (!ent.endsWith('.ts') || ent.endsWith('.test.ts') || ent.endsWith('.d.ts')) continue;
+      if (!ent.endsWith('.ts') || ent.endsWith('.test.ts') || ent.endsWith('fixture.ts') || ent.endsWith('.d.ts')) continue;
       const src = readFileSync(full, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\/\/.*$/gm, '');
@@ -138,6 +138,58 @@ const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
   { name: 'subAccountTransfer', fingerprint: 'aaa5700f0086' },
   { name: 'burn', fingerprint: 'e8507c42df5e' },
   { name: 'mintEmission', fingerprint: '7606a5226ce8' },
+  { name: 'businessApprovalHold', fingerprint: 'ec44b1ea0276' },
+  { name: 'businessApprovalRelease', fingerprint: 'ec44b1ea0276' },
+  { name: 'businessApprovalSettle', fingerprint: 'ec44b1ea0276' },
+  { name: 'businessPayroll', fingerprint: 'ec44b1ea0276' },
+  { name: 'earnDeposit', fingerprint: 'ec44b1ea0276' },
+  { name: 'earnInterest', fingerprint: 'ec44b1ea0276' },
+  { name: 'earnPoolFund', fingerprint: 'ec44b1ea0276' },
+  { name: 'earnWithdraw', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanBadDebt', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanCollateralLock', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanCollateralRelease', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanDraw', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanLiquidate', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanRepay', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanReserveFund', fingerprint: 'ec44b1ea0276' },
+  { name: 'deposit', fingerprint: 'ec44b1ea0276' },
+  { name: 'payReceivedHold', fingerprint: 'ec44b1ea0276' },
+  { name: 'payReceivedRelease', fingerprint: 'ec44b1ea0276' },
+  { name: 'payReceivedReturn', fingerprint: 'ec44b1ea0276' },
+  { name: 'withdrawHold', fingerprint: 'ec44b1ea0276' },
+  { name: 'withdrawReverse', fingerprint: 'ec44b1ea0276' },
+  { name: 'withdrawSettle', fingerprint: 'ec44b1ea0276' },
+  { name: 'escrowLock', fingerprint: '2b1e30fcd18a' },
+  { name: 'escrowRelease', fingerprint: '2b1e30fcd18a' },
+  { name: 'escrowRefund', fingerprint: '2b1e30fcd18a' },
+  { name: 'stake', fingerprint: '1b2652bd8dc4' },
+  { name: 'unstake', fingerprint: '1b2652bd8dc4' },
+  { name: 'staffHoldPlace', fingerprint: '471974fb3e4e' },
+  { name: 'staffHoldRelease', fingerprint: '471974fb3e4e' },
+  { name: 'staffHoldConfirm', fingerprint: '471974fb3e4e' },
+  { name: 'campaignRewardUnlock', fingerprint: 'a2c7f4c1eb98' },
+  { name: 'rewardPay', fingerprint: 'a4b6902930d4' },
+  { name: 'depositReverse', fingerprint: '0243d7d0bbd1' },
+  { name: 'withdrawReturned', fingerprint: '1203f5332b80' },
+  { name: 'paymentCapture', fingerprint: '95c376f97742' },
+  { name: 'paymentRefund', fingerprint: '71c4a5f9fe0d' },
+  { name: 'paymentRefundReverse', fingerprint: '9b2517c7eabf' },
+  { name: 'merchantFeeEarn', fingerprint: '53ec059384aa' },
+  { name: 'partnerFeeEarn', fingerprint: '516de354a608' },
+  { name: 'merchantSettlement', fingerprint: '2f08953831ed' },
+  { name: 'merchantProceedsPayoutHold', fingerprint: 'a3b21b5edcbd' },
+  { name: 'merchantProceedsPayoutSettle', fingerprint: '022168997cde' },
+  { name: 'merchantProceedsPayoutReverse', fingerprint: '7f1fb10a1538' },
+  { name: 'chargebackOpen', fingerprint: 'c5cb7f99a8de' },
+  { name: 'chargebackShortfall', fingerprint: '6cbaa6287dcd' },
+  { name: 'chargebackWon', fingerprint: '0898322b8993' },
+  { name: 'chargebackShortfallRecovered', fingerprint: '9284588ec41f' },
+  { name: 'fxConversionHold', fingerprint: '0ec52d2e43f4' },
+  { name: 'fxConversionRelease', fingerprint: '21bb57983ad0' },
+  { name: 'fxConversion', fingerprint: 'e09d10a9f945' },
+  { name: 'fxConversionReverse', fingerprint: '65eaadc2b2ce' },
+  { name: 'fxConversionLateFill', fingerprint: '58c476f6deb7' },
 ];
 
 describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
@@ -150,11 +202,11 @@ describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
     expect(inventory.live.length + inventory.sockets.length).toBe(inventory.recipes.length);
   });
 
-  it('pins live vs §13 socket counts on tip (107 = 84 live + 23 socket)', () => {
+  it('pins live vs §13 socket counts on tip (107 = 32 live + 75 socket)', () => {
     const counts = countByKind(inventory);
-    expect(counts).toEqual({ live: 84, socket: 23 });
+    expect(counts).toEqual({ live: 32, socket: 75 });
     expect(inventory.recipes).toHaveLength(107);
-    expect(liveRecipeKeys(inventory)).toHaveLength(84);
+    expect(liveRecipeKeys(inventory)).toHaveLength(32);
     expect(socketRecipeKeys(inventory)).toEqual(PINNED_SOCKETS.map((s) => s.name).sort());
   });
 
@@ -236,7 +288,7 @@ describe('D26-P2-11 executed MemoryLedger for §13 socket recipes', () => {
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
-  it('chargebackOpen + shortfall conserves (live — svc-pay chargeback-ledger)', async () => {
+  it('chargebackOpen + shortfall conserves (socket — no service posts it)', async () => {
     await ledger.post(
       recipes.paymentCapture({
         paymentId: 'pay-d26',

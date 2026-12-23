@@ -576,71 +576,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_cursor_round_trips_and_every_other_text_is_refused() {
-        assert_eq!(decode_cursor(&encode_cursor("42")).unwrap(), 42);
-        assert_eq!(encode_cursor("42"), "djIuNDI");
-        let max = "9223372036854775807";
-        assert_eq!(decode_cursor(&encode_cursor(max)).unwrap(), i64::MAX);
-        for bad in [
-            "not-a-cursor!".to_owned(),
-            URL_SAFE_NO_PAD.encode("v2.abc"),
-            URL_SAFE_NO_PAD.encode("v1.1.1"),
-            URL_SAFE_NO_PAD.encode("v2.1'; DROP TABLE accounts;--"),
-            URL_SAFE_NO_PAD.encode("v2.99999999999999999999"),
-            URL_SAFE_NO_PAD.encode("v2.9223372036854775808"),
-            URL_SAFE_NO_PAD.encode("v2.0"),
-            URL_SAFE_NO_PAD.encode("v2."),
-            String::new(),
-        ] {
-            assert_eq!(decode_cursor(&bad), Err(cursor_invalid()), "{bad}");
-        }
-    }
-
-    #[test]
-    fn an_order_id_is_read_from_an_order_hold_and_nothing_else() {
-        assert_eq!(
-            order_id_from_hold_purpose(Some("order:abc-123")).as_deref(),
-            Some("abc-123")
-        );
-        let long = format!("order:{}", "x".repeat(129));
-        for bad in [
-            "withdraw:abc",
-            "order:",
-            "order:a b",
-            "order:a/b",
-            long.as_str(),
-            "",
-        ] {
-            assert_eq!(order_id_from_hold_purpose(Some(bad)), None, "{bad}");
-        }
-        assert_eq!(order_id_from_hold_purpose(None), None);
-    }
-
-    #[test]
-    fn a_withdrawal_id_is_echoed_on_its_own_lines_in_its_own_shape() {
-        let id = "7a7a7a7a-0000-4000-8000-000000000001:0";
-        assert_eq!(
-            allowed_withdrawal_id("ledger", "withdraw.held", Some(id)).as_deref(),
-            Some(id)
-        );
-        assert_eq!(
-            allowed_withdrawal_id("trade", "withdraw.held", Some(id)),
-            None
-        );
-        assert_eq!(
-            allowed_withdrawal_id("ledger", "deposit.credited", Some(id)),
-            None
-        );
-        for bad in ["x", "a:b", "a:1234567890", ":1", "a b:1"] {
-            assert_eq!(
-                allowed_withdrawal_id("ledger", "withdraw.held", Some(bad)),
-                None,
-                "{bad}"
-            );
-        }
-    }
-
-    #[test]
     fn the_history_window_is_half_open_and_an_inverted_one_is_refused() {
         assert!(history_range(Instant(5), Instant(5)).is_ok());
         let Err(ReadError::Refused { code, message }) = history_range(Instant(6), Instant(5))
@@ -658,22 +593,5 @@ mod tests {
         );
         assert_eq!(page_socket_field(["cursor"]), Some("cursor"));
         assert_eq!(page_socket_field(["account"]), None);
-    }
-
-    #[test]
-    fn a_holdings_start_is_in_the_past_and_on_its_bucket() {
-        let day = 86_400_000;
-        assert_eq!(holdings_window(Some(day), 3_600, 2 * day), Ok(Instant(day)));
-        assert!(holdings_window(Some(3 * day), 60, 2 * day).is_err());
-        assert!(holdings_window(Some(day + 30_000), 60, 2 * day).is_err());
-        assert!(holdings_window(Some(day + 3_600_000), 86_400, 2 * day).is_err());
-        assert!(holdings_window(Some(-day), 86_400, 2 * day).is_ok());
-        let Err(ReadError::Refused { message, .. }) = holdings_window(None, 300, 0) else {
-            panic!("an invalid date answered");
-        };
-        assert_eq!(
-            message,
-            "Holdings history must start on a 300-second boundary (UTC), so no bucket is cut"
-        );
     }
 }

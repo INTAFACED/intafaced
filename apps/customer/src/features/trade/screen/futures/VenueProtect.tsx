@@ -27,6 +27,7 @@ import {
   type VenuePosition,
   type VenuePreview,
 } from '../../venue-api';
+import { LateStop } from './late-stop';
 import { lostStop, ofOpenPosition } from './lost-stop';
 import {
   AsOfLine,
@@ -42,17 +43,17 @@ import {
   type ActionResult,
   type RunAction,
 } from '../../venue/VenueKit';
-import type { SendPreparedOptions } from '../../venue/send-action';
+import { surelyNotSent, type SendPreparedOptions } from '../../venue/send-action';
 import type { SessionSigning } from '../../venue/session-signer';
 import { venueCopy } from '../../venue/venue-copy';
 import { useBalance, useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
-import { useSendReview } from '../../venue/use-send-review';
+import { couldBeRead, useSendReview } from '../../venue/use-send-review';
 import { smallestWords, underSmallestOrder } from './smallest-order';
 import { samePrice } from './exit-figures';
 import { exitMoved } from './accepted-moves';
 import { ArmReview, DropReview, MoveReview, RevokeReview, type ArmFacts, type MoveFacts, type RevokeFacts } from './ProtectReview';
-import { isEngineStopOf, isStopOf, samePosition, stopsLost } from './stop-cover';
+import { isEngineStopOf, isStopOf, sameJudgement, samePosition, stopsLost } from './stop-cover';
 import { exitAnswered, exitUnanswered } from './unanswered-exits';
 import { notSentTwice, protectionNow, signExitOnce, useArmReview, useDropReview } from './exit-reviews';
 import {
@@ -64,6 +65,7 @@ import {
   movedSize,
   protectionClientId,
   sizeToClose,
+  stopStandsAt,
   whereItRests,
 } from './venue-protect-logic';
 import { PracticeMark } from '../../../../shared/PracticeMark';
@@ -147,6 +149,7 @@ export function ProtectDialog({
   owner,
   venueName,
   run,
+  onAnswered,
   onClose,
   fills = null,
   resting = null,
@@ -159,6 +162,8 @@ export function ProtectDialog({
   owner: string;
   venueName: string;
   run: RunAction;
+  /** The person confirmed or closed a review of a new exit that they could read. */
+  onAnswered?: () => void;
   onClose: () => void;
   fills?: readonly VenueFill[] | null;
   resting?: readonly VenueOrder[] | null;
@@ -239,23 +244,33 @@ export function ProtectDialog({
     owner,
     symbol: market.symbol,
     mark: market.mark,
-    send: ({ request, where: rests }) => sendArm(request, rests),
+    send: async ({ request, where: rests }) => {
+      if (await sendArm(request, rests)) onAnswered?.();
+    },
   });
+  const leaveArm = () => {
+    if (couldBeRead(armReview)) onAnswered?.();
+    armReview.close();
+  };
 
-  async function sendArm(reviewed: ProtectionRequest, rests: ArmFacts['where']) {
+  /** False: nothing stands for certain, so it can be asked again. */
+  async function sendArm(reviewed: ProtectionRequest, rests: ArmFacts['where']): Promise<boolean> {
     const chosen = rests === 'venue' ? exitSigner() : null;
-    if (chosen && 'refusal' in chosen) return setRefusal(chosen.refusal);
+    if (chosen && 'refusal' in chosen) {
+      setRefusal(chosen.refusal);
+      return false;
+    }
     const request = chosen ? { ...reviewed, signer: chosen.signer } : reviewed;
     busy.current = true;
     setSending(true);
     try {
       const created = await connected(() => createThroughHolds(request));
-      if (left()) return;
+      if (left()) return false;
       if (!created.ok) {
         const held = heldReadSeconds(created) !== null;
         const unknown = !held && created.reason === 'uncertain' && rests === 'engine';
         if (unknown) exitUnanswered(request, null);
-        return setRefusal({
+        setRefusal({
           message: held
             ? t('Arm still waiting')
             : unknown
@@ -263,19 +278,22 @@ export function ProtectDialog({
               : created.message,
           code: created.code ?? null,
         });
+        return unknown;
       }
       if (created.data.restsOn !== 'venue') {
         exitAnswered(request);
         setOutcome(t('Armed on engine'));
-        return;
+        return true;
       }
       const answer = await signExitOnce(sign, created.data, request);
       if (answer.kind === 'unknown') setReadBack(answer.clientOrderId);
       const refused = refusalOf(answer, (r) => outcomeText(v, r));
-      if (refused) return setRefusal(refused);
-      setOutcome(t('Armed on venue'));
+      if (refused) setRefusal(refused);
+      else setOutcome(t('Armed on venue'));
+      return !surelyNotSent(answer);
     } catch {
       setRefusal({ message: t('Arm unknown', { kind: kindWords(t, request.kind).toLowerCase() }), code: null });
+      return true;
     } finally {
       busy.current = false;
       setSending(false);
@@ -398,7 +416,8 @@ export function ProtectDialog({
         samePrice(p.triggerPrice, was.protection.triggerPrice) &&
         (p.limitPrice ?? null) === (was.protection.limitPrice ?? null) &&
         samePrice(p.quantity, was.protection.quantity) &&
-        samePosition(was.position, now.position);
+        samePosition(was.position, now.position) &&
+        sameJudgement(was.position, now.position, stopStandsAt(was.request, was.position));
       if (!same) return 'changed';
       const crossed = await refusalOnMarkNow(p, was.request.triggerPrice);
       return crossed ? { why: crossed.message } : 'same';
@@ -452,7 +471,7 @@ export function ProtectDialog({
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   return (
     <>
-      {armReview.shown ? <ArmReview review={armReview} shown={armReview.shown} market={market} /> : null}
+      {armReview.shown ? <ArmReview review={{ ...armReview, close: leaveArm }} shown={armReview.shown} market={market} /> : null}
       {moveReview.shown ? <MoveReview review={moveReview} shown={moveReview.shown} market={market} /> : null}
       {dropReview.shown ? <DropReview review={dropReview} shown={dropReview.shown} market={market} /> : null}
       <Sheet
@@ -533,6 +552,7 @@ export function ProtectDialog({
                     protection={p}
                     position={position}
                     base={deskName(market.baseAsset)}
+                    tick={market.tickSize}
                     move={askMove}
                     moved={movedOf[p.id] ?? null}
                     cancel={askDrop}
@@ -572,6 +592,7 @@ function ProtectionItem({
   protection: p,
   position,
   base,
+  tick,
   move,
   moved,
   cancel,
@@ -582,6 +603,7 @@ function ProtectionItem({
   protection: ProtectionView;
   position: VenuePosition | null;
   base: string;
+  tick: string;
   move: (p: ProtectionView, trigger: string) => void;
   moved: Refusal | null;
   cancel: (p: ProtectionView) => void;
@@ -621,6 +643,7 @@ function ProtectionItem({
       {covers ? (
         <p>{covers.whole ? t('Covers whole') : t('Covers part', { covers: covers.covers, of: covers.of, rest: covers.rest })}</p>
       ) : null}
+      {live && p.role === 'stop_loss' ? <LateStop held={position} stop={p.currentTrigger ?? p.triggerPrice} tick={tick} /> : null}
       {p.status === 'failed' ? (
         <>
           <p className="lt-callout lt-callout-bad">{t('Item failed', { failure: p.failure ?? '' })}</p>

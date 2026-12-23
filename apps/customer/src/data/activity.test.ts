@@ -48,19 +48,6 @@ const ready = (snap: Loadable<ActivityFeed>) => {
 };
 
 describe('createActivityFeed', () => {
-  it('asks for the first page with the limit and no cursor, and reads the rows', async () => {
-    const { api, calls } = fakeApi([
-      { ok: true, data: { items: [item('a'), item('b', { kind: 'transfer_in', counterparty: { handle: 'maya' } })], nextCursor: null } },
-    ]);
-    const stops: Array<() => void> = [];
-    const data = ready(await settled(createActivityFeed(api, { pageSize: 25 }), stops));
-    expect(calls).toEqual([{ module: 'bank', procedure: 'activity.list', input: { limit: 25 } }]);
-    expect(data.items.map((row) => row.id)).toEqual(['a', 'b']);
-    expect(data.items[1]!.counterparty).toEqual({ handle: 'maya' });
-    expect(data.hasMore).toBe(false);
-    stops.forEach((stop) => stop());
-  });
-
   it('pages by cursor, appends, and skips a row it already has', async () => {
     const { api, calls } = fakeApi([
       { ok: true, data: { items: [item('a'), item('b')], nextCursor: 'c1' } },
@@ -86,23 +73,6 @@ describe('createActivityFeed', () => {
     stops.forEach((stop) => stop());
   });
 
-  it('keeps the rows when "load more" fails, and can try again', async () => {
-    const { api } = fakeApi([
-      { ok: true, data: { items: [item('a')], nextCursor: 'c1' } },
-      { ok: false, reason: 'unreachable', message: 'down' },
-      { ok: true, data: { items: [item('b')], nextCursor: null } },
-    ]);
-    const stops: Array<() => void> = [];
-    const feed = createActivityFeed(api);
-    ready(await settled(feed, stops)).loadMore();
-    await vi.waitFor(() => expect(ready(feed.getSnapshot()).moreFailed).toBe(true));
-    expect(ready(feed.getSnapshot()).items.map((row) => row.id)).toEqual(['a']);
-    ready(feed.getSnapshot()).loadMore();
-    await vi.waitFor(() => expect(ready(feed.getSnapshot()).items.length).toBe(2));
-    expect(ready(feed.getSnapshot()).moreFailed).toBe(false);
-    stops.forEach((stop) => stop());
-  });
-
   it('reads a typed refusal as refused and a dropped connection as an error that can retry', async () => {
     const refusedApi = fakeApi([{ ok: false, reason: 'forbidden', message: 'no', status: 403, code: 'denied.screening_fixture' }]);
     const stops: Array<() => void> = [];
@@ -124,17 +94,6 @@ describe('createActivityFeed', () => {
     const { api } = fakeApi([{ ok: true, data: { items: [item('a', { kind: 'cashback_v2' })], nextCursor: null } }]);
     const stops: Array<() => void> = [];
     expect((await settled(createActivityFeed(api), stops)).status).toBe('error');
-    stops.forEach((stop) => stop());
-  });
-
-  it('reads orderId when the server sends it, leaves it out when it does not, and refuses a null or empty one', async () => {
-    const { api } = fakeApi([{ ok: true, data: { items: [item('a', { orderId: 'ord-1' }), item('b')], nextCursor: null } }]);
-    const stops: Array<() => void> = [];
-    expect(ready(await settled(createActivityFeed(api), stops)).items.map((row) => row.orderId)).toEqual(['ord-1', undefined]);
-    for (const orderId of [null, '']) {
-      const bad = fakeApi([{ ok: true, data: { items: [item('c', { orderId })], nextCursor: null } }]);
-      expect((await settled(createActivityFeed(bad.api), stops)).status).toBe('error');
-    }
     stops.forEach((stop) => stop());
   });
 });

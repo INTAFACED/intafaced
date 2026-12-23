@@ -796,20 +796,9 @@ function holdFor({ held = null, ask = null, asked = false, main, served }) {
   return { held, line: null };
 }
 
-function stopCommands(paths) {
-  const scripts = path.join(paths.checkout, 'tooling', 'scripts');
-  return [
-    [path.join(scripts, 'local-test-market.mjs'), 'stop'],
-    [path.join(scripts, 'local-test-stack.mjs'), 'stop'],
-  ];
-}
-
 async function stopStack(paths, runWith = run, reapWith = stopLeftoverAnvils) {
-  let code = 0;
-  for (const args of stopCommands(paths)) {
-    const c = await runWith(paths, 'node', args, { cwd: paths.checkout, env: stackEnv(paths) });
-    if (c !== 0 && code === 0) code = c;
-  }
+  const stop = [path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs'), 'stop'];
+  const code = await runWith(paths, 'node', stop, { cwd: paths.checkout, env: stackEnv(paths) });
   const reaped = reapWith(paths);
   if (reaped?.line) log(paths, reaped.line);
   return code;

@@ -1,7 +1,8 @@
 import { EndRow, FixedOn, Key, Panel, PanelLink, PLine, Rows, SwitchRow, type IconName } from '@intafaced/ui/app';
 import { centreCopy } from './centre-copy';
 import { canToggleMute, channelState, OUT_OF_APP, type OutOfApp } from './prefs';
-import { useCentre, type ChannelView } from './use-centre';
+import type { ChannelView } from './channels';
+import { useCentre } from './use-centre';
 
 const TITLE = { email: 'channelEmail', push: 'channelPush', sms: 'channelSms' } as const;
 const ICON: Record<OutOfApp, IconName> = { email: 'mail', push: 'phone', sms: 'sms' };

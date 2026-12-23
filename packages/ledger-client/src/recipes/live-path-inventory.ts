@@ -8,6 +8,13 @@ export interface RecipeSocket {
 
 type RecipeDisposition = { readonly kind: 'live' } | RecipeSocket;
 
+const BANK_FEATURE_IN_GIT = {
+  kind: 'socket',
+  socket: '§13',
+  reason:
+    '§13 — the bank feature that posted this waits in git at the tag before-purge-2026-12-22. The recipe stays with the custodial layer, which is kept and switched off, and svc-ledger grants it to no caller (caller-allowlist.ts).',
+} as const;
+
 export const RECIPE_SOCKETS = {
   marketMakerSeedFund: {
     kind: 'socket',
@@ -146,6 +153,208 @@ export const RECIPE_SOCKETS = {
     socket: '§13',
     reason:
       "§13 — new IFC for one reward period. The token service's emissions left the code until their turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  businessApprovalHold: BANK_FEATURE_IN_GIT,
+  businessApprovalRelease: BANK_FEATURE_IN_GIT,
+  businessApprovalSettle: BANK_FEATURE_IN_GIT,
+  businessPayroll: BANK_FEATURE_IN_GIT,
+  earnDeposit: BANK_FEATURE_IN_GIT,
+  earnInterest: BANK_FEATURE_IN_GIT,
+  earnPoolFund: BANK_FEATURE_IN_GIT,
+  earnWithdraw: BANK_FEATURE_IN_GIT,
+  loanBadDebt: BANK_FEATURE_IN_GIT,
+  loanCollateralLock: BANK_FEATURE_IN_GIT,
+  loanCollateralRelease: BANK_FEATURE_IN_GIT,
+  loanDraw: BANK_FEATURE_IN_GIT,
+  loanLiquidate: BANK_FEATURE_IN_GIT,
+  loanRepay: BANK_FEATURE_IN_GIT,
+  loanReserveFund: BANK_FEATURE_IN_GIT,
+  deposit: BANK_FEATURE_IN_GIT,
+  payReceivedHold: BANK_FEATURE_IN_GIT,
+  payReceivedRelease: BANK_FEATURE_IN_GIT,
+  payReceivedReturn: BANK_FEATURE_IN_GIT,
+  withdrawHold: BANK_FEATURE_IN_GIT,
+  withdrawReverse: BANK_FEATURE_IN_GIT,
+  withdrawSettle: BANK_FEATURE_IN_GIT,
+  escrowLock: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — the old person-to-person escrow in our own ledger. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  escrowRelease: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — the old person-to-person escrow in our own ledger. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  escrowRefund: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — the old person-to-person escrow in our own ledger. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.',
+  },
+  stake: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a customer's locked token balance. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
+  unstake: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a customer's locked token balance. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
+  staffHoldPlace: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a staff hold on a customer's balance in our ledger. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
+  staffHoldRelease: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a staff hold on a customer's balance in our ledger. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
+  staffHoldConfirm: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a staff hold on a customer's balance in our ledger. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
+  campaignRewardUnlock: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a campaign reward paid into a customer's balance. We hold no customer money, so its caller left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
+  rewardPay: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a reward paid into a customer's balance. We hold no customer money, so its last callers left the code (project-state decision PR #5488); no service posts this and svc-ledger grants it to nobody.",
+  },
+  depositReverse: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a customer deposit taken back after its chain dropped it. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  withdrawReturned: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a paid-out withdrawal the rail sent back to us. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  paymentCapture: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a customer's payment into the merchant's clearing pot. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  paymentRefund: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a refund out of the merchant's clearing pot. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  paymentRefundReverse: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a refund that never left, put back into the merchant's clearing pot. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  merchantFeeEarn: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — our fee on a merchant payment. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  partnerFeeEarn: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — our share of a partner's payment fee, owed to us. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  merchantSettlement: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a merchant's cleared payments, less our fee, into their balance. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  merchantProceedsPayoutHold: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a merchant's balance held for a payout. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  merchantProceedsPayoutSettle: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a held merchant payout that left over its rail. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  merchantProceedsPayoutReverse: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a held merchant payout that failed, back to the merchant's balance. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  chargebackOpen: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a disputed payment taken back from the merchant's clearing pot, then their balance. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  chargebackShortfall: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — the part of a dispute the merchant couldn't cover, paid from the insurance fund. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  chargebackWon: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a won dispute, back to the merchant. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  chargebackShortfallRecovered: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a dispute shortfall recovered into the insurance fund. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  fxConversionHold: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a merchant's balance held for a currency conversion. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  fxConversionRelease: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a conversion that never filled, back to the merchant's balance. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  fxConversion: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a filled currency conversion of a merchant's balance. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  fxConversionReverse: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a currency conversion reversed at its own price. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
+  },
+  fxConversionLateFill: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      "§13 — a conversion that filled after its hold was released, booked against our own funds. The payment server's money part left the code until its turn (project-state decision PR #5488), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.",
   },
 } as const satisfies Partial<Record<RecipeName, RecipeSocket>>;
 

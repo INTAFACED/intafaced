@@ -629,6 +629,21 @@ describe('what isn’t known', () => {
   });
 });
 
+describe('what a waiting order would do at its price', () => {
+  // Catches: a waiting order sized or judged at today's price: more or less bought than it says, or a stop on the wrong side of it.
+  it('is worked out at that price, and changes nothing about now', async () => {
+    const tab = world().tab();
+    await reviewed(tab);
+    const dollars = buy({ size: { in: 'quote', amount: '510' }, stop: '1960' });
+    // Sized at the worst price it may fill at, half a percent further, in steps of 0.01: 510 / 2,010 = 0.2537 and 510 / 3,015 = 0.1692.
+    expect(tab.previewAt(dollars, 'ETH-PERP', '2000')).toMatchObject({ size: '0.25', problems: [] });
+    expect(tab.preview(dollars)).toMatchObject({ size: '0.16' });
+    const above = buy({ stop: '2100' });
+    expect(tab.previewAt(above, 'ETH-PERP', '2000').problems).toMatchObject([{ field: 'stop', weight: 'stops' }]);
+    expect(tab.preview(above).problems).toEqual([]);
+  });
+});
+
 describe('what a review may not become', () => {
   it('is too old after half a minute', async () => {
     const w = world();
@@ -659,6 +674,42 @@ describe('what a review may not become', () => {
   });
 });
 
+// Catches: somebody's shared trade bought past the price at which it is still that trade, or sized as if it filled at a better one.
+describe('a market order with a worst price of its own', () => {
+  it('never gets worse than that price, and its size counts from there', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab, buy({ price: '3005', size: { in: 'risk', amount: '25' } }));
+    // From 3005 to 2900 it is 105, and 5.5 of 10,000 on both sides 3.24775: 25 pays for 0.23, and loses 24.8969825.
+    expect(made.preview).toMatchObject({ worst: '3005', size: '0.23', ifStop: '-24.8969825' });
+    expect(made.words).toContain('Buy 0.23 ETH at market, at no more than 3,005.');
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+    expect([...w.held.values()].map(({ intent }) => [intent.type, intent.price, intent.amount])).toEqual([['market', '3005', '0.23']]);
+  });
+
+  it('never widens the usual bound', async () => {
+    const tab = world().tab();
+    expect((await reviewed(tab, buy({ price: '3100' }))).preview.worst).toBe('3015');
+    expect((await reviewed(tab, buy({ side: 'short', stop: '3100', price: '2990' }))).preview.worst).toBe('2990');
+  });
+
+  it('is refused once the market is past it, and when it has gone half of the way since the review', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab, buy({ price: '3005' }));
+    w.state.ask = '3002.6';
+    expect(await tab.send(made)).toMatchObject({ result: 'refused', code: 'next.price_moved' });
+    w.state.ask = '3005.1';
+    expect(await tab.review(buy({ price: '3005' }))).toMatchObject({
+      refused: 'next.past_worst',
+      words: 'ETH is at 3,005.1 now, past the worst price for this trade, 3,005.',
+    });
+    expect(await tab.review(buy({ side: 'short', stop: '3100', price: '3000' }))).toMatchObject({ refused: 'next.past_worst' });
+    for (const price of ['0', 'abc', '3005.05']) expect(await tab.review(buy({ price }))).toHaveProperty('refused');
+    expect(w.state.submits).toBe(0);
+  });
+});
+
 describe('the stop its owner asked for', () => {
   it('never leaves without it: an exchange that takes no stop with the order gets no order', async () => {
     const w = world();
@@ -681,6 +732,23 @@ describe('the stop its owner asked for', () => {
     expect(words).toContain('before fees');
     expect(words).not.toContain('fees included');
     expect(preview.ifStop).toBeNull();
+  });
+
+  it('is refused where the exchange itself would close the trade before it, whatever our own sum says', async () => {
+    const w = world();
+    const end = (value: string) =>
+      void (w.venue.preview = vi.fn(async () => ({
+        ok: true,
+        data: { venueId: 'sim', value: { perpetual: { liquidationPrice: { known: true, value } } }, asOf: new Date().toISOString() },
+      })) as never);
+    end('2950');
+    expect(await w.tab().review(buy())).toMatchObject({
+      refused: 'next.stop_past_liquidation',
+      words: 'The exchange would close this trade near 2,950, before your stop is reached.',
+    });
+    end('2850');
+    expect((await reviewed(w.tab())).preview.liquidation.after).toBe('2850');
+    expect(w.state.submits).toBe(0);
   });
 
   it('says what the whole position makes at a stop that moves, with the fees in and out', async () => {

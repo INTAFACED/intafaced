@@ -95,6 +95,12 @@ test('"what can hurt me" names the late stop, agrees with the desk, and opens th
   const bitcoin = lines(page).filter({ hasText: 'Bitcoin long' }).filter({ hasText: '50,000' });
   await expect(page.getByTestId('venue-blotter'), 'the desk’s own row says the same price').toContainText(await liquidationIn(bitcoin));
 
+  await expect(page.getByTestId('venue-blotter'), 'and the row says that its stop comes too late').toContainText('after liquidation');
+
+  const strip = page.getByTestId('venue-risk-strip');
+  await expect(strip, 'the account panel counts the late stop as none, as the answer does').toContainText('2 have no stop to count on');
+  await expect(strip.getByTestId('venue-risk-late-stop')).toHaveText('liquidation comes before the stop on BTC-PERP');
+
   await input.fill('what if btc falls 5%');
   await expect(page.getByTestId('finder-say')).toContainText('If Bitcoin falls 5%: about −$');
   await expect(row(page, 'Bitcoin long')).toBeVisible();

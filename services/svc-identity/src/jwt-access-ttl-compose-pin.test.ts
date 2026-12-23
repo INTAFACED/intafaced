@@ -35,7 +35,6 @@ describe('compose JWT_ACCESS_TTL_SECONDS for svc-identity', () => {
     expect(block).toMatch(/INTAFACED_FLAG_WAITLIST_ENABLED:\s*\$\{INTAFACED_FLAG_WAITLIST_ENABLED:-\}/);
     expect(block).toMatch(/INTAFACED_FLAG_REFERRAL_QUEUE:\s*\$\{INTAFACED_FLAG_REFERRAL_QUEUE:-\}/);
     expect(block).toMatch(/IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON:\s*\$\{IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON:-\}/);
-    expect(block).toMatch(/LEDGER_URL:\s*http:\/\/svc-ledger:4001/);
     expect(countAssignments(block, 'JWT_ACCESS_SECRET')).toBe(1);
     expect(countAssignments(block, 'JWT_ISSUER')).toBe(1);
     expect(countAssignments(block, 'JWT_AUDIENCE')).toBe(1);
@@ -49,6 +48,5 @@ describe('compose JWT_ACCESS_TTL_SECONDS for svc-identity', () => {
     expect(countAssignments(block, 'INTAFACED_FLAG_WAITLIST_ENABLED')).toBe(1);
     expect(countAssignments(block, 'INTAFACED_FLAG_REFERRAL_QUEUE')).toBe(1);
     expect(countAssignments(block, 'IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON')).toBe(1);
-    expect(countAssignments(block, 'LEDGER_URL')).toBe(1);
   });
 });

@@ -31,7 +31,6 @@ describe('identity /ready honesty — registration / waitlist env pins', () => {
   it('a blank compose pin is not reported as waitlist off', () => {
     const body = identityReadyHonesty({
       kycDocKey: '',
-      ledgerUrl: undefined,
       registrationOpen: true,
       waitlistEnabled: '',
       referralQueue: '   ',

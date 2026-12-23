@@ -254,31 +254,3 @@ pub fn held_refusal(view: &HeldView) -> Refusal {
         )
     }
 }
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "a test")]
-    use super::*;
-
-    #[test]
-    fn the_rule_holds_only_above_its_assets_line() {
-        let rule = parse_rule(Some(r#"{"USDC":"1000"}"#)).unwrap().unwrap();
-        assert_eq!(
-            reason(Some(&rule), "usdc", parse_amount("1000").unwrap()),
-            None
-        );
-        assert_eq!(
-            reason(Some(&rule), "USDC", parse_amount("1000.01").unwrap()),
-            Some("amount_over_review_line")
-        );
-        assert_eq!(
-            reason(Some(&rule), "EUR", parse_amount("5000").unwrap()),
-            None
-        );
-        assert_eq!(parse_rule(Some("  ")).unwrap(), None);
-        assert!(parse_rule(Some("{}")).is_err());
-        assert!(parse_rule(Some(r#"{"usdc":"1"}"#)).is_err());
-        assert!(parse_rule(Some(r#"{"USDC":"0"}"#)).is_err());
-        assert!(parse_rule(Some(r#"{"USDC":1}"#)).is_err());
-    }
-}

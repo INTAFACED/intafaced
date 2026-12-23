@@ -26,6 +26,14 @@
       "types": "./dist/testing/ledger-door.d.ts",
       "default": "./dist/testing/ledger-door.js"
     },
+    "./testing/own-fees": {
+      "types": "./dist/testing/own-fees.d.ts",
+      "default": "./dist/testing/own-fees.js"
+    },
+    "./testing/raw-posts": {
+      "types": "./dist/testing/raw-posts.d.ts",
+      "default": "./dist/testing/raw-posts.js"
+    },
     "./testing/saga": {
       "types": "./dist/testing/saga.d.ts",
       "default": "./dist/testing/saga.js"

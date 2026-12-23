@@ -12,9 +12,12 @@ import { barSlot } from '../shared/bar-slots';
 import { currentPreferences, savePreferences } from '../shared/preferences';
 import { Shell } from './Shell';
 import { CommandSource, useCommandValue } from '../shared/command-values';
+import { useOneClickPressed } from '../shared/one-click-press';
 import { TopSearch, useHeldSearch } from './TopSearch';
 import { useLocation } from './location';
 import { VenueOwnerContext } from '../features/trade/venue/VenueKit';
+import { TestVenueProvider } from '../features/trade/venue/venue.testkit';
+import { takeDeskAsk } from '../shared/desk-ask';
 import Activity from '../features/money/screen/Activity';
 
 const FIXED_NOW = 1_797_206_400_000;
@@ -784,6 +787,46 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     }
   });
   // Catches: a pasted address that finds nothing, or one that leaves the desk or stands where a server reads it.
+  // Catches: one-click trading offered where no switch stands, or its command doing something else than pressing that switch.
+  it('offers one-click trading only while its switch is on the screen, and presses that switch', async () => {
+    const pressed = vi.fn();
+    function Desk() {
+      useCommandValue('oneClick', 'off');
+      useOneClickPressed(pressed);
+      return null;
+    }
+    function DeskScreen({ desk }: { desk: boolean }) {
+      const held = useHeldSearch();
+      return (
+        <CommandSource.Provider value={held.setValues}>
+          {desk && <Desk />}
+          <TopSearch held={held} helpCap={4} />
+        </CommandSource.Provider>
+      );
+    }
+    const draw = (desk: boolean) =>
+      act(async () =>
+        root.render(
+          <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') }}>
+            <DeskScreen desk={desk} />
+          </TestSessionProvider>,
+        ),
+      );
+    const names = () => [...dialog()!.querySelectorAll('[role="option"]')].map((row) => row.getAttribute('aria-label'));
+    await draw(false);
+    await openViaKey();
+    await typeInFinder('one-click');
+    expect(names()).not.toContain('Turn on one-click trading');
+    await typeInFinder('');
+    await draw(true);
+    await typeInFinder('one-click');
+    expect(names()[0]).toBe('Turn on one-click trading');
+    await act(async () => {
+      searchInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    });
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(dialog()).toBeNull();
+  });
   it('opens "Can I walk away?" beside the desk, by its name or for a pasted address', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const address = `0x${'aB'.repeat(20)}`;
@@ -902,6 +945,38 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(desk.outerHTML).toBe(beforeHtml);
   });
 
+  // Catches: Enter opening Help for a market's name typed right after the page loads, because "Open Help" stood alone first and stayed the chosen row once the markets came; only the late order of two answers shows it.
+  it('puts the market that was typed before "Open Help" when the markets come late, and chooses it', async () => {
+    const world = fetcher.getMockImplementation()!;
+    let late = true;
+    fetcher.mockImplementation(async (url: string) =>
+      late && String(url).includes('venue/market-states') ? new Response('{}', { status: 503 }) : world(url),
+    );
+    const poller = createPoller({ now: () => FIXED_NOW, elapsed: () => 0 });
+    setDefaultPoller(poller);
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey();
+    await typeInFinder('sol');
+    const rows = () => [...dialog()!.querySelectorAll('[role="option"]')];
+    const chosen = () => rows().findIndex((row) => row.getAttribute('aria-selected') === 'true');
+    await vi.waitFor(() => expect(rows().map((row) => row.getAttribute('aria-label'))).toEqual(['Open Help']));
+    expect(chosen()).toBe(-1);
+    expect(dialog()!.textContent).toContain('Markets can’t be searched right now');
+    expect(dialog()!.textContent).not.toContain('No results');
+
+    late = false;
+    await act(async () => poller.refresh('venue-market-states'));
+    await vi.waitFor(() => expect(rows().length).toBeGreaterThan(1));
+    expect(rows()[0]!.getAttribute('aria-label')).toBe('SOL-PERP');
+    expect(chosen()).toBe(0);
+  });
+
   // Catches: a search that finds nothing without saying so in words a screen reader announces, or our example sentences listed as if they were results, so pressing a "result" goes nowhere.
   it('says plainly that nothing was found, and offers sentences to try beside the results', async () => {
     await act(async () => {
@@ -976,13 +1051,12 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(footBlocks.at(-1)).toContain('flex-wrap: nowrap');
   });
 
-  // Catches: an address or a seed phrase asked of the help search, or kept among the recent searches, because only the reader knows its shape.
-  it('keeps an address and a seed phrase out of the help search and the recent searches', async () => {
+  // Catches: an address or a seed phrase kept among the recent searches, because only the reader knows its shape.
+  it('keeps an address and a seed phrase out of the recent searches', async () => {
     const press = (key: string) =>
       act(async () => {
         searchInput().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
       });
-    const asked = () => fetcher.mock.calls.map(([url]) => decodeURIComponent(String(url))).filter((url) => url.includes('searchKb'));
     await act(async () => {
       root.render(
         <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
@@ -1004,13 +1078,6 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
       await settle();
       expect(dialog()?.textContent).toContain(says);
     }
-    expect(asked()).toEqual([]);
-    await typeInFinder('withdraw');
-    await settle();
-    expect(
-      asked().some((url) => url.includes('withdraw')),
-      'a question does reach the help search',
-    ).toBe(true);
     for (const secret of secrets) {
       await typeInFinder(secret);
       await settle();
@@ -1052,5 +1119,117 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     await settle(() => expect(dialog()!.textContent).toContain('Connect your trading wallet'));
     await typeInFinder('scalpx');
     await settle(() => expect(dialog()!.textContent).toContain('No results for "scalpx"'));
+  });
+
+  // Catches: a line kept under a page's own name, so that the page can't be found by its name any more.
+  it('keeps no line under the name of a page, and shows the page beside a word that was kept before', async () => {
+    const line = 'long btc risk $200 stop 90000 target 2r';
+    const settle = (check: () => void) =>
+      vi.waitFor(async () => {
+        await act(async () => undefined);
+        check();
+      });
+    const rows = () => [...dialog()!.querySelectorAll<HTMLElement>('.finder-results [role="option"]')].map((row) => row.textContent ?? '');
+    localStorage.setItem('intafaced.search.words.v1', JSON.stringify([['money', line]]));
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness helpCap={null} />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey();
+    for (const name of ['money', 'portfolio', 'settings', 'home', 'help']) {
+      await typeInFinder(`save ${line} as ${name}`);
+      await settle(() => expect([name, dialog()!.textContent]).toEqual([name, expect.stringContaining('already means something')]));
+      expect(rows().join()).not.toContain('Save as');
+    }
+    await typeInFinder('money');
+    await settle(() => expect(dialog()!.textContent).toContain('Connect your trading wallet'));
+    expect(rows().some((row) => row.includes('Money'))).toBe(true);
+  });
+
+  describe('Enter on a line whose price is still being read', () => {
+    const LINE = 'long eth risk $20 stop 3000';
+    const read = <T,>(value: T) => ({ data: value, failure: null, reload: () => undefined });
+    const dated = <T,>(value: T) => read({ asOf: '2026-12-14T00:00:00.000Z', value });
+    const known = (value: string) => ({ known: true, value });
+    const ETH = {
+      ...venueMarket('ETH-PERP', 'ETH'),
+      mark: known('3412'),
+      orderTypes: ['market', 'limit'],
+      makerFeeBps: known('1'),
+      takerFeeBps: known('3'),
+    };
+    async function draw(book: { bid: string; ask: string } | null) {
+      await act(async () =>
+        root.render(
+          <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') }}>
+            <TestVenueProvider
+              owner={'0x' + 'ab'.repeat(20)}
+              account={{ balances: dated([]), positions: dated([]), openOrders: dated([]), fills: dated([]) }}
+              read={(_load: unknown, key: string | null) => {
+                if (key === 'venue-markets') return dated([ETH]);
+                if (key?.startsWith('best:') && book) return read({ ...dated(book).data, slippageCapBps: known('50') });
+                return read(null);
+              }}
+            >
+              <SearchHarness helpCap={null} />
+            </TestVenueProvider>
+          </TestSessionProvider>,
+        ),
+      );
+      await act(async () => undefined);
+    }
+    const says = () => dialog()?.querySelector('[data-testid="finder-say"]')?.textContent ?? '';
+    const press = (key: string) =>
+      act(async () => void searchInput().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+    beforeEach(async () => {
+      const world = fetcher.getMockImplementation()!;
+      const status = {
+        enabled: true,
+        available: true,
+        venue: { id: 'venue-1', displayName: 'Primary venue', proofLevel: 'simulator' },
+        test: false,
+        chainId: 1,
+        builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0' },
+      };
+      fetcher.mockImplementation(async (url: string, init?: RequestInit) =>
+        String(url).includes('/venue/status') ? json(status) : world(url, init),
+      );
+      takeDeskAsk();
+      await draw(null);
+      await openViaKey();
+      await typeInFinder(LINE);
+      await vi.waitFor(async () => {
+        await act(async () => undefined);
+        expect(says()).toContain('Reading the price');
+      });
+    });
+
+    // Catches: an Enter pressed right after typing that is lost without a word, on every market whose price the desk hasn't read yet.
+    it('goes on by itself when the price is here, once', async () => {
+      await press('Enter');
+      await press('Enter');
+      expect(says()).toContain('This goes on by itself');
+      expect(takeDeskAsk()).toBeNull();
+      await draw({ bid: '3411', ask: '3412' });
+      expect(takeDeskAsk()).toMatchObject({ kind: 'order', symbol: 'ETH-PERP', side: 'buy', risk: '20', byKey: true });
+      expect(dialog()).toBeNull();
+    });
+
+    // Catches: that same Enter opening the review of a line that was changed since, or of one with a question still to answer.
+    it.each([
+      ['a changed line', () => typeInFinder('long eth risk $20 stop 3300')],
+      ['the same line, changed and put back', async () => (await typeInFinder(`${LINE}0`), typeInFinder(LINE))],
+      ['a line left with the arrow key', () => press('ArrowDown')],
+      ['a line that turned into a question', () => typeInFinder('long eth 3000')],
+    ])('never acts for %s', async (_name, change) => {
+      await press('Enter');
+      await change();
+      await draw({ bid: '3411', ask: '3412' });
+      expect(takeDeskAsk()).toBeNull();
+      expect(dialog()).not.toBeNull();
+    });
   });
 });

@@ -9,7 +9,6 @@ import { founderTotp, makeContext, stackFounderScopes } from '../../../../toolin
 import { LOCAL_TEST_DEVICE_KEY } from '../../../../tooling/scripts/local-test-device.mjs';
 import { FOUNDER_VAULT_NAME, foundersEnrolled } from '../../../../tooling/scripts/local-test-founders.mjs';
 import { localStackState, stackCustodyLayer } from '../../../../tooling/scripts/local-test-state.mjs';
-import { MARKET_OFF_CUSTODY_OFF } from '../../../../tooling/scripts/local-test-market.mjs';
 import { deviceCodesMailedTo, OUTBOX_NAME } from '../../../../tooling/scripts/local-test-entry.mjs';
 import {
   HOME_NOTICE_TITLE,
@@ -162,19 +161,10 @@ test(`${J} #1 the tester profile starts healthy services, and its seed service r
   const started = Object.keys(marker.ports)
     .filter((name) => name !== 'natsMonitor')
     .map((name) => (PLAIN.includes(name) ? name : `svc-${name}`));
-  // Two rows are not ports of the marker: the TEST chain (when anvil is found) and the TEST market maker. Their health
-  // is still checked below.
-  const NOT_PORTS = ['chain', 'market-maker'];
-  expect(names.filter((name) => !NOT_PORTS.includes(name)).sort()).toEqual([...started].sort());
-  // The TEST market maker quotes on our own order book, which is off with custody off (the launch build's switch), so a
-  // custody-off stack never starts it and its row says exactly that; custody on it runs and answers ok.
+  // One row is not a port of the marker: the TEST chain (when anvil is found). Its health is still checked below.
+  expect(names.filter((name) => name !== 'chain').sort()).toEqual([...started].sort());
   const custodyOff = stackCustodyLayer(STATE) === 'off';
-  const healthy = (name) =>
-    name === 'market-maker' && custodyOff
-      ? exactly(MARKET_OFF_CUSTODY_OFF)
-      : ADAPTERS.includes(name) && name !== 'test-wallet-provider'
-        ? /^(ok|off)\b/
-        : /^ok\b/;
+  const healthy = (name) => (ADAPTERS.includes(name) && name !== 'test-wallet-provider' ? /^(ok|off)\b/ : /^ok\b/);
   for (const [name, health] of rows) expect(health, `${name} health`).toMatch(healthy(name));
 
   // The tester profile's seed service: off unless asked, it runs the founder step (enrol the local test pair, pin it
@@ -238,12 +228,12 @@ test(`${J} #1 the tester profile starts healthy services, and its seed service r
     expect(out).toContain(`  notice  ${HOME_NOTICE_TITLE}  published`);
     expect(out).toContain(`  inbox  1 transfer-received row  ${founder}`);
   }
-  // The rooms the seed fills, each once: Earn's pools, Loans' products, the house inventory, the P2P method and Home.
+  // The rooms the seed fills, each once: Earn's pools, the house inventory, the P2P method and Home.
   const rooms = custodyOff ? SEEDED_ROOMS_CUSTODY_OFF : SEEDED_ROOMS;
   expect(sections(report.out)).toEqual(rooms);
   const before = withoutClock(report.out);
 
-  // A second run of the same entrypoint makes nothing new in any seeded room: apply creates no pool or product, the house
+  // A second run of the same entrypoint makes nothing new in any seeded room: apply creates no pool, the house
   // postings, the venue deposit, the partner pay-ins and founder b's payment are keyed on their business keys, the wallet
   // is funded only while it holds no TEST ETH, and the notice is still open, so `home` skips it. status then reads every
   // room exactly as before.
@@ -254,11 +244,10 @@ test(`${J} #1 the tester profile starts healthy services, and its seed service r
     { timeout: 7 * 60_000 },
   );
   expect(again.status, again.out).toBe(0);
-  // Custody off, apply says it loads neither, by the seed's own words.
+  // Custody off, apply says it loads none, by the seed's own words.
   const createdNone = (room) =>
     custodyOff ? exactly(`${room}: ${CUSTODY_OFF_SEED}`, 'm') : new RegExp(`^${room}: created 0, skipped \\d+$`, 'm');
   expect(again.out).toMatch(createdNone('earn pools'));
-  expect(again.out).toMatch(createdNone('loan products'));
   expect(again.out).toContain(`home notice: ${HOME_NOTICE_TITLE} skipped`);
   expect(again.out).toContain(`home wallet: ${wallet.address} on the TEST chain, already funded`);
   expect(again.out).toContain(`home inbox: 1 transfer-received row for ${founder}`);

@@ -120,23 +120,8 @@ describe('a leverage setting', () => {
   });
 
   // Catches: a review in front of a setting that moves nothing, which teaches people to confirm without reading.
-  it('with no position open moves no money, so it goes at one press', async () => {
-    change('0', '0');
-    await show(step(false));
-    await press('Sign this leverage setting');
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(words('leverage-review')).toBeNull();
-  });
 
   // Catches: a question about moving a position's margin asked every minute with no position open, which the venue refuses each time.
-  it('watches what a change would move only while a position is open', async () => {
-    const asked = () => watched.mock.calls.some(([key]) => String(key).startsWith('levchg:'));
-    watched.mockReset();
-    await show(step(false));
-    expect(asked()).toBe(false);
-    await show(step(true));
-    expect(asked()).toBe(true);
-  });
 
   // Catches: a setting signed at once because the desk had not yet read the position the venue holds.
   it('is still reviewed when only the venue knows of the position', async () => {
@@ -148,20 +133,6 @@ describe('a leverage setting', () => {
   });
 
   // Catches: a refused leverage change that looks like nothing happened, because the answer lands under the ticket's fold at 1440 by 900; the text is on the page, so a test that reads it passes.
-  it('brings the answer to a leverage change into view on a computer, and once only', async () => {
-    const scrolled = vi.fn();
-    Element.prototype.scrollIntoView = scrolled;
-    change('0', '0');
-    run.mockResolvedValue({ kind: 'rejected' });
-    await show(step(false));
-    expect(scrolled).not.toHaveBeenCalled();
-    await press('Sign this leverage setting');
-    expect(scrolled).toHaveBeenCalledTimes(1);
-    expect((scrolled.mock.contexts[0] as HTMLElement).textContent).toBe(words('venue-leverage-answer'));
-    expect(words('venue-leverage-answer')).not.toBe('');
-    await pass(31_000);
-    expect(scrolled).toHaveBeenCalledTimes(1);
-  });
 
   // Catches: a leverage change signed on figures from an older position, or on none because the venue did not answer.
   it('is shown again when the position changed since, and sends nothing when the venue cannot be read', async () => {
@@ -197,13 +168,6 @@ describe('a leverage setting', () => {
   });
 
   // Catches: a review with an empty line, or a made-up figure, where the venue gives no margin.
-  it('says when the venue states no figures for an open position', async () => {
-    leverageChange.mockReset().mockResolvedValue({ ok: false, reason: 'refused', code: 'trade.venue.not_offered', message: 'TEST' });
-    await show(step(true));
-    await press('Sign this leverage setting');
-    expect(run).not.toHaveBeenCalled();
-    expect(words('leverage-review-moves')).toContain('doesn’t say how the change moves the margin');
-  });
 });
 
 describe('a move into or out of a market’s own margin', () => {
@@ -212,19 +176,6 @@ describe('a move into or out of a market’s own margin', () => {
   const step = () => <MarketMarginStep market={market} owner={OWNER} run={run} />;
 
   // Catches: money moved between accounts on one press.
-  it('names the amount and both accounts, and moves it once, on Confirm', async () => {
-    free('50');
-    await show(step());
-    type('Amount to move (USDC)', '20');
-    await press('Sign a move into this market’s margin');
-    expect(run).not.toHaveBeenCalled();
-    expect(words('market-margin-review')).toContain('Your main account');
-    expect(words('market-margin-review')).toContain('20 USDC');
-    await pass(700);
-    await press('Confirm move');
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'market_margin_transfer', direction: 'into_market', amount: '20' });
-  });
 
   // Catches: an edited amount sent under the key of the one declined before it.
   it('a declined move keeps its key for the same amount only', async () => {

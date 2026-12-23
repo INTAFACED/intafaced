@@ -25,6 +25,7 @@ export {
   readAlertQuota,
   setPriceAlertActive,
   updatePriceAlert,
+  waitReviewOpens,
   WAITS_CHANGED,
 } from './screen/notify-api';
 export { ALERT_FIRED_HERE } from './screen/alert-popups';

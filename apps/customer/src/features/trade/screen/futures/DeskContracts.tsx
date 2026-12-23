@@ -37,6 +37,8 @@ import { deskCopy } from './desk-copy';
 import { TicketPreview } from './TicketPreview';
 import { EntryExits } from './EntryExits';
 import { FiredExits } from './FiredExits';
+import { BEFORE_WALLET } from './access-draft';
+import { KeptOrder } from './KeptOrder';
 import type { TicketFill } from './VenueTicket';
 import { limitTimeInForce, ticketTimeInForce, useDeskView, type DeskEvents } from './desk-view';
 import type { AccountNow, ChartLayers, DeskFrame } from './desk-parts';
@@ -317,6 +319,7 @@ export function Contracts({
               {unlistedNotice}
               {entryExits}
               {owner && desktop ? <FiredExits owner={owner} /> : null}
+              {desktop ? <KeptOrder owner={owner ?? BEFORE_WALLET} venue={status.venue} symbol={market.symbol} /> : null}
             </>
           ),
           listing,

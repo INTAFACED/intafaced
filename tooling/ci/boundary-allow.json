@@ -42,11 +42,6 @@
       "reason": "delivery dedupe key for a verification message, derived from the code expiry stored on the target row; not a ledger key"
     },
     {
-      "rule": "M-entries",
-      "file": "services/svc-pay/src/portal-reads/statement.ts",
-      "reason": "merchant statement line for display, built from ledger reads; posts nothing"
-    },
-    {
       "rule": "R-host",
       "file": "packages/config/src/beta-posture.ts",
       "reason": "names it to refuse it: a beta that points at a mainnet host does not start"

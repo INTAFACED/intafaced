@@ -352,6 +352,12 @@ export interface Change {
   note?: string;
 }
 
+/**
+ * How long the account would have lasted, now and with the draft: run through the real days after each of the last `of` days, it is the
+ * day by which half of those runs had lost a tenth of the money to liquidations. `over`: fewer than half had. Null: nothing is open.
+ */
+export interface Lasts { now: { days: number; over: boolean } | null; after: { days: number; over: boolean } | null; of: number }
+
 /** What could hurt this person, worst first. Arithmetic only, no guess. `fix` is one step away from its review. */
 export interface Danger {
   /** `weekend`: its price from outside pauses. `away`: something of yours works only while a page is open. */
@@ -427,7 +433,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       side: Side;
       size: Size;
       kind: 'market' | 'limit';
-      price?: Dec; // for a limit
+      /** For a limit. On a market order: the worst price it may get, where that has to be nearer than the usual bound (`slip`). */
+      price?: Dec;
       leverage?: Dec;
       stop: Dec | 'none';
       target: Dec | 'none';
@@ -708,6 +715,8 @@ export interface Plug {
   preview(draft: Draft): Preview;
   /** With `after`, as if that draft had gone through: while an order is being looked at, it is exactly what can hurt. */
   whatIf(prices: Readonly<Record<MarketId, Dec>>, after?: Draft | null): WhatIf;
+  /** What is there already, never a wait. Null: too little of the past is known. */
+  lasts?(draft: Draft): Lasts | null;
   /** The free money in each of these markets now, for a list. Cheap enough for forty rows at every price. `side` is long when absent. */
   fits?(markets: readonly MarketId[], leverage: Dec, side?: Side): readonly Fit[];
   /** Null: too little is known, or it is less than one step of the market. `since` is the opening time of one of that step's candles. Cheap. */
@@ -756,4 +765,6 @@ export interface Plug {
   waits?: import('./plug/waits.ts').Waits;
   /** What stands at the exchange when the last page closes, and what doesn't. */
   leaving?: Live<import('./plug/waits.ts').Leaving>;
+  /** A trade that somebody shared, and a link to one of the own ones: `plug/shared.ts`. */
+  shared?: import('./plug/shared.ts').Shared;
 }

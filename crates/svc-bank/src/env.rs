@@ -1,8 +1,6 @@
 use std::collections::BTreeMap;
 
-use service_kit::env::{
-    EnvError, Fields, REQUIRED_STRING, ServiceName, coerce_int, one_of, url_field,
-};
+use service_kit::env::{EnvError, Fields, ServiceName, coerce_int, one_of, url_field};
 use service_kit::json::Json;
 use service_kit::schema::js_trim;
 
@@ -45,16 +43,10 @@ const OFF_WORDS: [&str; 4] = ["0", "false", "off", "no"];
 const ON_WORDS: [&str; 4] = ["1", "true", "on", "yes"];
 
 const CARD_ISSUER: [&str; 2] = ["none", "card-sim"];
-const RAMP: [&str; 2] = ["none", "crypto-ledger"];
 const OFF_TEST: [&str; 2] = ["off", "test"];
 const ONRAMP_RATES: [&str; 2] = ["none", "ramp-sim"];
-const PAYOUT: [&str; 2] = ["none", "payout-sim"];
-const PAYROLL: [&str; 2] = ["none", "payroll-sim"];
 const ONRAMP: [&str; 2] = ["none", "payin-sim"];
 const STEP_UP: [&str; 2] = ["off", "required"];
-const BILL_READER: [&str; 2] = ["off", "test-lines"];
-const GLOBAL: [&str; 2] = ["none", "global-sim"];
-const DD_SCHEME: [&str; 2] = ["none", "dd-sim"];
 
 fn step_up_money_out(raw: Option<&str>, raw_app_env: Option<&str>) -> Result<String, String> {
     let dev_or_test = matches!(raw_app_env, Some("dev" | "test"));
@@ -83,13 +75,6 @@ fn digits_in_range(raw: &str, min: u64, max: u64) -> Option<u64> {
         return None;
     }
     t.parse::<u64>().ok().filter(|v| (min..=max).contains(v))
-}
-
-fn stranger_hold_days(raw: &str) -> bool {
-    let t = js_trim(raw);
-    (1..=3).contains(&t.len())
-        && t.bytes().all(|b| b.is_ascii_digit())
-        && t.parse::<u16>().is_ok_and(|d| (1..=365).contains(&d))
 }
 
 struct Out<'a, 'b> {
@@ -178,19 +163,6 @@ impl Out<'_, '_> {
                 .and_then(|v| i64::try_from(v).ok())
                 .map(Json::int)
                 .ok_or_else(|| message.to_owned()),
-        };
-        self.checked(key, v);
-    }
-
-    fn statement_jobs(&mut self, key: &str, min: u64, max: u64) {
-        let v = match self.f.blank(key) {
-            None => Ok(Json::Null),
-            Some(raw) => digits_in_range(raw, min, max)
-                .and_then(|v| i64::try_from(v).ok())
-                .map(Json::int)
-                .ok_or_else(|| {
-                    format!("{key} must be an integer {min}–{max}, or empty to leave background exports off")
-                }),
         };
         self.checked(key, v);
     }
@@ -288,48 +260,16 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     o.url("PAY_URL", None);
     o.string("TOKEN_ASSET_ID", "IFC");
     o.switch("SCHEDULED_TRANSFERS_ENABLED", true);
-    o.switch("BANK_DD_COLLECTIONS_ENABLED", true);
-    o.switch("INTEREST_ACCRUAL_ENABLED", true);
     o.batch("TRANSFER_BATCH_SIZE", 1, 10_000, true);
     o.url("TRADE_URL", Some("http://localhost:4004"));
-    match o.f.get("LOAN_QUOTE_ASSET_ID") {
-        None => o.issue("LOAN_QUOTE_ASSET_ID", REQUIRED_STRING),
-        Some(raw) if js_trim(raw).is_empty() => o.issue(
-            "LOAN_QUOTE_ASSET_ID",
-            "Too small: expected string to have >=1 characters",
-        ),
-        Some(raw) => o.set("LOAN_QUOTE_ASSET_ID", Json::str(js_trim(raw))),
-    }
-    o.switch("LOAN_ACCRUAL_ENABLED", true);
-    o.switch("BANK_LOANS_ENABLED", true);
-    o.switch("LOAN_RISK_SWEEP_ENABLED", false);
-    o.batch("LOAN_SWEEP_BATCH_SIZE", 1, 10_000, true);
     o.choice("BANK_CARD_ISSUER", &CARD_ISSUER, "none");
     o.switch("BANK_CARDS_ENABLED", true);
-    o.choice("BANK_RAMP_MODE", &RAMP, "none");
     o.choice("BANK_TEST_PARTNER", &OFF_TEST, "off");
     o.opt_string("BANK_TEST_PARTNER_LABEL");
     o.choice("BANK_TAX_EFFECTS", &OFF_TEST, "off");
-    let custody = match o.f.get("LEDGER_CUSTODY_LAYER") {
-        None => Ok("off".to_owned()),
-        Some(raw) => match js_trim(raw).to_lowercase().as_str() {
-            "" | "off" => Ok("off".to_owned()),
-            "on" => Ok("on".to_owned()),
-            _ => Err(format!(
-                "LEDGER_CUSTODY_LAYER must be \"on\" or \"off\", got \"{raw}\""
-            )),
-        },
-    };
-    o.checked("LEDGER_CUSTODY_LAYER", custody.map(Json::String));
     o.choice("BANK_ONRAMP_RATES", &ONRAMP_RATES, "none");
     o.opt_string("BANK_ONRAMP_SIM_JSON");
-    o.choice("BANK_PAYOUT_PARTNER", &PAYOUT, "none");
-    o.opt_string("BANK_PAYOUT_SIM_JSON");
-    o.opt_string("BANK_PAYOUT_SIM_RECORDS_DIR");
-    o.choice("BANK_PAYROLL_PARTNER", &PAYROLL, "none");
     for k in [
-        "BANK_PAYROLL_SIM_RECORDS_DIR",
-        "BANK_DIRECT_DEPOSIT_REVERSAL_DAYS",
         "BANK_TEST_CASH_LEG_RATES",
         "BANK_TEST_CASH_LEG_VENUE_URL",
         "BANK_TEST_PAY_IN_RPC_URL",
@@ -351,46 +291,8 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     let step_up = step_up_money_out(o.f.get("BANK_STEP_UP_MONEY_OUT"), raw_app_env);
     o.checked("BANK_STEP_UP_MONEY_OUT", step_up.map(Json::String));
     o.opt_string("BANK_PERSONAL_SEND_REVIEW_JSON");
-    o.opt_string("BANK_REQUEST_REMIND_POLICY_JSON");
-    if let Some(raw) = o.f.get("BANK_STRANGER_HOLD_DAYS") {
-        if js_trim(raw).is_empty() || stranger_hold_days(raw) {
-            o.set("BANK_STRANGER_HOLD_DAYS", Json::str(raw));
-        } else {
-            o.issue(
-                "BANK_STRANGER_HOLD_DAYS",
-                "BANK_STRANGER_HOLD_DAYS must be a whole number of days from 1 to 365, or blank",
-            );
-        }
-    }
-    let custody_on =
-        o.f.get("LEDGER_CUSTODY_LAYER")
-            .is_some_and(|raw| js_trim(raw).eq_ignore_ascii_case("on"));
-    match o.f.blank("BANK_MARGIN_WARNING_LTV_BPS") {
-        None => o.set("BANK_MARGIN_WARNING_LTV_BPS", Json::Null),
-        Some(_) if !custody_on => o.issue(
-            "BANK_MARGIN_WARNING_LTV_BPS",
-            "BANK_MARGIN_WARNING_LTV_BPS must stay blank: Home lists a loan nearing its margin call only with the \
-             custodial layer on (LEDGER_CUSTODY_LAYER on, J-home-ia-01 #7, Later)",
-        ),
-        Some(raw) => {
-            let v = coerce_int(raw, Some((1, false)), Some(9_999))
-                .map(Json::int)
-                .map_err(|_| {
-                    "BANK_MARGIN_WARNING_LTV_BPS must be a whole number of basis points from 1 to 9999, or blank"
-                        .to_owned()
-                });
-            o.checked("BANK_MARGIN_WARNING_LTV_BPS", v);
-        }
-    }
     for k in [
         "BANK_OFFRAMP_COOLING_HOURS",
-        "BANK_PAYEE_COOLING_HOURS",
-        "BANK_SCHEDULE_EDIT_CUTOFF_MINUTES",
-        "BANK_GLOBAL_HOLD_CANCEL_HOURS",
-        "BANK_GLOBAL_REFUND_FEE",
-        "BANK_LOAN_PAYOFF_FEE",
-        "BANK_LOAN_ORIGINATION_FEE_BPS",
-        "BANK_LOAN_PAYOFF_WINDOW_MINUTES",
         "BANK_ADDRESS_BOOK_CAP",
         "BANK_DESTINATION_SANCTIONS",
         "BANK_DEPOSIT_ADDRESS_CAP",
@@ -400,53 +302,24 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
         "BANK_WALLET_PROOF_VALID_DAYS",
         "BANK_ACCOUNT_DETAILS_CURRENCIES",
         "BANK_ELIGIBILITY_JSON",
-        "BANK_ACCOUNT_TERMS_JSON",
-        "BANK_PLANS_JSON",
-        "BANK_DORMANCY_RULES_JSON",
-        "BANK_FEE_SCHEDULE_JSON",
-        "BANK_CARD_PROGRAMME_JSON",
-        "BANK_CARD_CASHBACK_RATES_JSON",
     ] {
         o.opt_string(k);
     }
-    o.choice("BANK_CARD_SIM_CASHBACK", &OFF_TEST, "off");
     for k in [
+        "BANK_CARD_PROGRAMME_JSON",
+        "BANK_CARD_CASHBACK_RATES_JSON",
         "BANK_CARD_SIM_PARTNER_JSON",
         "BANK_CARD_SPEND_ASSETS",
-        "BANK_CARD_PIN_TRY_LIMIT",
-        "BANK_CARD_3DS_TRY_LIMIT",
-        "BANK_CARD_DISPUTE_CAP_JSON",
-        "BANK_CARDHOLDER_SANCTIONS",
-        "BANK_EARN_RISK_WORDING_JSON",
-        "BANK_BLOCKED_REGION_NOTICE",
-        "BANK_ONBOARDING_REQUIREMENTS_JSON",
-        "BANK_INFO_REQUEST_UPLOAD_JSON",
-        "BANK_REOPEN_WINDOW_DAYS",
         "BANK_ACCOUNT_CURRENCIES",
         "BANK_SPACE_LIMIT",
         "BANK_SPACE_UNLOCK_WAIT_HOURS",
         "BANK_INCOME_SORTER_MIN_CREDIT",
         "BANK_SHARED_POT_INVITE_MINUTES",
-        "BANK_BUSINESS_INVITE_MINUTES",
     ] {
         o.opt_string(k);
     }
-    o.choice("BANK_BILL_READER", &BILL_READER, "off");
     o.opt_string("BANK_SHARED_POT_PEOPLE_CAP");
-    o.opt_string("BANK_SEND_FIELD_RULES_JSON");
-    o.choice("BANK_GLOBAL_PARTNER", &GLOBAL, "none");
-    o.opt_string("BANK_GLOBAL_SIM_JSON");
-    o.choice("BANK_DD_SCHEME", &DD_SCHEME, "none");
-    for k in [
-        "BANK_DD_SIM_JSON",
-        "BANK_PAYEE_CONTROLS_JSON",
-        "BANK_PROOF_LIMITS_JSON",
-        "BANK_EXCHANGE_ALLOWANCE_JSON",
-    ] {
-        o.opt_string(k);
-    }
     o.switch("AUTO_INVEST_ENABLED", true);
-    o.batch("CONVERT_MARKETS_LIMIT", 1, 500, false);
     o.recovery(
         "BANK_RECOVERY_JOBS_INTERVAL_MS",
         60_000,
@@ -461,9 +334,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
         1_000,
         "BANK_RECOVERY_JOBS_BATCH_LIMIT must be an integer 1–1000, or empty to disable",
     );
-    o.statement_jobs("BANK_STATEMENT_JOBS_INTERVAL_MS", 500, 3_600_000);
-    o.statement_jobs("BANK_STATEMENT_JOBS_LEASE_MS", 1_000, 3_600_000);
-    o.opt_string("BANK_STATEMENT_JOBS_TEST_RENDER_HOLD_MS");
     o.opt_string("BANK_ACTIVITY_TEST_FAULT");
     let json = Json::Object(std::mem::take(&mut o.json));
     f.finish()?;
@@ -491,8 +361,6 @@ pub(crate) fn test_env(extra: &[(&str, &str)]) -> BankEnv {
         ),
         ("DATABASE_POOL_MAX", "4"),
         ("TRANSFER_BATCH_SIZE", "200"),
-        ("LOAN_QUOTE_ASSET_ID", "USDC"),
-        ("LOAN_SWEEP_BATCH_SIZE", "100"),
     ]
     .iter()
     .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
@@ -642,7 +510,7 @@ mod tests {
     }
 
     #[test]
-    fn a_money_switch_stops_on_every_word_for_off_and_the_loan_sweep_runs_only_on_a_yes() {
+    fn a_money_switch_stops_on_every_word_for_off() {
         let flag = |key: &str, word: Option<&str>| {
             let mut extra = vec![("BANK_STEP_UP_MONEY_OUT", "required")];
             extra.extend(word.map(|w| (key, w)));
@@ -650,10 +518,6 @@ mod tests {
         };
         for key in [
             "SCHEDULED_TRANSFERS_ENABLED",
-            "BANK_DD_COLLECTIONS_ENABLED",
-            "INTEREST_ACCRUAL_ENABLED",
-            "LOAN_ACCRUAL_ENABLED",
-            "BANK_LOANS_ENABLED",
             "BANK_CARDS_ENABLED",
             "AUTO_INVEST_ENABLED",
         ] {
@@ -663,22 +527,10 @@ mod tests {
                 assert_eq!(flag(key, Some(off)), Some(Json::Bool(false)), "{key} {off}");
             }
         }
-        for (word, on) in [
-            (None, false),
-            (Some("maybe"), false),
-            (Some("YES"), true),
-            (Some("1"), true),
-        ] {
-            assert_eq!(
-                flag("LOAN_RISK_SWEEP_ENABLED", word),
-                Some(Json::Bool(on)),
-                "{word:?}"
-            );
-        }
     }
 
     #[test]
-    fn a_partner_or_custody_word_the_bank_does_not_know_refuses_the_start() {
+    fn a_partner_word_the_bank_does_not_know_refuses_the_start() {
         let refused = |key: &str, word: &str| {
             load(&prod_source(&[
                 ("BANK_STEP_UP_MONEY_OUT", "required"),
@@ -688,19 +540,12 @@ mod tests {
             .message
         };
         for key in [
-            "LEDGER_CUSTODY_LAYER",
-            "BANK_RAMP_MODE",
             "BANK_CARD_ISSUER",
-            "BANK_PAYOUT_PARTNER",
-            "BANK_PAYROLL_PARTNER",
             "BANK_ONRAMP_PARTNER",
-            "BANK_GLOBAL_PARTNER",
-            "BANK_DD_SCHEME",
             "BANK_TEST_PARTNER",
         ] {
             assert!(refused(key, "true").contains(key), "{key}");
         }
-        assert!(refused("BANK_STRANGER_HOLD_DAYS", "0").contains("from 1 to 365"));
     }
 
     #[test]
@@ -718,50 +563,6 @@ mod tests {
                 let err = load(&m).unwrap_err();
                 assert!(err.message.contains(LOCAL_TEST_FIXTURE_REFUSE_CODE));
             }
-        }
-    }
-
-    // Catches: a margin warning level taken with the custodial layer off (Home warning about loans launch never makes) or a
-    // fraction or out-of-range number loaded as basis points; the env parity golden holds only one refused case, and the
-    // type of the setting (Option<i64>) cannot say which layer may set it.
-    #[test]
-    fn a_margin_warning_level_loads_only_with_the_custodial_layer_on_and_only_as_basis_points() {
-        let level = |extra: &[(&str, &str)]| {
-            load(&prod_source(
-                &[&[("BANK_STEP_UP_MONEY_OUT", "required")], extra].concat(),
-            ))
-            .map(|e| e.int("BANK_MARGIN_WARNING_LTV_BPS"))
-        };
-        assert_eq!(level(&[]).unwrap(), None);
-        assert_eq!(
-            level(&[
-                ("LEDGER_CUSTODY_LAYER", "on"),
-                ("BANK_MARGIN_WARNING_LTV_BPS", " 7000 ")
-            ])
-            .unwrap(),
-            Some(7000)
-        );
-        for raw in ["0", "10000", "70.5", "abc"] {
-            let err = level(&[
-                ("LEDGER_CUSTODY_LAYER", "on"),
-                ("BANK_MARGIN_WARNING_LTV_BPS", raw),
-            ])
-            .unwrap_err();
-            assert!(
-                err.message.contains("from 1 to 9999"),
-                "{raw}: {}",
-                err.message
-            );
-        }
-        for custody in [None, Some("off")] {
-            let mut extra = vec![("BANK_MARGIN_WARNING_LTV_BPS", "7000")];
-            extra.extend(custody.map(|c| ("LEDGER_CUSTODY_LAYER", c)));
-            assert!(
-                level(&extra)
-                    .unwrap_err()
-                    .message
-                    .contains("custodial layer on")
-            );
         }
     }
 }

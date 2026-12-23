@@ -6,7 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { verifyAccessToken } from '@intafaced/auth';
 import type { Context, SamePersonActionType } from '@intafaced/contracts';
-import { agentLimitsStepUpFields } from '@intafaced/contracts/agent-limits-step-up';
+import { agentLimitsStepUpFields, ownAgentLimitsStepUpFields } from '@intafaced/contracts/agent-limits-step-up';
 import { doorForScope } from '@intafaced/contracts/customer-step-up';
 import {
   DEVICE_KEY_STEP_UP_PURPOSE,
@@ -77,7 +77,6 @@ function flip(signature: HybridSignature, half: 'mldsa' | 'p256'): HybridSignatu
 }
 
 const FIELDS: Record<keyof typeof DEVICE_SIGNED_ACTIONS, Record<string, string>> = {
-  'bank.step_up.ramps.setWithdrawDestination': { kind: 'crypto', ref: '0x1111111111111111111111111111111111111111' },
   'pay.step_up.payoutDestination.set': {
     merchantId: 'm-1',
     railId: 'rail-1',
@@ -99,6 +98,11 @@ const FIELDS: Record<keyof typeof DEVICE_SIGNED_ACTIONS, Record<string, string>>
     '33333333-3333-4333-8333-333333333333',
     { cap: '200', maxDailyLoss: '25' },
     { maxDailyLoss: '50' },
+  ),
+  'agents.step_up.own.limits': ownAgentLimitsStepUpFields(
+    '77777777-7777-4777-8777-777777777777',
+    { perSessionCap: '5' },
+    { perSessionCap: '10' },
   ),
   'identity.step_up.trusted_device_approve': { flowId: '66666666-6666-4666-8666-666666666666' },
   'identity.step_up.recovery_key_change': { change: 'add', target: 'a'.repeat(64), clientRequestId: 'r-1' },

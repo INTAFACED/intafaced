@@ -149,6 +149,20 @@ impl FakeLedger {
     fn set(&self, available: Amount) {
         self.0.lock().unwrap().available = available;
     }
+    fn take(&self, charge_key: &str, amount: Amount) -> bool {
+        self.1.pass();
+        let mut b = self.0.lock().unwrap();
+        let key = format!("paid:{charge_key}");
+        if b.by_key.contains_key(&key) {
+            return true;
+        }
+        if b.available < amount {
+            return false;
+        }
+        b.available -= amount;
+        b.by_key.insert(key, "paid".to_owned());
+        true
+    }
     fn tx_of(&self, key: &str) -> Option<String> {
         self.0.lock().unwrap().by_key.get(key).cloned()
     }
@@ -162,23 +176,14 @@ impl Ledger for FakeLedger {
                 message: "TEST ledger down".to_owned(),
             });
         }
-        self.1.pass();
         let mut b = self.0.lock().unwrap();
         let key = recipe.idempotency_key();
         if let Some(tx) = b.by_key.get(&key) {
             return Ok(tx.clone());
         }
-        let Recipe::FeeCharge { amount, .. } = recipe else {
-            panic!("only the custodial fee charge is booked here");
-        };
-        if b.available < *amount {
-            return Err(LedgerError {
-                code: Some("ledger.insufficient_funds".to_owned()),
-                message: format!("Insufficient funds: requested {}", format_amount(*amount)),
-            });
+        if let Recipe::ChargeCollect { amount, .. } = recipe {
+            b.house += *amount;
         }
-        b.available -= *amount;
-        b.house += *amount;
         let tx = format!("tx-{}", b.by_key.len() + 1);
         b.by_key.insert(key, tx.clone());
         Ok(tx)
@@ -256,6 +261,10 @@ impl World {
         let mut m = Metering::unwired(FEE, 60);
         m.enabled = true;
         m.ledger = Box::new(self.ledger.clone());
+        m.payment = Box::new(support::TestPartner({
+            let book = self.ledger.clone();
+            move |key: &str, _: &str, amount| book.take(key, amount)
+        }));
         m.bus = Box::new(NoBus);
         let mut rt = Runtime::unwired();
         rt.funds = Some(Box::new(LedgerFunds(self.ledger.clone())));
@@ -968,7 +977,7 @@ fn keeps_the_session_open_and_the_window_unpaid_on_its_charge_key_nothing_moves(
     assert_eq!(window.asset_id, FEE);
     let key = window.charge_key.clone().unwrap();
     assert_eq!(key, format!("agent.usage:{session}:{}", window.window_id));
-    assert_eq!(w.ledger.tx_of(&format!("fee:agents:{key}")), None);
+    assert_eq!(w.ledger.tx_of(&format!("paid:{key}")), None);
     assert_eq!(w.ledger.balance(), cost - Amount::from_scaled(1));
     assert_eq!(w.ledger.house(), Amount::ZERO);
 }
@@ -1023,7 +1032,7 @@ fn with_funds_back_the_next_run_retries_the_window_on_its_same_charge_key_first(
     let ran = p.run(&id, &next, "unpaid-run-2").data();
     assert_eq!(w.calls(), 2);
     let key = unpaid.charge_key.clone().unwrap();
-    assert!(w.ledger.tx_of(&format!("fee:agents:{key}")).is_some());
+    assert!(w.ledger.tx_of(&format!("paid:{key}")).is_some());
     assert_eq!(w.ledger.balance(), funded - cost);
     assert_eq!(w.ledger.house(), cost);
     let first = w

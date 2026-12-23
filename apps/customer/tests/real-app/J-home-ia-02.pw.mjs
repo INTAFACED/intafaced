@@ -1,10 +1,9 @@
 // World: stack, restart
 import { test, expect } from './journey.mjs';
-import { signIn, signUp, verify } from './desk.mjs';
-import { uuidOf } from './merchant.mjs';
+import { signIn, signUp } from './desk.mjs';
 import { api, EDGE, mailedCodes, nextMailedCode, ORIGIN, restartService } from './stack.mjs';
 import { ADMIN } from './admin.mjs';
-import { closeSearch, pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
+import { search, searchGroup, settledSearch } from './header-search.mjs';
 import { venueForThisFile } from './venue.mjs';
 import { askCode, sheet, typeCode } from './way-in.mjs';
 import { asBeta, BETA, betaScreens } from './as-beta.mjs';
@@ -13,11 +12,10 @@ import { isHiddenPath } from '../../src/app/feature-registry.ts';
 import { betaHides, setBetaAccess } from '../../src/app/beta-volt.ts';
 
 // J-home-ia-02, in the running app (docs/roadmap/journeys.json): I find any room I need. Tests titled "J-home-ia-02 #<n>"
-// prove a whole step. One TEST person, signed up once; the signed-out step uses a fresh browser; #7 has a verified TEST
-// person who owns a TEST business account at the bank, to search from in Personal and in Business.
+// prove a whole step. One TEST person, signed up once; the signed-out step uses a fresh browser.
 // Each step takes its picture with `stepPicture()` on the screen its words name, before it moves on.
 //
-// The hosted beta: steps 1 to 4 and 7 test only the doors, More
+// The hosted beta: steps 1 to 4 test only the doors, More
 // tiles and search results the hosted beta shows. The beta's build differs
 // from the stack's in two ways: vite.config.ts `betaVolt` defines `__BETA_VOLT_ROOMS__`, the rooms list made by
 // `betaRoomList(beta-screens.json's rooms, the route table)`, and every menu, More tile, search result and room route reads
@@ -461,76 +459,6 @@ test(`${J} #6 a search that finds nothing says so plainly, and one miss is count
   await expect(after.panel).not.toContainText(RUN);
   await expect(after.panel).not.toContainText(who.email);
   await expect(after.panel).not.toContainText(who.handle);
-});
-
-// #7's Business-only rooms: the route table's rooms marked `business` that a search can offer. The hosted beta's are those
-// it shows an account that has a business.
-const businessOnly = (hidden) =>
-  rooms.filter(
-    (room) => room.business && !room.alias && !room.hidden && room.area !== 'team' && !/[:*]/.test(room.path) && !hidden(room.path),
-  );
-
-test(`${J} #7 in Business mode "developer" finds the merchant Developer room under Pay and opens /pay/developer; in Personal mode Business-only rooms are absent from search`, async ({
-  browser,
-  stepPicture,
-}) => {
-  test.setTimeout(600_000);
-  // A verified TEST person who owns a TEST business account at the bank (svc-bank business.create), so the account menu
-  // offers its Business profile.
-  const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
-  try {
-    await asBeta(context);
-    const page = await context.newPage();
-    const owner = await signUp(page, 'nav7');
-    await verify(page, owner);
-    const name = `TEST Search ${RUN}`;
-    const opened = await (
-      await api(owner)
-    ).post('/api/bank/trpc/business.create', {
-      accountId: uuidOf(`${J}:business:${RUN}`),
-      name,
-      assetId: 'USDT',
-      spendThreshold: '10',
-    });
-    expect(opened.status, `business.create: ${JSON.stringify(opened.body).slice(0, 300)}`).toBe(200);
-    const access = await accessOf(owner);
-    expect(access.business, 'the bank lists the business').toBe(true);
-    // The Business-only rooms the beta shows this person, the Developer room among them.
-    const offered = inBeta(access, () => businessOnly((path) => isHiddenPath(path)));
-    expect(offered.map((room) => room.path)).toContain('/pay/developer');
-    for (const room of offered) expect(betaShows(room.path), `${room.path} is a room the beta shows`).toBe(true);
-    const developer = offered.find((room) => room.path === '/pay/developer');
-
-    // Personal: none of them is offered, each searched by its own title, "developer" among them.
-    await signIn(page, owner);
-    await page.goto('/home');
-    for (const room of offered) {
-      const personal = await settledSearch(page, room.title);
-      await expect(pageRow(personal, room), `${room.path} is absent in Personal`).toHaveCount(0);
-    }
-    const personalDeveloper = await settledSearch(page, 'developer');
-    await expect(pageRow(personalDeveloper, developer), '/pay/developer for "developer" in Personal').toHaveCount(0);
-
-    // Business: the owner closes the search and picks the business profile in the account menu.
-    await closeSearch(page);
-    await page.getByRole('button', { name: 'Account menu', exact: true }).click();
-    await page.getByTestId('profile-business').filter({ hasText: name }).click();
-    await page.goto('/home');
-    // The same searches in Business offer every one of those rooms, so their absence above was the mode's doing.
-    for (const room of offered) {
-      const business = await settledSearch(page, room.title);
-      await expect(pageRow(business, room), `${room.path} is offered in Business`).toBeVisible();
-    }
-    const found = await settledSearch(page, 'developer');
-    const row = pageRow(found, developer);
-    await expect(row).toBeVisible();
-    await expect(row).toContainText('Pay > Developer');
-    await stepPicture(page);
-    await row.click();
-    await openedRoom(page, '/pay/developer', 'the Developer row');
-  } finally {
-    await context.close();
-  }
 });
 
 test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask to sign in and come back to the same room`, async ({

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createTestDatabase, postgresAvailable, type TestDatabase } from '@intafaced/db/testing';
 import { afterAll, describe, expect, it } from 'vitest';
 import { MemoryLedger, parseAmount, recipes, type RewardCeiling } from '@intafaced/ledger-client';
+import { bookOwnFees } from '@intafaced/ledger-client/testing/own-fees';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
@@ -63,10 +64,7 @@ describe.skipIf(!available)('a reward withheld at payout keeps the hold it has n
     };
 
     const seedAmt = parseAmount('100');
-    await book.post(recipes.deposit({ userId: FUNDER, assetId: 'USDC', amount: seedAmt, rail: 'test', railRef: 'seed-4' }));
-    await book.post(
-      recipes.feeCharge({ chargeId: 'seed-4', userId: FUNDER, module: 'trade', mode: 'asset', assetId: 'USDC', amount: seedAmt }),
-    );
+    await bookOwnFees(book, { module: 'trade', assetId: 'USDC', amount: '100', ref: 'seed-4' });
     await book.post(recipes.sweepFeesToRewards({ windowId: 'seed-4', sourceModule: 'trade', assetId: 'USDC', amount: seedAmt }));
     await book.post(
       recipes.builderFeeEarn({

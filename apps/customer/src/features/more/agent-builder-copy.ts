@@ -114,6 +114,20 @@ const en = {
   graceUnset: 'Allowed unpaid before runs stop: not set. While any usage is unpaid, no run starts.',
   saveLimits: 'Save limits',
   limitsSaved: 'Limits saved.',
+  looserWhy: 'A higher limit, or none, needs your confirmation. Confirm it’s you to make this change.',
+  looserChange: '{limit}: from {from} to {to}',
+  firstLimitsWhy: 'With these limits this agent can spend money. Confirm it’s you to set them.',
+  firstLimit: '{limit}: {to}',
+  looserNotSet: 'not set',
+  looserNotTaken:
+    'That confirmation was not accepted for this change, so nothing was changed. Check the values shown above, then confirm again.',
+  looserUnchecked: 'Your confirmation could not be checked just now, so nothing was changed. Try again.',
+  looserCancel: 'Cancel',
+  stepUpCode: 'Authenticator code',
+  stepUpCodeHint: 'The 6-digit code from your authenticator app.',
+  stepUpCodeShort: 'Enter all 6 digits.',
+  stepUpNoFactor:
+    'This needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this goes on.',
   usageLimitsTitle: 'Alert and hard limit',
   usageLimitsIntro:
     'In {asset}, for this agent, each calendar month. At the alert you are told once and runs go on. At the hard limit a new run is refused; a run already started finishes. Blank means not set.',
@@ -427,6 +441,20 @@ const es = {
     'Impago permitido antes de que se detengan las ejecuciones: sin definir. Mientras haya uso impagado, no empieza ninguna ejecución.',
   saveLimits: 'Guardar límites',
   limitsSaved: 'Límites guardados.',
+  looserWhy: 'Un límite más alto, o ninguno, necesita tu confirmación. Confirma que eres tú para hacer este cambio.',
+  looserChange: '{limit}: de {from} a {to}',
+  firstLimitsWhy: 'Con estos límites, este agente puede gastar dinero. Confirma que eres tú para fijarlos.',
+  firstLimit: '{limit}: {to}',
+  looserNotSet: 'sin fijar',
+  looserNotTaken:
+    'Esa confirmación no se aceptó para este cambio, así que no se cambió nada. Revisa los valores de arriba y confirma de nuevo.',
+  looserUnchecked: 'Tu confirmación no se pudo comprobar en este momento, así que no se cambió nada. Inténtalo de nuevo.',
+  looserCancel: 'Cancelar',
+  stepUpCode: 'Código del autenticador',
+  stepUpCodeHint: 'El código de 6 dígitos de tu app de autenticación.',
+  stepUpCodeShort: 'Introduce los 6 dígitos.',
+  stepUpNoFactor:
+    'Esto necesita un segundo factor y no tienes ninguno. Una passkey es tu huella, tu cara, el bloqueo de pantalla o una llave de seguridad. Añade una aquí, o usa una app de autenticación, y esto sigue.',
   usageLimitsTitle: 'Alerta y límite máximo',
   usageLimitsIntro:
     'En {asset}, para este agente, cada mes natural. Al llegar a la alerta se te avisa una vez y las ejecuciones siguen. Al llegar al límite máximo se rechaza toda ejecución nueva; la que ya empezó termina. En blanco significa sin definir.',
@@ -743,6 +771,20 @@ const fr = {
   graceUnset: 'Impayé permis avant l’arrêt des exécutions : non défini. Tant qu’un usage est impayé, aucune exécution ne démarre.',
   saveLimits: 'Enregistrer les limites',
   limitsSaved: 'Limites enregistrées.',
+  looserWhy: 'Une limite plus haute, ou aucune, demande votre confirmation. Confirmez que c’est vous pour faire ce changement.',
+  looserChange: '{limit} : de {from} à {to}',
+  firstLimitsWhy: 'Avec ces limites, cet agent peut dépenser de l’argent. Confirmez que c’est vous pour les fixer.',
+  firstLimit: '{limit} : {to}',
+  looserNotSet: 'non définie',
+  looserNotTaken:
+    'Cette confirmation n’a pas été acceptée pour ce changement, donc rien n’a changé. Vérifiez les valeurs ci-dessus, puis confirmez à nouveau.',
+  looserUnchecked: 'Votre confirmation n’a pas pu être vérifiée pour le moment, donc rien n’a changé. Réessayez.',
+  looserCancel: 'Annuler',
+  stepUpCode: 'Code d’authentification',
+  stepUpCodeHint: 'Le code à 6 chiffres de votre app d’authentification.',
+  stepUpCodeShort: 'Saisissez les 6 chiffres.',
+  stepUpNoFactor:
+    'Ceci demande un second facteur et vous n’en avez aucun. Une passkey est votre empreinte, votre visage, le verrouillage d’écran ou une clé de sécurité. Ajoutez-en une ici, ou utilisez une app d’authentification, et la suite se fait.',
   usageLimitsTitle: 'Alerte et limite ferme',
   usageLimitsIntro:
     'En {asset}, pour cet agent, chaque mois civil. À l’alerte, vous êtes prévenu une fois et les exécutions continuent. À la limite ferme, toute nouvelle exécution est refusée ; celle déjà commencée se termine. Vide signifie non défini.',

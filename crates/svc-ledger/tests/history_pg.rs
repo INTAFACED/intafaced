@@ -25,7 +25,7 @@ use std::collections::BTreeSet;
 use support::TestDb;
 use svc_ledger::clock::system_ms;
 use svc_ledger::db::Store;
-use svc_ledger::door::{DOOR_CALLERS, DoorConfig, Keys, LedgerDoor};
+use svc_ledger::door::{DoorConfig, Keys, LedgerDoor};
 use svc_ledger::history::CURSOR_INVALID;
 use svc_ledger::history::{
     self, AccountRef, HISTORY_MAX_ENTRIES, HOLDINGS_HISTORY_MAX_ROWS, HOLDINGS_TOO_LARGE,
@@ -614,11 +614,9 @@ mod oid {
     pub const SELF: &str = "83333333-3333-4333-8333-333333333333";
     pub const FREE: &str = "84444444-4444-4444-8444-444444444444";
     pub const FREE_MAKER: &str = "85555555-5555-4555-8555-555555555555";
-    pub const BB_MAKER: &str = "86666666-6666-4666-8666-666666666666";
     pub const TAKER_ORDER: &str = "d1111111-1111-4111-8111-d11111111111";
     pub const SELF_BUY: &str = "d5555555-5555-4555-8555-d55555555555";
     pub const SELF_SELL: &str = "d6666666-6666-4666-8666-d66666666666";
-    pub const BB_ASK: &str = "d9999999-9999-4999-8999-d99999999999";
 }
 
 fn orders() -> Option<(TestDb, Store)> {
@@ -728,47 +726,8 @@ fn a_fills_receiving_line_names_its_own_fee_and_every_other_line_none() {
     store.end();
 }
 
-#[test]
-fn a_buyback_fill_names_the_makers_own_ask_and_its_fee() {
-    let Some((_db, store)) = orders() else { return };
-    let bb = by_reason(&lines(&store, oid::BB_MAKER), "trade.fill.buyback");
-    assert_eq!(bb.len(), 1);
-    assert_eq!(
-        (
-            bb[0].asset_id.as_str(),
-            bb[0].entry.direction.as_str(),
-            bb[0].entry.amount,
-            bb[0].fee,
-            order_of(&bb[0])
-        ),
-        (
-            "USDT",
-            "debit",
-            amt("299.7"),
-            Some(amt("0.3")),
-            Some(oid::BB_ASK)
-        )
-    );
-    let ask = by_reason(
-        &hold_lines(&store, oid::BB_MAKER, oid::BB_ASK),
-        "trade.fill.buyback",
-    );
-    assert_eq!(ask.len(), 1);
-    assert_eq!(
-        (
-            ask[0].asset_id.as_str(),
-            ask[0].entry.direction.as_str(),
-            order_of(&ask[0]),
-            ask[0].fee
-        ),
-        ("BTC", "credit", Some(oid::BB_ASK), None)
-    );
-    store.end();
-}
-
 const H_TAKER: &str = "91111111-1111-4111-8111-111111111111";
 const H_MAKER: &str = "92222222-2222-4222-8222-222222222222";
-const H_BB_MAKER: &str = "94444444-4444-4444-8444-444444444444";
 const DAY_MS: i64 = 86_400_000;
 
 fn day_before() -> i64 {
@@ -920,44 +879,6 @@ fn holdings_leave_out_moves_between_the_owners_own_accounts() {
 }
 
 #[test]
-fn holdings_of_a_buyback_maker_and_never_another_owner() {
-    let Some((_db, store)) = holdings_book() else {
-        return;
-    };
-    let bb = holdings(&store, H_BB_MAKER);
-    let row = |a: &str, b: &str, c: &str| [a.to_owned(), b.to_owned(), c.to_owned()];
-    assert_eq!(
-        flows(&bb, "USDT", "trade.fill.buyback"),
-        [row("299.7", "0", "0.3")]
-    );
-    assert_eq!(
-        flows(&bb, "BTC", "trade.fill.buyback"),
-        [row("0", "0.5", "0")]
-    );
-    for asset in ["USDT", "BTC"] {
-        assert_eq!(
-            held_of(&bb, asset) - net_of(&bb, asset),
-            Amount::ZERO,
-            "{asset}"
-        );
-    }
-    let taker = holdings(&store, H_TAKER);
-    let maker = holdings(&store, H_MAKER);
-    let assets: Vec<&str> = taker.holdings.iter().map(|h| h.asset_id.as_str()).collect();
-    assert_eq!(assets, ["BTC", "USDT"]);
-    assert_eq!(format_amount(net_of(&maker, "BTC")), "0.99");
-    assert_eq!(format_amount(held_of(&maker, "USDT")), "599.4");
-    let maker_fees: Vec<Amount> = maker
-        .movements
-        .iter()
-        .filter(|m| m.asset_id == "BTC" && m.reason == "trade.fill")
-        .map(|m| m.fee)
-        .collect();
-    assert_eq!(maker_fees, [Amount::ZERO]);
-    store.end();
-}
-
-#[test]
 fn holdings_refuse_more_rows_than_they_may_carry() {
     let Some((_db, store)) = holdings_book() else {
         return;
@@ -977,16 +898,6 @@ fn holdings_ask(owner: &str, from: &str, bucket: i64) -> Json {
         ("from", Json::str(from)),
         ("bucketSeconds", Json::int(bucket)),
     ])
-}
-
-#[test]
-fn the_holdings_door_names_svc_bank_alone() {
-    let callers = DOOR_CALLERS
-        .iter()
-        .find(|(d, _)| *d == "holdingsHistory")
-        .unwrap()
-        .1;
-    assert_eq!(callers, ["svc-bank"]);
 }
 
 #[test]

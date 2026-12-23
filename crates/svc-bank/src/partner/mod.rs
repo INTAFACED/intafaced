@@ -1,5 +1,4 @@
 pub mod cash_leg;
-pub mod compliance;
 pub mod custody;
 pub mod desks;
 pub mod pay_in;
@@ -16,8 +15,7 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
 
 use crate::errors::{BankError, Refusal};
-use compliance::Compliance;
-use desks::{DirectDebitDesk, PurchaseDesk};
+use desks::PurchaseDesk;
 use switches::{Board, Switches};
 
 /// The TEST partner bank's name for itself on the journeys' own stack.
@@ -50,9 +48,6 @@ pub const DAILY_SEND: &str = "1000";
 pub const SEND_FEE: &str = "0";
 pub const SEND_OUT_FEE: &str = "1";
 pub const MERCHANT: &str = "partner:test-merchant";
-pub const HISTORY_DAYS: i64 = 400;
-pub const SCA_AFTER_DAYS: i64 = 90;
-pub const QUOTE_MS: i64 = 60_000;
 pub const PAYOUTS_OWNER: &str = "partner:outbound-payments";
 pub const PAY_INS_OWNER: &str = "partner:incoming-payments";
 pub const FEES_OWNER: &str = "partner:fees";
@@ -118,7 +113,6 @@ pub enum CardStep {
     Hold,
     Release,
     Capture,
-    Refund,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -176,37 +170,12 @@ pub struct Balance {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Statement {
-    pub account: AccountRef,
-    pub from: Instant,
-    pub to: Instant,
-    pub opening: Amount,
-    pub closing: Amount,
-    pub lines: u64,
-    pub as_of: Instant,
-    pub label: &'static str,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SendLimits {
     pub asset_id: String,
     pub daily_send: Amount,
     pub used_today: Amount,
     pub send_fee: Option<Amount>,
     pub as_of: Instant,
-    pub label: &'static str,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MoveQuote {
-    pub quote_id: String,
-    pub from: AccountRef,
-    pub to: AccountRef,
-    pub amount: Amount,
-    pub fee: Option<Amount>,
-    pub receives: Option<Amount>,
-    pub quoted_at: Instant,
-    pub valid_until: Instant,
     pub label: &'static str,
 }
 
@@ -230,13 +199,6 @@ pub struct Payment {
     pub version: i64,
     pub previous: Option<&'static str>,
     pub changed_at: Instant,
-    pub label: &'static str,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OpenOrder {
-    pub id: String,
-    pub asset_id: String,
     pub label: &'static str,
 }
 
@@ -470,8 +432,6 @@ pub struct State {
     last_seq: u64,
     payments: Vec<(PaymentRequest, Payment)>,
     pub purchases: PurchaseDesk,
-    pub debits: DirectDebitDesk,
-    pub compliance: Compliance,
     send_fee: Amount,
 }
 
@@ -541,8 +501,6 @@ impl State {
             last_seq: 0,
             payments: Vec::new(),
             purchases: PurchaseDesk::default(),
-            debits: DirectDebitDesk::default(),
-            compliance: Compliance::default(),
             send_fee: fixed(SEND_FEE),
         }
     }
@@ -666,7 +624,6 @@ impl State {
         }
         let has = self.book.amount(&req.from);
         if has < req.amount {
-            self.debits.refused_for_funds(req, now);
             return Err(refuse(
                 "bank.partner_insufficient_funds",
                 format!(
@@ -680,7 +637,6 @@ impl State {
         let back = self.held_back(&req.from, now);
         let free = sub(has, back)?;
         if back > Amount::ZERO && free < req.amount {
-            self.debits.refused_for_funds(req, now);
             return Err(refuse(
                 "bank.partner_insufficient_funds",
                 format!(
@@ -859,48 +815,6 @@ impl State {
         out
     }
 
-    pub fn statement(
-        &self,
-        account: &AccountRef,
-        from: Instant,
-        to: Instant,
-        now: Instant,
-    ) -> Result<Statement, Refusal> {
-        if self.down(&account.user_id) {
-            return Err(partner_down());
-        }
-        let mut closing = self.book.amount(account);
-        let mut net: Amount = Amount::ZERO;
-        let mut lines: u64 = 0;
-        for m in self.book.person(&account.user_id) {
-            let into = m.to == *account;
-            let out_of = m.from == *account;
-            if !into && !out_of {
-                continue;
-            }
-            let signed = sub(
-                if into { m.amount } else { Amount::ZERO },
-                if out_of { m.amount } else { Amount::ZERO },
-            )?;
-            if m.moved_at.0 >= to.0 {
-                closing = sub(closing, signed)?;
-            } else if m.moved_at.0 >= from.0 {
-                net = add(net, signed)?;
-                lines = lines.saturating_add(1);
-            }
-        }
-        Ok(Statement {
-            account: account.clone(),
-            from,
-            to,
-            opening: sub(closing, net)?,
-            closing,
-            lines,
-            as_of: now,
-            label: label(),
-        })
-    }
-
     pub fn open_currency(
         &mut self,
         user_id: &str,
@@ -913,19 +827,6 @@ impl State {
         let account = AccountRef::main(user_id, asset_id);
         self.book.add(&account, Amount::ZERO)?;
         Ok(self.report(&account, now))
-    }
-
-    pub fn open_orders(&self, user_id: &str) -> Vec<OpenOrder> {
-        self.board
-            .get(user_id)
-            .open_order
-            .map(|asset| OpenOrder {
-                id: format!("TEST-order:{user_id}:{asset}"),
-                asset_id: asset,
-                label: label(),
-            })
-            .into_iter()
-            .collect()
     }
 
     pub fn limits(
@@ -955,49 +856,6 @@ impl State {
                 .read(user_id, |s| s.fee == "known")
                 .then_some(self.send_fee),
             as_of: now,
-            label: label(),
-        })
-    }
-
-    pub fn quote_move(
-        &mut self,
-        from: &AccountRef,
-        to: &AccountRef,
-        amount: Amount,
-        now: Instant,
-    ) -> Result<MoveQuote, Refusal> {
-        if self.down(&from.user_id) {
-            return Err(partner_down());
-        }
-        if amount <= Amount::ZERO {
-            return Err(amount_invalid("A partner move needs an amount above zero."));
-        }
-        if from.asset_id != to.asset_id {
-            return Err(refuse(
-                "bank.asset_mismatch",
-                "A partner move stays in one currency; convert first.",
-            ));
-        }
-        if from == to {
-            return Err(refuse(
-                "bank.same_space",
-                "A transfer needs two different spaces",
-            ));
-        }
-        let quote_id = self.book.next_id("quote");
-        let fee = self
-            .board
-            .read(&from.user_id, |s| s.fee == "known")
-            .then_some(Amount::ZERO);
-        Ok(MoveQuote {
-            quote_id,
-            from: from.clone(),
-            to: to.clone(),
-            amount,
-            fee,
-            receives: fee.map(|f| amount.saturating_sub(f)),
-            quoted_at: now,
-            valid_until: Instant(now.0.saturating_add(QUOTE_MS)),
             label: label(),
         })
     }
@@ -1056,39 +914,6 @@ impl State {
         };
         self.payments.push((req.clone(), made.clone()));
         Ok(made)
-    }
-
-    pub fn payment_by_key(&self, key: &str) -> Option<Payment> {
-        self.payments
-            .iter()
-            .find(|(r, _)| r.key == key)
-            .map(|(_, p)| p.clone())
-    }
-
-    pub fn settle_payment(
-        &mut self,
-        user_id: &str,
-        payment_id: &str,
-        now: Instant,
-    ) -> Result<Payment, Refusal> {
-        let Some((_, found)) = self
-            .payments
-            .iter_mut()
-            .find(|(_, p)| p.id == payment_id && p.from.user_id == user_id)
-        else {
-            return Err(refuse(
-                "bank.payment_not_found",
-                "The TEST partner has no such payment of yours.",
-            ));
-        };
-        if found.state != "pending" {
-            return Ok(found.clone());
-        }
-        found.state = "completed";
-        found.previous = Some("pending");
-        found.version = found.version.saturating_add(1);
-        found.changed_at = now;
-        Ok(found.clone())
     }
 
     pub fn receive(
@@ -1209,17 +1034,8 @@ impl State {
             CardStep::Hold => (&main, &holds),
             CardStep::Release => (&holds, &main),
             CardStep::Capture => (&holds, &network),
-            CardStep::Refund => (&network, &main),
         };
         self.book.transfer(key, from, to, amount, now).map(|_| ())
-    }
-
-    pub fn restrict(&mut self, user_id: &str, on: bool) {
-        if on {
-            self.restricted.insert(user_id.to_owned());
-        } else {
-            self.restricted.remove(user_id);
-        }
     }
 
     pub fn balances(&mut self, user_id: &str, now: Instant) -> Vec<Balance> {
@@ -1247,7 +1063,6 @@ impl TestPartner {
         })
     }
 
-    #[must_use]
     pub fn with_send_fee(self, fee: Amount) -> TestPartner {
         self.lock().send_fee = fee;
         self
@@ -1278,16 +1093,9 @@ impl TestPartner {
     }
 }
 
-pub fn money_held_by(
-    partner: Option<&TestPartner>,
-    user_id: &str,
-    custody_layer: &str,
-) -> &'static str {
+pub fn money_held_by(partner: Option<&TestPartner>, user_id: &str) -> &'static str {
     if partner.is_some_and(|p| p.lock().board.read(user_id, |s| s.custody == "off")) {
-        return "partner";
-    }
-    if custody_layer == "on" {
-        "ledger"
+        "partner"
     } else {
         "none"
     }
@@ -1311,7 +1119,6 @@ mod tests {
             "bank.partner_insufficient_funds",
             "bank.partner_reply_lost",
             "rail.bank",
-            "bank.payment_not_found",
             "bank.test_partner_off",
             "bank.no_partner_bank",
             "bank.posting_frozen",
@@ -1322,22 +1129,7 @@ mod tests {
             "bank.cash_leg_rate_moved",
             "bank.cash_leg_sending",
             "bank.business_not_found",
-            "bank.business_owner_only",
-            "bank.dd_refund_not_collected",
-            "bank.info_request_not_found",
-            "bank.info_request_not_open",
-            "bank.info_request_past_deadline",
-            "bank.review_not_found",
-            "bank.review_not_open",
-            "bank.closure_conflict",
-            "bank.closure_pending",
             "bank.account_closed",
-            "bank.closure_legal_hold",
-            "bank.closure_destination_required",
-            "bank.account_not_closed",
-            "bank.reopen_window_passed",
-            "bank.data_request_conflict",
-            "bank.closure_not_found",
         ] {
             assert!(
                 matches!(refuse(code, "m"), Refusal::Bank(_)),
@@ -1478,6 +1270,57 @@ mod tests {
     }
 
     #[test]
+    fn a_payment_is_refused_with_the_rail_off_and_one_whose_reply_was_lost_is_made_once_though_the_rail_pauses()
+     {
+        let amt = |s: &str| parse_amount(s).unwrap();
+        let t = Instant(1_700_000_000_000);
+        let p = TestPartner::new().unwrap();
+        let mut s = p.lock();
+        s.fund(
+            "ada",
+            &Funding {
+                fund_id: "f-100".to_owned(),
+                asset_id: "EUR".to_owned(),
+                amount: amt("100"),
+            },
+            t,
+        )
+        .unwrap();
+        let main = AccountRef::main("ada", "EUR");
+        let req = |key: &str, amount: &str| PaymentRequest {
+            key: key.to_owned(),
+            from: main.clone(),
+            method: "ach".to_owned(),
+            recipient: ("TEST Water".to_owned(), "1".to_owned(), "2".to_owned()),
+            amount: amt(amount),
+        };
+        let switch = |s: &mut State, rail: &str, reply: &str| {
+            let mut sw = s.board.get("ada");
+            rail.clone_into(&mut sw.bank_rail);
+            reply.clone_into(&mut sw.next_reply);
+            s.board.set("ada", sw);
+        };
+
+        switch(&mut s, "none", "answered");
+        let off = s.pay(&req("pay:r0", "10"), t).unwrap_err();
+        assert!(format!("{off:?}").contains("rail.bank"));
+        assert_eq!(s.book.amount(&main), amt("100"));
+
+        switch(&mut s, "test", "lost");
+        let lost = s.pay(&req("pay:r1", "10"), t).unwrap_err();
+        assert!(format!("{lost:?}").contains("bank.partner_reply_lost"));
+        assert_eq!(s.book.amount(&main), amt("90"));
+
+        switch(&mut s, "none", "answered");
+        let again = s.pay(&req("pay:r1", "10"), t).unwrap();
+        assert_eq!((again.state, again.amount), ("pending", amt("10")));
+        assert_eq!(s.pay(&req("pay:r1", "10"), t).unwrap(), again);
+        let other = s.pay(&req("pay:r1", "11"), t).unwrap_err();
+        assert!(format!("{other:?}").contains("bank.partner_move_conflict"));
+        assert_eq!(s.book.amount(&main), amt("90"));
+    }
+
+    #[test]
     fn a_card_step_is_one_partner_move_once_per_key_read_on_the_card_never_as_a_bank_move() {
         let amt = |s: &str| parse_amount(s).unwrap();
         let t = Instant(1_700_000_000_000);
@@ -1500,12 +1343,10 @@ mod tests {
             ("card.partner.hold:a", CardStep::Hold, "20", "380"),
             ("card.partner.capture:a", CardStep::Capture, "20", "380"),
             ("card.partner.capture:a", CardStep::Capture, "20", "380"),
-            ("card.partner.refund:a", CardStep::Refund, "5", "385"),
-            ("card.partner.refund:a", CardStep::Refund, "5", "385"),
-            ("card.partner.hold:b", CardStep::Hold, "0", "385"),
-            ("card.partner.hold:c", CardStep::Hold, "10", "375"),
-            ("card.partner.release:c", CardStep::Release, "10", "385"),
-            ("card.partner.release:c", CardStep::Release, "10", "385"),
+            ("card.partner.hold:b", CardStep::Hold, "0", "380"),
+            ("card.partner.hold:c", CardStep::Hold, "10", "370"),
+            ("card.partner.release:c", CardStep::Release, "10", "380"),
+            ("card.partner.release:c", CardStep::Release, "10", "380"),
         ];
         for (key, step, amount, main) in steps {
             s.card_move(key, step, "ada", "USDC", amt(amount), t)
@@ -1513,7 +1354,7 @@ mod tests {
             assert_eq!(s.card_available("ada", "USDC"), Some(amt(main)), "{key}");
         }
         assert_eq!(s.book.amount(&card_holds_account("USDC")), Amount::ZERO);
-        assert_eq!(s.book.amount(&card_network_account("USDC")), amt("15"));
+        assert_eq!(s.book.amount(&card_network_account("USDC")), amt("20"));
         let hold = s.book.by_key("card.partner.hold:a").unwrap();
         assert_eq!(
             (hold.from.clone(), hold.to.clone(), hold.amount),
@@ -1532,22 +1373,10 @@ mod tests {
         };
         assert_eq!(s.moves("ada", &q), Vec::<Move>::new());
         assert_eq!(s.limits("ada", "USDC", t).unwrap().used_today, Amount::ZERO);
-        let st = s
-            .statement(
-                &AccountRef::main("ada", "USDC"),
-                Instant(0),
-                Instant(t.0 + 1),
-                t,
-            )
-            .unwrap();
-        assert_eq!(
-            (st.opening, st.closing, st.lines),
-            (Amount::ZERO, amt("385"), 5)
-        );
         let record = s.record("ada");
         assert_eq!(
             record.accounts,
-            vec![(AccountRef::main("ada", "USDC"), amt("385"))]
+            vec![(AccountRef::main("ada", "USDC"), amt("380"))]
         );
         assert_eq!(
             record
@@ -1555,7 +1384,7 @@ mod tests {
                 .iter()
                 .filter(|m| m.key.starts_with("card.partner."))
                 .count(),
-            4
+            3
         );
     }
 }

@@ -75,6 +75,7 @@ import {
   type VenueIntent,
   type VenueRefusal,
   type VenueBook,
+  type VenueBookFigures,
   type AsOf,
   type VenueBookListener,
   type VenuePrint,
@@ -1792,6 +1793,14 @@ export class UserVenueDoor {
   async marketBook(symbol: string, depth: number) {
     const venue = await this.listedVenue(symbol);
     return { ...(await venue.book(symbol, depth)), test: isTestVenue(venue.venue) };
+  }
+
+  /** What rests far from the price, for looking at: an order is always judged on `marketBook`. */
+  async marketWideBook(symbol: string, figures: VenueBookFigures) {
+    const venue = await this.listedVenue(symbol);
+    if (!venue.wideBook)
+      throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue joins its book in no wide steps' });
+    return { ...(await venue.wideBook(symbol, figures)), test: isTestVenue(venue.venue) };
   }
 
   async marketTrades(symbol: string, limit: number) {

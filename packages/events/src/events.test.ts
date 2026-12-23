@@ -79,37 +79,6 @@ describe('event catalog', () => {
     ).toThrow(EventValidationError);
   });
 
-  it('carries a margin call as a fact about a loan, not a claim that anyone was told', () => {
-    const payload = validatePayload('bankMarginCalled', {
-      loanId: crypto.randomUUID(),
-      userId: crypto.randomUUID(),
-      sequence: 3,
-      ltvBps: 8_200,
-      cureCollateralAmount: '0.041500000000000000',
-      collateralAssetId: 'BTC',
-      calledAt: new Date(TEST_NOW_MS).toISOString(),
-      graceExpiresAt: new Date(TEST_NOW_MS + 3_600_000).toISOString(),
-    });
-    expect(payload.cureCollateralAmount).toBe('0.041500000000000000');
-    expect(EVENT_CATALOG.bankMarginCalled.subject).toBe('intafaced.bank.margin_call.created');
-    expect(Object.keys(payload)).not.toContain('notifiedAt');
-  });
-
-  it('rejects a margin call with a float cure amount or a zeroth sequence', () => {
-    const base = {
-      loanId: crypto.randomUUID(),
-      userId: crypto.randomUUID(),
-      sequence: 1,
-      ltvBps: 8_200,
-      cureCollateralAmount: '0.0415',
-      collateralAssetId: 'BTC',
-      calledAt: new Date(TEST_NOW_MS).toISOString(),
-      graceExpiresAt: new Date(TEST_NOW_MS).toISOString(),
-    };
-    expect(() => validatePayload('bankMarginCalled', { ...base, cureCollateralAmount: 0.0415 })).toThrow(EventValidationError);
-    expect(() => validatePayload('bankMarginCalled', { ...base, sequence: 0 })).toThrow(EventValidationError);
-  });
-
   it('refuses an unexplained freeze — frozen with a null reason is unactionable', () => {
     expect(() =>
       validatePayload('ledgerFreezeUpdated', {
@@ -133,14 +102,14 @@ describe('event catalog', () => {
   });
 
   it('accepts 18-decimal precision', () => {
-    const payload = validatePayload('stakeCreated', {
-      stakeId: crypto.randomUUID(),
-      userId: crypto.randomUUID(),
-      amount: '1234.123456789012345678',
-      tier: 'm12',
-      unlocksAt: new Date(TEST_NOW_MS).toISOString(),
+    const payload = validatePayload('buybackExecuted', {
+      runId: crypto.randomUUID(),
+      tokensBought: '1234.123456789012345678',
+      tokensBurned: '0',
+      tokensToRewards: '0',
+      revenueWindow: { from: new Date(TEST_NOW_MS).toISOString(), to: new Date(TEST_NOW_MS).toISOString() },
     });
-    expect(payload.amount).toBe('1234.123456789012345678');
+    expect(payload.tokensBought).toBe('1234.123456789012345678');
   });
 
   it('accepts a futures positionUpdated with decimal-string money fields', () => {
@@ -246,16 +215,6 @@ describe('event catalog', () => {
     };
     expect(() => validatePayload('p2pEscrowReleased', { ...released, amount: '-0.1' })).toThrow(EventValidationError);
     expect(() => validatePayload('p2pEscrowReleased', { ...released, fee: '-0.001' })).toThrow(EventValidationError);
-
-    expect(() =>
-      validatePayload('stakeCreated', {
-        stakeId: uid(),
-        userId: uid(),
-        amount: '-100.00',
-        tier: 'flex',
-        unlocksAt: null,
-      }),
-    ).toThrow(EventValidationError);
 
     expect(() =>
       validatePayload('ledgerTxPosted', {
@@ -934,29 +893,12 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
       failureCode: null,
       occurredAt: ts(),
     },
-    stakeCreated: {
-      stakeId: uid(),
-      userId: uid(),
-      amount: '100.00',
-      tier: 'flex',
-      unlocksAt: null,
-    },
     buybackExecuted: {
       runId: uid(),
       tokensBought: '1',
       tokensBurned: '0.5',
       tokensToRewards: '0.5',
       revenueWindow: { from: ts(), to: ts() },
-    },
-    bankMarginCalled: {
-      loanId: uid(),
-      userId: uid(),
-      sequence: 1,
-      ltvBps: 8000,
-      cureCollateralAmount: '0.1',
-      collateralAssetId: 'BTC',
-      calledAt: ts(),
-      graceExpiresAt: ts(),
     },
     orderAccepted: { orderId: uid(), marketId: 'btc-usdt', sequence: 1 },
     orderFilled: {
@@ -1131,24 +1073,6 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
       notice: 'email',
       finishedAt: '2026-11-14T09:00:00.000Z',
     },
-    personalRequestCreated: {
-      requestId: uid(),
-      payerUserId: uid(),
-      payeeHandle: 'ada',
-      amount: '12.5',
-      assetId: 'USDT',
-      note: 'lunch',
-      expiresAt: '2026-10-18T00:00:00.000Z',
-      sequence: 1,
-    },
-    personalRequestSettled: {
-      requestId: uid(),
-      payeeUserId: uid(),
-      payerHandle: 'bob',
-      amount: '12.5',
-      assetId: 'USDT',
-      ledgerTxId: uid(),
-    },
     personalTransferPosted: {
       transferId: 'send:u1:1',
       senderUserId: uid(),
@@ -1176,37 +1100,6 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
       status: 'opened',
       sequence: 1,
       changedAt: ts(),
-    },
-    bankScheduledReminder: {
-      noticeId: uid(),
-      userId: uid(),
-      scheduleId: uid(),
-      occurrence: 3,
-      dueAt: ts(),
-      amount: '25',
-      assetId: 'USDT',
-      leadHours: 24,
-    },
-    bankScheduledFailed: {
-      noticeId: uid(),
-      userId: uid(),
-      scheduleId: uid(),
-      occurrence: 0,
-      amount: '25',
-      assetId: 'USDT',
-      reasonCode: 'ledger.insufficient_funds',
-      failedAt: ts(),
-    },
-    bankCardCashbackEarned: {
-      authorizationId: uid(),
-      cardId: uid(),
-      userId: uid(),
-      spend: '4',
-      cashback: '0.04',
-      assetId: 'USDC',
-      tier: 'none',
-      rateBps: 100,
-      earnedAt: ts(),
     },
     p2pOfferCreated: {
       offerId: uid(),
@@ -1418,14 +1311,12 @@ describe('catalog fixtures — every event is exercised, money stays a string', 
 
   it.each([
     ['ledgerTxPosted', (p: PayloadOf<'ledgerTxPosted'>) => ({ ...p, entries: [{ ...p.entries[0]!, amount: 10 }, p.entries[1]!] })],
-    ['stakeCreated', (p: PayloadOf<'stakeCreated'>) => ({ ...p, amount: 100 })],
     ['orderFilled', (p: PayloadOf<'orderFilled'>) => ({ ...p, price: 64000 })],
     ['fillSettled', (p: PayloadOf<'fillSettled'>) => ({ ...p, feeAmount: 0.1 })],
     ['positionUpdated', (p: PayloadOf<'positionUpdated'>) => ({ ...p, contracts: 1.25 })],
     ['agentUsageSettled', (p: PayloadOf<'agentUsageSettled'>) => ({ ...p, amount: 0.01 })],
     ['agentUsageAlertCrossed', (p: PayloadOf<'agentUsageAlertCrossed'>) => ({ ...p, spent: 0.0102 })],
     ['p2pEscrowLocked', (p: PayloadOf<'p2pEscrowLocked'>) => ({ ...p, amount: 0.1 })],
-    ['bankMarginCalled', (p: PayloadOf<'bankMarginCalled'>) => ({ ...p, cureCollateralAmount: 0.1 })],
   ] as const)('%s refuses a JS number on a money field', (name, poison) => {
     // @ts-expect-error — deliberate number on a decimal-string field
     expect(() => validatePayload(name, poison(fixtures[name]))).toThrow(EventValidationError);

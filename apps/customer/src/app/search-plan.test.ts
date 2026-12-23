@@ -8,7 +8,16 @@ import { answerAsk, type AnswerWorld } from './search-answers';
 import { nearestCoin, readAsk } from './search-ask';
 
 const COINS = new Map(
-  Object.entries({ btc: 'BTC', bitcoin: 'BTC', 'btc-perp': 'BTC', eth: 'ETH', sol: 'SOL', gold: 'GOLD', 'xyz:gold-perp': 'GOLD' }),
+  Object.entries({
+    btc: 'BTC',
+    bitcoin: 'BTC',
+    'btc-perp': 'BTC',
+    eth: 'ETH',
+    ethereum: 'ETH',
+    sol: 'SOL',
+    gold: 'GOLD',
+    'xyz:gold-perp': 'GOLD',
+  }),
 );
 const known = <T>(value: T) => ({ known: true, value }) as const;
 const market = (symbol: string, coin: string, last: string) => ({
@@ -38,9 +47,12 @@ const FACTS: TradeFacts = {
     mark: known('45000'),
     makerFeeBps: known('1.5'),
     takerFeeBps: known('4.5'),
+    maxLeverageBps: 400_000,
+    maintenanceMarginRate: known('0.01'),
   } as VenueMarket,
   builderBps: '1',
   feesUnread: false,
+  margin: { inUse: { leverageBps: 100_000, marginMode: 'isolated' }, held: undefined, crossAvailable: null },
   book: { bid: '44999', ask: '45000' },
   slippageCapBps: '50',
 };
@@ -123,6 +135,36 @@ describe('a whole trade typed in one line', () => {
     expect(ask(typed).choose).toBe(false);
   });
 
+  // Catches: the same trade in the words people use for it, turned away, or read with one of its parts changed.
+  it.each([
+    ['long bitcoin risk 2 dollars with a stop at 44200', { risk: '2', stop: price('44200') }],
+    ['stop 44200 risk $2 long btc', { risk: '2', stop: price('44200') }],
+    ['limit long btc 45000 risk $2 stop 44000', { risk: '2', price: '45000', stop: price('44000') }],
+    ['long btc risk $2 stop $500 below', { risk: '2', stop: price('44500') }],
+    ['long btc risk $2 stop 500 dollars under my entry target 2r', { risk: '2', stop: price('44500'), target: { unit: 'r', text: '2' } }],
+    ['short btc risk $2 stop $500 above', { side: 'sell', risk: '2', stop: price('45499') }],
+    ['long btc risk $2 stop 2% below', { risk: '2', stop: { unit: 'percent', text: '2' } }],
+  ])('%s', (typed, meant) => {
+    expect(handed(typed)).toEqual([order(meant)]);
+    expect(ask(typed).choose).toBe(false);
+  });
+
+  it('go long on ethereum, risk 2 bucks, stop loss at 1450, take profit at 1700', () => {
+    const market = { ...FACTS.market, symbol: 'ETH-PERP', tickSize: '0.1', mark: known('1500') };
+    const facts = () => ({ ...FACTS, market, book: { bid: '1499.9', ask: '1500' } });
+    expect(handed('go long on ethereum, risk 2 bucks, stop loss at 1450, take profit at 1700', [], { facts })).toEqual([
+      order({ symbol: 'ETH-PERP', risk: '2', stop: price('1450'), target: price('1700') }),
+    ]);
+  });
+
+  // Catches: “stop 44,200 below” taken as a price or as a distance without asking, or a limit order that buys at the market.
+  it('asks about a distance that can be a price, and about a limit order without its price', () => {
+    const unclear = ask('long btc risk $200 stop 44200 below');
+    expect(unclear).toMatchObject({ choose: true, note: expect.stringContaining('how far') });
+    expect(ask('limit long btc risk $2 stop 44000')).toMatchObject({ rows: [], note: expect.any(String) });
+    expect(ask('long gold risk $200 stop $50 below')).toMatchObject({ rows: [], note: expect.stringContaining('a price or a percent') });
+  });
+
   // Catches: a row that says something else than the ticket will send, or leaves out what the stop costs.
   it('says the size, the stop with what it can lose, and the target with what it makes', () => {
     const [row] = ask('long btc risk $200 stop 44200 target 2r').rows;
@@ -142,6 +184,12 @@ describe('a whole trade typed in one line', () => {
   it.each([
     'long btc risk $200 stop 44200 target 2r tomorrow',
     'long btc risk 1% stop 44200',
+    'don’t long btc risk $200 stop 44200',
+    'no long btc risk $200 stop 44200',
+    'long btc not eth risk $200 stop 44200',
+    'stop 44200 risk $200 long btc not now',
+    'long btc risk $200 stop $500 above',
+    'limit long btc at market risk $200 stop 44200',
     'long btc 10x risk $200 stop 44200',
     'long btc risk $200 stop 44200 stop 43000',
     'BTC long 45200 SL 44100 TP1 47000 TP2 48000 risk $200',
@@ -193,6 +241,27 @@ describe('a whole trade typed in one line', () => {
     expect(ask('long btc 500 stop 44100').rows.map((row) => row.key)).toEqual(['plan:BTC-PERP:dollars', 'plan:BTC-PERP:coins']);
   });
 
+  // Catches: “stop 500”, meant as 500 away, sent as a stop at a price of 500 that never comes before the liquidation.
+  it.each([
+    ['long btc risk $200 stop 500', '500', '44500'],
+    ['long btc risk $200 stop $900', '900', '44100'],
+    // 20 dollars over 44,500 is less than the smallest order, so only the distance is left. It is asked all the same.
+    ['long btc risk $20 stop 500', null, '44500'],
+    ['short btc risk $200 stop 900 target 2r', null, '45899'],
+    ['buy 0.5 btc at 44000 stop 700', '700', '43300'],
+  ])('asks whether the stop in “%s” is a price or a distance', (typed, asPrice, asDistance) => {
+    const { rows, choose, note } = ask(typed);
+    expect(choose).toBe(true);
+    expect(note).toContain('how far');
+    const stops = rows.flatMap((row) => (row.act.do === 'desk' && row.act.ask.kind === 'order' ? [row.act.ask.stop] : []));
+    expect(stops).toEqual([asPrice, asDistance].flatMap((text) => (text === null ? [] : [price(text)])));
+  });
+
+  it('asks nothing about a stop that is far away and still a price', () => {
+    expect(ask('long btc risk $200 stop 23000')).toMatchObject({ choose: false });
+    expect(ask('long gold risk $200 stop 60')).toMatchObject({ rows: [], note: expect.stringContaining('how far') });
+  });
+
   it('asks which market when a name stands for two', () => {
     for (const typed of ['long gold risk $200 stop 3900', 'buy gold $50']) {
       const { rows, choose, note } = ask(typed);
@@ -221,6 +290,36 @@ describe('a whole trade typed in one line', () => {
     ]);
   });
 
+  // Catches: “loses $0.87 at most” for a stop the exchange never gets to, because it closes the trade first and takes more.
+  it('promises no loss at a stop that comes after the liquidation, also at the one that was there before', () => {
+    const short = { ...position('SOL-PERP', 'short', '0.6', '57.89', '57.7'), marginMode: 'isolated', margin: '3.47' } as VenuePosition;
+    const held = { ...short, liquidationPrice: known('60.639') };
+    const stop = { ...STOP_ON_BTC, symbol: 'SOL-PERP', side: 'buy', remaining: '0.6' } as VenueOrder;
+    const old = { ...stop, trigger: { ...stop.trigger!, price: '61.5' } } as VenueOrder;
+    const market = { ...FACTS.market, symbol: 'SOL-PERP', tickSize: '0.001', lotSize: '0.01', mark: known('57.7') };
+    const maintenanceMarginRate = known('0.05');
+    const facts = (margin: TradeFacts['margin']) => () =>
+      ({ ...FACTS, market: { ...market, maintenanceMarginRate }, book: { bid: '57.69', ask: '57.7' }, margin }) as TradeFacts;
+    const account = { connected: true, owner: '0x1', hidden: false, positions: [held], orders: [old], spotFree: null };
+    const over = { account, facts: facts({ inUse: held, held, crossAvailable: null }) };
+
+    const late = ask('short sol 0.2 stop 61.9', [], over);
+    expect(late.rows[0]!.hint).toMatch(/^stop 61\.90 comes too late: the liquidation is first, at about 60\.\d\d$/);
+    expect(late.note).toContain('This stop comes too late to cover the 0.2 SOL you add.');
+    expect(late.note).toContain('So does the stop on the 0.6 SOL you had.');
+    expect(late.note).not.toContain('keeps its own stop');
+
+    const good = ask('short sol 0.2 stop 60', [], over);
+    expect(good.rows[0]!.hint).toMatch(/^stop 60\.00, loses \$0\.\d\d at most$/);
+    expect(good.note).toContain(
+      'This stop covers the 0.2 SOL you add. The stop on the 0.6 SOL you had comes too late: the liquidation is first.',
+    );
+
+    // Nobody knows where the liquidation is: the loss is what this stop costs, and not the most it can be.
+    const unread = ask('short sol 0.2 stop 61.9', [], { facts: facts(null) });
+    expect(unread.rows[0]!.hint).toMatch(/^stop 61\.90, loses about \$0\.\d\d there$/);
+  });
+
   // Catches: figures worked out from a price or a fee that was never read.
   it('offers nothing before it can work the figures out', () => {
     const typed = 'long btc risk $200 stop 44200';
@@ -246,14 +345,40 @@ describe('the ways out, typed', () => {
       {
         kind: 'close-many',
         keeps: 'Bitcoin',
+        spares: ['BTC-PERP'],
         legs: [
           { symbol: 'ETH-PERP', side: 'short' },
           { symbol: 'SOL-PERP', side: 'long' },
         ],
       },
     ],
-    ['flatten all but btc and eth', { kind: 'close-many', keeps: 'Bitcoin, Ethereum', legs: [{ symbol: 'SOL-PERP', side: 'long' }] }],
+    [
+      'flatten all but btc and eth',
+      {
+        kind: 'close-many',
+        keeps: 'Bitcoin, Ethereum',
+        spares: ['BTC-PERP', 'ETH-PERP'],
+        legs: [{ symbol: 'SOL-PERP', side: 'long' }],
+      },
+    ],
   ])('%s', (typed, meant) => expect(handed(typed, HELD)).toEqual([meant]));
+
+  // Catches: “close all” that leaves a position open, or one that also closes the side that wasn't named.
+  it('close all is one review for every position, with each on its own behind it', () => {
+    const legs = [
+      { symbol: 'BTC-PERP', side: 'long' },
+      { symbol: 'ETH-PERP', side: 'short' },
+    ];
+    const { rows, choose } = ask('close all', [LONG_BTC, SHORT_ETH]);
+    expect(rows[0]).toMatchObject({
+      label: 'Close all your 2 positions',
+      act: { ask: { kind: 'close-many', keeps: null, spares: [], legs } },
+    });
+    expect(rows.slice(1).map((row) => row.act)).toMatchObject(legs.map((leg) => ({ ask: { kind: 'close', ...leg, percent: 100 } })));
+    expect(choose).toBe(false);
+    for (const typed of ['close', 'close all long positions', 'close my positions'])
+      expect([typed, ask(typed, [LONG_BTC, SHORT_ETH]).choose]).toEqual([typed, true]);
+  });
 
   // Catches: a stop "at entry" that would sell at once, a flip to the side already held, and closing the one that had to stay.
   it('says why when there is nothing to do', () => {
@@ -263,11 +388,30 @@ describe('the ways out, typed', () => {
     expect(ask('flip btc', [SHORT_ETH]).note).toBe('You have no open Bitcoin position.');
   });
 
-  it('leaves the searches alone that only look like one of these', () => {
-    for (const text of ['flip', 'stop', 'save money', 'forget password', 'entry', 'everything']) {
-      const read = readAsk(text, COINS, SAVED);
-      expect([text, read === null || read.verb === 'stop']).toEqual([text, true]);
-    }
+  // Catches: “stop to entry” offered here and refused by its own review, or a position left out without a word.
+  it('offers the stop at the entry only where its review takes it, and says which are left out and why', () => {
+    const entryStop = (even: string | null) => () => ({ market: { ...FACTS.market, minOrderNotional: '10' }, even });
+    const within = ask('btc stop to entry', HELD, { entryStop: entryStop('45010') });
+    expect(within).toMatchObject({
+      rows: [],
+      note: expect.stringContaining('they are paid back at 45,010.00, and the price is 45,000.00'),
+    });
+    expect(handed('btc stop to entry', HELD, { entryStop: entryStop('43040') })).toHaveLength(1);
+    expect(ask('btc stop to entry', HELD, { entryStop: () => 'reading' })).toMatchObject({ rows: [], reads: true });
+    expect(handed('btc stop to entry', HELD, { entryStop: () => null })).toHaveLength(1);
+
+    const small = [position('BTC-PERP', 'long', '0.0004', '43000', '45000')];
+    const half = ask('btc half off, stop to entry', small, {
+      entryStop: entryStop('43040'),
+      markets: [{ ...MARKETS[0]!, lot: '0.0001' }],
+    });
+    expect(half.note).toBe('Your Bitcoin long is too small for that: half of it is worth $9.00, and the smallest order here is $10.00.');
+    expect(half.rows.map((row) => row.act)).toEqual([{ do: 'type', text: 'btc stop to entry' }]);
+
+    const all = ask('stop to entry', [LONG_BTC, LONG_SOL, position('ETH-PERP', 'short', '3', '1900', '2000')]);
+    expect(all.rows.map((row) => row.key)).toEqual(['even:BTC-PERP:']);
+    expect(all.note).toContain('2 positions are left out. Your SOL long is under its entry, 95.00');
+    expect(all.note).toContain('Your Ethereum short is over its entry, 1,900.00');
   });
 });
 
@@ -336,7 +480,7 @@ it.each(['long sol risk 200 stop 88.125', 'long btc 0.125 stop 44200'])('reads t
   expect(ask(typed).note ?? '').not.toContain('write it without the dot');
 });
 
-// Catches: an address or a key on its way to the help search, and an everyday question kept from it.
+// Catches: an address or a key kept among the recent searches, and an everyday question kept out of them.
 it('tells an address, a key and a seed phrase from a question', () => {
   const words = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
   for (const secret of [
@@ -363,7 +507,7 @@ it('tells an address, a key and a seed phrase from a question', () => {
     expect([question, isPersonalText(question)]).toEqual([question, false]);
 });
 
-// Catches: a word that people ask help with, and that seed phrases hold too, letting a phrase through to the help search.
+// Catches: a word that people ask help with, and that seed phrases hold too, letting a phrase into the recent searches.
 it('finds every phrase of twelve words drawn from the list seed phrases come from', () => {
   let seed = 16_794;
   const next = () => english[(seed = (seed * 48_271) % 2_147_483_647) % english.length]!;

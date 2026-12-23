@@ -34,45 +34,10 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'Identity paused codes for your account for a while. Nothing was changed.',
     next: 'Wait a few minutes, then run it again with a fresh code.',
   },
-  'ops.hold_storage_unconfigured': {
-    title: 'Staff holds have no storage',
-    body: 'svc-ops has no database configured for staff holds, so none can be read or placed. Nothing was changed.',
-    next: 'Ask whoever runs the svc-ops host to connect its database.',
-  },
-  'ops.hold_ledger_unconfigured': {
-    title: 'svc-ops is not connected to the ledger',
-    body: 'svc-ops has no ledger address or credential, so nothing can be held, released or confirmed. Nothing was changed.',
-    next: 'Ask whoever runs the svc-ops host to set its ledger address.',
-  },
-  'ops.hold_state_illegal': {
-    title: 'The hold cannot take that now',
-    body: 'Either nothing is left on the hold, or another action on it is still waiting for the ledger’s answer. Nothing was changed.',
-    next: 'Read the holds again, then decide on what is left.',
-  },
-  'ops.hold_amount_exceeds_remaining': {
-    title: 'More than is held',
-    body: 'The amount is more than the hold still holds, so nothing was released and the approval was not spent.',
-    next: 'Read the hold again and ask for at most what is still held.',
-  },
-  'ops.hold_expiry_unset': {
-    title: 'No longest hold expiry is set',
-    body: 'The owner has not set how long a hold may last, so a hold cannot be given an expiry. Nothing was held.',
-    next: 'Place it without an expiry, or ask the owner to set the longest expiry.',
-  },
-  'ops.hold_expiry_too_long': {
-    title: 'That expiry is too long',
-    body: 'The expiry is longer than the owner allows. Nothing was held.',
-    next: 'Give a shorter expiry.',
-  },
   'ops.idempotency_conflict': {
-    title: 'A hold from this list was already asked for',
-    body: 'An earlier place from this list of holds asked for a different hold, and svc-ops keeps that one. This one was not placed.',
-    next: 'Read the holds again: once the list shows the earlier hold, a new one can be placed.',
-  },
-  'ops.hold_not_found': {
-    title: 'No such hold',
-    body: 'svc-ops has no hold with that number. Nothing was changed.',
-    next: 'Read the holds again.',
+    title: 'This was already asked for with other details',
+    body: 'An earlier request under the same key asked for something else, and svc-ops keeps that one. Nothing was changed.',
+    next: 'Reload the page to see what was stored, then ask again.',
   },
   'ledger.insufficient_funds': {
     title: 'Not enough available',
@@ -120,9 +85,9 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     next: 'Open the reversal the ledger named.',
   },
   'ledger.custody_layer_off': {
-    title: 'The ledger does not book customer money yet',
-    body: 'The ledger refused: this transaction touches a customer account, and the custodial layer is switched off. Nothing posted, and this reversal request is closed.',
-    next: 'Only INTAFACED’s own transactions can be reversed until the custodial layer is switched on.',
+    title: 'The ledger does not book customer money',
+    body: 'The ledger refused: this transaction touches a customer account, and the ledger books only INTAFACED’s own money. Nothing posted, and this reversal request is closed.',
+    next: 'Only INTAFACED’s own transactions can be reversed.',
   },
   'ledger.invalid_entry': {
     title: 'The ledger reverses only INTAFACED’s own records',
@@ -210,26 +175,6 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     title: 'That approval is not for this change',
     body: 'Identity checked the approval against this account, its current version and the reason, and they differ, or the approval was made or signed by someone it does not accept for this account. Nothing was changed and the approval was not used.',
     next: 'Read the account again and make a new request.',
-  },
-  'deposit_freeze.address_unknown': {
-    title: 'That is not one of this account’s deposit addresses',
-    body: 'svc-pay found no deposit address of this account on that network matching it. Nothing was changed.',
-    next: 'Read the account’s deposit addresses again and pick the row from there.',
-  },
-  'deposit_freeze.already_frozen': {
-    title: 'This deposit address is already frozen',
-    body: 'svc-pay already holds an open freeze on this address, so nothing new was placed. Deposits to it stay on hold.',
-    next: 'Read the deposit addresses again to see the freeze, who placed it and why.',
-  },
-  'deposit_freeze.not_frozen': {
-    title: 'This deposit address is not frozen',
-    body: 'svc-pay holds no open freeze on this address, so there was nothing to lift. Nothing was changed and the approval was not used.',
-    next: 'Read the deposit addresses again: if an earlier run went through and its answer was lost, the freeze is already lifted.',
-  },
-  'deposit_freeze.freeze_changed': {
-    title: 'The freeze changed since it was read',
-    body: 'The approval is for one freeze, and the address now has a different one (it was lifted and placed again), or someone lifted it first. Nothing was changed.',
-    next: 'Read the deposit addresses again and make a new request for the freeze that is open now.',
   },
   restriction_approval_consumed: {
     title: 'That approval was already used',
@@ -632,26 +577,6 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     title: 'Identity refused to release the approval',
     body: 'Most often the second founder has not approved yet, or the approval expired. The command was not run.',
     next: 'Check with the other founder, then try again, or start a new request.',
-  },
-  'pay.halt_target_not_found': {
-    title: 'No such merchant',
-    body: 'svc-pay does not know that merchant id. Nothing was changed.',
-    next: 'Check the id and try again.',
-  },
-  'pay.halt_target_unsupported': {
-    title: 'That target does not work with that operation',
-    body: 'A user or rail halt only works on payouts, and a user id must be a UUID. Nothing was changed.',
-    next: 'Pick the payout operation, or a global or merchant target.',
-  },
-  'pay.halt_target_unknown_rail': {
-    title: 'svc-pay does not know that rail',
-    body: 'Only rails registered on this deployment can be halted. Nothing was changed.',
-    next: 'Check the rail id.',
-  },
-  'pay.halt_store_unavailable': {
-    title: 'The halt store is unavailable',
-    body: 'svc-pay cannot read or write halts right now. While it cannot read them, every operation counts as halted.',
-    next: 'Nothing was changed. Try again, and tell engineering if it persists.',
   },
   'admin.kill_self_lockout': {
     title: 'This console will not kill identity',
@@ -1121,7 +1046,5 @@ export function codeInText(text: string | null | undefined): string | null {
   if (!text) return null;
   for (const match of text.matchAll(/\[(action_approval\.[a-z_]+)\]/g)) if (isKnownCode(match[1])) return match[1];
   for (const match of text.matchAll(/\b(action_approval\.[a-z_]+)\b/g)) if (isKnownCode(match[1])) return match[1];
-  const freeze = /^(deposit_freeze\.[a-z_]+):/.exec(text)?.[1];
-  if (freeze && isKnownCode(freeze)) return freeze;
   return null;
 }

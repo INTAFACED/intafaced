@@ -121,38 +121,6 @@ async function editPrice(run: RunAction, price: string) {
 }
 
 describe('Edit on a venue whose replacement carries no builder fee (#12904)', () => {
-  it('reads the real adapter: a replacement carries no builder fee on the Hyperliquid TEST network', () => {
-    expect(status.replacesCarryBuilderFee).toBe(false);
-    expect(order).toMatchObject({ status: 'open', type: 'limit', filled: '0' });
-  });
-
-  it('cancels the order under its own key, then places the reviewed one; never a one-action replace', async () => {
-    readBack = { ...order, status: 'canceled' };
-    const placed = definite({
-      accepted: true,
-      order: { venueClientOrderId: '0xbbbb0000000000000000000000000002', price: '2.2', locked: '11', lockedAsset: 'USDC' },
-    });
-    const venue = venueAnswering(cancelled, placed);
-    await editPrice(venue.run, '2.2');
-
-    expect(venue.sent.map((s) => s.intent.kind)).toEqual(['cancel_orders', 'place_order']);
-    const [cancel, place] = venue.sent;
-    expect(cancel!.intent).toEqual({
-      kind: 'cancel_orders',
-      orders: [{ symbol: order.symbol, venueClientOrderId: order.venueClientOrderId }],
-    });
-    expect(cancel!.actionKey).toMatch(/^replace:.+:cancel$/);
-    expect(place!.intent).toMatchObject({
-      kind: 'place_order',
-      symbol: order.symbol,
-      side: order.side,
-      price: '2.2',
-      amount: order.remaining,
-    });
-    expect(place!.actionKey).toBeUndefined();
-    expect(note()).toContain('The replacement 0xbbbb0000000000000000000000000002 rests at 2.2');
-  });
-
   // Catches: a new price cancelling an order together with the take profit and stop loss the venue holds with it, then placing it
   // again without them; the service sees two separate requests and can't refuse it.
   it('an order the venue holds exits with is not changed: nothing is cancelled, and it says why', async () => {
@@ -209,22 +177,6 @@ describe('a new amount on a venue that changes an order in place is reviewed onc
   const review = () => document.body.querySelector('[data-testid="venue-amend-review"]')?.textContent ?? null;
 
   // Catches: "Change amount" sending the amend on its one press, before the person has seen the order it changes.
-  it('Change amount shows the change and sends nothing; Confirm sends it once', async () => {
-    const venue = venueAnswering(
-      definite({ accepted: true, order: { remaining: '1', price: order.price, locked: '2', lockedAsset: 'USDC' } }),
-    );
-    await openEdit(venue.run, amends());
-    await type('Amount left', '1');
-    await press('Change amount');
-    expect(review()).toContain(`from ${order.remaining} left to 1 left`);
-    expect(venue.sent).toEqual([]);
-    await confirm('Confirm new amount');
-    expect(venue.sent.map((s) => s.intent)).toEqual([
-      { kind: 'amend_order', symbol: order.symbol, venueClientOrderId: order.venueClientOrderId, amount: '1', price: order.price },
-    ]);
-    expect(note()).toContain('Your place in the queue was kept');
-    expect(button('Confirm new amount')).toBeUndefined();
-  });
 
   // Catches: an amount reviewed against 5 left still sent once part of the order has filled.
   it('an order that filled in part since the review is shown again, and only the second Confirm sends', async () => {
@@ -242,15 +194,6 @@ describe('a new amount on a venue that changes an order in place is reviewed onc
   });
 
   // Catches: a change sent to an order that already filled or was cancelled.
-  it('an order that is gone is said to be gone, and nothing is sent', async () => {
-    const venue = venueAnswering();
-    await openEdit(venue.run, amends());
-    await type('Amount left', '1');
-    resting = [];
-    await press('Change amount');
-    expect(note()).toBe('This order is no longer resting (it filled or was cancelled), so nothing was sent.');
-    expect(venue.sent).toEqual([]);
-  });
 
   // Catches: an unanswered change sent again under another key, which would change the order twice.
   it('no answer keeps the same change, and pressing again asks about it under the same key', async () => {

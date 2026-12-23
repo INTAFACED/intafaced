@@ -20,6 +20,7 @@ import {
   type RewardCeiling,
   stampPostAttempts,
 } from '@intafaced/ledger-client';
+import { bookOwnFees } from '@intafaced/ledger-client/testing/own-fees';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput, CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
@@ -48,7 +49,6 @@ const A = 'operator-a';
 const B = 'operator-b';
 const ME = '00000000-0000-4000-8000-0000000000a1';
 const YOU = '00000000-0000-4000-8000-0000000000b2';
-const FUNDER = '00000000-0000-4000-8000-0000000000c3';
 const BASE_NOW = new Date('2020-06-01T00:00:00.000Z');
 const CEILING: RewardCeiling = { perCampaign: parseAmount('15'), total: parseAmount('25') };
 
@@ -144,10 +144,7 @@ function wireUp(ceiling: RewardCeiling | undefined) {
 let seeds = 0;
 async function seedRewardsEngine(amount: string) {
   const ref = `seed-${(seeds += 1)}`;
-  await book.post(recipes.deposit({ userId: FUNDER, assetId: 'USDC', amount: parseAmount(amount), rail: 'test', railRef: ref }));
-  await book.post(
-    recipes.feeCharge({ chargeId: ref, userId: FUNDER, module: 'trade', mode: 'asset', assetId: 'USDC', amount: parseAmount(amount) }),
-  );
+  await bookOwnFees(book, { module: 'trade', assetId: 'USDC', amount: amount, ref });
   await book.post(recipes.sweepFeesToRewards({ windowId: ref, sourceModule: 'trade', assetId: 'USDC', amount: parseAmount(amount) }));
 }
 
@@ -386,12 +383,13 @@ if (!db) {
       expect(await reconciles()).toBe(parseAmount('10'));
     });
 
-    it('keeps a USDT reward on the custodial recipes: with custody off it is refused and nothing is owed', async () => {
+    it('a reward in another asset than USDC fails by name: nothing is owed and the ledger is never asked', async () => {
       const c = await joined({ budget: { asset: 'USDT', limit: '100' }, reward: { asset: 'USDT', amount: '10' } });
       await complete(c.id);
       const claimed = await tasks.claim({ campaignId: c.id, accountId: ME });
-      expect(claimed.reward.state).not.toBe('owed');
-      expect(claimed.reward.owed).toBeNull();
+      expect(claimed.reward).toMatchObject({ state: 'failed', reason: CUSTODY_LAYER_OFF_CODE, owed: null });
+      await reconcileLater();
+      expect((await tasks.progress({ campaignId: c.id, accountId: ME })).reward?.state).toBe('failed');
       expect(wire.mode.posts).toEqual([]);
     });
   });

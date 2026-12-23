@@ -18,78 +18,40 @@ import * as m_agents_team_procedures from './agents-team-procedures.js';
 import * as m_agents_usage_procedures from './agents-usage-procedures.js';
 import * as m_agents_webhooks_procedures from './agents-webhooks-procedures.js';
 import * as m_bank_account_details_procedures from './bank-account-details-procedures.js';
-import * as m_bank_accounts_procedures from './bank-accounts-procedures.js';
 import * as m_bank_activity_procedures from './bank-activity-procedures.js';
 import * as m_bank_add_money_2_procedures from './bank-add-money-2-procedures.js';
 import * as m_bank_add_money_procedures from './bank-add-money-procedures.js';
-import * as m_bank_analytics_2_procedures from './bank-analytics-2-procedures.js';
-import * as m_bank_analytics_procedures from './bank-analytics-procedures.js';
 import * as m_bank_assets_procedures from './bank-assets-procedures.js';
 import * as m_bank_auto_invest_2_procedures from './bank-auto-invest-2-procedures.js';
 import * as m_bank_auto_invest_procedures from './bank-auto-invest-procedures.js';
-import * as m_bank_bank_account_2_procedures from './bank-bank-account-2-procedures.js';
-import * as m_bank_bank_account_procedures from './bank-bank-account-procedures.js';
-import * as m_bank_bills_procedures from './bank-bills-procedures.js';
 import * as m_bank_business_2_procedures from './bank-business-2-procedures.js';
-import * as m_bank_business_bills_procedures from './bank-business-bills-procedures.js';
-import * as m_bank_business_books_procedures from './bank-business-books-procedures.js';
-import * as m_bank_business_cards_procedures from './bank-business-cards-procedures.js';
-import * as m_bank_business_payouts_procedures from './bank-business-payouts-procedures.js';
 import * as m_bank_business_procedures from './bank-business-procedures.js';
-import * as m_bank_business_team_procedures from './bank-business-team-procedures.js';
-import * as m_bank_calendar_procedures from './bank-calendar-procedures.js';
 import * as m_bank_cards_2_procedures from './bank-cards-2-procedures.js';
-import * as m_bank_cards_disputes_procedures from './bank-cards-disputes-procedures.js';
 import * as m_bank_cards_procedures from './bank-cards-procedures.js';
 import * as m_bank_cash_leg_procedures from './bank-cash-leg-procedures.js';
-import * as m_bank_cash_out_procedures from './bank-cash-out-procedures.js';
-import * as m_bank_credit_preview_procedures from './bank-credit-preview-procedures.js';
 import * as m_bank_currencies_2_procedures from './bank-currencies-2-procedures.js';
 import * as m_bank_currencies_procedures from './bank-currencies-procedures.js';
 import * as m_bank_deposit_procedures from './bank-deposit-procedures.js';
-import * as m_bank_direct_debits_procedures from './bank-direct-debits-procedures.js';
-import * as m_bank_dispute_desk_procedures from './bank-dispute-desk-procedures.js';
-import * as m_bank_dormancy_procedures from './bank-dormancy-procedures.js';
 import * as m_bank_earn_2_procedures from './bank-earn-2-procedures.js';
 import * as m_bank_earn_procedures from './bank-earn-procedures.js';
 import * as m_bank_eligibility_procedures from './bank-eligibility-procedures.js';
-import * as m_bank_fees_procedures from './bank-fees-procedures.js';
-import * as m_bank_global_procedures from './bank-global-procedures.js';
-import * as m_bank_global_records from './bank-global-records.js';
 import * as m_bank_health_procedures from './bank-health-procedures.js';
-import * as m_bank_holds_procedures from './bank-holds-procedures.js';
-import * as m_bank_linked_accounts_procedures from './bank-linked-accounts-procedures.js';
-import * as m_bank_loans_2_procedures from './bank-loans-2-procedures.js';
-import * as m_bank_loans_3_procedures from './bank-loans-3-procedures.js';
-import * as m_bank_loans_procedures from './bank-loans-procedures.js';
-import * as m_bank_ops_2_procedures from './bank-ops-2-procedures.js';
 import * as m_bank_ops_3_procedures from './bank-ops-3-procedures.js';
 import * as m_bank_ops_procedures from './bank-ops-procedures.js';
 import * as m_bank_own_moves_2_procedures from './bank-own-moves-2-procedures.js';
 import * as m_bank_own_moves_procedures from './bank-own-moves-procedures.js';
 import * as m_bank_partner_holds_procedures from './bank-partner-holds-procedures.js';
-import * as m_bank_pay_links_procedures from './bank-pay-links-procedures.js';
 import * as m_bank_pay_yourself_procedures from './bank-pay-yourself-procedures.js';
-import * as m_bank_payment_dispute_procedures from './bank-payment-dispute-procedures.js';
-import * as m_bank_personal_refund_procedures from './bank-personal-refund-procedures.js';
-import * as m_bank_personal_request_procedures from './bank-personal-request-procedures.js';
-import * as m_bank_plans_procedures from './bank-plans-procedures.js';
 import * as m_bank_portfolio_procedures from './bank-portfolio-procedures.js';
-import * as m_bank_rail_sends_2_procedures from './bank-rail-sends-2-procedures.js';
-import * as m_bank_rail_sends_procedures from './bank-rail-sends-procedures.js';
 import * as m_bank_ramps_destinations_procedures from './bank-ramps-destinations-procedures.js';
 import * as m_bank_ramps_procedures from './bank-ramps-procedures.js';
 import * as m_bank_recovery_procedures from './bank-recovery-procedures.js';
-import * as m_bank_rules_procedures from './bank-rules-procedures.js';
-import * as m_bank_safety_procedures from './bank-safety-procedures.js';
-import * as m_bank_salary_procedures from './bank-salary-procedures.js';
 import * as m_bank_shared_pots_procedures from './bank-shared-pots-procedures.js';
 import * as m_bank_sorter_2_procedures from './bank-sorter-2-procedures.js';
 import * as m_bank_sorter_procedures from './bank-sorter-procedures.js';
 import * as m_bank_spaces_2_procedures from './bank-spaces-2-procedures.js';
 import * as m_bank_spaces_list from './bank-spaces-list.js';
 import * as m_bank_spaces_procedures from './bank-spaces-procedures.js';
-import * as m_bank_split_pay_procedures from './bank-split-pay-procedures.js';
 import * as m_bank_statements_procedures from './bank-statements-procedures.js';
 import * as m_bank_transfers_2_procedures from './bank-transfers-2-procedures.js';
 import * as m_bank_transfers_procedures from './bank-transfers-procedures.js';
@@ -201,39 +163,11 @@ import * as m_ops_ledger_reversals_procedures from './ops-ledger-reversals-proce
 import * as m_ops_outreach_procedures from './ops-outreach-procedures.js';
 import * as m_ops_public_procedures from './ops-public-procedures.js';
 import * as m_ops_restore_procedures from './ops-restore-procedures.js';
-import * as m_ops_staff_holds_procedures from './ops-staff-holds-procedures.js';
 import * as m_p2p_disputes_procedures from './p2p-disputes-procedures.js';
 import * as m_p2p_ops_procedures from './p2p-ops-procedures.js';
 import * as m_p2p_procedures from './p2p-procedures.js';
 import * as m_pay_account_controls_procedures from './pay-account-controls-procedures.js';
-import * as m_pay_allowlist_procedures from './pay-allowlist-procedures.js';
-import * as m_pay_checkout_procedures from './pay-checkout-procedures.js';
-import * as m_pay_conversion_procedures from './pay-conversion-procedures.js';
-import * as m_pay_custody_deposit_procedures from './pay-custody-deposit-procedures.js';
-import * as m_pay_deposit_procedures from './pay-deposit-procedures.js';
 import * as m_pay_founder_admin_procedures from './pay-founder-admin-procedures.js';
-import * as m_pay_founder_admin_registries_procedures from './pay-founder-admin-registries-procedures.js';
-import * as m_pay_fraud_procedures from './pay-fraud-procedures.js';
-import * as m_pay_halt_procedures from './pay-halt-procedures.js';
-import * as m_pay_kyb_procedures from './pay-kyb-procedures.js';
-import * as m_pay_merchant_analytics_procedures from './pay-merchant-analytics-procedures.js';
-import * as m_pay_merchant_catalog_procedures from './pay-merchant-catalog-procedures.js';
-import * as m_pay_merchant_checkout_methods_procedures from './pay-merchant-checkout-methods-procedures.js';
-import * as m_pay_merchant_checkout_procedures from './pay-merchant-checkout-procedures.js';
-import * as m_pay_merchant_control_procedures from './pay-merchant-control-procedures.js';
-import * as m_pay_merchant_metrics_procedures from './pay-merchant-metrics-procedures.js';
-import * as m_pay_merchant_ops_procedures from './pay-merchant-ops-procedures.js';
-import * as m_pay_merchant_procedures from './pay-merchant-procedures.js';
-import * as m_pay_merchant_receiving_wallet_procedures from './pay-merchant-receiving-wallet-procedures.js';
-import * as m_pay_merchant_stores_procedures from './pay-merchant-stores-procedures.js';
-import * as m_pay_pay_halts_procedures from './pay-pay-halts-procedures.js';
-import * as m_pay_payment_procedures from './pay-payment-procedures.js';
-import * as m_pay_rail_health_procedures from './pay-rail-health-procedures.js';
-import * as m_pay_resolve_link_procedures from './pay-resolve-link-procedures.js';
-import * as m_pay_settlement_procedures from './pay-settlement-procedures.js';
-import * as m_pay_submerchant_permission_procedures from './pay-submerchant-permission-procedures.js';
-import * as m_pay_submerchant_procedures from './pay-submerchant-procedures.js';
-import * as m_pay_withdrawal_approval_procedures from './pay-withdrawal-approval-procedures.js';
 import * as m_pay_withdrawal_procedures from './pay-withdrawal-procedures.js';
 import * as m_protocol_amm_procedures from './protocol-amm-procedures.js';
 import * as m_protocol_chain_procedures from './protocol-chain-procedures.js';
@@ -518,11 +452,6 @@ const part_agents_webhooks_procedures: readonly ProcedureRecord[] = [
 
 const part_bank_account_details_procedures: readonly ProcedureRecord[] = [m_bank_account_details_procedures.BANK_ACCOUNT_DETAILS_LIST];
 
-const part_bank_accounts_procedures: readonly ProcedureRecord[] = [
-  m_bank_accounts_procedures.BANK_ACCOUNTS_FEATURES,
-  m_bank_accounts_procedures.BANK_ACCOUNTS_PROFILE,
-];
-
 const part_bank_activity_procedures: readonly ProcedureRecord[] = [
   m_bank_activity_procedures.BANK_ACTIVITY_LIST,
   m_bank_activity_procedures.BANK_ACTIVITY_TAX_EFFECTS,
@@ -538,209 +467,27 @@ const part_bank_add_money_procedures: readonly ProcedureRecord[] = [
   m_bank_add_money_procedures.BANK_ADD_MONEY_METHODS,
 ];
 
-const part_bank_analytics_2_procedures: readonly ProcedureRecord[] = [m_bank_analytics_2_procedures.BANK_ANALYTICS_COMPARE];
-
-const part_bank_analytics_procedures: readonly ProcedureRecord[] = [
-  m_bank_analytics_procedures.BANK_ANALYTICS_BUDGETS,
-  m_bank_analytics_procedures.BANK_ANALYTICS_LEFT_TO_SPEND,
-  m_bank_analytics_procedures.BANK_ANALYTICS_SPEND,
-  m_bank_analytics_procedures.BANK_ANALYTICS_BUDGET_ALERT_SHOWN,
-  m_bank_analytics_procedures.BANK_ANALYTICS_SET_BUDGET,
-];
-
 const part_bank_assets_procedures: readonly ProcedureRecord[] = [m_bank_assets_procedures.BANK_ASSETS_LIST];
 
-const part_bank_auto_invest_2_procedures: readonly ProcedureRecord[] = [
-  m_bank_auto_invest_2_procedures.BANK_AUTO_INVEST_CREATE_ROUND_UP,
-  m_bank_auto_invest_2_procedures.BANK_AUTO_INVEST_CREATE_THRESHOLD_SWEEP,
-  m_bank_auto_invest_2_procedures.BANK_AUTO_INVEST_CREATE_DCA,
-];
+const part_bank_auto_invest_2_procedures: readonly ProcedureRecord[] = [m_bank_auto_invest_2_procedures.BANK_AUTO_INVEST_CREATE_ROUND_UP];
 
 const part_bank_auto_invest_procedures: readonly ProcedureRecord[] = [
   m_bank_auto_invest_procedures.BANK_AUTO_INVEST_LIST,
-  m_bank_auto_invest_procedures.BANK_AUTO_INVEST_PAUSE,
-  m_bank_auto_invest_procedures.BANK_AUTO_INVEST_RESUME,
   m_bank_auto_invest_procedures.BANK_AUTO_INVEST_CANCEL,
   m_bank_auto_invest_procedures.BANK_AUTO_INVEST_POLICY,
 ];
 
-const part_bank_bank_account_2_procedures: readonly ProcedureRecord[] = [m_bank_bank_account_2_procedures.BANK_BANK_ACCOUNT_CLOSURE];
+const part_bank_business_2_procedures: readonly ProcedureRecord[] = [m_bank_business_2_procedures.BANK_BUSINESS_CREATE];
 
-const part_bank_bank_account_procedures: readonly ProcedureRecord[] = [
-  m_bank_bank_account_procedures.BANK_BANK_ACCOUNT_ANSWER_REQUEST,
-  m_bank_bank_account_procedures.BANK_BANK_ACCOUNT_ANSWER_REVIEW,
-  m_bank_bank_account_procedures.BANK_BANK_ACCOUNT_REQUEST_CLOSURE,
-  m_bank_bank_account_procedures.BANK_BANK_ACCOUNT_REOPEN,
-  m_bank_bank_account_procedures.BANK_BANK_ACCOUNT_REQUEST_DATA,
-  m_bank_bank_account_procedures.BANK_BANK_ACCOUNT_ONBOARDING,
-  m_bank_bank_account_procedures.BANK_BANK_ACCOUNT_REQUESTS,
-  m_bank_bank_account_procedures.BANK_BANK_ACCOUNT_REVIEWS,
-  m_bank_bank_account_procedures.BANK_BANK_ACCOUNT_DATA_REQUESTS,
-];
+const part_bank_business_procedures: readonly ProcedureRecord[] = [m_bank_business_procedures.BANK_BUSINESS_LIST];
 
-const part_bank_bills_procedures: readonly ProcedureRecord[] = [
-  m_bank_bills_procedures.BANK_BILLS_OPS_SUMMARY,
-  m_bank_bills_procedures.BANK_BILLS_OPS_FAILED,
-  m_bank_bills_procedures.BANK_BILLS_BILLERS_SEARCH,
-  m_bank_bills_procedures.BANK_BILLS_RECURRING_CREATE,
-  m_bank_bills_procedures.BANK_BILLS_LIST,
-  m_bank_bills_procedures.BANK_BILLS_RECURRING_LIST,
-];
-
-const part_bank_business_2_procedures: readonly ProcedureRecord[] = [
-  m_bank_business_2_procedures.BANK_BUSINESS_PROPOSE_TRANSFER,
-  m_bank_business_2_procedures.BANK_BUSINESS_CREATE,
-  m_bank_business_2_procedures.BANK_BUSINESS_RUN_PAYROLL,
-];
-
-const part_bank_business_bills_procedures: readonly ProcedureRecord[] = [
-  m_bank_business_bills_procedures.BANK_BUSINESS_BILLS_LIST,
-  m_bank_business_bills_procedures.BANK_BUSINESS_BILLS_SETTINGS,
-  m_bank_business_bills_procedures.BANK_BUSINESS_BILLS_GET,
-  m_bank_business_bills_procedures.BANK_BUSINESS_BILLS_SET_VENDOR,
-  m_bank_business_bills_procedures.BANK_BUSINESS_BILLS_SET_LIMITS,
-  m_bank_business_bills_procedures.BANK_BUSINESS_BILLS_CLEAR_DUPLICATE,
-  m_bank_business_bills_procedures.BANK_BUSINESS_BILLS_REVIEW,
-  m_bank_business_bills_procedures.BANK_BUSINESS_BILLS_SUBMIT,
-  m_bank_business_bills_procedures.BANK_BUSINESS_BILLS_APPROVE,
-  m_bank_business_bills_procedures.BANK_BUSINESS_BILLS_PAY,
-  m_bank_business_bills_procedures.BANK_BUSINESS_BILLS_CANCEL,
-  m_bank_business_bills_procedures.BANK_BUSINESS_BILLS_RESEND,
-  m_bank_business_bills_procedures.BANK_BUSINESS_BILLS_UPLOAD,
-];
-
-const part_bank_business_books_procedures: readonly ProcedureRecord[] = [
-  m_bank_business_books_procedures.BANK_BUSINESS_BOOKS_CONNECT_ACCOUNTING,
-  m_bank_business_books_procedures.BANK_BUSINESS_BOOKS_EXPORT_STATEMENT,
-  m_bank_business_books_procedures.BANK_BUSINESS_BOOKS_SAVE_RULE,
-  m_bank_business_books_procedures.BANK_BUSINESS_BOOKS_TEST_RULE,
-  m_bank_business_books_procedures.BANK_BUSINESS_BOOKS_CODE_LINES,
-  m_bank_business_books_procedures.BANK_BUSINESS_BOOKS_OVERVIEW,
-  m_bank_business_books_procedures.BANK_BUSINESS_BOOKS_LINES,
-];
-
-const part_bank_business_cards_procedures: readonly ProcedureRecord[] = [
-  m_bank_business_cards_procedures.BANK_BUSINESS_CARDS_RECEIPTS_ZIP,
-  m_bank_business_cards_procedures.BANK_BUSINESS_CARDS_OVERVIEW,
-  m_bank_business_cards_procedures.BANK_BUSINESS_CARDS_ISSUE_CARD,
-  m_bank_business_cards_procedures.BANK_BUSINESS_CARDS_TEST_PURCHASE,
-  m_bank_business_cards_procedures.BANK_BUSINESS_CARDS_DECIDE_LIMIT_REQUEST,
-  m_bank_business_cards_procedures.BANK_BUSINESS_CARDS_SET_POLICY,
-  m_bank_business_cards_procedures.BANK_BUSINESS_CARDS_APPROVE_AND_PAY,
-  m_bank_business_cards_procedures.BANK_BUSINESS_CARDS_ATTACH_RECEIPT,
-  m_bank_business_cards_procedures.BANK_BUSINESS_CARDS_SUBMIT_CLAIM,
-];
-
-const part_bank_business_payouts_procedures: readonly ProcedureRecord[] = [
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_RUNS,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_CONTRACTORS,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_BATCHES,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_WALLET,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_PAYROLLS,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_INVITE_INFO,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_IMPORT_RUN,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_CONFIRM_RUN,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_APPROVE_RUN,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_ADD_INVOICE,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_ADD_CONTRACTOR,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_PAY_BATCH,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_APPROVE_BATCH,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_CREATE_INVITE,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_WALLET_OFFER,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_CREATE_PAYROLL,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_JOIN_AS_CONTRACTOR,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_CONNECT_WALLET,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_PREPARE_RUN,
-  m_bank_business_payouts_procedures.BANK_BUSINESS_PAYOUTS_SIGN_RUN,
-];
-
-const part_bank_business_procedures: readonly ProcedureRecord[] = [
-  m_bank_business_procedures.BANK_BUSINESS_PENDING,
-  m_bank_business_procedures.BANK_BUSINESS_MY_ROLE,
-  m_bank_business_procedures.BANK_BUSINESS_LIST,
-  m_bank_business_procedures.BANK_BUSINESS_RESOLVE_RECIPIENT_SPACE,
-  m_bank_business_procedures.BANK_BUSINESS_MEMBERS,
-  m_bank_business_procedures.BANK_BUSINESS_SET_MEMBER_ROLE,
-  m_bank_business_procedures.BANK_BUSINESS_REMOVE_MEMBER,
-  m_bank_business_procedures.BANK_BUSINESS_ADD_MEMBER,
-  m_bank_business_procedures.BANK_BUSINESS_APPROVE,
-  m_bank_business_procedures.BANK_BUSINESS_REJECT,
-  m_bank_business_procedures.BANK_BUSINESS_CANCEL,
-  m_bank_business_procedures.BANK_BUSINESS_POLICY,
-];
-
-const part_bank_business_team_procedures: readonly ProcedureRecord[] = [
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_OVERVIEW,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_MEMBERS,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_ROLES,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_ADVISORS,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_INVITES,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_RULES,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_PAYMENTS,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_SPEND,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_PAYMENT,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_CREATE_ROLE,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_ASSIGN_ROLE,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_APPROVE_ADVISOR,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_ADD_ADVISOR,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_INVITE,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_RESEND_INVITE,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_REVOKE_INVITE,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_ADD_RULE,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_PROPOSE,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_ADD_DEPARTMENT,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_SET_DEPARTMENT,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_APPROVE,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_REJECT,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_RESEND,
-  m_bank_business_team_procedures.BANK_BUSINESS_TEAM_ACCEPT_INVITE,
-];
-
-const part_bank_calendar_procedures: readonly ProcedureRecord[] = [m_bank_calendar_procedures.BANK_CALENDAR_WINDOW];
-
-const part_bank_cards_2_procedures: readonly ProcedureRecord[] = [
-  m_bank_cards_2_procedures.BANK_CARDS_ISSUE,
-  m_bank_cards_2_procedures.BANK_CARDS_SET_LIMITS,
-  m_bank_cards_2_procedures.BANK_CARDS_SET_CHANNELS,
-];
-
-const part_bank_cards_disputes_procedures: readonly ProcedureRecord[] = [
-  m_bank_cards_disputes_procedures.BANK_CARDS_DISPUTES_LIST,
-  m_bank_cards_disputes_procedures.BANK_CARDS_DISPUTES_FORM,
-  m_bank_cards_disputes_procedures.BANK_CARDS_DISPUTES_OPEN,
-  m_bank_cards_disputes_procedures.BANK_CARDS_DISPUTES_GET,
-  m_bank_cards_disputes_procedures.BANK_CARDS_DISPUTES_EVIDENCE,
-  m_bank_cards_disputes_procedures.BANK_CARDS_DISPUTES_WITHDRAW,
-];
+const part_bank_cards_2_procedures: readonly ProcedureRecord[] = [m_bank_cards_2_procedures.BANK_CARDS_ISSUE];
 
 const part_bank_cards_procedures: readonly ProcedureRecord[] = [
   m_bank_cards_procedures.BANK_CARDS_PROGRAMME,
-  m_bank_cards_procedures.BANK_CARDS_CONTROLS_GET,
-  m_bank_cards_procedures.BANK_CARDS_CONTROLS_BLOCK,
-  m_bank_cards_procedures.BANK_CARDS_CONTROLS_LIFT,
-  m_bank_cards_procedures.BANK_CARDS_AUTHORIZATIONS,
-  m_bank_cards_procedures.BANK_CARDS_RECURRING,
-  m_bank_cards_procedures.BANK_CARDS_USES,
-  m_bank_cards_procedures.BANK_CARDS_UPDATE_SHIPPING,
-  m_bank_cards_procedures.BANK_CARDS_DELIVERY,
-  m_bank_cards_procedures.BANK_CARDS_ACTIVATE,
-  m_bank_cards_procedures.BANK_CARDS_REPLACE,
   m_bank_cards_procedures.BANK_CARDS_CASHBACK,
   m_bank_cards_procedures.BANK_CARDS_PAY_FROM,
   m_bank_cards_procedures.BANK_CARDS_SET_PAY_FROM_ORDER,
-  m_bank_cards_procedures.BANK_CARDS_CATALOGUE,
-  m_bank_cards_procedures.BANK_CARDS_ACCEPT_TERMS,
-  m_bank_cards_procedures.BANK_CARDS_ORDER,
-  m_bank_cards_procedures.BANK_CARDS_THREE_DS_LIST,
-  m_bank_cards_procedures.BANK_CARDS_THREE_DS_ANSWER,
-  m_bank_cards_procedures.BANK_CARDS_FRAUD_LIST,
-  m_bank_cards_procedures.BANK_CARDS_FRAUD_REPORT,
-  m_bank_cards_procedures.BANK_CARDS_SECRETS_OFFERED,
-  m_bank_cards_procedures.BANK_CARDS_REVEAL,
-  m_bank_cards_procedures.BANK_CARDS_PIN_REVEAL,
-  m_bank_cards_procedures.BANK_CARDS_PIN_SET,
-  m_bank_cards_procedures.BANK_CARDS_WALLET_TOKENS,
-  m_bank_cards_procedures.BANK_CARDS_WALLET_PROVISION,
   m_bank_cards_procedures.BANK_CARDS_LIST,
   m_bank_cards_procedures.BANK_CARDS_PARTNER_HELD,
   m_bank_cards_procedures.BANK_CARDS_SET_STATUS,
@@ -752,31 +499,9 @@ const part_bank_cash_leg_procedures: readonly ProcedureRecord[] = [
   m_bank_cash_leg_procedures.BANK_CASH_LEG_READ,
 ];
 
-const part_bank_cash_out_procedures: readonly ProcedureRecord[] = [
-  m_bank_cash_out_procedures.BANK_CASH_OUT_REQUESTS,
-  m_bank_cash_out_procedures.BANK_CASH_OUT_RECEIPT,
-  m_bank_cash_out_procedures.BANK_CASH_OUT_QUOTE,
-  m_bank_cash_out_procedures.BANK_CASH_OUT_START,
-];
-
-const part_bank_credit_preview_procedures: readonly ProcedureRecord[] = [
-  m_bank_credit_preview_procedures.BANK_CREDIT_PREVIEWS_OVERVIEW,
-  m_bank_credit_preview_procedures.BANK_CREDIT_PREVIEWS_SCHEDULE,
-  m_bank_credit_preview_procedures.BANK_CREDIT_PREVIEWS_REVOLVING,
-  m_bank_credit_preview_procedures.BANK_CREDIT_PREVIEWS_ACT,
-  m_bank_credit_preview_procedures.BANK_LOANS_MISSED_PAYMENT_POLICY,
-  m_bank_credit_preview_procedures.BANK_LOANS_CHANGE_REPAYMENT_DATE,
-  m_bank_credit_preview_procedures.BANK_CREDIT_CARD_PREVIEW,
-  m_bank_credit_preview_procedures.BANK_CREDIT_CARD_APPLICATION,
-  m_bank_credit_preview_procedures.BANK_OPS_FRAUD_PREVIEW,
-];
-
 const part_bank_currencies_2_procedures: readonly ProcedureRecord[] = [m_bank_currencies_2_procedures.BANK_CURRENCIES_ADD];
 
-const part_bank_currencies_procedures: readonly ProcedureRecord[] = [
-  m_bank_currencies_procedures.BANK_CURRENCIES_LIST,
-  m_bank_currencies_procedures.BANK_CURRENCIES_REMOVE,
-];
+const part_bank_currencies_procedures: readonly ProcedureRecord[] = [m_bank_currencies_procedures.BANK_CURRENCIES_LIST];
 
 const part_bank_deposit_procedures: readonly ProcedureRecord[] = [
   m_bank_deposit_procedures.BANK_DEPOSITS_ASSETS,
@@ -788,23 +513,6 @@ const part_bank_deposit_procedures: readonly ProcedureRecord[] = [
   m_bank_deposit_procedures.BANK_DEPOSITS_LIST,
 ];
 
-const part_bank_direct_debits_procedures: readonly ProcedureRecord[] = [
-  m_bank_direct_debits_procedures.BANK_DIRECT_DEBITS_BLOCK,
-  m_bank_direct_debits_procedures.BANK_DIRECT_DEBITS_UNBLOCK,
-  m_bank_direct_debits_procedures.BANK_DIRECT_DEBITS_REQUEST_REFUND,
-  m_bank_direct_debits_procedures.BANK_DIRECT_DEBITS_LIST,
-];
-
-const part_bank_dispute_desk_procedures: readonly ProcedureRecord[] = [
-  m_bank_dispute_desk_procedures.BANK_OPS_PAYMENT_DISPUTE_DESK,
-  m_bank_dispute_desk_procedures.BANK_OPS_PAYMENT_DISPUTE_CASE,
-  m_bank_dispute_desk_procedures.BANK_OPS_PAYMENT_DISPUTE_ASK,
-  m_bank_dispute_desk_procedures.BANK_OPS_PAYMENT_DISPUTE_DECIDE,
-  m_bank_dispute_desk_procedures.BANK_PAYMENT_DISPUTE_QUESTIONS,
-];
-
-const part_bank_dormancy_procedures: readonly ProcedureRecord[] = [m_bank_dormancy_procedures.BANK_DORMANCY_NOTICES];
-
 const part_bank_earn_2_procedures: readonly ProcedureRecord[] = [
   m_bank_earn_2_procedures.BANK_EARN_DEPOSIT,
   m_bank_earn_2_procedures.BANK_EARN_WITHDRAW,
@@ -812,152 +520,24 @@ const part_bank_earn_2_procedures: readonly ProcedureRecord[] = [
 
 const part_bank_earn_procedures: readonly ProcedureRecord[] = [
   m_bank_earn_procedures.BANK_EARN_POOLS,
-  m_bank_earn_procedures.BANK_EARN_POOL,
-  m_bank_earn_procedures.BANK_EARN_RATE_HISTORY,
   m_bank_earn_procedures.BANK_EARN_POSITIONS,
-  m_bank_earn_procedures.BANK_EARN_RISK_DISCLOSURE,
   m_bank_earn_procedures.BANK_EARN_INTEREST_HISTORY,
-  m_bank_earn_procedures.BANK_EARN_SET_AUTO_RENEW,
 ];
 
 const part_bank_eligibility_procedures: readonly ProcedureRecord[] = [m_bank_eligibility_procedures.BANK_ELIGIBILITY_GET];
 
-const part_bank_fees_procedures: readonly ProcedureRecord[] = [
-  m_bank_fees_procedures.BANK_FEES_PARTNER,
-  m_bank_fees_procedures.BANK_FEES_SCHEDULE_GET,
-  m_bank_fees_procedures.BANK_FEES_ACCOUNT,
-];
-
-const part_bank_global_procedures: readonly ProcedureRecord[] = [
-  m_bank_global_procedures.BANK_GLOBAL_PARTNER,
-  m_bank_global_procedures.BANK_GLOBAL_CORRIDORS_LIST,
-  m_bank_global_procedures.BANK_GLOBAL_RECIPIENTS_VALIDATE,
-  m_bank_global_procedures.BANK_GLOBAL_RECIPIENTS_ADD,
-  m_bank_global_procedures.BANK_GLOBAL_RECIPIENTS_LIST,
-  m_bank_global_procedures.BANK_GLOBAL_RECIPIENTS_REMOVE,
-  m_bank_global_procedures.BANK_GLOBAL_QUOTE,
-  m_bank_global_procedures.BANK_GLOBAL_SEND,
-  m_bank_global_procedures.BANK_GLOBAL_LIST,
-  m_bank_global_procedures.BANK_GLOBAL_HOLD_GET,
-  m_bank_global_procedures.BANK_GLOBAL_HOLD_UPLOAD_PROOF,
-  m_bank_global_procedures.BANK_GLOBAL_CANCEL,
-  m_bank_global_procedures.BANK_GLOBAL_RECALL,
-  m_bank_global_procedures.BANK_GLOBAL_RECEIPT,
-];
-
-const part_bank_global_records: readonly ProcedureRecord[] = [
-  m_bank_global_records.BANK_GLOBAL_OPS_PROOF,
-  m_bank_global_records.BANK_GLOBAL_OPS_HOLDS,
-  m_bank_global_records.BANK_GLOBAL_OPS_CONTROLS,
-  m_bank_global_records.BANK_GLOBAL_OPS_SUMMARY,
-  m_bank_global_records.BANK_GLOBAL_OPS_FAILED,
-  m_bank_global_records.BANK_GLOBAL_OPS_RECALLS,
-  m_bank_global_records.BANK_GLOBAL_OPS_HOLD,
-  m_bank_global_records.BANK_GLOBAL_OPS_REQUEST_INFO,
-  m_bank_global_records.BANK_GLOBAL_OPS_RELEASE,
-  m_bank_global_records.BANK_GLOBAL_OPS_LINK_REFERENCE,
-];
-
 const part_bank_health_procedures: readonly ProcedureRecord[] = [m_bank_health_procedures.BANK_HEALTH];
 
-const part_bank_holds_procedures: readonly ProcedureRecord[] = [
-  m_bank_holds_procedures.BANK_HOLDS_RULE,
-  m_bank_holds_procedures.BANK_HOLDS_SET_RULE,
-  m_bank_holds_procedures.BANK_HOLDS_WAITING,
-  m_bank_holds_procedures.BANK_HOLDS_ACCEPT,
-  m_bank_holds_procedures.BANK_HOLDS_DENY,
-];
-
-const part_bank_linked_accounts_procedures: readonly ProcedureRecord[] = [
-  m_bank_linked_accounts_procedures.BANK_LINKED_ACCOUNTS_LIST,
-  m_bank_linked_accounts_procedures.BANK_LINKED_ACCOUNTS_LINK,
-  m_bank_linked_accounts_procedures.BANK_LINKED_ACCOUNTS_REMOVE,
-];
-
-const part_bank_loans_2_procedures: readonly ProcedureRecord[] = [
-  m_bank_loans_2_procedures.BANK_LOANS_QUOTE,
-  m_bank_loans_2_procedures.BANK_LOANS_FEES,
-  m_bank_loans_2_procedures.BANK_LOANS_TERMS,
-  m_bank_loans_2_procedures.BANK_LOANS_PAYOFF_QUOTE,
-  m_bank_loans_2_procedures.BANK_LOANS_PROJECTION,
-  m_bank_loans_2_procedures.BANK_LOANS_INTEREST_ROWS,
-  m_bank_loans_2_procedures.BANK_LOANS_LEDGER_CHECK,
-  m_bank_loans_2_procedures.BANK_LOANS_STATEMENT,
-];
-
-const part_bank_loans_3_procedures: readonly ProcedureRecord[] = [
-  m_bank_loans_3_procedures.BANK_LOANS_OPEN,
-  m_bank_loans_3_procedures.BANK_LOANS_REPAY,
-  m_bank_loans_3_procedures.BANK_LOANS_ADD_COLLATERAL,
-  m_bank_loans_3_procedures.BANK_LOANS_RELEASE_EXCESS,
-  m_bank_loans_3_procedures.BANK_LOANS_CLOSE,
-];
-
-const part_bank_loans_procedures: readonly ProcedureRecord[] = [
-  m_bank_loans_procedures.BANK_LOANS_PRODUCTS,
-  m_bank_loans_procedures.BANK_LOANS_ELIGIBILITY,
-  m_bank_loans_procedures.BANK_LOANS_LIST,
-  m_bank_loans_procedures.BANK_LOANS_RELEASABLE,
-  m_bank_loans_procedures.BANK_LOANS_HEALTH,
-];
-
-const part_bank_ops_2_procedures: readonly ProcedureRecord[] = [
-  m_bank_ops_2_procedures.BANK_OPS_CARD_PROGRAMME_FUNDING,
-  m_bank_ops_2_procedures.BANK_OPS_POOL_TOTALS,
-  m_bank_ops_2_procedures.BANK_OPS_CARD_PROGRAMME,
-  m_bank_ops_2_procedures.BANK_OPS_BUSINESS_APPROVALS,
-  m_bank_ops_2_procedures.BANK_OPS_FAILED_TRANSFERS,
-  m_bank_ops_2_procedures.BANK_OPS_TRANSFER_DETAIL,
-  m_bank_ops_2_procedures.BANK_OPS_CARD_DISPUTE_EVIDENCE,
-  m_bank_ops_2_procedures.BANK_OPS_CARD_DISPUTE_REPRESENTMENT,
-  m_bank_ops_2_procedures.BANK_OPS_CARD_DISPUTE_ARBITRATION,
-  m_bank_ops_2_procedures.BANK_OPS_CARD_DISPUTE_CREDIT,
-  m_bank_ops_2_procedures.BANK_OPS_CARD_DISPUTE_DECIDE,
-  m_bank_ops_2_procedures.BANK_OPS_CARD_PROGRAMME_DESK,
-];
-
-const part_bank_ops_3_procedures: readonly ProcedureRecord[] = [
-  m_bank_ops_3_procedures.BANK_OPS_ACCRUE_INTEREST,
-  m_bank_ops_3_procedures.BANK_OPS_ABANDON_PENDING_LOAN,
-  m_bank_ops_3_procedures.BANK_OPS_RECONCILE_LOAN_RESERVE,
-  m_bank_ops_3_procedures.BANK_OPS_CUSTOMER_CARDS,
-];
+const part_bank_ops_3_procedures: readonly ProcedureRecord[] = [m_bank_ops_3_procedures.BANK_OPS_CUSTOMER_CARDS];
 
 const part_bank_ops_procedures: readonly ProcedureRecord[] = [
-  m_bank_ops_procedures.BANK_OPS_SALARY_RAILS,
-  m_bank_ops_procedures.BANK_OPS_RAMP_METRICS,
-  m_bank_ops_procedures.BANK_OPS_DIRECT_DEBIT_MANDATES,
-  m_bank_ops_procedures.BANK_OPS_CARD_DISPUTES,
-  m_bank_ops_procedures.BANK_OPS_CARD_DISPUTE,
-  m_bank_ops_procedures.BANK_OPS_CARD_PROGRAMME_CARDHOLDERS,
-  m_bank_ops_procedures.BANK_OPS_CARD_PROGRAMME_AUTHORIZATION,
-  m_bank_ops_procedures.BANK_OPS_CARD_PROGRAMME_CARDHOLDER,
-  m_bank_ops_procedures.BANK_OPS_CARD_PARTNER_TERMS,
-  m_bank_ops_procedures.BANK_OPS_RAMP_HEALTH,
-  m_bank_ops_procedures.BANK_OPS_TRANSFER_HEALTH,
   m_bank_ops_procedures.BANK_OPS_CUSTOMER_TRANSFERS,
   m_bank_ops_procedures.BANK_OPS_CUSTOMER_BALANCES,
   m_bank_ops_procedures.BANK_OPS_CUSTOMER_PARTNER_BALANCES,
   m_bank_ops_procedures.BANK_OPS_CUSTOMER_BALANCE_ENTRIES,
   m_bank_ops_procedures.BANK_OPS_SET_CARD_STATUS,
-  m_bank_ops_procedures.BANK_OPS_RUN_RISK_SWEEP,
-  m_bank_ops_procedures.BANK_OPS_CARD_PAY_FROM_RECONCILIATION,
-  m_bank_ops_procedures.BANK_OPS_RUN_DUE_TRANSFERS,
-  m_bank_ops_procedures.BANK_OPS_RESUME_PENDING_LOANS,
-  m_bank_ops_procedures.BANK_OPS_LOAN_BOOK,
-  m_bank_ops_procedures.BANK_OPS_CARD_PROGRAMME_CLEAR_THREE_DS,
-  m_bank_ops_procedures.BANK_OPS_CARD_PROGRAMME_CONFIGURE,
-  m_bank_ops_procedures.BANK_OPS_CARD_PROGRAMME_RULE_CREATE,
-  m_bank_ops_procedures.BANK_OPS_CARD_PROGRAMME_RULE_PROMOTE,
-  m_bank_ops_procedures.BANK_OPS_CARD_PROGRAMME_RULE_ROLLBACK,
-  m_bank_ops_procedures.BANK_OPS_CARD_PROGRAMME_STAFF_ASSIGN,
-  m_bank_ops_procedures.BANK_OPS_CARD_PROGRAMME_BULK_VALIDATE,
-  m_bank_ops_procedures.BANK_OPS_CARD_PROGRAMME_REASSIGN,
-  m_bank_ops_procedures.BANK_OPS_CARD_PROGRAMME_SIMULATE,
-  m_bank_ops_procedures.BANK_OPS_CARD_PROGRAMME_EXPORT,
-  m_bank_ops_procedures.BANK_OPS_CARD_PROGRAMME_CARDHOLDER_CREATE,
-  m_bank_ops_procedures.BANK_OPS_CARD_PROGRAMME_BULK_ISSUE,
   m_bank_ops_procedures.BANK_OPS_PARTNER_PAY_IN_RECON,
+  m_bank_ops_procedures.BANK_OPS_TRANSFER_DETAIL,
 ];
 
 const part_bank_own_moves_2_procedures: readonly ProcedureRecord[] = [m_bank_own_moves_2_procedures.BANK_OWN_MOVES_TO_WALLET];
@@ -970,58 +550,11 @@ const part_bank_own_moves_procedures: readonly ProcedureRecord[] = [
 
 const part_bank_partner_holds_procedures: readonly ProcedureRecord[] = [m_bank_partner_holds_procedures.BANK_PARTNER_HOLDS];
 
-const part_bank_pay_links_procedures: readonly ProcedureRecord[] = [
-  m_bank_pay_links_procedures.BANK_PAY_LINKS_CREATE,
-  m_bank_pay_links_procedures.BANK_PAY_LINKS_LIST,
-  m_bank_pay_links_procedures.BANK_PAY_LINKS_REVOKE,
-  m_bank_pay_links_procedures.BANK_PAY_LINKS_RESOLVE,
-  m_bank_pay_links_procedures.BANK_PAY_LINKS_PAY,
-];
-
 const part_bank_pay_yourself_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SUMMARY,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_RECORD,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SET_RULE,
 ];
-
-const part_bank_payment_dispute_procedures: readonly ProcedureRecord[] = [
-  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_ELIGIBILITY,
-  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_OPEN,
-  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_LIST,
-  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_GET,
-  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_ADD_EVIDENCE,
-  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_RESPOND,
-  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_OFFER,
-  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_ANSWER_OFFER,
-  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_ESCALATE,
-  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_WITHDRAW,
-  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_ACCEPT_DECISION,
-  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_APPEAL,
-  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_DECIDE,
-];
-
-const part_bank_personal_refund_procedures: readonly ProcedureRecord[] = [
-  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_ASK,
-  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_CANCEL,
-  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_DECLINE,
-  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_ISSUE,
-  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_FOR_TRANSFER,
-  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_LIST,
-];
-
-const part_bank_personal_request_procedures: readonly ProcedureRecord[] = [
-  m_bank_personal_request_procedures.BANK_PERSONAL_REQUEST_CREATE,
-  m_bank_personal_request_procedures.BANK_PERSONAL_REQUEST_LIST,
-  m_bank_personal_request_procedures.BANK_PERSONAL_REQUEST_GET,
-  m_bank_personal_request_procedures.BANK_PERSONAL_REQUEST_CANCEL,
-  m_bank_personal_request_procedures.BANK_PERSONAL_REQUEST_DECLINE,
-  m_bank_personal_request_procedures.BANK_PERSONAL_REQUEST_REMIND,
-  m_bank_personal_request_procedures.BANK_PERSONAL_REQUEST_REMINDERS,
-  m_bank_personal_request_procedures.BANK_PERSONAL_REQUEST_REPORT,
-  m_bank_personal_request_procedures.BANK_PERSONAL_REQUEST_SAFETY,
-];
-
-const part_bank_plans_procedures: readonly ProcedureRecord[] = [m_bank_plans_procedures.BANK_PLANS_LIST];
 
 const part_bank_portfolio_procedures: readonly ProcedureRecord[] = [
   m_bank_portfolio_procedures.BANK_PORTFOLIO_ALLOCATION,
@@ -1032,27 +565,11 @@ const part_bank_portfolio_procedures: readonly ProcedureRecord[] = [
   m_bank_portfolio_procedures.BANK_PORTFOLIO_BALANCE_BREAKDOWN,
 ];
 
-const part_bank_rail_sends_2_procedures: readonly ProcedureRecord[] = [m_bank_rail_sends_2_procedures.BANK_RAIL_SENDS_SEND];
-
-const part_bank_rail_sends_procedures: readonly ProcedureRecord[] = [
-  m_bank_rail_sends_procedures.BANK_RAIL_SENDS_READ_PAYEE_WARNING,
-  m_bank_rail_sends_procedures.BANK_RAIL_SENDS_REQUIREMENTS,
-  m_bank_rail_sends_procedures.BANK_RAIL_SENDS_LIST,
-  m_bank_rail_sends_procedures.BANK_RAIL_SENDS_PAYEES,
-  m_bank_rail_sends_procedures.BANK_RAIL_SENDS_INVITE_PAYEE,
-  m_bank_rail_sends_procedures.BANK_RAIL_SENDS_REMOVE_PAYEE,
-  m_bank_rail_sends_procedures.BANK_RAIL_SENDS_CHECK,
-  m_bank_rail_sends_procedures.BANK_RAIL_SENDS_CHECK_PAYEE,
-  m_bank_rail_sends_procedures.BANK_RAIL_SENDS_ADD_PAYEE,
-];
-
 const part_bank_ramps_destinations_procedures: readonly ProcedureRecord[] = [
   m_bank_ramps_destinations_procedures.BANK_RAMPS_DESTINATIONS_RENAME,
 ];
 
 const part_bank_ramps_procedures: readonly ProcedureRecord[] = [
-  m_bank_ramps_procedures.BANK_RAMPS_PROGRAMME,
-  m_bank_ramps_procedures.BANK_RAMPS_FIAT_SETTLE,
   m_bank_ramps_procedures.BANK_RAMPS_DESTINATIONS_APPROVAL_CONFIRM_LINK,
   m_bank_ramps_procedures.BANK_RAMPS_DESTINATIONS_NETWORKS,
   m_bank_ramps_procedures.BANK_RAMPS_DESTINATIONS_LIST,
@@ -1064,9 +581,6 @@ const part_bank_ramps_procedures: readonly ProcedureRecord[] = [
   m_bank_ramps_procedures.BANK_RAMPS_DESTINATIONS_CHECK,
   m_bank_ramps_procedures.BANK_RAMPS_DESTINATIONS_SAVE,
   m_bank_ramps_procedures.BANK_RAMPS_DESTINATIONS_REMOVE,
-  m_bank_ramps_procedures.BANK_RAMPS_OFFRAMP,
-  m_bank_ramps_procedures.BANK_RAMPS_ONRAMPS,
-  m_bank_ramps_procedures.BANK_RAMPS_OFFRAMPS,
   m_bank_ramps_procedures.BANK_RAMPS_PARTNER_SEND_QUOTE,
   m_bank_ramps_procedures.BANK_RAMPS_PARTNER_SEND_START,
 ];
@@ -1075,20 +589,6 @@ const part_bank_recovery_procedures: readonly ProcedureRecord[] = [
   m_bank_recovery_procedures.BANK_RECOVERY_CLAIMS_OPEN,
   m_bank_recovery_procedures.BANK_RECOVERY_ESTATES,
   m_bank_recovery_procedures.BANK_RECOVERY_CLAIMS_EXECUTE,
-];
-
-const part_bank_rules_procedures: readonly ProcedureRecord[] = [
-  m_bank_rules_procedures.BANK_RULES_SET_REMINDER,
-  m_bank_rules_procedures.BANK_RULES_CREATE_MONEY_RULE,
-  m_bank_rules_procedures.BANK_RULES_GET,
-];
-
-const part_bank_safety_procedures: readonly ProcedureRecord[] = [m_bank_safety_procedures.BANK_SAFETY_REGION_NOTICE];
-
-const part_bank_salary_procedures: readonly ProcedureRecord[] = [
-  m_bank_salary_procedures.BANK_SALARY_CREDITS,
-  m_bank_salary_procedures.BANK_SALARY_DETAILS,
-  m_bank_salary_procedures.BANK_SALARY_FORM,
 ];
 
 const part_bank_shared_pots_procedures: readonly ProcedureRecord[] = [
@@ -1132,47 +632,23 @@ const part_bank_spaces_procedures: readonly ProcedureRecord[] = [
   m_bank_spaces_procedures.BANK_SPACES_ARCHIVE,
 ];
 
-const part_bank_split_pay_procedures: readonly ProcedureRecord[] = [
-  m_bank_split_pay_procedures.BANK_BILL_SPLIT_CREATE,
-  m_bank_split_pay_procedures.BANK_BILL_SPLIT_GET,
-  m_bank_split_pay_procedures.BANK_BILL_SPLIT_LIST,
-  m_bank_split_pay_procedures.BANK_PAY_GROUP_CREATE,
-  m_bank_split_pay_procedures.BANK_PAY_GROUP_GET,
-  m_bank_split_pay_procedures.BANK_PAY_GROUP_LIST,
-  m_bank_split_pay_procedures.BANK_PAY_GROUP_ADD_MEMBERS,
-  m_bank_split_pay_procedures.BANK_PAY_GROUP_LEAVE,
-  m_bank_split_pay_procedures.BANK_PAY_GROUP_EXPENSE_ADD,
-  m_bank_split_pay_procedures.BANK_PAY_GROUP_EXPENSE_LIST,
-  m_bank_split_pay_procedures.BANK_PAY_GROUP_BALANCES,
-];
-
 const part_bank_statements_procedures: readonly ProcedureRecord[] = [
   m_bank_statements_procedures.BANK_STATEMENTS_EXPORT,
-  m_bank_statements_procedures.BANK_STATEMENTS_JOBS_CREATE,
-  m_bank_statements_procedures.BANK_STATEMENTS_JOBS_LIST,
-  m_bank_statements_procedures.BANK_STATEMENTS_JOBS_DOWNLOAD,
-  m_bank_statements_procedures.BANK_STATEMENTS_LETTERS_REQUEST,
-  m_bank_statements_procedures.BANK_STATEMENTS_TAX_LIST,
   m_bank_statements_procedures.BANK_STATEMENTS_TOTALS,
 ];
 
 const part_bank_transfers_2_procedures: readonly ProcedureRecord[] = [
   m_bank_transfers_2_procedures.BANK_TRANSFERS_SCHEDULE,
-  m_bank_transfers_2_procedures.BANK_TRANSFERS_UPDATE_SCHEDULE,
   m_bank_transfers_2_procedures.BANK_TRANSFERS_CREATE,
-  m_bank_transfers_2_procedures.BANK_TRANSFERS_SCHEDULE_TO_USER,
 ];
 
 const part_bank_transfers_procedures: readonly ProcedureRecord[] = [
-  m_bank_transfers_procedures.BANK_TRANSFERS_EXECUTIONS,
   m_bank_transfers_procedures.BANK_TRANSFERS_LIST_SCHEDULES,
   m_bank_transfers_procedures.BANK_TRANSFERS_QUOTE,
   m_bank_transfers_procedures.BANK_TRANSFERS_HELD,
   m_bank_transfers_procedures.BANK_TRANSFERS_SENT,
   m_bank_transfers_procedures.BANK_TRANSFERS_TO_USER,
   m_bank_transfers_procedures.BANK_TRANSFERS_CANCEL,
-  m_bank_transfers_procedures.BANK_TRANSFERS_RESUME,
-  m_bank_transfers_procedures.BANK_TRANSFERS_PAUSE,
 ];
 
 const part_campaigns_catalogue_procedures: readonly ProcedureRecord[] = [
@@ -1952,8 +1428,6 @@ const part_ops_restore_procedures: readonly ProcedureRecord[] = [
   m_ops_restore_procedures.OPS_RESTORE_RUN,
 ];
 
-const part_ops_staff_holds_procedures: readonly ProcedureRecord[] = [m_ops_staff_holds_procedures.OPS_STAFF_HOLDS_LIST];
-
 const part_p2p_disputes_procedures: readonly ProcedureRecord[] = [
   m_p2p_disputes_procedures.P2P_DISPUTES_BACKLOG,
   m_p2p_disputes_procedures.P2P_DISPUTES_LIST,
@@ -2038,7 +1512,6 @@ const part_p2p_procedures: readonly ProcedureRecord[] = [
   m_p2p_procedures.P2P_TRADES_RECEIPT,
   m_p2p_procedures.P2P_TRADES_PAYMENT_INSTRUMENT,
   m_p2p_procedures.P2P_OFFERS_CREATE,
-  m_p2p_procedures.P2P_OFFERS_SELL_BALANCE,
   m_p2p_procedures.P2P_OFFERS_LIST,
   m_p2p_procedures.P2P_OFFERS_PAGE,
   m_p2p_procedures.P2P_OFFERS_GET,
@@ -2073,370 +1546,14 @@ const part_pay_account_controls_procedures: readonly ProcedureRecord[] = [
   m_pay_account_controls_procedures.PAY_ACCOUNT_CONTROLS_CHANGE,
 ];
 
-const part_pay_allowlist_procedures: readonly ProcedureRecord[] = [
-  m_pay_allowlist_procedures.PAY_ALLOWLIST_MODE,
-  m_pay_allowlist_procedures.PAY_ALLOWLIST_POLICY,
-  m_pay_allowlist_procedures.PAY_ALLOWLIST_SET_MODE,
-  m_pay_allowlist_procedures.PAY_ALLOWLIST_PROPOSE_POLICY,
-  m_pay_allowlist_procedures.PAY_ALLOWLIST_PROPOSE_ADD,
-  m_pay_allowlist_procedures.PAY_ALLOWLIST_PROPOSE_DELETE,
-  m_pay_allowlist_procedures.PAY_ALLOWLIST_APPROVE,
-  m_pay_allowlist_procedures.PAY_ALLOWLIST_REJECT,
-  m_pay_allowlist_procedures.PAY_ALLOWLIST_CANCEL,
-  m_pay_allowlist_procedures.PAY_ALLOWLIST_GET,
-  m_pay_allowlist_procedures.PAY_ALLOWLIST_LIST_ENTRIES,
-  m_pay_allowlist_procedures.PAY_ALLOWLIST_LIST_CHANGES,
-  m_pay_allowlist_procedures.PAY_ALLOWLIST_LIST_FOR_TEAM,
-];
-
-const part_pay_checkout_procedures: readonly ProcedureRecord[] = [
-  m_pay_checkout_procedures.PAY_CHECKOUT_STATUS,
-  m_pay_checkout_procedures.PAY_CHECKOUT_OPEN,
-];
-
-const part_pay_conversion_procedures: readonly ProcedureRecord[] = [
-  m_pay_conversion_procedures.PAY_CONVERSION_LIST,
-  m_pay_conversion_procedures.PAY_CONVERSION_GET,
-  m_pay_conversion_procedures.PAY_CONVERSION_QUOTE,
-  m_pay_conversion_procedures.PAY_CONVERSION_EXECUTE,
-];
-
-const part_pay_custody_deposit_procedures: readonly ProcedureRecord[] = [
-  m_pay_custody_deposit_procedures.PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET,
-  m_pay_custody_deposit_procedures.PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_DECLARE,
-];
-
-const part_pay_deposit_procedures: readonly ProcedureRecord[] = [m_pay_deposit_procedures.PAY_DEPOSIT_CREDIT];
-
 const part_pay_founder_admin_procedures: readonly ProcedureRecord[] = [
   m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_LIMITS_LIST,
   m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_LIMITS_CUSTOMER,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CONTROL_TIERS_LIST,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CUSTODY_APPROVERS_PENDING,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CUSTODY_TASKS_LIST,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CUSTODY_APPROVERS_LIST,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_DEPOSIT_OPEN_ITEMS_LIST,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CUSTODY_TASKS_GET,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_ADDRESSES,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_HISTORY,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CONTROL_LIMIT_REQUESTS_LIST,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_MERCHANTS_SECTION,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_MERCHANTS_RECENT,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_PAYOUTS_LIST,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_DISPUTES_LIST,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_LIVE_SUMMARY,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_RISK_SUMMARY,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_METRICS_MERCHANT,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CATEGORY_POLICY_LIST,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CATEGORY_POLICY_HISTORY,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_METRICS_GLOBAL,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_MERCHANTS_LIST,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_METRICS_MERCHANT_SERIES,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_MERCHANTS_DRILLDOWN,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_REGISTRIES_HISTORY,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_TREASURY_EXPOSURE,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CONTROL_MERCHANT_GET,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CONTROL_MERCHANT_USAGE,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CONTROL_PRICING_RULES,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CUSTODY_TASKS_CANCEL,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_OPS_NOTES_ADD,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_OPS_NOTES_RETRACT,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_OPS_NOTES_LIST,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_LIST,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CHANGES_SUBMIT,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CHANGES_CONFIRM,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_APPROVALS_LIST,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CONTROL_AUDIT_LIST,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_FREEZE,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_UNFREEZE,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_MARK_COUNTERPARTY_PENDING,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_RELEASE,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CATEGORY_POLICY_PREVIEW,
-  m_pay_founder_admin_procedures.PAY_FOUNDER_ADMIN_CATEGORY_POLICY_SET,
-];
-
-const part_pay_founder_admin_registries_procedures: readonly ProcedureRecord[] = [
-  m_pay_founder_admin_registries_procedures.PAY_FOUNDER_ADMIN_REGISTRIES_PREVIEW,
-];
-
-const part_pay_fraud_procedures: readonly ProcedureRecord[] = [m_pay_fraud_procedures.PAY_FRAUD_LIST_OPEN_REVIEWS];
-
-const part_pay_halt_procedures: readonly ProcedureRecord[] = [
-  m_pay_halt_procedures.PAY_HALTS_OPERATOR_STATUS,
-  m_pay_halt_procedures.PAY_HALTS_SET,
-  m_pay_halt_procedures.PAY_HALTS_HISTORY,
-  m_pay_halt_procedures.PAY_HALTS_PENDING_CLEARS,
-];
-
-const part_pay_kyb_procedures: readonly ProcedureRecord[] = [
-  m_pay_kyb_procedures.PAY_KYB_DOCUMENTS_FILE,
-  m_pay_kyb_procedures.PAY_KYB_REQUESTS_FILE,
-  m_pay_kyb_procedures.PAY_KYB_REQUESTS_REVIEW_LIST,
-  m_pay_kyb_procedures.PAY_KYB_DOCUMENTS_REVIEW_VIEW,
-  m_pay_kyb_procedures.PAY_KYB_ENTITY_TYPES_READ,
-  m_pay_kyb_procedures.PAY_KYB_APPLICATION_CURRENT,
-  m_pay_kyb_procedures.PAY_KYB_APPLICATION_RESTART,
-  m_pay_kyb_procedures.PAY_KYB_APPLICATION_SUBMIT,
-  m_pay_kyb_procedures.PAY_KYB_DOCUMENTS_CHECKLIST,
-  m_pay_kyb_procedures.PAY_KYB_DOCUMENTS_UPLOAD,
-  m_pay_kyb_procedures.PAY_KYB_REQUESTS_LIST,
-  m_pay_kyb_procedures.PAY_KYB_DOCUMENTS_REVIEW,
-  m_pay_kyb_procedures.PAY_KYB_REQUESTS_CREATE,
-  m_pay_kyb_procedures.PAY_KYB_REQUESTS_CLOSE,
-  m_pay_kyb_procedures.PAY_KYB_APPLICATION_START,
-  m_pay_kyb_procedures.PAY_KYB_APPLICATION_CHANGE_TYPE,
-  m_pay_kyb_procedures.PAY_KYB_REQUESTS_ANSWER,
-  m_pay_kyb_procedures.PAY_KYB_APPLICATION_SAVE_SECTION,
-];
-
-const part_pay_mandate_procedures: readonly ProcedureRecord[] = [];
-
-const part_pay_merchant_analytics_procedures: readonly ProcedureRecord[] = [
-  m_pay_merchant_analytics_procedures.PAY_MERCHANT_ANALYTICS_FEES,
-  m_pay_merchant_analytics_procedures.PAY_MERCHANT_ANALYTICS_VOLUME,
-  m_pay_merchant_analytics_procedures.PAY_MERCHANT_ANALYTICS_DECLINES,
-];
-
-const part_pay_merchant_catalog_procedures: readonly ProcedureRecord[] = [
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_PRODUCTS_GET,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_IMAGES_RULES,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_IMAGES_GET,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_PRICES_LIST,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_PRICES_USAGE,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_PRICES_GET,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_AVAILABILITY_GET,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_PRODUCTS_CREATE,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_IMAGES_UPLOAD,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_PRICES_CREATE,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_PRICES_SET_DEFAULT,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_PRODUCTS_ARCHIVE,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_PRODUCTS_UNARCHIVE,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_PRODUCTS_DELETE,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_PRICES_REPLACE,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_PRODUCTS_IMPORT,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_COPY,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_PRICES_QUOTE,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_PRICES_CHOICES,
-  m_pay_merchant_catalog_procedures.PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
-];
-
-const part_pay_merchant_checkout_methods_procedures: readonly ProcedureRecord[] = [
-  m_pay_merchant_checkout_methods_procedures.PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW,
-  m_pay_merchant_checkout_methods_procedures.PAY_MERCHANT_CHECKOUT_METHODS_GET,
-  m_pay_merchant_checkout_methods_procedures.PAY_MERCHANT_CHECKOUT_METHODS_SAVE,
-];
-
-const part_pay_merchant_checkout_procedures: readonly ProcedureRecord[] = [
-  m_pay_merchant_checkout_procedures.PAY_MERCHANT_CHECKOUT_BRANDING_GET,
-  m_pay_merchant_checkout_procedures.PAY_MERCHANT_CHECKOUT_BRANDING_SAVE,
-];
-
-const part_pay_merchant_control_procedures: readonly ProcedureRecord[] = [
-  m_pay_merchant_control_procedures.PAY_MERCHANT_CONTROL_GET,
-  m_pay_merchant_control_procedures.PAY_MERCHANT_CONTROL_RESERVE,
-  m_pay_merchant_control_procedures.PAY_MERCHANT_CONTROL_TOP_UP_OPTIONS,
-  m_pay_merchant_control_procedures.PAY_MERCHANT_CONTROL_USAGE,
-  m_pay_merchant_control_procedures.PAY_MERCHANT_CONTROL_PRICING_PREVIEW,
-  m_pay_merchant_control_procedures.PAY_MERCHANT_CONTROL_APPROVALS_CANCEL,
-  m_pay_merchant_control_procedures.PAY_MERCHANT_CONTROL_APPROVALS_REQUEST,
-  m_pay_merchant_control_procedures.PAY_MERCHANT_CONTROL_LIMITS_OPEN,
-  m_pay_merchant_control_procedures.PAY_MERCHANT_CONTROL_LIMITS_WITHDRAW,
-  m_pay_merchant_control_procedures.PAY_MERCHANT_CONTROL_PRICING_HISTORY,
-  m_pay_merchant_control_procedures.PAY_MERCHANT_CONTROL_APPROVALS_LIST,
-  m_pay_merchant_control_procedures.PAY_MERCHANT_CONTROL_TIERS_LIST,
-  m_pay_merchant_control_procedures.PAY_MERCHANT_CONTROL_APPROVALS_DECIDE,
-  m_pay_merchant_control_procedures.PAY_MERCHANT_CONTROL_LIMITS_REQUEST_INCREASE,
-];
-
-const part_pay_merchant_metrics_procedures: readonly ProcedureRecord[] = [
-  m_pay_merchant_metrics_procedures.PAY_MERCHANT_METRICS_SNAPSHOT,
-  m_pay_merchant_metrics_procedures.PAY_MERCHANT_METRICS_SERIES,
-  m_pay_merchant_metrics_procedures.PAY_MERCHANT_METRICS_PARTNER_TERMS,
-  m_pay_merchant_metrics_procedures.PAY_MERCHANT_METRICS_SETTLEMENT_ASSETS,
-];
-
-const part_pay_merchant_ops_procedures: readonly ProcedureRecord[] = [
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_CUSTOMERS_SERIES,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_ACTIVATION_GET,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_TEAM_ME,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_DISPUTES_GET_EVIDENCE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_CUSTOMERS_SUMMARY,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_KYB_CURRENT,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_TEAM_MY_INVITATIONS,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_TEAM_ACCEPT_INVITE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_NOTIFICATIONS_UNREAD_COUNT,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_NOTIFICATIONS_PREFERENCES_LIST,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_NOTIFICATIONS_PREFERENCES_SET,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_HEALTH,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_ATTEMPTS,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_POLICY,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_GUIDE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_ACTIVITY_LIST,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_TEAM_LIST,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_KYB_HISTORY,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_TEAM_HISTORY,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_EXPORTS_LIST,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_EXPORTS_DOWNLOAD,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_NOTIFICATIONS_LIST,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_NOTIFICATIONS_PREFERENCES_HISTORY,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_EXPORTS_CREATE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_EXPORTS_EXPIRE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_TEAM_DECLINE_INVITE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_PAYOUTS_LIST,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_LIST,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_LIST,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_DISPUTES_UPLOAD_EVIDENCE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_TEAM_INVITE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_TEAM_CHANGE_ROLE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_TEAM_REMOVE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_READ,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_ALL_READ,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_DISPUTES_SUMMARY,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_DISPUTES_GET,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_DISPUTES_ADD_EVIDENCE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_DISPUTES_RESPOND,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_CUSTOMERS_LIST,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_CUSTOMERS_GET,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_DISPUTES_FUNDS,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_INVOICES_LIST,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_INVOICES_GET,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_INVOICES_CREATE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_INVOICES_SEND,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_INVOICES_REISSUE_LINK,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_INVOICES_VOID,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_INVOICES_MARK_PAID_BY_PAYMENT,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_PERMISSIONS_CATALOGUE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_CREATE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_UPDATE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_DISABLE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_ENABLE,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_DISPUTES_LIST,
-  m_pay_merchant_ops_procedures.PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE,
-];
-
-const part_pay_merchant_procedures: readonly ProcedureRecord[] = [
-  m_pay_merchant_procedures.PAY_MERCHANT_STARTER_FEE,
-  m_pay_merchant_procedures.PAY_MERCHANT_ME,
-  m_pay_merchant_procedures.PAY_MERCHANT_BALANCES,
-  m_pay_merchant_procedures.PAY_MERCHANT_LIST_LINKS,
-  m_pay_merchant_procedures.PAY_MERCHANT_DEACTIVATE_LINK,
-  m_pay_merchant_procedures.PAY_MERCHANT_GET_LINK,
-  m_pay_merchant_procedures.PAY_MERCHANT_STATEMENT_LIST,
-  m_pay_merchant_procedures.PAY_MERCHANT_PAYOUT_DESTINATIONS_LIST,
-  m_pay_merchant_procedures.PAY_MERCHANT_PAYOUT_DESTINATIONS_CANCEL_HOLD,
-  m_pay_merchant_procedures.PAY_MERCHANT_PAYOUT_DESTINATIONS_SET_DEFAULT,
-  m_pay_merchant_procedures.PAY_MERCHANT_PAYOUT_DESTINATIONS_REMOVE,
-  m_pay_merchant_procedures.PAY_MERCHANT_PROFILE,
-  m_pay_merchant_procedures.PAY_MERCHANT_CREATE_LINK,
-  m_pay_merchant_procedures.PAY_MERCHANT_ONBOARDING_DRAFT,
-  m_pay_merchant_procedures.PAY_MERCHANT_SAVE_ONBOARDING_DRAFT,
-  m_pay_merchant_procedures.PAY_MERCHANT_SUBMIT_KYB,
-  m_pay_merchant_procedures.PAY_MERCHANT_MY_ACCESS,
-  m_pay_merchant_procedures.PAY_MERCHANT_BUSINESS_PROFILE_GET,
-  m_pay_merchant_procedures.PAY_MERCHANT_TERMS_ACCEPT,
-  m_pay_merchant_procedures.PAY_MERCHANT_ONBOARDING_PROGRESS,
-  m_pay_merchant_procedures.PAY_MERCHANT_CATEGORY_GET,
-  m_pay_merchant_procedures.PAY_MERCHANT_CATEGORY_CHOOSE,
-  m_pay_merchant_procedures.PAY_MERCHANT_BUSINESS_PROFILE_HISTORY,
-  m_pay_merchant_procedures.PAY_MERCHANT_BUSINESS_PROFILE_CONFIRM,
-  m_pay_merchant_procedures.PAY_MERCHANT_BUSINESS_PROFILE_SET_SECOND_APPROVAL,
-  m_pay_merchant_procedures.PAY_MERCHANT_CHECKOUT_SETTINGS_GET,
-  m_pay_merchant_procedures.PAY_MERCHANT_CREATE,
-  m_pay_merchant_procedures.PAY_MERCHANT_BUSINESS_PROFILE_SUBMIT,
-  m_pay_merchant_procedures.PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD,
-  m_pay_merchant_procedures.PAY_MERCHANT_SET_PAYOUT_DESTINATION,
-];
-
-const part_pay_merchant_receiving_wallet_procedures: readonly ProcedureRecord[] = [
-  m_pay_merchant_receiving_wallet_procedures.PAY_MERCHANT_RECEIVING_WALLET_GET,
-  m_pay_merchant_receiving_wallet_procedures.PAY_MERCHANT_RECEIVING_WALLET_OUTSIDE_FUNDS,
-  m_pay_merchant_receiving_wallet_procedures.PAY_MERCHANT_RECEIVING_WALLET_SAVE,
-  m_pay_merchant_receiving_wallet_procedures.PAY_MERCHANT_RECEIVING_WALLET_CANCEL_PENDING,
-];
-
-const part_pay_merchant_stores_procedures: readonly ProcedureRecord[] = [
-  m_pay_merchant_stores_procedures.PAY_MERCHANT_STORES_ARCHIVE,
-  m_pay_merchant_stores_procedures.PAY_MERCHANT_STORES_REOPEN,
-  m_pay_merchant_stores_procedures.PAY_MERCHANT_STORES_LIST,
-  m_pay_merchant_stores_procedures.PAY_MERCHANT_STORES_CREATE,
-];
-
-const part_pay_pay_halts_procedures: readonly ProcedureRecord[] = [m_pay_pay_halts_procedures.PAY_PAY_HALTS_STATUS];
-
-const part_pay_payment_procedures: readonly ProcedureRecord[] = [
-  m_pay_payment_procedures.PAY_PAYMENT_GET,
-  m_pay_payment_procedures.PAY_PAYMENT_HISTORY,
-  m_pay_payment_procedures.PAY_PAYMENT_LIST,
-  m_pay_payment_procedures.PAY_PAYMENT_AUTHORIZE,
-  m_pay_payment_procedures.PAY_PAYMENT_CAPTURE,
-  m_pay_payment_procedures.PAY_PAYMENT_CREATE,
-  m_pay_payment_procedures.PAY_PAYMENT_REFUNDS_GET,
-  m_pay_payment_procedures.PAY_PAYMENT_VIEWS_LIST,
-  m_pay_payment_procedures.PAY_PAYMENT_REFUND,
-  m_pay_payment_procedures.PAY_PAYMENT_VOID,
-  m_pay_payment_procedures.PAY_PAYMENT_VIEWS_DELETE,
-  m_pay_payment_procedures.PAY_PAYMENT_UNMASK,
-  m_pay_payment_procedures.PAY_PAYMENT_VIEWS_CREATE,
-  m_pay_payment_procedures.PAY_PAYMENT_REFUNDS_LIST,
-];
-
-const part_pay_provider_terms_procedures: readonly ProcedureRecord[] = [];
-
-const part_pay_rail_health_procedures: readonly ProcedureRecord[] = [m_pay_rail_health_procedures.PAY_RAIL_HEALTH];
-
-const part_pay_resolve_link_procedures: readonly ProcedureRecord[] = [m_pay_resolve_link_procedures.PAY_RESOLVE_LINK];
-
-const part_pay_settlement_procedures: readonly ProcedureRecord[] = [
-  m_pay_settlement_procedures.PAY_SETTLEMENT_LIST,
-  m_pay_settlement_procedures.PAY_SETTLEMENT_GET,
-  m_pay_settlement_procedures.PAY_SETTLEMENT_RELEASE,
-  m_pay_settlement_procedures.PAY_SETTLEMENT_LINES,
-  m_pay_settlement_procedures.PAY_SETTLEMENT_CLEARING,
-  m_pay_settlement_procedures.PAY_SETTLEMENT_LIFECYCLE,
-  m_pay_settlement_procedures.PAY_SETTLEMENT_RUN,
-  m_pay_settlement_procedures.PAY_SETTLEMENT_PAYOUT,
-];
-
-const part_pay_submerchant_permission_procedures: readonly ProcedureRecord[] = [
-  m_pay_submerchant_permission_procedures.PAY_SUBMERCHANT_PERMISSION_AREAS,
-  m_pay_submerchant_permission_procedures.PAY_SUBMERCHANT_PERMISSION_LIST,
-  m_pay_submerchant_permission_procedures.PAY_SUBMERCHANT_PERMISSION_HISTORY,
-  m_pay_submerchant_permission_procedures.PAY_SUBMERCHANT_PERMISSION_GRANT,
-  m_pay_submerchant_permission_procedures.PAY_SUBMERCHANT_PERMISSION_REVOKE,
-];
-
-const part_pay_submerchant_procedures: readonly ProcedureRecord[] = [
-  m_pay_submerchant_procedures.PAY_SUBMERCHANT_LIST,
-  m_pay_submerchant_procedures.PAY_SUBMERCHANT_GET,
-  m_pay_submerchant_procedures.PAY_SUBMERCHANT_CREATE,
-  m_pay_submerchant_procedures.PAY_SUBMERCHANT_SUMMARY,
-];
-
-const part_pay_subscription_procedures: readonly ProcedureRecord[] = [];
-
-const part_pay_withdrawal_approval_procedures: readonly ProcedureRecord[] = [
-  m_pay_withdrawal_approval_procedures.PAY_WITHDRAWAL_APPROVAL_LIST,
-  m_pay_withdrawal_approval_procedures.PAY_WITHDRAWAL_APPROVAL_GET,
-  m_pay_withdrawal_approval_procedures.PAY_WITHDRAWAL_APPROVAL_CANCEL,
 ];
 
 const part_pay_withdrawal_procedures: readonly ProcedureRecord[] = [
   m_pay_withdrawal_procedures.PAY_WITHDRAWAL_LIMITS,
   m_pay_withdrawal_procedures.PAY_WITHDRAWAL_TIER_LIMITS,
-  m_pay_withdrawal_procedures.PAY_WITHDRAWAL_NETWORK_RULES,
-  m_pay_withdrawal_procedures.PAY_WITHDRAWAL_DESTINATION,
-  m_pay_withdrawal_procedures.PAY_WITHDRAWAL_QUOTE,
-  m_pay_withdrawal_procedures.PAY_WITHDRAWAL_CREATE,
-  m_pay_withdrawal_procedures.PAY_WITHDRAWAL_CANCEL,
-  m_pay_withdrawal_procedures.PAY_WITHDRAWAL_GET,
-  m_pay_withdrawal_procedures.PAY_WITHDRAWAL_HISTORY,
 ];
 
 const part_protocol_amm_procedures: readonly ProcedureRecord[] = [m_protocol_amm_procedures.PROTOCOL_AMM_PAIRS];
@@ -3085,78 +2202,40 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_agents_usage_procedures,
   ...part_agents_webhooks_procedures,
   ...part_bank_account_details_procedures,
-  ...part_bank_accounts_procedures,
   ...part_bank_activity_procedures,
   ...part_bank_add_money_2_procedures,
   ...part_bank_add_money_procedures,
-  ...part_bank_analytics_2_procedures,
-  ...part_bank_analytics_procedures,
   ...part_bank_assets_procedures,
   ...part_bank_auto_invest_2_procedures,
   ...part_bank_auto_invest_procedures,
-  ...part_bank_bank_account_2_procedures,
-  ...part_bank_bank_account_procedures,
-  ...part_bank_bills_procedures,
   ...part_bank_business_2_procedures,
-  ...part_bank_business_bills_procedures,
-  ...part_bank_business_books_procedures,
-  ...part_bank_business_cards_procedures,
-  ...part_bank_business_payouts_procedures,
   ...part_bank_business_procedures,
-  ...part_bank_business_team_procedures,
-  ...part_bank_calendar_procedures,
   ...part_bank_cards_2_procedures,
-  ...part_bank_cards_disputes_procedures,
   ...part_bank_cards_procedures,
   ...part_bank_cash_leg_procedures,
-  ...part_bank_cash_out_procedures,
-  ...part_bank_credit_preview_procedures,
   ...part_bank_currencies_2_procedures,
   ...part_bank_currencies_procedures,
   ...part_bank_deposit_procedures,
-  ...part_bank_direct_debits_procedures,
-  ...part_bank_dispute_desk_procedures,
-  ...part_bank_dormancy_procedures,
   ...part_bank_earn_2_procedures,
   ...part_bank_earn_procedures,
   ...part_bank_eligibility_procedures,
-  ...part_bank_fees_procedures,
-  ...part_bank_global_procedures,
-  ...part_bank_global_records,
   ...part_bank_health_procedures,
-  ...part_bank_holds_procedures,
-  ...part_bank_linked_accounts_procedures,
-  ...part_bank_loans_2_procedures,
-  ...part_bank_loans_3_procedures,
-  ...part_bank_loans_procedures,
-  ...part_bank_ops_2_procedures,
   ...part_bank_ops_3_procedures,
   ...part_bank_ops_procedures,
   ...part_bank_own_moves_2_procedures,
   ...part_bank_own_moves_procedures,
   ...part_bank_partner_holds_procedures,
-  ...part_bank_pay_links_procedures,
   ...part_bank_pay_yourself_procedures,
-  ...part_bank_payment_dispute_procedures,
-  ...part_bank_personal_refund_procedures,
-  ...part_bank_personal_request_procedures,
-  ...part_bank_plans_procedures,
   ...part_bank_portfolio_procedures,
-  ...part_bank_rail_sends_2_procedures,
-  ...part_bank_rail_sends_procedures,
   ...part_bank_ramps_destinations_procedures,
   ...part_bank_ramps_procedures,
   ...part_bank_recovery_procedures,
-  ...part_bank_rules_procedures,
-  ...part_bank_safety_procedures,
-  ...part_bank_salary_procedures,
   ...part_bank_shared_pots_procedures,
   ...part_bank_sorter_2_procedures,
   ...part_bank_sorter_procedures,
   ...part_bank_spaces_2_procedures,
   ...part_bank_spaces_list,
   ...part_bank_spaces_procedures,
-  ...part_bank_split_pay_procedures,
   ...part_bank_statements_procedures,
   ...part_bank_transfers_2_procedures,
   ...part_bank_transfers_procedures,
@@ -3268,42 +2347,11 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_ops_outreach_procedures,
   ...part_ops_public_procedures,
   ...part_ops_restore_procedures,
-  ...part_ops_staff_holds_procedures,
   ...part_p2p_disputes_procedures,
   ...part_p2p_ops_procedures,
   ...part_p2p_procedures,
   ...part_pay_account_controls_procedures,
-  ...part_pay_allowlist_procedures,
-  ...part_pay_checkout_procedures,
-  ...part_pay_conversion_procedures,
-  ...part_pay_custody_deposit_procedures,
-  ...part_pay_deposit_procedures,
   ...part_pay_founder_admin_procedures,
-  ...part_pay_founder_admin_registries_procedures,
-  ...part_pay_fraud_procedures,
-  ...part_pay_halt_procedures,
-  ...part_pay_kyb_procedures,
-  ...part_pay_mandate_procedures,
-  ...part_pay_merchant_analytics_procedures,
-  ...part_pay_merchant_catalog_procedures,
-  ...part_pay_merchant_checkout_methods_procedures,
-  ...part_pay_merchant_checkout_procedures,
-  ...part_pay_merchant_control_procedures,
-  ...part_pay_merchant_metrics_procedures,
-  ...part_pay_merchant_ops_procedures,
-  ...part_pay_merchant_procedures,
-  ...part_pay_merchant_receiving_wallet_procedures,
-  ...part_pay_merchant_stores_procedures,
-  ...part_pay_pay_halts_procedures,
-  ...part_pay_payment_procedures,
-  ...part_pay_provider_terms_procedures,
-  ...part_pay_rail_health_procedures,
-  ...part_pay_resolve_link_procedures,
-  ...part_pay_settlement_procedures,
-  ...part_pay_submerchant_permission_procedures,
-  ...part_pay_submerchant_procedures,
-  ...part_pay_subscription_procedures,
-  ...part_pay_withdrawal_approval_procedures,
   ...part_pay_withdrawal_procedures,
   ...part_protocol_amm_procedures,
   ...part_protocol_chain_procedures,

@@ -9,7 +9,6 @@
  *   node tooling/scripts/local-test-gates.mjs kyc-reject <handle> <reasonCode>   test operators reject a journey account's request
  *   node tooling/scripts/local-test-gates.mjs terms      publish TEST personal transfer limits (two-person approval)
  *   node tooling/scripts/local-test-gates.mjs assets     publish TEST supported assets and networks (two-person approval)
- *   node tooling/scripts/local-test-gates.mjs deposit-terms   publish TEST crypto deposit networks and terms in svc-pay (two-person approval)
  *   node tooling/scripts/local-test-gates.mjs withdraw-limit <tier> <asset> unset|test  clear one TEST withdrawal limit, or put it back
  *   node tooling/scripts/local-test-gates.mjs options    list the TEST paper options again, publish their lifecycles
  *   node tooling/scripts/local-test-gates.mjs futures    list the TEST perpetual, publish TEST derivatives terms and quiz
@@ -20,7 +19,6 @@
  *   node tooling/scripts/local-test-gates.mjs charts     publish the TEST charts owner values (counts; data class two-person approval)
  *   node tooling/scripts/local-test-gates.mjs risk <SYMBOL> collar=0.1|unset throttle=20|unset   change one market's limits
  *   node tooling/scripts/local-test-gates.mjs p2p        register the TEST P2P payment method (two-person approval)
- *   node tooling/scripts/local-test-gates.mjs kyb        publish the TEST business verification requirements and upload rules
  *   node tooling/scripts/local-test-gates.mjs age <handle> <seconds>   move one TEST account's sign-up time back
  *   node tooling/scripts/local-test-gates.mjs status     read-only: what is open, who is verified
  *   node tooling/scripts/local-test-gates.mjs scoped-session --without <scope>   a founder console cookie whose scopes leave one out (JSON)
@@ -43,9 +41,6 @@
  *   9. time passing for one TEST journey account (`age`): its sign-up time, referral relationship, latest fee event and
  *      ended relationships move back, so a journey can show a window measured from sign-up closed (J-campaigns-05 #5, the referral attach
  *      window) or a relationship past the inactivity period (#7) without waiting for it.
- *  10. the owner who publishes what each type of business sends to verify and the upload rules for its documents
- *      (svc-pay ships both tables empty, so no business application can start while they are). There is no door for
- *      this owner data, so the repo's own seed tool writes the rows (`seed-pay-kyb-test-requirements.mjs`).
  * Every record it writes is labelled "LOCAL TEST — not a real approval" and carries one of the markers
  * below, so a production check can recognise and refuse them (see MARKERS).
  *
@@ -73,7 +68,6 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { COMPOSE_RUNTIME, localStackState, assertActiveLocalStack, composeSqlRead, localPgBin } from './local-test-state.mjs';
 import { profileOff } from './local-stack-profile.mjs';
-import { GuardError, assertLocalTarget as assertMarketTarget } from './local-test-market.mjs';
 import { FOUNDER_STEPS_NAME, FOUNDER_VAULT_NAME, enrolledFounderPair } from './local-test-founders.mjs';
 import { TEST_ELIGIBILITY_RULES } from './local-test-futures-terms.mjs';
 import { LOCAL_TEST_DEVICE_KEY } from './local-test-device.mjs';
@@ -87,7 +81,7 @@ const HOST = '127.0.0.1';
 const PSQL = path.join(localPgBin(), 'psql');
 const DB_NAME = 'intafaced_local_test';
 
-export { GuardError };
+export class GuardError extends Error {}
 
 export const MARKERS = Object.freeze({
   idPrefix: 'local-test:',
@@ -109,13 +103,40 @@ const TEST_SESSION_SCHEDULE = 'test-sunday-minute';
 
 const PORT_NAMES = ['edge', 'ledger', 'identity', 'trade'];
 
+/** The running stack's marker, or a refusal: every url must be loopback http on one of that stack's own ports. */
+function assertStackTarget({ home, urls }) {
+  const paths = gatePaths(home);
+  if (!fs.existsSync(paths.stateDir))
+    throw new GuardError(`refusing: state directory ${paths.stateDir} not found. Start the stack first (pnpm local:stack).`);
+  if (!fs.existsSync(paths.marker))
+    throw new GuardError(`refusing: marker ${paths.marker} not found. Start the stack first (pnpm local:stack).`);
+  let marker;
+  try {
+    marker = JSON.parse(fs.readFileSync(paths.marker, 'utf8'));
+  } catch {
+    throw new GuardError('refusing: marker file is unreadable');
+  }
+  if (marker?.kind !== 'intafaced-local-test-stack') throw new GuardError('refusing: marker file is not a local test stack marker');
+  const ports = new Set(Object.values(marker.ports ?? {}).map(String));
+  for (const raw of urls) {
+    let u;
+    try {
+      u = new URL(raw);
+    } catch {
+      throw new GuardError(`refusing: "${raw}" is not a URL`);
+    }
+    if (u.protocol !== 'http:' || u.hostname !== HOST) throw new GuardError(`refusing: ${raw} is not http://${HOST}`);
+    if (!ports.has(u.port)) throw new GuardError(`refusing: port ${u.port || '(default)'} of ${raw} is not a port of the local test stack`);
+  }
+  return { paths, marker };
+}
+
 export function assertLocalTarget({ home = os.homedir(), urls } = {}) {
-  const probe = assertMarketTarget({ home, urls: [] });
-  const ports = probe.marker.ports ?? {};
+  const ports = assertStackTarget({ home, urls: [] }).marker.ports ?? {};
   const missing = PORT_NAMES.filter((n) => !ports[n]);
   if (missing.length) throw new GuardError(`refusing: the marker does not list ports for ${missing.join(', ')}`);
   const own = urls ?? PORT_NAMES.map((n) => `http://${HOST}:${ports[n]}`);
-  return assertMarketTarget({ home, urls: own });
+  return assertStackTarget({ home, urls: own });
 }
 
 export function gatePaths(home = os.homedir()) {
@@ -125,8 +146,6 @@ export function gatePaths(home = os.homedir()) {
     marker: path.join(stateDir, 'LOCAL-TEST-STACK.json'),
     secrets: path.join(stateDir, 'secrets.json'),
     operators: path.join(stateDir, 'operators.json'),
-    marketAccounts: path.join(stateDir, 'market-accounts.json'),
-    worldAccounts: path.join(stateDir, 'world-accounts.json'),
   };
 }
 
@@ -1199,63 +1218,6 @@ async function publishAssetRegistry(ctx) {
   return out;
 }
 
-/**
- * LOCAL TEST deposit terms, not owner values. svc-pay publishes a deposit pair only when its network is in the payment
- * network registry (switched on, a confirmation count and a fee source set, the asset listed) AND the pair has an owner
- * setting switched on (`pay.custody_deposit_settings`). Both start empty, so the Deposit room offers nothing and every
- * address request refuses. The networks are the two TEST EVM chains the address book already offers.
- */
-export const TEST_DEPOSIT_NETWORKS = [
-  { networkId: 'ethereum', displayName: 'TEST Ethereum' },
-  { networkId: 'base', displayName: 'TEST Base' },
-].map((n) => ({
-  ...n,
-  assetCodes: ['USDC', 'USDT'],
-  confirmationsRequired: 6,
-  enabled: true,
-  feeEstimateSource: 'fixed',
-  feeEstimateAmount: '1.5',
-}));
-const TEST_HALTED_DEPOSIT = { assetId: 'USDC', networkId: 'base' };
-export const TEST_UNSUPPORTED_DEPOSIT = Object.freeze({
-  assetId: 'USDC',
-  networkId: 'ethereum',
-  cases: Object.freeze([
-    'TEST: a send made by a smart contract is not credited automatically.',
-    'TEST: USDC bridged from another network is not credited.',
-  ]),
-});
-export const TEST_DEPOSIT_TERMS = TEST_DEPOSIT_NETWORKS.flatMap((n) =>
-  n.assetCodes.map((assetId) => {
-    const off = assetId === TEST_HALTED_DEPOSIT.assetId && n.networkId === TEST_HALTED_DEPOSIT.networkId;
-    return {
-      assetId,
-      networkId: n.networkId,
-      label: n.displayName,
-      minimumDeposit: '10',
-      estimatedArrivalMinutes: 15,
-      unsupportedCases:
-        assetId === TEST_UNSUPPORTED_DEPOSIT.assetId && n.networkId === TEST_UNSUPPORTED_DEPOSIT.networkId
-          ? [...TEST_UNSUPPORTED_DEPOSIT.cases]
-          : [],
-      enabled: !off,
-      haltNote: off ? 'TEST: switched off on this test stack so the notice can be seen.' : null,
-    };
-  }),
-);
-
-/**
- * LOCAL TEST inbound travel rule for every TEST deposit coin (W-deposit-07), not an owner value: a deposit of 1000 or more is
- * held for the depositor's declaration of the sender's name and address. Every other journey deposits far less, so it credits
- * as before. svc-pay credits nothing for a coin with no rule, so the stack must publish one.
- */
-export const TEST_DEPOSIT_TRAVEL_RULE = Object.freeze({ threshold: '1000', fields: ['originator_name', 'originator_address'] });
-/**
- * LOCAL TEST travel-rule wait limits (svc-pay `founderAdmin.travelRule.waitLimits`), not owner values: a wait on the sending
- * platform runs out after 60 seconds, so J-wallet-03 #3 can see it run out and the deposit stay held.
- */
-const TEST_TRAVEL_RULE_WAITS = Object.freeze({ pendingSeconds: 60, repairSeconds: 600 });
-
 function payProposal(actionType, payloadHash) {
   return {
     actionType,
@@ -1280,273 +1242,17 @@ async function payFounderSave(ctx, sessions, { preview, previewInput, save, inpu
   return { row, approvalId: ids.approvalId ?? null };
 }
 
-function networkRowMatches(row, want) {
-  if (!row) return false;
-  const pick = (r) => JSON.stringify([r.displayName, r.confirmationsRequired, r.enabled, r.feeEstimateSource, r.feeEstimateAmount]);
-  return pick(row) === pick(want) && want.assetCodes.every((code) => row.assetCodes.includes(code));
-}
-
-async function publishDepositTerms(ctx) {
-  const sessions = await approverSessions(ctx);
-  const token = sessions.a.token;
-  const out = [];
-  const networks = await ctx.edge.query('pay', 'founderAdmin.registries.networks.list', {}, token);
-  if (!Array.isArray(data(networks))) throw new Error(`pay networks.list refused (${networks.status}): ${refusalText(networks)}`);
-  for (const want of publicCopy(stackPublicOrigin(), TEST_DEPOSIT_NETWORKS)) {
-    const what = `network ${want.networkId}`;
-    let row = data(networks).find((n) => n.networkId === want.networkId) ?? null;
-    if (networkRowMatches(row, want)) {
-      out.push({ what, status: 'already published' });
-      continue;
-    }
-    const reason = `${MARKERS.label}: TEST deposit network`;
-    const save = (change) =>
-      payFounderSave(ctx, sessions, {
-        preview: 'founderAdmin.registries.preview',
-        previewInput: { registry: 'network', change },
-        save: 'founderAdmin.registries.networks.save',
-        input: change,
-        what,
-      });
-    if (!row) row = (await save({ ...want, enabled: false, expectedVersion: null, reason })).row;
-    const assetCodes = [...new Set([...row.assetCodes, ...want.assetCodes])].sort();
-    const r = await save({ ...want, assetCodes, expectedVersion: row.version, reason });
-    out.push({ what, status: 'published', approvalId: r.approvalId });
-    ctx.log(`deposit network ${want.networkId}: ${want.assetCodes.join(', ')} published (${MARKERS.label})`);
-  }
-  const listed = await ctx.edge.query('pay', 'founderAdmin.depositSettings.list', {}, token);
-  if (!Array.isArray(data(listed))) throw new Error(`pay depositSettings.list refused (${listed.status}): ${refusalText(listed)}`);
-  for (const want of publicCopy(stackPublicOrigin(), TEST_DEPOSIT_TERMS)) {
-    const what = `deposit ${want.assetId} on ${want.networkId}`;
-    let row = data(listed).find((r) => r.assetId === want.assetId && r.networkId === want.networkId) ?? null;
-    const same = (r) =>
-      r &&
-      r.label === want.label &&
-      r.minimumDeposit === want.minimumDeposit &&
-      r.estimatedArrivalMinutes === want.estimatedArrivalMinutes &&
-      r.enabled === want.enabled &&
-      r.haltNote === want.haltNote &&
-      JSON.stringify(r.unsupportedCases ?? []) === JSON.stringify(want.unsupportedCases);
-    if (same(row)) {
-      out.push({ what, status: 'already published' });
-      continue;
-    }
-    const reason = `${MARKERS.label}: TEST deposit terms`;
-    const save = (change) =>
-      payFounderSave(ctx, sessions, {
-        preview: 'founderAdmin.depositSettings.preview',
-        previewInput: change,
-        save: 'founderAdmin.depositSettings.save',
-        input: change,
-        what,
-      });
-    if (!row) row = (await save({ ...want, enabled: false, haltNote: null, expectedVersion: null, reason })).row;
-    const r = same(row) ? { approvalId: null } : await save({ ...want, expectedVersion: row.version, reason });
-    out.push({ what, status: 'published', approvalId: r.approvalId });
-    ctx.log(
-      `${what}: minimum ${want.minimumDeposit}, about ${want.estimatedArrivalMinutes} min, ${want.enabled ? 'switched on' : 'kept switched off'} (${MARKERS.label})`,
-    );
-  }
-  const rules = await ctx.edge.query('pay', 'founderAdmin.depositTravelRule.rules.list', {}, token);
-  if (!Array.isArray(data(rules))) throw new Error(`pay depositTravelRule.rules.list refused (${rules.status}): ${refusalText(rules)}`);
-  for (const assetId of [...new Set(TEST_DEPOSIT_TERMS.map((t) => t.assetId))].sort()) {
-    const what = `deposit travel rule ${assetId}`;
-    const row = data(rules).find((r) => r.assetId === assetId);
-    const want = TEST_DEPOSIT_TRAVEL_RULE;
-    if (row && row.applies && row.threshold === want.threshold && JSON.stringify(row.fields) === JSON.stringify(want.fields)) {
-      out.push({ what, status: 'already published' });
-      continue;
-    }
-    const set = await ctx.edge.mutate(
-      'pay',
-      'founderAdmin.depositTravelRule.rules.set',
-      { assetId, applies: true, threshold: want.threshold, fields: [...want.fields], reason: `${MARKERS.label}: TEST inbound travel rule` },
-      token,
-    );
-    if (!data(set)) throw new Error(`pay depositTravelRule.rules.set ${assetId} refused (${set.status}): ${refusalText(set)}`);
-    out.push({ what, status: 'published' });
-    ctx.log(`${what}: held at ${want.threshold} or more for ${want.fields.join(', ')} (${MARKERS.label})`);
-  }
-  const waits = await ctx.edge.query('pay', 'founderAdmin.travelRule.waitLimits.get', {}, token);
-  const w = data(waits);
-  if (!w) throw new Error(`pay travelRule.waitLimits.get refused (${waits.status}): ${refusalText(waits)}`);
-  if (w.pendingSeconds === TEST_TRAVEL_RULE_WAITS.pendingSeconds && w.repairSeconds === TEST_TRAVEL_RULE_WAITS.repairSeconds) {
-    out.push({ what: 'travel-rule wait limits', status: 'already published' });
-  } else {
-    const set = await ctx.edge.mutate('pay', 'founderAdmin.travelRule.waitLimits.set', { ...TEST_TRAVEL_RULE_WAITS }, token);
-    if (!data(set)) throw new Error(`pay travelRule.waitLimits.set refused (${set.status}): ${refusalText(set)}`);
-    out.push({ what: 'travel-rule wait limits', status: 'published' });
-  }
-  return out;
-}
-
 /**
  * LOCAL TEST withdrawal limits (svc-pay `founderAdmin.limits`, W-withdraw-05), not owner values: TEST 1000 a withdrawal and
- * TEST 5000 a rolling day, for every verified tier and every TEST deposit coin. svc-pay refuses every withdrawal for a tier
- * and coin with no limit (`pay.guard_withdrawal_limit_unset`), so J-wallet-07 #3-#5 (a send to another account's platform
- * address, W-withdraw-14) needs them. The `none` tier stays unset: an unverified account withdraws nothing.
+ * TEST 5000 a rolling day, for every verified tier and both TEST coins, so the limits page has figures to show. The `none`
+ * tier stays unset: an unverified account withdraws nothing.
  */
-export const TEST_WITHDRAWAL_LIMITS = Object.freeze({ tiers: ['basic', 'full', 'institutional'], perTx: '1000', rolling24h: '5000' });
-
-/**
- * LOCAL TEST withdrawal fee quote policy (svc-pay `founderAdmin.withdrawalQuotes`, W-withdraw-04), not an owner value: the
- * fee on top of the amount and a 90-second quote, short so J-wallet-05 #3 can watch one expire. The fee itself is the TEST
- * network fee the deposit networks carry (1.5, `TEST_DEPOSIT_NETWORKS`). With no policy every quote refuses
- * `withdrawal_quote.policy_unset`.
- */
-const TEST_WITHDRAW_QUOTE_POLICY = Object.freeze({ feeMode: 'on_top', ttlSeconds: 90 });
-
-async function publishWithdrawQuotePolicy(ctx) {
-  const sessions = await approverSessions(ctx);
-  const token = sessions.a.token;
-  const what = 'withdrawal quote policy';
-  const read = await ctx.edge.query('pay', 'founderAdmin.withdrawalQuotes.policy', {}, token);
-  const have = data(read);
-  if (!have) throw new Error(`pay withdrawalQuotes.policy refused (${read.status}): ${refusalText(read)}`);
-  const want = TEST_WITHDRAW_QUOTE_POLICY;
-  if (have.feeMode === want.feeMode && have.ttlSeconds === want.ttlSeconds) return [{ what, status: 'already published' }];
-  assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
-  const set = await ctx.edge.mutate('pay', 'founderAdmin.withdrawalQuotes.setPolicy', { ...want }, token);
-  if (!data(set)) throw new Error(`pay withdrawalQuotes.setPolicy refused (${set.status}): ${refusalText(set)}`);
-  ctx.log(`${what}: fee ${want.feeMode}, quotes live ${want.ttlSeconds} s (${MARKERS.label})`);
-  return [{ what, status: 'published' }];
-}
-
-/**
- * LOCAL TEST custody transaction policy (svc-pay `founderAdmin.custody.policy`, W-custody-ops-07), not an owner value: allow a
- * TEST send out to a wallet on the TEST withdrawal networks (`TEST_DEPOSIT_NETWORKS`; on this stack the crypto-native rail's
- * in-memory MemoryChain). A rule's `networks` names the withdrawal's chain network, never the rail id (#10148). svc-pay refuses every
- * send out of the platform while no policy is published (`pay.guard_custody_policy_unset`; PAY_CUSTODY_POLICY defaults to
- * required), so J-wallet-05 #6 and #4 need one. A send inside the platform (J-wallet-07) is not a custody transaction and never
- * reads it. Published the way the service requires: a draft, then a `policy` config task that founder a proposes and founder b,
- * registered as a TEST custody approver, approves. A TEST quorum of one approval for config tasks is set only when none is.
- */
-const TEST_CUSTODY_POLICY_RULES = Object.freeze([
-  Object.freeze({
-    id: 'TEST-allow-wallet-sends',
-    action: 'allow',
-    match: Object.freeze({ networks: TEST_DEPOSIT_NETWORKS.map((n) => n.networkId), destinationKinds: ['crypto'], txTypes: ['transfer'] }),
-  }),
-]);
-const TEST_CUSTODY_CONFIG_QUORUM = Object.freeze({ kind: 'config', requiredApprovals: 1, expirySeconds: 3600 });
-
-const sameRules = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-async function publishWithdrawCustodyPolicy(ctx) {
-  const sessions = await approverSessions(ctx);
-  const a = sessions.a.token;
-  const b = sessions.b.token;
-  const what = 'custody transaction policy';
-  const want = TEST_CUSTODY_POLICY_RULES.map((rule) => JSON.parse(JSON.stringify(rule)));
-  const current = await ctx.edge.query('pay', 'founderAdmin.custody.policy.current', {}, a);
-  if (data(current) && sameRules(data(current).rules, want)) return [{ what, status: 'already published' }];
-  assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
-
-  const quorum = await ctx.edge.query('pay', 'founderAdmin.custody.approvalSettings.quorum', { kind: 'config' }, a);
-  if (quorum.status !== 200) throw new Error(`pay custody quorum refused (${quorum.status}): ${refusalText(quorum)}`);
-  if (!data(quorum)) {
-    const set = await ctx.edge.mutate('pay', 'founderAdmin.custody.approvalSettings.setQuorum', { ...TEST_CUSTODY_CONFIG_QUORUM }, a);
-    if (!data(set)) throw new Error(`pay custody setQuorum refused (${set.status}): ${refusalText(set)}`);
-  } else if (data(quorum).requiredApprovals > 1) {
-    throw new Error(`the custody config quorum asks ${data(quorum).requiredApprovals} approvals; this stack has one second founder`);
-  }
-  const approver = sessions.b.op.userId;
-  const listed = await ctx.edge.query('pay', 'founderAdmin.custody.approvers.list', {}, a);
-  if (!Array.isArray(data(listed))) throw new Error(`pay custody approvers.list refused (${listed.status}): ${refusalText(listed)}`);
-  if (!data(listed).some((row) => row.userId === approver && row.active)) {
-    const registered = await ctx.edge.mutate(
-      'pay',
-      'founderAdmin.custody.approvers.register',
-      { userId: approver, label: 'TEST founder b', role: 'founder' },
-      a,
-    );
-    if (!data(registered)) throw new Error(`pay custody approvers.register refused (${registered.status}): ${refusalText(registered)}`);
-  }
-
-  const versions = await ctx.edge.query('pay', 'founderAdmin.custody.policy.list', { limit: 50 }, a);
-  if (!Array.isArray(data(versions))) throw new Error(`pay custody policy.list refused (${versions.status}): ${refusalText(versions)}`);
-  const open = data(versions).find((row) => row.status === 'draft') ?? null;
-  let draft = open && sameRules(open.rules, want) ? open : null;
-  if (!draft) {
-    const saved = await ctx.edge.mutate(
-      'pay',
-      'founderAdmin.custody.policy.draft',
-      { rules: want, note: `${MARKERS.label}: TEST custody policy`, expectedDraftVersion: open ? open.version : null },
-      a,
-    );
-    draft = data(saved);
-    if (!draft) throw new Error(`pay custody policy.draft refused (${saved.status}): ${refusalText(saved)}`);
-  }
-  const proposed = await ctx.edge.mutate(
-    'pay',
-    'founderAdmin.custody.config.propose',
-    {
-      scope: 'policy',
-      title: `${MARKERS.label}: publish TEST custody policy v${draft.version}`,
-      payload: { version: draft.version, rulesHash: draft.rulesHash },
-      clientRef: `local-test:custody-policy:v${draft.version}`,
-    },
-    a,
-  );
-  const task = data(proposed);
-  if (!task) throw new Error(`pay custody config.propose refused (${proposed.status}): ${refusalText(proposed)}`);
-  if (task.status !== 'executed') {
-    const approved = await ctx.edge.mutate(
-      'pay',
-      'founderAdmin.custody.config.approve',
-      { taskId: task.id, payloadHash: task.payloadHash },
-      b,
-    );
-    const done = data(approved);
-    if (!done || done.status !== 'executed') {
-      throw new Error(`pay custody config.approve did not publish (${approved.status}): ${done ? done.status : refusalText(approved)}`);
-    }
-  }
-  ctx.log(`${what}: TEST sends out on crypto-native allowed, version ${draft.version} (${MARKERS.label})`);
-  return [{ what, status: 'published' }];
-}
-
-/**
- * LOCAL TEST withdrawal rules per asset and network (svc-pay `founderAdmin.withdrawalNetworkRules`, W-withdraw-02), not owner
- * values: for every TEST deposit pair, a minimum of 1, a maximum of 1000 (the TEST per-withdrawal limit) and a step of 0.01, and
- * no tag (the TEST networks are EVM chains, which take none). With no rules a pair's quotes refuse `withdrawal_network_rules.unset`,
- * and J-wallet-05 #1 reads them on Withdraw.
- */
-export const TEST_WITHDRAW_NETWORK_RULES = Object.freeze({ minimum: '1', maximum: '1000', step: '0.01', tag: 'none' });
-
-async function publishWithdrawNetworkRules(ctx) {
-  const sessions = await approverSessions(ctx);
-  const token = sessions.a.token;
-  const listed = await ctx.edge.query('pay', 'founderAdmin.withdrawalNetworkRules.list', {}, token);
-  if (!Array.isArray(data(listed))) throw new Error(`pay withdrawalNetworkRules.list refused (${listed.status}): ${refusalText(listed)}`);
-  const want = TEST_WITHDRAW_NETWORK_RULES;
-  const out = [];
-  for (const { assetId, networkId } of TEST_DEPOSIT_TERMS) {
-    const what = `withdrawal rules ${assetId} on ${networkId}`;
-    const row = data(listed).find((r) => r.assetId === assetId && r.networkId === networkId) ?? null;
-    if (row && row.minimum === want.minimum && row.maximum === want.maximum && row.step === want.step && row.tag === want.tag) {
-      out.push({ what, status: 'already published' });
-      continue;
-    }
-    const change = {
-      assetId,
-      networkId,
-      ...want,
-      expectedVersion: row ? row.version : null,
-      reason: `${MARKERS.label}: TEST withdrawal rules`,
-    };
-    const r = await payFounderSave(ctx, sessions, {
-      preview: 'founderAdmin.withdrawalNetworkRules.preview',
-      previewInput: change,
-      save: 'founderAdmin.withdrawalNetworkRules.save',
-      input: change,
-      what,
-    });
-    out.push({ what, status: 'published', approvalId: r.approvalId });
-    ctx.log(`${what}: minimum ${want.minimum}, maximum ${want.maximum}, step ${want.step}, no tag (${MARKERS.label})`);
-  }
-  return out;
-}
+const TEST_WITHDRAWAL_LIMITS = Object.freeze({
+  tiers: ['basic', 'full', 'institutional'],
+  assetIds: ['USDC', 'USDT'],
+  perTx: '1000',
+  rolling24h: '5000',
+});
 
 async function publishWithdrawalLimits(ctx) {
   const sessions = await approverSessions(ctx);
@@ -1555,7 +1261,7 @@ async function publishWithdrawalLimits(ctx) {
   if (!Array.isArray(data(listed))) throw new Error(`pay limits.list refused (${listed.status}): ${refusalText(listed)}`);
   const want = { perTx: TEST_WITHDRAWAL_LIMITS.perTx, rolling24h: TEST_WITHDRAWAL_LIMITS.rolling24h };
   const out = [];
-  for (const assetId of [...new Set(TEST_DEPOSIT_TERMS.map((t) => t.assetId))].sort()) {
+  for (const assetId of TEST_WITHDRAWAL_LIMITS.assetIds) {
     for (const tier of TEST_WITHDRAWAL_LIMITS.tiers) {
       const what = `withdrawal limit ${tier} ${assetId}`;
       const row = data(listed).find((r) => r.tier === tier && r.assetId === assetId) ?? null;
@@ -1585,8 +1291,7 @@ async function publishWithdrawalLimits(ctx) {
 }
 
 async function setWithdrawalLimit(ctx, tier, assetId, value) {
-  const assets = new Set(TEST_DEPOSIT_TERMS.map((t) => t.assetId));
-  if (!TEST_WITHDRAWAL_LIMITS.tiers.includes(tier) || !assets.has(assetId))
+  if (!TEST_WITHDRAWAL_LIMITS.tiers.includes(tier) || !TEST_WITHDRAWAL_LIMITS.assetIds.includes(assetId))
     throw new Error(`withdraw-limit refuses ${tier} ${assetId}: only the TEST tiers and coins can be changed`);
   if (value !== 'unset' && value !== 'test') throw new Error(`withdraw-limit takes unset or test, not ${value}`);
   const limit = value === 'unset' ? null : { perTx: TEST_WITHDRAWAL_LIMITS.perTx, rolling24h: TEST_WITHDRAWAL_LIMITS.rolling24h };
@@ -1615,14 +1320,14 @@ async function setWithdrawalLimit(ctx, tier, assetId, value) {
 
 /**
  * LOCAL TEST operator limits for every openable market: not owner values. A price band of 10% around the middle of
- * the book, and 20 open orders per account per market (the TEST market maker's ladder re-places at most 12). Written
+ * the book, and 20 open orders per account per market. Written
  * through svc-trade's own door (admin.risk.set) with a second operator's approval, as a new version on top of what is
  * there; the other limits on the row are kept as they are.
  */
 export const TEST_RISK_LIMITS = { collar: '0.1', throttle: '20', minNotional: '1' };
 /**
  * LOCAL TEST open-interest limits on the TEST perpetual (D-margin-05), not owner values: 1000 BTC of open interest and
- * half of it per account, far above what the journeys and the TEST market maker hold, so only a journey step that
+ * half of it per account, far above what the journeys hold, so only a journey step that
  * lowers them meets them. Spot markets carry the fields and never read them.
  */
 const TEST_FUTURES_OI_LIMITS = { oiLimit: '1000', oiShareBps: '5000' };
@@ -2015,25 +1720,6 @@ async function seedOptionTestListings(ctx) {
   }
 }
 
-async function seedPayKybRequirements(ctx) {
-  const { createRequire } = await import('node:module');
-  const postgres = createRequire(path.join(REPO, 'services', 'svc-pay', 'package.json'))('postgres');
-  const { insertKybTestRequirements, localTestDatabaseUrl } = await import('./seed-pay-kyb-test-requirements.mjs');
-  const url = `postgres://svc_pay:${encodeURIComponent(ctx.secrets.pgService)}@${HOST}:${ctx.marker.ports.postgres ?? STACK_PORTS.postgres}/${DB_NAME}`;
-  const databaseUrl = localTestDatabaseUrl(url);
-  assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
-  const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
-  try {
-    const out = await insertKybTestRequirements(sql);
-    for (const t of out.types)
-      ctx.log(`TEST business type ${t.entityType} ${t.changed ? 'published' : 'already published'} (${MARKERS.label})`);
-    ctx.log(`TEST document upload rules ${out.uploadRules.changed ? 'published' : 'already published'} (${MARKERS.label})`);
-    return out;
-  } finally {
-    await sql.end();
-  }
-}
-
 async function publishFuturesTerms(ctx) {
   const pair = await approverSessions(ctx);
   const out = [];
@@ -2194,18 +1880,10 @@ function sayCharts(report) {
   say('  charts    IFC/USDT stays not set on purpose (no TEST value): a journey sees the blank refusal');
 }
 
-export function ownedAccounts(ctx) {
-  const p = ctx.paths;
-  const m = readJson(p.marketAccounts, {});
-  const w = readJson(p.worldAccounts, {});
-  return [m.maker, m.taker, w.friend].filter((a) => a?.email && a?.password);
-}
-
-export async function submitOwnedAccounts(ctx, { users, approved, pending }, { founders = false } = {}) {
+async function submitFounderAccounts(ctx, { users, approved, pending }) {
   const out = [];
   const pendingUsers = new Set(pending.filter((r) => r.tier === 'full').map((r) => r.userId));
-  const founderAccounts = founders ? founderSignIns(readJson(path.join(ctx.paths.stateDir, FOUNDER_VAULT_NAME), null)) : [];
-  for (const acct of [...ownedAccounts(ctx), ...founderAccounts]) {
+  for (const acct of founderSignIns(readJson(path.join(ctx.paths.stateDir, FOUNDER_VAULT_NAME), null))) {
     const u = users.find((x) => x.email.toLowerCase() === String(acct.email).toLowerCase());
     if (!u) continue;
     const has = approved.get(u.id) ?? new Set();
@@ -2305,7 +1983,7 @@ async function rejectPending(ctx, handle, reasonCode) {
 
 export async function verifyAll(ctx) {
   const before = listAccountsAndTiers(ctx.secrets);
-  const submitted = await submitOwnedAccounts(ctx, before, { founders: true });
+  const submitted = await submitFounderAccounts(ctx, before);
   for (const s of submitted) ctx.log(`verify ${s.handle}: ${s.ok ? 'submitted its own full request' : `could not submit: ${s.why}`}`);
   const approvedRows = await approvePending(ctx);
   const after = listAccountsAndTiers(ctx.secrets);
@@ -2433,7 +2111,7 @@ async function scopedConsoleSession(ctx, without) {
 }
 
 function gatesUsage() {
-  return 'usage: local-test-gates.mjs apply | operators | lifecycle | terms | assets | deposit-terms | withdrawal-limits | withdraw-limit <tier> <assetId> unset|test | options | futures | limits | charts | risk <SYMBOL> k=v... | p2p | verify | kyc-reject <handle> <reasonCode> | posting-freeze on|off | age <handle> <seconds> | scoped-session --without <scope> | status';
+  return 'usage: local-test-gates.mjs apply | operators | lifecycle | terms | assets | withdraw-limit <tier> <assetId> unset|test | options | futures | limits | charts | risk <SYMBOL> k=v... | p2p | verify | kyc-reject <handle> <reasonCode> | posting-freeze on|off | age <handle> <seconds> | scoped-session --without <scope> | status';
 }
 
 async function main() {
@@ -2488,8 +2166,6 @@ async function main() {
       await seedFuturesListing(ctx);
       await seedSpotTestListings(ctx);
       await seedOptionTestListings(ctx);
-      if (profileOff('pay')) say('  kyb       skipped: svc-pay is off in this profile');
-      else await seedPayKybRequirements(ctx);
       await publishFuturesTerms(ctx);
       for (const r of await publishLifecycles(ctx)) say(`  lifecycle ${r.symbol.padEnd(10)} ${r.status}`);
       if (profileOff('bank')) say('  terms     skipped: svc-bank is off in this profile');
@@ -2509,23 +2185,12 @@ async function main() {
           say(`  p2p       ${r.methodId} ${r.country} ${r.changed ? 'registered' : 'already registered'}`);
       }
       if (profileOff('pay')) say('  pay       skipped: svc-pay is off in this profile');
-      else {
-        for (const r of await publishDepositTerms(ctx)) say(`  deposits  ${r.what}: ${r.status}`);
-        for (const r of await publishWithdrawalLimits(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
-        for (const r of await publishWithdrawQuotePolicy(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
-        for (const r of await publishWithdrawNetworkRules(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
-        for (const r of await publishWithdrawCustodyPolicy(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
-      }
-    } else if (cmd === 'kyb') {
-      const out = await seedPayKybRequirements(ctx);
-      for (const t of out.types) say(`  kyb       ${t.entityType} ${t.changed ? 'published' : 'already published'}`);
+      else for (const r of await publishWithdrawalLimits(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
     } else if (cmd === 'p2p') {
       for (const r of await publishP2pMethods(ctx))
         say(`  p2p       ${r.methodId} ${r.country} ${r.changed ? 'registered' : 'already registered'}`);
     } else if (cmd === 'assets') {
       for (const r of await publishAssetRegistry(ctx)) say(`  asset     ${r.assetId.padEnd(10)} ${r.status} (revision ${r.revision})`);
-    } else if (cmd === 'deposit-terms') {
-      for (const r of await publishDepositTerms(ctx)) say(`  deposits  ${r.what}: ${r.status}`);
     } else if (cmd === 'withdraw-limit') {
       const [tier, assetId, value] = process.argv.slice(3);
       if (!tier || !assetId || !value) die('usage: local-test-gates.mjs withdraw-limit <tier> <assetId> unset|test', 2);
