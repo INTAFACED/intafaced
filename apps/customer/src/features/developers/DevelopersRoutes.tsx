@@ -3,12 +3,10 @@ import { developersRoute } from './developers-model';
 import { AppsRoom } from './apps/AppsRoom';
 import { DeskRoutes } from './desk/DeskRoutes';
 import { DevelopersHome, developersPart } from './DevelopersHome';
-import { SandboxRoutes } from './sandbox/SandboxRoutes';
 import { SectionPage, UnknownSection } from './SectionRoom';
 
 export function DevelopersRoutes({ path, search = '' }: { path: string; search?: string }) {
   const product = useProduct();
-  if (/^\/developers\/sandbox(\/|$)/.test(path.split(/[?#]/)[0]!)) return <SandboxRoutes path={path} />;
   const route = developersRoute(path);
   if (route.kind === 'apps') return <AppsRoom />;
   if (product !== 'phone') return <DeskRoutes path={path} search={search} />;

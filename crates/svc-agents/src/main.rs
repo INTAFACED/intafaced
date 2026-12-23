@@ -17,7 +17,6 @@ use service_kit::server::{self, App};
 use service_kit::telemetry::{Logger, Telemetry};
 
 use svc_agents::advisors::Advisors;
-use svc_agents::advisors::grounding::AcademyCurriculum;
 use svc_agents::advisors::journal::TradeJournalHttp;
 use svc_agents::advisors::portfolio::{self, LedgerBalancesHttp, TradeTickerPrices};
 use svc_agents::background;
@@ -588,13 +587,6 @@ fn advisors(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Advisors, String>
     let secret = str_of("INTERNAL_SERVICE_SECRET");
     let signer = |audience: &str| CallSigner::new("svc-agents", audience, &secret, keyed.clone());
     let mut a = Advisors::unwired();
-    if let Some(url) = env.str("ACADEMY_URL").filter(|u| !u.is_empty()) {
-        a.curriculum = Box::new(AcademyCurriculum {
-            base_url: url.to_owned(),
-            signer: signer("svc-academy"),
-            fetch: fetch.clone(),
-        });
-    }
     if let Some(trade) = env.str("TRADE_URL").filter(|u| !u.is_empty()) {
         a.journal = Some(Box::new(TradeJournalHttp {
             base_url: trade.to_owned(),

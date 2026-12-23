@@ -3,17 +3,11 @@ import { copy, t as copyText, Text } from './copy';
 import { Page, Panel, EmptyState } from '../../shared/ui';
 import { useSession } from '../session';
 import { useProduct } from '../../shared/product';
-import { AcademyReaderRoom } from './academy-reader/AcademyReaderRoom';
 import { AgentsRoom } from './agents-room/AgentsRoom';
 import { OwnAgentRoom } from './agent-room/OwnAgentRoom';
 import { NewAgent, ownAgentId } from './AgentBuilder';
 import { AgentConnect } from './AgentConnect';
 import { Support } from './Support';
-import { MiningRoom } from './mining-room/MiningRoom';
-import { MiningRewardsRoom } from './mining-section/MiningRewardsRoom';
-import { MiningStatusRoom } from './mining-section/MiningStatusRoom';
-import { MiningWorkersRoom } from './mining-section/MiningWorkersRoom';
-import { PaperRoom } from './paper-mode';
 import './more.css';
 import './more-density.css';
 import './agent-flow-room.css';
@@ -31,8 +25,7 @@ function MoreRooms({ path }: { path: string }) {
   const desktop = useProduct() === 'desktop';
   const url = new URL(path, location.origin),
     p = url.pathname;
-  const paper = url.searchParams.get('simulated') === 'true';
-  const room = roomAt(p, url, paper, Boolean(userId), desktop);
+  const room = roomAt(p, url, desktop);
   if (room) return <Fragment key={userId ?? 'anonymous'}>{room}</Fragment>;
   return (
     <div className="more-feature">
@@ -50,16 +43,7 @@ function MoreRooms({ path }: { path: string }) {
   );
 }
 
-function roomAt(p: string, url: URL, paper: boolean, signedIn: boolean, desktop: boolean): ReactNode {
-  if (p.startsWith('/academy/'))
-    return (
-      <AcademyReaderRoom
-        key={`${p}:${url.search}`}
-        slug={decoded(p.split('/')[2] ?? '')}
-        initialPath={url.searchParams.get('path') ?? undefined}
-        signedIn={signedIn}
-      />
-    );
+function roomAt(p: string, url: URL, desktop: boolean): ReactNode {
   if (p === '/agents') return <AgentsRoom />;
   if (p === '/agents/connect')
     return (
@@ -78,29 +62,5 @@ function roomAt(p: string, url: URL, paper: boolean, signedIn: boolean, desktop:
   const agentId = ownAgentId(p);
   if (agentId) return <OwnAgentRoom key={agentId} id={agentId} />;
   if (p === '/support' || p.startsWith('/support/')) return <Support path={p + url.search} />;
-  const mining = miningRoom(p, paper);
-  if (!mining) return undefined;
-  const live = new URL(url);
-  live.searchParams.delete('simulated');
-  return (
-    <PaperRoom paper={paper} liveHref={live.pathname + live.search + live.hash}>
-      {mining}
-    </PaperRoom>
-  );
-}
-
-function miningRoom(p: string, paper: boolean): ReactNode {
-  if (p === '/mining') return <MiningRoom paper={paper} />;
-  if (p === '/mining/workers') return <MiningWorkersRoom paper={paper} />;
-  if (p === '/mining/rewards') return <MiningRewardsRoom paper={paper} />;
-  if (p === '/mining/status') return <MiningStatusRoom paper={paper} />;
   return undefined;
-}
-
-function decoded(segment: string): string {
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
 }

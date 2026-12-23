@@ -3,14 +3,12 @@ import { API_VERSION_HEADER, LATEST_API_VERSION } from '@intafaced/contracts/api
 import { Button, Field } from '@intafaced/ui/lit';
 import { ReadingTemplate, SelectField, TextAreaField } from '@intafaced/ui/lit/templates';
 import { useProduct } from '../../../shared/product';
-import { useSession } from '../../session';
 import { DeskHead } from '../desk/DevDesk';
-import { readSandboxes } from '../sandbox/sandbox-api';
 import { explorerCopy } from './explorer-copy';
 import { codeOfAnswer, curlOf, EXPLORER_HEADER, EXPLORER_ROUTES, isSandboxKey, pathOf, type ExplorerRoute } from './explorer-model';
 
 type Answer =
-  | { kind: 'said'; key: 'needKey' | 'bodyInvalid' | 'sandboxUnread' | 'sandboxUnset' }
+  | { kind: 'said'; key: 'needKey' | 'bodyInvalid' | 'sandboxUnset' }
   | { kind: 'answered'; status: number; code: string | null; message: string | null; text: string }
   | { kind: 'failed' };
 
@@ -22,7 +20,6 @@ async function businessKey(route: ExplorerRoute, body: string): Promise<string> 
 
 export function ExplorerPage({ title }: { title: string }) {
   const { t } = explorerCopy.useCopy();
-  const { api, userId } = useSession();
   const product = useProduct();
   const [routeId, setRouteId] = useState<ExplorerRoute['id']>('balance');
   const route = EXPLORER_ROUTES.find((r) => r.id === routeId) ?? EXPLORER_ROUTES[0]!;
@@ -54,17 +51,10 @@ export function ExplorerPage({ title }: { title: string }) {
         return setAnswer({ kind: 'said', key: 'bodyInvalid' });
       }
     }
+    if (sandbox) return setAnswer({ kind: 'said', key: 'sandboxUnset' });
     setBusy(true);
     setAnswer(null);
     try {
-      let origin = '';
-      if (sandbox) {
-        if (!userId) return setAnswer({ kind: 'said', key: 'sandboxUnread' });
-        const read = await readSandboxes(api);
-        if (!read.ok) return setAnswer({ kind: 'said', key: 'sandboxUnread' });
-        if (!read.data.baseUrl) return setAnswer({ kind: 'said', key: 'sandboxUnset' });
-        origin = read.data.baseUrl.replace(/\/$/, '');
-      }
       const headers: Record<string, string> = {
         authorization: `Bearer ${key.trim()}`,
         [EXPLORER_HEADER]: '1',
@@ -74,7 +64,7 @@ export function ExplorerPage({ title }: { title: string }) {
         headers['content-type'] = 'application/json';
         headers['idempotency-key'] = await businessKey(route, raw);
       }
-      const res = await fetch(`${origin}${pathOf(route, merchantId)}`, {
+      const res = await fetch(pathOf(route, merchantId), {
         method: route.method,
         headers,
         body: raw,

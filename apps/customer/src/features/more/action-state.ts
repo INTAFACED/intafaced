@@ -3,8 +3,6 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createMoreActionJournal, morePendingKey, type MoreKnown } from './more-action-journal';
 import { moreActionCopy } from './more-action-copy';
-import { moreRoomRoutesCopy } from './more-room-routes-copy';
-import { usePaperMode } from './paper-context';
 import type { ApiResult } from '../../shared/api';
 import { useSession } from '../session';
 import { usePreferences } from '../../shared/preferences';
@@ -29,15 +27,6 @@ export function presentActionFailure<T extends Extract<ApiResult<unknown>, { ok:
   return result;
 }
 
-export function paperRefusal() {
-  return presentActionFailure(
-    { ok: false as const, reason: 'forbidden' as const, code: 'more.paper_view', message: moreRoomRoutesCopy.t('paperRefused') },
-    (locale) => {
-      const current = moreRoomRoutesCopy.forLocale(locale);
-      return { message: current.t('paperRefused'), language: current.languageFor('paperRefused') };
-    },
-  );
-}
 type Stage = {
   title: Presented<string>;
   content: Presented<ReactNode>;
@@ -54,7 +43,6 @@ export function useActionState(
 ) {
   const { userId, api, session } = useSession();
   const { language } = usePreferences();
-  const paper = usePaperMode();
   const key = morePendingKey(userId ?? 'anonymous', room);
   const owner = useRef({ userId, api, session, key, href: location.href, epoch: 0 });
   if (
@@ -132,10 +120,6 @@ export function useActionState(
     }
   });
   function stage(input: Stage) {
-    if (paper) {
-      update(paperRefusal());
-      return;
-    }
     const current = journal.inspect(live);
     if (!live() || operation.current || current.saved.status !== 'empty' || current.known) return;
     admitted.current = { ...input, epoch: ++interaction.current, journalTitle: present(input.title) };
@@ -148,7 +132,7 @@ export function useActionState(
     redraw();
   }
   async function send(request: Review) {
-    if (paper || !live() || admitted.current !== request || request.epoch !== interaction.current || operation.current) return;
+    if (!live() || admitted.current !== request || request.epoch !== interaction.current || operation.current) return;
     const action = {};
     operation.current = action;
     redraw();
@@ -172,16 +156,7 @@ export function useActionState(
       const now = journal.inspect(live).saved;
       return live() && original.current === capturedOriginal && now.status === 'present' && now.raw === raw;
     };
-    if (
-      paper ||
-      !raw ||
-      !recovery ||
-      saved.status !== 'present' ||
-      !saved.value.reference ||
-      snapshot.known ||
-      operation.current ||
-      !current()
-    )
+    if (!raw || !recovery || saved.status !== 'present' || !saved.value.reference || snapshot.known || operation.current || !current())
       return;
     const action = {};
     operation.current = action;

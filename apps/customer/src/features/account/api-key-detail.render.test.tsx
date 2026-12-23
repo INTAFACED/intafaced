@@ -130,7 +130,6 @@ beforeEach(() => {
     'developerKeys.rotationRequest': [{ ok: true, data: { request: null } }],
     'webauthn.list': [{ ok: true, data: [{ credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', createdAt: '2026-10-01T00:00:00.000Z' }] }],
     apiRateTiers: [{ ok: true, data: { asOf: '2026-11-07T08:00:00.000Z', tiers: [], grantCeilingPerMinute: null } }],
-    'developerSandboxes.list': [{ ok: true, data: { sandboxes: [], cap: { limit: null, held: 0 }, baseUrl: null } }],
   };
   world.mutate = [];
   world.asked = [];
@@ -230,8 +229,8 @@ describe('the key list on the app system (#15109)', () => {
   });
 
   // Catches: the empty list losing "You have no API keys." or its one Create a key (J-developer-03 #1, J-identity-06-apps read both), or a second Create a key link the journey's click by name would then find twice;
-  // and the drawn screen's Limits showing a figure the server did not send, Connected apps losing its honest empty state, or the sandbox rows drifting from the drawing.
-  it('with no keys: the one empty line, the one lime Create a key, Limits, the sandbox rows and Connected apps with its empty state', async () => {
+  // and the drawn screen's Limits showing a figure the server did not send, or Connected apps losing its honest empty state.
+  it('with no keys: the one empty line, the one lime Create a key, Limits and Connected apps with its empty state', async () => {
     onPhone();
     world.queries['developerKeys.list'] = [list([])];
     world.queries.apiRateTiers = [
@@ -247,9 +246,6 @@ describe('the key list on the app system (#15109)', () => {
         },
       },
     ];
-    world.queries['developerSandboxes.list'] = [
-      { ok: true, data: { sandboxes: [], cap: { limit: 3, held: 0 }, baseUrl: 'https://sandbox.example.test/v1' } },
-    ];
     await render(<ApiKeys />);
     await settleUntil(shows('You have no API keys.'));
     expect(host.querySelector('[data-system="app"]'), 'the page is drawn in the app scope').not.toBeNull();
@@ -259,23 +255,12 @@ describe('the key list on the app system (#15109)', () => {
     const create = [...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')];
     expect(create.map((a) => [a.textContent, a.className])).toEqual([['Create a key', 'app-key app-key--lime']]);
     const heads = [...scope.querySelectorAll('section.app-ledger-list:not(.app-panel) > .app-panel__head > h2')].map((h) => h.textContent);
-    expect(heads).toEqual([
-      'Keys on this account',
-      'What a key can do',
-      'Try it in the sandbox first',
-      'Keeping a key safe',
-      'Connected apps',
-      'Limits',
-      'API version',
-    ]);
+    expect(heads).toEqual(['Keys on this account', 'What a key can do', 'Keeping a key safe', 'Connected apps', 'Limits', 'API version']);
     const limits = scope.querySelector('[data-testid="api-keys__limits"]')!;
     expect(limits.querySelector('.app-row__name')?.textContent).toBe('Calls a minute');
     expect(limits.querySelector('.app-row__value')?.textContent).toBe('1,234');
     expect(limits.textContent).toContain('As of 08:00 UTC.');
     expect(limits.querySelector('a[href="/developers/rate-limits"]')?.textContent).toBe('Ask for more in Developers.');
-    const sandbox = scope.querySelector('section[aria-labelledby="api-keys-sandbox"]')!;
-    expect([...sandbox.querySelectorAll('.app-row__name')].map((n) => n.textContent)).toEqual(['Address', 'Money', 'API guide']);
-    expect(sandbox.querySelector('[data-testid="api-keys__sandbox-address"]')?.textContent).toBe('sandbox.example.test');
     const apps = scope.querySelector('section[aria-labelledby="api-keys-apps"]')!;
     expect(apps.textContent).toContain('No connected apps.');
     expect(apps.querySelectorAll('button, li')).toHaveLength(0);
@@ -294,7 +279,6 @@ describe('the key list on the app system (#15109)', () => {
     const heads = [...scope.querySelectorAll('h2')].map((h) => h.textContent);
     for (const head of ['Keys on this account', 'What a key can do', 'Keeping a key safe', 'Connected apps', 'Limits'])
       expect(heads, head).toContain(head);
-    expect(heads, 'no sandbox address is set, so the block is left out').not.toContain('Try it in the sandbox first');
     const apps = scope.querySelector('section[aria-labelledby="api-keys-apps"]')!;
     expect(apps.textContent).toContain('No connected apps.');
     expect(apps.querySelectorAll('button, li')).toHaveLength(0);

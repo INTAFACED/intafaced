@@ -2,14 +2,13 @@ import { z } from 'zod';
 import { formatAmount, parseAmount } from '../../shared/money';
 
 export type AgentKind = 'session' | 'room' | 'staff' | 'unwired';
-export type CatalogueAgent = { id: string; kind: AgentKind; tab?: 'Coach' };
+export type CatalogueAgent = { id: string; kind: AgentKind };
 
 export const AGENT_CATALOGUE: readonly CatalogueAgent[] = [
   { id: 'navigator', kind: 'session' },
   { id: 'scanner', kind: 'session' },
   { id: 'portfolio', kind: 'unwired' },
   { id: 'support', kind: 'session' },
-  { id: 'coach', kind: 'room', tab: 'Coach' },
   { id: 'copy-intel', kind: 'session' },
   { id: 'merchant', kind: 'session' },
   { id: 'launch', kind: 'room' },
@@ -75,8 +74,9 @@ type StoredAgent = z.infer<typeof storedCatalogueSchema>[number];
 export function catalogueFromStored(stored: readonly StoredAgent[]): CatalogueAgent[] {
   const ids = new Set(stored.map((row) => row.agentId));
   const known = AGENT_CATALOGUE.filter((agent) => ids.has(agent.id));
+  // The coach answers in the trading Journal only: it opens no session here.
   const other = stored
-    .filter((row) => !AGENT_CATALOGUE.some((agent) => agent.id === row.agentId))
+    .filter((row) => row.agentId !== 'coach' && !AGENT_CATALOGUE.some((agent) => agent.id === row.agentId))
     .map((row): CatalogueAgent => ({ id: row.agentId, kind: 'session' }));
   return [...known, ...other];
 }

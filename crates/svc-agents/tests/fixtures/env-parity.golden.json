@@ -434,7 +434,6 @@
         "AGENTS_USAGE_WINDOW_MINUTES": "60",
         "AGENTS_METERING_ENABLED": "true",
         "IDENTITY_URL": "http://localhost:4002",
-        "ACADEMY_URL": " ",
         "SUPPORT_URL": "",
         "TRADE_URL": "http://localhost:4004",
         "PAY_URL": "http://localhost:4007",
