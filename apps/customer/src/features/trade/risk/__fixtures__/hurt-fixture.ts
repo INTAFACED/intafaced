@@ -1,7 +1,7 @@
 import { venueMarketSchema, venuePositionSchema } from '@intafaced/contracts/trade-venue-door';
 import type { ProtectionView, VenueOrder } from '../../venue-api';
 import type { HurtAccount } from '../hurt';
-import recorded from './hurt-accounts.json';
+import { HURT_ACCOUNTS, HURT_MARKETS } from './hurt-accounts';
 
 const positions = venuePositionSchema.array();
 const markets = venueMarketSchema
@@ -16,11 +16,11 @@ const markets = venueMarketSchema
     mark: true,
   })
   .array()
-  .parse(recorded.markets);
+  .parse(HURT_MARKETS);
 
 /** TEST: one recorded test-network account, with nothing waiting unless the test adds it. */
-export function hurtFixture(name: keyof typeof recorded.accounts, more: Partial<HurtAccount> = {}): HurtAccount {
-  const { mode, crossAvailable, positions: held } = recorded.accounts[name];
+export function hurtFixture(name: keyof typeof HURT_ACCOUNTS, more: Partial<HurtAccount> = {}): HurtAccount {
+  const { mode, crossAvailable, positions: held } = HURT_ACCOUNTS[name];
   return {
     positions: positions.parse(held),
     mode: mode === 'unified' ? 'unified' : 'standard',

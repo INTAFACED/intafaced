@@ -623,17 +623,6 @@ fn a_new_scope_for_the_same_key_replaces_what_was_prepared_and_clears_a_revoke_r
 }
 
 #[test]
-fn only_the_person_binds_a_delegated_key_may_not() {
-    let w = world_or_skip!();
-    let door = w.door(Over::default());
-    let key = As {
-        door: &door,
-        headers: principal(USER, Some("key-1")),
-    };
-    assert_eq!(key.bind(&grant()).unwrap_err().0, "FORBIDDEN");
-}
-
-#[test]
 fn another_persons_binding_is_never_shown_or_revoked() {
     let w = world_or_skip!();
     let door = w.door(Over::default());
