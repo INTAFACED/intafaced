@@ -73,16 +73,16 @@ export function useVerification({ pay, userId, openOffer }: Props) {
       />
     </Sheet>
   ) : null;
-  return { row, sheet };
+  return { row, sheet, resource, reload };
 }
 
-function NextSteps() {
+export function NextSteps() {
   const { t } = p2pDepth.useCopy();
   const posting = usePosting();
   const steps = [
-    { words: posting, href: undefined },
     { words: t('offersNoneDeposit'), href: '/wallet/venue' },
     { words: t('offersNoneConvert'), href: '/trade/convert' },
+    { words: posting, href: undefined },
   ];
   return (
     <div className="app-box" data-testid="p2p-moves">

@@ -1,5 +1,5 @@
 import { QUANT_STUDIO_LIST } from '@intafaced/contracts/quant-studio-procedures';
-import { GRID_SET_EXITS, GRID_SET_IDLE_YIELD, GRID_SUBMIT_PERMISSION } from '@intafaced/contracts/trade-grid-procedures';
+import { GRID_SUBMIT_PERMISSION } from '@intafaced/contracts/trade-grid-procedures';
 import {
   RECURRING_CREATE,
   RECURRING_GET,
@@ -10,81 +10,28 @@ import {
   RECURRING_TERMINATE,
   RECURRING_UPDATE,
 } from '@intafaced/contracts/trade-recurring-procedures';
-import {
-  MARKET_SIGNALS_ARCHIVE,
-  MARKET_SIGNALS_CRITERIA,
-  MARKET_SIGNALS_EARNINGS,
-  MARKET_SIGNALS_LIST,
-  MARKET_SIGNALS_MINE,
-  MARKET_SIGNALS_PUBLISH,
-} from '@intafaced/contracts/market-procedures';
 import { z } from 'zod';
 import {
   LEADER_MODES,
-  copiedPositionsSchema,
   copyAckSchema,
-  copyDeskSchema,
-  followPositionsSchema,
   gridBotSchema,
   leaderPageSchema,
-  leaderProfileSchema,
   signalWebhookSchema,
   studioListSchema,
 } from '@intafaced/contracts/trade-copy-room';
 import { parsesAs, type ApiClient, callAs } from '../../../../shared/api';
 import { createToolApi } from '../../tool-api';
 import {
-  TRADE_COPY_MY_LEAD,
-  TRADE_COPY_LEADER_TRADES,
   TRADE_COPY_FOLLOW,
-  TRADE_COPY_CHECK_VENUE_FOLLOW,
-  TRADE_COPY_AMEND_FOLLOW,
-  TRADE_COPY_GRANT_SESSION_KEY,
-  TRADE_COPY_KILL_SESSION_KEY,
   TRADE_COPY_CLOSE_COPIED_POSITION,
-  TRADE_COPY_SKIP_LOG,
-  TRADE_COPY_LEAD_EARNINGS,
-  TRADE_COPY_LEAD_LEVEL,
-  TRADE_COPY_LEAD_MISSIONS,
-  TRADE_COPY_LEAD_TRADES,
-  TRADE_COPY_LEAD_COPIERS,
-  TRADE_COPY_PLATFORM_PAUSES,
-  TRADE_COPY_DESK_STATUS,
   TRADE_COPY_STOP,
   TRADE_COPY_LIST_LEADERS,
-  TRADE_COPY_LEADER_PROFILE,
-  TRADE_COPY_FOLLOW_POSITIONS,
-  TRADE_COPY_COPIED_POSITIONS,
   TRADE_COPY_FLATTEN,
-  TRADE_COPY_SET_PROFIT_SHARE,
-  TRADE_COPY_SET_MAX_RATIO,
 } from '@intafaced/contracts/trade-copy-records';
-import { TRADE_SIGNALS_WEBHOOKS_CREATE, TRADE_SIGNALS_WEBHOOKS_LIST } from '@intafaced/contracts/trade-signals-procedures';
-import {
-  TRADE_BOTS_GRID_SETUP,
-  TRADE_BOTS_GRID_PRESETS,
-  TRADE_BOTS_GRID_STOP,
-  TRADE_BOTS_GRID_TOP_UP_FREE,
-  TRADE_BOTS_GRID_TOP_UP,
-  TRADE_BOTS_GRID_MODIFY,
-  TRADE_BOTS_GRID_WITHDRAW_PROFIT,
-  TRADE_BOTS_GRID_CREATE,
-  TRADE_BOTS_GRID_GET,
-  TRADE_BOTS_GRID_LIST,
-} from '@intafaced/contracts/trade-bots-procedures';
+import { TRADE_SIGNALS_WEBHOOKS_LIST } from '@intafaced/contracts/trade-signals-procedures';
+import { TRADE_BOTS_GRID_CREATE, TRADE_BOTS_GRID_GET } from '@intafaced/contracts/trade-bots-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
-import { TRADE_ALGO_POLICY, TRADE_ALGO_CREATE_TWAP, TRADE_ALGO_LIST } from '@intafaced/contracts/trade-algo-procedures';
-type SignalPublishRequest = {
-  publishKey: string;
-  title: string;
-  description: string;
-  assetId: string;
-  recommendedAmount: string | null;
-  feeModel: 'free' | 'monthly' | 'profit_share' | 'recurring';
-  price: string | null;
-  periodSeconds: number | null;
-};
-const SIGNAL_PAGE = 50;
+import { TRADE_ALGO_POLICY, TRADE_ALGO_LIST } from '@intafaced/contracts/trade-algo-procedures';
 
 export type AlgoPolicy = ProcedureOutput<typeof TRADE_ALGO_POLICY>;
 
@@ -110,10 +57,8 @@ export type GridRequest = {
   investment: string;
   owner?: string;
 };
-const LEAD_EARNINGS_PAGE = 50;
 
 const LEADER_PAGE = 50;
-const LEADER_TRADES_PAGE = 20;
 
 type FollowRequest = {
   leaderId?: string;
@@ -149,7 +94,6 @@ export type TwapRequest = {
 export function createRoomApi(api: ApiClient) {
   const tools = createToolApi(api);
   return {
-    copyDesk: (signal?: AbortSignal) => callAs(api, TRADE_COPY_DESK_STATUS, undefined, copyDeskSchema, { signal }),
     leaders: (query: { marketMode?: LeaderMode; q?: string; cursor?: string }, signal?: AbortSignal) =>
       callAs(
         api,
@@ -163,78 +107,27 @@ export function createRoomApi(api: ApiClient) {
         leaderPageSchema,
         { signal },
       ),
-    rankedLeaders: (ranking: { category: string } | { trending: true }) =>
-      callAs(api, TRADE_COPY_LIST_LEADERS, { limit: LEADER_PAGE, ...ranking }, leaderPageSchema),
-    leaderProfile: (leaderRef: string, signal?: AbortSignal) =>
-      callAs(api, TRADE_COPY_LEADER_PROFILE, { leaderRef }, leaderProfileSchema, { signal }),
-    leaderTrades: (leaderRef: string, cursor: string | null, signal?: AbortSignal) =>
-      api.call(
-        TRADE_COPY_LEADER_TRADES,
-        { leaderRef, limit: LEADER_TRADES_PAGE, ...(cursor ? { cursor } : {}) },
-        {
-          signal,
-        },
-      ),
     follows: tools.copyFollows,
     follow: (input: FollowRequest) => api.call(TRADE_COPY_FOLLOW, input),
-    checkVenueFollow: (input: FollowRequest) => api.call(TRADE_COPY_CHECK_VENUE_FOLLOW, input),
-    venueFollow: (input: FollowRequest & { agentAccountId: string }) => api.call(TRADE_COPY_FOLLOW, input),
     followAction: tools.copyAction,
-    amendFollow: (input: AmendFollowRequest) => api.call(TRADE_COPY_AMEND_FOLLOW, input),
-    grantCopying: (followId: string) => api.call(TRADE_COPY_GRANT_SESSION_KEY, { followId }),
-    stopCopying: (followId: string) => api.call(TRADE_COPY_KILL_SESSION_KEY, { followId }),
-    followPositions: (followId: string, signal?: AbortSignal) =>
-      callAs(api, TRADE_COPY_FOLLOW_POSITIONS, { followId }, followPositionsSchema, { signal }),
     stop: (followId: string) => callAs(api, TRADE_COPY_STOP, { followId, closeOnly: true }, copyAckSchema.passthrough()),
-    copiedPositions: (followId: string, signal?: AbortSignal) =>
-      callAs(api, TRADE_COPY_COPIED_POSITIONS, { followId }, copiedPositionsSchema, { signal }),
     closePosition: (followId: string, positionId: string, qty?: string) =>
       api.call(TRADE_COPY_CLOSE_COPIED_POSITION, { followId, positionId, ...(qty ? { qty } : {}) }),
-    skipLog: (followId: string, signal?: AbortSignal) => api.call(TRADE_COPY_SKIP_LOG, { followId }, { signal }),
     flatten: (input: { followId: string; requestId: string; stepUpApprovalId: string }) =>
       callAs(api, TRADE_COPY_FLATTEN, input, copyAckSchema.passthrough()),
     algoPolicy: (signal?: AbortSignal) => api.call(TRADE_ALGO_POLICY, undefined, { signal }),
     webhooks: (signal?: AbortSignal) => callAs(api, TRADE_SIGNALS_WEBHOOKS_LIST, undefined, z.array(signalWebhookSchema), { signal }),
-    createWebhook: (input: { symbol: string; venueOwner: string; clientRequestId: string }) =>
-      api.call(TRADE_SIGNALS_WEBHOOKS_CREATE, input),
-    signalCriteria: (signal?: AbortSignal) => api.call(MARKET_SIGNALS_CRITERIA, undefined, { signal }),
-    publishSignal: (input: SignalPublishRequest) => api.call(MARKET_SIGNALS_PUBLISH, input),
-    archiveSignal: (signalId: string) => api.call(MARKET_SIGNALS_ARCHIVE, { signalId }),
-    mySignals: (signal?: AbortSignal) => api.call(MARKET_SIGNALS_MINE, { limit: SIGNAL_PAGE }, { signal }),
-    signalList: (signal?: AbortSignal) => api.call(MARKET_SIGNALS_LIST, { limit: SIGNAL_PAGE }, { signal }),
-    signalEarnings: (window: { from: string; to: string }, signal?: AbortSignal) => api.call(MARKET_SIGNALS_EARNINGS, window, { signal }),
-    leadEarnings: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_EARNINGS, { limit: LEAD_EARNINGS_PAGE }, { signal }),
-    leadLevel: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_LEVEL, undefined, { signal }),
-    myLead: (signal?: AbortSignal) => api.call(TRADE_COPY_MY_LEAD, undefined, { signal }),
-    leadMissions: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_MISSIONS, undefined, { signal }),
-    leadTrades: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_TRADES, undefined, { signal }),
-    leadCopiers: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_COPIERS, undefined, { signal }),
-    setProfitShare: () => api.call(TRADE_COPY_SET_PROFIT_SHARE, undefined),
-    setMaxRatio: () => api.call(TRADE_COPY_SET_MAX_RATIO, undefined),
-    platformPauses: (signal?: AbortSignal) => api.call(TRADE_COPY_PLATFORM_PAUSES, undefined, { signal }),
-    createTwap: (input: TwapRequest) => api.call(TRADE_ALGO_CREATE_TWAP, input),
     algoList: (limit: number, signal?: AbortSignal) => api.call(TRADE_ALGO_LIST, { limit }, { signal }),
     algoGet: tools.algoGet,
     algoProgress: tools.algoProgress,
     algoAction: tools.algoAction,
-    gridSetup: (signal?: AbortSignal) => api.call(TRADE_BOTS_GRID_SETUP, undefined, { signal }),
-    gridPresets: (signal?: AbortSignal) => api.call(TRADE_BOTS_GRID_PRESETS, undefined, { signal }),
     gridCreate: (input: GridRequest) => callAs(api, TRADE_BOTS_GRID_CREATE, input, gridBotSchema),
-    gridGet: (botId: string, signal?: AbortSignal) => callAs(api, TRADE_BOTS_GRID_GET, { botId }, gridBotSchema, { signal }),
     gridPrepare: (botId: string) => callAs(api, TRADE_BOTS_GRID_GET, { botId, prepare: true }, gridBotSchema),
-    gridList: (signal?: AbortSignal) => callAs(api, TRADE_BOTS_GRID_LIST, undefined, z.array(gridBotSchema), { signal }),
-    gridStop: (botId: string) => api.call(TRADE_BOTS_GRID_STOP, { botId }),
     gridSubmitPermission: (input: {
       botId: string;
       actionKey: string;
       signature: { digest: string; signature: string; signedBy: string };
     }) => api.call(GRID_SUBMIT_PERMISSION, input),
-    gridTopUpFree: (botId: string, signal?: AbortSignal) => api.call(TRADE_BOTS_GRID_TOP_UP_FREE, { botId }, { signal }),
-    gridTopUp: (input: GridTopUpRequest) => api.call(TRADE_BOTS_GRID_TOP_UP, input),
-    gridModify: (input: GridModifyRequest) => api.call(TRADE_BOTS_GRID_MODIFY, input),
-    gridSetExits: (input: GridExitsRequest) => api.call(GRID_SET_EXITS, input),
-    gridSetIdleYield: (input: { botId: string; on: boolean }) => api.call(GRID_SET_IDLE_YIELD, input),
-    gridWithdraw: (input: GridWithdrawRequest) => api.call(TRADE_BOTS_GRID_WITHDRAW_PROFIT, input),
     recurringCreate: (input: z.input<typeof RECURRING_CREATE.input>) => api.call(RECURRING_CREATE, input),
     recurringSubmitPermission: (input: z.input<typeof RECURRING_SUBMIT_PERMISSION.input>) => api.call(RECURRING_SUBMIT_PERMISSION, input),
     recurringGet: (ruleId: string, signal?: AbortSignal) => api.call(RECURRING_GET, { ruleId }, { signal }),

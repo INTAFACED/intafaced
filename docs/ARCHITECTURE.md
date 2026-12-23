@@ -29,7 +29,6 @@ One Postgres schema and role per service. Seven are Rust under `crates/`: `svc-m
 | `svc-pay`         | Merchant payments and settlement into the ledger.                                                                                |
 | `svc-p2p`         | Peer-to-peer trades with ledger-backed escrow; holds no balance.                                                                 |
 | `svc-campaigns`   | Campaigns, tasks, seasons, drops, the TGE claim; holds no balance: rewards post through `rewardPay` in `packages/ledger-client`. |
-| `svc-blueprint`   | Identity Blueprint profile and crew pairing. Not the order engine.                                                               |
 | `svc-notify`      | Bus events to inbox rows and channels; price alerts.                                                                             |
 | `svc-support`     | Tickets and knowledge base.                                                                                                      |
 | `svc-market`      | Vendor listings and purchases. Not the price feed.                                                                               |

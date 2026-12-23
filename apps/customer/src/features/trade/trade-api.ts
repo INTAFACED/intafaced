@@ -11,9 +11,7 @@ import {
 } from '@intafaced/exchange-contract/schemas';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { parseAmount, formatAmount } from '../../shared/money';
-import { dailyHistoryWindow, deriveUtc8Daily, DailyHistoryError } from './daily-history';
 import { listingSchema } from './listing';
-import { planZonedDaily, deriveZonedDaily, ZonedDailyError } from './zoned-daily-history';
 
 import {
   orderSchema,
@@ -105,7 +103,7 @@ function matchesPreview(draft: Draft, preview: Preview) {
     preview.timeInForce === (draft.postOnly ? 'PO' : draft.timeInForce)
   );
 }
-export function createTradeApi(api: ApiClient, now: () => number = Date.now) {
+export function createTradeApi(api: ApiClient) {
   async function currentReview(draft: Draft, reviewed: Preview): Promise<ApiResult<Preview> | ChangedReview> {
     const result = await client.preview(draft);
     if (!result.ok) return result;
@@ -140,41 +138,6 @@ export function createTradeApi(api: ApiClient, now: () => number = Date.now) {
     },
     history: (symbol: string, timeframe: string, signal?: AbortSignal, since?: number) =>
       api.rest(`/ohlcv/${encodeURIComponent(symbol)}`, historySchema, { query: { timeframe, limit: 500, since }, signal }),
-    dailyHistory: async (symbol: string, signal?: AbortSignal) => {
-      try {
-        const window = dailyHistoryWindow(now());
-        const result = await client.history(symbol, '1h', signal, window.sinceMs);
-        if (!result.ok) return result;
-        return { ok: true as const, data: deriveUtc8Daily(result.data, window, now()) };
-      } catch (error) {
-        return tradeRefusal(
-          error instanceof DailyHistoryError && error.code === 'invalid_clock_window'
-            ? 'dailyHistoryClockWindowInvalid'
-            : 'dailyHistoryHourlySourceInvalid',
-          { reason: 'invalid_response' as const },
-        );
-      }
-    },
-    zonedDailyHistory: async (symbol: string, zone: string, signal?: AbortSignal) => {
-      try {
-        const plan = planZonedDaily(zone, now());
-        const result = await client.history(symbol, plan.sourceInterval, signal, plan.sinceMs);
-        if (!result.ok) return result;
-        return { ok: true as const, data: deriveZonedDaily(result.data, plan, now()) };
-      } catch (error) {
-        const code = error instanceof ZonedDailyError ? error.code : 'invalid_source_history';
-        return tradeRefusal(
-          code === 'invalid_zone'
-            ? 'dailyZoneInvalid'
-            : code === 'unrepresentable_boundary'
-              ? 'dailyZoneBoundaryUnavailable'
-              : code === 'invalid_clock_window'
-                ? 'dailyHistoryClockWindowInvalid'
-                : 'dailyZoneSourceInvalid',
-          { reason: 'invalid_response' as const },
-        );
-      }
-    },
     tape: async (symbol: string, signal?: AbortSignal) => {
       const result = await api.rest(`/trades/${encodeURIComponent(symbol)}`, z.array(tradeSchema), { query: { limit: 40 }, signal });
       return result.ok && result.data.some((row) => row.symbol !== symbol)

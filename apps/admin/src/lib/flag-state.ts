@@ -145,7 +145,6 @@ export const EDGE_PERIMETER_MODULES: ReadonlySet<ModuleId> = new Set([
   'bank',
   'p2p',
   'pay',
-  'blueprint',
   'protocol',
   'dex',
   'indexer',

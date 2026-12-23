@@ -27,7 +27,7 @@ const en = {
   fix_contact: 'Confirm your email',
   safeTitle: 'Stay safe',
   safeIntro: 'How P2P works and the scams to watch for.',
-  safeRole: 'INTAFACED holds the coins in escrow and mediates disputes. It is not the other side of your trade.',
+  safeRole: 'The coins wait in escrow while you pay. INTAFACED mediates disputes and is not the other side of your trade.',
   safeOutside:
     'The fiat payment happens outside INTAFACED, between you and the other person. A payment made outside the order is not protected.',
   safeProhibited: 'Do not use P2P to exchange currencies for others, or to buy with a credit card or someone else’s account.',
@@ -65,7 +65,7 @@ const es = {
   fix_contact: 'Confirmar tu correo',
   safeTitle: 'Opera con seguridad',
   safeIntro: 'Cómo funciona P2P y las estafas que debes vigilar.',
-  safeRole: 'INTAFACED guarda las monedas en depósito y media en las disputas. No es la otra parte de tu operación.',
+  safeRole: 'Las monedas esperan en depósito mientras pagas. INTAFACED media en las disputas y no es la otra parte de tu operación.',
   safeOutside:
     'El pago en moneda fiat ocurre fuera de INTAFACED, entre tú y la otra persona. Un pago hecho fuera del pedido no está protegido.',
   safeProhibited: 'No uses P2P para cambiar divisas para otros ni para comprar con tarjeta de crédito o con la cuenta de otra persona.',
@@ -103,7 +103,8 @@ const fr = {
   fix_contact: 'Confirmer votre e-mail',
   safeTitle: 'Restez prudent',
   safeIntro: 'Comment fonctionne le P2P et les arnaques à surveiller.',
-  safeRole: 'INTAFACED garde les cryptos en séquestre et arbitre les litiges. Ce n’est pas l’autre partie de votre échange.',
+  safeRole:
+    'Les cryptos restent en séquestre pendant que vous payez. INTAFACED arbitre les litiges et n’est pas l’autre partie de votre échange.',
   safeOutside:
     'Le paiement en monnaie fiat se fait hors d’INTAFACED, entre vous et l’autre personne. Un paiement fait hors de la commande n’est pas protégé.',
   safeProhibited:

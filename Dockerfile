@@ -91,7 +91,6 @@ COPY packages/venue-hyperliquid/package.json packages/venue-hyperliquid/
 COPY packages/market-reader/package.json     packages/market-reader/
 COPY packages/venue-practice/package.json    packages/venue-practice/
 
-COPY services/svc-blueprint/package.json     services/svc-blueprint/
 COPY services/svc-identity/package.json      services/svc-identity/
 COPY services/svc-mining-pool/package.json  services/svc-mining-pool/
 COPY services/svc-notify/package.json        services/svc-notify/

@@ -268,7 +268,7 @@ export function CostLadder({ market, side, compact = false }: { market: MarketRo
   const perp = market.symbol.endsWith('-PERP');
   const title = t(perp ? 'Future cost' : side === 'buy' ? 'Buy cost' : 'Sell cost');
   return (
-    <Pane flush title={title} sub={t('Cost sub')} testId="visitor-cost">
+    <Pane flush title={title} sub={t(compact ? 'Cost sub short' : 'Cost sub')} testId="visitor-cost">
       {read.status === 'loading' ? (
         <Skel rows={4} label={title} />
       ) : !book ? (

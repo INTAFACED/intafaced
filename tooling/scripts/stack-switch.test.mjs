@@ -42,6 +42,7 @@ server.listen(Number(process.env.PORT), '127.0.0.1', () => say('running'));`,
     });
   const children = [];
   const run = (part, argv, env) => {
+    assert.deepEqual(argv, part.argv, 'the tools that act on the stack know a service by its exact command');
     const child = spawn(argv[0], argv.slice(1), { env: { ...process.env, ...env }, stdio: 'inherit' });
     child.gone = new Promise((r) => child.once('exit', r));
     children.push(child);
@@ -73,16 +74,17 @@ server.listen(Number(process.env.PORT), '127.0.0.1', () => say('running'));`,
       stop: async (p) => (old.get(p.name).kill('SIGTERM'), old.get(p.name).gone),
       keep: () => {},
       pause: async () => {
-        assert.deepEqual(lines().sort(), ['loaded new door', 'loaded new money'], 'both are loaded, and neither runs yet');
+        assert.deepEqual(lines().sort(), ['loaded new door', 'loaded new money', 'loaded new tables'], 'all are loaded, and none runs yet');
         asked = get(ports[1], '/slow');
         await said('asked old door');
       },
-      migrate: async () => fs.appendFileSync(told, 'new tables\n'),
+      steps: [{ name: 'tables', argv: [process.execPath, put('tables.mjs', `import './loads.mjs'; import fs from 'node:fs'; fs.appendFileSync(process.env.TOLD, 'new tables\\n');`)], env: { PART: 'new tables', TOLD: told } }], // prettier-ignore
+      migrated: async () => {},
       healthy,
     };
     await switchParts(parts, seams);
     assert.equal(await asked, 'kept', 'an answer that was promised still comes');
-    assert.deepEqual(lines().slice(3), ['stopped old door', 'stopped old money', 'new tables', 'running new money', 'running new door']);
+    assert.deepEqual(lines().slice(4), ['stopped old door', 'stopped old money', 'new tables', 'running new money', 'running new door']);
 
     const bad = { ...parts[0], argv: [process.execPath, put('bad.mjs', `import './none.mjs';`)] };
     const refused = await switchParts([bad, parts[1]], { ...seams, pause: () => assert.fail('the door shut for a version that cannot load') }).catch((e) => e); // prettier-ignore

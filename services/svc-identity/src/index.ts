@@ -222,7 +222,7 @@ import { registerAffiliateProducerPayout } from './affiliates/producer-payout.js
 import { sweepAffiliatePayouts } from './affiliates/payout-settlement.js';
 import { createNavigatorSessionStore } from './agents/navigator-session-store.js';
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
-import { subscribeBlueprintProfileEvents, subscribeXpEvents } from './events.js';
+import { subscribeXpEvents } from './events.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
 import { ageEmailConfirmation } from './test-age-door.js';
@@ -355,8 +355,6 @@ const bus = await JetStreamEventBus.connect({
 
 const rank = new RankService(sql, bus);
 await rank.seedTiers();
-
-const blueprintSubs = await subscribeBlueprintProfileEvents(bus, sql);
 
 const xpSub = await subscribeXpEvents(bus, rank);
 
@@ -1551,7 +1549,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       await app.close();
       await lapseSweep;
       await payoutSweep;
-      await Promise.all([...blueprintSubs, xpSub].map((s) => s.unsubscribe()));
+      await xpSub.unsubscribe();
       await bus.close();
       await sql.end({ timeout: 5 });
       process.exit(0);

@@ -11,7 +11,6 @@ export * from './raw-body.js';
 export * from './identity.js';
 export * from './asset-id.js';
 export * from './instruments.js';
-export * from './blueprint.js';
 export * from './support.js';
 export * from './support-awaiting.js';
 export * from './support-trade-summary.js';
