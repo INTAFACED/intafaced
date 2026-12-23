@@ -1119,6 +1119,15 @@ export interface VenuePriceSample {
   readonly price: Amount;
 }
 
+/**
+ * What a market charges of the account's own rate for its kind (`VenueAccountFees`, or a tier): a fee is `feeTimes` that rate, and a
+ * rebate, a rate below zero, is `rebateTimes` it. Use `marketFeeRate`.
+ */
+export interface UserVenueFeeTerms {
+  readonly feeTimes: Amount;
+  readonly rebateTimes: Amount;
+}
+
 export interface UserVenueMarket {
   readonly symbol: string;
   readonly kind: 'spot' | 'perpetual';
@@ -1138,6 +1147,8 @@ export interface UserVenueMarket {
   readonly lotSize: Amount;
   readonly makerFeeBps: MaybeKnown<Amount>;
   readonly takerFeeBps: MaybeKnown<Amount>;
+  /** Absent or not known: the account's rate doesn't say what this market charges, so its fee is not known from it. */
+  readonly feeTerms?: MaybeKnown<UserVenueFeeTerms>;
   readonly status: UserVenueMarketStatus | null;
   readonly maxOrderQty: Amount | null;
   readonly maxOrderNotional: Amount | null;

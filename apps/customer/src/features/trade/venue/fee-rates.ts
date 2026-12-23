@@ -1,3 +1,5 @@
+import type { VenuePublicFees } from '../venue-api';
+
 export function bpsToPercent(bps: string): string {
   const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(bps.trim());
   if (!m) throw new Error(`not a rate in bps: ${bps}`);
@@ -8,6 +10,12 @@ export function bpsToPercent(bps: string): string {
   const dec = digits.slice(point).replace(/0+$/, '');
   const text = dec ? `${int}.${dec}` : int;
   return text === '0' ? '0' : `${sign}${text}`;
+}
+
+/** Whether a perpetual here has a rate of its own (a stock or a metal on Hyperliquid), so one rate doesn't speak for all of them. */
+export function perpetualsDiffer({ schedule, markets }: VenuePublicFees['value']): boolean {
+  const first = schedule.tiers?.[0]?.perpetual.takerFeeBps;
+  return markets.some((m) => m.kind === 'perpetual' && first?.known && (!m.takerFeeBps.known || m.takerFeeBps.value !== first.value));
 }
 
 export type RateShown =

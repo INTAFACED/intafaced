@@ -2,6 +2,7 @@ import { keccak256, toHex } from 'viem';
 import { abs, add, compare, div, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
+  marketFeeRates,
   type AsOf,
   type LiquidationPrice,
   type MaybeKnown,
@@ -88,6 +89,7 @@ import {
   type OpenMarketStream,
   type Json,
 } from './core.js';
+import { accountFeeRates } from './fee-rates.js';
 import { homeTermsAt } from './home-hours.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
 import {
@@ -194,10 +196,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
     const { bySymbol } = await this.loadMarkets();
-    let fees: { [key: string]: Json } | null = null;
-    if (account) fees = obj(await this.info({ type: 'userFees', user: this.user(account) }), 'userFees');
-    const fee = (field: string): MaybeKnown<Amount> =>
-      fees && typeof fees[field] === 'string' ? { known: true, value: rateToBps(fees[field]) } : { known: false };
+    const own = account ? accountFeeRates(obj(await this.info({ type: 'userFees', user: this.user(account) }), 'userFees')) : null;
     const { marks, fundings, openInterests } = await this.perpFigures();
     const known = <T>(value: T | undefined): MaybeKnown<T> => (value === undefined ? { known: false } : { known: true, value });
     const homeTerms = homeTermsAt(this.clock());
@@ -217,8 +216,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         lotSize: unit(m.szDecimals),
         minOrderNotional: MIN_ORDER_NOTIONAL,
         maxOpenOrders: DEFAULT_MAX_OPEN_ORDERS,
-        makerFeeBps: fee(m.kind === 'spot' ? 'userSpotAddRate' : 'userAddRate'),
-        takerFeeBps: fee(m.kind === 'spot' ? 'userSpotCrossRate' : 'userCrossRate'),
+        ...(own ? marketFeeRates(own[m.kind], m.feeTerms) : { makerFeeBps: { known: false }, takerFeeBps: { known: false } }),
+        feeTerms: m.feeTerms,
         builderFeeCapBps: { known: true, value: BUILDER_FEE_CAP_BPS[m.kind] },
         // External: "Stop orders" and "take profit orders" are "triggered when the mark price reaches the trigger price", on
         // perpetuals (Hyperliquid's order-types page, read 27 Nov 2026); a spot market takes none here.
@@ -1415,7 +1414,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   /**
    * External: `UserVenue.feeStatus` from `userFees` (J-cex-spot-10 #2 #6): the published tiers are `feeSchedule`'s base rates (from
    * zero) and its `tiers.vip` rows by `ntlCutoff`, named by their place ("Tier 0" the base), as the venue names none; the
-   * account's volume is the sum of its `dailyUserVlm` days (`userCross` + `userAdd`) and its rates are `user*Rate`.
+   * account's volume is the sum of its `dailyUserVlm` days (`userCross` + `userAdd`) and its rates are `accountFeeRates`, before a market's own `feeTerms`.
    * Hyperliquid reports no tier name and no time it last placed the account, so both are not known (`null`). With no
    * account, the schedule is read for the zero address, which every account shares.
    */
@@ -1449,17 +1448,15 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       }
       volume = { known: true, value: total };
     }
-    const own = (taker: string, maker: string) => ({ makerFeeBps: rate(fees, maker), takerFeeBps: rate(fees, taker) });
     return this.asOf({
-      // External: Hyperliquid charges by the account's tier on every market; `markets()` with no account carries no rate.
+      // External: Hyperliquid charges by the account's tier, times the market's own `feeTerms`; `markets()` with no account carries no rate.
       ratesByTier: true,
       schedule: { tiers, volumeAsset: PERP_QUOTE, volumeDays: 14 },
       account: account
         ? {
             tierName: null,
             volume,
-            spot: own('userSpotCrossRate', 'userSpotAddRate'),
-            perpetual: own('userCrossRate', 'userAddRate'),
+            ...accountFeeRates(fees),
             tierUpdatedAt: null,
           }
         : null,
