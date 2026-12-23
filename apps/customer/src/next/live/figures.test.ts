@@ -72,8 +72,16 @@ describe('a position at another price', () => {
 // Catches: a trade that lost told as one that won, because its funding or its minus sign was left out.
 describe('what a finished trade earned', () => {
   const fill = (at: string, side: 'buy' | 'sell', positionBefore: string, realisedPnl: string) => ({
-    ...{ fillId: at, symbol: 'BTC-PERP', side, amount: '1', price: '100', positionBefore, realisedPnl },
-    ...{ venueFee: '0.5', builderFee: '0.1', filledAt: `2026-12-22T${at}:00.000Z` },
+    fillId: at,
+    symbol: 'BTC-PERP',
+    side,
+    amount: '1',
+    price: '100',
+    positionBefore,
+    realisedPnl,
+    venueFee: '0.5',
+    builderFee: '0.1',
+    filledAt: `2026-12-22T${at}:00.000Z`,
   });
   const paid = (at: string, amount: string, symbol = 'BTC-PERP') => ({ symbol, amount, periodAt: `2026-12-22T${at}:00.000Z` });
   it('counts its fees and the funding of its own time and market, and nothing else', () => {
