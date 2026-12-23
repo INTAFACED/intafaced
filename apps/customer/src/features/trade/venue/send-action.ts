@@ -32,6 +32,8 @@ export type RunAction = (
     retryRefused?: boolean;
     removesStop?: boolean;
     instant?: boolean;
+    /** The largest order this press may send without a review. The service holds it to the owner's own largest too. */
+    instantMaxQuote?: string;
     /** When the person opened the review this order comes from: the same order signed after that is never sent again. */
     reviewedAt?: string;
     onSigned?: () => void;
@@ -241,6 +243,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
           ...(opts.retryRefused ? { retryRefused: true } : {}),
           ...(opts.removesStop ? { removesStop: true } : {}),
           ...(opts.instant ? { instant: true } : {}),
+          ...(opts.instantMaxQuote ? { instantMaxQuote: opts.instantMaxQuote } : {}),
           ...(opts.reviewedAt ? { reviewedAt: opts.reviewedAt } : {}),
         }),
       );

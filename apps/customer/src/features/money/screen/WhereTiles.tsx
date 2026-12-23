@@ -21,6 +21,8 @@ type Polled<D> = { data: D | null; failure: { message?: string } | null };
 const LOCKED_WORD = {
   'in-orders': 'Tile locked in-orders',
   collateral: 'Tile locked collateral',
+  'kept-back': 'Tile locked kept-back',
+  'set-aside': 'Tile locked set-aside',
   stake: 'Tile locked stake',
   delegated: 'Tile locked delegated',
   unstaking: 'Tile locked unstaking',
@@ -33,10 +35,23 @@ function joined(items: readonly string[], t: T): string {
 
 const NAMED_POSITIONS = 3;
 
-function marginLine(positions: NonNullable<LockedPart['positions']>, held: { amount: string; asset: string }, t: T): string {
-  if (positions.length > NAMED_POSITIONS) return t('Tile locked margin many', { ...held, count: String(positions.length) });
-  const named = positions.map(({ symbol, side }) => t(`Position ${side}`, { market: marketName(symbol) }));
-  return t('Tile locked margin', { ...held, positions: joined(named, t) });
+function marginLine(
+  positions: NonNullable<LockedPart['positions']>,
+  held: { amount: string; asset: string },
+  uses: string | null,
+  t: T,
+): string {
+  if (positions.length > NAMED_POSITIONS) {
+    const count = String(positions.length);
+    return uses === null ? t('Tile locked margin many', { ...held, count }) : t('Tile locked short many', { ...held, count, uses });
+  }
+  const named = joined(
+    positions.map(({ symbol, side }) => t(`Position ${side}`, { market: marketName(symbol) })),
+    t,
+  );
+  return uses === null
+    ? t('Tile locked margin', { ...held, positions: named })
+    : t('Tile locked short', { ...held, positions: named, uses });
 }
 
 export function WhereTiles({
@@ -115,7 +130,8 @@ export function WhereTiles({
   const unexplained: string[] = [];
   for (const p of tiles.lockedParts) {
     const held = heldOf(p);
-    if (p.positions) lockedLines.push(marginLine(p.positions, held, t));
+    if (p.positions)
+      lockedLines.push(marginLine(p.positions, held, p.uses === undefined ? null : hidden ? HIDDEN_MASK : num.coin(p.uses), t));
     else if (p.orders) lockedLines.push(t('Tile locked orders', { ...held, count: String(p.orders) }));
     else if (p.kind === 'locked') unexplained.push(`${held.amount} ${held.asset}`);
     else lockedLines.push(t(LOCKED_WORD[p.kind], held));

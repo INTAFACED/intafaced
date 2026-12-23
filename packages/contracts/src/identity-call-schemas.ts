@@ -5,7 +5,7 @@ import { jsonValueSchema } from './procedure-strict-schema.js';
 import { SAME_PERSON_ACTION_TYPES } from './action-approval.js';
 import { uiViewPreferenceSchema } from './ui-view-preferences.js';
 import { homeTilesPreferenceSchema } from './home-tiles-preferences.js';
-import { tradeInstantPreferenceSchema } from './trade-instant-preferences.js';
+import { perpOneClickPreferenceSchema, tradeInstantPreferenceSchema } from './trade-instant-preferences.js';
 import { watchlistsPreferenceSchema, savedScreensPreferenceSchema } from './watchlists-preferences.js';
 import { tokenWatchlistPreferenceSchema, addressWatchesPreferenceSchema } from './protocol-watch-preferences.js';
 import { deskLayoutsPreferenceSchema } from './desk-layouts-preferences.js';
@@ -415,6 +415,7 @@ export const preference = z.union([
   favoritesPreferenceSchema,
   socialSettingsPreferenceSchema,
   ticketDefaultsPreferenceSchema,
+  perpOneClickPreferenceSchema,
 ]);
 
 export const stored = z.literal('stored');
@@ -435,4 +436,5 @@ export const storedPreference = z.union([
   favoritesPreferenceSchema.extend({ outcome: stored }).strict(),
   socialSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
   ticketDefaultsPreferenceSchema.extend({ outcome: stored }).strict(),
+  perpOneClickPreferenceSchema.extend({ outcome: stored }).strict(),
 ]);
