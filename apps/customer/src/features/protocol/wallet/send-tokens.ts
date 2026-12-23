@@ -8,7 +8,8 @@ import { createProtocolApi } from '../api';
 import { useOwnerReader } from '../embedded-wallet/use-owner-chain-read';
 import { depositCoin, type VenueDepositRoute } from '../venue-wallet/venue-account-api';
 import { APP_CHAIN_ID } from './eip1193';
-import { nativeCurrency, sameAddress, toBaseUnits, tokenLabel, type Destination } from './transfer';
+import type { walletCopy } from './copy';
+import { nativeCurrency, sameAddress, sameName, shortContract, toBaseUnits, tokenLabel, type Destination } from './transfer';
 import { usePolled } from './use-polled';
 
 const HELD_EVERY_MS = 15_000;
@@ -25,6 +26,10 @@ export interface SendToken {
   onlyIfHeld?: boolean;
   /** A practice coin of our own pools: a balance that can't be read is no reason to offer it. */
   practice?: boolean;
+  /** The coin the trading account takes in. */
+  taken?: boolean;
+  /** What sets it apart from another coin of its name on its network, in words. */
+  which?: string;
 }
 
 type PoolToken = { address: string; name: string; symbol: string; decimals: number };
@@ -58,6 +63,7 @@ function sendTokens(
             label: depositCoin(deposit),
             name: depositCoin(deposit),
             decimals: deposit.tokenDecimals,
+            taken: true,
           },
         ]
       : [];
@@ -69,6 +75,7 @@ function sendTokens(
       chainId: APP_CHAIN_ID,
       label: tokenLabel(pool, pools),
       onlyIfHeld: !(listed && sameAddress(pool.address, deposit?.token ?? null)),
+      taken: listed && sameAddress(pool.address, deposit?.token),
       practice: PRACTICE_NAME.test(pool.name),
     })),
     ...(deposit && deposit.chainId !== APP_CHAIN_ID ? nativeToken(deposit.chainId) : []),
@@ -92,6 +99,21 @@ function sendTokens(
         };
       }),
   ];
+}
+
+/**
+ * Coins of one name on one network are different coins with different contracts, so each says which it is: whether the trading
+ * account takes it, or its contract where that doesn't settle it. A coin alone under its name keeps the plain name.
+ */
+export function tellApart(offered: readonly SendToken[], t: ReturnType<typeof walletCopy.forLocale>['t']): SendToken[] {
+  return offered.map((token) => {
+    const alike = offered.filter((other) => other.chainId === token.chainId && sameName(other, token));
+    if (alike.length < 2 || token.address === null) return token;
+    const settled = token.taken || (alike.length === 2 && alike.some((other) => other.taken));
+    const which = settled ? t(token.taken ? 'sendTokenTaken' : 'sendTokenNotTaken') : shortContract(token.address);
+    const name = t('sendTokenIs', { token: token.name, which });
+    return { ...token, name, label: name, which };
+  });
 }
 
 export interface SendTokenList {

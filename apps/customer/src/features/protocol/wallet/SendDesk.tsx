@@ -7,7 +7,7 @@ import { networkLabel } from '../blockers';
 import { shortAddress } from '../tokens/format';
 import { walletCopy } from './copy';
 import { FlowDesk } from './FlowDesk';
-import { useHoldings, type Holding, type SendToken, type SendTokenList } from './send-tokens';
+import { tellApart, useHoldings, type Holding, type SendToken, type SendTokenList } from './send-tokens';
 import { useWallet } from './WalletProvider';
 
 const HIDDEN = '••••';
@@ -27,7 +27,10 @@ function SendDeskTokens({ list }: { list: SendTokenList }) {
   const wallet = useWallet();
   const owner = wallet.status === 'connected' && wallet.address !== null ? wallet.address : null;
   const holdings = useHoldings(owner ?? '', list.tokens);
-  const rows = list.tokens.filter((token) => holdings.offers(token, null));
+  const rows = tellApart(
+    list.tokens.filter((token) => holdings.offers(token, null)),
+    t,
+  );
   const heldText = (held: Holding, symbol: string) => {
     if (owner === null) return NO_FIGURE;
     if (hideBalances) return HIDDEN;
@@ -62,7 +65,7 @@ function SendDeskTokens({ list }: { list: SendTokenList }) {
                 <th scope="row">
                   <span className="wl-asset">
                     <b>{marketName(token.symbol)}</b>
-                    {token.name === token.symbol ? null : <small>{token.name}</small>}
+                    {token.name === token.symbol ? null : <small>{token.which ?? token.name}</small>}
                   </span>
                 </th>
                 <td data-wrap="">{networkLabel(token.chainId).name}</td>

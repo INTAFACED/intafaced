@@ -13,6 +13,7 @@ const DEPOSIT = {
   address: '0x00000000000000000000000000000000000000d1',
   asset: 'USDC',
 };
+const PAID_OUT = { chainId: 421614, network: 'Arbitrum Sepolia', token: '0x75faf114eafb1bdbe2f0316df893fd58ce46aa4d', tokenDecimals: 6 };
 
 import { TestResourceProvider } from '../../../shared/resource';
 import { TestSessionProvider } from '../../session';
@@ -23,6 +24,8 @@ import { TestWalletProvider } from './WalletProvider';
 let root: Root | undefined;
 let chainId = 421614;
 let usdc = 0n;
+/** Null where the venue pays out only the coin it takes in. */
+let paidOut: bigint | null = null;
 let eth = 5n * 10n ** 17n;
 let pooled = 7n * 10n ** 18n;
 const close = () => {
@@ -34,6 +37,7 @@ beforeEach(() => {
   pooled = 7n * 10n ** 18n;
   chainId = 421614;
   usdc = 0n;
+  paidOut = null;
 });
 afterEach(() => {
   close();
@@ -46,12 +50,20 @@ const readOnTheWalletsOwnNetwork = async (method: string, params: unknown[]) => 
   if (method === 'eth_getBalance') return word(eth);
   const to = (params[0] as { to?: string }).to?.toLowerCase();
   if (method !== 'eth_call') return null;
-  if (chainId === DEPOSIT.chainId) return to === DEPOSIT.token ? word(usdc) : null;
+  if (chainId === DEPOSIT.chainId)
+    return to === DEPOSIT.token ? word(usdc) : to === PAID_OUT.token && paidOut !== null ? word(paidOut) : null;
   return to === POOL.address ? word(pooled) : null;
 };
 const unanswered = () => new Promise(() => undefined);
-const VENUE = { enabled: true, available: true, test: true, chainId: DEPOSIT.chainId, deposit: DEPOSIT };
-const rest = (path: string) => (path === '/venue/status' ? Promise.resolve({ ok: true, data: VENUE }) : unanswered());
+const venue = () => ({
+  enabled: true,
+  available: true,
+  test: true,
+  chainId: DEPOSIT.chainId,
+  deposit: DEPOSIT,
+  withdrawalNetworks: paidOut === null ? [] : [PAID_OUT],
+});
+const rest = (path: string) => (path === '/venue/status' ? Promise.resolve({ ok: true, data: venue() }) : unanswered());
 
 // On the venue's network the pool coin's own network can't be read, so that coin isn't offered.
 async function open(search: string, listed = chainId === DEPOSIT.chainId ? 3 : 4, connected = true) {
@@ -64,7 +76,7 @@ async function open(search: string, listed = chainId === DEPOSIT.chainId ? 3 : 4
         ? ready({ provider: null, wallet: null, gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' } })
         : { resource: { status: 'loading' as const }, reload: () => undefined };
   const wallet = connected
-    ? { status: 'connected', address: OWNER, chainId, guard: { ok: true }, wallets: [], read: readOnTheWalletsOwnNetwork }
+    ? { status: 'connected', address: OWNER, chainId, guard: { ok: true }, wallets: [], read: readOnTheWalletsOwnNetwork, code: unanswered }
     : { status: 'disconnected', address: null, chainId: null, guard: null, wallets: [], read: unanswered };
   const api = { query: unanswered, mutate: unanswered, call: unanswered, rest, canWrite: () => false };
   root ??= createRoot(document.body.appendChild(document.createElement('div')));
@@ -171,4 +183,24 @@ it('without a wallet the laptop lists only what anybody can send', async () => {
   await open('', 0, false);
   const listed = [...document.querySelectorAll('[data-send-token]')].map((row) => row.textContent);
   expect(listed).toEqual(['ETHBase Sepolia—', 'ETHArbitrum Sepolia—', 'USDCArbitrum Sepolia—']);
+});
+
+// Catches: the two USDC a wallet can hold on one network under one name, so a person sends the one they didn't mean (#17034); both are valid tokens to every type and schema.
+it('two coins of one name on one network each say which they are, in the list, the menu and the review', async () => {
+  usdc = 250_000_000n;
+  paidOut = 40_000_000n;
+  const listed = () => [...document.querySelectorAll('[data-send-token]')].map((row) => row.textContent).slice(-2);
+  await open(`?to=${FRIEND}&pick=${PAID_OUT.token}`, 4);
+  expect(options().slice(-2)).toEqual(['USDC (for trading deposits) · 250', 'USDC (not for trading deposits) · 40']);
+  expect(listed()).toEqual(['USDCfor trading depositsArbitrum Sepolia250 USDC', 'USDCnot for trading depositsArbitrum Sepolia40 USDC']);
+  await type(0, '15');
+  await act(async () => review().click());
+  const shown = document.querySelector('dialog')!.textContent;
+  expect(shown).toContain('15 USDC (not for trading deposits)');
+  expect(shown).toContain(PAID_OUT.token);
+  close();
+
+  paidOut = 0n;
+  await open('');
+  expect(options().at(-1)).toBe('USDC · 250');
 });
