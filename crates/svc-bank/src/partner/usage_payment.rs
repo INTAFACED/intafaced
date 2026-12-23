@@ -176,6 +176,3 @@ pub fn answer(w: &Wiring, store: &Store, body: &Value, now: Instant) -> Response
         },
     }
 }
-
-#[cfg(test)]
-mod tests {}

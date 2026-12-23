@@ -370,8 +370,3 @@ pub fn partner_holds(money: &Money<'_>, user_id: &str) -> Result<Json, Refusal> 
         ),
     ]))
 }
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "a test")]
-}

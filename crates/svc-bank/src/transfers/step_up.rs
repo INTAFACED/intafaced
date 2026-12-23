@@ -353,8 +353,3 @@ pub fn require_with(
         replay,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, clippy::panic, reason = "a test")]
-}

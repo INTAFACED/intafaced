@@ -53,8 +53,3 @@ pub fn every(
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
-}

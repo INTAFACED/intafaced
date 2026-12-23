@@ -580,8 +580,3 @@ pub fn record_answer(
         _ => error(404, "no such path"),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "a test")]
-}
