@@ -1,6 +1,6 @@
 # INTAFACED
 
-An exchange, a bank and a payments platform for millions of people. This repository holds the app, its journeys, its tests and its checks. **It is public:** no private or business detail and no security hole goes into a file, pull request, issue or comment here. Those go in the private INTAFACED/project-state, whose `AGENTS.md` says how the work is organised, and how a wish of the owner's is written down and ticked off (project-state decision PR #5354).
+An exchange, a bank and a payments platform for millions of people. This repository holds the app, its journeys, its tests and its checks. **It is public.** Everything private goes in INTAFACED/project-state, whose `AGENTS.md` says how the work is organised, and how a wish of the owner's is written down and ticked off (project-state decision PR #5354).
 
 ## The floor
 
@@ -12,7 +12,7 @@ Only the owner changes these eight. Lint, hooks and CI hold parts of them, and s
 4. **Each piece of money state has one owner:** [`docs/agents/shape.md`](docs/agents/shape.md), part 3.
 5. **`main` stays protected and green.** Nobody pushes to it, bypasses a check or touches its ruleset. Whoever breaks it repairs it at once, and the beta takes only a version that passed everything.
 6. **Never skip, disable, quarantine or weaken a test or a safeguard, and never delete one to get a green light.** Fix a test that is wrong, and put the evidence in the pull request. A step about money that failed and then passed still counts as failed.
-7. **The owner alone decides** on deploys, real funds, live credentials, secrets and keys (test ones too), purchases and contact with anyone outside. A merge is not a launch, and launch hardening has to pass before real money moves.
+7. **The owner alone decides** on deploys, real funds, live credentials, secrets and keys (test ones too), purchases and contact with anyone outside. A merge is not a launch, and launch hardening has to pass before real money moves. This repository is public: no private or business detail and no security hole goes into a file, pull request, issue or comment here.
 8. **The product and our claims are honest.** No invented balance, book, price, limit or metric. What we don't know says so and is never shown as zero. A setting the owner hasn't filled in (a price, limit, fee, sanctions list or provider) stays blank, and the app refuses with a typed error. Only a test stack or the design kit's page may use a made-up value, marked TEST in the settings; a customer never sees one, nor the word TEST. A test stack holds only test data, never a real account or a real person's data. A claim in a pull request comes with the output that shows it.
 
 ## What the owner decided
