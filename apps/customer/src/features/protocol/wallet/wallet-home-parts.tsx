@@ -41,6 +41,7 @@ import type { useEmbeddedWallet } from '../embedded-wallet/use-embedded-wallet';
 import { createPostQuantumApi } from '../post-quantum/post-quantum-api';
 import { POST_QUANTUM_PATH } from '../post-quantum/signing-link';
 import { WALLET_SECTIONS } from '../routes';
+import { dayOf } from '../../money';
 import { accountLinkOf } from '../venue-wallet/AccountLink';
 import { useConnects } from '../venue-wallet/connect-wallet';
 import { depositCoin } from '../venue-wallet/venue-account-api';
