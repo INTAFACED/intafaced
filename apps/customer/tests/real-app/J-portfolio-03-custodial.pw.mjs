@@ -698,7 +698,8 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   const fresh = await signUp(page, 'pf3e');
   await openActivity(page);
   const refused = activity(page).locator('[data-slot="state-block"][data-kind="refused"]');
-  await expect(refused).toContainText('Verify your identity first');
+  await expect(refused).toContainText('Needs Full verification');
+  await expect(refused).toContainText('You have Basic for trading only.');
   // The support reference is one tap away, never on the list itself.
   await expect(page.getByText(/Ref [A-Z]+-\d+/)).toHaveCount(0);
   await refused.getByRole('button', { name: 'For support', exact: true }).click();

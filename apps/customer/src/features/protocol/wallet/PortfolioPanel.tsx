@@ -72,7 +72,7 @@ function PortfolioRead({ failure, retry, t }: { failure: PortfolioFailure | null
         <Note name={failure.message} />
       </div>
     );
-  if (isVerifyFirst(failure)) return <VerifyFirstNote code={failure.code} />;
+  if (isVerifyFirst(failure)) return <VerifyFirstNote failure={failure} />;
   return <PortfolioFailed failure={failure} retry={retry} t={t} />;
 }
 

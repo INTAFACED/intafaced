@@ -72,5 +72,10 @@ export const accountStatusCopy = defineCopy('account.status', {
   action_add_recovery_keys: 'Add recovery keys or change their plan',
   action_add_withdrawal_address: 'Add a withdrawal address',
   action_withdraw_to_address: 'Start a send to a withdrawal address',
+  screen_deposit: 'Deposit coins',
+  screen_spaces: 'Spaces',
+  screen_person_to_person: 'Person-to-person',
+  screen_value_change: 'Change in value, in Profit and loss',
+  screen_assistant_orders: 'Orders by your assistant, in Order history',
   action_request_level_with_switched_off_capability: 'Ask for the verification level that grants a switched-off capability',
 });

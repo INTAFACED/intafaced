@@ -7,7 +7,7 @@ type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
 export function FailureNote({ result, retry }: { result: Failed; retry?: () => void }) {
   const words = useFailureWords()(result);
-  if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
+  if (isVerifyFirst(result)) return <VerifyFirstNote failure={result} />;
   return (
     <div data-testid="failure" className="lt-refusal" role={words.role}>
       <h3 className="lt-refusal-title">{words.title}</h3>
