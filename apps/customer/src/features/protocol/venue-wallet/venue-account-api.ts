@@ -54,6 +54,7 @@ export function createVenueAccountApi(api: ApiClient) {
       destination: string;
       withdrawalKey: string;
       stepUpApprovalId: string;
+      route?: WithdrawalRoute;
     }) =>
       api.rest('/venue/prepare', venuePreparedSchema, {
         method: 'POST',
@@ -66,6 +67,7 @@ export function createVenueAccountApi(api: ApiClient) {
             amount: input.amount,
             destination: input.destination,
             withdrawalKey: input.withdrawalKey,
+            ...(input.route ? { route: input.route } : {}),
           },
           stepUpApprovalId: input.stepUpApprovalId,
         },
@@ -75,6 +77,13 @@ export function createVenueAccountApi(api: ApiClient) {
   };
 }
 export type VenueAccountApi = ReturnType<typeof createVenueAccountApi>;
+
+/** The fast way out the person confirmed, with the fees the review showed. The server refuses it once it is closed or costs more. */
+export interface WithdrawalRoute {
+  readonly chainId: number;
+  readonly networkFee: string;
+  readonly openingFee: string;
+}
 
 /**
  * External: Hyperliquid credits a deposit of USDC to its perpetual account and names that balance `USDC-PERP`; the coin the
@@ -121,6 +130,8 @@ export function toTokenUnits(amount: string, decimals: number): bigint | null {
 // External: Hyperliquid lists a withdrawal only once its bridge has paid, four to five minutes after the wallet signed; a read costs 20 of the 1,200 request weight an IP may spend a minute.
 export const WITHDRAWAL_FOLLOW_MS = 600_000;
 export const WITHDRAWAL_FOLLOW_EVERY_MS = 5_000;
+// External: a fast withdrawal is there within seconds, and its arrival is read from the network it goes to, which costs none of that weight.
+export const FAST_WITHDRAWAL_FOLLOW_EVERY_MS = 2_000;
 
 export function venueWithdrawalKey(owner: string, askedAt: number): string {
   return `venue-withdraw:${owner.toLowerCase()}:${askedAt}`;
