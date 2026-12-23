@@ -184,7 +184,8 @@ impl CloseSource for NoCandles {
 
 struct Bank {
     door: BankDoor,
-    db: TestDb,
+    /// Kept so the database lives as long as the door.
+    _db: TestDb,
 }
 
 fn bank(db: TestDb, book: &Book, history: &History) -> Bank {
@@ -235,7 +236,7 @@ fn bank(db: TestDb, book: &Book, history: &History) -> Bank {
         },
         ..activity::Wiring::none()
     });
-    Bank { door, db }
+    Bank { door, _db: db }
 }
 
 fn person(user: &str) -> Vec<(String, String)> {

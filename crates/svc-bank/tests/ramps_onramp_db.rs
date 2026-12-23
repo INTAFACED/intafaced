@@ -442,13 +442,6 @@ impl Answer {
         assert_eq!(self.0, 200, "{}", self.1.compact());
         self.1.clone()
     }
-
-    fn trpc(&self) -> String {
-        match self.data("code") {
-            Some(Json::String(c)) => c,
-            _ => format!("ok: {}", self.1.compact()),
-        }
-    }
 }
 
 fn send(

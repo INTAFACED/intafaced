@@ -330,7 +330,6 @@ fn amt(s: &str) -> Amount {
 
 #[derive(Clone)]
 struct Owner {
-    cutoff: Option<&'static str>,
     scheduled: bool,
     batch: Option<i64>,
 }
@@ -338,7 +337,6 @@ struct Owner {
 impl Default for Owner {
     fn default() -> Owner {
         Owner {
-            cutoff: Some("60"),
             scheduled: true,
             batch: Some(200),
         }

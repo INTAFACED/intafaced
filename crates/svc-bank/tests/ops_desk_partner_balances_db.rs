@@ -84,8 +84,8 @@ impl Freeze for Open {
 
 struct Bank {
     door: BankDoor,
-    db: TestDb,
-    ledger: Book,
+    /// Kept so the database lives as long as the door.
+    _db: TestDb,
 }
 
 fn bank() -> Option<Bank> {
@@ -115,7 +115,7 @@ fn bank() -> Option<Bank> {
         pay_in: None,
     })
     .with_spaces(SpacesWiring {
-        ledger: Box::new(ledger.clone()),
+        ledger: Box::new(ledger),
         directory: Box::new(NoPeople),
         lookups: Lookups::default(),
         rules: Rules {
@@ -130,7 +130,7 @@ fn bank() -> Option<Bank> {
         tables: Tables { currencies: None },
     })
     .with_transfers(TransfersWiring::none());
-    Some(Bank { door, db, ledger })
+    Some(Bank { door, _db: db })
 }
 
 fn person(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
