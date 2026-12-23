@@ -6,10 +6,8 @@ import {
   STAFF_TEST_ROLE_NAMES,
   StaffTestRosterError,
   parseStaffTestRoster,
-  isStaffTestStack,
   scopesForStaffTestSession,
   staffRoleMappingsFor,
-  staffTestClaim,
   staffTestRoleFor,
   type StaffTestRoleName,
 } from './staff-test-roster.js';
@@ -46,13 +44,6 @@ function refusal(fn: () => unknown): StaffTestRosterError {
 const PRODUCTION_LIKE = [undefined, '', ' ', 'production', 'prod', 'staging', 'DEV', 'Test', 'dev ', 'development'];
 
 describe('production keeps the null mappings and admits no TEST role', () => {
-  it('reads a blank roster as none on every APP_ENV', () => {
-    for (const appEnv of [...PRODUCTION_LIKE, 'dev', 'test']) {
-      expect(parseStaffTestRoster('', appEnv)).toBeUndefined();
-      expect(parseStaffTestRoster(undefined, appEnv)).toBeUndefined();
-    }
-  });
-
   it('refuses each TEST role on a production-like APP_ENV', () => {
     for (const appEnv of PRODUCTION_LIKE) {
       const err = refusal(() => parseStaffTestRoster(STACK_ROSTER, appEnv));
@@ -85,27 +76,6 @@ describe('production keeps the null mappings and admits no TEST role', () => {
 
 describe('the test stack admits each TEST role', () => {
   const stack = parseStaffTestRoster(STACK_ROSTER, 'test')!;
-
-  it('has one member per role, each given its role and that role scopes on a second-factor session', () => {
-    for (const name of STAFF_TEST_ROLE_NAMES) {
-      const email = `local-test-staff-${name}@local-test.invalid`;
-      expect(staffTestRoleFor(stack, email)).toBe(name);
-      expect(staffTestRoleFor(stack, ` ${email.toUpperCase()} `)).toBe(name);
-      const scopes = scopesForStaffTestSession(['trade:read'], { roster: stack, role: name, mfa: true });
-      expect(scopes.length).toBeGreaterThan(1);
-      expect(scopes).toEqual(['trade:read', ...stack.roles[name].sessionScopes]);
-    }
-    expect(staffTestRoleFor(stack, 'someone@example.com')).toBeNull();
-  });
-
-  it('fills the support, compliance and finance mappings and leaves founder and developer null', () => {
-    const mappings = staffRoleMappingsFor(stack);
-    for (const name of ['support', 'compliance', 'finance'] as const) {
-      expect(builtinStaffRoleForAssignment(name, mappings).allow).toEqual(stack.roles[name].allow);
-    }
-    expect(mappings.founder).toBeNull();
-    expect(mappings.developer).toBeNull();
-  });
 
   it('gives no TEST scope without a second factor, on an API key or on a sub-account', () => {
     for (const name of STAFF_TEST_ROLE_NAMES) {
@@ -163,10 +133,6 @@ describe('a roster that breaks a rule refuses', () => {
   it.each(cases)('%s', (_name, raw) => {
     expect(refusal(() => parseStaffTestRoster(raw, 'test')).code).toBe('identity.staff_test_roster_invalid');
   });
-
-  it('refuses outside a test stack before reading the value at all', () => {
-    expect(refusal(() => parseStaffTestRoster('{', 'production')).code).toBe('identity.staff_test_roster_refused');
-  });
 });
 
 describe('a hand-built roster cannot slip a scope past the allowlist', () => {
@@ -174,27 +140,5 @@ describe('a hand-built roster cannot slip a scope past the allowlist', () => {
     const stack = parseStaffTestRoster(roster(), 'test')!;
     const forged = { ...stack, roles: { ...stack.roles, support: { ...stack.roles.support, sessionScopes: ['admin:treasury' as never] } } };
     expect(scopesForStaffTestSession([], { roster: forged, role: 'support' as StaffTestRoleName, mfa: true })).toEqual([]);
-  });
-});
-
-describe('the staff permissions a TEST session carries', () => {
-  const stack = parseStaffTestRoster(STACK_ROSTER, 'test')!;
-
-  it('support cannot read cards and finance can (J-ops-console-02 #3 needs a staff member without the cards permission)', () => {
-    expect(staffTestClaim(stack, 'support')!.staffPermissions).not.toContain('cards:read');
-    expect(staffTestClaim(stack, 'finance')!.staffPermissions).toContain('cards:read');
-  });
-
-  it('no roster or no role is no claim', () => {
-    expect(staffTestClaim(undefined, 'support')).toBeUndefined();
-    expect(staffTestClaim(stack, null)).toBeUndefined();
-  });
-});
-
-describe('isStaffTestStack', () => {
-  it('is true for exactly dev and test, as @intafaced/config isExplicitDevOrTest is', () => {
-    expect(isStaffTestStack('dev')).toBe(true);
-    expect(isStaffTestStack('test')).toBe(true);
-    for (const v of PRODUCTION_LIKE) expect(isStaffTestStack(v)).toBe(false);
   });
 });

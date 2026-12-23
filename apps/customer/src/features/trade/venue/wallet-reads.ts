@@ -135,7 +135,7 @@ export function walletReader(
         } else if (read === 'agents') {
           value = await reads.agents(account);
         } else if (read === 'departures') {
-          return refused('error', 'trade.venue.not_offered', `${reads.venue.displayName} publishes no list of sends out here`, 422);
+          value = await reads.departures(account);
         } else if (read === 'feeTier') {
           value = { ...(await reads.feeStatus(account)), test: isTestVenue(reads.venue) };
         } else value = await reads.positions(account);

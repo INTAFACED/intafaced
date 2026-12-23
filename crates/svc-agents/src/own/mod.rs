@@ -4,6 +4,7 @@ pub mod assistant;
 pub mod automation;
 pub mod background;
 pub mod catalog;
+pub mod confirm;
 pub mod controls;
 pub mod desk;
 pub mod evals;
@@ -27,6 +28,9 @@ pub mod tool_try;
 
 use std::sync::Arc;
 
+use service_kit::approvals::IdentityClient;
+use service_kit::edge::Principal;
+use service_kit::schema::Value;
 use service_kit::trpc::TrpcError;
 
 use crate::db::{Store, StoreError};
@@ -101,10 +105,11 @@ pub fn pool_of(store: &Store) -> Result<&Pool, OwnError> {
 pub fn guard(e: OwnError, code_of: fn(&str) -> Option<&'static str>) -> TrpcError {
     match e {
         OwnError::Refusal(r) => {
-            let code = code_of(&r.code).unwrap_or(if r.code == "agents.own.not_found" {
-                "NOT_FOUND"
-            } else {
-                "BAD_REQUEST"
+            let code = code_of(&r.code).unwrap_or(match r.code.as_str() {
+                "agents.own.not_found" => "NOT_FOUND",
+                confirm::REQUIRED => "FORBIDDEN",
+                confirm::UNAVAILABLE => "SERVICE_UNAVAILABLE",
+                _ => "BAD_REQUEST",
             });
             TrpcError::caused(code, r.code.clone(), r.code)
         }
@@ -134,9 +139,24 @@ pub struct Own {
     pub background: background::Settings,
     pub retention: controls::memory::Retention,
     pub linked_wallets: Option<Arc<dyn crate::navigator::onchain::ports::LinkedWallets>>,
+    pub confirmations: Option<IdentityClient>,
 }
 
 impl Own {
+    /// The person asking, with the confirmation that came along.
+    pub fn asked<'a>(
+        &'a self,
+        principal: Option<&'a Principal>,
+        input: &'a Value,
+    ) -> confirm::Asked<'a> {
+        confirm::Asked {
+            identity: self.confirmations.as_ref(),
+            user_id: principal.map_or("", |p| p.user_id.as_str()),
+            session_id: principal.map_or("", |p| p.sid.as_str()),
+            approval_id: input.get("stepUpApprovalId").as_str(),
+        }
+    }
+
     pub fn unwired() -> Own {
         Own {
             templates: catalog::template_ids(),
@@ -150,6 +170,7 @@ impl Own {
             background: background::Settings::default(),
             retention: controls::memory::Retention::default(),
             linked_wallets: None,
+            confirmations: None,
         }
     }
 }

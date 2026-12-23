@@ -1,10 +1,8 @@
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { formatAmount } from '@intafaced/ledger-client/money';
 import type { AsOf, VenueBook, VenueRefusal } from '@intafaced/venue-contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FetchLike, Json } from './core.js';
-import { HL_TESTNET_WALLET_CHAIN_ID, userVenueHandler } from './http-server.js';
 import { PING_MS, SILENT_MS, type MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue } from './venue.js';
 
@@ -179,68 +177,6 @@ describe('Hyperliquid book sequence and push stream (#12365)', () => {
     expect(refusals.at(-1)).toMatchObject({ code: 'venue_down' });
 
     stop();
-    s.venue.closeMarketStream();
-  });
-
-  it('serves GET /book-stream over HTTP SSE with monotonic sequence and refusal events on socket drop', async () => {
-    const s = setup();
-    const server = http.createServer(userVenueHandler(s.venue, { chainId: HL_TESTNET_WALLET_CHAIN_ID, deposit: null }));
-    servers.push(server);
-    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-
-    expect((await fetch(`${url}/book-stream?depth=5`)).status).toBe(400);
-    expect((await fetch(`${url}/book-stream?symbol=BTC-PERP&depth=51`)).status).toBe(400);
-
-    const abort = new AbortController();
-    const res = await fetch(`${url}/book-stream?symbol=BTC-PERP&depth=2`, { signal: abort.signal });
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toBe('text/event-stream');
-
-    const events: Array<{ event: string; data: string }> = [];
-    const waiters: Array<() => void> = [];
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    void (async () => {
-      for (;;) {
-        const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }));
-        if (done) return;
-        buffer += decoder.decode(value, { stream: true });
-        let end = buffer.indexOf('\n\n');
-        while (end !== -1) {
-          const lines = buffer.slice(0, end).split('\n');
-          buffer = buffer.slice(end + 2);
-          const name = lines.find((l) => l.startsWith('event: '))?.slice(7) ?? 'message';
-          const data = lines.filter((l) => l.startsWith('data: ')).map((l) => l.slice(6));
-          if (data.length > 0) events.push({ event: name, data: data.join('\n') });
-          end = buffer.indexOf('\n\n');
-        }
-        for (const w of waiters.splice(0)) w();
-      }
-    })();
-    const waitFor = (n: number) =>
-      new Promise<void>((resolve) => {
-        const check = () => (events.length >= n ? resolve() : waiters.push(check));
-        check();
-      });
-
-    await expect.poll(() => s.sockets.length).toBe(1);
-    s.socket().onopen?.();
-    s.socket().confirmAll();
-    s.socket().push('l2', { s: hlBook(1_762_000_020_000, '60600.0') });
-    await waitFor(1);
-    const first = JSON.parse(events[0]!.data) as { value: { symbol: string; sequence: number; bids: Array<{ price: string }> } };
-    expect(first.value.symbol).toBe('BTC-PERP');
-    expect(first.value.sequence).toBe(1_762_000_020_000);
-    expect(first.value.bids[0]!.price).toBe('60600');
-
-    s.socket().onclose?.();
-    await waitFor(2);
-    expect(events[1]!.event).toBe('refusal');
-    expect(JSON.parse(events[1]!.data)).toMatchObject({ code: 'venue_down' });
-
-    abort.abort();
     s.venue.closeMarketStream();
   });
 });

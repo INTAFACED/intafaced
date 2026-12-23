@@ -546,10 +546,7 @@ async function holdAdvisoryLock<T>(connection: ReservedSql, key: string, run: ()
 }
 
 export class SqlCopyFollowStore implements CopyFollowStore {
-  constructor(
-    private readonly sql: Sql,
-    private readonly lockedFollowId?: string,
-  ) {}
+  constructor(private readonly sql: Sql) {}
 
   private async withSessionTxn<T>(run: (sql: Queryable) => Promise<T>): Promise<T> {
     const begin = (this.sql as { begin?: Sql['begin'] }).begin;
@@ -569,8 +566,8 @@ export class SqlCopyFollowStore implements CopyFollowStore {
     }
   }
 
-  private async withAdvisoryLock<T>(key: string, run: () => Promise<T>, onThisConnection = false): Promise<T> {
-    if (onThisConnection || typeof this.sql.reserve !== 'function') {
+  private async withAdvisoryLock<T>(key: string, run: () => Promise<T>): Promise<T> {
+    if (typeof this.sql.reserve !== 'function') {
       await this.sql`SELECT pg_advisory_lock(hashtext(${key}))`;
       try {
         return await run();
@@ -583,7 +580,7 @@ export class SqlCopyFollowStore implements CopyFollowStore {
 
   async runFollowExclusive<T>(followId: string, run: (lockedStore: CopyFollowStore) => Promise<T>): Promise<T> {
     const connection = await this.sql.reserve();
-    return holdAdvisoryLock(connection, `copy-follow:${followId}`, () => run(new SqlCopyFollowStore(connection, followId)));
+    return holdAdvisoryLock(connection, `copy-follow:${followId}`, () => run(new SqlCopyFollowStore(connection)));
   }
 
   async saveFollow(follow: CopyFollow, exposure: Amount = 0n): Promise<void> {

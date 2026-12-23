@@ -178,7 +178,6 @@ test('every log-tail header a tool prints is held to the header, with or without
       'local-test-stack: migrate ledger failed (exit null). Log: /state/logs/migrate-ledger.log',
       'local-test-stack: migrate ledger failed (exit null). Log',
     ],
-    ['test market starting (pid 4242). Watch: tail -f /state/logs/market.log', 'test market starting (pid 4242)'],
   ];
   for (const [header, shown] of cases) {
     const out = shownOutput(`  matching: stopped\n${header}\n  edge: ${PLANT19}\n  value: ${SHORT}\n{"v":"${LOGGED}"}`);

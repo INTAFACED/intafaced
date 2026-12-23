@@ -230,6 +230,75 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     expect((await venue.deposits(RECORDED_ORDER_ACCOUNT)).value.map((d) => d.txHash)).toEqual([hash(7)]);
   });
 
+  // Catches: "Not known" for whoever sent money out, because the venue's list of it was never read (#16897), and a fee counted twice, in
+  // the wrong coin or not at all. Shapes and fees as the testnet answers them: 999 arrived and "888, fee 1" left 111.
+  it('the departures read lists what left with the fee it cost, and the arrivals read brings a transfer less the fee taken out of it', async () => {
+    const NOW = RECORDED_ORDER_NOW_MS;
+    const owner = RECORDED_ORDER_ACCOUNT.owner.toLowerCase();
+    const other = `0x${'f1'.repeat(20)}`;
+    const hash = (n: number) => `0x${String(n).padStart(2, '0').repeat(32)}`;
+    const moved = { user: owner, destination: other, fee: '0.0', nativeTokenFee: '0.0', nonce: null, feeToken: '' };
+    const signed = NOW - 300_000;
+    const ledger = [
+      { time: NOW + 1, hash: hash(1), delta: { type: 'internalTransfer', usdc: '1000.0', user: other, destination: owner, fee: '1.0' } },
+      { time: NOW + 2, hash: hash(2), delta: { type: 'internalTransfer', usdc: '888.0', user: owner, destination: other, fee: '1.0' } },
+      {
+        time: NOW + 3,
+        hash: hash(3),
+        delta: {
+          ...moved,
+          type: 'send',
+          user: owner.toUpperCase().replace('0X', '0x'),
+          sourceDex: '',
+          destinationDex: 'spot',
+          token: 'USDC',
+          amount: '5.0',
+          fee: '0.6066',
+          feeToken: 'USDC',
+          nonce: NOW,
+        },
+      },
+      { time: NOW + 4, hash: hash(4), delta: { ...moved, type: 'spotTransfer', token: 'USDC', amount: '2.0', nativeTokenFee: '0.00002' } },
+      { time: NOW + 5, hash: hash(5), delta: { ...moved, type: 'spotTransfer', token: 'PURR', amount: '3.0', fee: '1.0' } },
+      { time: NOW + 6, hash: hash(6), delta: { type: 'withdraw', usdc: '9.0', nonce: signed * 1000, fee: '1.0' } },
+      { time: NOW + 7, hash: hash(7), delta: { type: 'withdraw', usdc: '4.0', nonce: 0, fee: '1.0' } },
+      {
+        time: NOW + 8,
+        hash: hash(8),
+        delta: { ...moved, type: 'send', sourceDex: 'spot', token: 'USDC', amount: '7.0', destination: owner },
+      },
+      { time: NOW + 9, hash: hash(9), delta: { type: 'accountClassTransfer', usdc: '10.0', toPerp: false } },
+    ];
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      clock: () => new Date(NOW + 60_000),
+      fetch: async () => ({ ok: true, status: 200, text: async () => JSON.stringify(ledger) }),
+    });
+    const [status, answer] = await post(venue, '/departures', { account: RECORDED_ORDER_ACCOUNT });
+    expect(status).toBe(200);
+    const left = decodeVenueWire<Awaited<ReturnType<typeof venue.departures>>>(answer).value;
+    expect(
+      left.map((d) => [
+        d.departureId,
+        d.asset,
+        formatAmount(d.amount),
+        d.accountFee === undefined ? null : `${formatAmount(d.accountFee)} ${d.accountFeeAsset ?? d.asset}`,
+        d.destination,
+        d.leftAt.getTime(),
+        d.nonce,
+      ]),
+    ).toEqual([
+      [`withdrawal:${hash(6)}`, PERP_COLLATERAL_ASSET, '9', `1 ${PERP_COLLATERAL_ASSET}`, null, signed, String(signed)],
+      [`transfer:${hash(2)}`, PERP_COLLATERAL_ASSET, '887', `1 ${PERP_COLLATERAL_ASSET}`, other, NOW + 2, undefined],
+      [`transfer:${hash(3)}`, PERP_COLLATERAL_ASSET, '5', `0.6066 ${PERP_COLLATERAL_ASSET}`, other, NOW + 3, String(NOW)],
+      [`transfer:${hash(4)}`, 'USDC', '2', '0.00002 HYPE', other, NOW + 4, undefined],
+      [`transfer:${hash(5)}`, 'PURR', '3', '1 USDC', other, NOW + 5, undefined],
+      [`withdrawal:${hash(7)}`, PERP_COLLATERAL_ASSET, '4', `1 ${PERP_COLLATERAL_ASSET}`, null, NOW + 7, undefined],
+    ]);
+    const [arrived] = (await venue.arrivals(RECORDED_ORDER_ACCOUNT)).value;
+    expect([formatAmount(arrived!.amount), formatAmount(arrived!.accountFee!)]).toEqual(['999', '1']);
+  });
+
   it('a read the adapter does not offer is a typed not_offered refusal; an unknown path 404; a body that is not an object 400', async () => {
     const venue = recorded();
     const [s, body] = await post(venue, '/vaults', {});

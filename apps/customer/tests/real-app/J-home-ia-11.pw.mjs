@@ -9,7 +9,6 @@ import { founderTotp, makeContext, stackFounderScopes } from '../../../../toolin
 import { LOCAL_TEST_DEVICE_KEY } from '../../../../tooling/scripts/local-test-device.mjs';
 import { FOUNDER_VAULT_NAME, foundersEnrolled } from '../../../../tooling/scripts/local-test-founders.mjs';
 import { localStackState, stackCustodyLayer } from '../../../../tooling/scripts/local-test-state.mjs';
-import { MARKET_OFF_CUSTODY_OFF } from '../../../../tooling/scripts/local-test-market.mjs';
 import { deviceCodesMailedTo, OUTBOX_NAME } from '../../../../tooling/scripts/local-test-entry.mjs';
 import {
   HOME_NOTICE_TITLE,
@@ -162,19 +161,10 @@ test(`${J} #1 the tester profile starts healthy services, and its seed service r
   const started = Object.keys(marker.ports)
     .filter((name) => name !== 'natsMonitor')
     .map((name) => (PLAIN.includes(name) ? name : `svc-${name}`));
-  // Two rows are not ports of the marker: the TEST chain (when anvil is found) and the TEST market maker. Their health
-  // is still checked below.
-  const NOT_PORTS = ['chain', 'market-maker'];
-  expect(names.filter((name) => !NOT_PORTS.includes(name)).sort()).toEqual([...started].sort());
-  // The TEST market maker quotes on our own order book, which is off with custody off (the launch build's switch), so a
-  // custody-off stack never starts it and its row says exactly that; custody on it runs and answers ok.
+  // One row is not a port of the marker: the TEST chain (when anvil is found). Its health is still checked below.
+  expect(names.filter((name) => name !== 'chain').sort()).toEqual([...started].sort());
   const custodyOff = stackCustodyLayer(STATE) === 'off';
-  const healthy = (name) =>
-    name === 'market-maker' && custodyOff
-      ? exactly(MARKET_OFF_CUSTODY_OFF)
-      : ADAPTERS.includes(name) && name !== 'test-wallet-provider'
-        ? /^(ok|off)\b/
-        : /^ok\b/;
+  const healthy = (name) => (ADAPTERS.includes(name) && name !== 'test-wallet-provider' ? /^(ok|off)\b/ : /^ok\b/);
   for (const [name, health] of rows) expect(health, `${name} health`).toMatch(healthy(name));
 
   // The tester profile's seed service: off unless asked, it runs the founder step (enrol the local test pair, pin it

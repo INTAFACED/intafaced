@@ -73,7 +73,7 @@ function blankServices(res) {
 
 /**
  * After a file that restarts a service: when `status` says a part of the stack is down, `start` it again (idempotent: it
- * starts only what is down, and leaves a market maker that a journey stopped off). When a service is still running with
+ * starts only what is down). When a service is still running with
  * an owner value off (a file restarted it with `LOCAL_STACK_*=off` and did not put it back), `restart` it without those
  * values instead, which also starts what is down. Then `status` once more. `healMs` is the time the restore can give the
  * start; under MIN_START_MS it starts nothing. Returns what it did, in words; empty when the stack was healthy.

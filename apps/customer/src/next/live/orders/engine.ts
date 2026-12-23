@@ -708,7 +708,7 @@ export function createOrders(deps: OrdersDeps) {
       }
       case 'move': {
         const left = await stillThere(step, facts.market.symbol);
-        return 'is' in left ? left : moveExit(step, note);
+        return 'is' in left ? left : moveExit({ ...step, size: left.size ?? positionIn(facts)?.size }, note);
       }
       case 'sweep':
         return sweep(step, facts, note);
@@ -951,7 +951,8 @@ export function createOrders(deps: OrdersDeps) {
     return taken(await actions.sendPrepared(created.data, { intent: null, onSigned }));
   }
 
-  async function moveExit({ order, at }: Extract<Step, { do: 'move' }>, note: Note): Promise<Sent> {
+  /** `size`: what is open now. Where a stop can't be moved in its place, the new one is for no more than that. */
+  async function moveExit({ order, at, size }: Extract<Step, { do: 'move' }> & { size?: string }, note: Note): Promise<Sent> {
     const { owner, connect, session } = acting();
     const id = order.venueClientOrderId;
     if (!owner || !id) return { is: 'refused', refusal: { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' } };
@@ -982,7 +983,8 @@ export function createOrders(deps: OrdersDeps) {
             ? { by: 'order', id: prepared.venueClientOrderId, key: actionKey }
             : { by: 'trigger', id, price: at, key: actionKey };
       const kind = /stop/.test(order.trigger?.role ?? '') ? 'stop' : 'target';
-      const guard: Asked | undefined = does === 'cancel' ? undefined : { kind, trigger: at, covers: order.remaining, id };
+      const covers = does === 'place' && size && compare(dec(size)!, dec(order.remaining)!) < 0 ? size : order.remaining;
+      const guard: Asked | undefined = does === 'cancel' ? undefined : { kind, trigger: at, covers, id };
       const sent = taken(await actions.sendPrepared(asked.data, { intent: null, onSigned: () => note(proof(), guard) }));
       if (sent.is !== 'taken') return { kind: 'refused', again: sent.is === 'refused', refusal: sent };
       last = sent;

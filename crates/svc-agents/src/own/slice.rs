@@ -141,7 +141,7 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
             let cap = input.get("perSessionCap").as_str();
             Ok(store::save(
                 pool_of(d.store)?,
-                user,
+                &d.own.asked(ctx.principal, input),
                 text(input, "id"),
                 &DraftInput {
                     name: text(input, "name"),

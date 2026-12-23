@@ -103,6 +103,8 @@ import './small-chart.css';
 import { clockTime, stamp } from '../../../../shared/time';
 import { practiceCopy } from '../../../../shared/practice-copy';
 import { PricesAway } from '../../venue/PricesAway';
+import { venueCopy } from '../../venue/venue-copy';
+import { isReadHeld } from './read-problem';
 import { awayText, usePricesAway } from '../../venue/prices-away';
 import { deskName } from '../../venue/desk-name';
 
@@ -194,10 +196,9 @@ export function deviceChartSettings(place: string): DeskPanel['settings'] {
   }
 }
 
-/** A market that is only looked at, and how long a person has been on it. `day` is its last day by the hour, drawn until its candles are here. */
+/** A market that is only looked at, and how long a person has been on it. */
 export interface ChartPreviewed {
   rest: 'passing' | 'resting' | 'staying';
-  day: readonly VenueCandle[] | null;
 }
 const DAY_BARS = 24;
 
@@ -221,6 +222,7 @@ export function PerpsChart({
   followsRows = true,
   bookPick,
   preview,
+  day: keptDay = null,
 }: {
   market: VenueMarket;
   test: boolean;
@@ -241,6 +243,8 @@ export function PerpsChart({
   followsRows?: boolean;
   bookPick?: BookPick;
   preview?: ChartPreviewed;
+  /** The market's last day by the hour, drawn until its candles are here. */
+  day?: readonly VenueCandle[] | null;
 }) {
   const reads = useContext(VenueReadContext);
   const p = perpsCopy.useCopy().t;
@@ -318,10 +322,10 @@ export function PerpsChart({
   /** A held key passes many markets a second. A part added to the page restyles the whole desk, so those wait until a person stays. */
   const passes = preview !== undefined && preview.rest !== 'staying';
   const readKey = `${symbol}:${interval}:${limit}:${range ?? ''}`;
-  const kept = useKeptCandles(read, candles.failure !== null, interval, readKey, symbol);
-  const dayRows = preview?.day ?? null;
-  const day = useMemo(() => (dayRows ? venueChartCandles(dayRows, '1h', Date.now(), DAY_BARS) : null), [dayRows]);
-  const sketched = kept.chart === null && candles.failure === null && day !== null;
+  const waits = candles.failure !== null && isReadHeld(candles.failure);
+  const kept = useKeptCandles(read, candles.failure !== null && !(preview && waits), interval, readKey, symbol);
+  const day = useMemo(() => (keptDay ? venueChartCandles(keptDay, '1h', Date.now(), DAY_BARS) : null), [keptDay]);
+  const sketched = kept.chart === null && day !== null && (candles.failure === null || waits || preview !== undefined);
   const {
     reading,
     chart: recent,
@@ -342,6 +346,7 @@ export function PerpsChart({
     asOf: source.kind === 'venue' ? source.asOf : 0,
   });
   const { t: ct } = chartsCopy.useCopy();
+  const { t: vt } = venueCopy.useCopy();
   const status = useSame(data.status);
   const { t: practiceWords } = practiceCopy.useCopy();
   const away = usePricesAway(symbol);
@@ -560,6 +565,7 @@ export function PerpsChart({
               failure={candles.failure}
               reload={candles.reload}
               offersRetry={inSummit}
+              said={waits && (chart === null || reading)}
             />
             <PricesAway away={away} />
             {candles.failure || away ? null : <StatusBanner status={status} format={statusTime} />}
@@ -579,7 +585,11 @@ export function PerpsChart({
               aria-busy={reading || firstRead || priceSource.reading || undefined}
               data-source={priceSource.basis}
             >
-              {chart === null && candles.failure ? (
+              {chart === null && waits ? (
+                <p className="lt-note" role="status">
+                  {vt('Read held')}
+                </p>
+              ) : chart === null && candles.failure ? (
                 <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} />
               ) : chart === null && !drawnBefore.current ? (
                 <p className="lt-note" role="status">
@@ -636,7 +646,7 @@ export function PerpsChart({
               ) : null}
               {reading || preview || (firstRead && drawnBefore.current) ? (
                 <p className="lt-note chart-reading" role="status" hidden={!(reading || firstRead)}>
-                  {t('Reading the venue')}
+                  {waits ? vt('Read held') : t('Reading the venue')}
                 </p>
               ) : !onMark &&
                 !replaying &&
