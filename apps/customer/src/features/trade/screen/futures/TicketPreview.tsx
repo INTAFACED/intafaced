@@ -102,7 +102,7 @@ export function TicketPreview({
       : times === null || times < 1
         ? p('Leverage bad')
         : max !== null && times > max
-          ? p('Leverage over', { symbol: market.symbol, max: String(max) })
+          ? p('Leverage over', { symbol: deskName(market.symbol), max: String(max) })
           : null;
   const usable = leverageProblem === null && times !== null ? times : null;
   const limitPrice = limit?.trim() || null;

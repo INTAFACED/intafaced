@@ -680,7 +680,7 @@ function Leverage({
   const [problem, setProblem] = useState<string | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
   const draft = useRef<{ bps: number; id: string } | null>(null);
-  const words = { symbol: p.symbol, venue: row.venue.name };
+  const words = { symbol: deskName(p.symbol), venue: row.venue.name };
   const bringIntoView = useFocusOn<HTMLInputElement>(rowKey(row), { block: 'center' });
   const review = useLeverageReview({
     owner,
@@ -827,7 +827,7 @@ function IsolatedMargin({
   const { t } = positionsCopy.useCopy();
   const venue = useVenueApi();
   const p = row.position;
-  const words = { symbol: p.symbol, venue: row.venue.name };
+  const words = { symbol: deskName(p.symbol), venue: row.venue.name };
   const read = usePolled<AsOf<VenueIsolatedMargin> | { failure: string }>(
     async (signal) => {
       const r = await venue.isolatedMargin(owner, { symbol: p.symbol, venueId: row.venue.id }, signal);

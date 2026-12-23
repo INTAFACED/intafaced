@@ -139,7 +139,7 @@ describe('the perp desk and its addresses', () => {
       render(atAddress());
       const shown = (panel: string) => {
         const search = host.querySelector<HTMLElement>(`[data-testid="${panel}"] .pd-panel-search`);
-        return [search?.dataset.market, search?.querySelector('input')?.value];
+        return [search?.closest<HTMLElement>('[data-market]')?.dataset.market, search?.querySelector('input')?.value];
       };
       const market = [symbol, symbol.replace('xyz:', '')];
       expect(shown('perps-ticket')).toEqual(market);

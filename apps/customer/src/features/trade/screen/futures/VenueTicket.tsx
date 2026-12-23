@@ -882,7 +882,12 @@ export function Ticket({
     const taken = takenAssets(market);
     if (taken && !taken.includes(marginAsset))
       return setProblem(
-        r('Margin not taken', { venue: status.venue.displayName, asset: marginAsset, symbol: market.symbol, taken: taken.join(', ') }),
+        r('Margin not taken', {
+          venue: status.venue.displayName,
+          asset: marginAsset,
+          symbol: deskName(market.symbol),
+          taken: taken.join(', '),
+        }),
       );
     if (!taken && marginAsset !== market.quoteAsset)
       return setProblem(t('Margin mismatch', { symbol: deskName(market.symbol), settle: market.quoteAsset, asset: marginAsset }));
@@ -1121,7 +1126,9 @@ export function Ticket({
       const room = now ? roomLeft(now) : null;
       const refused = refusedText(v, preview.code, preview.message);
       setProblemCode(preview.code ?? null);
-      return setProblem(room === null ? refused : `${refused}. ${r('Room left', { room: displayAmount(room), base: market.baseAsset })}`);
+      return setProblem(
+        room === null ? refused : `${refused}. ${r('Room left', { room: displayAmount(room), base: deskName(market.baseAsset) })}`,
+      );
     }
     if (!matchesMarket(preview.data)) return setProblem(t('Review another market'));
     const deadline = marketDeadline(expiresAt, preview.data.asOf);
@@ -1216,7 +1223,12 @@ export function Ticket({
     const taken = takenAssets(market);
     if (taken && !taken.includes(marginAsset))
       return setProblem(
-        r('Margin not taken', { venue: status.venue.displayName, asset: marginAsset, symbol: market.symbol, taken: taken.join(', ') }),
+        r('Margin not taken', {
+          venue: status.venue.displayName,
+          asset: marginAsset,
+          symbol: deskName(market.symbol),
+          taken: taken.join(', '),
+        }),
       );
     if (!taken && marginAsset !== market.quoteAsset)
       return setProblem(t('Margin mismatch', { symbol: deskName(market.symbol), settle: market.quoteAsset, asset: marginAsset }));
@@ -1548,7 +1560,7 @@ export function Ticket({
       ? null
       : projectedVenueTier(market, account.positions.data?.value ?? null, side, size, sizeAt, reduceOnly);
   const tierBelow = tierNow !== null && tierNow !== 'unread' && inUse && inUse.leverageBps > tierNow.maxLeverageBps ? tierNow : null;
-  const exitsNotRested = r('Exits not rested', { venue: status.venue.displayName, symbol: market.symbol });
+  const exitsNotRested = r('Exits not rested', { venue: status.venue.displayName, symbol: deskName(market.symbol) });
   function exitFault(kind: ExitKind): string | null {
     if (!reduceOnly && exits[kind].text.trim() !== '' && exitSource(market.triggerSources) === null) return exitsNotRested;
     const at = exitNow(kind);
@@ -1867,7 +1879,7 @@ export function Ticket({
                 value: x,
                 label:
                   account.positions.data !== null && !exitPosition
-                    ? `${p(`kind_${x}`)}: ${p('Exit type none held', { symbol: market.symbol })}`
+                    ? `${p(`kind_${x}`)}: ${p('Exit type none held', { symbol: deskName(market.symbol) })}`
                     : p(`kind_${x}`),
                 data: { 'data-exit-type': x },
               })),
@@ -1883,7 +1895,7 @@ export function Ticket({
             <p role="status" className="lt-quiet" data-testid="venue-exit-type-needs-position" data-exit-type={exitType}>
               {account.positions.data === null
                 ? p('Exit type unread', { kind: p(`kind_${exitType}`), venue: status.venue.displayName })
-                : p('Exit type no position', { kind: p(`kind_${exitType}`), symbol: market.symbol })}
+                : p('Exit type no position', { kind: p(`kind_${exitType}`), symbol: deskName(market.symbol) })}
             </p>
           ) : null}
         </div>

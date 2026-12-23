@@ -492,7 +492,7 @@ function PositionsTable({
       <Button
         tone="secondary"
         disabled={breakevenBusy}
-        aria-label={x('Breakeven on row', { symbol: row.symbol })}
+        aria-label={x('Breakeven on row', { symbol: deskName(row.symbol) })}
         onClick={() => onBreakeven(row.symbol)}
       >
         {x('Breakeven')}
@@ -500,7 +500,7 @@ function PositionsTable({
       <Button
         tone="secondary"
         disabled={marketOf(row.symbol) === null}
-        aria-label={p('Protect button', { symbol: row.symbol })}
+        aria-label={p('Protect button', { symbol: deskName(row.symbol) })}
         onClick={() => setOpen({ kind: 'protect', position: row })}
       >
         {p('Protect key')}
@@ -508,7 +508,7 @@ function PositionsTable({
       <Button
         tone="secondary"
         disabled={marketOf(row.symbol) === null}
-        aria-label={p('Reverse button', { symbol: row.symbol })}
+        aria-label={p('Reverse button', { symbol: deskName(row.symbol) })}
         onClick={() => setOpen({ kind: 'reverse', position: row })}
       >
         {p('Reverse key')}
@@ -1442,7 +1442,7 @@ export function RecentOrders({
               const fill = placeAgainFill(r.order);
               const press = fill ? panel.placeAgain!(r.order, fill) : null;
               if (!press) return null;
-              const words = { side: word(v, 'side', r.order.side), size: displayAmount(r.order.amount), symbol: r.order.symbol };
+              const words = { side: word(v, 'side', r.order.side), size: displayAmount(r.order.amount), symbol: deskName(r.order.symbol) };
               return (
                 <Button
                   tone="secondary"
