@@ -99,7 +99,9 @@ export function OffRangeLines({
   const { t } = perpsChartCopy.useCopy();
   const summit = useSummit();
   const tags = useRef<(HTMLSpanElement | null)[]>([]);
+  const lastTagState = useRef(new WeakMap<HTMLSpanElement, { hidden: boolean; edge: string; top: string; end: string }>());
   const hidden = useRef(new WeakMap<SameObjectForOneLineAtEachCall, { lineVisible: boolean; axisLabelVisible: boolean }>());
+  const hiddenCount = useRef(0);
   const rowsOverThePlot = (paneTop: number, scaleWidth: number): number[] => {
     const plot = host?.element.getBoundingClientRect();
     const body = host?.element.closest('.chart-body');
@@ -116,9 +118,9 @@ export function OffRangeLines({
   };
   const place = () => {
     if (!host) return;
+    if (lines.length === 0 && hiddenCount.current === 0) return;
     const width = host.main.priceScale().width();
     const pane = pricePane(host);
-    const chartBox = host.element.getBoundingClientRect();
     const bar = openBarOver(host.element);
     const barReachesTags = bar !== null && bar.end > chartOwnLabel(0, host.element.clientWidth - width).start;
     const clearTop = Math.max(clearTopOf(host.element), barReachesTags ? bar.bottom - pane.top : 0);
@@ -135,6 +137,7 @@ export function OffRangeLines({
       if (width > 0 && tagged.has(options.price) && atEdge) {
         const { lineVisible = true, axisLabelVisible } = options;
         if ((lineVisible || axisLabelVisible) && priceLine.applyOptions) {
+          if (!was) hiddenCount.current += 1;
           hidden.current.set(options, { lineVisible, axisLabelVisible });
           priceLine.applyOptions({ lineVisible: false, axisLabelVisible: false });
         }
@@ -142,11 +145,25 @@ export function OffRangeLines({
       }
       if (was) {
         hidden.current.delete(options);
+        hiddenCount.current = Math.max(0, hiddenCount.current - 1);
         priceLine.applyOptions?.(was);
       }
       if (!summit && y !== null && y >= 0 && y <= pane.height) taken.push(y);
     }
-    if (clearTop > 0 && edges.some((edge) => edge !== null)) taken.push(...rowsOverThePlot(pane.top, width));
+    const anyAtEdge = edges.some((edge) => edge !== null);
+    if (!anyAtEdge) {
+      lines.forEach((_, n) => {
+        const el = tags.current[n];
+        if (!el) return;
+        const prev = lastTagState.current.get(el);
+        if (!prev || !prev.hidden) {
+          el.hidden = true;
+          lastTagState.current.set(el, { hidden: true, edge: prev?.edge ?? '', top: prev?.top ?? '', end: prev?.end ?? '' });
+        }
+      });
+      return;
+    }
+    if (clearTop > 0) taken.push(...rowsOverThePlot(pane.top, width));
     if (summit && width > 0) taken.push(...rowsBesideScale(host.main, PRICE_AXIS_TYPE, countsDown));
     const tag = tags.current.find((el) => el && el.offsetHeight > 0)?.offsetHeight || TAG_PX;
     const band = { height: pane.height, clearTop, tag, reach: clearTop > 0 ? EDGE_ROWS * (tag + GAP_PX) : undefined };
@@ -157,19 +174,29 @@ export function OffRangeLines({
     };
     const places: Record<Edge, (number | null)[]> = { above: placesFor('above'), below: placesFor('below') };
     const next: Record<Edge, number> = { above: 0, below: 0 };
+    let chartBox: DOMRect | null = null;
     lines.forEach((_, n) => {
       const el = tags.current[n];
       if (!el) return;
       const edge = edges[n] ?? null;
       const at = edge === null ? null : (places[edge][next[edge]++] ?? null);
-      el.hidden = edge === null || at === null;
-      if (edge === null || at === null) return;
+      const prev = lastTagState.current.get(el);
+      if (edge === null || at === null) {
+        if (!prev || !prev.hidden) {
+          el.hidden = true;
+          lastTagState.current.set(el, { hidden: true, edge: prev?.edge ?? '', top: prev?.top ?? '', end: prev?.end ?? '' });
+        }
+        return;
+      }
+      chartBox ??= host.element.getBoundingClientRect();
       const frame = (el.offsetParent ?? el.parentElement)?.getBoundingClientRect();
-      const top = frame ? chartBox.top - frame.top : 0;
-      const end = frame ? frame.right - chartBox.right : 0;
-      el.dataset.edge = edge;
-      el.style.insetBlockStart = `${top + pane.top + at}px`;
-      el.style.insetInlineEnd = `${end + width}px`;
+      const top = `${(frame ? chartBox.top - frame.top : 0) + pane.top + at}px`;
+      const end = `${(frame ? frame.right - chartBox.right : 0) + width}px`;
+      if (!prev || prev.hidden) el.hidden = false;
+      if (!prev || prev.edge !== edge) el.dataset.edge = edge;
+      if (!prev || prev.top !== top) el.style.insetBlockStart = top;
+      if (!prev || prev.end !== end) el.style.insetInlineEnd = end;
+      lastTagState.current.set(el, { hidden: false, edge, top, end });
     });
   };
   const latest = useRef(place);

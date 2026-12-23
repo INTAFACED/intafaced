@@ -114,16 +114,29 @@ function Countdown({
   const { t } = chartsCopy.useCopy();
   const clockMs = useClockSecond(offsetMs);
   const element = useRef<HTMLSpanElement>(null);
+  const last = useRef<{ el: HTMLSpanElement; hidden: boolean; top: string; width: string; sized: boolean } | null>(null);
   const place = () => {
     const el = element.current;
     if (!el) return;
     const at = labelPlace(host, pin);
-    el.hidden = at === null;
-    if (!at) return;
-    el.style.insetBlockStart = `${at.top}px`;
-    el.style.inlineSize = `${at.width}px`;
-    el.style.blockSize = `${LABEL_PX}px`;
-    el.style.lineHeight = `${LABEL_PX}px`;
+    const prev = last.current?.el === el ? last.current : null;
+    if (!at) {
+      if (!prev || !prev.hidden) {
+        el.hidden = true;
+        last.current = { el, hidden: true, top: prev?.top ?? '', width: prev?.width ?? '', sized: prev?.sized ?? false };
+      }
+      return;
+    }
+    const top = `${at.top}px`;
+    const width = `${at.width}px`;
+    if (!prev || prev.hidden) el.hidden = false;
+    if (!prev || prev.top !== top) el.style.insetBlockStart = top;
+    if (!prev || prev.width !== width) el.style.inlineSize = width;
+    if (!prev || !prev.sized) {
+      el.style.blockSize = `${LABEL_PX}px`;
+      el.style.lineHeight = `${LABEL_PX}px`;
+    }
+    last.current = { el, hidden: false, top, width, sized: true };
   };
   const latest = useRef({ place, host, pin });
   latest.current = { place, host, pin };
