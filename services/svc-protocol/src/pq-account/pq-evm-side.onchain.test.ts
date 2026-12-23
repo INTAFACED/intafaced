@@ -143,6 +143,14 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
     await list(waiting);
   }, 240_000);
 
+  it('a factory refuses a blank HyperEVM token, or one with more decimals than the venue’s 8', async () => {
+    const verifier = await deploy('PqSignatureVerifier', []);
+    const zero = '0x0000000000000000000000000000000000000000';
+    await expect(deploy('PqAccountFactory', [verifier, DELAY, DAY_LIMIT, zero, 6])).rejects.toThrow();
+    await expect(deploy('PqAccountFactory', [verifier, DELAY, DAY_LIMIT, token, 9])).rejects.toThrow();
+    expect(await deploy('PqAccountFactory', [verifier, DELAY, DAY_LIMIT, token, 8])).toMatch(/^0x[0-9a-fA-F]{40}$/);
+  }, 120_000);
+
   it('moves 10 USDC to the HyperEVM side under the backup passkey: one spot send to the USDC system address, outside the day’s limit', async () => {
     const before = await read();
     expect(before.evmBalance).toBe('0');

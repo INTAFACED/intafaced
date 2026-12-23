@@ -175,4 +175,12 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
     );
     expect(sent).toHaveLength(sentBefore);
   }, 360_000);
+
+  it('refuses before anything is signed: adding a listed address, cancelling one not listed, the zero address and the account itself', async () => {
+    const [first] = await listed();
+    await expect(prepare('add', first!.address as Address)).rejects.toThrow(/^protocol\.pq_address_listed:/);
+    await expect(prepare('cancel', someAddress())).rejects.toThrow(/^protocol\.pq_address_not_listed:/);
+    await expect(prepare('add', '0x0000000000000000000000000000000000000000')).rejects.toThrow(/^protocol\.pq_address_invalid:/);
+    await expect(prepare('add', account)).rejects.toThrow(/^protocol\.pq_address_invalid:/);
+  });
 });

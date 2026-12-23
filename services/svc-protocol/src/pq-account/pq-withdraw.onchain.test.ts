@@ -136,6 +136,13 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
     await list(waiting);
   }, 240_000);
 
+  it('a factory refuses a blank day’s limit (0)', async () => {
+    const verifier = await deploy('PqSignatureVerifier', []);
+    await expect(
+      deploy('PqAccountFactory', [verifier, DELAY, 0n, await deploy('TestToken', ['TEST USD', 'TESTUSD', 6]), 6]),
+    ).rejects.toThrow();
+  }, 120_000);
+
   it('sends 20 USDC to a waited address under the backup passkey: one spot send from the account, the day’s limit less 20', async () => {
     const list = await readWithdrawalAddresses(chain, account);
     expect(list.dayLimit).toBe('50');
