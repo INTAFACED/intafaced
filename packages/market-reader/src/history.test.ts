@@ -56,8 +56,9 @@ it('reads stay below the weight the exchange allows, and a failed read is not re
   );
   await vi.advanceTimersByTimeAsync(0);
   const answers = await asked;
-  expect(calls).toHaveLength(28);
-  expect(answers.filter((a) => a.status === 'rejected').map((a) => a.reason.code)).toEqual(Array.from({ length: 32 }, () => 'busy'));
+  // Each read weighs 21, and charts may spend 800 of the exchange's 1,200 a minute.
+  expect(calls).toHaveLength(38);
+  expect(answers.filter((a) => a.status === 'rejected').map((a) => a.reason.code)).toEqual(Array.from({ length: 22 }, () => 'busy'));
   await vi.advanceTimersByTimeAsync(MINUTE);
   expect(await reader.candles({ coin: 'C59', interval: '1m', startMs: START - MINUTE, endMs: START })).toHaveLength(2);
 });
