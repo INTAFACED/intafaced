@@ -29,8 +29,9 @@ Only the owner changes these eight. Lint, hooks and CI hold parts of them, and s
 One pull request may carry a whole journey across services if it can be undone safely.
 
 - Copy the examples in [shape.md](docs/agents/shape.md), not the nearest file. Before you edit a service, read its `README.md`. A new journey step: [build-slice.md](docs/agents/build-slice.md).
-- Here, run only the test files you changed, by name, never a folder. Then push: CI runs every test your change touches, side by side, in about five minutes. Rebase once before the first push; after that merge main only for a conflict or a repair you need.
+- Here, run only the test files you changed, by name, never a folder. Then push: CI runs every test your change touches, side by side: about 5 minutes, or 10 when a change needs the browser walks. Rebase once before the first push; after that merge main only for a conflict or a repair you need.
 - Open the pull request ready, with squash auto-merge on. It lands by itself when CI and the CI review pass. That review is the one fresh reviewer: ask for no other. A changed customer screen gets the label `design`, and somebody other than you looks at its pictures for faults (text you can't read, something cut off, a state that isn't honest), never against an older look.
 - A red check: `node tooling/ci/why-red.mjs <PR>`. If it looks random, re-run it once; if it then passes, `node tooling/ci/open-flaky.mjs`. A step that moves a balance, sends a payment or handles an order is never waved through like that: find its cause first.
+- A fault you find and don't repair yourself gets an issue **with a label**, because without one no builder ever sees it: `bug` if a tester can meet it today, `old-screens` if only today's screens have it. One with money or sign-in is told in neutral words, and a security hole goes to project-state, never here.
 - A GitHub 403 or 429: stop until the reset it names. No other account or token.
 - A change that carries out a decision cites `project-state decision PR #N` on a line it adds.

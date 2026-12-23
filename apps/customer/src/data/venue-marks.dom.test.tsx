@@ -9,7 +9,9 @@ import {
   useMarksOldSince,
   useMarksStreaming,
   useVenueMark,
+  useVenueMarks,
   venueMarksUnread,
+  type VenueMarks,
 } from './venue-marks';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -76,4 +78,25 @@ it('every reader of a market draws one mark, the stream beats a later listing re
   expect(box.textContent).toBe('live fresh');
   pass(20_000);
   expect([shown.btc, box.textContent]).toEqual(['110', 'read 9000']);
+});
+
+it('flushes a mark change inside the 5 s list throttle even when only identical frames follow', () => {
+  let listSnapshot: VenueMarks | null = null;
+  function ListProbe() {
+    listSnapshot = useVenueMarks();
+    return null;
+  }
+  act(() => root.render(<ListProbe />));
+  act(() => tellStreamedMarks({ whole: true, marks: marks(['BTC-PERP', '100']), at: 1_000 }));
+  pass(200);
+  expect(listSnapshot?.['BTC-PERP']).toBe('100');
+
+  act(() => tellStreamedMarks({ whole: false, marks: marks(['BTC-PERP', '105']), at: 2_000 }));
+  pass(200);
+  expect(listSnapshot?.['BTC-PERP']).toBe('100');
+
+  // Identical frames arrive, then stream goes quiet: the 5 s timer still flushes 105 to list readers.
+  act(() => tellStreamedMarks({ whole: false, marks: marks(['BTC-PERP', '105']), at: 3_000 }));
+  pass(5_200);
+  expect(listSnapshot?.['BTC-PERP']).toBe('105');
 });

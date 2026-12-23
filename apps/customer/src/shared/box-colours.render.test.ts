@@ -56,8 +56,13 @@ it('#16851: a chart that redraws asks the page once for its colour and its clear
   for (let price = 0; price < 50; price += 1) {
     expect(colour()).toBe('red');
     expect(overlay.clearTopOf(box)).toBe(32);
-    box.dataset.viewHigh = '47327';
+    box.dataset.viewHigh = String(47327 + price);
+    box.dataset.viewLow = String(46100 - price);
+    box.dataset.viewWords = `10 ${price} 80 ${price + 12}`;
+    box.dataset.last = String(1700000000 + price);
     panel.className = 'chart-panel';
+    const sibling = document.body.appendChild(document.createElement('span'));
+    sibling.remove();
   }
   expect(asked.mock.calls.length).toBe(atFirst);
 });

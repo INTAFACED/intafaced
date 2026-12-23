@@ -10,8 +10,11 @@ const SILENT_AFTER_MS = 20_000;
 let streaming = false;
 let newest = new Map<string, Decimal>();
 let drawn: ReadonlyMap<string, Decimal> = new Map();
+let dirty = false;
+let listsDirty = false;
 let forLists: VenueMarks | null = null;
 let listsAt = -Infinity;
+let listTimer: ReturnType<typeof setTimeout> | undefined;
 let heardAt: number | null = null;
 let readFails = false;
 let oldSince: number | null = null;
@@ -27,10 +30,22 @@ const watcherOf = (watchers: Set<() => void>) => (heard: () => void) => {
 };
 
 function draw() {
-  const was = drawn;
-  drawn = new Map(newest);
-  for (const [symbol, watchers] of cells) if (was.get(symbol) !== drawn.get(symbol)) tellAll(watchers);
-  if (performance.now() - listsAt >= LISTS_EVERY_MS) drawLists();
+  if (dirty) {
+    dirty = false;
+    const was = drawn;
+    drawn = new Map(newest);
+    for (const [symbol, watchers] of cells) if (was.get(symbol) !== drawn.get(symbol)) tellAll(watchers);
+  }
+  if (listsDirty) {
+    const left = LISTS_EVERY_MS - (performance.now() - listsAt);
+    if (left <= 0) drawLists();
+    else if (listTimer === undefined) {
+      listTimer = setTimeout(() => {
+        listTimer = undefined;
+        if (listsDirty) drawLists();
+      }, left);
+    }
+  }
 }
 const paint = pacedPaint(draw);
 
@@ -38,6 +53,9 @@ const sameMarks = (a: VenueMarks | null, b: ReadonlyMap<string, Decimal>) =>
   Object.keys(a ?? {}).length === b.size && Array.from(b).every(([symbol, mark]) => a?.[symbol] === mark);
 
 function drawLists() {
+  clearTimeout(listTimer);
+  listTimer = undefined;
+  listsDirty = false;
   listsAt = performance.now();
   if (sameMarks(forLists, newest)) return;
   forLists = newest.size > 0 ? Object.fromEntries(newest) : null;
@@ -57,14 +75,37 @@ export function tellStreamedMarks(update: {
   readonly marks: ReadonlyMap<string, Decimal>;
   readonly at: number;
 }): void {
-  if (!streaming) listsAt = -Infinity;
-  if (update.whole) newest = new Map(update.marks);
-  else for (const [symbol, mark] of update.marks) newest.set(symbol, mark);
+  const wasStreaming = streaming;
+  if (!wasStreaming) listsAt = -Infinity;
+  let changed = false;
+  if (update.whole) {
+    if (update.marks.size !== newest.size) changed = true;
+    else {
+      for (const [symbol, mark] of update.marks) {
+        if (newest.get(symbol) !== mark) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (changed) newest = new Map(update.marks);
+  } else {
+    for (const [symbol, mark] of update.marks) {
+      if (newest.get(symbol) !== mark) {
+        newest.set(symbol, mark);
+        changed = true;
+      }
+    }
+  }
   heardAt = update.at;
   clearTimeout(silence);
   silence = setTimeout(streamedMarksDown, SILENT_AFTER_MS);
   setAge(true);
-  paint.ask();
+  if (changed) {
+    dirty = true;
+    listsDirty = true;
+  }
+  if (changed || !wasStreaming) paint.ask();
 }
 
 export const streamedMarksDown = (): void => setAge(false);
@@ -75,6 +116,9 @@ export function tellVenueMarks(marks: VenueMarks | null): void {
   if (marks === null) {
     paint.drop();
     clearTimeout(silence);
+    clearTimeout(listTimer);
+    listTimer = undefined;
+    listsDirty = false;
     heardAt = null;
     setAge(false);
   } else {
@@ -82,6 +126,7 @@ export function tellVenueMarks(marks: VenueMarks | null): void {
     setAge(streaming);
   }
   newest = streaming ? new Map([...read, ...newest]) : read;
+  dirty = true;
   draw();
   drawLists();
 }
@@ -109,7 +154,11 @@ export function useVenueMark(symbol: string | null, read: Decimal | null = null)
 }
 
 const watchLists = watcherOf(lists);
-export const useVenueMarks = (): VenueMarks | null => useSyncExternalStore(watchLists, () => forLists, nothing);
+const watchNothing = () => () => undefined;
+const readLists = () => forLists;
+export const useVenueMarks = (): VenueMarks | null => useSyncExternalStore(watchLists, readLists, nothing);
+export const useVenueMarksIf = (active: boolean): VenueMarks | null =>
+  useSyncExternalStore(active ? watchLists : watchNothing, active ? readLists : nothing, nothing);
 
 const watchAge = watcherOf(ages);
 export function useStreamedMarks(symbols: readonly string[]): readonly (Decimal | null)[] {

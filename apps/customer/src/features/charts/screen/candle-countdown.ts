@@ -23,7 +23,7 @@ export function countdownWords(seconds: number): string {
   return `${minutes}m ${seconds % 60}s`;
 }
 
-function onEachSecond(offsetMs: number, run: () => void): () => void {
+export function onEachSecond(offsetMs: number, run: () => void): () => void {
   let timer: ReturnType<typeof setTimeout>;
   const arm = () => {
     const into = (((Date.now() + offsetMs) % 1000) + 1000) % 1000;
