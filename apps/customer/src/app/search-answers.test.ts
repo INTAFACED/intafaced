@@ -106,6 +106,12 @@ describe('what the command window offers for a sentence', () => {
     ]);
   });
 
+  // Catches: the choice between dollars and coins still asked when the sentence already settled it, or a named unit handed over as the other one.
+  it('needs no choice once dollars, coins or a limit price are named', () => {
+    expect(ask('buy $25 of eth').choose).toBe(false);
+    expect(handed('buy 2 coins of eth at 1900')).toEqual([{ kind: 'order', symbol: 'ETH-PERP', side: 'buy', size: '2', price: '1900' }]);
+  });
+
   // Catches: "sell half" or "close" becoming a plain sell, which can open the other side when the position has shrunk since.
   it('hands a close to the desk as a close, with the share asked for and never a size of its own', () => {
     expect(handed('sell half my btc')).toEqual([{ kind: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 }]);
