@@ -354,19 +354,38 @@ async function waitForRealPrice(page, timeout = 30_000) {
 
 async function waitForDeskReady(page, symbol = SYMBOL, timeout = 30_000) {
   await waitForRealPrice(page, timeout);
-  await page.waitForFunction(
-    (sym) => {
-      const chart = document.querySelector('[data-testid="pc-host"]');
-      const bars = chart ? Number(chart.getAttribute('data-bars') || '0') : 0;
-      const ticket = document.querySelector('[data-testid="venue-ticket"]');
-      const symInput = document.querySelector('[data-testid="perps-chart"] input.chart-symbol');
-      const strip = document.querySelector('[data-testid="venue-contract-strip"]');
-      const symOk = !sym || (symInput && symInput.value === sym) || Boolean(strip?.textContent?.includes(sym));
-      return bars > 0 && Boolean(ticket) && symOk;
-    },
-    symbol,
-    { timeout },
-  );
+  try {
+    await page.waitForFunction(
+      (sym) => {
+        const chart = document.querySelector('[data-testid="pc-host"]');
+        const bars = chart ? Number(chart.getAttribute('data-bars') || '0') : 0;
+        const ticket = document.querySelector(
+          '[data-testid="venue-ticket"], [data-testid="perps-ticket"], [data-testid="venue-ticket-preview"]',
+        );
+        const symInput = document.querySelector('[data-testid="perps-chart"] input.chart-symbol');
+        const strip = document.querySelector('[data-testid="venue-contract-strip"]');
+        const symOk = !sym || (symInput && symInput.value === sym) || Boolean(strip?.textContent?.includes(sym));
+        return bars > 0 && Boolean(ticket) && symOk;
+      },
+      symbol,
+      { timeout },
+    );
+  } catch (err) {
+    const diag = await page
+      .evaluate(() => ({
+        url: location.href,
+        bars: document.querySelector('[data-testid="pc-host"]')?.getAttribute('data-bars') ?? null,
+        hasVenueTicket: Boolean(document.querySelector('[data-testid="venue-ticket"]')),
+        hasPerpsTicket: Boolean(document.querySelector('[data-testid="perps-ticket"]')),
+        hasPreview: Boolean(document.querySelector('[data-testid="venue-ticket-preview"]')),
+        mark: document.querySelector('[data-testid="venue-mark"]')?.textContent?.trim() ?? null,
+        symInput: document.querySelector('[data-testid="perps-chart"] input.chart-symbol')?.value ?? null,
+        strip: document.querySelector('[data-testid="venue-contract-strip"]')?.textContent?.slice(0, 80) ?? null,
+      }))
+      .catch(() => null);
+    console.error('[speed-ruler] waitForDeskReady timeout diag:', JSON.stringify(diag));
+    throw err;
+  }
 }
 
 /** Auto-approve the wallet signing sheet the instant it appears during an action (zero human pause). */
@@ -652,6 +671,7 @@ async function runTurn() {
     if (await connectBtn.isVisible().catch(() => false)) {
       await connectBtn.click();
       await page.getByTestId('venue-wallet-address').waitFor({ timeout: 20_000 });
+      await page.getByTestId('venue-ticket').waitFor({ state: 'visible', timeout: 20_000 });
     }
     await delay(1500);
 
@@ -774,17 +794,18 @@ async function runTurn() {
       const sheet = page.getByTestId('venue-review');
       await sheet.waitFor({ state: 'visible', timeout: 15_000 });
       await sheet.getByRole('button', { name: 'Open long' }).waitFor({ state: 'visible', timeout: 15_000 });
-      await page.waitForFunction(
-        () => {
-          const b = [...document.querySelectorAll('[data-testid="venue-review"] button')].find((el) =>
-            /Open long/.test(el.textContent || ''),
-          );
-          return Boolean(b && !b.disabled);
-        },
-        null,
-        { timeout: 15_000 },
-      );
     });
+    // Wait for intentional REVIEW_SETTLE_MS (700 ms anti-misclick guard) before sendOrder
+    await page.waitForFunction(
+      () => {
+        const b = [...document.querySelectorAll('[data-testid="venue-review"] button')].find((el) =>
+          /Open long/.test(el.textContent || ''),
+        );
+        return Boolean(b && !b.disabled);
+      },
+      null,
+      { timeout: 15_000 },
+    );
 
     // ── ACTION 5: SEND ORDER (resting limit @ 30000) ──
     await measureAction('sendOrder', async () => {
