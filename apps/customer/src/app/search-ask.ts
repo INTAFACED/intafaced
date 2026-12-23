@@ -1,5 +1,6 @@
 import type { WaitFrame } from '@intafaced/contracts/alert-wait';
 import { movableAmount, type MoveAsk, type MoveAskTab } from '../shared/move-ask';
+import { readConvert, type ConvertAsk } from './search-convert';
 import {
   readBehindName,
   readForget,
@@ -33,7 +34,8 @@ export type SearchAsk =
   | { verb: 'alert'; coin: string | null; price: string | null; crosses: 'above' | 'below' | null; unread: readonly string[] }
   | WaitAsk
   | PlannedAsk
-  | RiskAsk;
+  | RiskAsk
+  | ConvertAsk;
 
 /** An order that waits: what has to happen, and what to prepare then. Whatever is still missing is null. */
 export interface WaitAsk {
@@ -173,7 +175,7 @@ function pieceOf(token: string, coins: CoinWords): Piece[] {
   return [{ is: 'word', text: token }];
 }
 
-type PlainAsk = Exclude<SearchAsk, WaitAsk | PlannedAsk | RiskAsk>;
+type PlainAsk = Exclude<SearchAsk, WaitAsk | PlannedAsk | RiskAsk | ConvertAsk>;
 type Verb = PlainAsk['verb'];
 function verbOf(pieces: readonly Piece[]): { verb: Verb; at: number } | null {
   const find = (set: ReadonlySet<string>) => pieces.findIndex((piece) => piece.is === 'word' && set.has(piece.text));
@@ -282,7 +284,13 @@ const isPlain = (word: string) => WAIT_WORDS.has(word) || MOVES.has(word) || wor
 
 export function readAsk(text: string, coins: CoinWords, saved: SavedLines = NOTHING_SAVED): SearchAsk | null {
   const read = (line: string) => readLine(line, coins);
-  return readSave(text, coins, isPlain, read) ?? readForget(text, saved) ?? readByName(text, coins, saved, read) ?? read(text);
+  return (
+    readSave(text, coins, isPlain, read) ??
+    readForget(text, saved) ??
+    readByName(text, coins, saved, read) ??
+    read(text) ??
+    readConvert(text, coins)
+  );
 }
 
 /** "scalp eth 500": the line kept under that name, for another coin or with another figure. Anything that doesn't fit makes it nothing. */

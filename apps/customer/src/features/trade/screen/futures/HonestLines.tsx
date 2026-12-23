@@ -5,7 +5,8 @@ import { clockTime, weekdayLong } from '../../../../shared/time';
 import { deskName } from '../../venue/desk-name';
 import type { VenueAccount } from '../../venue/VenueKit';
 import type { VenueMarket } from '../../venue-api';
-import { DAYS_REPLAYED, useAccountLasts, type AccountLasts, type OrderAsked } from './account-lasts';
+import { useAccountLasts } from './account-lasts';
+import { DAYS_REPLAYED, type AccountLasts, type OrderAsked } from './account-lasts-read';
 import { FEWEST_DAYS, type Lasts } from './account-replay';
 import { honestLinesCopy } from './honest-lines-copy';
 
