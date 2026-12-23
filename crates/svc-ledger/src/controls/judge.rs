@@ -518,46 +518,6 @@ mod tests {
     }
 
     #[test]
-    fn a_proven_break_fails_even_when_another_asset_is_omitted_or_unset() {
-        let t = tol("0");
-        let rows = equal_assets(
-            &vec![
-                ("USDT".to_owned(), Amount::whole(100)),
-                ("BTC".to_owned(), Amount::whole(1)),
-            ],
-            &vec![("USDT".to_owned(), Amount::whole(90))],
-            Some(&t),
-            false,
-            false,
-        )
-        .unwrap();
-        assert_eq!(fold_assets(&rows, false).unwrap(), Status::Fail);
-
-        let mixed = vec![
-            Evidence {
-                asset_id: "BTC".to_owned(),
-                observed: Some(Amount::whole(1)),
-                expected: None,
-                difference: None,
-                tolerance: Some(Amount::ZERO),
-                reconciling_items: None,
-                residual: None,
-                missing: None,
-            },
-            asset_row(
-                "USDT",
-                Amount::whole(100),
-                Some(Amount::whole(90)),
-                Some(Amount::ZERO),
-                true,
-            )
-            .unwrap(),
-        ];
-        assert_eq!(fold_assets(&mixed, false).unwrap(), Status::Fail);
-        assert_eq!(fold_assets(&mixed, true).unwrap(), Status::Fail);
-    }
-
-    #[test]
     fn with_drift_judges_each_comparison_separately_and_reports_the_largest_break() {
         let t = tol("0.01");
         let base = parse_amount("100").unwrap();

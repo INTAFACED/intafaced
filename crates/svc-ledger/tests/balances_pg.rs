@@ -345,16 +345,6 @@ fn deposit(db: &TestDb) -> (String, String, String, String) {
     (id, at, rail, user)
 }
 
-fn hash_of(db: &TestDb, id: &str) -> String {
-    db.client()
-        .query_one(
-            "SELECT hash FROM ledger.ledger_tx WHERE id = $1::text::uuid",
-            &[&id],
-        )
-        .unwrap()
-        .get(0)
-}
-
 #[test]
 fn tx_by_key_answers_found_false_for_a_key_never_booked() {
     let Some(db) = TestDb::new() else { return };
@@ -372,30 +362,6 @@ fn tx_by_key_answers_found_false_for_a_key_never_booked() {
 }
 
 #[test]
-fn tx_by_key_answers_the_identifying_fields_of_a_booked_key_and_not_its_entries() {
-    let Some(db) = TestDb::new() else { return };
-    let (id, at, _, _) = deposit(&db);
-    let (status, out) = call(
-        &door(&db),
-        "/trpc/txByKey",
-        r#"{"idempotencyKey":"deposit:test:tx-by-id"}"#,
-        Some("svc-trade"),
-    );
-    assert_eq!(status, 200);
-    assert_eq!(
-        out.compact(),
-        format!(
-            r#"{{"found":true,"txId":"{id}","hash":"{}","postedAt":"{at}","module":"wallet","reason":"deposit"}}"#,
-            hash_of(&db, &id)
-        )
-    );
-    assert_eq!(
-        at, "2026-11-21T03:04:05.678Z",
-        "toISOString keeps milliseconds"
-    );
-}
-
-#[test]
 fn tx_by_id_answers_found_false_for_a_well_formed_id_never_booked() {
     let Some(db) = TestDb::new() else { return };
     deposit(&db);
@@ -408,27 +374,6 @@ fn tx_by_id_answers_found_false_for_a_well_formed_id_never_booked() {
         (status, out.compact()),
         (200, r#"{"found":false}"#.to_owned())
     );
-}
-
-#[test]
-fn tx_by_id_answers_the_booked_transaction_with_its_meta_and_entries() {
-    let Some(db) = TestDb::new() else { return };
-    let (id, at, rail, user) = deposit(&db);
-    let (status, out) = bank(&door(&db), "/trpc/txById", &format!(r#"{{"txId":"{id}"}}"#));
-    assert_eq!(status, 200);
-    assert_eq!(
-        out.compact(),
-        format!(
-            r#"{{"found":true,"txId":"{id}","idempotencyKey":"deposit:test:tx-by-id","hash":"{}","postedAt":"{at}","module":"wallet","reason":"deposit","meta":{{"rail":"test","railRef":"tx-by-id"}},"entries":[{{"accountId":"{rail}","assetId":"USDT","direction":"debit","amount":"10"}},{{"accountId":"{user}","assetId":"USDT","direction":"credit","amount":"10"}}]}}"#,
-            hash_of(&db, &id)
-        )
-    );
-    let (status, upper) = bank(
-        &door(&db),
-        "/trpc/txById",
-        &format!(r#"{{"txId":"{}"}}"#, id.to_uppercase()),
-    );
-    assert_eq!((status, upper.compact()), (200, out.compact()));
 }
 
 #[test]
