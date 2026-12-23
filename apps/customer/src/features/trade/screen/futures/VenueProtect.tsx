@@ -15,10 +15,8 @@ import {
   draftId,
   heldReadSeconds,
   keys,
-  walletTypedData,
   type KeptSignature,
   type OrderIntent,
-  type PreparedAnswer,
   type ProtectionKind,
   type ProtectionRequest,
   type ProtectionSource,
@@ -26,6 +24,7 @@ import {
   type VenueLegOutcome,
   type VenueMarket,
   type VenueFill,
+  type VenueIntent,
   type VenueOrder,
   type VenuePosition,
   type VenuePreview,
@@ -34,21 +33,18 @@ import { lostStop, ofOpenPosition } from './lost-stop';
 import {
   AsOfLine,
   Known,
-  SESSION_KEY_GONE,
   SESSION_NEEDED,
   VENUE_POLL_MS,
   outcomeText,
-  useDeskSigning,
   useExitSignerChoice,
+  useVenueActions,
   useVenueApi,
   useWhenConnected,
-  walletCannotSignFor,
   type ExitSigner,
   type ActionResult,
   type RunAction,
 } from '../../venue/VenueKit';
-import { signWithSessionKey, useConnectWallet, useWallet } from '../../../protocol';
-import { whenConnected, type SessionSigning } from '../../venue/session-signer';
+import type { SessionSigning } from '../../venue/session-signer';
 import { venueCopy } from '../../venue/venue-copy';
 import { useBalance, useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
@@ -91,63 +87,19 @@ export function useExitSigner(owner: string, given?: SessionSigning | null): () 
 }
 
 export function useSignPrepared(owner: string, given?: SessionSigning | null) {
-  const venue = useVenueApi();
-  const wallet = useWallet();
-  const connect = useConnectWallet(wallet.sign);
-  const fromDesk = useDeskSigning();
-  const signing = given === undefined ? fromDesk : given;
+  const { sendPrepared } = useVenueActions(owner, given);
   const { events } = useDeskView();
-  const v = venueCopy.useCopy().t;
-  const sign = useCallback(
-    async (
-      answer: Pick<PreparedAnswer, 'actionKey' | 'prepared'> & Partial<Pick<PreparedAnswer, 'signed' | 'lastOutcome'>>,
-      signedBefore?: Map<string, KeptSignature>,
-    ) => {
-      const p = answer.prepared;
-      const kept = signedBefore?.get(answer.actionKey);
-      const again = kept?.digest === p.digest ? kept : undefined;
-      if (answer.signed && !again) {
-        const last = answer.lastOutcome;
-        return last?.definite
-          ? ({ kind: 'outcome', outcome: last, reused: true, clientOrderId: p.venueClientOrderId, nonce: p.nonce } as const)
-          : ({ kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce } as const);
-      }
-      let signature: KeptSignature;
-      if (again) signature = again;
-      else if (p.signer.role === 'agent') {
-        const live = signing?.live ?? null;
-        if (!live || live.address.toLowerCase() !== p.signer.address.toLowerCase())
-          return { kind: 'refused', code: SESSION_KEY_GONE, message: v('Session key gone'), beforeWallet: true } as const;
-        signature = await signWithSessionKey(live, p);
-      } else {
-        if (walletCannotSignFor(wallet, owner)) return { kind: 'wallet_failed', message: v('Signer not on venue network') } as const;
-        const signed = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(p.typedData) });
-        if (signed.status === 'rejected') return { kind: 'rejected' } as const;
-        if (signed.status !== 'signed')
-          return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' } as const;
-        signature = { digest: p.digest, signature: signed.signature, signedBy: owner };
-      }
-      signedBefore?.set(answer.actionKey, signature);
-      const sent = await whenConnected({ connect, owner }, () => venue.submit(answer.actionKey, signature));
-      if ('kind' in sent) return { kind: 'wallet_failed', message: sent.detail ?? v('Connect declined') } as const;
-      if (!sent.ok) {
-        return sent.reason === 'uncertain'
-          ? ({ kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce } as const)
-          : ({ kind: 'refused', code: sent.code, message: sent.message, beforeWallet: false } as const);
-      }
-      const outcome = sent.data.outcome;
-      if (!outcome.definite) return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce } as const;
-      return { kind: 'outcome', outcome, reused: false, clientOrderId: p.venueClientOrderId, nonce: p.nonce } as const;
-    },
-    [venue, wallet, connect, owner, signing, v],
-  );
   return useCallback(
-    async (prepared: Parameters<typeof sign>[0], signedBefore?: Map<string, KeptSignature>) => {
-      const answer = await sign(prepared, signedBefore);
+    async (
+      prepared: Parameters<typeof sendPrepared>[0],
+      signedBefore: Map<string, KeptSignature> = new Map(),
+      opts: { intent?: VenueIntent } = {},
+    ) => {
+      const answer = await sendPrepared(prepared, { ...opts, signatures: signedBefore });
       if (prepared.prepared.venueClientOrderId !== null) events?.answered(answer);
       return answer;
     },
-    [sign, events],
+    [sendPrepared, events],
   );
 }
 

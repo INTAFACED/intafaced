@@ -692,7 +692,7 @@ export function VenueSideForm({
     setReview(null);
     setBusy(true);
     setSent(placed);
-    const answer = await sign(entry);
+    const answer = await sign(entry, undefined, { intent: placed });
     sending.current = false;
     setBusy(false);
     setResult(answer);

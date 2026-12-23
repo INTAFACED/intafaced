@@ -1,0 +1,292 @@
+import { venueClientOrderId } from '@intafaced/venue-contracts';
+import { signWithSessionKey, type SignRequest, type SignResult, type WalletConnected } from '../../protocol/plain';
+import {
+  keys,
+  preparedStep,
+  walletTypedData,
+  type KeptSignature,
+  type PreparedAnswer,
+  type VenueApi,
+  type VenueIntent,
+  type VenueOutcome,
+} from '../venue-api';
+import type { SendMemory } from './send-memory';
+import { chooseSigner, signedKindOf, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
+import type { Proof } from './unanswered';
+
+export type ActionResult =
+  | { kind: 'outcome'; outcome: Extract<VenueOutcome, { definite: true }>; reused: boolean; clientOrderId: string | null; nonce: string }
+  | { kind: 'unknown'; clientOrderId: string | null; nonce: string | null; cancel?: boolean }
+  | { kind: 'refused'; code: string | undefined; message: string; beforeWallet: boolean }
+  | { kind: 'rejected' }
+  | { kind: 'waiting' }
+  | { kind: 'wallet_failed'; message: string };
+
+export type RunAction = (
+  intent: VenueIntent,
+  opts?: {
+    actionKey?: string;
+    stepUpApprovalId?: string | null;
+    venueId?: string;
+    retryRefused?: boolean;
+    removesStop?: boolean;
+    instant?: boolean;
+    onSigned?: () => void;
+    resendLostWithSameSignature?: boolean;
+    /** It closes a whole position, so no order that is still unanswered stands in its way. */
+    whole?: boolean;
+  },
+) => Promise<ActionResult>;
+
+export function keyOf(intent: VenueIntent, actionKey: string | undefined): string {
+  if (intent.kind === 'place_order') return intent.clientOrderKey;
+  if (intent.kind === 'place_orders') return intent.actionKey;
+  if (intent.kind === 'withdraw') return intent.withdrawalKey;
+  if (intent.kind === 'cancel_order') return actionKey ?? keys.cancel(intent.clientOrderKey);
+  if (intent.kind === 'market_margin_transfer') return intent.moveKey;
+  if (intent.kind === 'update_isolated_margin' || intent.kind === 'set_account_mode' || intent.kind === 'set_position_mode')
+    return intent.changeKey;
+  if (
+    intent.kind === 'move_position' ||
+    intent.kind === 'spot_perps_transfer' ||
+    intent.kind === 'vault_transfer' ||
+    intent.kind === 'staking_transfer' ||
+    intent.kind === 'staking_delegate'
+  )
+    return intent.moveKey;
+  return actionKey ?? '';
+}
+
+const isCancel = (intent: VenueIntent): boolean => intent.kind === 'cancel_order' || intent.kind === 'cancel_orders';
+
+export const SESSION_NEEDED = 'trade.venue_session_needed';
+export const SESSION_KEY_GONE = 'trade.venue_session_key_gone';
+
+/** Who acts, and what it has to act with, at the moment an action starts. */
+export interface Acting {
+  readonly owner: string | null;
+  /** The connected wallet can't sign for that owner: it is another one, or it stands on another network. */
+  readonly stranger?: boolean;
+  readonly venue: Pick<VenueApi, 'prepare' | 'submit'>;
+  readonly sign: (request: SignRequest) => Promise<SignResult>;
+  readonly connect: (address: string) => Promise<WalletConnected>;
+  /** Read again while an action runs: the key may be replaced or dropped in between. */
+  readonly session: () => SessionSigning | null;
+  readonly say: (words: ActionWords) => string;
+}
+export type ActionWords = 'Connect declined' | 'Signer not on venue network' | 'Session needed' | 'Session key gone' | 'Approve our fee';
+
+type ResendOptions = { actionKey?: string; venueId?: string; signature?: KeptSignature };
+export interface VenueActions {
+  readonly run: RunAction;
+  readonly resend: (intent: VenueIntent, opts?: ResendOptions) => Promise<ActionResult>;
+  readonly keptSignature: (key: string) => KeptSignature | undefined;
+  /** Signs and submits an action another door prepared: a stop, a moved stop, a permission. An order says its `intent`. */
+  readonly sendPrepared: (
+    answer: PreparedElsewhere,
+    opts?: { onSigned?: () => void; intent?: VenueIntent; signatures?: Map<string, KeptSignature> },
+  ) => Promise<ActionResult>;
+}
+type PreparedElsewhere = Pick<PreparedAnswer, 'actionKey' | 'prepared'> & Partial<Pick<PreparedAnswer, 'signed' | 'lastOutcome'>>;
+
+/** What the exchange shows an order under. Of several sent as one, that is the first one that isn't an exit. */
+function proofOf(
+  intent: VenueIntent,
+  actionKey: string,
+  { venueId, venueClientOrderId: id }: PreparedAnswer['prepared'],
+  on?: string,
+): Proof {
+  const entry = intent.kind === 'place_orders' ? intent.orders.find((order) => !order.trigger) : undefined;
+  const shown = entry ? venueClientOrderId(venueId, entry.clientOrderKey) : id;
+  return shown ? { by: 'order', id: shown, key: actionKey, ...(on ? { venue: on } : {}) } : { by: 'answer', key: actionKey };
+}
+
+/**
+ * The one way an action reaches the exchange: prepare it, sign what came back, submit the signature. It draws nothing, so
+ * every front uses it. One action key is one action: a second call while the first runs gets the first one's answer.
+ * `memory` is how today's desk keeps an order that has no answer; the new front writes in the same list itself, because
+ * one review of it can be several actions.
+ */
+export function createVenueActions(acting: () => Acting, memory?: SendMemory): VenueActions {
+  const signers = new Map<string, DeskSigner>();
+  const inFlight = new Map<string, Promise<ActionResult>>();
+  const signatures = new Map<string, KeptSignature>();
+  const refusedBeforeSend = new Set<string>();
+  const promptedHere = new Set<string>();
+
+  const submitSigned = async (
+    { connect, owner, venue, say }: Acting,
+    key: string,
+    prepared: PreparedAnswer['prepared'],
+    signature: KeptSignature,
+    cancel = false,
+  ): Promise<ActionResult> => {
+    const sent = await whenConnected({ connect, owner: owner ?? '' }, () => venue.submit(key, signature));
+    if ('kind' in sent) {
+      refusedBeforeSend.add(key);
+      return { kind: 'wallet_failed', message: sent.detail ?? say('Connect declined') };
+    }
+    if (!sent.ok) {
+      if (sent.reason === 'uncertain') {
+        refusedBeforeSend.delete(key);
+        return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce, ...(cancel ? { cancel } : {}) };
+      }
+      refusedBeforeSend.add(key);
+      return { kind: 'refused', code: sent.code, message: sent.message, beforeWallet: false };
+    }
+    refusedBeforeSend.delete(key);
+    const outcome = sent.data.outcome;
+    if (!outcome.definite)
+      return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce, ...(cancel ? { cancel } : {}) };
+    return { kind: 'outcome', outcome, reused: false, clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce };
+  };
+
+  /** Sends what was signed. An order is written down first, where every front can see it. */
+  const sendSigned = (
+    now: Acting,
+    { intent, key, whole = false, on }: { intent: VenueIntent; key: string; whole?: boolean | undefined; on?: string | undefined },
+    actionKey: string,
+    prepared: PreparedAnswer['prepared'],
+    signature: KeptSignature,
+  ): Promise<ActionResult> => {
+    const send = () => submitSigned(now, actionKey, prepared, signature, isCancel(intent));
+    return memory ? memory.leaving({ intent, key, whole, proof: proofOf(intent, actionKey, prepared, on) }, send) : send();
+  };
+
+  const run: RunAction = (intent, opts = {}) => {
+    const key = keyOf(intent, opts.actionKey);
+    const cancel = isCancel(intent);
+    const running = inFlight.get(key);
+    if (running) return running;
+    const now = acting();
+    const { owner, venue, connect, say } = now;
+    const job = (async (): Promise<ActionResult> => {
+      if (!owner) return { kind: 'wallet_failed', message: say('Signer not on venue network') };
+      const choice = chooseSigner(signedKindOf(intent), owner, now.session(), signers.get(key));
+      if ('needs' in choice) return { kind: 'refused', code: SESSION_NEEDED, message: say('Session needed'), beforeWallet: true };
+      const signer = choice.signer;
+      const held = opts.whole ? null : ((await memory?.before(intent, key)) ?? null);
+      if (held) return held;
+      const prepared = await whenConnected({ connect, owner }, () =>
+        venue.prepare({
+          owner,
+          signer,
+          intent,
+          actionKey: opts.actionKey,
+          stepUpApprovalId: opts.stepUpApprovalId,
+          ...(opts.venueId ? { venueId: opts.venueId } : {}),
+          ...(opts.retryRefused ? { retryRefused: true } : {}),
+          ...(opts.removesStop ? { removesStop: true } : {}),
+          ...(opts.instant ? { instant: true } : {}),
+        }),
+      );
+      if ('kind' in prepared) return { kind: 'wallet_failed', message: prepared.detail ?? say('Connect declined') };
+      if (!prepared.ok) return { kind: 'refused', code: prepared.code, message: prepared.message, beforeWallet: true };
+      const answer = prepared.data;
+      const p = answer.prepared;
+      signers.set(key, signer);
+      const what = { intent, key, whole: opts.whole, on: opts.venueId };
+      const next = preparedStep(answer, {
+        kept: signatures.get(answer.actionKey),
+        refusedBeforeSend: refusedBeforeSend.has(answer.actionKey),
+        promptedHere: promptedHere.has(answer.actionKey),
+      });
+      switch (next.step) {
+        case 'outcome':
+          memory?.answered(key);
+          return { kind: 'outcome', outcome: next.outcome, reused: true, clientOrderId: p.venueClientOrderId, nonce: p.nonce };
+        case 'unknown': {
+          const kept = signatures.get(answer.actionKey);
+          if (opts.resendLostWithSameSignature && kept) {
+            opts.onSigned?.();
+            return sendSigned(now, what, answer.actionKey, p, kept);
+          }
+          return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce, ...(cancel ? { cancel } : {}) };
+        }
+        case 'resend':
+          opts.onSigned?.();
+          return sendSigned(now, what, answer.actionKey, p, next.signature);
+        case 'wait':
+          if (signer.role === 'agent') break;
+          promptedHere.add(answer.actionKey);
+          return { kind: 'waiting' };
+        case 'sign':
+          break;
+      }
+      if (signer.role === 'agent') {
+        const live = now.session()?.live ?? null;
+        if (!live || live.address.toLowerCase() !== signer.address)
+          return { kind: 'refused', code: SESSION_KEY_GONE, message: say('Session key gone'), beforeWallet: true };
+        const signature = await signWithSessionKey(live, p);
+        signatures.set(answer.actionKey, signature);
+        opts.onSigned?.();
+        return sendSigned(now, what, answer.actionKey, p, signature);
+      }
+      promptedHere.add(answer.actionKey);
+      const signed = await now.sign({
+        kind: 'typedData',
+        typedData: walletTypedData(p.typedData),
+        ...(intent.kind === 'approve_builder_fee' ? { purpose: say('Approve our fee') } : {}),
+      });
+      if (signed.status === 'rejected') return { kind: 'rejected' };
+      if (signed.status !== 'signed') return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' };
+      const signature = { digest: p.digest, signature: signed.signature, signedBy: owner };
+      signatures.set(answer.actionKey, signature);
+      opts.onSigned?.();
+      return sendSigned(now, what, answer.actionKey, p, signature);
+    })();
+    inFlight.set(key, job);
+    void job.finally(() => inFlight.delete(key));
+    return job;
+  };
+
+  const resend = async (intent: VenueIntent, opts: ResendOptions = {}): Promise<ActionResult> => {
+    const key = keyOf(intent, opts.actionKey);
+    const kept = signatures.get(key) ?? opts.signature;
+    if (!kept) return run(intent, opts);
+    const now = acting();
+    const owner = now.owner ?? '';
+    const signer = signers.get(key) ?? signerOfSignature(owner, kept.signedBy);
+    const prepared = await whenConnected({ connect: now.connect, owner }, () =>
+      now.venue.prepare({ owner, signer, intent, actionKey: opts.actionKey, ...(opts.venueId ? { venueId: opts.venueId } : {}) }),
+    );
+    if ('kind' in prepared) return { kind: 'unknown', clientOrderId: null, nonce: null };
+    if (!prepared.ok) return { kind: 'refused', code: prepared.code, message: prepared.message, beforeWallet: true };
+    return sendSigned(now, { intent, key, on: opts.venueId }, key, prepared.data.prepared, kept);
+  };
+
+  const sendPrepared: VenueActions['sendPrepared'] = async (answer, opts = {}) => {
+    const now = acting();
+    const { owner, say } = now;
+    const { actionKey, prepared: p } = answer;
+    const { intent, signatures: known = signatures } = opts;
+    const kept = known.get(actionKey);
+    const again = kept?.digest === p.digest ? kept : undefined;
+    if (answer.signed && !again) {
+      const last = answer.lastOutcome;
+      return last?.definite
+        ? { kind: 'outcome', outcome: last, reused: true, clientOrderId: p.venueClientOrderId, nonce: p.nonce }
+        : { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce };
+    }
+    let signature = again;
+    if (!signature && p.signer.role === 'agent') {
+      const live = now.session()?.live ?? null;
+      if (!live || live.address.toLowerCase() !== p.signer.address.toLowerCase())
+        return { kind: 'refused', code: SESSION_KEY_GONE, message: say('Session key gone'), beforeWallet: true };
+      signature = await signWithSessionKey(live, p);
+    }
+    if (!signature) {
+      if (!owner || now.stranger) return { kind: 'wallet_failed', message: say('Signer not on venue network') };
+      const signed = await now.sign({ kind: 'typedData', typedData: walletTypedData(p.typedData) });
+      if (signed.status === 'rejected') return { kind: 'rejected' };
+      if (signed.status !== 'signed') return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' };
+      signature = { digest: p.digest, signature: signed.signature, signedBy: owner };
+    }
+    known.set(actionKey, signature);
+    opts.onSigned?.();
+    if (intent) return sendSigned(now, { intent, key: actionKey }, actionKey, p, signature);
+    return submitSigned(now, actionKey, p, signature);
+  };
+
+  return { run, resend, keptSignature: (key) => signatures.get(key), sendPrepared };
+}
