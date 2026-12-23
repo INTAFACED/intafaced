@@ -6,6 +6,7 @@ import { useSendReview } from '../venue/use-send-review';
 import { knownText, useVenueApi } from '../venue/VenueKit';
 import { venueCopy } from '../venue/venue-copy';
 import { positionsCopy } from './positions-copy';
+import { deskName } from '../venue/desk-name';
 
 interface OnVenue {
   readonly owner: string;
@@ -62,7 +63,7 @@ export function usePositionMoveReview({ owner, venue: on, send }: OnVenue & { se
       <SendReviewSheet
         review={review}
         testId="position-move-review"
-        title={t('positionMoveReview', { symbol: facts.move.symbol, venue: on.name })}
+        title={t('positionMoveReview', { symbol: deskName(facts.move.symbol), venue: on.name })}
         confirmLabel={t('moveConfirm')}
         asOf={facts.asOf}
       >
@@ -71,7 +72,7 @@ export function usePositionMoveReview({ owner, venue: on, send }: OnVenue & { se
             [
               'position',
               t('positionMovePick'),
-              `${t(`side_${facts.position.side}`)} ${displayAmount(facts.position.size)} ${facts.position.symbol}`,
+              `${t(`side_${facts.position.side}`)} ${displayAmount(facts.position.size)} ${deskName(facts.position.symbol)}`,
               facts.position.size,
             ],
             ['margin', t('positionMoveMargin'), displayAmount(facts.position.margin), facts.position.margin],
@@ -104,7 +105,7 @@ export function usePositionModeReview({ owner, venue: on, send }: OnVenue & { se
     const read = await venue.positionMode(owner, { symbol: change.symbol, venueId: on.id });
     if (!read.ok) return { why: t('modeNotKnown', { venue: on.name, detail: read.message }) };
     if (read.data.value === change.mode)
-      return { why: `${t('modeNow', { symbol: change.symbol, venue: on.name })} ${nameOf(change.mode)}` };
+      return { why: `${t('modeNow', { symbol: deskName(change.symbol), venue: on.name })} ${nameOf(change.mode)}` };
     return { change, now: read.data.value, asOf: read.data.asOf };
   };
   const review = useSendReview<ModeChange, ModeFacts>({
@@ -129,7 +130,7 @@ export function usePositionModeReview({ owner, venue: on, send }: OnVenue & { se
       <SendReviewSheet
         review={review}
         testId="position-mode-review"
-        title={t('modeReview', { symbol: facts.change.symbol, venue: on.name })}
+        title={t('modeReview', { symbol: deskName(facts.change.symbol), venue: on.name })}
         confirmLabel={t('modeConfirm')}
         asOf={facts.asOf}
       >

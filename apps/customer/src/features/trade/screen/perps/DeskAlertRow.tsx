@@ -8,6 +8,7 @@ import { useTicker } from '../../../../data';
 import type { OwnMarket, PriceAlert } from '../../../notifications';
 import { deskAlertsCopy } from './alerts-copy';
 import { conditionOf, ownMarkOf, unwatchedOf, type AlertState, type FiredPrice, type ListedAlert, type Watched } from './desk-alerts-read';
+import { deskName } from '../../venue/desk-name';
 
 const STATE_ICON = { waiting: Bell, paused: BellOff, fired: BellRing, ended: Hourglass } as const satisfies Record<AlertState, typeof Bell>;
 const CLOCK_MS = 30_000;
@@ -86,7 +87,7 @@ export function DeskAlertRow({
   return (
     <li className="pda-row" data-state={state} data-testid="perps-alert-row">
       <span className="pda-row-market">
-        {symbol}
+        {deskName(symbol)}
         <span className="pda-state" data-testid="perps-alert-state">
           <Icon aria-hidden="true" />
           {t(state)}

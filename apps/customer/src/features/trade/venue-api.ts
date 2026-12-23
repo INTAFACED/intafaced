@@ -89,6 +89,7 @@ import {
   spotConditionalListSchema,
   spotFeeReviewSchema,
 } from '@intafaced/contracts/trade-venue-door';
+import { tellListed } from './venue/desk-name';
 
 export * from '@intafaced/contracts/trade-venue-door';
 
@@ -473,7 +474,11 @@ export function venueApi(api: ApiClient) {
   };
   return {
     status,
-    markets: (signal?: AbortSignal, venueId?: string) => read('/markets', asOf(z.array(venueMarketSchema)), { venueId }, signal),
+    markets: async (signal?: AbortSignal, venueId?: string) => {
+      const answer = await read('/markets', asOf(z.array(venueMarketSchema)), { venueId }, signal);
+      if (answer.ok) tellListed(answer.data.value);
+      return answer;
+    },
     bestPrices: (symbol: string, signal?: AbortSignal) => read('/best-prices', venueBestPricesReadSchema, { symbol }, signal),
     book: (symbol: string, depth: number, signal?: AbortSignal) =>
       read('/book', venueBookReadSchema, { symbol, depth: String(depth) }, signal),

@@ -10,6 +10,7 @@ import { closableSize } from './exit-figures';
 import { resultWords, rWords } from './exit-line-words';
 import { exitLinesCopy } from './exit-lines-copy';
 import { closingSide } from './venue-protect-logic';
+import { deskName } from '../../venue/desk-name';
 
 export type LineKind = 'stop' | 'target' | 'entry';
 export interface ExitReview {
@@ -44,7 +45,7 @@ export function ExitLineReview<A>({
     <SendReviewSheet
       review={review}
       testId="exit-line-review"
-      title={t(`Exit review ${kind}`, { symbol: market.symbol })}
+      title={t(`Exit review ${kind}`, { symbol: deskName(market.symbol) })}
       confirmLabel={t(order ? 'Confirm move' : 'Confirm stop')}
       asOf={readAt}
     >
@@ -74,7 +75,7 @@ export function ExitLineReview<A>({
         <div>
           <dt>{t('Exit review size')}</dt>
           <dd className="lt-num" data-line="size" data-value={size}>
-            {displayAmount(size)} {market.baseAsset}
+            {displayAmount(size)} {deskName(market.baseAsset)}
           </dd>
         </div>
         <div>

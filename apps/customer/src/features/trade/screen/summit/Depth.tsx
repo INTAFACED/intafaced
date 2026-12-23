@@ -39,6 +39,7 @@ import {
   type DepthSide,
 } from './depth-rows';
 import '../perps/depth.css';
+import { deskName } from '../../venue/desk-name';
 
 const ROWS_UNMEASURED = 9;
 const COMFORT = 0.3;
@@ -162,7 +163,13 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
     const fill = { price: picked.price, size: sizeAt(picked), review: false };
     const taken = layers.toTicket(picked.side, fill);
     if (taken !== true || (market.orderTypes.length > 0 && !market.orderTypes.includes('limit'))) return setSaid(null);
-    const said = { symbol, side: verbs[picked.side], size: fill.size, base: market.baseAsset, price: displayAmount(picked.price) };
+    const said = {
+      symbol: deskName(symbol),
+      side: verbs[picked.side],
+      size: fill.size,
+      base: deskName(market.baseAsset),
+      price: displayAmount(picked.price),
+    };
     setSaid({
       at: `${picked.side}:${picked.price}`,
       words: state.stopped ? t('On the ticket old', { ...said, age: state.stopped }) : t('On the ticket', said),
@@ -174,7 +181,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
     ? t(crosses(aim.side === 'buy' ? 'bid' : 'ask', parseAmount(aim.price), best) ? 'Aim takes' : 'Aim waits', {
         side: verbs[aim.side],
         size: sizeAt(aim),
-        base: market.baseAsset,
+        base: deskName(market.baseAsset),
         price: displayAmount(aim.price),
       })
     : null;
@@ -381,7 +388,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
     },
     ...(['base', 'quote'] as const).map((one) => ({
       key: one,
-      label: t('Unit of', { unit: one === 'quote' ? market.quoteAsset : market.baseAsset }),
+      label: t('Unit of', { unit: one === 'quote' ? market.quoteAsset : deskName(market.baseAsset) }),
       chosen: choice.unit === one,
       testId: `perps-book-unit-${one}`,
       onSelect: () => change({ unit: one }),
@@ -392,7 +399,12 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
   ];
   const pnl = position?.unrealisedPnl ?? null;
   const pnlTurn = pnl === null || hideBalances || !/[1-9]/.test(pnl) ? 'flat' : pnl.startsWith('-') ? 'down' : 'up';
-  const caption = t(ladder ? 'Ladder caption' : 'Book caption', { symbol, quote: market.quoteAsset, scale: words(scale), unit });
+  const caption = t(ladder ? 'Ladder caption' : 'Book caption', {
+    symbol: deskName(symbol),
+    quote: market.quoteAsset,
+    scale: words(scale),
+    unit,
+  });
 
   return (
     <aside

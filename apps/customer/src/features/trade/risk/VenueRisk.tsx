@@ -15,6 +15,7 @@ import { WalletBar, useOwner, useVenueActions, useVenueApi, type RunAction } fro
 import { openVenuePositions, summariseVenueOrders } from './risk-model';
 import { riskCopy } from './risk-copy';
 import { OtherSections, type T } from './risk-parts';
+import { deskName } from '../venue/desk-name';
 
 export function VenueRisk({ mode }: { mode: Extract<VenueMode, { mode: 'on' }> }) {
   const { t } = riskCopy.useCopy();
@@ -96,7 +97,7 @@ function Account({ owner, status, t }: { owner: string; status: VenueUp; t: T })
             <p>{summary.total === 1 ? t('ordersCountOne') : t('ordersCount', { count: String(summary.total) })}</p>
             <ul className="lt-rows" data-testid="risk-orders-markets">
               {summary.markets.map((market) => (
-                <li key={market.symbol}>{t('ordersMarket', { symbol: market.symbol, count: String(market.count) })}</li>
+                <li key={market.symbol}>{t('ordersMarket', { symbol: deskName(market.symbol), count: String(market.count) })}</li>
               ))}
             </ul>
           </>
@@ -232,7 +233,7 @@ function Reduce({
               <li key={heldRowId(row)} data-symbol={row.position.symbol}>
                 <Checkbox checked={picked.has(heldRowId(row))} disabled={busy} onCheckedChange={() => toggle(heldRowId(row))}>
                   {t('positionRow', {
-                    symbol: row.position.symbol,
+                    symbol: deskName(row.position.symbol),
                     side: t(row.position.side === 'long' ? 'sideLong' : 'sideShort'),
                     size: displayAmount(row.position.size),
                   })}

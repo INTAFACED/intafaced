@@ -6,6 +6,7 @@ import { useSendReview } from '../venue/use-send-review';
 import { knownText, useVenueApi } from '../venue/VenueKit';
 import { venueCopy } from '../venue/venue-copy';
 import { positionsCopy } from './positions-copy';
+import { deskName } from '../venue/desk-name';
 
 export interface MarginChange {
   readonly direction: 'add' | 'remove';
@@ -81,7 +82,10 @@ export function useIsolatedMarginReview({
       <SendReviewSheet
         review={review}
         testId="isolated-margin-review"
-        title={t(facts.change.direction === 'add' ? 'marginReviewAdd' : 'marginReviewRemove', { symbol, venue: on.name })}
+        title={t(facts.change.direction === 'add' ? 'marginReviewAdd' : 'marginReviewRemove', {
+          symbol: deskName(symbol),
+          venue: on.name,
+        })}
         confirmLabel={t(facts.change.direction === 'add' ? 'marginConfirmAdd' : 'marginConfirmRemove')}
         asOf={facts.asOf}
       >
