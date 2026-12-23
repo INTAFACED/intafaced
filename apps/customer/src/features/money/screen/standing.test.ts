@@ -159,7 +159,7 @@ describe('where a person stands (J-home-ia-01 #1)', () => {
     const both = standing([mixed], unset, 'USD');
     expect(both).toMatchObject({ totalUsd: '105.00', unpriced: ['ETH'] });
     expect(both.parts[0]!.rows.map((row) => row.valueUsd)).toEqual(['100', null, '5']);
-    expect(standing([mixed], null, 'USD')).toMatchObject({ totalUsd: null, unpriced: ['USDT', 'ETH', 'USDC-PERP'] });
+    expect(standing([mixed], null, 'USD')).toMatchObject({ totalUsd: null, unpriced: ['USDT', 'ETH', 'USDC'] });
   });
 
   it('keeps dollars in the BTC unit when BTC has no published price, and converts when it has', () => {
