@@ -250,6 +250,23 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     ).rejects.toMatchObject({ code: 'p2p.quote_changed' });
   });
 
+  it('a retry under the same quote id with another size refuses; fiat finer than the currency unit refuses', async () => {
+    const offer = await sellOffer();
+    const quoteId = crypto.randomUUID();
+    const locked = await p2p.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
+    expect(locked.expiresInMs).toBeGreaterThan(110_000);
+    expect(locked.expiresInMs).toBeLessThanOrEqual(120_000);
+    await expect(
+      p2p.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('40') }),
+    ).rejects.toMatchObject({ code: 'p2p.idempotency_conflict' });
+    await expect(
+      p2p.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', fiatAmount: parseAmount('20') }),
+    ).rejects.toMatchObject({ code: 'p2p.idempotency_conflict' });
+    await expect(
+      p2p.quoteTake({ offerId: offer.id, takerId: TAKER, method: 'sepa', fiatAmount: parseAmount('20.005') }),
+    ).rejects.toMatchObject({ code: 'p2p.invalid_amount' });
+  });
+
   it('a quote is the taker’s own and for the take it names', async () => {
     const offer = await sellOffer();
     const quoteId = crypto.randomUUID();
