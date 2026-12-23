@@ -14,7 +14,7 @@ import type { ActionResult } from '../../venue/VenueKit';
 import { REVIEW_SETTLE_MS } from '../../venue/use-send-review';
 import type { OrderIntent, VenueMarket, VenueUp } from '../../venue-api';
 import { chooseType, ticketField } from './ticket.test-util';
-import { VenueFuturesDesk } from './VenueFuturesDesk';
+import { VenueFuturesDesk, type DeskFrame } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -166,9 +166,20 @@ const tree = (status: VenueUp) => (
         return { data: null, failure: null, reload: vi.fn() };
       }}
     >
-      <VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+      <VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={withDeskPresses} />
     </TestVenueProvider>
   </TestSessionProvider>
+);
+const withDeskPresses: DeskFrame = (parts) => (
+  <>
+    <button
+      type="button"
+      data-testid="chart-price"
+      onClick={() => void parts.toTicketOn(parts.market)('buy', { price: '58000', size: '0.01' })}
+    />
+    <button type="button" data-testid="trading-key" onClick={() => parts.keys.trade('buy', 'limit')} />
+    {flatFrame(parts)}
+  </>
 );
 const draw = (status = STATUS) => act(async () => root.render(tree(status)));
 
@@ -208,7 +219,9 @@ describe('one-click trading on perpetuals', () => {
 
     await press(theSwitch());
     const asks = document.querySelector<HTMLElement>('[data-testid="venue-one-click-ask"]')!;
-    expect(asks.textContent).toContain('one press sends a plain limit order of up to $10,000');
+    expect(asks.textContent).toContain(
+      'one press on it sends your limit order, up to $10,000, straight to the exchange without the review',
+    );
     expect(kept.value).toBeNull();
     await press(named(asks, 'Turn it on'));
     expect(kept.value).toMatchObject({ on: true, agreement: PERP_ONE_CLICK_AGREEMENT });
@@ -235,7 +248,7 @@ describe('one-click trading on perpetuals', () => {
     await draw();
     await limit('58000', '0.01');
     expect(theKey().textContent?.trim()).toBe('Open long now');
-    expect(ticket().textContent).toContain('one press sends a limit order of up to $10,000');
+    expect(ticket().textContent).toContain('One press sends when the key ends in “now”.');
     await press(theKey());
     expect(review()).toBeNull();
     expect(run).toHaveBeenCalledTimes(1);
@@ -316,6 +329,15 @@ describe('one-click trading on perpetuals', () => {
     await press(theKey());
     expect(run).not.toHaveBeenCalled();
     expect(review()).not.toBeNull();
+  });
+
+  // Catches: a click on a price or a stray letter key sending an order, though nothing there says that a press sends.
+  it.each(['chart-price', 'trading-key'])('a press on the %s opens the review, with the switch on', async (from) => {
+    await draw();
+    await limit();
+    await press(host.querySelector<HTMLElement>(`[data-testid="${from}"]`)!);
+    expect(review()).not.toBeNull();
+    expect(run).not.toHaveBeenCalled();
   });
 
   // Catches: an order that is exactly at the largest one being refused its one press, or the edge moving by rounding.

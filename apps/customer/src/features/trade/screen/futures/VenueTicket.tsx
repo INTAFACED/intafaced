@@ -63,7 +63,7 @@ import type { useInstantPlacement } from '../desk/instant';
 import { PERP_ONE_CLICK_MAX_QUOTE } from '@intafaced/contracts/trade-instant-preferences';
 import { sendsAtOnce } from './one-click';
 import { oneClickCopy } from './one-click-copy';
-import { OneClickSwitch } from './OneClickSwitch';
+import { OneClickSays, OneClickSwitch } from './OneClickSwitch';
 import { betaRooms } from '../../../../app/beta-volt';
 import { useEmbeddedWalletAddress } from '../../../protocol';
 import { priceStepOf } from '../perps/price-step';
@@ -862,7 +862,7 @@ export function Ticket({
         return;
       }
       const sizing = keepsSize ? { size: typedSize, value, share } : { size: given, value: null, share: null };
-      if (opens) void openReview({ side: on, type: 'limit', price: at, sized: null, ...sizing, atOnce: onePress() });
+      if (opens) void openReview({ side: on, type: 'limit', price: at, sized: null, ...sizing });
     },
     key(on, kind) {
       setSide(on);
@@ -890,7 +890,7 @@ export function Ticket({
         return setProblem(t(missing));
       }
       const from = fromRisk ? riskSized(on, at) : null;
-      void openReview({ side: on, type: 'limit', price: at, size: sizeOf(from), sized: from, value, share, atOnce: onePress() });
+      void openReview({ side: on, type: 'limit', price: at, size: sizeOf(from), sized: from, value, share });
     },
     focusSize() {
       const box = document.getElementById(sizeId);
@@ -919,7 +919,6 @@ export function Ticket({
   const mayGoAtOnce = useRef<(order: OrderIntent, said: VenuePreview | null, also: AtOnceAsked) => boolean>(() => false);
   /** While the last order has no answer, the next one is looked at first. */
   const pressSends = desktop && oneClick.on && last?.kind !== 'unknown';
-  const onePress = (): OnePressAt | null => (pressSends ? { held: heldNow, stillOn: oneClick.stillOn() } : null);
 
   const pendingReview = useRef<number | null>(null);
   const reviewed = useRef<{ asked: Parameters<typeof previewOrder>[0]; request: number } | null>(null);
@@ -1070,7 +1069,7 @@ export function Ticket({
       share: string | null;
       follows?: boolean;
       waits?: WaitingEntry | null;
-      /** Pressed with one-click trading on: it goes out without its review if nothing in that review is still to be said. */
+      /** Pressed on the key that said it sends at once: it goes out without its review if nothing in that review is still to be said. */
       atOnce?: OnePressAt | null;
     },
     id: number,
@@ -1951,7 +1950,9 @@ export function Ticket({
     : null;
   const pressKey = () => {
     if (pressed.current === 'sent') return;
-    void (ladder ? requestReview(openLadderReview) : openReview(armed ? { ...onTicket, atOnce: onePress() } : onTicket));
+    void (ladder
+      ? requestReview(openLadderReview)
+      : openReview(armed ? { ...onTicket, atOnce: { held: heldNow, stillOn: oneClick.stillOn() } } : onTicket));
   };
   const reviewWithEnter = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const box = event.target;
@@ -2532,13 +2533,7 @@ export function Ticket({
             ) : null}
           </>
         )}
-        {desktop ? (
-          <OneClickSwitch oneClick={oneClick} waits={oneClickWaits}>
-            {reduceOnlyBox}
-          </OneClickSwitch>
-        ) : (
-          reduceOnlyBox
-        )}
+        {desktop ? <OneClickSwitch oneClick={oneClick}>{reduceOnlyBox}</OneClickSwitch> : reduceOnlyBox}
         {type === 'limit' && view.orders && !waiting ? (
           <div className="lt-stack-tight" data-testid="venue-ticket-tif" data-value={limitTif}>
             <Select
@@ -2638,6 +2633,7 @@ export function Ticket({
         </div>
         {marginShort(shortId)}
         <PricesAway away={away} id={awayId} />
+        {desktop && oneClick.on ? <OneClickSays waits={oneClickWaits} /> : null}
         <div className="pdt-keys">
           <Button tone="secondary" onClick={clearTicketKeepingSideAndType} data-testid="perps-ticket-clear">
             {t('Clear ticket')}

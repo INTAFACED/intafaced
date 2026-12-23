@@ -9,14 +9,21 @@ import { oneClickCopy } from './one-click-copy';
 
 const WAITS = { session: 'Waits for session', fee: 'Waits for fee', limits: 'Waits for limits' } as const;
 
-/** `waits`: what still opens every review although the switch is on. */
+/** Stands right above the key while the switch is on. `waits`: what still opens every review. */
+export function OneClickSays({ waits }: { waits: keyof typeof WAITS | null }) {
+  const { t } = oneClickCopy.useCopy();
+  return (
+    <p className="lt-note" role="status" data-testid="venue-one-click-says">
+      {waits ? t(WAITS[waits]) : t('One-click on')}
+    </p>
+  );
+}
+
 export function OneClickSwitch({
   oneClick,
-  waits,
   children,
 }: {
   oneClick: InstantControl;
-  waits: keyof typeof WAITS | null;
   /** What shares its row, so that the switch takes no height from the ticket. */
   children: ReactNode;
 }) {
@@ -25,8 +32,7 @@ export function OneClickSwitch({
   const { asking, saving, note, press, accept, keepOff } = useInstantSwitch(oneClick);
   if (oneClick.state.status === 'signed-out') return children;
   const max = displayAmount(PERP_ONE_CLICK_MAX_QUOTE);
-  const on = oneClick.on ? (waits ? t(WAITS[waits]) : t('One-click on', { max })) : null;
-  const line = note ?? (oneClick.state.status === 'failed' ? said('Instant unreadable') : on);
+  const line = note ?? (oneClick.state.status === 'failed' ? said('Instant unreadable') : null);
   const row = (
     <div className={children ? 'lt-row' : 'xd-switch-row'}>
       <span aria-hidden="true">{t('One-click')}</span>
