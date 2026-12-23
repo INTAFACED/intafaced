@@ -56,7 +56,8 @@ export class SqlSharedTradeStore implements SharedTradeStore {
   constructor(private readonly sql: Sql) {}
 
   async keep(row: SharedTradeRow) {
-    const kept = await this.sql`
+    const { sql } = this;
+    const kept = await sql`
       INSERT INTO trade.shared_trades (code, user_id, venue_id, owner, market, side, opened_at, seen_at, was_open, shared_at)
       VALUES (${row.code}, ${row.userId}, ${row.venueId}, ${row.owner}, ${row.market}, ${row.side}, ${row.openedAt}, ${row.seenAt},
         ${row.wasOpen}, ${row.sharedAt})
@@ -66,7 +67,8 @@ export class SqlSharedTradeStore implements SharedTradeStore {
   }
 
   async find(code: string) {
-    const [found] = Row.array().parse(await this.sql`SELECT * FROM trade.shared_trades WHERE code = ${code}`);
+    const { sql } = this;
+    const [found] = Row.array().parse(await sql`SELECT * FROM trade.shared_trades WHERE code = ${code}`);
     if (!found) return null;
     return {
       code: found.code,

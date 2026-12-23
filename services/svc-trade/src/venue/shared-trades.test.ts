@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseAmount as a, type Amount } from '@intafaced/ledger-client/money';
+import { parseAmount as a } from '@intafaced/ledger-client/money';
 import type { UserVenue, UserVenueFill, UserVenueOrder, UserVenuePosition } from '@intafaced/venue-contracts';
+import { partial } from '@intafaced/service-kit/testing';
 import { SharedTrades, type SharedTradeRow } from './shared-trades.js';
 
 const OWNER = '0x00000000000000000000000000000000000000d3';
@@ -41,7 +42,7 @@ const exit = (role: 'stop_loss' | 'take_profit', price: string, remaining: strin
     symbol: 'BTC-PERP',
     side: 'sell',
     reduceOnly: true,
-    remaining: a(remaining) as Amount,
+    remaining: a(remaining),
     trigger: { price: a(price), source: 'mark', role, state: 'waiting' },
   }) as UserVenueOrder;
 
@@ -54,14 +55,14 @@ function world() {
   };
   const rows: SharedTradeRow[] = [];
   const answer = <T>(value: T) => Promise.resolve({ venueId: book.id, value, asOf: at(0), reportedAt: at(0) });
-  const venue = {
+  const venue = partial<UserVenue>({
     get venue() {
       return { id: book.id, practice: true };
     },
     fills: (_: unknown, since: Date) => answer(book.fills.filter((f) => f.filledAt >= since)),
     positions: () => answer(book.positions),
     openOrders: () => answer(book.orders),
-  } as unknown as UserVenue;
+  });
   const shared = new SharedTrades({
     venue: () => Promise.resolve(venue),
     account: (owner) => Promise.resolve({ venueId: book.id, owner: owner.toLowerCase(), subAccount: null }),

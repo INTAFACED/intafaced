@@ -50,7 +50,8 @@ function chainOf(held: Amount | null, moment: readonly TradeDeal[]): TradeDeal[]
   return chains.length === moment.length ? chains : null;
 }
 
-function step(run: TradeRun, deal: TradeDeal, size: Amount, goesIn: boolean): void {
+/** Whether this step ended the trade. */
+function step(run: TradeRun, deal: TradeDeal, { size, goesIn }: { size: Amount; goesIn: boolean }): boolean {
   const cost = times(size, deal.price);
   if (goesIn) {
     run.held += size;
@@ -69,6 +70,7 @@ function step(run: TradeRun, deal: TradeDeal, size: Amount, goesIn: boolean): vo
   const at = deal.filledAt.getTime();
   run.steps.push({ at, goesIn, size, held: run.held, cost: run.cost });
   if (run.held === ZERO) run.closedAt = at;
+  return run.closedAt !== null;
 }
 
 /**
@@ -108,8 +110,7 @@ export function tradeRunsOf(fills: readonly { readonly at: number; readonly deal
       const closing: Amount = before !== ZERO && before > ZERO !== buys ? (deal.amount < abs(before) ? deal.amount : abs(before)) : ZERO;
       const opening = deal.amount - closing;
       if (open !== null && closing > ZERO) {
-        step(open, deal, closing, false);
-        if ((open as TradeRun).closedAt !== null) open = null;
+        if (step(open, deal, { size: closing, goesIn: false })) open = null;
       }
       if (opening > ZERO) {
         if (before === ZERO || closing > ZERO) {
@@ -130,7 +131,7 @@ export function tradeRunsOf(fills: readonly { readonly at: number; readonly deal
           };
           runs.push(open);
         }
-        if (open !== null) step(open, deal, opening, true);
+        if (open !== null) step(open, deal, { size: opening, goesIn: true });
       }
       held = before + (buys ? deal.amount : -deal.amount);
     }
