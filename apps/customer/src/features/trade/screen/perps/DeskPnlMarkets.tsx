@@ -17,6 +17,7 @@ import { signedMoney } from '../futures/signed-money';
 import { VENUE_FILLS_KEPT } from '../../venue/venue-fill-result';
 import { pnlByMarket, type MarketPnl } from './pnl-by-market';
 import { pnlCopy } from './pnl-copy';
+import { deskName } from '../../venue/desk-name';
 
 const DAY_MS = 86_400_000;
 const LOOK_BACK_MS = 7 * DAY_MS;
@@ -114,7 +115,7 @@ export function MarketResults({
             scroll
             {...sorting.tableProps}
             columns={sorting.columns([
-              { key: 'market', label: t('Market'), cell: (r) => r.symbol },
+              { key: 'market', label: t('Market'), cell: (r) => deskName(r.symbol) },
               { key: 'trades', label: t('Markets trades'), align: 'end', cell: (r) => String(r.trades) },
               { key: 'won', label: t('Markets won'), align: 'end', cell: (r) => (r.won === null ? UNKNOWN : String(r.won)) },
               sum('realised', t('Markets realised'), true),

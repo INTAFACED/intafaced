@@ -5,6 +5,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSync } from 'vite';
 import { afterEach, describe, expect, it } from 'vitest';
+import { readerIn } from '../../vite.config';
 
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 const TEST = /\.(test|testkit|fixtures)\.tsx?$/;
@@ -149,6 +150,17 @@ function ground(files: Record<string, string>): string {
   return src;
 }
 afterEach(() => planted.splice(0).forEach((dir) => rmSync(dir, { recursive: true })));
+
+describe('the reader of public accounts', () => {
+  // Catches: the app that can sign getting a line to the real exchange, by whatever way the file came in.
+  it('is found among the files of a build, also behind the page that may use it', () => {
+    const at = (...names: string[]) => ['/repo', ...names].join('/');
+    const app = [at('apps', 'customer', 'src', 'next', 'boot.tsx'), at('packages', 'market-reader', 'dist', 'index.js')];
+    expect(readerIn(app)).toBeUndefined();
+    for (const id of [at('packages', 'account-reader', 'dist', 'index.js'), at('apps', 'customer', 'src', 'next', 'public', 'exchange.ts')])
+      expect(readerIn([...app, id])).toBe(id);
+  });
+});
 
 describe('the clean ground', () => {
   // Catches: an old part, sheet or kit coming back into the new front, above all through a data file that happens to

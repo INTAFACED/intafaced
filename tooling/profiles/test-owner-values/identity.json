@@ -139,7 +139,7 @@
     "IDENTITY_SANDBOXES_MAX_BY_TIER": {
       "service": "identity",
       "value": "none=3,basic=3,full=3,institutional=3",
-      "note": "LOCAL TEST ONLY, not an owner decision: three named developer sandboxes per account at each verification level, so a second named sandbox can be made. `LOCAL_STACK_IDENTITY_SANDBOX_CAP=off` on a restart leaves it blank, so the second is refused (J-developer-02 #2)."
+      "note": "LOCAL TEST ONLY, not an owner decision: three named developer sandboxes per account at each verification level, so a second named sandbox can be made."
     },
     "IDENTITY_SANDBOX_BASE_URL": {
       "service": "identity",
@@ -389,7 +389,7 @@
     "IDENTITY_API_KEY_ROTATE_OVERLAP_MAX_SECONDS": {
       "service": "identity",
       "value": "300",
-      "note": "TEST: a rotated key may keep working beside its replacement for up to five minutes, so J-developer-07 can rotate with a 60-second overlap. `LOCAL_STACK_IDENTITY_KEY_ROTATE_OVERLAP_MAX=off` on a restart leaves it blank, so an overlap above 0 is refused (J-developer-07 #1)."
+      "note": "TEST: a rotated key may keep working beside its replacement for up to five minutes."
     }
   }
 }

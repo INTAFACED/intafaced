@@ -124,7 +124,7 @@
     "SUPPORT_CHAT_EMAIL": {
       "service": "support",
       "value": "identity",
-      "note": "A signed-in customer's chat continued by email goes to identity's LOCAL TEST outbox, so J-support-public-05 #7 sees it mailed; LOCAL_STACK_SUPPORT_GUEST_MAIL=off leaves it blank (vendor.email). Not an owner decision."
+      "note": "A signed-in customer's chat continued by email goes to identity's LOCAL TEST outbox, so J-support-public-05 #7 sees it mailed. Not an owner decision."
     },
     "SUPPORT_CHAT_PRECHAT_FIELDS": {
       "service": "support",

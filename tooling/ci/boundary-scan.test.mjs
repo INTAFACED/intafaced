@@ -9,6 +9,7 @@ import {
   checkMigration,
   checkReader,
   checkReaderPackage,
+  checkReaderUse,
   checkSchemaTs,
   checkSource,
   findCycles,
@@ -282,6 +283,107 @@ test('the reader of public prices can only read', () => {
   eq(checkReaderPackage({ ...json, exports: { ...json.exports, './door': './dist/door.js' } }).length, 1, 'a second entry');
 });
 
+const ACCOUNT_DOOR = 'packages/account-reader/src/door.ts';
+const accountDoorText = [
+  "import { obj } from '@intafaced/venue-hyperliquid/wire-json';",
+  "const HOST = 'api.hyperliquid.xyz';",
+  'const LINE_URL = `wss://${HOST}/ws`;',
+  "export const ask = (id, user) => JSON.stringify({ method: 'post', id, request: { type: 'info', payload: { type: 'userRole', user } } });",
+  'export const open = () => new globalThis.WebSocket(LINE_URL);',
+].join('\n');
+
+test('the reader of public accounts can only read, and only the page without an account may load it', () => {
+  eq(checkReader(accountDoorText, ACCOUNT_DOOR), [], 'its door');
+  for (const [from, to] of [
+    ["type: 'info'", "type: 'action'"],
+    ['${HOST}/ws', '${HOST}/exchange'],
+    ['`wss://${HOST}/ws`', '`https://${HOST}/info`'],
+    ['`wss://${HOST}/ws`', "'wss://example.com/ws'"],
+    ['method:', 'signature, method:'],
+    ["import { obj } from '@intafaced/venue-hyperliquid/wire-json'", "import { obj } from '@intafaced/venue-hyperliquid/public-wire'"],
+  ])
+    eq(
+      checkReader(
+        accountDoorText.replace(from, () => to),
+        ACCOUNT_DOOR,
+      ).length > 0,
+      true,
+      to,
+    );
+  eq(checkReader('const ws = new WebSocket(url);', 'packages/account-reader/src/line.ts').length, 1, 'a second connection');
+  const load = "import { AccountReader } from '@intafaced/account-reader';";
+  eq(checkReaderUse(load, 'apps/customer/src/next/public/main.tsx'), [], 'the page without an account');
+  for (const rel of [
+    'apps/customer/src/next/boot.tsx',
+    'apps/customer/src/next/publicity/a.ts',
+    'services/svc-trade/src/a.ts',
+    'packages/venue-practice/src/a.ts',
+  ])
+    eq(checkReaderUse(load, rel).length, 1, rel);
+  eq(
+    checkReaderUse("const { AccountReader } = await import('@intafaced/account-reader');", 'apps/customer/src/app/a.ts').length,
+    1,
+    'loaded later',
+  );
+  eq(
+    checkReaderUse("import '../../../../packages/account-reader/src/line.js';", 'apps/customer/src/next/public/a.ts').length,
+    1,
+    'from inside',
+  );
+  const elsewhere = 'apps/customer/src/next/night/a.ts';
+  eq(checkReaderUse("import type { PublicBook,\n  PublicFill } from '@intafaced/account-reader';", elsewhere), [], 'only its types');
+  for (const code of [
+    "import type from '@intafaced/account-reader';",
+    "import { type PublicBook, AccountReader } from '@intafaced/account-reader';",
+    "import type { PublicBook } from '@intafaced/account-reader';\nimport { AccountReader } from '@intafaced/account-reader';",
+    "import type { Line } from '../../../../../packages/account-reader/src/line.js';",
+  ])
+    eq(checkReaderUse(code, elsewhere).length, 1, code);
+  eq(
+    checkReaderUse("import { MarketReader } from '@intafaced/market-reader';", 'services/svc-trade/src/a.ts'),
+    [],
+    'prices may be read by all',
+  );
+});
+
+test('nobody else loads a file of the page without an account, or the reader comes along behind it', () => {
+  const inNext = 'apps/customer/src/next/boot.tsx';
+  for (const [rel, code] of [
+    // the review's own case: an app module takes the page's wrapper around the reader
+    ['apps/customer/src/app/a.ts', "import { Exchange } from '../next/public/exchange';"],
+    ['apps/customer/src/next/ui/night/a.tsx', "import { readPasted } from '../../public/address';"],
+    [inNext, "export * from './public/exchange';"],
+    [inNext, "import type { Exchange } from './public/exchange';"],
+    [inNext, "const load = () => import('./public/page');"],
+    [inNext, 'const load = () => import(/* later */ `./public/${name}`);'],
+    [inNext, "const load = () => import('./' + 'public/page');"],
+    [inNext, "const load = () => import('./\\x70ublic/page');"],
+    [inNext, "import '../next/./public';"],
+    [inNext, "const all = import.meta.glob('./public/*.ts');"],
+    [inNext, "it's(); import '@/next/public/page';"],
+    [inNext, "const page = await import('../next/pub' + 'lic/exchange');"],
+    [inNext, "import { AccountReader } from /* */ '@intafaced/account-reader';"],
+    [inNext, "import { AccountReader } from '../../../../packages/account-reader';"],
+    [inNext, "const reader = await import('@intafaced/' + 'account-reader');"],
+    [inNext, "const reader = await import('@intafaced/account\\x2dreader');"],
+    ['apps/invitation/src/main.tsx', "import '../../customer/src/next/public/main';"],
+    ['apps/customer/vite.config.ts', "const input = { index: 'index.html', walk: 'src/next/public/main.tsx' };"],
+    ['apps/customer/package.json', '{ "imports": { "#walk/*": "./src/next/public/*" } }'],
+    ['apps/customer/index.html', '<script type="module" src="/src/next/public/main.tsx"></script>'],
+    ['apps/customer/index.html', '<script type=module src=/src/next/public/main.tsx></script>'],
+  ])
+    eq(checkReaderUse(code, rel).length, 1, `${rel}: ${code}`);
+  for (const [rel, code] of [
+    ['apps/customer/walk-away.html', '<script type="module" src="/src/next/public/main.tsx"></script>'],
+    ['apps/customer/src/next/public/page.tsx', "import { Exchange } from './exchange';"],
+    ['apps/customer/src/features/more/a.tsx', "import { helpHref } from '../public';"],
+    ['apps/invitation/src/main.tsx', "import bar from '../public/brand/bar.svg';"],
+    [inNext, "import './publicity/a';"],
+    [inNext, "// the page in './public/page' is built apart\nimport './ui';"],
+  ])
+    eq(checkReaderUse(code, rel), [], `${rel}: ${code}`);
+});
+
 test('the real exchange: the scan finds a planted address wherever it stands', () => {
   const root = mkdtempSync(join(tmpdir(), 'boundary-'));
   const plant = {
@@ -292,6 +394,9 @@ test('the real exchange: the scan finds a planted address wherever it stands', (
     'packages/venue-practice/src/good.ts': "import { MarketReader } from '@intafaced/market-reader';",
     'packages/venue-practice/src/a.test.ts': "const url = 'https://api.hyperliquid.xyz';",
     'apps/customer/tests/a.pw.mjs': "const url = 'https://api.hyperliquid.xyz';",
+    'apps/customer/src/app/wrapper.ts': "export { Exchange } from '../next/public/exchange';",
+    'apps/customer/index.html': '<script type="module" src="/src/next/public/main.tsx"></script>',
+    'apps/customer/walk-away.html': '<script type="module" src="/src/next/public/main.tsx"></script>',
     'tooling/scripts/a.mjs': "const url = 'https://api.hyperliquid.xyz';",
     'crates/a/src/lib.rs': 'const URL: &str = concat!("hyperliquid", ".xyz");',
     '.github/workflows/a.yml': 'env:\n  URL: https://api.hyperliquid.xyz',
@@ -314,6 +419,8 @@ test('the real exchange: the scan finds a planted address wherever it stands', (
         'R-host packages/venue-practice/src/a.test.ts',
         'R-host packages/venue-practice/src/index.ts',
         'R-host tooling/scripts/a.mjs',
+        'R-reader apps/customer/index.html',
+        'R-reader apps/customer/src/app/wrapper.ts',
         'R-reader packages/market-reader/src/reader.ts',
         'R-reader packages/venue-practice/src/inside.ts',
       ],
