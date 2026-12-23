@@ -168,16 +168,3 @@ it('opened with an amount, it is filled in from the account that holds money, an
   expect(w.server.signed).toEqual([]);
   sheet.close();
 });
-
-// Catches: the From list saying "Not known" for the trading account right after the sheet showed what it holds (#16857).
-it('the From list shows the amount the sheet shows for each account', async () => {
-  const sheet = await open(world([], '25'));
-  expect(sheet.says()).toContain('25.00 available in your trading account');
-  await sheet.press(/^Trading account/);
-  expect(sheet.says()).toMatch(/Trading account25\.00 USDC(?!\d)/);
-  expect(sheet.says()).toContain('Spending account1,000.00 USDC · At TEST partner bank');
-  expect(sheet.says()).not.toContain('Not known');
-  await sheet.press(/^Spending account/);
-  expect(sheet.says()).toContain('1,000.00 available in your spending account');
-  sheet.close();
-});

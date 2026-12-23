@@ -4,7 +4,7 @@
  */
 import type { VenueOrder, VenuePosition } from '../../../features/trade/plain';
 import type { Draft, Outcome, Preview, Problem } from '../../plug';
-import { add, compare, dec, str, times, ZERO } from './amounts';
+import { add, dec, str, times, ZERO } from './amounts';
 import { planChange } from './change';
 import type { Depth } from './cost';
 import type { Facts } from './facts';
@@ -139,8 +139,16 @@ export function together(
 type Accepted = Extract<Outcome, { result: 'accepted' }>;
 type Part = NonNullable<Accepted['parts']>[number];
 
-/** What became of all of it. A market is only called done when its own answer says so. */
-export function answered(plans: readonly Plan[], answers: readonly Outcome[]): Outcome {
+const sizeOf = ({ steps }: Plan): string | null => steps.flatMap((step) => (step.do === 'order' ? [step.intent.amount] : []))[0] ?? null;
+/** Its position is closed, all of it. */
+export const closedAll = (plan: Plan, answer: Accepted): boolean =>
+  plan.closes && (dec(answer.filled) ?? ZERO) >= (dec(sizeOf(plan)) ?? ZERO);
+
+/**
+ * What became of all of it. A market is only called done when its own answer says so. `results`: what each trade that is over earned, by
+ * its market, as far as the exchange has shown it.
+ */
+export function answered(plans: readonly Plan[], answers: readonly Outcome[], results: ReadonlyMap<string, string> | null = null): Outcome {
   const named = (one: Exclude<Outcome, Accepted>, i: number) => `${coinOf(plans[i]!.market)}: ${one.words}`;
   const without = answers.flatMap((one, i) => (one.result === 'accepted' ? [] : [named(one, i)])).join(' ');
   const taken = answers.filter((one) => one.result === 'accepted');
@@ -150,6 +158,28 @@ export function answered(plans: readonly Plan[], answers: readonly Outcome[]): O
       ? { result: 'unanswered', words: without }
       : { result: 'refused', code: first.result === 'refused' ? first.code : 'next.failed', words: without };
   const worth = (one: Accepted) => (one.price === null ? ZERO : times(dec(one.filled) ?? ZERO, dec(one.price) ?? ZERO));
+  const closed: string[] = [];
+  const earns = (market: string) => {
+    const result = results?.get(market);
+    return result === undefined ? {} : { result };
+  };
+  const parts = answers.map((one, i): Part => {
+    const { market, closes } = plans[i]!;
+    if (one.result !== 'accepted') return { market, words: named(one, i), state: one.result };
+    const odd = one.parts?.find((part) => part.state !== 'done');
+    if (!closes) return { market, words: odd?.words ?? plans[i]!.words, state: odd?.state ?? 'done' };
+    const all = plans[i]!.steps.find((step) => step.do === 'order');
+    const size = sizeOf(plans[i]!) ?? one.filled;
+    const name = `${coinOf(market)} ${all?.do === 'order' && all.intent.side === 'sell' ? 'long' : 'short'}`;
+    if (!closedAll(plans[i]!, one))
+      return { market, words: `${name}: only ${shown(one.filled)} of ${shown(size)} closed. The rest is still open.`, state: 'refused' };
+    closed.push(market);
+    return odd
+      ? { market, words: `${name} ${shown(size)} closed. ${odd.words}`, state: odd.state, ...earns(market) }
+      : { market, words: `${name} ${shown(size)} closed`, state: 'done', ...earns(market) };
+  });
+  // A sum that leaves out one that closed, or may have, is no sum.
+  const earned = parts.some((one) => one.state === 'unanswered') ? null : total(closed.map((market) => results?.get(market)));
   return {
     result: 'accepted',
     // The coins differ, so this counts what they were worth.
@@ -157,19 +187,7 @@ export function answered(plans: readonly Plan[], answers: readonly Outcome[]): O
     price: null,
     orders: taken.flatMap((one) => one.orders),
     protected: taken.every((one) => one.protected),
-    parts: answers.map((one, i): Part => {
-      const { market, closes } = plans[i]!;
-      if (one.result !== 'accepted') return { market, words: named(one, i), state: one.result };
-      const odd = one.parts?.find((part) => part.state !== 'done');
-      if (!closes) return { market, words: odd?.words ?? plans[i]!.words, state: odd?.state ?? 'done' };
-      const all = plans[i]!.steps.find((step) => step.do === 'order');
-      const size = all?.do === 'order' ? all.intent.amount : one.filled;
-      const name = `${coinOf(market)} ${all?.do === 'order' && all.intent.side === 'sell' ? 'long' : 'short'}`;
-      if (compare(dec(one.filled) ?? ZERO, dec(size) ?? ZERO) < 0)
-        return { market, words: `${name}: only ${shown(one.filled)} of ${shown(size)} closed. The rest is still open.`, state: 'refused' };
-      return odd
-        ? { market, words: `${name} ${shown(size)} closed. ${odd.words}`, state: odd.state }
-        : { market, words: `${name} ${shown(size)} closed`, state: 'done' };
-    }),
+    parts,
+    ...(closed.length > 0 && earned !== null ? { earned } : {}),
   };
 }

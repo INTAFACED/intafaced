@@ -7,8 +7,6 @@ const TAP_MS = 250;
 const LOOK_MS = 50;
 
 export interface HeldPress {
-  /** True from the moment a press is longer than a tap until it is let go, leaves the button or is ended. */
-  readonly held: boolean;
   /** Whether it is held right now, looked up at this moment. Ask it last, in the same step as the send. */
   readonly holds: () => boolean;
   /** Ends it without letting go counting as anything: the work is done, or a person has to look first. */
@@ -106,7 +104,6 @@ export function useHeldPress({ onTap, onHold, onStop }: { onTap: () => void; onH
     { capture: true },
   );
   return {
-    held,
     holds: () => {
       look();
       return now.current === 'held';

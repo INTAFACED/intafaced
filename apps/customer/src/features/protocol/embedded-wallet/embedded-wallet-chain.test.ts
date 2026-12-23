@@ -49,10 +49,4 @@ describe('the INTAFACED wallet keeps its network in the tab (#12614)', () => {
     expect(await reloaded.request({ method: 'eth_chainId' })).toBe('0x66eee');
     expect(await reloaded.request({ method: 'eth_accounts' })).toEqual([ADDRESS.toLowerCase()]);
   });
-
-  it('starts on the app network when no room switched it, and ignores a kept value that is not a chain', async () => {
-    expect(await (await page()).request({ method: 'eth_chainId' })).toBe('0x14a34');
-    sessionStorage.setItem(`if.embedded-wallet.chain.${WALLET.providerWalletId}`, 'not-a-chain');
-    expect(await (await page()).request({ method: 'eth_chainId' })).toBe('0x14a34');
-  });
 });

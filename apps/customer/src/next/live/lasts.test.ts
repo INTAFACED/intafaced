@@ -192,8 +192,22 @@ describe('how long the account would have lasted, for the new front', () => {
     expect(one.lasts(open({ stop: '95' }))).toBeNull();
   });
 
+  // Catches: the first review of a freshly typed order without this line, because reading the past began only then.
+  it('reads the past ahead, with the first draft in a market and before that has a size', async () => {
+    const one = engine();
+    one.state.preview = says({ size: null, problems: [{ field: 'size', words: 'Set a size.', weight: 'stops' }] });
+    one.soon(open());
+    one.soon(open({ stop: '95' }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(one.reads).toHaveBeenCalledTimes(1);
+    expect(counted.asks).toEqual([]);
+    one.state.preview = says({ size: '10', problems: [] });
+    expect(await one.after(open())).not.toBeNull();
+    expect(one.reads).toHaveBeenCalledTimes(1);
+  });
+
   // Catches: a review that opens before the count is there and never says it, or one that waits for a count that doesn't come.
-  it('has its answer when the review opens, holds a review up for a second at most, and never a refusal', async () => {
+  it('has its answer when the review opens, holds a review up for two seconds at most, and never a refusal', async () => {
     const one = engine();
     const opened = vi.fn();
     void one.beside(open(), Promise.resolve({ id: 'r' })).then((answer) => opened(answer, one.lasts(open())));
@@ -203,7 +217,7 @@ describe('how long the account would have lasted, for the new front', () => {
     counted.hold = new Promise(() => {});
     const late = vi.fn();
     void one.beside(open({ stop: '95' }), Promise.resolve({ id: 's' })).then(late);
-    await vi.advanceTimersByTimeAsync(999);
+    await vi.advanceTimersByTimeAsync(1_999);
     expect(late).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(late).toHaveBeenCalledWith({ id: 's' });

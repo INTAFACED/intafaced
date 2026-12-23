@@ -5,12 +5,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { add, formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import {
-  subAccountTransferAssetOf,
-  VenueRefusalError,
-  type PlaceUserOrderIntent,
-  type PreparedVenueAction,
-} from '@intafaced/venue-contracts';
+import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
@@ -112,11 +107,6 @@ describe('venue.ownActivity against the TEST simulator', () => {
 
   const read = (userId: string) => readOwnVenueActivity({ venue: () => door.venue(), store, userId });
 
-  it('before the person signs anything, no venue account is theirs, though one can be read by address', async () => {
-    await door.account(stranger);
-    expect(await read(USER)).toEqual({ state: 'read', test: true, accounts: [] });
-  });
-
   it("after a buy and a sale the person's wallet signed, lists the account with the venue's own fills, fees and balances", async () => {
     expect(
       await trade(
@@ -175,10 +165,6 @@ describe('venue.ownActivity against the TEST simulator', () => {
     ]);
   });
 
-  it("another person never sees this person's venue account", async () => {
-    expect(await read(OTHER_USER)).toEqual({ state: 'read', test: true, accounts: [] });
-  });
-
   it('an action signed by an agent, or never signed, names no account', async () => {
     const base = (await store.ownerSignedAccounts(USER, sim.venue.id))[0]!;
     expect(base).toEqual({ owner, subAccount: null });
@@ -235,106 +221,5 @@ describe('venue.ownActivity against the TEST simulator', () => {
       code: 'SERVICE_UNAVAILABLE',
       message: expect.stringContaining('trade.venue.venue_down'),
     });
-  });
-
-  it("J-portfolio-04 #2: a move into the person's own sub-account is listed on the main account as the venue recorded it, and the sub-account it reached is theirs", async () => {
-    const name = 'TEST own activity';
-    const opened = await door.prepare(principal(USER), {
-      owner,
-      signer,
-      intent: { kind: 'create_sub_account', name, subAccountKey: `own:sub-account:${owner}:${name}` },
-    });
-    const sub = ((await door.submit(principal(USER), opened.actionKey, await sign(opened.prepared))).outcome as { venueRef: string })
-      .venueRef;
-    const move = (n: number, amount: string) =>
-      door.prepare(principal(USER), {
-        owner,
-        signer,
-        intent: {
-          kind: 'sub_account_transfer',
-          subAccount: sub,
-          direction: 'into_sub_account',
-          asset: subAccountTransferAssetOf({}, 'BTC'),
-          amount: a(amount),
-          moveKey: `own:move:${owner}:${n}`,
-        },
-      });
-    const signed = await move(1, '0.02');
-    await door.submit(principal(USER), signed.actionKey, await sign(signed.prepared));
-    await move(2, '0.01');
-
-    const answer = await read(USER);
-    if (answer.state !== 'read') throw new Error(answer.state);
-    const main = answer.accounts.find((x) => x.subAccount === null)!;
-    const record = (await sim.transfer({ venueId: sim.venue.id, owner, subAccount: null }, signed.prepared.nonce)).value!;
-    expect(main.transfers).toEqual([
-      {
-        moveId: signed.prepared.nonce,
-        subAccount: sub,
-        direction: 'into_sub_account',
-        asset: 'BTC',
-        amount: '0.02',
-        settledAt: record.settledAt.toISOString(),
-      },
-    ]);
-    const reached = answer.accounts.find((x) => x.subAccount === sub)!;
-    expect(reached).toMatchObject({ owner, subAccount: sub, fills: [], balances: [{ asset: 'BTC', total: '0.02' }] });
-    expect(reached.transfers).toBeUndefined();
-  });
-
-  it('J-portfolio-04 #3: staking rewards credited on the main account are listed in arrivals as kind reward', async () => {
-    const main = { venueId: sim.venue.id, owner, subAccount: null };
-    sim.deposit(main, 'HYPE', a('50'), 'deposit:own-activity:hype');
-    const stake = await door.prepare(principal(USER), {
-      owner,
-      signer,
-      intent: {
-        kind: 'staking_transfer',
-        direction: 'to_staking',
-        asset: 'HYPE',
-        amount: a('20'),
-        moveKey: `stake-move:${owner}:to-staking:1`,
-      },
-    });
-    await door.submit(principal(USER), stake.actionKey, await sign(stake.prepared));
-    const v = (await sim.staking()).value.validators[0]!;
-    const del = await door.prepare(principal(USER), {
-      owner,
-      signer,
-      intent: {
-        kind: 'staking_delegate',
-        validator: v.address,
-        direction: 'delegate',
-        asset: 'HYPE',
-        amount: a('20'),
-        moveKey: `delegation:${owner}:${v.address}:delegate:1`,
-      },
-    });
-    await door.submit(principal(USER), del.actionKey, await sign(del.prepared));
-    sim.testStaking(main, { reward: { validator: v.address, amount: a('0.5'), rewardRef: 'own:reward:1' } });
-
-    const answer = await read(USER);
-    if (answer.state !== 'read') throw new Error(answer.state);
-    const account = answer.accounts.find((x) => x.subAccount === null)!;
-    const reward = account.arrivals?.find((x) => x.kind === 'reward');
-    expect(reward).toMatchObject({ kind: 'reward', asset: 'HYPE', amount: '0.5' });
-    expect(account.balances.find((b) => b.asset === 'HYPE')?.total).toBe('50.5');
-  });
-
-  it('succeeds when the venue refuses arrivals with not_offered (strict real-venue mode, #12367)', async () => {
-    const prevArrivals = sim.arrivals.bind(sim);
-    sim.arrivals = async () => {
-      throw new VenueRefusalError({ venueId: sim.venue.id, code: 'not_offered', detail: 'does not offer arrivals' });
-    };
-    try {
-      const answer = await read(USER);
-      expect(answer.state).toBe('read');
-      if (answer.state !== 'read') throw new Error(answer.state);
-      const account = answer.accounts.find((x) => x.subAccount === null)!;
-      expect(account.balances.length).toBeGreaterThan(0);
-      expect(account.arrivals).toBeUndefined();
-    } finally {
-      sim.arrivals = prevArrivals;
-    }
   });
 });

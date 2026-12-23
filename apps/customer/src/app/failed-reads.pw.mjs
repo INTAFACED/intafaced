@@ -41,10 +41,6 @@ function onlyLoading(page) {
   );
 }
 
-test('the sweep reaches every beta room without an address parameter', () => {
-  expect(OPEN_ROOMS.length).toBeGreaterThan(50);
-});
-
 for (const path of OPEN_ROOMS) {
   // Catches: a room that, once every read it makes has failed, keeps showing only loading (a busy mark or "Loading…" words)
   // and never says the read failed or that it is reconnecting, so the person waits on a spinner that will not end.

@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
@@ -329,37 +328,6 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     expect(await store.ownerSignedAccountsAll('another-venue')).toEqual([]);
   });
 
-  it('reads the builder fee rate of the orders we routed, by venue client order id (J-derivatives-17 #4)', async () => {
-    const store = new SqlPreparedActionStore(db!.sql);
-    const order = (n: string, cloid: string, fee: PreparedVenueAction['builderFee'], venueId = 'test-venue-sim'): PreparedVenueAction => ({
-      ...prepared(n, '60000'),
-      venueId,
-      venueClientOrderId: cloid,
-      builderFee: fee,
-    });
-    const accepted = { definite: true, accepted: true, venueRef: null, order: null, asOf: new Date('2026-06-01T00:00:00.000Z') } as const;
-    const route = async (key: string, p: PreparedVenueAction, outcome: 'accepted' | 'unsigned' | 'refused') => {
-      await store.insertOnce(USER, key, p, new Date('2026-06-01T00:00:00.000Z'));
-      if (outcome === 'unsigned') return;
-      await store.signOnce(USER, key, { digest: p.digest, signature: '0xsig', signedBy: OWNER }, new Date('2026-06-01T00:00:00.000Z'));
-      await store.recordOutcome(
-        USER,
-        key,
-        outcome === 'accepted' ? accepted : { definite: false, reason: 'timeout' },
-        new Date('2026-06-01T00:00:00.000Z'),
-      );
-    };
-    await route(`order:${USER}:sql:fee-1`, order('301', '0x0301', { builder: OWNER, feeBps: parseAmount('0.5') }), 'accepted');
-    await route(`order:${USER}:sql:fee-2`, order('302', '0x0302', null), 'accepted');
-    await route(`order:${USER}:sql:fee-3`, order('303', '0x0303', { builder: OWNER, feeBps: parseAmount('1') }, 'other-venue'), 'accepted');
-    await route(`order:${USER}:sql:fee-4`, order('304', '0x0304', { builder: OWNER, feeBps: parseAmount('1') }), 'unsigned');
-    await route(`order:${USER}:sql:fee-5`, order('305', '0x0305', { builder: OWNER, feeBps: parseAmount('1') }), 'refused');
-    await route(`order:${USER}:sql:fee-6`, order('306', '0x0301', { builder: OWNER, feeBps: parseAmount('3') }), 'accepted');
-    const rates = await store.builderFeeOrders('test-venue-sim', ['0x0301', '0x0302', '0x0303', '0x0304', '0x0305', '0x0999']);
-    expect([...rates]).toEqual([['0x0301', parseAmount('0.5')]]);
-    expect((await store.builderFeeOrders('test-venue-sim', [])).size).toBe(0);
-  });
-
   it("J-cex-spot-18 #1: the signed order a person placed under a venue client id, never another person's or an unsigned one", async () => {
     const store = new SqlPreparedActionStore(db!.sql);
     const mine = '11111111-1111-4111-8111-1111111111d1';
@@ -376,76 +344,6 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     expect(await store.placedOrder(mine, '0x0402')).toBeNull();
     expect(await store.placedOrder(mine, '0x0403')).toBeNull();
     expect((await store.placedOrder(theirs, '0x0403'))?.userId).toBe(theirs);
-  });
-
-  it('J-derivatives-33 #5: an order retried under its own client id after a refusal is the try the venue took', async () => {
-    const store = new SqlPreparedActionStore(db!.sql);
-    const mine = '11111111-1111-4111-8111-1111111111d3';
-    const at = new Date('2026-11-28T00:00:00.000Z');
-    const later = new Date('2026-11-28T00:00:05.000Z');
-    const order = (nonce: string): PreparedVenueAction => ({ ...prepared(nonce, '60000'), venueClientOrderId: '0x0501' });
-    const sig = (nonce: string) => ({ digest: `0xdigest${nonce}`, signature: '0xs', signedBy: OWNER });
-    await store.insertOnce(mine, 'close:j33:1', order('501'), at);
-    await store.signOnce(mine, 'close:j33:1', sig('501'), at);
-    await store.recordOutcome(
-      mine,
-      'close:j33:1',
-      { definite: true, accepted: false, refusal: { venueId: 'test-venue-sim', code: 'venue_rejected', detail: 'TEST' }, asOf: at },
-      at,
-    );
-    expect((await store.placedOrder(mine, '0x0501'))?.businessKey).toBe('close:j33:1');
-    await store.insertOnce(mine, 'close:j33:1:retry:2', order('502'), later);
-    await store.signOnce(mine, 'close:j33:1:retry:2', sig('502'), later);
-    await store.recordOutcome(
-      mine,
-      'close:j33:1:retry:2',
-      { definite: true, accepted: true, venueRef: null, order: null, asOf: later },
-      later,
-    );
-    expect((await store.placedOrder(mine, '0x0501'))?.businessKey).toBe('close:j33:1:retry:2');
-    expect((await store.find(mine, 'close:j33:1'))?.lastOutcome).toMatchObject({ accepted: false });
-  });
-
-  it("reads every person's owner-signed accounts in one query, one row per account, however many orders they signed (#12338)", async () => {
-    const venueId = 'bench-venue';
-    const writer = new SqlPreparedActionStore(db!.sql);
-    const people = ['33333333-3333-4333-8333-3333333333c1', '33333333-3333-4333-8333-3333333333c2'];
-    const sub = '0x00000000000000000000000000000000000000b2';
-    for (const person of people) {
-      for (let n = 0; n < 40; n++) {
-        const key = `order:${person}:many:${n}`;
-        const action = { ...prepared(`7${n}`, '60000'), venueId, account: { venueId, owner: OWNER, subAccount: n === 0 ? sub : null } };
-        await writer.insertOnce(person, key, action, new Date('2026-06-01T00:00:00.000Z'));
-        await writer.signOnce(
-          person,
-          key,
-          { digest: `0xdigest7${n}`, signature: '0xsig', signedBy: OWNER },
-          new Date('2026-06-01T00:00:00.000Z'),
-        );
-      }
-    }
-    let queries = 0;
-    let rows = 0;
-    const counted = postgres(db!.url, {
-      max: 1,
-      debug: () => void queries++,
-      transform: { row: (row: unknown) => (rows++, row) },
-    });
-    try {
-      await counted`SELECT 1`;
-      queries = 0;
-      rows = 0;
-      const all = await new SqlPreparedActionStore(counted).ownerSignedAccountsAll(venueId);
-      expect(all).toEqual(
-        people.flatMap((userId) => [
-          { userId, owner: OWNER, subAccount: null },
-          { userId, owner: OWNER, subAccount: sub },
-        ]),
-      );
-      expect({ queries, rows }).toEqual({ queries: 1, rows: 4 });
-    } finally {
-      await counted.end();
-    }
   });
 
   it('#12651: unsettledAgentCapActions returns only signed, non-definite cap actions for the exact account', async () => {

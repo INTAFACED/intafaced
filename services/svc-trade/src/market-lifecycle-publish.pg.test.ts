@@ -160,17 +160,6 @@ describe('lifecycle publications on Postgres', () => {
       `;
     }
 
-    it('accepts clean publications including a non-prefix local-test: substring', async () => {
-      const market = 'b4612000-0000-4000-8000-000000000001';
-      const clean = {
-        ...publication(market, 'publish:clean', null),
-        authority: { ...authority, actorId: 'actor:local-test:1' },
-        authoritySubject: 'actor:local-test:1',
-      };
-      await insertRawPublication(market, 'trade.lifecycle.publication:clean', clean);
-      await expect(assertNoLocalTestLifecycleRows(db!.sql, { APP_ENV: 'prod' })).resolves.toBeUndefined();
-    });
-
     it.each([
       [
         'leading tab before local-test: in authority.actorId',

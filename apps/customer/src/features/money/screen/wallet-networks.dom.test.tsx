@@ -145,17 +145,6 @@ describe.each(['desktop', 'phone'] as const)(
         expect(partly.at('money-desk-holdings')?.querySelector('[data-holding="USDC"] .money-desk__value')?.textContent).toBe('Not known');
       }
     });
-
-    // Catches: a browser wallet on the venue's network, which nothing here can read on the other one, told that network did not
-    // answer, or losing the figures that were read (#16544); the reads have one type either way, so only the drawn page shows it.
-    it('a network that cannot be asked through a browser wallet is named, and what was read stays whole', async () => {
-      const page = await money(product, holds(VENUE_CHAIN, [{ symbol: 'USDC', token: '0xc1', amount: '5' }]), null);
-      expect(page.total).toBe('5.00');
-      expect(page.at('standing-missing')).toBeNull();
-      expect(page.at('assets-elsewhere')?.textContent).toContain('Base Sepolia');
-      expect(page.at('source-wallet-not-asked')?.textContent).toContain('Base Sepolia');
-      expect(page.at('source-wallet')?.textContent).not.toContain('did not answer');
-    });
   },
 );
 

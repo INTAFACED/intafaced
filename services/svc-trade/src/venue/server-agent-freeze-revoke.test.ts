@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } 
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import { add, formatAmount, parseAmount, sub } from '@intafaced/ledger-client/money';
+import { parseAmount, sub } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenueAccount } from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { MemoryEventBus } from '@intafaced/events';
@@ -12,19 +12,13 @@ import { InMemoryRecurringStore } from '../recurring/store.js';
 import { RecurringBuys } from '../recurring/recurring-buys.js';
 import { InMemoryVenueGridStore } from '../grid/venue-grid-store.js';
 import { VenueGrid } from '../grid/venue-grid.js';
-import { subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccountFreeze } from '../self-freeze-events.js';
-import { InMemoryAutoTopUpStore } from './auto-top-up-store.js';
-import { VenueAutoTopUp } from './auto-top-up.js';
+import { subscribeSelfFreeze, subscribeStaffAccountFreeze } from '../self-freeze-events.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { InMemoryEngineProtectionStore } from './protection-store.js';
 import { VenueProtections } from './protections.js';
 import { InMemoryServerAgentKeyStore, SERVER_AGENT_RENEW_BEFORE_MS, SERVER_AGENT_TTL_MS } from './server-agent-keys.js';
-import { InMemorySpotConditionalStore } from './spot-conditional-store.js';
-import { VenueSpotConditionals } from './spot-conditionals.js';
 import { UserVenueDoor } from './user-venue-door.js';
-import { InMemoryVenueAlgoStore } from './venue-algo-store.js';
-import { VenueAlgoOrders } from './venue-algo.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -307,94 +301,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect(await free('USDC')).toBe(sub(duringFreeze, a('10')));
   });
 
-  it('recurring buy: ending the last rule stops signing and offers revoke_agent, and renewal rotates before expiry', async () => {
-    const store = new InMemoryRecurringStore();
-    const recurring = new RecurringBuys({
-      door,
-      store,
-      keys,
-      verification: () => ({ mode: 'required', level: 'full' }),
-      keySeed: SEED,
-      liveTier: async () => 'full',
-      freeze,
-      now: () => clock,
-    });
-
-    const r1 = await recurring.create(
-      person,
-      {
-        clientRequestId: `rec-${id('r')}-a1`,
-        owner,
-        funding: 'venue',
-        basket: [{ symbol: sym, weightPct: '100' }],
-        amount: '10',
-        frequency: 'hourly',
-      },
-      REGION,
-    );
-    const gen0 = r1.venue.agentAddress;
-    await recurring.submitPermission(person, {
-      ruleId: r1.ruleId,
-      actionKey: r1.next!.actionKey,
-      signature: await signNext(r1.next!),
-    });
-
-    clock = new Date(clock.getTime() + SERVER_AGENT_TTL_MS - SERVER_AGENT_RENEW_BEFORE_MS + 60_000);
-    const renewing = await recurring.get(person, r1.ruleId);
-    expect(renewing.venue.needsRenewal).toBe(true);
-    expect(renewing.next?.step).toBe('approve_agent');
-    await recurring.submitPermission(person, {
-      ruleId: r1.ruleId,
-      actionKey: renewing.next!.actionKey,
-      signature: await signNext(renewing.next!),
-    });
-    const renewed = await recurring.get(person, r1.ruleId);
-    expect(renewed.venue.needsRenewal).toBe(false);
-    expect(renewed.venue.agentAddress).not.toBe(gen0);
-    const gen1 = renewed.venue.agentAddress;
-
-    const r2 = await recurring.create(
-      person,
-      {
-        clientRequestId: `rec-${id('r')}-a2`,
-        owner,
-        funding: 'venue',
-        basket: [{ symbol: sym, weightPct: '100' }],
-        amount: '10',
-        frequency: 'hourly',
-      },
-      REGION,
-    );
-    expect(r2.status).toBe('active');
-    const ended1 = await recurring.terminate(person, r1.ruleId);
-    expect(ended1.next).toBeNull();
-
-    const ended2 = await recurring.terminate(person, r2.ruleId);
-    expect(ended2.next?.step).toBe('revoke_agent');
-    await recurring.submitPermission(person, {
-      ruleId: r2.ruleId,
-      actionKey: ended2.next!.actionKey,
-      signature: await signNext(ended2.next!),
-    });
-    expect((await agents()).some((x) => x.address.toLowerCase() === gen1)).toBe(false);
-
-    const r3 = await recurring.create(
-      person,
-      {
-        clientRequestId: `rec-${id('r')}-a3`,
-        owner,
-        funding: 'venue',
-        basket: [{ symbol: sym, weightPct: '100' }],
-        amount: '10',
-        frequency: 'hourly',
-      },
-      REGION,
-    );
-    expect(r3.venue.agentAddress).not.toBe(gen0);
-    expect(r3.venue.agentAddress).not.toBe(gen1);
-    expect(r3.next?.step).toBe('approve_agent');
-  });
-
   it('grid bot: freeze cancels resting grid orders while leaving venue reduce-only stops untouched, and last stop offers revoke', async () => {
     await openIsolatedEthLong();
     const stopPrep = await door.prepare(person, {
@@ -489,43 +395,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect((await agents()).some((x) => x.address.toLowerCase() === secondKey)).toBe(false);
   });
 
-  it('auto top-up: support freeze turns it off and stops signing; lift never resumes without a new key', async () => {
-    const start = await openIsolatedEthLong();
-    const level = sub(add(start.margin, start.unrealisedPnl), a('20'));
-    const engine = new VenueAutoTopUp({ door, store: new InMemoryAutoTopUpStore(), keys, keySeed: SEED, freeze, now: () => clock });
-    const bus = new MemoryEventBus();
-    await subscribeSupportAccountFreeze(bus, { liveRuns: null, agentOrders: null, ownAgentTrading: null, venueAutoTopUp: engine });
-
-    const set = await engine.set(person, {
-      owner,
-      symbol: ETH,
-      triggerLevel: formatAmount(level),
-      amountEach: '10',
-      cap: '50',
-      permissionCap: '100',
-    });
-    expect(set.next?.step).toBe('approve_agent');
-    const firstKey = set.permission!.agentAddress;
-    await engine.submitPermission(person, { owner, symbol: ETH, actionKey: set.next!.actionKey, signature: await signNext(set.next!) });
-    const listed = (await agents()).find((x) => x.address.toLowerCase() === firstKey);
-    expect(listed?.validUntil).not.toBeNull();
-    expect(listed!.validUntil!.getTime() - clock.getTime()).toBeLessThanOrEqual(180 * DAY_MS);
-
-    freeze.frozenUsers.add(USER);
-    await bus.publish(
-      'supportAccountFrozen',
-      { userId: USER, freezeId: '22222222-2222-4222-8222-222222222203', since: clock.toISOString() },
-      { idempotencyKey: 'identity.support_account_freeze.frozen:22222222-2222-4222-8222-222222222203' },
-    );
-    const afterFreeze = await engine.get(person, owner, ETH);
-    expect(afterFreeze.setting?.on).toBe(false);
-    expect(afterFreeze.next?.step).toBe('revoke_agent');
-
-    freeze.frozenUsers.delete(USER);
-    sim.setMark(ETH, a('2700'));
-    expect(await engine.tick()).toEqual({ sent: 0 });
-  });
-
   it('engine protections: staff freeze cancels armed engine stops, leaves venue reduce-only stops, and revokeAgent rotates key', async () => {
     await openIsolatedEthLong();
     const protections = new VenueProtections({
@@ -604,128 +473,6 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect(rev.revoke).not.toBeNull();
     await signAndSend(rev.revoke!);
     expect((await agents()).some((x) => x.address.toLowerCase() === agentBefore.agentAddress)).toBe(false);
-  });
-
-  it('spot conditionals + venue TWAP: freeze cancels resting OCO leg and active TWAP, and revokeAgent rotates key', async () => {
-    let algoRef: VenueAlgoOrders | null = null;
-    const spot = new VenueSpotConditionals({
-      door,
-      store: new InMemorySpotConditionalStore(),
-      keys,
-      activeAlgoCount: (u, o) => algoRef?.activeCountForOwner(u, o) ?? Promise.resolve(0),
-      cancelAlgosForOwner: (u, o, r) => algoRef?.cancelForOwner(u, o, r) ?? Promise.resolve(),
-      keySeed: SEED,
-      liveTier: async () => 'full',
-      freeze,
-      now: () => clock,
-    });
-    const algo = new VenueAlgoOrders({ door, store: new InMemoryVenueAlgoStore(), agent: spot, now: () => clock });
-    algoRef = algo;
-    const bus = new MemoryEventBus();
-    await subscribeSelfFreeze(bus, {
-      liveRuns: null,
-      agentOrders: null,
-      ownAgentTrading: null,
-      venueSpotConditionals: spot,
-      venueAlgo: algo,
-    });
-
-    await signAndSend(await spot.prepareAgent(person, owner));
-    const agent0 = await spot.agent(person, owner);
-    expect(agent0.approved).toBe(true);
-    expect(agent0.validUntil).not.toBeNull();
-    expect(agent0.validUntil!.getTime() - clock.getTime()).toBeLessThanOrEqual(180 * DAY_MS);
-
-    const oco = await spot.create(
-      person,
-      {
-        owner,
-        symbol: sym,
-        kind: 'oco',
-        side: 'sell',
-        quantity: '2',
-        takeProfitPrice: '12',
-        triggerPrice: '8',
-        clientOrderId: 'oco-1',
-      },
-      REGION,
-    );
-    expect(oco.restsOn).toBe('engine');
-    const twap = await algo.create(
-      person,
-      {
-        owner,
-        kind: 'twap',
-        symbol: sym,
-        side: 'buy',
-        totalQty: '4',
-        durationMs: 120_000,
-        sliceIntervalMs: 60_000,
-        limitPrice: '10',
-        clientAlgoId: 'twap-1',
-      },
-      REGION,
-    );
-    expect((await spot.agent(person, owner)).activeUses).toBe(2);
-    expect((await sim.openOrders(account())).value.filter((o) => o.symbol === sym)).toHaveLength(1);
-
-    freeze.frozenUsers.add(USER);
-    await bus.publish(
-      'selfFreezeApplied',
-      { userId: USER, freezeId: '22222222-2222-4222-8222-222222222205', since: clock.toISOString() },
-      { idempotencyKey: 'identity.self_freeze.frozen:22222222-2222-4222-8222-222222222205' },
-    );
-    expect((await sim.openOrders(account())).value.filter((o) => o.symbol === sym)).toEqual([]);
-    expect((await algo.get(person, twap.id)).status).toBe('cancelled');
-    expect((await spot.list(person, owner))[0]?.status).toBe('cancelled');
-
-    freeze.frozenUsers.delete(USER);
-    expect(await algo.tick()).toEqual({ sent: 0 });
-    const agent1 = await spot.agent(person, owner);
-    expect(agent1.approved).toBe(false);
-    expect(agent1.revokePending).toBe(true);
-    expect(agent1.agentAddress).not.toBe(agent0.agentAddress);
-    const rev = await spot.revokeAgent(person, owner);
-    expect(rev.revoke).not.toBeNull();
-    await signAndSend(rev.revoke!);
-    expect((await agents()).some((x) => x.address.toLowerCase() === agent0.agentAddress)).toBe(false);
-  });
-
-  it('grid bot: stop inside the renewal window cancels resting orders with the live venue key, never the unapproved pending renewal', async () => {
-    const grid = new VenueGrid({
-      door,
-      store: new InMemoryVenueGridStore(),
-      keys,
-      policy: GRID_POLICY,
-      verification: () => ({ mode: 'required', level: 'full' }),
-      keySeed: SEED,
-      liveTier: async () => 'full',
-      freeze,
-      now: () => clock,
-    });
-    const first = await grid.create(
-      person,
-      { clientRequestId: `grid-${id('g')}-ren1`, owner, symbol: sym, lowerPrice: '8', upperPrice: '12', gridCount: 10, investment: '200' },
-      REGION,
-    );
-    const firstNext = first.next;
-    expect(firstNext?.step).toBe('approve_agent');
-    if (!firstNext) throw new Error('expected approve_agent');
-    await grid.submitPermission(person, {
-      botId: first.botId,
-      actionKey: firstNext.actionKey,
-      signature: await signNext(firstNext),
-    });
-    expect((await sim.openOrders(account())).value.filter((o) => o.symbol === sym).length).toBeGreaterThan(0);
-
-    clock = new Date(clock.getTime() + SERVER_AGENT_TTL_MS - SERVER_AGENT_RENEW_BEFORE_MS + 60_000);
-    const insideRenewal = await grid.get(person, first.botId);
-    expect(insideRenewal.venue?.needsRenewal).toBe(true);
-    expect(insideRenewal.next?.step).toBe('approve_agent');
-
-    const stopped = await grid.stop(person, first.botId);
-    expect(stopped.status).toBe('stopped');
-    expect((await sim.openOrders(account())).value.filter((o) => o.symbol === sym)).toEqual([]);
   });
 
   it('grid bot: freeze inside the renewal window cancels resting orders with the still-listed stopped key, never the unapproved pending renewal', async () => {

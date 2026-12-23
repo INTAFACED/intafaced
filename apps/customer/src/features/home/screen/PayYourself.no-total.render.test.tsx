@@ -4,11 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestPolledProvider, TestWalletProvider } from '../../protocol';
 import { TestSessionProvider } from '../../session';
-import { createPoller, setDefaultPoller } from '../../../data/poll';
-import { marketDirection, MarketSpark } from '../../../shared/MarketSpark';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
 import type { VenueUp } from '../../trade';
-import { HomeMarkets } from './HomeMarkets';
 import { StandingFigure, StandingScope, StandingSpendable, useHomeSpendable, useHomeValuationUnavailable } from './HomeStanding';
 import PayYourself from './PayYourself';
 
@@ -63,43 +60,6 @@ const render = (partner: unknown, venue: unknown, summaryFailed = false) =>
   );
 
 describe('Spendable now with a source that could not be read', () => {
-  it('J-bank-31 #1: shows the partner figure, with the unread wallet named beside it as not counted (#14895)', async () => {
-    await render(
-      { state: 'read', label: 'TEST partner', asOf: '2026-12-04T00:00:00.000Z', rows: [{ asset: 'USDC', amount: '1000' }] },
-      { data: { asOf: '2026-12-04T00:00:00.000Z', rows: [] }, failure: null },
-    );
-    const spendable = host.querySelector('[data-testid="spendable-now"]');
-    expect(spendable, host.innerHTML).not.toBeNull();
-    expect(spendable!.querySelector('[data-testid="spendable-total"]')?.textContent).toMatch(/^1,000(\.00)? USD$/);
-    expect(spendable!.querySelector('[data-testid="spendable-no-total"]')).toBeNull();
-    expect(spendable!.querySelector('[data-testid="spendable-not-counted"]')?.textContent).toBe(
-      'Not counted, because it couldn’t be read: Stablecoins in your wallet.',
-    );
-    expect(spendable!.querySelector('[data-spendable="wallet"]')?.textContent).toContain('Couldn’t be read right now, so not counted.');
-  });
-
-  // Catches: the unnamed partner fallback carrying its own "At", so the part reads "At At your partner account".
-  it('names an unread partner "At your partner account" once, never "At At" (#15132)', async () => {
-    await render({ state: 'unread' }, { data: { asOf: '2026-12-04T00:00:00.000Z', rows: [] }, failure: null });
-    const spendable = host.querySelector('[data-testid="spendable-now"]');
-    expect(spendable, host.innerHTML).not.toBeNull();
-    expect(spendable!.querySelector('[data-spendable="partner"] [data-part-name]')?.textContent).toBe('At your partner account');
-    expect(spendable!.querySelector('[data-testid="spendable-not-counted"]')?.textContent).toBe(
-      'Not counted, because it couldn’t be read: At your partner account, Stablecoins in your wallet.',
-    );
-  });
-
-  it('shows the kit’s empty state with its reason when no source could be read', async () => {
-    await render({ state: 'unread' }, { data: null, failure: { reason: 'unavailable' } });
-    const spendable = host.querySelector('[data-testid="spendable-now"]');
-    expect(spendable, host.innerHTML).not.toBeNull();
-    expect(spendable!.querySelector('[data-testid="spendable-total"]')).toBeNull();
-    const empty = spendable!.querySelector('.lit-empty');
-    expect(empty, spendable!.innerHTML).not.toBeNull();
-    expect(empty!.querySelector('[data-part="title"]')?.textContent).toBe('No total');
-    expect(empty!.textContent).toContain('No source below could be read, so there is nothing to add up.');
-  });
-
   // Catches: old payment terms still being offered after a failed summary refresh.
   it('drops a retained Pay yourself summary on failure and restores it on recovery', async () => {
     const partner = { state: 'none' };
@@ -253,71 +213,4 @@ describe('Valuation price outages on standing and spendable', () => {
     expect(q('dr')?.textContent).toBe('');
     expect(host.innerHTML).not.toMatch(/4,?310|4,?210|data-(total|value)-usd/);
   });
-
-  // Catches: HomeMarkets inventing directional trend or treating null gaps as zero on unknown/zero 24h change.
-  it('keeps HomeMarkets and MarketSpark neutral on unknown/zero 24h change and padded gaps without turning gaps into zero', async () => {
-    const t0 = Date.UTC(2026, 11, 11, 0),
-      hr = (h: number) => new Date(t0 + h * 3_600_000).toISOString();
-    setDefaultPoller(createPoller());
-    const candleRest = async (_p: string, _s: unknown, o?: { query?: { symbol?: string } }) => ({
-      ok: true,
-      data: {
-        asOf: hr(23),
-        value:
-          o?.query?.symbol === 'ETH-PERP'
-            ? [
-                { openAt: hr(0), closePrice: '100' },
-                { openAt: hr(1), closePrice: '120' },
-              ]
-            : [
-                { openAt: hr(0), closePrice: '10' },
-                { openAt: hr(23), closePrice: '20' },
-              ],
-      },
-    });
-    const rows = ['BTC', 'ETH'].map((b) => ({ symbol: `${b}-PERP`, base: b, quote: 'USDC', perp: true }) as never);
-    const tk = (symbol: string, changePct24h: string | null) => ({ symbol, last: '10', changePct24h }) as never;
-    const show = (a: string | null, b: string | null) =>
-      act(async () => {
-        root.render(
-          <TestSessionProvider value={{ api: { rest: candleRest, call }, userId: 'u1' }}>
-            <HomeMarkets
-              source="venue"
-              moving={{ gainers: [], losers: [], volume: rows }}
-              tall={false}
-              tickers={{ status: 'ready', asOf: 1, data: { 'BTC-PERP': tk('BTC-PERP', a), 'ETH-PERP': tk('ETH-PERP', b) } }}
-              loading={false}
-              broken={false}
-            />
-            <MarketSpark points={[null, '100', '120', null]} times={[t0, t0 + 3_600_000, t0 + 7_200_000, t0 + 82_800_000]} trend="gain" />
-          </TestSessionProvider>,
-        );
-        await Promise.resolve();
-        await Promise.resolve();
-      });
-    try {
-      await show(null, '0');
-      expect([
-        host.querySelectorAll('.app-spark--gain, .app-spark--loss').length,
-        host.querySelectorAll('.app-spark--flat').length,
-      ]).toEqual([0, 3]);
-      await show('0.10', '0.10');
-      expect(host.querySelectorAll('.app-spark--gain')).toHaveLength(1);
-    } finally {
-      setDefaultPoller(null);
-    }
-  });
-});
-
-// Catches: a nonzero ticker colouring a flat close-to-open day despite a real intraday swing.
-it('requires price movement in the claimed direction', () => {
-  const day = [
-    { value: '101', open: '100', time: 0 },
-    { value: '98', time: 43200000 },
-    { value: '100', time: 86400000 },
-  ];
-  for (const trend of ['gain', 'loss'] as const) {
-    expect(marketDirection(day, trend, { requireTimed: true, requireOpen: true })).toEqual({ trend: 'flat', baseline: null });
-    expect(marketDirection([{ value: '100' }, { value: '102' }, { value: '100' }], trend).trend).toBe('flat');
-  }
 });

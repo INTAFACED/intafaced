@@ -35,13 +35,13 @@ import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Probl
 import type { Allow } from '../access';
 import { cell } from '../cell';
 import { compare, dec, str, sub, ZERO } from './amounts';
-import { positionIn, readFacts, readSoFar, shifted, type Facts } from './facts';
+import { positionIn, readFacts, readResults, readSoFar, shifted, type Facts } from './facts';
 import { guardsOf } from './guards';
 import { arrived, asHold, became, before, besideWords, closesAll, doesOf, heldBack, nameOf, toldWords, UNSENT } from './holds';
 import { asExchange } from './ends';
 import { reviewMemory } from './moved';
 import { batches, cancelStep, leftovers, stillOpen, type Plan, type Step } from './plan';
-import { answered, isWide, onesOf, planOf, refusal, together, type Turned, type Whole, type Wide } from './plans';
+import { answered, closedAll, isWide, onesOf, planOf, refusal, together, type Turned, type Whole, type Wide } from './plans';
 import { blank, covered, judgeClose, judgeOpen, judgeProtect } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
@@ -56,6 +56,8 @@ const SHARED_MS = 2_500;
 const RATES_MS = 60_000;
 const RATES_AGAIN_MS = 10_000;
 const SUMS_AGAIN_MS = 15_000;
+/** What became of a lost order counts as heard once it stood on a screen for this long: time enough to read it. */
+const HEARD_MS = 3_000;
 
 export interface OrdersDeps {
   /** Asked for each time: a renewed sign-in has a client of its own. */
@@ -124,6 +126,8 @@ const NOT_FILLED = refusal('next.not_filled', 'The price moved before the exchan
 /** What needs to know what the open trade made or lost so far. */
 const SUMMED = new Set<Draft['do']>(['close', 'protect', 'flip']);
 const turnedDown = (why: Refusal): Extract<Sent, { is: 'refused' }> => ({ is: 'refused', refusal: why });
+/** External: how an exchange turns down an order that may only wait, as in "Post only order would have immediately matched". */
+const WOULD_TRADE = /post.only|asked only to rest/i;
 const pause = () => new Promise((resolve) => setTimeout(resolve, 700));
 /** The exchange doesn't know that order any more, or it was over already. */
 const GONE = new Set(['unknown_order', 'order_final']);
@@ -183,6 +187,27 @@ export function createOrders(deps: OrdersDeps) {
   let reviews = 0;
   let fronts = '';
 
+  /** Since when somebody watches what became of lost orders, and what came in while they did. */
+  let watchers = 0;
+  let watchedFrom = Infinity;
+  const onScreen = new Set<string>();
+  const heard = (one: Told) => watchers > 0 && onScreen.has(one.review) && Date.now() - one.at >= HEARD_MS;
+  const toldLive: Live<readonly Told[]> = {
+    read: told.read,
+    watch(onChange) {
+      if (watchers === 0) watchedFrom = Date.now();
+      watchers += 1;
+      const stop = told.watch(onChange);
+      return () => {
+        stop();
+        watchers -= 1;
+        if (watchers > 0) return;
+        watchedFrom = Infinity;
+        onScreen.clear();
+      };
+    },
+  };
+
   const book = (): HoldBook | null => {
     const { owner } = acting();
     return owner ? holdBook(owner, box) : null;
@@ -192,6 +217,7 @@ export function createOrders(deps: OrdersDeps) {
     const at = Date.now();
     try {
       holds.set({ is: 'known', value: (mine?.list() ?? []).map(asHold), at });
+      for (const one of mine?.told() ?? []) if (one.at >= watchedFrom && !globalThis.document?.hidden) onScreen.add(one.review);
       told.set({ is: 'known', value: (mine?.told() ?? []).map((one) => ({ ...one, words: toldWords(one) })), at });
     } catch {
       holds.set({ is: 'unknown', why: UNREADABLE.words });
@@ -401,8 +427,10 @@ export function createOrders(deps: OrdersDeps) {
       const mine = book();
       const held = all ? null : mine?.of(market);
       if (held) return no(heldBack(held));
-      // It was lost, and it did arrive: said once before the same goes out again.
-      const late = all || does === 'other' ? null : mine?.unsaid('next', { market, does, review: '' });
+      // It was lost, and it did arrive: said once before the same goes out again, here or by a screen that showed it.
+      const unsaid = () => (all || does === 'other' ? null : mine?.unsaid('next', { market, does, review: '' }));
+      let late = unsaid();
+      while (late && heard(late)) late = unsaid();
       if (late) {
         tellHolds();
         return no(arrived(late));
@@ -552,12 +580,18 @@ export function createOrders(deps: OrdersDeps) {
         ),
       ),
     );
-    return wide
-      ? answered(
-          each.map((one) => one.plan),
-          answers,
-        )
-      : answers[0]!;
+    if (!wide) return answers[0]!;
+    const closes = each.flatMap(({ plan }, i) => {
+      const answer = answers[i]!;
+      return answer.result === 'accepted' && closedAll(plan, answer) ? [{ market: plan.market, orders: answer.orders }] : [];
+    });
+    // Without it a figure is missing, never the answer.
+    const results = closes.length > 0 ? await readResults(venue(), each[0]!.owner, closes).catch(() => null) : null;
+    return answered(
+      each.map((one) => one.plan),
+      answers,
+      results,
+    );
   }
 
   const old = (reviewed: Reviewed) =>
@@ -863,6 +897,13 @@ export function createOrders(deps: OrdersDeps) {
     });
     const answer = withExits ? entryAnswer(result) : result;
     const entry = taken(answer);
+    if (entry.is === 'refused' && intent.timeInForce === 'ALO' && WOULD_TRADE.test(entry.refusal.words))
+      return turnedDown(
+        refusal(
+          'next.post_would_trade',
+          `The price moved, so at ${shown(intent.price)} it would have traded at once. It is post only, so the exchange turned it down.`,
+        ),
+      );
     if (entry.is !== 'taken') return entry;
     const market = facts.market.symbol;
     const part = (text: string, state: Part['state']): Part => ({ market, words: text, state });
@@ -1100,7 +1141,7 @@ export function createOrders(deps: OrdersDeps) {
       review(asked).catch(() => ({ refused: 'next.failed', words: 'That went wrong. Nothing was sent.' })),
     send,
     holds: holds as Live<readonly Hold[]>,
-    told: told as Live<readonly Told[]>,
+    told: toldLive,
     looks: looks as Live<number>,
     /** Every stop and target on one market's position, with what it is worth now. Unknown is never "no stop". */
     guards,

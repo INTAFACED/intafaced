@@ -1,5 +1,12 @@
 /** How long the account would have lasted in the past, now and with a draft: the same count as in today's review. */
-import { accountKey, inTime, readLasts, type AccountRead, type OrderAsked } from '../../features/trade/screen/futures/account-lasts-read';
+import {
+  accountKey,
+  inTime,
+  LINE_WITHIN_MS,
+  readLasts,
+  type AccountRead,
+  type OrderAsked,
+} from '../../features/trade/screen/futures/account-lasts-read';
 import type { Replayed } from '../../features/trade/screen/futures/account-replay';
 import type { VenueApi, VenueOrder } from '../../features/trade/venue-api';
 import { dec, ZERO } from '../../data/decimal';
@@ -25,8 +32,8 @@ const AGAIN_MS = 60_000;
 const FAILED_MS = 10_000;
 /** After this the prices are others, and an old answer is no answer. */
 const OLD_MS = 180_000;
-/** A review is asked once for this line, so it opens this much later at most while the count is under way. */
-const HELD_MS = 1_000;
+/** A review is asked once for this line, so it opens this much later at most while the count is under way: as long as today's review waits. */
+const HELD_MS = LINE_WITHIN_MS;
 
 /** The exchange writes an exit on a whole position with size 0. */
 function sized({ positions, openOrders, ...rest }: Counted): Counted {
@@ -98,9 +105,24 @@ export function createLasts({ venue, account, preview, setting }: LastsDeps) {
     return done;
   }
 
+  /** Most of the first count is reading the past, so that begins with the first draft in a market, before it has a size. */
+  let ahead = '';
+  function readAhead({ owner, positions, openOrders, markets }: Counted, market: MarketId): void {
+    const key = [owner, market, ...positions.map((one) => one.symbol)].join(' ');
+    if (key === ahead) return;
+    ahead = key;
+    const order = {
+      intent: { symbol: market, side: 'buy', reduceOnly: false },
+      amount: '0',
+      terms: { marginMode: 'cross', leverageBps: 0 },
+    } as const;
+    // Stopped from the start: it keeps the days for the next count, and counts nothing itself.
+    void readLasts(venue(), owner, { positions, openOrders, markets }, null, order, AbortSignal.abort()).catch(() => undefined);
+  }
+
   return {
     count,
-    /** A review with the count beside it. The count never decides whether a review opens, and holds it up for a second at most. */
+    /** A review with the count beside it. The count never decides whether a review opens, and holds it up for two seconds at most. */
     async beside<T extends object>(draft: Draft, review: Promise<T>): Promise<T> {
       const counted = count(draft).catch(() => undefined);
       const answer = await review;
@@ -114,6 +136,7 @@ export function createLasts({ venue, account, preview, setting }: LastsDeps) {
     soon(draft: Draft): void {
       const read = account();
       if (!read || !opens(draft)) return;
+      readAhead(read, draft.market);
       const key = keyOf(draft, sized(read));
       const wait = kept?.key === key && Date.now() - kept.at < (kept.lasts ? AGAIN_MS : FAILED_MS);
       if (wait || going?.key === key || settling?.key === key) return;

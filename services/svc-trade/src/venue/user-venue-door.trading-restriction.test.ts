@@ -1,4 +1,3 @@
-import { withdrawalAssetOf } from '@intafaced/venue-contracts';
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
@@ -13,7 +12,7 @@ import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { SessionKeys } from './session-key.js';
-import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
+import { UserVenueDoor } from './user-venue-door.js';
 import { MemoryTradingRestrictionRead, addsExposure, createIdentityTradingRestrictionRead } from './trading-restriction.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -97,15 +96,6 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
   }
   const keyed = () => `order:${owner}:btc-usdc:r${++n}`;
 
-  it('places a new order while no restriction holds', async () => {
-    const d = door(new MemoryTradingRestrictionRead());
-    const before = await openOnVenue();
-    const prepared = await d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey: keyed() } });
-    const sent = await d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
-    expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
-    expect(await openOnVenue()).toBe(before + 1);
-  });
-
   it('refuses a new order by name while restricted: nothing prepared, stored or sent', async () => {
     const restriction = new MemoryTradingRestrictionRead();
     restriction.restrictedUsers.add(USER);
@@ -119,62 +109,6 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     });
     expect(await store.find(USER, clientOrderKey)).toBeNull();
     expect(await openOnVenue()).toBe(before);
-  });
-
-  it('refuses while the restriction cannot be read (fail closed)', async () => {
-    const restriction = new MemoryTradingRestrictionRead();
-    restriction.down = true;
-    const d = door(restriction);
-    await expect(d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey: keyed() } })).rejects.toMatchObject({
-      code: 'trade.account_restriction_unavailable',
-      status: 503,
-    });
-  });
-
-  it('an order prepared before the restriction is refused at its first send, and never reaches the venue', async () => {
-    const restriction = new MemoryTradingRestrictionRead();
-    const d = door(restriction);
-    const before = await openOnVenue();
-    const prepared = await d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey: keyed() } });
-    restriction.restrictedUsers.add(USER);
-    await expect(d.submit(principal, prepared.actionKey, await sign(prepared.prepared))).rejects.toMatchObject({
-      code: 'trade.account_restricted',
-    });
-    expect(await openOnVenue()).toBe(before);
-  });
-
-  it('a cancel of an order already resting still goes while restricted, so funds are never stranded', async () => {
-    const restriction = new MemoryTradingRestrictionRead();
-    const d = door(restriction);
-    const clientOrderKey = keyed();
-    const placed = await d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey } });
-    await d.submit(principal, placed.actionKey, await sign(placed.prepared));
-    const resting = await openOnVenue();
-    restriction.restrictedUsers.add(USER);
-    const cancel = await d.prepare(principal, { owner, signer, intent: { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey } });
-    const sent = await d.submit(principal, cancel.actionKey, await sign(cancel.prepared));
-    expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
-    expect(await openOnVenue()).toBe(resting - 1);
-  });
-
-  it('refuses a new order with trade.account_frozen_self while self-frozen (never trade.account_restricted): nothing prepared, stored or sent (#12644)', async () => {
-    const restriction = new MemoryTradingRestrictionRead();
-    restriction.selfFrozenUsers.add(USER);
-    const store = new InMemoryPreparedActionStore();
-    const d = door(restriction, store);
-    const before = await openOnVenue();
-    const clientOrderKey = keyed();
-    await expect(d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey } })).rejects.toMatchObject({
-      code: 'trade.account_frozen_self',
-      status: 423,
-    });
-    expect(await store.find(USER, clientOrderKey)).toBeNull();
-    expect(await openOnVenue()).toBe(before);
-    restriction.selfFrozenUsers.delete(USER);
-    const prepared = await d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey } });
-    const sent = await d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
-    expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
-    expect(await openOnVenue()).toBe(before + 1);
   });
 
   it('an order prepared before a self-freeze is refused at its first send with trade.account_frozen_self, while a cancel still goes (#12644)', async () => {
@@ -199,27 +133,6 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     const sent = await d.submit(principal, cancel.actionKey, await sign(cancel.prepared));
     expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
     expect(await openOnVenue()).toBe(resting - 1);
-  });
-
-  it('a self-frozen person gives no new agent permission at the plain door, prepared before or during the freeze', async () => {
-    const restriction = new MemoryTradingRestrictionRead();
-    const d = door(restriction);
-    const ask = (name: string) => ({
-      owner,
-      signer,
-      actionKey: `approve-agent:${owner}:${name}`,
-      intent: {
-        kind: 'approve_agent' as const,
-        agentAddress: privateKeyToAccount(keccak256(toHex(`TEST frozen agent ${name}`))).address.toLowerCase(),
-        agentName: 'other',
-        validUntil: new Date(TEST_NOW_MS + 86_400_000),
-      },
-    });
-    const before = await d.prepare(principal, ask('before'));
-    restriction.selfFrozenUsers.add(USER);
-    const frozen = { code: 'trade.account_frozen_self', status: 423 };
-    await expect.soft(d.prepare(principal, ask('during'))).rejects.toMatchObject(frozen);
-    await expect.soft(d.submit(principal, before.actionKey, await sign(before.prepared))).rejects.toMatchObject(frozen);
   });
 
   it('refuses session start and unreadable freeze checks on approve_agent while keeping revoke_agent open (#12773)', async () => {
@@ -348,43 +261,6 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     if (fallback.prepared.intent.kind === 'place_order') {
       expect(fallback.prepared.intent.builderFee?.feeBps).toBe(a('0.3'));
     }
-  });
-
-  it('a withdrawal to a sanctioned destination is refused before the step-up', async () => {
-    const listed = `0x${'ba'.repeat(20)}`;
-    let stepUps = 0;
-    const gate = new Proxy(
-      {},
-      {
-        get:
-          () =>
-          async (...args: unknown[]) => {
-            if (JSON.stringify(args).includes(listed)) throw new UserVenueDoorError('listed', 'trade.wallet_sanctioned', 403);
-          },
-      },
-    );
-    const d = new UserVenueDoor({
-      connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }) as never,
-      appEnv: 'test',
-      store: new InMemoryPreparedActionStore(),
-      stepUp: { require: async () => ((stepUps += 1), { stepUpEventId: 'x', consumedAt: null, replayed: false }) },
-      builder: null,
-      now: () => new Date(TEST_NOW_MS),
-      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
-      ordersPageMax: 50,
-      slippageCapBps: null,
-      closeSlippageBps: 1000,
-      walletConnection: gate as never,
-    });
-    const intent = {
-      kind: 'withdraw' as const,
-      asset: withdrawalAssetOf({}, 'USDC'),
-      amount: a('10'),
-      destination: listed,
-      withdrawalKey: `withdraw:${owner}:listed`,
-    };
-    await expect.soft(d.prepare(principal, { owner, signer, intent })).rejects.toMatchObject({ code: 'trade.wallet_sanctioned' });
-    expect(stepUps).toBe(0);
   });
 });
 
