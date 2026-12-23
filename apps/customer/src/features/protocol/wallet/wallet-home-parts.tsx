@@ -46,11 +46,11 @@ import { accountLinkOf } from '../venue-wallet/AccountLink';
 import { useConnects } from '../venue-wallet/connect-wallet';
 import { depositCoin } from '../venue-wallet/venue-account-api';
 import { createVenueWalletApi } from '../venue-wallet/venue-wallet-api';
-import type { walletCopy } from './copy';
+import { walletCopy } from './copy';
 import { shortAddress } from './eip1193';
 import { receivePayload } from './transfer';
 import type { WalletAddress } from './use-wallet-address';
-import type { Held, HeldRow, WalletMove, WalletMoves } from './wallet-home-data';
+import type { Held, HeldRow, ReceiveOn, WalletMove, WalletMoves } from './wallet-home-data';
 import type { useWallet } from './WalletProvider';
 
 export type WalletT = ReturnType<typeof walletCopy.forLocale>['t'];
@@ -387,7 +387,29 @@ export function OnItsWay({ moves, t }: { moves: WalletMoves; t: WalletT }) {
   );
 }
 
-export function ReceivePanel({ address, chainId, coin, t }: { address: string; chainId: number; coin: string; t: WalletT }) {
+/** Which coin to send on which network, a line for each. */
+export function ReceiveLines({ receives, draw }: { receives: readonly ReceiveOn[]; draw: (key: string, line: string) => ReactNode }) {
+  const { t, languageFor } = walletCopy.useCopy();
+  const or = new Intl.ListFormat(languageFor('homeSend'), { type: 'disjunction' });
+  return (
+    <>
+      {receives.map(({ chainId, network, coins }) => draw(String(chainId), t('homeSend', { coins: or.format(coins), network })))}
+      {draw('else', t('homeElse'))}
+    </>
+  );
+}
+
+export function ReceivePanel({
+  address,
+  chainId,
+  receives,
+  t,
+}: {
+  address: string;
+  chainId: number;
+  receives: readonly ReceiveOn[];
+  t: WalletT;
+}) {
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   const copy = () => {
     if (!navigator.clipboard) return setCopied('failed');
@@ -408,8 +430,8 @@ export function ReceivePanel({ address, chainId, coin, t }: { address: string; c
         {(code) => <QrBox code={code} address={address} label={t('receiveAddress')} keys={key} />}
       </AddressCode>
       {copied === 'failed' && <ErrLine>{t('receiveCopyFailed')}</ErrLine>}
-      <PLine>{t('homeWarning', { coin, network: networkLabel(chainId).name })}</PLine>
-      <BetaMoney chainId={chainId} className="app-pline" />
+      <ReceiveLines receives={receives} draw={(key, line) => <PLine key={key}>{line}</PLine>} />
+      <BetaMoney chainId={receives.map((on) => on.chainId)} className="app-pline" />
     </Panel>
   );
 }

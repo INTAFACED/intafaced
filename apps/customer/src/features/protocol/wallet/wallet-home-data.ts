@@ -1,23 +1,25 @@
 import { useMemo } from 'react';
 import { formatAmount, mul, parseAmount, sum } from '@intafaced/money-math';
 import { BANK_CARDS_LIST } from '@intafaced/contracts/bank-cards-procedures';
-import type { VenueDeposit, VenueWithdrawal } from '@intafaced/contracts/protocol-venue-account';
+import type { VenueDeposit, VenueWithdrawal, VenueWithdrawalNetwork } from '@intafaced/contracts/protocol-venue-account';
 import { useResource } from '../../../shared/resource';
 import {
   venueLines,
   walletHoldings,
   walletRowKey,
+  walletTokens,
   useStanding,
   useWalletTransfers,
   venueWithdrawalLines,
   type SourceLine,
   type WalletNetwork,
 } from '../../money';
+import { marketName } from '../../../data';
 import { useApi, useSession } from '../../session';
 import { venueApi, type VenueFill, type VenueUp } from '../../trade';
 import { networkLabel } from '../blockers';
 import { createVenueAccountApi, depositCoin, type VenueDepositRoute } from '../venue-wallet/venue-account-api';
-import { nativeCurrency } from './transfer';
+import { nativeCurrency, sameAddress, tokenLabel } from './transfer';
 import { usePolled } from './use-polled';
 
 const MOVES_EVERY_MS = 5_000;
@@ -130,6 +132,44 @@ function heldOf(
   };
 }
 
+/** One network Receive may name, and the coins to send there. */
+export interface ReceiveOn {
+  chainId: number;
+  network: string;
+  coins: string[];
+}
+
+/**
+ * What can be sent to this wallet so that it shows up here: on each network its own coin and the venue's, which are always read there,
+ * then what the wallet holds there. Anyone can open a pool with a token of any name, so a pool's token is named only once it is held,
+ * and with its contract when another coin has that name. A network nothing here can read is left out, except the venue's: the app
+ * offers to switch to it.
+ */
+export function receivesOn(
+  networks: readonly WalletNetwork[],
+  deposit: VenueDepositRoute | null,
+  payouts?: readonly VenueWithdrawalNetwork[],
+): ReceiveOn[] {
+  return networks
+    .filter(({ asked }, at) => at === 0 || asked)
+    .map(({ chainId, name, data }) => {
+      const ours = walletTokens(nativeCurrency(chainId), { status: 'failed' }, { chainId, deposit, payouts }) ?? [];
+      const first = [...ours.filter(({ address }) => address !== null), ...ours.filter(({ address }) => address === null)];
+      const named = (symbol: string, address: string | null) => ({ address: address ?? '', name: marketName(symbol) });
+      const known = first.map(({ symbol, address }) => named(symbol, address));
+      const held = (data?.ok ? data.rows : [])
+        .filter(({ token }) => token !== null && !ours.some(({ address }) => sameAddress(address, token)))
+        .map(({ symbol, token }) => named(symbol, token));
+      const all = [...known, ...held];
+      return {
+        chainId,
+        network: name,
+        coins: [...new Set([...known.map((coin) => coin.name), ...held.map((coin) => tokenLabel(coin, all))])],
+      };
+    })
+    .filter(({ coins }) => coins.length > 0);
+}
+
 function usePerpBid(asset: string, venueOn: boolean): string | null {
   const { api } = useSession();
   const read = usePolled(
@@ -159,9 +199,11 @@ export function useWalletHeld(address: string, chainId: number, venue: VenueUp |
   const valued = standing.parts.find((part) => part.id === 'wallet')?.rows ?? [];
   const gasBid = usePerpBid(nativeCurrency(chainId)?.symbol ?? 'ETH', venue !== null);
   const held = heldOf(networks, deposit, valued, gasBid);
+  const receives = receivesOn(networks, deposit, venue?.withdrawalNetworks);
   const trading = standing.parts.find((part) => part.id === 'venue');
   return {
     held,
+    receives,
     reload: reloadWallet,
     partner,
     spendingUsd: standing.parts.find((part) => part.id === 'partner')?.valueUsd ?? null,
