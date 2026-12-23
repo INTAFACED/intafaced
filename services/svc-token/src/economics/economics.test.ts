@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_AMOUNT, MoneyError, formatAmount, parseAmount as amt } from '@intafaced/ledger-client';
-import { DEFAULT_FEE_DISCOUNT_SCHEDULE, MAX_FEE_DISCOUNT_BPS, STAKE_TIERS, accessTierFor, feeDiscountBps, isUnlocked } from './staking.js';
+import {
+  DEFAULT_FEE_DISCOUNT_SCHEDULE,
+  MAX_FEE_DISCOUNT_BPS,
+  STAKE_TIERS,
+  accessTierFor,
+  feeDiscountBps,
+  feeDiscountScheduleBlank,
+  isUnlocked,
+} from './staking.js';
 
 const WEI = 1n;
 
@@ -20,6 +28,12 @@ describe('staking — fee discount schedule', () => {
 
   it('rejects a negative stake', () => {
     expect(() => feeDiscountBps(-WEI, SEED)).toThrow(RangeError);
+  });
+
+  // Catches: a damaged schedule read as one nobody has set yet, so the stake is served as if all were well. The mint
+  // test that noticed it left with #16684.
+  it('takes only an empty object for a schedule that is not set, never a list or a number', () => {
+    expect([null, {}, [], 5, 'x'].map(feeDiscountScheduleBlank)).toEqual([true, true, false, false, false]);
   });
 });
 

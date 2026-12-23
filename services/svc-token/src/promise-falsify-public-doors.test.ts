@@ -11,7 +11,8 @@ import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafa
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger, formatAmount, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
-import { createTokenRouter } from './router.js';
+import { stubApprovalConsumer } from './action-approval-consume.js';
+import { createTokenRouter, type TokenRouterOptions } from './router.js';
 import { TokenService } from './token-service.js';
 import { tokenLedgerOver } from './ledger-client.js';
 
@@ -93,9 +94,9 @@ describe('D26-P2-01g public doors PG-hard', () => {
     } as Principal;
   }
 
-  function caller(p: Principal = principal()) {
+  function caller(p: Principal = principal(), doors: TokenRouterOptions = {}) {
     const raw = encodePrincipal(p);
-    return createTokenRouter(token).createCaller(
+    return createTokenRouter(token, doors).createCaller(
       edgeContext({
         headers: {
           'x-intafaced-principal': raw,
@@ -251,6 +252,38 @@ describe('D26-P2-01g public doors PG-hard', () => {
         SELECT status FROM token.stakes WHERE id = ${opened.id}
       `;
       expect(row?.status).toBe('active');
+    });
+  });
+
+  describe('the fee discount takes two founders', () => {
+    // Catches: a discount one person sets alone, a missing approval answered as a crash, and an approval that is never
+    // asked for or never accepted. The buyback and payout doors that went through the same approval left with #16684.
+    it('refuses without an approval and with the same person twice, and stores it with a second founder', async () => {
+      const [first, second] = ['33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444'] as const;
+      const founder = principal({ sub: first, userId: first, scopes: ['admin:read', 'admin:write'] });
+      const schedule = {
+        basis: 'staked' as const,
+        tiers: [
+          { minStake: '0', discountBps: 0 },
+          { minStake: '1000', discountBps: 100 },
+        ],
+      };
+      const before = await token.feeDiscountScheduleRow();
+      const change = { schedule, expectedVersion: before.version };
+      const approved = { ...change, approvalId: randomUUID(), operationId: 'fee-discount-1' };
+
+      const refused = { code: 'PRECONDITION_FAILED' };
+      await expect(caller(founder, { approvals: stubApprovalConsumer(second) }).feeDiscount.publish(change)).rejects.toMatchObject(refused);
+      await expect(caller(founder).feeDiscount.publish(approved)).rejects.toMatchObject(refused);
+      await expect(caller(founder, { approvals: stubApprovalConsumer(first) }).feeDiscount.publish(approved)).rejects.toMatchObject(
+        refused,
+      );
+      expect(await token.feeDiscountScheduleRow()).toEqual(before);
+
+      const stored = await caller(founder, { approvals: stubApprovalConsumer(second) }).feeDiscount.publish(approved);
+      expect(stored).toMatchObject({ schedule, previousVersion: before.version, confirmOperatorId: second });
+      expect(await token.feeDiscountScheduleRow()).toMatchObject({ version: stored.version });
+      await sql`UPDATE token.token_params SET fee_discount_schedule = NULL WHERE id = true`;
     });
   });
 

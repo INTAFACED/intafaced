@@ -191,6 +191,17 @@ describe('svc-token money PG-hard', () => {
       expect(rows[0]).toMatchObject({ id: stake.id, status: 'active', tier: 'm12' });
     });
 
+    // Catches: a stake booked in IFC although the service is set to another asset. Only the minting tests, which left
+    // with #16684, ran the service on another asset.
+    it('books the stake in the asset the service is set to', async () => {
+      const other = new TokenService(sql, tokenLedgerOver(ledger), bus, { ...options, assetId: 'USDT' });
+      await ledger.post(recipes.deposit({ userId: USER_A, assetId: 'USDT', amount: amt('10'), rail: 'test', railRef: 'other-asset' }));
+      await other.stake({ userId: USER_A, amount: amt('10'), tier: 'flex', stakeId: crypto.randomUUID() });
+
+      const staked = (await ledger.balances('user', USER_A)).filter((b) => b.account.kind === 'stake');
+      expect(staked.map((b) => [b.account.assetId, formatAmount(b.amount)])).toEqual([['USDT', '10']]);
+    });
+
     // Catches: a stake row nobody funded counting as a stake, because its status was left out of the insert.
     it('a row inserted without a status is pending, and gives its owner no stake', async () => {
       await sql`INSERT INTO token.stakes (user_id, amount, tier, multiplier_bps) VALUES (${USER_A}, 1000, 'flex', 10000)`;
