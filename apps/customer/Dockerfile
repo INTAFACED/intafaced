@@ -16,8 +16,6 @@ COPY tooling/scripts/local-jobs.mjs tooling/scripts/local-jobs.d.mts ./tooling/s
 COPY tooling/vitest/budget.mjs tooling/vitest/budget.d.mts tooling/vitest/timed-shard.mjs ./tooling/vitest/
 COPY tooling/ci/test-results-reporter.mjs ./tooling/ci/
 RUN pnpm install --frozen-lockfile --filter '@intafaced/customer...'
-ARG VITE_TEAM_URL
-ENV VITE_TEAM_URL=$VITE_TEAM_URL
 # Blank or test: a test-money build, whose page carries the TEST banner. real: a real-money build, which has none.
 ARG VITE_MONEY
 ENV VITE_MONEY=$VITE_MONEY
