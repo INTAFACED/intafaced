@@ -14,6 +14,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { BOX_HISTORY_KEEP_MS, BOX_WEIGHT_BUDGET, type VenueLane } from './budget.js';
 import {
+  HL_TESTNET_BRIDGE_PAYS,
   PERP_COLLATERAL_ASSET,
   type FetchLike,
   type HyperliquidNonceSource,
@@ -33,13 +34,13 @@ export const HL_TESTNET_WALLET_CHAIN_ID = 421_614;
  */
 export const HL_TESTNET_DEPOSIT_ROUTE: UserVenueDepositRoute = {
   chainId: HL_TESTNET_WALLET_CHAIN_ID,
-  token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
-  tokenDecimals: 6,
+  token: HL_TESTNET_BRIDGE_PAYS.token,
+  tokenDecimals: HL_TESTNET_BRIDGE_PAYS.tokenDecimals,
   address: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89',
   asset: PERP_COLLATERAL_ASSET,
   minimum: '5',
   confirmations: null,
-  network: 'Arbitrum Sepolia',
+  network: HL_TESTNET_BRIDGE_PAYS.network,
   warning: null,
   credits: 'sender',
   arrivalSeconds: 60,
@@ -309,6 +310,7 @@ export interface StartHyperliquidVenueOptions {
   readonly betaPosture?: string | null;
   readonly fetch?: FetchLike;
   readonly live?: boolean;
+  readonly fastWithdrawals?: boolean;
   readonly source?: ReplaySource;
   readonly clock?: () => Date;
   readonly nonceSource?: HyperliquidNonceSource;
@@ -329,6 +331,10 @@ export async function startHyperliquidVenueServer(
     betaPosture: opts.betaPosture ?? null,
     walletChainId: HL_TESTNET_WALLET_CHAIN_ID,
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    // A recorded venue holds no recording of the other networks, so it offers only the bridge's own withdrawal.
+    ...((opts.fastWithdrawals ?? !opts.fetch)
+      ? { fastWithdrawals: (url: string, init: Parameters<FetchLike>[1]) => globalThis.fetch(url, init) }
+      : {}),
     ...((opts.live ?? !opts.fetch)
       ? {
           shareReads: true,

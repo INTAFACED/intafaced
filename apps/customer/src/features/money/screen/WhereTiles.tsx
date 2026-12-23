@@ -72,7 +72,7 @@ export function WhereTiles({
   const held = useMemo(() => walletHoldings(wallet), [wallet]);
   const walletMissing = held.state === 'read' ? [...held.missing, ...held.elsewhere] : [];
   const walletRows = held.state === 'read' && (held.rows.length > 0 || held.missing.length === 0) ? held.rows : null;
-  const outgoing = useMemo(() => pendingWithdrawals(withdrawals), [withdrawals]);
+  const outgoing = useMemo(() => pendingWithdrawals(withdrawals).filter((w) => !w.unanswered), [withdrawals]);
   const tiles = useMemo(() => {
     const out = outgoing.map((w) => ({ asset: w.asset, amount: w.amount }));
     const prices = new Map<string, string>();

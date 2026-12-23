@@ -8,6 +8,9 @@ import {
   retryAsk,
   sendVenueWithdrawal,
   withdrawKey,
+  withdrawWays,
+  arrivesOf,
+  defaultWay,
   type WithdrawAsk,
 } from './move-flow';
 
@@ -18,6 +21,7 @@ const ASK: WithdrawAsk = {
   amount: '25',
   destination: OWNER,
   key: withdrawKey(OWNER, 1762678800000),
+  way: withdrawWays(null)[0]!,
 };
 const PREPARED = {
   ok: true as const,
@@ -137,7 +141,13 @@ describe('following', () => {
     vi.setSystemTime(1762678800000);
   });
   afterEach(() => vi.useRealTimers());
-  const opts = (onRecord = vi.fn()) => ({ pause: async () => {}, every: 1, until: Number.MAX_SAFE_INTEGER, alive: () => true, onRecord });
+  const opts = (onRecord = vi.fn()) => ({
+    pause: async () => {},
+    every: () => 1,
+    until: Number.MAX_SAFE_INTEGER,
+    alive: () => true,
+    onRecord,
+  });
 
   // Catches: a follow loop that stops early, runs past the sheet closing or its deadline, or misses a deposit whose hash differs in case, so the receipt shows a wrong or no record; timing and case are invisible to types and untested elsewhere.
   it('follows a withdrawal and a deposit to their records, stopping on settle, close or deadline', async () => {
@@ -173,7 +183,7 @@ describe('following', () => {
       ];
       const read = vi.fn(async () => lists.shift() as never);
       const onRecord = vi.fn();
-      const last = await followDeposit(read, '0xAbC', opts(onRecord));
+      const last = await followDeposit(read, '0xAbC', { ...opts(onRecord), every: 1 });
       expect(last).toMatchObject({ status: 'credited' });
       expect(read).toHaveBeenCalledTimes(4);
       expect(onRecord).toHaveBeenCalledTimes(2);
@@ -189,5 +199,66 @@ describe('receiptFees', () => {
     const record = { fee: { known: false as const }, networkFee: { known: true as const, value: '1.5' } };
     expect(feeRow(receiptFees(record, terms))).toEqual({ label: 'network', amount: '1.5' });
     expect(feeRow(receiptFees(null, null))).toEqual({ label: 'network', amount: null });
+  });
+});
+
+describe('the ways out of the trading account (#16523)', () => {
+  const ARBITRUM = 421614;
+  const BASE = 84532;
+  const token = `0x${'ab'.repeat(20)}`;
+  const fast = (chainId: number, network: string, openingFee = '0') => ({
+    chainId,
+    network,
+    token,
+    tokenDecimals: 6,
+    networkFee: '0.2',
+    openingFee,
+    sendFee: '0.01',
+    arrivalSeconds: 10,
+  });
+  const terms = (open: ReturnType<typeof fast>[]) => ({
+    asset: 'USDC',
+    fee: { known: false as const },
+    networkFee: { known: true as const, value: '1' },
+    arrivalSeconds: 300,
+    arrivesOn: { chainId: ARBITRUM, network: 'Arbitrum Sepolia', token, tokenDecimals: 6 },
+    fast: open,
+  });
+  const shows = () => false;
+  const phantom = (chainId: number) => chainId === ARBITRUM;
+
+  // Catches: money sent by default to a network its owner can't see, or to another network than the one they know while the usual one is only slower.
+  it('takes the fast way on the venue’s own network, the standing one when that is closed, and one the wallet shows when it hides both', () => {
+    const both = withdrawWays(terms([fast(ARBITRUM, 'Arbitrum Sepolia'), fast(BASE, 'Base Sepolia')]));
+    expect(defaultWay(both, shows).id).toBe(String(ARBITRUM));
+    expect(defaultWay(both, phantom).id).toBe(String(BASE));
+    const baseOnly = withdrawWays(terms([fast(BASE, 'Base Sepolia')]));
+    expect(defaultWay(baseOnly, shows).id).toBe('standing');
+    expect(defaultWay(baseOnly, phantom).id).toBe(String(BASE));
+    const none = withdrawWays(terms([]));
+    expect(defaultWay(none, shows)).toMatchObject({ id: 'standing', arrivalSeconds: 300, fees: { networkFee: { value: '1' } } });
+    expect(defaultWay(none, shows).route).toBeUndefined();
+    expect(defaultWay(none, phantom).id).toBe('standing');
+  });
+
+  // Catches: the one-time dollar left out of what the account pays, and a way that leaves nothing to arrive.
+  it('counts the one-time fee on top of the amount, the network fee out of it, and says when nothing would arrive', () => {
+    const [way] = withdrawWays(terms([fast(ARBITRUM, 'Arbitrum Sepolia', '1')]));
+    expect(way).toMatchObject({ openingFee: '1', sendFee: '0.01', fees: { fee: { known: true, value: '1.01' } } });
+    expect(way!.route).toEqual({ chainId: ARBITRUM, networkFee: '0.2', openingFee: '1' });
+    expect(arrivesOf('2', way!.fees)).toBe('1.8');
+    expect(arrivesOf('0.2', way!.fees)).toBeNull();
+  });
+
+  // Catches: the fees a person confirmed not reaching the server, which then can't refuse a route that became dearer.
+  it('asks for the way with the fees the review showed, and names none for the standing one', async () => {
+    const accepted = outcome({ definite: true, accepted: true });
+    const [way, standing] = withdrawWays(terms([fast(ARBITRUM, 'Arbitrum Sepolia')]));
+    const quick = venue(PREPARED, accepted);
+    await sendVenueWithdrawal(quick, signed, { ...ASK, way: way! }, 'stepup:1');
+    expect(quick.prepareWithdrawal.mock.calls[0]![0]).toMatchObject({ route: { chainId: ARBITRUM, networkFee: '0.2', openingFee: '0' } });
+    const slow = venue(PREPARED, accepted);
+    await sendVenueWithdrawal(slow, signed, { ...ASK, way: standing! }, 'stepup:1');
+    expect(slow.prepareWithdrawal.mock.calls[0]![0]).not.toHaveProperty('route');
   });
 });

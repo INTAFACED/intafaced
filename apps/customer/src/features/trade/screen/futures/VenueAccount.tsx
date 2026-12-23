@@ -7,7 +7,7 @@ import { useVenueRead } from '../../venue/shared-read';
 import type { VenueFeeRates, VenueMarket, VenueOtherFee, VenuePublicFees, VenueUp } from '../../venue-api';
 import { isNotOffered } from '../../venue-api';
 import { ReadProblem, useVenueApi } from '../../venue/VenueKit';
-import { bpsToPercent, rateShown } from '../../venue/fee-rates';
+import { bpsToPercent, perpetualsDiffer, rateShown } from '../../venue/fee-rates';
 import { VenueTierView } from '../../../public';
 import { venueAccountCopy } from './venue-account-copy';
 import { billsOf, type VenueBill } from './venue-account-logic';
@@ -105,6 +105,7 @@ function FeesPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
                       <span data-cell="taker" data-value={rates.takerFeeBps.known ? rates.takerFeeBps.value : ''}>
                         <Rate bps={rates.takerFeeBps} t={t} />
                       </span>
+                      {family === 'perpetual' && fees.data && perpetualsDiffer(fees.data.value) ? `. ${t('Own rate markets')}` : null}
                     </>
                   ) : (
                     t('Your rates per market', { family: label })
