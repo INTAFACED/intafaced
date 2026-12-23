@@ -72,6 +72,7 @@ const mount = (session: SessionSigning | null, owner: string | null = OWNER) =>
   );
 
 beforeEach(() => {
+  localStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);

@@ -7,7 +7,8 @@ import type { VenueMode } from '../../use-venue-mode';
 import { venueCopy } from '../venue-copy';
 import { VENUE_POLL_MS } from '../poll';
 import { SETTLED_STATUSES, outcomeText, unknownText, useAsOfText, useVenueApi, word } from '../venue-words';
-import type { ActionResult } from '../VenueKit';
+import type { ActionResult } from '../send-action';
+import { shownOnDesk } from '../send-memory';
 import { SessionStartHere } from '../VenueSession';
 
 export function Known({
@@ -63,6 +64,7 @@ export function ReadBack({
   const order = read.data?.value ?? null;
   const settled = order && SETTLED_STATUSES.includes(order.status) ? order : null;
   useWhenSet(settled, (order) => onSettled?.(order));
+  useWhenSet(order, () => shownOnDesk(owner, clientOrderId));
   if (!read.data) return <p className="lt-hint">{t('Checking venue')}</p>;
   return (
     <p data-testid="venue-read-back">{order ? t('Read back', { status: word(t, 'status', order.status) }) : t('Read back missing')}</p>
