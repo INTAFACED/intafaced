@@ -708,6 +708,22 @@ if (!available) {
       return { secret, recoveryCodes };
     };
 
+    it('the elevated token expires far sooner than a normal one', async () => {
+      const session = await register();
+      const { secret } = await enrol(session.userId);
+
+      const elevated = await auth.stepUp({
+        userId: session.userId,
+        sessionId: session.sessionId,
+        totpCode: totpNext(secret),
+      });
+      const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
+      const lifetimeSeconds = (elevated.expiresAt.getTime() - dbNow!.now.getTime()) / 1000;
+
+      expect(lifetimeSeconds).toBeLessThanOrEqual(300);
+      expect(lifetimeSeconds).toBeGreaterThan(240);
+    });
+
     it('refuses to elevate off a session that has been logged out', async () => {
       const session = await register();
       const { secret } = await enrol(session.userId);
