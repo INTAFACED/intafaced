@@ -22,6 +22,7 @@ import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
 import { venueBoundPrice } from './venue-price.js';
 import { perpFactsOf } from './perp-facts.js';
 import {
+  marketFeeRates,
   annualisedFundingRate,
   OWNER_ONLY_INTENTS,
   VenueRefusalError,
@@ -1596,6 +1597,7 @@ export class UserVenueDoor {
           zone: m.zone ?? null,
           zoneOrderCap: m.zoneOrderCap ?? null,
           assetClass: m.assetClass ?? null,
+          ...(m.feeTerms ? { feeTerms: m.feeTerms } : {}),
           ...(m.upcomingMaintenance ? { upcomingMaintenance: m.upcomingMaintenance } : {}),
           ...(m.kind === 'perpetual' ? perpFactsOf(m) : {}),
         })),
@@ -1613,15 +1615,15 @@ export class UserVenueDoor {
     const status = await venue.feeStatus(null);
     const listed = await this.markets();
     const first = status.value.ratesByTier ? (status.value.schedule.tiers?.[0] ?? null) : null;
-    const base = (kind: 'spot' | 'perpetual') => (first ? (kind === 'spot' ? first.spot : first.perpetual) : null);
     const markets = [];
     for (const m of listed.value) {
       const ours = await this.builderFeeFor(m.symbol, 'sell', m.kind);
+      const start = first ? marketFeeRates(first[m.kind], m.feeTerms) : null;
       markets.push({
         symbol: m.symbol,
         kind: m.kind,
-        makerFeeBps: m.makerFeeBps.known ? m.makerFeeBps : (base(m.kind)?.makerFeeBps ?? m.makerFeeBps),
-        takerFeeBps: m.takerFeeBps.known ? m.takerFeeBps : (base(m.kind)?.takerFeeBps ?? m.takerFeeBps),
+        makerFeeBps: m.makerFeeBps.known ? m.makerFeeBps : (start?.makerFeeBps ?? m.makerFeeBps),
+        takerFeeBps: m.takerFeeBps.known ? m.takerFeeBps : (start?.takerFeeBps ?? m.takerFeeBps),
         builderFeeCapBps: m.builderFeeCapBps ?? { known: false },
         builderFeeBps: ours && ours.carries ? { known: true, value: ours.feeBps } : { known: false },
       });

@@ -11,6 +11,7 @@ import { feeRatesSchema } from '@intafaced/contracts/trade-venue-door';
 import type { VenueFeeRates, VenueMarket, VenueUp } from '../../venue-api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { closeFeeBpsOf } from './exit-figures';
+import { withOwnRates } from './own-rates';
 import { sizeFromRisk } from './risk-strip';
 import { str } from '../../../../data/decimal';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
@@ -102,6 +103,22 @@ function deskMarket(): VenueMarket {
   );
   return (parts as DeskParts | null)!.market;
 }
+
+describe('each perpetual is priced with its own terms (#16590)', () => {
+  // Catches: the account's crypto rate filled in on a stock or a metal, or on a market whose terms never came; each is a plausible fee.
+  it('Tesla a fifth and gold twice the account’s rate; terms that aren’t known leave no fee', () => {
+    const own = { makerFeeBps: { known: true, value: '-0.2' }, takerFeeBps: { known: true, value: '4.5' } } as const;
+    const none = { known: false } as const;
+    const priced = (feeTerms: VenueMarket['feeTerms']) => {
+      const [m] = withOwnRates([{ ...venue.markets[0]!, makerFeeBps: none, takerFeeBps: none, feeTerms }], own);
+      return [m!.takerFeeBps, m!.makerFeeBps].map((r) => (r.known ? r.value : 'unknown'));
+    };
+    expect(priced({ known: true, value: { feeTimes: '0.2', rebateTimes: '0.1' } })).toEqual(['0.9', '-0.02']);
+    expect(priced({ known: true, value: { feeTimes: '2', rebateTimes: '1' } })).toEqual(['9', '-0.2']);
+    expect(priced(none)).toEqual(['unknown', 'unknown']);
+    expect(priced(undefined)).toEqual(['unknown', 'unknown']);
+  });
+});
 
 describe('the perp desk prices a trade with the account’s own fee rates where the listing names none', () => {
   it('the desk’s BTC-PERP carries the account’s own rates, so Size from my risk gives a size and a stop is priced after fees', () => {

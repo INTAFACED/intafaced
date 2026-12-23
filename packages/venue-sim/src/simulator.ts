@@ -14,6 +14,7 @@ import {
   type Amount,
 } from '@intafaced/ledger-client/money';
 import {
+  ACCOUNT_RATE_TERMS,
   type AgentPermissionReach,
   type UserVenueNotOffered,
   VenueRefusalError,
@@ -1336,6 +1337,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         lotSize: m.lotSize,
         makerFeeBps: fees.makerFeeBps,
         takerFeeBps: fees.takerFeeBps,
+        feeTerms: { known: true, value: ACCOUNT_RATE_TERMS },
         status: this.marketState.get(m.symbol)!.status,
         maxOrderQty: this.marketState.get(m.symbol)!.maxOrderQty,
         maxOrderNotional: this.marketState.get(m.symbol)!.maxOrderNotional,
