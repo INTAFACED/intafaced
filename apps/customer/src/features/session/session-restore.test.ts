@@ -51,6 +51,13 @@ function fakeLocks() {
 }
 
 describe('boot refresh request', () => {
+  it('says idle only when the browser saw no use since its last refresh (I-signin-sessions-06)', async () => {
+    const { calls, fetcher } = fakeFetch(() => ok(session('a1')));
+    const refresher = createSessionRefresher({ fetch: fetcher, locks: null, retryDelayMs: 0 });
+    await refresher.refresh({ unused: () => true });
+    await refresher.refresh({ unused: () => false });
+    expect(calls.map((call) => call.init.body)).toEqual(['{"idle":true}', '{}']);
+  });
   it('ignores a refreshToken in the reply: it is not in the session object', async () => {
     const { fetcher } = fakeFetch(() => ok({ ...session('a1'), refreshToken: SECRET }));
     const outcome = await createSessionRefresher({ fetch: fetcher, locks: null, retryDelayMs: 0 }).refresh();
@@ -166,6 +173,21 @@ describe('session controller', () => {
     return { ...net, controller, logout };
   }
 
+  it('refreshes at most once a minute when this device’s clock runs ahead of the server’s', async () => {
+    const { controller, calls } = build(() => ok(session('rotated', -30 * 86_400_000)));
+    await controller.start();
+    expect(calls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(calls).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(calls).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(calls).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(calls.length).toBeLessThanOrEqual(13);
+    expect(controller.getState().session?.accessToken).toBe('rotated');
+    controller.stop();
+  });
   it('silent refresh that the server refuses signs the user out; an outage keeps the session and retries', async () => {
     const refused = build((_call, n) => (n === 1 ? ok(session('t1', 60_000)) : refusal(401, 'auth.session_invalid')));
     await refused.controller.start();
