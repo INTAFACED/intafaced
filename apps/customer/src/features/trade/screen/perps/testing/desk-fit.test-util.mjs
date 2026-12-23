@@ -89,6 +89,7 @@ export async function publishLiveFigures(page, overrides = {}) {
           value: { rate: live.rate, intervalSeconds: 3600, nextFundingAt: new Date(DEMO_NOW + 3_600_000).toISOString() },
         },
         openInterest: { known: true, value: { size: live.openInterest, capSize: null } },
+        ...(live.minOrderNotional ? { minOrderNotional: live.minOrderNotional } : {}),
       };
     });
     return route.fulfill({

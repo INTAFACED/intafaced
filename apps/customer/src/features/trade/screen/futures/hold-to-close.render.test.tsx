@@ -3,8 +3,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
-import type { VenueMarket, VenuePosition } from '../../venue-api';
-import type { RunAction } from '../../venue/VenueKit';
+import type { VenueApi, VenueMarket, VenuePosition } from '../../venue-api';
+import { createVenueActions, type Acting } from '../../venue/send-action';
+import { deskMemory } from '../../venue/send-memory';
+import { holdBook } from '../../venue/unanswered';
+import type { ActionResult, RunAction } from '../../venue/VenueKit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { CloseControl } from './VenueBlotter';
 
@@ -15,8 +18,21 @@ let owners = 0;
 let OWNER = '';
 let market: VenueMarket;
 let long: VenuePosition;
-const now = { positions: [] as VenuePosition[], bid: '59990', ask: '60000' };
+const now = { positions: [] as VenuePosition[], bid: '59990', ask: '60000', order: null as object | null };
+const partial = <T,>(some: Partial<T>): T => some as T;
 const run = vi.fn<RunAction>();
+const FILLED: ActionResult = {
+  kind: 'outcome',
+  reused: false,
+  clientOrderId: '0xc',
+  nonce: '1',
+  outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF },
+};
+/** The desk's own sender asks once more in the step in which an order leaves. */
+const answers =
+  (answer: ActionResult | Promise<ActionResult>): RunAction =>
+  async (_intent, opts) =>
+    opts?.leaves?.() === false ? { kind: 'rejected' } : answer;
 const preview = vi.fn();
 const bestPrices = vi.fn();
 const listed = <T,>(value: T) => ({ ok: true, data: { asOf: ASOF, value } });
@@ -24,7 +40,7 @@ const api = {
   preview,
   bestPrices,
   positions: async () => listed(now.positions),
-  orderByClientId: async () => listed(null),
+  orderByClientId: async () => listed(now.order),
 };
 
 let host: HTMLDivElement;
@@ -42,14 +58,8 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(ASOF) });
   OWNER = `0x${String((owners += 1)).padStart(40, '0')}`;
-  Object.assign(now, { positions: [long], bid: '59990', ask: '60000' });
-  run.mockReset().mockResolvedValue({
-    kind: 'outcome',
-    reused: false,
-    clientOrderId: '0xc',
-    nonce: '1',
-    outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF },
-  });
+  Object.assign(now, { positions: [long], bid: '59990', ask: '60000', order: null });
+  run.mockReset().mockImplementation(answers(FILLED));
   bestPrices.mockReset().mockImplementation(async () => ({
     ok: true,
     data: { asOf: ASOF, value: { symbol: 'BTC-PERP', bid: now.bid, ask: now.ask }, slippageCapBps: { known: true, value: '50' } },
@@ -70,6 +80,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -225,7 +236,7 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
 
   // Catches: a hold that closes the whole while the row still says that the venue hasn't answered for the half.
   it('a hold beside a close the venue never answered opens the review and sends nothing', async () => {
-    run.mockResolvedValue({ kind: 'unknown', clientOrderId: null, nonce: null });
+    run.mockImplementation(answers({ kind: 'unknown', clientOrderId: null, nonce: null }));
     await percent('50');
     await pointer('pointerdown');
     await pass(LONG_ENOUGH);
@@ -241,9 +252,8 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
   // Catches: a row that says "nothing was sent" beside a close that was, after a press while it is sent or a later hold let go.
   it('says one thing at a time, and it is true', async () => {
     const says = () => ['venue-close-let-go', 'venue-close-outcome'].filter(seen);
-    let answers = () => {};
-    const filled = await run({} as never);
-    run.mockClear().mockImplementation(() => new Promise((resolve) => (answers = () => resolve(filled))));
+    let arrives = () => {};
+    run.mockImplementation(answers(new Promise((resolve) => (arrives = () => resolve(FILLED)))));
     await percent('50');
     await pointer('pointerdown');
     await pass(LONG_ENOUGH);
@@ -251,7 +261,7 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     await pointer('pointerdown');
     await pass(600);
     await release();
-    answers();
+    arrives();
     await pass(100);
     expect(run).toHaveBeenCalledTimes(1);
     expect(says()).toEqual(['venue-close-outcome']);
@@ -270,7 +280,7 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     bestPrices.mockImplementation(() =>
       ++reads === 1 ? Promise.resolve(answer) : new Promise((resolve) => (arrives = () => resolve(answer))),
     );
-    run.mockImplementation(() => new Promise(() => {}));
+    run.mockImplementation(answers(new Promise(() => {})));
     await pointer('pointerdown');
     for (let step = 0; step < 40; step++) {
       await pass(100);
@@ -331,18 +341,18 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
   });
 
   // Catches: an order sent at a price worse than the one that was on the screen while it was held.
-  it('ends when the price moves past the worst price shown', async () => {
+  it('opens the review at the new worst price when the price moves past the one shown, and says why', async () => {
     await pointer('pointerdown');
     await pass(400);
     expect(seen('venue-close-holding')?.dataset.worst).toBe('59691');
     now.bid = '59690';
     await pass(LONG_ENOUGH);
     expect(run).not.toHaveBeenCalled();
-    expect(seen('venue-close-refused')?.textContent).toBe('The price moved past 59,691 while you held, so nothing was sent.');
+    expect(seen('send-review-changed')?.textContent).toBe('The price moved past 59,691 while you held, so nothing was sent.');
+    expect(seen('venue-close-review')?.querySelector('[data-line="worst-price"]')?.getAttribute('data-value')).toBe('59392');
     await release();
     await pass(LONG_ENOUGH);
     expect(run).not.toHaveBeenCalled();
-    expect(seen('venue-close-review')).toBeNull();
   });
 
   // Catches: a hold sent on a size that is no longer held; only a person can say whether the new one is meant.
@@ -376,5 +386,118 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     await release();
     expect(run).not.toHaveBeenCalled();
     expect(seen('venue-close-refused')?.textContent).toBe('The price could not be read while you held, so nothing was sent.');
+  });
+
+  const DONE = { status: 'filled', amount: '0.125', filled: '0.125' };
+
+  // Catches: "Not known" said of a close the exchange has already filled, so that somebody closes half a second time.
+  it.each([
+    ['the row', DONE],
+    ['the next press', null],
+  ])('a close that was filled after all, as %s found out, is never unknown again', async (by, atFirst) => {
+    run.mockImplementation(answers({ kind: 'unknown', clientOrderId: '0xc', nonce: '1' }));
+    const says = () => seen('venue-close-outcome')?.textContent;
+    now.order = atFirst;
+    await percent('50');
+    await pointer('pointerdown');
+    await pass(LONG_ENOUGH);
+    await release();
+    expect(says()).toContain(by === 'the row' ? 'Filled on the venue.' : 'Not known');
+    now.order = DONE;
+    await pointer('pointerdown');
+    await pass(600);
+    await release();
+    expect(host.textContent).not.toContain('Not known');
+    const cancel = [...document.querySelectorAll('button')].find((one) => one.textContent === 'Cancel');
+    await act(async () => cancel?.click());
+    await pass(5_000);
+    expect(says()).toBe('Close of 0.125 BTC: Filled on the venue.');
+  });
+
+  /** The desk's own way to send, on a service whose answers can be kept back: what became of an order, and what is to be signed. */
+  function ownSender() {
+    const box = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (name: string) => box.get(name) ?? null,
+      setItem: (name: string, value: string) => void box.set(name, value),
+      removeItem: (name: string) => void box.delete(name),
+      key: (at: number) => [...box.keys()][at] ?? null,
+      get length() {
+        return box.size;
+      },
+    });
+    const TYPED = { domain: { name: 'TEST' }, types: {}, primaryType: 'Order', message: {} };
+    const road = { read: Promise.resolve(), prepare: Promise.resolve() };
+    const submit = vi.fn(async (actionKey: string) => ({
+      ok: true,
+      data: { actionKey, outcome: { definite: true, accepted: true, venueRef: null, order: DONE, asOf: ASOF }, readBack: null },
+    }));
+    const prepare = async ({ intent, signer }: { intent: { clientOrderKey: string }; signer: unknown }) => {
+      await road.prepare;
+      const prepared = { venueId: 'hl', signer, nonce: '7', venueClientOrderId: '0xnew', typedData: TYPED, digest: '0xcd' };
+      return { ok: true, data: { actionKey: intent.clientOrderKey, prepared, reused: false, signed: false, lastOutcome: null } };
+    };
+    const orderByClientId = () => road.read.then(() => listed(now.order));
+    const venue = partial<VenueApi>({ ...api, prepare, submit, orderByClientId } as never);
+    const say = (words: string, about?: { market: string; time: string }) => [words, about?.market, about?.time].join('|');
+    const acting = partial<Acting>({
+      owner: OWNER,
+      venue,
+      say,
+      sign: async () => ({ status: 'signed', signature: '0xsig' }),
+      connect: async () => ({ ok: true }),
+      session: () => null,
+    } as never);
+    const memory = deskMemory(() => ({ owner: OWNER, api: { call: vi.fn() }, venue, say }));
+    run.mockImplementation(createVenueActions(() => acting, memory).run);
+    return { road, submit };
+  }
+
+  // Catches: a button that is full, over "Sending the close.", while the desk refuses the close and nothing goes out.
+  it('a close refused for one that was lost before a reload is refused before the button is full, with its day', async () => {
+    const { road, submit } = ownSender();
+    let answered = () => {};
+    road.read = new Promise((resolve) => (answered = resolve));
+    now.order = DONE;
+    const since = Date.parse(ASOF) - 30 * 60 * 60_000;
+    const sent = [{ by: 'order' as const, id: '0xbefore', key: 'before' }];
+    holdBook(OWNER).put({ review: 'before', market: 'BTC-PERP', does: 'close', since, words: '', sent, asked: [], lost: true });
+    await percent('50');
+    await pointer('pointerdown');
+    for (let step = 0; step < 30; step++) {
+      await pass(100);
+      if (step === 20) answered();
+      expect(button().dataset.hold).not.toBe('sent');
+      expect(seen('venue-close-sending')).toBeNull();
+    }
+    expect(seen('venue-close-outcome')?.textContent).toMatch(/Order arrived\|BTC-PERP\|2[12] Dec, \d\d:\d\d$/);
+    await release();
+    expect(submit).not.toHaveBeenCalled();
+    await pointer('pointerdown');
+    await pass(LONG_ENOUGH);
+    await release();
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches: an order that goes out after the button was let go, because the hold no longer listened while it was being prepared.
+  it('let go while the close is still being prepared, it never goes out, and the next hold sends one', async () => {
+    const { road, submit } = ownSender();
+    let opens = () => {};
+    road.prepare = new Promise((resolve) => (opens = resolve));
+    await percent('50');
+    await pointer('pointerdown');
+    await pass(LONG_ENOUGH);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(seen('venue-close-holding')?.textContent).toContain('Let go to cancel.');
+    await release();
+    expect(seen('venue-close-let-go')).not.toBeNull();
+    expect(button().disabled).toBe(false);
+    await pointer('pointerdown');
+    await pass(100);
+    opens();
+    await pass(LONG_ENOUGH);
+    await release();
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(submit.mock.calls[0]![0]).toBe((run.mock.calls[1]![0] as { clientOrderKey: string }).clientOrderKey);
   });
 });
