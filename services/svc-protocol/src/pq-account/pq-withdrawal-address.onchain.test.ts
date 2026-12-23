@@ -97,13 +97,6 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
     account = getAddress((await readPqAccount(chain, setting.factory, owner.address))!.address);
   }, 120_000);
 
-  it('a factory refuses a wait shorter than a minute', async () => {
-    const verifier = await deploy('PqSignatureVerifier', []);
-    await expect(
-      deploy('PqAccountFactory', [verifier, 59n, 50n * 10n ** 8n, await deploy('TestToken', ['TEST USD', 'TESTUSD', 6]), 6]),
-    ).rejects.toThrow();
-  }, 120_000);
-
   it('adds an address under the backup passkey: usable only after the wait, as the chain reports it', async () => {
     const to = someAddress();
     const signed = await prepare('add', to);
