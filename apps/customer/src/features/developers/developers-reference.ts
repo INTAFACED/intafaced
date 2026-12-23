@@ -1035,6 +1035,15 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
       "The owner's ceiling for an agent account's cap, its funding asset and the bounds on every assistant order; a blank one refuses",
   },
   {
+    name: 'venueAgentAccountOpening',
+    method: 'GET',
+    path: '/api/v1/venue/agent-accounts/opening',
+    product: 'accounts',
+
+    summary:
+      'What the venue wants your wallet (`owner`) to have traded there before it opens an agent account for it, and what it counts; null when it asks for nothing',
+  },
+  {
     name: 'venueAgentAccounts',
     method: 'GET',
     path: '/api/v1/venue/agent-accounts',

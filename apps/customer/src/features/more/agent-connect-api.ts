@@ -20,6 +20,7 @@ import {
   agentPermissionSchema,
   agentTermsSchema,
   agentNextSchema,
+  agentOpeningSchema,
   agentAccountSchema,
   agentAccountsSchema,
   agentConnectionSchema,
@@ -30,6 +31,8 @@ import {
 export type AgentPermission = z.infer<typeof agentPermissionSchema>;
 
 export type AgentTerms = z.infer<typeof agentTermsSchema>;
+
+export type AgentOpening = z.infer<typeof agentOpeningSchema>;
 
 export type AgentNext = z.infer<typeof agentNextSchema>;
 
@@ -61,6 +64,10 @@ const BASE = '/venue/agent-accounts';
 
 export function readAgentTerms(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<AgentTerms>> {
   return api.rest(`${BASE}/terms`, agentTermsSchema, { signal });
+}
+
+export function readAgentOpening(api: ApiClient, owner: string, signal?: AbortSignal): Promise<ApiResult<AgentOpening>> {
+  return api.rest(`${BASE}/opening`, agentOpeningSchema, { query: { owner }, signal });
 }
 
 export function readAgentAccounts(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<{ accounts: AgentAccount[] }>> {

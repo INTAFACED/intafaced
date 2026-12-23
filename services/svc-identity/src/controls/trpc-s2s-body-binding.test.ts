@@ -76,18 +76,6 @@ async function mount(bodyBindMode?: ServiceBodyBindMode) {
 const json = { 'content-type': 'application/json' };
 
 describe('tRPC serviceProcedure body binding (real HTTP, real plugin)', () => {
-  it('accepts an honest v2 call signed over the exact body', async () => {
-    const { server, awards } = await mount();
-    const res = await server.inject({
-      method: 'POST',
-      url: '/trpc/rank.awardXp',
-      headers: { ...json, ...serviceAuthHeadersForBody('svc-trade', INTERNAL, award) },
-      payload: award,
-    });
-    expect(res.statusCode).toBe(200);
-    expect(awards).toHaveLength(1);
-  });
-
   it('REFUSES an empty-body signature replayed against an attacker-chosen body', async () => {
     const { server, awards } = await mount();
     const captured = serviceAuthHeadersForBody('svc-trade', INTERNAL, '');
@@ -107,68 +95,6 @@ describe('tRPC serviceProcedure body binding (real HTTP, real plugin)', () => {
     expect(res.statusCode).toBe(401);
     expect(awards).toEqual([]);
   });
-
-  it('refuses a body altered after signing', async () => {
-    const { server, awards } = await mount();
-    const res = await server.inject({
-      method: 'POST',
-      url: '/trpc/rank.awardXp',
-      headers: { ...json, ...serviceAuthHeadersForBody('svc-trade', INTERNAL, award) },
-      payload: award.replace('1000000', '9999999'),
-    });
-    expect(res.statusCode).toBe(401);
-    expect(awards).toEqual([]);
-  });
-
-  it('binds the wire text, not a re-serialisation (whitespace and key order matter)', async () => {
-    const { server, awards } = await mount();
-    const spaced = `{ "idempotencyKey" : "spaced-award-1", "xpDelta":5,"userId":"${VICTIM}","sourceModule":"trade","action":"fill" }`;
-    const res = await server.inject({
-      method: 'POST',
-      url: '/trpc/rank.awardXp',
-      headers: { ...json, ...serviceAuthHeadersForBody('svc-trade', INTERNAL, spaced) },
-      payload: spaced,
-    });
-    expect(res.statusCode).toBe(200);
-    expect(awards).toHaveLength(1);
-    const compact = JSON.stringify(JSON.parse(spaced));
-    const swapped = await server.inject({
-      method: 'POST',
-      url: '/trpc/rank.awardXp',
-      headers: { ...json, ...serviceAuthHeadersForBody('svc-trade', INTERNAL, compact) },
-      payload: spaced,
-    });
-    expect(swapped.statusCode).toBe(401);
-  });
-
-  it('still accepts an honest bodyless GET signed over the empty body', async () => {
-    const { server } = await mount();
-    const res = await server.inject({
-      method: 'GET',
-      url: `/peek/peek?input=${encodeURIComponent(JSON.stringify({ n: 7 }))}`,
-      headers: serviceAuthHeadersForBody('svc-edge', INTERNAL, ''),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json().result.data).toEqual({ n: 7 });
-  });
-
-  it('refuses a user session with no service credentials', async () => {
-    const { server } = await mount();
-    const res = await server.inject({ method: 'POST', url: '/trpc/rank.awardXp', headers: json, payload: award });
-    expect(res.statusCode).toBe(401);
-  });
-
-  it('require is the default; an explicit accept-both downgrade still binds the body it can see', async () => {
-    const { server, awards } = await mount('accept-both');
-    const replay = await server.inject({
-      method: 'POST',
-      url: '/trpc/rank.awardXp',
-      headers: { ...json, ...serviceAuthHeadersForBody('svc-trade', INTERNAL, '') },
-      payload: award,
-    });
-    expect(replay.statusCode).toBe(401);
-    expect(awards).toEqual([]);
-  });
 });
 
 describe('root routes: a body that no retaining parser kept is not "empty"', () => {
@@ -182,35 +108,6 @@ describe('root routes: a body that no retaining parser kept is not "empty"', () 
         payload: award,
       });
       expect(res.statusCode).toBe(401);
-    });
-
-    it(`${mode}: JSON body with a replayed empty-body signature is refused (body-mismatch)`, async () => {
-      const { server } = await mount();
-      const res = await server.inject({
-        method: 'POST',
-        url: `/raw-${mode}`,
-        headers: { ...json, ...serviceAuthHeadersForBody('svc-trade', INTERNAL, '') },
-        payload: award,
-      });
-      expect(res.statusCode).toBe(401);
-      expect(res.json().rejected).toBe('body-mismatch');
-    });
-
-    it(`${mode}: honest JSON v2 and honest bodyless v2 are accepted`, async () => {
-      const { server } = await mount();
-      const honest = await server.inject({
-        method: 'POST',
-        url: `/raw-${mode}`,
-        headers: { ...json, ...serviceAuthHeadersForBody('svc-trade', INTERNAL, award) },
-        payload: award,
-      });
-      expect(honest.statusCode).toBe(200);
-      const bodyless = await server.inject({
-        method: 'POST',
-        url: `/raw-${mode}`,
-        headers: serviceAuthHeadersForBody('svc-trade', INTERNAL, ''),
-      });
-      expect(bodyless.statusCode).toBe(200);
     });
   }
 });

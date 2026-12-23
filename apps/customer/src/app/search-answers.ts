@@ -10,7 +10,19 @@ import { converts } from './search-convert-answers';
 import type { MarketView } from './search-markets';
 import type { NewWait } from '../features/notifications';
 import type { SavedLines } from './search-plan';
-import { breakevens, closesRest, flips, forgets, futuresOf, notAsSaved, planExample, plans, saveRow, saves } from './search-plan-answers';
+import {
+  breakevens,
+  closesAll,
+  closesRest,
+  flips,
+  forgets,
+  futuresOf,
+  notAsSaved,
+  planExample,
+  plans,
+  saveRow,
+  saves,
+} from './search-plan-answers';
 import { waitExamples, waits } from './search-wait-answers';
 
 /** A sentence that asks for something to be done. What asks about risk is answered in search-hurt.ts, what asks about worth in search-convert-answers.ts. */
@@ -123,7 +135,9 @@ export function answerAsk(typed: ActAsk | ConvertAsk, world: AnswerWorld): Answe
     case 'sell':
       return ask.coin && coinName ? trades({ ...ask, coin: ask.coin }, coinName, world) : answer(examples(ask, world), t('Which coin'));
     case 'close':
-      return closes(ask.coin, coinName, ask.percent, world);
+      return ask.every && !world.waitsFor
+        ? closesAll(closes(null, null, 100, world), world)
+        : closes(ask.coin, coinName, ask.percent, world);
     case 'stop':
       return stops(ask.coin, coinName, ask.price, world);
     case 'cancel':

@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import * as door from '@intafaced/contracts/trade-venue-door';
 import { CONTRACT_PROCEDURES } from '@intafaced/contracts/procedure-registry';
-import { agentAccountsSchema, agentConnectionsSchema, agentTermsSchema } from '@intafaced/contracts/customer-more-agent-connect-api';
+import {
+  agentAccountsSchema,
+  agentConnectionsSchema,
+  agentOpeningSchema,
+  agentTermsSchema,
+} from '@intafaced/contracts/customer-more-agent-connect-api';
 import { chartOwnerValuesSchema } from '@intafaced/contracts/customer-screens-charts-owner-values';
 import { feeTierSchema } from '@intafaced/contracts/customer-public-fee-tier';
 import { publicFeeScheduleSchema } from '@intafaced/contracts/customer-public-fees';
@@ -39,6 +44,7 @@ const REST = {
   'venue/agent-accounts': agentAccountsSchema,
   'venue/agent-accounts/connections': agentConnectionsSchema,
   'venue/agent-accounts/connections/*': door.venueAgentActivitySchema,
+  'venue/agent-accounts/opening': agentOpeningSchema,
   'venue/agent-accounts/terms': agentTermsSchema,
   'venue/balances': asOf(z.array(door.venueBalanceSchema)),
   'venue/best-prices': door.venueBestPricesReadSchema,

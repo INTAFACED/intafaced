@@ -1,15 +1,12 @@
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
+import { aHeldKeyPressesNothing, TypedLine, useKeyboardStart } from '../../venue/keyboard-start';
 import type { SendReview } from '../../venue/use-send-review';
 import { AsOfLine } from '../../venue/VenueKit';
 import { SessionFirst, useSessionFirst } from '../../venue/VenueSession';
 import { venueCopy } from '../../venue/venue-copy';
 import { PracticeMark } from '../../../../shared/PracticeMark';
-
-const aHeldKeyPressesNothing = (e: KeyboardEvent) => {
-  if (e.repeat) e.preventDefault();
-};
 
 export function SendReviewSheet<A, T>({
   review,
@@ -21,6 +18,7 @@ export function SendReviewSheet<A, T>({
   note,
   signedBy = 'trading session',
   startsOnConfirm = false,
+  warned = false,
   children,
 }: {
   review: SendReview<A, T>;
@@ -33,12 +31,16 @@ export function SendReviewSheet<A, T>({
   signedBy?: 'trading session' | 'wallet or engine';
   /** Opened from the keyboard to make a position safer, so the next fresh Enter confirms. It waits as long as a click does. */
   startsOnConfirm?: boolean;
+  /** It says something to read first, so Enter on a typed line leads here and no further. */
+  warned?: boolean;
   children: ReactNode;
 }) {
   const { t } = venueCopy.useCopy();
   const checking = review.stage === 'checking';
   const sessionFirst = useSessionFirst() && signedBy === 'trading session';
   const onConfirm = startsOnConfirm && !sessionFirst;
+  const typed = useContext(TypedLine);
+  const start = useKeyboardStart(typed, review.armed && !review.changed && review.problem === null && !warned && !sessionFirst);
   return (
     <Sheet
       open
@@ -49,7 +51,12 @@ export function SendReviewSheet<A, T>({
       testId={testId}
       footer={
         <>
-          <Button tone="secondary" data-autofocus={onConfirm ? undefined : ''} onKeyDown={aHeldKeyPressesNothing} onClick={review.close}>
+          <Button
+            tone="secondary"
+            data-autofocus={onConfirm || typed ? undefined : ''}
+            onKeyDown={aHeldKeyPressesNothing}
+            onClick={review.close}
+          >
             {backLabel ?? t('Cancel')}
           </Button>
           {sessionFirst ? null : (
@@ -60,6 +67,7 @@ export function SendReviewSheet<A, T>({
               aria-disabled={!review.armed || undefined}
               data-autofocus={onConfirm ? '' : undefined}
               onKeyDown={aHeldKeyPressesNothing}
+              {...start.send}
               onClick={() => void review.confirm()}
             >
               {confirmLabel}
@@ -68,7 +76,7 @@ export function SendReviewSheet<A, T>({
         </>
       }
     >
-      <div className="lt-stack">
+      <section className="lt-stack" {...start.review}>
         {review.changed ? (
           <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
             {t('Review changed')}
@@ -85,7 +93,7 @@ export function SendReviewSheet<A, T>({
           <p className="lt-hint">{note ?? t('Review sends nothing')}</p>
           <AsOfLine asOf={asOf} />
         </div>
-      </div>
+      </section>
     </Sheet>
   );
 }

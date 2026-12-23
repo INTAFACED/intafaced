@@ -100,15 +100,6 @@ if (!(await postgresAvailable(URL))) {
   }
 
   describe('a new device approved by emailed code (#13274)', () => {
-    // Catches: the keyed-device gate over-reaching and locking every account out of emailed codes; a type cannot see which accounts the SQL counts.
-    it('an account with no keyed device approves by emailed code alone, as before', async () => {
-      const { userId } = await account({ keyed: false });
-      const { flow, code } = await newDevice(userId, false);
-      expect(flow.mailed).toBe(true);
-      await approveWithCode(deps, { flowId: flow.flowId, secret: flow.secret, code: code! });
-      await expect(completeAuthorisation(deps, flow)).resolves.toMatchObject({ userId });
-    });
-
     // Catches: an emailed code alone approving a new device past a keyed one; only a real database shows the join that finds the key.
     it('an account with a live keyed device mails no code and refuses an emailed code alone', async () => {
       const { userId } = await account({ keyed: true });

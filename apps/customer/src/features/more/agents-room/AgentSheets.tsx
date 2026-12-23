@@ -9,6 +9,7 @@ import {
   Lines,
   Row,
   Rows,
+  Skel,
   StatusWord,
   Tag,
   TextField,
@@ -25,7 +26,12 @@ import { AGENTS_ROUTES_LIST } from '@intafaced/contracts/agents-routes-procedure
 import { useApi } from '../../session';
 import { navigate } from '../../../app/location';
 import { num } from '../../../data/figures';
+import { useWhenSet } from '../../../shared/outside';
 import { useResource, type Resource } from '../../../shared/resource';
+import { uiCopy } from '../../../shared/ui-copy';
+import { useVenueMode, VoltVenueFrame } from '../../trade';
+import { isUnlinked, refusalText } from '../agent-connect-shared';
+import { useOpeningRule } from '../agent-opening-rule';
 import { Refusal, refusalCode } from '../agent-room/own-agent';
 import { agentConnectCopy } from '../agent-connect-copy';
 import { canonical, readAgentTerms, type AgentTerms } from '../agent-connect-api';
@@ -138,6 +144,7 @@ export function ConnectSheet({ onClose }: { onClose: () => void }) {
   const [cap, setCap] = useState('');
   const [fund, setFund] = useState('');
   const [bad, setBad] = useState(false);
+  const [short, setShort] = useState(false);
   const asset = terms.resource.status === 'ready' ? (terms.resource.data?.asset ?? null) : null;
   const moving = canonical(fund);
   function create() {
@@ -156,7 +163,11 @@ export function ConnectSheet({ onClose }: { onClose: () => void }) {
       foot={
         <Key variant="lime" wide="money-last-step" onClick={create}>
           <Icon name="spark" small />
-          {moving && asset ? t('createAccountWith', { amount: num.exactPrice(moving), asset }) : t('createAccount')}
+          {short
+            ? t('connectTitle')
+            : moving && asset
+              ? t('createAccountWith', { amount: num.exactPrice(moving), asset })
+              : t('createAccount')}
         </Key>
       }
     >
@@ -174,15 +185,17 @@ export function ConnectSheet({ onClose }: { onClose: () => void }) {
               {data.asset !== null ? (
                 <section aria-label={t('createAccount')} className="app-fields">
                   <h3 className="app-agentsheet__sub">{t('createAccount')}</h3>
-                  <Fields two>
-                    <UnitField label={t('cap')} hint={t('capHint')} unit={data.asset} value={cap} onChange={setCap} />
-                    <UnitField label={t('firstMove')} hint={t('firstMoveHint')} unit={data.asset} value={fund} onChange={setFund} />
-                  </Fields>
-                  {bad ? (
-                    <p className="app-label" role="alert">
-                      {connect.t('amountBad')}
-                    </p>
-                  ) : null}
+                  <WhenItOpens terms={data} onShort={setShort}>
+                    <Fields two>
+                      <UnitField label={t('cap')} hint={t('capHint')} unit={data.asset} value={cap} onChange={setCap} />
+                      <UnitField label={t('firstMove')} hint={t('firstMoveHint')} unit={data.asset} value={fund} onChange={setFund} />
+                    </Fields>
+                    {bad ? (
+                      <p className="app-label" role="alert">
+                        {connect.t('amountBad')}
+                      </p>
+                    ) : null}
+                  </WhenItOpens>
                 </section>
               ) : null}
               <div className="app-box">
@@ -211,6 +224,43 @@ export function ConnectSheet({ onClose }: { onClose: () => void }) {
         }
       </AppRead>
     </AgentSheet>
+  );
+}
+
+type WhenItOpensProps = { terms: AgentTerms; onShort: (short: boolean) => void; children: ReactNode };
+
+/** The fields for a new account, or, where the venue wants traded volume first, what it wants and counts instead of them. */
+function WhenItOpens(props: WhenItOpensProps) {
+  const asks = Boolean(props.terms.subAccountVolume);
+  const mode = useVenueMode(!asks);
+  if (!asks) return props.children;
+  if (mode.mode === 'checking') return <Skel rows={1} label={uiCopy.t('loading')} />;
+  if (mode.mode === 'off') return <VenueRule {...props} />;
+  return (
+    <VoltVenueFrame mode={mode}>
+      <VenueRule {...props} />
+    </VoltVenueFrame>
+  );
+}
+
+function VenueRule({ terms, onShort, children }: WhenItOpensProps) {
+  const rule = useOpeningRule(terms);
+  const connect = agentConnectCopy.useCopy();
+  useWhenSet(rule.state === 'short', onShort);
+  if (rule.state === 'opens') return children;
+  return (
+    <>
+      <p className="app-label app-t2" role="status" data-testid="agents-connect__volume" data-rule={rule.state}>
+        {rule.words}
+      </p>
+      {rule.state !== 'unread' ? null : isUnlinked(rule.failure.code) ? (
+        <p className="app-label" role="alert">
+          {refusalText(connect.t, rule.failure)}
+        </p>
+      ) : (
+        <AppFailure result={rule.failure} retry={rule.retry} />
+      )}
+    </>
   );
 }
 

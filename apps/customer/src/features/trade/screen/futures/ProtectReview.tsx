@@ -2,6 +2,7 @@ import { num } from '../../../../data/figures';
 import type { ProtectionRequest, ProtectionView, VenueMarket, VenuePosition } from '../../venue-api';
 import { SendReviewSheet } from '../desk/SendReviewSheet';
 import type { SendReview } from '../../venue/use-send-review';
+import { lateStop } from './exit-figures';
 import { LateStop } from './late-stop';
 import { LostStops } from './LostStops';
 import type { CancelTerms, StopLost } from './stop-cover';
@@ -89,6 +90,7 @@ export function ArmReview<A>({
 }) {
   const { t, price, order, held, mark } = useWords(market);
   const { request, position, where } = shown;
+  const stop = stopStandsAt(request, position);
   const covers = position ? coverage(request.quantity, position.size) : null;
   const rows: ReviewRow[] = [
     ['kind', t('Review kind'), t(`kind_${request.kind}`), request.kind],
@@ -122,8 +124,9 @@ export function ArmReview<A>({
       asOf={shown.readAt}
       note={note}
       signedBy={signerWhere(where)}
+      warned={position !== null && lateStop(position, stop)}
     >
-      <LateStop held={position} stop={stopStandsAt(request, position)} tick={market.tickSize} />
+      <LateStop held={position} stop={stop} tick={market.tickSize} />
       <ReviewRows rows={rows} />
     </SendReviewSheet>
   );

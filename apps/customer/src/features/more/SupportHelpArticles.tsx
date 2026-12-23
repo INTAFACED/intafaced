@@ -10,6 +10,7 @@ import { EmptyNote, KitRead } from './volt-parts';
 import { deskCopy } from './support-desk-copy';
 import { HIDDEN_FEATURE_ARTICLES, KB_CATEGORIES, inKbCategory, kbCategoryCounts, type KbCategory } from './support-desk';
 import type { KbArticle } from './support-schemas';
+import { isRecord } from '@intafaced/contracts/guards';
 import { SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import { readRelated, sendArticleFeedback } from './support-calls';
 import { useSupportFields } from './support-fields';
@@ -24,51 +25,41 @@ const CATEGORY_KEY = {
   general: 'categoryGeneral',
 } as const satisfies Record<KbCategory, Parameters<typeof deskCopy.t>[0]>;
 
-const SEARCH_KEY = 'supportHelpSearch';
 const clip = (q: string) => q.trim().slice(0, 200);
-const stateOf = (): Record<string, unknown> => {
-  const state: unknown = history.state;
-  return state && typeof state === 'object' ? (state as Record<string, unknown>) : {};
-};
+const carriedWords = () => clip(new URL(location.href).searchParams.get('q') ?? '');
 
-function readDeskSearch(userId: string | null): string {
-  const carried = new URL(location.href).searchParams.get('q');
-  if (carried !== null) return clip(carried);
-  const kept = stateOf()[SEARCH_KEY] as { userId?: unknown; q?: unknown } | undefined;
-  return kept && kept.userId === userId && typeof kept.q === 'string' ? clip(kept.q) : '';
-}
-
-function keepDeskSearch(userId: string | null, q: string) {
+/**
+ * Nothing typed here is kept, in the address or in the browser's history entry: people paste a key or a recovery phrase by mistake.
+ * An entry from before still holds the last search as `supportHelpSearch`, so that goes too.
+ */
+function forgetWords() {
   const url = new URL(location.href);
-  const kept = stateOf()[SEARCH_KEY] as { userId?: unknown; q?: unknown } | undefined;
-  if (!url.searchParams.has('q') && (kept ? kept.userId === userId && kept.q === q : q === '')) return;
+  const state: Record<string, unknown> = isRecord(history.state) ? history.state : {};
+  if (!url.searchParams.has('q') && !('supportHelpSearch' in state)) return;
+  const { supportHelpSearch: _typed, ...rest } = state;
   url.searchParams.delete('q');
-  history.replaceState({ ...stateOf(), [SEARCH_KEY]: { userId, q } }, '', `${url.pathname}${url.search}${url.hash}`);
+  history.replaceState(rest, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
 export function SupportHelpArticles({ action, onStartRequest }: { action: KitAction; onStartRequest: () => void }) {
   const copy = deskCopy.useCopy();
   const F = useSupportFields();
-  const api = useApi(),
-    { userId } = useSession();
-  const [carried] = useState(() => readDeskSearch(userId));
+  const api = useApi();
+  const [carried] = useState(carriedWords);
   const [draft, setDraft] = useState(carried),
     [search, setSearch] = useState(carried),
     [category, setCategory] = useState<KbCategory>('all');
   const { resource: published, reload } = useResource((signal) => api.call(SUPPORT_SEARCH_KB, { q: '', limit: 500 }, { signal }), 'kb:all');
   const found: Resource<KbArticle[]> =
     published.status === 'ready' ? { ...published, data: matchHelp(published.data, search, kbArticleText) } : published;
-  useWhenSet(carried, (q) => keepDeskSearch(userId, q));
+  useWhenSet(carried, forgetWords);
   const desktop = useAppProduct() === 'desktop';
   if (desktop)
     return (
       <SupportAnswers
         draft={draft}
         onDraft={setDraft}
-        onSearch={() => {
-          setSearch(clip(draft));
-          keepDeskSearch(userId, clip(draft));
-        }}
+        onSearch={() => setSearch(clip(draft))}
         searched={search !== ''}
         read={found}
         retry={reload}
@@ -85,11 +76,10 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
         onSubmit={(event) => {
           event.preventDefault();
           setSearch(clip(draft));
-          keepDeskSearch(userId, clip(draft));
           setCategory('all');
         }}
       >
-        <F.Text label={copy.t('searchHelp')} value={draft} onChange={setDraft} maxLength={200} />
+        <F.Text label={copy.t('searchHelp')} value={draft} onChange={setDraft} maxLength={200} autoComplete="off" spellCheck={false} />
         <F.Press type="submit" tone="secondary">
           {copy.t('search')}
         </F.Press>
