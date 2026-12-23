@@ -482,6 +482,38 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
     expect(run.mock.calls[0]![1]?.whole).toBe(all ? true : undefined);
   });
 
+  // Catches: an amount in coins taken as all of the position, or as the percent it was when it was typed.
+  it('closes an amount in coins, whatever the position does meanwhile, and no more than is held', async () => {
+    run.mockResolvedValue({ kind: 'refused', code: 'TEST', message: 'TEST no' } as never);
+    const COINS: DeskAsk = { kind: 'close', symbol: 'BTC-PERP', side: 'long', size: '0.1009' };
+    await ask(COINS);
+    expect(line('venue-close-review', 'close-size')).toBe('0.1');
+    venue.positions = [{ ...LONG, size: '0.4' }];
+    desk();
+    await press('venue-close-review', 'Confirm close');
+    expect(run).not.toHaveBeenCalled();
+    expect(line('venue-close-review', 'close-size')).toBe('0.1');
+    await press('venue-close-review', 'Confirm close');
+    expect(run.mock.calls.map(([intent]) => intent)).toEqual([expect.objectContaining({ side: 'sell', amount: '0.1', reduceOnly: true })]);
+    venue.positions = [{ ...LONG, size: '0.04' }];
+    desk();
+    await ask({ ...COINS });
+    expect(line('venue-close-review', 'close-size')).toBe('0.04');
+  });
+
+  // Catches: an earlier close without an answer sent again for an amount that is smaller than it was.
+  it('never repeats a larger close for a smaller amount in coins', async () => {
+    run.mockResolvedValue({ kind: 'unknown', clientOrderId: '0xlost', nonce: '1' } as never);
+    await ask(HALF);
+    await press('venue-close-review', 'Confirm close');
+    await ask({ kind: 'close', symbol: 'BTC-PERP', side: 'long', size: '0.1' });
+    expect(open('venue-close-asked')?.textContent).toContain('has not answered an earlier close of this position, so nothing was sent');
+    expect(run).toHaveBeenCalledTimes(1);
+    venue.positions = [];
+    desk();
+    await ask(HALF);
+  });
+
   // Catches: “close all of it” offered for a close that was agreed for less, and an earlier close sent again in its place, which was larger.
   it('one that waited offers nothing larger, and never repeats a larger close in its place', async () => {
     venue.market = { ...BTC, lotSize: '0.00001', minOrderNotional: '10' };

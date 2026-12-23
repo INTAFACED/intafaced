@@ -169,6 +169,7 @@ let root: Root;
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(asOf) });
   exitSignatures.clear();
+  localStorage.clear();
   turn += 1;
   OWNER = `0x${String(turn).padStart(40, '1')}`;
   mockProtections.list = [ARMED_STOP];

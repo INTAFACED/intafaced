@@ -4,6 +4,7 @@ import { outcomeText, useVenueApi, useWhenConnected } from '../../venue/VenueKit
 import { venueCopy } from '../../venue/venue-copy';
 import { samePrice } from './exit-figures';
 import { runExitMove, type ExitMoveStep } from './exit-move-steps';
+import { attend, movesUnderWay, writtenDown } from './moves-under-way';
 import { mayPass, refusalOf, useSignPrepared } from './VenueProtect';
 
 const MOST_CALLS = 3;
@@ -17,6 +18,8 @@ export type HalfMoved =
   /** The new one rests. Whether the old one still does was not said. */
   | { readonly ok: false; readonly by: 'old' };
 export type ExitMoveResult = ExitSendResult | HalfMoved;
+/** What is known while a step is asked again: both rest, or nobody has said yet whether the new one does. */
+export type MoveSoFar = HalfMoved | Unknown;
 
 const unanswered = new Map<string, string>();
 const orderOf = (input: TriggerMoveRequest) => `${input.owner}:${input.venueClientOrderId}`.toLowerCase();
@@ -41,7 +44,7 @@ export function useMoveTrigger(owner: string) {
   const sign = useSignPrepared(owner);
   const connected = useWhenConnected(owner);
   const deliver = useCallback(
-    async (input: TriggerMoveRequest, half?: (now: HalfMoved) => void): Promise<ExitMoveResult> => {
+    async (input: TriggerMoveRequest, half?: (now: MoveSoFar) => void): Promise<ExitMoveResult> => {
       const step = async (placed: boolean): Promise<ExitMoveStep<NotSent | Unknown>> => {
         const asked = await connected(() => venue.moveTrigger(input));
         if (!asked.ok) {
@@ -49,27 +52,51 @@ export function useMoveTrigger(owner: string) {
           const refusal = { ok: false, by: 'door', message: asked.message, code: asked.code ?? null } as const;
           return { kind: 'refused', refusal, again: true };
         }
-        const answer = await sign(asked.data, { intent: null }).catch(() => null);
-        if (answer === null || answer.kind === 'unknown')
-          return { kind: 'refused', refusal: { ok: false, by: 'unknown', at: input.triggerPrice }, again: true };
+        const { does, from, role, next } = asked.data;
+        // Our service gives out the taking off of this one only once the new one was taken. It clears what an earlier move left first.
+        const after = does === 'cancel' && next === 'done' ? 'yes' : undefined;
+        const leaves = writtenDown({
+          owner: input.owner,
+          symbol: input.symbol,
+          role,
+          name: asked.data.actionKey,
+          to: input.triggerPrice,
+          old: [{ id: input.venueClientOrderId, price: from, on: 'venue' }],
+        });
+        const answer = await sign(asked.data, { intent: null, ...(does === 'place' ? { around: leaves } : {}) }).catch(() => null);
+        if (answer === null || answer.kind === 'unknown') {
+          // Where the exchange moves it in place there is no second half to go on with.
+          const stands = after ?? (does === 'move' ? undefined : 'unknown');
+          const refusal = { ok: false, by: 'unknown', at: input.triggerPrice } as const;
+          return { kind: 'refused', refusal, again: true, ...(stands ? { stands } : {}) };
+        }
         const refused = refusalOf(answer, (r) => outcomeText(v, r));
         if (refused) {
           const by = answer.kind === 'outcome' ? 'venue' : 'door';
-          return { kind: 'refused', refusal: { ok: false, by, ...refused }, again: mayPass(answer) };
+          const stands = by === 'venue' && does === 'place' ? 'no' : after;
+          return { kind: 'refused', refusal: { ok: false, by, ...refused }, again: mayPass(answer), ...(stands ? { stands } : {}) };
         }
-        return asked.data.next === 'done' ? { kind: 'done' } : { kind: 'more', placed: asked.data.does === 'place' };
+        return next === 'done' ? { kind: 'done' } : { kind: 'more', placed: does === 'place' };
       };
-      const end = await runExitMove(MOST_CALLS, step, (refusal) => half?.(halfOf(refusal)));
-      if (end.kind === 'done') return { ok: true };
+      const free = attend('sends', [input.venueClientOrderId]);
+      const soFar = (refusal: NotSent | Unknown, placed: boolean) => {
+        if (placed) half?.(halfOf(refusal));
+        else if (refusal.by === 'unknown') half?.(refusal);
+      };
+      const end = await runExitMove(MOST_CALLS, step, soFar).finally(free);
+      if (end.kind === 'done') {
+        movesUnderWay.gone(input.venueClientOrderId);
+        return { ok: true };
+      }
       if (end.kind === 'unfinished') return { ok: false, by: 'unfinished' };
       if (!end.placed) return end.refusal;
       return halfOf(end.refusal);
     },
     [connected, venue, sign, v],
   );
-  /** `half` hears at once that both rest, while the old one is still being taken off. */
+  /** `half` hears at once that both rest, or that no answer came, while that is still being asked again. */
   return useCallback(
-    async (input: TriggerMoveRequest, half?: (now: HalfMoved) => void): Promise<ExitMoveResult> => {
+    async (input: TriggerMoveRequest, half?: (now: MoveSoFar) => void): Promise<ExitMoveResult> => {
       const order = orderOf(input);
       const earlier = unanswered.get(order);
       if (earlier !== undefined && !samePrice(earlier, input.triggerPrice)) {
