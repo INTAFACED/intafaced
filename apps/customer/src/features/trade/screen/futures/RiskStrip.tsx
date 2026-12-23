@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { useSummit } from '../summit/summit-context';
 import { displayCents } from '../../../../shared/money';
 import { useBalance, useDeskView } from './desk-view';
@@ -13,6 +14,12 @@ const UNKNOWN_WORDS = {
   size: 'Exit size unknown',
   overlap: 'Exits overlap',
 } as const;
+
+const WEAK_STOPS = [
+  ['late', 'Late stop on'],
+  ['limit', 'Limit stop on'],
+  ['unsure', 'Unsure stop on'],
+] as const;
 
 export function RiskStrip({
   positions,
@@ -64,15 +71,24 @@ export function RiskStrip({
       {why === 'orders' ? t(ordersFailed ? 'Exits unread failed' : 'Exits unread waiting') : t(UNKNOWN_WORDS[why ?? 'fees'])}
     </dd>
   );
+  const names = (symbols: readonly string[]) => symbols.map(deskName).join(', ');
+  const weak = WEAK_STOPS.filter(([worth]) => r.weakStops[worth].length > 0);
+  const bare = r.noStop.filter((symbol) => !weak.some(([worth]) => r.weakStops[worth].includes(symbol)));
   const note = (
     <p className="xd-risk-note">
       {t('After fees')} · {t('Positions open', { count: String(r.count) })}
-      {r.noStop.length > 0 ? (
+      {bare.length > 0 ? (
         <>
           {' '}
-          · <span data-testid="venue-risk-no-stop">{t('No stop on', { symbols: r.noStop.map(deskName).join(', ') })}</span>
+          · <span data-testid="venue-risk-no-stop">{t('No stop on', { symbols: names(bare) })}</span>
         </>
       ) : null}
+      {weak.map(([worth, words]) => (
+        <Fragment key={worth}>
+          {' '}
+          · <span data-testid={`venue-risk-${worth}-stop`}>{t(words, { symbols: names(r.weakStops[worth]) })}</span>
+        </Fragment>
+      ))}
       {r.noTarget.length > 0 && r.noTarget.length < r.count ? (
         <>
           {' '}
@@ -92,7 +108,9 @@ export function RiskStrip({
           <dt aria-label={summit ? t('If every stop hits') : undefined}>{t(summit ? 'Stops compact' : 'If every stop hits')}</dt>
           {r.noStop.length > 0 ? (
             <dd data-testid="venue-risk-stops" data-value="">
-              {r.noStop.length === r.count ? t('None set') : t('No stop named', { symbols: r.noStop.map(deskName).join(', ') })}
+              {r.noStop.length === r.count
+                ? t(weak.length > 0 ? 'None firm' : 'None set')
+                : t(weak.length > 0 ? 'No firm stop named' : 'No stop named', { symbols: names(r.noStop) })}
             </dd>
           ) : r.ifStops === null ? (
             unknown('venue-risk-stops', r.unknownBecause.ifStops)
@@ -116,7 +134,9 @@ export function RiskStrip({
       {summit ? (
         <details className="sm-risk-info">
           <summary data-unprotected={r.noStop.length > 0 || undefined}>
-            {r.noStop.length > 0 ? t('Missing stops', { count: r.noStop.length }) : t('Positions open', { count: String(r.count) })}
+            {r.noStop.length > 0
+              ? t(weak.length > 0 ? 'Missing firm stops' : 'Missing stops', { count: r.noStop.length })
+              : t('Positions open', { count: String(r.count) })}
           </summary>
           {note}
         </details>
