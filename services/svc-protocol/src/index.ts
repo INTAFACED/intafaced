@@ -50,9 +50,6 @@ const db = createDb({ url: env.DATABASE_URL, schema: 'protocol', max: env.DATABA
 
 for (const tableName of [
   'smart_accounts',
-  'founding_badge_claims',
-  'founding_badge_list',
-  'founding_badge_mint_clears',
   'signing_representations',
   'wallet_contacts',
   'wallet_groups',
