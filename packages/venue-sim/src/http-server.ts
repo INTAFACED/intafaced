@@ -853,6 +853,8 @@ async function route(
       return sim.stakingAccount(account(body));
     case '/sub-accounts':
       return sim.subAccounts(account(body));
+    case '/sub-account-opening':
+      return sim.subAccountOpening(account(body));
     case '/transfer':
       return sim.transfer(account(body), str(body, 'nonce'));
     case '/market-margin':

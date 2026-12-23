@@ -63,7 +63,9 @@ import {
   USER_SIGNED_TYPES,
   type HlAbstraction,
   actionHash,
+  createSubAccountAction,
   l1TypedData,
+  subAccountTransferAction,
   recoverTypedDataSigner,
   splitSignature,
   typedDataDigest,
@@ -1061,7 +1063,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
             'venue_rejected',
             `a sub-account name is at most ${SUB_ACCOUNT_NAME_MAX_LENGTH} characters on this venue: "${name}" has ${name.length}`,
           );
-        return l1({ type: 'createSubAccount', name });
+        return l1(createSubAccountAction(name));
       }
       case 'sub_account_transfer': {
         if (intent.asset !== PERP_COLLATERAL_ASSET)
@@ -1080,7 +1082,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
             'venue_rejected',
             `a transfer is a positive amount of at most ${USD_INT_DECIMALS} decimal places, got ${toWire(intent.amount)}`,
           );
-        return l1({ type: 'subAccountTransfer', subAccountUser: sub, isDeposit: intent.direction === 'into_sub_account', usd });
+        return l1(subAccountTransferAction({ subAccountUser: sub, isDeposit: intent.direction === 'into_sub_account', usd }));
       }
     }
   }
