@@ -8,6 +8,7 @@ import { refusalCopy } from '../../../../data';
 import { sha256Hex, statementRange, todayEnd } from './ledger';
 import { clockMinutes } from './time';
 import { spotVenueCopy } from './venue-copy';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 const NOTE = { plain: 'lt-note', bad: 'lt-note lt-note-bad' } as const;
 
@@ -78,6 +79,7 @@ export function VenueStatement({ status, owner }: { status: VenueUp; owner: stri
           open
           role="alertdialog"
           title={t('Statement title')}
+          mark={<PracticeMark />}
           description={t('Statement intro', { venue: status.venue.displayName })}
           onClose={() => setOpen(false)}
           footer={

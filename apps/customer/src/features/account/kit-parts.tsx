@@ -67,16 +67,6 @@ export function Failure({ result, retry }: { result: Refusal; retry?: () => void
   );
 }
 
-export function Empty({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
-  return (
-    <div className="lt-empty">
-      <h3 className="lt-empty-title">{title}</h3>
-      {children ? <p className="lt-empty-body">{children}</p> : null}
-      {action}
-    </div>
-  );
-}
-
 export function Loading({ label }: { label?: ReactNode }) {
   const { Copy } = uiCopy.useCopy();
   return (

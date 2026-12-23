@@ -299,7 +299,7 @@ function world() {
     const actions = createVenueActions(acting as never, memory);
     return { press: (draft: string) => actions.run(deskBuy(draft)) };
   };
-  return { state, held, venue, api, box, tab, desk };
+  return { state, held, market, venue, api, box, tab, desk };
 }
 let idOf: (key: string) => string;
 
@@ -594,6 +594,15 @@ describe('the stop its owner asked for', () => {
     const loss = cents(preview.ifStop!);
     expect(loss).toMatch(/^-/);
     expect(words).toContain(`you lose about ${loss.replace('-', '')} USDC`);
+  });
+
+  it('opens nothing and closes nothing while the market only takes cancels', async () => {
+    const w = world();
+    const tab = w.tab();
+    await tab.send(await reviewed(tab));
+    w.market.status = 'cancel_only';
+    const close = { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } as const;
+    for (const draft of [buy(), close]) expect(await tab.review(draft)).toMatchObject({ refused: 'next.market_cancel_only' });
   });
 
   it('says so in the review when there is none', async () => {

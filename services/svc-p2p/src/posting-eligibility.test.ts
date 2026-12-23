@@ -6,6 +6,7 @@ import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { AdvertiserTermsAcceptances, createAdvertiserTerms, type AdvertiserTerms } from './advertiser-terms.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
@@ -62,15 +63,16 @@ describe('svc-p2p posting thresholds at post, and the posting checklist (P-ads-m
     await db?.drop();
   }, 30_000);
 
-  const service = (postingThresholds: PostingThresholds | null = THRESHOLDS) =>
+  const service = (postingThresholds: PostingThresholds | null = THRESHOLDS, advertiserTerms?: AdvertiserTerms) =>
     new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       ...(postingThresholds === null ? {} : { postingThresholds }),
+      ...(advertiserTerms ? { advertiserTerms } : {}),
     });
 
   let n = 0;
-  const ad = (fiatCurrency = 'EUR', makerTier: string | undefined = 'basic', key = `posting-${++n}`) => ({
+  const ad = (fiatCurrency = 'EUR', makerTier: string | null = 'basic') => ({
     makerId: MAKER,
     side: 'sell' as const,
     asset: ASSET,
@@ -81,10 +83,31 @@ describe('svc-p2p posting thresholds at post, and the posting checklist (P-ads-m
     maxAmt: parseAmount('50'),
     totalAmt: parseAmount('100'),
     methods: ['sepa'],
-    idempotencyKey: key,
-    ...(makerTier === undefined ? {} : { makerTier }),
+    idempotencyKey: `posting-${++n}`,
+    ...(makerTier === null ? {} : { makerTier }),
   });
   const offers = async () => sql<{ id: string }[]>`SELECT id FROM p2p.offers`;
+
+  it('posts no ad without the current terms, below the requirements, or in a currency that has none set', async () => {
+    const terms = createAdvertiserTerms({ acceptances: new AdvertiserTermsAcceptances(sql), version: 'v2' });
+    const p2p = service(THRESHOLDS, terms);
+    const refused = async (post: Parameters<P2pService['createOffer']>[0], code: string) => {
+      await expect(p2p.createOffer(post)).rejects.toMatchObject({ code });
+      expect(await offers()).toEqual([]);
+    };
+    await refused(ad(), 'p2p.terms_not_accepted');
+    await sql`INSERT INTO p2p.advertiser_terms_acceptances (user_id, version) VALUES (${MAKER}, 'v1')`;
+    await refused(ad(), 'p2p.terms_not_accepted');
+    await p2p.acceptAdvertiserTerms(MAKER, 'v2');
+    await refused({ ...ad(), advertiserTermsVersion: 'v1' }, 'p2p.terms_version_stale');
+    await refused(ad('EUR', 'none'), 'p2p.posting_threshold_not_met');
+    await refused(ad('EUR', null), 'p2p.posting_threshold_not_met');
+    await refused(ad('GBP'), 'p2p.config_unset');
+
+    await p2p.createOffer(ad('EUR'));
+    await p2p.createOffer(ad('USD', null));
+    expect(await offers()).toHaveLength(2);
+  });
 
   it('posts exactly one of two ads sent at the same moment against a quota of one (#11824)', async () => {
     const p2p = service(parsePostingThresholds(JSON.stringify({ EUR: { maxOnlineAds: '1' } })));

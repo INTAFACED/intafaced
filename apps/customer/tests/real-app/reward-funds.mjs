@@ -22,7 +22,7 @@ const MAX_FUNDINGS = 20;
 const TRANSFER_FN = 'function transfer(address to, uint256 value) returns (bool)';
 
 /** Adds decimal strings exactly (no float). */
-export function sumDecimal(values) {
+function sumDecimal(values) {
   const scale = 18;
   const units = (x) => {
     const [w, f = ''] = String(x).split('.');

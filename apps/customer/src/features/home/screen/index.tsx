@@ -79,6 +79,8 @@ import { Arrival, useArriving } from './Arrival';
 import '@intafaced/ui/app/parts-home.css';
 import './command.css';
 import { HomeDesk, type DeskView } from './HomeDesk';
+import { PracticeMark } from '../../../shared/PracticeMark';
+import { usePractice } from '../../../shared/practice';
 
 type ActionId = 'deposit' | 'withdraw' | 'pay' | 'trade';
 type ActionMode = 'normal' | 'new' | 'refused' | 'verify';
@@ -88,16 +90,24 @@ const ACTIONS_FOR: Record<ActionMode, readonly ActionId[]> = {
   refused: ['deposit'],
   verify: [],
 };
+/** Practice money can't come or go, so trading is what there is to do; the others say why they can't. */
+const PRACTICE_ACTIONS: Record<ActionMode, readonly ActionId[]> = {
+  normal: ['trade', 'deposit', 'withdraw', 'pay'],
+  new: ['trade', 'deposit'],
+  refused: ['deposit'],
+  verify: [],
+};
 
 function HomeActions({ mode, onMove, inline }: { inline?: boolean; mode: ActionMode; onMove: (start: MoveStart) => void }) {
   const { t } = commandCopy.useCopy();
+  const actionsFor = usePractice() ? PRACTICE_ACTIONS : ACTIONS_FOR;
   const all: Record<ActionId, QuickAction<ActionId>> = {
     deposit: { id: 'deposit', label: t('Deposit'), icon: 'deposit', onPress: () => onMove('deposit') },
     withdraw: { id: 'withdraw', label: t('Withdraw'), icon: 'withdraw', onPress: () => onMove('withdraw') },
     pay: { id: 'pay', label: t('Pay yourself'), icon: 'pay', onPress: () => onMove('pay') },
     trade: { id: 'trade', label: t('Trade'), icon: 'trade', onPress: () => navigate(APP_LINKS.trade) },
   };
-  const live = ACTIONS_FOR[mode].filter((id) => id !== 'trade' || !isHiddenPath(APP_LINKS.trade)).map((id) => all[id]);
+  const live = actionsFor[mode].filter((id) => id !== 'trade' || !isHiddenPath(APP_LINKS.trade)).map((id) => all[id]);
   if (live.length === 0) return null;
   return (
     <div data-testid="home-actions" data-count={live.length}>
@@ -523,6 +533,7 @@ function HomeFace({
     head: (_test) => (
       <div data-testid="home-label" className="app-balance__label">
         <AreaKey onPress={() => setWhere(true)}>{command.t('Total balance')}</AreaKey>
+        <PracticeMark />
         {fresh ? null : (
           <IconKey
             icon="eye"

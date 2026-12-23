@@ -5,6 +5,7 @@ import { ENTRY_EXITS_LIST } from '@intafaced/contracts/trade-entry-exits-procedu
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
 import { venueAgentsSchema, venueDeparturesSchema } from '@intafaced/contracts/protocol-venue-account';
 import { decimalSchema, formatAmount, parseAmount } from '../../shared/money';
+import { notePractice } from '../../shared/practice';
 import { fundingSchema } from '@intafaced/contracts/customer-screens-charts-studies-data';
 import type { TypedDataDocument } from '../protocol';
 import {
@@ -318,7 +319,7 @@ function walletReaderOf(api: ApiClient): Promise<WalletReader | null> {
   if (kept && now - kept.at < kept.ttl) return kept.reader;
   const built = kept?.built ?? null;
   const entry: KeptReader = { at: now, ttl: WALLET_READS_KEPT_MS, built, reader: Promise.resolve(built?.reader ?? null) };
-  const asked = api.rest('/venue/status', venueStatusSchema).then(async (status) => {
+  const asked = notePractice(api.rest('/venue/status', venueStatusSchema)).then(async (status) => {
     if (!status.ok) {
       entry.ttl = WALLET_READS_RETRY_MS;
       return built?.reader ?? null;
@@ -433,7 +434,7 @@ export function venueApi(api: ApiClient) {
     return answer;
   };
   const status = async (signal?: AbortSignal): Promise<ApiResult<VenueStatus>> => {
-    const answer = await api.rest('/venue/status', venueStatusSchema, { signal });
+    const answer = await notePractice(api.rest('/venue/status', venueStatusSchema, { signal }));
     if (!answer.ok) return answer;
     const says = JSON.stringify(answer.data);
     if (refused.status !== null && refused.status !== says) refused.answers.clear();

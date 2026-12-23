@@ -90,6 +90,7 @@ const OUR_VENUE_CODES: ReadonlySet<string> = new Set([
 
 /** A refusal of our own service speaks for itself. Only the venue's own carries "The venue refused it". */
 export function refusedText(t: T, code: string | null | undefined, message: string): string {
+  if (code === 'auth.required') return t('Outcome sign in renewed');
   const ours = !!code && (OUR_VENUE_CODES.has(code) || (code.startsWith('trade.') && !code.startsWith('trade.venue.')));
   return ours ? message : t('Outcome refused', { detail: message });
 }

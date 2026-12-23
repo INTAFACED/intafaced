@@ -10,6 +10,7 @@ import type { ResetState } from './layouts';
 import { HeadMarketSearch } from './market-search-field';
 import { HeadTitleAtProvider, PanelMarketProvider, PanelRowsProvider, pickListed, type PanelRows } from './panel-market';
 import { RowScopeSwitch, type RowScopeHead } from './link-rows';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 export type PanelHead = {
   market: VenueMarket;
@@ -131,6 +132,8 @@ export function usePanelItems(head: PanelHead): MenuItemSpec[] {
   return [...(head.items ?? []), { key: 'restore', label: t(RESET_LABEL[reset]), disabled: reset !== 'can', onSelect: head.restore }];
 }
 
+const HOLDS_MONEY: readonly string[] = ['account', 'pnl', 'positions', 'orders', 'closed-trades', 'order-entry'];
+
 export function Panel({
   name,
   head,
@@ -229,6 +232,7 @@ export function Panel({
         ) : null}
         {figures}
         <span className="chrome-actions">
+          {type && HOLDS_MONEY.includes(type) ? <PracticeMark /> : null}
           {type === 'watchlist' ? <span className="pd-head-table-key" ref={setTableKey} /> : null}
           {tools}
           {narrows ? <span className="pd-head-table-key" ref={setTableKey} /> : null}

@@ -158,6 +158,22 @@ describe.skipIf(!available)('referral rewards (Postgres)', () => {
     expect(released).toBe(0);
   });
 
+  // Catches: a person reading the invitees of somebody else; the list and its count are two separate queries.
+  it("shows each referrer their own invitees and nobody else's", async () => {
+    await liveReferral();
+    const r = referrals();
+    const [anna, ben] = [person('anna'), person('ben')];
+    expect(await qualify(r, person('invitee-a'), anna)).toBe(true);
+    await r.onAttached({ userId: person('invitee-b'), referrerId: ben, attachedAt: LATER });
+    const seen = async (referrerId: string) => {
+      const { total, invitees } = await r.myInvitees({ referrerId });
+      return { total, invitees: invitees.map((i) => [i.attachedAt, i.state]) };
+    };
+    expect(await seen(anna)).toEqual({ total: 1, invitees: [[AT, 'qualified']] });
+    expect(await seen(ben)).toEqual({ total: 1, invitees: [[LATER, 'in_progress']] });
+    expect(await seen(person('nobody'))).toEqual({ total: 0, invitees: [] });
+  });
+
   // Catches: a referee paid by a programme that promised only the referrer, money the owner never set aside.
   it('a single-sided programme rewards the referrer only', async () => {
     const id = await liveReferral({

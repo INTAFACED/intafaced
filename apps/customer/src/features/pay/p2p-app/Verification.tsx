@@ -3,7 +3,6 @@ import { ErrLine, Icon, Key, Panel, PanelKeys, Row, Rows, Sheet, TextField } fro
 import { betaHidden } from '../../../app/feature-registry';
 import { useResource } from '../../../shared/resource';
 import { isTestBuild } from '../../../shared/test-build';
-import { payCopy } from '../copy';
 import { offerCopy } from '../p2p-offer-copy';
 import type { PersonalPayApi } from '../pay-api';
 import { boardCopy } from '../p2p-board/board-copy';
@@ -15,7 +14,6 @@ import { id } from '../schemas';
 import { AppState } from './parts';
 
 const LEVEL = { 'tier.basic': 'levelBasic', 'tier.full': 'levelFull', 'tier.institutional': 'levelInstitutional' } as const;
-const ACCESS = '/p2p/access';
 
 type Props = { pay: PersonalPayApi; userId: string | null; openOffer: (offerId: string) => void };
 
@@ -82,10 +80,9 @@ function NextSteps() {
   const { t } = p2pDepth.useCopy();
   const posting = usePosting();
   const steps = [
-    posting,
+    { words: posting, href: undefined },
     { words: t('offersNoneDeposit'), href: '/wallet/venue' },
     { words: t('offersNoneConvert'), href: '/trade/convert' },
-    ...(betaHidden(ACCESS) ? [] : [{ words: payCopy.t('tradingAccess'), href: ACCESS }]),
   ];
   return (
     <div className="app-box" data-testid="p2p-moves">

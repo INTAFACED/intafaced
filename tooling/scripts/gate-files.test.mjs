@@ -7,7 +7,7 @@ test('gate files: the four things the brief names, plus the tools themselves', (
   const touched = (f) => gateFilesTouched([f]).length === 1;
   assert.ok(touched('tooling/ci/dependency-audit.mjs'));
   assert.ok(touched('tooling/ci/secret-scan.mjs'));
-  assert.ok(touched('tooling/ci/money-skip-inventory.mjs'));
+  assert.ok(touched('tooling/ci/test-diff-guard.mjs'));
   assert.ok(touched('tooling/ci/sub/deep/file.json'));
   assert.ok(touched('.github/workflows/ci.yml'));
   assert.ok(touched('.github/workflows/new-one.yaml'));

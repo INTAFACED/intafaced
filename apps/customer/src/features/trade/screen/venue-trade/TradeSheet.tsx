@@ -4,6 +4,7 @@ import { Icon, Key, SheetGrab } from '@intafaced/ui/app';
 import { useModalDialog } from '../../../../shared/modal-dialog';
 import { useWhenSet } from '../../../../shared/outside';
 import { uiCopy } from '../../../../shared/ui-copy';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 export function TradeSheet({
   testId,
@@ -83,6 +84,7 @@ export function TradeSheet({
         ) : null}
         <h2 className="app-head" id={titleId} tabIndex={-1}>
           {title}
+          <PracticeMark />
         </h2>
         {closeKey ? (
           <Key variant="quiet" aria-label={t('closeDialog')} lang={languageFor('closeDialog')} disabled={busy} onClick={onClose}>

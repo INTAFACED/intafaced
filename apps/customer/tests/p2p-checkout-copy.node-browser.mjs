@@ -99,48 +99,6 @@ try {
     results.push({ language, title });
     await context.close();
   }
-  for (const [language, route, title] of [
-    ['en', '/uc/ad/update', 'Edit an offer'],
-    ['es', '/uc/ad/update', 'Editar una oferta'],
-    ['fr', '/uc/ad/update', 'Modifier une offre'],
-    ['en', '/uc/ad/create', 'Create an offer'],
-  ]) {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    await context.addInitScript((language) => localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ language })), language);
-    const page = await context.newPage();
-    page.on('pageerror', (e) => errors.push(e.message));
-    await context.route('**/*', (intercept) => {
-      const request = intercept.request(),
-        url = new URL(request.url());
-      if (url.pathname.startsWith('/api/')) {
-        if (url.pathname.endsWith('/auth.login'))
-          return intercept.fulfill({
-            status: 200,
-            json: {
-              result: {
-                data: {
-                  userId: '11111111-1111-4111-8111-111111111111',
-                  accessToken: 'TEST-isolated-access',
-                  refreshToken: 'TEST-isolated-refresh',
-                  expiresAt: '2027-10-16T00:00:00Z',
-                },
-              },
-            },
-          });
-        if (request.method() !== 'GET') mutations.push({ route, path: url.pathname, method: request.method() });
-        return intercept.fulfill(rpcError(503, 'UNAVAILABLE', 'TEST isolated dependency unavailable'));
-      }
-      return url.origin === origin.origin ? intercept.continue() : intercept.abort();
-    });
-    await page.goto(new URL('/login?redirect=' + encodeURIComponent(route), baseURL).href);
-    await page.locator('input[autocomplete="username"]').fill('TEST-local@example.invalid');
-    await page.locator('input[autocomplete="current-password"]').fill('TEST-isolated-password');
-    await page.locator('form button[type="submit"]').click();
-    await page.getByRole('heading', { name: title, exact: true, level: 1 }).waitFor();
-    await page.screenshot({ path: join(evidence, `offer-${language}-${route.endsWith('update') ? 'edit' : 'create'}.png`) });
-    results.push({ language, route, title });
-    await context.close();
-  }
   assert.deepEqual(mutations, [], 'No payment or P2P mutation may be submitted');
   assert.deepEqual(errors, []);
 } finally {

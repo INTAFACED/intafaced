@@ -17,7 +17,21 @@ test("check 1: a skip, todo, only or fixme added is flagged; a skip gated on the
   eq(t({ added: ["  describe.only('x', () => {"] }).length, 1, 'only added');
   eq(t({ added: ["  test.describe.serial.only('x', () => {"] }).length, 1, 'only behind another word');
   eq(t({ added: ["  test['only']('x', () => {"] }).length, 1, 'only in brackets');
-  eq(t({ added: ["  xit('x', () => {})"] }).length, 1, 'xit added');
+  // Catches: a money test that stops running and still counts as passed (the register that listed each one is gone).
+  for (const skip of [
+    "xit('x', () => {",
+    "xdescribe('x', () => {",
+    "xtest('x', () => {",
+    "it.todo('x')",
+    "it.concurrent.skip('x', () => {",
+    "it.skip.each([1])('x', () => {",
+    "it.runIf(ready)('x', () => {",
+    'ctx.skip()',
+    'this.skip()',
+    'const d = ready ? describe : describe.skip;',
+    'const t = !ready ? test.skip : test;',
+  ])
+    eq(t({ path: 'services/svc-pay/src/a.test.ts', added: [`  ${skip}`] }).length, 1, skip);
   eq(t({ added: ["  describe.skip('account closure (Postgres unavailable)', () => {"] }).length, 0, 'journalled no-database skip is fine');
   eq(
     t({ added: ["  describe.skip('a (Postgres unavailable)', () => { it.skip('x', () => {}); });"] }).length,

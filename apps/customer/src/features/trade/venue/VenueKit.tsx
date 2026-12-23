@@ -35,6 +35,8 @@ import { useDeskView } from '../screen/futures/desk-view';
 import { onDesk, signedText } from '../screen/futures/signed';
 import { useRowPick } from '../screen/perps/panel-market';
 import { chooseSigner, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
+import { practiceCopy } from '../../../shared/practice-copy';
+import { awayRefusal, useAwayMarkets } from './prices-away';
 
 export { ReadProblem, VENUE_POLL_MS, readAllVenueOrders };
 export { knownText, outcomeText, partialEnd, refusedText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
@@ -284,7 +286,18 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
   const api = useSessionApi();
   const acting = useRef<Acting | null>(null);
   const stranger = owner !== null && walletCannotSignFor(wallet, owner);
-  acting.current = { owner, stranger, venue, sign: wallet.sign, connect, session: () => sessionNow.current, say: t };
+  const { t: practiceWords } = practiceCopy.useCopy();
+  const awayOf = useAwayMarkets();
+  acting.current = {
+    owner,
+    stranger,
+    venue,
+    sign: wallet.sign,
+    connect,
+    session: () => sessionNow.current,
+    say: t,
+    refusal: (intent) => awayRefusal(practiceWords, awayOf, intent),
+  };
   const remembering = useRef<Remembering | null>(null);
   remembering.current = api && { owner, api, venue, say: t };
   const [actions] = useState(() =>

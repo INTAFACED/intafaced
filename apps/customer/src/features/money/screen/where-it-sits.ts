@@ -1,6 +1,7 @@
 import { formatAmount, parseAmount } from '../../../shared/money';
 import { collateralPar } from './standing';
 import { APP_CHAIN_ID, depositCoin, exactUnits, type VenueDepositRoute } from '../../protocol';
+import { isPractice } from '../../../shared/practice';
 
 export interface WalletToken {
   address: string | null;
@@ -153,6 +154,7 @@ export function venueRows(
   orders: VenueOrderLock[],
   summary?: { asset: string; withdrawable?: string } | null,
 ): VenueRow[] {
+  const practice = isPractice();
   /** An account with one USDC balance has no `USDC-PERP` row: what its perp orders lock is locked in that USDC. */
   const heldIn = ({ lockedAsset }: VenueOrderLock) =>
     balances.some((row) => row.asset === lockedAsset) ? lockedAsset : (collateralPar(lockedAsset) ?? lockedAsset);
@@ -160,7 +162,7 @@ export function venueRows(
     .filter((row) => !isZero(row.total))
     .map(({ lockedBy, ...row }) => ({
       ...row,
-      withdrawable: summary?.asset === row.asset && summary.withdrawable !== undefined ? summary.withdrawable : row.free,
+      withdrawable: practice ? '0' : summary?.asset === row.asset && summary.withdrawable !== undefined ? summary.withdrawable : row.free,
       split: lockedBy
         ? {
             inOrders: lockedBy.inOrders,

@@ -4,11 +4,10 @@ import { num } from '../../../data';
 import { useResource } from '../../../shared/resource';
 import { shortReference } from '../../../shared/reference';
 import { isTestBuild } from '../../../shared/test-build';
-import { payCopy, PayCopy } from '../copy';
+import { payCopy } from '../copy';
 import { AppState, DetailLines, ExactAmount, SellerFigures } from '../p2p-app/parts';
 import { offerCopy } from '../p2p-offer-copy';
-import { CounterpartyLink, offerReturn } from '../p2p-return';
-import { BOARD_PAGE, OfferInspector } from '../P2POffers';
+import { OfferInspector } from '../P2POffers';
 import type { PersonalPayApi } from '../pay-api';
 import { isOwnOffer, offerMethodIds } from '../personal/p2p-model';
 import { p2pDepth } from '../personal/p2p-depth-copy';
@@ -16,7 +15,7 @@ import { TakeOfferPanel } from '../personal/P2PDepth';
 import { OfferSettlement } from '../personal/Settlement';
 import { settlementCopy } from '../personal/settlement-copy';
 import { useTraders } from '../personal/Trader';
-import { id, type BoardQuery, type Offer, type Reputation } from '../schemas';
+import type { Offer, Reputation } from '../schemas';
 import type { ApiResult } from '../../../shared/api';
 import { boardCopy } from './board-copy';
 import { personName, priceNow, useEscrowNames } from './parts';
@@ -25,14 +24,13 @@ type Props = {
   pay: PersonalPayApi;
   userId: string | null;
   offerId: string;
-  filter: BoardQuery;
   methods: Map<string, string>;
   onMarketChange: () => void;
   current: () => boolean;
   close: () => void;
 };
 
-export function BoardOfferSheet({ pay, userId, offerId, filter, methods, onMarketChange, current, close }: Props) {
+export function BoardOfferSheet({ pay, userId, offerId, methods, onMarketChange, current, close }: Props) {
   const { t } = boardCopy.useCopy();
   const words = offerCopy.useCopy();
   const depth = p2pDepth.useCopy();
@@ -47,39 +45,14 @@ export function BoardOfferSheet({ pay, userId, offerId, filter, methods, onMarke
   const record = useTraders(pay, offer && !own ? [offer.makerId] : [])[offer?.makerId.toLowerCase() ?? ''];
   const name = personName(record) ?? depth.t('traderUnnamed');
   const title = offer && !own ? t(offer.side === 'sell' ? 'sheetBuy' : 'sheetSell', { asset: offer.asset, name }) : words.t('current');
-  const returnTo = offerReturn(offerId, filter, BOARD_PAGE);
   return (
     <Sheet title={title} test={isTestBuild()} onClose={close}>
       {own ? (
-        <OfferInspector
-          pay={pay}
-          userId={userId}
-          offerId={offerId}
-          returnTo={returnTo}
-          onMarketChange={onMarketChange}
-          current={current}
-          close={close}
-        />
+        <OfferInspector pay={pay} userId={userId} offerId={offerId} onMarketChange={onMarketChange} current={current} close={close} />
       ) : (
         <section className="app-p2p-offer" aria-label={words.t('current')}>
           <AppState resource={read.resource} retry={read.reload}>
-            {(shown) => (
-              <OfferBody
-                pay={pay}
-                userId={userId}
-                offer={shown}
-                record={record}
-                methods={methods}
-                refresh={read.reload}
-                counterparty={
-                  id.safeParse(shown.makerId).success ? (
-                    <CounterpartyLink userId={shown.makerId} returnTo={returnTo}>
-                      <PayCopy k="reviewCounterparty" />
-                    </CounterpartyLink>
-                  ) : null
-                }
-              />
-            )}
+            {(shown) => <OfferBody pay={pay} userId={userId} offer={shown} record={record} methods={methods} refresh={read.reload} />}
           </AppState>
         </section>
       )}
@@ -94,7 +67,6 @@ function OfferBody({
   record,
   methods,
   refresh,
-  counterparty,
 }: {
   pay: PersonalPayApi;
   userId: string | null;
@@ -102,7 +74,6 @@ function OfferBody({
   record: ApiResult<Reputation> | null | undefined;
   methods: Map<string, string>;
   refresh: () => void;
-  counterparty: ReactNode;
 }) {
   const { t } = boardCopy.useCopy();
   const words = offerCopy.useCopy();
@@ -169,7 +140,6 @@ function OfferBody({
         ]}
       />
       <PanelKeys>
-        {counterparty}
         <Key variant="quiet" onClick={refresh}>
           {words.t('refresh')}
         </Key>

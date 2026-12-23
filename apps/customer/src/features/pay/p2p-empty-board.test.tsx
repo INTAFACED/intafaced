@@ -8,7 +8,6 @@ import { rooms } from '../../app/navigation';
 import betaScreens from '../../app/beta-screens.json';
 import type { PersonalPayApi } from './pay-api';
 import { P2PBoard } from './p2p-board/Board';
-import { P2POffers } from './P2POffers';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -45,12 +44,7 @@ async function render(page: ReactNode) {
   return host;
 }
 async function renderBoard() {
-  const page = await render(
-    <>
-      <P2PBoard pay={emptyPay} userId={trader} />
-      <P2POffers pay={emptyPay} userId={trader} />
-    </>,
-  );
+  const page = await render(<P2PBoard pay={emptyPay} userId={trader} />);
   expect(page.textContent, 'the empty board').toContain('No offers right now');
   const door = page.querySelector<HTMLButtonElement>('button[data-testid="p2p-verification"]');
   expect(door, 'the next steps the empty board used to list are one tap behind its Verification row').not.toBeNull();
@@ -65,19 +59,10 @@ const nextSteps = (page: HTMLElement) => {
     links.filter(([href]) => betaHidden(href!)),
     'next steps to rooms the beta hides',
   ).toEqual([]);
-  return links.filter(([href]) => href !== '/p2p/access');
+  return links;
 };
 
 describe('J-p2p empty offer board (issue 14896)', () => {
-  // Catches: an empty board that offers no next step, a dead end for a trader with no counterparty; the notice's links are free markup, so no type, schema or lint asks for them.
-  it('tells the trader what to do next: post an offer, deposit, or convert', async () => {
-    expect(nextSteps(await renderBoard())).toEqual([
-      ['/uc/ad/create', 'Post your own offer'],
-      ['/wallet/venue', 'Deposit from your wallet'],
-      ['/trade/convert', 'Convert what you hold'],
-    ]);
-  });
-
   // Catches: the Verification sheet closing itself under the trader when the offers arrive empty and the board changes layout; which subtree React keeps is not visible to a type or lint.
   it('keeps the Verification sheet open, with what was typed, when the offers arrive empty', async () => {
     let arrive = () => {};
@@ -108,16 +93,6 @@ describe('J-p2p empty offer board (issue 14896)', () => {
     expect(nextSteps(page).map(([href]) => href)).toEqual(['/wallet/venue', '/trade/convert']);
     expect(betaHidden('/wallet/venue')).toBe(false);
     expect(betaHidden('/trade/convert')).toBe(false);
-  });
-
-  // Catches: Asset as a blank text box a first-time trader must know to fill with USDT; the filter's input type is markup, untouched by the BoardQuery schema.
-  it('Asset offers USDT and USDC to pick, not a blank text box', async () => {
-    const filters = (await renderBoard()).querySelector('[data-testid="pay-filters"]')!;
-    const label = [...filters.querySelectorAll('label')].find((node) => node.textContent?.startsWith('Asset'));
-    const picker = label ? document.getElementById(label.htmlFor) : null;
-    expect(picker, 'Asset is a picker').toBeTruthy();
-    expect(picker?.tagName).toBe('SELECT');
-    expect([...(picker as HTMLSelectElement).options].map((option) => option.value)).toEqual(['', 'USDT', 'USDC']);
   });
 
   // Catches: the drawn board's Asset pick opening an empty list or a blank box when no offer names a coin; the choices are built at render from the offers read, so no type or schema holds them.

@@ -17,6 +17,7 @@ import { CoinWords, Grey, HeroAmount, inUnit, Reference, useStamp } from './figu
 import { cutTo, freeOf, netOf, over, PAY, units } from './math';
 import { outlayOf } from './fill';
 import type { Trade } from './use-trade';
+import { PricesAway } from '../../venue/PricesAway';
 
 export const ACTIVITY_HREF = '/money/activity?tab=all';
 const RECEIPT_POLL_MS = 2_000;
@@ -166,6 +167,7 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
   );
   const foot = (
     <div className="app-sheet__foot">
+      <PricesAway away={trade.away} />
       {stale || asking ? (
         <Key variant="lime" wide="money-last-step" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.reprice()}>
           {asking ? t('Getting a price') : vt('Get a fresh price')}
@@ -178,7 +180,7 @@ export function useReviewStep(trade: Trade, onWallet: () => void): StepParts {
         <Key
           variant="lime"
           wide="money-last-step"
-          disabled={busy || paused}
+          disabled={busy || paused || trade.away !== null}
           aria-busy={busy || undefined}
           onClick={() => void conversion.convertNow(paused)}
         >

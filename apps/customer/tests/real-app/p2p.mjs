@@ -370,19 +370,6 @@ async function operators() {
   return { ctx: operatorCtx, pair: operatorPair };
 }
 
-/**
- * A svc-p2p staff mutation made by the stack's founder A as a compliance operator (support reviewing a person's case),
- * one person, no approval pair. Returns the answer, or with `raw` the refusal `{ status, code }` instead of throwing.
- */
-export async function operatorP2p(proc, input, { raw = false } = {}) {
-  const { ctx, pair } = await operators();
-  const res = await ctx.edge.mutate('p2p', proc, input, await pair.a.complianceToken());
-  const out = res.json?.result?.data;
-  if (raw) return out !== undefined ? { status: res.status, data: out } : { status: res.status, code: refusalCode({ body: res.json }) };
-  if (res.status !== 200 || out === undefined) throw new Error(`p2p ${proc} refused (${res.status}): ${res.text.slice(0, 300)}`);
-  return out;
-}
-
 /** svc-p2p's approval payload hash (p2pActionPayloadHash): the action and its fields, in the router's order. */
 const p2pActionHash = (actionType, fields) =>
   `sha256:${createHash('sha256')
@@ -434,7 +421,7 @@ export const RETIRING_METHOD = 'test-retiring-transfer';
  * holder in the person's own name, IBAN), with an optional settlement profile. Registering again brings it back from an
  * earlier run's retirement. A journey that retires a method registers its own, so no other journey loses it.
  */
-export async function registerTestMethod(methodId, label, settlement = null) {
+async function registerTestMethod(methodId, label, settlement = null) {
   const [base] = (await import('../../../../tooling/scripts/local-test-gates.mjs')).TEST_P2P_METHODS;
   const method = { methodId, country: base.country, label, fields: base.fields };
   return operatorMethodChange(
@@ -451,7 +438,7 @@ export async function registerTestMethod(methodId, label, settlement = null) {
 }
 
 /** Retires a LOCAL TEST method in its market (DE) with the operator's `reason`, as the founder pair does. */
-export async function retireTestMethod(methodId, reason) {
+async function retireTestMethod(methodId, reason) {
   return operatorMethodChange(
     'instruments.methods.setEnabled',
     'p2p.method_set_enabled',
@@ -517,30 +504,5 @@ export async function sweepP2p() {
   });
   const answer = await res.json().catch(() => null);
   if (res.status !== 200) throw new Error(`svc-p2p sweep door refused: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
-  return answer;
-}
-
-/**
- * Publishes a TEST reference price for one pair on svc-p2p, or none (`price` null), through its signed TEST reference
- * door (svc-p2p `test-reference-door.ts`, open on the local stack only). Anything but a 200 fails the step with the answer.
- */
-export async function testReference(pair, price) {
-  gates ??= await import('../../../../tooling/scripts/local-test-gates.mjs');
-  operatorCtx ??= await gates.makeContext({ log: () => {} });
-  const ctx = operatorCtx;
-  const raw = JSON.stringify({ pair, price });
-  const res = await fetch(`${ctx.url('p2p')}/internal/test/p2p-reference`, {
-    method: 'POST',
-    redirect: 'error',
-    headers: {
-      'content-type': 'application/json',
-      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
-    },
-    body: raw,
-    signal: AbortSignal.timeout(30_000),
-  });
-  const answer = await res.json().catch(() => null);
-  if (res.status !== 200)
-    throw new Error(`svc-p2p TEST reference door refused ${pair}: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
   return answer;
 }

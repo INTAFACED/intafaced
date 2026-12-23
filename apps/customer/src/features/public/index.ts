@@ -1,4 +1,3 @@
-export { feeTierFetcher, type FeeTier, type FeeTierPass } from './fee-tier';
 export { helpHref } from './help-guards';
 export { helpCategoryHref } from './help-library';
 export { useTopics, type Topic } from './help/help-answers';

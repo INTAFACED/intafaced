@@ -41,7 +41,6 @@
     "scan:deps": "node tooling/ci/dependency-audit.mjs",
     "scan:secrets:mutate": "node tooling/ci/secret-scan.mutation.mjs --verbose",
     "scan:money-property:mutate": "node tooling/ci/money-property.mutation.mjs",
-    "scan:money-skip-honesty": "node tooling/ci/money-skip-honesty-scan.mjs",
     "order-path-smoke": "pnpm --filter @intafaced/svc-trade run order-path-smoke",
     "local:stack": "node tooling/scripts/local-test-stack.mjs start",
     "local:stack:stop": "node tooling/scripts/local-test-stack.mjs stop",

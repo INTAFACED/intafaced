@@ -110,6 +110,10 @@ export function protectionIn(f: Facts, position: VenuePosition): ('stop' | 'targ
   return (['stop', 'target'] as const).filter((kind) => armed.some((guard) => guard.kind === kind));
 }
 
+/** Practice orders fill at the real market's prices. While those are away nothing goes out but a cancel, as on today's desk. */
+const onlyCancels = ({ market, status }: Facts): boolean =>
+  market.status === 'cancel_only' || (status.venue.practice === true && market.feed.known && market.feed.value.state === 'stale');
+
 /** What the contract can ask and this engine doesn't do yet is refused, never left out in silence. */
 function notYet(draft: Open): string | null {
   if (draft.when !== undefined) return "An order that waits for a price isn't possible here yet.";
@@ -168,7 +172,7 @@ export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Ju
 
   const closed = newOrdersStopped(market);
   if (closed) stops('market', `next.market_${closed}`, `${coin} ${CLOSED[closed]}.`);
-  else if (market.status === 'cancel_only') stops('market', 'next.market_cancel_only', `${coin} takes no new orders right now.`);
+  else if (onlyCancels(f)) stops('market', 'next.market_cancel_only', `${coin} takes no new orders right now.`);
   else if (market.status === 'limit_only' && draft.kind === 'market')
     stops('market', 'next.market_limit_only', `${coin} takes only limit orders right now.`);
   if (market.kind !== 'perpetual') stops('market', 'next.not_a_future', `${coin} can't be opened as a long or a short.`);
@@ -452,6 +456,12 @@ export function judgeClose(draft: Close, f: Facts): Judged<CloseOrder> {
   }
   if (market.status === 'halted' || market.listing?.routing === 'stop')
     stops('market', 'next.market_halted', `${coin} takes no orders right now, not even to close.`);
+  else if (onlyCancels(f))
+    stops(
+      'market',
+      'next.market_cancel_only',
+      `${coin} only lets you cancel orders right now. You can close again when its prices are back.`,
+    );
   const whole = share === all;
   const part = str(times(dec(position.size)!, share));
   if (!whole && (dec(part) ?? ZERO) < dec(market.lotSize)!)

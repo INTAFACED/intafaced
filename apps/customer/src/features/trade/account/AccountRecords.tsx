@@ -20,7 +20,7 @@ function Account({ status }: { status: VenueUp }) {
   return (
     <RecordsFrame
       room="account"
-      sub={t('from', { venue: status.venue.displayName })}
+      sub={status.venue.practice ? undefined : t('from', { venue: status.venue.displayName })}
       side={
         <div className="rec-side" ref={setSide}>
           <div className="rec-wallet">

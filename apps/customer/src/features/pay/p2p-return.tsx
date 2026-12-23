@@ -1,20 +1,17 @@
-import { type MouseEvent, type ReactNode } from 'react';
 import { currentReturnLocation, navigate } from '../../app/location';
 import { safeReturnTo } from '../../app/navigation';
-import { useLifetime } from '../../shared/lifetime';
 import { P2P_BOARD_SORTS } from '@intafaced/contracts/p2p-procedures';
-import { id, type BoardQuery } from './schemas';
+import { id } from './schemas';
 
-export type P2PReturn = { href: string; kind: 'offer' | 'order' | 'offers' | 'orders' };
-const offerPaths = new Set(['/p2p', '/uc/ad']);
+type P2PReturn = { href: string; kind: 'offer' | 'order' | 'offers' | 'orders' };
 export function p2pReturn(candidate: string | null): P2PReturn {
   const fallback: P2PReturn = { href: '/p2p', kind: 'offers' };
   const safe = safeReturnTo(candidate);
   const url = new URL(safe, 'https://intafaced.invalid');
-  const offer = offerPaths.has(url.pathname);
-  if (!offer && url.pathname !== '/chat' && url.pathname !== '/uc/order') return fallback;
+  const offer = url.pathname === '/p2p';
+  if (!offer && url.pathname !== '/uc/order') return fallback;
   const params = new URLSearchParams();
-  const reference = offer ? 'offerId' : url.pathname === '/chat' && !url.searchParams.has('tradeId') ? 'id' : 'tradeId';
+  const reference = offer ? 'offerId' : 'tradeId';
   for (const [key, value] of url.searchParams) {
     if (url.searchParams.getAll(key).length !== 1) continue;
     const valid =
@@ -29,47 +26,11 @@ export function p2pReturn(candidate: string | null): P2PReturn {
       (offer && key === 'sort' && (P2P_BOARD_SORTS as readonly string[]).includes(value));
     if (valid) params.append(key, value);
   }
-  if (url.pathname === '/chat' && !params.has(reference)) return fallback;
   const hash = /^#[A-Za-z0-9._:-]{1,128}$/.test(url.hash) ? url.hash : '';
   return {
     href: url.pathname + (params.size ? '?' + params.toString() : '') + hash,
     kind: params.has(reference) ? (offer ? 'offer' : 'order') : offer ? 'offers' : 'orders',
   };
-}
-export function offerReturn(offerId: string, filters: Partial<Record<keyof BoardQuery, string>>, limit: number) {
-  const url = new URL(currentReturnLocation(), 'https://intafaced.invalid');
-  for (const key of ['asset', 'fiatCurrency', 'side', 'methodId', 'fiatAmount', 'sort']) url.searchParams.delete(key);
-  for (const [key, value] of Object.entries(filters)) url.searchParams.set(key, value);
-  url.searchParams.set('limit', String(limit));
-  url.searchParams.set('offerId', offerId);
-  return p2pReturn(url.pathname + url.search + url.hash);
-}
-export function CounterpartyLink({ userId, returnTo, children }: { userId: string; returnTo: P2PReturn; children: ReactNode }) {
-  const current = useCurrentNavigation();
-  const href = `/checkuser?userId=${encodeURIComponent(userId)}&returnTo=${encodeURIComponent(returnTo.href)}`;
-  return (
-    <a
-      className="lt-link"
-      href={href}
-      onClick={(event) => {
-        if (!ordinaryClick(event)) return;
-        event.preventDefault();
-        if (!current()) return;
-        history.replaceState(history.state, '', returnTo.href);
-        navigate(href);
-      }}
-    >
-      {children}
-    </a>
-  );
-}
-export function useCurrentNavigation() {
-  const mounted = useLifetime();
-  const href = location.href;
-  return () => mounted.current && location.href === href;
-}
-export function ordinaryClick(event: MouseEvent<HTMLAnchorElement>) {
-  return !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 let marketArrival: { owner: string | null; href: string } | undefined;
 export function closeReturnedOffer(owner: string | null) {

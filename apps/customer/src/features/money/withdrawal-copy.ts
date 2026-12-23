@@ -121,7 +121,6 @@ const en = {
   fAmountZero: 'Enter an amount above zero.',
   fAmountTooMuch: 'That is more than you have available.',
   fLocked: '{amount} {asset} of campaign rewards is locked or a bonus: it is not in your available balance and cannot be withdrawn.',
-  fLockedLink: 'See why in My rewards',
   fLockedUnread: 'Campaign rewards could not be read just now, so any locked reward is not shown.',
   fBalanceUnknown: 'We can’t read your available balance right now.',
   fFee: 'Fee',
@@ -536,7 +535,6 @@ const es = {
   fAmountTooMuch: 'Es más de lo que tienes disponible.',
   fLocked:
     '{amount} {asset} de recompensas de campaña están bloqueados o son un bono: no están en tu saldo disponible y no se pueden retirar.',
-  fLockedLink: 'Mira por qué en Mis recompensas',
   fLockedUnread: 'No se pudieron leer las recompensas de campaña ahora, así que no se muestra ninguna bloqueada.',
   fBalanceUnknown: 'Ahora mismo no podemos leer tu saldo disponible.',
   fFee: 'Comisión',
@@ -955,7 +953,6 @@ const fr = {
   fAmountTooMuch: 'C’est plus que ce dont tu disposes.',
   fLocked:
     '{amount} {asset} de récompenses de campagne sont bloqués ou un bonus : ils ne sont pas dans ton solde disponible et ne peuvent pas être retirés.',
-  fLockedLink: 'Voir pourquoi dans Mes récompenses',
   fLockedUnread: 'Les récompenses de campagne n’ont pas pu être lues pour l’instant ; aucune récompense bloquée n’est affichée.',
   fBalanceUnknown: 'Nous ne pouvons pas lire ton solde disponible pour le moment.',
   fFee: 'Frais',

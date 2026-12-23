@@ -18,13 +18,14 @@ const BETA: BetaRooms = betaRoomList(betaScreens.rooms, rooms);
 const g = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean; __BETA_VOLT_ROOMS__?: BetaRooms };
 g.IS_REACT_ACT_ENVIRONMENT = true;
 
-function makeApi(userId: string) {
+function makeApi(userId: string, signUps: unknown[]) {
   return {
-    call: async (record: { name: string }) => {
+    call: async (record: { name: string }, input?: unknown) => {
       switch (record.name) {
         case IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING.name:
           return { ok: true, data: { breachedList: 'set' } };
         case IDENTITY_AUTH_SIGN_UP_FINISH.name:
+          signUps.push(input);
           return {
             ok: true,
             data: { accessToken: 'tok', expiresAt: '2027-01-01T00:00:00.000Z', userId, trading: { state: 'cleared' } },
@@ -96,7 +97,8 @@ async function reachYouAreIn({
   else delete g.__BETA_VOLT_ROOMS__;
   history.replaceState(null, '', at);
   const userId = `11111111-1111-4111-8111-1111111111${String(++seq).padStart(2, '0')}`;
-  const api = makeApi(userId);
+  const signUps: unknown[] = [];
+  const api = makeApi(userId, signUps);
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
@@ -136,6 +138,8 @@ async function reachYouAreIn({
   const landed = location.pathname + location.search + location.hash;
   await act(async () => root.unmount());
   host.remove();
+  expect(signUps).toHaveLength(1);
+  expect((signUps[0] as { inviteToken?: string }).inviteToken, 'the invitation the sign-up sends').toBe(way.invite);
   return { buttons, landed };
 }
 
@@ -170,7 +174,8 @@ describe('WayInSheet YouAreIn return destination', () => {
     });
   });
 
-  // Catches: invitation priority overridden by returnTo, or unsafe returnTo bypassing safeReturnTo on first signup; existing login-only tests do not cover WayInSheet YouAreIn.
+  // Catches: a sign-up from an invitation that leaves the invitation out (reachYouAreIn checks what every sign-up sends),
+  // invitation priority overridden by returnTo, or unsafe returnTo bypassing safeReturnTo on first signup; existing login-only tests do not cover WayInSheet YouAreIn.
   it('preserves invitation priority and sanitizes unsafe returnTo via safeReturnTo', async () => {
     expect(
       await reachYouAreIn({ at: '/trade/futures', way: { invite: INVITE, returnTo: '/money?tab=activity#usdc' }, beta: true }),

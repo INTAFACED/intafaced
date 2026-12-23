@@ -36,6 +36,7 @@ import {
 import { TradeLimitRefused } from '../../risk/TradeLimitParts';
 import { useOpeningHolds } from './OpeningHolds';
 import { ladderCopy } from './ladder-copy';
+import { PracticeMark } from '../../../../shared/PracticeMark';
 
 export interface SplitReviewData {
   actionKey: string;
@@ -146,6 +147,7 @@ export function VenueSplitReview({
   return (
     <Sheet
       open
+      mark={<PracticeMark />}
       title={
         ladder
           ? l('Ladder review title', { count: String(data.orders.length), does })
