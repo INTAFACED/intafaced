@@ -41,7 +41,7 @@ export function TradeReplay({ owner, tradeId }: { owner: string; tradeId: string
   if (read.resource.status === 'failed' && isVerifyFirst(read.resource.failure))
     return (
       <section className="lt-stack" data-testid="trade-replay">
-        <VerifyFirstNote code={read.resource.failure.code ?? undefined} />
+        <VerifyFirstNote failure={read.resource.failure} />
         {back}
       </section>
     );

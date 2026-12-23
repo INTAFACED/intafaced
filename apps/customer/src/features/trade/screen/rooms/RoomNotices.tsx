@@ -7,7 +7,7 @@ import { BLOCK_WORDS, type RoomWriter } from './write';
 import { STALE_AFTER_MS } from './read';
 
 export function Refusal({ words, onRetry }: { words: Words; onRetry?: () => void; size?: 'inline' | 'panel' }) {
-  if (words.verify) return <VerifyFirstNote />;
+  if (words.verify) return <VerifyFirstNote failure={words} />;
   return (
     <div role="status">
       <StateBlock

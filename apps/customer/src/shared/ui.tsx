@@ -110,7 +110,7 @@ export function Failure({ result, retry }: { result: Extract<ApiResult<unknown>,
       </div>
     );
   }
-  if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
+  if (isVerifyFirst(result)) return <VerifyFirstNote failure={result} />;
   const rawCode = failureRawCode(result);
   if (rawCode && !result.messageCopy) {
     const words = refusalCopy(result.code ?? rawCode);

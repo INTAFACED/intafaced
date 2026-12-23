@@ -3,20 +3,6 @@
 -- A function here names a table made further down.
 SET LOCAL check_function_bodies = false;
 
-CREATE FUNCTION ops.alert_channel_attempts_append_only() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
- RAISE EXCEPTION 'ops.alert_channel_attempt_immutable';
-END $$;
-
-CREATE FUNCTION ops.alert_contact_versions_append_only() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
- RAISE EXCEPTION 'ops.alert_contact_version_immutable';
-END $$;
-
 CREATE FUNCTION ops.alert_heartbeats_append_only() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -24,74 +10,11 @@ BEGIN
  RAISE EXCEPTION 'ops.alert_heartbeat_immutable';
 END $$;
 
-CREATE FUNCTION ops.alert_history_append_only() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
- RAISE EXCEPTION 'ops.alert_history_immutable';
-END $$;
-
 CREATE FUNCTION ops.alert_notify_audit_append_only() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
  RAISE EXCEPTION 'ops.alert_notify_audit_immutable';
-END $$;
-
-CREATE FUNCTION ops.alert_quality_versions_append_only() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
- RAISE EXCEPTION 'ops.alert_quality_version_immutable';
-END $$;
-
-CREATE FUNCTION ops.alert_route_versions_append_only() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
- RAISE EXCEPTION 'ops.alert_route_version_immutable';
-END $$;
-
-CREATE FUNCTION ops.alert_rule_versions_append_only() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
- RAISE EXCEPTION 'ops.alert_rule_version_immutable';
-END $$;
-
-CREATE FUNCTION ops.alert_send_claims_append_only() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
- RAISE EXCEPTION 'ops.alert_send_claim_immutable';
-END $$;
-
-CREATE FUNCTION ops.alert_silences_append_only() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
- RAISE EXCEPTION 'ops.alert_silence_immutable';
-END $$;
-
-CREATE FUNCTION ops.alert_template_versions_append_only() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
- RAISE EXCEPTION 'ops.alert_template_version_immutable';
-END $$;
-
-CREATE FUNCTION ops.alert_test_beats_append_only() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
- RAISE EXCEPTION 'ops.alert_test_beat_immutable';
-END $$;
-
-CREATE FUNCTION ops.capital_append_only() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
- RAISE EXCEPTION 'ops.capital_record_immutable';
 END $$;
 
 CREATE FUNCTION ops.compliance_case_events_append_only() RETURNS trigger
@@ -442,54 +365,6 @@ BEGIN
  RAISE EXCEPTION 'ops.venue_cost_entry_immutable';
 END $$;
 
-CREATE TABLE ops.alert_channel_attempts (
-    notification_id text NOT NULL,
-    attempt integer NOT NULL,
-    idempotency_key text NOT NULL,
-    fingerprint text NOT NULL,
-    code text,
-    actor text NOT NULL,
-    reason text NOT NULL,
-    at timestamp with time zone NOT NULL,
-    CONSTRAINT alert_channel_attempts_actor_check CHECK (((length(actor) >= 1) AND (length(actor) <= 200))),
-    CONSTRAINT alert_channel_attempts_attempt_check CHECK ((attempt >= 1)),
-    CONSTRAINT alert_channel_attempts_fingerprint_check CHECK ((fingerprint ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT alert_channel_attempts_idempotency_key_check CHECK (((length(idempotency_key) >= 8) AND (length(idempotency_key) <= 200))),
-    CONSTRAINT alert_channel_attempts_reason_check CHECK (((length(reason) >= 1) AND (length(reason) <= 500)))
-);
-
-CREATE TABLE ops.alert_contact_versions (
-    contact_id text NOT NULL,
-    version integer NOT NULL,
-    snapshot jsonb NOT NULL,
-    actor text NOT NULL,
-    reason text NOT NULL,
-    idempotency_key text NOT NULL,
-    fingerprint text NOT NULL,
-    at timestamp with time zone NOT NULL,
-    CONSTRAINT alert_contact_versions_actor_check CHECK (((length(actor) >= 1) AND (length(actor) <= 200))),
-    CONSTRAINT alert_contact_versions_fingerprint_check CHECK ((fingerprint ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT alert_contact_versions_idempotency_key_check CHECK (((length(idempotency_key) >= 8) AND (length(idempotency_key) <= 200))),
-    CONSTRAINT alert_contact_versions_reason_check CHECK (((length(reason) >= 1) AND (length(reason) <= 500))),
-    CONSTRAINT alert_contact_versions_version_check CHECK ((version >= 1))
-);
-
-CREATE TABLE ops.alert_contacts (
-    contact_id text NOT NULL,
-    name text NOT NULL,
-    integrations jsonb NOT NULL,
-    version integer NOT NULL,
-    retired_at timestamp with time zone,
-    actor text NOT NULL,
-    reason text NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
-    CONSTRAINT alert_contacts_actor_check CHECK (((length(actor) >= 1) AND (length(actor) <= 200))),
-    CONSTRAINT alert_contacts_contact_id_check CHECK ((contact_id ~ '^[a-z][a-z0-9_-]{0,62}$'::text)),
-    CONSTRAINT alert_contacts_name_check CHECK (((length(btrim(name)) >= 1) AND (length(btrim(name)) <= 120))),
-    CONSTRAINT alert_contacts_reason_check CHECK (((length(reason) >= 1) AND (length(reason) <= 500))),
-    CONSTRAINT alert_contacts_version_check CHECK ((version >= 1))
-);
-
 CREATE TABLE ops.alert_heartbeats (
     id bigint NOT NULL,
     idempotency_key text NOT NULL,
@@ -510,35 +385,6 @@ ALTER TABLE ops.alert_heartbeats ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTIT
     NO MINVALUE
     NO MAXVALUE
     CACHE 1
-);
-
-CREATE TABLE ops.alert_instances (
-    rule_id uuid NOT NULL,
-    instance text NOT NULL,
-    state text NOT NULL,
-    health text NOT NULL,
-    epoch integer NOT NULL,
-    pending_since timestamp with time zone,
-    firing_since timestamp with time zone,
-    last_evaluated_at timestamp with time zone NOT NULL,
-    last_value text,
-    last_code text,
-    kept boolean DEFAULT false NOT NULL,
-    CONSTRAINT alert_instances_epoch_check CHECK ((epoch >= 0)),
-    CONSTRAINT alert_instances_health_check CHECK ((health = ANY (ARRAY['ok'::text, 'error'::text, 'no_data'::text]))),
-    CONSTRAINT alert_instances_instance_check CHECK ((instance ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT alert_instances_state_check CHECK ((state = ANY (ARRAY['normal'::text, 'pending'::text, 'firing'::text])))
-);
-
-CREATE TABLE ops.alert_notifications (
-    notification_id text NOT NULL,
-    contact_id text NOT NULL,
-    integration_id text NOT NULL,
-    ordinal integer NOT NULL,
-    idempotency_key text,
-    CONSTRAINT alert_notifications_idempotency_key_check CHECK (((idempotency_key IS NULL) OR ((length(idempotency_key) >= 8) AND (length(idempotency_key) <= 200)))),
-    CONSTRAINT alert_notifications_notification_id_check CHECK ((notification_id ~ '^ops:notify:[a-z][a-z0-9_-]{0,62}:[1-9][0-9]*$'::text)),
-    CONSTRAINT alert_notifications_ordinal_check CHECK ((ordinal >= 1))
 );
 
 CREATE TABLE ops.alert_notify_audit (
@@ -567,278 +413,6 @@ ALTER TABLE ops.alert_notify_audit ALTER COLUMN id ADD GENERATED ALWAYS AS IDENT
     NO MINVALUE
     NO MAXVALUE
     CACHE 1
-);
-
-CREATE TABLE ops.alert_outbox (
-    id bigint NOT NULL,
-    event text NOT NULL,
-    idempotency_key text NOT NULL,
-    payload jsonb NOT NULL,
-    created_at timestamp with time zone NOT NULL,
-    published_at timestamp with time zone,
-    attempts integer DEFAULT 0 NOT NULL,
-    last_error text,
-    CONSTRAINT alert_outbox_event_check CHECK ((event = ANY (ARRAY['coreOpsAlertRuleUpdated'::text, 'coreOpsAlertOpened'::text, 'coreOpsAlertResolved'::text, 'coreOpsAlertPolicyUpdated'::text])))
-);
-
-ALTER TABLE ops.alert_outbox ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME ops.alert_outbox_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
-CREATE TABLE ops.alert_quality_policy (
-    id integer NOT NULL,
-    requirements jsonb NOT NULL,
-    version integer NOT NULL,
-    actor text NOT NULL,
-    reason text NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
-    CONSTRAINT alert_quality_policy_actor_check CHECK (((length(actor) >= 1) AND (length(actor) <= 200))),
-    CONSTRAINT alert_quality_policy_id_check CHECK ((id = 1)),
-    CONSTRAINT alert_quality_policy_reason_check CHECK (((length(reason) >= 1) AND (length(reason) <= 500))),
-    CONSTRAINT alert_quality_policy_version_check CHECK ((version >= 1))
-);
-
-CREATE TABLE ops.alert_quality_policy_versions (
-    version integer NOT NULL,
-    requirements jsonb NOT NULL,
-    actor text NOT NULL,
-    reason text NOT NULL,
-    idempotency_key text NOT NULL,
-    fingerprint text NOT NULL,
-    at timestamp with time zone NOT NULL,
-    CONSTRAINT alert_quality_policy_versions_actor_check CHECK (((length(actor) >= 1) AND (length(actor) <= 200))),
-    CONSTRAINT alert_quality_policy_versions_fingerprint_check CHECK ((fingerprint ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT alert_quality_policy_versions_idempotency_key_check CHECK (((length(idempotency_key) >= 8) AND (length(idempotency_key) <= 200))),
-    CONSTRAINT alert_quality_policy_versions_reason_check CHECK (((length(reason) >= 1) AND (length(reason) <= 500))),
-    CONSTRAINT alert_quality_policy_versions_version_check CHECK ((version >= 1))
-);
-
-CREATE TABLE ops.alert_route_policy (
-    id integer NOT NULL,
-    body jsonb NOT NULL,
-    version integer NOT NULL,
-    actor text NOT NULL,
-    reason text NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
-    CONSTRAINT alert_route_policy_actor_check CHECK (((length(actor) >= 1) AND (length(actor) <= 200))),
-    CONSTRAINT alert_route_policy_id_check CHECK ((id = 1)),
-    CONSTRAINT alert_route_policy_reason_check CHECK (((length(reason) >= 1) AND (length(reason) <= 500))),
-    CONSTRAINT alert_route_policy_version_check CHECK ((version >= 1))
-);
-
-CREATE TABLE ops.alert_route_versions (
-    version integer NOT NULL,
-    body jsonb NOT NULL,
-    actor text NOT NULL,
-    reason text NOT NULL,
-    idempotency_key text NOT NULL,
-    fingerprint text NOT NULL,
-    at timestamp with time zone NOT NULL,
-    CONSTRAINT alert_route_versions_actor_check CHECK (((length(actor) >= 1) AND (length(actor) <= 200))),
-    CONSTRAINT alert_route_versions_fingerprint_check CHECK ((fingerprint ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT alert_route_versions_idempotency_key_check CHECK (((length(idempotency_key) >= 8) AND (length(idempotency_key) <= 200))),
-    CONSTRAINT alert_route_versions_reason_check CHECK (((length(reason) >= 1) AND (length(reason) <= 500))),
-    CONSTRAINT alert_route_versions_version_check CHECK ((version >= 1))
-);
-
-CREATE TABLE ops.alert_rule_versions (
-    rule_id uuid NOT NULL,
-    version integer NOT NULL,
-    change text NOT NULL,
-    snapshot jsonb NOT NULL,
-    actor text NOT NULL,
-    reason text NOT NULL,
-    idempotency_key text NOT NULL,
-    fingerprint text NOT NULL,
-    at timestamp with time zone NOT NULL,
-    CONSTRAINT alert_rule_versions_change_check CHECK ((change = ANY (ARRAY['created'::text, 'updated'::text, 'paused'::text, 'resumed'::text, 'retired'::text, 'restored'::text]))),
-    CONSTRAINT alert_rule_versions_fingerprint_check CHECK ((fingerprint ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT alert_rule_versions_idempotency_key_check CHECK (((length(idempotency_key) >= 8) AND (length(idempotency_key) <= 200))),
-    CONSTRAINT alert_rule_versions_reason_check CHECK (((length(reason) >= 1) AND (length(reason) <= 500))),
-    CONSTRAINT alert_rule_versions_version_check CHECK ((version >= 1))
-);
-
-CREATE TABLE ops.alert_rules (
-    id uuid NOT NULL,
-    name text NOT NULL,
-    folder text NOT NULL,
-    rule_group text NOT NULL,
-    signal text NOT NULL,
-    operator text NOT NULL,
-    threshold text NOT NULL,
-    interval_seconds integer NOT NULL,
-    pending_seconds integer NOT NULL,
-    labels jsonb NOT NULL,
-    labels_hash text,
-    annotations jsonb NOT NULL,
-    no_data text NOT NULL,
-    exec_error text NOT NULL,
-    paused boolean NOT NULL,
-    version integer NOT NULL,
-    created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
-    retired_at timestamp with time zone,
-    CONSTRAINT alert_rules_exec_error_check CHECK ((exec_error = ANY (ARRAY['alerting'::text, 'keep_last'::text, 'normal'::text]))),
-    CONSTRAINT alert_rules_interval_seconds_check CHECK ((interval_seconds >= 1)),
-    CONSTRAINT alert_rules_labels_hash_check CHECK ((labels_hash ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT alert_rules_no_data_check CHECK ((no_data = ANY (ARRAY['alerting'::text, 'keep_last'::text, 'normal'::text]))),
-    CONSTRAINT alert_rules_operator_check CHECK ((operator = ANY (ARRAY['gt'::text, 'gte'::text, 'lt'::text, 'lte'::text, 'eq'::text]))),
-    CONSTRAINT alert_rules_pending_seconds_check CHECK ((pending_seconds >= 0)),
-    CONSTRAINT alert_rules_threshold_check CHECK ((threshold ~ '^-?[0-9]+(\.[0-9]{1,18})?$'::text)),
-    CONSTRAINT alert_rules_version_check CHECK ((version >= 1))
-);
-
-CREATE TABLE ops.alert_send_claims (
-    idempotency_key text NOT NULL,
-    attempt integer NOT NULL,
-    notification_id text NOT NULL,
-    fingerprint text NOT NULL,
-    claimed_at timestamp with time zone NOT NULL,
-    CONSTRAINT alert_send_claims_attempt_check CHECK ((attempt >= 1)),
-    CONSTRAINT alert_send_claims_fingerprint_check CHECK ((fingerprint ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT alert_send_claims_idempotency_key_check CHECK (((length(idempotency_key) >= 8) AND (length(idempotency_key) <= 200)))
-);
-
-CREATE TABLE ops.alert_silences (
-    silence_id text NOT NULL,
-    matchers jsonb NOT NULL,
-    ends_at timestamp with time zone NOT NULL,
-    actor text NOT NULL,
-    reason text NOT NULL,
-    idempotency_key text NOT NULL,
-    fingerprint text NOT NULL,
-    created_at timestamp with time zone NOT NULL,
-    CONSTRAINT alert_silences_actor_check CHECK (((length(actor) >= 1) AND (length(actor) <= 200))),
-    CONSTRAINT alert_silences_fingerprint_check CHECK ((fingerprint ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT alert_silences_idempotency_key_check CHECK (((length(idempotency_key) >= 8) AND (length(idempotency_key) <= 200))),
-    CONSTRAINT alert_silences_reason_check CHECK (((length(reason) >= 1) AND (length(reason) <= 500))),
-    CONSTRAINT alert_silences_silence_id_check CHECK ((silence_id ~ '^[a-z][a-z0-9_-]{0,62}$'::text))
-);
-
-CREATE TABLE ops.alert_state_history (
-    id bigint NOT NULL,
-    rule_id uuid NOT NULL,
-    instance text NOT NULL,
-    epoch integer NOT NULL,
-    at timestamp with time zone NOT NULL,
-    from_state text NOT NULL,
-    to_state text NOT NULL,
-    health text NOT NULL,
-    value text,
-    code text
-);
-
-ALTER TABLE ops.alert_state_history ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME ops.alert_state_history_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
-CREATE TABLE ops.alert_template_versions (
-    name text NOT NULL,
-    version integer NOT NULL,
-    title text NOT NULL,
-    body text NOT NULL,
-    variables jsonb NOT NULL,
-    actor text NOT NULL,
-    reason text NOT NULL,
-    idempotency_key text NOT NULL,
-    fingerprint text NOT NULL,
-    at timestamp with time zone NOT NULL,
-    CONSTRAINT alert_template_versions_actor_check CHECK (((length(actor) >= 1) AND (length(actor) <= 200))),
-    CONSTRAINT alert_template_versions_body_check CHECK (((length(btrim(body)) >= 1) AND (length(btrim(body)) <= 4000))),
-    CONSTRAINT alert_template_versions_fingerprint_check CHECK ((fingerprint ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT alert_template_versions_idempotency_key_check CHECK (((length(idempotency_key) >= 8) AND (length(idempotency_key) <= 200))),
-    CONSTRAINT alert_template_versions_reason_check CHECK (((length(reason) >= 1) AND (length(reason) <= 500))),
-    CONSTRAINT alert_template_versions_title_check CHECK (((length(btrim(title)) >= 1) AND (length(btrim(title)) <= 500))),
-    CONSTRAINT alert_template_versions_variables_check CHECK ((jsonb_typeof(variables) = 'array'::text)),
-    CONSTRAINT alert_template_versions_version_check CHECK ((version >= 1))
-);
-
-CREATE TABLE ops.alert_templates (
-    name text NOT NULL,
-    title text NOT NULL,
-    body text NOT NULL,
-    variables jsonb NOT NULL,
-    version integer NOT NULL,
-    actor text NOT NULL,
-    reason text NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
-    CONSTRAINT alert_templates_actor_check CHECK (((length(actor) >= 1) AND (length(actor) <= 200))),
-    CONSTRAINT alert_templates_body_check CHECK (((length(btrim(body)) >= 1) AND (length(btrim(body)) <= 4000))),
-    CONSTRAINT alert_templates_name_check CHECK ((name ~ '^[a-z][a-z0-9_-]{0,62}$'::text)),
-    CONSTRAINT alert_templates_reason_check CHECK (((length(reason) >= 1) AND (length(reason) <= 500))),
-    CONSTRAINT alert_templates_title_check CHECK (((length(btrim(title)) >= 1) AND (length(btrim(title)) <= 500))),
-    CONSTRAINT alert_templates_variables_check CHECK ((jsonb_typeof(variables) = 'array'::text)),
-    CONSTRAINT alert_templates_version_check CHECK ((version >= 1))
-);
-
-CREATE TABLE ops.alert_test_beats (
-    id bigint NOT NULL,
-    idempotency_key text NOT NULL,
-    fingerprint text NOT NULL,
-    actor text NOT NULL,
-    reason text NOT NULL,
-    recorded_at timestamp with time zone NOT NULL,
-    CONSTRAINT alert_test_beats_actor_check CHECK (((length(actor) >= 1) AND (length(actor) <= 200))),
-    CONSTRAINT alert_test_beats_fingerprint_check CHECK ((fingerprint ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT alert_test_beats_idempotency_key_check CHECK (((length(idempotency_key) >= 8) AND (length(idempotency_key) <= 200))),
-    CONSTRAINT alert_test_beats_reason_check CHECK (((length(reason) >= 1) AND (length(reason) <= 500)))
-);
-
-ALTER TABLE ops.alert_test_beats ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME ops.alert_test_beats_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
-CREATE TABLE ops.capital_breach_alerts (
-    key text NOT NULL,
-    asset_id text NOT NULL,
-    period text NOT NULL,
-    buffer numeric(38,18) NOT NULL,
-    minimum numeric(38,18) NOT NULL,
-    escalated_to text NOT NULL,
-    threshold_version integer NOT NULL,
-    opened_at timestamp with time zone NOT NULL,
-    CONSTRAINT capital_breach_alerts_buffer_check CHECK ((buffer >= (0)::numeric)),
-    CONSTRAINT capital_breach_alerts_escalated_to_check CHECK (((length(escalated_to) >= 1) AND (length(escalated_to) <= 200))),
-    CONSTRAINT capital_breach_alerts_key_check CHECK ((key ~ '^capital-breach:[A-Z0-9]{2,16}:\d{4}-\d{2}-\d{2}$'::text)),
-    CONSTRAINT capital_breach_alerts_minimum_check CHECK ((minimum >= (0)::numeric)),
-    CONSTRAINT capital_breach_alerts_period_check CHECK ((period ~ '^\d{4}-\d{2}-\d{2}$'::text))
-);
-
-CREATE TABLE ops.capital_thresholds (
-    asset_id text NOT NULL,
-    version integer NOT NULL,
-    minimum numeric(38,18),
-    contact text NOT NULL,
-    reason text NOT NULL,
-    idempotency_key text NOT NULL,
-    fingerprint text NOT NULL,
-    approval_id text NOT NULL,
-    set_by text NOT NULL,
-    approved_by text NOT NULL,
-    set_at timestamp with time zone NOT NULL,
-    CONSTRAINT capital_thresholds_asset_id_check CHECK ((asset_id ~ '^[A-Z0-9]{2,16}$'::text)),
-    CONSTRAINT capital_thresholds_check CHECK (((minimum IS NULL) = (contact = ''::text))),
-    CONSTRAINT capital_thresholds_contact_check CHECK ((length(contact) <= 200)),
-    CONSTRAINT capital_thresholds_fingerprint_check CHECK ((fingerprint ~ '^[a-f0-9]{64}$'::text)),
-    CONSTRAINT capital_thresholds_idempotency_key_check CHECK (((length(idempotency_key) >= 8) AND (length(idempotency_key) <= 200))),
-    CONSTRAINT capital_thresholds_minimum_check CHECK ((minimum >= (0)::numeric)),
-    CONSTRAINT capital_thresholds_reason_check CHECK (((length(reason) >= 1) AND (length(reason) <= 500))),
-    CONSTRAINT capital_thresholds_version_check CHECK ((version >= 1))
 );
 
 CREATE TABLE ops.compliance_case_events (
@@ -1015,25 +589,6 @@ ALTER TABLE ops.console_preference_log ALTER COLUMN seq ADD GENERATED ALWAYS AS 
     NO MINVALUE
     NO MAXVALUE
     CACHE 1
-);
-
-CREATE TABLE ops.console_preferences (
-    level text NOT NULL,
-    subject text NOT NULL,
-    theme text,
-    home_page text,
-    time_zone text,
-    week_start text,
-    revision integer NOT NULL,
-    updated_by text NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
-    CONSTRAINT console_preferences_check CHECK (((level = 'organisation'::text) = (subject = ''::text))),
-    CONSTRAINT console_preferences_home_page_check CHECK (((char_length(home_page) >= 1) AND (char_length(home_page) <= 200))),
-    CONSTRAINT console_preferences_level_check CHECK ((level = ANY (ARRAY['organisation'::text, 'person'::text]))),
-    CONSTRAINT console_preferences_revision_check CHECK ((revision >= 1)),
-    CONSTRAINT console_preferences_theme_check CHECK ((theme = 'dark'::text)),
-    CONSTRAINT console_preferences_time_zone_check CHECK (((char_length(time_zone) >= 1) AND (char_length(time_zone) <= 64))),
-    CONSTRAINT console_preferences_week_start_check CHECK ((week_start = ANY (ARRAY['monday'::text, 'saturday'::text, 'sunday'::text])))
 );
 
 CREATE TABLE ops.crm_activities (
@@ -1273,67 +828,6 @@ CREATE TABLE ops.crm_workflow_audit (
     occurred_at timestamp with time zone NOT NULL,
     record jsonb NOT NULL,
     CONSTRAINT crm_workflow_audit_subject_type_check CHECK ((subject_type = ANY (ARRAY['campaign'::text, 'source_mapping'::text, 'contact'::text, 'opportunity'::text, 'task'::text, 'export'::text])))
-);
-
-CREATE TABLE ops.incident_participants (
-    incident_id uuid NOT NULL,
-    user_id text NOT NULL,
-    added_by text NOT NULL,
-    added_at timestamp with time zone NOT NULL
-);
-
-CREATE TABLE ops.incident_tasks (
-    id uuid NOT NULL,
-    incident_id uuid NOT NULL,
-    title text NOT NULL,
-    assignee_id text NOT NULL,
-    status text NOT NULL,
-    created_by text NOT NULL,
-    created_at timestamp with time zone NOT NULL,
-    CONSTRAINT incident_tasks_status_check CHECK ((status = ANY (ARRAY['open'::text, 'done'::text]))),
-    CONSTRAINT incident_tasks_title_check CHECK (((char_length(title) >= 1) AND (char_length(title) <= 200)))
-);
-
-CREATE TABLE ops.incident_timeline (
-    id uuid NOT NULL,
-    incident_id uuid NOT NULL,
-    kind text NOT NULL,
-    body text NOT NULL,
-    actor_id text NOT NULL,
-    at timestamp with time zone NOT NULL,
-    request_key text NOT NULL,
-    request_hash text NOT NULL,
-    CONSTRAINT incident_timeline_body_check CHECK ((char_length(body) <= 2000)),
-    CONSTRAINT incident_timeline_kind_check CHECK ((kind = ANY (ARRAY['declared'::text, 'note'::text, 'participant'::text, 'task'::text, 'resolved'::text])))
-);
-
-CREATE TABLE ops.incidents (
-    id uuid NOT NULL,
-    number bigint NOT NULL,
-    title text NOT NULL,
-    module text,
-    severity text NOT NULL,
-    status text NOT NULL,
-    private boolean NOT NULL,
-    declared_by text NOT NULL,
-    declare_key text NOT NULL,
-    started_at timestamp with time zone NOT NULL,
-    ended_at timestamp with time zone,
-    CONSTRAINT incidents_check CHECK (((status = 'resolved'::text) = (ended_at IS NOT NULL))),
-    CONSTRAINT incidents_check1 CHECK (((ended_at IS NULL) OR (ended_at >= started_at))),
-    CONSTRAINT incidents_module_check CHECK (((char_length(module) >= 1) AND (char_length(module) <= 40))),
-    CONSTRAINT incidents_severity_check CHECK ((severity ~ '^[a-z][a-z0-9_]{0,39}$'::text)),
-    CONSTRAINT incidents_status_check CHECK ((status = ANY (ARRAY['active'::text, 'resolved'::text]))),
-    CONSTRAINT incidents_title_check CHECK (((char_length(title) >= 1) AND (char_length(title) <= 200)))
-);
-
-ALTER TABLE ops.incidents ALTER COLUMN number ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME ops.incidents_number_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
 );
 
 CREATE TABLE ops.ledger_reversals (
@@ -1688,20 +1182,6 @@ ALTER TABLE ops.service_record_log ALTER COLUMN seq ADD GENERATED ALWAYS AS IDEN
     CACHE 1
 );
 
-CREATE TABLE ops.service_records (
-    module text NOT NULL,
-    owner_team text,
-    dependencies text[] DEFAULT '{}'::text[] NOT NULL,
-    runbook text,
-    revision integer NOT NULL,
-    updated_by text NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
-    CONSTRAINT service_records_module_check CHECK (((char_length(module) >= 1) AND (char_length(module) <= 40))),
-    CONSTRAINT service_records_owner_team_check CHECK (((char_length(owner_team) >= 1) AND (char_length(owner_team) <= 80))),
-    CONSTRAINT service_records_revision_check CHECK ((revision >= 1)),
-    CONSTRAINT service_records_runbook_check CHECK (((char_length(runbook) <= 200) AND (POSITION(('..'::text) IN (runbook)) = 0) AND (runbook ~ '^docs/runbooks/([A-Za-z0-9][A-Za-z0-9._-]*/)*[A-Za-z0-9][A-Za-z0-9._-]*\.md$'::text)))
-);
-
 CREATE TABLE ops.staff_hold_movements (
     hold_no bigint NOT NULL,
     kind text NOT NULL,
@@ -1793,110 +1273,17 @@ ALTER TABLE ONLY ops.reconciliation_alert_events ALTER COLUMN id SET DEFAULT nex
 
 ALTER TABLE ONLY ops.reconciliation_alert_timeline ALTER COLUMN id SET DEFAULT nextval('ops.reconciliation_alert_timeline_id_seq'::regclass);
 
-ALTER TABLE ONLY ops.alert_channel_attempts
-    ADD CONSTRAINT alert_channel_attempts_pkey PRIMARY KEY (notification_id, attempt);
-
-ALTER TABLE ONLY ops.alert_contact_versions
-    ADD CONSTRAINT alert_contact_versions_pkey PRIMARY KEY (contact_id, version);
-
-ALTER TABLE ONLY ops.alert_contact_versions
-    ADD CONSTRAINT alert_contact_versions_idempotency_key_key UNIQUE (idempotency_key);
-
-ALTER TABLE ONLY ops.alert_contacts
-    ADD CONSTRAINT alert_contacts_pkey PRIMARY KEY (contact_id);
-
 ALTER TABLE ONLY ops.alert_heartbeats
     ADD CONSTRAINT alert_heartbeats_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.alert_heartbeats
     ADD CONSTRAINT alert_heartbeats_idempotency_key_key UNIQUE (idempotency_key);
 
-ALTER TABLE ONLY ops.alert_instances
-    ADD CONSTRAINT alert_instances_pkey PRIMARY KEY (rule_id, instance);
-
-ALTER TABLE ONLY ops.alert_notifications
-    ADD CONSTRAINT alert_notifications_pkey PRIMARY KEY (notification_id);
-
-ALTER TABLE ONLY ops.alert_notifications
-    ADD CONSTRAINT alert_notifications_idempotency_key_key UNIQUE (idempotency_key);
-
-ALTER TABLE ONLY ops.alert_notifications
-    ADD CONSTRAINT alert_notifications_contact_id_integration_id_ordinal_key UNIQUE (contact_id, integration_id, ordinal);
-
 ALTER TABLE ONLY ops.alert_notify_audit
     ADD CONSTRAINT alert_notify_audit_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY ops.alert_notify_audit
     ADD CONSTRAINT alert_notify_audit_idempotency_key_key UNIQUE (idempotency_key);
-
-ALTER TABLE ONLY ops.alert_outbox
-    ADD CONSTRAINT alert_outbox_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY ops.alert_outbox
-    ADD CONSTRAINT alert_outbox_idempotency_key_key UNIQUE (idempotency_key);
-
-ALTER TABLE ONLY ops.alert_quality_policy
-    ADD CONSTRAINT alert_quality_policy_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY ops.alert_quality_policy_versions
-    ADD CONSTRAINT alert_quality_policy_versions_pkey PRIMARY KEY (version);
-
-ALTER TABLE ONLY ops.alert_quality_policy_versions
-    ADD CONSTRAINT alert_quality_policy_versions_idempotency_key_key UNIQUE (idempotency_key);
-
-ALTER TABLE ONLY ops.alert_route_policy
-    ADD CONSTRAINT alert_route_policy_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY ops.alert_route_versions
-    ADD CONSTRAINT alert_route_versions_pkey PRIMARY KEY (version);
-
-ALTER TABLE ONLY ops.alert_route_versions
-    ADD CONSTRAINT alert_route_versions_idempotency_key_key UNIQUE (idempotency_key);
-
-ALTER TABLE ONLY ops.alert_rule_versions
-    ADD CONSTRAINT alert_rule_versions_pkey PRIMARY KEY (rule_id, version);
-
-ALTER TABLE ONLY ops.alert_rule_versions
-    ADD CONSTRAINT alert_rule_versions_idempotency_key UNIQUE (idempotency_key);
-
-ALTER TABLE ONLY ops.alert_rules
-    ADD CONSTRAINT alert_rules_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY ops.alert_send_claims
-    ADD CONSTRAINT alert_send_claims_pkey PRIMARY KEY (idempotency_key, attempt);
-
-ALTER TABLE ONLY ops.alert_silences
-    ADD CONSTRAINT alert_silences_pkey PRIMARY KEY (silence_id);
-
-ALTER TABLE ONLY ops.alert_silences
-    ADD CONSTRAINT alert_silences_idempotency_key_key UNIQUE (idempotency_key);
-
-ALTER TABLE ONLY ops.alert_state_history
-    ADD CONSTRAINT alert_state_history_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY ops.alert_template_versions
-    ADD CONSTRAINT alert_template_versions_pkey PRIMARY KEY (name, version);
-
-ALTER TABLE ONLY ops.alert_template_versions
-    ADD CONSTRAINT alert_template_versions_idempotency_key_key UNIQUE (idempotency_key);
-
-ALTER TABLE ONLY ops.alert_templates
-    ADD CONSTRAINT alert_templates_pkey PRIMARY KEY (name);
-
-ALTER TABLE ONLY ops.alert_test_beats
-    ADD CONSTRAINT alert_test_beats_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY ops.alert_test_beats
-    ADD CONSTRAINT alert_test_beats_idempotency_key_key UNIQUE (idempotency_key);
-
-ALTER TABLE ONLY ops.capital_breach_alerts
-    ADD CONSTRAINT capital_breach_alerts_pkey PRIMARY KEY (key);
-
-ALTER TABLE ONLY ops.capital_thresholds
-    ADD CONSTRAINT capital_thresholds_pkey PRIMARY KEY (asset_id, version);
-
-ALTER TABLE ONLY ops.capital_thresholds
-    ADD CONSTRAINT capital_thresholds_idempotency_key_key UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY ops.compliance_case_events
     ADD CONSTRAINT compliance_case_events_pkey PRIMARY KEY (case_id, seq);
@@ -1939,9 +1326,6 @@ ALTER TABLE ONLY ops.console_mode
 
 ALTER TABLE ONLY ops.console_preference_log
     ADD CONSTRAINT console_preference_log_pkey PRIMARY KEY (seq);
-
-ALTER TABLE ONLY ops.console_preferences
-    ADD CONSTRAINT console_preferences_pkey PRIMARY KEY (level, subject);
 
 ALTER TABLE ONLY ops.crm_activities
     ADD CONSTRAINT crm_activities_pkey PRIMARY KEY (id);
@@ -2036,27 +1420,6 @@ ALTER TABLE ONLY ops.crm_tasks
 ALTER TABLE ONLY ops.crm_workflow_audit
     ADD CONSTRAINT crm_workflow_audit_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY ops.incident_participants
-    ADD CONSTRAINT incident_participants_pkey PRIMARY KEY (incident_id, user_id);
-
-ALTER TABLE ONLY ops.incident_tasks
-    ADD CONSTRAINT incident_tasks_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY ops.incident_timeline
-    ADD CONSTRAINT incident_timeline_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY ops.incident_timeline
-    ADD CONSTRAINT incident_timeline_incident_id_request_key_key UNIQUE (incident_id, request_key);
-
-ALTER TABLE ONLY ops.incidents
-    ADD CONSTRAINT incidents_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY ops.incidents
-    ADD CONSTRAINT incidents_number_key UNIQUE (number);
-
-ALTER TABLE ONLY ops.incidents
-    ADD CONSTRAINT incidents_declare_key_key UNIQUE (declare_key);
-
 ALTER TABLE ONLY ops.ledger_reversals
     ADD CONSTRAINT ledger_reversals_pkey PRIMARY KEY (request_no);
 
@@ -2149,9 +1512,6 @@ ALTER TABLE ONLY ops.restore_steps
 ALTER TABLE ONLY ops.service_record_log
     ADD CONSTRAINT service_record_log_pkey PRIMARY KEY (seq);
 
-ALTER TABLE ONLY ops.service_records
-    ADD CONSTRAINT service_records_pkey PRIMARY KEY (module);
-
 ALTER TABLE ONLY ops.staff_hold_movements
     ADD CONSTRAINT staff_hold_movements_pkey PRIMARY KEY (hold_no, kind, no);
 
@@ -2175,20 +1535,6 @@ ALTER TABLE ONLY ops.venue_cost_entries
 
 ALTER TABLE ONLY ops.venue_cost_entries
     ADD CONSTRAINT venue_cost_entries_period_category_version_key UNIQUE (period, category, version);
-
-CREATE INDEX alert_channel_attempts_key_idx ON ops.alert_channel_attempts USING btree (idempotency_key, attempt);
-
-CREATE INDEX alert_outbox_pending_idx ON ops.alert_outbox USING btree (id) WHERE (published_at IS NULL);
-
-CREATE UNIQUE INDEX alert_rules_labels_live_idx ON ops.alert_rules USING btree (labels_hash) WHERE ((labels_hash IS NOT NULL) AND (retired_at IS NULL));
-
-CREATE INDEX alert_rules_list_idx ON ops.alert_rules USING btree (folder, rule_group, name, id);
-
-CREATE INDEX alert_state_history_rule_idx ON ops.alert_state_history USING btree (rule_id, id DESC);
-
-CREATE INDEX alert_state_history_at_idx ON ops.alert_state_history USING btree (at DESC, id DESC);
-
-CREATE INDEX capital_breach_alerts_opened_idx ON ops.capital_breach_alerts USING btree (opened_at DESC);
 
 CREATE INDEX compliance_cases_inbox_idx ON ops.compliance_cases USING btree (inbox_id, created_at DESC, id DESC);
 
@@ -2219,8 +1565,6 @@ CREATE INDEX crm_tasks_status_owner ON ops.crm_tasks USING btree (status, owner_
 CREATE UNIQUE INDEX crm_tasks_one_primary_pending ON ops.crm_tasks USING btree (opportunity_id) WHERE ((kind = 'next_action'::text) AND (status = 'pending'::text));
 
 CREATE INDEX crm_workflow_audit_page ON ops.crm_workflow_audit USING btree (subject_type, subject_id, occurred_at DESC, id DESC);
-
-CREATE INDEX incidents_module_status ON ops.incidents USING btree (module, status);
 
 CREATE INDEX ledger_reversals_original_idx ON ops.ledger_reversals USING btree (original_tx_id, request_no DESC);
 
@@ -2261,33 +1605,9 @@ CREATE INDEX staff_holds_expiry_idx ON ops.staff_holds USING btree (expires_at) 
 
 CREATE INDEX venue_cost_entries_period_idx ON ops.venue_cost_entries USING btree (period, category, version);
 
-CREATE TRIGGER alert_channel_attempts_append_only BEFORE DELETE OR UPDATE ON ops.alert_channel_attempts FOR EACH ROW EXECUTE FUNCTION ops.alert_channel_attempts_append_only();
-
-CREATE TRIGGER alert_contact_versions_append_only BEFORE DELETE OR UPDATE ON ops.alert_contact_versions FOR EACH ROW EXECUTE FUNCTION ops.alert_contact_versions_append_only();
-
 CREATE TRIGGER alert_heartbeats_append_only BEFORE DELETE OR UPDATE ON ops.alert_heartbeats FOR EACH ROW EXECUTE FUNCTION ops.alert_heartbeats_append_only();
 
 CREATE TRIGGER alert_notify_audit_append_only BEFORE DELETE OR UPDATE ON ops.alert_notify_audit FOR EACH ROW EXECUTE FUNCTION ops.alert_notify_audit_append_only();
-
-CREATE TRIGGER alert_quality_versions_append_only BEFORE DELETE OR UPDATE ON ops.alert_quality_policy_versions FOR EACH ROW EXECUTE FUNCTION ops.alert_quality_versions_append_only();
-
-CREATE TRIGGER alert_route_versions_append_only BEFORE DELETE OR UPDATE ON ops.alert_route_versions FOR EACH ROW EXECUTE FUNCTION ops.alert_route_versions_append_only();
-
-CREATE TRIGGER alert_rule_versions_append_only BEFORE DELETE OR UPDATE ON ops.alert_rule_versions FOR EACH ROW EXECUTE FUNCTION ops.alert_rule_versions_append_only();
-
-CREATE TRIGGER alert_send_claims_append_only BEFORE DELETE OR UPDATE ON ops.alert_send_claims FOR EACH ROW EXECUTE FUNCTION ops.alert_send_claims_append_only();
-
-CREATE TRIGGER alert_silences_append_only BEFORE DELETE OR UPDATE ON ops.alert_silences FOR EACH ROW EXECUTE FUNCTION ops.alert_silences_append_only();
-
-CREATE TRIGGER alert_state_history_append_only BEFORE DELETE OR UPDATE ON ops.alert_state_history FOR EACH ROW EXECUTE FUNCTION ops.alert_history_append_only();
-
-CREATE TRIGGER alert_template_versions_append_only BEFORE DELETE OR UPDATE ON ops.alert_template_versions FOR EACH ROW EXECUTE FUNCTION ops.alert_template_versions_append_only();
-
-CREATE TRIGGER alert_test_beats_append_only BEFORE DELETE OR UPDATE ON ops.alert_test_beats FOR EACH ROW EXECUTE FUNCTION ops.alert_test_beats_append_only();
-
-CREATE TRIGGER capital_breach_alerts_append_only BEFORE DELETE OR UPDATE ON ops.capital_breach_alerts FOR EACH ROW EXECUTE FUNCTION ops.capital_append_only();
-
-CREATE TRIGGER capital_thresholds_append_only BEFORE DELETE OR UPDATE ON ops.capital_thresholds FOR EACH ROW EXECUTE FUNCTION ops.capital_append_only();
 
 CREATE TRIGGER compliance_case_events_append_only BEFORE DELETE OR UPDATE ON ops.compliance_case_events FOR EACH ROW EXECUTE FUNCTION ops.compliance_case_events_append_only();
 
@@ -2322,8 +1642,6 @@ CREATE TRIGGER crm_submission_origin_immutable BEFORE UPDATE ON ops.crm_submissi
 CREATE TRIGGER crm_task_delete_guard BEFORE DELETE ON ops.crm_tasks FOR EACH ROW EXECUTE FUNCTION ops.crm_private_delete_guard();
 
 CREATE TRIGGER crm_workflow_audit_append_only BEFORE DELETE OR UPDATE ON ops.crm_workflow_audit FOR EACH ROW EXECUTE FUNCTION ops.crm_workflow_append_only();
-
-CREATE TRIGGER incident_timeline_append_only BEFORE DELETE OR UPDATE ON ops.incident_timeline FOR EACH ROW EXECUTE FUNCTION ops.console_log_append_only();
 
 CREATE TRIGGER ledger_reversals_guard BEFORE DELETE OR UPDATE ON ops.ledger_reversals FOR EACH ROW EXECUTE FUNCTION ops.ledger_reversals_guard();
 
@@ -2413,15 +1731,6 @@ ALTER TABLE ONLY ops.crm_privacy_requests
 ALTER TABLE ONLY ops.crm_erasure_publications
     ADD CONSTRAINT crm_erasure_publications_intent_id_fkey FOREIGN KEY (intent_id) REFERENCES ops.crm_erasure_intents(id);
 
-ALTER TABLE ONLY ops.alert_rule_versions
-    ADD CONSTRAINT alert_rule_versions_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES ops.alert_rules(id);
-
-ALTER TABLE ONLY ops.alert_instances
-    ADD CONSTRAINT alert_instances_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES ops.alert_rules(id);
-
-ALTER TABLE ONLY ops.alert_state_history
-    ADD CONSTRAINT alert_state_history_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES ops.alert_rules(id);
-
 ALTER TABLE ONLY ops.venue_cost_entries
     ADD CONSTRAINT venue_cost_entries_supersedes_id_fkey FOREIGN KEY (supersedes_id) REFERENCES ops.venue_cost_entries(id);
 
@@ -2436,12 +1745,6 @@ ALTER TABLE ONLY ops.compliance_case_events
 
 ALTER TABLE ONLY ops.restore_steps
     ADD CONSTRAINT restore_steps_restore_no_fkey FOREIGN KEY (restore_no) REFERENCES ops.restore_runs(restore_no);
-
-ALTER TABLE ONLY ops.alert_template_versions
-    ADD CONSTRAINT alert_template_versions_name_fkey FOREIGN KEY (name) REFERENCES ops.alert_templates(name);
-
-ALTER TABLE ONLY ops.alert_channel_attempts
-    ADD CONSTRAINT alert_channel_attempts_notification_id_fkey FOREIGN KEY (notification_id) REFERENCES ops.alert_notifications(notification_id);
 
 ALTER TABLE ONLY ops.console_announcement_log
     ADD CONSTRAINT console_announcement_log_announcement_id_fkey FOREIGN KEY (announcement_id) REFERENCES ops.console_announcements(id);
@@ -2460,14 +1763,5 @@ ALTER TABLE ONLY ops.reconciliation_alert_timeline
 
 ALTER TABLE ONLY ops.reconciliation_alert_events
     ADD CONSTRAINT reconciliation_alert_events_alert_id_fkey FOREIGN KEY (alert_id) REFERENCES ops.reconciliation_alerts(id);
-
-ALTER TABLE ONLY ops.incident_participants
-    ADD CONSTRAINT incident_participants_incident_id_fkey FOREIGN KEY (incident_id) REFERENCES ops.incidents(id);
-
-ALTER TABLE ONLY ops.incident_tasks
-    ADD CONSTRAINT incident_tasks_incident_id_fkey FOREIGN KEY (incident_id) REFERENCES ops.incidents(id);
-
-ALTER TABLE ONLY ops.incident_timeline
-    ADD CONSTRAINT incident_timeline_incident_id_fkey FOREIGN KEY (incident_id) REFERENCES ops.incidents(id);
 
 REVOKE ALL ON FUNCTION ops.crm_apply_erasure(intent uuid) FROM PUBLIC;

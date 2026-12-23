@@ -25,11 +25,13 @@ import { BANK_ACTIVITY_TAX_EFFECTS } from '@intafaced/contracts/bank-activity-pr
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { useRestart } from '../../../shared/chart-binding';
 import { classifyRefusal } from '../../../data/refusal-codes';
+import type { Refused } from '../../../data/types';
 import { keyOf } from '../../../shared/object-key';
 import { useEventListener, useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource, type Resource } from '../../../shared/resource';
 import { useReveal } from '../../../shared/reveal';
+import { heldLevelWords, uiCopy } from '../../../shared/ui-copy';
 import { useSession } from '../../session';
 import { StateNote } from './activity-app';
 import { DormancyNotice } from './DormancyNotice';
@@ -71,7 +73,7 @@ const MONTH_PAGES = 10;
 
 export type BoardRead = {
   readonly entries: readonly Entry[];
-  readonly state: 'reading' | 'ready' | 'unread' | { readonly refused: string };
+  readonly state: 'reading' | 'ready' | 'unread' | { readonly refused: Refused };
   /** The accounts that couldn't be read in full. One that isn't open yet is not among them. */
   readonly unread: readonly Place[];
   readonly part: boolean;
@@ -81,7 +83,7 @@ export type BoardRead = {
   readonly narrowed: boolean;
   readonly fees?: readonly Entry[];
   readonly connect: boolean;
-  readonly refused?: string | null;
+  readonly refused?: Refused | null;
 };
 
 const CHIP_WORD = { all: 'All', trades: 'Trades', orders: 'Orders', deposits: 'Deposits', transfers: 'Transfers', fees: 'Fees' } as const;
@@ -364,7 +366,7 @@ export function ActivityBoard({
   else if (read.state === 'unread' || read.part)
     list = <StateNote kind="error" testId="money-state" title={t('Couldn’t load')} onRetry={read.retry} retryLabel={t('Try again')} />;
   else if (typeof read.state === 'object') {
-    const refusal = refusalCopy(read.state.refused);
+    const refusal = refusalCopy(read.state.refused.code, read.state.refused);
     list = (
       <StateNote
         kind="refused"
@@ -584,7 +586,7 @@ export function ActivityBoard({
             }
           >
             {deskList}
-            {read.refused && typeof read.state !== 'object' ? <RefusedPart code={read.refused} /> : null}
+            {read.refused && typeof read.state !== 'object' ? <RefusedPart {...read.refused} /> : null}
             {read.connect && read.state === 'ready' ? <ConnectNote /> : null}
           </DeskLedger>
         </DeskFrame>
@@ -670,7 +672,7 @@ export function ActivityBoard({
           <FilterChips narrow={narrow} accounts={accounts} />
           {list}
           {foot}
-          {read.refused && typeof read.state !== 'object' ? <RefusedPart code={read.refused} /> : null}
+          {read.refused && typeof read.state !== 'object' ? <RefusedPart {...read.refused} /> : null}
           {read.connect && read.state === 'ready' ? <ConnectNote /> : null}
         </section>
       </Col>
@@ -722,10 +724,12 @@ export function ActivityBoard({
   );
 }
 
-function RefusedPart({ code }: { code: string }) {
+function RefusedPart({ code, gap }: Refused) {
   const { t } = activityPageCopy.useCopy();
-  const refusal = refusalCopy(code);
+  const ui = uiCopy.useCopy().t;
+  const refusal = refusalCopy(code, { gap });
   const waits = classifyRefusal(code) === 'verify';
+  const held = gap && heldLevelWords(ui, gap.held);
   return (
     <div data-testid="money-refused-part">
       <ErrLine
@@ -738,7 +742,7 @@ function RefusedPart({ code }: { code: string }) {
           ) : undefined
         }
       >
-        {waits ? t('Spending waits') : refusal.title}
+        {!waits ? refusal.title : held ? `${t('Spending not open')} ${refusal.title}. ${held}` : t('Spending waits')}
         {refusal.reference && !waits ? (
           <>
             {' '}

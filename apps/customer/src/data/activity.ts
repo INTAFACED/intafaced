@@ -5,7 +5,7 @@ import { BANK_ACTIVITY_LIST } from '@intafaced/contracts/bank-activity-procedure
 import { useSession } from '../features/session/session';
 import { classifyFailure } from './poll';
 import type { Source } from './source';
-import type { Decimal, Loadable } from './types';
+import type { Decimal, Loadable, Refused } from './types';
 import { type ActivityKind, pageShape } from '@intafaced/contracts/customer-data-activity';
 export { ACTIVITY_KINDS, type ActivityKind } from '@intafaced/contracts/customer-data-activity';
 
@@ -74,7 +74,7 @@ const ACTIVITY_PAGE_SIZE = 50;
 
 type State =
   | { phase: 'loading' }
-  | { phase: 'refused'; code: string }
+  | ({ phase: 'refused' } & Refused)
   | { phase: 'error' }
   | {
       phase: 'ready';
@@ -103,7 +103,7 @@ export function createActivityFeed(api: ApiClient, options: ActivityOptions = {}
       case 'loading':
         return { status: 'loading' };
       case 'refused':
-        return { status: 'refused', code: state.code };
+        return { status: 'refused', code: state.code, ...(state.gap ? { gap: state.gap } : {}) };
       case 'error':
         return { status: 'error', retry: reload };
       case 'ready': {
@@ -162,7 +162,7 @@ export function createActivityFeed(api: ApiClient, options: ActivityOptions = {}
       return;
     }
     const failure = classifyFailure(result);
-    state = failure.kind === 'refused' ? { phase: 'refused', code: failure.code } : { phase: 'error' };
+    state = failure.kind === 'refused' ? { phase: 'refused', code: failure.code, gap: failure.gap } : { phase: 'error' };
     publish();
   }
 
