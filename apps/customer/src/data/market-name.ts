@@ -5,6 +5,9 @@ export const marketCoin = (symbol: string): string =>
     .replace(/-PERP$/i, '')
     .split(/[/-]/)[0]!;
 export const marketVenue = (symbol: string): string | null => VENUE_PREFIX.exec(symbol)?.[1] ?? null;
+/** Whether a coin page can show this market: one of our main venue, a coin's future or its spot price in a dollar coin. A share, metal or index of another venue has none. */
+export const onCoinPage = (symbol: string, quote: string, perp: boolean): boolean =>
+  marketVenue(symbol) === null && (perp || quote === 'USDC' || quote === 'USDT');
 export const venueNote = (symbol: string, shared: ReadonlySet<string>, main = ''): string => {
   const venue = shared.has(marketName(symbol)) ? (marketVenue(symbol) ?? main) : '';
   return venue ? `${venue} · ` : '';

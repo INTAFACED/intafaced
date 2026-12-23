@@ -238,6 +238,7 @@ function writeRecent(list: readonly string[]): void {
   } catch {}
 }
 
+const opensAt = (market: MarketView): string => (market.perp ? market.desk : (market.coinPage ?? market.desk));
 const EMPTY_MARKETS: readonly MarketView[] = [];
 
 type Row = {
@@ -883,7 +884,7 @@ function SearchPanel({
       group: 'Most traded',
       label: shown.name,
       hint: '',
-      href: shown.perp ? shown.desk : shown.coinPage,
+      href: opensAt(shown),
       market: shown,
     }));
     return [...suggestions(), ...jump, ...traded];
@@ -893,7 +894,7 @@ function SearchPanel({
     group,
     label: market.name,
     hint: market.perp ? market.coinName : `${market.coinName}, ${t('spot')}`,
-    href: market.perp ? market.desk : market.coinPage,
+    href: opensAt(market),
     market,
   });
   const slimRow = (market: MarketView): Row => ({
@@ -903,15 +904,20 @@ function SearchPanel({
     icon: 'chart',
     value: { text: market.last ? num.priceIn(market.last, market.quote) : UNKNOWN, trend: 'flat' },
   });
-  const roomsOf = (coin: MarketView): Row[] => [
-    {
-      key: `coin:${coin.coin}`,
-      group: 'Screens',
-      label: coin.coinName,
-      hint: t('Coin page'),
-      href: coin.coinPage,
-      icon: 'compass',
-    },
+  const pageOfCoin = (coin: string) => orderedMarkets.find((one) => one.coin === coin && one.coinPage !== null)?.coinPage;
+  const roomsOf = (coin: MarketView, page = pageOfCoin(coin.coin)): Row[] => [
+    ...(page
+      ? [
+          {
+            key: `coin:${coin.coin}`,
+            group: 'Screens' as const,
+            label: coin.coinName,
+            hint: t('Coin page'),
+            href: page,
+            icon: 'compass' as const,
+          },
+        ]
+      : []),
     ...(signedIn
       ? [
           {
@@ -1633,7 +1639,7 @@ function SearchPanel({
               )
             )}
             {pageMarkets.map((market) => {
-              const href = market.perp ? market.desk : market.coinPage;
+              const href = opensAt(market);
               const history = points(market.symbol);
               const trend = trendOf(market.change);
               return (
@@ -1792,7 +1798,7 @@ function SearchPanel({
               {fc.t('Market details')} · {selectedMarket.name}
             </summary>
             <div className="finder-actions">
-              <Preview market={selectedMarket} onTrade={() => choose(selected, true)} onCoin={() => openPath(selectedMarket.coinPage)} />
+              <Preview market={selectedMarket} onTrade={() => choose(selected, true)} onCoin={openPath} />
               {signedIn && (
                 <Key
                   variant="quiet"
@@ -1939,8 +1945,9 @@ function Facts({ market }: { market: MarketView }) {
   return <Lines lines={lines} />;
 }
 
-function Preview({ market, onTrade, onCoin }: { market: MarketView; onTrade: () => void; onCoin: () => void }) {
+function Preview({ market, onTrade, onCoin }: { market: MarketView; onTrade: () => void; onCoin: (page: string) => void }) {
   const { t } = searchCopy.useCopy();
+  const page = market.coinPage;
   return (
     <>
       <Facts market={market} />
@@ -1949,9 +1956,11 @@ function Preview({ market, onTrade, onCoin }: { market: MarketView; onTrade: () 
           <Icon name="trade" small />
           {t('Trade on the desk')}
         </Key>
-        <Door href={market.coinPage} onPress={onCoin}>
-          {t('Open {coin}', { coin: market.coinName })}
-        </Door>
+        {page && (
+          <Door href={page} onPress={() => onCoin(page)}>
+            {t('Open {coin}', { coin: market.coinName })}
+          </Door>
+        )}
       </div>
     </>
   );

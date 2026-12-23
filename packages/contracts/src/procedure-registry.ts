@@ -263,7 +263,6 @@ import * as m_identity_waitlist_procedures from './identity-waitlist-procedures.
 import * as m_identity_wallet_link_challenge_procedures from './identity-wallet-link-challenge-procedures.js';
 import * as m_identity_webauthn_procedures from './identity-webauthn-procedures.js';
 import * as m_indexer_procedures from './indexer-procedures.js';
-import * as m_market_procedures from './market-procedures.js';
 import * as m_mining_procedures from './mining-procedures.js';
 import * as m_notify_health_procedures from './notify-health-procedures.js';
 import * as m_notify_inbox_policy from './notify-inbox-policy.js';
@@ -2275,43 +2274,6 @@ const part_indexer_procedures: readonly ProcedureRecord[] = [
   m_indexer_procedures.INDEXER_POSITIONS,
 ];
 
-const part_market_procedures: readonly ProcedureRecord[] = [
-  m_market_procedures.MARKET_APPLY_AS_VENDOR,
-  m_market_procedures.MARKET_MINE,
-  m_market_procedures.MARKET_RELEASE_SLOT,
-  m_market_procedures.MARKET_SLOTS,
-  m_market_procedures.MARKET_PROFILE,
-  m_market_procedures.MARKET_LISTED,
-  m_market_procedures.MARKET_COMMERCE_PROGRAMME,
-  m_market_procedures.MARKET_CREATE_LISTING,
-  m_market_procedures.MARKET_CREATE_STRATEGY_LISTING,
-  m_market_procedures.MARKET_ARCHIVE_LISTING,
-  m_market_procedures.MARKET_MY_LISTINGS,
-  m_market_procedures.MARKET_LISTING,
-  m_market_procedures.MARKET_LISTINGS,
-  m_market_procedures.MARKET_LISTING_CATEGORIES_READ,
-  m_market_procedures.MARKET_LISTINGS_BY_CATEGORY,
-  m_market_procedures.MARKET_PURCHASE,
-  m_market_procedures.MARKET_REQUEST_REFUND,
-  m_market_procedures.MARKET_REFUND,
-  m_market_procedures.MARKET_REFUND_REQUESTS,
-  m_market_procedures.MARKET_MY_PURCHASES,
-  m_market_procedures.MARKET_CANCEL_SUBSCRIPTION,
-  m_market_procedures.MARKET_SUBSCRIPTION_ACCESS,
-  m_market_procedures.MARKET_REVIEWS_SUBMIT,
-  m_market_procedures.MARKET_REVIEWS_LIST,
-  m_market_procedures.MARKET_SIGNALS_CRITERIA,
-  m_market_procedures.MARKET_SIGNALS_PUBLISH,
-  m_market_procedures.MARKET_SIGNALS_ARCHIVE,
-  m_market_procedures.MARKET_SIGNALS_MINE,
-  m_market_procedures.MARKET_SIGNALS_LIST,
-  m_market_procedures.MARKET_SIGNALS_EARNINGS,
-  m_market_procedures.MARKET_LIST_APPLICATIONS,
-  m_market_procedures.MARKET_VET,
-  m_market_procedures.MARKET_OPS_SALES,
-  m_market_procedures.MARKET_OPS_TAKEDOWN_LISTING,
-];
-
 const part_mining_procedures: readonly ProcedureRecord[] = [
   m_mining_procedures.MINING_WORKERS_MINE,
   m_mining_procedures.MINING_WORKERS_SET_DIFFICULTY,
@@ -3983,7 +3945,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_wallet_link_challenge_procedures,
   ...part_identity_webauthn_procedures,
   ...part_indexer_procedures,
-  ...part_market_procedures,
   ...part_mining_procedures,
   ...part_notify_health_procedures,
   ...part_notify_inbox_policy,

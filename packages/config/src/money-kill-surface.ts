@@ -314,22 +314,6 @@ export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
     control: { kind: 'edge-module', module: 'mining-pool' },
   },
   {
-    id: 'market.purchase',
-    module: 'market',
-    method: 'POST',
-    path: '/api/market/trpc/purchase',
-    what: 'purchase a marketplace listing',
-    control: { kind: 'edge-module', module: 'market' },
-  },
-  {
-    id: 'market.createListing',
-    module: 'market',
-    method: 'POST',
-    path: '/api/market/trpc/createListing',
-    what: 'create a paid marketplace listing',
-    control: { kind: 'edge-module', module: 'market' },
-  },
-  {
     id: 'agents.session.open',
     module: 'agents',
     method: 'POST',
@@ -395,10 +379,7 @@ export function assertCustodialMoneyKillsComplete(): readonly string[] {
     if (control.kind === 'ledger-freeze' && id !== 'ledger') {
       failures.push(`${id}: only ledger may use ledger-freeze`);
     }
-    if (
-      control.kind === 'not-deployed' &&
-      (id === 'trade' || id === 'pay' || id === 'bank' || id === 'p2p' || id === 'token' || id === 'market')
-    ) {
+    if (control.kind === 'not-deployed' && (id === 'trade' || id === 'pay' || id === 'bank' || id === 'p2p' || id === 'token')) {
       failures.push(`${id}: live money module must not be classified not-deployed`);
     }
   }

@@ -67,9 +67,10 @@ export function betaShownHref(
 }
 
 export type BetaNeed = 'business' | 'venue';
-export type BetaAccess = Readonly<Record<BetaNeed, boolean>>;
+/** `null`: this person's answer isn't in yet. Menus leave the room out, and a move to it keeps its whole address. */
+export type BetaAccess = Readonly<Record<BetaNeed, boolean | null>>;
 const NONE: BetaAccess = { business: false, venue: false };
-let access: BetaAccess = NONE;
+let access: BetaAccess = { business: null, venue: null };
 const followers = new Set<() => void>();
 let telling = false;
 

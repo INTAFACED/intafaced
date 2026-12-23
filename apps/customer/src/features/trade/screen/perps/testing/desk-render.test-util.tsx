@@ -1,7 +1,16 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, vi, type Mock } from 'vitest';
-import type { VenueFeeRates, VenueFill, VenueGatedContract, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../venue-api';
+import type {
+  VenueFeeRates,
+  VenueFill,
+  VenueGatedContract,
+  VenueMarket,
+  VenueOpeningRoom,
+  VenueOrder,
+  VenuePosition,
+  VenueUp,
+} from '../../../venue-api';
 import type { VenueBalance } from '@intafaced/contracts/trade-venue-door';
 import type { ChartOrderLine } from '../../chart/PriceChart';
 import { VenueFuturesDesk } from '../../futures/VenueFuturesDesk';
@@ -30,6 +39,7 @@ export const mockState: {
   candles: Record<string, unknown[]>;
   chartLines: Array<readonly ChartOrderLine[]>;
   leverage: { symbol: string; leverageBps: number; marginMode: 'isolated' | 'cross' } | null;
+  room: VenueOpeningRoom | null;
   marketsStale: boolean;
   marketsPending: boolean;
   read?: (key: string) => unknown;
@@ -48,6 +58,7 @@ export const mockState: {
   contractCandles: {},
   resources: [],
   leverage: null,
+  room: null,
   marketsStale: false,
   marketsPending: false,
   positionsRead: 'ok',
@@ -119,6 +130,8 @@ vi.mock('../../../venue/shared-read', async (original) => ({
       };
     if (key.startsWith('lev:') && mockState.leverage && key.endsWith(`:${mockState.leverage.symbol}`))
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.leverage }, failure: null, reload: vi.fn() };
+    if (key.startsWith('room:') && mockState.room && key.endsWith(`:${mockState.room.symbol}`))
+      return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.room }, failure: null, reload: vi.fn() };
     if (key.startsWith('past-orders:')) return { data: { orders: mockState.recent, more: false }, failure: null, reload: vi.fn() };
     if (key.startsWith('venue-recent-orders:'))
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.recent }, failure: null, reload: vi.fn() };
@@ -339,6 +352,7 @@ beforeEach(() => {
   mockState.balances = [];
   mockState.best = null;
   mockState.leverage = null;
+  mockState.room = null;
   mockState.perpetualRates = null;
   mockState.marketsStale = false;
   mockState.marketsPending = false;

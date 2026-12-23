@@ -5,7 +5,7 @@ const BPS = parseAmount('10000');
 const HUNDRED = parseAmount('100');
 const ROUNDING_LOTS = 3;
 
-function amountOrNull(value: string | null): bigint | null {
+export function amountOrNull(value: string | null): bigint | null {
   if (value === null || value.trim() === '') return null;
   try {
     return parseAmount(value.trim());

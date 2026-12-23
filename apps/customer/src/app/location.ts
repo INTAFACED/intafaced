@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { betaShownHref } from './beta-volt';
-import { betaHidden } from './feature-registry';
+import { betaMoveHidden } from './feature-registry';
 
 let notOffered: { from: string; at: string } | null = null;
 const notOfferedListeners = new Set<() => void>();
@@ -33,7 +33,7 @@ export function navigate(to: string, replace = false) {
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 export function landingOf(to: string): string {
-  return betaShownHref(to, undefined, betaHidden);
+  return betaShownHref(to, undefined, betaMoveHidden);
 }
 const subscribe = (listener: () => void) => {
   window.addEventListener('popstate', listener);
@@ -59,5 +59,5 @@ export function useReturnLocation() {
 }
 
 export function leaveTo(href: string) {
-  location.assign(betaShownHref(href, undefined, betaHidden));
+  location.assign(landingOf(href));
 }

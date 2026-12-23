@@ -1,5 +1,5 @@
 import { dec } from '../data/decimal';
-import { marketCoin, marketName, marketVenue } from '../data/market-name';
+import { marketCoin, marketName, marketVenue, onCoinPage } from '../data/market-name';
 import type { Decimal, MarketRow, TickerRow } from '../data/types';
 import type { AnswerMarket } from './search-answers';
 import type { CoinWords } from './search-ask';
@@ -18,7 +18,8 @@ export interface MarketView {
   funding: Decimal | null;
   interest: Decimal | null;
   desk: string;
-  coinPage: string;
+  /** Null where no coin page shows this market. */
+  coinPage: string | null;
 }
 interface Listed {
   view: MarketView;
@@ -75,7 +76,7 @@ export function indexMarkets(from: IndexedFrom): MarketIndex {
           funding: facts[market.symbol]?.funding ?? null,
           interest: facts[market.symbol]?.interest ?? null,
           desk,
-          coinPage: marketVenue(market.base) === null ? from.pageOf(market.base) : desk,
+          coinPage: onCoinPage(market.symbol, market.quote, perp) ? from.pageOf(market.base) : null,
         },
       },
     ];

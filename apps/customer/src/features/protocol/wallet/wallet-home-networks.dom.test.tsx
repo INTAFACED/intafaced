@@ -1,0 +1,160 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
+import { APP_CHAIN_ID } from './eip1193';
+import { TestPolledProvider } from './use-polled';
+
+const OWNER = '0x00000000000000000000000000000000000000aa';
+const VENUE_CHAIN = 421614;
+const AS_OF = '2026-12-22T12:00:00.000Z';
+const TOKEN = '0x00000000000000000000000000000000000000c1';
+
+vi.mock('../../trade', async (original) => ({
+  ...(await original<typeof import('../../trade')>()),
+  useVenueMode: () => ({
+    mode: 'on',
+    status: {
+      available: true,
+      test: true,
+      chainId: 421614,
+      venue: { id: 'test', displayName: 'TEST venue' },
+      deposit: { chainId: 421614, token: '0x00000000000000000000000000000000000000c1', tokenDecimals: 6, asset: 'USDC-PERP' },
+    },
+  }),
+}));
+
+import { WalletHomeRoom } from './WalletHomeRoom';
+import { TestWalletProvider } from './WalletProvider';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+type Row = { symbol: string; token: string | null; amount: string };
+const holds = (chainId: number, rows: Row[]) => ({ ok: true, chainId, address: OWNER, block: '16', asOf: AS_OF, rows, unread: [] });
+const DOWN = { ok: false };
+const PRICES = { published: true, test: true, source: 'TEST', asOf: AS_OF, prices: [{ asset: 'USDC', usd: '1' }] };
+const VENUE = { asOf: AS_OF, rows: [], vaults: { read: false, detail: '', notOffered: true }, staking: { read: false, detail: '' } };
+const ARRIVED = {
+  hash: `0x${'ab'.repeat(32)}`,
+  timestamp: 1_766_404_800,
+  from: '0x00000000000000000000000000000000000000f1',
+  to: TOKEN,
+  status: 'success',
+  transfers: [
+    {
+      token: { address: '0xe1', symbol: 'TESTUSD', decimals: 6 },
+      from: '0x00000000000000000000000000000000000000f1',
+      to: OWNER,
+      amount: '200000000',
+      direction: 'in',
+    },
+  ],
+};
+const unanswered = async () => ({ ok: false as const, reason: 'unreachable' as const, status: 503, message: 'TEST' });
+const answer = (data: unknown) => ({ data: data as never, failure: null, reload: () => undefined });
+
+let root: Root | undefined;
+afterEach(() => {
+  act(() => root?.unmount());
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+async function open(product: 'desktop' | 'phone', onVenue: unknown, onApp: unknown) {
+  vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: product === 'desktop' }));
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () =>
+    root!.render(
+      <TestResourceProvider
+        value={(_load, key) => ({
+          resource: key === 'assets:pairs' ? { status: 'ready', data: { tokens: [] } as never } : { status: 'loading' },
+          reload: () => undefined,
+        })}
+      >
+        <TestSessionProvider value={{ api: { rest: unanswered, call: unanswered }, userId: 'u1' }}>
+          <TestWalletProvider value={{ status: 'connected', address: OWNER, chainId: VENUE_CHAIN }}>
+            <TestPolledProvider
+              value={(_load, key) => {
+                if (key === 'standing:prices') return answer(PRICES);
+                if (key.startsWith('assets:venue:')) return answer(VENUE);
+                if (key.startsWith('assets:withdrawals:')) return answer({ asOf: AS_OF, value: [] });
+                if (key.startsWith('standing:partner:')) return answer([]);
+                if (key.startsWith('wallet-home:venue-moves:')) return answer({ deposits: [], withdrawals: [] });
+                if (key.startsWith(`activity:wallet:${APP_CHAIN_ID}:`)) return answer({ rows: [ARRIVED], asOfHeight: 16 });
+                if (key.startsWith(`activity:wallet:${VENUE_CHAIN}:`)) return answer({ rows: [], asOfHeight: null });
+                if (key.startsWith(`${OWNER}:${VENUE_CHAIN}:`)) return answer(onVenue);
+                if (key.startsWith(`${OWNER}:${APP_CHAIN_ID}:`)) return answer(onApp);
+                return answer(null);
+              }}
+            >
+              <WalletHomeRoom />
+            </TestPolledProvider>
+          </TestWalletProvider>
+        </TestSessionProvider>
+      </TestResourceProvider>,
+    ),
+  );
+  const list = document.querySelector('section[aria-label="In your wallet"], [data-testid="wallet-desk-assets"]');
+  return {
+    text: list?.textContent ?? '',
+    rows: [...(list?.querySelectorAll('[data-asset][data-network]') ?? [])].map((row) => [
+      row.getAttribute('data-asset'),
+      row.getAttribute('data-network'),
+    ]),
+    row: (asset: string, network: string) => list?.querySelector(`[data-asset="${asset}"][data-network="${network}"]`)?.textContent ?? '',
+    head: document.querySelector('[data-testid="wallet-desk-head"], .app-walletcard')?.textContent ?? '',
+    value: document.querySelector('[data-testid="wallet-desk-value"], .app-walletcard')?.textContent ?? '',
+    page: document.body.textContent ?? '',
+  };
+}
+
+describe.each(['desktop', 'phone'] as const)('Wallet home on the %s shows both networks of the wallet (#16539)', (product) => {
+  // Catches: coins at the address Receive gives missing from "In your wallet", or a coin held on both networks added twice or
+  // merged into one row; the reads of the two networks have one type, so only the drawn page shows which were used.
+  it('lists each coin once under its own network, and adds the same coin up once', async () => {
+    const page = await open(
+      product,
+      holds(VENUE_CHAIN, [{ symbol: 'USDC', token: TOKEN, amount: '5' }]),
+      holds(APP_CHAIN_ID, [
+        { symbol: 'USDC', token: TOKEN, amount: '7' },
+        { symbol: 'TESTUSD', token: '0xe1', amount: '200' },
+      ]),
+    );
+    expect(page.rows).toEqual([
+      ['USDC', 'Arbitrum Sepolia'],
+      ['ETH', 'Arbitrum Sepolia'],
+      ['USDC', 'Base Sepolia'],
+      ['TESTUSD', 'Base Sepolia'],
+    ]);
+    expect(page.row('USDC', 'Arbitrum Sepolia')).toContain('5');
+    expect(page.row('USDC', 'Base Sepolia')).toContain('7');
+    expect(page.row('TESTUSD', 'Base Sepolia')).toContain('200');
+    expect(page.row('TESTUSD', 'Base Sepolia')).toContain('Base Sepolia');
+    expect(page.head).toContain('12.00');
+    expect(page.text).not.toContain('Not read');
+  });
+
+  // Catches: an empty wallet claimed while one of its networks didn't answer; a failed read and an empty one both leave no rows.
+  it.each([
+    ['Base Sepolia', holds(VENUE_CHAIN, []), DOWN],
+    ['Arbitrum Sepolia', DOWN, holds(APP_CHAIN_ID, [])],
+  ])('names %s when it didn’t answer, and shows no zero for the wallet', async (name, onVenue, onApp) => {
+    const page = await open(product, onVenue, onApp);
+    expect(page.text).toContain(`Not read, so not counted here: ${name}.`);
+    expect(page.value).not.toBe('');
+    expect(page.value).not.toMatch(/0\.00/);
+    expect(page.head).toContain('—');
+  });
+
+  // Catches: a payment that arrived on the app's own network missing from the wallet's moves, or the network nobody reads
+  // passed over in silence: its empty page has the same type as a real one.
+  it('lists the payment that arrived, with its network, and names the network whose moves aren’t read', async () => {
+    const page = await open(product, holds(VENUE_CHAIN, []), holds(APP_CHAIN_ID, []));
+    const move = document.querySelector('[data-move="received"]')?.textContent ?? '';
+    expect(move).toContain('200');
+    expect(move).toContain('Base Sepolia');
+    expect(page.page).toContain('Token transfers on Arbitrum Sepolia can’t be read here, so none are listed.');
+  });
+});
