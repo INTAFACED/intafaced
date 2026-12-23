@@ -19,6 +19,7 @@ export { groupActivity, RecentSourceActivity } from '../../money';
 export { detailHref } from '../../money';
 export type { HomeHolding, HomePortfolio } from '../../money';
 export { dec, decOrNull, ratio, str } from '../../../data/decimal';
+export { marketVenue } from '../../../data/market-name';
 
 export { isHiddenPath } from '../../../app/feature-registry';
 export { coinHref } from '../../../app/navigation';

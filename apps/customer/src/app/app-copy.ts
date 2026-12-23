@@ -24,6 +24,7 @@ const messages = {
   'Sign in to continue': 'Sign in to continue',
   'Your account context is needed before this room can show private information.':
     'This page shows your own account, so sign in first. The markets beside it are open to everyone.',
+  'This page shows your own account, so sign in first.': 'This page shows your own account, so sign in first.',
   'Create account': 'Create account',
   'Opening room': 'Opening room',
   'We could not check your sign-in': 'We could not check your sign-in',
@@ -97,6 +98,7 @@ export const appCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCop
     'Sign in to continue': 'Inicia sesión para continuar',
     'Your account context is needed before this room can show private information.':
       'Esta página muestra tu propia cuenta, así que primero inicia sesión. Los mercados de al lado están abiertos a todos.',
+    'This page shows your own account, so sign in first.': 'Esta página muestra tu propia cuenta, así que primero inicia sesión.',
     'Create account': 'Crear cuenta',
     'Opening room': 'Abriendo sección',
     'We could not check your sign-in': 'No pudimos comprobar tu inicio de sesión',
@@ -148,6 +150,7 @@ export const appCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCop
     'Sign in to continue': 'Connectez-vous pour continuer',
     'Your account context is needed before this room can show private information.':
       'Cette page affiche votre propre compte : connectez-vous d’abord. Les marchés à côté sont ouverts à tous.',
+    'This page shows your own account, so sign in first.': 'Cette page affiche votre propre compte : connectez-vous d’abord.',
     'Create account': 'Créer un compte',
     'Opening room': 'Ouverture de l’espace',
     'We could not check your sign-in': 'Nous n’avons pas pu vérifier votre connexion',

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { Suspense, useMemo, useState, type ReactNode } from 'react';
 import { BackBesideSearch, Col, Grid, Icon, Key, Skel, useAppProduct } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
 import { useWhenSet } from '../../../shared/outside';
@@ -19,6 +19,7 @@ import {
   PAR_ASSETS,
   useMarketCatalogue,
   usePortfolio,
+  VisitorCoinFacts,
   type Loadable,
   type MarketRow,
   type PortfolioSummary,
@@ -33,7 +34,7 @@ import { CoinHead, PriceCard } from './PriceCard';
 import { YourPosition } from './YourCoin';
 import { CoinDesk, DeskWaiting } from './CoinDesk';
 
-const ASSET = /^k?[A-Z0-9]{2,12}$/;
+const ASSET = /^k?[A-Z0-9]{1,12}$/;
 
 export default function CoinScreen({ params }: ScreenProps) {
   const typed = (params.asset ?? '').trim().toUpperCase();
@@ -289,6 +290,11 @@ function CoinPage({
       <div className="app-c4 app-stack app-stack--col coin-side">
         {account ? <YourPosition asset={asset} account={account} holding={holds} /> : null}
         <AboutSection asset={asset} name={name ?? asset} onDetails={() => setDetails(true)} />
+        {!account && venue && market ? (
+          <Suspense fallback={<Skel rows={4} label={t('Reading the markets')} />}>
+            <VisitorCoinFacts market={market} />
+          </Suspense>
+        ) : null}
         <AlsoMoving asset={asset} markets={allMarkets} perpetuals={perpSet} tickers={catalogue.tickers} venue={venue} />
       </div>
       {detailsSheet}
