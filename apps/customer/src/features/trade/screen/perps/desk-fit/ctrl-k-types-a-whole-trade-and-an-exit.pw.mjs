@@ -1,6 +1,7 @@
 import { routeBreakeven, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { openWindow, picture, venueAnswers } from '../testing/command-window.test-util.mjs';
 import { expect, test } from '@playwright/test';
+import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
 
@@ -37,7 +38,17 @@ test('"btc half off, stop to entry" opens one review with the new stop and the p
   const { input, sent } = await openWindow(page, {
     answers: async (on) => {
       await venueAnswers(on);
-      await routeBreakeven(on, { entryPrice: '57638.2', openingFees: '7.9253', exactPrice: '57701.6345', triggerPrice: '57702' });
+      await routeBreakeven(on, {
+        entryPrice: '57638.2',
+        openingFees: '7.9253',
+        exactPrice: '57701.6345',
+        triggerPrice: '57702',
+        replaces: [],
+      });
+      await on.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
+        const { status, json } = demoAnswer(route.request().url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+        return route.fulfill({ status, json: { ...json, tradesSignedBy: 'owner_wallet', closeSlippageBps: 50 } });
+      });
     },
   });
   await input.fill('btc half off, stop to entry');
@@ -48,6 +59,7 @@ test('"btc half off, stop to entry" opens one review with the new stop and the p
   const review = page.getByTestId('breakeven-review');
   await expect(review.locator('[data-line="to"]')).toHaveAttribute('data-value', '57702');
   await expect(review.locator('[data-line="closes"]')).toHaveAttribute('data-value', '0.125');
+  await expect(review.locator('[data-line="closes"]')).toContainText('never worse than 58,49');
   await expect(review.locator('[data-line="left"]')).toHaveAttribute('data-value', '0.125');
   await picture(page, 'half-off-review-1440');
   expect(sent).toEqual([]);
