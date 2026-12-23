@@ -1,26 +1,16 @@
 [
   {
-    "set": "final",
+    "set": "fix",
     "name": "app-1",
-    "ref": "e83781664f6b221f0794ad7a31457d7c24ecedb0",
-    "ids": ["t-slash-key", "t-confirm-off", "u-leave", "u-slash-box", "u-frame", "u-record-lost"]
+    "ref": "862a7f23df84821b79c723fc117c532ca1928a4d",
+    "ids": ["v-text-typed", "v-text-link"],
+    "group": true,
+    "files": { "apps/customer": ["tests/real-app/step-picture.test.mjs"] }
   },
   {
-    "set": "final",
+    "set": "fix",
     "name": "app-2",
-    "ref": "e83781664f6b221f0794ad7a31457d7c24ecedb0",
-    "ids": ["t-keys-record", "t-data-gaps", "u-published", "u-book-unset", "u-sync-other"]
-  },
-  {
-    "set": "final",
-    "name": "app-3",
-    "ref": "e83781664f6b221f0794ad7a31457d7c24ecedb0",
-    "ids": ["v-text-typed", "v-text-link", "v-resend-new", "v-resend-unsure", "v-ticket-unlock", "v-ticket-found", "v-ticket-block"]
-  },
-  {
-    "set": "main13",
-    "name": "app-1",
-    "ref": "18da896c41b9e135d28a30a143f869010368d625",
-    "ids": ["v-text-typed", "v-text-link", "v-resend-new", "v-resend-unsure", "v-ticket-unlock", "v-ticket-found", "v-ticket-block"]
+    "ref": "862a7f23df84821b79c723fc117c532ca1928a4d",
+    "ids": ["v-resend-new", "v-resend-unsure", "v-ticket-unlock", "v-ticket-found", "v-ticket-block"]
   }
 ]
