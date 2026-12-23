@@ -186,7 +186,7 @@ if (!db) {
       }
     });
 
-    it('a campaign of a kind nothing runs takes nobody and is not resumed, even when its row says it is live', async () => {
+    it('a campaign of a kind nothing runs takes nobody, goes live no way and takes no change, whatever its row says', async () => {
       const s = service();
       const c = await live();
       await db!.sql`UPDATE campaigns.campaigns SET type = 'competition' WHERE id = ${c.id}`;
@@ -194,6 +194,11 @@ if (!db) {
       expect(await db!.sql`SELECT 1 FROM campaigns.participations WHERE campaign_id = ${c.id}`).toHaveLength(0);
       await s.transition({ id: c.id, action: 'pause', revision: 1, actor: A });
       expect(await code(s.transition({ id: c.id, action: 'resume', revision: 1, actor: A }))).toBe('owner.decision');
+      await db!.sql`UPDATE campaigns.campaigns SET state = 'approved' WHERE id = ${c.id}`;
+      expect(await code(s.transition({ id: c.id, action: 'activate', revision: 1, actor: A }))).toBe('owner.decision');
+      await s.update({ id: c.id, revision: 1, definition: full({ type: 'competition', rules: 'TEST more prizes' }), actor: A });
+      await db!.sql`UPDATE campaigns.campaign_changes SET state = 'pending_approval', submitted_by = ${A}`;
+      expect(await code(s.transition({ id: c.id, action: 'approve', revision: 2, actor: B }))).toBe('owner.decision');
     });
 
     it('a campaign time zone left blank by the builder refuses activation; only the platform zone is accepted', async () => {
