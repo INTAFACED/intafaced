@@ -144,7 +144,7 @@ export function ExitLineReview<A>({
           <div>
             <dt>{t('Exit review left')}</dt>
             <dd className="lt-num" data-line="left" data-value={figures.left.size}>
-              {t(samePrice(size, position.size) ? 'Exit review left closed' : 'Exit review left value', {
+              {t(order === null && samePrice(size, position.size) ? 'Exit review left closed' : 'Exit review left value', {
                 side: word(v, 'side', figures.left.side),
                 size: displayAmount(figures.left.size),
                 base: deskName(market.baseAsset),

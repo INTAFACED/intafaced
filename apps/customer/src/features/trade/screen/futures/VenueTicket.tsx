@@ -5,6 +5,7 @@ import { marketMarginId } from './MarketMarginStep';
 import { MarginStep, leverageDraftOf, type LeverageDraft } from './MarginStep';
 import { lateStop } from './exit-figures';
 import { LateStop } from './late-stop';
+import { StopsCover, useStopsCoverAfter } from './stops-cover-after';
 import { stopPastLiquidation } from './stop-past-liquidation';
 import { useCrossAvailable } from './use-cross-available';
 import { Fragment, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
@@ -741,13 +742,14 @@ export function Ticket({
   const intentReviewed = review?.intent ?? routed?.intent ?? splitReview?.orders[0] ?? null;
   const reviewShown = review ?? routed ?? splitReview;
   const priceShown = splitReview ? splitShown(splitReview.orders) : intentReviewed && orderShown(intentReviewed, routed?.route);
+  const orderReviewed = intentReviewed && {
+    side: intentReviewed.side,
+    size: splitReview ? sumDecimals(splitReview.orders.map((one) => one.amount)) : intentReviewed.amount,
+    reduceOnly: intentReviewed.reduceOnly,
+  };
   const stated = useStatedEffect(
     reviewShown,
-    intentReviewed && {
-      side: intentReviewed.side,
-      size: splitReview ? sumDecimals(splitReview.orders.map((one) => one.amount)) : intentReviewed.amount,
-      reduceOnly: intentReviewed.reduceOnly,
-    },
+    orderReviewed,
     elsewhere !== null || account.positions.data === null ? 'unread' : (heldPosition ?? 'none'),
   );
   function exitThatWouldFireNow(): string | null {
@@ -1030,10 +1032,23 @@ export function Ticket({
   }
   const expiryNotice = stated.sent ? null : stated.changed ? t('Position changed') : expired ? expiredText() : exitPassed;
   const unsettled = expired || renewal.reading || !renewal.settled;
-  const priceNotice =
-    reviewShown?.renewed && priceShown && !expired && !stated.sent ? (
-      <RenewedNotice was={reviewShown.renewed.was} now={priceShown} market={market} />
-    ) : null;
+  const bringsStop = !ladder && !waiting && draft.stopLoss.text.trim() !== '';
+  const coverAfter = useStopsCoverAfter(owner, heldPosition, { side, size: ladder ? typedSize : size, reduceOnly, bringsStop }, account);
+  const stopReviewed = (review?.exits ?? routed?.exits ?? []).some(([kind]) => kind === 'stop_loss');
+  const coverReviewed = useStopsCoverAfter(
+    owner,
+    heldPosition,
+    orderReviewed && elsewhere === null && !stated.sent ? { ...orderReviewed, bringsStop: stopReviewed } : null,
+    account,
+  );
+  const priceNotice = (
+    <>
+      {reviewShown?.renewed && priceShown && !expired && !stated.sent ? (
+        <RenewedNotice was={reviewShown.renewed.was} now={priceShown} market={market} />
+      ) : null}
+      <StopsCover part={coverReviewed} className="lt-callout lt-callout-warn" />
+    </>
+  );
   function leaveRenewal() {
     if (renewal.reading) request.current++;
   }
@@ -2815,6 +2830,7 @@ export function Ticket({
           </p>
         </div>
         {marginShort(shortId)}
+        <StopsCover part={coverAfter} className="lt-note lt-note-warn" />
         {stoppedText !== null ? (
           <p
             className={orderStopped ? 'lt-note lt-note-bad' : 'lt-note'}
@@ -2961,6 +2977,7 @@ export function Ticket({
           byKey={routed.byKey}
           warned={
             cantPay ||
+            coverReviewed !== null ||
             stillRead ||
             (elsewhere === null && isLate(routed.intent, routed.exits, routed.route.chosen?.preview.value.perpetual))
           }
@@ -3062,6 +3079,7 @@ export function Ticket({
           byKey={review.byKey}
           warned={
             cantPay ||
+            coverReviewed !== null ||
             stopComesLate ||
             stillRead ||
             needsTierConfirm ||
