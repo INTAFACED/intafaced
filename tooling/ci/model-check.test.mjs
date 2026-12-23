@@ -44,7 +44,7 @@ test('a change to a modelled service runs every model', () => {
   ]) {
     const p = plan(ROOT, [path]);
     assert.equal(p.run, true, path);
-    assert.equal(p.models.length, 4, path);
+    assert.equal(p.models.length, 3, path);
   }
 });
 
