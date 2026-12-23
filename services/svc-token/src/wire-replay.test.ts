@@ -9,12 +9,7 @@ import { encodePrincipal, procedureCallers, retainRawBody, serviceAuthHeadersFor
 import { unwiredApprovalConsumer } from './action-approval-consume.js';
 import { buildEdgeContext } from './edge-context.js';
 import type { Env } from './env.js';
-import { registerInternalBuyback } from './internal-buyback.js';
-import { registerInternalEmissions } from './internal-emissions.js';
 import { registerInternalStake } from './internal-stake.js';
-import { registerInternalYield } from './internal-yield.js';
-import { unwiredParticipants } from './launch/eligibility.js';
-import { LaunchService } from './launch/launch-service.js';
 import { tokenReadyHonesty } from './ready-honesty.js';
 import { createTokenRouter } from './router.js';
 import { TokenService } from './token-service.js';
@@ -28,8 +23,6 @@ const SHARED = 'a-token-wire-replay-internal-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const ID = '33333333-3333-4333-8333-333333333333';
 const NOW = '2026-11-19T00:00:00.000Z';
-
-const ENV_KEYS = ['TOKEN_ASSET_ID', 'TOKEN_VOTE_RULE', 'TOKEN_PROPOSER_RULE', 'TOKEN_PROPOSAL_LIMIT'] as const;
 
 function stub(name: string): never {
   const target = function () {};
@@ -46,28 +39,6 @@ function stub(name: string): never {
     },
   }) as never;
 }
-
-interface Settings {
-  readonly env: Readonly<Record<(typeof ENV_KEYS)[number], string | undefined>>;
-  readonly on: boolean;
-}
-
-const SETTINGS: ReadonlyArray<[string, Settings]> = [
-  [
-    'blank',
-    {
-      on: false,
-      env: { TOKEN_ASSET_ID: undefined, TOKEN_VOTE_RULE: undefined, TOKEN_PROPOSER_RULE: undefined, TOKEN_PROPOSAL_LIMIT: undefined },
-    },
-  ],
-  [
-    'set',
-    {
-      on: true,
-      env: { TOKEN_ASSET_ID: 'IFC', TOKEN_VOTE_RULE: 'power:1', TOKEN_PROPOSER_RULE: 'stake:100', TOKEN_PROPOSAL_LIMIT: '3:86400000' },
-    },
-  ],
-];
 
 interface Caller {
   readonly scopes: Scope[];
@@ -102,52 +73,24 @@ function headers(caller: Caller | string | null, payload: string): Record<string
   };
 }
 
-function build(s: Settings) {
-  const token = new TokenService(stub('sql'), stub('ledger'), stub('bus'), {
-    assetId: 'IFC',
-    loadParamsFromDb: true,
-    ...(s.on ? { governanceQuorumBps: 2_000, governanceThresholdBps: 5_000, voteRule: 'power:1' } : {}),
-    emissionEpochMs: 86_400_000,
-  });
-  const router = createTokenRouter(token, {
-    emissionsEnabled: s.on,
-    ...(s.on ? { runYieldWindow: stub('runYieldWindow'), runBuybackWindow: stub('runBuybackWindow') } : {}),
-    buybackJobSet: s.on,
-    approvals: unwiredApprovalConsumer(),
-    stepUp: null,
-    launch: {
-      service: new LaunchService(stub('sql')),
-      participants: unwiredParticipants(),
-      eligibilityEnv: () => (s.on ? { TOKEN_LAUNCH_MIN_KYC_TIER: 'basic', TOKEN_LAUNCH_RESTRICTED_REGIONS: 'none' } : {}),
-    },
-  });
-  return { token, router };
+function build() {
+  const token = new TokenService(stub('sql'), stub('ledger'), stub('bus'), { assetId: 'IFC' });
+  return { token, router: createTokenRouter(token, { approvals: unwiredApprovalConsumer() }) };
 }
 
 type Route = { method: string; url: string };
 
-async function serve(s: Settings, routes: Route[]) {
+async function serve(routes: Route[]) {
   const app = Fastify({ maxParamLength: 5_000, genReqId: () => 'replay-request' });
   app.addHook('onRoute', (route) => {
     for (const method of [route.method].flat()) if (method !== 'HEAD') routes.push({ method, url: route.url });
   });
-  const { token, router } = build(s);
+  const { token, router } = build();
   retainRawBody(app);
   app.get('/health', async () => ({ ok: true, service: 'svc-token' }));
-  app.get('/ready', async () =>
-    tokenReadyHonesty({
-      ledgerUrl: s.on ? 'http://svc-ledger.internal:4000' : undefined,
-      emissionsEnabled: s.on,
-      emissionsAutoTick: false,
-      yieldJobEnabled: s.on,
-      buybackJobEnabled: s.on,
-    }),
-  );
+  app.get('/ready', async () => tokenReadyHonesty('http://svc-ledger.internal:4000'));
   const internal = { internalSecret: SHARED, installRawBody: false } as const;
   registerInternalStake(app, { ...internal, accessOf: (userId) => token.stakeAccessOf(userId), bodyBind: 'accept-both' });
-  registerInternalEmissions(app, { ...internal, emissionsEnabled: s.on, mintNextEpoch: () => token.mintNextEpoch(), bodyBind: 'require' });
-  registerInternalYield(app, { ...internal, yieldJobEnabled: s.on, runWindow: stub('runYieldWindow'), bodyBind: 'require' });
-  registerInternalBuyback(app, { ...internal, buybackJobEnabled: s.on, runWindow: stub('runBuybackWindow'), bodyBind: 'require' });
   const edgeContext = buildEdgeContext({
     EDGE_PRINCIPAL_SECRET: EDGE_SECRET,
     INTERNAL_SERVICE_SECRET: SHARED,
@@ -238,31 +181,6 @@ const TRPC_INPUTS = (valid: Json | undefined): Array<[string, unknown]> => [
   ['extra-key', valid !== null && typeof valid === 'object' && !Array.isArray(valid) ? { ...valid, extra: 1 } : { extra: 1 }],
 ];
 
-const REST_BODIES: Readonly<Record<string, Array<[string, string]>>> = {
-  'POST /internal/emissions/mint-next': [
-    ['absent', ''],
-    ['empty', '{}'],
-  ],
-  'POST /internal/yield/run-window': [
-    ['absent', ''],
-    ['null', 'null'],
-    ['wrong-type', '7'],
-    ['empty', '{}'],
-    ['valid', JSON.stringify({ windowId: 'w-2026-47' })],
-    ['blank-id', JSON.stringify({ windowId: '  ' })],
-    ['typed-sources', JSON.stringify({ windowId: 'w-2026-47', sources: [] })],
-  ],
-  'POST /internal/buyback/run-window': [
-    ['absent', ''],
-    ['null', 'null'],
-    ['wrong-type', '7'],
-    ['empty', '{}'],
-    ['valid', JSON.stringify({ runId: 'r1', revenueWindow: { from: '2026-11-01T00:00:00Z', to: '2026-11-08T00:00:00Z' } })],
-    ['reversed', JSON.stringify({ runId: 'r1', revenueWindow: { from: '2026-11-08T00:00:00Z', to: '2026-11-01T00:00:00Z' } })],
-    ['typed-bought', JSON.stringify({ runId: 'r1', tokensBought: '1' })],
-  ],
-};
-
 type Answer = { status: number; body: string };
 
 function clean(body: string): string {
@@ -281,57 +199,52 @@ async function replay(): Promise<Golden> {
   const inputs: Golden['inputs'] = {};
   let names: string[] = [];
   let callers: Golden['callers'] = [];
-  for (const [settingsName, s] of SETTINGS) {
-    for (const key of ENV_KEYS) vi.stubEnv(key, s.env[key]);
-    const routes: Route[] = [];
-    const { app, router } = await serve(s, routes);
-    try {
-      names = routes
-        .map((r) => `${r.method} ${r.url}`)
-        .filter((n) => !n.includes('/trpc'))
-        .sort();
-      for (const name of names) {
-        const [method, path] = name.split(' ') as [string, string];
-        const url = path.replace(/:[A-Za-z]+/g, USER);
-        const sent: Array<[string, string | undefined]> =
-          method === 'GET' ? [['absent', undefined]] : (REST_BODIES[name] ?? [['absent', '']]);
-        for (const [bodyName, payload] of sent)
-          for (const [callerName, caller] of CALLERS) {
-            const h = headers(caller, payload ?? '');
-            const res = await app.inject({
-              method: method as 'GET',
-              url,
-              headers: payload === undefined ? h : { ...h, 'content-type': 'application/json' },
-              ...(payload === undefined ? {} : { payload }),
-            });
-            answers[`${settingsName} ${name} ${bodyName} ${callerName}`] = { status: res.statusCode, body: clean(res.body) };
-          }
-      }
-      const r: AnyRouter = router;
-      const procedures: Record<string, AnyProcedure> = r._def.procedures;
-      const calls = Object.entries(procedures)
-        .filter(([, p]) => p._def.type !== 'subscription')
-        .sort(([a], [b]) => a.localeCompare(b));
-      for (const [path, proc] of calls) {
-        const valid = validInput(proc._def.inputs);
-        inputs[path] = valid ?? null;
-        for (const [inputName, input] of TRPC_INPUTS(valid))
-          for (const [callerName, caller] of CALLERS) {
-            const query = proc._def.type === 'query';
-            const url = `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`;
-            const payload = query || input === undefined ? '' : JSON.stringify(input);
-            const h = headers(caller, payload);
-            const res = query
-              ? await app.inject({ method: 'GET', url, headers: h })
-              : await app.inject({ method: 'POST', url, headers: { ...h, 'content-type': 'application/json' }, payload });
-            answers[`${settingsName} trpc ${path} ${inputName} ${callerName}`] = { status: res.statusCode, body: clean(res.body) };
-          }
-      }
-      callers = procedureCallers(r) as Golden['callers'];
-    } finally {
-      await app.close();
-      vi.unstubAllEnvs();
+  const routes: Route[] = [];
+  const { app, router } = await serve(routes);
+  try {
+    names = routes
+      .map((r) => `${r.method} ${r.url}`)
+      .filter((n) => !n.includes('/trpc'))
+      .sort();
+    for (const name of names) {
+      const [method, path] = name.split(' ') as [string, string];
+      const url = path.replace(/:[A-Za-z]+/g, USER);
+      const sent: Array<[string, string | undefined]> = method === 'GET' ? [['absent', undefined]] : [['absent', '']];
+      for (const [bodyName, payload] of sent)
+        for (const [callerName, caller] of CALLERS) {
+          const h = headers(caller, payload ?? '');
+          const res = await app.inject({
+            method: method as 'GET',
+            url,
+            headers: payload === undefined ? h : { ...h, 'content-type': 'application/json' },
+            ...(payload === undefined ? {} : { payload }),
+          });
+          answers[`set ${name} ${bodyName} ${callerName}`] = { status: res.statusCode, body: clean(res.body) };
+        }
     }
+    const r: AnyRouter = router;
+    const procedures: Record<string, AnyProcedure> = r._def.procedures;
+    const calls = Object.entries(procedures)
+      .filter(([, p]) => p._def.type !== 'subscription')
+      .sort(([a], [b]) => a.localeCompare(b));
+    for (const [path, proc] of calls) {
+      const valid = validInput(proc._def.inputs);
+      inputs[path] = valid ?? null;
+      for (const [inputName, input] of TRPC_INPUTS(valid))
+        for (const [callerName, caller] of CALLERS) {
+          const query = proc._def.type === 'query';
+          const url = `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`;
+          const payload = query || input === undefined ? '' : JSON.stringify(input);
+          const h = headers(caller, payload);
+          const res = query
+            ? await app.inject({ method: 'GET', url, headers: h })
+            : await app.inject({ method: 'POST', url, headers: { ...h, 'content-type': 'application/json' }, payload });
+          answers[`set trpc ${path} ${inputName} ${callerName}`] = { status: res.statusCode, body: clean(res.body) };
+        }
+    }
+    callers = procedureCallers(r) as Golden['callers'];
+  } finally {
+    await app.close();
   }
   return { routes: names, callers, inputs, answers };
 }
@@ -426,4 +339,4 @@ describe('the wire replay: svc-token answers every served call as recorded', () 
   }, 300_000);
 });
 
-const ANSWERS = 3_528;
+const ANSWERS = 228;

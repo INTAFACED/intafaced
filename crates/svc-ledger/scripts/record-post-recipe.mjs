@@ -2096,7 +2096,14 @@ function kindOf(asked, said) {
   return { key: JSON.stringify([recipe, kinds, word ?? null]), most: said.some((a) => a.startsWith('{"post"')) ? 2 : 1 };
 }
 // The code that posted these left (project-state decision PR #5314). A door without service keys still shows what they book.
-const NO_SERVICE_POSTS = new Set(['buybackOrderHold', 'buybackOrderHoldRelease', 'buybackTakerFill', 'futuresInsuranceTopup']);
+const NO_SERVICE_POSTS = new Set([
+  'buybackOrderHold',
+  'buybackOrderHoldRelease',
+  'buybackTakerFill',
+  'futuresInsuranceTopup',
+  'burn',
+  'mintEmission',
+]);
 
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
