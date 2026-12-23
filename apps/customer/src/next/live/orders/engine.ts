@@ -74,6 +74,8 @@ interface Made {
   readonly turn: number;
   readonly owner: string;
   sending?: Promise<Outcome>;
+  /** What was written down last before something left this browser. Null while nothing has. */
+  left: string | null;
 }
 
 type Part = NonNullable<Extract<Outcome, { result: 'accepted' }>['parts']>[number];
@@ -309,7 +311,7 @@ export function createOrders(deps: OrdersDeps) {
       until: (from === null ? facts.at : Date.now()) + REVIEW_MS,
       ...(changed.length > 0 ? { changed } : {}),
     }) as Reviewed;
-    made.set(reviewed, { plan: planned.plan, turn, owner: owner! });
+    made.set(reviewed, { plan: planned.plan, turn, owner: owner!, left: null });
     return reviewed;
   }
 
@@ -325,7 +327,12 @@ export function createOrders(deps: OrdersDeps) {
   function send(reviewed: Reviewed): Promise<Outcome> {
     const mine = made.get(reviewed);
     if (!mine) return Promise.resolve(refused({ refused: 'next.not_reviewed', words: 'Review this first. Nothing was sent.' }));
-    mine.sending ??= sendOnce(reviewed, mine);
+    // Whoever pressed always gets an answer, also when something here breaks: nothing went out, or nobody knows yet.
+    mine.sending ??= sendOnce(reviewed, mine).catch((): Outcome =>
+      mine.left === null
+        ? refused({ refused: 'next.failed', words: 'That went wrong before anything was sent.' })
+        : { result: 'unanswered', words: mine.left },
+    );
     return mine.sending;
   }
 
@@ -386,6 +393,7 @@ export function createOrders(deps: OrdersDeps) {
       const next = { ...hold, since, words, sent: [...hold.sent, proof], asked: asked ? [...hold.asked, asked] : hold.asked };
       // Written down first. If that fails it throws, and the signature never leaves this browser.
       holdsHere.put(next);
+      mine.left = words;
       hold = next;
       plans.set(reviewed.id, hold);
       tellHolds();
@@ -737,7 +745,9 @@ export function createOrders(deps: OrdersDeps) {
     /** The market in front of the person: its figures are the freshest. */
     front: (market: string) => void (fronts = market),
     preview,
-    review,
+    /** Whoever asks always gets an answer. A review sends nothing, so when it breaks nothing went out. */
+    review: (asked: Draft): Promise<Reviewed | Refused> =>
+      review(asked).catch(() => ({ refused: 'next.failed', words: 'That went wrong. Nothing was sent.' })),
     send,
     holds: holds as Live<readonly Hold[]>,
     told: told as Live<readonly Told[]>,

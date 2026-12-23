@@ -290,7 +290,7 @@ function world() {
       }),
     }) as never;
   /** Another tab, or the same one after a reload: nothing is shared but what the browser keeps. */
-  const tab = () => createOrders(deps());
+  const tab = (over: Partial<OrdersDeps> = {}) => createOrders({ ...deps(), ...over });
   /** Today's desk in the same browser, with its own way to send and the same memory. */
   const desk = () => {
     vi.stubGlobal('navigator', { locks });
@@ -449,6 +449,19 @@ describe('an answer that is missing', () => {
     w.box.set(`if.venue.unanswered.${OWNER}.x`, '{"half":');
     expect(await tab.review(buy())).toMatchObject({ refused: 'next.no_memory' });
     expect(w.state.submits).toBe(0);
+  });
+
+  it('always answers: that nothing went out, or that nobody knows, when something here breaks', async () => {
+    const w = world();
+    const breaks = () => {
+      throw new Error('broken');
+    };
+    const before = w.tab({ locks: { request: async () => breaks() } as never });
+    expect(await before.send(await reviewed(before))).toMatchObject({ result: 'refused', code: 'next.failed' });
+    expect(w.state.submits).toBe(0);
+    const after = w.tab({ moved: breaks });
+    expect(await after.send(await reviewed(after))).toMatchObject({ result: 'unanswered' });
+    expect(w.state.submits).toBe(1);
   });
 });
 
