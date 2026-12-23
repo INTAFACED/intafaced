@@ -3,6 +3,7 @@ import { createVenueActions, type OrderIntent } from '../../../features/trade/pl
 import { deskMemory } from '../../../features/trade/venue/send-memory';
 import type { Draft, Reviewed } from '../../plug';
 import { createOrders, type OrdersDeps } from './engine';
+import { cents } from './words';
 
 const OWNER = '0x00000000000000000000000000000000000000a1';
 const T0 = Date.parse('2026-12-13T00:00:00.000Z');
@@ -405,6 +406,26 @@ beforeEach(async () => {
 });
 
 describe('one confirmation is one order', () => {
+  it('sends the order and its stop as one signed action, and says that it is protected', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    expect(made.words).toContain('Stop at 2,900');
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted', filled: '0.5', protected: true });
+    expect([...w.held.values()]).toMatchObject([{ stop: '2900' }]);
+    expect(w.state.submits).toBe(1);
+  });
+
+  it('sends one order for five presses, and for the same review pressed again later', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    const answers = await Promise.all(Array.from({ length: 5 }, () => tab.send(made)));
+    answers.push(await tab.send(made));
+    expect(new Set(answers.map((one) => JSON.stringify(one))).size).toBe(1);
+    expect(w.state.submits).toBe(1);
+  });
+
   it('sends one order when two tabs confirm at once, and when the second one confirms its older review', async () => {
     const w = world();
     const [a, b] = [w.tab(), w.tab()];
@@ -437,6 +458,16 @@ describe('one confirmation is one order', () => {
       expect(await tab.send(forged)).toMatchObject({ result: 'refused', code: 'next.not_reviewed' });
     expect(() => ((made.draft as { stop: string }).stop = 'none')).toThrow();
     expect(w.state.submits).toBe(0);
+  });
+
+  it('sends what was reviewed, whatever the screen does to its draft afterwards', async () => {
+    const w = world();
+    const tab = w.tab();
+    const draft = buy() as Extract<Draft, { do: 'open' }>;
+    const made = await reviewed(tab, draft);
+    Object.assign(draft, { side: 'short', stop: 'none' });
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted', protected: true });
+    expect([...w.held.values()]).toMatchObject([{ intent: { side: 'buy', amount: '0.5' }, stop: '2900' }]);
   });
 });
 
@@ -473,6 +504,37 @@ describe('an answer that is missing', () => {
     stop();
   });
 
+  it('stays held while the exchange itself is silent, and ends only when its own deadline for the signature is over', async () => {
+    const w = world();
+    const tab = w.tab();
+    const stop = startIn(tab);
+    w.state.way = 'exchange silent';
+    expect(await tab.send(await reviewed(tab))).toMatchObject({ result: 'unanswered' });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(tab.holds.read()).toMatchObject({ value: [{ market: 'ETH-PERP' }] });
+    vi.setSystemTime(T0 + 2 * 86_400_000 + 1_000);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(tab.holds.read()).toMatchObject({ value: [] });
+    stop();
+  });
+
+  it('is shown as soon as the wallet is known, which after a reload is later than the page', async () => {
+    const w = world();
+    w.state.way = 'cut after';
+    const first = w.tab();
+    await first.send(await reviewed(first));
+    vi.stubGlobal('window', new EventTarget());
+    let owner: string | null = null;
+    let known = () => {};
+    const reloaded = w.tab({ acting: () => ({ owner }) as never, watchActing: (changed) => ((known = changed), () => undefined) });
+    const stop = reloaded.start();
+    expect(reloaded.holds.read()).toMatchObject({ value: [] });
+    owner = OWNER;
+    known();
+    expect(reloaded.holds.read()).toMatchObject({ value: [{ market: 'ETH-PERP' }] });
+    stop();
+  });
+
   it('sends nothing when the browser can keep no note of it, or can no longer read its notes', async () => {
     const w = world();
     const tab = w.tab();
@@ -484,9 +546,56 @@ describe('an answer that is missing', () => {
     expect(await tab.review(buy())).toMatchObject({ refused: 'next.no_memory' });
     expect(w.state.submits).toBe(0);
   });
+
+  it('always answers: that nothing went out, or that nobody knows, when something here breaks', async () => {
+    const w = world();
+    const breaks = () => {
+      throw new Error('broken');
+    };
+    const before = w.tab({ locks: { request: async () => breaks() } as never });
+    expect(await before.send(await reviewed(before))).toMatchObject({ result: 'refused', code: 'next.failed' });
+    expect(w.state.submits).toBe(0);
+    const after = w.tab({ moved: breaks });
+    expect(await after.send(await reviewed(after))).toMatchObject({ result: 'unanswered' });
+    expect(w.state.submits).toBe(1);
+  });
 });
 
 describe('one person on both fronts', () => {
+  // Catches: an order lost on today's desk goes out a second time from the new front.
+  it('holds an order that today’s desk lost, says once that it arrived, and only then takes another', async () => {
+    const w = world();
+    const tab = w.tab();
+    w.state.way = 'cut after';
+    expect(await w.desk().press('a')).toMatchObject({ kind: 'unknown' });
+    w.state.way = 'open';
+    expect(await tab.review(buy())).toMatchObject({ refused: 'next.held' });
+    const stop = startIn(tab);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(tab.told.read()).toMatchObject({ value: [{ reached: true, words: expect.stringContaining('bought 0.5') }] });
+    expect(await tab.review(buy())).toMatchObject({ refused: 'next.arrived' });
+    expect(w.held.size).toBe(1);
+    expect(await tab.review(buy())).toHaveProperty('words', expect.stringContaining('Buy 0.5'));
+    stop();
+  });
+
+  // Catches: the other way round, also after a reload of the page.
+  it('leaves an order that the new front lost to today’s desk, which sends no second one', async () => {
+    const w = world();
+    const tab = w.tab();
+    w.state.way = 'cut after';
+    const made = await reviewed(tab);
+    expect((await Promise.all([tab.send(made), tab.send(made), tab.send(made)])).map((one) => one.result)).toEqual(
+      Array(3).fill('unanswered'),
+    );
+    w.state.settle = false;
+    expect(await w.desk().press('a')).toMatchObject({ kind: 'refused', code: 'trade.venue_order_unanswered' });
+    w.state.settle = true;
+    expect(await w.desk().press('a')).toMatchObject({ kind: 'refused', code: 'trade.venue_order_arrived' });
+    expect(w.held.size).toBe(1);
+    expect(w.state.submits).toBe(1);
+  });
+
   it('closes the whole position whatever has no answer: that can never do more than close it', async () => {
     const w = world();
     const tab = w.tab();
@@ -510,6 +619,13 @@ describe('what isn’t known', () => {
       before: { equity: null, free: null, marginUsed: null },
       after: { equity: null, free: null },
     });
+  });
+
+  it('is asked for: the account’s own fee, and what this size costs in the book', async () => {
+    const { preview } = await reviewed(world().tab());
+    // 0.25 at 3,000 and 0.25 at 3,001; 4.5 for the exchange and 1 for us in 10,000, of the worst price this order may reach
+    expect(preview).toMatchObject({ price: '3000.5', slippage: '0.25', feeParts: { venue: '0.678375', platform: '0.15075' } });
+    expect(preview.inAndOut).toEqual({ total: '1.95011', spread: '0.05', slippage: '0.25', fees: '1.65011' });
   });
 });
 
@@ -587,6 +703,42 @@ describe('the stop its owner asked for', () => {
     expect(w.state.submits).toBe(0);
   });
 
+  it('never says less than it can cost: the words round a loss up, like its figure', async () => {
+    const { preview, words } = await reviewed(world().tab());
+    const loss = cents(preview.ifStop!);
+    expect(loss).toMatch(/^-/);
+    expect(words).toContain(`you lose about ${loss.replace('-', '')} USDC`);
+  });
+
+  it('says that fees are missing when nobody can say what this person pays', async () => {
+    const w = world();
+    w.venue.feeTier = vi.fn(async () => lost) as never;
+    const { preview, words } = await reviewed(w.tab());
+    expect(words).toContain('before fees');
+    expect(words).not.toContain('fees included');
+    expect(preview.ifStop).toBeNull();
+  });
+
+  it('says what the whole position makes at a stop that moves, with the fees in and out', async () => {
+    const w = world();
+    const tab = w.tab();
+    await tab.send(await reviewed(tab));
+    const draft = { do: 'protect', market: 'ETH-PERP', stop: '2950', target: 'keep' } as const;
+    const { preview, words } = await reviewed(tab, draft);
+    expect(words).toContain('Move the stop of your ETH long from 2,900 to 2,950.');
+    expect(preview.ifStop).toBe('-26.63625');
+    w.venue.feeTier = vi.fn(async () => lost) as never;
+    expect((await reviewed(w.tab(), draft)).preview.ifStop).toBeNull();
+  });
+
+  it('says what this order alone loses at its stop when there is a position already', async () => {
+    const tab = world().tab();
+    await tab.send(await reviewed(tab));
+    const { preview, words } = await reviewed(tab);
+    expect(words).toContain('this order loses about');
+    expect(preview.ifStop).toBeNull();
+  });
+
   it('opens nothing and closes nothing while the market only takes cancels', async () => {
     const w = world();
     const tab = w.tab();
@@ -594,6 +746,10 @@ describe('the stop its owner asked for', () => {
     w.market.status = 'cancel_only';
     const close = { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' } as const;
     for (const draft of [buy(), close]) expect(await tab.review(draft)).toMatchObject({ refused: 'next.market_cancel_only' });
+  });
+
+  it('says so in the review when there is none', async () => {
+    expect((await reviewed(world().tab(), buy({ stop: 'none' }))).words).toContain('It has no stop.');
   });
 
   it.each([
