@@ -1,79 +1,19 @@
 import { z } from 'zod';
-import type { MatchingVenueLoad } from './matching-venue-incident.js';
 import { venueIncidentOutput } from '@intafaced/contracts/notify-call-schemas';
 
 export type VenueIncidentTruth = z.infer<typeof venueIncidentOutput>;
 
 export const UNWIRED_VENUE_INCIDENT: VenueIncidentTruth = {
   allFine: false,
-  matching: 'unwired',
   code: null,
   incidentSilence: false,
   allClear: false,
 };
 
-export interface PresentVenueIncidentInput {
-  readonly load: MatchingVenueLoad;
-  readonly incidentSilence: boolean;
-  readonly allClear: boolean;
-}
-
-function truth(
-  partial: Omit<VenueIncidentTruth, 'incidentSilence' | 'allClear'>,
-  flags: { readonly incidentSilence: boolean; readonly allClear: boolean },
-): VenueIncidentTruth {
-  return { ...partial, incidentSilence: flags.incidentSilence, allClear: flags.allClear };
-}
-
-export function presentVenueIncident(input: PresentVenueIncidentInput): VenueIncidentTruth {
-  const flags = { incidentSilence: input.incidentSilence, allClear: input.allClear };
-  const load = input.load;
-
-  if (load.kind === 'unavailable') {
-    return truth(
-      {
-        allFine: false,
-        matching: 'unavailable',
-        code: input.allClear ? 'notify.incident_all_clear_refused' : 'notify.venue_halt_unavailable',
-      },
-      flags,
-    );
-  }
-
-  if (load.kind === 'board') {
-    if (load.board.venueHalted) {
-      return truth(
-        {
-          allFine: false,
-          matching: 'halted',
-          code: input.allClear ? 'notify.incident_all_clear_refused' : 'notify.venue_halted',
-        },
-        flags,
-      );
-    }
-    if (load.board.haltedMarkets.length > 0) {
-      return truth(
-        {
-          allFine: false,
-          matching: 'halted',
-          code: input.allClear ? 'notify.incident_all_clear_refused' : 'notify.market_halted',
-        },
-        flags,
-      );
-    }
-    if (input.incidentSilence && !input.allClear) {
-      return truth({ allFine: false, matching: 'open', code: 'notify.incident_silence' }, flags);
-    }
-    return truth({ allFine: true, matching: 'open', code: null }, flags);
-  }
-
-  if (input.allClear) {
-    return truth({ allFine: false, matching: 'unwired', code: 'notify.incident_all_clear_refused' }, flags);
-  }
-  if (input.incidentSilence) {
-    return truth({ allFine: false, matching: 'unwired', code: 'notify.incident_silence' }, flags);
-  }
-  return truth({ allFine: false, matching: 'unwired', code: null }, flags);
+/** This service reads no halt state of its own, so it never says that all is fine. */
+export function presentVenueIncident(flags: { readonly incidentSilence: boolean; readonly allClear: boolean }): VenueIncidentTruth {
+  const code = flags.allClear ? 'notify.incident_all_clear_refused' : flags.incidentSilence ? 'notify.incident_silence' : null;
+  return { allFine: false, code, incidentSilence: flags.incidentSilence, allClear: flags.allClear };
 }
 
 export type VenueIncidentLoader = () => Promise<VenueIncidentTruth> | VenueIncidentTruth;

@@ -52,8 +52,6 @@ services:
   svc-ws:
     environment:
       IDENTITY_OWNERSHIP_SECRET: ${IDENTITY_WS_AUTHORITY_SECRET:?run local-test-compose-env.mjs}
-  svc-matching:
-    ports: ['127.0.0.1:4005:4005']
   # Publishing a notice spends a four-eyes approval held by identity, as on `pnpm local:stack`; without identity's address
   # and the internal secret every publish refuses notify.notice_publish_approval_unavailable (Home's TEST notice).
   svc-notify:

@@ -43,7 +43,7 @@ describe('same-person approvals', () => {
     expect(parsed.principalUserId).toBe('u');
     expect(isSamePersonActionType('bank.step_up.transfers.toUser')).toBe(true);
     expect(isSamePersonActionType('identity.step_up.email_change')).toBe(true);
-    expect(isSamePersonActionType('matching.open')).toBe(false);
+    expect(isSamePersonActionType('ledger.unfreeze')).toBe(false);
     expect(samePersonTargetService('identity.step_up.email_change')).toBe('svc-identity');
     expect(samePersonTargetService('identity.step_up.phone_remove')).toBe('svc-identity');
     expect(samePersonTargetService('identity.step_up.close_account')).toBe('svc-identity');
@@ -103,43 +103,17 @@ describe('founder attestation at the consumer', () => {
   const founders = { approverIsFounder: true, requesterIsFounder: true } as const;
 
   it('treats a brake as operator only when type, service, and verb all agree', () => {
-    expect(isProtectiveOperatorApproval({ actionType: 'matching.halt', targetService: 'svc-matching', targetId: 'halt:BTC-USDT' })).toBe(
-      true,
-    );
-    expect(isProtectiveOperatorApproval({ actionType: ' Matching.Halt ', targetService: ' SVC-MATCHING ', targetId: 'HALT:btc' })).toBe(
-      true,
-    );
-    expect(isProtectiveOperatorApproval({ actionType: 'matching.halt_all', targetService: 'svc-matching', targetId: 'halt_all' })).toBe(
-      true,
-    );
+    const freeze = { actionType: 'ledger.freeze', targetService: 'svc-ledger', targetId: 'posting_freeze' };
+    expect(isProtectiveOperatorApproval(freeze)).toBe(true);
     expect(
-      isProtectiveOperatorApproval({ actionType: 'matching.reduce_only', targetService: 'svc-matching', targetId: 'reduce_only:BTC-USDT' }),
+      isProtectiveOperatorApproval({ actionType: ' Ledger.Freeze ', targetService: ' SVC-LEDGER ', targetId: 'POSTING_FREEZE:x' }),
     ).toBe(true);
-    expect(
-      isProtectiveOperatorApproval({ actionType: 'matching.post_only', targetService: 'svc-matching', targetId: 'post_only:BTC-USDT' }),
-    ).toBe(true);
-    expect(isProtectiveOperatorApproval({ actionType: 'ledger.freeze', targetService: 'svc-ledger', targetId: 'posting_freeze' })).toBe(
-      true,
-    );
-    expect(isProtectiveOperatorApproval({ actionType: 'matching.halt', targetService: 'svc-matching', targetId: 'open:BTC-USDT' })).toBe(
-      false,
-    );
-    expect(isProtectiveOperatorApproval({ actionType: 'matching.halt', targetService: 'svc-pay', targetId: 'halt:BTC-USDT' })).toBe(false);
-    expect(isProtectiveOperatorApproval({ actionType: 'ledger.freeze', targetService: 'svc-ledger', targetId: 'posting_unfreeze' })).toBe(
-      false,
-    );
-    expect(isProtectiveOperatorApproval({ actionType: 'matching.open', targetService: 'svc-matching', targetId: 'open:BTC-USDT' })).toBe(
-      false,
-    );
+    expect(isProtectiveOperatorApproval({ ...freeze, targetId: 'posting_unfreeze' })).toBe(false);
+    expect(isProtectiveOperatorApproval({ ...freeze, targetService: 'svc-pay' })).toBe(false);
+    expect(isProtectiveOperatorApproval({ ...freeze, actionType: 'ledger.unfreeze' })).toBe(false);
   });
 
   it('accepts a protective verb with no founder attestation', () => {
-    const halt = { ...consumed, actionType: 'matching.halt', targetService: 'svc-matching', targetId: 'halt:BTC-USDT' };
-    expect(
-      founderAttestationVerdict(halt, { actionType: 'matching.halt', targetService: 'svc-matching', targetId: 'halt:BTC-USDT' }),
-    ).toEqual({
-      ok: true,
-    });
     const freeze = {
       ...consumed,
       actionType: 'ledger.freeze',
@@ -157,27 +131,27 @@ describe('founder attestation at the consumer', () => {
   it('calls a founder row with no flags missing, and a false or swapped row forged', () => {
     const open = {
       ...consumed,
-      actionType: 'matching.open',
-      targetService: 'svc-matching',
-      targetId: 'open:BTC-USDT',
+      actionType: 'ledger.unfreeze',
+      targetService: 'svc-ledger',
+      targetId: 'posting_unfreeze',
     };
-    const subject = { actionType: 'matching.open', targetService: 'svc-matching', targetId: 'open:BTC-USDT' };
+    const subject = { actionType: 'ledger.unfreeze', targetService: 'svc-ledger', targetId: 'posting_unfreeze' };
     expect(founderAttestationVerdict(open, subject)).toEqual({ ok: false, reason: 'missing' });
     expect(founderAttestationVerdict({ ...open, ...founders, approverIsFounder: false }, subject)).toEqual({ ok: false, reason: 'forged' });
     expect(founderAttestationVerdict({ ...open, ...founders, approverId: ' User-A ', requesterId: 'user-a' }, subject)).toEqual({
       ok: false,
       reason: 'forged',
     });
-    expect(founderAttestationVerdict({ ...open, ...founders, targetId: 'halt:BTC-USDT' }, subject)).toEqual({
+    expect(founderAttestationVerdict({ ...open, ...founders, targetId: 'posting_freeze' }, subject)).toEqual({
       ok: false,
       reason: 'forged',
     });
-    expect(founderAttestationVerdict({ ...open, ...founders, actionType: 'matching.halt' }, subject)).toEqual({
+    expect(founderAttestationVerdict({ ...open, ...founders, actionType: 'ledger.freeze' }, subject)).toEqual({
       ok: false,
       reason: 'forged',
     });
     expect(founderAttestationVerdict({ ...open, ...founders }, subject)).toEqual({ ok: true });
-    expect(founderAttestationVerdict({ ...open, ...founders, actionType: 'open:BTC-USDT' }, subject)).toEqual({
+    expect(founderAttestationVerdict({ ...open, ...founders, actionType: 'posting_unfreeze' }, subject)).toEqual({
       ok: false,
       reason: 'forged',
     });

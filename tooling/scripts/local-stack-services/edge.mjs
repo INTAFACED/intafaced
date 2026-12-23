@@ -40,7 +40,6 @@ export default ({
     for (const [k, service] of Object.entries(EDGE_UPSTREAMS)) env[k] = urlOf(service);
     const off = edgeUpstreamsOff(EDGE_UPSTREAMS);
     if (off.length) env.EDGE_UPSTREAMS_OFF = off.join(',');
-    if (off.includes('MATCHING_URL')) delete env.MATCHING_URL;
     return env;
   },
 });
