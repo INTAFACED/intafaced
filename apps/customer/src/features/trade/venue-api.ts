@@ -89,6 +89,9 @@ import {
   type TriggerMoveRequest,
   spotConditionalListSchema,
   spotFeeReviewSchema,
+  type VenueFill,
+  type VenueOrder,
+  type VenuePosition,
 } from '@intafaced/contracts/trade-venue-door';
 import { namesIn, tellListed } from './venue/desk-name';
 
@@ -289,6 +292,12 @@ export function walletTypedData(typedData: PreparedAnswer['prepared']['typedData
   };
 }
 
+export interface AccountRecord {
+  readonly fills: readonly VenueFill[];
+  readonly positions: readonly VenuePosition[];
+  readonly openOrders: readonly VenueOrder[];
+}
+
 const WALLET_READS_KEPT_MS = 300_000;
 const WALLET_READS_RETRY_MS = 30_000;
 interface KeptReader {
@@ -474,8 +483,33 @@ export function venueApi(api: ApiClient) {
     }
     return read(path, schema, query, signal);
   };
+  /**
+   * Another person's fills, positions and open orders, for a trade they shared. Where the browser reads the exchange itself,
+   * it is the only one that asks: their address never goes to our server, and a reader that didn't load is a failure.
+   */
+  const recordOf = async (owner: string, since: string, fresh: boolean, signal?: AbortSignal): Promise<ApiResult<AccountRecord>> => {
+    const reader = await walletReaderOf(api);
+    if (!reader) {
+      const now = await status(signal);
+      if (!now.ok) return now;
+      if (now.data.enabled && now.data.available && now.data.walletReads)
+        return { ok: false, reason: 'unreachable', code: 'trade.venue.wallet_read_failed', message: '' };
+    }
+    if (signal?.aborted) return authoredRefusal('aborted', { key: 'beforeDispatch' });
+    if (fresh) reader?.forgetOwnReads('order');
+    const [fills, positions, openOrders] = await Promise.all([
+      ownRead('fills', '/fills', asOf(z.array(venueFillSchema)), { owner, since }, signal),
+      ownRead('positions', '/positions', asOf(z.array(venuePositionSchema)), { owner }, signal),
+      ownRead('theirOpenOrders', '/orders/open', asOf(z.array(venueOrderSchema)), { owner }, signal),
+    ]);
+    if (!fills.ok) return fills;
+    if (!positions.ok) return positions;
+    if (!openOrders.ok) return openOrders;
+    return { ok: true, data: { fills: fills.data.value, positions: positions.data.value, openOrders: openOrders.data.value } };
+  };
   return {
     status,
+    recordOf,
     markets: async (signal?: AbortSignal, venueId?: string) => {
       const answer = await read('/markets', asOf(z.array(venueMarketSchema)), { venueId }, signal);
       if (answer.ok) tellListed(answer.data.value);
