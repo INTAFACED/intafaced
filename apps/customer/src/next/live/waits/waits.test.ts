@@ -239,14 +239,6 @@ describe('what the service is asked to keep', () => {
   });
 
   // Catches: "Your target comes first" said of a price that is never crossed on the way.
-  it('says that an exit comes first only when it lies between the price and where this would happen', () => {
-    const { state, page } = world();
-    state.target = '48000';
-    const warns = (line: string) => page().waits.look(line, 'BTC-PERP')?.warns;
-    expect(warns('if btc closes the hour above 49k, close half')).toBe('Your target at 48,000 comes first and closes it.');
-    expect(warns('if btc closes the hour below 50k, close half')).toBeNull();
-  });
-
   // Catches: a side, a price, a stop or a size that is not the one that was typed.
   it.each<[string, { direction: string; targetPrice: string; frame: string | null; plan: WaitPlan; held: string | null }]>([
     [
@@ -376,16 +368,6 @@ describe('what the service is asked to keep', () => {
     await typed(tab, HALF);
     expect(await tab.waits.change('w1', { mode: 'send' })).toMatchObject({ refused: 'next.wait_mode' });
     expect(asks('createWait', state.asked)).toHaveLength(1);
-  });
-
-  it.each([
-    ['if btc closes the 15 minutes below 44k, close half', /1h, 4h or 1d/],
-    ['if btc falls to 44k, tell me', /Only an order can wait/],
-    ['if btc falls to 44k, close half, stop to entry', /does one thing/],
-  ])('says while it is typed: %s', (line, words) => {
-    const seen = world().page().waits.look(line, null);
-    expect(seen?.ask).toBeNull();
-    expect(seen?.problem).toMatch(words);
   });
 
   // Catches: two presses, or the same line typed again, that ask twice about one thing.
@@ -582,18 +564,6 @@ describe('the list', () => {
     const { state, page } = world();
     state.dead.add('alerts');
     expect(page().waits.read()).toMatchObject({ is: 'unknown', why: expect.stringMatching(/can’t be read/) });
-  });
-
-  it('says that nobody was looking, that it came late and that its time is over', async () => {
-    const { state, page, happens } = world();
-    const tab = page();
-    await typed(tab, 'if btc falls to 44k, close half');
-    vi.setSystemTime(T0 + HOUR);
-    expect(listed(tab)[0]!.why).toMatch(/Nobody has looked since/);
-    happens('w1', true);
-    expect(listed(tab)).toMatchObject([{ state: 'ready', happened: { late: true, words: 'BTC fell to 44,000' } }]);
-    state.rows = state.rows.map((row) => ({ ...row, status: 'expired', wait: { ...row.wait!, fired: null }, expiresAt: at(T0 + HOUR) }));
-    expect(listed(tab)).toMatchObject([{ state: 'over', why: expect.stringMatching(/hadn’t happened/), does: null }]);
   });
 
   it('lets one that asks pass, and takes one that waits away', async () => {

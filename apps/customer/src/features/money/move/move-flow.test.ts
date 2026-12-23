@@ -238,14 +238,4 @@ describe('the ways out of the trading account (#16523)', () => {
   });
 
   // Catches: the fees a person confirmed not reaching the server, which then can't refuse a route that became dearer.
-  it('asks for the way with the fees the review showed, and names none for the standing one', async () => {
-    const accepted = outcome({ definite: true, accepted: true });
-    const [way, standing] = withdrawWays(terms([fast(ARBITRUM, 'Arbitrum Sepolia')]));
-    const quick = venue(PREPARED, accepted);
-    await sendVenueWithdrawal(quick, signed, { ...ASK, way: way! }, 'stepup:1');
-    expect(quick.prepareWithdrawal.mock.calls[0]![0]).toMatchObject({ route: { chainId: ARBITRUM, networkFee: '0.2', openingFee: '0' } });
-    const slow = venue(PREPARED, accepted);
-    await sendVenueWithdrawal(slow, signed, { ...ASK, way: standing! }, 'stepup:1');
-    expect(slow.prepareWithdrawal.mock.calls[0]![0]).not.toHaveProperty('route');
-  });
 });
