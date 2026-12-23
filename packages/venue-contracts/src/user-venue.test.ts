@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { parseAmount } from '@intafaced/ledger-client/money';
 import {
   OWNER_ONLY_INTENTS,
   VenueRefusalError,
   assertSignatureMatches,
   assertSignerMaySign,
-  parseAmount,
   refuseTestVenueOutsideTest,
   subAccountTransferAssetOf,
   venueClientOrderId,
