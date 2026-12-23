@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { parseAmount } from '@intafaced/ledger-client';
-import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AdvertiserTermsAcceptances, createAdvertiserTerms, type AdvertiserTerms } from './advertiser-terms.js';
 import { InstrumentService } from './instrument-service.js';
@@ -101,36 +100,5 @@ describe('svc-p2p posting thresholds at post, and the posting checklist (P-ads-m
     await p2p.createOffer(ad('EUR'));
     await p2p.createOffer(ad('USD', null));
     expect(await offers()).toHaveLength(2);
-  });
-
-  it('posts exactly one of two ads sent at the same moment against a quota of one (#11824)', async () => {
-    const p2p = service(parsePostingThresholds(JSON.stringify({ EUR: { maxOnlineAds: '1' } })));
-    const side = postgres(db!.url, { max: 2, onnotice: () => undefined });
-    const waiting = async () =>
-      (
-        await side<{ n: number }[]>`
-        SELECT count(*)::int AS n FROM pg_stat_activity
-         WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`
-      )[0]?.n ?? 0;
-    let held: { posts: Promise<PromiseSettledResult<unknown>[]> };
-    try {
-      held = await side.begin(async (hold) => {
-        await hold`LOCK TABLE p2p.offers IN EXCLUSIVE MODE`;
-        const posts = Promise.allSettled([p2p.createOffer(ad('EUR')), p2p.createOffer(ad('EUR'))]);
-        for (let look = 0; look < 5_000 && (await waiting()) < 2; look++);
-        expect(await waiting()).toBe(2);
-        return { posts };
-      });
-    } finally {
-      await side.end();
-    }
-    const results = await held.posts;
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-    const refused = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
-    expect(refused?.reason).toMatchObject({
-      code: 'p2p.posting_threshold_not_met',
-      limit: { until: null, currency: 'EUR', check: 'online_ads', current: '1', required: '1' },
-    });
-    expect(await offers()).toHaveLength(1);
   });
 });

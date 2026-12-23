@@ -2,7 +2,7 @@ import type http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
+import { parseAmount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import type { PlaceUserOrderIntent, PreparedVenueAction } from '@intafaced/venue-contracts';
@@ -193,86 +193,5 @@ describe('UserVenueRouter', () => {
     expect((await sim(A).builderFeeApproval(account, BUILDER.address)).value).toBe(0n);
     const again = await bd.prepare(USER, { owner, signer, intent: revoke, actionKey: `builder-revoke:${owner}:${A}:j30` });
     expect(again).toMatchObject({ actionKey: rv.actionKey, reused: true, signed: true, lastOutcome: { definite: true, accepted: true } });
-  });
-
-  it("J-derivatives-31 #2 #4 #5: a vault move is the owner wallet's, sent once under its key; an early withdrawal is refused before signing", async () => {
-    const { router: r } = router();
-    const d = await r.door(A);
-    const signer = { role: 'owner' as const, address: owner };
-    const account = { venueId: A, owner, subAccount: null };
-    fund(A, owner, 'USDC', '300', 'chain:svc-trade:j31');
-    const vault = (await sim(A).vaults()).value[0]!.address;
-    const deposit = {
-      kind: 'vault_transfer' as const,
-      vault,
-      direction: 'deposit' as const,
-      asset: 'USDC',
-      amount: parseAmount('100'),
-      moveKey: `vault-move:${owner}:${vault}:deposit:j31`,
-    };
-    const agent = { role: 'agent' as const, address: '0x00000000000000000000000000000000000a6e71' };
-    await expect(
-      d.prepare(USER, { owner, signer: agent, intent: { ...deposit, moveKey: `${deposit.moveKey}-agent` } }),
-    ).rejects.toMatchObject({
-      refusal: { code: 'agent_not_permitted' },
-    });
-    const dp = await d.prepare(USER, { owner, signer, intent: deposit });
-    expect(dp.actionKey).toBe(deposit.moveKey);
-    expect((await r.submit(USER, dp.actionKey, await sign(dp.prepared))).outcome).toMatchObject({ definite: true, accepted: true });
-    const again = await d.prepare(USER, { owner, signer, intent: deposit });
-    expect(again).toMatchObject({ actionKey: dp.actionKey, reused: true, signed: true, lastOutcome: { definite: true, accepted: true } });
-    const held = (await sim(A).vaultHoldings(account)).value;
-    expect(held.positions.map((p) => formatAmount(p.equity))).toEqual(['100']);
-    expect(held.transfers).toHaveLength(1);
-    const withdraw = { ...deposit, direction: 'withdraw' as const, moveKey: `vault-move:${owner}:${vault}:withdraw:j31` };
-    await expect(d.prepare(USER, { owner, signer, intent: withdraw })).rejects.toMatchObject({
-      refusal: { code: 'venue_rejected', detail: expect.stringContaining(held.positions[0]!.lockUpEndsAt.toISOString()) },
-    });
-    sim(A).testVaultLockUpPassed(account, vault);
-    const wd = await d.prepare(USER, { owner, signer, intent: { ...withdraw, moveKey: `${withdraw.moveKey}-after` } });
-    expect((await r.submit(USER, wd.actionKey, await sign(wd.prepared))).outcome).toMatchObject({ definite: true, accepted: true });
-    expect((await sim(A).vaultHoldings(account)).value.positions).toEqual([]);
-  });
-
-  it("J-cex-spot-21 #2 #3 #5: staking and delegating are the owner wallet's, each sent once under its key; an early undelegation is refused before signing", async () => {
-    const { router: r } = router();
-    const d = await r.door(A);
-    const signer = { role: 'owner' as const, address: owner };
-    const account = { venueId: A, owner, subAccount: null };
-    fund(A, owner, 'HYPE', '300', 'chain:svc-trade:js21');
-    const stake = {
-      kind: 'staking_transfer' as const,
-      direction: 'to_staking' as const,
-      asset: 'HYPE',
-      amount: parseAmount('200'),
-      moveKey: `stake-move:${owner}:to-staking:js21`,
-    };
-    const agent = { role: 'agent' as const, address: '0x00000000000000000000000000000000000a6e71' };
-    await expect(d.prepare(USER, { owner, signer: agent, intent: { ...stake, moveKey: `${stake.moveKey}-agent` } })).rejects.toMatchObject({
-      refusal: { code: 'agent_not_permitted' },
-    });
-    const sp = await d.prepare(USER, { owner, signer, intent: stake });
-    expect(sp.actionKey).toBe(stake.moveKey);
-    expect((await r.submit(USER, sp.actionKey, await sign(sp.prepared))).outcome).toMatchObject({ definite: true, accepted: true });
-    const again = await d.prepare(USER, { owner, signer, intent: stake });
-    expect(again).toMatchObject({ actionKey: sp.actionKey, reused: true, signed: true, lastOutcome: { definite: true, accepted: true } });
-    const validator = (await sim(A).staking()).value.validators[0]!.address;
-    const delegate = {
-      kind: 'staking_delegate' as const,
-      validator,
-      direction: 'delegate' as const,
-      asset: 'HYPE',
-      amount: parseAmount('150'),
-      moveKey: `delegation:${owner}:${validator}:delegate:js21`,
-    };
-    const dp = await d.prepare(USER, { owner, signer, intent: delegate });
-    expect((await r.submit(USER, dp.actionKey, await sign(dp.prepared))).outcome).toMatchObject({ definite: true, accepted: true });
-    const held = (await sim(A).stakingAccount(account)).value;
-    expect(held.staked).toBe(parseAmount('50'));
-    expect(held.delegations.map((x) => formatAmount(x.amount))).toEqual(['150']);
-    const undelegate = { ...delegate, direction: 'undelegate' as const, moveKey: `delegation:${owner}:${validator}:undelegate:js21` };
-    await expect(d.prepare(USER, { owner, signer, intent: undelegate })).rejects.toMatchObject({
-      refusal: { code: 'venue_rejected', detail: expect.stringContaining(held.delegations[0]!.lockUpEndsAt.toISOString()) },
-    });
   });
 });

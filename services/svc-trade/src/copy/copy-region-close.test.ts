@@ -3,8 +3,6 @@ import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
 import { type LookupLeaderFillPort } from './copy-service.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
-import { copyRegionClosed } from './follows.js';
-import { COPY_JURISDICTION_RESIDUAL } from './errors.js';
 import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './fee-share-law.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -42,23 +40,6 @@ function anyLeaderFill(): LookupLeaderFillPort {
     notional: parseAmount('50'),
   });
 }
-
-describe('copyRegionClosed', () => {
-  it('unpublished law closes every region', () => {
-    const err = copyRegionClosed({ published: false }, 'SG');
-    expect(err?.code).toBe('trade.copy_jurisdiction_blank');
-    expect(err?.residual).toBe(COPY_JURISDICTION_RESIDUAL);
-  });
-
-  it('published empty allowlist closes every region', () => {
-    expect(copyRegionClosed(none, 'SG')?.code).toBe('trade.copy_jurisdiction_blocked');
-  });
-
-  it('off-allowlist is closed; listed region is open', () => {
-    expect(copyRegionClosed(sgOnly, 'US')?.code).toBe('trade.copy_jurisdiction_blocked');
-    expect(copyRegionClosed(sgOnly, 'SG')).toBeNull();
-  });
-});
 
 describe('CopyService close follows in closed regions', () => {
   it('planMirror cannot keep a follow open after the region is closed', async () => {

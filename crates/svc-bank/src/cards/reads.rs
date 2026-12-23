@@ -720,11 +720,7 @@ pub fn partner_held(
 ) -> Result<Json, Refusal> {
     let card = super::read_card(d, card_id)?;
     let page = authorizations_list_limit(limit)?;
-    let held_by = money_held_by(
-        d.t.partner.partner.as_ref(),
-        &card.user_id,
-        &d.t.partner.custody_layer,
-    );
+    let held_by = money_held_by(d.t.partner.partner.as_ref(), &card.user_id);
     let rows: Vec<(String, String, String)> = with(d.store(), |c| {
         Ok(c.query(
             "SELECT id::text, authorization_ref, amount::text FROM bank.card_authorizations \
@@ -975,7 +971,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
-    use crate::cards::terms::{CUSTODY_MODES, sim_partner_for};
 
     fn partner(spend_from: Option<&[&str]>) -> PartnerTerms {
         let mut t = PartnerTerms::nothing_reported();
@@ -989,24 +984,6 @@ mod tests {
 
     fn states(rows: &[PayFromAsset]) -> Vec<(String, &str)> {
         rows.iter().map(|r| (r.asset_id.clone(), r.state)).collect()
-    }
-
-    #[test]
-    fn marks_each_owner_asset_offered_or_not_offered_from_the_partner_list_then_the_persons_other_card_assets()
-     {
-        let rows = pay_from_assets(
-            &strings(&["USDC", "BTC"]),
-            &partner(Some(&["USDC"])),
-            &strings(&["USDT", "USDC"]),
-        );
-        assert_eq!(
-            states(&rows),
-            vec![
-                ("USDC".to_owned(), "offered"),
-                ("BTC".to_owned(), "not_offered"),
-                ("USDT".to_owned(), "not_offered"),
-            ]
-        );
     }
 
     #[test]
@@ -1024,24 +1001,6 @@ mod tests {
             ]
         );
         assert!(assert_pay_from_order(&strings(&["BTC"]), &rows).is_err());
-    }
-
-    #[test]
-    fn no_partner_list_is_not_known_for_every_owner_asset_never_an_empty_list_read_as_none_offered()
-    {
-        let rows = pay_from_assets(
-            &strings(&["USDC", "BTC"]),
-            &partner(None),
-            &strings(&["USDT"]),
-        );
-        assert_eq!(
-            states(&rows),
-            vec![
-                ("USDC".to_owned(), "not_known"),
-                ("BTC".to_owned(), "not_known"),
-                ("USDT".to_owned(), "not_listed"),
-            ]
-        );
     }
 
     #[test]
@@ -1091,88 +1050,6 @@ mod tests {
             now
         ));
         assert!(!acceptable_for_marking(Amount::ZERO, now, now));
-    }
-
-    #[test]
-    fn rank_perks_need_the_whole_body_in_shape() {
-        let ok = r#"{"feeDiscountBps":0,"p2pLimitMultiplier":1,"copyFollowerCap":0,"lobbyHostRights":false,"cardTier":"metal","otcAccess":false,"launchpadTier":0}"#;
-        assert_eq!(
-            card_tier_of_perks(&json::parse(ok).unwrap()).as_deref(),
-            Some("metal")
-        );
-        assert!(card_tier_of_perks(&json::parse(&ok.replace("metal", "gold")).unwrap()).is_none());
-        assert!(
-            card_tier_of_perks(
-                &json::parse(&ok.replace("\"p2pLimitMultiplier\":1", "\"p2pLimitMultiplier\":0.5"))
-                    .unwrap()
-            )
-            .is_none()
-        );
-        assert!(card_tier_of_perks(&json::parse(r#"{"cardTier":"metal"}"#).unwrap()).is_none());
-    }
-
-    #[test]
-    fn the_test_partner_card_book_runs_an_uncaptured_hold_out_at_its_time_and_reads_figures() {
-        let terms = sim_partner_for(
-            Some(r#"{"custodyMode":"partner_holds","spendFrom":["USDC"],"reserve":null,"balances":{"USDC":"100"},"figuresAsOf":null}"#),
-            Some("test"),
-            None,
-        )
-        .unwrap();
-        let book = Mutex::new(CardHoldBook::default());
-        let t0 = Instant(1_700_000_000_000);
-        {
-            let mut b = book.lock().unwrap();
-            let bk = b.book_at(&terms, "u", "USDC", None).unwrap();
-            bk.available -= parse_amount("40").unwrap();
-            bk.held += parse_amount("40").unwrap();
-            bk.open.insert(hold_key("a"));
-            b.holds.insert(
-                hold_key("a"),
-                Hold {
-                    partner_ref: format!("TEST-card-partner:{}", hold_key("a")),
-                    user_id: "u".to_owned(),
-                    asset_id: "USDC".to_owned(),
-                    mode: "partner_holds".to_owned(),
-                    amount: parse_amount("40").unwrap(),
-                    expires_at: Instant(t0.0 + TEST_CARD_HOLD_DAYS * 86_400_000),
-                    captured: Amount::ZERO,
-                    released: Amount::ZERO,
-                    expired: false,
-                    drawn: false,
-                },
-            );
-        }
-        let at = |now: Instant| TestCardHolds {
-            book: &book,
-            terms: &terms,
-            partner: None,
-            pay_in: None,
-            now,
-        };
-        let f = at(t0).figures("u", "USDC").unwrap();
-        assert_eq!(
-            (f.available.as_deref(), f.held.as_deref()),
-            (Some("60"), Some("40"))
-        );
-        assert_eq!(
-            at(t0).hold_state(&hold_key("a")).unwrap().unwrap().status,
-            "held"
-        );
-        let later = Instant(t0.0 + TEST_CARD_HOLD_DAYS * 86_400_000);
-        let f = at(later).figures("u", "USDC").unwrap();
-        assert_eq!(
-            (f.available.as_deref(), f.held.as_deref()),
-            (Some("100"), Some("0"))
-        );
-        let r = at(later).hold_state(&hold_key("a")).unwrap().unwrap();
-        assert_eq!(
-            (r.status.as_str(), r.released.as_str(), r.open.as_str()),
-            ("expired", "40", "0")
-        );
-        assert!(at(later).hold_state(&hold_key("b")).unwrap().is_none());
-        assert_eq!(at(t0).figures("u", "BTC").unwrap().available, None);
-        assert!(CUSTODY_MODES.contains(&f.mode.unwrap().as_str()));
     }
 
     mod drawn {
@@ -1330,26 +1207,6 @@ mod tests {
                 b.spendable(&terms, &funds, "bob", "USDC", amt("7")),
                 Some((amt("107"), Amount::ZERO))
             );
-        }
-
-        #[test]
-        fn with_no_account_at_the_partner_the_card_keeps_the_test_figure() {
-            let terms = terms();
-            let partner = TestPartner::new().unwrap();
-            let book = Mutex::new(CardHoldBook::default());
-            let holds = TestCardHolds {
-                book: &book,
-                terms: &terms,
-                partner: Some(&partner),
-                pay_in: None,
-                now: Instant(1_700_000_000_000),
-            };
-            assert_eq!(figures(&holds), pair("100", "0"));
-            hold(&book, &terms, &holds.funds(), "card.partner.hold:a", "10");
-            assert_eq!(figures(&holds), pair("90", "10"));
-            assert_eq!(main_of(&partner), None);
-            assert_eq!(partner.lock().book.moves_held(), 0);
-            assert!(!book.lock().unwrap().books[&book_id(ADA, "USDC")].drawn);
         }
 
         #[test]

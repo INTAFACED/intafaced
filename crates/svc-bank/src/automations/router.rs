@@ -20,5 +20,5 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcEr
 }
 
 pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
-    super::sorter::job(d, path, body).or_else(|| super::pay_yourself::job(d, path, body))
+    super::pay_yourself::job(d, path, body)
 }

@@ -26,7 +26,16 @@ const filled = ({ symbol, side, amount, price, reduceOnly }, n) => ({
   label: null,
 });
 
-export const sessionWorld = () => ({ agent: null, live: false, validUntil: null, intents: [], sent: [], lost: 1, reversed: null });
+export const sessionWorld = () => ({
+  agent: null,
+  live: false,
+  validUntil: null,
+  intents: [],
+  sent: [],
+  lost: 1,
+  reversed: null,
+  holder: null,
+});
 
 export async function routeSessionVenue(page, world = sessionWorld(), settings = {}) {
   const prepared = (actionKey, signer, intent) => ({
@@ -75,13 +84,25 @@ export async function routeSessionVenue(page, world = sessionWorld(), settings =
     world.agent = agentAddress;
     return { ...prepared('TEST-session', { role: 'owner', address: owner }, 'TEST-session'), sessionId: 'TEST.1' };
   });
+  // As our service does it: an order holds its market once it is ready, and one that is given up gives it back.
+  await page.route(/\/venueAction\.release$/, (route) => {
+    if (world.holder === route.request().postDataJSON().actionKey) world.holder = null;
+    return route.fulfill({ json: { result: { data: { state: 'free' } } } });
+  });
   await answer('prepare', (request) => {
     const { intent, signer } = request.postDataJSON();
     world.intents.push(intent);
     const key = intent.clientOrderKey ?? intent.actionKey;
+    if (intent.kind.startsWith('place_order')) world.holder = key;
     const before = world.sent.find((one) => one.actionKey === key);
     const first = prepared(key, signer, key);
     return before ? { ...first, reused: true, signed: true, lastOutcome: { definite: false, reason: 'timeout' } } : first;
+  });
+  await page.route(/\/api\/v1\/venue\/prepare$/, (route) => {
+    const { intent } = route.request().postDataJSON();
+    if (!world.holder || !intent.kind.startsWith('place_order')) return route.fallback();
+    const message = 'another order on BTC-PERP is still waiting for its answer. Nothing was sent';
+    return route.fulfill({ status: 409, json: { code: 'trade.venue_market_busy', message } });
   });
   await answer('submit', (request) => {
     const { actionKey, signature } = request.postDataJSON();
@@ -90,6 +111,7 @@ export async function routeSessionVenue(page, world = sessionWorld(), settings =
       return { actionKey, outcome: taken(), readBack: null };
     }
     world.sent.push({ actionKey, signature });
+    world.holder = null;
     if (world.lost-- > 0) return { actionKey, outcome: { definite: false, reason: 'timeout' }, readBack: null };
     const intent = world.intents.at(-1);
     if (intent.kind !== 'place_orders') return { actionKey, outcome: taken(filled(intent, 1)), readBack: null };

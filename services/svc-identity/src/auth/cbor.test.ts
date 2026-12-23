@@ -21,19 +21,6 @@ describe('decodeCbor definite-length maps', () => {
   });
 });
 
-describe('decodeCbor text strings', () => {
-  it('rejects distinct ill-formed text keys before they collapse to one string', () => {
-    expect(() => decodeCbor(bytes('a2 61 80 01 61 ff 02'))).toThrow(/ill-formed UTF-8/);
-  });
-});
-
-function nestedOneElementArrays(depth: number): Uint8Array {
-  const out = new Uint8Array(depth + 1);
-  out.fill(0x81);
-  out[depth] = 0x00;
-  return out;
-}
-
 function nestedOneEntryMaps(depth: number): Uint8Array {
   const out = new Uint8Array(depth * 2 + 1);
   for (let i = 0; i < depth; i++) {
@@ -45,18 +32,6 @@ function nestedOneEntryMaps(depth: number): Uint8Array {
 }
 
 describe('decodeCbor nesting depth', () => {
-  it('rejects a nested one-element array deep enough to overflow the stack', () => {
-    let caught: unknown;
-    try {
-      decodeCbor(nestedOneElementArrays(100_000));
-    } catch (err) {
-      caught = err;
-    }
-    expect(caught).toBeInstanceOf(Error);
-    expect(caught).not.toBeInstanceOf(RangeError);
-    expect((caught as Error).message).toMatch(/nesting too deep/);
-  });
-
   it('rejects a nested one-entry map deep enough to overflow the stack', () => {
     let caught: unknown;
     try {

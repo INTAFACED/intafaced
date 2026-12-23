@@ -2,7 +2,7 @@ import type { AlertEngineHealth, AlertOpsReader, AlertSweepFailure, AlertSweepRe
 import type { AlertOwnerValues, AlertPlan } from './owner-values.js';
 import type { CreateResult, NotifyService } from '../notify-service.js';
 import { acceptAlertMark, outOfAppRequiredRefusal } from './accepted-mark.js';
-import type { WaitAnswer } from '@intafaced/contracts/alert-wait';
+import { WAIT_ANSWERED } from '@intafaced/contracts/alert-wait';
 import { compareDecimalStrings, isValidPositivePrice } from './decimal.js';
 import {
   evaluatePortfolioAlert,
@@ -10,7 +10,7 @@ import {
   evaluateUnpublishedKind as unpublishedKindOutcome,
   evaluateWhaleAlert,
 } from './evaluate.js';
-import { AlertQuotaReachedError, AlertValidationError, assertAlertPriceSource, type AlertStore } from './store.js';
+import { AlertQuotaReachedError, AlertValidationError, assertAlertPriceSource, type AlertStore, type WaitSaid } from './store.js';
 import {
   MemoryAlertTriggerLog,
   NOTIFY_ALERT_TRIGGER_LOG_RETENTION_UNSET,
@@ -179,6 +179,14 @@ export class AlertNotEditableError extends Error {
   constructor(status: string) {
     super(`alert.not_editable: the alert is ${status}`);
     this.name = 'AlertNotEditableError';
+  }
+}
+
+export class WaitAnsweredError extends Error {
+  readonly code = WAIT_ANSWERED;
+  constructor() {
+    super(`${WAIT_ANSWERED}: this order was answered before`);
+    this.name = 'WaitAnsweredError';
   }
 }
 
@@ -716,11 +724,24 @@ export class AlertService {
     return this.store.setStopped(userId, id, !active, now);
   }
 
-  /** What the person did with the question: the first answer stays, except that a review opened later still counts as opened. */
-  async answerWait(userId: string, id: string, answer: WaitAnswer): Promise<PriceAlert | null> {
-    const row = await this.store.answerWait(userId, id, answer);
-    if (row && !row.wait?.answer) throw new AlertNotEditableError('still waiting');
+  /**
+   * What the person did with the question. The first answer stays. `opened` takes the order to send it, and only one try ever gets it:
+   * the same `by` may ask again when it heard no answer, and everybody else is refused.
+   */
+  async answerWait(userId: string, id: string, said: WaitSaid): Promise<PriceAlert | null> {
+    const { answer, by } = said;
+    const found = await this.store.answerWait(userId, id, said);
+    if (!found) return null;
+    const { row, changed } = found;
+    if (!row.wait?.answer) throw new AlertNotEditableError('still waiting');
+    if (answer === 'opened' && !changed && !(by !== null && row.wait.answer === 'opened' && row.wait.by === by))
+      throw new WaitAnsweredError();
     return row;
+  }
+
+  /** The try that took this order sent nothing, so it asks again. Whoever else took it since keeps it. */
+  giveBackWait(userId: string, id: string, by: string): Promise<PriceAlert | null> {
+    return this.store.giveBackWait(userId, id, by);
   }
 
   private async assertOursListed(row: PriceAlert): Promise<void> {

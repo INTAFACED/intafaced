@@ -1011,7 +1011,7 @@ export function VenueSideForm({
             standing={defaultSize !== null}
             sharesReady={largest !== null}
             reduceOnly={false}
-            readOnly={false}
+            worked={false}
             errorId={shareProblem ? `${amountId}-problem` : undefined}
             saysId={`${amountId}-says`}
             labels={{ size: sizeName, share: s('Share label', { size: d('Amount') }) }}

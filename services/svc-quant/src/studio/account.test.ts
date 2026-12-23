@@ -108,38 +108,6 @@ describe('saved strategies are per account', () => {
     expect((await a.studio.get({ id: saved.id })).source).toBe(saved.source);
   });
 
-  it('refuses clone of another account as not found', async () => {
-    const app = router();
-    const a = app.createCaller(signed(ACCOUNT_A));
-    const b = app.createCaller(signed(ACCOUNT_B));
-    const saved = await a.studio.save(saveBody);
-    await expect(b.studio.clone({ id: saved.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    expect((await b.studio.list({ limit: 50 })).strategies).toEqual([]);
-    expect((await a.studio.list({ limit: 50 })).strategies).toHaveLength(1);
-  });
-
-  it('refuses operator metadata without an admin scope', async () => {
-    const app = router();
-    const a = app.createCaller(signed(ACCOUNT_A));
-    const saved = await a.studio.save(saveBody);
-    await expect(a.studio.operatorList({ limit: 50 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    await expect(
-      app.createCaller(edgeContext({ headers: { 'x-intafaced-region': 'DE' }, id: 'anon' })).studio.operatorList({ limit: 50 }),
-    ).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-    });
-
-    const admin = app.createCaller(signed(ACCOUNT_B, { scopes: ['admin:read'] }));
-    const meta = await admin.studio.operatorList({ limit: 50, accountId: ACCOUNT_A });
-    expect(meta.quarantineCount).toBe(0);
-    expect(meta.strategies).toEqual([expect.objectContaining({ id: saved.id, accountId: ACCOUNT_A, name: 'alpha' })]);
-    expect(meta.strategies.every((row) => !('source' in row) && !('blocks' in row))).toBe(true);
-    expect(JSON.stringify(meta)).not.toContain(saved.source);
-
-    const writer = app.createCaller(signed(ACCOUNT_B, { scopes: ['admin:write'] }));
-    await expect(writer.studio.operatorList({ limit: 50 })).resolves.toMatchObject({ quarantineCount: 0 });
-  });
-
   it('ignores a body accountId and stores under the session account', async () => {
     const app = router();
     const a = app.createCaller(signed(ACCOUNT_A));

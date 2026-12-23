@@ -1,9 +1,10 @@
 import { add, compare, dec, decOrNull, ratio, str, sub, sumOf, ZERO } from '../../data/decimal';
 import { exitsOf, type HurtAccount } from '../../features/trade/risk/hurt';
 import type { Account, Known, MarketId, Short, WhatIf } from '../plug';
-import { account, leaveBps, positions, soFars } from './account';
-import { standsAt, type Standing } from './figures';
+import { account, heldPositions, leaveBps, openOrders, orNull, positions, soFars } from './account';
+import { standsAt, standsWith, type Standing } from './figures';
 import { wholeAt } from './orders/so-far';
+import type { Get } from './store';
 
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 export const standing = (): Short => {
@@ -36,17 +37,22 @@ const rowsOf = ({ account: own }: After): Row[] =>
     ),
   }));
 
-/** The open positions at other prices, each up to where it ends. The margin they hold is left as it is now. */
+const read: Get = (one) => one.read();
+
+/** The open positions at other prices, each up to where it ends, with the orders that fill on the way. Their margin is left as it is now. */
 export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After | null = null): WhatIf {
   const held: readonly Row[] = after ? rowsOf(after) : (valueOf(positions.read()) ?? []);
   const now = after?.sums ?? standing();
   const sums = valueOf(soFars.read());
+  const own = after?.account ?? { positions: orNull(heldPositions(read)), orders: orNull(openOrders(read)) };
   const then = held.map((one) => {
     const asked = prices[one.market];
+    const position = own.positions?.find((x) => x.symbol === one.market);
+    const met = asked === undefined || !position ? null : standsWith(position, own.orders ?? [], asked);
     const there =
-      asked === undefined ? { price: one.mark, profit: dec(one.profit) ?? ZERO, ends: null, parted: false } : standsAt(one, asked);
+      asked === undefined ? { price: one.mark, profit: dec(one.profit) ?? ZERO, ends: null, parted: false } : (met ?? standsAt(one, asked));
     const sum = sums?.get(one.market);
-    const bps = leaveBps((store) => store.read(), one.market);
+    const bps = leaveBps(read, one.market);
     // A sum that was counted for another size or entry is another trade's, and one that leaves at several prices has no one price.
     const same = sum && compare(dec(sum.size)!, dec(one.size)!) === 0 && compare(dec(sum.entry)!, dec(one.entry)!) === 0;
     const whole =
@@ -55,7 +61,7 @@ export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After 
         : null;
     const stop = there.ends === null ? nearestStop(one) : null;
     const gap = stop === null ? null : ratio(distance(there.price, stop), dec(there.price) ?? ZERO);
-    return { market: one.market, there, whole, toStop: decOrNull(gap) };
+    return { market: one.market, there, whole, toStop: decOrNull(gap), fills: met?.fills };
   });
   const openProfit = sumOf(then.map((row) => row.there.profit));
   const change = sub(openProfit, sumOf(held.map((one) => dec(one.profit) ?? ZERO)));
@@ -68,10 +74,11 @@ export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After 
     change: str(change),
     free: free === null ? null : str(free < ZERO ? ZERO : free),
     openProfit: str(openProfit),
-    positions: then.map(({ market, there, whole, toStop }) => ({
+    positions: then.map(({ market, there, whole, toStop, fills }) => ({
       market,
       profit: str(there.profit),
       ...(whole === null ? {} : { whole: str(whole) }),
+      ...(fills === undefined ? {} : { fills }),
       ends: there.ends,
       price: there.price,
       toStop,

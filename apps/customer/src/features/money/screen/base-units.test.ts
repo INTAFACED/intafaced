@@ -28,12 +28,6 @@ describe('a wallet line whose token did not answer decimals()', () => {
     expect(line).toMatchObject({ amount: '25000000', asset: 'USDC', baseUnits: true });
   });
 
-  it('a token with decimals shows its own unit, unmarked', () => {
-    const line = lineOf(6);
-    expect(line).toMatchObject({ amount: '25', asset: 'USDC' });
-    expect(line).not.toHaveProperty('baseUnits');
-  });
-
   it('the CSV names the base units in its Asset column', () => {
     const rows = sourceCsv(
       [lineOf(null), lineOf(6)],

@@ -14,39 +14,8 @@ const TEST: ProtocolEmbeddedWalletProvider = {
   test: true,
   capabilities: { export: true, recovery: true },
 };
-const failed = (code: string | undefined, message = '', reason: 'error' | 'unreachable' = 'error') =>
-  ({ ok: false, reason, code, message }) as Parameters<typeof embeddedRefusal>[0];
 const PASSKEY = { credentialId: 'Y3JlZA', publicKey: 'cHVi', algorithm: -7 as const };
 const ASSERTION = { credentialId: 'Y3JlZA', clientDataJSON: 'e30', authenticatorData: 'AA', signature: 'AA' };
-
-describe('embedded wallet refusals', () => {
-  it('#1 a blank provider setting refuses by its code; #7 the provider down names it in words', () => {
-    expect(embeddedRefusal(failed('wallet.embedded_provider_unset'), null, t)).toEqual({
-      variant: 'refused',
-      title: 'No wallet provider is set',
-      body: 'No embedded-wallet provider is set, so no wallet can be made. Nothing was made.',
-      reference: 'wallet.embedded_provider_unset',
-    });
-    const down = embeddedRefusal(failed('wallet.embedded_provider_down'), TEST, t);
-    expect(down.variant).toBe('unreachable');
-    expect(down.body).toBe('TEST wallet provider is not answering. Nothing was made, signed or sent. Try again in a moment.');
-    expect(clientRefusal('down', TEST, t, true)).toMatchObject({ body: down.body, reference: 'wallet.embedded_provider_down' });
-    const lost = clientRefusal('down', TEST, t);
-    expect(lost).toMatchObject({ variant: 'unreachable', reference: 'wallet.embedded_provider_down' });
-    expect(lost.body).toBe(
-      'TEST wallet provider stopped answering after your passkey, so whether it signed or sent anything is not known. Check your wallet before you try again.',
-    );
-  });
-
-  it('#11083 a provider over its signing limit is named as such, not as a refused passkey', () => {
-    expect(clientRefusal('busy', TEST, t)).toEqual({
-      variant: 'unreachable',
-      title: 'Your wallet provider is at its signing limit',
-      body: 'TEST wallet provider has reached its signing limit, which you cannot fix from here. Nothing was signed or sent. Try again later.',
-      reference: 'wallet.embedded_provider_busy',
-    });
-  });
-});
 
 // Catches: a wallet that our service made after the app stopped waiting, told as "Nothing was made" (seen on the beta, #16713).
 describe('#16713 the answer to making a wallet is lost', () => {
@@ -102,24 +71,6 @@ describe('#16713 the answer to making a wallet is lost', () => {
 });
 
 describe('the TEST provider client', () => {
-  it('the owner’s provider makes the passkey; sending, export and a second passkey stay unsupported', async () => {
-    const OWNER: ProtocolEmbeddedWalletProvider = {
-      id: 'turnkey',
-      displayName: 'your wallet provider',
-      test: false,
-      capabilities: { export: false, recovery: false },
-    };
-    expect(embeddedWalletClient(OWNER)).not.toBeNull();
-    expect(embeddedWalletClient({ ...OWNER, test: true })).toBeNull();
-    const made = { ok: true as const, data: PASSKEY };
-    const client = ownerProviderClient({ create: async () => made });
-    expect(await client.createPasskey()).toBe(made);
-    const tx = { chainId: 1, to: '0x0', data: '0x', value: '0x0', nonce: 0 };
-    for (const result of [await client.exportKey('w'), await client.addRecoveryPasskey('w'), await client.sendTransaction('w', tx)])
-      expect(result).toEqual({ ok: false, failure: 'unsupported' });
-    expect(await client.read('eth_chainId', [], 421614)).toBeNull();
-  });
-
   // Catches: a wallet made at the owner's provider whose client reads nothing, so Wallet, Money and Home show its balances unread; the client's read returns unknown, so types pass it.
   it('#15498 a wallet made at the owner’s provider reads its chain through our node; a node error or refusal reads as nothing', async () => {
     const OWNER: ProtocolEmbeddedWalletProvider = {

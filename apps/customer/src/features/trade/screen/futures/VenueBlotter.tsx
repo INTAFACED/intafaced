@@ -2,12 +2,13 @@ import { useReveal } from '../../../../shared/reveal';
 import { useBalance, useDeskView } from './desk-view';
 import { useOrderDrop } from './order-drop';
 import { sendOneCancel } from './cancel-one';
-import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
+import type { WaitedOrder } from '../../venue/waited-order';
+import { confirmKey, useSendReview, type ReviewCheck } from '../../venue/use-send-review';
 import { TypedLine, useKeyboardStart } from '../../venue/keyboard-start';
 import { Fragment, Suspense, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
-import { Button, Segmented, Tooltip, TooltipContent, TooltipTrigger } from '@intafaced/ui/lit';
+import { Button, Segmented, Tooltip, TooltipContent, TooltipTrigger, useToastIfAny } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPct, fmtPrice, UNKNOWN } from '../../../../data';
 import { PositionLast } from './position-last';
@@ -60,6 +61,7 @@ import {
   useEventTime,
   ReadProblem,
   orderTypeWords,
+  UnsentNote,
 } from '../../venue/VenueKit';
 import { groupVenueFillsByOrder, type VenueFillGroup, type VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
 import { closedPositionsOf, moneyUnit, type ClosedPosition } from './venue-history-logic';
@@ -76,7 +78,11 @@ import {
   lostCloseToRepeat,
   readBackLostCloses,
   endLostClosesOfGone,
+  heldCloseIsGone,
+  holdsClose,
+  endOfLostClose,
   sendClose,
+  useEndedCloses,
   useLostCloses,
   type LostClose,
 } from './closes-asked';
@@ -115,6 +121,7 @@ import { LiquidationAway, PositionTotals, StopCell, useHeldOrder, useNearLiquida
 import { liveFirst, stopOf, urgencyOf } from './position-urgency';
 import { useRowStop } from './use-row-stop';
 import { useKeepSizes } from './use-keep-sizes';
+import { closeNow } from './agreed-close';
 import { closeOrder } from './close-order';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
@@ -207,7 +214,12 @@ export function Blotter({
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
   const tags = useMemo(() => heldTags(owner), [owner]);
   const held = saidBy(account.positions);
-  useWhenSet(account.positions.data, (read) => endLostClosesOfGone(owner, read.value));
+  const wholeClose = useWholeClose(owner, perps);
+  useWhenSet(account.positions.data, (read) => {
+    if (heldCloseIsGone(owner, read.value)) wholeClose.sayGone();
+    // Their rows went with the position while the answer was still missing.
+    for (const { intent, clientOrderId } of endLostClosesOfGone(owner, read)) void wholeClose.findOut(intent, clientOrderId);
+  });
   const resting = saidBy(account.openOrders);
   const fills = saidBy(account.fills).data;
   const open = resting.data?.value ?? null;
@@ -833,10 +845,20 @@ const CLOSE_HOLD_WAIT_MAX_MS = 15_000;
 const CLOSE_POSITION_MAX_MS = 3_000;
 /** Long enough to read that nothing was sent. */
 const STOPPED_SAID_MS = 4_000;
+const sameSize = (one: VenuePosition, other: VenuePosition) => parseAmount(one.size) === parseAmount(other.size);
 const reduceOnlyMayGoUnread = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
 
+interface CloseAsk {
+  readonly market: VenueMarket;
+  readonly part: number;
+  /** The size it was agreed for, for a close that waited. */
+  readonly agreedFor: string | null;
+}
 interface CloseFacts {
   readonly market: VenueMarket;
+  readonly asked: CloseAsk;
+  /** What the position was when this close was agreed, where it grew since and the close is held to that. */
+  readonly grewFrom: string | null;
   readonly part: number;
   readonly sentBefore: boolean;
   readonly small: UnderSmallest | null;
@@ -854,15 +876,68 @@ function closePart(percent: string): number | null {
   return part >= 1 && part <= 100 ? part : null;
 }
 
+type VenueWords = ReturnType<typeof venueCopy.useCopy>['t'];
+
+/** What the venue said of an order when it was asked again. */
+function endSaid(v: VenueWords, order: VenueOrder): string {
+  const part = partialEnd(order);
+  if (part) return v('Outcome part filled', part);
+  return order.status === 'filled' ? v('Outcome filled') : v('Read back', { status: word(v, 'status', order.status) });
+}
+
+/** A close of the whole takes its row with it, so that it was filled is also said at the top of the screen, as a fired stop is. */
+function useWholeClose(owner: string, markets: readonly VenueMarket[]) {
+  const { t } = futuresVenueCopy.useCopy();
+  const v = venueCopy.useCopy().t;
+  const shown = useBalance();
+  const venue = useVenueApi();
+  const toasts = useToastIfAny();
+  function say({ symbol, amount }: OrderIntent, order: VenueOrder | null) {
+    if (order?.status !== 'filled' || partialEnd(order)) return;
+    const asset = deskName(markets.find((one) => one.symbol === symbol)?.baseAsset ?? symbol);
+    toasts?.add({ title: t('Close sent', { amount: shown(displayAmount(amount)), asset, outcome: endSaid(v, order) }) });
+  }
+  return {
+    say,
+    /** It went while its button was held, so nothing was sent from here. */
+    sayGone: () => toasts?.add({ title: t('Close gone') }),
+    /** Its row is gone and its answer never came, or the venue took it without saying yet what became of it. */
+    findOut: async (intent: OrderIntent, clientOrderId: string | null) => say(intent, await endOfLostClose(venue, owner, clientOrderId)),
+  };
+}
+
+const saidOfCloses = new Set<string>();
 /** What became of a close. It stands under its row, where it can end below the edge of the panel, so each new one brings itself into view. */
-function CloseSays({ children, ...line }: { children: string; role: string; className?: string; 'data-testid': string }) {
-  const reveal = useReveal<HTMLParagraphElement>(children, { onMount: true });
+function CloseSays({
+  children,
+  of,
+  ...line
+}: {
+  children: string;
+  /** The key of the close it speaks of. The same line that only comes back, after a press that sent nothing, moves no panel. */
+  of?: string;
+  role: string;
+  className?: string;
+  'data-testid': string;
+}) {
+  const [back] = useState(() => saidOfCloses.has(`${of}:${children}`));
+  useWhenSet(of ? `${of}:${children}` : null, (said) => void saidOfCloses.add(said));
+  const reveal = useReveal<HTMLParagraphElement>(children, { onMount: !back });
   return (
     <p {...line} ref={reveal}>
       {children}
     </p>
   );
 }
+
+/** Something may have reached the venue, so its row keeps saying what became of it until the next close goes out. */
+const wentOut = ({ kind }: ActionResult) => kind === 'outcome' || kind === 'unknown' || kind === 'waiting';
+
+/**
+ * A hold ends in one of three ways, and its row says in which: the close is `sent`, the review a tap opens takes over (`none`), or
+ * the person ended it (`stopped`). Where nothing could be read to review, the row gives the reason, as it does after a tap.
+ */
+type Hold = 'none' | 'held' | 'sent' | 'stopped';
 
 export function CloseControl({
   position,
@@ -883,7 +958,8 @@ export function CloseControl({
   run: RunAction;
   closeSlippageBps: number | null;
   onDone: () => void;
-  asked?: { percent: number; onClose: () => void };
+  /** `held`: the size that the percent was agreed for, where it was agreed before now. */
+  asked?: { percent: number; held?: string | null; waited?: WaitedOrder | undefined; onClose: () => void };
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
@@ -893,7 +969,14 @@ export function CloseControl({
   const desktop = useAppProduct() === 'desktop';
   const [percent, setPercent] = useState(asked ? String(asked.percent) : desktop ? '100' : '40');
   const part = closePart(percent);
-  const [result, setResult] = useState<{ key: string; amount: string; asset: string; result: ActionResult } | null>(null);
+  /** `end`: what became of one that had no answer. Kept here, so that nothing that happens to a later close makes it unknown again. */
+  const [result, setResult] = useState<{
+    key: string;
+    amount: string;
+    asset: string;
+    result: ActionResult;
+    end?: VenueOrder;
+  } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<number | null>(null);
   const waitStop = useRef<AbortController | null>(null);
@@ -903,18 +986,24 @@ export function CloseControl({
   const held = useRef({ position, asOf: figuresAsOf });
   const sessionFirst = useSessionFirst();
   const sessionRefused = useSessionRefused();
-  const [reopens, setReopens] = useState<{ market: VenueMarket; part: number } | null>(null);
+  const [reopens, setReopens] = useState<CloseAsk | null>(null);
   const lost = useLostCloses(owner, position);
-  const [settled, setSettled] = useState<readonly { readonly close: LostClose; readonly order: VenueOrder }[]>([]);
-  const [byHold, setByHold] = useState(false);
-  const [stopped, setStopped] = useState(false);
-  useTimeout(() => setStopped(false), stopped ? STOPPED_SAID_MS : null);
-  const saidNow = result?.result.kind === 'unknown' || result?.result.kind === 'waiting' ? result.key : null;
+  const ended = useEndedCloses(owner, position);
+  const [hold, setHold] = useState<Hold>('none');
+  useTimeout(() => setHold('none'), hold === 'stopped' ? STOPPED_SAID_MS : null);
+  /** Takes back a held close that is still being prepared. */
+  const takeBack = useRef<() => void>(() => undefined);
+  /** Why a hold gave way to the review, said on top of it. */
+  const [heldWhy, setHeldWhy] = useState<string | null>(null);
+  const [pressedAgain, setPressedAgain] = useState(false);
+  const wholeClose = useWholeClose(owner, market ? [market] : []);
+  /** What a close that waited was agreed for. It bounds every close here, until the person asks for all of it on the review. */
+  const [agreedFor, setAgreedFor] = useState(asked?.held ?? null);
 
   async function readPosition(was: VenuePosition): Promise<'open' | 'gone' | 'unread'> {
     const now = await Promise.race([venue.positions(owner).catch(() => null), reduceOnlyMayGoUnread(CLOSE_POSITION_MAX_MS)]);
     if (!now?.ok) return 'unread';
-    endLostClosesOfGone(owner, now.data.value);
+    endLostClosesOfGone(owner, now.data);
     const open = now.data.value.find((p) => p.symbol === was.symbol && p.side === was.side);
     if (!open || parseAmount(open.size) <= 0n) return 'gone';
     held.current = { position: open, asOf: now.data.asOf };
@@ -928,16 +1017,30 @@ export function CloseControl({
   }
 
   /** Nobody confirms a held close, so it goes only while the price is still inside the worst one that was shown. */
-  async function insideWorst({ intent }: CloseFacts): Promise<ReviewCheck> {
+  async function insideWorst({ intent }: CloseFacts): Promise<'inside' | { passed: string } | { why: string }> {
     const best = await venue.bestPrices(intent.symbol, AbortSignal.timeout(CLOSE_POSITION_MAX_MS)).catch(() => null);
     const sells = intent.side === 'sell';
     const now = best?.ok ? (sells ? best.data.value.bid : best.data.value.ask) : null;
     if (now === null || !intent.price) return { why: t('Hold price unread') };
     const inside = sells ? parseAmount(now) >= parseAmount(intent.price) : parseAmount(now) <= parseAmount(intent.price);
-    return inside ? 'same' : { why: t('Hold price passed', { price: displayAmount(intent.price) }) };
+    return inside ? 'inside' : { passed: t('Hold price passed', { price: displayAmount(intent.price) }) };
   }
 
-  const review = useSendReview<{ market: VenueMarket; part: number }, CloseFacts>({
+  /** The last look before a held close goes. What it finds new is for a person to see, so the review opens on that. */
+  async function checkHeld(was: CloseFacts): Promise<ReviewCheck> {
+    const [found, price] = await Promise.all([readPosition(was.position), insideWorst(was)]);
+    if (found !== 'open') return { why: t(found === 'gone' ? 'Close gone' : 'Close unread') };
+    // A finger already lifted on a busy page is heard before this goes on.
+    await new Promise((resolve) => setTimeout(resolve));
+    if (!press.holds()) return 'changed';
+    if (!sameSize(held.current.position, was.position)) giveWay(t('Hold changed'));
+    else if (price === 'inside') return 'same';
+    else if ('why' in price) return price;
+    else giveWay(price.passed);
+    return 'changed';
+  }
+
+  const review = useSendReview<CloseAsk, CloseFacts>({
     scope: `close:${owner}:${position.symbol}`,
     read: async (ask) => {
       const why = await whyNotRead();
@@ -947,30 +1050,36 @@ export function CloseControl({
           onDone();
           if ((await readPosition(held.current.position)) === 'gone') return { ok: false, why: t('Close gone') };
         }
-        return { ok: true, value: await readReview(ask.market, ask.part, held.current) };
+        return { ok: true, value: await readReview(ask, held.current) };
       } catch (e) {
         setProblem(t('Close refused', { detail: e instanceof Error ? e.message : String(e) }));
         return { ok: true, value: null };
       }
     },
     check: async (was) => {
-      const [found, price] = await Promise.all([readPosition(was.position), byHold ? insideWorst(was) : ('same' as const)]);
+      if (hold === 'held') return checkHeld(was);
+      const found = await readPosition(was.position);
       if (found === 'gone') return { why: t('Close gone') };
-      if (found === 'unread') return old || byHold ? { why: t('Close unread') } : 'same';
-      if (parseAmount(held.current.position.size) !== parseAmount(was.position.size)) return 'changed';
-      if (!byHold || price !== 'same') return price;
-      // A finger already lifted on a busy page is heard before this goes on.
-      await new Promise((resolve) => setTimeout(resolve));
-      return press.holds() ? 'same' : 'changed';
+      if (found === 'unread') return old ? { why: t('Close unread') } : 'same';
+      return sameSize(held.current.position, was.position) ? 'same' : 'changed';
     },
     differs: (was, now) => was.intent.amount !== now.intent.amount,
     send: async (facts) => {
-      if (byHold && !press.holds()) return;
-      press.end();
-      const { intent, asset, market, part } = facts;
-      const answer = await sendClose(run, owner, facts);
-      if (sessionRefused(answer)) return setReopens({ market, part });
+      setHeldWhy(null);
+      const { intent, asset, market, part, asked: ask } = facts;
+      const answer = await (hold === 'held' ? sendHeld(facts) : sendClose(run, owner, { ...facts, waited: asked?.waited }));
+      if (answer === null) return;
+      if (sessionRefused(answer)) return setReopens({ ...ask, market });
       setResult({ key: intent.clientOrderKey, amount: intent.amount, asset, result: answer });
+      if (part === 100 && !asked) {
+        const rowGone = !lostClosesOf(owner, facts.position).some((one) => one.intent.clientOrderKey === intent.clientOrderKey);
+        if (answer.kind === 'unknown' && rowGone) void wholeClose.findOut(intent, answer.clientOrderId);
+        else if (answer.kind === 'outcome' && answer.outcome.accepted) {
+          const { order } = answer.outcome;
+          if (order) wholeClose.say(intent, order);
+          else void wholeClose.findOut(intent, answer.clientOrderId);
+        }
+      }
       onDone();
     },
     noAnswer: t('Close refused', { detail: '' }),
@@ -978,40 +1087,76 @@ export function CloseControl({
   const reading = review.stage === 'reading';
   useWhenSet(review.stage === 'idle' ? reopens : null, (ask) => {
     setReopens(null);
-    setByHold(false);
     void review.open(ask);
   });
+
+  /** Sends a held close. Until it leaves, the person can still take it back, and then it answers null: nothing was sent. */
+  async function sendHeld(facts: CloseFacts): Promise<ActionResult | null> {
+    const back = new AbortController();
+    const takenBack = new Promise<null>((resolve) => back.signal.addEventListener('abort', () => resolve(null)));
+    takeBack.current = () => back.abort();
+    const leaves = () => {
+      if (!press.holds()) return false;
+      press.end();
+      holdsClose(owner, null);
+      setPressedAgain(false);
+      setHold('sent');
+      return true;
+    };
+    const answer = await Promise.race([sendClose(run, owner, facts, { leaves, givenUp: back.signal }), takenBack]);
+    if (answer === null) return null;
+    toReview();
+    return answer;
+  }
+
+  /** The hold is over, and what opens now is the review. */
+  function toReview() {
+    press.end();
+    holdsClose(owner, null);
+    setHold('none');
+  }
+
+  /** The figures the hold had are out of date: the review opens with those of now, and says why nothing was sent. */
+  function giveWay(why: string) {
+    if (!market || part === null) return;
+    toReview();
+    review.close();
+    setHeldWhy(why);
+    setReopens({ market, part, agreedFor });
+  }
 
   function reviewClose() {
     if (!market || part === null) return;
     setProblem(null);
-    setStopped(false);
-    // What an earlier close came to would stand beside what becomes of this one. One without an answer stays, on a line of its own.
-    if (saidNow === null) setResult(null);
-    setSettled([]);
+    setHeldWhy(null);
+    if (result && !wentOut(result.result)) setResult(null);
     held.current = { position, asOf: figuresAsOf };
-    void review.open({ market, part });
+    void review.open({ market, part, agreedFor });
   }
 
   function closeAll(market: VenueMarket) {
     review.close();
+    setHeldWhy(null);
     setPercent('100');
-    void review.open({ market, part: 100 });
+    setAgreedFor(null);
+    void review.open({ market, part: 100, agreedFor: null });
   }
 
-  async function readReview(
-    market: VenueMarket,
-    part: number,
-    { position, asOf: positionAsOf }: typeof held.current,
-  ): Promise<CloseFacts | null> {
+  async function readReview(ask: CloseAsk, { position, asOf: positionAsOf }: typeof held.current): Promise<CloseFacts | null> {
+    const { market, agreedFor } = ask;
+    const { amount, percent: part, grew } = closeNow({ size: position.size, percent: ask.part, lot: market.lotSize, held: agreedFor });
     const again = lostCloseToRepeat(lostClosesOf(owner, position), part, position.size);
+    if (again && agreedFor !== null && parseAmount(again.intent.amount) > parseAmount(amount)) {
+      setProblem(t('Close earlier first'));
+      return null;
+    }
     const intent =
       again?.intent ??
       (await closeOrder(venue, {
         owner,
         position,
         market,
-        amount: part === 100 ? position.size : partOf(position.size, part, market.lotSize),
+        amount,
         closeSlippageBps,
       }));
     waitStop.current?.abort();
@@ -1025,13 +1170,17 @@ export function CloseControl({
     const held = !preview.ok && (heldReadSeconds(preview) !== null || (readAgain && !preview.code));
     const small = underSmallestOrder(market, { size: intent.amount, markPrice: position.markPrice });
     if (!preview.ok && !held && !small) {
-      setProblem(t('Close refused', { detail: preview.message }));
+      // Asking for the fees sends nothing, so a lost answer leaves no request to look for.
+      const lostAnswer = preview.reason === 'uncertain' && preview.messageCopy !== undefined;
+      setProblem(lostAnswer ? t('Close price unread') : t('Close refused', { detail: preview.message }));
       return null;
     }
     const asset = deskName(market.baseAsset);
     const quote = market.quoteAsset;
     return {
       market,
+      asked: ask,
+      grewFrom: grew ? agreedFor : null,
       part: again?.part ?? part,
       sentBefore: again !== null,
       small,
@@ -1045,62 +1194,93 @@ export function CloseControl({
   }
   /** Only the whole position or half of it goes without a review. A hold on any other part opens the review, as a tap does. */
   const holdSends = part === 100 || part === 50;
+  /** Known before it is held: a person has to look first, so the hold opens the review at once and the button never fills. */
+  const looksFirst =
+    sessionFirst ||
+    lost.length > 0 ||
+    (market !== null &&
+      part !== null &&
+      underSmallestOrder(market, {
+        size: part === 100 ? position.size : partOf(position.size, part, market.lotSize),
+        markPrice: position.markPrice,
+      }) !== null);
   const press = useHeldPress({
     onTap: () => {
-      setByHold(false);
+      setHold('none');
       reviewClose();
     },
     onHold: () => {
-      if (!holdSends) press.end();
-      setByHold(holdSends);
+      if (holdSends && !looksFirst) {
+        setHold('held');
+        holdsClose(owner, position);
+      } else toReview();
       reviewClose();
     },
     onStop: () => {
+      takeBack.current();
+      holdsClose(owner, null);
       review.close();
-      setStopped(true);
+      setHold('stopped');
     },
+    onBusy: () => setPressedAgain(true),
   });
-  const ready = byHold ? review.shown : null;
-  /** A hold sends only what its row says. An unanswered close, another size or another share there says something else. */
-  const rowDiffers =
-    ready !== null && (lost.length > 0 || ready.part !== part || parseAmount(ready.position.size) !== parseAmount(position.size));
-  /** What a person has to see before it is sent: a changed size, a lost close that goes again, a refusal, a session to start. */
+  const isHeld = hold === 'held';
+  const ready = isHeld ? review.shown : null;
+  /** What a person has to see before it is sent: a lost close that goes again, a refusal, a session to start. */
   const needsLook =
-    ready !== null && (review.changed || rowDiffers || ready.sentBefore || ready.small !== null || ready.preview === null || sessionFirst);
-  const toReview = () => {
-    press.end();
-    setByHold(false);
-  };
-  useWhenSet(needsLook ? ready : null, toReview);
+    ready !== null &&
+    (review.changed ||
+      lost.length > 0 ||
+      ready.part !== part ||
+      ready.sentBefore ||
+      ready.small !== null ||
+      ready.preview === null ||
+      sessionFirst);
+  /** A hold sends only what its row says, and the row says another size now. */
+  const resized = ready !== null && !sameSize(ready.position, position);
+  useWhenSet(needsLook && !resized ? ready : null, toReview);
+  useWhenSet(resized ? ready : null, () => {
+    held.current = { position, asOf: figuresAsOf };
+    giveWay(t('Hold changed'));
+  });
   /** At the venue's request limit the row says that the review opens by itself, so it does. */
-  useWhenSet(byHold ? waiting : null, toReview);
+  useWhenSet(isHeld ? waiting : null, toReview);
   /** While a held close is checked nobody waits to confirm, so the review's words about that are left out. */
-  const reviewSays = byHold && review.stage === 'checking' ? null : review.problem;
-  const stopsHold = press.held ? (problem ?? reviewSays) : null;
+  const reviewSays = isHeld && review.stage === 'checking' ? null : review.problem;
+  const stopsHold = isHeld ? (problem ?? reviewSays) : null;
   useWhenSet(stopsHold, (why) => {
-    press.end();
+    toReview();
     review.close();
     setProblem(why);
   });
-  const goes = press.held && !needsLook && stopsHold === null && review.armed && review.stage === 'idle';
+  const goes = isHeld && !needsLook && !resized && stopsHold === null && review.armed && review.stage === 'idle';
   useWhenSet(goes ? ready : null, () => void review.confirm());
-  const facts = byHold && !needsLook ? null : (review.shown ?? review.leaving);
+  /** The review never opens while a button is held: it takes the focus, and anything else that happens ends a hold. */
+  const facts = hold === 'none' ? (review.shown ?? review.leaving) : null;
   const refused = problem ?? (facts ? null : reviewSays);
   const tooSmall = facts?.small ? { ...smallestWords(facts.small), part: facts.part } : null;
   const wholeOnly = tooSmall !== null && tooSmall.part < 100;
+  const confirms = confirmKey(review);
   const start = useKeyboardStart(
     useContext(TypedLine),
     review.armed &&
       !review.changed &&
-      review.problem === null &&
+      (review.problem === null || review.sameAgain) &&
       !sessionFirst &&
       !tooSmall &&
       !facts?.sentBefore &&
       facts?.preview != null,
+    () => {
+      if (sessionFirst && !wholeOnly) return 'session first';
+      if (review.armed) return 'read first';
+      confirms.onClick();
+      return review.stage === 'idle' ? 'too early' : null;
+    },
   );
   useWhenSet(asked?.percent ?? null, reviewClose);
   const dismiss = () => {
     review.close();
+    setHeldWhy(null);
     asked?.onClose();
   };
 
@@ -1109,39 +1289,46 @@ export function CloseControl({
 
   const closeSaid = ({ intent }: LostClose, outcome: string) =>
     t('Close sent', { amount: shown(displayAmount(intent.amount)), asset: deskName(market?.baseAsset ?? position.symbol), outcome });
-  function endSaid(order: VenueOrder): string {
-    const part = partialEnd(order);
-    if (part) return v('Outcome part filled', part);
-    return order.status === 'filled' ? v('Outcome filled') : v('Read back', { status: word(v, 'status', order.status) });
-  }
-  const sentEnd = result && settled.find(({ close }) => close.intent.clientOrderKey === result.key);
+  const sentEnd = result && (result.end ?? ended.find(({ close }) => close.intent.clientOrderKey === result.key)?.order ?? null);
+  useWhenSet(sentEnd, (end) => setResult((was) => (was && was.key === result?.key ? { ...was, end } : was)));
+  /** What the row's own line says of a close without an answer. Once the venue has said what became of it, that stands. */
+  const saidNow = result && !sentEnd && (result.result.kind === 'unknown' || result.result.kind === 'waiting') ? result.key : null;
+  /** An earlier close that is known steps aside while this press says something, so that the row says one thing at a time. */
+  const thisPress = hold !== 'none' || reading || facts !== null || refused !== null;
 
   function holdSays() {
-    if (!byHold) return null;
-    if (review.stage === 'sending') return <p data-testid="venue-close-sending">{t('Hold sending')}</p>;
-    if (!press.held) return null;
-    if (reading) return <p data-testid="venue-close-reading">{t('Hold reading')}</p>;
-    if (!ready || needsLook) return null;
+    if (hold === 'sent') return <span data-testid="venue-close-sending">{t(pressedAgain ? 'Hold still sending' : 'Hold sending')}</span>;
+    if (!isHeld) return null;
+    if (reading) return <span data-testid="venue-close-reading">{t('Hold reading')}</span>;
+    const goingOut = review.shown ?? review.leaving;
+    if (!goingOut || needsLook || resized) return null;
     return (
-      <p data-testid="venue-close-holding" data-worst={ready.intent.price}>
+      <span data-testid="venue-close-holding" data-worst={goingOut.intent.price}>
         {t('Hold sends', {
-          side: word(v, 'side', ready.intent.side),
-          amount: shown(displayAmount(ready.intent.amount)),
-          asset: ready.asset,
-          price: `${displayAmount(ready.intent.price)} ${ready.quote}`,
+          side: word(v, 'side', goingOut.intent.side),
+          amount: shown(displayAmount(goingOut.intent.amount)),
+          asset: goingOut.asset,
+          price: `${displayAmount(goingOut.intent.price)} ${goingOut.quote}`,
         })}
-      </p>
+      </span>
     );
   }
   const holding = holdSays();
-  /** Beside the key and over the row, so that nothing in the table moves when it comes or goes. */
-  const tip = holding ?? (stopped ? <p data-testid="venue-close-let-go">{t('Hold stopped')}</p> : null);
-  /** How far the button is filled: while the figures can be read, while the last look runs, and full once the close is sent. */
-  const filled = review.stage === 'sending' ? 'sent' : review.stage === 'checking' ? 'check' : 'read';
+  /** Over the row, so that nothing in the table moves when it comes or goes. On a phone it would lie over the row's other keys: there it
+      does so only while the finger holds this one, and then stands where the field's own hint was. */
+  const tip = holding ?? (hold === 'stopped' ? <span data-testid="venue-close-let-go">{t('Hold stopped')}</span> : null);
+  const overRow = desktop || isHeld;
+  function fieldHint() {
+    if (part === null) return t('Close percent range');
+    if (desktop) return undefined;
+    return tip && !overRow ? <span role="status">{tip}</span> : t('Hold shares');
+  }
+  /** How far the button is filled: while the figures can be read, while the last look runs, and full once the close goes out. */
+  const filled = hold === 'sent' ? 'sent' : review.stage === 'idle' ? 'read' : 'check';
 
   const notes = (
     <>
-      {reading && !byHold && waiting === null ? (
+      {reading && !isHeld && waiting === null ? (
         <p className="lt-quiet" role="status" data-testid="venue-close-reading">
           {t('Close reading')}
         </p>
@@ -1161,20 +1348,20 @@ export function CloseControl({
           {t('Close unlisted', { symbol: deskName(position.symbol) })}
         </p>
       ) : null}
-      {result ? (
-        <CloseSays role="status" data-testid="venue-close-outcome">
+      {result && (saidNow !== null || !thisPress) ? (
+        <CloseSays of={result.key} role="status" data-testid="venue-close-outcome">
           {t('Close sent', {
             amount: shown(displayAmount(result.amount)),
             asset: result.asset,
-            outcome: sentEnd ? endSaid(sentEnd.order) : outcomeText(v, result.result),
+            outcome: sentEnd ? endSaid(v, sentEnd) : outcomeText(v, result.result),
           })}
         </CloseSays>
       ) : null}
-      {settled
-        .filter(({ close }) => close.intent.clientOrderKey !== saidNow)
+      {(thisPress ? [] : ended)
+        .filter(({ close }) => close.intent.clientOrderKey !== result?.key)
         .map(({ close, order }) => (
-          <CloseSays key={close.intent.clientOrderKey} role="status" data-testid="venue-close-settled">
-            {closeSaid(close, endSaid(order))}
+          <CloseSays key={close.intent.clientOrderKey} of={close.intent.clientOrderKey} role="status" data-testid="venue-close-settled">
+            {closeSaid(close, endSaid(v, order))}
           </CloseSays>
         ))}
       {lost
@@ -1192,8 +1379,8 @@ export function CloseControl({
                 owner={owner}
                 clientOrderId={one.clientOrderId}
                 onSettled={(order) => {
-                  if (!lostCloseSettled(owner, position, one)) return;
-                  setSettled((before) => [...before, { close: one, order }]);
+                  if (!lostCloseSettled(owner, position, one, order)) return;
+                  if (one.part === 100 && !asked) wholeClose.say(one.intent, order);
                   onDone();
                 }}
               />
@@ -1212,14 +1399,29 @@ export function CloseControl({
       closeButton={false}
     >
       <section className="lt-stack" data-testid="venue-close-review" {...start.review}>
-        {review.changed ? (
+        {review.changed || heldWhy ? (
           <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
-            {v('Review changed')}
+            {review.changed ? v('Review changed') : heldWhy}
           </p>
         ) : null}
         {review.problem ? (
           <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-problem">
             {review.problem}
+          </p>
+        ) : null}
+        <UnsentNote
+          why={wholeOnly && facts.grewFrom ? null : start.unsent}
+          confirm={t(wholeOnly ? 'Close whole instead' : 'Close confirm')}
+        />
+        {facts.grewFrom ? (
+          <p className="lt-callout" role="status" data-testid="venue-close-grew" data-from={facts.grewFrom}>
+            {t(facts.asked.part === 100 ? 'Close grew whole' : 'Close grew', {
+              from: shown(displayAmount(facts.grewFrom)),
+              to: shown(displayAmount(facts.position.size)),
+              size: shown(displayAmount(facts.intent.amount)),
+              percent: String(facts.asked.part),
+              base: facts.asset,
+            })}
           </p>
         ) : null}
         <dl className="lt-kv">
@@ -1260,7 +1462,7 @@ export function CloseControl({
             role="alert"
             data-testid="venue-close-too-small"
           >
-            {t(wholeOnly ? 'Close part small' : 'Close whole small', {
+            {t(wholeOnly ? (facts.grewFrom ? 'Close agreed small' : 'Close part small') : 'Close whole small', {
               size: shown(displayAmount(facts.intent.amount)),
               whole: shown(displayAmount(facts.position.size)),
               base: facts.asset,
@@ -1282,23 +1484,19 @@ export function CloseControl({
         )}
         <AsOfLine asOf={facts.preview ? facts.preview.asOf : facts.positionAsOf} />
         <p className="lt-quiet">{t('Close review note')}</p>
-        {wholeOnly ? null : <SessionFirst />}
+        {wholeOnly ? null : <SessionFirst box />}
         <div className="lt-actions">
           <Button tone="secondary" onClick={dismiss}>
             {v('Cancel')}
           </Button>
           {wholeOnly ? (
-            <Button tone="primary" disabled={review.stage !== 'idle'} onClick={() => closeAll(facts.market)}>
-              {t('Close whole instead')}
-            </Button>
+            facts.grewFrom ? null : (
+              <Button tone="primary" disabled={review.stage !== 'idle'} onClick={() => closeAll(facts.market)}>
+                {t('Close whole instead')}
+              </Button>
+            )
           ) : sessionFirst ? null : (
-            <Button
-              tone="primary"
-              busy={review.stage === 'checking' || review.stage === 'sending'}
-              disabled={!review.armed}
-              {...start.send}
-              onClick={() => void review.confirm()}
-            >
+            <Button tone="primary" {...confirms} {...start.send}>
               {t('Close confirm')}
             </Button>
           )}
@@ -1321,6 +1519,13 @@ export function CloseControl({
           >
             <section className="lt-stack" {...start.review}>
               {notes}
+              {refused && market && !reading ? (
+                <div className="lt-actions">
+                  <Button tone="secondary" onClick={reviewClose} data-testid="venue-close-again">
+                    {v('Try again')}
+                  </Button>
+                </div>
+              ) : null}
             </section>
           </Sheet>
         )}
@@ -1336,25 +1541,25 @@ export function CloseControl({
         value={percent}
         onChange={setPercent}
         aria-invalid={part === null || undefined}
-        hint={part === null ? t('Close percent range') : desktop ? undefined : t('Hold shares')}
+        hint={fieldHint()}
       />
       {/* Only words: it lies over the key for a moment before it is put in its place, and may not count there as something in front of it. */}
-      <Tooltip open={tip !== null} disableHoverablePopup>
+      <Tooltip open={tip !== null && overRow} disableHoverablePopup>
         <TooltipTrigger
           render={
             <Button
               tone="secondary"
               className="xd-hold"
               data-hold={holding === null || reading ? undefined : filled}
-              title={part === null ? undefined : t(holdSends ? 'Hold hint' : 'Hold hint other')}
-              disabled={market === null || part === null || (!press.held && (waiting !== null || reading)) || review.stage === 'sending'}
+              title={part === null ? undefined : t(!holdSends ? 'Hold hint other' : looksFirst ? 'Hold hint review' : 'Hold hint')}
+              disabled={market === null || part === null || (!isHeld && (waiting !== null || reading || review.stage === 'sending'))}
               {...press.keys}
             />
           }
         >
           {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
         </TooltipTrigger>
-        {tip === null ? null : (
+        {tip === null || !overRow ? null : (
           <TooltipContent role="status" className="xd-hold-tip" side={desktop ? 'inline-start' : 'top'}>
             {tip}
           </TooltipContent>

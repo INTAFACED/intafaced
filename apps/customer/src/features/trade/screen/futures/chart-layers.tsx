@@ -73,6 +73,7 @@ export function chartLayersOf(
               ticketPlace={draftPlace({ venue: status.venue, symbol: shown.symbol })}
               position={heldThere}
               openOrders={ordersNow}
+              account={{ positions: positionsNow, markets: perps }}
               basis={heldThere ? basisIn(heldThere, fillsNow, perps, status) : null}
               breakeven={(symbol) => void breakeven.run(symbol, 'chart')}
               breakevenBusy={breakeven.busy}

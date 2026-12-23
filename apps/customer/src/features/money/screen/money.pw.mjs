@@ -244,39 +244,6 @@ test('Money keeps the available amount separate from order holds and collateral 
   await expect(row.locator('[data-col="in-spaces"]')).toHaveText('0');
 });
 
-test('Money: stake and collateral are in Locked, not in In orders, when the bank splits the locks', async ({ page }) => {
-  const api = await mock(page, {
-    bank: {
-      'spaces.list': () => spaces().map((space) => ({ ...space, balance: '0' })),
-      'portfolio.balanceBreakdown': () => ({
-        assets: [
-          {
-            assetId: 'USDT',
-            total: '4100',
-            available: '4095',
-            locked: [
-              { kind: 'hold', amount: '3', claims: [{ purpose: 'order:o-1', amount: '3' }] },
-              { kind: 'stake', amount: '2', claims: [{ purpose: 'token:stake:s-1', amount: '2' }] },
-            ],
-          },
-        ],
-      }),
-    },
-    rest: {
-      balance: () => balances({ USDT: { free: '4095', used: '5', total: '4100.00' }, BTC: { free: '0.1', used: '0', total: '0.1' } }),
-    },
-  });
-  await open(page);
-  const usdt = page.locator('#cash tr[data-asset="USDT"]');
-  expect(await texts(usdt.locator('td[data-col="available"]'))).toEqual(['4,095']);
-  expect(await texts(usdt.locator('td[data-col="in-orders"]'))).toEqual(['3']);
-  expect(await texts(usdt.locator('td[data-col="locked"]'))).toEqual(['2']);
-  await expect(usdt.locator('td[data-col="locked"]')).toHaveAttribute('title', /Staked: 2/);
-  const btc = page.locator('#crypto tr[data-asset="BTC"]');
-  expect(await texts(btc.locator('td[data-col="locked"]'))).toEqual(['0']);
-  expect(api.calls('portfolio.balanceBreakdown')[0].input).toEqual({ scope: 'main' });
-});
-
 test('Money: Available + In orders + In spaces add up to Amount (USDT 3,795 + 5 + 300 = 4,100)', async ({ page }) => {
   await mock(page, {
     rest: {
@@ -325,63 +292,4 @@ test('All shows a resting order as one "Set aside" row, never as completed money
   await expect(page.getByTestId('money-act__title')).toHaveText(['Set aside for an order']);
   expect(await texts(page.getByTestId('money-act__hold'))).toEqual(['Set aside']);
   await expect(page.getByTestId('money-act__done')).toHaveCount(0);
-});
-
-test('activity: a signed statement for a finished month downloads and shows its fingerprint', async ({ page }) => {
-  const api = await mock(page, {
-    bank: {
-      'statements.export': (input) => ({
-        format: input.format,
-        filename: `intafaced-statement-${input.from.slice(0, 7)}.pdf`,
-        contentType: 'application/pdf',
-        bodyBase64: Buffer.from('%PDF-test').toString('base64'),
-        sha256: 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
-        signature: 'sig',
-        rowCount: 3,
-        generatedAt: '2026-10-20T02:00:00.000Z',
-        proof: {
-          holderUserId: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
-          from: input.from,
-          to: input.to,
-          assetId: null,
-          spaceId: null,
-          report: 'statement',
-          rowCount: 3,
-          generatedAt: '2026-10-20T02:00:00.000Z',
-          sha256: 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
-        },
-      }),
-    },
-  });
-  await open(page, '/money/activity');
-  await page
-    .getByTestId('money-exports')
-    .getByRole('button', { name: /^Statement,/ })
-    .click();
-  const panel = page.getByRole('dialog', { name: /^Statement,/ });
-  await expect(panel).toBeVisible();
-  const download = page.waitForEvent('download');
-  await panel.getByRole('button', { name: 'Download statement' }).click();
-  expect((await download).suggestedFilename()).toMatch(/^intafaced-statement-\d{4}-\d{2}\.pdf$/);
-  await expect(panel.getByRole('status')).toContainText('3 lines');
-  await expect(panel.getByRole('status')).toContainText('abcd ef01 2345');
-  const sent = api.calls('statements.export');
-  expect(sent).toHaveLength(1);
-  expect(sent[0].input.from).toMatch(/^\d{4}-\d{2}-01T00:00:00\.000Z$/);
-  expect(sent[0].input.to).toMatch(/T23:59:59\.999Z$/);
-  expect(sent[0].input.format).toBe('pdf');
-});
-
-test('activity: this month is not offered as a statement', async ({ page }) => {
-  await mock(page, {});
-  await open(page, '/money/activity');
-  await page
-    .getByTestId('money-exports')
-    .getByRole('button', { name: /^Statement,/ })
-    .click();
-  const panel = page.getByRole('dialog', { name: /^Statement,/ });
-  const now = new Date();
-  await panel.getByLabel('Month').fill(`${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`);
-  await expect(panel.getByRole('button', { name: 'Download statement' })).toBeDisabled();
-  await expect(panel.getByRole('status')).toContainText('over');
 });

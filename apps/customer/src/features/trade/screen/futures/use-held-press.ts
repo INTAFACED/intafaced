@@ -7,8 +7,6 @@ const TAP_MS = 250;
 const LOOK_MS = 50;
 
 export interface HeldPress {
-  /** True from the moment a press is longer than a tap until it is let go, leaves the button or is ended. */
-  readonly held: boolean;
   /** Whether it is held right now, looked up at this moment. Ask it last, in the same step as the send. */
   readonly holds: () => boolean;
   /** Ends it without letting go counting as anything: the work is done, or a person has to look first. */
@@ -55,13 +53,35 @@ function goesOn(event: Event, { button, pointerId, mouse }: Press): boolean {
  * Holding Close on a position sends it, or half of it, without a review, because that can only make the position smaller. Every other
  * way to move money keeps its one review.
  */
-export function useHeldPress({ onTap, onHold, onStop }: { onTap: () => void; onHold: () => void; onStop: () => void }): HeldPress {
+export function useHeldPress({
+  onTap,
+  onHold,
+  onStop,
+  onBusy,
+}: {
+  onTap: () => void;
+  onHold: () => void;
+  onStop: () => void;
+  /** Pressed while the button is disabled. That press stays without effect, also when the button is ready before it is let go. */
+  onBusy: () => void;
+}): HeldPress {
   const [press, setPress] = useState<object | null>(null);
   const [held, setHeld] = useState(false);
   const now = useRef<'up' | 'down' | 'held'>('up');
   const spent = useRef(false);
   const at = useRef<Press | null>(null);
   const mounted = useMounted();
+  /** Enter pressed the button and is still down. What opened may have taken the focus, and the key goes on pressing whatever has it. */
+  const [enterDown, setEnterDown] = useState(false);
+  useEventListener<KeyboardEvent>(
+    enterDown ? window : null,
+    ['keydown', 'keyup'],
+    (event) => {
+      if (event.type === 'keydown' && event.repeat) event.preventDefault();
+      else setEnterDown(false);
+    },
+    true,
+  );
   const to = (next: 'up' | 'down' | 'held') => {
     now.current = next;
     setPress(next === 'up' ? null : (was) => was ?? {});
@@ -106,7 +126,6 @@ export function useHeldPress({ onTap, onHold, onStop }: { onTap: () => void; onH
     { capture: true },
   );
   return {
-    held,
     holds: () => {
       look();
       return now.current === 'held';
@@ -115,10 +134,11 @@ export function useHeldPress({ onTap, onHold, onStop }: { onTap: () => void; onH
     keys: {
       onPointerDown: (event) => {
         const button = event.currentTarget;
-        spent.current = false;
-        // A browser hears a press on a disabled button too, and gives a finger that lands just beside a button to that button.
+        spent.current = button.disabled;
+        if (button.disabled) return onBusy();
+        // A browser gives a finger that lands just beside a button to that button.
         const down = { button, pointerId: event.pointerId, mouse: event.pointerType === 'mouse', x: event.clientX, y: event.clientY };
-        if (event.button !== 0 || !event.isPrimary || button.disabled || !isUnder(down)) return;
+        if (event.button !== 0 || !event.isPrimary || !isUnder(down)) return;
         at.current = down;
         button.setPointerCapture?.(event.pointerId);
         to('down');
@@ -126,6 +146,7 @@ export function useHeldPress({ onTap, onHold, onStop }: { onTap: () => void; onH
       onClick: (event) => {
         const afterHold = spent.current && event.detail !== 0;
         spent.current = false;
+        if (event.detail === 0) setEnterDown(true);
         if (!afterHold) onTap();
       },
     },

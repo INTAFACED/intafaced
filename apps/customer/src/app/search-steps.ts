@@ -21,18 +21,20 @@ export function mayBeginAnAsk(typed: string): boolean {
  */
 export function useStepsOnChart({
   on,
+  openedWith,
   typed,
   asks,
   market,
 }: {
   on: boolean;
+  /** The words that already stood here when the window opened, as long as nobody typed. */
+  openedWith: string | null;
   typed: string;
   asks: boolean;
   market: string | null;
-}): () => void {
-  const [openedWith] = useState(typed);
+}): { stepped: () => void; shown: string | null } {
   const [steppedIn, setSteppedIn] = useState<string | null>(null);
-  const [rested, setRested] = useState(typed);
+  const [rested, setRested] = useState<string | null>(null);
   useTimeout(() => setRested(typed), rested === typed ? null : TYPED_RESTS_MS, typed);
   const named = rested === typed && typed !== openedWith && !mayBeginAnAsk(typed);
   const [last, setLast] = useState<string | null>(null);
@@ -40,5 +42,5 @@ export function useStepsOnChart({
   const shown = on && !asks ? (names ?? last) : null;
   if (shown !== last) setLast(shown);
   usePreviewOnDesk(shown);
-  return () => setSteppedIn(typed);
+  return { stepped: () => setSteppedIn(typed), shown };
 }

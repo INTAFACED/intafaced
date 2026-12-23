@@ -58,6 +58,7 @@ const MARKETS = [perp('BTC', '90000', '0.001'), perp('ETH', '3000', '0.01'), { .
 
 const books: Record<string, { bid: string; ask: string }> = {};
 let held: unknown[] = [];
+let resting: unknown[] = [];
 let defaults = {};
 /** What the exchange says each market may open. A market that isn't here has no answer yet. */
 let rooms: Record<string, { margin: string; size: string }> = {};
@@ -89,6 +90,7 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   held = [];
+  resting = [];
   defaults = {};
   rooms = {};
   books['xyz:NVDA-PERP'] = { bid: '179', ask: '180' };
@@ -147,7 +149,7 @@ function show(symbol = 'BTC-PERP') {
         account={{
           balances: read([{ ...recorded.balances[0]!, asset: 'USDC-PERP', free: '1000' }]),
           positions: read(held),
-          openOrders: read([]),
+          openOrders: read(resting),
           fills: read([]),
         }}
         actions={{ run, resend: vi.fn() }}
@@ -156,7 +158,7 @@ function show(symbol = 'BTC-PERP') {
           bestPrices,
           markets: async () => ({ ok: true, data: { asOf: ASOF, value: MARKETS } }),
           positions: async () => ({ ok: true, data: { asOf: ASOF, value: held } }),
-          openOrders: async () => ({ ok: true, data: { asOf: ASOF, value: [] } }),
+          openOrders: async () => ({ ok: true, data: { asOf: ASOF, value: resting } }),
           protections: async () => ({ ok: true, data: { protections: [] } }),
         }}
         read={(_fn: unknown, key: string) => {
@@ -287,6 +289,48 @@ describe('a market we took off our list', () => {
     expect(key('Review short').disabled).toBe(false);
     await press('Review short');
     expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'sell', reduceOnly: true, amount: '0.02' });
+  });
+});
+
+describe('an order that adds to a position with a stop', () => {
+  const says = (within: ParentNode) => within.querySelector('[data-testid="stops-cover-after"]')?.textContent ?? null;
+  const stopFor = (remaining: string) => ({
+    ...recorded.orders.find((order) => order.trigger?.role === 'stop_loss')!,
+    symbol: 'BTC-PERP',
+    side: 'sell',
+    type: 'market',
+    amount: remaining,
+    remaining,
+    venueClientOrderId: '0xstop',
+    trigger: { role: 'stop_loss', price: '80000', source: 'mark', state: 'waiting', triggeredAt: null, failure: null },
+  });
+  const long = { symbol: 'BTC-PERP', side: 'long', size: '0.01', marginMode: 'isolated', liquidationPrice: { known: false } };
+
+  // Catches: a stop that keeps its size while the position grows, with nothing said before the yes; the row says it only afterwards.
+  it('says in the ticket and in its review what the stops then cover, and nothing where all of it is covered', async () => {
+    held = [long];
+    resting = [stopFor('0.01')];
+    show();
+    expect(says(host)).toBeNull();
+    await type(size(), '0.01');
+    expect(says(at('venue-ticket')!)).toBe('The stops cover 0.01 of 0.02. The rest has no stop.');
+    await press('Review long');
+    expect(says(review()!)).toBe('The stops cover 0.01 of 0.02. The rest has no stop.');
+    await press('Back', review()!);
+
+    await type(exit('stop_loss'), '80000');
+    expect(says(host)).toBeNull();
+    await press('Review long');
+    expect([review() !== null, says(review()!)]).toEqual([true, null]);
+    await press('Back', review()!);
+    await type(exit('stop_loss'), '');
+    expect(says(host)).not.toBeNull();
+    await press('Short');
+    expect(says(host)).toBeNull();
+    await press('Long');
+    resting = [stopFor('0.02')];
+    show();
+    expect(says(host)).toBeNull();
   });
 });
 
@@ -660,12 +704,22 @@ describe('a stop picked on the chart', () => {
   });
 
   // Catches: a size box that can't be typed in any more after a size came from a stop, not even in a cleared ticket.
-  it('with nothing typed it opens a trade sized from the risk, and one key or Clear makes the size box free again', async () => {
+  it('with nothing typed it opens a trade sized from the risk, and after Back a size can be typed over it right away', async () => {
     show();
     await pick('85000');
     expect(asked()).toMatchObject({ type: 'market', amount: '0.009' });
     await back();
-    expect([size().value, size().readOnly]).toEqual(['0.009', true]);
+    expect([size().value, size().readOnly]).toEqual(['0.009', false]);
+    // Looking into the box changes nothing: the next stop still sizes the trade from the risk.
+    await act(async () => (size().focus(), size().blur()));
+    await pick('80000');
+    expect(asked()).toMatchObject({ type: 'market', amount: '0.004' });
+    await back();
+    await type(size(), '0.02');
+    expect([size().value, exit('stop_loss').value]).toEqual(['0.02', '80000']);
+    await press('Clear');
+    await pick('85000');
+    await back();
     await press('Type my own size');
     expect([size().value, size().readOnly, exit('stop_loss').value]).toEqual(['0.009', false, '85000']);
     await press('Clear');
@@ -686,5 +740,24 @@ describe('a stop picked on the chart', () => {
     expect(asked()).toMatchObject({ type: 'market', amount: '0.009' });
     expect(line('risk-loss').textContent).toContain('50');
     expect(review()!.textContent).toContain('1% of your account value, 5,000 USDC, is 50 USDC.');
+  });
+
+  // Catches: a review that was closed coming back by itself, because what the account is worth was read once more.
+  it.each(['before', 'after'])('closed %s the account value for a changed risk was read, its review stays closed', async (when) => {
+    show();
+    await pick('85000');
+    const risk = () => document.querySelector<HTMLInputElement>('[data-testid="pointed-risk"]')!;
+    await type(risk(), '1%');
+    await act(async () => void risk().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+    const account = async (worth: string | null) => {
+      equity = worth;
+      show();
+      await act(async () => {});
+    };
+    if (when === 'after') await account('5000');
+    await back();
+    await account(null);
+    await account('5000');
+    expect(review()).toBeNull();
   });
 });

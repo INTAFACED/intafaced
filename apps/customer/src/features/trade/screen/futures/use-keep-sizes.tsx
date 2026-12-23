@@ -324,9 +324,9 @@ export function useKeepSizes({
       </p>
     );
   }
-  function resultOf({ position, market, intent }: KeepLeg): string {
+  function resultOf({ position, market, intent, average }: KeepLeg): string {
     const basis = fills && feeBasis(position, fills, market, status);
-    const net = basis && netAt(position, position.markPrice, basis, { size: intent.amount, before: '0' });
+    const net = basis && netAt(position, average ?? intent.price, basis, { size: intent.amount, before: '0' });
     return net === null ? t('Result unknown') : `${shown(signedText(fmtPrice(net, '0.01')))} ${market.quoteAsset}`;
   }
   const head = noteHead() ?? (changes.length > 0 ? headOf() : null);

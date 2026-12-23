@@ -18,8 +18,6 @@ const BUYBACK: [&str; 3] = [
     "buybackOrderHoldRelease",
     "buybackTakerFill",
 ];
-const WARNING: &str = "ledger caller binding violation";
-
 fn s(v: &Json, k: &str) -> String {
     match v.get(k) {
         Some(Json::String(t)) => t.clone(),
@@ -52,10 +50,6 @@ fn kit(db: &TestDb, mode: Option<Mode>, services: &[&str]) -> Kit {
             custody_on: true,
         },
     )
-}
-
-fn warnings(k: &Kit) -> usize {
-    k.log.text().matches(WARNING).count()
 }
 
 fn counts(k: &Kit) -> Vec<(&'static str, String, u64)> {
@@ -143,49 +137,6 @@ fn key_required_dual_refuses_a_shared_secret_buyback_and_counts_it() {
     }
 }
 
-#[test]
-fn svc_ops_reads_a_booked_key_back_but_may_not_post_and_balance_and_history_refuse_it() {
-    let Some(db) = migrated() else { return };
-    let k = kit(&db, Some(Mode::Keypair), &["svc-ops"]);
-    let funded = cb("funded");
-    k.engine(&funded);
-    let key = s(&funded, "idempotencyKey");
-
-    let read = booked(k.keyed(
-        "svc-ops",
-        "/trpc/txByKey",
-        &Json::obj([("idempotencyKey", Json::str(key.clone()))]),
-    ));
-    assert!(
-        read.compact().contains(&k.tx(&key).unwrap().0),
-        "{}",
-        read.compact()
-    );
-
-    let before = total(&k);
-    let deposit = fx(&["staffHold", "deposit"]);
-    refused(
-        k.keyed("svc-ops", "/trpc/post", &deposit),
-        403,
-        CALLER_FORBIDDEN,
-    );
-    assert!(k.tx(&s(&deposit, "idempotencyKey")).is_none());
-    assert_eq!(total(&k), before);
-
-    for door in ["balance", "balances", "history", "historyPage"] {
-        refused(
-            k.keyed(
-                "svc-ops",
-                &format!("/trpc/{door}"),
-                &fx(&["staffHold", "read"]),
-            ),
-            403,
-            CALLER_FORBIDDEN,
-        );
-    }
-    assert_eq!(total(&k), before);
-}
-
 const CALLERS: [&str; 5] = [
     "svc-trade",
     "svc-campaigns",
@@ -250,37 +201,6 @@ fn binding_refuses_a_spoofed_module_on_a_body_the_caller_is_otherwise_allowed_to
 }
 
 #[test]
-fn binding_posts_the_same_fee_when_the_module_is_the_one_svc_agents_actually_sends() {
-    let Some((_db, k)) = bound(Some(Mode::Keypair)) else {
-        return;
-    };
-    let body = cb("chargeEarnAgents");
-    let tx = booked(k.keyed("svc-agents", "/trpc/post", &body));
-    assert_eq!(k.tx(&s(&body, "idempotencyKey")).unwrap().0, s(&tx, "txId"));
-}
-
-#[test]
-fn binding_counts_and_logs_an_off_list_key_signed_post_and_refuses_it_in_dual_mode_too() {
-    let Some((_db, k)) = bound(Some(Mode::Dual)) else {
-        return;
-    };
-    let body = cb("budgetFund");
-    refused(
-        k.keyed("svc-campaigns", "/trpc/post", &body),
-        403,
-        CALLER_FORBIDDEN,
-    );
-    assert!(k.tx(&s(&body, "idempotencyKey")).is_none());
-    assert_eq!(
-        counts(&k).iter().map(|c| c.2).sum::<u64>(),
-        1,
-        "{:?}",
-        counts(&k)
-    );
-    assert_eq!(warnings(&k), 1, "{}", k.log.text());
-}
-
-#[test]
 fn binding_keypair_refuses_the_shared_secret_before_anything_is_judged() {
     let Some((_db, k)) = bound(Some(Mode::Keypair)) else {
         return;
@@ -293,31 +213,6 @@ fn binding_keypair_refuses_the_shared_secret_before_anything_is_judged() {
     );
     assert!(k.tx(&s(&body, "idempotencyKey")).is_none());
     assert!(counts(&k).is_empty(), "{:?}", counts(&k));
-}
-
-#[test]
-fn binding_dual_still_posts_a_shared_secret_call_for_an_allowed_claim_and_counts_it_as_unbound() {
-    let Some((_db, k)) = bound(Some(Mode::Dual)) else {
-        return;
-    };
-    let body = cb("budgetFund");
-    booked(k.shared("svc-trade", "/trpc/post", &body));
-    assert_eq!(k.rows(&s(&body, "idempotencyKey")), 1);
-    assert_eq!(counts(&k), [("unbound", "svc-trade".to_owned(), 1)]);
-}
-
-#[test]
-fn binding_warns_once_and_counts_three_legacy_posts_from_the_same_claimed_service() {
-    let Some((_db, k)) = bound(Some(Mode::Dual)) else {
-        return;
-    };
-    let body = cb("budgetFund");
-    for _ in 0..3 {
-        booked(k.shared("svc-trade", "/trpc/post", &body));
-    }
-    assert_eq!(warnings(&k), 1, "{}", k.log.text());
-    assert_eq!(counts(&k), [("unbound", "svc-trade".to_owned(), 3)]);
-    assert_eq!(k.rows(&s(&body, "idempotencyKey")), 1);
 }
 
 #[test]

@@ -17,28 +17,6 @@ pub struct TransferPosted {
     pub posted_at: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RequestCreated {
-    pub request_id: String,
-    pub payer_user_id: String,
-    pub payee_handle: String,
-    pub amount: String,
-    pub asset_id: String,
-    pub note: Option<String>,
-    pub expires_at: String,
-    pub sequence: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RequestPaid {
-    pub request_id: String,
-    pub payee_user_id: String,
-    pub payer_handle: String,
-    pub amount: String,
-    pub asset_id: String,
-    pub ledger_tx_id: String,
-}
-
 pub(crate) fn units(s: &str) -> usize {
     s.encode_utf16().count()
 }
@@ -114,56 +92,6 @@ impl Notices<'_> {
                 ("ledgerTxId", opt(n.ledger_tx_id.as_ref())),
                 ("partnerMoveId", opt(n.partner_move_id.as_ref())),
                 ("postedAt", Json::str(n.posted_at.clone())),
-            ]),
-            valid,
-        )
-    }
-
-    pub fn request_created(&self, n: &RequestCreated) -> Result<(), String> {
-        let valid = is_guid(&n.request_id)
-            && is_guid(&n.payer_user_id)
-            && between(&n.payee_handle, 32)
-            && amount_ok(&n.amount)
-            && asset_ok(&n.asset_id)
-            && n.note.as_deref().is_none_or(|t| units(t) <= 140)
-            && js_date(&n.expires_at).is_some()
-            && n.sequence >= 1;
-        self.publish(
-            "personalRequestCreated",
-            "intafaced.bank.personal_request.created",
-            &format!("pay.request_created:{}:{}", n.request_id, n.sequence),
-            Json::obj([
-                ("requestId", Json::str(n.request_id.clone())),
-                ("payerUserId", Json::str(n.payer_user_id.clone())),
-                ("payeeHandle", Json::str(n.payee_handle.clone())),
-                ("amount", Json::str(n.amount.clone())),
-                ("assetId", Json::str(n.asset_id.clone())),
-                ("note", opt(n.note.as_ref())),
-                ("expiresAt", Json::str(n.expires_at.clone())),
-                ("sequence", Json::int(n.sequence)),
-            ]),
-            valid,
-        )
-    }
-
-    pub fn request_paid(&self, n: &RequestPaid) -> Result<(), String> {
-        let valid = is_guid(&n.request_id)
-            && is_guid(&n.payee_user_id)
-            && between(&n.payer_handle, 32)
-            && amount_ok(&n.amount)
-            && asset_ok(&n.asset_id)
-            && between(&n.ledger_tx_id, 128);
-        self.publish(
-            "personalRequestSettled",
-            "intafaced.bank.personal_request.settled",
-            &format!("pay.request_paid:{}", n.request_id),
-            Json::obj([
-                ("requestId", Json::str(n.request_id.clone())),
-                ("payeeUserId", Json::str(n.payee_user_id.clone())),
-                ("payerHandle", Json::str(n.payer_handle.clone())),
-                ("amount", Json::str(n.amount.clone())),
-                ("assetId", Json::str(n.asset_id.clone())),
-                ("ledgerTxId", Json::str(n.ledger_tx_id.clone())),
             ]),
             valid,
         )

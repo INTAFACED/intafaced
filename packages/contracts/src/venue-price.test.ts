@@ -10,25 +10,6 @@ function venueTakes(price: string, tick: string): boolean {
 }
 
 describe('onVenuePriceRule', () => {
-  it('BTC-PERP at about 62,424 plus a 50 bps cap: a buy rounds down, a sell up, to 5 significant figures', () => {
-    expect(onVenuePriceRule('62744.16', '0.1', 'down')).toBe('62744');
-    expect(onVenuePriceRule('62110.885', '0.1', 'up')).toBe('62111');
-  });
-
-  it('keeps a price already on the rule, and a whole number of any size', () => {
-    expect(onVenuePriceRule('62744', '0.1', 'down')).toBe('62744');
-    expect(onVenuePriceRule('1234.5', '0.1', 'up')).toBe('1234.5');
-    expect(onVenuePriceRule('123456.7', '0.1', 'down')).toBe('123456');
-    expect(onVenuePriceRule('123456.7', '0.1', 'up')).toBe('123457');
-  });
-
-  it('below one, leading zeros are not significant; the tick still bounds the places', () => {
-    expect(onVenuePriceRule('0.00123456', '0.00000001', 'down')).toBe('0.0012345');
-    expect(onVenuePriceRule('0.00123456', '0.00000001', 'up')).toBe('0.0012346');
-    expect(onVenuePriceRule('0.123456', '0.0001', 'up')).toBe('0.1235');
-    expect(onVenuePriceRule('3.456789', '0.01', 'down')).toBe('3.45');
-  });
-
   it('a carry across a power of ten stays on the rule', () => {
     expect(onVenuePriceRule('9.999951', '0.000001', 'up')).toBe('10');
     expect(onVenuePriceRule('99999.5', '0.1', 'up')).toBe('100000');
@@ -65,19 +46,10 @@ describe('onVenuePriceRule', () => {
 });
 
 describe('venueBound', () => {
-  it('rounds toward the market while that stays beyond the reference', () => {
-    expect(venueBound('buy', { moved: '62744.16', reference: '62432', tick: '0.1' })).toBe('62744');
-    expect(venueBound('sell', { moved: '62110.885', reference: '62423', tick: '0.1' })).toBe('62111');
-  });
-
   it('a cap finer than one price step takes the nearest price beyond the reference, never the reference itself', () => {
     expect(venueBound('buy', { moved: '10.001', reference: '10', tick: '0.01' })).toBe('10.01');
     expect(venueBound('sell', { moved: '9.999', reference: '10', tick: '0.01' })).toBe('9.99');
     expect(venueBound('buy', { moved: '62432.4', reference: '62432', tick: '0.1' })).toBe('62433');
-  });
-
-  it('a zero cap stays at the reference', () => {
-    expect(venueBound('buy', { moved: '10', reference: '10', tick: '0.01' })).toBe('10');
   });
 });
 

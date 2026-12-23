@@ -3,11 +3,26 @@ import { num } from '../data/figures';
 import { isWholeTrade, type DeskAsk } from '../shared/desk-ask';
 import { parseAmount } from '../shared/money';
 import type { AnswerCopy } from './search-answer-copy';
-import { watchedPrice, type ActAsk, type Answer, type AnswerMarket, type AnswerRow, type AnswerWorld } from './search-answers';
+import {
+  stopElsewhere,
+  stopsElsewhere,
+  watchedPrice,
+  type ActAsk,
+  type Answer,
+  type AnswerMarket,
+  type AnswerRow,
+  type AnswerWorld,
+} from './search-answers';
 import type { WaitAsk } from './search-ask';
 
 const SAID_FRAME: Readonly<Record<WaitFrame, string>> = { '1h': 'the hour', '4h': '4 hours', '1d': 'the day' };
 const EXAMPLE_ACT = 'close half';
+const MOVE_STOP = 'move my stop to ';
+
+const stopsInTheWay = (coin: string, { markets, account }: AnswerWorld) =>
+  (account.positions ?? [])
+    .filter((p) => markets.some((one) => one.perp && one.symbol === p.symbol && one.coin.toLowerCase() === coin.toLowerCase()))
+    .flatMap((p) => stopsElsewhere(p, account));
 
 const tryRow = (text: string, t: AnswerCopy): AnswerRow => ({
   key: `try:${text}`,
@@ -19,7 +34,8 @@ const tryRow = (text: string, t: AnswerCopy): AnswerRow => ({
 });
 
 /** Sentences that finish what was typed. What is already there stays; a missing price is left to be typed. */
-export function waitExamples(ask: WaitAsk, { top, t }: AnswerWorld): AnswerRow[] {
+export function waitExamples(ask: WaitAsk, world: AnswerWorld): AnswerRow[] {
+  const { top, t } = world;
   const coin = (ask.coin ?? top[0] ?? 'BTC').toLowerCase();
   const closes = ask.closes || ask.crosses === null;
   const rest = ask.act && !ask.unread.length ? ask.rest : EXAMPLE_ACT;
@@ -28,7 +44,9 @@ export function waitExamples(ask: WaitAsk, { top, t }: AnswerWorld): AnswerRow[]
   const at = (crosses: 'above' | 'below', act: string) => tryRow(`${upTo(crosses)}${ask.price}, ${act}`, t);
   if (ask.closes && ask.crosses === null) return [at('below', rest), at('above', rest)];
   if (ask.act === null && !ask.unread.length)
-    return [EXAMPLE_ACT, 'move my stop to ', `buy ${coin} $50`].map((act) => at(ask.crosses ?? 'below', act));
+    return [EXAMPLE_ACT, ...(stopsInTheWay(coin, world).length ? [] : [MOVE_STOP]), `buy ${coin} $50`].map((act) =>
+      at(ask.crosses ?? 'below', act),
+    );
   return [at(ask.crosses ?? 'below', rest)];
 }
 
@@ -60,11 +78,19 @@ export function waits(ask: WaitAsk, world: AnswerWorld, answerNow: (ask: ActAsk,
   if (!ask.closes && already) return none(t('Wait already', { coin: market.coinName, price: num.price(last!) }));
   if (crosses === null) return none(t('Wait no price', { coin: market.coinName }));
   if (act === null) return halfTyped(t('Wait needs act'));
-  if (act.verb === 'stop' && act.price === null)
-    return none(t('Wait needs price'), waitExamples({ ...ask, rest: 'move my stop to ' }, world));
+  if (act.verb === 'stop' && act.price === null) {
+    const inTheWay = stopsInTheWay(act.coin ?? coin, world);
+    return inTheWay.length
+      ? none(stopElsewhere(inTheWay, t))
+      : none(t('Wait needs price'), waitExamples({ ...ask, rest: MOVE_STOP }, world));
+  }
   if (!world.signedIn) return none(t('Wait sign in'));
 
-  const everyPosition = act.verb === 'close' && act.coin === null && /\b(everything|positions)\b/.test(ask.rest);
+  /** "All" and "everything" are more than the coin on the screen, so that one is not taken for them. */
+  const everyPosition =
+    act.coin === null &&
+    ((/\b(?:all|everything)\b/.test(ask.rest) && (act.verb === 'close' || act.verb === 'sell')) ||
+      (/\bpositions\b/.test(ask.rest) && act.verb === 'close'));
   const inner = answerNow(
     {
       ...act,
@@ -113,9 +139,9 @@ export function waits(ask: WaitAsk, world: AnswerWorld, answerNow: (ask: ActAsk,
     }),
   );
   const now = last === null ? [] : [t('Price now', { coin: market.coinName, price: num.price(last) })];
-  const note =
-    frames.length > 1 ? t('Wait which candle') : rows.length > 1 ? (inner.note ?? t('Which order')) : [...now, t('Wait says')].join(' ');
-  return { rows, note, choose: rows.length > 1 };
+  const asks = rows.length > 1 || inner.choose;
+  const note = frames.length > 1 ? t('Wait which candle') : asks ? (inner.note ?? t('Which order')) : [...now, t('Wait says')].join(' ');
+  return { rows, note, choose: asks };
 }
 
 function whenWords(

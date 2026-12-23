@@ -17,22 +17,18 @@ use service_kit::approvals::{
 };
 use service_kit::edge;
 use service_kit::json::{self, Json};
-use service_kit::money::{Amount, format_amount, parse_amount};
+use service_kit::money::{Amount, parse_amount};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use service_kit::time::{Instant, js_date};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
-use svc_bank::earn::interest::DAYS_PER_YEAR;
 use svc_bank::earn::service::{self, DepositAsk, NewPool};
 use svc_bank::earn::{self, Deps, Position};
 use svc_bank::errors::Refusal;
 use svc_bank::partner::TestPartner;
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::router::Wiring as PartnerWiring;
-use svc_bank::spaces::ports::{
-    DirError, Directory, Ledger, LedgerAccount, LedgerBalance, LedgerTx, Lookup, Lookups,
-    PostFailure, TxEntry,
-};
+use svc_bank::spaces::ports::{DirError, Directory, Lookup, Lookups};
 use svc_bank::spaces::shared::Terms;
 use svc_bank::spaces::space::{self, Rules};
 use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
@@ -41,12 +37,11 @@ use svc_bank::transfers::ports::{
 };
 use svc_bank::transfers::{Approvals, Wiring as TransfersWiring};
 
-use support::TestDb;
+use support::{EmptyLedger, TestDb};
 
 const SECRET: &str = "a-bank-earn-db-edge-secret-long-enough-ok";
 const INTERNAL: &str = "a-bank-earn-db-internal-secret-long-enough";
 const CUSTOMER: &str = "11111111-1111-4111-8111-111111111111";
-const SAVER_B: &str = "22222222-2222-4222-8222-222222222222";
 const OPERATOR: &str = "77777777-7777-4777-8777-777777777777";
 const APPROVER: &str = "88888888-8888-4888-8888-888888888888";
 const PAYER: &str = "59999999-9999-4999-8999-999999999999";
@@ -77,359 +72,6 @@ fn plus(t: Instant, ms: i64) -> Instant {
 
 fn midnight(t: Instant) -> Instant {
     Instant(t.0.div_euclid(DAY) * DAY)
-}
-
-fn day(t: Instant) -> String {
-    t.iso()[..10].to_owned()
-}
-
-type Acct = (String, String, String, String, String);
-
-fn available(user: &str) -> Acct {
-    (
-        "user".into(),
-        user.into(),
-        "USDT".into(),
-        "available".into(),
-        String::new(),
-    )
-}
-
-fn stake(user: &str, asset: &str, position: &str) -> Acct {
-    (
-        "user".into(),
-        user.into(),
-        asset.into(),
-        "stake".into(),
-        format!("bank:earn:{position}"),
-    )
-}
-
-fn reserve(pool: &str, asset: &str) -> Acct {
-    (
-        "module".into(),
-        format!("bank:earn:{pool}"),
-        asset.into(),
-        "available".into(),
-        String::new(),
-    )
-}
-
-fn fees(asset: &str) -> Acct {
-    (
-        "house".into(),
-        "fees:bank".into(),
-        asset.into(),
-        "fees".into(),
-        String::new(),
-    )
-}
-
-fn acct(a: &LedgerAccount) -> Acct {
-    (
-        a.owner_type.to_owned(),
-        a.owner_id.clone(),
-        a.asset_id.clone(),
-        a.kind.to_owned(),
-        a.purpose.clone().unwrap_or_default(),
-    )
-}
-
-fn acct_id(a: &Acct) -> String {
-    format!("acct:{}:{}:{}:{}:{}", a.0, a.1, a.2, a.3, a.4)
-}
-
-#[derive(Clone, Copy)]
-enum Loss {
-    Unknown,
-    Coded,
-}
-
-#[derive(Default)]
-struct BookState {
-    balances: BTreeMap<Acct, Amount>,
-    journal: Vec<(String, String, LedgerTx)>,
-    lose_reply: Option<(String, Loss)>,
-    down: bool,
-    reads_down: bool,
-}
-
-#[derive(Clone, Default)]
-struct Book(Arc<Mutex<BookState>>);
-
-fn field(j: &Json, k: &str) -> String {
-    match j.get(k) {
-        Some(Json::String(v)) => v.clone(),
-        other => panic!("{k}: {other:?}"),
-    }
-}
-
-fn strict(j: &Json, keys: &[&str]) {
-    let Json::Object(f) = j else {
-        panic!("not an object: {}", j.compact())
-    };
-    let got: BTreeSet<&str> = f.iter().map(|(k, _)| k.as_str()).collect();
-    let want: BTreeSet<&str> = keys.iter().copied().collect();
-    assert_eq!(got, want, "{}", j.compact());
-}
-
-fn invalid(message: &str) -> PostFailure {
-    PostFailure::Coded {
-        code: "ledger.invalid_entry".to_owned(),
-        message: message.to_owned(),
-        attempts: 1,
-    }
-}
-
-fn positive(j: &Json, k: &str) -> Result<Amount, PostFailure> {
-    let raw = field(j, k);
-    let a = parse_amount(&raw).map_err(|e| invalid(&e))?;
-    if a <= Amount::ZERO {
-        return Err(invalid(&format!("{k} must be positive, got {raw}")));
-    }
-    Ok(a)
-}
-
-impl Book {
-    fn add(&self, a: Acct, amount: &str) {
-        *self.0.lock().unwrap().balances.entry(a).or_default() += amt(amount);
-    }
-    fn fund(&self, user: &str, amount: &str) {
-        self.add(available(user), amount);
-    }
-    fn fees(&self, amount: &str) {
-        self.add(fees("USDT"), amount);
-    }
-    fn of(&self, a: &Acct) -> Amount {
-        self.0
-            .lock()
-            .unwrap()
-            .balances
-            .get(a)
-            .copied()
-            .unwrap_or(Amount::ZERO)
-    }
-    fn main(&self, user: &str) -> String {
-        format_amount(self.of(&available(user)))
-    }
-    fn posts(&self, recipe: &str) -> usize {
-        self.0
-            .lock()
-            .unwrap()
-            .journal
-            .iter()
-            .filter(|(_, r, _)| r == recipe)
-            .count()
-    }
-    fn lose_reply(&self, prefix: &str, how: Loss) {
-        self.0.lock().unwrap().lose_reply = Some((prefix.to_owned(), how));
-    }
-    fn down(&self, down: bool) {
-        self.0.lock().unwrap().down = down;
-    }
-    fn total(&self) -> Amount {
-        self.0.lock().unwrap().balances.values().sum()
-    }
-    fn earn_deposit(&self, position: &str, pool: &str, user: &str, amount: &str) {
-        let input = Json::obj([
-            ("positionId", Json::str(position)),
-            ("poolId", Json::str(pool)),
-            ("userId", Json::str(user)),
-            ("assetId", Json::str("USDT")),
-            ("amount", Json::str(amount)),
-        ]);
-        self.post_recipe(
-            "earnDeposit",
-            &input,
-            &format!("bank.earn.deposit:{position}"),
-        )
-        .unwrap();
-    }
-}
-
-type Leg = (Acct, Acct, Amount);
-
-fn legs(recipe: &str, input: &Json) -> Result<(Vec<Leg>, String), PostFailure> {
-    Ok(match recipe {
-        "earnDeposit" | "earnWithdraw" => {
-            strict(
-                input,
-                &["positionId", "poolId", "userId", "assetId", "amount"],
-            );
-            let (pos, user, asset) = (
-                field(input, "positionId"),
-                field(input, "userId"),
-                field(input, "assetId"),
-            );
-            let a = positive(input, "amount")?;
-            let mut main = available(&user);
-            main.2.clone_from(&asset);
-            let pot = stake(&user, &asset, &pos);
-            if recipe == "earnDeposit" {
-                (vec![(main, pot, a)], format!("bank.earn.deposit:{pos}"))
-            } else {
-                (vec![(pot, main, a)], format!("bank.earn.withdraw:{pos}"))
-            }
-        }
-        "earnPoolFund" => {
-            strict(input, &["poolId", "fundingId", "assetId", "amount"]);
-            let (pool, funding, asset) = (
-                field(input, "poolId"),
-                field(input, "fundingId"),
-                field(input, "assetId"),
-            );
-            let a = positive(input, "amount")?;
-            (
-                vec![(fees(&asset), reserve(&pool, &asset), a)],
-                format!("bank.earn.fund:{pool}:{funding}"),
-            )
-        }
-        "earnInterest" => {
-            strict(input, &["poolId", "date", "assetId", "payouts"]);
-            let (pool, date, asset) = (
-                field(input, "poolId"),
-                field(input, "date"),
-                field(input, "assetId"),
-            );
-            if js_date(&format!("{date}T00:00:00.000Z")).map(day) != Some(date.clone()) {
-                return Err(invalid(&format!(
-                    "Accrual date must be YYYY-MM-DD, got \"{date}\""
-                )));
-            }
-            let Some(Json::Array(payouts)) = input.get("payouts") else {
-                panic!("payouts: {}", input.compact())
-            };
-            if payouts.is_empty() {
-                return Err(invalid(
-                    "An interest accrual with no recipients is not a transaction",
-                ));
-            }
-            let mut out = Vec::new();
-            for p in payouts {
-                strict(p, &["userId", "amount"]);
-                let mut main = available(&field(p, "userId"));
-                main.2.clone_from(&asset);
-                out.push((reserve(&pool, &asset), main, positive(p, "amount")?));
-            }
-            (out, format!("bank.interest:{pool}:{date}"))
-        }
-        other => panic!("the bank posts no {other} in slice earn"),
-    })
-}
-
-impl Ledger for Book {
-    fn balance(&self, a: &LedgerAccount) -> Result<Amount, String> {
-        if self.0.lock().unwrap().reads_down {
-            return Err("ledger down".to_owned());
-        }
-        Ok(self.of(&acct(a)))
-    }
-    fn balances(&self, owner_type: &str, owner: &str) -> Result<Vec<LedgerBalance>, String> {
-        let st = self.0.lock().unwrap();
-        if st.reads_down {
-            return Err("ledger down".to_owned());
-        }
-        Ok(st
-            .balances
-            .iter()
-            .filter(|(k, _)| k.0 == owner_type && k.1 == owner)
-            .map(|(k, v)| LedgerBalance {
-                asset_id: k.2.clone(),
-                kind: k.3.clone(),
-                purpose: k.4.clone(),
-                amount: *v,
-            })
-            .collect())
-    }
-    fn assets(&self) -> Result<Vec<Json>, String> {
-        Err("no registry".to_owned())
-    }
-    fn account_id(&self, a: &LedgerAccount) -> Result<String, String> {
-        Ok(acct_id(&acct(a)))
-    }
-    fn tx_by_id(&self, tx_id: &str) -> Result<Option<LedgerTx>, String> {
-        Ok(self
-            .0
-            .lock()
-            .unwrap()
-            .journal
-            .iter()
-            .find(|(_, _, t)| t.id == tx_id)
-            .map(|(_, _, t)| t.clone()))
-    }
-    fn tx_by_key(&self, key: &str) -> Result<Option<LedgerTx>, String> {
-        Ok(self
-            .0
-            .lock()
-            .unwrap()
-            .journal
-            .iter()
-            .find(|(k, _, _)| k == key)
-            .map(|(_, _, t)| t.clone()))
-    }
-    fn post_recipe(&self, recipe: &str, input: &Json, key: &str) -> Result<LedgerTx, PostFailure> {
-        let mut st = self.0.lock().unwrap();
-        if st.down {
-            return Err(PostFailure::Unknown("svc-ledger unreachable".to_owned()));
-        }
-        let (legs, want) = legs(recipe, input)?;
-        assert_eq!(key, want, "the recipe's own key");
-        if let Some((_, _, t)) = st.journal.iter().find(|(k, _, _)| k == key) {
-            return Ok(t.clone());
-        }
-        let mut staged = st.balances.clone();
-        for (from, to, a) in &legs {
-            *staged.entry(from.clone()).or_default() -= *a;
-            *staged.entry(to.clone()).or_default() += *a;
-        }
-        if let Some((short, held)) = staged.iter().find(|(_, v)| **v < Amount::ZERO) {
-            return Err(PostFailure::Coded {
-                code: "ledger.insufficient_funds".to_owned(),
-                message: format!("Insufficient {}: short {}", short.2, format_amount(-*held)),
-                attempts: 2,
-            });
-        }
-        st.balances = staged;
-        let mut entries = Vec::new();
-        for (from, to, a) in &legs {
-            entries.push(TxEntry {
-                account_id: acct_id(from),
-                asset_id: from.2.clone(),
-                direction: "credit".to_owned(),
-                amount: *a,
-            });
-            entries.push(TxEntry {
-                account_id: acct_id(to),
-                asset_id: to.2.clone(),
-                direction: "debit".to_owned(),
-                amount: *a,
-            });
-        }
-        let tx = LedgerTx {
-            key: String::new(),
-            id: format!("tx-{}", st.journal.len() + 1),
-            posted_at: now(),
-            entries,
-        };
-        st.journal
-            .push((key.to_owned(), recipe.to_owned(), tx.clone()));
-        if let Some((prefix, how)) = st.lose_reply.clone()
-            && key.starts_with(prefix.as_str())
-        {
-            st.lose_reply = None;
-            return Err(match how {
-                Loss::Unknown => {
-                    PostFailure::Unknown("receipt lost after ledger commit".to_owned())
-                }
-                Loss::Coded => PostFailure::Coded {
-                    code: "ledger.unavailable".to_owned(),
-                    message: "ledger unavailable".to_owned(),
-                    attempts: 1,
-                },
-            });
-        }
-        Ok(tx)
-    }
 }
 
 #[derive(Clone, Default)]
@@ -543,23 +185,18 @@ impl Freeze for Open {
 
 struct Owner {
     identity: bool,
-    custody: &'static str,
 }
 
 fn owner() -> Owner {
-    Owner {
-        identity: true,
-        custody: "on",
-    }
+    Owner { identity: true }
 }
 
 struct Bank {
     door: BankDoor,
     db: TestDb,
-    ledger: Book,
 }
 
-fn door_for(db: &TestDb, b: &Book, accounts: &Accounts, desk: &Desk, o: &Owner) -> BankDoor {
+fn door_for(db: &TestDb, accounts: &Accounts, desk: &Desk, o: &Owner) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
@@ -586,12 +223,11 @@ fn door_for(db: &TestDb, b: &Book, accounts: &Accounts, desk: &Desk, o: &Owner) 
     .with_partner(PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        custody_layer: o.custody.to_owned(),
         cash_legs: None,
         pay_in: None,
     })
     .with_spaces(SpacesWiring {
-        ledger: Box::new(b.clone()),
+        ledger: Box::new(EmptyLedger),
         directory: Box::new(NoPeople),
         lookups: Lookups::default(),
         rules: Rules {
@@ -608,17 +244,15 @@ fn door_for(db: &TestDb, b: &Book, accounts: &Accounts, desk: &Desk, o: &Owner) 
     .with_transfers(transfers)
     .with_earn(earn::Settings {
         native_asset_id: "IFC".to_owned(),
-        interest_accrual: true,
     })
 }
 
 fn bank_with(o: &Owner) -> Option<Bank> {
     let db = TestDb::new_migrated()?;
-    let ledger = Book::default();
     let accounts = Accounts::default();
     let desk = Desk::default();
-    let door = door_for(&db, &ledger, &accounts, &desk, o);
-    Some(Bank { door, db, ledger })
+    let door = door_for(&db, &accounts, &desk, o);
+    Some(Bank { door, db })
 }
 
 fn bank() -> Option<Bank> {
@@ -668,30 +302,42 @@ impl Bank {
         .unwrap()
         .id
     }
-    fn fund_reserve(&self, pool: &str, funding: &str, value: &str) {
-        self.ledger.fees(value);
-        self.ledger
-            .post_recipe(
-                "earnPoolFund",
-                &obj(&[
-                    ("poolId", Json::str(pool)),
-                    ("fundingId", Json::str(funding)),
-                    ("assetId", Json::str("USDT")),
-                    ("amount", Json::str(value)),
-                ]),
-                &format!("bank.earn.fund:{pool}:{funding}"),
+    /// A saving as it stood when one could still be opened.
+    fn saving(&self, pool: &str, user: &str, amount: &str, id: &str, opened: Instant) {
+        self.db
+            .client()
+            .execute(
+                "INSERT INTO bank.earn_positions \
+                   (id, pool_id, user_id, asset_id, principal, opened_at, matures_at, status) \
+                 SELECT $1::text::uuid, id, $3, asset_id, $4::text::numeric, $5::text::timestamptz, \
+                        $5::text::timestamptz + make_interval(days => term_days), 'active' \
+                   FROM bank.earn_pools WHERE id = $2::text::uuid",
+                &[&id, &pool, &user, &amount, &opened.iso()],
             )
             .unwrap();
     }
-    fn deposit(
-        &self,
-        pool: &str,
-        user: &str,
-        amount: &str,
-        position: &str,
-        at_: Option<Instant>,
-    ) -> Result<Position, Refusal> {
-        self.svc(at_, |d| {
+    /// A day of interest as it was recorded once paid.
+    fn paid_day(&self, pool: &str, date: &str, payouts: &[(&str, &str)]) {
+        let plan = Json::Array(
+            payouts
+                .iter()
+                .map(|(user, amount)| {
+                    obj(&[("userId", Json::str(*user)), ("amount", Json::str(*amount))])
+                })
+                .collect(),
+        );
+        self.db
+            .client()
+            .execute(
+                "INSERT INTO bank.interest_accruals \
+                   (pool_id, accrual_date, rate_bps, paid_amount, recipients, planned_payouts, ledger_tx_id) \
+                 VALUES ($1::text::uuid, $2::text::date, 3650, 1, 1, $3::text::jsonb, $4)",
+                &[&pool, &date, &plan.compact(), &format!("tx-{date}")],
+            )
+            .unwrap();
+    }
+    fn deposit(&self, pool: &str, user: &str, amount: &str, position: &str) -> Refusal {
+        self.svc(None, |d| {
             service::deposit(
                 d,
                 &DepositAsk {
@@ -702,20 +348,10 @@ impl Bank {
                 },
             )
         })
-    }
-    fn position(&self, id: &str) -> Position {
-        space::with(&self.db.store(), |c| service::position(c, id)).unwrap()
+        .unwrap_err()
     }
     fn withdraw(&self, id: &str, at_: Instant) -> Result<Position, Refusal> {
         self.svc(Some(at_), |d| service::withdraw(d, id, at_, false))
-    }
-    fn accrue(&self, pool: &str, at_: Instant) -> service::AccrualResult {
-        self.svc(None, |d| service::accrue(d, pool, at_, DAYS_PER_YEAR))
-            .unwrap()
-    }
-    fn resume(&self) -> Vec<service::Resumed> {
-        self.svc(None, |d| service::resume_pending(d, Some(10.0)))
-            .unwrap()
     }
     fn history(
         &self,
@@ -728,16 +364,13 @@ impl Bank {
             service::interest_history(c, user, pool, limit, before)
         })
     }
-    fn seeded(&self, pool: &str) {
-        for user in [CUSTOMER, SAVER_B, PAYER] {
-            self.ledger.fund(user, "2000");
-        }
-        self.fund_reserve(pool, "seed-1", "100");
-    }
 }
 
 fn code(r: &Refusal) -> String {
-    earn::code_of(r).map_or_else(|| earn::message_of(r), str::to_owned)
+    match r {
+        Refusal::Bank(e) => e.row.code.to_owned(),
+        other => panic!("{other:?}"),
+    }
 }
 
 fn person(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
@@ -947,279 +580,34 @@ fn new_pool(b: &Bank, t: &PoolTerms) {
     .unwrap();
 }
 
-const LEDGER_POSITION: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-
-const NOW: &str = "2026-06-01T12:00:00.000Z";
-
 #[test]
-fn a_lost_acknowledgement_keeps_the_claim_and_never_lets_a_changed_amount_become_the_record() {
+fn a_deposit_and_a_take_back_are_refused_and_leave_nothing_behind() {
     let Some(b) = bank() else { return };
-    b.ledger.fund(CUSTOMER, "1000");
-    let pool = b.create("flexible", "TEST", 100, None, "0");
-    let id = uuid();
-    b.ledger.lose_reply("bank.earn.deposit:", Loss::Unknown);
-    assert!(
-        b.deposit(&pool, CUSTOMER, "1000", &id, Some(at(NOW)))
-            .is_err()
-    );
-    assert_eq!(
-        b.count(&format!(
-            "SELECT count(*) FROM bank.earn_positions WHERE id = '{id}'"
-        )),
-        1
-    );
-
-    b.resume();
-    let _ = b.deposit(&pool, CUSTOMER, "500", &id, Some(at(NOW)));
-
-    assert_eq!(b.ledger.posts("earnDeposit"), 1);
-    assert_eq!(format_amount(b.position(&id).principal), "1000");
-}
-
-#[test]
-fn a_typed_transport_error_after_the_deposit_committed_keeps_the_claim_recovery_activates_it_once()
-{
-    let Some(b) = bank() else { return };
-    b.ledger.fund(CUSTOMER, "1000");
-    let pool = b.create("flexible", "TEST", 100, None, "0");
-    let id = uuid();
-    b.ledger.lose_reply("bank.earn.deposit:", Loss::Coded);
-    assert!(
-        b.deposit(&pool, CUSTOMER, "1000", &id, Some(at(NOW)))
-            .is_err()
-    );
-    assert_eq!(
-        b.count(&format!(
-            "SELECT count(*) FROM bank.earn_positions WHERE id = '{id}'"
-        )),
-        1
-    );
-
-    let resumed = b.resume();
-    assert_eq!(
-        resumed
-            .iter()
-            .find(|r| r.position_id == id)
-            .map(|r| r.outcome),
-        Some("completed")
-    );
-    let p = b.position(&id);
-    assert_eq!(
-        (p.status.as_str(), format_amount(p.principal).as_str()),
-        ("active", "1000")
-    );
-    assert_eq!(b.ledger.posts("earnDeposit"), 1);
-}
-
-#[test]
-fn a_lost_reply_on_withdraw_leaves_the_position_open_the_retry_closes_it_with_one_post() {
-    let Some(b) = bank() else { return };
-    b.ledger.fund(CUSTOMER, "1000");
-    let pool = b.create("flexible", "TEST", 100, None, "0");
-    let id = uuid();
-    b.deposit(&pool, CUSTOMER, "1000", &id, Some(at(NOW)))
-        .unwrap();
-    b.ledger.lose_reply("bank.earn.withdraw:", Loss::Unknown);
-    assert!(b.withdraw(&id, at(NOW)).is_err());
-    assert_eq!(b.position(&id).status, "active");
-
-    assert_eq!(b.withdraw(&id, at(NOW)).unwrap().status, "closed");
-    assert_eq!(b.ledger.posts("earnWithdraw"), 1);
-    assert_eq!(b.ledger.main(CUSTOMER), "1000");
-}
-
-fn pending_claim(b: &Bank, funded: &str, claimed: &str) -> String {
-    b.ledger.fund(CUSTOMER, funded);
-    let pool = b.create("flexible", &format!("TEST-{}", uuid()), 100, None, "0");
-    let id = uuid();
-    b.sql(&format!(
-        "INSERT INTO bank.earn_positions (id, pool_id, user_id, asset_id, principal, opened_at, matures_at, status) \
-         VALUES ('{id}', '{pool}', '{CUSTOMER}', 'USDT', {claimed}::numeric, '{NOW}', NULL, 'pending')"
-    ));
-    id
-}
-
-#[test]
-fn resume_pending_closes_the_claim_when_the_ledger_definitely_refuses_and_never_books_it_later() {
-    let Some(b) = bank() else { return };
-    let id = pending_claim(&b, "100", "1000");
-    let first = b.resume();
-    assert_eq!(first.len(), 1);
-    assert_eq!(
-        (first[0].position_id.as_str(), first[0].outcome),
-        (id.as_str(), "failed")
-    );
-    assert_eq!(
-        b.count(&format!(
-            "SELECT count(*) FROM bank.earn_positions WHERE id = '{id}'"
-        )),
-        0
-    );
-
-    b.ledger.fund(CUSTOMER, "5000");
-    assert!(b.resume().is_empty());
-    assert_eq!(b.ledger.posts("earnDeposit"), 0);
-}
-
-#[test]
-fn resume_pending_keeps_the_claim_pending_on_an_unknown_failure_which_may_have_committed() {
-    let Some(b) = bank() else { return };
-    let id = pending_claim(&b, "1000", "1000");
-    b.ledger.down(true);
-    let out = b.resume();
-    assert_eq!(out.len(), 1);
-    assert_eq!(
-        (out[0].position_id.as_str(), out[0].outcome),
-        (id.as_str(), "failed")
-    );
-    assert_eq!(
-        b.rows(&format!(
-            "SELECT status::text FROM bank.earn_positions WHERE id = '{id}'"
-        )),
-        vec![vec![Some("pending".to_owned())]]
-    );
-
-    b.ledger.down(false);
-    let again = b.resume();
-    assert_eq!(
-        (again[0].position_id.as_str(), again[0].outcome),
-        (id.as_str(), "completed")
-    );
-}
-
-#[test]
-fn with_the_custodial_layer_off_a_deposit_take_back_and_interest_refuse_before_the_ledger_is_asked()
-{
-    let Some(b) = bank_with(&Owner {
-        custody: "off",
-        ..owner()
-    }) else {
-        return;
-    };
     let pool = b.create("flexible", "TEST", 3650, None, "0");
-    b.fund_reserve(&pool, "seed-1", "10");
-    b.ledger.fund(CUSTOMER, "1000");
-    let id = uuid();
-    let refused = b.deposit(&pool, CUSTOMER, "1000", &id, None).unwrap_err();
-    assert_eq!(code(&refused), "bank.no_partner_bank");
-    assert_eq!(b.ledger.posts("earnDeposit"), 0);
     assert_eq!(
-        b.rows(&format!(
-            "SELECT status::text FROM bank.earn_positions WHERE id = '{id}'"
-        )),
-        vec![vec![Some("pending".to_owned())]]
+        code(&b.deposit(&pool, CUSTOMER, "1000", &uuid())),
+        "bank.no_partner_bank"
     );
     let answer = door_deposit(&b, CUSTOMER, &pool, &uuid(), "10");
     assert_eq!(answer.cause(), "bank.no_partner_bank");
+    assert_eq!(b.count("SELECT count(*) FROM bank.earn_positions"), 0);
 
-    b.sql(&format!(
-        "INSERT INTO bank.earn_positions (id, pool_id, user_id, asset_id, principal, opened_at, status) \
-         VALUES ('{LEDGER_POSITION}', '{pool}', '{CUSTOMER}', 'USDT', 1000, now() - interval '2 days', 'active')"
-    ));
-    b.ledger
-        .earn_deposit(LEDGER_POSITION, &pool, CUSTOMER, "1000");
+    let id = uuid();
+    b.saving(&pool, CUSTOMER, "1000", &id, plus(now(), -2 * DAY));
     assert_eq!(
-        code(&b.withdraw(LEDGER_POSITION, now()).unwrap_err()),
+        code(&b.withdraw(&id, now()).unwrap_err()),
         "bank.no_partner_bank"
     );
-    let accrued = b.svc(None, |d| service::accrue(d, &pool, now(), DAYS_PER_YEAR));
-    assert_eq!(code(&accrued.unwrap_err()), "bank.no_partner_bank");
     assert_eq!(
-        (
-            b.ledger.posts("earnWithdraw"),
-            b.ledger.posts("earnInterest")
-        ),
-        (0, 0)
+        withdraw_door(&b, CUSTOMER, &id, None).cause(),
+        "bank.no_partner_bank"
     );
-    assert_eq!(b.ledger.main(CUSTOMER), "0");
-}
-
-fn retry_pool(b: &Bank) -> String {
-    let pool = b.create("flexible", "USDT flex", 3650, None, "0");
-    b.ledger.fund(CUSTOMER, "5000");
-    pool
-}
-
-#[test]
-fn omit_position_id_refuses_bank_position_id_required_and_posts_nothing() {
-    let Some(b) = bank() else { return };
-    let pool = retry_pool(&b);
-    let r = b.deposit(&pool, CUSTOMER, "1000", "", None).unwrap_err();
-    assert_eq!(code(&r), "bank.position_id_required");
-    assert_eq!(b.ledger.posts("earnDeposit"), 0);
-}
-
-#[test]
-fn two_deposits_with_the_same_position_id_one_row_one_ledger_post() {
-    let Some(b) = bank() else { return };
-    let pool = retry_pool(&b);
-    let id = uuid();
-    let first = b.deposit(&pool, CUSTOMER, "1000", &id, None).unwrap();
-    let retry = b.deposit(&pool, CUSTOMER, "1000", &id, None).unwrap();
-    assert_eq!(
-        (retry.id.as_str(), first.id.as_str()),
-        (id.as_str(), id.as_str())
-    );
-    assert_eq!(b.ledger.posts("earnDeposit"), 1);
     assert_eq!(
         b.rows(&format!(
-            "SELECT id::text FROM bank.earn_positions WHERE pool_id = '{pool}' AND user_id = '{CUSTOMER}'"
+            "SELECT status::text FROM bank.earn_positions WHERE id = '{id}'"
         )),
-        vec![vec![Some(id)]]
+        vec![vec![Some("active".to_owned())]]
     );
-}
-
-#[test]
-fn timeout_after_stake_posts_retry_same_position_id_still_one_deposit() {
-    let Some(b) = bank() else { return };
-    let pool = retry_pool(&b);
-    let id = uuid();
-    b.ledger.lose_reply("bank.earn.deposit:", Loss::Unknown);
-    assert!(b.deposit(&pool, CUSTOMER, "1000", &id, None).is_err());
-    assert_eq!(b.ledger.posts("earnDeposit"), 1);
-    let retry = b.deposit(&pool, CUSTOMER, "1000", &id, None).unwrap();
-    assert_eq!(
-        (retry.status.as_str(), retry.id.as_str()),
-        ("active", id.as_str())
-    );
-    assert_eq!(b.ledger.posts("earnDeposit"), 1);
-}
-
-#[test]
-fn two_caller_position_ids_open_two_positions() {
-    let Some(b) = bank() else { return };
-    let pool = retry_pool(&b);
-    let (x, y) = (uuid(), uuid());
-    assert_eq!(b.deposit(&pool, CUSTOMER, "1000", &x, None).unwrap().id, x);
-    assert_eq!(b.deposit(&pool, CUSTOMER, "1000", &y, None).unwrap().id, y);
-    assert_eq!(b.ledger.posts("earnDeposit"), 2);
-}
-
-#[test]
-fn http_without_position_id_is_400() {
-    let Some(b) = bank() else { return };
-    let pool = retry_pool(&b);
-    let omitted = call(
-        &b,
-        CUSTOMER,
-        RW,
-        "earn.deposit",
-        &obj(&[("poolId", Json::str(pool)), ("amount", Json::str("1000"))]),
-    );
-    assert_eq!(omitted.0, 400, "{}", omitted.1.compact());
-    assert_eq!(b.ledger.posts("earnDeposit"), 0);
-}
-
-#[test]
-fn two_http_posts_with_the_same_position_id_are_one_stake() {
-    let Some(b) = bank() else { return };
-    let pool = retry_pool(&b);
-    let id = uuid();
-    let first = door_deposit(&b, CUSTOMER, &pool, &id, "1000").ok();
-    let retry = door_deposit(&b, CUSTOMER, &pool, &id, "1000").ok();
-    assert_eq!(s(&first, "positionId"), id);
-    assert_eq!(s(&retry, "positionId"), id);
-    assert_eq!(b.ledger.posts("earnDeposit"), 1);
 }
 
 #[test]
@@ -1260,49 +648,9 @@ fn earn_pools_refuses_by_name_when_no_yield_rate_is_configured() {
 }
 
 #[test]
-fn accrues_only_positions_open_before_the_utc_day_boundary() {
+fn a_deposit_under_the_minimum_is_refused_and_a_new_saving_waits_for_its_first_full_utc_day() {
     let Some(b) = bank() else { return };
-    let pool = b.create("flexible", "Configured USDT", 3650, None, "0");
-    b.fund_reserve(&pool, &format!("fund-{}", uuid()), "100");
-    b.ledger.fund(CUSTOMER, "1000");
-    b.deposit(
-        &pool,
-        CUSTOMER,
-        "1000",
-        &uuid(),
-        Some(at("2026-03-02T00:00:00.000Z")),
-    )
-    .unwrap();
-    let total = b.ledger.total();
-
-    let same = b.accrue(&pool, at("2026-03-02T23:59:59.999Z"));
-    assert_eq!(
-        (same.date.as_str(), same.paid, same.recipients),
-        ("2026-03-02", Amount::ZERO, 0)
-    );
-    assert!(!same.already_accrued);
-    assert_eq!(b.ledger.main(CUSTOMER), "0");
-
-    let next = b.accrue(&pool, at("2026-03-03T00:00:00.000Z"));
-    assert_eq!(
-        (next.date.as_str(), next.paid, next.recipients),
-        ("2026-03-03", amt("1"), 1)
-    );
-    assert!(!next.already_accrued);
-    assert_eq!(b.ledger.main(CUSTOMER), "1");
-    assert_eq!(b.ledger.total(), total);
-}
-
-fn accrual_pool(b: &Bank) -> String {
     let pool = b.create("flexible", "TEST accrual", 3650, None, "10");
-    b.seeded(&pool);
-    pool
-}
-
-#[test]
-fn a_deposit_under_the_minimum_is_refused_one_at_it_waits_for_its_first_full_utc_day() {
-    let Some(b) = bank() else { return };
-    let pool = accrual_pool(&b);
     assert_eq!(
         door_deposit(&b, CUSTOMER, &pool, &uuid(), "5").cause(),
         "bank.below_minimum"
@@ -1310,7 +658,7 @@ fn a_deposit_under_the_minimum_is_refused_one_at_it_waits_for_its_first_full_utc
     assert!(positions(&b, CUSTOMER, Some(&pool)).is_empty());
 
     let id = uuid();
-    door_deposit(&b, CUSTOMER, &pool, &id, "1000").ok();
+    b.saving(&pool, CUSTOMER, "1000", &id, now());
     let p = &positions(&b, CUSTOMER, Some(&pool))[0];
     assert_eq!((s(p, "id"), s(p, "accrual")), (id, "waiting".to_owned()));
     assert_eq!(
@@ -1320,111 +668,27 @@ fn a_deposit_under_the_minimum_is_refused_one_at_it_waits_for_its_first_full_utc
 }
 
 #[test]
-fn accrues_once_its_first_day_is_paid_and_that_day_pays_exactly_the_calculators_figure() {
+fn a_closed_pool_still_reads_accruing_and_a_saving_whose_day_rounds_to_nothing_says_so() {
     let Some(b) = bank() else { return };
-    let pool = accrual_pool(&b);
-    door_deposit(&b, CUSTOMER, &pool, &uuid(), "1000").ok();
-    let opened = &positions(&b, CUSTOMER, Some(&pool))[0];
-    let first = at(&s(opened, "accruesFrom"));
-    assert_eq!(format_amount(b.accrue(&pool, plus(first, HOUR)).paid), "1");
-    assert_eq!(
-        s(&positions(&b, CUSTOMER, Some(&pool))[0], "accrual"),
-        "accruing"
-    );
-    let history = call(
-        &b,
-        CUSTOMER,
-        RW,
-        "earn.interestHistory",
-        &obj(&[("poolId", Json::str(pool)), ("limit", Json::int(10))]),
-    )
-    .ok();
-    let days: Vec<(String, String)> = arr(history.get("days").unwrap())
-        .iter()
-        .map(|d| (s(d, "date"), s(d, "amount")))
-        .collect();
-    assert_eq!(days, vec![(day(first), "1".to_owned())]);
-}
-
-#[test]
-fn a_saving_opened_before_today_began_accrues_by_the_clock_alone() {
-    let Some(b) = bank() else { return };
-    let pool = accrual_pool(&b);
-    let yesterday = plus(now(), -DAY);
-    b.deposit(&pool, CUSTOMER, "20", &uuid(), Some(yesterday))
-        .unwrap();
-    let p = &positions(&b, CUSTOMER, None)[0];
-    assert_eq!(
-        (s(p, "accrual"), s(p, "accruesFrom")),
-        ("accruing".to_owned(), midnight(plus(yesterday, DAY)).iso())
-    );
-}
-
-#[test]
-fn a_day_paid_to_someone_else_or_to_the_same_person_before_this_saving_opened_does_not_start_it() {
-    let Some(b) = bank() else { return };
-    let pool = accrual_pool(&b);
-    let older = uuid();
-    door_deposit(&b, CUSTOMER, &pool, &older, "1000").ok();
-    door_deposit(&b, SAVER_B, &pool, &uuid(), "1000").ok();
-    b.accrue(&pool, plus(now(), 2 * DAY));
-    let newer = uuid();
-    door_deposit(&b, CUSTOMER, &pool, &newer, "1000").ok();
-    let mine: BTreeMap<String, String> = positions(&b, CUSTOMER, Some(&pool))
-        .iter()
-        .map(|p| (s(p, "id"), s(p, "accrual")))
-        .collect();
-    assert_eq!(
-        mine,
-        BTreeMap::from([
-            (older, "accruing".to_owned()),
-            (newer, "waiting".to_owned())
-        ])
-    );
-    assert_eq!(
-        s(&positions(&b, SAVER_B, Some(&pool))[0], "accrual"),
-        "accruing"
-    );
-}
-
-#[test]
-fn a_closed_pool_keeps_paying_the_savings_it_holds_and_a_saving_whose_day_rounds_to_nothing_says_so()
- {
-    let Some(b) = bank() else { return };
-    let pool = accrual_pool(&b);
+    let pool = b.create("flexible", "TEST accrual", 3650, None, "10");
     let dust = b.create("flexible", "TEST dust", 1, None, "0");
-    door_deposit(&b, CUSTOMER, &dust, &uuid(), "0.000000000000000001").ok();
-    b.deposit(&pool, CUSTOMER, "20", &uuid(), Some(plus(now(), -DAY)))
-        .unwrap();
-    let states: Vec<String> = positions(&b, CUSTOMER, Some(&dust))
-        .iter()
-        .map(|p| s(p, "accrual"))
-        .collect();
-    assert_eq!(states, vec!["below_unit"]);
+    let yesterday = plus(now(), -DAY);
+    b.saving(&dust, CUSTOMER, "0.000000000000000001", &uuid(), yesterday);
+    b.saving(&pool, CUSTOMER, "20", &uuid(), yesterday);
     b.sql(&format!(
         "UPDATE bank.earn_pools SET status = 'closed' WHERE id = '{pool}'"
     ));
-    let states: Vec<String> = positions(&b, CUSTOMER, Some(&pool))
-        .iter()
-        .map(|p| s(p, "accrual"))
-        .collect();
-    assert_eq!(states, vec!["accruing"]);
-    let r = b.accrue(&pool, now());
-    assert_eq!((format_amount(r.paid).as_str(), r.recipients), ("0.02", 1));
+    for (which, reads) in [(&dust, "below_unit"), (&pool, "accruing")] {
+        let states: Vec<String> = positions(&b, CUSTOMER, Some(which))
+            .iter()
+            .map(|p| s(p, "accrual"))
+            .collect();
+        assert_eq!(states, vec![reads]);
+    }
 }
 
 const OTHER: &str = "52222222-2222-4222-8222-222222222222";
 const OPENED: &str = "2026-03-01T09:00:00.000Z";
-
-fn march(n: i64) -> Instant {
-    plus(at("2026-03-01T12:00:00.000Z"), n * DAY)
-}
-
-fn instant_access(b: &Bank) -> String {
-    let pool = b.create("flexible", "Instant access TEST", 3650, None, "0");
-    b.fund_reserve(&pool, "seed-1", "10000");
-    pool
-}
 
 fn dates(h: &Json) -> Vec<String> {
     arr(h.get("days").unwrap())
@@ -1434,22 +698,14 @@ fn dates(h: &Json) -> Vec<String> {
 }
 
 #[test]
-fn interest_history_lists_each_paid_day_with_its_rate_and_payout_and_the_days_sum_to_what_the_ledger_paid()
- {
+fn interest_history_lists_each_paid_day_with_its_rate_and_payout_and_the_days_sum_to_the_total() {
     let Some(b) = bank() else { return };
-    let pool = instant_access(&b);
-    b.ledger.fund(CUSTOMER, "1000");
-    b.ledger.fund(OTHER, "500");
-    b.deposit(&pool, CUSTOMER, "1000", &uuid(), Some(at(OPENED)))
-        .unwrap();
-    b.deposit(&pool, OTHER, "500", &uuid(), Some(at(OPENED)))
-        .unwrap();
-    assert_eq!(b.ledger.main(CUSTOMER), "0");
-
-    for n in [1, 2, 3] {
-        b.accrue(&pool, march(n));
+    let pool = b.create("flexible", "Instant access TEST", 3650, None, "0");
+    b.saving(&pool, CUSTOMER, "1000", &uuid(), at(OPENED));
+    b.saving(&pool, OTHER, "500", &uuid(), at(OPENED));
+    for date in ["2026-03-02", "2026-03-03", "2026-03-04"] {
+        b.paid_day(&pool, date, &[(CUSTOMER, "1"), (OTHER, "0.5")]);
     }
-    b.accrue(&pool, march(3));
 
     let h = b.history(CUSTOMER, &pool, Some(50.0), None).unwrap();
     assert_eq!(dates(&h), vec!["2026-03-04", "2026-03-03", "2026-03-02"]);
@@ -1461,7 +717,6 @@ fn interest_history_lists_each_paid_day_with_its_rate_and_payout_and_the_days_su
         assert!(matches!(d.get("ledgerTxId"), Some(Json::String(_))));
     }
     assert_eq!(s(&h, "total"), "3");
-    assert_eq!(b.ledger.main(CUSTOMER), s(&h, "total"));
 
     let theirs = b.history(OTHER, &pool, Some(50.0), None).unwrap();
     let amounts: Vec<String> = arr(theirs.get("days").unwrap())
@@ -1493,11 +748,9 @@ fn interest_history_lists_each_paid_day_with_its_rate_and_payout_and_the_days_su
 #[test]
 fn a_day_planned_but_not_yet_posted_is_not_shown_as_paid() {
     let Some(b) = bank() else { return };
-    let pool = instant_access(&b);
-    b.ledger.fund(CUSTOMER, "1000");
-    b.deposit(&pool, CUSTOMER, "1000", &uuid(), Some(at(OPENED)))
-        .unwrap();
-    b.accrue(&pool, march(1));
+    let pool = b.create("flexible", "Instant access TEST", 3650, None, "0");
+    b.saving(&pool, CUSTOMER, "1000", &uuid(), at(OPENED));
+    b.paid_day(&pool, "2026-03-02", &[(CUSTOMER, "1")]);
     b.sql(&format!(
         "INSERT INTO bank.interest_accruals (pool_id, accrual_date, rate_bps, paid_amount, recipients, planned_payouts) \
          VALUES ('{pool}', '2026-03-03', 3650, 0, 0, '[{{\"userId\":\"{CUSTOMER}\",\"amount\":\"1\"}}]'::jsonb)"
@@ -1507,17 +760,14 @@ fn a_day_planned_but_not_yet_posted_is_not_shown_as_paid() {
         (dates(&h), s(&h, "total")),
         (vec!["2026-03-02".to_owned()], "1".to_owned())
     );
-    assert_eq!(b.ledger.main(CUSTOMER), "1");
 }
 
 #[test]
 fn a_paid_day_with_no_stored_plan_is_counted_as_not_itemised_never_guessed_into_a_total() {
     let Some(b) = bank() else { return };
-    let pool = instant_access(&b);
-    b.ledger.fund(CUSTOMER, "1000");
-    b.deposit(&pool, CUSTOMER, "1000", &uuid(), Some(at(OPENED)))
-        .unwrap();
-    b.accrue(&pool, march(1));
+    let pool = b.create("flexible", "Instant access TEST", 3650, None, "0");
+    b.saving(&pool, CUSTOMER, "1000", &uuid(), at(OPENED));
+    b.paid_day(&pool, "2026-03-02", &[(CUSTOMER, "1")]);
     b.sql(&format!(
         "INSERT INTO bank.interest_accruals (pool_id, accrual_date, rate_bps, paid_amount, recipients, ledger_tx_id) \
          VALUES ('{pool}', '2026-02-01', 3650, 5, 3, 'tx-before-0032')"
@@ -1537,7 +787,7 @@ fn a_paid_day_with_no_stored_plan_is_counted_as_not_itemised_never_guessed_into_
 fn interest_history_refuses_a_blank_page_size_and_an_unknown_pool_and_someone_with_no_position_sees_no_days()
  {
     let Some(b) = bank() else { return };
-    let pool = instant_access(&b);
+    let pool = b.create("flexible", "Instant access TEST", 3650, None, "0");
     assert_eq!(
         code(&b.history(CUSTOMER, &pool, None, None).unwrap_err()),
         "bank.earn_interest_list_limit_unset"
@@ -1566,26 +816,17 @@ fn a_position_shows_the_rate_its_pool_had_recorded_when_it_opened_and_one_pools_
         ..flexible()
     };
     new_pool(&b, &other);
-    b.ledger.fund(CUSTOMER, "100");
     let first = uuid();
-    b.deposit(&t.pool_id, CUSTOMER, "10", &first, None).unwrap();
+    b.saving(&t.pool_id, CUSTOMER, "10", &first, now());
     b.sql(&format!(
         "INSERT INTO bank.earn_rate_changes (pool_id, rate_bps, effective_at, reason) \
          VALUES ('{}', 7300, now(), 'TEST rate rise')",
         t.pool_id
     ));
     let second = uuid();
-    b.deposit(&t.pool_id, CUSTOMER, "10", &second, None)
-        .unwrap();
+    b.saving(&t.pool_id, CUSTOMER, "10", &second, plus(now(), 1000));
     let early = uuid();
-    b.deposit(
-        &other.pool_id,
-        CUSTOMER,
-        "10",
-        &early,
-        Some(plus(now(), -60_000)),
-    )
-    .unwrap();
+    b.saving(&other.pool_id, CUSTOMER, "10", &early, plus(now(), -60_000));
 
     let mut mine: Vec<(String, String)> = positions(&b, CUSTOMER, Some(&t.pool_id))
         .iter()
@@ -1634,28 +875,20 @@ fn the_rate_table_is_append_only_an_edit_or_a_delete_raises() {
     assert!(format!("{delete:?}").contains("append-only"), "{delete:?}");
 }
 
-fn open_staking(b: &Bank) -> String {
-    let t = staking();
-    new_pool(b, &t);
-    b.ledger.fund(CUSTOMER, "2000");
-    b.fund_reserve(&t.pool_id, "seed-1", "100");
-    t.pool_id
-}
-
 #[test]
-fn a_saving_that_unbonds_asks_first_waits_out_its_days_without_interest_and_is_paid_back_once() {
+fn a_saving_that_unbonds_asks_first_waits_out_its_days_and_nothing_pays_it_back_from_our_own_books()
+{
     let Some(b) = bank() else { return };
-    let pool = open_staking(&b);
+    let t = staking();
+    new_pool(&b, &t);
     let id = uuid();
-    b.deposit(&pool, CUSTOMER, "1000", &id, Some(plus(now(), -3 * DAY)))
-        .unwrap();
-    let before = b.ledger.main(CUSTOMER);
+    b.saving(&t.pool_id, CUSTOMER, "1000", &id, plus(now(), -3 * DAY));
     assert_eq!(
         withdraw_door(&b, CUSTOMER, &id, None).cause(),
         "bank.unbond_not_confirmed"
     );
     assert_eq!(
-        s(&positions(&b, CUSTOMER, Some(&pool))[0], "staking"),
+        s(&positions(&b, CUSTOMER, Some(&t.pool_id))[0], "staking"),
         "staked"
     );
 
@@ -1669,100 +902,60 @@ fn a_saving_that_unbonds_asks_first_waits_out_its_days_without_interest_and_is_p
         withdraw_door(&b, CUSTOMER, &id, None).cause(),
         "bank.position_unbonding"
     );
-    let later = b.accrue(&pool, plus(midnight(asked), DAY + HOUR));
-    assert_eq!((later.paid, later.recipients), (Amount::ZERO, 0));
-    assert_eq!(b.ledger.main(CUSTOMER), before);
 
     b.sql(&format!(
         "UPDATE bank.earn_positions SET unbonding_started_at = unbonding_started_at - interval '7 days 1 minute', \
          unbonds_at = unbonds_at - interval '7 days 1 minute' WHERE id = '{id}'"
     ));
-    let back = format_amount(amt(&before) + amt("1000"));
-    let paid = withdraw_door(&b, CUSTOMER, &id, None).ok();
-    assert_eq!(s(&paid, "status"), "closed");
-    assert_eq!(b.ledger.main(CUSTOMER), back);
     assert_eq!(
         withdraw_door(&b, CUSTOMER, &id, None).cause(),
-        "bank.position_closed"
+        "bank.no_partner_bank"
     );
-    assert_eq!(b.ledger.main(CUSTOMER), back);
-    assert!(positions(&b, CUSTOMER, Some(&pool)).is_empty());
+    assert_eq!(
+        b.rows(&format!(
+            "SELECT status::text FROM bank.earn_positions WHERE id = '{id}'"
+        )),
+        vec![vec![Some("active".to_owned())]]
+    );
 }
 
 #[test]
 fn a_closed_pool_refuses_a_deposit_with_bank_pool_closed_and_nothing_changes() {
     let Some(b) = bank() else { return };
-    let pool = open_staking(&b);
+    let t = staking();
+    new_pool(&b, &t);
     let held = uuid();
-    door_deposit(&b, CUSTOMER, &pool, &held, "100").ok();
-
+    b.saving(&t.pool_id, CUSTOMER, "100", &held, now());
     b.sql(&format!(
-        "UPDATE bank.earn_pools SET status = 'closed' WHERE id = '{pool}'"
+        "UPDATE bank.earn_pools SET status = 'closed' WHERE id = '{}'",
+        t.pool_id
     ));
-
-    let before = b.ledger.main(CUSTOMER);
     assert_eq!(
-        door_deposit(&b, CUSTOMER, &pool, &uuid(), "50").cause(),
+        door_deposit(&b, CUSTOMER, &t.pool_id, &uuid(), "50").cause(),
         "bank.pool_closed"
     );
-    let ids: Vec<String> = positions(&b, CUSTOMER, Some(&pool))
+    let ids: Vec<String> = positions(&b, CUSTOMER, Some(&t.pool_id))
         .iter()
         .map(|p| s(p, "id"))
         .collect();
     assert_eq!(ids, vec![held]);
-    assert_eq!(b.ledger.main(CUSTOMER), before);
-}
-
-#[test]
-fn a_saving_in_a_pool_without_unbonding_is_taken_back_at_once_with_or_without_the_flag() {
-    let Some(b) = bank() else { return };
-    open_staking(&b);
-    let plain = PoolTerms {
-        unbonding: None,
-        name: "TEST flexible",
-        ..staking()
-    };
-    new_pool(&b, &plain);
-    let id = uuid();
-    door_deposit(&b, CUSTOMER, &plain.pool_id, &id, "100").ok();
-    let p = &positions(&b, CUSTOMER, Some(&plain.pool_id))[0];
-    assert_eq!(
-        (s(p, "staking"), s(p, "unbondsAt")),
-        ("null".into(), "null".into())
-    );
-    assert_eq!(
-        withdraw_door(&b, CUSTOMER, &id, None).ok().compact(),
-        format!(r#"{{"positionId":"{id}","principal":"100","status":"closed","unbondsAt":null}}"#)
-    );
-}
-
-fn renew_pools(b: &Bank) -> (String, String) {
-    let fixed = b.create("fixed", "TEST 30 days", 3650, Some(TERM_DAYS), "10");
-    let flexible = b.create("flexible", "TEST flexible", 3650, None, "10");
-    b.seeded(&flexible);
-    (fixed, flexible)
-}
-
-fn fixed_saving(b: &Bank, pool: &str, user: &str, id: Option<&str>) -> (String, Instant) {
-    let id = id.map_or_else(uuid, str::to_owned);
-    let opened = door_deposit(b, user, pool, &id, "1000").ok();
-    (id, at(&s(&opened, "maturesAt")))
 }
 
 #[test]
 fn a_fixed_term_saving_shows_its_lock_date_refuses_an_early_take_back_with_the_date() {
     let Some(b) = bank() else { return };
-    let (fixed, _) = renew_pools(&b);
-    let (id, matures) = fixed_saving(&b, &fixed, CUSTOMER, None);
+    let fixed = b.create("fixed", "TEST 30 days", 3650, Some(TERM_DAYS), "10");
+    let id = uuid();
+    b.saving(&fixed, CUSTOMER, "1000", &id, now());
     let opened = &positions(&b, CUSTOMER, Some(&fixed))[0];
+    let matures = at(&s(opened, "maturesAt"));
     assert_eq!(
         (
             s(opened, "id"),
-            s(opened, "maturesAt"),
             s(opened, "autoRenew"),
             s(opened, "renewals")
         ),
-        (id.clone(), matures.iso(), "false".into(), "0".into())
+        (id.clone(), "false".into(), "0".into())
     );
     assert_eq!(matures.0 - at(&s(opened, "openedAt")).0, TERM_DAYS * DAY);
     let early = withdraw_door(&b, CUSTOMER, &id, None);
@@ -1773,50 +966,13 @@ fn a_fixed_term_saving_shows_its_lock_date_refuses_an_early_take_back_with_the_d
         early.message()
     );
 
-    let before = b.ledger.main(CUSTOMER);
     b.sql(&format!(
         "UPDATE bank.earn_positions SET opened_at = opened_at - interval '31 days', \
          matures_at = matures_at - interval '31 days' WHERE id = '{id}'"
     ));
-    let paid = withdraw_door(&b, CUSTOMER, &id, None).ok();
-    assert_eq!(s(&paid, "status"), "closed");
     assert_eq!(
-        b.ledger.main(CUSTOMER),
-        format_amount(amt(&before) + amt("1000"))
-    );
-}
-
-#[test]
-fn the_payout_schedule_is_daily_the_next_payout_is_the_savings_first_day_then_the_day_after_the_last_one_paid_closed_pool_or_not()
- {
-    let Some(b) = bank() else { return };
-    let (_, flexible) = renew_pools(&b);
-    door_deposit(&b, CUSTOMER, &flexible, &uuid(), "1000").ok();
-    let opened = &positions(&b, CUSTOMER, Some(&flexible))[0];
-    let first = at(&s(opened, "accruesFrom"));
-    assert_eq!(s(opened, "nextPayoutOn"), day(first));
-    b.accrue(&flexible, plus(first, HOUR));
-    assert!(b.accrue(&flexible, plus(first, 2 * HOUR)).already_accrued);
-    let paid = &positions(&b, CUSTOMER, Some(&flexible))[0];
-    assert_eq!(s(paid, "nextPayoutOn"), day(plus(first, DAY)));
-    let history = call(
-        &b,
-        CUSTOMER,
-        RW,
-        "earn.interestHistory",
-        &obj(&[
-            ("poolId", Json::str(flexible.clone())),
-            ("limit", Json::int(10)),
-        ]),
-    )
-    .ok();
-    assert_eq!(arr(history.get("days").unwrap()).len(), 1);
-    b.sql(&format!(
-        "UPDATE bank.earn_pools SET status = 'closed' WHERE id = '{flexible}'"
-    ));
-    assert_eq!(
-        s(&positions(&b, CUSTOMER, Some(&flexible))[0], "nextPayoutOn"),
-        day(plus(first, DAY))
+        withdraw_door(&b, CUSTOMER, &id, None).cause(),
+        "bank.no_partner_bank"
     );
 }
 
@@ -1824,7 +980,6 @@ fn the_payout_schedule_is_daily_the_next_payout_is_the_savings_first_day_then_th
 fn a_supply_pause_refuses_earn_deposit_a_borrow_only_pause_does_not() {
     let Some(b) = bank() else { return };
     let pool = b.create("flexible", "TEST cash", 100, None, "0");
-    b.ledger.fund(CUSTOMER, "10");
     b.sql(
         "INSERT INTO bank.asset_pauses (asset_id, borrow_paused, supply_paused, revision, reason, approved_by) \
          VALUES ('USDT', false, true, 1, 'TEST supply pause', 'TEST')",
@@ -1838,6 +993,8 @@ fn a_supply_pause_refuses_earn_deposit_a_borrow_only_pause_does_not() {
     b.sql(
         "UPDATE bank.asset_pauses SET borrow_paused = true, supply_paused = false, revision = 2 WHERE asset_id = 'USDT'",
     );
-    let opened = door_deposit(&b, CUSTOMER, &pool, &uuid(), "1").ok();
-    assert_ne!(s(&opened, "positionId"), "null");
+    assert_eq!(
+        door_deposit(&b, CUSTOMER, &pool, &uuid(), "1").cause(),
+        "bank.no_partner_bank"
+    );
 }

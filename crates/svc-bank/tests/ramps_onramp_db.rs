@@ -26,11 +26,7 @@
 //!   `onramp-sim`, `pay-fiat-adapter`, `ramp-partner-book` unit suites, whose functions are pure and not doors.
 //! - `ramps/ramp-kind-crypto`: the fiat refusals. Left: its direct-insert table checks (the migration's).
 //!
-//! Added for the Rust port's money path: a credit whose ledger answer is lost after booking, one svc-ledger refuses,
-//! and one with the custodial layer off.
-//!
-//! The ledger is a stand-in that books `deposit` once per business key, can refuse with svc-ledger's code, or loses its
-//! answer after booking. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
+//! Our own ledger is empty and posts nothing here. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -69,16 +65,13 @@ use svc_bank::ramps::onramp::ports::{
 };
 use svc_bank::ramps::onramp::{Wiring as OnrampWiring, add_money, sim};
 use svc_bank::ramps::{Settings as RampSettings, Wiring as RampsWiring};
-use svc_bank::spaces::ports::{
-    DirError, Directory, Ledger, LedgerAccount, LedgerBalance, LedgerTx, Lookup, Lookups,
-    PostFailure,
-};
+use svc_bank::spaces::ports::{DirError, Directory, Lookup, Lookups};
 use svc_bank::spaces::shared::Terms;
 use svc_bank::spaces::space::Rules;
 use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
 use svc_bank::transfers::{Approvals, Wiring as TransfersWiring};
 
-use support::TestDb;
+use support::{EmptyLedger, TestDb};
 
 const SECRET: &str = "a-bank-ramps-onramp-db-edge-secret-long-ok";
 const INTERNAL: &str = "a-bank-ramps-onramp-db-internal-secret-ok";
@@ -103,86 +96,6 @@ fn now_ms() -> i64 {
 
 fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
-}
-
-#[derive(Default)]
-struct BookState {
-    booked: Vec<(String, String, Json)>,
-    available: BTreeMap<(String, String), Amount>,
-    refuse: Option<String>,
-    lose_next: bool,
-    asked: usize,
-}
-
-#[derive(Clone, Default)]
-struct Book(Arc<Mutex<BookState>>);
-
-impl Book {
-    fn journal(&self) -> Vec<(String, String, Json)> {
-        self.0.lock().unwrap().booked.clone()
-    }
-    fn available(&self, user: &str) -> Amount {
-        self.0
-            .lock()
-            .unwrap()
-            .available
-            .get(&(user.to_owned(), "USDT".to_owned()))
-            .copied()
-            .unwrap_or(Amount::ZERO)
-    }
-}
-
-impl Ledger for Book {
-    fn balance(&self, a: &LedgerAccount) -> Result<Amount, String> {
-        Ok(self
-            .0
-            .lock()
-            .unwrap()
-            .available
-            .get(&(a.owner_id.clone(), a.asset_id.clone()))
-            .copied()
-            .unwrap_or(Amount::ZERO))
-    }
-    fn balances(&self, _t: &str, _o: &str) -> Result<Vec<LedgerBalance>, String> {
-        Ok(Vec::new())
-    }
-    fn assets(&self) -> Result<Vec<Json>, String> {
-        Ok(Vec::new())
-    }
-    fn post_recipe(&self, recipe: &str, input: &Json, key: &str) -> Result<LedgerTx, PostFailure> {
-        let mut st = self.0.lock().unwrap();
-        st.asked += 1;
-        if let Some(code) = st.refuse.clone() {
-            return Err(PostFailure::Coded {
-                code,
-                message: "svc-ledger refused the post".to_owned(),
-                attempts: 1,
-            });
-        }
-        let n = st.booked.iter().position(|(_, k, _)| k == key);
-        let id = match n {
-            Some(i) => format!("tx-{i}"),
-            None => {
-                assert_eq!(recipe, "deposit");
-                let user = s(input, "userId");
-                let asset = s(input, "assetId");
-                let amount = amt(&s(input, "amount"));
-                *st.available.entry((user, asset)).or_default() += amount;
-                st.booked
-                    .push((recipe.to_owned(), key.to_owned(), input.clone()));
-                format!("tx-{}", st.booked.len() - 1)
-            }
-        };
-        if std::mem::take(&mut st.lose_next) {
-            return Err(PostFailure::Unknown("reply lost after commit".to_owned()));
-        }
-        Ok(LedgerTx {
-            id,
-            key: key.to_owned(),
-            posted_at: door::system_now(),
-            entries: Vec::new(),
-        })
-    }
 }
 
 struct TestQuotes;
@@ -334,13 +247,11 @@ struct Opts {
     stand_in: Option<sim::OnrampSim>,
     payin: Option<PayinSim>,
     partner: Option<TestPartner>,
-    custody_off: bool,
     sanctions: Option<&'static str>,
 }
 
 struct Bank {
     db: TestDb,
-    ledger: Book,
     desk: Desk,
 }
 
@@ -427,12 +338,11 @@ impl Bank {
         .with_partner(PartnerWiring {
             partner: o.partner,
             freeze: Box::new(Open),
-            custody_layer: if o.custody_off { "off" } else { "on" }.to_owned(),
             cash_legs: None,
             pay_in: None,
         })
         .with_spaces(SpacesWiring {
-            ledger: Box::new(self.ledger.clone()),
+            ledger: Box::new(EmptyLedger),
             directory: Box::new(NoPeople),
             lookups: Lookups::default(),
             rules: Rules {
@@ -471,7 +381,6 @@ fn bank() -> Option<Bank> {
     let db = TestDb::new_migrated()?;
     Some(Bank {
         db,
-        ledger: Book::default(),
         desk: Desk::default(),
     })
 }
@@ -902,22 +811,6 @@ fn with_a_rate_source_each_way_has_its_own_quote_a_blank_estimate_stays_blank_an
     );
 }
 
-#[test]
-fn a_bad_amount_or_country_refuses_the_whole_read_rather_than_reading_as_a_rail_problem() {
-    let Some(b) = bank() else { return };
-    let door = b.door(Opts::default());
-    for (amount, country) in [("0", "de"), ("20", "DEU")] {
-        let a = call(
-            &door,
-            ADA,
-            CUSTOMER,
-            "addMoney.methods",
-            &obj(&ask(amount, country)),
-        );
-        assert_ne!(a.0, 200, "{}", a.1.compact());
-    }
-}
-
 fn sim30() -> Opts {
     Opts {
         stand_in: Some(rates(30, &[("NL", "bank_transfer")])),
@@ -954,62 +847,6 @@ fn prices_only_what_it_lists_labelled_test_and_leaves_every_other_way_to_pay_ref
     assert!(de.iter().all(|m| s(m, "quote") == "null"
         && s(m, "blocker") == "bank.fiat_ramp_socket"
         && s(m, "standIn") == "null"));
-}
-
-#[test]
-fn a_quote_accepted_after_it_ran_out_is_refused_keeps_nothing_and_posts_nothing() {
-    let Some(b) = bank() else { return };
-    let door = b.door(sim30());
-    let q = quote_id(&methods(&door, ADA, "20", "nl"), "bank_transfer");
-    b.sql(&format!(
-        "UPDATE bank.ramp_onramp_quotes SET expires_at = now() - interval '1 second' WHERE id = '{q}'"
-    ));
-    let a = start(
-        &door,
-        ADA,
-        &with(
-            ask("20", "nl"),
-            &[
-                ("requestId", Json::str(uuid())),
-                ("method", Json::str("bank_transfer")),
-                ("quoteId", Json::str(q)),
-            ],
-        ),
-    );
-    assert_eq!(a.cause(), "bank.onramp_quote_expired");
-    assert!(requests(&door, ADA).is_empty());
-    assert!(b.ledger.journal().is_empty());
-}
-
-#[test]
-fn a_quote_accepted_in_time_still_ends_with_no_partner_to_pay_refused_with_the_rail_kept_once_nothing_posted()
- {
-    let Some(b) = bank() else { return };
-    let door = b.door(sim30());
-    let q = quote_id(&methods(&door, ADA, "20", "nl"), "bank_transfer");
-    let row = start(
-        &door,
-        ADA,
-        &with(
-            ask("20", "nl"),
-            &[
-                ("requestId", Json::str(uuid())),
-                ("method", Json::str("bank_transfer")),
-                ("quoteId", Json::str(q)),
-            ],
-        ),
-    )
-    .ok();
-    matches(
-        &row,
-        &obj(&[
-            ("status", Json::str("refused")),
-            ("rail", Json::str("rail.bank")),
-            ("refusalCode", Json::str("bank.fiat_ramp_socket")),
-            ("onramp", Json::Null),
-        ]),
-    );
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -1057,7 +894,6 @@ fn with_no_partner_is_refused_with_the_rail_and_kept_once_and_posts_nothing() {
     .ok();
     assert_eq!(again, first);
     assert_eq!(requests(&door, ADA), vec![first]);
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -1136,7 +972,6 @@ fn opens_with_the_partner_bank_details_for_a_bank_transfer_a_hosted_page_for_pay
         .map(|r| s(r, "method"))
         .collect();
     assert_eq!(ms, ["pay_by_bank", "bank_transfer"]);
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -1161,7 +996,6 @@ fn an_accepted_quote_that_has_expired_is_refused_and_keeps_nothing() {
     );
     assert_eq!(a.cause(), "bank.onramp_quote_expired");
     assert!(requests(&door, ADA).is_empty());
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -1236,7 +1070,6 @@ fn an_accepted_quote_must_be_the_callers_own_and_on_the_requests_terms_otherwise
     assert_eq!(stolen.cause(), "bank.onramp_quote_missing");
     assert_eq!(b.count("SELECT count(*) FROM bank.add_money_requests"), 0);
     assert!(pay.opened().is_empty());
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -1300,7 +1133,6 @@ fn is_kept_before_the_partner_is_called_a_failed_call_leaves_it_opening_in_the_l
     );
     assert_eq!(start(&door, ADA, &input).ok(), opened);
     assert_eq!(pay.opened(), vec![id]);
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -1395,54 +1227,6 @@ fn a_partner_that_answers_with_a_broken_instruction_leaves_the_request_opening_n
 }
 
 #[test]
-fn labels_the_way_it_opens_and_opens_it_with_the_page_the_partner_answered_posting_nothing() {
-    let Some(b) = bank() else { return };
-    let door = b.door(stack());
-    let (quote, request) = opened(&door, ADA);
-    let ms = methods(&door, ADA, "12.345678", "NL");
-    matches(
-        method(&ms, "pay_by_bank"),
-        &obj(&[
-            ("standIn", Json::str("TEST add-money stand-in")),
-            ("payStandIn", Json::str("TEST pay-in stand-in")),
-        ]),
-    );
-    assert_eq!(s(method(&ms, "bank_transfer"), "payStandIn"), "null");
-    matches(
-        &quote,
-        &obj(&[
-            ("amount", Json::str("12.345678")),
-            ("payAmount", Json::str("25.691356")),
-            ("payCurrency", Json::str("EUR")),
-        ]),
-    );
-    let id = s(&request, "requestId");
-    matches(
-        &request,
-        &obj(&[
-            ("status", Json::str("opened")),
-            ("pendingAt", Json::Null),
-            ("creditedAt", Json::Null),
-            ("creditedAmount", Json::Null),
-            (
-                "onramp",
-                obj(&[
-                    ("partnerRail", Json::str(payin::PAYIN_SIM_RAIL)),
-                    (
-                        "hostedUrl",
-                        Json::str(format!("http://127.0.0.1:14999/test/payin-sim/pay/{id}")),
-                    ),
-                    ("amount", Json::str("12.345678")),
-                    ("payAmount", Json::str("25.691356")),
-                ]),
-            ),
-        ]),
-    );
-    assert_ne!(s(&request, "openedAt"), "null");
-    assert!(b.ledger.journal().is_empty());
-}
-
-#[test]
 fn a_bank_transfer_it_does_not_open_still_ends_with_no_partner_refused_with_the_rail_nothing_posted()
  {
     let Some(b) = bank() else { return };
@@ -1469,7 +1253,6 @@ fn a_bank_transfer_it_does_not_open_still_ends_with_no_partner_refused_with_the_
             ("onramp", Json::Null),
         ]),
     );
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -1524,57 +1307,23 @@ fn approved_on_the_page_is_pending_and_sends_the_payer_back_approving_again_chan
     let (status, page) = send(&door, "GET", &format!("/test/payin-sim/pay/{id}"), "", &[]);
     assert_eq!(status, 200);
     assert!(page.contains("This payment is already approved."), "{page}");
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
-fn paid_credits_the_quote_receive_amount_exactly_once_through_the_deposit_recipe_from_its_rail() {
+fn paid_with_no_partner_bank_credits_nothing_and_leaves_the_request_as_it_was() {
     let Some(b) = bank() else { return };
     let door = b.door(stack());
     let (quote, request) = opened(&door, ADA);
     let id = s(&request, "requestId");
     approve(&door, &id);
-    let pay = s(&quote, "payAmount");
-    let first = paid(&door, &id, &pay, "EUR", None).body();
-    matches(
-        &first,
-        &obj(&[
-            ("status", Json::str("credited")),
-            ("creditedAmount", Json::str(s(&quote, "amount"))),
-        ]),
-    );
-    for at in ["createdAt", "openedAt", "pendingAt", "creditedAt"] {
-        assert_ne!(s(&first, at), "null");
+    for _ in 0..2 {
+        assert_eq!(
+            paid(&door, &id, &s(&quote, "payAmount"), "EUR", None).cause(),
+            "bank.no_partner_bank"
+        );
     }
-    let (second, third) = std::thread::scope(|sc| {
-        let a = sc.spawn(|| paid(&door, &id, &pay, "EUR", None).body());
-        let c = sc.spawn(|| paid(&door, &id, &pay, "EUR", None).body());
-        (a.join().unwrap(), c.join().unwrap())
-    });
-    assert_eq!(second, first);
-    assert_eq!(third, first);
-    let journal = b.ledger.journal();
-    assert_eq!(journal.len(), 1);
-    assert_eq!(
-        journal[0].1,
-        format!("deposit:{}:add-money:{id}", payin::PAYIN_SIM_RAIL)
-    );
-    assert_eq!(b.ledger.available(ADA), amt(&s(&quote, "amount")));
-    matches(&request_of(&door, ADA, &id).ok(), &without_onramp(&first));
-}
-
-#[test]
-fn the_message_names_the_request_and_the_wallet_in_lower_case_and_says_nothing_moves() {
-    assert_eq!(
-        add_money::wallet_delivery_message("AAAAAAAA-0000-4000-8000-000000000000", WALLET),
-        [
-            "INTAFACED buy to wallet".to_owned(),
-            "Request: aaaaaaaa-0000-4000-8000-000000000000".to_owned(),
-            format!("Wallet: {}", WALLET.to_lowercase()),
-            "Signing this proves you control this wallet, so a purchase can be delivered to it. It moves no funds and approves nothing else.".to_owned(),
-        ]
-        .join("\n")
-    );
+    let v = opened_view(&door, &id).unwrap().viewed.request;
+    assert_eq!((v.status.as_str(), v.returned_at), ("pending", None));
 }
 
 #[test]
@@ -1601,7 +1350,6 @@ fn a_wallet_the_person_has_not_signed_for_or_signed_for_another_request_is_refus
     }
     assert_eq!(b.count("SELECT count(*) FROM bank.add_money_requests"), 0);
     assert_eq!(b.count("SELECT count(*) FROM bank.customer_onramps"), 0);
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -1627,7 +1375,6 @@ fn a_wallet_the_sanctions_list_names_or_any_while_the_list_is_unset_is_refused_b
         ]
     );
     assert_eq!(b.count("SELECT count(*) FROM bank.add_money_requests"), 0);
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -1663,7 +1410,6 @@ fn tells_the_partner_the_wallet_keeps_it_in_lower_case_and_the_test_page_names_i
         )),
         "{page}"
     );
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -1694,8 +1440,6 @@ fn paid_with_its_on_chain_transfer_is_delivered_once_crediting_nothing_anywhere_
     });
     assert_eq!(second, first);
     assert_eq!(third, first);
-    assert!(b.ledger.journal().is_empty());
-    assert_eq!(b.ledger.available(ADA), Amount::ZERO);
     matches(&request_of(&door, ADA, &id).ok(), &without_onramp(&first));
 }
 
@@ -1718,7 +1462,6 @@ fn paid_without_the_transfer_or_with_no_hash_is_refused_and_changes_nothing() {
         &request_of(&door, ADA, &id).ok(),
         &obj(&[("status", Json::str("opened")), ("deliveredAt", Json::Null)]),
     );
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -1741,7 +1484,6 @@ fn another_transfer_for_a_delivered_purchase_or_a_transfer_for_a_balance_request
         "bank.ramp_conflict"
     );
     assert_eq!(s(&request_of(&door, BOB, &bid).ok(), "status"), "opened");
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -1764,7 +1506,6 @@ fn a_delivered_purchase_is_never_returned_here_and_the_same_id_for_a_balance_is_
         ),
     );
     assert_eq!(again.cause(), "bank.ramp_conflict");
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -1788,30 +1529,6 @@ fn refuses_a_wallet_that_is_not_an_address_before_keeping_anything() {
 }
 
 #[test]
-fn a_crash_after_the_credit_and_before_the_row_said_so_catches_up_on_the_next_paid_crediting_nothing_twice()
- {
-    let Some(b) = bank() else { return };
-    let door = b.door(stack());
-    let (quote, request) = opened(&door, ADA);
-    let id = s(&request, "requestId");
-    let pay = s(&quote, "payAmount");
-    paid(&door, &id, &pay, "EUR", None).body();
-    b.sql(&format!(
-        "UPDATE bank.add_money_requests SET status = 'opened', credited_at = NULL, credited_amount = NULL, \
-           ledger_tx_id = NULL WHERE id = '{id}'"
-    ));
-    matches(
-        &paid(&door, &id, &pay, "EUR", None).body(),
-        &obj(&[
-            ("status", Json::str("credited")),
-            ("creditedAmount", Json::str(s(&quote, "amount"))),
-        ]),
-    );
-    assert_eq!(b.ledger.journal().len(), 1);
-    assert_eq!(b.ledger.available(ADA), amt(&s(&quote, "amount")));
-}
-
-#[test]
 fn paid_in_another_amount_or_currency_than_the_payment_opened_credits_nothing() {
     let Some(b) = bank() else { return };
     let door = b.door(stack());
@@ -1826,7 +1543,6 @@ fn paid_in_another_amount_or_currency_than_the_payment_opened_credits_nothing() 
             "bank.onramp_paid_mismatch"
         );
     }
-    assert!(b.ledger.journal().is_empty());
     assert_eq!(
         opened_view(&door, &id).unwrap().viewed.request.status,
         "opened"
@@ -1867,73 +1583,20 @@ fn a_refused_request_an_unknown_id_or_a_request_someone_else_asks_for_is_never_a
         request_of(&door, BOB, &s(&request, "requestId")).cause(),
         "bank.add_money_request_missing"
     );
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
-fn a_bank_transfer_it_gives_bank_details_for_opens_with_its_own_test_reference_and_account_posting_nothing()
- {
-    let Some(b) = bank() else { return };
-    let door = b.door(Opts {
-        payin: Some(pay_in(true)),
-        ..stack()
-    });
-    let ms = methods(&door, ADA, "12.345678", "NL");
-    let offered = method(&ms, "bank_transfer");
-    assert_eq!(s(offered, "payStandIn"), "TEST pay-in stand-in");
-    let id = uuid();
-    let input = with(
-        ask("12.345678", "NL"),
-        &[
-            ("requestId", Json::str(&id)),
-            ("method", Json::str("bank_transfer")),
-            (
-                "quoteId",
-                Json::str(s(offered.get("quote").unwrap(), "quoteId")),
-            ),
-        ],
-    );
-    let row = start(&door, ADA, &input).ok();
-    let reference = format!("TEST-{}", id.replace('-', "")[..12].to_uppercase());
-    matches(
-        &row,
-        &obj(&[
-            ("status", Json::str("opened")),
-            (
-                "onramp",
-                obj(&[
-                    ("partnerRail", Json::str(payin::PAYIN_SIM_RAIL)),
-                    ("hostedUrl", Json::Null),
-                    (
-                        "bankInstructions",
-                        obj(&[
-                            ("reference", Json::str(reference)),
-                            ("accountName", Json::str("TEST pay-in stand-in account")),
-                            ("accountRef", Json::str("NL91ABNA0417164300")),
-                        ]),
-                    ),
-                ]),
-            ),
-        ]),
-    );
-    assert_eq!(
-        start(&door, ADA, &input).ok().get("onramp"),
-        row.get("onramp")
-    );
-    assert!(b.ledger.journal().is_empty());
-}
-
-#[test]
-fn a_payment_the_custodial_layer_credited_on_the_ledger_is_never_taken_back_here_refused_and_the_ledger_posts_nothing_more()
- {
+fn a_payment_credited_on_our_own_ledger_is_never_taken_back_here() {
     let Some(b) = bank() else { return };
     let door = b.door(stack());
     let (quote, request) = opened(&door, ADA);
     let id = s(&request, "requestId");
-    paid(&door, &id, &s(&quote, "payAmount"), "EUR", None).body();
+    b.sql(&format!(
+        "UPDATE bank.add_money_requests SET status = 'credited', credited_at = now(), credited_amount = {}, \
+           ledger_tx_id = 'tx-1' WHERE id = '{id}'",
+        s(&quote, "amount")
+    ));
     assert_eq!(returned(&door, &id).cause(), "bank.ramp_conflict");
-    assert_eq!(b.ledger.journal().len(), 1);
-    assert_eq!(b.ledger.available(ADA), amt(&s(&quote, "amount")));
     let v = opened_view(&door, &id).unwrap().viewed.request;
     assert_eq!((v.status.as_str(), v.returned_at), ("credited", None));
 }
@@ -1967,7 +1630,6 @@ fn a_request_not_credited_refused_or_unknown_is_never_returned_and_nothing_moves
         .viewed
         .request;
     assert_eq!((v.status.as_str(), v.returned_at), ("opened", None));
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -1990,7 +1652,6 @@ fn with_no_pay_in_partner_wired_approving_and_paid_refuse_by_name_and_nothing_mo
         add_money::approved(d, &o, &id).map(|_| ())
     });
     assert!(matches!(page, Err(Refusal::Bank(e)) if e.row.code == "bank.fiat_ramp_socket"));
-    assert!(b.ledger.journal().is_empty());
 }
 
 fn held_at_partner() -> TestPartner {
@@ -2071,7 +1732,6 @@ fn paid_is_credited_by_the_partner_once_held_back_until_its_release_time_and_the
     });
     assert_eq!(second, first);
     assert_eq!(third, first);
-    assert!(b.ledger.journal().is_empty());
     assert_eq!(
         partner_balance(&door),
         amt("50") + amt(&s(&quote, "amount"))
@@ -2117,7 +1777,6 @@ fn a_crash_after_the_partner_credited_and_before_the_row_said_so_catches_up_cred
         ]),
     );
     assert_eq!(partner_balance(&door), amt(&s(&quote, "amount")));
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -2144,7 +1803,6 @@ fn the_partner_down_credits_nothing_and_leaves_the_request_as_it_was_for_its_nex
             ("creditedBy", Json::str("partner")),
         ]),
     );
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -2171,7 +1829,6 @@ fn returned_is_taken_back_at_the_partner_once_its_hold_goes_and_the_ledger_posts
     });
     assert_eq!(second, first);
     assert_eq!(third, first);
-    assert!(b.ledger.journal().is_empty());
     assert_eq!(partner_balance(&door), amt("50"));
     let holds = door
         .partner()
@@ -2199,7 +1856,6 @@ fn a_crash_after_the_partner_took_it_back_and_before_the_row_said_so_catches_up_
     ));
     assert_eq!(s(&returned(&door, &id).body(), "status"), "returned");
     assert_eq!(partner_balance(&door), amt("50"));
-    assert!(b.ledger.journal().is_empty());
 }
 
 #[test]
@@ -2220,7 +1876,6 @@ fn the_partner_down_takes_nothing_back_and_leaves_it_credited_for_its_next_retur
     );
     set_down(&door, false);
     assert_eq!(s(&returned(&door, &id).body(), "status"), "returned");
-    assert!(b.ledger.journal().is_empty());
 }
 
 fn quote_row(b: &Bank, user: &str, created: &str, fee: &str) -> String {
@@ -2404,32 +2059,6 @@ fn lists_the_buys_the_partner_gave_no_fee_for_newest_first_as_not_known_no_fee_p
 }
 
 #[test]
-fn labels_the_list_test_when_the_local_stacks_test_partner_ramp_is_the_one_that_gave_no_fee() {
-    let Some(b) = bank() else { return };
-    let door = b.door(Opts {
-        partner: Some(TestPartner::new().unwrap()),
-        ..Opts::default()
-    });
-    asked_row(
-        &b,
-        ADA,
-        "2026-11-06T09:00:00.000Z",
-        Some("bank.onramp_fee_not_known"),
-        None,
-    );
-    let read = call(
-        &door,
-        OPERATOR,
-        &["admin:read"],
-        "ops.onrampFeesNotKnown",
-        &obj(&[("limit", Json::int(10))]),
-    )
-    .ok();
-    assert_eq!(s(&read, "testPartner"), "TEST partner bank");
-    assert_eq!(arr(read.get("rows").unwrap()).len(), 1);
-}
-
-#[test]
 fn a_fee_the_partner_has_not_given_is_named_and_never_shown_as_a_quote() {
     let Some(b) = bank() else { return };
     let door = b.door(Opts {
@@ -2477,33 +2106,6 @@ fn the_test_ramp_partners_record_answers_on_loopback_only() {
         );
         assert_eq!(answer.status, status, "{peer}: {}", answer.body);
     }
-}
-
-#[test]
-fn the_test_page_shows_the_payment_labelled_test_and_refuses_a_bad_id() {
-    let Some(b) = bank() else { return };
-    let door = b.door(stack());
-    let (_q, request) = opened(&door, ADA);
-    let id = s(&request, "requestId");
-    let (status, page) = send(&door, "GET", &format!("/test/payin-sim/pay/{id}"), "", &[]);
-    assert_eq!(status, 200);
-    assert!(
-        page.contains("<p data-testid=\"payin-sim-label\">TEST pay-in stand-in</p>"),
-        "{page}"
-    );
-    assert!(
-        page.contains("Pay 25.691356 EUR to add 12.345678 USDT"),
-        "{page}"
-    );
-    assert!(
-        page.contains(&format!("action=\"/test/payin-sim/pay/{id}/approve\"")),
-        "{page}"
-    );
-    let (status, body) = send(&door, "GET", "/test/payin-sim/pay/not-a-uuid", "", &[]);
-    assert_eq!(
-        (status, body.contains("bank.validation_failed")),
-        (400, true)
-    );
 }
 
 #[test]

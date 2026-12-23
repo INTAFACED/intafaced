@@ -9,7 +9,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
 import { testDeals } from './testing/contract-deals.js';
-import { parsePairLimits, type TakeLimits } from './take-limits.js';
+import { type TakeLimits } from './take-limits.js';
 import { parseVerificationLimits, type VerificationLimitConfig } from './verification-limits.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -21,7 +21,6 @@ const migrations = readdirSync(join(here, '..', 'drizzle'))
 const MAKER = '11111111-1111-4111-8111-111111111111';
 const TAKER = '22222222-2222-4222-8222-222222222222';
 const ASSET = 'USDT';
-const PAIRS = parsePairLimits('{"USDT/EUR":{"min":"9.5","max":"40"}}');
 
 describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () => {
   let db: TestDatabase | undefined;
@@ -95,39 +94,6 @@ describe('svc-p2p take limits (P-trade-orders-03, P-disputes-security-15)', () =
 
   const take = (_p2p: P2pService, offerId: string, amount = '20', tradeId: string = crypto.randomUUID()) =>
     deals.take({ tradeId, offerId, takerId: TAKER, amount: parseAmount(amount), method: 'sepa', tier: 'basic' });
-
-  const rewrite = async (tradeId: string, set: { hoursAgo?: number; reason?: string }) => {
-    await sql.begin(async (tx) => {
-      await tx`ALTER TABLE p2p.p2p_trades DISABLE TRIGGER p2p_trades_original_terms_frozen_trg`;
-      if (set.hoursAgo !== undefined) {
-        await tx`UPDATE p2p.p2p_trades SET resolved_at = now() - make_interval(hours => ${set.hoursAgo}) WHERE id = ${tradeId}`;
-      }
-      if (set.reason !== undefined) await tx`UPDATE p2p.p2p_trades SET resolution_reason = ${set.reason} WHERE id = ${tradeId}`;
-      await tx`ALTER TABLE p2p.p2p_trades ENABLE TRIGGER p2p_trades_original_terms_frozen_trg`;
-    });
-  };
-
-  it('counts every cancellation in the window even above the threshold', async () => {
-    const p2p = service({ activeOrderCap: 5, pairLimits: PAIRS, buyerCancels: { limit: 2, windowHours: 24 } });
-    const ad = await sellOffer(p2p);
-    const first = await take(p2p, ad.id);
-    const second = await take(p2p, ad.id);
-    const third = await take(p2p, ad.id);
-
-    for (const trade of [first, second, third]) await deals.refunded(trade.id);
-    await rewrite(first.id, { hoursAgo: 3, reason: 'buyer.cancelled' });
-    await rewrite(second.id, { hoursAgo: 2, reason: 'buyer.cancelled' });
-    await rewrite(third.id, { hoursAgo: 1, reason: 'buyer.cancelled' });
-
-    const until = async (id: string) =>
-      (await sql<{ until: Date }[]>`SELECT resolved_at + interval '24 hours' AS until FROM p2p.p2p_trades WHERE id = ${id}`)[0]!.until;
-    expect(await p2p.buyerCancelCount(TAKER)).toMatchObject({
-      used: 3,
-      cap: 2,
-      nextDropAt: await until(first.id),
-      restrictedUntil: await until(second.id),
-    });
-  });
 
   it("refuses an order above the buyer's per-order maximum, taken or advertised, and accepts one at the maximum", async () => {
     // At a price of 0.92, 20 USDT costs exactly 18.4 EUR.

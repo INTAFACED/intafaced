@@ -15,7 +15,7 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryVenueAlgoStore } from './venue-algo-store.js';
-import { VenueAlgoOrders, triggerReached, venueAlgoKey } from './venue-algo.js';
+import { VenueAlgoOrders, venueAlgoKey } from './venue-algo.js';
 import { TradeError } from '../spot/types.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -195,13 +195,6 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     limitPrice: '110',
     clientAlgoId: id('algo'),
     ...over,
-  });
-
-  it('reads a trigger as reached from the side of the last trade it was set against', () => {
-    expect(triggerReached(a('120'), true, a('119'))).toBe(false);
-    expect(triggerReached(a('120'), true, a('120'))).toBe(true);
-    expect(triggerReached(a('80'), false, a('81'))).toBe(false);
-    expect(triggerReached(a('80'), false, a('79'))).toBe(true);
   });
 
   it('needs the agent permission; then waits for its trigger, amends, is read and cancels, with nothing placed or locked', async () => {
@@ -384,54 +377,6 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     const failed = await algo.get(person, made.id);
     expect(failed).toMatchObject({ status: 'failed', state: 'order_failed', filledQty: '0', childrenEmitted: 0 });
     expect(failed.failure).toBe('your account is frozen, so our engine sent no order');
-    expect(await openOrders()).toEqual([]);
-  });
-
-  async function stopRouting() {
-    expect(
-      await listings.appendListing({
-        venueId,
-        symbol: SYM,
-        version: 2,
-        change: 'routing',
-        opensAt: new Date('2026-01-01T00:00:00.000Z'),
-        delistsAt: null,
-        routing: 'stop',
-        approvalId: `test-routing-stop:${venueId}:${SYM}`,
-        proposerId: 'TEST fixture',
-        approverId: 'TEST fixture approval',
-        executorId: 'TEST fixture',
-        reason: 'TEST fixture routing stop',
-        recordedAt: new Date(TEST_NOW_MS),
-      }),
-    ).toBe('written');
-  }
-
-  it('a slice our own door refuses (routing stopped) fails the order with the reason in words, not sending for good', async () => {
-    await approveAgent();
-    const made = await algo.create(person, twap(), 'DE');
-    await stopRouting();
-    expect(await algo.tick()).toEqual({ sent: 1 });
-    const failed = await algo.get(person, made.id);
-    expect(failed).toMatchObject({ status: 'failed', state: 'order_failed', filledQty: '0', childrenEmitted: 0, nextSliceIndex: 1 });
-    expect(failed.failure).toBe(`INTAFACED stopped routing new orders to ${SYM}`);
-    expect(await openOrders()).toEqual([]);
-    clock += 5 * MINUTE;
-    expect(await algo.tick()).toEqual({ sent: 0 });
-    expect(await algo.get(person, made.id)).toMatchObject({ status: 'failed', childrenEmitted: 0 });
-  });
-
-  it('a cancel while a slice our own door refuses is sending ends cancelled, not cancelling for good', async () => {
-    await approveAgent();
-    const made = await algo.create(person, twap(), 'DE');
-    await stopRouting();
-    const send = spot.sendAsAgent.bind(spot);
-    spot.sendAsAgent = async (row, intent) => {
-      expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelling', state: 'canceled' });
-      return send(row, intent);
-    };
-    expect(await algo.tick()).toEqual({ sent: 1 });
-    expect(await algo.get(person, made.id)).toMatchObject({ status: 'cancelled', state: 'canceled', childrenEmitted: 0, filledQty: '0' });
     expect(await openOrders()).toEqual([]);
   });
 

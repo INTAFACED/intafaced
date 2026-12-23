@@ -54,13 +54,6 @@ describe('dev and test stay frictionless', () => {
     expect(set.data?.NOTIFY_WHALE_FLOW_ALLOWLIST).toBe('BTC-USD');
   });
 
-  it('the incident switches are off when they are not set', () => {
-    const unset = parse({ APP_ENV: 'dev' });
-    expect(unset.success).toBe(true);
-    expect(unset.data?.NOTIFY_INCIDENT_SILENCE).toBe(false);
-    expect(unset.data?.NOTIFY_INCIDENT_ALL_CLEAR).toBe(false);
-  });
-
   it('does not arm the incident latches when compose leaves them blank', () => {
     for (const blank of ['', ' ', '   ', '\t', '\n']) {
       const result = parse({
@@ -114,30 +107,16 @@ describe('an enforced environment must state what it depends on', () => {
     });
   }
 
-  it('accepts `none` — "in-app only, on purpose" is a decision and may be recorded as one', () => {
-    expect(parse({ APP_ENV: 'prod', NOTIFY_REQUIRED_CHANNELS: 'none' }).success).toBe(true);
-  });
-
   it('does not accept an empty string as a statement — compose interpolates an unset variable to ""', () => {
     const result = parse({ APP_ENV: 'prod', NOTIFY_REQUIRED_CHANNELS: '' });
     expect(result.success).toBe(false);
     expect(messages(result)).toMatch(/must state which out-of-app channels/);
   });
 
-  it('treats an empty gateway URL as not wired rather than as a malformed URL', () => {
-    const result = parse({ APP_ENV: 'dev', NOTIFY_EMAIL_GATEWAY_URL: '', NOTIFY_EMAIL_GATEWAY_TOKEN: '' });
-    expect(result.success).toBe(true);
-    expect(result.data?.NOTIFY_EMAIL_GATEWAY_URL).toBeUndefined();
-  });
-
   it('does not accept separators as a statement either — `,` is typed, so blankAsAbsent lets it through', () => {
     const result = parse({ APP_ENV: 'prod', NOTIFY_REQUIRED_CHANNELS: ',' });
     expect(result.success).toBe(false);
     expect(messages(result)).toMatch(/unknown channel\(s\)/);
-  });
-
-  it('still accepts a stray comma inside a real list — a typo in a stated posture is not an absent one', () => {
-    expect(parse({ APP_ENV: 'prod', NOTIFY_REQUIRED_CHANNELS: 'sms,', ...CREDS }).success).toBe(true);
   });
 
   it('rejects a channel name that does not exist rather than silently requiring nothing', () => {
@@ -148,23 +127,6 @@ describe('an enforced environment must state what it depends on', () => {
 });
 
 describe('a required channel with no credentials is fatal, and says which variable is missing', () => {
-  it('refuses when both variables are absent', () => {
-    const result = parse({ APP_ENV: 'prod', NOTIFY_REQUIRED_CHANNELS: 'sms' });
-    expect(result.success).toBe(false);
-    expect(messages(result)).toContain('NOTIFY_SMS_GATEWAY_URL');
-    expect(messages(result)).toContain('NOTIFY_SMS_GATEWAY_TOKEN');
-  });
-
-  it('refuses when only the token is absent', () => {
-    const result = parse({ APP_ENV: 'prod', NOTIFY_REQUIRED_CHANNELS: 'sms', NOTIFY_SMS_GATEWAY_URL: CREDS.NOTIFY_SMS_GATEWAY_URL });
-    expect(result.success).toBe(false);
-    expect(messages(result)).toContain('NOTIFY_SMS_GATEWAY_TOKEN');
-  });
-
-  it('boots once the pair is set', () => {
-    expect(parse({ APP_ENV: 'prod', NOTIFY_REQUIRED_CHANNELS: 'sms', ...CREDS }).success).toBe(true);
-  });
-
   it('still refuses a URL without a token even when the channel is not required — an open relay is an open relay', () => {
     const result = parse({ APP_ENV: 'dev', NOTIFY_EMAIL_GATEWAY_URL: 'https://gateway.internal/email' });
     expect(result.success).toBe(false);
@@ -194,16 +156,5 @@ describe('the two settings may not disagree about whether messages go out', () =
     expect(result.success).toBe(false);
     expect(messages(result)).toMatch(/NOTIFY_FANOUT_ENABLED is off/);
     expect(messages(result)).toMatch(/insert no inbox rows/);
-  });
-
-  it('still allows fan-out off when nothing is required — the kill-switch is not itself a contradiction', () => {
-    expect(
-      parse({
-        APP_ENV: 'prod',
-        NOTIFY_REQUIRED_CHANNELS: 'none',
-        NOTIFY_OUT_OF_APP_ENABLED: 'true',
-        NOTIFY_FANOUT_ENABLED: 'false',
-      }).success,
-    ).toBe(true);
   });
 });

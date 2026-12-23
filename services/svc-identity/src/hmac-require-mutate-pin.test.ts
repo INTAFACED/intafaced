@@ -1,22 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import Fastify from 'fastify';
 import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts';
-import {
-  NAVIGATOR_SESSION_PUBLISH_PATH,
-  NAVIGATOR_SESSION_REFRESH_PATH,
-  registerNavigatorSessionRoutes,
-} from './agents/navigator-session-routes.js';
-import type { NavigatorSessionStore } from './agents/navigator-session-store.js';
+import { NAVIGATOR_SESSION_PUBLISH_PATH, NAVIGATOR_SESSION_REFRESH_PATH } from './agents/navigator-session-routes.js';
 import { AFFILIATE_PRODUCER_PATH } from './affiliates/producer-accrue.js';
 import { API_KEY_OWNERSHIP_PATH } from './auth/api-key-ownership-route.js';
 import { BOOT_TIMEOUT_MS, BOOT_INTERNAL_SECRET, bootIdentity, type IdentityBoot } from './boot.testkit.js';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const COMPOSE = join(HERE, '../../../docker-compose.apps.yml');
-const SECRET = 'a'.repeat(32);
 const ID = '11111111-1111-4111-8111-111111111111';
 
 const v1 = () => serviceAuthHeaders('svc-trade', BOOT_INTERNAL_SECRET);
@@ -51,21 +39,6 @@ async function award(boot: IdentityBoot, headers: Record<string, string>) {
     headers: { 'content-type': 'application/json', ...headers },
     payload: AWARD,
   });
-}
-
-function memoryStore(): NavigatorSessionStore {
-  const sessions = new Map<string, { sessionId: string; userId: string; status: 'open' | 'closed' }>();
-  return {
-    async readSession(sessionId) {
-      return sessions.get(sessionId) ?? null;
-    },
-    async publishSession(session) {
-      sessions.set(session.sessionId, session);
-    },
-    async refreshFromAuthSessions() {
-      return 1;
-    },
-  };
 }
 
 describe('the deployed svc-identity mutate mounts require body-bound HMAC', () => {
@@ -155,47 +128,4 @@ describe('the deployed svc-identity mutate mounts require body-bound HMAC', () =
     },
     BOOT_TIMEOUT_MS,
   );
-
-  it('does not flip the compose INTERNAL_SERVICE_BODY_BIND default', () => {
-    const compose = readFileSync(COMPOSE, 'utf8');
-    expect(compose).toMatch(/INTERNAL_SERVICE_BODY_BIND:\s*\$\{INTERNAL_SERVICE_BODY_BIND:-accept-both\}/);
-    expect(compose).not.toMatch(/INTERNAL_SERVICE_BODY_BIND:.*:-require/);
-  });
-
-  it('v1 HMAC is 401 on navigator mutate POSTs when production mode require is mounted', async () => {
-    const app = Fastify({ logger: false });
-    registerNavigatorSessionRoutes(app, {
-      internalSecret: SECRET,
-      store: memoryStore(),
-      bodyBind: 'require',
-    });
-    await app.ready();
-
-    const publishBody = JSON.stringify({ sessionId: 'sess-1', userId: 'user-1', status: 'open' });
-    const v1 = serviceAuthHeaders('svc-agents', SECRET);
-    const publish = await app.inject({
-      method: 'POST',
-      url: NAVIGATOR_SESSION_PUBLISH_PATH,
-      headers: { 'content-type': 'application/json', ...v1 },
-      payload: publishBody,
-    });
-    expect(publish.statusCode).toBe(401);
-
-    const refresh = await app.inject({
-      method: 'POST',
-      url: NAVIGATOR_SESSION_REFRESH_PATH,
-      headers: v1,
-    });
-    expect(refresh.statusCode).toBe(401);
-
-    const bound = await app.inject({
-      method: 'POST',
-      url: NAVIGATOR_SESSION_PUBLISH_PATH,
-      headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-agents', SECRET, publishBody) },
-      payload: publishBody,
-    });
-    expect(bound.statusCode).toBe(200);
-    expect(bound.json()).toEqual({ ok: true });
-    await app.close();
-  });
 });

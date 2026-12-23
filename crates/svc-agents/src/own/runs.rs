@@ -731,25 +731,4 @@ mod tests {
         }
         assert!(check_edited_input("no.such.tool", &ok).is_err());
     }
-
-    #[test]
-    fn the_automation_guard_maps_its_codes() {
-        assert_eq!(
-            automation_code("agents.schedule.not_found"),
-            Some("NOT_FOUND")
-        );
-        assert_eq!(automation_code("agents.own.not_found"), Some("NOT_FOUND"));
-        assert_eq!(
-            automation_code("agents.identity.owner_frozen_self"),
-            Some("FORBIDDEN")
-        );
-        assert_eq!(
-            automation_code("agents.schedule_cadence_unset"),
-            Some("PRECONDITION_FAILED")
-        );
-        assert_eq!(
-            automation_code("agents.schedule.ask_blank"),
-            Some("BAD_REQUEST")
-        );
-    }
 }

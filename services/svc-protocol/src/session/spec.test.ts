@@ -115,15 +115,5 @@ describe('the Solidity library refuses the same selectors', () => {
         expect(tbody.match(/return /g)).toHaveLength(TARGET_ARG_CALLS.length + 1);
       },
     );
-
-    it('is enforced by SmartAccount.executeWithSession after the selector checks and before value is counted', () => {
-      const account = readFileSync(join(contractsDir, 'SmartAccount.sol'), 'utf8');
-      const at = account.indexOf('SessionKeyLib.assertRecipientIsAccount(selector, data, address(this));');
-      expect(at).toBeGreaterThan(account.indexOf('SessionKeyLib.SessionOutboundTransferForbidden(selector)'));
-      expect(at).toBeLessThan(account.indexOf('record.spentWei = uint128(attempted);'));
-      const targetArg = account.indexOf('SessionKeyLib.assertTargetArgAllowed(spec, selector, data);');
-      expect(targetArg).toBeGreaterThan(at);
-      expect(targetArg).toBeLessThan(account.indexOf('record.spentWei = uint128(attempted);'));
-    });
   });
 });

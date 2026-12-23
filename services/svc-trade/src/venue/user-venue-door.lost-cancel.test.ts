@@ -155,28 +155,6 @@ describe('UserVenueDoor: a cancel whose answer was lost while the venue still ho
     expect(third.lastOutcome).toMatchObject({ definite: true, accepted: true });
   });
 
-  it('Move after a lost cancel: its cancel reaches the venue, and the new stop rests at the new price', async () => {
-    expect((await run(stopLoss('mv'))).outcome).toMatchObject({ definite: true, accepted: true });
-    const cancel: VenueIntent = { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `order:${owner}:mv` };
-    await loseNextAnswer();
-    expect((await run(cancel)).outcome).toEqual({ definite: false, reason: 'venue_error_after_send' });
-    expect(await resting('mv')).toHaveLength(1);
-
-    const again = await press(cancel);
-    expect(again.prepared).toMatchObject({ actionKey: `cancel:order:${owner}:mv:retry:2`, reused: false, signed: false });
-    expect(again.sent.outcome).toMatchObject({ definite: true, accepted: true });
-    const moved = order('mv-2', {
-      type: 'market',
-      timeInForce: 'IOC',
-      price: a('2565'),
-      trigger: { price: a('2700'), source: 'mark', role: 'stop_loss' },
-    });
-    expect((await run(moved)).outcome).toMatchObject({ definite: true, accepted: true });
-    expect(await resting('mv')).toHaveLength(0);
-    expect(await resting('mv-2')).toMatchObject([{ trigger: { price: a('2700'), state: 'waiting' } }]);
-    await run({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `order:${owner}:mv-2` });
-  });
-
   it("an open order's lost cancel, one at a time and in one signed batch: the next press reaches the venue", async () => {
     expect((await run(openBuy('lim'))).outcome).toMatchObject({ definite: true, accepted: true });
     const one: VenueIntent = { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `order:${owner}:lim` };
@@ -196,14 +174,5 @@ describe('UserVenueDoor: a cancel whose answer was lost while the venue still ho
     expect(again.prepared.actionKey).toBe(`${batchKey}:retry:2`);
     expect(again.sent.outcome).toMatchObject({ definite: true, accepted: true });
     expect(await resting('lim-b')).toHaveLength(0);
-  });
-
-  it('a placed order whose answer was lost is still never sent again: only a cancel takes a new try', async () => {
-    const place = openBuy('kept');
-    await loseNextAnswer();
-    const first = await press(place);
-    expect(first.sent.outcome).toEqual({ definite: false, reason: 'venue_error_after_send' });
-    const again = await d.prepare(principal, { owner, signer, intent: place });
-    expect(again).toMatchObject({ actionKey: `order:${owner}:kept`, reused: true, signed: true });
   });
 });

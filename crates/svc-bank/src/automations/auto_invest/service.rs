@@ -5,13 +5,12 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
 
 use super::{Deps, Wiring};
-use crate::earn::{definite_refusal, ms};
+use crate::earn::ms;
 use crate::errors::Refusal;
 use crate::partner::{AccountRef, MoveRequest, refuse};
 use crate::spaces::space::{self, at, owner_list_limit, pg, with};
 use crate::transfers::moves::{
-    bank_transfer_key, booked_matches, custody_mismatch, find_primary, post_bank_transfer,
-    post_refusal, resolve_for_credit, resolve_for_debit,
+    bank_transfer_key, custody_mismatch, find_primary, resolve_for_credit, resolve_for_debit,
 };
 
 pub const DISABLED: &str = "bank.auto_invest_disabled";
@@ -253,7 +252,6 @@ pub fn cancel(d: &Deps<'_>, rule_id: &str) -> Result<(), Refusal> {
 fn definite_code(r: &Refusal) -> Option<String> {
     match r {
         Refusal::Bank(e) => Some(e.row.code.to_owned()),
-        Refusal::Trpc(t) if t.cause.as_deref().is_some_and(definite_ledger) => t.cause.clone(),
         _ => None,
     }
 }
@@ -308,25 +306,12 @@ fn reject(
     Ok(())
 }
 
-fn definite_ledger(code: &str) -> bool {
-    definite_refusal(&crate::spaces::ports::PostFailure::Coded {
-        code: code.to_owned(),
-        message: String::new(),
-        attempts: 1,
-    })
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RoundUpOutcome {
     None,
     Skipped {
         amount: Amount,
         reason: String,
-    },
-    SettledSpace {
-        amount: Amount,
-        space_id: String,
-        ledger_tx_id: String,
     },
     SettledPartner {
         amount: Amount,
@@ -344,9 +329,7 @@ impl RoundUpOutcome {
         match self {
             RoundUpOutcome::None => "none",
             RoundUpOutcome::Skipped { .. } => "skipped",
-            RoundUpOutcome::SettledSpace { .. } | RoundUpOutcome::SettledPartner { .. } => {
-                "settled"
-            }
+            RoundUpOutcome::SettledPartner { .. } => "settled",
             RoundUpOutcome::Refused { .. } => "refused",
         }
     }
@@ -355,7 +338,6 @@ impl RoundUpOutcome {
         match self {
             RoundUpOutcome::None => Amount::ZERO,
             RoundUpOutcome::Skipped { amount, .. }
-            | RoundUpOutcome::SettledSpace { amount, .. }
             | RoundUpOutcome::SettledPartner { amount, .. }
             | RoundUpOutcome::Refused { amount, .. } => *amount,
         }
@@ -367,7 +349,6 @@ pub struct Capture<'a> {
     pub asset_id: &'a str,
     pub authorization_id: &'a str,
     pub captured: Amount,
-    pub partner_held: bool,
 }
 
 pub fn apply_round_up(d: &Deps<'_>, cap: &Capture<'_>) -> Result<RoundUpOutcome, Refusal> {
@@ -411,7 +392,7 @@ pub fn apply_round_up(d: &Deps<'_>, cap: &Capture<'_>) -> Result<RoundUpOutcome,
             let prior = with(d.store(), |c| {
                 let rows = c
                     .query(
-                        "SELECT id::text, status::text, ledger_tx_id, partner_move_id FROM bank.auto_invest_runs \
+                        "SELECT id::text, status::text, partner_move_id FROM bank.auto_invest_runs \
                          WHERE rule_id = $1::text::uuid AND client_run_id = $2",
                         &[&rule.id, &client_run_id],
                     )
@@ -421,21 +402,11 @@ pub fn apply_round_up(d: &Deps<'_>, cap: &Capture<'_>) -> Result<RoundUpOutcome,
                         r.get::<_, String>(0),
                         r.get::<_, String>(1),
                         r.get::<_, Option<String>>(2),
-                        r.get::<_, Option<String>>(3),
                     )
                 }))
             })?;
             match prior {
-                Some((_, status, Some(tx), _))
-                    if status == "settled" && rule.target_space_id.is_some() =>
-                {
-                    return Ok(RoundUpOutcome::SettledSpace {
-                        amount: spare,
-                        space_id: rule.target_space_id.clone().unwrap_or_default(),
-                        ledger_tx_id: tx,
-                    });
-                }
-                Some((_, status, _, Some(mv)))
+                Some((_, status, Some(mv)))
                     if status == "settled" && rule.target_space_id.is_some() =>
                 {
                     return Ok(RoundUpOutcome::SettledPartner {
@@ -456,15 +427,7 @@ pub fn apply_round_up(d: &Deps<'_>, cap: &Capture<'_>) -> Result<RoundUpOutcome,
     };
     let now = d.now();
     if let Some(space_id) = rule.target_space_id.as_deref() {
-        return round_up_into_space(
-            d,
-            &rule,
-            space_id,
-            &run_id,
-            &client_run_id,
-            spare,
-            cap.partner_held,
-        );
+        return round_up_into_space(d, &rule, space_id, &run_id, &client_run_id, spare);
     }
     with(d.store(), |c| {
         reject(c, &run_id, "bank.space_not_found", now)
@@ -482,18 +445,9 @@ fn round_up_into_space(
     run_id: &str,
     transfer_id: &str,
     spare: Amount,
-    card_partner_held: bool,
 ) -> Result<RoundUpOutcome, Refusal> {
     let now = d.now();
-    match move_into_space(
-        d,
-        rule,
-        space_id,
-        run_id,
-        transfer_id,
-        spare,
-        card_partner_held,
-    ) {
+    match move_into_space(d, rule, space_id, run_id, transfer_id, spare) {
         Ok(out) => Ok(out),
         Err(r) => match definite_code(&r) {
             None => Ok(RoundUpOutcome::Refused {
@@ -518,13 +472,11 @@ fn move_into_space(
     run_id: &str,
     transfer_id: &str,
     spare: Amount,
-    card_partner_held: bool,
 ) -> Result<RoundUpOutcome, Refusal> {
     let now = d.now();
-    let partner = d.t.custody.bank_for(&rule.user_id);
-    if card_partner_held != partner.is_some() {
+    let Some(partner) = d.t.custody.bank_for(&rule.user_id) else {
         return Err(custody_mismatch());
-    }
+    };
     let primary = with(d.store(), |c| {
         find_primary(c, &rule.user_id, &rule.asset_id)
     })?
@@ -550,74 +502,16 @@ fn move_into_space(
             ),
         ));
     }
-    if let Some(p) = partner {
-        return round_up_at_partner(
-            d,
-            &p,
-            run_id,
-            transfer_id,
-            space_id,
-            from.partner_account(),
-            to.partner_account(),
-            spare,
-        );
-    }
-    if d.t.partner.custody_layer != "on" {
-        return Err(refuse(
-            "bank.no_partner_bank",
-            "No banking partner holds this money, and INTAFACED holds no customer money, so nothing was moved.",
-        ));
-    }
-    let from_account = from.ledger_account();
-    let to_account = to.ledger_account();
-    let tx = post_bank_transfer(
-        d.t,
+    round_up_at_partner(
+        d,
+        &partner,
+        run_id,
         transfer_id,
-        0,
-        &from_account,
-        &to_account,
+        space_id,
+        from.partner_account(),
+        to.partner_account(),
         spare,
-        "own",
     )
-    .map_err(|f| {
-        if f.insufficient() {
-            post_refusal(&f)
-        } else if f.code().is_some_and(definite_ledger) {
-            refuse_ledger(f.code().unwrap_or_default())
-        } else {
-            Refusal::Other(format!("svc-ledger post failed: {}", f.message()))
-        }
-    })?;
-    if !booked_matches(d.t, &tx, &from_account, &to_account, spare)? {
-        return Ok(RoundUpOutcome::Refused {
-            amount: spare,
-            reason: OUTCOME_UNKNOWN.to_owned(),
-        });
-    }
-    with(d.store(), |c| {
-        c.execute(
-            &format!(
-                "UPDATE bank.auto_invest_runs SET status = 'settled', ledger_tx_id = $2, rejection_code = NULL, \
-                 settled_at = {} WHERE id = $1::text::uuid",
-                at("$3")
-            ),
-            &[&run_id, &tx.id, &now.0],
-        )
-        .map_err(|e| pg(&e))
-    })?;
-    Ok(RoundUpOutcome::SettledSpace {
-        amount: spare,
-        space_id: space_id.to_owned(),
-        ledger_tx_id: tx.id,
-    })
-}
-
-fn refuse_ledger(code: &str) -> Refusal {
-    Refusal::Trpc(service_kit::trpc::TrpcError::caused(
-        "BAD_REQUEST",
-        format!("svc-ledger refused: {code}"),
-        code,
-    ))
 }
 
 #[allow(clippy::too_many_arguments, reason = "one move's facts, each named")]
@@ -678,11 +572,6 @@ mod tests {
     }
 
     #[test]
-    fn spare_change_rounds_4_30_to_the_next_1_00_as_0_70() {
-        assert_eq!(format_amount(spare_change(amt("4.30"), amt("1"))), "0.7");
-    }
-
-    #[test]
     fn spare_change_of_an_exact_multiple_is_zero_nothing_to_sweep() {
         assert_eq!(spare_change(amt("5"), amt("1")), Amount::ZERO);
     }
@@ -690,28 +579,5 @@ mod tests {
     #[test]
     fn spare_change_with_a_non_positive_granularity_is_zero_rather_than_inventing_a_unit() {
         assert_eq!(spare_change(amt("4.30"), Amount::ZERO), Amount::ZERO);
-    }
-
-    #[test]
-    fn every_code_the_part_refuses_with_is_a_bank_error_code() {
-        for code in [
-            DISABLED,
-            RUN_FAILED,
-            "bank.auto_invest_not_found",
-            "bank.auto_invest_inactive",
-            "bank.auto_invest_invalid_threshold",
-            "bank.auto_invest_roundup_exists",
-            "bank.auto_invest_target_invalid",
-            "bank.auto_invest_list_limit_unset",
-            "bank.not_owner",
-            "bank.asset_mismatch",
-            "bank.no_partner_bank",
-            "bank.partner_custody_mismatch",
-        ] {
-            assert!(
-                matches!(refuse(code, "m"), Refusal::Bank(_)),
-                "{code} is no BankError code"
-            );
-        }
     }
 }

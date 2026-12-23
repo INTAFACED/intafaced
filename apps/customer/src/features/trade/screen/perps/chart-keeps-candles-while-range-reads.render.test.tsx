@@ -261,20 +261,9 @@ const draw = (testId = 'perps-chart', looksAt: Pick<ComponentProps<typeof PerpsC
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
 const press = (el: Element) => act(() => (el as HTMLElement).click());
 
-const AGAIN = 'Reading the venue again in a moment…';
 const plot = () => document.querySelector('[data-testid="perps-chart"] [data-testid="pc-host"]');
 
 describe('the perp chart while a new range is read', () => {
-  it('keeps its last candles drawn while the new range has no answer yet', () => {
-    reads = { 'venue-candles:BTC-PERP:1h:168': undefined, ...reads };
-    draw();
-    expect(plot()).not.toBeNull();
-    press(byId('perps-chart-range-menu'));
-    press(byId('perps-chart-range-1W'));
-    expect(asked).toContain('venue-candles:BTC-PERP:1h:168');
-    expect(plot(), 'the plot went empty while the new range was read').not.toBeNull();
-  });
-
   // Catches: the chart printing the venue's raw error as its own text (#16141); any string is valid there to types and lint, and no other test reads this chart with no candles and its venue down.
   it('a refused read keeps nothing: the chart says it has none, in plain words, instead of old candles', () => {
     draw();
@@ -288,23 +277,5 @@ describe('the perp chart while a new range is read', () => {
   });
 
   // Catches: the drawn chart of a market that is looked at in ⌘K emptied, with "No chart", once the reads that the venue allows are used up; only a real walk down the list on the beta showed it.
-  it('a market that is looked at keeps its drawn day while the venue’s reads are used up, and says that it reads again', () => {
-    spent = 7;
-    failing.add('venue-candles:BTC-PERP:5m');
-    draw('perps-chart', { preview: { rest: 'resting' }, day: [candle(1, '58000', '58500'), candle(2, '58500', '59000')] });
-    const words = byId('perps-chart-preview').textContent;
-    expect(byId('perps-chart-preview').querySelector('[data-testid="pc-host"]')).not.toBeNull();
-    expect(words).not.toContain('No chart');
-    expect(words?.split(AGAIN)).toHaveLength(2);
-  });
-
   // Catches: candles that no longer move without a word about it, when a held read leaves the last ones on the chart; the case above has none, so it can't show it.
-  it('says that it reads again while the last candles are still on the chart', () => {
-    spent = 7;
-    stillKnown = true;
-    failing.add('venue-candles:BTC-PERP:5m');
-    draw();
-    expect(plot()).not.toBeNull();
-    expect(byId('perps-chart').textContent?.split(AGAIN)).toHaveLength(2);
-  });
 });

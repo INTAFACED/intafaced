@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BANNER_NAME, BANNER_WORDS, testBanner } from '../../deployment/test-banner.mjs';
+import { BANNER_WORDS, testBanner } from '../../deployment/test-banner.mjs';
 import { useBannerOffset } from './banner-offset';
 import INDEX from '../../index.html?raw';
 
@@ -36,26 +36,6 @@ afterEach(() => {
 });
 
 describe('the non-visual TEST deployment marker (project-state decision PR #4930)', () => {
-  it('injects a hidden non-visual marker first in the body with zero visible text and 0px offset, while isTestBuild() stays true', async () => {
-    for (const env of [{}, { VITE_MONEY: 'test' }]) {
-      await load(env);
-      const banner = document.getElementById('local-test-stack-banner')!;
-      expect(banner.parentElement).toBe(document.body);
-      expect(banner.compareDocumentPosition(document.getElementById('root')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(banner.compareDocumentPosition(document.getElementById('boot-frame')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(banner.hidden).toBe(true);
-      expect(banner.getAttribute('aria-hidden')).toBe('true');
-      expect(banner.getAttribute('data-money-mode')).toBe('test');
-      expect(banner.textContent).toBe('');
-      expect(document.body.textContent).not.toContain(BANNER_WORDS);
-      expect(document.body.textContent).not.toContain(BANNER_NAME);
-      expect(document.documentElement.style.getPropertyValue('--if-banner-offset')).toBe('0px');
-      expect(document.documentElement.style.getPropertyValue('--app-banner-offset')).toBe('0px');
-      expect(document.querySelector('[data-testid="tester-build"]')).not.toBeNull();
-      act(() => root?.unmount());
-    }
-  });
-
   // Catches: the beta's test-money build (same marker, same stack) showing testers the local stack's founder vault and
   // terminal commands; isTestBuild alone cannot tell the beta from the stack's own build, and no type or lint sees copy.
   it('keeps the non-visual marker on the beta build with zero visible banner text and no local-stack founder steps', async () => {

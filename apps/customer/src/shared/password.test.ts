@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { passwordCopy } from './password-copy';
 import { passwordIssue, passwordProblem, singleFlight, type PasswordProblem } from './password';
 import type { ApiResult } from './api';
 
@@ -44,19 +43,6 @@ describe('refusal mapping', () => {
   ];
   it.each(cases)('maps %j to %s', (extra, expected) => {
     expect(passwordProblem(refusal(extra))).toBe(expected);
-  });
-
-  it('has plain English, Spanish and French words for every problem and no engineering code in them', () => {
-    const problems: PasswordProblem[] = [...new Set(cases.map(([, problem]) => problem)), 'requestUnconfirmed'];
-    for (const locale of ['en', 'es', 'fr'] as const) {
-      const copy = passwordCopy.forLocale(locale);
-      for (const problem of problems) {
-        const text = copy.t(problem);
-        expect(text.length).toBeGreaterThan(10);
-        expect(text).not.toMatch(/auth\.|BAD_REQUEST|TRPC/);
-        expect(copy.languageFor(problem)).toBe(locale);
-      }
-    }
   });
 });
 

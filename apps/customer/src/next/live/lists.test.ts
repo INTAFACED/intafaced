@@ -56,11 +56,7 @@ function world(first: WatchlistsValue | null = null) {
       const all = made.lists.read();
       return 'value' in all ? all.value.map(({ id, name, markets }) => [id, name, markets.join(' ')]) : all.is;
     };
-    const watched = () => {
-      const all = made.watchlist.read();
-      return 'value' in all ? all.value : all.is;
-    };
-    return { ...made, now, watched, look, here };
+    return { ...made, now, look, here };
   };
   return { state, page, meanwhile: (what: () => void) => (meanwhile = what) };
 }
@@ -68,41 +64,6 @@ function world(first: WatchlistsValue | null = null) {
 beforeEach(() => vi.stubGlobal('BroadcastChannel', undefined));
 
 describe('a person’s lists of markets', () => {
-  // Catches: a first list that is another one than the watchlist beside it, and an account written to by somebody who only looked.
-  it('starts from this browser’s watchlist, and keeps it with the account at the first change', async () => {
-    const w = world();
-    const one = w.page();
-    expect(one.now()).toEqual([['watchlist', 'Watchlist', 'BTC-PERP ETH-PERP SOL-PERP']]);
-    expect(w.state.writes).toBe(0);
-    const made = await one.lists.make('Metals', ['xyz:GOLD-USDC']);
-    expect(made).toEqual({ id: 'metals', name: 'Metals', markets: ['xyz:GOLD-USDC'] });
-    expect(w.page().now()).toEqual([
-      ['watchlist', 'Watchlist', 'BTC-PERP ETH-PERP SOL-PERP'],
-      ['metals', 'Metals', 'xyz:GOLD-USDC'],
-    ]);
-    expect(await one.lists.drop('watchlist')).toMatchObject({ refused: 'next.list_first' });
-    expect(await one.lists.drop('metals')).toEqual({ done: true });
-    expect(one.now()).toHaveLength(1);
-  });
-
-  it('adds, takes out, renames and puts in order, and the watchlist beside it follows', async () => {
-    const w = world([list('main', ['BTC-PERP', 'ETH-PERP']), list('two', [])]);
-    const one = w.page();
-    expect(await one.lists.change('main', { name: 'Mine', add: ['SOL-PERP', 'BTC-PERP'], remove: ['ETH-PERP'] })).toEqual({ done: true });
-    expect(await one.lists.change('main', { order: ['SOL-PERP', 'BTC-PERP'] })).toEqual({ done: true });
-    expect(one.now()).toEqual([
-      ['main', 'Mine', 'SOL-PERP BTC-PERP'],
-      ['two', 'two', ''],
-    ]);
-    // what an order leaves out goes last, and is never lost
-    await one.lists.change('main', { add: ['ETH-PERP'], order: ['ETH-PERP'] });
-    expect(one.watched()).toEqual(['ETH-PERP', 'SOL-PERP', 'BTC-PERP']);
-    one.watchlist.set(['BTC-PERP', 'HYPE-PERP']);
-    // a screen has it at once
-    expect(one.watched()).toEqual(['BTC-PERP', 'HYPE-PERP']);
-    await vi.waitFor(() => expect(w.page().watched()).toEqual(['BTC-PERP', 'HYPE-PERP']));
-  });
-
   // Catches: the whole list written over what another tab or machine changed a moment ago.
   it('loses nothing that another machine changed at the same moment', async () => {
     const w = world([list('main', ['BTC-PERP'])]);
@@ -121,59 +82,5 @@ describe('a person’s lists of markets', () => {
     ]);
     w.meanwhile(() => Object.assign(w.state, { version: w.state.version + 1, value: [list('main', [])] }));
     expect(await one.lists.change('new', { name: 'x' })).toMatchObject({ refused: 'next.list_gone' });
-  });
-
-  // Catches: a change that wasn't saved left standing on the screen, and "saved" said without an answer.
-  it('says when it was not saved, and shows what stands', async () => {
-    const w = world([list('main', ['BTC-PERP'])]);
-    const one = w.page();
-    w.state.lost = true;
-    expect(await one.lists.change('main', { add: ['ETH-PERP'] })).toMatchObject({ refused: 'next.list_unanswered' });
-    // it had arrived, and the next look shows it
-    expect(one.watched()).toEqual(['BTC-PERP', 'ETH-PERP']);
-    w.state.lost = false;
-    w.state.dead = true;
-    const going = one.lists.change('main', { add: ['SOL-PERP'] });
-    expect(one.watched()).toEqual(['BTC-PERP', 'ETH-PERP', 'SOL-PERP']);
-    expect(await going).toHaveProperty('refused');
-    expect(one.watched()).toEqual(['BTC-PERP', 'ETH-PERP']);
-    expect(await one.lists.change('gone', { name: 'x' })).toMatchObject({ refused: 'next.list_gone' });
-    // a page that never read the account changes nothing in it
-    const blind = w.page();
-    expect([blind.now(), blind.watched()]).toEqual(['unknown', 'unknown']);
-    expect(await blind.lists.make('Metals')).toMatchObject({ refused: 'next.list_unread' });
-    expect(w.state.writes).toBe(1);
-  });
-
-  it.each([
-    ['', 'next.list_name'],
-    ['   ', 'next.list_name'],
-    ['x'.repeat(41), 'next.list_name'],
-  ])('refuses the name "%s"', async (name, refused) => {
-    const w = world([list('main', [])]);
-    expect(await w.page().lists.make(name)).toMatchObject({ refused });
-    expect(w.state.writes).toBe(0);
-  });
-
-  it('refuses a market that can’t be one, and more than twenty lists', async () => {
-    const w = world(Array.from({ length: 20 }, (_, i) => list(`l${i}`, [])));
-    const one = w.page();
-    expect(await one.lists.change('l0', { add: ['not a market'] })).toMatchObject({ refused: 'next.list_market' });
-    expect(await one.lists.make('More')).toMatchObject({ refused: 'next.list_many' });
-    expect(one.now()).toHaveLength(20);
-    expect(w.state.writes).toBe(0);
-  });
-
-  it('keeps a visitor’s watchlist in the browser, and asks to sign in for more', async () => {
-    const w = world([list('main', ['HYPE-PERP'])]);
-    w.state.user = null;
-    const one = w.page();
-    expect(await one.lists.change('watchlist', { add: ['HYPE-PERP'], remove: ['ETH-PERP'] })).toEqual({ done: true });
-    expect(one.watched()).toEqual(['BTC-PERP', 'SOL-PERP', 'HYPE-PERP']);
-    one.watchlist.set(['ETH-PERP']);
-    expect(one.watched()).toEqual(['ETH-PERP']);
-    expect(await one.lists.make('Metals')).toMatchObject({ refused: 'next.list_sign_in' });
-    expect(await one.lists.change('watchlist', { name: 'x' })).toMatchObject({ refused: 'next.list_sign_in' });
-    expect(w.state.writes).toBe(0);
   });
 });

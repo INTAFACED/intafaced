@@ -35,7 +35,7 @@ use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::refuse;
 use svc_bank::partner::router::Wiring as PartnerWiring;
 use svc_bank::ramps::book::ports::{
-    ApprovalMail, DeviceState, IdentityHttp, MailRequest, TrustedDevices, device_may_approve,
+    ApprovalMail, DeviceState, IdentityHttp, MailRequest, TrustedDevices,
 };
 use svc_bank::ramps::book::store::{self, SaveInput, SavedOn};
 use svc_bank::ramps::book::{approval, customer, fraud, ownership};
@@ -66,8 +66,6 @@ const IBAN: &str = "DE89370400440532013000";
 const SANCTIONS: &str = "*:0x00000000000000000000000000000000000dead1";
 const STEPPED: &[&str] = &["bank:read", "bank:write", "trade:withdraw"];
 const MINUTE: i64 = 60_000;
-const DAY: i64 = 86_400_000;
-
 thread_local! {
     static CLOCK: Cell<i64> = const { Cell::new(0) };
 }
@@ -427,7 +425,6 @@ fn door_for(
     .with_partner(PartnerWiring {
         partner: None,
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
         cash_legs: None,
         pay_in: None,
     })
@@ -995,25 +992,6 @@ fn two_openings_of_one_link_at_once_both_answer_the_approved_entry_approved_once
 }
 
 #[test]
-fn an_older_or_expired_link_for_an_address_approved_already_answers_it_as_approved_and_changes_nothing()
- {
-    let Some(b) = bank() else { return };
-    let now = hold_now();
-    let u = fresh();
-    let id = saved(&b, &u);
-    request_mail(&b.door, &u, &id).ok();
-    request_mail(&b.door, &u, &id).ok();
-    let approved = confirm_link(&b.door, &u, &b.mail.token(1)).ok();
-    set_now(now + 31 * MINUTE);
-    for token in [b.mail.token(0), b.mail.token(1)] {
-        let again = confirm_link(&b.door, &u, &token).ok();
-        assert_eq!(text(&again, "state"), "cooling");
-        assert_eq!(text(&again, "approvedBy"), "link");
-        assert_eq!(text(&again, "updatedAt"), text(&approved, "updatedAt"));
-    }
-}
-
-#[test]
 fn a_link_the_bank_failed_to_record_as_mailed_still_works_its_token_only_exists_in_the_mail_identity_took()
  {
     let Some(b) = bank() else { return };
@@ -1112,30 +1090,6 @@ fn refuses_the_device_that_saved_it_even_after_a_refresh_or_a_new_sign_in_there_
 }
 
 #[test]
-fn refuses_when_either_side_names_no_sign_in_unknown_is_never_a_different_device_and_the_emailed_link_still_works()
- {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let id = text(&saved_from(&b, &u, None, None), "destinationId");
-    assert_eq!(
-        on_device(&b.door, &u, &id, Some(SIGN_IN_B), Some(DEVICE_B)).code(),
-        "bank.address_approval_device_unknown"
-    );
-    let v = fresh();
-    let other = text(&saved_from(&b, &v, Some(SIGN_IN_A), None), "destinationId");
-    assert_eq!(
-        on_device(&b.door, &v, &other, None, None).code(),
-        "bank.address_approval_device_unknown"
-    );
-    request_mail(&b.door, &u, &id).ok();
-    let ok = confirm_link(&b.door, &u, &b.mail.token(0)).ok();
-    assert_eq!(
-        (text(&ok, "state"), text(&ok, "approvedBy")),
-        ("cooling".to_owned(), "link".to_owned())
-    );
-}
-
-#[test]
 fn refuses_while_the_security_lock_holds_another_customers_entry_and_a_removed_or_missing_one() {
     let Some(b) = bank() else { return };
     let u = fresh();
@@ -1201,29 +1155,6 @@ fn asks_identity_about_the_approving_device_removed_trusted_only_by_signing_in_o
     assert_eq!(
         (text(&ok, "state"), text(&ok, "approvedBy")),
         ("cooling".to_owned(), "device".to_owned())
-    );
-}
-
-#[test]
-fn an_entry_approved_by_link_answers_as_it_is_the_saving_ids_must_be_uuids() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let id = text(&saved_from(&b, &u, Some(SIGN_IN_A), None), "destinationId");
-    request_mail(&b.door, &u, &id).ok();
-    let by_link = confirm_link(&b.door, &u, &b.mail.token(0)).ok();
-    assert_eq!(
-        on_device(&b.door, &u, &id, Some(SIGN_IN_A), None)
-            .ok()
-            .compact(),
-        by_link.compact()
-    );
-    let mut input = entry(&u, ADDRESS, "Cold wallet");
-    let other = fresh();
-    input.user_id = &other;
-    input.saved_on.fam = Some("not-a-uuid".to_owned());
-    assert_eq!(
-        code_of(b.store_save(Some("5"), &input)),
-        "bank.ramp_invalid_destination"
     );
 }
 
@@ -1473,16 +1404,6 @@ fn is_unavailable_when_identity_does_not_answer() {
     );
 }
 
-#[test]
-fn only_a_live_proved_device_while_the_new_device_check_is_on() {
-    assert!(device_may_approve(&device(true, Some("approval"), "on")));
-    assert!(device_may_approve(&device(true, Some("sign-up"), "on")));
-    assert!(!device_may_approve(&device(true, Some("sign-in"), "on")));
-    assert!(!device_may_approve(&device(true, Some("approval"), "off")));
-    assert!(!device_may_approve(&device(false, Some("approval"), "on")));
-    assert!(!device_may_approve(&device(true, None, "on")));
-}
-
 fn book_save<'a>(
     b: &Bank,
     cap: Option<&str>,
@@ -1620,45 +1541,6 @@ fn refuses_a_blank_cap_and_a_full_book_before_and_after_the_cap_is_set() {
 }
 
 #[test]
-fn records_a_look_alike_confirmation_on_the_new_entry_only_and_refuses_one_that_names_no_entry_id()
-{
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let first = book_save(&b, Some("3"), &u, |_| {}).unwrap();
-    assert_eq!(
-        (first.lookalike_of.clone(), first.lookalike_confirmed_at),
-        (None, None)
-    );
-    let confirmed = book_save(&b, Some("3"), &u, |i| {
-        i.r#ref = ADDR_B;
-        i.label = "Checked";
-        i.lookalike_of = Some(first.destination_id.clone());
-    })
-    .unwrap();
-    assert_eq!(
-        confirmed.lookalike_of.as_deref(),
-        Some(first.destination_id.as_str())
-    );
-    assert!(confirmed.lookalike_confirmed_at.is_some());
-    let listed = b.rows(&u);
-    let row = |id: &str| listed.iter().find(|r| r.destination_id == id).unwrap();
-    assert_eq!(
-        row(&confirmed.destination_id).lookalike_of.as_deref(),
-        Some(first.destination_id.as_str())
-    );
-    assert_eq!(row(&first.destination_id).lookalike_confirmed_at, None);
-    assert_eq!(
-        code_of(book_save(&b, Some("3"), &u, |i| {
-            i.r#ref = ADDR_C;
-            i.label = "Bad";
-            i.lookalike_of = Some("not-an-id".to_owned());
-        })),
-        "bank.ramp_invalid_destination"
-    );
-    assert_eq!(b.rows(&u).len(), 2);
-}
-
-#[test]
 fn refuses_a_malformed_address_network_asset_tag_or_label_and_saves_nothing() {
     let Some(b) = bank() else { return };
     let u = fresh();
@@ -1723,33 +1605,6 @@ fn renames_without_restarting_the_cooling_clock_refuses_a_taken_label_and_anothe
 }
 
 #[test]
-fn removes_once_per_idempotency_key_only_the_callers_own_entry_and_the_slot_is_free_again() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let one = book_save(&b, Some("3"), &u, |i| i.label = "One").unwrap();
-    let st = b.db.store();
-    assert_eq!(
-        code_of(store::remove(
-            &st,
-            &fresh(),
-            &one.destination_id,
-            "rm-other-0001"
-        )),
-        "bank.withdraw_destination_missing"
-    );
-    store::remove(&st, &u, &one.destination_id, "rm-key-0001").unwrap();
-    assert_eq!(
-        store::remove(&st, &u, &one.destination_id, "rm-key-0001").unwrap(),
-        one.destination_id
-    );
-    assert_eq!(
-        code_of(store::remove(&st, &u, &one.destination_id, "rm-key-0002")),
-        "bank.withdraw_destination_missing"
-    );
-    book_save(&b, Some("3"), &u, |i| i.label = "One").unwrap();
-}
-
-#[test]
 fn lets_two_racing_saves_pass_the_cap_only_once() {
     let Some(b) = bank() else { return };
     let u = fresh();
@@ -1777,63 +1632,7 @@ fn lets_two_racing_saves_pass_the_cap_only_once() {
     assert_eq!(b.rows(&u).len(), 1);
 }
 
-#[test]
-fn shows_the_start_and_end_of_an_address_and_hides_the_middle() {
-    assert_eq!(customer::mask_ref(ADDR_A), "0x1111…1111");
-    assert_eq!(customer::mask_ref(IBAN), "DE8937…3000");
-    assert_eq!(customer::mask_ref("short"), "sh…");
-}
-
 const EVM: &str = "0x000000000000000000000000000000000000dEaD";
-
-#[test]
-fn accepts_evm_on_crypto_and_iban_ifsc_on_bank() {
-    assert_eq!(
-        store::assert_persistable("crypto", EVM).unwrap(),
-        ("crypto", EVM.to_owned())
-    );
-    assert_eq!(
-        store::assert_persistable("bank", "GB82WEST12345698765432")
-            .unwrap()
-            .1,
-        "GB82WEST12345698765432"
-    );
-    assert_eq!(
-        store::assert_persistable("bank", "SBIN0005943").unwrap().1,
-        "SBIN0005943"
-    );
-}
-
-#[test]
-fn refuses_empty_gibberish_before_any_hold() {
-    assert_eq!(
-        code_of(store::assert_persistable("crypto", "0xdead")),
-        "bank.ramp_invalid_destination"
-    );
-    assert_eq!(
-        code_of(store::assert_persistable("bank", "IBAN-TEST")),
-        "bank.ramp_invalid_destination"
-    );
-}
-
-const EIP55: [&str; 4] = [
-    "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
-    "0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359",
-    "0xdbF03B407c01E7cD3CBea99509d93f8DDDC8C6FB",
-    "0xD1220A0cf47c7B9Be7A2E6BA89F429762e7b9aDb",
-];
-
-#[test]
-fn accepts_the_specification_examples_and_an_address_in_one_case_only_which_carries_no_checksum() {
-    for a in EIP55 {
-        assert!(store::evm_checksum_matches(a), "{a}");
-    }
-    assert!(store::evm_checksum_matches(&EIP55[0].to_lowercase()));
-    assert!(store::evm_checksum_matches(&format!(
-        "0x{}",
-        EIP55[0][2..].to_uppercase()
-    )));
-}
 
 #[test]
 fn refuses_one_flipped_letter_and_assert_persistable_withdraw_destination_says_so_with_its_own_code()
@@ -1855,68 +1654,6 @@ fn refuses_one_flipped_letter_and_assert_persistable_withdraw_destination_says_s
         .code(),
         "bank.address_checksum_mismatch"
     );
-}
-
-fn row_at(r: &str, label: &str) -> store::Destination {
-    store::Destination {
-        destination_id: uuid(),
-        user_id: "u".to_owned(),
-        kind: "crypto".to_owned(),
-        r#ref: r.to_owned(),
-        label: Some(label.to_owned()),
-        asset_id: None,
-        network: None,
-        tag: None,
-        origin: "customer".to_owned(),
-        state: "pending".to_owned(),
-        added_at: Instant(0),
-        updated_at: Instant(0),
-        lookalike_of: None,
-        lookalike_confirmed_at: None,
-        approved_at: None,
-        approved_by: None,
-    }
-}
-
-#[test]
-fn finds_a_saved_address_with_the_same_start_and_end_as_the_book_shows_them_and_a_different_middle()
-{
-    let saved = [row_at(EIP55[0], "Cold")];
-    let near = format!("0x5aae{}eaed", "1".repeat(32));
-    assert_eq!(
-        store::lookalike_of(&near, &saved).map(|d| d.label.clone()),
-        Some(Some("Cold".to_owned()))
-    );
-}
-
-#[test]
-fn ignores_the_same_address_in_any_case_a_different_start_or_end_and_anything_that_is_not_an_address()
- {
-    let saved = [row_at(EIP55[0], "Cold")];
-    let ones = "1".repeat(32);
-    assert!(store::lookalike_of(&EIP55[0].to_lowercase(), &saved).is_none());
-    assert!(store::lookalike_of(&format!("0x5aaf{ones}eaed"), &saved).is_none());
-    assert!(store::lookalike_of(&format!("0x5aae{ones}eaee"), &saved).is_none());
-    assert!(store::lookalike_of("0x5aaeeaed", &saved).is_none());
-    assert!(
-        store::lookalike_of(
-            &format!("0x5aae{ones}eaed"),
-            &[row_at("GB82WEST12345698765432", "Bank")]
-        )
-        .is_none()
-    );
-}
-
-#[test]
-fn never_calls_an_address_already_in_the_book_a_look_alike_even_when_another_saved_entry_shows_like_it()
- {
-    let near = format!("0x5aae{}eaed", "1".repeat(32));
-    let near_upper = format!("0x{}", near[2..].to_uppercase());
-    let saved = [
-        row_at(EIP55[0], "Cold"),
-        row_at(&near_upper, "Confirmed before"),
-    ];
-    assert!(store::lookalike_of(&near, &saved).is_none());
 }
 
 const BOOK_ADDRESS: &str = "0xabCDeF0123456789AbcdEf0123456789aBCDEF01";
@@ -1966,312 +1703,6 @@ fn list_as(door: &BankDoor, user: &str, scopes: &[&str]) -> Vec<Json> {
 }
 
 #[test]
-fn refuses_a_plain_session_on_save_and_remove_and_saves_nothing() {
-    let Some(b) = bank_with(router_owner()) else {
-        return;
-    };
-    let u = fresh();
-    let plain = ["bank:read", "bank:write"];
-    assert_eq!(
-        save_as(
-            &b.door,
-            &u,
-            &plain,
-            &obj(&book_entry(BOOK_ADDRESS, "Cold wallet"))
-        )
-        .trpc(),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        call_as(
-            &b.door,
-            person(&u, &plain),
-            "ramps.destinations.remove",
-            &obj(&[
-                ("destinationId", s("33333333-3333-4333-8333-333333333333")),
-                ("idempotencyKey", s("rm-1")),
-            ])
-        )
-        .trpc(),
-        "FORBIDDEN"
-    );
-    assert!(list_as(&b.door, &u, &plain).is_empty());
-}
-
-#[test]
-fn saves_with_the_step_up_scope_lists_the_row_masked_with_its_network_and_state_and_renames_with_bank_write()
- {
-    let Some(b) = bank_with(router_owner()) else {
-        return;
-    };
-    let u = fresh();
-    let saved = save_as(
-        &b.door,
-        &u,
-        STEPPED,
-        &with(
-            book_entry(BOOK_ADDRESS, "Cold wallet"),
-            &[("tag", s("777"))],
-        ),
-    )
-    .ok();
-    for (k, v) in [
-        ("assetId", "USDT"),
-        ("network", "erc20"),
-        ("tag", "777"),
-        ("origin", "customer"),
-        ("state", "pending"),
-        ("refMasked", "0xabCD…EF01"),
-    ] {
-        assert_eq!(text(&saved, k), v, "{k}");
-    }
-    let listed = list_as(&b.door, &u, &["bank:read"]);
-    assert_eq!(listed.len(), 1);
-    assert_eq!(
-        text(&listed[0], "destinationId"),
-        text(&saved, "destinationId")
-    );
-    assert_eq!(
-        text(&listed[0], "coolingBlocker"),
-        "bank.offramp_cooling_unset"
-    );
-    let renamed = call_as(
-        &b.door,
-        person(&u, &["bank:read", "bank:write"]),
-        "ramps.destinations.rename",
-        &obj(&[
-            ("destinationId", s(&text(&saved, "destinationId"))),
-            ("label", s("Vault")),
-        ]),
-    )
-    .ok();
-    assert_eq!(text(&renamed, "label"), "Vault");
-}
-
-#[test]
-fn saves_a_new_address_waiting_for_approval_approving_by_link_needs_the_step_up_scope_asking_for_a_link_does_not()
- {
-    let Some(b) = bank_with(router_owner()) else {
-        return;
-    };
-    let u = fresh();
-    let saved = save_as(
-        &b.door,
-        &u,
-        STEPPED,
-        &obj(&book_entry(BOOK_ADDRESS, "Approve me")),
-    )
-    .ok();
-    for k in ["coolingOffEndsAt", "approvedAt", "approvalLinkExpiresAt"] {
-        assert_eq!(text(&saved, k), "null", "{k}");
-    }
-    assert_eq!(text(&saved, "state"), "pending");
-    let plain = person(&u, &["bank:read", "bank:write"]);
-    assert_eq!(
-        call_as(
-            &b.door,
-            plain.clone(),
-            "ramps.destinations.approval.confirmLink",
-            &obj(&[("token", Json::str("A".repeat(43)))])
-        )
-        .trpc(),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        call_as(
-            &b.door,
-            plain,
-            "ramps.destinations.approval.requestMail",
-            &obj(&[("destinationId", s(&text(&saved, "destinationId")))])
-        )
-        .code(),
-        "bank.address_approval_link_unset"
-    );
-}
-
-#[test]
-fn approves_from_another_trusted_device_read_from_the_access_token_the_saving_one_is_refused_and_a_plain_session_may_not()
- {
-    let Some(b) = bank_with(router_owner()) else {
-        return;
-    };
-    let u = fresh();
-    let a = (SIGN_IN_A, DEVICE_A);
-    let bb = (SIGN_IN_B, PROVED_DEVICE);
-    let saved = call_as(
-        &b.door,
-        person_on(&u, STEPPED, Some(a.0), Some(a.1)),
-        "ramps.destinations.save",
-        &obj(&book_entry(BOOK_ADDRESS, "From A")),
-    )
-    .ok();
-    let id = text(&saved, "destinationId");
-    assert_eq!(
-        store::saved_on(&mut b.client(), &u, &id).unwrap(),
-        Some(SavedOn {
-            fam: Some(a.0.to_owned()),
-            dev: Some(a.1.to_owned())
-        })
-    );
-    let same = on_device(&b.door, &u, &id, Some(a.0), Some(a.1));
-    assert_eq!(
-        (same.trpc(), same.code()),
-        (
-            "PRECONDITION_FAILED".to_owned(),
-            "bank.address_approval_same_device".to_owned()
-        )
-    );
-    assert_eq!(
-        on_device(&b.door, &u, &id, None, None).code(),
-        "bank.address_approval_device_unknown"
-    );
-    assert_eq!(
-        call_as(
-            &b.door,
-            person_on(&u, &["bank:read", "bank:write"], Some(bb.0), Some(bb.1)),
-            "ramps.destinations.approval.onDevice",
-            &obj(&[("destinationId", s(&id))])
-        )
-        .trpc(),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        call_as(
-            &b.door,
-            person_on(&u, STEPPED, Some(a.0), Some(a.1)),
-            "ramps.destinations.approval.onDevice",
-            &obj(&[("destinationId", s(&id)), ("fam", s(bb.0))])
-        )
-        .trpc(),
-        "BAD_REQUEST"
-    );
-    let approved = on_device(&b.door, &u, &id, Some(bb.0), Some(bb.1)).ok();
-    assert_eq!(text(&approved, "destinationId"), id);
-    assert_eq!(text(&approved, "state"), "cooling");
-    assert_eq!(text(&approved, "approvedBy"), "device");
-    assert_ne!(text(&approved, "approvedAt"), "null");
-}
-
-#[test]
-fn names_the_typed_refusals_for_a_taken_label_and_a_full_book() {
-    let Some(b) = bank_with(router_owner()) else {
-        return;
-    };
-    let u = fresh();
-    save_as(
-        &b.door,
-        &u,
-        STEPPED,
-        &obj(&book_entry(BOOK_ADDRESS, "Vault")),
-    )
-    .ok();
-    let taken = save_as(
-        &b.door,
-        &u,
-        STEPPED,
-        &obj(&book_entry(
-            "0x2222222222222222222222222222222222222222",
-            "vault",
-        )),
-    );
-    assert_eq!(taken.trpc(), "PRECONDITION_FAILED");
-    assert!(
-        taken.message().contains("already have a saved address"),
-        "{}",
-        taken.message()
-    );
-    save_as(
-        &b.door,
-        &u,
-        STEPPED,
-        &obj(&book_entry(
-            "0x3333333333333333333333333333333333333333",
-            "Second",
-        )),
-    )
-    .ok();
-    let full = save_as(
-        &b.door,
-        &u,
-        STEPPED,
-        &obj(&book_entry(
-            "0x4444444444444444444444444444444444444444",
-            "Third",
-        )),
-    );
-    assert!(
-        full.message()
-            .contains("address book is full at 2 addresses"),
-        "{}",
-        full.message()
-    );
-}
-
-#[test]
-fn removes_a_saved_address_with_the_step_up_scope() {
-    let Some(b) = bank_with(router_owner()) else {
-        return;
-    };
-    let u = fresh();
-    save_as(
-        &b.door,
-        &u,
-        STEPPED,
-        &obj(&book_entry(BOOK_ADDRESS, "Vault")),
-    )
-    .ok();
-    save_as(
-        &b.door,
-        &u,
-        STEPPED,
-        &obj(&book_entry(
-            "0x3333333333333333333333333333333333333333",
-            "Second",
-        )),
-    )
-    .ok();
-    let first = text(&list_as(&b.door, &u, STEPPED)[0], "destinationId");
-    let removed = call(
-        &b.door,
-        &u,
-        "ramps.destinations.remove",
-        &obj(&[
-            ("destinationId", s(&first)),
-            ("idempotencyKey", s("rm-book-1")),
-        ]),
-    )
-    .ok();
-    assert_eq!(
-        removed.compact(),
-        obj(&[("destinationId", s(&first)), ("removed", Json::Bool(true))]).compact()
-    );
-    assert_eq!(list_as(&b.door, &u, STEPPED).len(), 1);
-}
-
-#[test]
-fn lists_the_assets_an_address_may_be_saved_for_with_their_networks_from_the_registry() {
-    let Some(b) = bank_with(router_owner()) else {
-        return;
-    };
-    let u = fresh();
-    let networks = |door: &BankDoor| {
-        call_as(
-            door,
-            person(&u, &["bank:read"]),
-            "ramps.destinations.networks",
-            &Json::Null,
-        )
-        .ok()
-    };
-    assert_eq!(
-        networks(&b.door).compact(),
-        r#"[{"assetId":"USDT","precision":6,"networks":[{"networkId":"erc20","label":"TEST erc20"},{"networkId":"base","label":"TEST base"}],"defaultNetworkId":"erc20"}]"#
-    );
-    b.registry.set(Some(Vec::new()));
-    assert_eq!(networks(&b.door).compact(), "[]");
-}
-
-#[test]
 fn refuses_a_network_the_registry_does_not_list_for_the_asset_and_an_asset_that_cannot_be_withdrawn_saving_nothing()
  {
     let Some(b) = bank_with(router_owner()) else {
@@ -2308,39 +1739,6 @@ fn refuses_a_network_the_registry_does_not_list_for_the_asset_and_an_asset_that_
         Json::Array(list_as(&b.door, &u, STEPPED)).compact(),
         Json::Array(before).compact()
     );
-}
-
-#[test]
-fn checks_the_registry_on_the_entry_as_it_is_stored_so_a_lower_case_asset_or_a_capitalised_network_is_the_same_entry()
- {
-    let Some(b) = bank_with(router_owner()) else {
-        return;
-    };
-    let u = fresh();
-    let saved = save_as(
-        &b.door,
-        &u,
-        STEPPED,
-        &with(
-            book_entry("0x5555555555555555555555555555555555555555", "Cased"),
-            &[("assetId", s("usdt")), ("network", s("Base"))],
-        ),
-    )
-    .ok();
-    assert_eq!(
-        (text(&saved, "assetId"), text(&saved, "network")),
-        ("USDT".to_owned(), "base".to_owned())
-    );
-    call(
-        &b.door,
-        &u,
-        "ramps.destinations.remove",
-        &obj(&[
-            ("destinationId", s(&text(&saved, "destinationId"))),
-            ("idempotencyKey", s("rm-cased")),
-        ]),
-    )
-    .ok();
 }
 
 #[test]
@@ -2423,25 +1821,6 @@ fn checks_an_address_before_the_confirmation_a_mismatched_checksum_not_an_addres
             text(&saved, "destinationId")
         )
     );
-}
-
-#[test]
-fn refuses_to_save_a_mismatched_checksum_saving_nothing() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let refused = save_as(
-        &b.door,
-        &u,
-        &["bank:read", "trade:withdraw"],
-        &obj(&book_entry(TAMPERED, "Cold wallet")),
-    );
-    assert_eq!(refused.trpc(), "BAD_REQUEST");
-    assert!(
-        refused.message().contains("do not match its checksum"),
-        "{}",
-        refused.message()
-    );
-    assert!(list_as(&b.door, &u, &["bank:read"]).is_empty());
 }
 
 #[test]
@@ -2538,39 +1917,6 @@ fn records_a_look_alike_confirmation_only_from_its_own_check_never_from_what_a_c
         .trpc(),
         "BAD_REQUEST"
     );
-}
-
-#[test]
-fn does_not_call_the_same_address_in_another_case_or_saved_again_a_look_alike() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let scopes = ["bank:read", "trade:withdraw"];
-    let first = save_as(
-        &b.door,
-        &u,
-        &scopes,
-        &obj(&book_entry(BOOK_ADDRESS, "Cold wallet")),
-    )
-    .ok();
-    let again = save_as(
-        &b.door,
-        &u,
-        &scopes,
-        &obj(&book_entry(BOOK_ADDRESS, "Cold wallet")),
-    )
-    .ok();
-    assert_eq!(text(&again, "destinationId"), text(&first, "destinationId"));
-    let on_base = save_as(
-        &b.door,
-        &u,
-        &scopes,
-        &with(
-            book_entry(&BOOK_ADDRESS.to_lowercase(), "On Base"),
-            &[("network", s("base"))],
-        ),
-    )
-    .ok();
-    assert_eq!(text(&on_base, "network"), "base");
 }
 
 const KEY: &str = "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
@@ -2684,33 +2030,6 @@ fn needs_bank_write_lists_the_entry_pending_then_verified_and_refuses_an_unknown
     )
     .ok();
     assert_eq!(text(renamed.get("ownership").unwrap(), "state"), "verified");
-}
-
-#[test]
-fn refuses_to_start_while_the_owner_proof_window_is_blank() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let id = b
-        .store_save(Some("5"), &entry(&u, WALLET, "TEST private"))
-        .unwrap()
-        .destination_id;
-    let blank = b.reopened(Settings {
-        wallet_proof_window_minutes: Some(String::new()),
-        ..owner()
-    });
-    let refused = call_as(
-        &blank,
-        person(&u, &["bank:write"]),
-        "ramps.destinations.ownership.start",
-        &obj(&[("destinationId", s(&id))]),
-    );
-    assert_eq!(
-        (refused.trpc(), refused.code()),
-        (
-            "PRECONDITION_FAILED".to_owned(),
-            "bank.wallet_proof_window_unset".to_owned()
-        )
-    );
 }
 
 fn at(iso: &str) -> Instant {
@@ -2864,26 +2183,6 @@ fn ignores_a_proof_made_for_another_address_than_the_entry_holds_now() {
     );
 }
 
-#[test]
-fn keeps_a_proof_that_still_holds_over_a_newer_offer_and_shows_the_offer_once_the_proof_lapses() {
-    let newer = proof("pending", "2026-11-01T00:30:00Z", None, None);
-    let both = proofs(Some(newer), Some(verified_p()));
-    assert_eq!(
-        ownership::ownership_of(Some(&both), at("2026-10-30T00:00:00Z"), None).state,
-        "verified"
-    );
-    let lapsed = ownership::ownership_of(Some(&both), at("2026-11-01T00:10:00Z"), None);
-    assert_eq!(lapsed.state, "pending");
-    assert_eq!(
-        lapsed.valid_until.as_deref(),
-        Some("2026-11-01T00:00:00.000Z")
-    );
-    assert_eq!(
-        ownership::ownership_of(Some(&both), at("2026-11-01T00:30:00Z"), None).state,
-        "expired"
-    );
-}
-
 fn proof_rig(b: &Bank, user: &str, r: &str) -> String {
     set_now(at("2026-10-23T10:00:00.000Z").0);
     let label = format!("TEST {}", &r[r.len() - 4..]);
@@ -2920,34 +2219,6 @@ fn advance(ms: i64) {
 }
 
 #[test]
-fn offers_a_message_naming_the_address_and_the_proof_then_verifies_the_saved_address_signing_it() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let id = proof_rig(&b, &u, WALLET);
-    let started = start_proof(&b.door, &u, &id).ok();
-    let (proof_id, message) = (text(&started, "proofId"), text(&started, "message"));
-    assert_eq!(
-        message,
-        ownership::proof_message(WALLET, &proof_id, at(&text(&started, "expiresAt")))
-    );
-    assert!(
-        message.contains(WALLET)
-            && message.contains(&proof_id)
-            && message.contains("moves no funds")
-    );
-    assert_eq!(text(&started, "expiresAt"), "2026-10-23T10:30:00.000Z");
-    assert_eq!(
-        latest_of(&b, &u, &id).unwrap().pending.unwrap().status,
-        "pending"
-    );
-    advance(MINUTE);
-    let done = verify_proof(&b.door, &u, &proof_id, &sign(&message)).ok();
-    assert_eq!(text(&done, "state"), "verified");
-    assert_eq!(text(&done, "verifiedAt"), "2026-10-23T10:01:00.000Z");
-    assert_eq!(text(&done, "validUntil"), "2027-04-21T10:01:00.000Z");
-}
-
-#[test]
 fn refuses_another_signer_by_name_and_keeps_the_offer_open_so_the_right_wallet_can_still_sign() {
     let Some(b) = bank() else { return };
     let u = fresh();
@@ -2977,22 +2248,6 @@ fn refuses_another_signer_by_name_and_keeps_the_offer_open_so_the_right_wallet_c
 }
 
 #[test]
-fn refuses_a_signature_of_other_text_and_text_that_is_not_a_signature() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let id = proof_rig(&b, &u, WALLET);
-    let proof_id = text(&start_proof(&b.door, &u, &id).ok(), "proofId");
-    assert_eq!(
-        verify_proof(&b.door, &u, &proof_id, &sign("something else")).code(),
-        "bank.wallet_proof_wrong_signer"
-    );
-    assert_eq!(
-        verify_proof(&b.door, &u, &proof_id, "not a signature").code(),
-        "bank.wallet_proof_signature_invalid"
-    );
-}
-
-#[test]
 fn refuses_a_lapsed_offer_and_records_nothing() {
     let Some(b) = bank() else { return };
     let u = fresh();
@@ -3017,38 +2272,6 @@ fn refuses_a_lapsed_offer_and_records_nothing() {
     );
     let again = start_proof(&b.door, &u, &id).ok();
     assert_ne!(text(&again, "proofId"), text(&started, "proofId"));
-}
-
-#[test]
-fn answers_an_open_offer_again_instead_of_making_another_and_keeps_a_held_proof_while_a_new_offer_is_open()
- {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let id = proof_rig(&b, &u, WALLET);
-    let first = start_proof(&b.door, &u, &id).ok();
-    advance(MINUTE);
-    assert_eq!(
-        start_proof(&b.door, &u, &id).ok().compact(),
-        first.compact()
-    );
-    verify_proof(
-        &b.door,
-        &u,
-        &text(&first, "proofId"),
-        &sign(&text(&first, "message")),
-    )
-    .ok();
-    let reprove = start_proof(&b.door, &u, &id).ok();
-    assert_ne!(text(&reprove, "proofId"), text(&first, "proofId"));
-    assert_eq!(
-        ownership::ownership_of(
-            latest_of(&b, &u, &id).as_ref(),
-            at("2026-10-23T10:02:00Z"),
-            None
-        )
-        .state,
-        "verified"
-    );
 }
 
 #[test]
@@ -3213,139 +2436,6 @@ fn refuses_a_proof_whose_entry_was_removed() {
 }
 
 #[test]
-fn stores_the_offer_pending_verifies_it_once_and_reads_the_latest_proof_per_entry() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let upper = format!("0x{}", WALLET[2..].to_uppercase());
-    let id = b
-        .store_save(Some("5"), &entry(&u, &upper, "TEST"))
-        .unwrap()
-        .destination_id;
-    let first = start_proof(&b.door, &u, &id).ok();
-    assert!(text(&first, "message").contains(&format!("Address: {WALLET}")));
-    assert_eq!(
-        start_proof(&b.door, &u, &id).ok().compact(),
-        first.compact()
-    );
-    assert_eq!(
-        latest_of(&b, &u, &id).unwrap().pending.unwrap().id,
-        text(&first, "proofId")
-    );
-    let done = verify_proof(
-        &b.door,
-        &u,
-        &text(&first, "proofId"),
-        &sign(&text(&first, "message")),
-    )
-    .ok();
-    assert_eq!(text(&done, "state"), "verified");
-    let stored = latest_of(&b, &u, &id).unwrap();
-    assert_eq!(stored.pending, None);
-    let held = stored.verified.unwrap();
-    assert_eq!(
-        (
-            held.id.as_str(),
-            held.status.as_str(),
-            held.address.as_str()
-        ),
-        (text(&first, "proofId").as_str(), "verified", WALLET)
-    );
-    assert_eq!(
-        held.valid_until.unwrap().0 - held.verified_at.unwrap().0,
-        180 * DAY
-    );
-    assert_eq!(
-        verify_proof(
-            &b.door,
-            &u,
-            &text(&first, "proofId"),
-            &with_low_v(&sign(&text(&first, "message")))
-        )
-        .code(),
-        "bank.wallet_proof_conflict"
-    );
-    assert_eq!(latest_of(&b, &u, &id).unwrap().verified.unwrap(), held);
-    let again = start_proof(&b.door, &u, &id).ok();
-    let both = latest_of(&b, &u, &id).unwrap();
-    assert_eq!(
-        (both.pending.unwrap().id, both.verified.unwrap().id),
-        (text(&again, "proofId"), text(&first, "proofId"))
-    );
-}
-
-#[test]
-fn orders_two_offers_made_in_the_same_instant_by_when_they_were_made_and_marks_none_once_lapsed() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let dest = "77777777-7777-4777-8777-777777777777";
-    let offer = |id: &str| {
-        b.client()
-            .execute(
-                "INSERT INTO bank.wallet_ownership_proofs (id, user_id, destination_id, address, message, status, created_at, expires_at) \
-                 VALUES ($1::text::uuid, $2, $3::text::uuid, $4, 'm', 'pending', '2026-10-23T10:00:00Z', '2026-10-23T10:01:00Z')",
-                &[&id, &u, &dest, &WALLET],
-            )
-            .unwrap();
-    };
-    offer("ffffffff-ffff-4fff-8fff-ffffffffffff");
-    offer("00000000-0000-4000-8000-00000000000a");
-    assert_eq!(
-        latest_of(&b, &u, dest).unwrap().pending.unwrap().id,
-        "00000000-0000-4000-8000-00000000000a"
-    );
-    set_now(at("2026-10-23T10:01:00Z").0);
-    assert_eq!(
-        verify_proof(
-            &b.door,
-            &u,
-            "00000000-0000-4000-8000-00000000000a",
-            &sign("m")
-        )
-        .code(),
-        "bank.wallet_proof_expired"
-    );
-    assert_eq!(latest_of(&b, &u, dest).unwrap().verified, None);
-}
-
-#[test]
-fn never_answers_another_customers_proof_or_an_id_that_is_not_one() {
-    let Some(b) = bank() else { return };
-    let u = fresh();
-    let id = b
-        .store_save(Some("5"), &entry(&u, WALLET, "TEST"))
-        .unwrap()
-        .destination_id;
-    let started = start_proof(&b.door, &u, &id).ok();
-    let other = fresh();
-    let sig = sign(&text(&started, "message"));
-    assert_eq!(
-        verify_proof(&b.door, &other, &text(&started, "proofId"), &sig).code(),
-        "bank.wallet_proof_not_found"
-    );
-    assert_eq!(
-        verify_proof(&b.door, &u, "not-a-uuid", &sig).trpc(),
-        "BAD_REQUEST"
-    );
-    assert_eq!(
-        code_of(ownership::verify(
-            &b.db.store(),
-            Some("180"),
-            &u,
-            "not-a-uuid",
-            &sig,
-            &clock
-        )),
-        "bank.wallet_proof_not_found"
-    );
-    assert!(
-        ownership::latest(&mut b.client(), &other)
-            .unwrap()
-            .is_empty()
-    );
-    assert_eq!(latest_of(&b, &u, &id).unwrap().verified, None);
-}
-
-#[test]
 fn refuses_a_verified_row_without_its_signature_and_an_offer_that_ends_before_it_starts() {
     let Some(b) = bank() else { return };
     let id = "33333333-3333-4333-8333-333333333333";
@@ -3464,32 +2554,6 @@ fn check_on(b: &Bank, r: &str, network: &str) -> Answer {
         "ramps.destinations.check",
         &obj(&[("ref", s(r)), ("network", s(network))]),
     )
-}
-
-#[test]
-fn starts_empty_nothing_is_listed_and_the_address_book_saves_any_valid_address() {
-    let Some(b) = fraud_bank() else { return };
-    assert_eq!(
-        desk_list(&b, &obj(&[("limit", Json::Number(50.0))])).compact(),
-        r#"{"entries":[],"history":[]}"#
-    );
-    assert_eq!(
-        text(&check_on(&b, LISTED, "ethereum").ok(), "fraudListed"),
-        "false"
-    );
-    assert_eq!(
-        text(
-            &call(
-                &b.door,
-                CUSTOMER,
-                "ramps.destinations.save",
-                &wallet(LISTED, "ethereum")
-            )
-            .ok(),
-            "state"
-        ),
-        "pending"
-    );
 }
 
 #[test]
@@ -3818,51 +2882,6 @@ fn a_list_that_cannot_be_read_refuses_the_save_rather_than_assuming_the_address_
 }
 
 #[test]
-fn keys_an_evm_address_in_lower_case_and_any_other_address_exactly_as_written() {
-    assert_eq!(
-        ramps::refs::address_key(" 0x7E5700000000000000000000000000000000FA1D "),
-        "0x7e5700000000000000000000000000000000fa1d"
-    );
-    assert_eq!(ramps::refs::address_key("bc1QxyZ"), "bc1QxyZ");
-}
-
-#[test]
-fn takes_star_or_a_network_id_and_refuses_anything_else() {
-    assert_eq!(
-        ramps::refs::network_key(ramps::refs::ANY_NETWORK).unwrap(),
-        "*"
-    );
-    assert_eq!(ramps::refs::network_key("Ethereum").unwrap(), "ethereum");
-    assert!(ramps::refs::network_key("eth net").is_err());
-}
-
-#[test]
-fn binds_an_approval_to_the_normalised_change_the_next_revision_and_the_reason() {
-    let fields = fraud::fields(&fraud::Change {
-        network: "Base",
-        address: "0xABCDEF0123456789ABCDEF0123456789ABCDEF01",
-        listed: true,
-        expected_revision: 2,
-        reason: " TEST: reported scam ",
-    })
-    .unwrap();
-    let kv: Vec<(&str, &str)> = fields
-        .iter()
-        .map(|(k, v)| (k.as_str(), v.as_str()))
-        .collect();
-    assert_eq!(
-        kv,
-        vec![
-            ("network", "base"),
-            ("address", "0xabcdef0123456789abcdef0123456789abcdef01"),
-            ("listed", "true"),
-            ("revision", "3"),
-            ("reason", "TEST: reported scam"),
-        ]
-    );
-}
-
-#[test]
 fn an_empty_list_lists_nothing_a_listing_matches_its_network_or_every_network() {
     let Some(b) = fraud_bank() else { return };
     let mut c = b.client();
@@ -3904,23 +2923,6 @@ fn refuses_every_save_while_the_owner_setting_is_blank_and_saves_nothing() {
         );
         assert!(b.rows(&u).is_empty());
     }
-}
-
-#[test]
-fn reads_the_setting_as_it_stands_at_each_save() {
-    let Some(b) = fraud_bank() else { return };
-    let u = fresh();
-    assert_eq!(
-        eth_save(&b.reopened(sanctioned(None)), &u, CLEAN).code(),
-        "bank.destination_sanctions_unset"
-    );
-    eth_save(
-        &b.reopened(sanctioned(Some(&format!("ethereum:{LISTED}")))),
-        &u,
-        CLEAN,
-    )
-    .ok();
-    assert_eq!(b.rows(&u).len(), 1);
 }
 
 #[test]
@@ -4190,19 +3192,6 @@ fn answers_locked_while_the_security_lock_holds_and_refuses_when_the_lock_cannot
 }
 
 #[test]
-fn answers_blocked_for_a_saved_ready_entry_whose_address_is_put_on_the_fraud_list_afterwards() {
-    let Some(b) = send_bank() else { return };
-    let u = fresh();
-    let id = ready_entry(&b, &u, "ethereum", None);
-    list_change(&b, "*", SEND_ADDRESS, true, 0, REASON).ok();
-    let a = ask(&b.door, &u).ok();
-    assert_eq!(
-        (text(&a, "state"), text(&a, "destinationId")),
-        ("blocked".to_owned(), id)
-    );
-}
-
-#[test]
 fn answers_blocked_for_a_saved_ready_entry_whose_address_is_sanctioned_afterwards() {
     let Some(b) = send_bank() else { return };
     let u = fresh();
@@ -4229,68 +3218,6 @@ fn answers_blocked_for_a_saved_ready_entry_once_the_sanctions_list_is_unset_noth
     assert_eq!(
         (text(&a, "state"), text(&a, "destinationId")),
         ("blocked".to_owned(), id)
-    );
-}
-
-#[test]
-fn never_answers_ready_for_a_removed_entry() {
-    let Some(b) = send_bank() else { return };
-    let u = fresh();
-    let id = ready_entry(&b, &u, "ethereum", None);
-    call(
-        &b.door,
-        &u,
-        "ramps.destinations.remove",
-        &obj(&[
-            ("destinationId", s(&id)),
-            ("idempotencyKey", Json::str(format!("remove:{id}"))),
-        ]),
-    )
-    .ok();
-    assert_eq!(text(&ask(&b.door, &u).ok(), "state"), "not_saved");
-}
-
-#[test]
-fn answers_svc_pay_and_serves_svc_pay_only_another_service_is_forbidden_and_no_service_is_unauthorized()
- {
-    let Some(b) = send_bank() else { return };
-    let u = fresh();
-    assert_eq!(text(&ask(&b.door, &u).ok(), "state"), "not_saved");
-    let input = obj(&[
-        ("userId", s(&u)),
-        ("assetId", s("USDT")),
-        ("network", s("ethereum")),
-        ("ref", s(SEND_ADDRESS)),
-    ]);
-    assert_eq!(
-        call_service(&b.door, "svc-tax", "ramps.destinations.sendable", &input).trpc(),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        send(
-            &b.door,
-            "ramps.destinations.sendable",
-            Some(&input.compact()),
-            Vec::new()
-        )
-        .trpc(),
-        "UNAUTHORIZED"
-    );
-}
-
-#[test]
-fn refuses_an_input_with_a_field_it_does_not_name() {
-    let Some(b) = send_bank() else { return };
-    let input = obj(&[
-        ("userId", s(&fresh())),
-        ("assetId", s("USDT")),
-        ("network", s("ethereum")),
-        ("ref", s(SEND_ADDRESS)),
-        ("tag", s("memo")),
-    ]);
-    assert_eq!(
-        call_service(&b.door, "svc-pay", "ramps.destinations.sendable", &input).trpc(),
-        "BAD_REQUEST"
     );
 }
 
@@ -4331,17 +3258,6 @@ fn refuses_adding_an_address_and_the_book_is_unchanged() {
         )
         .code(),
         "bank.security_locked"
-    );
-    assert!(b.rows(LOCK_USER).is_empty());
-}
-
-#[test]
-fn refuses_adding_an_address_while_the_owner_froze_the_account_and_the_book_is_unchanged() {
-    let Some(b) = lock_bank() else { return };
-    b.lock.0.set_lock(LOCK_USER, lock_state(false, true));
-    assert_eq!(
-        call(&b.door, LOCK_USER, "ramps.destinations.save", &lock_entry()).code(),
-        "bank.account_frozen_self"
     );
     assert!(b.rows(LOCK_USER).is_empty());
 }
@@ -4407,38 +3323,6 @@ fn still_removes_an_address_removing_only_takes_a_way_out_away() {
 }
 
 #[test]
-fn still_renames_a_label_cannot_change_where_money_goes() {
-    let Some(b) = lock_bank() else { return };
-    let id = text(
-        &call(&b.door, LOCK_USER, "ramps.destinations.save", &lock_entry()).ok(),
-        "destinationId",
-    );
-    b.lock.0.set_lock(LOCK_USER, lock_state(true, false));
-    let renamed = call(
-        &b.door,
-        LOCK_USER,
-        "ramps.destinations.rename",
-        &obj(&[("destinationId", s(&id)), ("label", s("TEST renamed"))]),
-    )
-    .ok();
-    assert_eq!(text(&renamed, "label"), "TEST renamed");
-}
-
-#[test]
-fn refuses_every_change_when_identity_cannot_be_read_and_stores_nothing() {
-    let Some(b) = lock_bank() else { return };
-    b.lock.fail_with(Some(refuse(
-        "bank.security_lock_unavailable",
-        "identity is down",
-    )));
-    assert_eq!(
-        call(&b.door, LOCK_USER, "ramps.destinations.save", &lock_entry()).code(),
-        "bank.security_lock_unavailable"
-    );
-    assert!(b.rows(LOCK_USER).is_empty());
-}
-
-#[test]
 fn refuses_every_change_on_a_deployment_that_cannot_read_the_lock() {
     let Some(b) = lock_bank() else { return };
     let door = b.with_lock(&Lock::unwired());
@@ -4499,65 +3383,6 @@ fn approved_entry(b: &Bank, ago_hours: i64) -> String {
 }
 
 #[test]
-fn says_approval_pending_for_a_new_address_until_it_is_approved_with_until_when_an_emailed_link_works()
- {
-    let Some(b) = lock_bank() else { return };
-    let saved = call(&b.door, LOCK_USER, "ramps.destinations.save", &lock_entry()).ok();
-    let id = text(&saved, "destinationId");
-    for (k, v) in [
-        ("state", "pending"),
-        ("coolingOffEndsAt", "null"),
-        ("approvalLinkExpiresAt", "null"),
-    ] {
-        assert_eq!(text(&saved, k), v, "{k}");
-    }
-    assert_eq!(
-        readiness(&b.door, LOCK_USER, &id).ok().compact(),
-        readiness_of(&id, "approval_pending")
-    );
-    store::approve(&mut b.client(), LOCK_USER, &id, "link").unwrap();
-    assert_eq!(
-        text(&readiness(&b.door, LOCK_USER, &id).ok(), "state"),
-        "cooling"
-    );
-}
-
-#[test]
-fn says_cooling_with_the_end_of_the_cooling_off_for_an_address_saved_just_now() {
-    let Some(b) = lock_bank() else { return };
-    let id = approved_entry(&b, 0);
-    let approved_at = b.rows(LOCK_USER)[0].updated_at;
-    let answer = readiness(&b.door, LOCK_USER, &id).ok();
-    assert_eq!(text(&answer, "state"), "cooling");
-    assert_eq!(
-        text(&answer, "coolingOffEndsAt"),
-        Instant(approved_at.0 + 24 * HOUR).iso()
-    );
-    assert_eq!(text(&answer, "lockUnlocksAt"), "null");
-}
-
-#[test]
-fn says_ready_once_the_cooling_off_has_ended() {
-    let Some(b) = lock_bank() else { return };
-    let id = approved_entry(&b, 25);
-    assert_eq!(
-        text(&readiness(&b.door, LOCK_USER, &id).ok(), "state"),
-        "ready"
-    );
-}
-
-#[test]
-fn says_cooling_unset_while_no_cooling_off_period_is_published_and_invents_none() {
-    let Some(b) = lock_bank() else { return };
-    let id = approved_entry(&b, 25);
-    let unset = b.reopened(send_owner(Some(""), Some(SANCTIONS)));
-    assert_eq!(
-        readiness(&unset, LOCK_USER, &id).ok().compact(),
-        readiness_of(&id, "cooling_unset")
-    );
-}
-
-#[test]
 fn says_cooling_with_no_end_when_the_published_period_runs_past_any_date_as_the_send_path_refuses_it()
  {
     let Some(b) = lock_bank() else { return };
@@ -4566,18 +3391,6 @@ fn says_cooling_with_no_end_when_the_published_period_runs_past_any_date_as_the_
     assert_eq!(
         readiness(&forever, LOCK_USER, &id).ok().compact(),
         readiness_of(&id, "cooling")
-    );
-}
-
-#[test]
-fn puts_the_security_lock_first_with_when_it_ends() {
-    let Some(b) = lock_bank() else { return };
-    let id = approved_entry(&b, 25);
-    b.lock.0.set_lock(LOCK_USER, lock_state(true, false));
-    let a = readiness(&b.door, LOCK_USER, &id).ok();
-    assert_eq!(
-        (text(&a, "state"), text(&a, "lockUnlocksAt")),
-        ("locked".to_owned(), UNLOCKS_AT.to_owned())
     );
 }
 

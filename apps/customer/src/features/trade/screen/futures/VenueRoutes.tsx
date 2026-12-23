@@ -29,6 +29,7 @@ import {
   useVenueApi,
   type ActionResult,
   type RunAction,
+  UnsentNote,
 } from '../../venue/VenueKit';
 import { futuresRoutesCopy } from './routes-copy';
 import { BuilderFeeAmount, carriesBuilderFee } from '../../venue/VenueReview';
@@ -49,7 +50,7 @@ import {
 } from '../../risk/daily-loss-source';
 import { TradeLimitRefused } from '../../risk/TradeLimitParts';
 import { PracticeMark } from '../../../../shared/PracticeMark';
-import { useKeyboardStart, useStood } from '../../venue/keyboard-start';
+import { useKeyboardStart, useStood, type Unsent } from '../../venue/keyboard-start';
 import { deskName } from '../../venue/desk-name';
 
 const depthOf = (levels: readonly { amount: string }[]) => sumDecimals(levels.map((l) => l.amount));
@@ -336,6 +337,7 @@ export function RoutedReview({
   priceExpired,
   byKey = false,
   warned = false,
+  unsent = 'read first',
   title,
   route,
   intent,
@@ -367,6 +369,8 @@ export function RoutedReview({
   /** Enter on a typed line opened it, so the next Enter sends, as soon as nothing in it has to be read or ticked first (`warned`). */
   byKey?: boolean;
   warned?: boolean;
+  /** What it says to an Enter that is not on the send button: why nothing was sent, or null once something was. */
+  unsent?: Unsent | null;
   intent: OrderIntent;
   tick: string;
   size?: ReactNode;
@@ -493,7 +497,12 @@ export function RoutedReview({
     approvalNow === 'reading' ||
     (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed');
   const stood = useStood(byKey);
-  const start = useKeyboardStart(byKey, stood && !blocked && !warned && !holds.asks && hold.ticks === null && approved && chosen !== null);
+  // Once it was answered, another Enter must neither send again nor close it before the answer is read.
+  const start = useKeyboardStart(
+    byKey,
+    stood && !blocked && !warned && !holds.asks && hold.ticks === null && approved && chosen !== null && result === null,
+    () => (busy || chosen === null || result !== null ? null : stood ? unsent : 'too early'),
+  );
   return (
     <Sheet
       open
@@ -636,6 +645,7 @@ export function RoutedReview({
         {expiryNotice && chosen ? <p role="alert">{expiryNotice}</p> : null}
         {chosen ? holds.ticks : null}
         {chosen ? hold.ticks : null}
+        <UnsentNote why={result === null ? start.unsent : null} confirm={confirmLabel} />
         {chosen ? (
           <Button
             tone={step === 'approval' ? 'secondary' : 'primary'}

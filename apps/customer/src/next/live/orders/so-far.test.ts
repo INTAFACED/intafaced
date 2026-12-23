@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill, VenueFundingPayment, VenuePosition } from '../../../features/trade/plain';
-import { str } from './amounts';
 import type { Facts } from './facts';
 import { judgeClose, judgeOpen, judgeProtect } from './rules';
-import { evenAt, leaves, soFar, wholeAt } from './so-far';
+import { evenAt, soFar } from './so-far';
 
 const at = (minute: number) => new Date(Date.parse('2026-12-23T10:00:00.000Z') + minute * 60_000).toISOString();
 const fill = (
@@ -68,13 +67,6 @@ describe('what a trade made so far', () => {
     expect(soFar(held('long', '1.5'), FILLS, PAID)).toBeNull();
     expect(soFar(held('long', '1'), [FILLS[0]!, { ...FILLS[1]!, realisedPnl: null }], PAID)).toBeNull();
     expect(soFar(held('long', '1'), [], PAID)).toBeNull();
-  });
-
-  it('leaves at a price with the fee of leaving, on both sides', () => {
-    // 5 lost and 95 x 0.00055 paid; 5 won and 0.05225 paid
-    expect(str(leaves(held('long', '1'), '1', '95', BPS))).toBe('-5.05225');
-    expect(str(leaves(held('short', '1'), '1', '95', BPS))).toBe('4.94775');
-    expect(str(wholeAt(held('long', '1'), soFar(held('long', '1'), FILLS, PAID)!, '95', BPS))).toBe('4.17725');
   });
 
   // Catches: a price called break-even at which the trade still loses its fees, or one on the wrong side of the entry.
@@ -168,10 +160,11 @@ describe('what a review says about a trade that was closed in part', () => {
     // out at 120: 10 less 0.0275 and 0.066. What was there has no target, so the whole of it has none
     expect(both).toMatchObject({ ownIfTarget: '9.9065', ifTarget: null });
     expect(both).not.toHaveProperty('restIfTarget');
+    // no stop of its own: the one at 95 closes 1 of 2 at an entry of 105, so 10 and 0.05225 out, with half of the 0.405 and the 0.0275
     const bare = judgeOpen({ ...add, stop: 'none', target: 'none' }, f).preview;
-    expect([bare.ifStop, bare.ownIfStop]).toEqual([null, undefined]);
+    expect([bare.ifStop, bare.ownIfStop, bare.stops]).toEqual(['-10.2685', undefined, { covers: '1', of: '2' }]);
     const partly = judgeOpen({ ...add, stop: '105', target: 'none' }, { ...f, orders: [{ ...stop, remaining: '0.4' }] as never }).preview;
-    expect([partly.ifStop, partly.ownIfStop]).toEqual([null, '-5.08525']);
+    expect([partly.ifStop, partly.ownIfStop, partly.stops]).toEqual([null, '-5.08525', { covers: '1.4', of: '2' }]);
     expect(judgeOpen({ ...add, stop: '105', target: 'none' }, { ...f, soFar: null }).preview).toMatchObject({
       ifStop: null,
       ownIfStop: '-5.08525',

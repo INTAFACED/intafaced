@@ -4,7 +4,6 @@ pub mod payin;
 pub mod ports;
 pub mod quotes;
 pub mod rails;
-pub mod service;
 pub mod shape;
 pub mod sim;
 

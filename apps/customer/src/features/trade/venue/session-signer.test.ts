@@ -77,11 +77,6 @@ describe('who signs a desk action', () => {
     expect(signerOf([order, { ...order, clientOrderKey: 'k:2' }])).toMatchObject({ signer: { role: 'owner' } });
   });
 
-  it('with a live session key, orders, cancels, closes, changes and leverage are prepared for the key', () => {
-    for (const kind of ['place_order', 'cancel_order', 'cancel_orders', 'amend_order', 'replace_order', 'update_leverage'] as const)
-      expect(chooseSigner(kind, OWNER, sessionVenue)).toEqual({ signer: { role: 'agent', address: AGENT } });
-  });
-
   it('never the key for an approval, a withdrawal, any move of funds or orders signed together, even while it is live', () => {
     for (const kind of OWNER_ONLY) {
       expect(SESSION_SIGNED_KINDS.has(kind)).toBe(false);

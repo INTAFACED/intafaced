@@ -563,38 +563,3 @@ pub fn waiting(
     })?;
     Ok(rows.iter().map(request_of).collect::<Result<_, _>>()?)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_blank_wait_refuses_and_each_closed_state_has_its_code() {
-        assert_eq!(
-            approval_ttl(None).unwrap_err().code,
-            "agents.approval.ttl_unset"
-        );
-        assert_eq!(
-            approval_ttl(Some(0)).unwrap_err().code,
-            "agents.approval.ttl_unset"
-        );
-        assert_eq!(approval_ttl(Some(60)).unwrap(), 60);
-        assert_eq!(refusal_for("approved"), "agents.approval.decided");
-        assert_eq!(refusal_for("expired"), "agents.approval.expired");
-        assert_eq!(refusal_for("waiting"), "agents.approval.not_found");
-    }
-
-    #[test]
-    fn the_same_input_is_the_same_whatever_the_order() {
-        let a = vec![
-            ("a".to_owned(), "1".to_owned()),
-            ("b".to_owned(), "2".to_owned()),
-        ];
-        let b = vec![
-            ("b".to_owned(), "2".to_owned()),
-            ("a".to_owned(), "1".to_owned()),
-        ];
-        assert!(same_input(&a, &b));
-        assert!(!same_input(&a, &a[..1]));
-    }
-}

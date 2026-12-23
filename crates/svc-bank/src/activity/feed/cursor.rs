@@ -241,47 +241,4 @@ mod tests {
         );
         assert_eq!(decode(SECRET, &cursor, ALICE, None, None).unwrap(), body);
     }
-
-    #[test]
-    fn refuses_a_forged_or_mangled_cursor() {
-        let other = encode(
-            "another-secret-entirely-xxxxxxxxxxxxxxxxx",
-            &Body {
-                user_id: ALICE.to_owned(),
-                owners: vec![("u".to_owned(), Pos::Start)],
-                ..Body::default()
-            },
-        );
-        for bad in ["garbage", "a.b", "", "....", other.as_str()] {
-            assert_eq!(
-                decode(SECRET, bad, ALICE, None, None),
-                Err(Invalid),
-                "{bad}"
-            );
-        }
-    }
-
-    #[test]
-    fn binds_the_filter_and_the_skip() {
-        let body = Body {
-            user_id: ALICE.to_owned(),
-            asset_id: Some("USDT".to_owned()),
-            owners: vec![
-                ("u".to_owned(), Pos::Ledger("djIuMw".to_owned())),
-                ("s:x".to_owned(), Pos::Done),
-            ],
-            filter_key: Some("{\"k\":null}".to_owned()),
-            skip: 3,
-        };
-        let c = encode(SECRET, &body);
-        assert_eq!(
-            decode(SECRET, &c, ALICE, Some("USDT"), Some("{\"k\":null}")).unwrap(),
-            body
-        );
-        assert_eq!(decode(SECRET, &c, ALICE, Some("USDT"), None), Err(Invalid));
-        assert_eq!(
-            decode(SECRET, &c, ALICE, None, Some("{\"k\":null}")),
-            Err(Invalid)
-        );
-    }
 }

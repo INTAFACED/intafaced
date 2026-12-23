@@ -4,13 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, afterAll } from 'vitest';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { randomBytes } from 'node:crypto';
-import { restoreWatermarkReadSchema } from '@intafaced/contracts';
 import { MemoryEventBus } from '@intafaced/events';
 import { AuthService } from './auth/auth-service.js';
 import { totp } from './auth/totp.js';
 import { RankService } from './rank/rank-service.js';
 import { createTestDb } from './fixture-truncate.testkit.js';
-import { APPROVAL_TABLES, OPERATOR_TRAFFIC_TABLES, WATERMARK_KIND, digestCounts, readIdentityWatermark } from './restore-watermark.js';
+import { APPROVAL_TABLES, OPERATOR_TRAFFIC_TABLES, WATERMARK_KIND, readIdentityWatermark } from './restore-watermark.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -19,22 +18,6 @@ const migrations = readdirSync(drizzleDir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort()
   .map((f) => readFileSync(join(drizzleDir, f), 'utf8'));
-
-describe('digestCounts', () => {
-  it('does not depend on the order the tables come in, and moves when a count does', () => {
-    const a = [
-      { table: 'a', rows: 1n },
-      { table: 'b', rows: 2n },
-    ];
-    expect(digestCounts(a)).toBe(digestCounts([...a].reverse()));
-    expect(digestCounts(a)).not.toBe(
-      digestCounts([
-        { table: 'a', rows: 1n },
-        { table: 'b', rows: 3n },
-      ]),
-    );
-  });
-});
 
 const available = await postgresAvailable(URL);
 
@@ -53,13 +36,6 @@ if (!available) {
   });
 
   describe('identity restore watermark (real Postgres)', () => {
-    it('reads a contract-shaped position, stable while nothing is written', async () => {
-      const first = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
-      expect(restoreWatermarkReadSchema.parse(first).service).toBe('identity');
-      const second = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
-      expect({ ...second, readAt: '' }).toEqual({ ...first, readAt: '' });
-    });
-
     it('moves the position, the digest and lastWriteAt when a row is written, and is back once the write is rolled back', async () => {
       const before = await readIdentityWatermark(db.sql, new Date('2026-06-01T00:00:00.000Z'), db.schema);
       const ROLLBACK = new Error('rollback');

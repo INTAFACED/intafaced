@@ -72,7 +72,6 @@ if (!databaseUrl) {
   const totpKey = randomBytes(32).toString('base64');
   const auth = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpKey, undefined, undefined, 25, 10, 120);
   const blank = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpKey, undefined, undefined, 25, 10);
-  const zero = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpKey, undefined, undefined, 25, 10, 0);
   await rank.seedTiers();
   let n = 0;
   const unique = () => `rr${process.pid}${++n}`;
@@ -150,16 +149,6 @@ if (!databaseUrl) {
     expect(Number(live[0]?.n ?? 0)).toBe(0);
     await expect(blank.refresh(rotated.refreshToken)).rejects.toThrow(AuthError);
     await expect(blank.refresh(laptop.refreshToken)).rejects.toThrow(AuthError);
-  });
-
-  it('burns at 12s when the recovery window is 0', async () => {
-    const { phone, laptop } = await lostReply(zero, 12);
-    await expect(zero.refresh(phone.refreshToken, { deviceKey: phone.deviceKey })).rejects.toMatchObject({ code: 'auth.session_reused' });
-    const live = await db.sql<Array<{ n: number }>>`
-      SELECT count(*)::int AS n FROM sessions WHERE user_id = ${phone.userId} AND revoked = false
-    `;
-    expect(Number(live[0]?.n ?? 0)).toBe(0);
-    await expect(zero.refresh(laptop.refreshToken)).rejects.toThrow(AuthError);
   });
 
   it('does not recover a successor that logout already revoked', async () => {

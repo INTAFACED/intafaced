@@ -43,9 +43,11 @@ describe('what a person typed, read as an order, a close, a cancel, an alert or 
     ['sell all my eth', trade({ verb: 'sell', coin: 'ETH', amount: { in: 'share', percent: 100 } })],
     ['buy btc', trade({ verb: 'buy', coin: 'BTC' })],
     ['close btc', { verb: 'close', coin: 'BTC', percent: 100, unread: [] }],
-    ['close half of my btc long', { verb: 'close', coin: 'BTC', percent: 50, unread: [] }],
+    ['close half my btc short', { verb: 'close', coin: 'BTC', percent: 50, side: 'short', unread: [] }],
+    ['put a stop on my long btc at 44000', { verb: 'stop', coin: 'BTC', price: '44000', side: 'long', unread: [] }],
+    ['close half of my btc long', { verb: 'close', coin: 'BTC', percent: 50, side: 'long', unread: [] }],
     ['close everything', { verb: 'close', coin: null, percent: 100, every: true, unread: [] }],
-    ['close all long positions', { verb: 'close', coin: null, percent: 100, unread: [] }],
+    ['close all long positions', { verb: 'close', coin: null, percent: 100, side: 'long', unread: [] }],
     ['cancel my eth orders', { verb: 'cancel', coin: 'ETH', side: null, unread: [] }],
     ['cancel all buy orders', { verb: 'cancel', coin: null, side: 'buy', unread: [] }],
     ['tell me when btc hits 60000', { verb: 'alert', coin: 'BTC', price: '60000', crosses: null, unread: [] }],
@@ -83,6 +85,8 @@ describe('what a person typed, read as an order, a close, a cancel, an alert or 
     expect(['25', '1,000', '1,000.5', '.5', '2.5k', '1m'].map(readNumber)).toEqual(['25', '1000', '1000.5', '0.5', '2500', '1000000']);
     expect(['1,5', '1.000,50', '1e5', '0', '', 'k', '１２', '1,00,000', '25.'].map(readNumber)).toEqual(Array(9).fill(null));
   });
+
+  // Catches: “take profit” answered with “cake profit”, and “save” with Aave.
 });
 
 const waitAsk = (over: object) => ({

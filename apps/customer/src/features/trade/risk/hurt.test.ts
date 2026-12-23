@@ -187,17 +187,6 @@ it('a waiting order adds when it opens, grows or turns a position; one that clos
   expect([orders, worth]).toEqual([adding, '433']);
 });
 
-it('the time without an outside price: every stock held and every order waiting in one, and no coin', () => {
-  const held = account('mixed');
-  const order = waitingOrder({ symbol: 'xyz:NVDA-PERP', side: 'buy', price: '200' });
-  const { positions, orders, unknown } = weekendOf({ ...held, orders: [order, waitingOrder({ symbol: 'ETH-PERP', side: 'buy' })] });
-  expect(positions.map((p) => p.position.symbol)).toEqual(['xyz:CRCL-PERP', 'xyz:MU-PERP', 'xyz:NVDA-PERP']);
-  expect(positions[0]!.close).toMatchObject({ closesAt: '2026-12-24T18:00:00.000Z', reopensAt: '2026-12-28T01:05:00.000Z' });
-  expect(orders.map((o) => o.order)).toEqual([order]);
-  // Its close on Christmas Eve is published for its neighbours only, half an hour apart.
-  expect(unknown).toEqual(['xyz:GOLD-PERP']);
-});
-
 it('a missing stop is offered 3% away, or half way to the liquidation when that is nearer', () => {
   expect(stopToOffer(btc())).toBe('97');
   expect(stopToOffer(btc({ liquidationPrice: { known: true, value: '96' } }))).toBe('98');

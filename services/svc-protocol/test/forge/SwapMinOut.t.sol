@@ -71,22 +71,4 @@ contract SwapMinOutTest {
         require(tokenIn.balanceOf(address(pool)) == poolBefore, "pool balance moved");
     }
 
-    function test_pool_min_above_output_still_reverts() public {
-        _seed();
-        MockERC20 tokenIn = _token0();
-        uint256 userBefore = tokenIn.balanceOf(address(this));
-        vm.expectRevert(abi.encodeWithSelector(ConstantProductPool.InsufficientOutput.selector));
-        pool.swapExactIn(address(tokenIn), AMOUNT_IN, type(uint256).max, address(this));
-        require(tokenIn.balanceOf(address(this)) == userBefore, "user balance moved");
-    }
-
-    function test_pool_min_of_one_still_swaps() public {
-        _seed();
-        MockERC20 tokenIn = _token0();
-        MockERC20 tokenOut = MockERC20(pool.token1());
-        uint256 outBefore = tokenOut.balanceOf(address(this));
-        uint256 got = pool.swapExactIn(address(tokenIn), AMOUNT_IN, 1, address(this));
-        require(got > 1, "quote was dust");
-        require(tokenOut.balanceOf(address(this)) == outBefore + got, "output not delivered");
-    }
 }

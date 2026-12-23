@@ -39,7 +39,7 @@ export const LastPrice = memo(function LastPrice({
       data-testid="perps-chart-last"
       data-trade-id={last?.tradeId}
     >
-      {price ? displayAmount(price) : t('No print')}
+      {price ? displayAmount(price) : t(tape.data ? 'No print' : tape.failure ? 'Price unread' : 'Price reading')}
     </span>
   );
 });

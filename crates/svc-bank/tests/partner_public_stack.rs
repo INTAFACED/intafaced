@@ -51,7 +51,6 @@ fn bank(writes: Option<&str>) -> BankDoor {
     .with_partner(Wiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(NotWired),
-        custody_layer: "off".to_owned(),
         cash_legs: None,
         pay_in: None,
     })
@@ -228,24 +227,6 @@ fn the_tool_door_refuses_an_unsigned_an_edge_signed_or_an_off_loopback_caller() 
     let (far, _) = tool_fund(&b, "tool-door-x", "5", Vec::new(), "203.0.113.9");
     assert_eq!(far, 403);
     assert_eq!(held(&b, "USDC"), "none");
-}
-
-#[test]
-fn on_a_builder_or_ci_stack_a_persons_journey_still_funds_and_switches_their_own_test_partner() {
-    let b = bank(None);
-    assert_eq!(
-        code(&mutate(&b, "testPartner.set", r#"{"custody":"off"}"#)),
-        "ok"
-    );
-    assert_eq!(
-        code(&mutate(
-            &b,
-            "testPartner.fund",
-            r#"{"fundId":"journey-1","assetId":"USDC","amount":"100"}"#
-        )),
-        "ok"
-    );
-    assert_eq!(held(&b, "USDC"), r#""100""#);
 }
 
 #[test]

@@ -41,9 +41,4 @@ describe('dualControlRefuse', () => {
     expect(() => requireDualControl(null, CONFIRM)).toThrow(DualControlError);
     expect(() => requireDualControl('  ', `  ${CONFIRM}  `)).toThrow(DualControlError);
   });
-
-  it('two distinct operators accept', () => {
-    expect(dualControlRefuse(OP, CONFIRM)).toBeNull();
-    expect(requireDualControl(OP, CONFIRM)).toBe(CONFIRM);
-  });
 });

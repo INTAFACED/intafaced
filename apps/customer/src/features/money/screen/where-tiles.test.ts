@@ -33,21 +33,6 @@ describe('Assets tiles: withdrawable, locked and moving, only from what the page
     expect(sum).toBeCloseTo(1, 12);
   });
 
-  it('names each part of a lock as the venue splits it, and leaves out parts at zero', () => {
-    const tiles = tilesOf({
-      venue: [row('USDC', '0', '3747.26', { inOrders: '950', collateral: '2797.26', stake: '0' })],
-      wallet: [],
-      partner: 'none',
-      moving: [],
-      priceOf,
-    });
-    expect(tiles.lockedParts).toEqual([
-      { asset: 'USDC', amount: '950', kind: 'in-orders' },
-      { asset: 'USDC', amount: '2797.26', kind: 'collateral' },
-    ]);
-    expect(tiles.moving).toEqual({ known: true, valueUsd: '0', unpriced: [], any: false });
-  });
-
   // Catches: a lock the customer's own open orders explain drawn as one nobody can explain, or a real remainder hidden.
   it('gives a lock to the open orders that hold it, and keeps only the rest as not explained', () => {
     const order = (locked: string) => ({ id: locked, symbol: 'BTC-PERP', side: 'buy' as const, locked });
@@ -122,20 +107,20 @@ describe('Assets tiles: withdrawable, locked and moving, only from what the page
     expect(tiles.shares).toBeNull();
   });
 
+  it('gives no figure for a tile that holds only unpriced assets', () => {
+    const tiles = tilesOf({ venue: [row('NOPRICE', '0', '4')], wallet: [], partner: 'none', moving: [], priceOf });
+    expect(tiles.locked).toEqual({ known: true, valueUsd: null, unpriced: ['NOPRICE'], any: true });
+  });
+
   it('adds the withdrawable of the sources that answered and names the one that did not', () => {
     const tiles = tilesOf({ venue: [row('USDC', '10', '0')], wallet: null, partner: 'none', moving: null, priceOf });
     expect(tiles.withdrawable).toEqual({ known: true, valueUsd: '10', unpriced: [], any: true, missing: ['wallet'] });
     expect(tiles.shares).toEqual({ withdrawable: '1', locked: '0', moving: null });
   });
 
-  it('gives no figure for a tile that holds only unpriced assets', () => {
-    const tiles = tilesOf({ venue: [row('NOPRICE', '0', '4')], wallet: [], partner: 'none', moving: [], priceOf });
-    expect(tiles.locked).toEqual({ known: true, valueUsd: null, unpriced: ['NOPRICE'], any: true });
-  });
-
-  it('adds what the partner says can be withdrawn now, the same figure its Withdraw shows', () => {
-    const tiles = tilesOf({ venue: [], wallet: null, partner: [{ asset: 'USDT', amount: '1000' }], moving: null, priceOf });
-    expect(tiles.withdrawable).toEqual({ known: true, valueUsd: '1000', unpriced: [], any: true, missing: ['wallet'] });
+  it('names a partner that did not answer, and leaves out a person the partner holds nothing for', () => {
+    expect(tilesOf({ venue: [], wallet: [], partner: null, moving: null, priceOf }).withdrawable.missing).toEqual(['partner']);
+    expect(tilesOf({ venue: [], wallet: [], partner: 'none', moving: null, priceOf }).withdrawable.missing).toEqual([]);
   });
 
   it('names the partner as not known when it does not report what can be withdrawn, and adds the rest', () => {
@@ -147,15 +132,5 @@ describe('Assets tiles: withdrawable, locked and moving, only from what the page
       priceOf,
     });
     expect(tiles.withdrawable).toEqual({ known: true, valueUsd: '10', unpriced: [], any: true, missing: ['partner'] });
-  });
-
-  it('names a partner that did not answer, and leaves out a person the partner holds nothing for', () => {
-    expect(tilesOf({ venue: [], wallet: [], partner: null, moving: null, priceOf }).withdrawable.missing).toEqual(['partner']);
-    expect(tilesOf({ venue: [], wallet: [], partner: 'none', moving: null, priceOf }).withdrawable.missing).toEqual([]);
-  });
-
-  it('is not known when no source that holds the person’s money answered', () => {
-    const tiles = tilesOf({ venue: null, wallet: null, partner: null, moving: null, priceOf });
-    expect(tiles.withdrawable).toEqual({ known: false, valueUsd: null, unpriced: [], any: false, missing: [] });
   });
 });

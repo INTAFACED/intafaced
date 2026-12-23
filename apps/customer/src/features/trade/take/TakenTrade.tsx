@@ -4,6 +4,7 @@ import { Button, ButtonLink } from '@intafaced/ui/lit';
 import { DecimalInput, KeyValue, Sheet, Skeleton, type KeyValueRow } from '@intafaced/ui/lit/templates';
 import { fmtPct, fmtPrice } from '../../../data';
 import { ZERO, dec, fractionDigits, ratio, str, sub } from '../../../data/decimal';
+import { askedNow } from '../../../shared/asked-now';
 import { askDesk } from '../../../shared/desk-ask';
 import { displayAmount, displayCents } from '../../../shared/money';
 import { dropSharedTrade } from '../../../shared/shared-trade';
@@ -261,6 +262,7 @@ function Mine({
 
   const review = async () => {
     const pressed = asked.current;
+    const wanted = askedNow();
     setChecking(true);
     setNotice(null);
     try {
@@ -285,6 +287,7 @@ function Mine({
         account.reload();
         return setNotice('Changed');
       }
+      if (!wanted()) return;
       dropSharedTrade();
       askDesk({
         kind: 'order',

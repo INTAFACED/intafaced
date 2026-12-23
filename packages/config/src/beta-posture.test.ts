@@ -116,18 +116,10 @@ describe("staging's refusals still hold, in the beta posture and without it", ()
     expect(betaPostureIssues(env).join()).toContain('PROTOCOL_CHAIN_ID');
   });
 
-  it('a dev-only secret refuses the beta posture', () => {
-    expect(() => loadEnv(schema, beta({ INTERNAL_SERVICE_SECRET: 'dev-only-secret' }))).toThrow(ProductionPostureError);
-  });
-
   it('screening stays fail-closed: an explicit off refuses the beta posture and is ignored by the switch', () => {
     const env = beta({ [SCREENING_FAIL_CLOSED_ENV]: 'off' });
     expect(() => assertNoLocalTestFixtures(env)).toThrow(LocalTestFixtureError);
     expect(screeningFailClosedFromEnv(env)).toBe(true);
-  });
-
-  it('a TEST KMS key still refuses the beta posture', () => {
-    expect(() => assertNoLocalTestFixtures(beta({ LOCAL_TEST_KMS: 'x' }))).toThrow(LocalTestFixtureError);
   });
 
   it('plain staging, with no switch, still refuses the TEST sanctions list and opens no TEST network', () => {

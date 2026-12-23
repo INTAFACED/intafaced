@@ -6,6 +6,8 @@ import type { AskedExit } from '../shared/desk-ask';
  * has to find its place. One that doesn't is handed back in `unread`, and then nothing can be pressed.
  */
 export type CoinWords = ReadonlyMap<string, string>;
+/** A stop as it was typed. `away`: how far from the entry, in dollars, so it has a price only once the entry has one. */
+export type TypedStop = AskedExit | { readonly unit: 'away'; readonly text: string };
 export type SavedLines = ReadonlyMap<string, string>;
 
 export interface PlanAsk {
@@ -17,7 +19,7 @@ export interface PlanAsk {
   bare: { amount: string; behindName: boolean } | null;
   amount: { in: 'dollars' | 'coins'; amount: string } | null;
   risk: string | null;
-  stop: AskedExit | null;
+  stop: TypedStop | null;
   target: AskedExit | null;
   /** The part that was named and has no figure yet, because it is still being typed. */
   missing: 'risk' | 'stop' | 'target' | 'entry' | null;
@@ -63,7 +65,9 @@ const STOP = words('stop sl stop-loss stoploss');
 const TARGET = words('target tp take-profit takeprofit');
 const RISK = words('risk risking');
 const ENTRY = words('entry at @ limit');
-const DOLLAR = words('usd usdc dollar dollars bucks');
+const DOLLAR = words('usd usdc dollar dollars buck bucks');
+/** Behind a stop's figure these say that it is a distance, on the side where the trade loses. */
+const LOSING = { buy: words('below under lower away'), sell: words('above over higher away') } as const;
 const COIN_WORDS = words('coin coins');
 const BREAKEVEN = words('entry breakeven break-even be b/e');
 const FLIP = words('flip reverse');
@@ -90,6 +94,8 @@ const KNOWN: ReadonlySet<string> = new Set(
     ENTRY,
     DOLLAR,
     COIN_WORDS,
+    LOSING.buy,
+    LOSING.sell,
     BREAKEVEN,
     FLIP,
     CLOSE,
@@ -194,13 +200,24 @@ export function readPartOff(text: string, coins: CoinWords): { coin: string; per
   return left.coin !== null && left.percent !== null && left.unread.length === 0 ? { coin: left.coin, percent: left.percent } : null;
 }
 
+/** "$500 below the entry": the last word of what the distance is measured from. An entry with a price behind it is a price of its own. */
+function pastEntry(tokens: readonly Token[], at: number): number {
+  let to = at + 1;
+  while (['from', 'the', 'my'].includes(wordOf(tokens[to]))) to++;
+  const priced = tokens.slice(to + 1, to + 3).some((token) => token.is === 'number');
+  return wordOf(tokens[to]) === 'entry' && !priced ? to : at;
+}
+
 function readTrade(tokens: readonly Token[], start: number, coins: CoinWords): PlanAsk | null {
   const sideAt = tokens.findIndex((token) => LONG.has(wordOf(token)) || SHORT.has(wordOf(token)));
   if (sideAt < 0) return null;
   const [first, second, third] = [tokens[start], tokens[start + 1], tokens[start + 2]];
   const has = (set: ReadonlySet<string>) => tokens.some((token) => set.has(wordOf(token)));
   const named = has(RISK) || has(STOP) || has(TARGET) || tokens.some((token) => token.is === 'r');
-  const sideFirst = start === sideAt || RISK.has(wordOf(first)) || (first?.is === 'number' && RISK.has(wordOf(second)));
+  /** "stop 44200 risk $2 long btc" and "limit long btc …": with a risk said it is a whole trade, whatever comes first. */
+  const partFirst =
+    has(RISK) && (wordOf(first) === 'limit' || ((STOP.has(wordOf(first)) || TARGET.has(wordOf(first))) && sideAt > start + 1));
+  const sideFirst = start === sideAt || partFirst || RISK.has(wordOf(first)) || (first?.is === 'number' && RISK.has(wordOf(second)));
   const nameFirst = first?.is === 'coin' && start + 1 === sideAt;
   const behindName = nameFirst && third?.is === 'number';
   if (!(sideFirst && named) && !(nameFirst && (behindName ? named : has(RISK) || (ENTRY.has(wordOf(third)) && named)))) return null;
@@ -221,6 +238,7 @@ function readTrade(tokens: readonly Token[], start: number, coins: CoinWords): P
   };
   const unread: string[] = [];
   let atMarket = false;
+  let limited = false;
   /** The figure behind a word that wants one: "stop", "stop at" and "stop loss at" are the same. */
   const figureAfter = (at: number): { token: Token | undefined; at: number } => {
     const over = ['at', 'is', '@'].includes(wordOf(tokens[at + 1])) ? at + 2 : at + 1;
@@ -280,6 +298,10 @@ function readTrade(tokens: readonly Token[], start: number, coins: CoinWords): P
           ? { token: tokens[i + 1], at: i + 1 }
           : figureAfter(i);
     if (part === 'entry' && ['market', 'the'].includes(wordOf(behind.token))) continue;
+    if (word === 'limit' && behind.token !== undefined && behind.token.is !== 'number') {
+      limited = true;
+      continue;
+    }
     if (behind.token === undefined) {
       if (plan[part] === null) plan.missing = part;
       else unread.push(word);
@@ -297,7 +319,19 @@ function readTrade(tokens: readonly Token[], start: number, coins: CoinWords): P
     else if (figure.is === 'r' && part === 'target') plan[part] = { unit: 'r', text: figure.times };
     else unread.push(`${word} ${figure.text}`);
     i = behind.at;
+    const money = figure.is === 'number' && !figure.coins ? figure.amount : null;
+    if (money !== null && DOLLAR.has(wordOf(tokens[i + 1])) && tokens[i + 2]?.is !== 'number') i++;
+    if (part === 'stop' && !taken && (money !== null || figure.is === 'percent') && LOSING[plan.side].has(wordOf(tokens[i + 1]))) {
+      if (money !== null) plan.stop = { unit: 'away', text: money };
+      i = pastEntry(tokens, i + 1);
+    }
   }
+  // Said to be a limit order, so without its price it isn't finished, and a number that can also be an amount doesn't stand in for it.
+  if (limited && plan.entry === null) {
+    if (plan.bare === null) plan.missing ??= 'entry';
+    else if (plan.risk === null) unread.push(plan.bare.amount);
+  }
+  if (limited && atMarket) unread.push('market');
   if (plan.risk !== null && plan.amount !== null) unread.push(plan.amount.amount);
   if (atMarket && plan.entry !== null) unread.push('market');
   if (plan.bare?.behindName && plan.entry !== null) unread.push(plan.bare.amount);
@@ -377,6 +411,9 @@ function readCloseRest(tokens: readonly Token[], start: number): PlannedAsk | nu
   if (!except.length && !unread.length) unread.push(wordOf(tokens[at]));
   return { verb: 'closeRest', coin: null, except: [...new Set(except)], unread };
 }
+
+/** Whether a word belongs to these lines, so that it is never taken for a coin written wrong. */
+export const isPlanWord = (word: string): boolean => KNOWN.has(word);
 
 const SAVED_NAME = /^[a-z][a-z0-9_-]{1,19}$/;
 export const nameIsFree = (name: string, coins: CoinWords, plain: (word: string) => boolean): boolean =>

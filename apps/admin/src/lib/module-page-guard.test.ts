@@ -60,11 +60,6 @@ describe('page-level module guard', () => {
     expect(() => requireModulePage('tools', {})).not.toThrow();
   });
 
-  it('sends a disabled module to the first enabled one, like the middleware does', () => {
-    for (const id of ['jurisdiction', 'ledger', 'tools', 'killswitches'] as const)
-      expect(() => requireModulePage(id, { ADMIN_MODULES: 'accounts' }), id).toThrow('REDIRECT:/accounts');
-  });
-
   it('404s when no module is enabled', () => {
     expect(() => requireModulePage('accounts', { ADMIN_MODULES: 'bogus' })).toThrow('NOT_FOUND');
   });

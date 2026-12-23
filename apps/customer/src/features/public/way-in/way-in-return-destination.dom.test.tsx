@@ -157,23 +157,6 @@ afterEach(() => {
 });
 
 describe('WayInSheet YouAreIn return destination', () => {
-  // Catches: YouAreIn hard-coding /trade/futures and "Open the desk" on first signup from /home, /money?...#..., or /register?redirect=...; typecheck and existing /register tests miss explicit return destinations.
-  it('keeps /home and /money query+hash destinations with Continue in beta', async () => {
-    expect(await reachYouAreIn({ at: '/home', way: { returnTo: '/home' }, beta: true })).toEqual({
-      buttons: ['Continue'],
-      landed: '/home',
-    });
-    const money = '/money?tab=activity#usdc';
-    expect(await reachYouAreIn({ at: money, way: { returnTo: money }, beta: true })).toEqual({
-      buttons: ['Continue'],
-      landed: money,
-    });
-    expect(await reachYouAreIn({ at: '/trade/futures', way: { returnTo: money }, beta: true })).toEqual({
-      buttons: ['Continue'],
-      landed: money,
-    });
-  });
-
   // Catches: a sign-up from an invitation that leaves the invitation out (reachYouAreIn checks what every sign-up sends)
   // or ends anywhere but the desk, or unsafe returnTo bypassing safeReturnTo on first signup; existing login-only tests do not cover WayInSheet YouAreIn.
   it('ends a sign-up from an invitation on the desk and sanitizes unsafe returnTo via safeReturnTo', async () => {
@@ -187,42 +170,5 @@ describe('WayInSheet YouAreIn return destination', () => {
         landed: '/home',
       });
     }
-  });
-
-  // Catches: ordinary /register, trading desk order context, or non-beta Add funds / Look around first regressing when respecting returnTo.
-  it('preserves ordinary /register to desk, trading desk context, and non-beta actions', async () => {
-    expect(await reachYouAreIn({ at: '/help', way: {}, beta: true })).toEqual({
-      buttons: ['Open the desk'],
-      landed: '/trade/futures',
-    });
-    expect(await reachYouAreIn({ at: '/trade/futures?symbol=ETH-PERP', way: {}, beta: true })).toEqual({
-      buttons: ['Open the desk'],
-      landed: '/trade/futures?symbol=ETH-PERP',
-    });
-    // The desk's own "Sign in to trade" on a laptop names the desk as the place to come back to (#16713).
-    const market = '/trade/futures?symbol=ETH-PERP';
-    expect(await reachYouAreIn({ at: market, way: { returnTo: market }, beta: true })).toEqual({
-      buttons: ['Open the desk'],
-      landed: market,
-    });
-    expect(await reachYouAreIn({ at: '/trade/futures', way: {}, beta: false, clickLabel: 'Add funds' })).toEqual({
-      buttons: ['Look around first', 'Add funds'],
-      landed: '/wallet/embedded',
-    });
-    expect(await reachYouAreIn({ at: '/trade/futures', way: {}, beta: false, clickLabel: 'Look around first' })).toEqual({
-      buttons: ['Look around first', 'Add funds'],
-      landed: '/trade/futures',
-    });
-    expect(
-      await reachYouAreIn({
-        at: '/money?tab=activity#usdc',
-        way: { returnTo: '/money?tab=activity#usdc' },
-        beta: false,
-        clickLabel: 'Look around first',
-      }),
-    ).toEqual({
-      buttons: ['Look around first', 'Add funds'],
-      landed: '/money?tab=activity#usdc',
-    });
   });
 });

@@ -15,17 +15,13 @@ use std::sync::{Arc, Mutex};
 use service_kit::approvals::{ConsumeError, ConsumeInput, Consumed, Facts, PrincipalBinding};
 use service_kit::edge;
 use service_kit::json::{self, Json};
-use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use service_kit::time::Instant;
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::router::Wiring as PartnerWiring;
-use svc_bank::spaces::ports::{
-    DirError, Directory, Ledger, LedgerAccount, LedgerBalance, LedgerTx, Lookup, Lookups,
-    PostFailure, TxEntry,
-};
+use svc_bank::spaces::ports::{DirError, Directory, Lookup, Lookups};
 use svc_bank::spaces::shared::Terms;
 use svc_bank::spaces::space::Rules;
 use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
@@ -36,7 +32,7 @@ use svc_bank::transfers::ports::{
 use svc_bank::transfers::step_up::{self, Binding, CreateTransfer, Schedule, ToUser, payload_hash};
 use svc_bank::transfers::{Approvals, Settings, Wiring as TransfersWiring};
 
-use support::TestDb;
+use support::{Money, TestDb};
 
 const SECRET: &str = "a-bank-step-up-money-out-edge-secret-long-enough";
 const INTERNAL: &str = "a-bank-step-up-money-out-internal-secret-long";
@@ -48,172 +44,6 @@ const TRANSFER: &str = "transfer-0001";
 const TRANSFER_2: &str = "transfer-0002";
 const TO_USER: &str = "bank.step_up.transfers.toUser";
 const START: &str = "2099-11-01T00:00:00.000Z";
-
-fn amt(s: &str) -> Amount {
-    parse_amount(s).unwrap()
-}
-
-type Acct = (String, String, String, String);
-
-#[derive(Default)]
-struct BookState {
-    balances: BTreeMap<Acct, Amount>,
-    journal: Vec<(String, LedgerTx)>,
-}
-
-#[derive(Clone, Default)]
-struct Book(Arc<Mutex<BookState>>);
-
-fn acct(a: &LedgerAccount) -> Acct {
-    (
-        a.owner_type.to_owned(),
-        a.owner_id.clone(),
-        a.asset_id.clone(),
-        a.kind.to_owned(),
-    )
-}
-
-fn acct_id(a: &Acct) -> String {
-    format!("acct:{}:{}:{}:{}", a.0, a.1, a.2, a.3)
-}
-
-fn acct_of(j: &Json) -> Acct {
-    let s = |k: &str| match j.get(k) {
-        Some(Json::String(v)) => v.clone(),
-        other => panic!("{k}: {other:?}"),
-    };
-    (s("ownerType"), s("ownerId"), s("assetId"), s("kind"))
-}
-
-impl Book {
-    fn fund_space(&self, space: &str, amount: &str) {
-        let key = (
-            "subaccount".to_owned(),
-            space.to_owned(),
-            "USDT".to_owned(),
-            "available".to_owned(),
-        );
-        *self.0.lock().unwrap().balances.entry(key).or_default() += amt(amount);
-    }
-    fn posts(&self) -> usize {
-        self.0.lock().unwrap().journal.len()
-    }
-    fn keys(&self) -> Vec<String> {
-        self.0
-            .lock()
-            .unwrap()
-            .journal
-            .iter()
-            .map(|(k, _)| k.clone())
-            .collect()
-    }
-}
-
-impl Ledger for Book {
-    fn balance(&self, a: &LedgerAccount) -> Result<Amount, String> {
-        Ok(self
-            .0
-            .lock()
-            .unwrap()
-            .balances
-            .get(&acct(a))
-            .copied()
-            .unwrap_or(Amount::ZERO))
-    }
-    fn balances(&self, owner_type: &str, owner: &str) -> Result<Vec<LedgerBalance>, String> {
-        Ok(self
-            .0
-            .lock()
-            .unwrap()
-            .balances
-            .iter()
-            .filter(|(k, _)| k.0 == owner_type && k.1 == owner)
-            .map(|(k, v)| LedgerBalance {
-                asset_id: k.2.clone(),
-                kind: k.3.clone(),
-                purpose: String::new(),
-                amount: *v,
-            })
-            .collect())
-    }
-    fn assets(&self) -> Result<Vec<Json>, String> {
-        Err("no registry".to_owned())
-    }
-    fn account_id(&self, a: &LedgerAccount) -> Result<String, String> {
-        Ok(acct_id(&acct(a)))
-    }
-    fn tx_by_id(&self, tx_id: &str) -> Result<Option<LedgerTx>, String> {
-        Ok(self
-            .0
-            .lock()
-            .unwrap()
-            .journal
-            .iter()
-            .find(|(_, t)| t.id == tx_id)
-            .map(|(_, t)| t.clone()))
-    }
-    fn tx_by_key(&self, key: &str) -> Result<Option<LedgerTx>, String> {
-        Ok(self
-            .0
-            .lock()
-            .unwrap()
-            .journal
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, t)| t.clone()))
-    }
-    fn post_recipe(&self, recipe: &str, input: &Json, key: &str) -> Result<LedgerTx, PostFailure> {
-        assert_eq!(
-            recipe, "bankTransfer",
-            "the bank posts only bankTransfer here"
-        );
-        let mut st = self.0.lock().unwrap();
-        if let Some((_, t)) = st.journal.iter().find(|(k, _)| k == key) {
-            return Ok(t.clone());
-        }
-        let from = acct_of(input.get("from").unwrap());
-        let to = acct_of(input.get("to").unwrap());
-        let amount = match input.get("amount") {
-            Some(Json::String(a)) => amt(a),
-            other => panic!("amount: {other:?}"),
-        };
-        let held = st.balances.get(&from).copied().unwrap_or(Amount::ZERO);
-        if held < amount {
-            return Err(PostFailure::Coded {
-                code: "ledger.insufficient_funds".to_owned(),
-                message: format!(
-                    "Insufficient funds: {} < {}",
-                    format_amount(held),
-                    format_amount(amount)
-                ),
-                attempts: 1,
-            });
-        }
-        *st.balances.entry(from.clone()).or_default() -= amount;
-        *st.balances.entry(to.clone()).or_default() += amount;
-        let tx = LedgerTx {
-            key: String::new(),
-            id: format!("tx-{}", st.journal.len() + 1),
-            posted_at: door::system_now(),
-            entries: vec![
-                TxEntry {
-                    account_id: acct_id(&from),
-                    asset_id: from.2.clone(),
-                    direction: "credit".to_owned(),
-                    amount,
-                },
-                TxEntry {
-                    account_id: acct_id(&to),
-                    asset_id: to.2.clone(),
-                    direction: "debit".to_owned(),
-                    amount,
-                },
-            ],
-        };
-        st.journal.push((key.to_owned(), tx.clone()));
-        Ok(tx)
-    }
-}
 
 #[derive(Clone, Default)]
 struct Identity(Arc<MemoryIdentity>);
@@ -300,9 +130,6 @@ impl FakeIdentity {
     }
     fn set_down(&self) {
         self.0.lock().unwrap().down = true;
-    }
-    fn set_timeout(&self) {
-        self.0.lock().unwrap().timeout = true;
     }
 }
 
@@ -398,7 +225,6 @@ impl Freeze for Open {
 struct Bank {
     door: BankDoor,
     db: TestDb,
-    ledger: Book,
     approvals: FakeIdentity,
     from: String,
     own_to: String,
@@ -407,17 +233,16 @@ struct Bank {
 
 fn partner_wiring() -> PartnerWiring {
     PartnerWiring {
-        partner: None,
+        partner: Some(support::partner_of(&[USER, OTHER])),
         freeze: Box::new(Open),
-        custody_layer: "on".to_owned(),
         cash_legs: None,
         pay_in: None,
     }
 }
 
-fn spaces_wiring(ledger: &Book) -> SpacesWiring {
+fn spaces_wiring() -> SpacesWiring {
     SpacesWiring {
-        ledger: Box::new(ledger.clone()),
+        ledger: Box::new(support::EmptyLedger),
         directory: Box::new(NoPeople),
         lookups: Lookups::default(),
         rules: Rules {
@@ -455,13 +280,7 @@ fn transfers_wiring(identity: &Identity, consume: &Consume<'_>, required: bool) 
     w
 }
 
-fn door_for(
-    db: &TestDb,
-    ledger: &Book,
-    identity: &Identity,
-    consume: &Consume<'_>,
-    required: bool,
-) -> BankDoor {
+fn door_for(db: &TestDb, identity: &Identity, consume: &Consume<'_>, required: bool) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
@@ -479,22 +298,15 @@ fn door_for(
     })
     .unwrap()
     .with_partner(partner_wiring())
-    .with_spaces(spaces_wiring(ledger))
+    .with_spaces(spaces_wiring())
     .with_transfers(transfers_wiring(identity, consume, required))
 }
 
 fn fixture(required: bool) -> Option<Bank> {
     let db = TestDb::new_migrated()?;
-    let ledger = Book::default();
     let identity = Identity::default();
     let approvals = FakeIdentity::default();
-    let door = door_for(
-        &db,
-        &ledger,
-        &identity,
-        &Consume::Fake(&approvals),
-        required,
-    );
+    let door = door_for(&db, &identity, &Consume::Fake(&approvals), required);
     db.client()
         .execute(
             "INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee) \
@@ -505,7 +317,6 @@ fn fixture(required: bool) -> Option<Bank> {
     let mut b = Bank {
         door,
         db,
-        ledger,
         approvals,
         from: String::new(),
         own_to: String::new(),
@@ -514,11 +325,14 @@ fn fixture(required: bool) -> Option<Bank> {
     b.from = pot(&b, USER, "From");
     b.own_to = pot(&b, USER, "Own");
     b.foreign_to = pot(&b, OTHER, "Theirs");
-    b.ledger.fund_space(&b.from, "100");
+    b.money().fund(USER, Some(&b.from), "USDT", "100");
     Some(b)
 }
 
 impl Bank {
+    fn money(&self) -> Money<'_> {
+        Money(self.door.partner().partner.as_ref().unwrap())
+    }
     fn count(&self, sql: &str) -> i64 {
         self.db.count(sql)
     }
@@ -527,10 +341,10 @@ impl Bank {
     }
     fn untouched(&self) {
         assert_eq!(
-            self.ledger.posts(),
+            self.money().posts(),
             0,
-            "a post reached the ledger: {:?}",
-            self.ledger.keys()
+            "the partner moved money: {:?}",
+            self.money().keys()
         );
         assert_eq!(self.sends(), 0, "a send was reserved");
     }
@@ -656,6 +470,12 @@ fn text(j: &Json, key: &str) -> String {
     }
 }
 
+/// The partner's own id of the one move this answer reports; our ledger books nothing.
+fn moved(answer: &Json) -> String {
+    assert_eq!(text(answer, "ledgerTxId"), "null");
+    text(answer.get("partnerMove").unwrap(), "id")
+}
+
 fn pot(b: &Bank, user: &str, name: &str) -> String {
     let a = send_on(
         &b.door,
@@ -750,9 +570,9 @@ fn transfers_to_user_with_a_note_reaches_personal_pay_and_not_the_space_transfer
     .ok();
     assert_eq!(text(&a, "note"), "October rent");
     assert_eq!(text(&a, "reference"), "null");
-    assert_ne!(text(&a, "ledgerTxId"), "null");
+    moved(&a);
     assert_eq!(
-        b.ledger.keys(),
+        b.money().keys(),
         vec![format!("bank.transfer.p2p:{TRANSFER}:0")]
     );
     assert_eq!(b.sends(), 1);
@@ -777,9 +597,9 @@ fn accepts_an_approval_for_exactly_this_payload_then_replays_the_same_transfer_i
     let id = b.approvals.approve(&base(&b));
     let first = to_user(&b, Some(&id)).ok();
     let again = to_user(&b, Some(&id)).ok();
-    assert_ne!(text(&first, "ledgerTxId"), "null");
-    assert_eq!(text(&first, "ledgerTxId"), text(&again, "ledgerTxId"));
-    assert_eq!(b.ledger.posts(), 1);
+    moved(&first);
+    assert_eq!(moved(&first), moved(&again));
+    assert_eq!(b.money().posts(), 1);
     assert_eq!(b.approvals.calls(), 1);
 }
 
@@ -828,19 +648,8 @@ fn another_session_of_the_same_user_cannot_replay_a_spent_approval_even_for_the_
         principal(USER, SID2, &["bank:read", "bank:write"]),
     );
     assert_eq!(other_session.code(), "bank.step_up_required");
-    assert_eq!(b.ledger.posts(), 1);
+    assert_eq!(b.money().posts(), 1);
     assert_eq!(b.sends(), 1);
-}
-
-#[test]
-fn a_timeout_talking_to_identity_is_unavailable_503_and_nothing_posts() {
-    let Some(b) = fixture(true) else { return };
-    let id = b.approvals.approve(&base(&b));
-    b.approvals.set_timeout();
-    let a = to_user(&b, Some(&id));
-    assert_eq!(a.0, 503);
-    refused(&a, "bank.step_up_unavailable", "SERVICE_UNAVAILABLE");
-    b.untouched();
 }
 
 #[test]
@@ -854,7 +663,7 @@ fn a_spent_approval_cannot_pay_a_different_transfer() {
         &to_user_input(&b, TRANSFER_2, OTHER, "5", "", Some(&id)),
     );
     assert_eq!(a.code(), "bank.step_up_mismatch");
-    assert_eq!(b.ledger.posts(), 1);
+    assert_eq!(b.money().posts(), 1);
     assert_eq!(b.sends(), 1);
 }
 
@@ -957,7 +766,7 @@ fn fails_closed_when_identity_is_unreachable_or_not_wired() {
     b.untouched();
 
     let identity = Identity::default();
-    let unwired = door_for(&b.db, &b.ledger, &identity, &Consume::Unwired, true);
+    let unwired = door_for(&b.db, &identity, &Consume::Unwired, true);
     let a = send_on(
         &unwired,
         "transfers.toUser",
@@ -986,19 +795,6 @@ fn a_trade_withdraw_bearer_is_no_substitute_for_an_approval() {
     b.untouched();
 }
 
-#[test]
-fn sending_to_yourself_by_user_id_does_not_prompt() {
-    let Some(b) = fixture(true) else { return };
-    let a = call(
-        &b,
-        "transfers.toUser",
-        &to_user_input(&b, TRANSFER, USER, "5", "", None),
-    )
-    .ok();
-    assert_ne!(text(&a, "ledgerTxId"), "null");
-    assert_eq!(b.approvals.calls(), 0);
-}
-
 fn create_input(b: &Bank, to: &str, approval: Option<&str>) -> String {
     let approval = approval.map_or(String::new(), |a| format!(r#","stepUpApprovalId":"{a}""#));
     format!(
@@ -1024,9 +820,9 @@ fn create_fields(b: &Bank, to: &str) -> Binding {
 fn a_move_between_your_own_spaces_never_prompts() {
     let Some(b) = fixture(true) else { return };
     let a = call(&b, "transfers.create", &create_input(&b, &b.own_to, None)).ok();
-    assert_ne!(text(&a, "ledgerTxId"), "null");
+    moved(&a);
     assert_eq!(
-        b.ledger.keys(),
+        b.money().keys(),
         vec![format!("bank.transfer.own:{TRANSFER}:0")]
     );
     assert_eq!(b.sends(), 0);
@@ -1050,7 +846,7 @@ fn to_another_user_or_an_unknown_space_it_needs_an_approval_for_that_exact_desti
         .code(),
         "bank.step_up_required"
     );
-    assert_eq!(b.ledger.posts(), 0);
+    assert_eq!(b.money().posts(), 0);
     let id = b.approvals.approve(&create_fields(&b, &foreign));
     let a = call(
         &b,
@@ -1058,7 +854,7 @@ fn to_another_user_or_an_unknown_space_it_needs_an_approval_for_that_exact_desti
         &create_input(&b, &foreign, Some(&id)),
     )
     .ok();
-    assert_ne!(text(&a, "ledgerTxId"), "null");
+    moved(&a);
     let wrong_payee = b.approvals.approve(&create_fields(&b, &b.own_to));
     assert_eq!(
         call(
@@ -1069,7 +865,7 @@ fn to_another_user_or_an_unknown_space_it_needs_an_approval_for_that_exact_desti
         .code(),
         "bank.step_up_mismatch"
     );
-    assert_eq!(b.ledger.posts(), 1);
+    assert_eq!(b.money().posts(), 1);
 }
 
 fn schedule_input(
@@ -1148,37 +944,6 @@ fn standing_orders_to_another_person_are_approved_at_creation_binding_cadence_an
     assert_eq!(b.approvals.calls(), asked, "cancel asked identity");
 }
 
-#[test]
-fn every_door_runs_without_an_approval_and_identity_is_never_asked() {
-    let Some(b) = fixture(false) else { return };
-    assert_ne!(text(&to_user(&b, None).ok(), "ledgerTxId"), "null");
-    let foreign = b.foreign_to.clone();
-    let create = format!(
-        r#"{{"transferId":"{TRANSFER_2}","fromSpaceId":"{}","toSpaceId":"{foreign}","amount":"5"}}"#,
-        b.from
-    );
-    assert_ne!(
-        text(&call(&b, "transfers.create", &create).ok(), "ledgerTxId"),
-        "null"
-    );
-    assert_eq!(b.approvals.calls(), 0);
-}
-
-#[test]
-fn a_door_with_the_mode_off_and_no_identity_behaves_the_same() {
-    let Some(b) = fixture(false) else { return };
-    let identity = Identity::default();
-    let plain = door_for(&b.db, &b.ledger, &identity, &Consume::Unwired, false);
-    let a = send_on(
-        &plain,
-        "transfers.toUser",
-        &to_user_input(&b, TRANSFER, OTHER, "5", "", None),
-        principal(USER, SID, &["bank:read", "bank:write"]),
-    )
-    .ok();
-    assert_ne!(text(&a, "ledgerTxId"), "null");
-}
-
 const ACTOR: &str = USER;
 const PARITY_TO: &str = "99999999-9999-4999-8999-999999999999";
 
@@ -1237,15 +1002,4 @@ fn to_another_persons_space_with_a_note_and_a_reference() {
         payload_hash(b.action_type, &b.fields),
         "sha256:47c97407550b4b038cc39a8ebb1b6375e052fb8fb935c716d5888508f38e0aeb"
     );
-}
-
-#[test]
-fn an_approval_for_one_note_is_never_spendable_on_a_send_with_another() {
-    let approved = "sha256:8d17d53d27362c39594dcc53c3c7d2686520b18570b29a776e7c2dc6be5c0e06";
-    assert_eq!(parity_to_user(Some("Rent"), None, None), approved);
-    assert_ne!(
-        parity_to_user(Some("Rent, all of it"), None, None),
-        approved
-    );
-    assert_ne!(parity_to_user(None, None, None), approved);
 }

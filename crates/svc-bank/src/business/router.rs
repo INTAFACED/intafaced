@@ -52,9 +52,6 @@ fn handle(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
             )?;
             Ok(a.json())
         })(),
-        "business.approverEligibility" => {
-            svc::approver_eligibility(d, account_id(), text("userId"))
-        }
         _ => return None,
     })
 }

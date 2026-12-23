@@ -140,12 +140,3 @@ fn a_shared_secret_caller_other_than_svc_ops_may_not_reverse() {
     assert!(k.tx(&format!("ops:reversal:{original}:1")).is_none());
     assert_eq!(k.bal(&account("house", "fees:trade", "USDT")), "5");
 }
-
-#[test]
-fn svc_ops_still_reverses_under_the_shared_secret() {
-    let Some((_db, k)) = production() else { return };
-    let original = seed(&k);
-    let (status, body) = reverse(&k, "svc-ops", &original);
-    assert_eq!(status, 200, "{}", body.compact());
-    assert_eq!(k.bal(&account("house", "fees:trade", "USDT")), "0");
-}

@@ -35,7 +35,7 @@ import { useVenueDays } from '../data/venue-day';
 import { useVenueMarketStates } from '../data/venue-market-states';
 import { useMarksOldSince } from '../data/venue-marks';
 import { OffReference } from '../shared/OffReference';
-import { useTradeFacts } from '../features/trade';
+import { useEntryStops, useTradeFacts } from '../features/trade';
 import { entrySays, hrefOfEntry, useEveryEntry, type EveryEntry } from '../features/money';
 import { assetName, homeCopy } from '../features/home/screen/copy';
 import { dayTime } from '../features/home/screen/clock';
@@ -47,7 +47,7 @@ import { stamp } from '../shared/time';
 import { defineCopy } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
-import { resolveAlias, coinHref, findRoom, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
+import { resolveAlias, coinHref, findRoom, roomNamed, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
 import { useHelpResultCap, useHelpSearch, type HelpState } from './search-help';
 import { searchCopy } from './search-copy';
 import { useNow, useTimeout, useWhenSet } from '../shared/outside';
@@ -60,7 +60,17 @@ import { createWait, settleFailure, type NewWait } from '../features/notificatio
 import { askDesk } from '../shared/desk-ask';
 import { pressOneClick } from '../shared/one-click-press';
 import { searchAnswerCopy } from './search-answer-copy';
-import { answerAsk, cancelRow, type ActAsk, type AnswerAct, type AnswerRow, type AnswerWorld, type SpotDraft } from './search-answers';
+import {
+  answerAsk,
+  cancelRow,
+  enterTakes,
+  isMeant,
+  type ActAsk,
+  type AnswerAct,
+  type AnswerRow,
+  type AnswerWorld,
+  type SpotDraft,
+} from './search-answers';
 import { moveHref, type MoveAskTab } from '../shared/move-ask';
 import { namedCoin, nearestCoin, readAsk, readMove, type SearchAsk } from './search-ask';
 import type { SavedLines } from './search-plan';
@@ -225,6 +235,17 @@ const SLASH_ACTIONS: readonly SlashAction[] = [
   { command: '/money', labelKey: 'Open Money', href: '/money', icon: 'money', keywords: 'money cash funds activity' },
   { command: '/account', labelKey: 'Open Account', href: '/uc/account', icon: 'account', keywords: 'account security settings' },
 ];
+
+/** The words that call an action, with those of the ones that are made where their figures are. */
+const ACTION_WORDS: ReadonlySet<string> = new Set(
+  SLASH_ACTIONS.flatMap(({ command, keywords }) => [command.slice(1), ...keywords.split(' ')]).concat(
+    'hide',
+    'show',
+    'copy',
+    'walk',
+    'one-click',
+  ),
+);
 
 interface Command {
   command: string;
@@ -419,6 +440,7 @@ export default function Finder({
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
+              held.setOpenedWith(null);
               setActive(0);
             }}
             onKeyDown={(event) => keysRef.current?.(event)}
@@ -430,6 +452,7 @@ export default function Finder({
           onBuy={onBuy}
           id={listId}
           query={query}
+          openedWith={held.openedWith}
           pages={pages}
           helpCap={helpCap}
           active={active}
@@ -455,7 +478,10 @@ export default function Finder({
 function SearchData({
   helpCap,
   ...props
-}: Omit<PanelProps, 'help' | 'activity' | 'source' | 'index' | 'ask' | 'own' | 'risk' | 'saved' | 'tradeFacts' | 'fromVenue'> & {
+}: Omit<
+  PanelProps,
+  'help' | 'activity' | 'source' | 'index' | 'ask' | 'own' | 'risk' | 'saved' | 'tradeFacts' | 'entryStop' | 'fromVenue'
+> & {
   helpCap: number | null | undefined;
 }) {
   const catalogue = useMarketCatalogue();
@@ -472,7 +498,7 @@ function SearchData({
     return out;
   }, [venue]);
   const desktop = useAppProduct() === 'desktop';
-  const { session, userId } = useSession();
+  const { session, userId, mode } = useSession();
   const signedIn = Boolean(session);
   const { favorites } = useFavorites(userId);
   const { language } = usePreferences();
@@ -497,16 +523,19 @@ function SearchData({
   }, [markets, perps, catalogue.tickers, marksOldSince, facts, favorites, fromVenue, language]);
   const saved = useSavedLines();
   const ask = useMemo(() => {
-    const read = index && !props.query.trim().startsWith('/') ? readAsk(props.query, index.coins, saved) : null;
+    const opens = (word: string) =>
+      ACTION_WORDS.has(word) || searchRooms(word, mode, language).some((room) => roomNamed(room, word, language));
+    const read = index && !props.query.trim().startsWith('/') ? readAsk(props.query, index.coins, saved, opens) : null;
     return desktop || read?.verb === 'risk' || read?.verb === 'wait' || read?.verb === 'convert' ? read : null;
-  }, [desktop, index, props.query, saved]);
+  }, [desktop, index, props.query, saved, mode, language]);
   const asksRisk = signedIn && ask?.verb === 'risk';
   const ownerCap = useHelpResultCap(true);
   const help = useHelpSearch(understood(ask) ? '' : props.query, helpCap === undefined ? ownerCap : helpCap);
-  const own = useOwnAccount(props.values, signedIn && (desktop || ask !== null));
+  const own = useOwnAccount(props.values, signedIn && (desktop || ask !== null), ask?.verb === 'stop' || ask?.verb === 'wait');
   const risk = useOwnRisk(useSearchOwner(props.values), asksRisk);
   const [planned, second] = ask?.verb === 'plan' && ask.coin !== null && index ? futuresOf(ask.coin, index.tradable) : [];
-  const tradeFacts = useTradeFacts(planned && !second && signedIn ? planned.symbol : null, own.owner);
+  const tradeFacts = useTradeFacts(planned && !second && signedIn ? planned.symbol : null, own.owner, own.positions);
+  const entryStop = useEntryStops(signedIn && ask?.verb === 'breakeven' ? own.owner : null);
   const panel = {
     ...props,
     help,
@@ -516,6 +545,7 @@ function SearchData({
     own,
     saved,
     tradeFacts,
+    entryStop,
     risk,
     fromVenue,
   };
@@ -551,6 +581,7 @@ interface PanelProps {
   values: Held['values'];
   id: string;
   query: string;
+  openedWith: string | null;
   pages: Row[];
   help: HelpState;
   activity: EveryEntry | null;
@@ -574,6 +605,7 @@ interface PanelProps {
   own: OwnFigures;
   saved: SavedLines;
   tradeFacts: NonNullable<AnswerWorld['facts']>;
+  entryStop: NonNullable<AnswerWorld['entryStop']>;
   risk: ReturnType<typeof useOwnRisk>;
 }
 
@@ -581,6 +613,7 @@ function SearchPanel({
   values,
   id,
   query,
+  openedWith,
   pages,
   help,
   activity,
@@ -602,6 +635,7 @@ function SearchPanel({
   own,
   saved,
   tradeFacts,
+  entryStop,
   risk,
   fromVenue,
   counted,
@@ -748,6 +782,7 @@ function SearchPanel({
     top: [...new Set(index?.byVolume.map((market) => marketCoin(market.coin)))].slice(0, TOP_COINS),
     near: (word) => (index ? nearestCoin(word, index.coins) : null),
     facts: tradeFacts,
+    entryStop,
     saved,
     pricesOf: (coin) => (index ? pricesOfCoin(index, coin, futures) : []),
     now: Date.now(),
@@ -1225,6 +1260,8 @@ function SearchPanel({
       },
     ];
   })();
+  /** A past trade that was typed by its whole name, which can read like a line. */
+  const namesPast = !understood(ask) && activityList.some((row) => row.label.toLowerCase().includes(trimmed.toLowerCase()));
   const rows = ((): Row[] => {
     if (!words.length) return [];
     if (isSlash) return slashRows;
@@ -1245,20 +1282,24 @@ function SearchPanel({
             },
           ]
         : [];
-      const meant = answer.rows.filter(({ act }) => act.do !== 'type').map((one) => rowOf(one, 'Understood'));
+      const meant = answer.rows.filter(isMeant).map((one) => rowOf(one, 'Understood'));
       const past = understood(ask) ? [] : activityList;
-      const named = past.some((row) => row.label.toLowerCase().includes(trimmed.toLowerCase()));
+      /** A word kept before it was a page's name still reads its line, and the page stays within reach. */
+      const word = trimmed.toLowerCase();
+      const placesOfWord = saved.has(word)
+        ? [...actionRows, ...pages.filter(({ label }) => label.toLowerCase().split(/\s+/).includes(word))]
+        : [];
       return [
-        ...(named ? past : []),
+        ...(namesPast ? past : []),
         ...(ask.verb === 'risk' && !ask.unread.length
           ? [...answer.rows.map((one) => ({ ...rowOf(one, 'Risk'), tall: true })), ...see]
           : [
               ...meant,
               ...(meant.length ? see : []),
-              ...answer.rows.filter(({ act }) => act.do === 'type').map((one) => rowOf(one, 'Try')),
+              ...answer.rows.filter((one) => !isMeant(one)).map((one) => rowOf(one, 'Try')),
               ...(meant.length ? [] : see),
             ]),
-        ...(understood(ask) ? [] : [...actionRows, ...pages, ...helpList, ...(named ? [] : past)]),
+        ...(understood(ask) ? placesOfWord : [...actionRows, ...pages, ...helpList, ...(namesPast ? [] : past)]),
       ];
     }
     if (source.status !== 'ready') return [...leading, ...pages, ...trailing, ...elsewhere()];
@@ -1352,7 +1393,10 @@ function SearchPanel({
   const stage = `${chosen} ${trimmed}`;
   const [standing, setStanding] = useState<{ stage: string; keys: readonly string[] }>({ stage, keys: listedKeys });
   const onlyHelp = words.length > 0 && !isSlash && !found;
-  const unpicked = (answer?.choose === true || onlyHelp) && pickedFor !== trimmed;
+  if (pickedFor !== null && pickedFor !== trimmed) setPickedFor(null);
+  /** Where nothing here does what the line says, Enter waits for a person to pick something else. */
+  const noAnswer = answer !== null && !namesPast && (ask?.verb === 'risk' ? answer.choose : enterTakes(answer) === null);
+  const unpicked = (noAnswer || onlyHelp) && pickedFor !== trimmed;
   /** With "Open Help" alone in the list nothing is chosen yet, so what is found next stands above it, in its own place. */
   const onlyHelpStood = standing.keys.every((key) => key === 'help:all') && pickedFor !== trimmed;
   const settles = desktop && (words.length ? !isSlash : steps) && standing.stage === stage && !onlyHelpStood;
@@ -1410,7 +1454,13 @@ function SearchPanel({
     setEarly(null);
     if (selected?.asks) choose(selected, false, true);
   });
-  const stepped = useStepsOnChart({ on: steps, typed: trimmed, asks: ask !== null, market: selected?.chart ?? null });
+  const { stepped, shown: onChart } = useStepsOnChart({
+    on: steps,
+    openedWith,
+    typed: trimmed,
+    asks: ask !== null,
+    market: selected?.chart ?? null,
+  });
   function moveTo(position: number) {
     if (unpicked) setPickedFor(trimmed);
     stepped();
@@ -1543,7 +1593,14 @@ function SearchPanel({
       moveTo(visible.length ? (at + 1) % visible.length : 0);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      const last = steps && !words.length ? visible.findLastIndex((row) => row.chart) : visible.length - 1;
+      /** Where something is asked, one key picks: ↓ the first answer, and ↑ the last. */
+      const askedOf = unpicked && answer ? answer.rows.filter(isMeant).map(({ key }) => key) : [];
+      const last =
+        steps && !words.length
+          ? visible.findLastIndex((row) => row.chart)
+          : askedOf.length
+            ? visible.findLastIndex(({ key }) => askedOf.includes(key))
+            : visible.length - 1;
       moveTo(at > 0 ? at - 1 : Math.max(0, last));
     } else if (event.key === 'Enter') {
       event.preventDefault();
@@ -2022,7 +2079,12 @@ function SearchPanel({
             <span className="finder-foot__go" aria-hidden="true">
               {unpicked
                 ? fc.t('Choose')
-                : (selected?.go ?? (selected?.chart ? fc.t('Keep chart') : selected && 'run' in selected ? fc.t('Run') : t('Open')))}
+                : (selected?.go ??
+                  (selected?.chart && selected.chart === onChart
+                    ? fc.t('Keep chart')
+                    : selected && 'run' in selected
+                      ? fc.t('Run')
+                      : t('Open')))}
               <Keys of={[unpicked ? '↑↓' : '↵']} />
             </span>
             {menu && (

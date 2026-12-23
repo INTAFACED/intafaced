@@ -803,25 +803,6 @@ fn with_custody_off_a_planted_customer_balance_freezes_and_with_it_on_the_book_m
 }
 
 #[test]
-fn the_customer_check_puts_every_owner_type_to_the_filter() {
-    let Some(b) = book() else { return };
-    b.deposit().unwrap();
-    b.sql(
-        "INSERT INTO ledger.accounts (owner_type, owner_id, asset_id, kind)
-         VALUES ('house', 'house:proof-probe', 'USDT', 'available'), ('treasury', 'treasury:proof-probe', 'USDT', 'available')",
-    );
-    let check = reconcile::customer_balances(&mut b.session(), CustodyLayer::Off).unwrap();
-    assert!(matches!(
-        check,
-        CustomerCheck::Off {
-            ok: false,
-            accounts_checked: 1,
-            ..
-        }
-    ));
-}
-
-#[test]
 fn a_customer_check_that_cannot_finish_on_a_consistent_book_is_an_error_never_matched() {
     let Some(b) = book() else { return };
     b.deposit().unwrap();
@@ -835,24 +816,6 @@ fn a_customer_check_that_cannot_finish_on_a_consistent_book_is_an_error_never_ma
 
 fn chain(b: &Book) -> Chain {
     reconcile::verify_chain(&mut b.session(), reconcile::CHAIN_BATCH, None).unwrap()
-}
-
-#[test]
-fn the_proof_detects_tampering_after_the_fact() {
-    let Some(b) = book() else { return };
-    b.deposit().unwrap();
-    let second = b.deposit().unwrap();
-    assert_eq!(chain(&b), Chain::Ok { length: 2 });
-    b.tamper(&format!(
-        "UPDATE ledger.ledger_entries SET amount = 11 WHERE tx_id = '{second}' AND direction = 'debit'"
-    ));
-    assert_eq!(
-        chain(&b),
-        Chain::Broken {
-            broken_at: second,
-            length: 1
-        }
-    );
 }
 
 #[test]

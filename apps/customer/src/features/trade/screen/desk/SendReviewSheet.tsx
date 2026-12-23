@@ -2,8 +2,8 @@ import { useContext, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { aHeldKeyPressesNothing, TypedLine, useKeyboardStart } from '../../venue/keyboard-start';
-import type { SendReview } from '../../venue/use-send-review';
-import { AsOfLine } from '../../venue/VenueKit';
+import { confirmKey, type SendReview } from '../../venue/use-send-review';
+import { AsOfLine, UnsentNote } from '../../venue/VenueKit';
 import { SessionFirst, useSessionFirst } from '../../venue/VenueSession';
 import { venueCopy } from '../../venue/venue-copy';
 import { PracticeMark } from '../../../../shared/PracticeMark';
@@ -36,11 +36,20 @@ export function SendReviewSheet<A, T>({
   children: ReactNode;
 }) {
   const { t } = venueCopy.useCopy();
-  const checking = review.stage === 'checking';
   const sessionFirst = useSessionFirst() && signedBy === 'trading session';
   const onConfirm = startsOnConfirm && !sessionFirst;
   const typed = useContext(TypedLine);
-  const start = useKeyboardStart(typed, review.armed && !review.changed && review.problem === null && !warned && !sessionFirst);
+  const confirms = confirmKey(review);
+  const start = useKeyboardStart(
+    typed,
+    review.armed && !review.changed && (review.problem === null || review.sameAgain) && !warned && !sessionFirst,
+    () => {
+      if (sessionFirst) return 'session first';
+      if (review.armed) return 'read first';
+      confirms.onClick();
+      return review.stage === 'idle' ? 'too early' : null;
+    },
+  );
   return (
     <Sheet
       open
@@ -62,13 +71,11 @@ export function SendReviewSheet<A, T>({
           {sessionFirst ? null : (
             <Button
               tone="primary"
-              busy={checking}
-              disabled={!review.armed && !onConfirm}
-              aria-disabled={!review.armed || undefined}
+              {...confirms}
+              disabled={confirms.disabled && !onConfirm}
               data-autofocus={onConfirm ? '' : undefined}
               onKeyDown={aHeldKeyPressesNothing}
               {...start.send}
-              onClick={() => void review.confirm()}
             >
               {confirmLabel}
             </Button>
@@ -87,8 +94,9 @@ export function SendReviewSheet<A, T>({
             {review.problem}
           </p>
         ) : null}
+        <UnsentNote why={start.unsent} confirm={confirmLabel} />
         {children}
-        {signedBy === 'trading session' ? <SessionFirst /> : null}
+        {signedBy === 'trading session' ? <SessionFirst box /> : null}
         <div className="lt-stack-tight">
           <p className="lt-hint">{note ?? t('Review sends nothing')}</p>
           <AsOfLine asOf={asOf} />

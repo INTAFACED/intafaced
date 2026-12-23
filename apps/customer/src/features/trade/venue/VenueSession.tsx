@@ -15,10 +15,11 @@ import {
   type HeldKey,
 } from '../../protocol';
 import { isHiddenPath } from '../../../app/feature-registry';
-import { useWhenSet } from '../../../shared/outside';
+import { useEventListener, useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
 import { useSession } from '../../session';
+import { TypedLine, useKeyboardStart, useStood } from './keyboard-start';
 import { venueCopy } from './venue-copy';
 import { VENUE_POLL_MS } from './poll';
 import { useVenueApi } from './venue-words';
@@ -143,12 +144,15 @@ export function useSessionRefused(): (answer: ActionResult) => boolean {
   };
 }
 
-export function SessionFirst() {
+/** `box`: what a typed line opened waits for it, so Enter there starts the session. */
+export function SessionFirst({ box = false }: { box?: boolean }) {
   const { t } = venueCopy.useCopy();
   const desk = useContext(DeskSessionContext);
   const needed = useSessionFirst();
   const [startedHere, setStartedHere] = useState(false);
-  const takesFocus = useCallback((el: HTMLParagraphElement | null) => el?.focus(), []);
+  /** A review that Enter opened gives the keyboard to its own button once the session is there. */
+  const goesOn = useContext(TypedLine);
+  const takesFocus = useCallback((el: HTMLParagraphElement | null) => (goesOn ? undefined : el?.focus()), [goesOn]);
   if (!needed)
     return startedHere ? (
       <p role="status" tabIndex={-1} ref={takesFocus} data-testid="venue-session-ready">
@@ -162,6 +166,7 @@ export function SessionFirst() {
         owner={desk.owner}
         status={desk.status}
         startOnly
+        box={box}
         onStart={(result) => setStartedHere(result.kind === 'joined' || (result.kind === 'sent' && result.answer !== 'refused'))}
       />
     </div>
@@ -174,7 +179,7 @@ export function SessionFirstSheet({ onLive, onClose }: { onLive: () => void; onC
   useWhenSet(useSessionFirst() ? null : true, onLive);
   return (
     <Sheet open title={t('Session ask')} onClose={onClose} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
-      <SessionFirst />
+      <SessionFirst box />
     </Sheet>
   );
 }
@@ -264,12 +269,14 @@ export function VenueSessionPanel({
   startOnly = false,
   standing = false,
   whyFolded = false,
+  box = false,
   onStart,
 }: {
   session: DeskSession;
   owner: string;
   status: VenueUp;
   startOnly?: boolean;
+  box?: boolean;
   standing?: boolean;
   whyFolded?: boolean;
   onStart?: (result: SessionStartResult) => void;
@@ -277,9 +284,24 @@ export function VenueSessionPanel({
   const { t } = venueCopy.useCopy();
   const { timeZone } = usePreferences();
   const { wallet, venue, once, start, busy, said, setSaid, unconnected } = useSessionStart(session, owner, onStart);
-  if (!session.on || !session.userId) return null;
   const sent = approvalWords(session, t);
   const line = session.read && !sent ? sessionLine(session.current, session.held) : null;
+  const typed = useContext(TypedLine) && box;
+  const stood = useStood(typed);
+  const starting = busy !== null || sent !== null;
+  const mayStart = stood && !starting && line !== null && line.offer !== 'end';
+  /** Enter came before the box had stood or read its session: it starts by itself once it may, unless another key says otherwise. */
+  const [early, setEarly] = useState(false);
+  const keyboard = useKeyboardStart(typed, mayStart, () => (setEarly(!starting), null));
+  useEventListener<KeyboardEvent>(early ? window : null, 'keydown', ({ key }) => {
+    if (key !== 'Enter') setEarly(false);
+  });
+  useWhenSet(early && starting ? true : null, () => setEarly(false));
+  useWhenSet(early && mayStart ? true : null, () => {
+    setEarly(false);
+    void start();
+  });
+  if (!session.on || !session.userId) return null;
 
   const at = (iso: string) => stamp(iso, timeZone);
   const replaces = line?.offer === 'start' ? session.replaces : null;
@@ -310,7 +332,7 @@ export function VenueSessionPanel({
     });
 
   return (
-    <section className="lt-stack" aria-label={t('Session title')} data-testid="venue-session">
+    <section className="lt-stack" aria-label={t('Session title')} data-testid="venue-session" {...keyboard.review}>
       {whyFolded ? (
         <details className="sm-risk-info">
           <summary>{t('Session title')}</summary>
@@ -367,6 +389,7 @@ export function VenueSessionPanel({
               tone={standing || whyFolded ? 'secondary' : 'primary'}
               size={whyFolded ? 'sm' : undefined}
               disabled={busy !== null || sent !== null}
+              {...keyboard.send}
               onClick={() => void start()}
               data-testid="venue-session-start"
             >
@@ -383,12 +406,25 @@ export function VenueSessionPanel({
   );
 }
 
-export function ApproveDeskSheet({ onClose, ...panel }: { session: DeskSession; owner: string; status: VenueUp; onClose: () => void }) {
+/** `byKey`: Enter on a typed line asked for the order that waits for this, so the next Enter starts the session and not the close. */
+export function ApproveDeskSheet({
+  byKey,
+  onClose,
+  ...panel
+}: {
+  session: DeskSession;
+  owner: string;
+  status: VenueUp;
+  byKey: boolean;
+  onClose: () => void;
+}) {
   const { t } = venueCopy.useCopy();
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   return (
     <Sheet open title={t('Session ask')} onClose={onClose} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
-      <VenueSessionPanel {...panel} />
+      <TypedLine.Provider value={byKey}>
+        <VenueSessionPanel {...panel} box />
+      </TypedLine.Provider>
     </Sheet>
   );
 }

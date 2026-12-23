@@ -1,3 +1,5 @@
+import { askedNow } from './asked-now';
+
 /** An exit as it was typed: a price, a percent away from the entry, or for a target a multiple of what the stop loses. */
 export interface AskedExit {
   readonly unit: 'price' | 'percent' | 'r';
@@ -6,7 +8,7 @@ export interface AskedExit {
 export type HeldLeg = { readonly symbol: string; readonly side: 'long' | 'short' };
 
 /**
- * `wait` is the waiting order an ask came from. It counts as answered only once its review can be read.
+ * `wait` is the waiting order an ask came from. It counts as answered only once the person answered a review they could read.
  * `byKey`: Enter on a typed line asked for it, so its review is ready for the next Enter.
  */
 export type DeskAsk = { wait?: string; byKey?: true } & Ask;
@@ -25,8 +27,10 @@ type Ask =
       /** The size follows from `risk` at `price`, the worst price it may fill at, and the order never goes without this stop. */
       take?: { risk: string; stop: string; target: string | null };
     }
-  | { kind: 'close'; symbol: string; side?: 'long' | 'short'; percent: number }
-  | { kind: 'stop'; symbol: string; side: 'long' | 'short'; price?: string }
+  /** `held`: what the position was when this was agreed, for a close that waited. It never closes more than that percent of it. */
+  | { kind: 'close'; symbol: string; side?: 'long' | 'short'; percent: number; held?: string }
+  /** `beside`: stops that were placed somewhere else may stay beside it. */
+  | { kind: 'stop'; symbol: string; side: 'long' | 'short'; price?: string; beside?: true }
   | { kind: 'breakeven'; symbol: string; side: 'long' | 'short'; closes?: number }
   | { kind: 'flip'; symbol: string; side: 'long' | 'short' }
   /** `spares`: the markets that were left out by name, so nothing of theirs is touched or offered. */
@@ -39,8 +43,10 @@ type Ask =
 export const isWholeTrade = (ask: DeskAsk | null): boolean => ask?.kind === 'order' && Boolean(ask.risk || ask.stop || ask.target);
 
 const KEPT_FOR_A_DESK_STILL_OPENING_MS = 20_000;
+/** The ticket before a wallet is connected. An order already stands in it then, and typing there changes that order. */
+const TICKET_BEFORE_WALLET = '[data-testid="venue-ticket-preview"]';
 
-let waiting: { ask: DeskAsk; until: number } | null = null;
+let waiting: { ask: DeskAsk; until: number; wanted: () => boolean } | null = null;
 const listeners = new Set<() => void>();
 
 const tell = () => {
@@ -49,16 +55,18 @@ const tell = () => {
 
 export function askDesk(ask: DeskAsk, now = Date.now()): { deskIsOpen: boolean } {
   const deskIsOpen = listeners.size > 0;
-  waiting = { ask, until: now + KEPT_FOR_A_DESK_STILL_OPENING_MS };
+  const fields = ask.kind === 'order' && !isWholeTrade(ask) ? TICKET_BEFORE_WALLET : undefined;
+  waiting = { ask, until: now + KEPT_FOR_A_DESK_STILL_OPENING_MS, wanted: askedNow(undefined, fields) };
   tell();
   return { deskIsOpen };
 }
 
+/** Null: there is none, it waited too long, or the person has gone on with something else since. */
 export function takeDeskAsk(now = Date.now()): DeskAsk | null {
   const taken = waiting;
   waiting = null;
   if (taken) tell();
-  return taken && now <= taken.until ? taken.ask : null;
+  return taken && now <= taken.until && taken.wanted() ? taken.ask : null;
 }
 
 export const deskAskWaiting = (): DeskAsk | null => waiting?.ask ?? null;

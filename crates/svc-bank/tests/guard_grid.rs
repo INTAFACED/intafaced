@@ -1,13 +1,18 @@
-#![allow(clippy::unwrap_used, clippy::panic, reason = "a test")]
-
-use std::collections::BTreeMap;
+//! Guard-grid test: checks all 138 guarded calls across the 198-caller matrix.
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "a test"
+)]
 
 use service_kit::edge::Principal;
-use service_kit::json::{self, Json};
+use std::collections::BTreeMap;
 use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
 
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 const SUB: &str = "44444444-4444-4444-8444-444444444444";
+const SCOPES: &str = "identity:read identity:write ledger:read trade:read trade:write trade:withdraw copy:lead copy:follow pay:read pay:write pay:refund pay:payout pay:onboard p2p:read p2p:write token:read token:stake blueprint:read blueprint:write bank:read bank:write bank:card launch:read launch:write market:read market:write market:ops academy:read academy:write agents:read agents:execute notify:read notify:write support:read support:write support:ops support:lookup tax:read tax:write campaigns:read campaigns:write campaigns:ops ops:read ops:write protocol:read quant:read quant:run admin:read admin:write admin:treasury admin:compliance";
 
 fn door() -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
@@ -24,101 +29,348 @@ fn door() -> BankDoor {
     .unwrap()
 }
 
-fn s(v: &Json) -> &str {
-    match v {
-        Json::String(s) => s,
-        _ => panic!("a string"),
-    }
+struct GridCase {
+    principal: Option<Principal>,
+    region: &'static str,
+    service: Option<&'static str>,
 }
 
-fn principal(p: &Json, every_scope: &[String]) -> Option<Principal> {
-    if matches!(p, Json::Null) {
-        return None;
+fn build_grid(every_scope: &[String]) -> Vec<GridCase> {
+    let mut out = Vec::with_capacity(198);
+    for region in ["DE", "US"] {
+        for service in [None, Some("svc-bank"), Some("svc-trade")] {
+            out.push(GridCase {
+                principal: None,
+                region,
+                service,
+            });
+        }
     }
-    let session = s(p.get("session").unwrap());
-    Some(Principal {
-        user_id: USER.to_owned(),
-        scopes: if s(p.get("scopes").unwrap()) == "all" {
-            every_scope.to_vec()
-        } else {
-            Vec::new()
-        },
-        tier: s(p.get("tier").unwrap()).to_owned(),
-        mfa: matches!(p.get("mfa"), Some(Json::Bool(true))),
-        kid: (session == "key").then(|| "key-1".to_owned()),
-        sub_account: (session == "sub-account").then(|| SUB.to_owned()),
-        sid: "22222222-2222-4222-8222-222222222222".to_owned(),
-        fam: None,
-        dev: None,
-    })
+    for scopes in ["none", "all"] {
+        for tier in ["none", "basic", "full", "institutional"] {
+            for mfa in [false, true] {
+                for session in ["session", "key", "sub-account"] {
+                    for region in ["DE", "US"] {
+                        for service in [None, Some("svc-trade")] {
+                            out.push(GridCase {
+                                principal: Some(Principal {
+                                    user_id: USER.to_owned(),
+                                    scopes: if scopes == "all" {
+                                        every_scope.to_vec()
+                                    } else {
+                                        Vec::new()
+                                    },
+                                    tier: tier.to_owned(),
+                                    mfa,
+                                    kid: (session == "key").then(|| "key-1".to_owned()),
+                                    sub_account: (session == "sub-account").then(|| SUB.to_owned()),
+                                    sid: "22222222-2222-4222-8222-222222222222".to_owned(),
+                                    fam: None,
+                                    dev: None,
+                                }),
+                                region,
+                                service,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
 }
+
+type Group = (
+    &'static [&'static str],
+    &'static [Option<&'static str>],
+    &'static str,
+);
+const GROUPS: &[Group] = &[
+    (
+        &[
+            "accountDetails.list",
+            "activity.list",
+            "activity.notes",
+            "activity.taxEffects",
+            "addMoney.methods",
+            "addMoney.request",
+            "addMoney.requests",
+            "assets.list",
+            "autoInvest.list",
+            "business.list",
+            "cards.cashback",
+            "cards.list",
+            "cards.partnerHeld",
+            "cards.payFrom",
+            "cards.programme",
+            "convertCash.leg",
+            "convertCash.offers",
+            "currencies.list",
+            "deposits.addresses.list",
+            "deposits.assets",
+            "deposits.list",
+            "deposits.pending",
+            "earn.interestHistory",
+            "earn.pools",
+            "earn.positions",
+            "ownMoves.list",
+            "ownMoves.message",
+            "partnerHolds",
+            "payYourself.summary",
+            "portfolio.allocation",
+            "portfolio.balanceBreakdown",
+            "portfolio.balanceEntries",
+            "portfolio.holdingsChange",
+            "portfolio.summary",
+            "portfolio.valueOverTime",
+            "ramps.destinations.check",
+            "ramps.destinations.list",
+            "ramps.destinations.networks",
+            "ramps.destinations.readiness",
+            "ramps.partnerSend.quote",
+            "recovery.estates",
+            "sharedPots.activity",
+            "sharedPots.list",
+            "sorter.list",
+            "sorter.runs",
+            "spaces.list",
+            "spaces.unnamed",
+            "statements.export",
+            "statements.totals",
+            "transfers.held",
+            "transfers.list",
+            "transfers.listSchedules",
+            "transfers.quote",
+            "transfers.sent",
+            "workItems.list",
+        ],
+        &[
+            Some("UNAUTHORIZED Authentication required"),
+            Some("FORBIDDEN Scope \"bank:read\" is required"),
+            Some("FORBIDDEN Verification tier \"full\" required for bank in DE"),
+            Some("FORBIDDEN The United States is not served at launch."),
+            None,
+        ],
+        "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111223322332233223322332233223322332233223322332233443344334433443344334433443344334433443344334433",
+    ),
+    (
+        &[
+            "activity.note.set",
+            "addMoney.start",
+            "autoInvest.cancel",
+            "autoInvest.createRoundUp",
+            "business.create",
+            "cards.issue",
+            "cards.setPayFromOrder",
+            "cards.setStatus",
+            "currencies.add",
+            "deposits.address",
+            "deposits.addresses.create",
+            "deposits.addresses.label",
+            "earn.deposit",
+            "earn.withdraw",
+            "ownMoves.recordDeposit",
+            "ownMoves.toWallet",
+            "payYourself.record",
+            "payYourself.setRule",
+            "ramps.destinations.approval.requestMail",
+            "ramps.destinations.ownership.start",
+            "ramps.destinations.ownership.verify",
+            "ramps.destinations.rename",
+            "recovery.claims.execute",
+            "recovery.claims.open",
+            "sharedPots.accept",
+            "sharedPots.cancelInvite",
+            "sharedPots.decline",
+            "sharedPots.freezeCard",
+            "sharedPots.invite",
+            "sharedPots.leave",
+            "sharedPots.linkCard",
+            "sharedPots.remove",
+            "sharedPots.unlinkCard",
+            "sorter.cancel",
+            "sorter.create",
+            "spaces.archive",
+            "spaces.cancelUnlock",
+            "spaces.clearBillsPot",
+            "spaces.create",
+            "spaces.requestUnlock",
+            "spaces.setBillsPot",
+            "spaces.setGoal",
+            "spaces.setLock",
+            "testPartner.fund",
+            "testPartner.set",
+            "testPartner.spend",
+            "transfers.cancel",
+            "transfers.create",
+            "transfers.schedule",
+            "transfers.toUser",
+        ],
+        &[
+            Some("UNAUTHORIZED Authentication required"),
+            Some("FORBIDDEN Scope \"bank:write\" is required"),
+            Some("FORBIDDEN Verification tier \"full\" required for bank in DE"),
+            Some("FORBIDDEN The United States is not served at launch."),
+            None,
+        ],
+        "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111223322332233223322332233223322332233223322332233443344334433443344334433443344334433443344334433",
+    ),
+    (
+        &[
+            "ramps.destinations.approval.confirmLink",
+            "ramps.destinations.approval.onDevice",
+            "ramps.destinations.remove",
+            "ramps.destinations.save",
+            "ramps.partnerSend.start",
+        ],
+        &[
+            Some("UNAUTHORIZED Authentication required"),
+            Some("FORBIDDEN Scope \"trade:withdraw\" is required"),
+            Some("UNAUTHORIZED Scope \"trade:withdraw\" requires two-factor authentication"),
+            Some(
+                "FORBIDDEN Scope \"trade:withdraw\" requires an interactive session and cannot be used from an API key",
+            ),
+            Some("FORBIDDEN Verification tier \"full\" required for bank in DE"),
+            Some("FORBIDDEN The United States is not served at launch."),
+            None,
+        ],
+        "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222445533334455222233332222445533334455222233332222665533336655222233332222665533336655",
+    ),
+    (
+        &[
+            "ramps.destinations.sendable",
+            "safety.transferSent",
+            "spaces.ownedAccounts",
+        ],
+        &[
+            Some(
+                "UNAUTHORIZED This procedure is callable only by another INTAFACED service with valid service credentials (§2)",
+            ),
+            Some("FORBIDDEN This service is not allowed to call this procedure"),
+        ],
+        "011011010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101",
+    ),
+    (
+        &["convertCash.carry"],
+        &[
+            Some("UNAUTHORIZED Authentication required"),
+            Some("FORBIDDEN Scope \"bank:write\" is required"),
+            Some("FORBIDDEN Verification tier \"full\" is required"),
+            None,
+            Some("FORBIDDEN The United States is not served at launch."),
+        ],
+        "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222222222222222222222222222222222222222222222222334433443344334433443344334433443344334433443344",
+    ),
+    (
+        &[
+            "ops.cardAuthorize",
+            "ops.cardCapture",
+            "ops.cardResumeSettlement",
+            "ops.cardReverse",
+            "ops.customerBalanceEntries",
+            "ops.heldSends",
+            "ops.rejectHeldSend",
+            "ops.releaseHeldSend",
+            "ops.setAssetPause",
+            "ops.setCardStatus",
+            "ops.setPartnerStop",
+        ],
+        &[
+            Some("UNAUTHORIZED Authentication required"),
+            Some("FORBIDDEN Scope \"admin:treasury\" is required"),
+            Some("UNAUTHORIZED Scope \"admin:treasury\" requires two-factor authentication"),
+            Some(
+                "FORBIDDEN Scope \"admin:treasury\" requires an interactive session and cannot be used from an API key",
+            ),
+            None,
+        ],
+        "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222444433334444222233332222444433334444222233332222444433334444222233332222444433334444",
+    ),
+    (
+        &[
+            "ops.assetPauses",
+            "ops.customerCards",
+            "ops.customerPartnerBalances",
+            "ops.customerTransfers",
+            "ops.destinationFraudList",
+            "ops.onrampFeesNotKnown",
+            "ops.onrampQuotes",
+            "ops.partnerPayInRecon",
+            "ops.partnerStops",
+        ],
+        &[
+            Some("UNAUTHORIZED Authentication required"),
+            Some("FORBIDDEN Scope \"admin:read\" is required"),
+            None,
+            Some(
+                "FORBIDDEN Scope \"admin:read\" requires an interactive session and cannot be used from an API key",
+            ),
+        ],
+        "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222222233332222222233332222222233332222222233332222222233332222222233332222222233332222",
+    ),
+    (
+        &[
+            "ops.publishTransferTerms",
+            "ops.setDestinationFraudListing",
+            "ops.transferDetail",
+        ],
+        &[
+            Some("UNAUTHORIZED Authentication required"),
+            Some("FORBIDDEN Scope \"admin:compliance\" is required"),
+            None,
+            Some(
+                "FORBIDDEN Scope \"admin:compliance\" requires an interactive session and cannot be used from an API key",
+            ),
+        ],
+        "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222222233332222222233332222222233332222222233332222222233332222222233332222222233332222",
+    ),
+    (
+        &["ops.customerBalances"],
+        &[
+            Some("UNAUTHORIZED Authentication required"),
+            Some("FORBIDDEN One of admin:read, admin:treasury is required"),
+            None,
+        ],
+        "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222211112222222211112222222211112222222211112222222211112222222211112222222211112222222211112222",
+    ),
+];
 
 #[test]
 fn every_guarded_call_admits_or_refuses_each_caller() {
-    let golden = json::parse(include_str!("fixtures/guard-grid.json")).unwrap();
-    let Some(Json::Array(grid)) = golden.get("grid") else {
-        panic!()
-    };
-    let Some(Json::Array(groups)) = golden.get("groups") else {
-        panic!()
-    };
-    let calls: Vec<(&str, &Json)> = groups
-        .iter()
-        .flat_map(|group| {
-            let Some(Json::Array(paths)) = group.get("calls") else {
-                panic!()
-            };
-            paths.iter().map(move |path| (s(path), group))
-        })
-        .collect();
-    let every_scope: Vec<String> = s(golden.get("scopes").unwrap())
-        .split(' ')
-        .map(str::to_owned)
-        .collect();
+    let every_scope: Vec<String> = SCOPES.split(' ').map(str::to_owned).collect();
+    let grid = build_grid(&every_scope);
     let door = door();
     let marks: Vec<char> = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
         .chars()
         .collect();
     let (mut probes, mut wrong) = (0, Vec::new());
-    for (path, want) in &calls {
-        let call =
-            door::call(path).unwrap_or_else(|| panic!("{path}: a call the door does not hold"));
-        let Some(Json::Array(answers)) = want.get("answers") else {
-            panic!()
-        };
-        let want_marks: Vec<char> = s(want.get("marks").unwrap()).chars().collect();
-        assert_eq!(want_marks.len(), grid.len(), "{path}");
-        for (g, mark) in grid.iter().zip(want_marks) {
-            probes += 1;
-            let i = marks.iter().position(|m| *m == mark).unwrap();
-            let want = match &answers[i] {
-                Json::Null => None,
-                a => Some(s(a).to_owned()),
-            };
-            let who = principal(g.get("principal").unwrap(), &every_scope);
-            let service = match g.get("service") {
-                Some(Json::String(s)) => Some(s.as_str()),
-                _ => None,
-            };
-            let got = door
-                .admit(call, who.as_ref(), service, s(g.get("region").unwrap()))
-                .err()
-                .map(|e| format!("{} {}", e.code, e.message));
-            if got != want {
-                wrong.push(format!(
-                    "{path} {}\n  want: {want:?}\n  got:  {got:?}",
-                    g.compact()
-                ));
+    for (calls, answers, mark_str) in GROUPS {
+        let want_marks: Vec<char> = mark_str.chars().collect();
+        assert_eq!(want_marks.len(), grid.len());
+        for path in *calls {
+            let call =
+                door::call(path).unwrap_or_else(|| panic!("{path}: a call the door does not hold"));
+            for (g, mark) in grid.iter().zip(&want_marks) {
+                probes += 1;
+                let i = marks.iter().position(|m| m == mark).unwrap();
+                let want = answers[i].map(str::to_owned);
+                let got = door
+                    .admit(call, g.principal.as_ref(), g.service, g.region)
+                    .err()
+                    .map(|e| format!("{} {}", e.code, e.message));
+                if got != want {
+                    wrong.push(format!(
+                        "{path} region={} svc={:?} want={want:?} got={got:?}",
+                        g.region, g.service
+                    ));
+                }
             }
         }
     }
-    for w in wrong.iter().take(40) {
-        println!("{w}");
-    }
-    println!("{probes} probes over {} calls", calls.len());
     assert!(
         wrong.is_empty(),
-        "{} of {probes} probes differ",
-        wrong.len()
+        "{} of {probes} probes differ: {:?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(20)]
     );
 }

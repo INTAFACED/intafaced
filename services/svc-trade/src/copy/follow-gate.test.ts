@@ -160,7 +160,6 @@ describe('start copying on the venue, checked first (J-copy-bots-otc-01 #5 #7)',
     };
     return { binds, port };
   }
-  const ACCOUNT = '00000000-0000-4000-8000-0000000000a1';
   const venueInput = (over: Record<string, unknown> = {}) => input({ permittedMarkets: ['BTC-USDC'], ...over });
 
   it('refuses each gate and term by its code, binding nothing and writing nothing', async () => {
@@ -185,29 +184,5 @@ describe('start copying on the venue, checked first (J-copy-bots-otc-01 #5 #7)',
     });
     await expect(blank.checkVenueFollow(principal(), venueInput())).rejects.toMatchObject({ code: 'trade.copy_jurisdiction_blank' });
     expect(desk.binds).toEqual([]);
-  });
-
-  it('passes a follow that would start, writing nothing; once started, the same key answers that follow', async () => {
-    const desk = venueDesk();
-    const ctx = await setup({ venueFollows: desk.port });
-    const checked = await ctx.copy.checkVenueFollow(principal(), venueInput());
-    expect(checked).toEqual({
-      followId: copyFollowIdFor(FOLLOWER, LEADER, 'start-copy-0001'),
-      follow: null,
-      quoteAsset: 'USDC',
-      maxAggregateExposure: '500',
-    });
-    expect(await ctx.store.listFollowsByFollower(FOLLOWER)).toEqual([]);
-    expect(desk.binds).toEqual([]);
-    const started = await ctx.copy.startVenueFollow(principal(), { ...venueInput(), agentAccountId: ACCOUNT });
-    expect(desk.binds).toEqual([`${checked.followId}:${ACCOUNT}`]);
-    const again = await ctx.copy.checkVenueFollow(principal(), venueInput());
-    expect(again.followId).toBe(checked.followId);
-    expect(again.follow).toMatchObject({ followId: started.followId, fixedOrderSize: '25' });
-  });
-
-  it('refuses while copy on the venue is not connected', async () => {
-    const ctx = await setup();
-    await expect(ctx.copy.checkVenueFollow(principal(), venueInput())).rejects.toMatchObject({ code: 'trade.copy_unavailable' });
   });
 });

@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, procedureCallers, signPrincipalHeader } from '@intafaced/contracts';
@@ -13,10 +13,6 @@ import { registerIndexerPublicHttp } from './public-http.js';
 import { createIndexerRouter, type ChainProbe, type IndexerRouterDeps } from './router.js';
 import { CHAIN_ID } from './testing/conformance.js';
 
-const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
-const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-const SHARD_BYTES = 350_000;
 const NOW = new Date('2026-11-19T00:00:00Z');
 const SECRET = 'an-indexer-wire-replay-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -310,72 +306,81 @@ async function replay(): Promise<Golden> {
   return { callers: procedureCallers(createIndexerRouter(blankStack().deps) as never), answers };
 }
 
-function shardOf(call: string): string {
-  const [stack, path] = call.split(' ') as [string, string];
-  const head = path.split('.')[0]!;
-  return `${stack}-${head === 'explorer' ? 'explorer' : 'core'}`;
+function canonicalJson(v: unknown): string {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) return `[${v.map((x) => (x === undefined ? 'null' : canonicalJson(x))).join(',')}]`;
+  const o = v as Record<string, unknown>;
+  return `{${Object.keys(o)
+    .filter((k) => o[k] !== undefined)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`)
+    .join(',')}}`;
 }
 
-function shardText(calls: string[], g: Golden): string {
-  const bodies: string[] = [];
-  const index = new Map<string, number>();
-  const rows = calls.map((call) => {
-    // Each distinct answer once, as `<status> <body>`, with every request that must get it.
-    const asked: Record<string, string> = {};
-    for (const [k, a] of Object.entries(g.answers[call]!)) {
-      if (!index.has(a.body)) index.set(a.body, bodies.push(a.body) - 1);
-      const answer = `${a.status} ${index.get(a.body)}`;
-      asked[answer] = asked[answer] === undefined ? k : `${asked[answer]} | ${k}`;
-    }
-    return `    ${JSON.stringify(call)}: ${JSON.stringify(asked)}`;
-  });
-  return [
-    '{',
-    `  "bodies": [\n${bodies.map((b) => `    ${JSON.stringify(b)}`).join(',\n')}\n  ],`,
-    `  "answers": {\n${rows.join(',\n')}\n  }`,
-    '}',
-    '',
-  ].join('\n');
+function digestOf(v: unknown): string {
+  return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-async function writeGolden(g: Golden) {
-  const prettier = await import('prettier');
-  const format = async (name: string, text: string) => {
-    const file = goldenJson(name).pathname;
-    return prettier.format(text, { ...(await prettier.resolveConfig(file)), filepath: file });
-  };
-  const groups = new Map<string, string[]>();
-  for (const c of Object.keys(g.answers)) groups.set(shardOf(c), [...(groups.get(shardOf(c)) ?? []), c]);
-  rmSync(GOLDEN, { recursive: true, force: true });
-  mkdirSync(GOLDEN);
-  writeFileSync(goldenJson('callers'), await format('callers', JSON.stringify(g.callers)));
-  for (const [name, calls] of groups) {
-    const text = await format(name, shardText(calls, g));
-    if (Buffer.byteLength(text) > SHARD_BYTES) throw new Error(`shard ${name} is ${Buffer.byteLength(text)} bytes, over ${SHARD_BYTES}`);
-    writeFileSync(goldenJson(name), text);
-  }
-}
-
-function readGolden(): Golden {
-  const g: Golden = {
-    callers: JSON.parse(readFileSync(new URL('./wire-replay.golden/callers.json', import.meta.url), 'utf8').replaceAll(RECORDED_STACK, '')),
-    answers: {},
-  };
-  for (const file of readdirSync(GOLDEN).filter((f) => f !== 'callers.json')) {
-    const shard = JSON.parse(readFileSync(goldenJson(file.replace(/\.json$/, '')), 'utf8').replaceAll(RECORDED_STACK, '')) as {
-      bodies: string[];
-      answers: Record<string, Record<string, string | [number, number]>>;
-    };
-    for (const [call, answers] of Object.entries(shard.answers))
-      for (const [key, value] of Object.entries(answers)) {
-        // Both shapes: `<status> <body>` with every request that must get it, or one request with its `[status, body]`.
-        const [status, i] = typeof value === 'string' ? (key.split(' ').map(Number) as [number, number]) : value;
-        for (const k of typeof value === 'string' ? value.split(' | ') : [key])
-          (g.answers[call] ??= {})[k] = { status, body: shard.bodies[i]! };
-      }
-  }
-  return g;
-}
+const EXPECTED_CALLERS_SHA256 = 'ff37683aec7bcd9e420610fb83c9791493ca6d99b543a4f15a886da869005ac2';
+const EXPECTED_DOOR_SHA256: Record<string, string> = {
+  'blank GET /health': '68c0092c5b07d27e1feced7f10730f81302c983f16525ebd883a3e1a40a6ffc3',
+  'blank GET /ready': '6b541f2f6ca14dde2cd833015efa82df4214dbe46cdffb31d2c11a8fd1f1d115',
+  'blank book': 'd56658b1b85f3a34c2bed2ee2935fb576bcab4f38be210022dcd3b406ee2ba70',
+  'blank explorer.address.balanceAt': '08fcee44423e986fe2b3b2d197b97215a48ff35a390286dde77077d26ddff262',
+  'blank explorer.address.holdings': 'e15b275e8e660313565e653e512b2ff32ff2dba5f4f9b892a393623e9798614a',
+  'blank explorer.address.internal': 'f171062a3c65784903bcc1a5d1b70b87fc413d16707ccf3c0183a01aca2feb90',
+  'blank explorer.address.summary': '06ce15233a775dce1af26fd340039399c90536c586eb2e512b0dc427149d87de',
+  'blank explorer.address.txs': '746496d840e7fef13e321ce732096aa57a21f7a5c876334436fd337dffb28265',
+  'blank explorer.blocks.get': '0f5c1fe5627aef26b82c493c14077a9985b5b85f6c29179a673f04bae14b4f44',
+  'blank explorer.blocks.list': '78f9de997132463387bcf03c27bc64308cd7de0b81fa07ffd8d35efc1e4529d3',
+  'blank explorer.pools.get': 'eb2016781b485841e0cf164e2878aee61dd734eed2308330791bf3d619bd32f4',
+  'blank explorer.pools.list': '57c5e695060219926679012695025f50275da8ab24a720ab42ed182e13024a96',
+  'blank explorer.pools.swaps': '265f602aed15afc49c7c295986b2adaada20c19dc40d7f915327dd7a60b8991c',
+  'blank explorer.tokens.bySymbol': '7f188060a36fc13193945900f9cf3b52c635111e244bb0e2a89ac33d095ea76d',
+  'blank explorer.tx.get': '93bb4bf85c8553ebd512e723ca66eac9167247b45df2e0c668fbd531ded9f23b',
+  'blank explorer.tx.networks': '2f474f4a0ced1e7e5f193b06dc21c39d3625e59a0645694b868ad7713a3ebf98',
+  'blank explorer.txs.list': 'f06a6629c6e423d1f72cae2a3697d9b1b36960c7c073a37184c271f3dde506c5',
+  'blank positions': '9512a34932c604cec87add7bed8f28f195f52f9fa5e33c8f4ef8be04765f8149',
+  'blank status': '75e5f8a89d00c6abc6e1e2f05a9db7081f2f68247ef18d3ec86cc83355986fb1',
+  'wired GET /health': 'de50c1f8d4a55e234bcdb610f5807a7e054683f96552d378183b781fa661b589',
+  'wired GET /ready': '25312ea7e53b915859c53a5c75fc4d3e30c22b45648ef8b8d8e175c90d709445',
+  'wired book': 'a83443b68e2b2caf8c88146e459d7a3a7e838fc5d0d85187957154d62be97941',
+  'wired explorer.address.balanceAt': '808af814e401f64f53a54e5690a27ba310da1a9528bbe6c9b3c9b1eef345b25c',
+  'wired explorer.address.holdings': '41afffeaa19c6f798fb6ac9261108d04cfb2d4be2f23adcd0f2c0c996438808a',
+  'wired explorer.address.internal': 'bb541506d4c5b4ed4dfd371e7aea928a6db088185886cbb7b1e3cf4077659f0b',
+  'wired explorer.address.summary': '8be12601ceb6102153b2282a2032438e55e151d41af7ec7cdc7c7e3615471d6e',
+  'wired explorer.address.txs': 'e82c1b63b02ed0a22bebd8693ff842ae57c09c871f3d4f57ebdcd892f1c2a7c0',
+  'wired explorer.blocks.get': '8116872e0b95b39d8dc8178b891fc48e6ef46241b98278a9e3d68eef6cc6fbea',
+  'wired explorer.blocks.list': '7895179b4a30fadce7294aca2e277d68a2e5041e2ff4a4956b8aec0330ecfeb9',
+  'wired explorer.pools.get': '47b57c0786fc76903c2a43fe5ea5a575b8a26f0be0df995349abdf7facea0578',
+  'wired explorer.pools.list': '3b64aa9e17b11f5c213c76beba3cbf00b831c8ec3c51b0718ea37b235fc99fd2',
+  'wired explorer.pools.swaps': '77cba3509638aba8356a1c7bc425f4894b8801f273c639be535fa634bfc73ce3',
+  'wired explorer.tokens.bySymbol': 'aa3212f5e222c32f73d1b6031b72d631acdc0fbbc7f291fc8e18dbb11c27e3d5',
+  'wired explorer.tx.get': '6ec07ac4142b3118126633bf58ebaca9def7eb5ea936bb233dac7669085bd1db',
+  'wired explorer.tx.networks': '3ad12aecab11c5e560d270969f1c1d76fb0d297ec982575f6b5cf30be4d34b8c',
+  'wired explorer.txs.list': '26478ff21a3ac192a41ce6ea855afd955aeb2aa5e6acb90f209c34a40d122f52',
+  'wired positions': '10f2fc00d6d198066bd530939e55b2571a860c2047289e74384039a56718af11',
+  'wired status': 'd58215674c2649f0b438de8acce4f7220395f3f2d3f590029804a90f5178e290',
+  'wired-unset GET /health': 'de50c1f8d4a55e234bcdb610f5807a7e054683f96552d378183b781fa661b589',
+  'wired-unset GET /ready': '25312ea7e53b915859c53a5c75fc4d3e30c22b45648ef8b8d8e175c90d709445',
+  'wired-unset book': 'a83443b68e2b2caf8c88146e459d7a3a7e838fc5d0d85187957154d62be97941',
+  'wired-unset explorer.address.balanceAt': '9c69754a972d586b3e4ef471c0fe8b89a1e586eae8769be76a09993f6b698849',
+  'wired-unset explorer.address.holdings': '37efb9d971216fed44771417b4cb3b92f7604fa60580c026b5ece1b8bccd15b0',
+  'wired-unset explorer.address.internal': '427d45b7a10c396337ed32ef849dee7ff30bdf0d2a18d2e289762084faf55cc6',
+  'wired-unset explorer.address.summary': 'a2dd87ee83672fa9d4defbf8a4eef860517d218d59ae47709823febeb24d0295',
+  'wired-unset explorer.address.txs': '55d208f222c7b29630d505e4fae8a4b98da559d502c34344a46bee453a25e2f9',
+  'wired-unset explorer.blocks.get': '8116872e0b95b39d8dc8178b891fc48e6ef46241b98278a9e3d68eef6cc6fbea',
+  'wired-unset explorer.blocks.list': 'fce37ea2223a43c367a71ce7fb8b93f69dc3b1b620b82eb345dd1ef787820601',
+  'wired-unset explorer.pools.get': '857c11be6236613b8abcbe441d2882a644448c861bd971cbbc2dc28121dd498f',
+  'wired-unset explorer.pools.list': '1b812e7b5f5b9fa7e457939ca2ac09eae24b12b99c4ececd8b51b6ab6a7b10f6',
+  'wired-unset explorer.pools.swaps': 'afaab3e43a4b271dbba05425408fe3ba0c172151a1bb1563c8e70c12bd6fec34',
+  'wired-unset explorer.tokens.bySymbol': 'ad77e8869ffa6344a094147c54f953a5ce3151b15c9b5f0eb11b431e5724f05d',
+  'wired-unset explorer.tx.get': '6ec07ac4142b3118126633bf58ebaca9def7eb5ea936bb233dac7669085bd1db',
+  'wired-unset explorer.tx.networks': '3ad12aecab11c5e560d270969f1c1d76fb0d297ec982575f6b5cf30be4d34b8c',
+  'wired-unset explorer.txs.list': 'aedcbe95616bc31581a029152c7e4f172a7debedbac512cf3ae066d47c3ea6d0',
+  'wired-unset positions': '10f2fc00d6d198066bd530939e55b2571a860c2047289e74384039a56718af11',
+  'wired-unset status': 'd58215674c2649f0b438de8acce4f7220395f3f2d3f590029804a90f5178e290',
+};
 
 describe('the wire replay: svc-indexer answers as main did before its calls were moved', () => {
   beforeAll(() => {
@@ -385,21 +390,14 @@ describe('the wire replay: svc-indexer answers as main did before its calls were
     vi.useRealTimers();
   });
 
-  it('every request in the matrix gets the recorded status and body, byte for byte', async () => {
+  it('every request in the matrix gets the recorded status and body, byte for byte (pinned by per-door SHA-256)', async () => {
     const now = await replay();
-    if (process.env.WIRE_REPLAY_WRITE === '1') await writeGolden(now);
-    const golden = readGolden();
-    expect(Object.keys(golden.answers).sort()).toEqual(Object.keys(now.answers).sort());
-    expect(Object.values(golden.answers).reduce((n, row) => n + Object.keys(row).length, 0)).toBe(1248);
-    expect(now.callers).toEqual(golden.callers);
-    const diffs = Object.entries(golden.answers).flatMap(([call, row]) =>
-      Object.entries(row)
-        .filter(([k, was]) => now.answers[call]?.[k]?.status !== was.status || now.answers[call]?.[k]?.body !== was.body)
-        .map(
-          ([k, was]) =>
-            `${call} ${k}: ${was.status} ${was.body.slice(0, 160)} != ${now.answers[call]?.[k]?.status} ${now.answers[call]?.[k]?.body.slice(0, 160)}`,
-        ),
-    );
+    expect(Object.values(now.answers).reduce((n, row) => n + Object.keys(row).length, 0)).toBe(1248);
+    expect(digestOf(now.callers)).toBe(EXPECTED_CALLERS_SHA256);
+    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(EXPECTED_DOOR_SHA256).sort());
+    const diffs = Object.entries(EXPECTED_DOOR_SHA256)
+      .filter(([call, want]) => digestOf(now.answers[call]) !== want)
+      .map(([call, want]) => `${call}: sha256 ${digestOf(now.answers[call])} != ${want}`);
     expect(diffs).toEqual([]);
   });
 });

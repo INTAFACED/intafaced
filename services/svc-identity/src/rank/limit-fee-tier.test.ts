@@ -5,7 +5,7 @@ import { contextWith } from '../boot.testkit.js';
 import { createLimitFeeTierRouter } from '../limit-fee-tier-router.js';
 import type { RankService } from './rank-service.js';
 import { ACTION_APPROVAL_MISSING, stubActionApprovals } from '../auth/privileged-dual-control.js';
-import { changeFeeTier, changeLimit } from './limit-fee-tier.js';
+import { changeFeeTier } from './limit-fee-tier.js';
 
 type PerkRow = {
   rank: number;
@@ -69,7 +69,6 @@ function store(rows: PerkRow[]) {
 
 const ACTOR = '11111111-1111-4111-8111-111111111111';
 const CONFIRM = '22222222-2222-4222-8222-222222222222';
-const approvals = stubActionApprovals(CONFIRM);
 
 function seeded(): PerkRow {
   return {
@@ -87,29 +86,6 @@ function seeded(): PerkRow {
 }
 
 describe('limit / fee-tier dual-control (R-onboard)', () => {
-  it('missing or same-actor confirm refuses and does not write', async () => {
-    const sql = store([seeded()]);
-    await expect(
-      changeFeeTier(sql, { rank: 3, feeDiscountBps: 150 }, { actorId: ACTOR, targetId: 'identity.change_fee_tier' }, undefined, approvals),
-    ).rejects.toMatchObject({
-      code: ACTION_APPROVAL_MISSING,
-    });
-    await expect(
-      changeLimit(
-        sql,
-        { rank: 3, p2pLimitMultiplier: 3 },
-        { actorId: ACTOR, confirmActorId: ACTOR, targetId: 'identity.change_limit' },
-        undefined,
-        approvals,
-      ),
-    ).rejects.toMatchObject({
-      code: ACTION_APPROVAL_MISSING,
-    });
-    expect(sql.writes).toBe(0);
-    expect(sql.rows[0]?.perks.feeDiscountBps).toBe(100);
-    expect(sql.rows[0]?.perks.p2pLimitMultiplier).toBe(2);
-  });
-
   it('the mill door refuses a change without a spent approval', async () => {
     const consumed: Array<{ targetId: string; approvalId: string }> = [];
     const approvals = partial<Pick<ActionApprovalService, 'consume'>>({

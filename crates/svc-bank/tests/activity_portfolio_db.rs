@@ -254,7 +254,6 @@ fn bank(db: TestDb, book: &Book, history: &History) -> Bank {
     .with_partner(PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
         cash_legs: None,
         pay_in: None,
     })

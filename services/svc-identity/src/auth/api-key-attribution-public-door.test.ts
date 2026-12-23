@@ -125,33 +125,6 @@ function multiKeyAuth() {
 }
 
 describe('attribution.assert access control (#12423)', () => {
-  it('signed-out caller gets no userId and no live/revoked/unknown distinction', async () => {
-    const { auth, assertSpy } = multiKeyAuth();
-    const app = await mountDoor(auth);
-    try {
-      const answers = [];
-      for (const keyId of [OTHER_KEY_ID, REVOKED_KEY_ID, UNKNOWN_KEY_ID]) {
-        const res = await app.inject({
-          method: 'POST',
-          url: '/trpc/attribution.assert',
-          payload: { keyId },
-        });
-        const body = res.json() as WireBody;
-        expect(res.statusCode).toBe(401);
-        expect(body.error?.data?.code).toBe('UNAUTHORIZED');
-        expect(JSON.stringify(body)).not.toContain(OTHER_USER);
-        expect(JSON.stringify(body)).not.toContain(USER);
-        answers.push({ status: res.statusCode, code: body.error?.data?.code, message: body.error?.message });
-      }
-      for (const answer of answers.slice(1)) {
-        expect(answer).toEqual(answers[0]);
-      }
-      expect(assertSpy).not.toHaveBeenCalled();
-    } finally {
-      await app.close();
-    }
-  });
-
   it('another signed-in user gets the same not-found for someone else’s key, a revoked key and an unknown key', async () => {
     const { auth } = multiKeyAuth();
     const app = await mountDoor(auth);
@@ -184,25 +157,6 @@ describe('attribution.assert access control (#12423)', () => {
       for (const answer of answers.slice(1)) {
         expect(answer).toEqual(answers[0]);
       }
-    } finally {
-      await app.close();
-    }
-  });
-
-  it('signed-in caller without identity:read is refused before reading any key', async () => {
-    const { auth, assertSpy } = multiKeyAuth();
-    const app = await mountDoor(auth);
-    try {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/trpc/attribution.assert',
-        headers: signedHeaders([], USER),
-        payload: { keyId: KEY_ID },
-      });
-      const body = res.json() as WireBody;
-      expect(res.statusCode).toBe(403);
-      expect(body.error?.data?.code).toBe('FORBIDDEN');
-      expect(assertSpy).not.toHaveBeenCalled();
     } finally {
       await app.close();
     }

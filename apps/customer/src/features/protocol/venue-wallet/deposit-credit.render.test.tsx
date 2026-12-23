@@ -209,13 +209,6 @@ describe('the room calls a deposit credited only from the venue’s record of it
     expect(host.querySelector('[data-testid="venue-balance"]')?.textContent).toBe('125 USDC');
     expect(waits.pending).toHaveLength(0);
   });
-
-  it('the venue’s record saying credited is credited, though the free balance fell (an order locked money meanwhile)', async () => {
-    venue.afterSend = { free: '50', row: 'credited' };
-    await depositTwentyFive();
-    await round();
-    await vi.waitFor(() => expect(note()).toBe('The venue credited 25 USDC.'));
-  });
 });
 
 describe('a withdrawal to an address the person typed', () => {

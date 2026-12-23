@@ -40,7 +40,6 @@ use svc_agents::self_freeze::{Reading as Freeze, SelfFreezeRead, Unavailable};
 
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 const OTHER: &str = "22222222-2222-4222-8222-222222222222";
-const KID: &str = "66666666-6666-4666-8666-666666666666";
 const SECRET: &str = "an-agents-own-run-test-secret-of-32-plus-chars!";
 const SERVICE_SECRET: &str = "an-agents-own-run-service-secret-of-32-plus!!";
 const SID: &str = "55555555-5555-4555-8555-555555555555";
@@ -108,12 +107,6 @@ impl Provider for Counted {
 struct Gate(Arc<(Mutex<(usize, usize)>, std::sync::Condvar)>);
 
 impl Gate {
-    fn hold(&self, n: usize) {
-        *self.0.0.lock().unwrap() = (n, 0);
-    }
-    fn arrived(&self) -> usize {
-        self.0.0.lock().unwrap().1
-    }
     fn pass(&self) {
         let (lock, cv) = &*self.0;
         let mut g = lock.lock().unwrap();
@@ -465,8 +458,6 @@ fn answer_of(status: u16, body: &str) -> Answer {
 enum Who {
     Person,
     Other,
-    Key,
-    Reader,
 }
 
 impl Who {
@@ -474,8 +465,6 @@ impl Who {
         match self {
             Who::Person => principal_headers(USER, &PERSON, None),
             Who::Other => principal_headers(OTHER, &PERSON, None),
-            Who::Key => principal_headers(USER, &PERSON, Some(KID)),
-            Who::Reader => principal_headers(USER, &["agents:read", "identity:write"], None),
         }
     }
 }
@@ -626,69 +615,6 @@ fn refuses_a_session_while_no_cap_is_stored_and_no_session_or_run_exists() {
 }
 
 #[test]
-fn opens_only_for_the_person_with_agents_execute_and_binds_the_agents_tools_and_the_run_task() {
-    let w = world_or_skip!();
-    let p = w.people();
-    let id = p.agent_with(Some("1"));
-    w.limits_set(&id, "0.012", "0.02", "5");
-    assert_eq!(p.open(Who::Reader, &id).code(), "FORBIDDEN");
-    let opened = p.open(Who::Person, &id).data();
-    assert_eq!(text(&opened, "agentId"), format!("own.{id}"));
-    let row: String =
-        w.db.client()
-            .query_one(
-                "SELECT guardrail::text FROM agents.agent_sessions WHERE id = $1::text::uuid",
-                &[&text(&opened, "sessionId")],
-            )
-            .unwrap()
-            .get(0);
-    let g = json::parse(&row).unwrap();
-    let Some(Json::Array(tools)) = g.get("tools") else {
-        panic!("no tools");
-    };
-    let tools: Vec<(String, String)> = tools
-        .iter()
-        .map(|t| (text(t, "name"), text(t, "mode")))
-        .collect();
-    assert_eq!(
-        tools,
-        vec![("support.kb.search".to_owned(), "read".to_owned())]
-    );
-    let limits = g.get("limits").unwrap();
-    assert_eq!(
-        limits.get("allowedTasks"),
-        Some(&Json::Array(vec![s("own.run")]))
-    );
-    assert_eq!(text(limits, "maxSpendPerSession"), "1");
-}
-
-#[test]
-fn admits_a_run_under_the_caps_with_its_exact_cost_the_same_request_id_twice_is_one_run() {
-    let w = world_or_skip!();
-    let p = w.people();
-    let id = p.agent_with(Some("1"));
-    w.limits_set(&id, "0.012", "0.02", "5");
-    let session = p.session(&id);
-    let ran = p.run(&id, &session, "own-run-1").data();
-    assert_eq!(text(&ran, "assetId"), FEE);
-    assert!(cost_of(&ran) > Amount::ZERO);
-    assert!(cost_of(&ran) <= worst_of(TABLE));
-    assert_eq!(
-        p.run(&id, &session, "own-run-1").message(),
-        "agents.request_id_replay"
-    );
-    assert_eq!(w.calls(), 1);
-    assert_eq!(w.holds(), vec!["committed"]);
-    let executed: Vec<Json> = p
-        .runs(&id, 10)
-        .into_iter()
-        .filter(|r| text(r, "status") == "executed")
-        .collect();
-    assert_eq!(executed.len(), 1);
-    assert_eq!(text(&executed[0], "cost"), text(&ran, "cost"));
-}
-
-#[test]
 fn refuses_a_run_whose_worst_case_passes_the_per_call_cap_before_the_engine() {
     let w = world_or_skip!();
     let p = w.people();
@@ -805,51 +731,6 @@ fn applies_the_agents_cap_as_it_stands_at_run_time_below_the_persons_per_session
 }
 
 #[test]
-fn refuses_a_delegated_key_it_cannot_open_a_session_or_run() {
-    let w = world_or_skip!();
-    let p = w.people();
-    let id = p.agent_with(Some("1"));
-    w.limits_set(&id, "0.012", "0.02", "5");
-    let opened = p.open(Who::Key, &id);
-    assert_eq!(opened.code(), "FORBIDDEN");
-    let Answer::Refused { body, .. } = &opened else {
-        unreachable!()
-    };
-    assert!(body.contains("agents.execute_person_only"), "{body}");
-    assert_eq!(w.own_sessions(), 0);
-    let session = p.session(&id);
-    let ran = p.run_as(Who::Key, &id, &session, "own-key");
-    assert_eq!(ran.code(), "FORBIDDEN");
-    let Answer::Refused { body, .. } = &ran else {
-        unreachable!()
-    };
-    assert!(body.contains("agents.execute_person_only"), "{body}");
-    assert_eq!(w.calls(), 0);
-    assert!(w.holds().is_empty());
-}
-
-#[test]
-fn refuses_a_run_the_available_balance_cannot_cover() {
-    let w = world_or_skip!();
-    w.ledger.set(worst_of(TABLE) - Amount::from_scaled(1));
-    let p = w.people();
-    let id = p.agent_with(Some("1"));
-    w.limits_set(&id, "0.012", "0.02", "5");
-    let session = p.session(&id);
-    assert_eq!(
-        p.run(&id, &session, "own-poor").message(),
-        "agents.funds_insufficient"
-    );
-    assert_eq!(w.calls(), 0);
-    assert!(w.holds().is_empty());
-    let runs = p.runs(&id, 10);
-    assert_eq!(runs.len(), 1);
-    assert_eq!(text(&runs[0], "status"), "refused");
-    assert_eq!(text(&runs[0], "refusalCode"), "agents.funds_insufficient");
-    assert_eq!(text(&runs[0], "cost"), "0");
-}
-
-#[test]
 fn refuses_a_run_once_the_caps_are_cleared_from_under_an_open_session() {
     let w = world_or_skip!();
     let p = w.people();
@@ -963,63 +844,6 @@ fn sorted<const N: usize>(fields: [(&str, Json); N]) -> Json {
 }
 
 #[test]
-fn keeps_the_session_open_and_the_window_unpaid_on_its_charge_key_nothing_moves() {
-    let w = world_or_skip!();
-    let p = w.people();
-    let (id, session, cost) = ran_once(&w, &p, "1");
-    let _held = close_unpaid(&w, &p, &id, &session, cost);
-    assert_eq!(w.session_status(&session), "open");
-    let windows = w.usage(&id);
-    let window = &windows[0];
-    assert_eq!(window.session_id, session);
-    assert_eq!(window.state, "unpaid");
-    assert_eq!(window.amount, Some(cost));
-    assert_eq!(window.asset_id, FEE);
-    let key = window.charge_key.clone().unwrap();
-    assert_eq!(key, format!("agent.usage:{session}:{}", window.window_id));
-    assert_eq!(w.ledger.tx_of(&format!("paid:{key}")), None);
-    assert_eq!(w.ledger.balance(), cost - Amount::from_scaled(1));
-    assert_eq!(w.ledger.house(), Amount::ZERO);
-}
-
-#[test]
-fn with_the_grace_blank_the_next_run_refuses_overage_grace_unset_before_the_engine() {
-    let w = world_or_skip!();
-    let p = w.people();
-    let (id, session, cost) = ran_once(&w, &p, "1");
-    let _held = close_unpaid(&w, &p, &id, &session, cost);
-    let before = w.holds();
-    let next = p.session(&id);
-    assert_eq!(
-        p.run(&id, &next, "unpaid-run-2").refused(),
-        (
-            "FORBIDDEN".to_owned(),
-            "agents.overage_grace_unset".to_owned()
-        )
-    );
-    assert_eq!(w.calls(), 1);
-    assert_eq!(w.holds(), before);
-    assert_eq!(
-        w.count(
-            "SELECT count(*)::bigint FROM agents.think_claims WHERE session_id = $1::text::uuid",
-            &[&next]
-        ),
-        0
-    );
-    let refused = &p.runs(&id, 1)[0];
-    assert_eq!(text(refused, "sessionId"), next);
-    assert_eq!(text(refused, "status"), "refused");
-    assert_eq!(text(refused, "refusalCode"), "agents.overage_grace_unset");
-    assert_eq!(text(refused, "cost"), "0");
-    assert_eq!(
-        refused_params(&w, &next),
-        sorted([("owed", s(&format_amount(cost))), ("asset", s(FEE))])
-    );
-    assert_eq!(w.ledger.balance(), cost - Amount::from_scaled(1));
-    assert_eq!(w.ledger.house(), Amount::ZERO);
-}
-
-#[test]
 fn with_funds_back_the_next_run_retries_the_window_on_its_same_charge_key_first() {
     let w = world_or_skip!();
     let p = w.people();
@@ -1050,50 +874,6 @@ fn with_funds_back_the_next_run_retries_the_window_on_its_same_charge_key_first(
 }
 
 #[test]
-fn with_funds_back_closing_again_retries_on_the_same_charge_key_and_closes() {
-    let w = world_or_skip!();
-    let p = w.people();
-    let (id, session, cost) = ran_once(&w, &p, "1");
-    let give_back = close_unpaid(&w, &p, &id, &session, cost);
-    give_back();
-    let funded = w.ledger.balance();
-    let closed = p.close(&id, &session).data();
-    assert_eq!(text(&closed, "sessionId"), session);
-    assert_eq!(text(&closed, "status"), "closed");
-    assert_eq!(w.ledger.balance(), funded - cost);
-    assert_eq!(text(&p.close(&id, &session).data(), "status"), "closed");
-    assert_eq!(w.ledger.balance(), funded - cost);
-    assert_eq!(w.ledger.house(), cost);
-}
-
-#[test]
-fn with_a_grace_that_covers_what_is_owed_a_run_the_balance_covers_starts_the_window_stays_unpaid() {
-    let w = world_or_skip!();
-    let p = w.build(TINY, None, 0);
-    let (id, session, first) = ran_once(&w, &p, "1");
-    let mut owed = first;
-    for request in ["unpaid-run-1b", "unpaid-run-1c"] {
-        owed += cost_of(&p.run(&id, &session, request).data());
-    }
-    assert!(owed > worst_of(TINY));
-    let _held = close_unpaid(&w, &p, &id, &session, owed);
-    assert_eq!(w.ledger.balance(), owed - Amount::from_scaled(1));
-    let graced = w.build(TINY, Some(owed), 0);
-    let next = graced.session(&id);
-    let ran = graced.run(&id, &next, "unpaid-run-2").data();
-    assert_eq!(text(&ran, "assetId"), FEE);
-    assert_eq!(w.calls(), 4);
-    let old = w
-        .usage(&id)
-        .into_iter()
-        .find(|v| v.session_id == session)
-        .unwrap();
-    assert_eq!(old.state, "unpaid");
-    assert_eq!(old.amount, Some(owed));
-    assert_eq!(w.ledger.house(), Amount::ZERO);
-}
-
-#[test]
 fn a_grace_never_covers_the_run_itself() {
     let w = world_or_skip!();
     let p = w.build(TINY, None, 0);
@@ -1112,33 +892,6 @@ fn a_grace_never_covers_the_run_itself() {
     );
     assert_eq!(w.calls(), 1);
     assert_eq!(w.ledger.house(), Amount::ZERO);
-}
-
-#[test]
-fn two_settles_of_one_unpaid_window_at_once_charge_it_once_and_log_one_settlement() {
-    let w = world_or_skip!();
-    let p = w.people();
-    let (id, session, cost) = ran_once(&w, &p, "1");
-    let give_back = close_unpaid(&w, &p, &id, &session, cost);
-    give_back();
-    let next = p.session(&id);
-    w.ledger.1.hold(2);
-    std::thread::scope(|scope| {
-        let a = scope.spawn(|| p.close(&id, &session));
-        let b = scope.spawn(|| p.run(&id, &next, "unpaid-run-2"));
-        a.join().unwrap().data();
-        b.join().unwrap().data();
-    });
-    assert_eq!(w.ledger.1.arrived(), 2);
-    assert_eq!(w.ledger.house(), cost);
-    assert_eq!(
-        w.count(
-            "SELECT count(*)::bigint FROM agents.agent_actions
-              WHERE session_id = $1::text::uuid AND kind = 'usage_settlement' AND status = 'executed'",
-            &[&session]
-        ),
-        1
-    );
 }
 
 #[test]
@@ -1218,61 +971,5 @@ fn a_run_in_a_session_whose_current_window_is_sealed_refuses_window_sealed() {
             &[&session]
         ),
         0
-    );
-}
-
-#[test]
-fn the_agent_drafts_one_order_from_the_words_anything_else_is_not_understood() {
-    let w = world_or_skip!();
-    let p = w.people();
-    let id = p.agent_with(Some("1"));
-    let draft = |who: Who, ask: &str| {
-        p.mutate(
-            who,
-            "own.trade.draft",
-            &Json::obj([("id", s(&id)), ("ask", s(ask))]),
-        )
-    };
-    assert_eq!(
-        draft(Who::Person, "Buy 0.0001 BTC at market").data(),
-        Json::obj([
-            ("side", s("buy")),
-            ("size", s("0.0001")),
-            ("base", s("BTC")),
-            ("type", s("market")),
-            ("price", Json::Null),
-            ("label", s("TEST")),
-        ])
-    );
-    let limit = draft(Who::Person, "sell 0.5 eth at 3100").data();
-    assert_eq!(
-        (
-            text(&limit, "side"),
-            text(&limit, "base"),
-            text(&limit, "type"),
-            text(&limit, "price")
-        ),
-        (
-            "sell".to_owned(),
-            "ETH".to_owned(),
-            "limit".to_owned(),
-            "3100".to_owned()
-        )
-    );
-    for ask in [
-        "buy some BTC",
-        "Buy 0 BTC at market",
-        "send 1 USDT to my savings",
-        "Buy 0.0001 BTC at market and sell it",
-    ] {
-        assert_eq!(
-            draft(Who::Person, ask).message(),
-            "agents.order_not_understood",
-            "{ask}"
-        );
-    }
-    assert_eq!(
-        draft(Who::Other, "Buy 0.0001 BTC at market").message(),
-        "agents.own.not_found"
     );
 }

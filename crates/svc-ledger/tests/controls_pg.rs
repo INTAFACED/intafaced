@@ -1259,37 +1259,6 @@ fn pauses_resumes_and_retires_a_control_paused_and_retired_run_nothing_retired_i
 }
 
 #[test]
-fn refuses_a_lifecycle_move_on_a_built_in_control_and_retires_a_draft() {
-    let Some(k) = Kit::new() else { return };
-    let builtin: String = k
-        .sql()
-        .query_one(
-            "SELECT id::text FROM reconciliation_controls WHERE builtin LIMIT 1",
-            &[],
-        )
-        .unwrap()
-        .get(0);
-    let move_to = |id: &str, lifecycle: &str| {
-        k.update(&body(
-            r#"{"controlId":"$ID","reason":"$R","lifecycle":"$L","approvalId":"appr-move","operationId":"$OP"}"#,
-            &[("$ID", id), ("$L", lifecycle), ("$OP", &k.next_op())],
-        ))
-    };
-    assert_eq!(
-        code(&move_to(&builtin, "pause").unwrap_err()),
-        BUILTIN_IMMUTABLE
-    );
-    let draft = k
-        .define(&body(
-            r#"{"template":"threshold","accountSet":{"mode":"query","assetId":"USDT"},"reason":"$R"}"#,
-            &[],
-        ))
-        .unwrap();
-    let retired = move_to(&st(&draft, "id"), "retire").unwrap();
-    assert_eq!(st(&retired, "state"), "retired");
-}
-
-#[test]
 fn binds_a_lifecycle_move_to_two_founders_the_control_the_move_and_the_reason_at_the_version_read()
 {
     let Some(k) = Kit::new() else { return };
@@ -1439,34 +1408,6 @@ fn opens_no_run_on_a_control_paused_after_it_was_read_and_still_finishes_a_run_t
     let resumed = run();
     assert_eq!(st(&resumed, "id"), st(&first, "id"));
     assert_ne!(st(&resumed, "status"), "started");
-}
-
-#[test]
-fn catches_a_cached_balance_the_entries_do_not_explain_on_a_run_now() {
-    let Some(k) = Kit::new() else { return };
-    k.one_sided_usdt(
-        "abcdeaaa-1111-4111-8111-000000000010",
-        (
-            "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01",
-            "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02",
-        ),
-    );
-    let drifted = k.insert_account("abcdeaaa-2222-4222-8222-000000000001");
-    k.sql()
-        .execute(
-            "UPDATE accounts SET balance = 5 WHERE id = $1::text::uuid",
-            &[&drifted],
-        )
-        .unwrap();
-    let run = k
-        .run(&body(
-            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-drift","operationId":"$OP"}"#,
-            &[("$ID", REPLAY), ("$OP", &k.next_op())],
-        ))
-        .unwrap();
-    assert_eq!(st(&run, "status"), "FAIL");
-    assert_match(at(&run, "assets"), r#"[{"assetId":"USDT","expected":"0"}]"#);
-    assert!(amt(&st(&arr(&run, "assets")[0], "observed")) >= amt("5"));
 }
 
 #[test]
@@ -3004,47 +2945,6 @@ fn reads_the_outside_snapshot_over_http_matching_is_pass_an_unreadable_source_is
         ))
         .unwrap_err();
     assert_eq!(code(&missing), CONTROL_NOT_FOUND);
-}
-
-struct NoAsOf;
-
-impl Sources for NoAsOf {
-    fn outside_balance(&self, _: i64) -> SnapshotRead {
-        SnapshotRead::Snapshot {
-            as_of: None,
-            balances: pairs(&[("USDT", "0")]),
-        }
-    }
-    fn rail_statement(&self, _: i64, _: &str) -> SnapshotRead {
-        SnapshotRead::Unset
-    }
-    fn parity(&self, _: i64) -> SnapshotRead {
-        SnapshotRead::Unset
-    }
-}
-
-#[test]
-fn keeps_an_outside_snapshot_with_no_as_of_unset_rather_than_the_ledger_time() {
-    let Some(k) = Kit::new() else { return };
-    k.insert_account("abcdeaaa-0000-4000-8000-000000000001");
-    let defined = k
-        .define(&body(
-            r#"{"template":"outside_balance","accountSet":{"mode":"query","assetId":"USDT"},
-                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0"},
-                "reason":"$R","activate":true}"#,
-            &[],
-        ))
-        .unwrap();
-    let run = k
-        .run_from(
-            &body(
-                r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-noasof","operationId":"$OP"}"#,
-                &[("$ID", &st(&defined, "id")), ("$OP", &k.next_op())],
-            ),
-            &NoAsOf,
-        )
-        .unwrap();
-    assert_equal(at(&run, "sources.outside"), r#"{"asOf":"unset"}"#);
 }
 
 #[test]

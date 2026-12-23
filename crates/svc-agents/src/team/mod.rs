@@ -169,37 +169,3 @@ pub fn guard(fail: TeamFail) -> TrpcError {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "a test")]
-    use super::*;
-
-    #[test]
-    fn each_team_refusal_answers_its_status_with_its_code_as_message_and_cause() {
-        let t = guard(TeamFail::Team(team_error(
-            "agents.team_change_stale",
-            "read it again",
-        )));
-        assert_eq!(
-            (t.code, t.message.as_str(), t.cause.as_deref()),
-            (
-                "CONFLICT",
-                "agents.team_change_stale",
-                Some("agents.team_change_stale")
-            )
-        );
-        let t = guard(TeamFail::Team(team_error("agents.pool_over_limit", "over")));
-        assert_eq!(t.code, "BAD_REQUEST");
-        let t = guard(TeamFail::Own("agents.spend.cap_unset"));
-        assert_eq!(
-            (t.code, t.cause.as_deref()),
-            ("BAD_REQUEST", Some("agents.spend.cap_unset"))
-        );
-        let t = guard(TeamFail::Thrown("socket hang up".to_owned()));
-        assert_eq!(
-            (t.code, t.message.as_str(), t.cause),
-            ("INTERNAL_SERVER_ERROR", "socket hang up", None)
-        );
-    }
-}

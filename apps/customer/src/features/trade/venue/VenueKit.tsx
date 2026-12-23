@@ -20,6 +20,7 @@ import {
 } from '../venue-api';
 import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
+import type { Unsent } from './keyboard-start';
 import { LastSaidLine } from './LastSaidLine';
 import { ReadProblem } from '../screen/perps/read-problem';
 import { VenueOutageProvider } from './venue-outage';
@@ -67,6 +68,23 @@ export function AsOfLine({ asOf, of }: { asOf?: string | null; of?: { asOf: stri
   return (
     <p className="lt-quiet" data-testid="venue-as-of">
       {text(at)}
+    </p>
+  );
+}
+
+const UNSENT_WORDS = {
+  'read first': 'Enter sent nothing',
+  renewing: 'Enter while renewing',
+  'session first': 'Enter session first',
+  'too early': 'Enter too early',
+} as const satisfies Record<Unsent, string>;
+
+/** What a review that a typed line opened says after an Enter that sent nothing. */
+export function UnsentNote({ why, confirm }: { why: Unsent | null; confirm: string }) {
+  const { t } = venueCopy.useCopy();
+  return why === null ? null : (
+    <p className="lt-callout lt-callout-warn" role="alert" data-testid="review-unsent">
+      {t(UNSENT_WORDS[why], { confirm })}
     </p>
   );
 }

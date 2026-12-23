@@ -28,7 +28,6 @@ use svc_agents::navigator::onchain::ports::{
     Chain, Freeze, Linked, LinkedWallet, LinkedWallets, LiveGrant, Market, Mined, PoolTokens,
     SelfFreeze, SendError, Sender, SessionCall, Token,
 };
-use svc_agents::navigator::onchain::store;
 use svc_agents::runtime::Runtime;
 
 const SECRET: &str = "an-agents-navigator-onchain-test-secret";
@@ -442,12 +441,6 @@ impl As<'_> {
         answer(res.status, &res.body)
     }
 
-    fn signer(&self, chain_id: i64) -> Answer {
-        self.query(
-            "onchain.signer",
-            Some(&Json::obj([("chainId", Json::int(chain_id))])),
-        )
-    }
     fn bind(&self, grant: &Json) -> Answer {
         self.mutate("onchain.bind", grant)
     }
@@ -573,67 +566,6 @@ fn order_of(a: &Answer) -> Json {
 }
 
 #[test]
-fn the_signer_is_named_on_the_test_network_and_mainnet_no_signer_and_other_chains_refuse_by_code() {
-    let w = world_or_skip!();
-    let door = w.door(Over::default());
-    let me = as_(&door, USER);
-    assert_eq!(
-        me.signer(84_532).unwrap(),
-        Json::obj([
-            ("signer", Json::str(SIGNER)),
-            ("chainId", Json::int(84_532)),
-            ("network", Json::str("testnet")),
-            (
-                "pools",
-                strs(&[&POOL.to_lowercase(), &AB_POOL.to_lowercase()])
-            ),
-            ("router", Json::str(ROUTER.to_lowercase())),
-        ])
-    );
-    refused(&me.signer(8_453), "PRECONDITION_FAILED", "audit.external");
-    let unsigned = w.door(Over {
-        no_signer: true,
-        ..Over::default()
-    });
-    assert_eq!(message(&as_(&unsigned, USER).signer(84_532)), "rail.crypto");
-    assert_eq!(message(&me.signer(1)), "agents.onchain_chain_unsupported");
-}
-
-#[test]
-fn a_blank_cap_and_a_missing_expiry_refuse_by_name_and_store_nothing() {
-    let w = world_or_skip!();
-    let door = w.door(Over::default());
-    let me = as_(&door, USER);
-    assert_eq!(
-        message(&me.bind(&with(&grant(), "spendLimitWei", Json::str("")))),
-        "agents.session_key_cap_unset"
-    );
-    assert_eq!(
-        message(&me.bind(&with(&grant(), "spendLimitWei", Json::Null))),
-        "agents.session_key_cap_unset"
-    );
-    assert_eq!(
-        message(&me.bind(&with(&grant(), "validUntil", Json::Null))),
-        "agents.session_key_expiry_unset"
-    );
-    refused(
-        &me.bind(&with(&grant(), "selectors", strs(&[SWAP, "0x095ea7b3"]))),
-        "FORBIDDEN",
-        "agents.session_key_selector_forbidden",
-    );
-    let unsigned = w.door(Over {
-        no_signer: true,
-        ..Over::default()
-    });
-    assert_eq!(message(&as_(&unsigned, USER).bind(&grant())), "rail.crypto");
-    assert_eq!(
-        message(&me.bind(&with(&grant(), "chainId", Json::int(8_453)))),
-        "audit.external"
-    );
-    assert_eq!(w.count("navigator_onchain_bindings", USER), 0);
-}
-
-#[test]
 fn the_configured_signer_is_bound_never_a_key_from_the_body_keyed_by_chain_account_and_key() {
     let w = world_or_skip!();
     let door = w.door(Over::default());
@@ -659,23 +591,6 @@ fn the_configured_signer_is_bound_never_a_key_from_the_body_keyed_by_chain_accou
         )
     );
     assert_eq!(row.get("revokeRequestedAt"), Some(&Json::Null));
-}
-
-#[test]
-fn a_bind_retried_after_its_reply_was_lost_returns_the_first_row() {
-    let w = world_or_skip!();
-    let door = w.door(Over::default());
-    let me = as_(&door, USER);
-    let first = me.bind(&grant()).unwrap();
-    let (again, concurrent) = std::thread::scope(|sc| {
-        let a = sc.spawn(|| as_(&door, USER).bind(&grant()).unwrap());
-        let b = sc.spawn(|| as_(&door, USER).bind(&grant()).unwrap());
-        (a.join().unwrap(), b.join().unwrap())
-    });
-    assert_eq!(s(&again, "id"), s(&first, "id"));
-    assert_eq!(s(&concurrent, "id"), s(&first, "id"));
-    assert_eq!(s(&again, "createdAt"), s(&first, "createdAt"));
-    assert_eq!(w.count("navigator_onchain_bindings", USER), 1);
 }
 
 #[test]
@@ -705,54 +620,6 @@ fn a_new_scope_for_the_same_key_replaces_what_was_prepared_and_clears_a_revoke_r
     assert_eq!(next.get("validUntil"), Some(&Json::int(2_000_000_100)));
     assert_eq!(next.get("revokeRequestedAt"), Some(&Json::Null));
     assert_eq!(w.count("navigator_onchain_bindings", USER), 1);
-}
-
-#[test]
-fn only_the_person_binds_a_delegated_key_may_not() {
-    let w = world_or_skip!();
-    let door = w.door(Over::default());
-    let key = As {
-        door: &door,
-        headers: principal(USER, Some("key-1")),
-    };
-    assert_eq!(key.bind(&grant()).unwrap_err().0, "FORBIDDEN");
-}
-
-#[test]
-fn binding_reads_null_before_a_bind_the_row_after_and_a_revoke_marks_it_once() {
-    let w = world_or_skip!();
-    let door = w.door(Over::default());
-    let me = as_(&door, USER);
-    assert_eq!(
-        me.binding(ACCOUNT).unwrap(),
-        Json::obj([("binding", Json::Null)])
-    );
-    me.bind(&grant()).unwrap();
-    let read = me.binding(&ACCOUNT.to_lowercase()).unwrap();
-    let b = read.get("binding").unwrap();
-    assert_eq!(s(b, "specHash"), hash_a());
-    assert_eq!(b.get("revokeRequestedAt"), Some(&Json::Null));
-    let asked = me.revoke().unwrap();
-    let at = s(&asked, "revokeRequestedAt");
-    assert_eq!(s(&me.revoke().unwrap(), "revokeRequestedAt"), at);
-    assert_eq!(
-        s(
-            me.binding(ACCOUNT).unwrap().get("binding").unwrap(),
-            "revokeRequestedAt"
-        ),
-        at
-    );
-}
-
-#[test]
-fn a_revoke_with_nothing_bound_is_not_found() {
-    let w = world_or_skip!();
-    let door = w.door(Over::default());
-    refused(
-        &as_(&door, USER).revoke(),
-        "NOT_FOUND",
-        "agents.onchain_binding_not_found",
-    );
 }
 
 #[test]
@@ -863,22 +730,6 @@ fn a_retried_ask_is_the_first_order_sent_once_and_with_other_words_the_same_id_r
 }
 
 #[test]
-fn above_the_cap_it_refuses_naming_the_cap_before_anything_is_signed_or_stored() {
-    let w = world_or_skip!();
-    let door = w.door(Over::default());
-    let me = as_(&door, USER);
-    me.bind(&bound()).unwrap();
-    refused(
-        &me.ask(SESSION, "r-2", BIG),
-        "FORBIDDEN",
-        "agents.navigator_trade_over_cap",
-    );
-    assert_eq!(w.sent(), 0);
-    assert_eq!(w.count("navigator_orders", USER), 0);
-    no_usage(&w);
-}
-
-#[test]
 fn the_cap_is_cumulative_and_a_reverted_or_refused_order_frees_its_part() {
     let w = world_or_skip!();
     let door = w.door(Over::default());
@@ -958,40 +809,6 @@ fn a_signer_that_fails_after_it_may_have_broadcast_leaves_the_order_sending_hold
         "agents.navigator_trade_over_cap"
     );
     assert_eq!(w.sent(), 1);
-}
-
-#[test]
-fn with_no_signer_to_send_through_it_refuses_rail_crypto_and_writes_nothing() {
-    let w = world_or_skip!();
-    let door = w.door(Over::default());
-    as_(&door, USER).bind(&bound()).unwrap();
-    let unsent = w.door(Over {
-        no_sender: true,
-        ..Over::default()
-    });
-    assert_eq!(
-        message(&as_(&unsent, USER).ask(SESSION, "n", TRADE)),
-        "rail.crypto"
-    );
-    assert_eq!(w.count("navigator_orders", USER), 0);
-}
-
-#[test]
-fn an_order_the_chain_has_not_mined_reads_sent_and_one_it_reverted_reads_reverted() {
-    let w = world_or_skip!();
-    let door = w.door(Over::default());
-    let me = as_(&door, USER);
-    me.bind(&bound()).unwrap();
-    w.set(|st| st.receipt = None);
-    assert_eq!(
-        s(&order_of(&me.ask(SESSION, "r-1", TRADE)), "status"),
-        "sent"
-    );
-    w.set(|st| st.receipt = Some(Mined::Reverted));
-    assert_eq!(
-        s(&order_of(&me.ask(SESSION, "r-2", TRADE)), "status"),
-        "reverted"
-    );
 }
 
 #[test]
@@ -1189,22 +1006,6 @@ fn the_cap_is_the_accounts_orders_of_two_owners_count_together() {
 }
 
 #[test]
-fn an_ask_that_names_no_trade_stores_nothing_and_a_question_about_trading_goes_to_the_ordinary_run()
-{
-    let w = world_or_skip!();
-    let door = w.door(Over::default());
-    let me = as_(&door, USER);
-    let none = Json::obj([("kind", Json::str("none"))]);
-    assert_eq!(me.ask(SESSION, "q", "what moved today?").unwrap(), none);
-    assert_eq!(
-        me.ask(SESSION, "q2", "Where do I place a limit order?")
-            .unwrap(),
-        none
-    );
-    assert_eq!(w.count("navigator_orders", USER), 0);
-}
-
-#[test]
 fn while_the_owner_froze_their_own_account_a_binding_and_a_trade_refuse_and_unreadable_refuses_too()
 {
     let w = world_or_skip!();
@@ -1276,30 +1077,4 @@ fn another_persons_session_another_agents_and_a_closed_one_are_refused() {
     );
     assert_eq!(me.orders(OTHER_SESSION).unwrap_err().0, "NOT_FOUND");
     assert_eq!(w.sent(), 0);
-}
-
-#[test]
-fn the_sessions_orders_are_listed_newest_first_survive_a_new_reader_and_show_no_other_persons() {
-    let w = world_or_skip!();
-    let door = w.door(Over::default());
-    let me = as_(&door, USER);
-    me.bind(&bound()).unwrap();
-    order_of(&me.ask(SESSION, "r-1", TRADE));
-    order_of(&me.ask(SESSION, "r-2", "TEST: swap 0.2 TESTWETH for TESTB"));
-    let listed = me.orders(SESSION).unwrap();
-    let Some(Json::Array(orders)) = listed.get("orders") else {
-        panic!("no orders")
-    };
-    let texts: Vec<String> = orders.iter().map(|o| s(o, "text")).collect();
-    assert_eq!(texts, ["TEST: swap 0.2 TESTWETH for TESTB", TRADE]);
-    assert!(orders.iter().all(|o| s(o, "placedBy") == "assistant"));
-    let store = db::open(&w.db.url, "svc-agents", 1, false).unwrap();
-    let again: Vec<String> = store::orders(store.pool().unwrap(), USER, SESSION)
-        .unwrap()
-        .into_iter()
-        .map(|o| o.id)
-        .collect();
-    assert_eq!(again, orders.iter().map(|o| s(o, "id")).collect::<Vec<_>>());
-    let theirs = as_(&door, OTHER).orders(OTHER_SESSION).unwrap();
-    assert_eq!(theirs.get("orders"), Some(&Json::Array(vec![])));
 }

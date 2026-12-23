@@ -58,14 +58,6 @@ fn round_up(r: &crate::automations::auto_invest::service::RoundUpOutcome) -> Jso
     let mut put = |k: &str, v: &str| f.push((k.to_owned(), Json::str(v)));
     match r {
         R::Skipped { reason, .. } | R::Refused { reason, .. } => put("reason", reason),
-        R::SettledSpace {
-            space_id,
-            ledger_tx_id,
-            ..
-        } => {
-            put("spaceId", space_id);
-            put("ledgerTxId", ledger_tx_id);
-        }
         R::SettledPartner {
             space_id,
             partner_move_id,
@@ -123,19 +115,17 @@ fn card_capture(m: &Moves<'_>, input: &Value) -> Result<Json, Refusal> {
         text(input, "authorizationRef"),
         amount(input, "amount")?,
     )?;
-    let partner = r.partner.map_or(Json::Null, |p| {
-        Json::obj([
-            ("captureRef", Json::str(p.capture_ref)),
-            ("releaseRef", opt(p.release_ref)),
-            ("figures", figures(p.figures)),
-        ])
-    });
+    let partner = Json::obj([
+        ("captureRef", Json::str(r.capture_ref)),
+        ("releaseRef", opt(r.release_ref)),
+        ("figures", figures(r.figures)),
+    ]);
     Ok(Json::obj([
         ("captured", Json::str(format_amount(r.captured))),
         ("returned", Json::str(format_amount(r.returned))),
-        ("captureLedgerTxId", opt(r.capture_ledger_tx_id)),
-        ("reversalLedgerTxId", opt(r.reversal_ledger_tx_id)),
-        ("heldBy", Json::str(r.held_by)),
+        ("captureLedgerTxId", Json::Null),
+        ("reversalLedgerTxId", Json::Null),
+        ("heldBy", Json::str("partner")),
         ("partner", partner),
         ("roundUp", round_up(&r.round_up)),
         ("confirmOperatorId", Json::str(confirm)),
@@ -153,22 +143,19 @@ fn card_reverse(m: &Moves<'_>, input: &Value) -> Result<Json, Refusal> {
         ],
     )?;
     let r = settle::reverse(m, text(input, "cardId"), text(input, "authorizationRef"))?;
-    let mut f = vec![
-        ("returned".to_owned(), Json::str(format_amount(r.returned))),
-        ("ledgerTxId".to_owned(), opt(r.ledger_tx_id)),
-    ];
-    if let Some((release_ref, by, fig)) = r.partner {
-        f.push((
-            "partner".to_owned(),
+    Ok(Json::obj([
+        ("returned", Json::str(format_amount(r.returned))),
+        ("ledgerTxId", Json::Null),
+        (
+            "partner",
             Json::obj([
-                ("releaseRef", Json::str(release_ref)),
-                ("by", Json::str(by)),
-                ("figures", figures(fig)),
+                ("releaseRef", Json::str(r.release_ref)),
+                ("by", Json::str(r.by)),
+                ("figures", figures(r.figures)),
             ]),
-        ));
-    }
-    f.push(("confirmOperatorId".to_owned(), Json::str(confirm)));
-    Ok(Json::Object(f))
+        ),
+        ("confirmOperatorId", Json::str(confirm)),
+    ]))
 }
 
 fn card_resume(m: &Moves<'_>, input: &Value) -> Result<Json, Refusal> {
@@ -192,11 +179,7 @@ fn card_resume(m: &Moves<'_>, input: &Value) -> Result<Json, Refusal> {
                 ("amount".to_owned(), Json::str(format_amount(row.amount))),
                 ("outcome".to_owned(), Json::str(row.outcome)),
             ];
-            for (k, v) in [
-                ("ledgerTxId", row.ledger_tx_id),
-                ("partnerRef", row.partner_ref),
-                ("reason", row.reason),
-            ] {
+            for (k, v) in [("partnerRef", row.partner_ref), ("reason", row.reason)] {
                 if let Some(v) = v {
                     f.push((k.to_owned(), Json::str(v)));
                 }

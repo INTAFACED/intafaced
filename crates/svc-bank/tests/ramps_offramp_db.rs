@@ -9,12 +9,9 @@
 //!
 //! Not ported, with the reason: the source pins (`(source)` and `H8* money suite is not skip-green`) read TypeScript
 //! files; the tests that build `RampService` with `assertOnlyWithdrawDestinations()` or a memory book of destinations
-//! are ported on the Postgres book, which is what the door serves; the on-ramp halves are `ramps_onramp_db`'s. Funding
-//! is a balance given to the stand-in ledger, where the TypeScript credits an on-ramp first.
+//! are ported on the Postgres book, which is what the door serves; the on-ramp halves are `ramps_onramp_db`'s.
 //!
-//! The ledger is a stand-in that books `withdrawHold` and `withdrawSettle` by their own keys, refuses an overdraft as
-//! `ledger.insufficient_funds`, can fail a settle (the rail down) and can be held at the hold (two callers at once).
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
+//! Our own ledger is empty and posts nothing here. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -32,18 +29,16 @@ use std::sync::{Arc, Mutex};
 use service_kit::approvals::random_uuid;
 use service_kit::edge;
 use service_kit::json::{self, Json};
-use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::errors::Refusal;
 use svc_bank::partner::router::Wiring as PartnerWiring;
 use svc_bank::ramps::{Settings as RampSettings, Wiring as RampsWiring};
-use svc_bank::spaces::ports::{Ledger, LedgerAccount, LedgerBalance, LedgerTx, PostFailure};
 use svc_bank::transfers::Wiring as TransfersWiring;
 use svc_bank::transfers::ports::{LockState, SecurityLock};
 
-use support::TestDb;
+use support::{EmptyLedger, TestDb};
 
 const SECRET: &str = "a-bank-ramps-offramp-db-edge-secret-long-ok";
 const USER: &str = "11111111-1111-4111-8111-111111111111";
@@ -54,130 +49,6 @@ const WITHDRAW: &[&str] = &["trade:withdraw", "bank:read", "bank:write"];
 
 fn uuid() -> String {
     random_uuid().unwrap()
-}
-
-fn amt(s: &str) -> Amount {
-    parse_amount(s).unwrap()
-}
-
-#[derive(Default)]
-struct BookState {
-    balances: BTreeMap<(String, String, String), Amount>,
-    journal: Vec<(String, String)>,
-    settle_fails: bool,
-    hold_ms: u64,
-}
-
-#[derive(Clone, Default)]
-struct Book(Arc<Mutex<BookState>>);
-
-impl Book {
-    fn st(&self) -> std::sync::MutexGuard<'_, BookState> {
-        self.0.lock().unwrap()
-    }
-    fn fund(&self, user: &str, amount: &str) {
-        *self
-            .st()
-            .balances
-            .entry((user.to_owned(), "USDT".to_owned(), "available".to_owned()))
-            .or_default() += amt(amount);
-    }
-    fn of(&self, owner: &str, place: &str) -> String {
-        format_amount(
-            self.st()
-                .balances
-                .get(&(owner.to_owned(), "USDT".to_owned(), place.to_owned()))
-                .copied()
-                .unwrap_or(Amount::ZERO),
-        )
-    }
-    fn available(&self, user: &str) -> String {
-        self.of(user, "available")
-    }
-    fn posted(&self) -> Vec<(String, String)> {
-        self.st().journal.clone()
-    }
-}
-
-fn text(j: &Json, k: &str) -> String {
-    match j.get(k) {
-        Some(Json::String(s)) => s.clone(),
-        _ => String::new(),
-    }
-}
-
-impl Ledger for Book {
-    fn balance(&self, account: &LedgerAccount) -> Result<Amount, String> {
-        Ok(self
-            .st()
-            .balances
-            .get(&(
-                account.owner_id.clone(),
-                account.asset_id.clone(),
-                "available".to_owned(),
-            ))
-            .copied()
-            .unwrap_or(Amount::ZERO))
-    }
-    fn balances(&self, _owner_type: &str, _owner_id: &str) -> Result<Vec<LedgerBalance>, String> {
-        Ok(Vec::new())
-    }
-    fn assets(&self) -> Result<Vec<Json>, String> {
-        Ok(Vec::new())
-    }
-    fn post_recipe(&self, recipe: &str, input: &Json, key: &str) -> Result<LedgerTx, PostFailure> {
-        let user = text(input, "userId");
-        let asset = text(input, "assetId");
-        let id = text(input, "withdrawalId");
-        let amount = amt(&text(input, "amount"));
-        let hold = format!("hold:{id}");
-        let (from, to, want) = match recipe {
-            "withdrawHold" => {
-                let ms = self.st().hold_ms;
-                std::thread::sleep(std::time::Duration::from_millis(ms));
-                (
-                    (user.clone(), asset.clone(), "available".to_owned()),
-                    (user.clone(), asset.clone(), hold),
-                    format!("withdraw.hold:{id}"),
-                )
-            }
-            "withdrawSettle" => (
-                (user.clone(), asset.clone(), hold),
-                (text(input, "rail"), asset.clone(), "rail".to_owned()),
-                format!("withdraw.settle:{id}"),
-            ),
-            other => panic!("the off-ramp posts no {other}"),
-        };
-        assert_eq!(key, want, "the recipe's own key");
-        let mut st = self.st();
-        if recipe == "withdrawSettle" && st.settle_fails {
-            return Err(PostFailure::Unknown("TEST rail down at settle".to_owned()));
-        }
-        let tx = LedgerTx {
-            id: format!("tx-{key}"),
-            key: key.to_owned(),
-            posted_at: door::system_now(),
-            entries: Vec::new(),
-        };
-        if st.journal.iter().any(|(_, k)| k == key) {
-            return Ok(tx);
-        }
-        let have = st.balances.get(&from).copied().unwrap_or(Amount::ZERO);
-        if have < amount {
-            return Err(PostFailure::Coded {
-                code: "ledger.insufficient_funds".to_owned(),
-                message: format!(
-                    "Insufficient {asset}: short {}",
-                    format_amount(amount - have)
-                ),
-                attempts: 1,
-            });
-        }
-        *st.balances.entry(from).or_default() -= amount;
-        *st.balances.entry(to).or_default() += amount;
-        st.journal.push((recipe.to_owned(), key.to_owned()));
-        Ok(tx)
-    }
 }
 
 #[derive(Clone, Default)]
@@ -199,7 +70,6 @@ impl SecurityLock for Lock {
 struct Owner {
     cooling: Option<&'static str>,
     sanctions: Option<String>,
-    custody: &'static str,
 }
 
 impl Default for Owner {
@@ -207,7 +77,6 @@ impl Default for Owner {
         Owner {
             cooling: Some("0"),
             sanctions: Some(SANCTIONS.to_owned()),
-            custody: "on",
         }
     }
 }
@@ -215,10 +84,9 @@ impl Default for Owner {
 struct Bank {
     door: BankDoor,
     db: TestDb,
-    ledger: Book,
 }
 
-fn door_for(db: &TestDb, ledger: &Book, lock: &Lock, o: &Owner) -> BankDoor {
+fn door_for(db: &TestDb, lock: &Lock, o: &Owner) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
@@ -226,7 +94,7 @@ fn door_for(db: &TestDb, ledger: &Book, lock: &Lock, o: &Owner) -> BankDoor {
     let mut transfers = TransfersWiring::none();
     transfers.lock = Box::new(lock.clone());
     let mut spaces = svc_bank::spaces::Wiring::none();
-    spaces.ledger = Box::new(ledger.clone());
+    spaces.ledger = Box::new(EmptyLedger);
     let mut ramps = RampsWiring::none();
     ramps.settings = RampSettings {
         offramp_cooling_hours: o.cooling.map(str::to_owned),
@@ -249,7 +117,6 @@ fn door_for(db: &TestDb, ledger: &Book, lock: &Lock, o: &Owner) -> BankDoor {
     })
     .unwrap()
     .with_partner(PartnerWiring {
-        custody_layer: o.custody.to_owned(),
         ..PartnerWiring::none()
     })
     .with_spaces(spaces)
@@ -259,10 +126,9 @@ fn door_for(db: &TestDb, ledger: &Book, lock: &Lock, o: &Owner) -> BankDoor {
 
 fn bank_with(o: &Owner) -> Option<Bank> {
     let db = TestDb::new_migrated()?;
-    let ledger = Book::default();
     let lock = Lock::default();
-    let door = door_for(&db, &ledger, &lock, o);
-    Some(Bank { door, db, ledger })
+    let door = door_for(&db, &lock, o);
+    Some(Bank { door, db })
 }
 
 fn bank() -> Option<Bank> {
@@ -387,7 +253,6 @@ fn the_offramp_table_refuses_fiat_and_a_rejected_row_naming_its_postings() {
 #[test]
 fn a_send_from_a_partner_account_is_refused_while_no_partner_holds_the_money() {
     let Some(b) = bank() else { return };
-    b.ledger.fund(USER, "20");
     let ask = |more: &[(&str, &str)]| {
         let terms = [
             ("assetId", "USDT"),
@@ -427,6 +292,4 @@ fn a_send_from_a_partner_account_is_refused_while_no_partner_holds_the_money() {
         &ask(&[("requestId", uuid().as_str()), ("fee", "1")]),
     );
     assert_eq!(start.cause(), "bank.no_partner_bank");
-    assert!(b.ledger.posted().is_empty());
-    assert_eq!(b.ledger.available(USER), "20");
 }

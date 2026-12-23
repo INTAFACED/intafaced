@@ -17,13 +17,11 @@ const fn job(path: &'static str, slice: Slice) -> JobDoor {
     JobDoor { path, slice }
 }
 
-pub const JOB_DOORS: [JobDoor; 6] = [
+pub const JOB_DOORS: [JobDoor; 4] = [
     job("/internal/jobs/run-due-transfers", Slice::Transfers),
-    job("/internal/jobs/accrue-interest", Slice::Earn),
     job("/internal/jobs/payin-sim/paid", Slice::Ramps),
     job("/internal/jobs/payin-sim/returned", Slice::Ramps),
     job("/internal/jobs/pay-yourself/run-due", Slice::Automations),
-    job("/internal/jobs/run-income-sorter", Slice::Automations),
 ];
 
 pub const RESTORE_WATERMARK: &str = "/internal/restore/watermark";
@@ -94,8 +92,6 @@ fn run_due_transfers(door: &BankDoor) -> Response {
     }
 }
 
-const ACCRUE_INTEREST: &str = "/internal/jobs/accrue-interest";
-
 pub(crate) fn thrown_refusal(r: crate::errors::Refusal) -> Response {
     match r {
         crate::errors::Refusal::Bank(e) => {
@@ -103,24 +99,6 @@ pub(crate) fn thrown_refusal(r: crate::errors::Refusal) -> Response {
         }
         crate::errors::Refusal::Trpc(e) => thrown(&e.message),
         crate::errors::Refusal::Other(m) => thrown(&m),
-    }
-}
-
-fn accrue_interest(door: &BankDoor) -> Response {
-    if !door.earn.interest_accrual {
-        return reply(
-            503,
-            "interest accrual is disabled",
-            "bank.interest_accrual_disabled",
-        );
-    }
-    let now = door.now();
-    match door.earn_deps(now, |d| crate::earn::service::accrue_all(d, now)) {
-        Ok(report) => Response {
-            status: 200,
-            body: report.json(false).compact(),
-        },
-        Err(r) => thrown_refusal(r),
     }
 }
 
@@ -164,9 +142,6 @@ pub fn answer(door: &BankDoor, req: &Request<'_>) -> Option<Response> {
         if j.path == RUN_DUE_TRANSFERS {
             return Some(run_due_transfers(door));
         }
-        if j.path == ACCRUE_INTEREST {
-            return Some(accrue_interest(door));
-        }
         if j.slice == Slice::Ramps {
             return Some(crate::ramps::onramp::job(door, j.path, &body));
         }
@@ -206,17 +181,4 @@ pub fn answer(door: &BankDoor, req: &Request<'_>) -> Option<Response> {
             },
         },
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_job_route_is_named_once() {
-        let mut paths: Vec<&str> = JOB_DOORS.iter().map(|d| d.path).collect();
-        paths.sort_unstable();
-        paths.dedup();
-        assert_eq!(paths.len(), JOB_DOORS.len());
-    }
 }

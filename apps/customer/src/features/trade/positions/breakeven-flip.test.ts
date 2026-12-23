@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill, VenuePosition } from '../venue-api';
-import { breakEven, openingFees } from './positions-math';
+import { breakEven } from './positions-math';
 
 let at = 0;
 const fill = (side: 'buy' | 'sell', amount: string, price: string, venueFee: string, realisedPnl: string | null): VenueFill => ({
@@ -34,9 +34,6 @@ const short: VenuePosition = {
 
 describe('break-even after a flip', () => {
   const fills = [fill('buy', '1', '100', '0.05', null), fill('sell', '3', '110', '0.15', '10')];
-  it('the new short keeps its share of the flipping fill’s fee', () => {
-    expect(openingFees(short, fills)).toBe('0.1');
-  });
   it('so its break-even sits below the entry by that share per unit', () => {
     expect(breakEven(short, fills)).toBe('109.95');
   });

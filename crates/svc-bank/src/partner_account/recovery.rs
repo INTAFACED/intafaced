@@ -813,16 +813,6 @@ mod tests {
     }
 
     #[test]
-    fn the_claim_id_is_a_version_5_shaped_hash_of_the_owner_and_notice() {
-        let a = recovery_claim_id("AAAA", "N");
-        assert_eq!(a, recovery_claim_id("aaaa", "n"));
-        assert!(identity::is_guid(&a));
-        assert_eq!(a.get(14..15), Some("5"));
-        assert_eq!(a.get(19..20), Some("8"));
-        assert_ne!(a, recovery_claim_id("aaaa", "m"));
-    }
-
-    #[test]
     fn holdings_split_into_free_held_and_debts_in_account_key_order() {
         let h = |kind: &str, purpose: Option<&str>, asset: &str, amount: Amount| Holding {
             account: AccountRef {

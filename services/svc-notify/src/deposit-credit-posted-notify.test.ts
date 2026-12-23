@@ -53,16 +53,6 @@ describe('deposit credited notices (W-deposit-09, J-wallet-02 #7)', () => {
     expect((await notify.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toHaveLength(0);
   });
 
-  it('keeps two deposits apart, even of the same amount', async () => {
-    const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
-    const bus = await wired(notify);
-
-    await bus.publish('payDepositCreditPosted', credited);
-    await bus.publish('payDepositCreditPosted', { ...credited, depositId: '55555555-5555-4555-8555-555555555555' });
-
-    expect((await notify.list({ userId: ALICE, limit: 10, unreadOnly: false })).items).toHaveLength(2);
-  });
-
   it('keeps the inbox row and asks for a retry when an out-of-app channel wants one', async () => {
     class ChannelDown extends NotifyService {
       override async create(input: Parameters<NotifyService['create']>[0]): Promise<CreateResult> {

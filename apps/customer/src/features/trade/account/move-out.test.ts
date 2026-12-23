@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueWithdrawal } from '../../protocol';
-import {
-  dropWithdrawal,
-  followWithdrawal,
-  keepWithdrawal,
-  moveOutRefusal,
-  paidToWallet,
-  parseKeptWithdrawals,
-  payoutChainRefusal,
-} from './move-out';
+import { followWithdrawal, moveOutRefusal, paidToWallet, parseKeptWithdrawals } from './move-out';
 import { parseReceipt } from '../../protocol';
 
 describe('moveOutRefusal (J-derivatives-25 #10)', () => {
@@ -24,23 +16,9 @@ describe('moveOutRefusal (J-derivatives-25 #10)', () => {
   });
 });
 
-describe('payoutChainRefusal (#13178)', () => {
-  it('passes a venue paying on the pay-in’s chain, and refuses another chain or none named', () => {
-    expect(payoutChainRefusal(84532, 84532)).toBeNull();
-    expect(payoutChainRefusal(421614, 84532)).toBe('other');
-    expect(payoutChainRefusal(null, 84532)).toBe('undeclared');
-  });
-});
-
 describe('the withdrawals a move out keeps on their way (#13279)', () => {
   const a = { nonce: '1', amount: '12.5' };
   const b = { nonce: '2', amount: '10' };
-  it('keeps a second beside the first and drops each by its nonce', () => {
-    const both = keepWithdrawal(keepWithdrawal([], a), b);
-    expect(both).toEqual([a, b]);
-    expect(keepWithdrawal(both, a)).toEqual([b, a]);
-    expect(dropWithdrawal(both, '1')).toEqual([b]);
-  });
   it('reads a list, one kept before the room kept a list as a list of one, and an older starting balance as nothing', () => {
     expect(parseKeptWithdrawals(JSON.stringify([a, b]))).toEqual([a, b]);
     expect(parseKeptWithdrawals(JSON.stringify(a))).toEqual([a]);

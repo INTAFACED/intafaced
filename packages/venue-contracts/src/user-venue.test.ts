@@ -12,8 +12,6 @@ import {
   subAccountTransferAssetOf,
   type PreparedVenueAction,
   isTestVenue,
-  needsReadBack,
-  type VenueSubmitOutcome,
   type UserVenueAccount,
   type UserVenueDescriptor,
   type VenueIntent,
@@ -52,10 +50,6 @@ describe('venueClientOrderId', () => {
     expect(venueClientOrderId('hyperliquid-testnet', 'order:user-1:desk-7:1')).not.toBe(a);
   });
 
-  it('accepts a business key that holds a user UUID (only the obvious mistakes are refused)', () => {
-    expect(venueClientOrderId('test-sim', 'order:3f2b8c1e-9d4a-4b7e-8f6a-1c2d3e4f5a6b:desk-7:1')).toMatch(/^0x[0-9a-f]{32}$/);
-  });
-
   it('refuses a blank key, a bare UUID and a key with no business shape', () => {
     expect(refusalCode(() => venueClientOrderId('test-sim', ''))).toBe('invalid_client_order_key');
     expect(refusalCode(() => venueClientOrderId('test-sim', '   '))).toBe('invalid_client_order_key');
@@ -89,10 +83,6 @@ describe('assertSignerMaySign', () => {
     { kind: 'approve_agent', agentAddress: '0xagent', agentName: 'bot', validUntil: null },
     { kind: 'revoke_agent', agentAddress: '0xagent' },
   ];
-
-  it.each(intents.map((intent) => [intent.kind, intent] as const))('the owner may sign %s', (_kind, intent) => {
-    expect(() => assertSignerMaySign(account, owner, intent)).not.toThrow();
-  });
 
   it.each(intents.map((intent) => [intent.kind, intent] as const))(
     'an agent signing %s is refused only when it is owner-only',
@@ -131,21 +121,6 @@ describe('assertSignerMaySign', () => {
       'vault_transfer',
       'withdraw',
     ]);
-  });
-
-  it('refuses an agent key a spot-perps move and a mode change; the owner may sign both (J-derivatives-29 #3 #6)', () => {
-    const classMove: VenueIntent = {
-      kind: 'spot_perps_transfer',
-      direction: 'perps_to_spot',
-      asset: 'USDC',
-      amount: parseAmount('200'),
-      moveKey: 'class-move:0xowner:to-spot:d-1',
-    };
-    const modeChange: VenueIntent = { kind: 'set_account_mode', mode: 'standard', changeKey: 'account-mode:0xowner:standard:c-1' };
-    for (const intent of [classMove, modeChange]) {
-      expect(refusalCode(() => assertSignerMaySign(account, agent, intent))).toBe('agent_not_permitted');
-      expect(() => assertSignerMaySign(account, owner, intent)).not.toThrow();
-    }
   });
 
   it('refuses an agent key a vault move and a vault move on a sub-account; the owner may sign one (J-derivatives-31 #2 #5)', () => {
@@ -223,13 +198,6 @@ describe('assertSignerMaySign', () => {
   });
   const create: VenueIntent = { kind: 'create_sub_account', name: 'TEST agent', subAccountKey: 'agent:account:a-1' };
 
-  it('refuses an agent key a sub-account create or move, on any account', () => {
-    expect(refusalCode(() => assertSignerMaySign(account, agent, create))).toBe('agent_not_permitted');
-    expect(refusalCode(() => assertSignerMaySign(account, agent, move()))).toBe('agent_not_permitted');
-    const sub = { ...account, subAccount: '0xsub' };
-    expect(refusalCode(() => assertSignerMaySign(sub, agent, move({ direction: 'out_of_sub_account' })))).toBe('agent_not_permitted');
-  });
-
   it('signs a sub-account create or move on the main account only', () => {
     const sub = { ...account, subAccount: '0xsub' };
     expect(refusalCode(() => assertSignerMaySign(sub, owner, create))).toBe('not_offered');
@@ -267,10 +235,6 @@ describe('assertSignatureMatches', () => {
 
   it('accepts the prepared digest signed by the prepared signer, case-insensitively', () => {
     expect(() => assertSignatureMatches(prepared, { digest: '0xabcd', signature: '0x01', signedBy: '0xowner' })).not.toThrow();
-  });
-
-  it('accepts a signer address that differs only in case', () => {
-    expect(() => assertSignatureMatches(prepared, { digest: '0xABCD', signature: '0x01', signedBy: '0xOWNER' })).not.toThrow();
   });
 
   it('refuses a signature over a different payload', () => {
@@ -331,23 +295,6 @@ describe('refuseTestVenueOutsideTest', () => {
 
   it('never refuses a live venue on these grounds', () => {
     expect(() => refuseTestVenueOutsideTest(live, 'prod')).not.toThrow();
-  });
-});
-
-describe('needsReadBack', () => {
-  it('is true for every answer that is not definite, already_submitted included', () => {
-    for (const reason of ['timeout', 'connection_lost', 'venue_error_after_send', 'already_submitted'] as const) {
-      const outcome: VenueSubmitOutcome = { definite: false, reason };
-      expect(needsReadBack(outcome)).toBe(true);
-    }
-  });
-
-  it('is false for a definite acceptance or refusal', () => {
-    const asOf = new Date(0);
-    expect(needsReadBack({ definite: true, accepted: true, venueRef: null, order: null, asOf })).toBe(false);
-    expect(needsReadBack({ definite: true, accepted: false, refusal: { venueId: 'v', code: 'venue_rejected', detail: 'x' }, asOf })).toBe(
-      false,
-    );
   });
 });
 

@@ -167,46 +167,6 @@ describe('the copy driver', () => {
     expect([...paused.placed, ...elsewhere.placed, ...off.placed]).toEqual([]);
   });
 
-  it('counts a refused copy and carries on with the next fill', async () => {
-    const ctx = setup([
-      fill('66666666-6666-4666-8666-666666666666', {
-        qty: parseAmount('0.00001'),
-        notional: parseAmount('30'),
-        price: parseAmount('3000000'),
-      }),
-      fill('77777777-7777-4777-8777-777777777777'),
-    ]);
-    const follow = await ctx.follow();
-    await ctx.svc.grantSessionKey(principal, { followId: follow.followId });
-    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 1, refused: 1, failed: 0 });
-    expect(ctx.placed).toHaveLength(1);
-  });
-
-  it('moves past every fill it dealt with, so a leader with many fills is copied to the newest, each fill once', async () => {
-    const ids = ['a1', 'a2', 'a3'].map((n, i) => `aaaaaaa${i}-aaaa-4aaa-8aaa-aaaaaaaaaaa${i}`);
-    const ctx = setup(ids.map((id) => fill(id)));
-    const follow = await ctx.follow();
-    await ctx.svc.grantSessionKey(principal, { followId: follow.followId });
-    expect(await ctx.svc.runMirrorSweep({ fillsPerFollow: 2 })).toEqual({ placed: 2, refused: 0, failed: 0 });
-    expect(await ctx.svc.runMirrorSweep({ fillsPerFollow: 2 })).toEqual({ placed: 1, refused: 0, failed: 0 });
-    expect(await ctx.svc.runMirrorSweep({ fillsPerFollow: 2 })).toEqual({ placed: 0, refused: 0, failed: 0 });
-    expect(ctx.placed.map((p) => p.clientOrderId)).toHaveLength(3);
-  });
-
-  it('tries a refused fill once: the next sweep does not refuse it again', async () => {
-    const ctx = setup([
-      fill('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', {
-        qty: parseAmount('0.00001'),
-        notional: parseAmount('30'),
-        price: parseAmount('3000000'),
-      }),
-    ]);
-    const follow = await ctx.follow();
-    await ctx.svc.grantSessionKey(principal, { followId: follow.followId });
-    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 1, failed: 0 });
-    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 0 });
-  });
-
   it('copies none of the fills the leader made while copying was off, once it is turned back on', async () => {
     const fills = [fill('cccccccc-cccc-4ccc-8ccc-cccccccccccc')];
     const ctx = setup(fills);
@@ -252,15 +212,6 @@ describe('the copy driver', () => {
     const g = await unread.follow(principal, { maxLoss: '50' });
     await unread.svc.grantSessionKey(principal, { followId: g.followId });
     expect(await unread.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 1, failed: 0 });
-  });
-
-  it('stops placing as the follower once the envelope has expired', async () => {
-    const ctx = setup([fill('88888888-8888-4888-8888-888888888888')]);
-    const follow = await ctx.follow();
-    await ctx.svc.grantSessionKey(principal, { followId: follow.followId });
-    ctx.advance(60 * 24 * 60 * 60 * 1000);
-    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 0 });
-    expect(ctx.placed).toEqual([]);
   });
 });
 

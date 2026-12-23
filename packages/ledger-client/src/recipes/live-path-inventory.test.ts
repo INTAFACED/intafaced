@@ -45,7 +45,7 @@ function scanProductionRecipeCallers(): Map<string, string[]> {
         stack.push(full);
         continue;
       }
-      if (!ent.endsWith('.ts') || ent.endsWith('.test.ts') || ent.endsWith('.d.ts')) continue;
+      if (!ent.endsWith('.ts') || ent.endsWith('.test.ts') || ent.endsWith('fixture.ts') || ent.endsWith('.d.ts')) continue;
       const src = readFileSync(full, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\/\/.*$/gm, '');
@@ -142,7 +142,10 @@ const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
   { name: 'businessApprovalRelease', fingerprint: 'ec44b1ea0276' },
   { name: 'businessApprovalSettle', fingerprint: 'ec44b1ea0276' },
   { name: 'businessPayroll', fingerprint: 'ec44b1ea0276' },
+  { name: 'earnDeposit', fingerprint: 'ec44b1ea0276' },
+  { name: 'earnInterest', fingerprint: 'ec44b1ea0276' },
   { name: 'earnPoolFund', fingerprint: 'ec44b1ea0276' },
+  { name: 'earnWithdraw', fingerprint: 'ec44b1ea0276' },
   { name: 'loanBadDebt', fingerprint: 'ec44b1ea0276' },
   { name: 'loanCollateralLock', fingerprint: 'ec44b1ea0276' },
   { name: 'loanCollateralRelease', fingerprint: 'ec44b1ea0276' },
@@ -150,6 +153,13 @@ const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
   { name: 'loanLiquidate', fingerprint: 'ec44b1ea0276' },
   { name: 'loanRepay', fingerprint: 'ec44b1ea0276' },
   { name: 'loanReserveFund', fingerprint: 'ec44b1ea0276' },
+  { name: 'deposit', fingerprint: 'ec44b1ea0276' },
+  { name: 'payReceivedHold', fingerprint: 'ec44b1ea0276' },
+  { name: 'payReceivedRelease', fingerprint: 'ec44b1ea0276' },
+  { name: 'payReceivedReturn', fingerprint: 'ec44b1ea0276' },
+  { name: 'withdrawHold', fingerprint: 'ec44b1ea0276' },
+  { name: 'withdrawReverse', fingerprint: 'ec44b1ea0276' },
+  { name: 'withdrawSettle', fingerprint: 'ec44b1ea0276' },
   { name: 'escrowLock', fingerprint: '2b1e30fcd18a' },
   { name: 'escrowRelease', fingerprint: '2b1e30fcd18a' },
   { name: 'escrowRefund', fingerprint: '2b1e30fcd18a' },
@@ -209,11 +219,11 @@ describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
     expect(inventory.live.length + inventory.sockets.length).toBe(inventory.recipes.length);
   });
 
-  it('pins live vs §13 socket counts on tip (107 = 25 live + 82 socket)', () => {
+  it('pins live vs §13 socket counts on tip (107 = 15 live + 92 socket)', () => {
     const counts = countByKind(inventory);
-    expect(counts).toEqual({ live: 25, socket: 82 });
+    expect(counts).toEqual({ live: 15, socket: 92 });
     expect(inventory.recipes).toHaveLength(107);
-    expect(liveRecipeKeys(inventory)).toHaveLength(25);
+    expect(liveRecipeKeys(inventory)).toHaveLength(15);
     expect(socketRecipeKeys(inventory)).toEqual(PINNED_SOCKETS.map((s) => s.name).sort());
   });
 

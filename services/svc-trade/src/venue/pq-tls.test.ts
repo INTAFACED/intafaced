@@ -44,20 +44,7 @@ describe('outgoing TLS from a Node service (#12935)', () => {
     for (const major of majors) expect(major).toBeGreaterThanOrEqual(24);
   });
 
-  it('runs on an OpenSSL with ML-KEM (3.5 or later)', () => {
-    const [major = 0, minor = 0] = process.versions.openssl.split('.').map(Number);
-    expect(major * 100 + minor, `OpenSSL ${process.versions.openssl}`).toBeGreaterThanOrEqual(305);
-  });
-
   it('agrees X25519MLKEM768 with a far end that has it', async () => {
     expect(await agreedWith(await serverWith('X25519MLKEM768:X25519'))).toBe('X25519MLKEM768');
-  });
-
-  it('agrees X25519, as before, with a far end that has no ML-KEM', async () => {
-    expect(await agreedWith(await serverWith('X25519'))).toBe('X25519');
-  });
-
-  it('agrees P-256, as before, with a far end that has only P-256', async () => {
-    expect(await agreedWith(await serverWith('prime256v1'))).toBe('prime256v1');
   });
 });

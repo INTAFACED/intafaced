@@ -1121,6 +1121,34 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     await settle(() => expect(dialog()!.textContent).toContain('No results for "scalpx"'));
   });
 
+  // Catches: a line kept under a page's own name, so that the page can't be found by its name any more.
+  it('keeps no line under the name of a page, and shows the page beside a word that was kept before', async () => {
+    const line = 'long btc risk $200 stop 90000 target 2r';
+    const settle = (check: () => void) =>
+      vi.waitFor(async () => {
+        await act(async () => undefined);
+        check();
+      });
+    const rows = () => [...dialog()!.querySelectorAll<HTMLElement>('.finder-results [role="option"]')].map((row) => row.textContent ?? '');
+    localStorage.setItem('intafaced.search.words.v1', JSON.stringify([['money', line]]));
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness helpCap={null} />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey();
+    for (const name of ['money', 'portfolio', 'settings', 'home', 'help']) {
+      await typeInFinder(`save ${line} as ${name}`);
+      await settle(() => expect([name, dialog()!.textContent]).toEqual([name, expect.stringContaining('already means something')]));
+      expect(rows().join()).not.toContain('Save as');
+    }
+    await typeInFinder('money');
+    await settle(() => expect(dialog()!.textContent).toContain('Connect your trading wallet'));
+    expect(rows().some((row) => row.includes('Money'))).toBe(true);
+  });
+
   describe('Enter on a line whose price is still being read', () => {
     const LINE = 'long eth risk $20 stop 3000';
     const read = <T,>(value: T) => ({ data: value, failure: null, reload: () => undefined });
@@ -1130,16 +1158,48 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
       ...venueMarket('ETH-PERP', 'ETH'),
       mark: known('3412'),
       orderTypes: ['market', 'limit'],
+      marginModes: ['isolated'],
+      maxLeverageBps: 250_000,
+      maintenanceMarginRate: known('0.02'),
       makerFeeBps: known('1'),
       takerFeeBps: known('3'),
     };
-    async function draw(book: { bid: string; ask: string } | null) {
+    const HELD = {
+      symbol: 'ETH-PERP',
+      side: 'long',
+      size: '3',
+      entryPrice: '3000',
+      markPrice: '3412',
+      unrealisedPnl: '1236',
+      marginMode: 'cross',
+      margin: '1000',
+      leverageBps: 100_000,
+      liquidationPrice: { known: false },
+    };
+    const ORDER = {
+      venueOrderId: '1',
+      venueClientOrderId: '0x01',
+      symbol: 'ETH-PERP',
+      side: 'buy',
+      type: 'limit',
+      timeInForce: 'GTC',
+      price: '3100',
+      amount: '1',
+      filled: '0',
+      remaining: '1',
+      averagePrice: null,
+      status: 'open',
+      locked: '0',
+      lockedAsset: 'USDC',
+      reduceOnly: false,
+    };
+    async function draw(book: { bid: string; ask: string } | null, positions: object[] = [], orders: object[] = []) {
       await act(async () =>
         root.render(
           <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') }}>
             <TestVenueProvider
               owner={'0x' + 'ab'.repeat(20)}
-              account={{ balances: dated([]), positions: dated([]), openOrders: dated([]), fills: dated([]) }}
+              account={{ balances: dated([]), positions: dated(positions), openOrders: dated(orders), fills: dated([]) }}
               read={(_load: unknown, key: string | null) => {
                 if (key === 'venue-markets') return dated([ETH]);
                 if (key?.startsWith('best:') && book) return read({ ...dated(book).data, slippageCapBps: known('50') });
@@ -1188,6 +1248,55 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
       await draw({ bid: '3411', ask: '3412' });
       expect(takeDeskAsk()).toMatchObject({ kind: 'order', symbol: 'ETH-PERP', side: 'buy', risk: '20', byKey: true });
       expect(dialog()).toBeNull();
+    });
+
+    // Catches: a question whose second answer takes more than one key, or that Enter answers before anybody picked one.
+    it.each([
+      ['ArrowDown', { value: '30' }],
+      ['ArrowUp', { size: '30' }],
+    ])('asks whether 30 is dollars or coins, and %s picks one', async (key, size) => {
+      await draw({ bid: '3411', ask: '3412' });
+      await typeInFinder('long eth 30 stop 3000');
+      await press('Enter');
+      expect(takeDeskAsk()).toBeNull();
+      expect(says()).toContain('nothing is chosen for you');
+      await press(key);
+      await press('Enter');
+      expect(takeDeskAsk()).toMatchObject({ kind: 'order', symbol: 'ETH-PERP', side: 'buy', ...size, byKey: true });
+      expect(takeDeskAsk()).toBeNull();
+    });
+
+    // Catches: Enter that runs a suggestion under a line the box did not understand, so that a word of it is left out: these once closed at
+    // the market, cancelled the orders that were to stay, or opened the other side.
+    it.each([
+      ['close eth at 1600', 'A close typed here goes at the market, not at 1,600'],
+      ['cancel everything except eth', 'because “except” is not something this box can read'],
+      ['close eth orders', 'Your orders, or your position?'],
+      ['sell 0.1 eth stop to entry', 'because “stop to” is not something this box can read'],
+      ['close all long except eth', 'because “long” is not something this box can read'],
+      ['don’t close eth', "because “don't” is not something this box can read"],
+    ])('Enter on “%s” says what it could not do, and does nothing else', async (line, why) => {
+      await draw({ bid: '3411', ask: '3412' }, [HELD], [ORDER]);
+      await typeInFinder(line);
+      for (let times = 0; times < 4; times++) await press('Enter');
+      expect(says()).toContain(why);
+      expect(searchInput().value).toBe(line);
+      expect(takeDeskAsk()).toBeNull();
+      expect(dialog()?.querySelector('[role="option"][aria-selected="true"]')).toBeNull();
+    });
+
+    // Catches: a suggestion that can't be picked at all any more, or that does something before it was read.
+    it('writes a suggestion out once an arrow picked it, and asks which of two is meant', async () => {
+      await draw({ bid: '3411', ask: '3412' }, [HELD], [ORDER]);
+      await typeInFinder('close half my eth at 3600');
+      await press('ArrowDown');
+      await press('Enter');
+      expect(searchInput().value).toBe('close half my eth when it hits 3600');
+      expect(takeDeskAsk()).toBeNull();
+      await typeInFinder('close eth orders');
+      await press('ArrowDown');
+      await press('Enter');
+      expect(takeDeskAsk()).toMatchObject({ kind: 'cancel', ids: ['0x01'], byKey: true });
     });
 
     // Catches: that same Enter opening the review of a line that was changed since, or of one with a question still to answer.
