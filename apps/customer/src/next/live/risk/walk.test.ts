@@ -9,7 +9,7 @@ import type { MarketRules, Own } from './walk';
 
 // our reading of the account waits for the browser's own sign-in and wallet
 vi.stubGlobal('window', new EventTarget());
-const { walkOf } = await import('./walk');
+const { untold, walkOf } = await import('./walk');
 
 const symbolOf = (coin: string) => (/^[@#]|\//.test(coin) ? coin : `${coin}-PERP`);
 /** A made-up account of the night, as our own services would show it. */
@@ -189,6 +189,19 @@ describe('can I walk away', () => {
       fix: { do: 'cancel', market: 'BTC-PERP', orders: ['5000'] },
     });
     expect(walkOf(ownOf(pressed(pressed(x, first.fix!), next.fix!)))).toMatchObject({ is: 'go' });
+  });
+
+  it('is a yes on the practice exchange, which lends nothing, unless a market there is full; elsewhere those stay unknown', () => {
+    const safe = long([stop(95)]);
+    const market = (size: string, capSize: string | null) =>
+      [{ symbol: 'BTC-PERP', openInterest: { known: true, value: { size, capSize } } }] as const;
+    const on = (practice: boolean, markets: Parameters<typeof untold>[1]) => walkOf(ownOf(safe, untold(practice, markets)));
+    expect(on(true, market('9.9', '10')).is).toBe('go');
+    expect(on(true, market('9.9', null)).is).toBe('go');
+    expect(on(true, [{ symbol: 'BTC-PERP', openInterest: { known: false } }]).is).toBe('go');
+    expect(on(true, market('10', '10'))).toMatchObject({ is: 'cant tell', line: expect.stringContaining('BTC is full') });
+    for (const unread of [null, [{ symbol: 'BTC-PERP' }]]) expect(on(true, unread).is).toBe('cant tell');
+    expect(on(false, market('1', '10')).is).toBe('cant tell');
   });
 
   it('never speaks of a ring, because nobody rings here', () => {
