@@ -10,7 +10,7 @@ import {
   type TableViewControl,
 } from '@intafaced/ui/lit/templates';
 import { useAppProduct } from '@intafaced/ui/product';
-import { fmtAmount, fmtPct, fmtPrice, marksHeardAt, useSparklines, useVenueDays } from '../../../../data';
+import { fmtAmount, fmtPct, fmtPrice, marksHeardAt, useSparklines, useVenueDays, withDayRanges } from '../../../../data';
 import { useNow } from '../../../../shared/outside';
 import { usePreferences } from '../../../../shared/preferences';
 import { clockTime } from '../../../../shared/time';
@@ -102,8 +102,16 @@ function WouldMatch({ universe, filters, universeList }: PreviewProps & { univer
 const ratioOf = (cell: Cell) => (cell.state === 'value' ? cell.ratio : null);
 const CHARTS = 36;
 
+/** The high and low columns, for every market at once so that they sort and export too. */
+function useRanged(universe: Universe): Universe {
+  const { tickers, source } = universe;
+  const read = useVenueDays(source === 'venue' && tickers ? Object.keys(tickers) : [], CHARTS);
+  const days = read.status === 'ready' ? read.data : null;
+  return useMemo(() => (tickers && days ? { ...universe, tickers: withDayRanges(tickers, days) } : universe), [universe, tickers, days]);
+}
+
 function ScanResults({
-  universe,
+  universe: read,
   kind,
   filters,
   setFilters,
@@ -122,6 +130,7 @@ function ScanResults({
   pick,
   tools,
 }: ScanResultsProps & { universe: Universe }) {
+  const universe = useRanged(read);
   const { t } = scannerCopy.useCopy();
   const s = screenerCopy.useCopy().t;
   const words = useTableViewWords();

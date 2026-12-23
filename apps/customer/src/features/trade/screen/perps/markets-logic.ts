@@ -71,6 +71,11 @@ export interface DeskRow extends MarketRow {
   openInterest: string | null;
 }
 
+/** Whether the list draws both the same. Of the market itself it shows only whether there is one: each read brings a new object. */
+export const drawnAlike = (a: DeskRow, b: DeskRow): boolean =>
+  (a.market === null) === (b.market === null) &&
+  (Object.keys(b) as (keyof DeskRow)[]).every((key) => key === 'market' || a[key] === b[key]);
+
 export type Tickers = Readonly<Record<string, TickerRow>>;
 
 export function rowInDirection(rows: readonly DeskRow[], from: string, step: 1 | -1, kind: DeskRow['kind']): DeskRow | null {

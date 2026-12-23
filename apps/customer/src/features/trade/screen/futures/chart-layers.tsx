@@ -5,6 +5,8 @@ import type { ChartOrderLine } from '../chart/PriceChart';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import { drawsOrderKind, orderKindOf, type ChartLookContext } from '../../../charts';
 import { ExitLines } from './ExitLines';
+import { PointedTrade, type StartTrade } from './PointedTrade';
+import { exitSource } from './venue-protect-logic';
 import { withAcceptedMoves } from './accepted-moves';
 import { positionLines, restingLines } from './risk-strip';
 import { asLastKnown, chartLineOf, openOrderLines } from './chart-lines';
@@ -55,22 +57,36 @@ export function chartLayersOf(
   const drawn = linesOf(position);
   const hasHandles = (line: ChartOrderLine) => !!owner && (line.kind === 'stop' || line.kind === 'target');
   const lines = drawn.filter((line) => !hasHandles(line));
+  const toTicket = toTicketOn(shown);
+  const pointsAt = positionsAnswered && !quiet && shown.kind === 'perpetual' && exitSource(shown.triggerSources) === 'mark';
+  const startTrade: StartTrade = (on, { risk, stop }) => void toTicket(on, { size: '', take: { risk, stop, target: null, pointed: true } });
   return {
     orders: owner
       ? (host) => (
-          <ExitLines
-            host={host}
-            entryOf={entryOf}
-            market={shown}
-            owner={owner}
-            position={heldThere}
-            openOrders={ordersNow}
-            basis={heldThere ? basisIn(heldThere, fillsNow, perps, status) : null}
-            breakeven={(symbol) => void breakeven.run(symbol, 'chart')}
-            breakevenBusy={breakeven.busy}
-            breakevenNote={breakeven.noteAt('chart', shown.symbol)}
-            onChanged={reloadAccount}
-          />
+          <>
+            <ExitLines
+              host={host}
+              entryOf={entryOf}
+              market={shown}
+              owner={owner}
+              position={heldThere}
+              openOrders={ordersNow}
+              basis={heldThere ? basisIn(heldThere, fillsNow, perps, status) : null}
+              breakeven={(symbol) => void breakeven.run(symbol, 'chart')}
+              breakevenBusy={breakeven.busy}
+              breakevenNote={breakeven.noteAt('chart', shown.symbol)}
+              startTrade={pointsAt ? startTrade : null}
+              onChanged={reloadAccount}
+            />
+            {host && pointsAt && heldThere === null ? (
+              <PointedTrade
+                host={host}
+                market={shown}
+                openOrders={ordersNow.filter((order) => order.symbol === shown.symbol)}
+                start={startTrade}
+              />
+            ) : null}
+          </>
         )
       : undefined,
     lines: lines.concat(
@@ -90,7 +106,7 @@ export function chartLayersOf(
     positionUnread: !positionsAnswered,
     lastKnown: quiet,
     openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
-    toTicket: toTicketOn(shown),
+    toTicket,
     ticketSide: side,
     limitTif: limitTifOn(shown),
     flatten: { hold: () => keys.holdFlatten(shown.symbol), letGo: keys.letGoFlatten },

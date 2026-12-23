@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useMemo, useReducer, useRef, useState } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, ListRestart, Plus, X } from 'lucide-react';
@@ -48,6 +48,7 @@ import { useHeadTitleAt } from './panel-market';
 import { usePopover } from './popover';
 import {
   DESK_ROW_KEYS,
+  drawnAlike,
   FAVOURITES_LIST,
   listOfTab,
   moversOf,
@@ -78,6 +79,7 @@ const PICK_WHILE_HELD_MS = 90;
 const NOTICE_MS = 8_000;
 
 const NO_TICKERS: Tickers = {};
+const NO_LISTS: Lists['value'] = [];
 function quotesOf(
   tickers: Parameters<typeof quotesFromVenue>[0] | null,
   states: Parameters<typeof quotesFromVenue>[1],
@@ -139,7 +141,7 @@ export function DeskMarkets({
   const oldSince = useMarksOldSince();
   const { timeZone } = usePreferences();
 
-  const saved = lists.status === 'ready' ? lists.value : [];
+  const saved = lists.status === 'ready' ? lists.value : NO_LISTS;
   const tab = tabOf(listId);
   const movers = tab === 'gainers' || tab === 'losers' ? tab : null;
   const noOwnList = listId === FAVOURITES_LIST;
@@ -352,6 +354,10 @@ export function DeskMarkets({
       show: shown.id,
     });
   };
+  // A kept row was drawn earlier, so what its keys do goes through here to the lists and the order as they are now.
+  const hands = useRef({ pick, moveBy, placeAt, removeFrom, add, addTo });
+  hands.current = { pick, moveBy, placeAt, removeFrom, add, addTo };
+  const pickNow = useCallback((symbol: string) => hands.current.pick(symbol), []);
   const moveItems = (symbol: string): MenuItemSpec[] => {
     if (!shown || !summit) return [];
     const first = symbols[0];
@@ -361,15 +367,15 @@ export function DeskMarkets({
         key: 'top',
         label: t('Move to top'),
         disabled: !ownOrder || at <= 0,
-        onSelect: () => first !== undefined && placeAt(symbol, first, false),
+        onSelect: () => first !== undefined && hands.current.placeAt(symbol, first, false),
       },
-      { key: 'up', label: t('Move one up'), hint: '⌥ ↑', disabled: !ownOrder || at <= 0, onSelect: () => moveBy(symbol, -1) },
+      { key: 'up', label: t('Move one up'), hint: '⌥ ↑', disabled: !ownOrder || at <= 0, onSelect: () => hands.current.moveBy(symbol, -1) },
       {
         key: 'down',
         label: t('Move one down'),
         hint: '⌥ ↓',
         disabled: !ownOrder || at === symbols.length - 1,
-        onSelect: () => moveBy(symbol, 1),
+        onSelect: () => hands.current.moveBy(symbol, 1),
       },
     ];
   };
@@ -377,15 +383,15 @@ export function DeskMarkets({
     !canAdd
       ? [{ key: 'signed-out', label: t('Lists signed out'), disabled: true, onSelect: () => undefined }]
       : saved.length === 0
-        ? [{ key: 'add', label: t('Add to named', { list: t('New list name') }), onSelect: () => void add(symbol) }]
+        ? [{ key: 'add', label: t('Add to named', { list: t('New list name') }), onSelect: () => void hands.current.add(symbol) }]
         : saved.map((l) =>
             hasSymbol(l, symbol)
               ? {
                   key: `remove-${l.id}`,
                   label: t('Remove from named', { list: l.name }),
-                  onSelect: () => removeFrom(l, symbol),
+                  onSelect: () => hands.current.removeFrom(l, symbol),
                 }
-              : { key: `add-${l.id}`, label: t('Add to named', { list: l.name }), onSelect: () => addTo(symbol, l.id) },
+              : { key: `add-${l.id}`, label: t('Add to named', { list: l.name }), onSelect: () => hands.current.addTo(symbol, l.id) },
           );
 
   const onList = (symbol: string) => (addTarget ? hasSymbol(addTarget, symbol) : false);
@@ -625,6 +631,7 @@ export function DeskMarkets({
               },
             ]}
             view={view}
+            keep={{ same: drawnAlike, drawnFrom: [t, wide, kind, venue, saved, shown, ownOrder, canAdd, summit, drag.moving] }}
             action={(r) => (
               <RowKeys
                 symbol={r.id}
@@ -634,8 +641,8 @@ export function DeskMarkets({
                         list: shown.name,
                         up: ownOrder && r.id !== symbols[0],
                         down: ownOrder && r.id !== symbols[symbols.length - 1],
-                        move: (by) => moveBy(r.id, by),
-                        remove: () => removeFrom(shown, r.id),
+                        move: (by) => hands.current.moveBy(r.id, by),
+                        remove: () => hands.current.removeFrom(shown, r.id),
                       }
                     : null
                 }
@@ -644,7 +651,7 @@ export function DeskMarkets({
             )}
             actionLabel={t('Edit list')}
             selected={market.symbol}
-            onSelect={pick}
+            onSelect={pickNow}
             pickLabel={(r) => t('Contract on venue', { symbol: deskName(r.id), venue })}
             rowMarks={(r) => ({
               'data-symbol': r.id,
