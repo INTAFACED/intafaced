@@ -97,7 +97,7 @@ it('lists each waiting order with its sentence, its end and its stop', async () 
   const rows = [...host.querySelectorAll('[data-testid="waiting-order"]')];
   expect(rows).toHaveLength(1);
   expect(rows[0]!.textContent).toContain(SENTENCE);
-  expect(rows[0]!.textContent).toMatch(/Decides at .+ · Ends .+/);
+  expect(rows[0]!.textContent).toMatch(/Decides: .+ · Ends: .+ · Asks you, sends nothing by itself/);
   await press(`Stop: ${SENTENCE}`);
   expect(asked).toEqual([[NOTIFY_SET_ALERT_ACTIVE.path, { id: 'w1', active: false }]]);
 });

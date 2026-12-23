@@ -2,14 +2,15 @@ import { defineCopy } from '../../../../shared/i18n';
 
 export const waitsCopy = defineCopy('trade.perps.waits', {
   'Waiting orders': 'Orders that wait',
-  'Decides at': 'Decides at {when}',
+  'Decides at': 'Decides: {when}',
   'No candle left': 'No candle closes before it ends',
   'Watches the price': 'Watches the price',
-  'Ends at': 'Ends {when}',
+  'Ends at': 'Ends: {when}',
   Behind: 'Nobody has looked since {since}. The next look also reads back what happened in that time.',
   Stopped: 'Stopped, asks nothing',
-  Happened: 'Happened {when} at {price}',
+  Happened: 'Happened: {when}, at {price}',
   'Happened late': 'nobody was watching from {from} to {to}',
+  'Asks first': 'Asks you, sends nothing by itself',
   'Not sent': 'Nothing is sent until you confirm',
   Stop: 'Stop',
   Resume: 'Resume',

@@ -72,13 +72,13 @@ async function waitingWorld(page) {
         kind: 'trade.wait.ready',
         titleKey: 'notify.wait.ready.title',
         bodyKey: 'notify.wait.closed.ready.body',
-        title: 'It happened. Your order is ready to review',
-        body: '“if btc closes the hour below 44k, close half”: BTC-PERP closed at 43900. Nothing is sent until you confirm.',
+        title: 'It happened: review your BTC order',
+        body: `BTC closed the hour at 43900, below 44000. You asked: “${SENTENCE}”. Nothing is sent until you confirm.`,
         params: { waitId: WAIT_ID, standing: 'ready' },
         href: `/trade/perps?symbol=BTC-PERP&wait=${WAIT_ID}`,
         severity: 'action',
         readAt: null,
-        sourceSubject: 'notify.alert.wait',
+        sourceSubject: 'intafaced.notify.wait.ready',
         sourceIdempotencyKey: `${WAIT_ID}:once`,
         createdAt: at(0),
       },
@@ -101,7 +101,7 @@ async function asksThenReviews(page, world, size) {
   expect(await waiting.evaluate((el) => el.scrollWidth - el.clientWidth), 'the row fits').toBeLessThanOrEqual(0);
   await picture(page, `listed-${size}`);
   world.happen();
-  const question = page.locator('[data-slot="toast"]').filter({ hasText: 'ready to review' });
+  const question = page.locator('[data-slot="toast"]').filter({ hasText: 'review your BTC order' });
   await expect(question).toBeVisible({ timeout: 40_000 });
   await expect(waiting).toHaveAttribute('data-state', 'asks');
   await picture(page, `message-${size}`);

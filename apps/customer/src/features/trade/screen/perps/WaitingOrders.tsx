@@ -96,6 +96,7 @@ function Facts({ row, state }: { row: WaitRow; state: WaitState }) {
                 ? t('No candle left')
                 : t('Decides at', { when: when(next) }),
           ...(row.expiresAt ? [t('Ends at', { when: when(row.expiresAt) })] : []),
+          ...(state === 'waiting' ? [t('Asks first')] : []),
         ];
   return (
     <>
