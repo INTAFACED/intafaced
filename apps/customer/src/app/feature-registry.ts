@@ -125,16 +125,6 @@ export const features: readonly Feature[] = [
     tab: 'money',
     checked: 'Real-app journeys run 11655, J-wallet-01 #5',
   },
-  {
-    id: 'repeat-buy',
-    label: 'Repeat buy',
-    paths: ['/portfolio/:asset/repeat-buy'],
-    status: 'blocked',
-    reason: 'Scheduled transfers are off locally',
-    unlock: 'scheduler flag + review',
-    waitsFor: 'scheduled transfers, which are switched off',
-    tab: 'money',
-  },
   ...bankFeatures,
   {
     id: 'buy-flow',

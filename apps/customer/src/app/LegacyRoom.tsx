@@ -14,10 +14,10 @@ const MoreRoutes = lazyRoom(() => import('../features/more/MoreRoutes').then((mo
 
 export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
 
-export function isBankRoom(path: string): boolean {
+function isBankRoom(path: string): boolean {
   const pathname = path.split(/[?#]/)[0] ?? path;
   if (pathname !== '/bank' && !pathname.startsWith('/bank/')) return false;
-  return !/^\/bank\/(?:business|ramps)(?:\/|$)/.test(pathname);
+  return !/^\/bank\/ramps(?:\/|$)/.test(pathname);
 }
 
 function isPayRoom(path: string): boolean {
@@ -26,9 +26,6 @@ function isPayRoom(path: string): boolean {
 }
 
 const MONEY_DESK_PATHS: ReadonlySet<string> = new Set([
-  '/bank/ramps',
-  '/bank/ramps/accounts',
-  '/bank/ramps/cash-out',
   '/uc/recharge',
   '/uc/withdraw',
   '/uc/withdraw/address',

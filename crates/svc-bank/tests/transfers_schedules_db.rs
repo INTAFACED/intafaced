@@ -2733,6 +2733,72 @@ fn standing_order_runs_to_another_person_count_toward_the_daily_limit() {
     assert_eq!(b.ledger.pot(&rent), "100");
 }
 
+// Catches: a bill that takes money from the main account without the holder's yes, takes more than is missing, or
+// takes it twice when the ledger's answer was lost.
+#[test]
+fn a_bill_from_the_bills_pot_takes_only_what_is_missing_from_the_account_and_only_with_the_top_up_on()
+ {
+    let Some(b) = bank() else { return };
+    publish_terms(&b, "1000", "10000");
+    let main = primary(&b, USER_A, "USDT");
+    let bills = pot(&b, USER_A, "USDT", "Bills");
+    primary(&b, USER_B, "USDT");
+    b.ledger.fund(USER_A, "USDT", "100");
+    transfer(&b, USER_A, "seed-bills-pot-1", &main, &bills, "5").ok();
+    let role = |fallback: bool| {
+        call(
+            &b,
+            USER_A,
+            "spaces.setBillsPot",
+            &format!(r#"{{"spaceId":"{bills}","fallback":{fallback}}}"#),
+        )
+        .ok()
+    };
+    let held = || {
+        (
+            b.ledger.available(USER_A),
+            b.ledger.pot(&bills),
+            b.ledger.available(USER_B),
+        )
+    };
+    let sums =
+        |main: &str, pot: &str, payee: &str| (main.to_owned(), pot.to_owned(), payee.to_owned());
+    let id = schedule_to_user(&b, &bills, USER_B, "8");
+
+    role(false);
+    let off = run_at(&b, "2026-01-01T10:00:00Z", 200);
+    assert_eq!((n(&off, "rejected"), n(&off, "settled")), (1, 0));
+    assert_eq!(
+        text(&executions(&b, USER_A, &id)[0], "rejectionCode"),
+        "ledger.insufficient_funds"
+    );
+    assert_eq!(held(), sums("95", "5", "0"));
+
+    role(true);
+    let on = run_at(&b, "2026-01-02T10:00:00Z", 200);
+    assert_eq!((n(&on, "rejected"), n(&on, "settled")), (0, 1));
+    assert_eq!(held(), sums("92", "0", "8"));
+    run_at(&b, "2026-01-02T10:05:00Z", 200);
+    assert_eq!(held(), sums("92", "0", "8"));
+
+    b.ledger.lose(Some(Lose::AfterBooking));
+    run_at(&b, "2026-01-03T10:00:00Z", 200);
+    b.ledger.lose(None);
+    assert_eq!(held(), sums("84", "8", "8"));
+    run_at(&b, "2026-01-03T10:05:00Z", 200);
+    assert_eq!(held(), sums("84", "8", "8"));
+    b.sql(
+        "UPDATE bank.transfer_executions SET post_attempted_at = post_attempted_at - interval '8 minutes'",
+    )
+    .unwrap();
+    run_at(&b, "2026-01-03T10:10:00Z", 200);
+    assert_eq!(held(), sums("84", "0", "16"));
+    let top_ups = b.ledger.keys();
+    let top_ups = top_ups.iter().filter(|k| k.contains("bills-fallback"));
+    assert_eq!(top_ups.count(), 2);
+    assert_eq!(b.ledger.total(), "100");
+}
+
 struct InactiveTransfer;
 
 impl svc_bank::kyc_gates::KycGates for InactiveTransfer {

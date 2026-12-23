@@ -2376,6 +2376,59 @@ fn no_other_door_pays_another_person_above_the_line_a_transfer_to_their_space_an
 }
 
 #[test]
+fn a_shared_pots_viewer_moves_no_money_in_or_out_a_contributor_adds_and_only_the_owner_takes_out() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let main = b.ready(true);
+    let shared = pot(&b, ADA, "Shared TEST");
+    own_move(&b, ADA, "shared-fill", &main, &shared, "40");
+    for (user, role) in [(BOB, "contributor"), (CY, "viewer")] {
+        b.ledger.fund(user, "20");
+        b.sql(&format!(
+            "WITH invite AS (INSERT INTO bank.shared_pot_invites \
+             (id, space_id, inviter_user_id, invitee_user_id, role, expires_at, accepted_at) \
+             VALUES (gen_random_uuid(), '{shared}', '{ADA}', '{user}', '{role}', now() + interval '1 hour', now()) RETURNING id) \
+             INSERT INTO bank.shared_pot_members (space_id, user_id, role, invite_id) \
+             SELECT '{shared}'::uuid, '{user}'::text, '{role}'::text, id FROM invite"
+        ));
+    }
+    let bobs = primary(&b, BOB);
+    let cys = primary(&b, CY);
+    let before = b.ledger.keys();
+    let refused = |user: &str, id: &str, from: &str, to: &str, words: &str| {
+        call(
+            &b,
+            user,
+            RW,
+            "transfers.create",
+            &format!(
+                r#"{{"transferId":"{id}","fromSpaceId":"{from}","toSpaceId":"{to}","amount":"5"}}"#
+            ),
+        )
+        .refused("FORBIDDEN", words);
+    };
+    let only_owner = "Only the owner of a shared pot can take money out of it";
+    refused(
+        CY,
+        "viewer-in",
+        &cys,
+        &shared,
+        "A viewer of a shared pot can see it but cannot move money into it",
+    );
+    refused(CY, "viewer-out", &shared, &cys, only_owner);
+    refused(BOB, "contributor-out", &shared, &bobs, only_owner);
+    to_user(&b, BOB, &send_of("contributor-send", &shared, CY, "5"))
+        .refused("FORBIDDEN", only_owner);
+    assert_eq!(b.ledger.keys(), before);
+
+    own_move(&b, BOB, "contributor-in", &bobs, &shared, "5");
+    assert_eq!(b.ledger.pot(&shared), "45");
+    assert_eq!(b.ledger.available(BOB), "15");
+    assert_eq!(b.ledger.available(CY), "20");
+}
+
+#[test]
 fn refuses_user_to_user_transfer_when_dest_user_is_missing_nothing_posted() {
     let Some(b) = bank_with(pay_owner()) else {
         return;

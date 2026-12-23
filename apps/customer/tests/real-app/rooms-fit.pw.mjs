@@ -181,14 +181,10 @@ function offTokenColours(wanted) {
 }
 
 for (const path of [
-  '/bank/loans',
-  '/bank/ramps',
   '/help/official-channels',
   '/uc',
   '/uc/account',
   '/uc/safe',
-  '/bank/account',
-  '/bank/limits',
   '/uc/safe/compromised',
   '/exchange',
   '/trade',

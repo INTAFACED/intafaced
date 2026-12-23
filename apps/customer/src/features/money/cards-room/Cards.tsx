@@ -19,7 +19,6 @@ import { maskedPan, orderBlock, type OrderBlock } from '../card-controls';
 import { useHoldings } from '../holdings';
 import { useSession } from '../../session';
 import { CardCashback, CardJourney, CardPayFrom } from './CardJourney';
-import { cardOrderCopy } from '../card-order-copy';
 import { cardFeedCopy } from '../card-feed-copy';
 import { RefusalReference } from '../../../shared/refusal-reference';
 
@@ -557,7 +556,6 @@ export function OwnerCards({ open }: { open: (spec: ActionSpec) => void }) {
   const orderAssets = held.resource.status === 'ready' ? held.resource.data.assets : held.resource.status === 'failed' ? [] : undefined;
   const ordering = orderBlock(orderProgramme, orderAssets?.length);
   const { userId } = useSession();
-  const order = cardOrderCopy.useCopy();
   const [selected, choose] = useState<{ id: string; serial: number } | null>(() => {
     const id = readSelected(userId);
     return id ? { id, serial: 1 } : null;
@@ -611,9 +609,6 @@ export function OwnerCards({ open }: { open: (spec: ActionSpec) => void }) {
           )}
         </ResourceView>
       </div>
-      <a className="lt-button lt-button-primary" href="/bank/cards/new">
-        {order.t('getCard')}
-      </a>
       <CardCashback />
       <CardPayFrom />
       <OrderCard open={open} programme={orderProgramme} assets={orderAssets} />

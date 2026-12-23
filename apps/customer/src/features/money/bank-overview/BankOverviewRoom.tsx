@@ -12,27 +12,13 @@ import { amount, date, funds } from '../components';
 import { t as copyText, Text } from '../copy';
 import { spaceTotals } from '../holdings';
 import { recoveryClaimCopy } from '../recovery-claim-copy';
-import { AccountHome } from './AccountHome';
-import { OnboardingBanner } from './OnboardingBanner';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { bankPath } from '../../../app/rooms/money';
 
 const bankServices = [
   { href: bankPath('spaces'), label: 'nav.spaces', note: 'overview.spaces.note' },
-  { href: bankPath('transfers'), label: 'nav.transfers', note: 'overview.transfers.note' },
-  { href: bankPath('earn'), label: 'nav.earn', note: 'overview.earn.note' },
-  { href: bankPath('loans'), label: 'nav.loans', note: 'overview.loans.note' },
   { href: bankPath('cards'), label: 'nav.cards', note: 'overview.cards.note' },
-  { href: bankPath('ramps'), label: 'nav.ramps', note: 'overview.ramps.note' },
-  { href: bankPath('analytics'), label: 'nav.analytics', note: 'overview.analytics.note' },
-  { href: bankPath('business'), label: 'nav.business', note: 'overview.business.note' },
   { href: '/uc/record', label: 'index.money.activity', note: 'overview.activity.note' },
-  { href: bankPath('account'), label: 'nav.bank.account', note: 'overview.bank.account.note' },
-  { href: bankPath('salary'), label: 'nav.salary', note: 'overview.salary.note' },
-  { href: bankPath('safety-scam'), label: 'nav.scam', note: 'overview.scam.note' },
-  { href: bankPath('safety-lost-phone'), label: 'nav.lostPhone', note: 'overview.lostPhone.note' },
-  { href: bankPath('safety-complaint'), label: 'nav.complaint', note: 'overview.complaint.note' },
-  { href: bankPath('safety-bereavement'), label: 'nav.bereavement', note: 'overview.bereavement.note' },
 ] as const;
 
 function RecoveryClaimLink() {
@@ -72,15 +58,11 @@ export function BankOverview() {
           <a className="lt-button lt-button-primary" href={bankPath('spaces')}>
             <Text k="index.create.space" />
           </a>
-          <a className="lt-button lt-button-secondary" href={bankPath('transfers')}>
-            <Text k="index.transfer" />
-          </a>
           <a className="lt-button lt-button-secondary" href="/uc/withdraw">
             <Text k="custody.withdraw" />
           </a>
         </div>
       }
-      needsYou={<OnboardingBanner />}
       hero={
         <BankSection
           title={copyText('index.holdings')}
@@ -271,7 +253,6 @@ export function BankOverview() {
               }
             </ReadView>
           </BankSection>
-          <AccountHome />
           <BankSection title={copyText('overview.services')}>
             <nav aria-label={copyText('overview.services')}>
               <ul className="lt-rows">

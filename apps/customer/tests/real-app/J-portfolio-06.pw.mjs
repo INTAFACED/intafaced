@@ -112,18 +112,18 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await create.getByRole('button', { name: 'Confirm' }).click();
   await expect(create.getByText('Confirmed by the service')).toBeVisible();
   const spaces = await me.query('spaces.list', { limit: 50 });
-  const main = spaces.find((s) => s.kind === 'primary' && s.assetId === 'USDT');
   const travel = spaces.find((s) => s.kind === 'named' && s.name === SPACE);
   expect(travel).toBeTruthy();
-  await page.goto('/bank/transfers');
-  await page.getByLabel('From your space').selectOption(main.id);
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.goto('/bank/spaces');
+  await page
+    .locator(`[data-testid="money-space"][data-space="${travel.id}"]`)
+    .getByRole('button', { name: 'Add money', exact: true })
+    .click();
   const move = page.getByRole('dialog');
-  await move.getByLabel('To which of your accounts').selectOption(travel.id);
   await move.getByLabel(/Amount/).fill(MOVED);
   await move.getByRole('button', { name: 'Review' }).click();
-  await move.getByRole('button', { name: 'Confirm' }).click();
-  await expect(move.getByText(/ledger/i).first()).toBeVisible();
+  await move.getByRole('button', { name: 'Add money', exact: true }).click();
+  await expect(move.getByText('Confirmed by the service')).toBeVisible();
   expect(toUnits((await me.query('spaces.list', { limit: 50 })).find((s) => s.id === travel.id).balance)).toBe(toUnits(MOVED));
   // And a named space left empty, for #5.
   await page.goto('/bank/spaces');

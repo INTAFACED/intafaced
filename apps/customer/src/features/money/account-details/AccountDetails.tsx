@@ -48,7 +48,7 @@ function SetView({ set }: { set: AccountDetailSet }) {
   );
 }
 
-export function AccountDetailsList({ rows, heading: Heading = 'h3' }: { rows: readonly AccountDetailsRow[]; heading?: 'h3' | 'h4' }) {
+function AccountDetailsList({ rows, heading: Heading = 'h3' }: { rows: readonly AccountDetailsRow[]; heading?: 'h3' | 'h4' }) {
   const { t } = accountDetailsCopy.useCopy();
   if (rows.length === 0) return <p className="lt-hint">{t('detailsEmpty')}</p>;
   const stateKey = {
