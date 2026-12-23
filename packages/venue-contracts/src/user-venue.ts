@@ -612,11 +612,33 @@ export interface UserVenueOrder {
    * filled whole (Hyperliquid's "TP/SL associated with a parent order": the children "enter an untriggered state").
    */
   readonly waitsForEntry?: boolean;
-  readonly cancelReason?: 'position_closed' | 'linked' | 'entry_ended' | 'scheduled_cancel' | 'self_trade' | 'margin' | null;
+  readonly cancelReason?: VenueEndReason | null;
   readonly origin?: VenueOrderOrigin;
   readonly originRef?: string | null;
   readonly label?: string | null;
 }
+
+/** Why the venue ended an order, where it says so. */
+export type VenueEndReason =
+  | 'position_closed'
+  | 'linked'
+  | 'entry_ended'
+  | 'scheduled_cancel'
+  | 'self_trade'
+  | 'margin'
+  | 'reduce_only'
+  | 'sibling_filled'
+  | 'liquidated'
+  | 'delisted'
+  | 'open_interest_cap'
+  | 'no_liquidity'
+  | 'post_only'
+  | 'price_step'
+  | 'below_minimum'
+  | 'trigger_price'
+  | 'spot_balance'
+  | 'far_from_oracle'
+  | 'position_limit';
 
 export interface UserVenueOrderRecord {
   readonly order: UserVenueOrder;

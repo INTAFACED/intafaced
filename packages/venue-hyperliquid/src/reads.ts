@@ -32,6 +32,7 @@ import {
   type UserVenueMarketMargin,
   type UserVenueOrder,
   type UserVenueOrderRecord,
+  type VenueEndReason,
   type UserVenuePosition,
   type UserVenueScheduledCancel,
   type UserVenueFastWithdrawal,
@@ -1874,10 +1875,41 @@ function compareTid(x: string, y: string): number {
   return x.length - y.length || (x < y ? -1 : x > y ? 1 : 0);
 }
 
+/**
+ * External: Hyperliquid's order statuses that say why an order ended (its order-status table, read 23 Dec 2026). Three ends are left
+ * unsaid on purpose: `canceled` and `rejected` name no reason, and `vaultWithdrawalCanceled` happens only to a vault.
+ * `siblingFilledCanceled` is not `linked`: a target that filled in part can leave the position open without its stop, and the
+ * "your stop is gone" warning is silent for `linked`.
+ */
+const END_REASONS: ReadonlyMap<string, VenueEndReason> = new Map([
+  ['marginCanceled', 'margin'],
+  ['perpMarginRejected', 'margin'],
+  ['selfTradeCanceled', 'self_trade'],
+  ['scheduledCancel', 'scheduled_cancel'],
+  ['reduceOnlyCanceled', 'reduce_only'],
+  ['reduceOnlyRejected', 'reduce_only'],
+  ['siblingFilledCanceled', 'sibling_filled'],
+  ['liquidatedCanceled', 'liquidated'],
+  ['delistedCanceled', 'delisted'],
+  ['openInterestCapCanceled', 'open_interest_cap'],
+  ['positionIncreaseAtOpenInterestCapRejected', 'open_interest_cap'],
+  ['positionFlipAtOpenInterestCapRejected', 'open_interest_cap'],
+  ['tooAggressiveAtOpenInterestCapRejected', 'open_interest_cap'],
+  ['openInterestIncreaseRejected', 'open_interest_cap'],
+  ['iocCancelRejected', 'no_liquidity'],
+  ['marketOrderNoLiquidityRejected', 'no_liquidity'],
+  ['badAloPxRejected', 'post_only'],
+  ['tickRejected', 'price_step'],
+  ['minTradeNtlRejected', 'below_minimum'],
+  ['badTriggerPxRejected', 'trigger_price'],
+  ['insufficientSpotBalanceRejected', 'spot_balance'],
+  ['oracleRejected', 'far_from_oracle'],
+  ['perpMaxPositionRejected', 'position_limit'],
+]);
+
 export function withCancelReason<T extends Pick<UserVenueOrder, 'cancelReason'>>(order: T, venueStatus: string): T {
-  if (venueStatus === 'selfTradeCanceled') return { ...order, cancelReason: 'self_trade' };
-  if (venueStatus === 'scheduledCancel') return { ...order, cancelReason: 'scheduled_cancel' };
-  return venueStatus === 'marginCanceled' || venueStatus === 'perpMarginRejected' ? { ...order, cancelReason: 'margin' } : order;
+  const cancelReason = END_REASONS.get(venueStatus);
+  return cancelReason ? { ...order, cancelReason } : order;
 }
 
 const FIRED = 'Triggered';
