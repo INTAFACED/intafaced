@@ -89,14 +89,12 @@ fn buyback_body(set: &str, recipe: &str) -> Json {
 
 #[test]
 fn buyback_no_key_proven_service_may_post_a_buyback_recipe_and_nothing_books() {
+    // svc-token may post nothing at all, so the ledger refuses it at the door and names the door instead of the recipe.
+    let services = ["svc-trade", "svc-campaigns", "svc-pay", "svc-token"];
     for recipe in BUYBACK {
-        for service in ["svc-trade", "svc-token", "svc-pay"] {
+        for service in services {
             let Some(db) = migrated() else { return };
-            let k = kit(
-                &db,
-                Some(Mode::Dual),
-                &["svc-trade", "svc-token", "svc-pay"],
-            );
+            let k = kit(&db, Some(Mode::Dual), &services);
             buyback_book(&k, "grant", recipe);
             let body = buyback_body("grant", recipe);
             let before = total(&k);
@@ -106,8 +104,13 @@ fn buyback_no_key_proven_service_may_post_a_buyback_recipe_and_nothing_books() {
                 "{recipe} {service}: {}",
                 err.compact()
             );
+            let named = if service == "svc-token" {
+                "may not call post"
+            } else {
+                recipe
+            };
             assert!(
-                s(&err, "message").contains(recipe),
+                s(&err, "message").contains(named),
                 "{recipe} {service}: {}",
                 err.compact()
             );
