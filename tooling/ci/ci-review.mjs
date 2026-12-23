@@ -25,7 +25,9 @@ const bytes = (s) => Buffer.byteLength(s);
 // The diff
 
 export const sectionsOf = (diff) => diff.split(/^(?=diff --git )/m).filter((s) => s.startsWith('diff --git '));
-const pathOf = (section) => /^diff --git a\/.+ b\/(.+)$/m.exec(section)?.[1] ?? 'a file with an unusual name';
+// A name may hold ` b/` itself, so the header counts only when both its halves are the same; a moved file names its new place.
+const pathOf = (section) =>
+  (/^diff --git a\/(.+) b\/\1$/m.exec(section) ?? /^(?:rename|copy) to (.+)$/m.exec(section))?.[1] ?? 'a file with an unusual name';
 const DELETED = /^deleted file mode /m;
 const TEST = /\.(?:test|spec|pw)\.[cm]?[jt]sx?$/;
 const GENERATED = /^packages\/contracts\/procedures[./]/;
@@ -64,18 +66,19 @@ const PICTURE = ['webp', 'png', 'jpg', 'gif'];
 const MAX_PICTURE_BYTES = 1_000_000;
 
 // Of a picture or a font git says only that it differs, so the job says what it is: the file with the same bytes, or its kind and
-// size, and where the reviewer can look at a picture. `mine`: this change's files, path to blob; `main`: main's, blob to path.
-export function showBinaries(sections, { mine, main, read, copy }) {
+// size, and where the reviewer can look at a picture. The bytes are the ones git's own `index` line names, never found by a file's
+// name. `main`: main's files, blob to path.
+export function showBinaries(sections, { main, read, copy }) {
   const seen = new Map();
   return sections.map((section) => {
-    const path = pathOf(section);
-    const blob = mine.get(path);
-    if (!blob || !/^Binary files .+ differ$/m.test(section)) return section;
+    const blob = /^index [0-9a-f]{40}\.\.([0-9a-f]{40})(?: \d+)?$/m.exec(section)?.[1];
+    if (!blob || /^0+$/.test(blob) || !/^Binary files .+ differ$/m.test(section)) return section;
     const say = (words) => `${section.trimEnd()}\n[the job read it: ${words}]\n`;
     if (main.has(blob)) return say(`the same bytes as ${main.get(blob)} on the default branch`);
     if (seen.has(blob)) return say(`the same bytes as ${seen.get(blob)} in this change`);
-    seen.set(blob, path);
     const bytes = read(blob);
+    if (!bytes.includes(0)) return section; // text that .gitattributes hides, such as the lockfile
+    seen.set(blob, pathOf(section));
     const kind = kindOf(bytes);
     const is = `${kind ?? 'neither a picture nor a font by its first bytes'}, ${bytes.length} bytes`;
     if (!PICTURE.includes(kind) || bytes.length > MAX_PICTURE_BYTES) return say(`${is}; it can't be looked at`);
@@ -83,17 +86,14 @@ export function showBinaries(sections, { mine, main, read, copy }) {
   });
 }
 
-// The files of the pull request's head and of the checkout, and how their bytes are read and a picture is handed over.
-export function blobsOf(head, { root = ROOT, folder = PICTURES } = {}) {
+// The files of the checkout, and how bytes are read and a picture is handed over.
+export function blobsOf({ root = ROOT, folder = PICTURES } = {}) {
   const git = (...args) => execFileSync('git', args, { cwd: root, maxBuffer: 512 << 20 });
-  const list = (ref) =>
-    String(git('ls-tree', '-r', '-z', ref))
-      .split('\0')
-      .filter(Boolean)
-      .map((line) => [line.slice(line.indexOf('\t') + 1), line.split(/\s/, 3)[2]]);
+  const files = String(git('ls-tree', '-r', '-z', 'HEAD'))
+    .split('\0')
+    .filter(Boolean);
   return {
-    mine: new Map(list(head)),
-    main: new Map(list('HEAD').map(([path, blob]) => [blob, path])),
+    main: new Map(files.map((line) => [line.split(/\s/, 3)[2], line.slice(line.indexOf('\t') + 1)])),
     read: (blob) => git('cat-file', 'blob', blob),
     copy: (file, bytes) => {
       mkdirSync(folder, { recursive: true });
@@ -403,7 +403,7 @@ async function review(dir) {
   const git = (args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 512 << 20 });
   git(['fetch', '--quiet', '--no-tags', 'origin', head]);
   const base = git(['merge-base', 'HEAD', head]).trim();
-  const diff = git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', base, head]);
+  const diff = git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--full-index', base, head]);
   if (!diff.trim()) throw new Error('the diff is empty: there is nothing to review');
   const decide = (verdict, note) => {
     mkdirSync(dir, { recursive: true });
@@ -418,7 +418,7 @@ async function review(dir) {
   const before = await passedBefore(repo, name).catch((e) => void console.log(`no earlier PASS is known: ${e.message}`));
   if (before) return decide({ verdict: 'PASS', findings: [`note: this same diff already passed (${before})`], cleared: [] }, 'carried');
 
-  const folded = showBinaries(sectionsOf(diff).map(foldSection), blobsOf(head)).join('');
+  const folded = showBinaries(sectionsOf(diff).map(foldSection), blobsOf()).join('');
   const parts = splitDiff(folded);
   if (parts.length > MAX_PARTS)
     return decide(
