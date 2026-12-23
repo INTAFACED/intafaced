@@ -74,10 +74,10 @@ describe('one action at a time may change a position on a market', () => {
       return (await door.submit(kit.principal, actionKey, await kit.sign(prepared))).outcome;
     };
     const signedLate = await kit.prepare(tab, market('order:once:late', 'buy', '0.2'), { reviewedAt });
-    kit.setClock(kit.clock + 60_000);
+    kit.setClock(kit.clock + 15_000);
     expect(await press(otherTab, market('order:once:first', 'buy', '0.2'))).toMatchObject({ accepted: true });
 
-    kit.setClock(kit.clock + 60_000);
+    kit.setClock(kit.clock + 1_000);
     await expect(press(tab, market('order:once:second', 'buy', '0.2', { price: a('3050') }))).rejects.toMatchObject(SAME);
     await expect(tab.submit(kit.principal, signedLate.actionKey, await kit.sign(signedLate.prepared))).rejects.toMatchObject(SAME);
     expect(await kit.positions()).toEqual([`long ${a('1.2')}`]);
