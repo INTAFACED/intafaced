@@ -10,6 +10,7 @@ import { DeskSearchKey } from './products/desk/DeskSearchKey';
 import { shellCopy } from './shell-copy';
 import { currentPreferences } from '../shared/preferences';
 import { useEventListener, useWhenSet } from '../shared/outside';
+import { movedOn } from '../shared/asked-now';
 import { openSearch, useSearchBox } from '../shared/search-entry';
 
 const Finder = lazyPart(() => import('./Finder'), STAY_ON_PAGE);
@@ -92,6 +93,7 @@ export function TopSearch({
       setKind('all');
       if (!query.trim()) setActive(0);
       typedEarly.current = false;
+      movedOn();
       setOpenedWith(query.trim());
       retryFailedRooms();
     }

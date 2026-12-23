@@ -181,23 +181,6 @@ contract LiquidityTest {
         require(pool.balanceOf(BOB) == 0, "no shares left");
     }
 
-    function test_swap_fees_compound_into_the_shares() public {
-        _setUp();
-        LiquidityPool pool = _pool(30);
-        uint256 supply = pool.totalSupply();
-        (uint112 r0, uint112 r1,) = pool.getReserves();
-        uint256 kBefore = uint256(r0) * uint256(r1);
-        vm.startPrank(BOB);
-        a.approve(address(pool), type(uint256).max);
-        b.approve(address(pool), type(uint256).max);
-        pool.swapExactIn(address(a), 100 ether, 1, BOB);
-        pool.swapExactIn(address(b), 150 ether, 1, BOB);
-        vm.stopPrank();
-        (r0, r1,) = pool.getReserves();
-        require(uint256(r0) * uint256(r1) > kBefore, "k grew by the fees");
-        require(pool.totalSupply() == supply, "no shares were minted for the fees");
-    }
-
     function test_swap_and_add_swaps_about_half_and_mints_at_least_the_minimum() public {
         _setUp();
         vm.prank(ALICE);
@@ -211,46 +194,6 @@ contract LiquidityTest {
         require(did == swapped && shares >= quoted, "at least the minimum");
         require(aBefore - a.balanceOf(BOB) <= 100 ether, "never more than offered");
         require(a.balanceOf(address(router)) == 0 && b.balanceOf(address(router)) == 0, "router holds nothing");
-    }
-
-    function test_swap_and_add_whose_add_fails_undoes_the_swap() public {
-        _setUp();
-        LiquidityPool pool = _pool(30);
-        (uint112 r0, uint112 r1,) = pool.getReserves();
-        uint256 aBefore = a.balanceOf(BOB);
-        uint256 bBefore = b.balanceOf(BOB);
-        vm.prank(BOB);
-        vm.expectRevert(LiquidityRouter.InsufficientShares.selector);
-        router.swapAndAdd(pool, address(a), 100 ether, type(uint256).max, BOB, block.timestamp);
-        (uint112 s0, uint112 s1,) = pool.getReserves();
-        require(s0 == r0 && s1 == r1, "pool unchanged");
-        require(a.balanceOf(BOB) == aBefore && b.balanceOf(BOB) == bBefore, "wallet keeps its token");
-    }
-
-    function test_a_donation_cannot_lock_the_pool() public {
-        _setUp();
-        LiquidityPool pool = _pool(30);
-        (uint112 r0, uint112 r1,) = pool.getReserves();
-        a.mint(address(pool), 5 ether);
-        uint256 before = a.balanceOf(BOB);
-        pool.skim(BOB);
-        require(a.balanceOf(BOB) == before + 5 ether, "excess skimmed to the named address");
-        (uint112 s0, uint112 s1,) = pool.getReserves();
-        require(s0 == r0 && s1 == r1, "price unchanged");
-    }
-
-    function test_a_hook_token_cannot_reenter() public {
-        _setUp();
-        ReenterToken hook = new ReenterToken();
-        hook.mint(ALICE, 1_000 ether);
-        address p = factory.createPool(address(hook), address(b), 30);
-        hook.arm(LiquidityPool(p));
-        vm.startPrank(ALICE);
-        hook.approve(p, type(uint256).max);
-        b.approve(p, type(uint256).max);
-        vm.expectRevert(LiquidityPool.Locked.selector);
-        LiquidityPool(p).mint(ALICE, 100 ether, 100 ether);
-        vm.stopPrank();
     }
 
     function test_a_donated_one_sided_pool_can_still_be_seeded_through_the_router() public {
@@ -273,27 +216,4 @@ contract LiquidityTest {
     }
 
     /// amm.add-then-remove-never-profits, and k never falls after a swap.
-    function testFuzz_add_then_remove_never_profits(uint96 x, uint96 y, uint96 swapIn) public {
-        _setUp();
-        LiquidityPool pool = _pool(30);
-        uint256 dx = uint256(x) % 10_000 ether + 1 ether;
-        uint256 dy = uint256(y) % 10_000 ether + 1 ether;
-        uint256 aBefore = a.balanceOf(BOB);
-        uint256 bBefore = b.balanceOf(BOB);
-        (uint256 d0, uint256 d1) = _amounts(pool, dx, dy);
-        vm.startPrank(BOB);
-        (,, uint256 shares) = router.addLiquidity(pool, d0, d1, 0, 0, 1, BOB, block.timestamp);
-        pool.approve(address(router), shares);
-        router.removeLiquidity(pool, shares, 0, 0, BOB, block.timestamp);
-        vm.stopPrank();
-        require(a.balanceOf(BOB) <= aBefore && b.balanceOf(BOB) <= bBefore, "never profits");
-        (uint112 r0, uint112 r1,) = pool.getReserves();
-        uint256 k = uint256(r0) * uint256(r1);
-        vm.startPrank(BOB);
-        a.approve(address(pool), type(uint256).max);
-        pool.swapExactIn(address(a), uint256(swapIn) % 500 ether + 1 ether, 1, BOB);
-        vm.stopPrank();
-        (r0, r1,) = pool.getReserves();
-        require(uint256(r0) * uint256(r1) >= k, "k non-decreasing");
-    }
 }

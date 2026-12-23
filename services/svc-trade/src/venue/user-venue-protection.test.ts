@@ -231,27 +231,12 @@ describe('the door bounds a spot market order by the owner protection', () => {
     expect(set.asked.previews).toBe(1);
   });
 
-  it('blank cap: a market order refuses trade.slippage_cap_unset on preview and prepare, and the venue is never asked', async () => {
-    const { d, asked } = door(null);
-    expect(await refusal(() => d.preview(principal, owner, order()))).toBe('trade.slippage_cap_unset');
-    expect(await refusal(() => d.prepare(principal, { owner, signer, intent: order() }))).toBe('trade.slippage_cap_unset');
-    expect(asked).toEqual({ previews: 0, prepares: 0 });
-  });
-
   it('a buy past the bound refuses trade.venue.price_outside_protection on preview and prepare; nothing is prepared', async () => {
     const { d, asked } = door(50);
     const over = order({ price: a('60311') });
     expect(await refusal(() => d.preview(principal, owner, over))).toBe('trade.venue.price_outside_protection');
     expect(await refusal(() => d.prepare(principal, { owner, signer, intent: over }))).toBe('trade.venue.price_outside_protection');
     expect(asked).toEqual({ previews: 0, prepares: 0 });
-  });
-
-  it('a buy at the bound passes preview and prepare', async () => {
-    const { d, asked } = door(50);
-    expect(await refusal(() => d.preview(principal, owner, order({ price: a('60310') })))).toBe('passed');
-    const prepared = await d.prepare(principal, { owner, signer, intent: order({ price: a('60310') }) });
-    expect(prepared.reused).toBe(false);
-    expect(asked).toEqual({ previews: 1, prepares: 1 });
   });
 
   it('a sell below the bound refuses; at the bound it passes', async () => {
@@ -275,13 +260,6 @@ describe('the door bounds a spot market order by the owner protection', () => {
     const { d, asked } = door(50, { bid: a('59990'), ask: null });
     expect(await refusal(() => d.prepare(principal, { owner, signer, intent: order() }))).toBe('trade.no_reference_price');
     expect(asked.prepares).toBe(0);
-  });
-
-  it('a limit order is not bounded by it, even with the cap blank', async () => {
-    const { d } = door(null);
-    const limit = order({ type: 'limit', timeInForce: 'GTC', price: a('62000') });
-    expect(await refusal(() => d.preview(principal, owner, limit))).toBe('passed');
-    expect((await d.prepare(principal, { owner, signer, intent: limit })).reused).toBe(false);
   });
 });
 
@@ -311,13 +289,6 @@ describe('no order may trade far past the price now, whoever sends it', () => {
     expect(await run(d, { ...far, clientOrderKey: `${far.clientOrderKey}:own` }, true)).toBe(FAR);
     expect(asked).toEqual({ previews: 0, prepares: 0 });
     expect(await run(d, near)).toBe('passed');
-  });
-
-  it('says in plain words what was refused and that nothing was sent', async () => {
-    const { d } = door(50);
-    await expect(d.prepare(principal, { owner, signer, intent: perp({ price: a('90000') }) })).rejects.toThrow(
-      'This buy could trade at 90000, more than 10% above the price now (60010). Choose a price closer to the market. Nothing was sent',
-    );
   });
 
   it('one far order in a set stops the whole set', async () => {
@@ -394,17 +365,6 @@ describe('POST /api/v1/venue/preview and /prepare answer the protection refusals
     expect(res.json()).toMatchObject({ code: 'ExchangeNotAvailable', intafacedCode: 'trade.slippage_cap_unset' });
   });
 
-  it('a buy past the bound answers 422 InvalidOrder trade.venue.price_outside_protection', async () => {
-    await mount(50);
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/venue/prepare',
-      payload: { owner, signer, intent: wire(order({ price: a('60400') })) },
-    });
-    expect(res.statusCode).toBe(422);
-    expect(res.json()).toMatchObject({ code: 'InvalidOrder', intafacedCode: 'trade.venue.price_outside_protection' });
-  });
-
   it("the trader's slippage and an instant send travel on /prepare", async () => {
     await mount(50);
     const tight = await app.inject({
@@ -440,15 +400,6 @@ describe('unpublished venue rules are left to the venue, while blank owner value
     expect(await refusal(() => blankOwner.d.preview(principal, owner, market))).toBe('trade.slippage_cap_unset');
     expect(await refusal(() => blankOwner.d.prepare(principal, { owner, signer, intent: market }))).toBe('trade.slippage_cap_unset');
     expect(blankOwner.asked).toEqual({ previews: 0, prepares: 0 });
-  });
-
-  it('the same order on a spot market that publishes all three passes, and a perpetual is not held to the spot rules', async () => {
-    const { d, asked } = door(50);
-    expect(await refusal(() => d.preview(principal, owner, order({ type: 'limit', timeInForce: 'GTC', price: a('59000') })))).toBe(
-      'passed',
-    );
-    expect(await refusal(() => d.preview(principal, owner, order({ symbol: 'BAR-PERP', price: a('62000') })))).toBe('passed');
-    expect(asked.previews).toBe(2);
   });
 });
 

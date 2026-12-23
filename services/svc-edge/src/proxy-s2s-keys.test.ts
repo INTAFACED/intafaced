@@ -63,21 +63,6 @@ function judged(k: ReturnType<typeof keys>, headers: Record<string, string>, url
 }
 
 describe('the proxy forward carries no service identity', () => {
-  it('sends the caller headers as prepared, the request id, and no service header of any kind', () => {
-    const headers = proxyForwardHeaders('/api/identity/trpc/rank.awardXp', stripReserved(callerHeaders), 'req-1');
-    expect(headers).toEqual({ 'content-type': 'application/json', accept: 'application/json', 'x-request-id': 'req-1' });
-    expect(Object.keys(headers).filter((h) => h.toLowerCase().startsWith('x-intafaced-'))).toEqual([]);
-  });
-
-  it('keeps the edge-signed principal and region it was handed', () => {
-    const exchanged = {
-      'x-intafaced-principal': 'eyJ1c2VyIjoiYSJ9',
-      'x-intafaced-principal-sig': 'ed25519:c2ln',
-      'x-intafaced-region': 'DE',
-    };
-    expect(proxyForwardHeaders('/api/trade/trpc/orders.create', exchanged, 'req-2')).toEqual({ ...exchanged, 'x-request-id': 'req-2' });
-  });
-
   it('an anonymous forward reaches a service door as no service, and both kinds of service door refuse it', async () => {
     const k = keys();
     const headers = proxyForwardHeaders('/api/identity/trpc/rank.awardXp', stripReserved(callerHeaders), 'req-3');

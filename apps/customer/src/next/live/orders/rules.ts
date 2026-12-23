@@ -1,6 +1,7 @@
 import { add, compare, dec, decOrNull, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import {
   canonical,
+  centsUp,
   clampToBand,
   closeMarketPrice,
   closingSide,
@@ -123,8 +124,6 @@ const onlyCancels = ({ market, status }: Facts): boolean =>
 function notYet(draft: Open): string | null {
   if (draft.when !== undefined) return "An order that waits for a price isn't possible here yet.";
   if (draft.closesOnly) return 'To make a position smaller, close a part of it.';
-  if (draft.size.in === 'free')
-    return "A share of what is free isn't possible here yet. Set the size in coins, by its value or by what it may lose.";
   if (draft.lasts !== undefined && draft.lasts !== 'rests' && draft.lasts !== 'maker only')
     return 'An order rests here until it fills or you cancel it. Nothing else is possible here yet.';
   return null;
@@ -172,8 +171,73 @@ function feesPerUnit(at: { entry: string; stop: string; inBps: string | null; ou
   return add(times(dec(at.entry)!, share(at.inBps)), times(dec(at.stop)!, share(at.outBps)));
 }
 
+/** What stops an order only because it is too big. */
+const tooBig = (code: string): boolean => ['next.margin_short', 'trade.venue.order_above_venue_max', PAST_END].includes(code);
+
+/**
+ * The most that fits now, in whole steps of the market. Every size is judged by the rules of the order itself, so this one is never refused
+ * for being too big. It leaves room for the fee and for the worst price: filled there, the exchange takes the margin at the price of now
+ * and counts what the order has lost already. `none`: not even the smallest order fits, and that one is given, so its own words say why.
+ * Null: it can't be worked out.
+ */
+function mostThatFits(draft: Open, f: Facts): { steps: bigint; step: Scaled; none: boolean } | null {
+  const { market, best } = f;
+  const side = draft.side === 'long' ? 'buy' : 'sell';
+  const tried = (steps: bigint) => judgeSized({ ...draft, size: { in: 'base', amount: str(steps * step) } }, f, null);
+  const [free, step] = [dec(f.summary?.free), dec(market.lotSize) ?? ZERO];
+  const leverage = leverageFor(draft, f).leverage?.leverageBps;
+  if (free === null || step <= ZERO || !leverage) return null;
+  const worst = draft.kind === 'market' ? tried(1n).preview.worst : draft.price;
+  const at = dec(worst) ?? ZERO;
+  if (at <= ZERO) return null;
+  const now = dec(market.mark.known ? market.mark.value : null) ?? at;
+  const rests = draft.kind === 'limit' && limitRests(side, 'GTC', worst!, (side === 'buy' ? best?.ask : best?.bid) ?? str(now));
+  const paidAt = rests ? at : now;
+  const behind = rests ? ZERO : side === 'buy' ? sub(at, now) : sub(now, at);
+  let unread = false;
+  const fits = (steps: bigint): boolean => {
+    const { problems, preview } = tried(steps);
+    if (preview.size === null) return true;
+    if (problems.some(({ code }) => tooBig(code))) return false;
+    const [margin, fee] = [dec(preview.margin), dec(preview.fee)];
+    unread ||= margin === null || fee === null;
+    if (margin === null || fee === null) return false;
+    const lost = behind > ZERO ? times(behind, steps * step) : ZERO;
+    return sumOf([(margin * paidAt) / at + 1n, fee, lost]) <= free;
+  };
+  // Every rule is harder on a bigger order, so halving finds the last one that fits.
+  let low = 0n;
+  let high = free > ZERO ? (free * BigInt(leverage)) / 10_000n / (times(at, step) || 1n) + 1n : 0n;
+  while (high > low) {
+    const middle = (low + high + 1n) / 2n;
+    if (fits(middle)) low = middle;
+    else high = middle - 1n;
+  }
+  if (unread) return null;
+  const none = tried(low).preview.size === null && tried(low + 1n).problems.some(({ code }) => tooBig(code));
+  return { steps: none ? low + 1n : low, step, none };
+}
+
 /** Every rule for a new order, in the order a person can fix them. Pure: the same facts give the same answer. */
 export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Judged<OpenOrder> {
+  if (draft.size.in !== 'free') return judgeSized(draft, f, depth);
+  const share = dec(draft.size.amount) ?? ZERO;
+  const good = share > ZERO && share <= SCALE;
+  const most = good ? mostThatFits(draft, f) : null;
+  const steps = most ? (most.none ? most.steps : (most.steps * share) / SCALE) : 0n;
+  const judged = judgeSized({ ...draft, size: { in: 'base', amount: most ? str(steps * most.step) : '0' } }, f, depth);
+  if (steps > 0n) return judged;
+  const why = !good
+    ? { code: 'next.size_share', words: 'Say how much of what fits you want to use, up to all of it.' }
+    : most
+      ? { code: 'next.nothing_fits', words: `You have too little free for this in ${coinOf(f.market.symbol)}.` }
+      : { code: 'next.most_unread', words: "How much fits can't be worked out right now. Set the size in coins or by its value." };
+  const problems = judged.problems.map((one) => (one.code === 'next.size_missing' ? { ...one, ...why } : one));
+  return { problems, order: null, preview: { ...judged.preview, problems } };
+}
+
+/** The same, for a size that says how big it is by itself. */
+function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrder> {
   const { market, best, status, summary } = f;
   const coin = coinOf(market.symbol);
   const quote = market.quoteAsset;
@@ -398,12 +462,14 @@ export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Ju
   // A price can't fall to nothing: a liquidation at zero or below is one that never comes.
   const never = figures?.liquidationGap === 'none' || (reached !== null && (dec(reached) ?? ZERO) <= ZERO);
   const liquidation = never ? null : reached;
-  if (stop && liquidation !== null && stopPastLiquidation({ side, stop, liquidation, reduceOnly: false }))
-    stops('stop', PAST_END, pastEnd(liquidation));
   const fee = figures?.fee ?? null;
   const cost = figures?.margin ? sumDecimals([figures.margin, fee ?? '0']) : null;
   const missing = marginShortfall({ reduceOnly: false, side, size, position: held ?? undefined, cost, free: summary?.free ?? null });
-  if (missing) stops('size', 'next.margin_short', `You need ${shown(missing)} ${quote} more in your trading account for this size.`);
+  // With too little money for it there is no trade, so no place where the exchange would close it either: that sum isn't said then.
+  if (missing)
+    stops('size', 'next.margin_short', `You need ${shown(centsUp(missing))} ${quote} more in your trading account for this size.`);
+  else if (stop && liquidation !== null && stopPastLiquidation({ side, stop, liquidation, reduceOnly: false }))
+    stops('stop', PAST_END, pastEnd(liquidation));
 
   const basis = {
     side,

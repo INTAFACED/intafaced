@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { marketName } from '../../../../data';
 import type { DeskAsk } from '../../../../shared/desk-ask';
@@ -47,7 +47,11 @@ export function PositionAsked({
   if (!found && now) setFound(now);
   useWhenSet(account.positions.data, (read) => endLostClosesOfGone(owner, read.value));
   const position = found ?? now;
-  const market = perps.find((one) => one.symbol === ask.symbol) ?? null;
+  const listed = perps.find((one) => one.symbol === ask.symbol) ?? null;
+  const known = useRef(listed);
+  if (listed) known.current = listed;
+  /** A market that leaves the list for a moment stays here without its price, so that what was asked is not opened a second time. */
+  const market = listed ?? (known.current && { ...known.current, mark: { known: false as const } });
   const venueName = status.venue.displayName;
   const rest = useKeyboardRest();
   if (!position || (ask.kind !== 'close' && !market))
@@ -128,7 +132,7 @@ export function PositionAsked({
       position={position}
       old={old}
       figuresAsOf={data?.asOf ?? null}
-      market={market}
+      market={listed}
       owner={owner}
       run={run}
       closeSlippageBps={status.closeSlippageBps ?? null}

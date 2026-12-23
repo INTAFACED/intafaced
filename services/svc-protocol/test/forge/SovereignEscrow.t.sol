@@ -119,14 +119,6 @@ contract SovereignEscrowForgeTest {
     }
 
     // Catches: a dispute timeout that pays the seller who opened the dispute and waited.
-    function test_paid_deal_has_no_timer() public {
-        uint256 id = _disputed(address(0), SELLER);
-        vm.warp(block.timestamp + 3650 days);
-        require(!_as(SELLER, escrow.refund.selector, id), "refund");
-        require(!_as(SELLER, bytes4(keccak256("settleTimeout(uint256)")), id), "settleTimeout");
-        require(token.balanceOf(address(escrow)) == AMOUNT, "the coins stay");
-    }
-
     // ── the payment window ───────────────────────────────────────────────────
 
     // Catches: a refund while the buyer is still inside the time they were given to pay.

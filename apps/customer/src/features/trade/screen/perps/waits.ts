@@ -1,7 +1,9 @@
+import { useRef } from 'react';
 import type { WaitPlan } from '@intafaced/contracts/alert-wait';
 import { useToastIfAny } from '@intafaced/ui/lit';
 import { useLocation, navigate } from '../../../../app/location';
 import { num } from '../../../../data/figures';
+import { askedNow } from '../../../../shared/asked-now';
 import { askDesk, type DeskAsk } from '../../../../shared/desk-ask';
 import { useWhenSet } from '../../../../shared/outside';
 import { stamp } from '../../../../shared/time';
@@ -70,12 +72,16 @@ export function useWaitInAddress(owner: string | null): void {
   const asked = new URLSearchParams(here.split('?')[1] ?? '').get('wait');
   const key = owner && userId && asked ? `wait-asked:${userId}:${asked}` : null;
   const read = useVenueRead((signal) => listAlerts(api, signal), key, READ_AGAIN_MS);
+  const wanted = useRef<() => boolean>(() => true);
+  useWhenSet(asked, () => {
+    wanted.current = askedNow();
+  });
   useWhenSet(read.data, ({ items }) => {
     const { pathname, search, hash } = window.location;
     const kept = new URLSearchParams(search);
     kept.delete('wait');
     navigate(`${pathname}${kept.size ? `?${kept}` : ''}${hash}`, true);
-    open(items.find((row) => row.id === asked));
+    if (wanted.current()) open(items.find((row) => row.id === asked));
   });
   useWhenSet(read.failure ? asked : null, () => void toast?.add({ title: t('Not read') }));
   useWhenSet(userId === null && !restoring && !restoreFailed ? asked : null, () => void toast?.add({ title: t('Signed out') }));

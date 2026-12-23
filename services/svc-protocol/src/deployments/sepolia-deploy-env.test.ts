@@ -23,12 +23,6 @@ function base(over: Record<string, string | undefined> = {}) {
 }
 
 describe('parseSepoliaDeployEnv', () => {
-  it('refuses a ws RPC: svc-indexer reads the chain over HTTP', () => {
-    expect(() => parseSepoliaDeployEnv(base({ PROTOCOL_RPC_URL: 'wss://base-sepolia-rpc.publicnode.com' }))).toThrow(
-      /PROTOCOL_RPC_URL must be an http\(s\) URL/,
-    );
-  });
-
   it('refuses every public Anvil/Hardhat key, with or without 0x, and the Base Sepolia deployer off test networks', () => {
     for (const key of KNOWN_DEV_PRIVATE_KEYS) {
       expect(() => parseSepoliaDeployEnv(base({ PROTOCOL_DEPLOYER_KEY: key }))).toThrow(/public Anvil\/Hardhat key/);

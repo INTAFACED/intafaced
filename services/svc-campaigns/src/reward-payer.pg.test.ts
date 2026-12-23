@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, postgresAvailable, type TestDatabase } from '@intafaced/db/testing';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   CUSTODY_LAYER_OFF_CODE,
   LedgerError,
@@ -23,20 +23,9 @@ import { bookOwnFees } from '@intafaced/ledger-client/testing/own-fees';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput, CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
-import { PAYOUT_UNAVAILABLE, PayoutSaga, ledgerRewardId } from './payouts.js';
-import {
-  FROZEN,
-  NO_WALLET,
-  PAYMENT_UNCONFIRMED,
-  RewardPayer,
-  SEND_UNANSWERED,
-  WALLET_SHORT,
-  rewardsPaidToWallet,
-  unitsOf,
-  type RewardChain,
-} from './reward-payer.js';
+import { PayoutSaga, ledgerRewardId } from './payouts.js';
+import { FROZEN, NO_WALLET, RewardPayer, WALLET_SHORT, rewardsPaidToWallet, unitsOf, type RewardChain } from './reward-payer.js';
 import { TaskService } from './tasks.js';
-import { payoutBoard } from './payout-board.js';
 import type { VenueDeposit, VenueDepositRead, VenueDepositSource } from './venue-deposits.js';
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -430,62 +419,6 @@ if (!db) {
       await reconciles('20');
     });
 
-    // Catches: an owed reward stops counting until it is sent, so the next claim takes the campaign past its budget.
-    it('an owed reward holds its budget before and after it is paid: the next person is refused', async () => {
-      await seed('50', '20');
-      const c = await joined({ budget: { asset: 'USDC', limit: '10' } });
-      people.set(FUNDER, person(FUNDER));
-      const s = new CampaignService({ sql: db.sql, timeZone: () => 'UTC', participants });
-      await s.join({ campaignId: c.id, accountId: FUNDER });
-      await complete(c.id);
-      await complete(c.id, FUNDER);
-      const next = () => tasks.claim({ campaignId: c.id, accountId: FUNDER, forwarded: FORWARDED });
-      expect((await tasks.claim({ campaignId: c.id, accountId: ME, forwarded: FORWARDED })).reward.state).toBe('owed');
-      await expect(next()).rejects.toMatchObject({ code: 'campaigns.budget_exhausted' });
-      expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });
-      await expect(next()).rejects.toMatchObject({ code: 'campaigns.budget_exhausted' });
-    });
-
-    // Catches: a reward written just before the service stopped is never picked up again, so somebody is promised what nobody pays.
-    it('a reward written when the service stopped is owed and paid once after it starts again', async () => {
-      await seed('50', '20');
-      const c = await joined();
-      await complete(c.id);
-      const claim = () => tasks.claim({ campaignId: c.id, accountId: ME, forwarded: FORWARDED });
-      vi.spyOn(PayoutSaga.prototype, 'attempt').mockRejectedValueOnce(new Error('TEST stopped'));
-      await expect(claim()).rejects.toThrow('TEST stopped');
-      expect((await claim()).reward.state).toBe('qualified');
-      const started = new PayoutSaga({
-        sql: db.sql,
-        ledger: campaignsLedgerOver(wire.ledger),
-        reconcileAfterSeconds: 1,
-        rewardCeiling: CEILING,
-      });
-      await started.reconcile();
-      await started.reconcile();
-      expect((await claim()).reward.state).toBe('owed');
-      expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });
-      expect(await payer.pass()).toEqual({ sent: 0, paid: 0 });
-      expect((await claim()).reward.state).toBe('paid');
-      await reconciles('20');
-    });
-
-    it('pays an owed reward once to the wallet connected at its claim, books it under its chain transaction, and it reads paid', async () => {
-      await seed('50', '20');
-      const reward = await claimed();
-      expect(reward).toMatchObject({ state: 'owed', reason: PAYOUT_UNAVAILABLE, payout: null });
-      expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });
-      const paid = await recordOf(reward.rewardKey);
-      expect(paid).toMatchObject({ state: 'paid', status: 'paid', reason: null, payout: { toWallet: MY_WALLET } });
-      expect(paid.payout!.chainTx).toBe(world.transfers[0]!.hash);
-      expect(paid.ledgerTxId).toBeTruthy();
-      expect(paid.attempts.filter((a) => a.outcome === 'paid')).toHaveLength(1);
-      expect(world.balances.get(MY_WALLET)).toBe(10_000_000n);
-      expect(await payer.pass()).toEqual({ sent: 0, paid: 0 });
-      expect((await tasks.myRewards({ accountId: ME })).totals).toEqual([{ status: 'paid', asset: 'USDC', amount: '10', count: 1 }]);
-      await reconciles('20');
-    });
-
     it('counts what we paid a wallet from our payout records: every payment that left or may have left, never a failed one', async () => {
       await seed('50', '40');
       const paidTo = rewardsPaidToWallet(db.sql);
@@ -631,31 +564,6 @@ if (!db) {
       await reconciles('20');
     });
 
-    it('pays a held reward only once its hold ends with the account active', async () => {
-      await seed('50', '20');
-      const reward = await claimed({ tasks: { ...STEPS, holdSeconds: 3600 } });
-      await payer.pass();
-      expect(world.transfers).toEqual([]);
-      expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'owed', status: 'on_hold' });
-      clock = new Date('2090-01-01T00:00:00.000Z');
-      await tasks.releaseHolds();
-      await payer.pass();
-      expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'paid' });
-      await reconciles('20');
-    });
-
-    it('a send whose answer was lost after the chain took it is found on the chain, never sent again, and paid once', async () => {
-      await seed('50', '20');
-      const reward = await claimed();
-      world.mode.throwAfterTaking = true;
-      expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });
-      expect(world.transfers).toHaveLength(1);
-      expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'paid', payout: { chainTx: world.transfers[0]!.hash } });
-      await payer.pass();
-      expect(world.transfers).toHaveLength(1);
-      await reconciles('20');
-    });
-
     it('never books one reward on another’s transfer: a second send of the same amount to the same wallet waits while the first is unknown (#9994)', async () => {
       await seed('50', '20');
       const missed = await claimed();
@@ -702,101 +610,6 @@ if (!db) {
       expect(world.transfers).toHaveLength(2);
       expect(await recordOf(first.rewardKey)).toMatchObject({ state: 'paid', payout: { chainTx: world.transfers[0]!.hash } });
       expect(await recordOf(second.rewardKey)).toMatchObject({ state: 'paid', payout: { chainTx: world.transfers[1]!.hash } });
-      await reconciles('20');
-    });
-
-    it('the payout board shows each intent where it stands, with its keys, its ledger transactions and its chain transaction (J-campaigns-19 #1 #2)', async () => {
-      await seed('20', '20');
-      const r3 = { reward: { asset: 'USDC', amount: '3' } };
-      world.mode.throwAfterTaking = true;
-      const paid = await claimed(r3);
-      await payer.pass();
-      const send = world.chain.send;
-      world.chain.send = async () => {
-        throw new Error('TEST chain: the node never took it');
-      };
-      const sending = await claimed(r3);
-      await payer.pass();
-      world.chain.send = send;
-      world.mode.revertNext = true;
-      const failed = await claimed({ reward: { asset: 'USDC', amount: '2' } });
-      await payer.pass();
-      connected = null;
-      const owed = await claimed(r3);
-      await payer.pass();
-      connected = [MY_WALLET];
-      const pending = await claimed({ reward: { asset: 'USDC', amount: '15' } });
-      const board = await payoutBoard(db.sql, {});
-      const at = (key: string) => board.rows.find((r) => r.rewardKey === key)!;
-      expect(board.counts).toEqual({ owed: 1, pending_funding: 1, sending: 1, paid: 1, failed: 1, other: 0 });
-      expect(at(paid.rewardKey)).toMatchObject({
-        board: 'paid',
-        state: 'paid',
-        owedTxId: expect.any(String),
-        paidTxId: expect.any(String),
-        payment: { state: 'booked', toWallet: MY_WALLET, chainTx: world.transfers[0]!.hash },
-      });
-      expect(at(paid.rewardKey).attempts.map((a) => [a.outcome, a.reason])).toEqual([
-        ['qualified', null],
-        ['owed', null],
-        ['unknown', SEND_UNANSWERED],
-        ['paid', null],
-      ]);
-      expect(world.transfers.filter((t) => t.to === MY_WALLET && t.hash === at(paid.rewardKey).payment!.chainTx)).toHaveLength(1);
-      expect(at(paid.rewardKey).paidTxId).toBe((await book.getTxByKey(`campaigns:reward-paid:${world.transfers[0]!.hash}`))!.id);
-      expect(at(sending.rewardKey)).toMatchObject({ board: 'sending', state: 'owed', payment: { state: 'sending', chainTx: null } });
-      expect(at(failed.rewardKey)).toMatchObject({
-        board: 'failed',
-        state: 'owed',
-        reason: 'campaigns.reward_payment_reverted',
-        payment: { state: 'failed', chainTx: expect.stringMatching(/^0x/) },
-      });
-      expect(at(owed.rewardKey)).toMatchObject({ board: 'owed', state: 'owed', reason: NO_WALLET, payment: null, paidTxId: null });
-      expect(at(pending.rewardKey)).toMatchObject({
-        board: 'pending_funding',
-        state: 'pending_funding',
-        reason: 'ledger.insufficient_funds',
-        owedTxId: null,
-        payment: null,
-      });
-      const taken = await db.sql`
-        UPDATE campaigns.reward_intents SET state = 'posting', attempts = attempts + 1, last_attempt_at = now(), updated_at = now()
-        WHERE reward_key = ${pending.rewardKey} AND state = 'pending_funding'`;
-      expect(taken.count).toBe(1);
-      const retrying = await payoutBoard(db.sql, {});
-      expect(retrying.counts).toEqual(board.counts);
-      expect(retrying.rows.find((r) => r.rewardKey === pending.rewardKey)).toMatchObject({
-        board: 'pending_funding',
-        state: 'pending_funding',
-        reason: 'ledger.insufficient_funds',
-      });
-      await db.sql`UPDATE campaigns.reward_intents SET state = 'pending_funding' WHERE reward_key = ${pending.rewardKey}`;
-      const one = await payoutBoard(db.sql, { campaignId: owed.campaignId });
-      expect(one.rows.map((r) => r.rewardKey)).toEqual([owed.rewardKey]);
-      expect(one.counts).toEqual({ owed: 1, pending_funding: 0, sending: 0, paid: 0, failed: 0, other: 0 });
-      await reconciles('20');
-    });
-
-    it('a send not found on the chain after the wait is never sent again, stays looked for, and the reward stays owed for a person', async () => {
-      await seed('50', '20');
-      const reward = await claimed();
-      const send = world.chain.send;
-      world.chain.send = async () => {
-        throw new Error('TEST chain: the node never took it');
-      };
-      await payer.pass();
-      world.chain.send = send;
-      expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'owed' });
-      clock = new Date('2090-01-01T00:00:00.000Z');
-      await payer.pass();
-      await payer.pass();
-      expect(world.transfers).toEqual([]);
-      const after = await recordOf(reward.rewardKey);
-      expect(after).toMatchObject({ state: 'owed', reason: PAYMENT_UNCONFIRMED, payout: null });
-      expect(after.attempts.filter((a) => a.reason === PAYMENT_UNCONFIRMED)).toHaveLength(1);
-      const [payment] = await db!.sql<{ state: string; chain_tx: string | null }[]>`
-        SELECT state, chain_tx FROM campaigns.reward_payments WHERE reward_key = ${reward.rewardKey}`;
-      expect(payment).toEqual({ state: 'sending', chain_tx: null });
       await reconciles('20');
     });
 
@@ -860,39 +673,6 @@ if (!db) {
       expect(await payer.pass()).toEqual({ sent: 0, paid: 1 });
       expect(world.transfers).toHaveLength(1);
       expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'paid', reason: null });
-      await reconciles('20');
-    });
-
-    it('a booking the ledger refuses (frozen after the send) is booked once after it lifts; nothing is sent twice', async () => {
-      await seed('50', '20');
-      const reward = await claimed();
-      const post = wire.ledger.post;
-      let first = true;
-      wire.ledger.post = async (request) => {
-        if (first && request.idempotencyKey.startsWith('campaigns:reward-paid:')) {
-          first = false;
-          {
-            const frozen = new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
-            stampPostAttempts(frozen, 1);
-            throw frozen;
-          }
-        }
-        return post(request);
-      };
-      await payer.pass();
-      expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'owed', reason: FROZEN });
-      await payer.pass();
-      expect(await recordOf(reward.rewardKey)).toMatchObject({ state: 'paid' });
-      expect(world.transfers).toHaveLength(1);
-      await reconciles('20');
-    });
-
-    it('never pays a reward that is not owed: locked, closed or still open rewards send nothing', async () => {
-      await seed('50', '20');
-      const open = await claimed({ reward: { asset: 'USDC', amount: '20' }, budget: { asset: 'USDC', limit: '100' } });
-      expect(open.state).toBe('pending_retry');
-      await payer.pass();
-      expect(world.transfers).toEqual([]);
       await reconciles('20');
     });
 

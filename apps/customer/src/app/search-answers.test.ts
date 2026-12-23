@@ -123,6 +123,29 @@ describe('what the command window offers for a sentence', () => {
     expect(every.rows.map((row) => row.label)).toEqual(['Close your Bitcoin long', 'Close your Ethereum short']);
   });
 
+  // Catches: “close btc short” that offers to close a long, or a stop put on it.
+  it.each([
+    ['close btc short', 'You have no Bitcoin short. Your Bitcoin position is a long.'],
+    ['close half my eth long', 'You have no Ethereum long. Your Ethereum position is a short.'],
+    ['stop btc short 45000', 'You have no Bitcoin short. Your Bitcoin position is a long.'],
+    ['protect my long eth', 'You have no Ethereum long. Your Ethereum position is a short.'],
+    ['if btc hits 44k, close my btc short', 'You have no Bitcoin short. Your Bitcoin position is a long.'],
+  ])('offers nothing for "%s", because the other side is held, and says so', (typed, note) => {
+    expect(ask(typed)).toMatchObject({ rows: [], note });
+  });
+
+  it('offers only the side that was named, when it is held', () => {
+    const account = { ...ACCOUNT, positions: [...ACCOUNT.positions!, position('BTC-PERP', 'short', '1')] };
+    expect(handed('close btc short', { account })).toEqual([{ kind: 'close', symbol: 'BTC-PERP', side: 'short', percent: 100 }]);
+    expect(handed('close my eth short')).toEqual([{ kind: 'close', symbol: 'ETH-PERP', side: 'short', percent: 100 }]);
+    expect(handed('close all short positions')).toEqual([{ kind: 'close', symbol: 'ETH-PERP', side: 'short', percent: 100 }]);
+    expect(handed('protect my long')).toEqual([{ kind: 'stop', symbol: 'BTC-PERP', side: 'long' }]);
+    expect(ask('close my long', { account: { ...ACCOUNT, positions: [position('ETH-PERP', 'short', '3')] } })).toMatchObject({
+      rows: [],
+      note: 'You have no open long.',
+    });
+  });
+
   // Catches: a stop handed over on the side of the price where it would fire at once and close the position.
   it('offers a stop only on the side of the price where it waits', () => {
     const at = (symbol: string, side: 'long' | 'short', markPrice: string) => ({ ...position(symbol, side, '2'), markPrice });

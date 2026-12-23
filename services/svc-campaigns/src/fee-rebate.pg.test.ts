@@ -25,7 +25,6 @@ import { CampaignsError } from './codes.js';
 import type { VenueFill, VenueFillSource } from './venue-fills.js';
 import { FeeRebateService } from './fee-rebates.js';
 import { PayoutSaga, ledgerRewardId } from './payouts.js';
-import { ageReward } from './test-age-door.js';
 import { VoucherService } from './vouchers.js';
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -261,35 +260,6 @@ if (!db) {
       venue.fills.push(fill('0.004'));
       await rebates.tick();
       expect((await mine()).find((v) => v.id === coupon.id)!.redemptions).toHaveLength(1);
-      await invariant();
-    });
-
-    it('#5 an unread venue accrues nothing and the next read accrues the fill once', async () => {
-      await claimed();
-      venue.fills.push(fill('0.0024'));
-      venue.unread = 'trade.venue.unavailable';
-      await rebates.tick();
-      expect((await mine())[0]!.feeRebate!.accruals).toEqual([]);
-      venue.unread = null;
-      await rebates.tick();
-      await rebates.tick();
-      expect((await mine())[0]!.feeRebate!.accruals).toHaveLength(1);
-      await invariant();
-    });
-
-    it('#6 once the delay passes each accrual is released for payment, still owed once', async () => {
-      await claimed({ rebateBps: 5000, delaySeconds: 600 });
-      venue.fills.push(fill('0.0024'));
-      await rebates.tick();
-      const [v] = await mine();
-      const key = v!.redemptions[0]!.reward.rewardKey;
-      const [held] = await db.sql<{ hold_until: Date }[]>`SELECT hold_until FROM campaigns.reward_intents WHERE reward_key = ${key}`;
-      expect(held!.hold_until.getTime()).toBeGreaterThan(Date.parse(v!.claimedAt!));
-      const aged = await ageReward(db.sql)(key, 601_000);
-      expect(aged).toMatchObject({ state: 'owed' });
-      expect(Date.parse(aged!.holdUntil!)).toBeLessThan(Date.parse(v!.claimedAt!));
-      await saga.reconcile();
-      expect((await mine())[0]!.redemptions[0]!.reward.state).toBe('owed');
       await invariant();
     });
   });

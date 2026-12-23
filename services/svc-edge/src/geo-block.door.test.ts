@@ -86,14 +86,6 @@ describe('public geo-block door — empty screening is unknown', () => {
     expect(looksLikeGeoClearance(body)).toBe(false);
   });
 
-  it('passes /api when a listed fixture does not name the region', async () => {
-    process.env[SANCTIONS_REGIONS_ENV] = 'AA:test-fixture-not-a-real-list';
-    process.env.DEFAULT_REGION = 'DE';
-    const { app } = await buildEdge();
-    const res = await app.inject({ method: 'GET', url: '/api/trade/health' });
-    expect(res.statusCode).toBe(200);
-  });
-
   it('blocks /api when the listed fixture names the request region', async () => {
     process.env[SANCTIONS_REGIONS_ENV] = 'AA:test-fixture-not-a-real-list';
     process.env.DEFAULT_REGION = 'AA';

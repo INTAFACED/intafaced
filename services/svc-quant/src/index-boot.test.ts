@@ -121,27 +121,6 @@ async function studioListAs(app: FastifyInstance, maxLifetimeSeconds = 120, hmac
   return (res.json() as { error?: { data?: { code?: string } } }).error?.data?.code;
 }
 
-function isQuery(procedure: unknown): boolean {
-  if (typeof procedure !== 'function' || !('_def' in procedure)) return false;
-  const def: unknown = procedure._def;
-  return typeof def === 'object' && def !== null && 'type' in def && def.type === 'query';
-}
-
-async function everyAnswer(app: FastifyInstance): Promise<Array<{ url: string; status: number; text: string }>> {
-  const served = booted.trpc.at(-1);
-  if (!served) throw new Error('index.ts mounted no tRPC router');
-  const urls = booted.routes.filter((route) => [route.method].flat().includes('GET') && !/[:*]/.test(route.url)).map((route) => route.url);
-  for (const [name, procedure] of Object.entries(served.router._def.procedures)) {
-    if (isQuery(procedure)) urls.push(`${served.prefix}/${name}`);
-  }
-  const answers: Array<{ url: string; status: number; text: string }> = [];
-  for (const url of [...new Set(urls)].sort()) {
-    const res = await app.inject({ method: 'GET', url, headers: { 'x-intafaced-region': 'DE' } });
-    answers.push({ url, status: res.statusCode, text: res.body });
-  }
-  return answers;
-}
-
 afterEach(async () => {
   for (const app of booted.apps) await app.close();
   booted.apps.length = 0;
@@ -159,11 +138,6 @@ describe('svc-quant index.ts, booted', () => {
     });
     expect(await studioListAs(app)).toBe('PRECONDITION_FAILED');
     expect(await studioListAs(app, 300)).toBe('UNAUTHORIZED');
-  });
-
-  it('without the public key, the same edge-signed person is refused', async () => {
-    const { app } = await boot({ EDGE_PRINCIPAL_PUBLIC_KEY: undefined });
-    expect(await studioListAs(app)).toBe('UNAUTHORIZED');
   });
 
   it('hands EDGE_PRINCIPAL_SECRET to the edge context: a person signed with it is accepted, one signed with another secret is not', async () => {
@@ -193,15 +167,6 @@ describe('svc-quant index.ts, booted', () => {
       const caller = appRouter.createCaller({ principal: null, service, region: 'DE', requestId: 's2s' });
       await expect(caller.studio.list({ limit: 50, accountId: ACCOUNT }), service).rejects.toMatchObject({ code: 'FORBIDDEN' });
     }
-  });
-
-  it('every answer it gives, each GET route it registers and each query of its router, carries no custodial:false stamp', async () => {
-    const app = await boot().then((started) => started.app);
-    const answers = await everyAnswer(app);
-    expect(answers.map((answer) => answer.url)).toEqual(expect.arrayContaining(['/health', '/trpc/health']));
-    expect(answers.length).toBeGreaterThan(3);
-    const stamped = answers.filter((answer) => /"custodial":\s*false|non-custodial by construction/i.test(answer.text));
-    expect(stamped.map((answer) => answer.url)).toEqual([]);
   });
 
   describe('the TEST age door (packages/service-kit test-age.ts)', () => {

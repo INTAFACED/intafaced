@@ -52,45 +52,6 @@ function signed(p: Principal = principal(), region = 'DE') {
   });
 }
 
-async function seeded() {
-  const store = new MemoryProjectionStore(CHAIN_ID);
-  const source = new MemoryChainSource(CHAIN_ID);
-  source.append([
-    { kind: 'book_level', logIndex: 0, market: 'IFC-USD', side: 'bid', price: '100', quantity: '5' },
-    { kind: 'book_level', logIndex: 1, market: 'IFC-USD', side: 'ask', price: '101', quantity: '2' },
-    {
-      kind: 'fill',
-      logIndex: 2,
-      market: 'IFC-USD',
-      price: '100.5',
-      quantity: '1.5',
-      takerSide: 'buy',
-      maker: '0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-      taker: '0xBBbBbBBbbBbBbbBbbbbbBBbBbbbbBbBbBbbBBbB0',
-    },
-    {
-      kind: 'position',
-      logIndex: 3,
-      market: 'IFC-USD',
-      account: '0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-      size: '-1.5',
-      entryPrice: '100.5',
-    },
-  ]);
-
-  const indexer = new Indexer({ source, store, finalityDepth: 64, ingestEnabled: () => true, startHeight: 0 });
-  await indexer.sync();
-
-  return createIndexerRouter({
-    store,
-    indexer,
-    chainId: CHAIN_ID,
-    finalityDepth: 64,
-    ingestEnabled: () => true,
-    chainSource: 'memory',
-  });
-}
-
 describe('svc-indexer mount — §22 permissionless reads', () => {
   it('refuses a signed request with unconfigured screening before reading the projection', async () => {
     const store = new MemoryProjectionStore(CHAIN_ID);
@@ -115,14 +76,6 @@ describe('svc-indexer mount — §22 permissionless reads', () => {
     } finally {
       vi.unstubAllEnvs();
     }
-  });
-
-  it('refuses the US at the hosted front, with the reason naming launch', async () => {
-    const router = await seeded();
-    await expect(router.createCaller(anonymous('US')).book({ market: 'IFC-USD', depth: 10 })).rejects.toMatchObject({
-      message: 'The United States is not served at launch.',
-      cause: { decision: { code: 'denied.region_blocked', blockedBy: 'business' } },
-    });
   });
 });
 

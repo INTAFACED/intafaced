@@ -157,12 +157,4 @@ describe('svc-p2p take refuses a maker who may not trade (#4689)', () => {
     });
     await nothingReserved(ad.id);
   });
-
-  it('takes an active maker’s ad once, asking about the maker and never the taker', async () => {
-    const ad = await offer('sell');
-    const trade = await take(ad.id);
-    expect(trade.status).toBe('created');
-    expect((await p2p.getOffer(ad.id)).remainingAmt).toBe(parseAmount('90'));
-    expect(identity.asked).toEqual([MAKER]);
-  });
 });

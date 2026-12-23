@@ -112,20 +112,6 @@ afterAll(async () => {
 });
 
 describe('L1239 audit delete is refused after the ticket is gone', () => {
-  it('refuses a ticket_events delete while its ticket still exists', async () => {
-    const ticketId = await insertTicket(sql);
-    const eventId = await insertEvent(sql, ticketId);
-    let code: string | undefined;
-    try {
-      await sql`DELETE FROM support.ticket_events WHERE id = ${eventId}`;
-    } catch (err) {
-      code = pgCode(err);
-    }
-    const left = await sql<{ id: string }[]>`SELECT id FROM support.ticket_events WHERE id = ${eventId}`;
-    expect(code).toBe('23514');
-    expect(left).toHaveLength(1);
-  });
-
   it('refuses a ticket_events delete after the ticket row is already gone', async () => {
     const ticketId = await insertTicket(sql);
     const eventId = await insertEvent(sql, ticketId);

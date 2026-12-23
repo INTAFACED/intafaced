@@ -16,6 +16,7 @@ import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@inta
 import { Button, ButtonLink, Checkbox, Field, Segmented, Select, Switch, useToastIfAny } from '@intafaced/ui/lit';
 import { useLocation } from '../../../../app/location';
 import { accountSheetHref } from '../perps/account-sheet-address';
+import { askedNow } from '../../../../shared/asked-now';
 import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
 import { amountAtStep, moneyUnit, priceAtTick } from '../../venue/own-step';
 import { useMounted, useTimeout, useWhenSet } from '../../../../shared/outside';
@@ -234,6 +235,12 @@ export interface TicketPlan {
   readonly stop: ExitEntry | null;
   readonly target: ExitEntry | null;
 }
+/** An order that is in the ticket whole and is about to be reviewed. `byRisk`: its size waits for the fees and for what the account is worth. */
+interface WholeOrder {
+  readonly byRisk?: true;
+  readonly plan?: true;
+  readonly byKey?: boolean;
+}
 export interface TicketHandle {
   fill(side: 'buy' | 'sell', fill: TicketFill): void;
   key(side: 'buy' | 'sell', type: 'market' | 'limit'): void;
@@ -302,7 +309,7 @@ export function Ticket({
   setSide: (s: 'buy' | 'sell') => void;
   chosenTif: VenueTimeInForce | null;
   chooseTif: (tif: VenueTimeInForce) => void;
-  approval?: ((cancel: () => void) => ReactNode) | null;
+  approval?: ((cancel: () => void, byKey: boolean) => ReactNode) | null;
   feeWait?: FeeWait | null;
   oneClick: ReturnType<typeof useInstantPlacement>;
   handle?: Ref<TicketHandle>;
@@ -862,7 +869,9 @@ export function Ticket({
     setPriceCorrected(null);
     setSplitOffer(null);
     setSplitPlaced(null);
-    if (!renews) tierTick.clear();
+    if (renews) return;
+    tierTick.clear();
+    setWholeOrder(null);
   }
 
   const stopped = newOrdersStopped(market);
@@ -875,16 +884,25 @@ export function Ticket({
           t(STOPPED_WORDS[stopped], { symbol: deskName(market.symbol), venue: status.venue.displayName }),
           ...(stillCloses && !reduceOnly && waiting === null ? [t('Stopped turn on reduce-only')] : []),
         ].join(' ');
-  const [wholeOrder, setWholeOrder] = useState<{ byRisk?: true; plan?: true; byKey?: boolean } | null>(null);
+  /** The order whose review opens as soon as what it is worked out from is read: once, and only while the person still waits for it. */
+  const [wholeOrder, setWholeOrder] = useState<WholeOrder | null>(null);
+  const reviewWhole = (whole: WholeOrder) => {
+    askedNow(() => setWholeOrder(null));
+    setWholeOrder(whole);
+  };
   const feesStillRead = feeWait !== null && feeWait.detail === null;
-  useWhenSet(
-    wholeOrder?.byRisk && (feesStillRead || worthStillRead) ? null : wholeOrder,
-    (whole) => void openReview({ ...onTicket, plan: whole.plan === true, byKey: whole.byKey === true }),
-  );
-  useWhenSet(worthStillRead ? null : resized, () => void resizeReview());
+  useWhenSet(wholeOrder?.byRisk && (feesStillRead || worthStillRead) ? null : wholeOrder, (whole) => {
+    setWholeOrder(null);
+    void openReview({ ...onTicket, plan: whole.plan === true, byKey: whole.byKey === true });
+  });
+  useWhenSet(worthStillRead ? null : resized, () => {
+    setResized(null);
+    void resizeReview();
+  });
   useImperativeHandle(handle, () => ({
     fill(on, { size: given, price: at, review: opens = true, whole, take, onAnswered }) {
       asker.current = onAnswered ? { symbol: market.symbol, onAnswered } : null;
+      setWholeOrder(null);
       const mine = take?.pointed ? handTyped(ownDraft, side) : null;
       if (take && mine) {
         if (mine.side !== on) return setSide(mine.side);
@@ -897,7 +915,7 @@ export function Ticket({
           ...(bySize ? {} : { fromRisk: true, risk: take.risk, exitUnit: exitUnit === 'money' ? 'price' : exitUnit }),
         });
         clearChecks();
-        return setWholeOrder(bySize ? {} : { byRisk: true });
+        return reviewWhole(bySize ? {} : { byRisk: true });
       }
       setPointed(take?.pointed ? { stop: take.stop, typed: null, changed: false, refused: null } : null);
       if (take) {
@@ -916,14 +934,14 @@ export function Ticket({
           stopLoss: { unit: 'price', text: take.stop },
           takeProfit: take.target === null ? NO_EXIT : { unit: 'price', text: take.target },
         });
-        return setWholeOrder({ byRisk: true });
+        return reviewWhole({ byRisk: true });
       }
       if (whole) {
         clearTicketKeepingSideAndType();
         edit({ reduceOnly: false });
       }
       const plan = whole?.plan ?? null;
-      const reviewWhole =
+      const asksWhole: WholeOrder | null =
         whole && (given || whole.value || plan?.risk)
           ? { ...(plan ? { byRisk: true as const, plan: true as const } : {}), byKey: whole.byKey === true }
           : null;
@@ -943,7 +961,7 @@ export function Ticket({
           edit({ type: 'market' });
           resetPrice('');
         } else if (type === 'limit') resetPrice('');
-        if (reviewWhole) setWholeOrder(reviewWhole);
+        if (asksWhole) reviewWhole(asksWhole);
         return;
       }
       if (!offered.includes('limit')) {
@@ -952,7 +970,7 @@ export function Ticket({
       }
       edit({ type: 'limit', price: at, priceTyped: true });
       if (whole) {
-        if (reviewWhole) setWholeOrder(reviewWhole);
+        if (asksWhole) reviewWhole(asksWhole);
         return;
       }
       const sizing = keepsSize ? { size: typedSize, value, share } : { size: given, value: null, share: null };
@@ -993,7 +1011,7 @@ export function Ticket({
       box.focus();
       box.select();
     },
-    review: () => setWholeOrder({}),
+    review: () => reviewWhole({}),
     sizeKey(at) {
       const amount = standing.keys.amounts[at];
       if (amount === undefined || fromRisk || ladder || (standing.keys.unit === 'share' && largest === null)) return;
@@ -1021,12 +1039,15 @@ export function Ticket({
     expiresAt !== null && !stated.sent && !stated.changedNow() && !sending.current && reviewed.current?.request === request.current;
   const asking =
     approval && (review || routed || splitReview)
-      ? approval(() => {
-          leaveRenewal();
-          setReview(null);
-          setRouted(null);
-          setSplitReview(null);
-        })
+      ? approval(
+          () => {
+            leaveRenewal();
+            setReview(null);
+            setRouted(null);
+            setSplitReview(null);
+          },
+          (review ?? routed)?.byKey === true,
+        )
       : null;
   const renewal = useReviewRenewal({
     shown: reviewShown,
@@ -1084,12 +1105,15 @@ export function Ticket({
     setLast(null);
     let went = false;
     try {
-      await requestReview(async (id) => {
-        went = (await previewOrder(asked, id)) === 'sent';
-        if (went) return;
-        if (!onDesk.current) notices?.add({ title: o('Not sent left', { symbol: deskName(market.symbol) }) });
-        else if (id !== request.current) setProblem(o('Not sent changed'));
-      });
+      await requestReview(
+        async (id) => {
+          went = (await previewOrder(asked, id)) === 'sent';
+          if (went) return;
+          if (!onDesk.current) notices?.add({ title: o('Not sent left', { symbol: deskName(market.symbol) }) });
+          else if (id !== request.current) setProblem(o('Not sent changed'));
+        },
+        { atOnce: true },
+      );
     } finally {
       setPressStage(went ? 'sent' : null);
     }
@@ -1121,17 +1145,29 @@ export function Ticket({
     return 'sent';
   }
 
-  async function requestReview(load: (id: number) => Promise<unknown>, split = false) {
+  /** An order that was pressed to go at once is not dropped by what is typed after it. */
+  async function requestReview(load: (id: number) => Promise<unknown>, { split = false, atOnce = false } = {}) {
     if (orderStopped) return;
     if (review?.request === request.current || routed || splitReview || pendingReview.current === request.current) return;
     setReview(null);
-    const id = split ? request.current : ++request.current;
+    let id: number | null = null;
+    if (!atOnce)
+      askedNow(() => {
+        if (id !== null && pendingReview.current === id) request.current++;
+      });
+    // Only now: asking drops the request before it, and the second half of a split order has the same number as its first.
+    id = split ? request.current : ++request.current;
     pendingReview.current = id;
     try {
       await load(id);
     } finally {
       if (pendingReview.current === id) pendingReview.current = null;
     }
+  }
+
+  function leavePointed() {
+    setPointed(null);
+    setResized(null);
   }
 
   function askRisk() {
@@ -2916,7 +2952,7 @@ export function Ticket({
           <Button
             tone="primary"
             disabled={bandRefusal !== null || away !== null || orderStopped || noMargin}
-            onClick={() => void requestReview(() => openSplitReview(), true)}
+            onClick={() => void requestReview(() => openSplitReview(), { split: true })}
           >
             {r('Split button', { count: String(offer.parts.length) })}
           </Button>
@@ -3098,7 +3134,10 @@ export function Ticket({
           risk={pointedRisk}
           why={pointedWhy.why}
           code={pointedWhy.code}
-          onClose={() => setPointed(null)}
+          onClose={() => {
+            request.current++;
+            leavePointed();
+          }}
         />
       ) : null}
       {review && said && !asking ? (
@@ -3183,7 +3222,7 @@ export function Ticket({
             closedReview();
             request.current++;
             setReview(null);
-            setPointed(null);
+            leavePointed();
             setResult(null);
             setRing(null);
             setAttached(null);

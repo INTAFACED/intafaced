@@ -102,6 +102,19 @@ it('opens the review from the address once, and only fills it in', async () => {
   expect(window.location.search).toBe('?symbol=BTC-PERP');
 });
 
+// Catches: the review of an order that waited coming up in the middle of what the person types by then.
+it('opens nothing once the person types somewhere else, and the order keeps waiting for its answer', async () => {
+  window.history.replaceState(null, '', '/trade/futures?symbol=BTC-PERP&wait=w1');
+  const items = [row('w1', { status: 'fired' }, { fired })];
+  await show(items, OWNER, { userId: null, restoring: true });
+  await act(async () => void document.body.dispatchEvent(new Event('input', { bubbles: true })));
+  await show(items);
+  await act(async () => await vi.waitFor(() => expect(window.location.search).toBe('?symbol=BTC-PERP')));
+  expect(deskAskWaiting()).toBeNull();
+  expect(asked).toEqual([]);
+  expect(host.textContent).toContain(SENTENCE);
+});
+
 const toast = () => host.querySelector('[data-slot="toast"]')?.textContent;
 
 // Catches: a message whose order is lost because the desk opened before the person's session was back, or while a read failed.

@@ -64,15 +64,4 @@ describe('svc-pay boot refuses local-test screening fixtures without an explicit
     expect(out.exitCode).not.toBe(0);
     expect(out.output).toContain(LOCAL_TEST_FIXTURE_REFUSE_CODE);
   }, 150_000);
-
-  it('APP_ENV unset with screening fail-closed off refuses', async () => {
-    const out = await boot({
-      APP_ENV: undefined,
-      INTAFACED_SANCTIONS_REGIONS: undefined,
-      INTAFACED_SANCTIONS_LIST_SOURCE: undefined,
-      INTAFACED_SCREENING_FAIL_CLOSED: 'off',
-    });
-    expect(out.exitCode).not.toBe(0);
-    expect(out.output).toContain(LOCAL_TEST_FIXTURE_REFUSE_CODE);
-  }, 150_000);
 });

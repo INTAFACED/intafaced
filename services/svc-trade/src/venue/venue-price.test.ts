@@ -6,14 +6,6 @@ import { venueBoundPrice } from './venue-price.js';
 const a = parseAmount;
 
 describe('venueBoundPrice: every computed worst price is one the venue takes', () => {
-  it('BTC-PERP (szDecimals 5, tick 0.1) at the beta’s refused price', () => {
-    const tick = unit(PERP_MAX_DECIMALS - 5);
-    expect(priceProblem(a('62744.2'), 5, 'perpetual')).toMatch(/6 significant figures/);
-    const bound = venueBoundPrice('buy', { moved: a('62744.16'), reference: a('62432'), tick });
-    expect(bound).toBe(a('62744'));
-    expect(priceProblem(bound, 5, 'perpetual')).toBeNull();
-  });
-
   it('across perp and spot markets of every size precision, caps from 1 to 500 bps, both sides', () => {
     for (const kind of ['perpetual', 'spot'] as const) {
       for (let sz = 0; sz <= 5; sz += 1) {

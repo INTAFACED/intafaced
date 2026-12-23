@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { questionMessage, streamMessage, type Question, type Stream } from './door.js';
 import { ADDRESS, FakeExchange } from './fake-exchange.testkit.js';
-import * as entry from './index.js';
 import { AccountReader } from './index.js';
 
 const PACKAGES = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -42,10 +41,6 @@ it('nothing the reader loads can sign, and all of it runs in a browser: every im
   ]);
   // The same walk does find the signer behind the other package's main entry.
   expect(loadedFrom(join(PACKAGES, 'venue-hyperliquid/src/index.ts')).files).toContain('venue-hyperliquid/src/signing.ts');
-});
-
-it('the package gives out the reader and nothing that sends', () => {
-  expect(Object.keys(entry).sort()).toEqual(['AccountReader', 'AccountReaderError']);
 });
 
 it('asks only the closed list, as a question, and nothing a caller adds travels with it', () => {

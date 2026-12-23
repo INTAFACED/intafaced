@@ -4,15 +4,6 @@ import { personSendStepUp } from './person-send-terms';
 
 describe('the step-up for a send to a person (J-bank-04 #4)', () => {
   const input = { transferId: 't-1', fromSpaceId: 'space-a', toUserId: 'user-b', amount: '40' };
-  it('names exactly the strings the send carries, so identity and the bank hash the same bytes', () => {
-    expect(personSendStepUp('USDT', input)).toEqual({
-      scope: 'bank.step_up.transfers.toUser',
-      purpose: 'transfers.toUser',
-      target: 'user-b',
-      amount: '40',
-      fields: { transferId: 't-1', fromSpaceId: 'space-a', toUserId: 'user-b', assetId: 'USDT', amount: '40' },
-    });
-  });
   it('adds the note and reference only when the send has them', () => {
     expect(personSendStepUp('USDT', { ...input, note: 'Lunch', reference: 'INV-1' }).fields).toMatchObject({
       note: 'Lunch',

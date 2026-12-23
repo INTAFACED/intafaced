@@ -238,7 +238,12 @@ export function ProtectDialog({
     void armReview.open({ requestOn: () => request, where });
   }
 
-  useWhenSet(initialTrigger && size ? initialTrigger : null, askArm);
+  /** The price that was typed opens its review once. After that only the button here does. */
+  const [asks, setAsks] = useState(initialTrigger ?? null);
+  useWhenSet(size ? asks : null, () => {
+    setAsks(null);
+    askArm();
+  });
 
   const armReview = useArmReview({
     owner,

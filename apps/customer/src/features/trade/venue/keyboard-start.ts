@@ -1,5 +1,5 @@
-import { createContext, useContext, useRef, useState, type KeyboardEvent } from 'react';
-import { useTimeout, useWhenSet } from '../../../shared/outside';
+import { createContext, useContext, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useEventListener, useTimeout, useWhenSet } from '../../../shared/outside';
 import { REVIEW_SETTLE_MS } from './use-send-review';
 
 /** True inside a review that Enter on a typed line opened. */
@@ -22,13 +22,30 @@ export function useStood(byKey: boolean): boolean {
   return stood;
 }
 
+/** Whether somebody is typing words, which were meant for something else: a review has no use for them. */
+function useTyping(on: boolean, send: RefObject<HTMLElement | null>): boolean {
+  const [last, setLast] = useState(0);
+  useEventListener<globalThis.KeyboardEvent>(
+    on ? window : null,
+    'keydown',
+    ({ key, repeat, ctrlKey, metaKey, altKey }) => {
+      const presses = key === ' ' && document.activeElement === send.current;
+      if (key.length === 1 && !repeat && !ctrlKey && !metaKey && !altKey && !presses) setLast((before) => before + 1);
+    },
+    true,
+  );
+  useTimeout(() => setLast(0), last === 0 ? null : REVIEW_SETTLE_MS, last);
+  return last !== 0;
+}
+
 /**
  * The keyboard in a review that Enter on a typed line opened. It rests on the review's words, goes to the send button once that may be
- * pressed, and goes back when something has to be read first. A person who moved it stays where they are.
+ * pressed, and goes back when something has to be read first, or while somebody types. A person who moved it stays where they are.
  */
-export function useKeyboardStart(byKey: boolean, ready: boolean) {
+export function useKeyboardStart(byKey: boolean, may: boolean) {
   const review = useRef<HTMLElement>(null);
   const send = useRef<HTMLButtonElement>(null);
+  const ready = !useTyping(byKey, send) && may;
   useWhenSet(byKey ? ready : null, () => {
     const [from, to] = ready ? [review.current, send.current] : [send.current, review.current];
     const at = document.activeElement;

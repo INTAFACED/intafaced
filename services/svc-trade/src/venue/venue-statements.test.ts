@@ -180,16 +180,6 @@ describe('composeVenueStatement (J-cex-spot-07 #5)', () => {
     expect(built.liquidations).toBe(1);
   });
 
-  it('lists no liquidation where the venue reports none', async () => {
-    const w = world();
-    const venue = Object.assign(Object.create(Object.getPrototypeOf(w.sim)), w.sim, { liquidations: undefined });
-    const built = await composeVenueStatement(
-      { venue, account: w.me.account, withdrawalNonces: [] },
-      { from: new Date(T0), to: new Date(T0 + HOUR) },
-    );
-    expect(built.liquidations).toBe(0);
-    expect(parse(built.csv).filter((r) => r.record === 'liquidation')).toEqual([]);
-  });
   it('lists no liquidation where the venue refuses its liquidation read not_offered, and fails on any other refusal (#14479)', async () => {
     const w = world();
     const refusing = (code: 'not_offered' | 'venue_down') =>

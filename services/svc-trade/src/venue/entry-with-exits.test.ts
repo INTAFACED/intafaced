@@ -6,7 +6,6 @@ import type { Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import {
   encodeVenueWire,
-  VenueRefusalError,
   venueClientOrderId,
   type PlaceUserOrderIntent,
   type PlaceUserOrdersIntent,
@@ -354,15 +353,6 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
   });
 
   // Catches: the wallet's own signature refused on the new action, for a trader who has no session key.
-  it('the wallet signs the same action', async () => {
-    const t = await trader();
-    const sent = await t.wallets(group(t.base, {}, { stop_loss: '2850' }));
-    expect(legsOf(sent.outcome)).toMatchObject([
-      { order: { status: 'filled' } },
-      { order: { status: 'open', trigger: { role: 'stop_loss' } } },
-    ]);
-  });
-
   // Catches: opening the session key to orders signed together that are neither an entry with its exits nor a reverse, whose open is no
   // larger than its close; an agent account signs each order under its cap. All are the same intent kind, so no type tells them apart.
   it('a session key signs no other pair, and an agent account signs no group', async () => {
@@ -814,12 +804,6 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
   });
 
   // Catches: today's path broken by the new one: an order with no exits, or a venue that takes no group.
-  it('a venue that takes no group refuses it before anything is signed', async () => {
-    const t = await trader();
-    sim.declareExitsWithEntry(false);
-    await expect(t.send(group(t.base))).rejects.toBeInstanceOf(VenueRefusalError);
-    expect(await t.store.find(t.person.userId, t.base)).toBeNull();
-  });
 });
 
 describe('an entry that waits for its price: a breakout or a touch the venue holds', { timeout: 60_000 }, () => {

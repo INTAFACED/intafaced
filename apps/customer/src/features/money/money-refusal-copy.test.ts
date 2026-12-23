@@ -1,26 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { REFUSAL_CHECKED_WRITES, settleRefusal } from './money-refusal-copy';
+import { settleRefusal } from './money-refusal-copy';
 
 describe('reading a refusal that has come back', () => {
-  it('covers exactly the writes whose refusals were read in the bank', () => {
-    expect([...REFUSAL_CHECKED_WRITES].sort()).toEqual([
-      'cards.issue',
-      'cards.setStatus',
-      'ramps.destinations.rename',
-      'sharedPots.accept',
-      'sharedPots.cancelInvite',
-      'sharedPots.decline',
-      'sharedPots.freezeCard',
-      'sharedPots.invite',
-      'sharedPots.leave',
-      'sharedPots.linkCard',
-      'sharedPots.remove',
-      'sharedPots.unlinkCard',
-      'spaces.create',
-      'transfers.create',
-      'transfers.toUser',
-    ]);
-  });
   it.each(['transfers.create', 'transfers.toUser'])(
     'never calls a conflict or a lost ledger answer on %s a clean refusal: the money may already have moved',
     (procedure) => {

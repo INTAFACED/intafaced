@@ -731,4 +731,23 @@ describe('a stop picked on the chart', () => {
     expect(line('risk-loss').textContent).toContain('50');
     expect(review()!.textContent).toContain('1% of your account value, 5,000 USDC, is 50 USDC.');
   });
+
+  // Catches: a review that was closed coming back by itself, because what the account is worth was read once more.
+  it.each(['before', 'after'])('closed %s the account value for a changed risk was read, its review stays closed', async (when) => {
+    show();
+    await pick('85000');
+    const risk = () => document.querySelector<HTMLInputElement>('[data-testid="pointed-risk"]')!;
+    await type(risk(), '1%');
+    await act(async () => void risk().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+    const account = async (worth: string | null) => {
+      equity = worth;
+      show();
+      await act(async () => {});
+    };
+    if (when === 'after') await account('5000');
+    await back();
+    await account(null);
+    await account('5000');
+    expect(review()).toBeNull();
+  });
 });

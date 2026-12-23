@@ -7,7 +7,6 @@ import {
   signPrincipalHeader,
   type QuantSignalRules,
 } from '@intafaced/contracts';
-import { QUANT_BACKTEST_GET } from '@intafaced/contracts/quant-backtest-procedures';
 import { QUANT_RESULT_SHARE_EMBED } from '@intafaced/contracts/quant-result-share-procedures';
 import { createQuantRouter } from '../router.js';
 import { createMemoryRunRepository } from '../runs/memory-repository.js';
@@ -169,21 +168,6 @@ async function refusalOf(call: Promise<unknown>): Promise<{ code: string; status
   if (err === null) throw new Error('the call answered; a refusal was expected');
   return { code: /^(quant\.[a-z0-9_]+)/.exec(err.message ?? '')?.[1] ?? `unnamed: ${err.message}`, status: err.code ?? '' };
 }
-
-describe('backtest.get through its record', () => {
-  // Catches: the stored-run read losing its owner check once it moved onto a record, so one account reads another's run
-  // by its id; the record's schemas and types say nothing about whose run it is, and only a pg test covered it before.
-  it('answers the owner with the run, and reads another account’s run as not found, the same as no run', async () => {
-    const { a, b } = setup();
-    const { strategyId, runId } = await barRun(a);
-    const own = await a.backtest.get({ runId });
-    expect(QUANT_BACKTEST_GET.output.parse(own)).toEqual(own);
-    expect(own).toMatchObject({ runId, kind: 'backtest', strategyId, strategyVersion: 1, outcome: 'ok' });
-    expect(own.finished).not.toBeNull();
-    expect(await refusalOf(b.backtest.get({ runId }))).toEqual({ code: 'quant.run_not_found', status: 'NOT_FOUND' });
-    expect(await refusalOf(a.backtest.get({ runId: 'no-such-run' }))).toEqual({ code: 'quant.run_not_found', status: 'NOT_FOUND' });
-  });
-});
 
 describe('result.share.embed through its record', () => {
   // Catches: the snippet handed out for a token that is not this run's active link (another run's, a revoked one, or

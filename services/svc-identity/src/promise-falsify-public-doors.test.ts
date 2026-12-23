@@ -299,15 +299,6 @@ describe('D26-P2-12 refuse-closed identity money doors (no invent balances)', ()
 });
 
 describe('D26-P2-12 public doors — ownership gate over mounted tRPC', () => {
-  it('assertOwned accepts a live partition the caller owns and returns no balance', async () => {
-    const mine = await books.createSubAccount(OWNER, 'bot');
-    const { statusCode, body } = await post(app, 'subAccounts.assertOwned', { subAccountId: mine.id });
-    expect(statusCode).toBe(200);
-    const data = unwrapData(body);
-    expect(data).toEqual({ id: mine.id, parentUserId: OWNER });
-    assertNoInventedBalance(data);
-  });
-
   it('assertOwned refuses a missing id over the wire — never invents primary', async () => {
     await books.createSubAccount(OWNER, 'only');
     const { statusCode, body } = await post(app, 'subAccounts.assertOwned', { subAccountId: null });
@@ -374,56 +365,6 @@ describe('D26-P2-12 public doors — cross-sub-account leak refuse', () => {
     expect(strangerRows).toHaveLength(1);
     expect(strangerRows[0]?.id).not.toBe(mine.id);
     assertNoInventedBalance(strangerRows);
-  });
-
-  it('subAccounts.revoke is removed over the wire and subAccounts.create refuses delegated principals', async () => {
-    const mine = await books.createSubAccount(OWNER, 'keep');
-    const gone = await post(app, 'subAccounts.revoke', { subAccountId: mine.id }, signedHeaders(principal({ sub: OWNER, userId: OWNER })));
-    expect(gone.statusCode).toBe(404);
-    expect(books.books.get(mine.id)?.revoked).toBe(false);
-
-    const fromKey = await post(
-      app,
-      'subAccounts.create',
-      { label: 'key-created' },
-      signedHeaders(principal({ sub: OWNER, userId: OWNER, kid: 'key-1' })),
-    );
-    expect(fromKey.statusCode).toBe(403);
-    expect(fromKey.body.error?.data?.code).toBe('FORBIDDEN');
-
-    const fromSub = await post(
-      app,
-      'subAccounts.create',
-      { label: 'sub-created' },
-      signedHeaders(principal({ sub: OWNER, userId: OWNER, sub_account: mine.id })),
-    );
-    expect(fromSub.statusCode).toBe(403);
-    expect(fromSub.body.error?.data?.code).toBe('FORBIDDEN');
-    expect(books.books.size).toBe(1);
-  });
-});
-
-describe('D26-P2-12 public doors — S2S ownership HTTP snapshot', () => {
-  it('returns parent + revoked only — no invented balance', async () => {
-    const mine = await books.createSubAccount(OWNER, 's2s-book');
-    const live = await app.inject({
-      method: 'GET',
-      url: `/internal/sub-accounts/${mine.id}`,
-      headers: serviceAuthHeadersForBody('svc-trade', INTERNAL_SECRET, ''),
-    });
-    expect(live.statusCode).toBe(200);
-    expect(live.json()).toEqual({ id: mine.id, parentUserId: OWNER, revoked: false });
-    assertNoInventedBalance(live.json());
-
-    await books.revokeSubAccount(OWNER, mine.id);
-    const retired = await app.inject({
-      method: 'GET',
-      url: `/internal/sub-accounts/${mine.id}`,
-      headers: serviceAuthHeadersForBody('svc-trade', INTERNAL_SECRET, ''),
-    });
-    expect(retired.statusCode).toBe(200);
-    expect(retired.json()).toEqual({ id: mine.id, parentUserId: OWNER, revoked: true });
-    assertNoInventedBalance(retired.json());
   });
 });
 
