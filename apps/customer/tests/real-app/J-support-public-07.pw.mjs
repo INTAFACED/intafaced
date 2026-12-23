@@ -1,5 +1,6 @@
 // World: restart
 import { test, expect } from './journey.mjs';
+import { answerAfterNavigation } from './navigation.mjs';
 import { draftNotice, publishNotice, publishedNotices } from './notices.mjs';
 import { createHash } from 'node:crypto';
 import { statusChallengeMet, statusChallengeText } from '@intafaced/contracts/status-subscriptions';
@@ -76,13 +77,19 @@ async function details(main, id) {
 }
 const closeDetails = (sheet) => sheet.getByRole('button', { name: 'Close', exact: true }).click();
 
-test(`${J} #1 /status with no components defined: "No components are set", no banner, signed out`, async ({ browser }) => {
+test(`${J} #1 /status with no components defined: only what is known (market modes, notices), no component part, no banner, signed out`, async ({
+  browser,
+}) => {
   await configureStatusPage({ components: [] });
   const page = await visitor(browser);
   await page.goto('/status');
   const main = page.locator('main');
   await expect(main.getByRole('heading', { level: 1, name: 'Status', exact: true })).toBeVisible();
-  await expect(main.getByTestId('status-components-none')).toContainText('No components are set');
+  await expect(main.getByRole('heading', { name: 'Trading modes' })).toBeVisible();
+  // The page has read its components when the incidents, from the same read, are drawn; nothing speaks of what isn't set.
+  await expect(main.getByTestId('status-incidents')).toBeVisible();
+  await expect(main.getByTestId('status-components')).toHaveCount(0);
+  await expect(main.getByText(/nothing is measured|components are set/i)).toHaveCount(0);
   await expect(main.getByTestId('status-overall')).toHaveCount(0);
   await expect(main.getByText(/operational/i)).toHaveCount(0);
   await expect(main.getByText('Everything is working', { exact: true })).toHaveCount(0);
@@ -410,25 +417,29 @@ test(`${J} #6 subscribe to status updates by email: proof of work in the browser
   }
   expect(statusMail(SUBSCRIBER)).toHaveLength(1);
 
-  // With no email sender (svc-notify started without one), the form says email needs a sender with vendor.email, SMS
-  // and push keep their own codes, and nothing is mailed to an address typed in.
+  // With no email sender (svc-notify started without one), the page offers no status emails at all (#16622), the policy
+  // names vendor.email, and a request sent past the page mails nothing.
   const quiet = `status-nosender-${RUN}@example.com`;
   restartWith('notify', 'LOCAL_STACK_NOTIFY_STATUS_MAIL', false);
   try {
     const off = await visitor(browser);
-    await off.goto('/status');
-    const offForm = off.getByTestId('status-subscribe');
-    const emailOff = offForm.getByTestId('status-subscribe-email-off');
-    await expect(emailOff).toContainText('Email updates need an email sender. It is switched off in this build.');
-    await expect(emailOff).toContainText('vendor.email');
-    await offForm.getByText('Text messages and app notifications', { exact: true }).click();
-    const channels = offForm.getByTestId('status-subscribe-channels');
-    await expect(channels).toContainText('vendor.sms');
-    await expect(channels).toContainText('vendor.push');
+    await answerAfterNavigation(
+      off,
+      (res) => res.url().includes('statusPage.subscriptions.policy'),
+      () => off.goto('/status'),
+    );
+    await expect(off.getByTestId('status-incidents')).toBeVisible();
+    await expect(off.getByTestId('status-subscribe')).toHaveCount(0);
+    await expect(off.locator('a[href="#subscribe"]')).toHaveCount(0);
     const policy = await fetch(`${ORIGIN}/api/notify/trpc/statusPage.subscriptions.policy`).then((res) => res.json());
     expect(JSON.stringify(policy)).toContain('vendor.email');
-    await offForm.getByLabel('Email address').fill(quiet);
-    await offForm.getByRole('button', { name: 'Subscribe' }).click();
+    const asked = (await publicMutate('statusPage.subscriptions.challenge')).json.result.data;
+    const sent = await publicMutate('statusPage.subscriptions.subscribe', {
+      email: quiet,
+      componentIds: null,
+      challenge: { token: asked.token, nonce: passingNonce(asked.token, asked.bits) },
+    });
+    expect(sent.json.result?.data?.state, JSON.stringify(sent.json)).toBe('confirmation_pending');
     await off.waitForTimeout(3_000);
     expect(statusMail(quiet)).toHaveLength(0);
     await off.context().close();

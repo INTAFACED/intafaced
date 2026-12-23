@@ -11,10 +11,14 @@ vi.mock('../shared/lazy-room', async (real) => ({
     },
 }));
 
+// Every screen is a stub here, so none is fetched ahead either.
+vi.mock('./screens', async (real) => ({ ...(await real<typeof import('./screens')>()), preloadScreen: () => undefined }));
+
 import { App } from './App';
-import { betaRoomList } from './beta-volt';
+import { betaRoomList, setBetaAccess } from './beta-volt';
 import betaScreens from './beta-screens.json';
 import { betaHidden } from './feature-registry';
+import { navigate } from './location';
 import { findRoom, rooms } from './navigation';
 import { goneRooms } from './gone-rooms';
 import { TestSessionProvider } from '../features/session';
@@ -33,19 +37,27 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  phone(false);
+  setBetaAccess({});
 });
 
-async function open(path: string) {
+function phone(on: boolean) {
+  const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
+  page.setViewport(on ? { width: 390, height: 844 } : { width: 1024, height: 768 });
+}
+
+async function open(path: string, rest: () => Promise<unknown> = () => new Promise(() => undefined), userId?: string) {
   history.replaceState(null, '', path);
   await act(async () =>
     root.render(
       <TestSessionProvider
         value={{
+          ...(userId ? { session: { userId } } : {}),
           api: {
             query: () => new Promise(() => undefined),
             mutate: () => new Promise(() => undefined),
             call: () => new Promise(() => undefined),
-            rest: () => new Promise(() => undefined),
+            rest,
             canWrite: () => false,
           },
         }}
@@ -104,5 +116,22 @@ describe('an address the beta does not offer says so (#15209)', () => {
       expect(rooms.find((room) => room.path === gone)?.path, old).toBe(gone);
       expect(betaHidden(gone!), old).toBe(false);
     }
+  });
+});
+
+describe("the Trading account's own address on a phone (#16649)", () => {
+  // Catches: the forwarding from /trade/account, or a later move on the desk, losing the Trading account while the venue
+  // has not answered yet; "no answer" and "no" are both falsy, so no type tells them apart.
+  it('keeps asking for the Trading account while the venue has not answered', async () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    setBetaAccess({ business: null, venue: null });
+    phone(true);
+    const asked = vi.fn(() => new Promise(() => undefined));
+    const note = await open('/trade/account', asked, '00000000-0000-4000-8000-000000000001');
+    expect(note).toBeNull();
+    expect(location.pathname + location.search).toBe('/trade/futures?open=account');
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledWith('/venue/status', expect.anything(), expect.anything()), { timeout: 10_000 });
+    await act(async () => navigate('/trade/futures?open=account&layout=trade', true));
+    expect(location.search).toBe('?open=account&layout=trade');
   });
 });

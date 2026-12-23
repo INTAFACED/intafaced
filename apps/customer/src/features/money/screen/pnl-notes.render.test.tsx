@@ -1,13 +1,20 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import { setDefaultPoller, type Poller } from '../../../data/poll';
 import { createApiClient } from '../../../shared/api';
 import { TestResourceProvider, type Resource } from '../../../shared/resource';
+import { POSITION_REFRESH_MS } from '../../home';
+import { TestWalletProvider } from '../../protocol';
 import { TestSessionProvider } from '../../session';
 import type { LotBook } from './pnl-model';
-import { readPerps } from './pnl-perps-source';
+import { perpReader } from './pnl-perps-source';
 import Pnl from './pnl/Pnl';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const LOADING = { status: 'loading' as const };
 const reads = { book: LOADING as unknown, missing: LOADING as unknown };
@@ -87,6 +94,59 @@ describe('the notes on profit and loss are plain words (#13190)', () => {
   });
 });
 
+const position = (unrealisedPnl: string) => ({
+  symbol: 'BTC-PERP',
+  side: 'long',
+  size: '0.001',
+  entryPrice: '88150',
+  markPrice: '88000',
+  unrealisedPnl,
+  marginMode: 'cross',
+  margin: '8.8',
+  leverageBps: 100_000,
+  liquidationPrice: { known: false },
+  maintenanceMargin: { known: false },
+});
+const unsaid = { known: false };
+const MARKET = {
+  symbol: 'BTC-PERP',
+  kind: 'perpetual',
+  baseAsset: 'BTC',
+  quoteAsset: 'USDC',
+  orderTypes: [],
+  timeInForce: [],
+  marginModes: [],
+  maxLeverageBps: null,
+  tickSize: '1',
+  lotSize: '0.001',
+  makerFeeBps: unsaid,
+  takerFeeBps: unsaid,
+  listedBy: unsaid,
+  oracleRule: unsaid,
+  markRule: unsaid,
+  tradingHours: unsaid,
+  feed: unsaid,
+  contractSize: unsaid,
+  mark: unsaid,
+  funding: unsaid,
+  session: unsaid,
+};
+const closing = (symbol: string, realisedPnl: string, filledAt: string) => ({
+  fillId: 'f1',
+  venueClientOrderId: null,
+  symbol,
+  side: 'sell',
+  price: '1700',
+  amount: '1',
+  role: 'taker',
+  venueFee: '0',
+  builderFee: '0',
+  feeAsset: 'USDC',
+  realisedPnl,
+  filledAt,
+});
+const venue = (value: unknown, asOf: string) => Response.json({ venueId: 'test-venue', test: true, asOf, reportedAt: asOf, value });
+
 // Catches: Home showing the positions of the person's saved trading accounts while this page says it has none, whenever no
 // wallet is connected in this browser (#16581); each page picks its accounts itself, so no type sees them differ. And the fees
 // and results of closed perpetuals dropped unsaid when the venue's list of markets, which tells them from coins, fails.
@@ -94,50 +154,79 @@ it('with no wallet connected it counts every trading account the person has save
   const [one, two] = ['0x' + '1'.repeat(40), '0x' + '2'.repeat(40)];
   const at = '2026-12-22T15:00:00.000Z';
   const connection = (address: string) => ({ address, chainId: 42161, connectedAt: at, expiresAt: at, status: 'live', holdsKey: false });
-  const position = (unrealisedPnl: string) => ({
-    symbol: 'BTC-PERP',
-    side: 'long',
-    size: '0.001',
-    entryPrice: '88150',
-    markPrice: '88000',
-    unrealisedPnl,
-    marginMode: 'cross',
-    margin: '8.8',
-    leverageBps: 100_000,
-    liquidationPrice: { known: false },
-    maintenanceMargin: { known: false },
-  });
-  const venue = (value: unknown) => Response.json({ venueId: 'test-venue', test: true, asOf: at, reportedAt: at, value });
   let fills: unknown[] = [];
   const api = createApiClient({
     fetch: async (input) => {
       const url = String(input);
       if (url.includes('venueWallet.status'))
         return Response.json({ result: { data: { connections: [one, two].map(connection), made: { address: one, status: 'live' } } } });
-      if (url.includes('/venue/positions')) return venue([position(url.includes(two) ? '-0.05' : '-0.15')]);
-      if (url.includes('/venue/fills')) return venue(fills);
+      if (url.includes('/venue/positions')) return venue([position(url.includes(two) ? '-0.05' : '-0.15')], at);
+      if (url.includes('/venue/fills')) return venue(fills, at);
       return new Response(null, { status: 503 });
     },
   });
-  expect(await readPerps(api, null, at, new AbortController().signal)).toMatchObject({
-    ok: true,
-    data: { book: { unrealisedUsd: '-0.2' } },
-  });
-  fills = [
-    {
-      fillId: 'f1',
-      venueClientOrderId: null,
-      symbol: 'ETH-PERP',
-      side: 'sell',
-      price: '1700',
-      amount: '1',
-      role: 'taker',
-      venueFee: '0.04',
-      builderFee: '0',
-      feeAsset: 'USDC',
-      realisedPnl: '2',
-      filledAt: at,
+  const read = () => perpReader(api, 'u-pnl', null)(new AbortController().signal);
+  expect(await read()).toMatchObject({ ok: true, data: { data: { unrealisedUsd: '-0.2' } } });
+  fills = [closing('ETH-PERP', '2', at)];
+  expect(await read()).toMatchObject({ ok: false });
+});
+
+// Catches: the result of an open position staying as it was when the page opened, while Home and the desk follow the venue
+// (#16714); a position closed in another tab leaving Unrealised without arriving in Realised; and a read that fails taking the
+// figures away, or giving old ones a new time. Every one of them is a valid page, so no type tells them apart.
+it('follows an open position while the page is open, through a failed read and its close', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date('2026-12-23T01:56:57.000Z') });
+  reads.book = { status: 'ready', data: { ...BOOK, assets: [], lots: [] } };
+  const world = { positions: [position('-0.0512')] as unknown[], fills: [] as unknown[], down: false };
+  const api = createApiClient({
+    fetch: async (input) => {
+      const url = String(input);
+      const now = new Date().toISOString();
+      if (world.down) return new Response(null, { status: 503 });
+      if (url.includes('/venue/positions')) return venue(world.positions, now);
+      if (url.includes('/venue/fills')) return venue(world.fills, now);
+      if (url.includes('/venue/funding-payments')) return venue([], now);
+      if (url.includes('/venue/markets')) return venue([MARKET], now);
+      return new Response(null, { status: 503 });
     },
-  ];
-  expect(await readPerps(api, null, at, new AbortController().signal)).toMatchObject({ ok: false });
+  });
+  const root = createRoot(document.body.appendChild(document.createElement('div')));
+  const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const text = (selector: string) => document.querySelector(selector)?.textContent ?? '';
+  const page = () => ({
+    all: text('[data-figure="view"]'),
+    unrealised: text('[data-figure="unrealised"]'),
+    row: /[+−]\$[\d.]+/.exec(text('[data-perp="BTC-PERP"] td:last-child'))?.[0],
+    minute: /\d\d:(\d\d)/.exec(text('[data-perps="read"]'))?.[1],
+  });
+  try {
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ userId: 'u-pnl', api }}>
+          <TestWalletProvider value={{ status: 'connected', address: '0x' + '1'.repeat(40) }}>
+            <Pnl />
+          </TestWalletProvider>
+        </TestSessionProvider>,
+      ),
+    );
+    await pass(100);
+    expect(page()).toEqual({ all: '−$0.05', unrealised: '−$0.05', row: '−$0.05', minute: '56' });
+    world.positions = [position('1.2345')];
+    await pass(POSITION_REFRESH_MS);
+    const moved = { all: '+$1.23', unrealised: '+$1.23', row: '+$1.23', minute: '57' };
+    expect(page()).toEqual(moved);
+    world.down = true;
+    await pass(60_000);
+    expect(page()).toEqual(moved);
+    world.down = false;
+    await pass(POSITION_REFRESH_MS);
+    expect(page()).toEqual({ ...moved, minute: '58' });
+    Object.assign(world, { positions: [], fills: [closing('BTC-PERP', '3', new Date().toISOString())] });
+    await pass(POSITION_REFRESH_MS);
+    expect(page()).toMatchObject({ all: '+$3.00', row: undefined });
+    expect(text('[data-figure="realised"]')).toBe('+$3.00');
+  } finally {
+    act(() => root.unmount());
+    vi.useRealTimers();
+  }
 });

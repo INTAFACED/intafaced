@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { betaHides, betaRoomList, betaShownHref, setBetaAccess, type BetaAccess, type BetaRooms } from './beta-volt';
 import { APP_LINKS, appMenuLinks } from './app-links';
 import { leaveTo, navigate } from './location';
-import { findRoom, opensInPlace, rooms } from './navigation';
+import { findRoom, opensInPlace, resolveAlias, rooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import { visibleSections, type Tile } from '../features/more/screen/tiles';
 import { moreCopy } from '../features/more/screen/copy';
@@ -107,6 +107,42 @@ describe("the beta's moves in code", () => {
         });
     }
     expect(found, 'move with navigate() or leaveTo() (src/app/location.ts), so the beta can turn a hidden room aside').toEqual([]);
+  });
+});
+
+describe("a move before this person's venue and business answers are in (#16649)", () => {
+  // Catches: "no answer yet" read as "no", which takes the Trading account off the phone's /trade/account at a cold start.
+  it('opens every old address of ours whole, the Trading account on a phone among them', () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
+    setBetaAccess({ business: null, venue: null });
+    const aliases = rooms.flatMap((room) =>
+      [room.alias, room.phoneAlias].flatMap((alias) =>
+        alias ? [resolveAlias(room, room.path.replace(/:\w+/g, 'BTC-USDT'), '', alias)!] : [],
+      ),
+    );
+    expect(aliases).toContain('/trade/futures?open=account');
+    const landings = () =>
+      aliases.map((href) => {
+        navigate(href);
+        return `${href} -> ${path}`;
+      });
+    const waiting = landings();
+    expect(waiting).toContain('/trade/futures?open=account -> /trade/futures?open=account');
+    setBetaAccess({ business: true, venue: true });
+    expect(waiting).toEqual(landings());
+  });
+
+  it('keeps the address of a room that waits on the answer, and drops it once the answer is no', () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
+    const waiting = ['/trade/futures?symbol=ETH-PERP&open=account', '/trade/positions', '/fees?at=my-tier'];
+    const land = (href: string) => {
+      navigate(href);
+      return path;
+    };
+    setBetaAccess({ business: null, venue: null });
+    expect(waiting.map(land)).toEqual(waiting);
+    setBetaAccess({ business: false, venue: false });
+    expect(waiting.map(land)).toEqual(['/trade/futures?symbol=ETH-PERP', '/trade', '/home']);
   });
 });
 

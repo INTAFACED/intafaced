@@ -2,6 +2,9 @@ import { PROTOCOL_EMBEDDED_WALLET_STATUS, PROTOCOL_VENUE_WALLET_STATUS } from '@
 import type { useSession } from '../../session';
 import type { ApiResult } from '../../../shared/api';
 
+/** How often a page that shows open positions asks the venue for them again. */
+export const POSITION_REFRESH_MS = 5_000;
+
 export interface TradingAccounts {
   owners: string[];
   ownUnread: boolean;

@@ -4,7 +4,7 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { CAMPAIGN_STATES, campaignLimitsSchema } from '@intafaced/contracts/campaigns-catalogue';
 import { z } from 'zod';
 import { effectiveState } from './campaigns.js';
-import type { CompetitionFill, CompetitionFillSource } from './competitions.js';
+import type { VenueFill, VenueFillSource } from './venue-fills.js';
 import type { PayoutSaga } from './payouts.js';
 import { drawnOf, limitRefusalOf } from './tasks.js';
 import { voucherRewardKeyOf } from './vouchers.js';
@@ -12,7 +12,7 @@ import { voucherRewardKeyOf } from './vouchers.js';
 export interface FeeRebateServiceOptions {
   sql: postgres.Sql;
   saga: PayoutSaga | null;
-  fills: CompetitionFillSource | null;
+  fills: VenueFillSource | null;
   payDecimals: number | null;
   now?: () => Date;
   log?: (msg: string, detail: Record<string, unknown>) => void;
@@ -39,14 +39,14 @@ const CampaignRow = z.object({
   limits: campaignLimitsSchema.nullable(),
 });
 
-type FillOf = { accountId: string; venueId: string; fill: CompetitionFill; filledAt: Date };
+type FillOf = { accountId: string; venueId: string; fill: VenueFill; filledAt: Date };
 
 const LATE_READ_MS = 86_400_000;
 
 export class FeeRebateService {
   private readonly sql: postgres.Sql;
   private readonly saga: PayoutSaga | null;
-  private readonly fills: CompetitionFillSource | null;
+  private readonly fills: VenueFillSource | null;
   private readonly unit: bigint | null;
   private readonly now: () => Date;
   private readonly log: (msg: string, detail: Record<string, unknown>) => void;
@@ -113,7 +113,7 @@ export class FeeRebateService {
     return made;
   }
 
-  private async accrue(accountId: string, venueId: string, fill: CompetitionFill): Promise<string | null> {
+  private async accrue(accountId: string, venueId: string, fill: VenueFill): Promise<string | null> {
     const fee = parseAmount(fill.builderFee);
     if (fee <= 0n) return null;
     const filledAt = new Date(fill.filledAt);

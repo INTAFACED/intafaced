@@ -12,7 +12,7 @@ import { env } from './env.js';
 import { startPasses } from './passes.js';
 import { createCampaignsRouter, type CampaignsRouter } from './router.js';
 import type { SubscriptionGroup } from './subscriptions.js';
-import { ageDistributionRun, ageReward } from './test-age-door.js';
+import { ageReward } from './test-age-door.js';
 import { PayFaults, TEST_PAY_FAULT_PATH, payFaultInputSchema } from './test-pay-fault.js';
 import { wireCampaigns } from './wiring.js';
 
@@ -69,7 +69,7 @@ await app.register(async (scope) => {
     open: testAgeDoor,
     internalSecret: env.INTERNAL_SERVICE_SECRET,
     s2s: s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined,
-    subjects: { reward: ageReward(sql), distribution: ageDistributionRun(sql) },
+    subjects: { reward: ageReward(sql) },
   });
   scope.post(TEST_PAY_FAULT_PATH, async (req, reply) => {
     const auth = verifyServiceRequest(req, {

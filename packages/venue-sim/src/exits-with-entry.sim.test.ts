@@ -147,7 +147,8 @@ describe('TEST venue simulator: an entry signed with its exits, as Hyperliquid a
     legs(await w.me.run(group('order:me:5')));
     await w.other.run(order({ side: 'sell', timeInForce: 'IOC', amount: a('0.4'), clientOrderKey: 'order:other:hit-5' }));
     expect(await w.me.run({ kind: 'cancel_order', symbol: ETH, clientOrderKey: 'order:me:5:entry' })).toMatchObject({ accepted: true });
-    for (const role of ['stop_loss', 'take_profit']) expect(await w.byKey(`order:me:5:${role}`)).toMatchObject({ status: 'canceled' });
+    for (const role of ['stop_loss', 'take_profit'])
+      expect(await w.byKey(`order:me:5:${role}`)).toMatchObject({ status: 'canceled', cancelReason: 'entry_ended' });
     expect(await w.position()).toMatchObject({ size: a('0.4') });
   });
 
