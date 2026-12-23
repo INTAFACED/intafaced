@@ -237,6 +237,7 @@ export function SpacesRoom({ open, search }: { open: (spec: ActionSpec) => void;
       below={(space, all) => space.kind === 'named' && <SpaceInflows key={space.id} space={space} spaces={all} open={open} />}
     />
   );
+  const verifyFirst = spaces.resource.status === 'failed' && isVerifyFirst(spaces.resource.failure) ? spaces.resource.failure : null;
   const listTitle = context.status === 'none' ? copyText('rooms.your.spaces') : <spaceCopy.Copy k="other" />;
   const listActions = (
     <>
@@ -247,14 +248,14 @@ export function SpacesRoom({ open, search }: { open: (spec: ActionSpec) => void;
         tone={desktop && context.status !== 'none' ? 'secondary' : 'primary'}
         onClick={create}
         disabled={heldAssets.length === 0}
-        aria-describedby={heldAssets.length === 0 ? 'spaces-create-why' : undefined}
+        aria-describedby={heldAssets.length === 0 && !verifyFirst ? 'spaces-create-why' : undefined}
       >
         <Text k="rooms.create.space" />
       </Button>
     </>
   );
   const createWhy =
-    heldAssets.length === 0 && held.resource.status === 'ready' ? (
+    heldAssets.length === 0 && held.resource.status === 'ready' && !verifyFirst ? (
       <p id="spaces-create-why" className="lt-hint">
         {depthCopy.t('noAssets')}
       </p>
@@ -275,7 +276,7 @@ export function SpacesRoom({ open, search }: { open: (spec: ActionSpec) => void;
         }
         nav={shownBankRooms().length > 1 ? <BankTabs where={false} /> : null}
         spaces={spaces.resource.status === 'ready' ? spaces.resource.data : spaces.resource.status === 'failed' ? null : undefined}
-        verifyFirst={spaces.resource.status === 'failed' && isVerifyFirst(spaces.resource.failure) ? spaces.resource.failure : null}
+        verifyFirst={verifyFirst}
         selected={selected}
         listTitle={listTitle}
         listTools={listActions}
