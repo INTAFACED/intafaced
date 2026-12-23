@@ -7,7 +7,7 @@ import { useWhenSet } from '../../../../shared/outside';
 import { stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 import { useSession } from '../../../session';
-import { answerWait, listAlerts, type PriceAlert } from '../../../notifications';
+import { answerWait, listAlerts, type PriceAlert, waitReviewOpens } from '../../../notifications';
 import { useVenueRead } from '../../venue/shared-read';
 import { useDeskAlertsOf } from './desk-alerts-read';
 import { isWait } from './wait-rows';
@@ -45,6 +45,7 @@ export function useOpenWait(owner: string | null): (row: PriceAlert | undefined)
     if (!ask) return say(t('With its stop'));
     if (Date.now() - Date.parse(fired.at) > OLD_NEWS_MS)
       say(t('A while ago', { when: stamp(fired.at, timeZone), price: num.price(fired.price) }));
+    waitReviewOpens(row.id);
     askDesk({ ...ask, wait: row.id });
   };
 }
