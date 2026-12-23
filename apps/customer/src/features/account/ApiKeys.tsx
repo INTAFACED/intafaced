@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { ApiKeyRecord } from '@intafaced/contracts/api-keys';
 import type { ApiResult } from '../../shared/api';
 import { useSession } from '../session';
@@ -11,6 +11,7 @@ import {
   Note,
   PageHead,
   Panel,
+  PaneRow,
   PFoot,
   PLine,
   Row,
@@ -94,7 +95,7 @@ const CAN_DO: readonly [ApiKeysPlainKey, ApiKeysPlainKey, IconName][] = [
   ['canNever', 'safetyWithdraw', 'lock'],
 ];
 
-export function CanDoPanel() {
+function CanDoPanel() {
   const { t } = copy.useCopy();
   return (
     <Panel surface="ledger" title={t('canTitle')} headingId="api-keys-can">
@@ -109,25 +110,25 @@ export function CanDoPanel() {
   );
 }
 
-export function SandboxPanel() {
+/** What the sandbox block says about its address, or null while there is none to show: then the block is left out. */
+function useSandboxAddress(): ReactNode {
   const { t } = copy.useCopy();
   const { api, userId } = useSession();
   const { resource } = useResource(
     (signal) => api.call(IDENTITY_DEVELOPER_SANDBOXES_LIST, undefined, { signal }),
     `developer-sandboxes:${userId}`,
   );
-  const address =
-    resource.status === 'ready' && resource.data.baseUrl ? (
-      <code lang="und" data-testid="api-keys__sandbox-address">
-        {new URL(resource.data.baseUrl).host}
-      </code>
-    ) : resource.status === 'ready' ? (
-      t('sandboxAddressUnset')
-    ) : resource.status === 'failed' ? (
-      t('sandboxAddressFailed')
-    ) : (
-      t('loading')
-    );
+  if (resource.status === 'failed') return t('sandboxAddressFailed');
+  if (resource.status !== 'ready' || !resource.data.baseUrl) return null;
+  return (
+    <code lang="und" data-testid="api-keys__sandbox-address">
+      {new URL(resource.data.baseUrl).host}
+    </code>
+  );
+}
+
+function SandboxPanel({ address }: { address: ReactNode }) {
+  const { t } = copy.useCopy();
   return (
     <Panel surface="ledger" title={t('sandboxTitle')} headingId="api-keys-sandbox">
       <Rows>
@@ -149,6 +150,19 @@ export function SandboxPanel() {
       </Rows>
     </Panel>
   );
+}
+
+/** Beside an empty key list: what a key can do, and the sandbox to try one in. */
+export function FirstKeyPanels({ desk = false }: { desk?: boolean }) {
+  const address = useSandboxAddress();
+  const panels = (
+    <>
+      <CanDoPanel />
+      {address !== null && <SandboxPanel address={address} />}
+    </>
+  );
+  if (!desk) return panels;
+  return <PaneRow cols={address === null ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) minmax(0, 1fr)'}>{panels}</PaneRow>;
 }
 
 export function ConnectedApps() {
@@ -452,12 +466,7 @@ export function ApiKeys() {
               <>
                 <Col span={8} stack="col">
                   {keysPanel}
-                  {resource.status === 'ready' && (
-                    <>
-                      <CanDoPanel />
-                      <SandboxPanel />
-                    </>
-                  )}
+                  {resource.status === 'ready' && <FirstKeyPanels />}
                   <OrgKeys at={at} />
                 </Col>
                 <Col span={4} stack="col">
