@@ -16,6 +16,7 @@ export const perpStripCopy = defineCopy('trade.perps.strip', {
   Rate: '{percent}% / {every}',
   'Next in': '· next in {time}',
   'Not published': 'not published by this venue',
+  'Funding unread': 'not read from the venue',
   'Change unpublished': 'not published',
   'Change reading': 'reading…',
   'Change unread': 'not read from the venue',
