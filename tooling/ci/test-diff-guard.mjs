@@ -12,7 +12,7 @@ const TEST_FILE = /(?:\.(?:test|spec)\.(?:[cm]?[jt]sx?)$|\.pw\.mjs$|\/__tests__\
 const BROWSER_TEST = /\.pw\.mjs$/;
 const PW_CONFIG = /(?:^|\/)(?:[\w.-]+\.)?playwright\.config\.[cm]?[jt]s$/;
 const SKIP =
-  /\b(?:(?:it|test|describe|suite)(?:\.\w+)*(?:\.(?:skip|todo|only|fixme|skipIf|runIf)\b|\[\s*['"`](?:skip|only|fixme)['"`]\s*\])|x(?:it|describe|test)\s*\(|f(?:it|describe)\s*\()/;
+  /\b(?:(?:it|test|describe|suite)(?:\.\w+)*(?:\.(?:skip|todo|only|fixme|skipIf|runIf)\b|\[\s*['"`](?:skip|only|fixme)['"`]\s*\])|(?:this|ctx|context)\.skip\s*\(|x(?:it|describe|test)\s*\(|f(?:it|describe)\s*\()/;
 const PG_UNAVAILABLE_SKIP = /^\s*describe\.skip\(\s*'[^']+ \(Postgres unavailable\)'\s*,/;
 const PROBED = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*await\s+postgresAvailable\s*\(/g;
 const PROBED_SKIP = /^\s*describe\.(?:skipIf\(\s*!\s*([A-Za-z_$][\w$]*)\s*\)|runIf\(\s*([A-Za-z_$][\w$]*)\s*\))\s*\(/;

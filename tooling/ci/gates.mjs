@@ -116,17 +116,6 @@ export const GATES = [
       'are named with a reason in tooling/ci/boundary-allow.json.',
   },
   {
-    id: 'money-skip-honesty',
-    script: 'tooling/ci/money-skip-honesty-scan.mjs',
-    doctrine: '§14 / D26-P2-13',
-    why:
-      'skip-honesty forbids new private probes repo-wide; money still needed a sealed inventory so a new ' +
-      'conditional skip (or hard it.skip) under ledger/trade/pay/bank/p2p/matching/token/market/ws cannot ' +
-      'grow silently and look like coverage. tooling/ci/money-skip-inventory.mjs is the register — every ' +
-      'money-path skip is listed with a kind, or deleted. The list ratchets both ways. No private-probe ' +
-      'money rows remain; the pay EVM live rail is infra-journalled and still listed until CI runs a chain.',
-  },
-  {
     id: 'secret-scan-mutation',
     script: 'tooling/ci/secret-scan.mutation.mjs',
     doctrine: '§14',

@@ -1,5 +1,5 @@
 const GATE_PATHS = [
-  ['tooling/ci/**', 'every CI scan, including the dependency-audit allowlist, the secret-scan allowlists and the money-skip inventory'],
+  ['tooling/ci/**', 'every CI scan, including the dependency-audit allowlist and the secret-scan allowlists'],
   ['.github/workflows/**', 'the workflows that run the checks'],
   ['.github/dependabot.yml', 'what Dependabot may change, and under which PR title'],
   ['.github/CODEOWNERS', 'who must review what'],
