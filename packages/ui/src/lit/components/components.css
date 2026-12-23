@@ -1688,14 +1688,21 @@ button.lt-menu-item:focus-visible {
   gap: 0.4375rem;
   padding-block-start: 0.4375rem;
 }
-/* A toast may be drawn in the page's colours turned over, so its second key takes the toast's own ink. */
-.lit-toast [data-part='actions'] .lit-button[data-tone='secondary'] {
+/* A toast may be drawn in the page's colours turned over, so its second key takes the toast's own ink. The doubled class
+   keeps that inside a sheet of the desk, which fills its own secondary keys. */
+.lit-toast.lit-toast [data-part='actions'] .lit-button[data-tone='secondary'] {
   background: transparent;
   color: inherit;
   box-shadow: inset 0 0 0 1px currentColor;
 }
-.lit-toast [data-part='actions'] .lit-button[data-tone='secondary']:hover {
+.lit-toast.lit-toast [data-part='actions'] .lit-button[data-tone='secondary']:hover {
   background: color-mix(in srgb, currentColor 12%, transparent);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+/* Over a sheet the first key would take the sheet's white fill, which is also the toast's own. */
+.lit-toasts[popover] .lit-toast [data-part='actions'] .lit-button[data-tone='primary'] {
+  background: var(--lit-page);
+  color: var(--lit-text-1);
 }
 .lit-toast [data-part='close'] {
   display: inline-flex;
