@@ -2,7 +2,6 @@ import type { Sql } from 'postgres';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { REGULAR_FEE_TIER, type OwnerFeeSchedule } from './fee-schedule.js';
 import { tierForVolume, tierSnapshotKey, volumeWindow, type FeeTierProgram } from './fee-tiers.js';
-import { HOUSE_MM_USER_UUID } from './ids.js';
 import { passInForce, type TierPassRow } from './tier-passes.js';
 
 export const VOLUME_EXCLUSIONS = ['other_quotes', 'futures_and_options', 'bots_and_copy', 'sub_accounts', 'assets'] as const;
@@ -30,7 +29,6 @@ const countedFill = (sql: Sql, quotes: readonly string[]) => sql`
   AND m.kind = 'spot'
   AND NOT m.paper
   AND m.quote_asset IN ${sql(quotes as string[])}
-  AND f.user_id <> ${HOUSE_MM_USER_UUID}
   AND o.sub_account_id IS NULL
 `;
 

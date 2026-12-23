@@ -2,7 +2,6 @@ import { isPublishedDepthLimit } from '../depth-limit.js';
 import { DEPTH_VENUE_HALTED, type MatchingTradingResumeEvidence, type DepthMatchingTradingCode } from '../matching-trading.js';
 import { withWsSpan } from '../tracing.js';
 import type { DepthHub, HubLogger } from './hub.js';
-import type { NativeL3Hub } from './l3-hub.js';
 import type { DepthSnapshot } from '@intafaced/market-data';
 import { DepthNoBookError, type DepthSource } from './source.js';
 import type { VenueBookPush } from './venue-push.js';
@@ -19,7 +18,6 @@ export interface DepthPollerOptions {
   readonly depthLimit: number | undefined;
   readonly marketsRefreshMs: number;
   readonly probePrivate?: PrivateMatchingProbe;
-  readonly l3Hub?: NativeL3Hub;
   readonly push?: { readonly books: VenueBookPush; readonly engine: DepthSource };
 }
 
@@ -98,7 +96,6 @@ export class DepthPoller {
           }),
         );
       }
-      await this.#options.l3Hub?.tick();
       await this.#probePrivateMatching();
     } finally {
       this.#ticking = false;

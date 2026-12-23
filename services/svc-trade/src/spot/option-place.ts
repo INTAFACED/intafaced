@@ -153,6 +153,16 @@ export function bindOption(input: PlaceOrderInput): PlaceWithOption {
   };
 }
 
+function isOptionOrder(order: PlaceWithOption): boolean {
+  return (
+    wantsOption(order as unknown as Record<string, unknown>) ||
+    order.exercise === true ||
+    order.assign === true ||
+    order.cover === true ||
+    order.cancel === true
+  );
+}
+
 function withNow(req: EngineSubmitRequest, now: string | null): EngineSubmitRequest {
   if (now == null) return req;
   return { ...req, now } as EngineSubmitRequest;
@@ -166,62 +176,13 @@ export function withOptionPlace(Base: typeof TradeService): typeof TradeService 
   return class OptionPlace extends Base {
     override async placeOrder(principal: Principal, input: PlaceOrderInput): ReturnType<TradeService['placeOrder']> {
       const bound = bindOption(input);
-      const assigning = bound.assign === true || (input as PlaceWithOption).assign === true;
-      if (assigning) {
+      if (isOptionOrder(bound) || isOptionOrder(input)) {
         const missingStrike = strikeRefuse(bound.strike ?? null);
         if (missingStrike) throw missingStrike;
         const missingExpiry = expiryRefuse(bound.expiry ?? null);
         if (missingExpiry) throw missingExpiry;
-        const priced =
-          bound.price == null && bound.strike != null && bound.strike > (0n as Amount)
-            ? { ...bound, assign: true as const, exercise: true as const, price: bound.strike }
-            : { ...bound, assign: true as const, exercise: true as const };
-        return super.placeOrder(principal, priced);
-      }
-      const covering = bound.cover === true || (input as PlaceWithOption).cover === true;
-      if (covering) {
-        const missingStrike = strikeRefuse(bound.strike ?? null);
-        if (missingStrike) throw missingStrike;
-        const missingExpiry = expiryRefuse(bound.expiry ?? null);
-        if (missingExpiry) throw missingExpiry;
-        const priced =
-          bound.price == null && bound.strike != null && bound.strike > (0n as Amount)
-            ? { ...bound, cover: true as const, price: bound.strike }
-            : { ...bound, cover: true as const };
-        return super.placeOrder(principal, priced);
-      }
-      const exercising = bound.exercise === true || (input as PlaceWithOption).exercise === true;
-      if (exercising) {
-        const missingStrike = strikeRefuse(bound.strike ?? null);
-        if (missingStrike) throw missingStrike;
-        const missingExpiry = expiryRefuse(bound.expiry ?? null);
-        if (missingExpiry) throw missingExpiry;
-        const priced =
-          bound.price == null && bound.strike != null && bound.strike > (0n as Amount)
-            ? { ...bound, exercise: true as const, assign: true as const, price: bound.strike }
-            : { ...bound, exercise: true as const, assign: true as const };
-        return super.placeOrder(principal, priced);
-      }
-      const cancelling = bound.cancel === true || (input as PlaceWithOption).cancel === true;
-      if (cancelling) {
-        const missingStrike = strikeRefuse(bound.strike ?? null);
-        if (missingStrike) throw missingStrike;
-        const missingExpiry = expiryRefuse(bound.expiry ?? null);
-        if (missingExpiry) throw missingExpiry;
-        const priced =
-          bound.price == null && bound.strike != null && bound.strike > (0n as Amount)
-            ? { ...bound, cancel: true as const, price: bound.strike }
-            : { ...bound, cancel: true as const };
-        return super.placeOrder(principal, priced);
-      }
-      if (bound.strike !== undefined || bound.expiry !== undefined || (input as PlaceWithOption).type === 'option') {
-        const missingStrike = strikeRefuse(bound.strike ?? null);
-        if (missingStrike) throw missingStrike;
-        const missingExpiry = expiryRefuse(bound.expiry ?? null);
-        if (missingExpiry) throw missingExpiry;
-        if (bound.price == null) {
-          throw new TradeError('an option rests as a limit; trade does not invent a mark', 'trade.missing_price');
-        }
+        // The engine runs no option orders, so it is refused here, before a hold is booked that nothing would release.
+        throw new TradeError('option orders are unsupported; trade does not hold money for one', 'trade.option_unsupported');
       }
       return super.placeOrder(principal, bound);
     }
@@ -229,57 +190,7 @@ export function withOptionPlace(Base: typeof TradeService): typeof TradeService 
     override toEngineRequest(...args: unknown[]): ReturnType<TradeService['toEngineRequest']> {
       const req = super.toEngineRequest(...(args as Parameters<TradeService['toEngineRequest']>));
       const input = args[2] as PlaceWithOption | undefined;
-      const now = input ? readNow(input) : null;
-      if (input && input.cover === true) {
-        const { mark: _mark, ...rest } = req as EngineSubmitRequest & { mark?: string | null };
-        return withNow(
-          {
-            ...rest,
-            cover: true,
-            strike: input.strike == null ? null : formatAmount(input.strike),
-            expiry: input.expiry ?? null,
-          } as EngineSubmitRequest,
-          now,
-        );
-      }
-      if (input && (input.exercise === true || input.assign === true)) {
-        const { mark: _mark, ...rest } = req as EngineSubmitRequest & { mark?: string | null };
-        return withNow(
-          {
-            ...rest,
-            exercise: true,
-            assign: true,
-            strike: input.strike == null ? null : formatAmount(input.strike),
-            expiry: input.expiry ?? null,
-          },
-          now,
-        );
-      }
-      if (input && input.cancel === true) {
-        const { mark: _mark, ...rest } = req as EngineSubmitRequest & { mark?: string | null };
-        return withNow(
-          {
-            ...rest,
-            cancel: true,
-            strike: input.strike == null ? null : formatAmount(input.strike),
-            expiry: input.expiry ?? null,
-          } as EngineSubmitRequest,
-          now,
-        );
-      }
-      if (input && (input.strike !== undefined || input.expiry !== undefined || input.type === 'option')) {
-        const { mark: _mark, ...rest } = req as EngineSubmitRequest & { mark?: string | null };
-        return withNow(
-          {
-            ...rest,
-            type: 'option',
-            strike: input.strike == null ? null : formatAmount(input.strike),
-            expiry: input.expiry ?? null,
-          },
-          now,
-        );
-      }
-      return withNow(req, now);
+      return withNow(req, input ? readNow(input) : null);
     }
 
     override async settleOutcome(

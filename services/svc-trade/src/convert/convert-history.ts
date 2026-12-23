@@ -1,8 +1,6 @@
 import type { Sql } from 'postgres';
 import { TRPCError } from '@intafaced/contracts/trpc';
 import { requireScope, type Principal } from '@intafaced/auth';
-import { convertSettleIdsFor } from './ids.js';
-import { convertCustomerHoldKey } from './settle.js';
 
 const CONVERT_LIST_WINDOW_MAX_MS = 92 * 24 * 60 * 60 * 1000;
 const CONVERT_LIST_LIMIT_MAX = 500;
@@ -36,8 +34,6 @@ export class ConvertHistoryError extends Error {
 
 export type ConvertPublicLifecycle = 'quoted' | 'accepted' | 'settled' | 'refused' | 'expired' | 'unknown';
 
-export type ConvertStatusName = 'none' | ConvertPublicLifecycle;
-
 export interface ConvertHistoryRow {
   readonly quoteId: string;
   readonly inAsset: string;
@@ -54,12 +50,6 @@ export interface ConvertHistoryRow {
 export interface ConvertListPage {
   rows: ConvertHistoryRow[];
   nextCursor: string | null;
-}
-
-export interface ConvertStatus {
-  readonly status: ConvertStatusName;
-  readonly quoteId: string | null;
-  readonly ledgerTransactionRef: string | null;
 }
 
 export interface ConvertListQuery {
@@ -81,12 +71,6 @@ interface StoredQuoteRow {
   expires_at: Date;
   accepted_at: Date | null;
   settled_at: Date | null;
-}
-
-type LedgerPoint = { getTxByKey(idempotencyKey: string): Promise<{ id: string } | null> };
-
-function convertFillLedgerKey(fillId: string): string {
-  return `trade.fill.mm-maker:${fillId}`;
 }
 
 function publishedConvertListLimit(value: number | undefined | null): number {
@@ -270,58 +254,6 @@ export async function exportConvertHistory(
   const window = assertConvertListWindow(query.from, query.to);
   const rows = await selectPage(sql, principal.userId, window, null, null);
   return convertHistoryCsv(rows.map((row) => presentRow(row, now)));
-}
-
-async function pointTxId(ledger: LedgerPoint, key: string): Promise<string | null> {
-  try {
-    const tx = await ledger.getTxByKey(key);
-    return tx?.id ?? null;
-  } catch {
-    throw new ConvertHistoryError('convert status could not read the stored ledger key', TRADE_CONVERT_STATUS_UNREADABLE);
-  }
-}
-
-export async function readConvertStatus(
-  sql: Sql,
-  ledger: LedgerPoint,
-  principal: Principal,
-  clientConvertId: string | undefined,
-  now: Date,
-): Promise<ConvertStatus> {
-  requireScope(principal, 'trade:read');
-  const id = clientConvertId?.trim() ?? '';
-  if (!id) {
-    throw new ConvertHistoryError('convert status clientConvertId is unset', TRADE_CONVERT_STATUS_CLIENT_ID_UNSET);
-  }
-  const rows = await sql<StoredQuoteRow[]>`
-    SELECT quote_id, in_asset, out_asset, in_amount::text AS in_amount, out_amount::text AS out_amount,
-           lifecycle, refusal_code, created_at, expires_at, accepted_at, settled_at
-    FROM convert_quotes
-    WHERE user_id = ${principal.userId} AND client_convert_id = ${id}
-    LIMIT 2
-  `;
-  const row = rows[0];
-  if (!row || rows.length !== 1) return { status: 'none', quoteId: null, ledgerTransactionRef: null };
-  const ids = convertSettleIdsFor(row.quote_id);
-  if (row.lifecycle === 'settled') {
-    return {
-      status: 'settled',
-      quoteId: row.quote_id,
-      ledgerTransactionRef: await pointTxId(ledger, convertFillLedgerKey(ids.fillId)),
-    };
-  }
-  if (row.lifecycle === 'bound') {
-    return { status: 'accepted', quoteId: row.quote_id, ledgerTransactionRef: null };
-  }
-  if (row.refusal_code != null && row.refusal_code.trim() !== '') {
-    return { status: 'refused', quoteId: row.quote_id, ledgerTransactionRef: null };
-  }
-  const hold = await pointTxId(ledger, convertCustomerHoldKey(ids.takerOrderId));
-  if (hold) return { status: 'unknown', quoteId: row.quote_id, ledgerTransactionRef: hold };
-  if (row.expires_at.getTime() <= now.getTime()) {
-    return { status: 'expired', quoteId: row.quote_id, ledgerTransactionRef: null };
-  }
-  return { status: 'quoted', quoteId: row.quote_id, ledgerTransactionRef: null };
 }
 
 export async function bindConvertClientId(sql: Sql, userId: string, quoteId: string, clientConvertId: string | undefined): Promise<void> {

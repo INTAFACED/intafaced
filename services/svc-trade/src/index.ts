@@ -61,16 +61,11 @@ import { registerSignalIntake } from './signals/intake-rest.js';
 import { createLiveTierClient } from './signals/live-tier.js';
 import { PlatformPauseDesk } from './copy/platform-pauses.js';
 import { bindTradingRestrictApprovals, currentTradingRestrictApprovals } from './admin/trading-restrict.js';
-import { operatorSeedAllows as readOperatorSeedAllows } from './admin/service.js';
-import { operatorSeedTargets } from './admin/seed-config.js';
 import { wireTradeOpsAdmin } from './admin/wire.js';
-import { parseMetricsWindowSeconds } from './admin/copy-bots-otc.js';
 import { parseSweepEnabled, parseSweepLimit, parseSweepMinAgeSeconds } from './admin/bust.js';
 import { chartOwnerValuesPublicReader, readChartScalars } from './admin/chart-owner-values.js';
 import { chartFeedCandleGate, parseExportRowLimit, parseFallbackSources } from './admin/chart-feed-controls.js';
 import { readQueuePosition } from './spot/queue-position.js';
-import { InsuranceTopupAdmin } from './admin/insurance-topup.js';
-import { SupportTradeSummaryReader } from './support/trade-summary.js';
 import { orderableForListedMarket, registerPublicRest } from './public-rest.js';
 import { readGatedList } from './futures/gated-list.js';
 import { registerFuturesTickerRest } from './futures/futures-ticker-rest.js';
@@ -118,7 +113,6 @@ import { resolveAdmissionLimits } from './futures/pretrade-limits.js';
 import { registerGreeksWhatIfRest } from './greeks/what-if-rest.js';
 import { registerDeltaHedgeRest } from './greeks/delta-hedge-rest.js';
 import { registerQuantLiveDeployRest } from './quant/live-deploy-rest.js';
-import { registerPromoRest } from './spot/promo-rest.js';
 import { registerSpotOrderPreviewRest } from './spot/order-preview-rest.js';
 import { registerFeeTierRest } from './spot/fee-tier-rest.js';
 import { registerTierPassGrant } from './spot/tier-pass-internal.js';
@@ -213,17 +207,11 @@ import { presentFuturesJobsHealth } from './futures/futures-jobs-health.js';
 import { futuresJobsHostDeps } from './futures/futures-jobs-host.js';
 import { sqlMarginModeSwitchAudit } from './futures/margin-mode.js';
 import { MaintainedBook } from '@intafaced/venue-adapter';
-import { registerInternalFundingRate } from './futures/internal-funding-rate.js';
 import { writeOperatorAudit } from './admin/common.js';
 import { loadLiquidationFeeFraction } from './futures/liquidation-fee.js';
-import { memoryFundingHistory, registerFundingHistory } from './futures/funding-history.js';
 import { createCopyLeaderFixturesStore } from './agents/copy-leader-fixtures-store.js';
 import { registerCopyLeaderFixturesRoutes } from './agents/copy-leader-fixtures-routes.js';
 import { resolveFundingMaxAbsRateForBoot } from './futures/funding-rate-bound.js';
-import { parseMmSeedTargets, startMmSeedJobs } from './mm/seed-jobs.js';
-import { seedOrdersOver } from './mm/seed-orders.js';
-import { presentMmSeedHealth } from './mm/seed-health.js';
-import { createMmMidSourceFromConfig, createVenueMmMidSource } from './mm/mid-source.js';
 import { parseCandleMarketIds, parseCandleTimeframes } from './spot/candles.js';
 import { startCandleJobs } from './spot/candle-jobs.js';
 import { SqlHistoryDatasets } from './spot/history-datasets.js';
@@ -244,7 +232,6 @@ import type { CancelAllAfterHost } from './spot/cancel-all-after.js';
 import { startAlgoJobs } from './algo/algo-jobs.js';
 import { registerBotPassDoor, serialPasses } from './algo/bot-pass-door.js';
 import { recordSchedulerHeartbeat, schedulerInstanceId } from './algo/scheduler-heartbeat.js';
-import { startOptionsExerciseJobs } from './spot/options-exercise-jobs.js';
 import { checkEngineSequences, describeRegressions, describeUnavailable, probeEngineSequence } from './spot/sequence-guard.js';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
@@ -284,7 +271,6 @@ import { VenueCopy, SqlVenueFollowStore, isVenueLeaderFillId, sqlPlacedMirrors }
 import { parseCopyPlaceMirrorFlag, type PlaceFollowerOrderPort } from './copy/auto-mirror-place.js';
 import { createJobHost } from './futures/job-host.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore, assertNoLocalTestLifecycleRows } from './market-lifecycle.js';
-import { registerBuybackDoor } from './spot/buyback-door.js';
 import { registerMarketLifecycleRoutes } from './market-lifecycle-routes.js';
 import { localTestTapeRetimeEnabled } from './spot/local-test-tape.js';
 import { registerLocalTestTapeRoutes } from './spot/local-test-tape-routes.js';
@@ -467,7 +453,6 @@ const trade = new LayeredTradeService(sql, ledger, matching, perks, bus, {
   algoEnabled: env.TRADE_ALGO_ENABLED,
   algoJobsEnabled: env.TRADE_ALGO_JOBS_ENABLED,
   algoJobsIntervalMs: env.TRADE_ALGO_JOBS_INTERVAL_MS,
-  seedPlaceEnabled: env.TRADE_MM_SEED_ENABLED,
   feeSchedule,
   subAccounts,
   emailProof,
@@ -1186,12 +1171,9 @@ export const appRouter = createTradeRouter(
   wireTradeOpsAdmin({
     sql,
     trade,
-    ledger,
     approvals: tradeOpsApprovals,
     feeSchedule,
     vipProofKey: parseVipProofKey(env.TRADE_VIP_PROOF_KEY),
-    otcLaw: otcDeskLaw,
-    metricsWindowSeconds: parseMetricsWindowSeconds(env.TRADE_OPS_METRICS_WINDOW_SECONDS),
     chartFeed: {
       fallbackSources: parseFallbackSources(env.TRADE_CHART_FEED_FALLBACK_SOURCES),
       exportRowLimit: parseExportRowLimit(env.TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT),
@@ -1221,8 +1203,6 @@ export const appRouter = createTradeRouter(
       };
     },
   }),
-  new InsuranceTopupAdmin({ sql, ledger, approvals: tradeOpsApprovals }),
-  new SupportTradeSummaryReader({ sql }),
   leadDesk,
   grid,
   platformPauses,
@@ -1603,58 +1583,6 @@ const feeTierJobs = startFeeTierJobs({
     if (r.outcome === 'written') app.log.info({ instant: r.instant, accounts: r.accounts }, 'fee tier snapshot written');
   },
 });
-const mmMidSource = createMmMidSourceFromConfig({
-  midsEnv: env.TRADE_MM_SEED_MIDS,
-  midFromVenue: env.TRADE_MM_SEED_MID_FROM_VENUE,
-  venueAdapter: venuePublicAdapter,
-  resolveVenueSymbol: (marketId) => venueMarkSymbols.get(marketId) ?? null,
-  ...(venueBookPort ? { bookForSymbol: venueBookPort } : {}),
-});
-const mmVenueOnlyMid = venuePublicAdapter
-  ? createVenueMmMidSource({
-      adapter: venuePublicAdapter,
-      resolveSymbol: (marketId) => venueMarkSymbols.get(marketId) ?? null,
-      ...(venueBookPort ? { bookForSymbol: venueBookPort } : {}),
-    })
-  : null;
-const mmSeedTargets = parseMmSeedTargets(env.TRADE_MM_SEED_MARKETS);
-const mmSeedJobs = startMmSeedJobs({
-  ledger,
-  matching,
-  midSource: mmMidSource,
-  marketFor: async (marketId) => {
-    const m = await trade.marketById(marketId);
-    if (!m) return null;
-    return m;
-  },
-  marketLifecycle,
-  now: () => new Date(),
-  futuresEnabled: env.TRADE_FUTURES_ENABLED,
-  config: {
-    enabled: env.TRADE_MM_SEED_ENABLED,
-    intervalMs: env.TRADE_MM_SEED_INTERVAL_MS,
-    halfSpreadBps: env.TRADE_MM_SEED_HALF_SPREAD_BPS,
-    stepBps: env.TRADE_MM_SEED_STEP_BPS,
-    levels: env.TRADE_MM_SEED_LEVELS,
-    qtyPerLevel: env.TRADE_MM_SEED_QTY,
-    targets: mmSeedTargets,
-  },
-  statePath: env.TRADE_MM_SEED_STATE_PATH,
-  operatorSeedAllows: (marketId) => readOperatorSeedAllows(sql, marketId),
-  operatorConfigs: () => operatorSeedTargets(sql),
-  venueMidSource: mmVenueOnlyMid,
-  orders: seedOrdersOver(sql, trade),
-  onError: (name, err) => app.log.error({ err, job: name }, 'mm seed job tick failed'),
-  onResult: (marketId, result) => {
-    if ('skipped' in result) {
-      app.log.info({ marketId, skipped: result.skipped }, 'mm seed skipped');
-    } else if (result.ok) {
-      app.log.info({ marketId, mid: result.mid, placements: result.placements.length }, 'mm seed ok');
-    } else {
-      app.log.warn({ marketId, reason: result.reason }, 'mm seed failed');
-    }
-  },
-});
 const copyMirrorJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'copy mirror sweep tick failed') });
 if (parseCopyPlaceMirrorFlag(process.env.TRADE_COPY_PLACE_MIRROR)) {
   copyMirrorJobs.every('trade.copy_mirror_sweep', env.TRADE_COPY_MIRROR_SWEEP_INTERVAL_MS, async () => {
@@ -1705,17 +1633,6 @@ const algoJobs = startAlgoJobs({
   config: { enabled: env.TRADE_ALGO_JOBS_ENABLED, intervalMs: env.TRADE_ALGO_JOBS_INTERVAL_MS },
   recordHeartbeat: () => recordSchedulerHeartbeat(sql, schedulerInstanceId(), new Date()),
   onError: (name, err) => app.log.error({ err, job: name }, 'algo job tick failed'),
-});
-const optionsExerciseJobs = startOptionsExerciseJobs({
-  sql,
-  ledger,
-  config: {
-    enabled: env.TRADE_OPTIONS_JOBS_ENABLED,
-    intervalMs: env.TRADE_OPTIONS_JOBS_INTERVAL_MS,
-    settlementAssetLaw: env.TRADE_OPTIONS_SETTLEMENT_ASSET_LAW,
-    settlementFixing: env.TRADE_OPTIONS_SETTLEMENT_FIXING,
-  },
-  onError: (name, err) => app.log.error({ err, job: name }, 'options exercise job tick failed'),
 });
 const holdUnknownSweep = startHoldUnknownSweepJobs({
   trade,
@@ -1779,11 +1696,6 @@ app.get('/health', async () => ({
   ok: true,
   service: env.SERVICE_NAME,
   venueLatency: presentVenueLatencyHealth(venuePublicAdapter, new Date(), { streamEnabled: env.TRADE_VENUE_MARK_STREAM }),
-  mmSeed: presentMmSeedHealth({
-    enabled: env.TRADE_MM_SEED_ENABLED,
-    targetCount: mmSeedTargets.length,
-    operatorTick: env.TRADE_MM_SEED_INTERVAL_MS != null,
-  }),
   futuresJobs: presentFuturesJobsHealth({
     enabled: env.TRADE_FUTURES_JOBS_ENABLED,
     fundingMarketCount: fundingMarketIds.length,
@@ -1960,13 +1872,6 @@ registerQuantLiveDeployRest(app, {
   serviceName: env.SERVICE_NAME,
   pin: env.TRADE_QUANT_LIVE_DEPLOY_PIN,
 });
-registerPromoRest(app, {
-  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
-  edgeTrust: edgeTrustFromEnv(env),
-  serviceName: env.SERVICE_NAME,
-  budget: env.TRADE_PROMO_BUDGET,
-  end: env.TRADE_PROMO_END,
-});
 registerSpotOrderPreviewRest(app, {
   edgeSecret: env.EDGE_PRINCIPAL_SECRET,
   edgeTrust: edgeTrustFromEnv(env),
@@ -2044,21 +1949,6 @@ registerVipRest(app, {
   store: new VipApplicationStore(sql, parseVipProofKey(env.TRADE_VIP_PROOF_KEY)),
   scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
 });
-const fundingHistory = memoryFundingHistory();
-registerInternalFundingRate(app, {
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  publishFundingRate: (entry) => futuresJobs.publishFundingRate(entry),
-  recordFundingHistory: (row) => fundingHistory.record(row),
-  maxAbsRate: fundingMaxAbsRate,
-  installRawBody: false,
-  approvals: currentTradingRestrictApprovals() ?? identityApprovalBook(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
-  writeAudit: (row) => writeOperatorAudit(sql, row),
-});
-registerFundingHistory(app, {
-  marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
-  historyForMarket: async (marketId) => fundingHistory.list(marketId),
-});
 registerDeveloperPortalRest(app, {
   hosts: parseDeveloperHosts(env.TRADE_DEVELOPER_HOSTS),
   dataTerms: parseDataTerms(env.TRADE_DEVELOPER_DATA_TERMS),
@@ -2070,12 +1960,6 @@ registerMarketLifecycleRoutes(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
   store: marketLifecycleStore,
-  installRawBody: false,
-});
-registerBuybackDoor(app, {
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  placeBuybackIocBuy: (input) => trade.placeBuybackIocBuy(input),
   installRawBody: false,
 });
 if (localTestTapeRetime) {
@@ -2352,14 +2236,10 @@ app.log.info(
     candleJobs: candleJobs.host.list(),
     trailingMarkJobsEnabled: env.TRADE_TRAILING_MARK_JOBS_ENABLED,
     trailingMarkJobs: trailingMarkJobs.host.list(),
-    mmSeedEnabled: env.TRADE_MM_SEED_ENABLED,
-    mmSeedJobs: mmSeedJobs.host.list(),
     algoJobsEnabled: env.TRADE_ALGO_JOBS_ENABLED,
     algoJobs: algoJobs.host.list(),
     copyMirrorJobs: copyMirrorJobs.list(),
     gridJobs: gridJobs.list(),
-    optionsJobsEnabled: env.TRADE_OPTIONS_JOBS_ENABLED,
-    optionsJobs: optionsExerciseJobs.host.list(),
     reconcileJobsEnabled: env.TRADE_RECONCILE_JOBS_ENABLED,
     reconcileJobs: reconcileJobs.host.list(),
     holdUnknownSweepEnabled: env.TRADE_HOLD_UNKNOWN_SWEEP_ENABLED,
@@ -2377,14 +2257,12 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       historyJobs.stop();
       trailingMarkJobs.stop();
       feeTierJobs.stop();
-      mmSeedJobs.stop();
       algoJobs.stop();
       copyMirrorJobs.stopAll();
       feedWatch.stopAll();
       limitConvertJobs.stopAll();
       affiliateAccrualJobs.stopAll();
       gridJobs.stopAll();
-      optionsExerciseJobs.stop();
       reconcileJobs.stop();
       holdUnknownSweep.stop();
       await Promise.all([...venueMaintainedBooks.values()].map((b) => b.close()));

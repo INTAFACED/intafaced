@@ -379,15 +379,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     signedOut: TRADE_UNAUTHENTICATED,
   },
   {
-    name: 'previewPromotion',
-    method: 'POST',
-    path: '/api/v1/promotions',
-    product: 'spot',
-
-    summary: 'Preview a promotion; nothing is created and nothing moves',
-    signedOut: TRADE_UNAUTHENTICATED,
-  },
-  {
     name: 'previewLiveDeploy',
     method: 'POST',
     path: '/api/v1/quant/live-deploy',
@@ -428,14 +419,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'derivatives',
 
     summary: 'Futures margin modes, whether each is offered, and the typed refusal of each that is not',
-  },
-  {
-    name: 'fetchFundingRateHistory',
-    method: 'GET',
-    path: '/api/v1/funding-history/:symbol',
-    product: 'derivatives',
-
-    summary: 'Funding rate history of one futures market',
   },
   {
     name: 'fetchFuturesTicker',

@@ -27,7 +27,6 @@ import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, Stub
 import { bootTrade } from '../__tests__/entry.js';
 import { envReadsDuring, loadsRefusing, recordingBase as recordingLayerBase } from './testing/module-fence.js';
 import { runEveryFuturesJobOnce } from './testing/futures-jobs-run.js';
-import { signedTradeCaller } from './testing/router-caller.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 const LayeredTradeService = layeredTradeService(withPreTradeCreditPlace);
@@ -190,39 +189,6 @@ describe('pre-trade credit layers — no invented caps, no flatten', () => {
       expect(fence.error, entry).toBeNull();
       expect(fence.notInForce, entry).toEqual([]);
     }
-    const placed: unknown[] = [];
-    const routed = await envReadsDuring(
-      CREDIT_KEYS,
-      async () => {
-        const trade = new Proxy({} as Record<string, unknown>, {
-          get: (_t, key) =>
-            key === 'placeOrder'
-              ? async (_p: unknown, input: unknown) => {
-                  placed.push(input);
-                  return { id: 'order-1' };
-                }
-              : undefined,
-        });
-        const caller = signedTradeCaller(trade as never);
-        return caller.orders
-          .create({
-            symbol: 'BTC/USDT',
-            side: 'buy',
-            type: 'limit',
-            qty: '1',
-            price: '100',
-            clientOrderId: 'router-no-limit',
-          })
-          .then(
-            (answer: unknown) => ({ answer }),
-            (err: unknown) => ({ err: String(err) }),
-          );
-      },
-      NO_LIMITS,
-    );
-    expect(routed.reads.filter((r) => r.file === 'router.ts')).toEqual([]);
-    expect(JSON.stringify(routed.result)).not.toMatch(/max_order_unset|max_position_unset|max_loss_unset/);
-    expect(placed, JSON.stringify(routed.result)).toHaveLength(1);
     const boot = await envReadsDuring(CREDIT_KEYS, () =>
       bootTrade(NO_LIMITS, { spy: { 'futures/pretrade-credit.js': ['withPreTradeCreditPlace', 'withPreTradeCreditOpen'] } }),
     );
