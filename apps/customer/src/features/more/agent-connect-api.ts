@@ -11,8 +11,9 @@ import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { requestPasskeyAssertion } from '../session';
 import type { StepUpBegin } from '../account';
-import { type TypedDataDocument, withDomainTypes } from '../protocol';
+import { type HashedAction, type TypedDataDocument, withDomainTypes } from '../protocol';
 import { callAs } from '../../shared/api';
+import { formatAmount, parseAmount } from '../../shared/money';
 import { agentLimitsStepUpFields, type AgentLimitValues } from '@intafaced/contracts/agent-limits-step-up';
 import { IDENTITY_DEVELOPER_KEYS_CREATE } from '@intafaced/contracts/identity-developer-keys-records';
 import {
@@ -45,6 +46,17 @@ export function walletTypedData(typed: AgentNext['prepared']['typedData']): Type
   return domain.success ? { ...withTypes, domain: domain.data } : null;
 }
 
+/** What the account's next signature does, in the words of the account the person sees: the wallet signs a hash only when it is of exactly this. */
+export function hashedActionOf(account: AgentAccount, next: AgentNext): HashedAction | undefined {
+  const { nonce } = next.prepared;
+  if (nonce === undefined) return undefined;
+  if (next.step === 'open_sub_account') return { kind: 'open_sub_account', name: account.name, nonce };
+  const move = account.moves?.find((m) => m.actionKey === next.actionKey);
+  if (!move || account.subAccount === null || account.asset !== 'USDC') return undefined;
+  const direction = move.direction === 'into_sub_account' ? 'in' : 'out';
+  return { kind: 'move_sub_account', direction, subAccount: account.subAccount, usdc: move.amount, nonce };
+}
+
 const BASE = '/venue/agent-accounts';
 
 export function readAgentTerms(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<AgentTerms>> {
@@ -70,7 +82,9 @@ export function readKeys(api: ApiClient, signal?: AbortSignal): Promise<ApiResul
 
 export function venueTotal(account: AgentAccount): string | null {
   if (!account.balances) return null;
-  return account.balances.value.find((b) => b.asset === account.asset)?.total ?? '0';
+  const own = account.balances.value.filter((b) => b.asset === account.asset || b.asset === account.balanceAsset);
+  if (own.length < 2) return own[0]?.total ?? '0';
+  return formatAmount(own.reduce((sum, b) => sum + parseAmount(b.total), 0n));
 }
 
 export function canonical(amount: string): string | null {
