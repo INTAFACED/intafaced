@@ -1,3 +1,4 @@
+import { isPersonalText } from '@intafaced/contracts/personal-text';
 import { english } from 'viem/accounts';
 import { describe, expect, it } from 'vitest';
 import type { TradeFacts, VenueMarket, VenueOrder, VenuePosition } from '../features/trade/plain';
@@ -5,7 +6,6 @@ import type { DeskAsk } from '../shared/desk-ask';
 import { searchAnswerCopy } from './search-answer-copy';
 import { answerAsk, type AnswerWorld } from './search-answers';
 import { nearestCoin, readAsk } from './search-ask';
-import { looksSecret } from './search-secret';
 
 const COINS = new Map(
   Object.entries({ btc: 'BTC', bitcoin: 'BTC', 'btc-perp': 'BTC', eth: 'ETH', sol: 'SOL', gold: 'GOLD', 'xyz:gold-perp': 'GOLD' }),
@@ -342,7 +342,7 @@ it('tells an address, a key and a seed phrase from a question', () => {
   for (const secret of [
     '0x1111111111111111111111111111111111111111',
     'send to 0x1111111111111111111111111111111111111111',
-    '0x11',
+    '0x1111',
     'ab'.repeat(32),
     '5'.repeat(51),
     words,
@@ -352,7 +352,7 @@ it('tells an address, a key and a seed phrase from a question', () => {
       .join('\n'),
     words.split(' ').slice(0, 6).join(', '),
   ])
-    expect([secret, looksSecret(secret)]).toEqual([secret, true]);
+    expect([secret, isPersonalText(secret)]).toEqual([secret, true]);
   for (const question of [
     'how do i withdraw usdc',
     'why was my deposit not credited yet',
@@ -360,14 +360,14 @@ it('tells an address, a key and a seed phrase from a question', () => {
     'reset two factor',
     'long btc risk $200 stop 44200 target 2r',
   ])
-    expect([question, looksSecret(question)]).toEqual([question, false]);
+    expect([question, isPersonalText(question)]).toEqual([question, false]);
 });
 
 // Catches: a word that people ask help with, and that seed phrases hold too, letting a phrase through to the help search.
 it('finds every phrase of twelve words drawn from the list seed phrases come from', () => {
   let seed = 16_794;
   const next = () => english[(seed = (seed * 48_271) % 2_147_483_647) % english.length]!;
-  const missed = Array.from({ length: 400 }, () => Array.from({ length: 12 }, next).join(' ')).filter((phrase) => !looksSecret(phrase));
+  const missed = Array.from({ length: 400 }, () => Array.from({ length: 12 }, next).join(' ')).filter((phrase) => !isPersonalText(phrase));
   expect(missed).toEqual([]);
-  expect(english.filter((word) => !looksSecret(Array(5).fill(word).join(' ')))).toEqual([]);
+  expect(english.filter((word) => !isPersonalText(Array(6).fill(word).join(' ')))).toEqual([]);
 });

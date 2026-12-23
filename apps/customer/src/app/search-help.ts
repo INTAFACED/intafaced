@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { OPS_HOME_CONFIG } from '@intafaced/contracts/ops-public-procedures';
+import { isPersonalText } from '@intafaced/contracts/personal-text';
 import { SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import { publishedCopy, publishedLanguageFor } from '../shared/copy';
 import type { ApiClient } from '../shared/api';
@@ -10,7 +11,6 @@ import { helpHref } from '../features/public/help-guards';
 import { HIDDEN_FEATURE_ARTICLES } from '../features/more/support-desk';
 import type { KbArticle } from '../features/more/support-schemas';
 import { isHiddenPath } from './feature-registry';
-import { looksSecret } from './search-secret';
 
 export type HelpCap = number | null | 'loading' | 'failed';
 const HELP_MIN_CHARS = 2;
@@ -50,7 +50,7 @@ async function searchHelp(
   depositsHidden = isHiddenPath('/uc/recharge'),
 ): Promise<HelpState> {
   const q = query.trim();
-  if (q.length < HELP_MIN_CHARS) return { status: 'idle' };
+  if (q.length < HELP_MIN_CHARS || isPersonalText(q)) return { status: 'idle' };
   if (cap === null || !Number.isInteger(cap) || cap < 1) return { status: 'unset' };
   const answer = await api.call(SUPPORT_SEARCH_KB, { q, limit: cap }, { signal });
   return answer.ok ? { status: 'ready', rows: helpRows(answer.data, cap, depositsHidden) } : { status: 'failed' };
@@ -70,7 +70,7 @@ export function useHelpResultCap(open: boolean): HelpCap {
 
 export function useHelpSearch(query: string, enabled: boolean, cap: HelpCap): HelpState {
   const api = useApi();
-  const q = looksSecret(query) ? '' : query.trim();
+  const q = isPersonalText(query) ? '' : query.trim();
   const asking = enabled && q.length >= HELP_MIN_CHARS && typeof cap === 'number' ? { q, cap } : null;
   const wanted = asking ? `${asking.cap}:${asking.q}` : null;
   const [settled, setSettled] = useState<string | null>(null);
