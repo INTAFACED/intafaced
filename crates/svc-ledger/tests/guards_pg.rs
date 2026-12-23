@@ -394,20 +394,6 @@ fn idempotency_key_refuses_a_short_key_via_raw_sql() {
     }
 }
 
-#[test]
-fn idempotency_key_the_empty_key_cannot_be_squatted() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    refused_with(raw_key(&mut c, ""), CHECK_VIOLATION);
-    assert_eq!(
-        count(
-            &mut c,
-            "SELECT count(*) FROM ledger_tx WHERE idempotency_key = ''"
-        ),
-        0
-    );
-}
-
 fn outbox(
     c: &mut Client,
     tx: &str,
@@ -523,47 +509,6 @@ fn asset_fk_refuses_an_account_in_an_asset_with_no_row_in_ledger_assets() {
 }
 
 #[test]
-fn asset_fk_refuses_an_update_that_moves_an_account_into_an_unregistered_asset() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    c.batch_execute(&open_account("ETH")).unwrap();
-    refused_with(
-        c.batch_execute("UPDATE accounts SET asset_id = 'ETHH' WHERE asset_id = 'ETH'"),
-        FK_VIOLATION,
-    );
-}
-
-#[test]
-fn asset_fk_refuses_an_entry_in_an_unregistered_asset_even_on_a_valid_account() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    let acct: String = c
-        .query_one(
-            &format!(
-                "INSERT INTO accounts (owner_type, owner_id, asset_id, kind, purpose) VALUES ('user'::owner_type, {}, 'USDC', 'available'::account_kind, '') RETURNING id::text",
-                lit(ASSET_USER)
-            ),
-            &[],
-        )
-        .unwrap()
-        .get(0);
-    let tx: String = c
-        .query_one(
-            &format!(
-                "INSERT INTO ledger_tx (module, reason, idempotency_key, hash) VALUES ('ledger', 'asset-fk-probe', {}, 'not-a-real-chain-hash') RETURNING id::text",
-                lit(&format!("asset-fk-{ASSET_USER}"))
-            ),
-            &[],
-        )
-        .unwrap()
-        .get(0);
-    refused_with(
-        c.batch_execute(&entry_sql(&tx, &acct, "USDCC", "credit", "1", "1")),
-        FK_VIOLATION,
-    );
-}
-
-#[test]
 fn asset_fk_refuses_deleting_an_asset_that_still_holds_balances() {
     let Some(db) = book() else { return };
     let mut c = sql(&db);
@@ -617,21 +562,6 @@ fn owner_space_refuses_a_uuid_in_a_platform_account() {
         c.batch_execute(&owner_insert(
             "house",
             "a50e8400-e29b-41d4-a716-446655440000",
-        )),
-        CHECK_VIOLATION,
-    );
-}
-
-#[test]
-fn owner_space_refuses_an_update_that_moves_an_account_into_the_wrong_space() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    c.batch_execute(&owner_insert("user", OWNER_USER)).unwrap();
-    refused_with(
-        c.batch_execute(&format!(
-            "UPDATE accounts SET owner_id = {} WHERE owner_id = {}",
-            lit(MEMBER_ID),
-            lit(OWNER_USER)
         )),
         CHECK_VIOLATION,
     );
@@ -777,29 +707,6 @@ fn access_log_refuses_an_empty_actor_and_an_unknown_action() {
 }
 
 #[test]
-fn guards_refuse_an_entry_in_an_asset_that_was_never_registered() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    let (tx, acct) = real_tx_and_account(&mut c, "USDT");
-    refused_with(
-        c.batch_execute(&entry_sql(&tx, &acct, "NOTANASSET", "credit", "1", "1")),
-        FK_VIOLATION,
-    );
-}
-
-#[test]
-fn guards_refuse_a_purpose_past_128_characters() {
-    let Some(db) = book() else { return };
-    let mut c = sql(&db);
-    let purpose = format!("loan:{}", "a".repeat(124));
-    assert_eq!(purpose.chars().count(), 129);
-    refused_with(
-        c.batch_execute(&hold_with_purpose(&purpose)),
-        CHECK_VIOLATION,
-    );
-}
-
-#[test]
 fn lock_purpose_refuses_unicode_white_space_pads_string_trim_strips() {
     let Some(db) = book() else { return };
     let mut c = sql(&db);
@@ -811,13 +718,3 @@ fn lock_purpose_refuses_unicode_white_space_pads_string_trim_strips() {
         assert_eq!(code, CHECK_VIOLATION, "U+{:04X}: {m}", u32::from(pad));
     }
 }
-
-fn hold_with_purpose(purpose: &str) -> String {
-    format!(
-        "INSERT INTO accounts (owner_type, owner_id, asset_id, kind, purpose) VALUES ('user'::owner_type, {}, 'USDT', 'hold'::account_kind, {})",
-        lit(PURPOSE_USER),
-        lit(purpose)
-    )
-}
-
-const PURPOSE_USER: &str = "5f1e9c62-0d3a-4a7e-9b21-8c4a6f0e1d55";

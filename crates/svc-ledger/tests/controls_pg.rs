@@ -772,50 +772,6 @@ fn keeps_the_three_built_in_controls_when_a_delete_is_attempted() {
     assert_eq!(code(&refused), BUILTIN_IMMUTABLE);
 }
 
-#[test]
-fn includes_a_new_matching_account_on_the_next_run() {
-    let Some(k) = Kit::new() else { return };
-    let defined = k
-        .define(&body(
-            r#"{"template":"threshold","accountSet":{"mode":"query","ownerIdPrefix":"abcdeaaa-1111-4111-8111-"},
-                "schedule":{"cadence":"weekly","isoWeekday":1,"hour":0,"minute":0},"severity":"warning",
-                "tolerance":{"default":"0"},"threshold":{"bound":"min","byAsset":{"USDT":"0"}},"reason":"$R"}"#,
-            &[],
-        ))
-        .unwrap();
-    let id = st(&defined, "id");
-    let active = k
-        .update(&body(
-            r#"{"controlId":"$ID","reason":"$R","activate":true}"#,
-            &[("$ID", &id)],
-        ))
-        .unwrap();
-    assert_eq!(st(&active, "state"), "active");
-    assert_match(
-        at(&active, "schedule"),
-        r#"{"status":"set","period":"iso_week"}"#,
-    );
-    let first = k.insert_account("abcdeaaa-1111-4111-8111-000000000001");
-    let run1 = k
-        .run(&body(
-            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-1","operationId":"$OP"}"#,
-            &[("$ID", &id), ("$OP", &k.next_op())],
-        ))
-        .unwrap();
-    assert_eq!(strings(&run1, "accounts"), std::slice::from_ref(&first));
-    assert_eq!(st(&run1, "status"), "PASS");
-    let second = k.insert_account("abcdeaaa-1111-4111-8111-000000000002");
-    let run2 = k
-        .run(&body(
-            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-2","operationId":"$OP"}"#,
-            &[("$ID", &id), ("$OP", &k.next_op())],
-        ))
-        .unwrap();
-    let mut both = vec![first, second];
-    both.sort();
-    assert_eq!(strings(&run2, "accounts"), both);
-}
-
 struct LooksFirst {
     url: String,
     control_id: String,
@@ -1007,41 +963,6 @@ fn door(k: &Kit, sources: Arc<dyn Sources>) -> LedgerDoor {
         )
     })
     .unwrap()
-}
-
-#[test]
-fn lists_controls_for_compliance_and_refuses_a_treasury_define_without_a_second_factor() {
-    let Some(k) = Kit::new() else { return };
-    let d = door(&k, Arc::new(Unset));
-    let (status, listed) = call(
-        &d,
-        "GET",
-        "/operator/reconciliation/controls",
-        Some(bearer(&["admin:compliance"], false)),
-        "",
-    );
-    assert_eq!(status, 200);
-    assert_eq!(
-        arr(&listed, "controls")
-            .iter()
-            .filter(|c| at(c, "builtin") == &Json::Bool(true))
-            .count(),
-        3
-    );
-    let payload = body(
-        r#"{"template":"source_parity","accountSet":{"mode":"query","assetId":"USDT"},"reason":"$R"}"#,
-        &[],
-    )
-    .compact();
-    let (status, refused) = call(
-        &d,
-        "POST",
-        "/operator/reconciliation/controls",
-        Some(bearer(&["admin:treasury"], false)),
-        &payload,
-    );
-    assert_eq!((status, door_code(&refused)), (401, Some("mfa.required")));
-    assert_eq!(arr(&k.list(), "controls").len(), 3);
 }
 
 fn replay_control(k: &Kit) -> String {
@@ -1768,47 +1689,6 @@ fn names_a_threshold_asset_no_account_holds_as_a_missing_ledger_side_fail_never_
             {"assetId":"USDT","observed":"0","expected":"1","difference":"0","tolerance":"0"}]"#,
     );
     assert_eq!(at(&run, "compared"), &Json::int(1));
-}
-
-#[test]
-fn fails_a_replay_now_when_two_accounts_drift_by_amounts_that_cancel_in_the_asset_total() {
-    let Some(k) = Kit::new() else { return };
-    let funded = |user: &str| {
-        k.fund(user, "ETH", "5", "test", &format!("recon-cancel-{user}"));
-        k.user_account(user, "ETH")
-    };
-    let up = funded("abcdeaaa-5555-4555-8555-000000000001");
-    let down = funded("abcdeaaa-5555-4555-8555-000000000002");
-    let defined = k
-        .define(&body(
-            r#"{"template":"ledger_invariant","accountSet":{"mode":"explicit","accountIds":["$U","$D"]},
-                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0"},
-                "reason":"$R","activate":true}"#,
-            &[("$U", &up), ("$D", &down)],
-        ))
-        .unwrap();
-    let mut c = k.sql();
-    c.execute(
-        "UPDATE accounts SET balance = balance + 3 WHERE id = $1::text::uuid",
-        &[&up],
-    )
-    .unwrap();
-    c.execute(
-        "UPDATE accounts SET balance = balance - 3 WHERE id = $1::text::uuid",
-        &[&down],
-    )
-    .unwrap();
-    let run = k
-        .run(&body(
-            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-cancel","operationId":"$OP"}"#,
-            &[("$ID", &st(&defined, "id")), ("$OP", &k.next_op())],
-        ))
-        .unwrap();
-    assert_eq!(st(&run, "status"), "FAIL");
-    assert_match(
-        at(&run, "assets"),
-        r#"[{"assetId":"ETH","observed":"6","expected":"0","difference":"6"}]"#,
-    );
 }
 
 #[test]

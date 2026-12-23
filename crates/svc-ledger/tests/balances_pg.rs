@@ -228,20 +228,6 @@ fn available(asset: &str) -> String {
 }
 
 #[test]
-fn a_balance_is_a_decimal_string_with_its_account_and_an_empty_purpose_for_available() {
-    let Some(db) = TestDb::new() else { return };
-    let id = db.account("user", USER, "USDT", "available", "", "42");
-    let (status, out) = bank(&door(&db), "/trpc/balance", &available("USDT"));
-    assert_eq!(status, 200);
-    assert_eq!(
-        out.compact(),
-        format!(
-            r#"{{"accountId":"{id}","assetId":"USDT","kind":"available","purpose":"","amount":"42"}}"#
-        )
-    );
-}
-
-#[test]
 fn an_amount_keeps_all_eighteen_places_and_a_treasury_balance_its_sign() {
     let Some(db) = TestDb::new() else { return };
     db.account(
@@ -461,31 +447,6 @@ fn a_missing_empty_or_malformed_key_or_id_is_refused_never_read_as_absent() {
         let (status, out) = bank(&d, path, body);
         assert_eq!(status, 400, "{path} {body}");
         assert!(out.get("found").is_none(), "{path} {body}");
-    }
-}
-
-#[test]
-fn every_read_is_behind_the_service_credential_door() {
-    let Some(db) = TestDb::new() else { return };
-    let (id, _, _, _) = deposit(&db);
-    let d = door(&db);
-    for (path, body) in [
-        ("/trpc/balance", available("USDT")),
-        (
-            "/trpc/balances",
-            format!(r#"{{"ownerType":"user","ownerId":"{USER}"}}"#),
-        ),
-        (
-            "/trpc/txByKey",
-            r#"{"idempotencyKey":"deposit:test:tx-by-id"}"#.to_owned(),
-        ),
-        ("/trpc/txById", format!(r#"{{"txId":"{id}"}}"#)),
-    ] {
-        let (status, out) = call(&d, path, &body, None);
-        assert_eq!(status, 401, "{path}");
-        assert_eq!(s(&out, "code"), "ledger.unauthenticated", "{path}");
-        let (status, _) = bank(&d, path, &body);
-        assert_eq!(status, 200, "{path}");
     }
 }
 

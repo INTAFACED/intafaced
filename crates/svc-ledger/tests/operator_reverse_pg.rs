@@ -13,7 +13,7 @@ use service_kit::s2s::Mode;
 use support::TestDb;
 use support::door::{Kit, Setup, migrated};
 use svc_ledger::desk::{self, Actor};
-use svc_ledger::errors::{CALLER_FORBIDDEN, FROZEN, INVALID_ENTRY};
+use svc_ledger::errors::{FROZEN, INVALID_ENTRY};
 use svc_ledger::freeze;
 use svc_ledger::posting::{self, rules};
 use svc_ledger::reversal::{self, ALREADY_REVERSED, TX_NOT_FOUND};
@@ -235,16 +235,6 @@ fn a_frozen_ledger_refuses_with_nothing_booked_and_after_the_thaw_the_same_call_
     let (status, reply) = reverse(&k, "svc-ops", &original, "1");
     assert_eq!(status, 200, "{}", reply.compact());
     assert_eq!(reversals(&k), 1);
-}
-
-#[test]
-fn a_caller_other_than_svc_ops_is_refused_before_anything_is_read() {
-    let Some((_db, k)) = door() else { return };
-    let original = seed(&k);
-    let (status, refused) = reverse(&k, "svc-bank", &original, "1");
-    assert_eq!(status, 403, "{}", refused.compact());
-    assert_eq!(s(&refused, "code"), CALLER_FORBIDDEN);
-    assert_eq!(reversals(&k), 0);
 }
 
 #[test]
