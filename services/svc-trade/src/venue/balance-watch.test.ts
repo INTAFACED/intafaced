@@ -20,6 +20,7 @@ import type { VenueFillNotice } from './fill-notices.js';
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c9';
+const OTHER_USER = '11111111-1111-4111-8111-1111111111ca';
 
 async function world(opts: { refuseArrivals?: boolean } = {}) {
   let now = Date.UTC(2026, 10, 24, 3, 0, 0);
@@ -284,5 +285,15 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
       expect(slow.notices).toEqual([]);
       expect(slow.second).toMatchObject({ failed: 1 });
     });
+  });
+
+  it('tells each person whose wallet signed for the account, and no one else', async () => {
+    const w = await world();
+    w.setUsers([USER, OTHER_USER]);
+    await w.watch.tick();
+    w.sim.deposit(w.account, 'USDC', a('7'), '84532:0xdd:0');
+    await w.watch.tick();
+    expect(w.published.map((p) => p.userId).sort()).toEqual([USER, OTHER_USER].sort());
+    expect(new Set(w.published.map((p) => p.change.changeId)).size).toBe(1);
   });
 });

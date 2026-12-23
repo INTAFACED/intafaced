@@ -147,6 +147,37 @@ describe('the agent account on the TEST venue', () => {
   const create200 = (accountId = id()) =>
     accounts.create(principal, { accountId, owner, asset: 'USDC', cap: '200', fund: '150', stepUpApprovalId: 'approval-1' });
 
+  it("#3: a venue that does not declare its agent permission's reach is read as reaching the person's other accounts", async () => {
+    const undeclared = () =>
+      HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }).then(
+        (real) =>
+          new Proxy(real, {
+            get: (t, p, r) => (p === 'venue' ? { ...real.venue, agentPermissionReach: undefined } : Reflect.get(t, p, r)),
+          }),
+      );
+    door = new UserVenueDoor({
+      connect: undeclared,
+      appEnv: 'test',
+      store: actions,
+      stepUp: su.check,
+      builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+      now: () => new Date(TEST_NOW_MS),
+    });
+    accounts = new AgentAccounts({
+      door,
+      store: new InMemoryAgentAccountStore(),
+      stepUp: su.check,
+      values: VALUES,
+      freeze: new MemoryFreezeRead(),
+      now: () => new Date(TEST_NOW_MS),
+    });
+    expect((await accounts.terms()).agentPermission).toEqual({ venue: sim.venue.displayName, reach: 'owner_accounts' });
+    expect((await create200()).agentPermission.reach).toBe('owner_accounts');
+  });
+
   it("#3: the move in names the venue's own asset where it declares one (Hyperliquid: USDC-PERP); the cap stays in USDC", async () => {
     const perpOnly = () =>
       HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }).then(
@@ -195,7 +226,6 @@ describe('the agent account on the TEST venue', () => {
       return accounts.abandon(principal, first.accountId);
     }
 
-    // Catches: a new agent account opening a second venue sub-account while an empty one is left over from a rejected signature; types and the TEST venue's own checks see two valid sub-accounts, so only a count of the venue's sub-accounts shows it.
     // Catches: a reused sub-account lost to every later account once its second account is abandoned too, so the next one opens a new sub-account; nothing else rejects twice in a row.
     // Catches: a new agent account taking a left-over sub-account that holds the person's money, so its cap no longer bounds what the assistant can trade with; types see an abandoned account with a sub-account either way.
     it('a left-over sub-account the venue reports holding money is never taken: the next account opens its own', async () => {

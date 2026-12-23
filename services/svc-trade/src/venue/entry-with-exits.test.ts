@@ -305,8 +305,6 @@ async function sellInto(size: string) {
 }
 
 describe('an entry whose take profit and stop loss leave in one signed action', { timeout: 60_000 }, () => {
-  // Catches: an app told it can sign them together where the venue or our close tolerance can't carry it, so the exits are dropped
-  // or refused after the review; the flag is optional on the wire, so its absence is no type error.
   // Catches: the stop sent a request after the entry again, or a second Confirm opening a second position or a second stop; both
   // are rows the venue accepts, so only counting what it holds shows them.
   it('session key, market entry: one signature, the exits stand from the fill, each under its own client id; Confirm again changes nothing', async () => {
@@ -869,8 +867,6 @@ describe('an entry that waits for its price: a breakout or a touch the venue hol
     expect(await t.store.find(t.person.userId, `${t.base}:entry`)).toBeNull();
   });
 
-  // Catches: a crash or a lost answer between the signature and the venue leaving a breakout nobody can see, or placing a second one:
-  // the venue would hold both, and both would fire. Nothing is locked while it waits, so no money is stranded at any of these points.
   // Catches: a sell breakout under a long counted as that position's stop, so its real stop can be taken off without a word; both are
   // waiting sell triggers, and only reduce-only tells them apart.
   it("is never a position's protection: the real stop can't be cancelled because of it, and it can't be moved as one", async () => {

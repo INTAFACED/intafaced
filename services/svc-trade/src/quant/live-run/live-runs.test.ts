@@ -616,7 +616,6 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     expect(await positions()).toEqual([]);
   });
 
-  // Catches: a run told that the exchange refused an order our own service never sent (#16862).
   it('#12651: after a restart, a live run counts a stored signed order with no definite answer against its cap', async () => {
     let v = await runs.start(person, {}, terms({ cap: '200' }), 'DE');
     v = await runs.submit(person, v.runId, v.next!.actionKey, await sign(v.next!.prepared));
