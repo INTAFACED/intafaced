@@ -5,6 +5,7 @@ import { useSendReview } from '../../venue/use-send-review';
 import { useVenueApi } from '../../venue/VenueKit';
 import { marginReviewCopy } from './margin-review-copy';
 import { ReviewRows, type ReviewRow } from './ProtectReview';
+import { deskName } from '../../venue/desk-name';
 
 export interface LeverageAsk {
   readonly leverageBps: number;
@@ -89,7 +90,7 @@ export function useLeverageReview({
       <SendReviewSheet
         review={review}
         testId="leverage-review"
-        title={t('Leverage title', { symbol })}
+        title={t('Leverage title', { symbol: deskName(symbol) })}
         confirmLabel={t('Leverage confirm')}
         asOf={facts.change?.asOf ?? null}
       >

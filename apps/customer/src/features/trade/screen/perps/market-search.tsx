@@ -12,6 +12,7 @@ import { LiveMark } from './live-price';
 import { useHeldMarkets } from './market-figures';
 import { coinNameOf, deskPathOf, marketHits, type SearchFilter, type SearchHit } from './markets-logic';
 import './markets.css';
+import { deskName } from '../../venue/desk-name';
 
 const DRAWN = 40;
 export const pointerMoved = (e: React.PointerEvent) => e.movementX !== 0 || e.movementY !== 0;
@@ -128,7 +129,7 @@ export function MarketSearch({
             <Button
               {...open}
               disabled={on}
-              aria-label={t(on ? 'On list' : 'Add symbol', { symbol: hit.symbol, list: listName })}
+              aria-label={t(on ? 'On list' : 'Add symbol', { symbol: deskName(hit.symbol), list: listName })}
               onClick={() => add(hit, false)}
             >
               {words}
@@ -136,7 +137,7 @@ export function MarketSearch({
           ) : kind === null || hit.kind === kind ? (
             <Button
               {...open}
-              aria-label={t(kind === null ? 'Choose market' : 'Open market', { symbol: hit.symbol })}
+              aria-label={t(kind === null ? 'Choose market' : 'Open market', { symbol: deskName(hit.symbol) })}
               onClick={() => pick(hit)}
             >
               {words}
@@ -144,7 +145,7 @@ export function MarketSearch({
           ) : (
             <ButtonLink
               {...open}
-              aria-label={t(hit.kind === 'spot' ? 'Open spot' : 'Open perp', { symbol: hit.symbol })}
+              aria-label={t(hit.kind === 'spot' ? 'Open spot' : 'Open perp', { symbol: deskName(hit.symbol) })}
               href={deskPathOf(hit.kind, hit.symbol)}
             >
               {words}
@@ -157,7 +158,12 @@ export function MarketSearch({
               on ? (
                 <Check aria-hidden="true" />
               ) : (
-                <Button tone="quiet" size="sm" aria-label={t('Keep adding', { symbol: hit.symbol })} onClick={() => addAndStay(hit)}>
+                <Button
+                  tone="quiet"
+                  size="sm"
+                  aria-label={t('Keep adding', { symbol: deskName(hit.symbol) })}
+                  onClick={() => addAndStay(hit)}
+                >
                   <Plus aria-hidden="true" />
                 </Button>
               )
@@ -166,7 +172,7 @@ export function MarketSearch({
                 tone="quiet"
                 size="sm"
                 disabled={on}
-                aria-label={t(on ? 'On list' : 'Add symbol', { symbol: hit.symbol, list: listName })}
+                aria-label={t(on ? 'On list' : 'Add symbol', { symbol: deskName(hit.symbol), list: listName })}
                 onClick={() => addAndStay(hit)}
               >
                 {on ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
@@ -270,7 +276,7 @@ export function HitName({ hit, figures }: { hit: SearchHit; figures: HitFigures 
   const coin = coinNameOf(hit.base);
   return (
     <>
-      <span className="pdm-hit-symbol">{hit.symbol}</span>
+      <span className="pdm-hit-symbol">{deskName(hit.symbol)}</span>
       <span className="pdm-hit-kind">{hit.kind === 'perpetual' ? t('Perpetual kind') : t('Spot kind')}</span>
       {coin ? <span className="pdm-hit-coin">{coin}</span> : null}
       {figures ? (

@@ -37,6 +37,7 @@ import { TradeLimitRefused } from '../../risk/TradeLimitParts';
 import { useOpeningHolds } from './OpeningHolds';
 import { ladderCopy } from './ladder-copy';
 import { PracticeMark } from '../../../../shared/PracticeMark';
+import { deskName } from '../../venue/desk-name';
 
 export interface SplitReviewData {
   actionKey: string;
@@ -169,7 +170,7 @@ export function VenueSplitReview({
                       .map((o) =>
                         l('Rung value', {
                           size: o.amount,
-                          base: market.baseAsset,
+                          base: deskName(market.baseAsset),
                           price: displayAmount(o.price),
                           quote: market.quoteAsset,
                         }),
@@ -179,7 +180,7 @@ export function VenueSplitReview({
                 : t('Split review value', {
                     count: String(data.orders.length),
                     venue: status.venue.displayName,
-                    sizes: data.orders.map((o) => `${o.amount} ${market.baseAsset}`).join(', '),
+                    sizes: data.orders.map((o) => `${o.amount} ${deskName(market.baseAsset)}`).join(', '),
                   })}
             </dd>
           </div>

@@ -4,6 +4,7 @@ import type { VenueMarket } from '../../venue-api';
 import type { ChartLayers } from '../futures/desk-parts';
 import { perpsChartCopy } from './chart-copy';
 import { DeskIcon } from './desk-icons';
+import { deskName } from '../../venue/desk-name';
 
 export function LadderFlatten({
   market,
@@ -30,10 +31,10 @@ export function LadderFlatten({
     flatten.letGo();
   };
   const why = layers.positionUnread
-    ? t('Flatten unread', { symbol })
+    ? t('Flatten unread', { symbol: deskName(symbol) })
     : nothing
-      ? t(head ? 'Nothing held' : 'Nothing to flatten', { symbol })
-      : t('Flatten market', { symbol });
+      ? t(head ? 'Nothing held' : 'Nothing to flatten', { symbol: deskName(symbol) })
+      : t('Flatten market', { symbol: deskName(symbol) });
   return (
     <Button
       tone={head ? 'bare' : 'secondary'}
@@ -43,7 +44,7 @@ export function LadderFlatten({
       data-desk-key="flatten"
       data-holding={holding || undefined}
       disabled={!layers.owner || nothing}
-      aria-label={head ? why : t('Flatten market', { symbol })}
+      aria-label={head ? why : t('Flatten market', { symbol: deskName(symbol) })}
       title={why}
       onPointerDown={hold}
       onPointerUp={letGo}

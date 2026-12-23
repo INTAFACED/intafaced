@@ -44,6 +44,7 @@ import { MarketSearch } from './market-search';
 import { readRecent } from './markets-logic';
 import { CloseKey } from './overlay-parts';
 import { isPrice, stepPrice } from './price-step';
+import { deskName } from '../../venue/desk-name';
 
 const NOTE_NEARLY_FULL = 20;
 
@@ -53,7 +54,7 @@ export function useMarketWords() {
     watched.kind === 'venue'
       ? watched.symbol
       : watched.kind === 'ours'
-        ? t('Own market', { symbol: watched.market.symbol })
+        ? t('Own market', { symbol: deskName(watched.market.symbol) })
         : t(watched.why);
 }
 
@@ -81,7 +82,7 @@ export function AlertRefusal({ failure, symbol, quota }: { failure: Refused; sym
   const why = settled.kind === 'refused' ? settled.refusal : null;
   const words =
     failure.code === 'alert.venue_market_unlisted'
-      ? t('Unlisted', { symbol })
+      ? t('Unlisted', { symbol: deskName(symbol) })
       : failure.code === 'notify.venue_markets_unavailable'
         ? t('Markets unavailable')
         : why === 'quotaReached' && quota?.max != null
@@ -204,7 +205,9 @@ export function AlertDialog({
         );
     setBusy(false);
     if (!result.ok) return setFailure(result);
-    onSaved(beside ? t('Saved') : t('Saved on', { symbol, rule: t(now.condition), price: displayAmount(now.price.trim()) }));
+    onSaved(
+      beside ? t('Saved') : t('Saved on', { symbol: deskName(symbol), rule: t(now.condition), price: displayAmount(now.price.trim()) }),
+    );
   }
 
   const title = t(editing ? 'Edit price alert' : 'Add price alert');
@@ -250,14 +253,14 @@ export function AlertDialog({
                 ref={marketKey}
                 tone="bare"
                 className="pda-market-key"
-                aria-label={t('Choose market', { symbol })}
+                aria-label={t('Choose market', { symbol: deskName(symbol) })}
                 aria-haspopup="dialog"
                 aria-expanded={searching}
                 data-testid="perps-alert-market"
                 onClick={() => setSearching(!searching)}
               >
                 <Search aria-hidden="true" />
-                <span>{symbol}</span>
+                <span>{deskName(symbol)}</span>
               </Button>
             </div>
             {searching ? (

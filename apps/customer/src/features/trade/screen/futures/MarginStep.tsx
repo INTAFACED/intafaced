@@ -10,6 +10,7 @@ import { amountAtStep } from '../../venue/own-step';
 import { venueCopy } from '../../venue/venue-copy';
 import { useLeverageReview, type LeverageAsk } from './leverage-review';
 import { futuresVenueCopy } from './venue-copy';
+import { deskName } from '../../venue/desk-name';
 
 const MODES: readonly VenueMarginMode[] = ['isolated', 'cross'];
 
@@ -93,7 +94,7 @@ export function MarginStep({
     const bps = typedBps;
     if (cap !== null && bps > cap)
       return setProblem(
-        t('Leverage above cap', { times: String(leverageTimes(bps)), cap: String(leverageTimes(cap)), symbol: market.symbol }),
+        t('Leverage above cap', { times: String(leverageTimes(bps)), cap: String(leverageTimes(cap)), symbol: deskName(market.symbol) }),
       );
     review.ask({ leverageBps: bps, marginMode: mode });
   }
@@ -159,8 +160,8 @@ export function MarginStep({
       ) : null}
       <p className="lt-hint" data-line="cap" data-testid="venue-leverage-cap">
         {cap === null
-          ? t('Leverage cap none', { symbol: market.symbol })
-          : t('Leverage cap', { times: String(leverageTimes(cap)), symbol: market.symbol })}
+          ? t('Leverage cap none', { symbol: deskName(market.symbol) })
+          : t('Leverage cap', { times: String(leverageTimes(cap)), symbol: deskName(market.symbol) })}
       </p>
       {withinCap && typedBps !== null ? (
         <MarginDifference owner={owner} market={market} leverageBps={typedBps} mode={mode} held={held} />
@@ -197,7 +198,7 @@ function MarginDifference({
   if (read.failure)
     return held && read.failure.code === 'trade.venue.not_offered' ? (
       <p className="lt-hint" data-testid="venue-leverage-difference" data-line="no-difference">
-        {t('Leverage no difference', { symbol })}
+        {t('Leverage no difference', { symbol: deskName(symbol) })}
       </p>
     ) : null;
   const change = read.data?.value;

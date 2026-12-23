@@ -19,6 +19,7 @@ import { journalCopy } from './journal-copy';
 import { tradePrice } from './journal-model';
 import { marksShown, replayPlan, stopLine, stopOn, type ReplayMark, type ReplayPlan } from './replay-model';
 import type { Candle } from '../../../data/types';
+import { deskName } from '../venue/desk-name';
 
 const when = (ms: number) => new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 const DAY_MS = 86_400_000;
@@ -58,7 +59,9 @@ export function TradeReplay({ owner, tradeId }: { owner: string; tradeId: string
   const { trade } = replay;
   return (
     <section className="lt-stack" aria-labelledby="trade-replay-title" data-testid="trade-replay" data-trade={trade.tradeId}>
-      <h2 id="trade-replay-title">{t('replayTitle', { side: trade.side === 'long' ? t('long') : t('short'), market: trade.symbol })}</h2>
+      <h2 id="trade-replay-title">
+        {t('replayTitle', { side: trade.side === 'long' ? t('long') : t('short'), market: deskName(trade.symbol) })}
+      </h2>
       <p className="lt-hint" data-testid="replay-trade">
         {t('replayTrade', {
           entry: displayAmount(tradePrice(trade.entryPrice, trade)),
@@ -101,7 +104,7 @@ function ReplayChart({ replay, plan }: { replay: Replay; plan: ReplayPlan }) {
       low: t('chartLow'),
       close: t('chartClose'),
       change: t('chartChange'),
-      chart: t('replayChart', { market: trade.symbol }),
+      chart: t('replayChart', { market: deskName(trade.symbol) }),
       keys: t('replayKeys'),
     }),
     [t, trade.symbol],

@@ -8,6 +8,7 @@ import { kindThatWaits, waitsAbove, type WaitingEntry, type EntryKind } from '..
 import type { OrderIntent, VenueMarket, VenuePreview } from '../../venue-api';
 import { priceStepOf } from '../perps/price-step';
 import { waitingEntryCopy } from './waiting-entry-copy';
+import { deskName } from '../../venue/desk-name';
 
 type Side = 'buy' | 'sell';
 type SendsAs = 'market' | 'limit';
@@ -142,7 +143,7 @@ export function WaitingEntryRows({
       'Review then',
       t(`Then ${intent.type} ${intent.side}`, {
         size: displayAmount(intent.amount),
-        base: market.baseAsset,
+        base: deskName(market.baseAsset),
         price: at(intent.price),
         quote,
       }),

@@ -59,6 +59,7 @@ import {
 } from './desk-reads';
 import { MarketMarginStep } from './MarketMarginStep';
 import { OwnWait, ReadingRows } from './OwnWait';
+import { deskName } from '../../venue/desk-name';
 
 const AllVenuesPositions = lazyPart(() => import('../../positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })));
 const VenueAccountPanel = lazyPart(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
@@ -189,7 +190,7 @@ export function Contracts({
       </div>
     ) : step === 'sign-in' ? (
       <div className="lt-stack" ref={ticketRef}>
-        <SignInStep why={desk('Sign in ticket reason', { contract: market.symbol })} testId="venue-ticket-sign-in" />
+        <SignInStep why={desk('Sign in ticket reason', { contract: deskName(market.symbol) })} testId="venue-ticket-sign-in" />
       </div>
     ) : unverified ? (
       <div className="lt-stack" ref={ticketRef}>
@@ -263,7 +264,7 @@ export function Contracts({
       ) : (
         <section className="lt-panel pd-blotter" aria-label={t('Positions')}>
           <h2 className="lt-panel-title">{t('Positions')}</h2>
-          <DeskEmpty kind="positions" text={t('Positions show here')} asset={market.baseAsset} onTrade={toTicketField} />
+          <DeskEmpty kind="positions" text={t('Positions show here')} asset={deskName(market.baseAsset)} onTrade={toTicketField} />
           <VenueDeadMan status={status} owner={null} run={run} />
         </section>
       )}
@@ -331,7 +332,7 @@ export function Contracts({
             <RecentOrdersRead
               owner={owner}
               markets={perps}
-              panel={{ venueName: status.venue.displayName, asset: market.baseAsset, onTrade: toTicketField, placeAgain }}
+              panel={{ venueName: status.venue.displayName, asset: deskName(market.baseAsset), onTrade: toTicketField, placeAgain }}
             />
           ) : null,
           specs,
