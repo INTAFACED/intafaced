@@ -108,6 +108,7 @@ import type { HistoryFilter } from './history-model';
 import { positionCopy } from './position-copy';
 import { LiquidationAway, PositionTotals, StopCell, useHeldOrder, useNearLiquidation } from './position-table';
 import { liveFirst, stopOf, urgencyOf } from './position-urgency';
+import { useRowStop } from './use-row-stop';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 import { PracticeMark } from '../../../../shared/PracticeMark';
@@ -296,7 +297,7 @@ export function Blotter({
           perps={perps}
           owner={owner}
           run={run}
-          venueName={status.venue.displayName}
+          status={status}
           reversesTogether={status.reversesTogether ?? (status.ordersPerAction ?? 1) >= 2}
           closeSlippageBps={status.closeSlippageBps ?? null}
           onDone={account.reload}
@@ -417,7 +418,7 @@ function PositionsTable({
   perps,
   owner,
   run,
-  venueName,
+  status,
   reversesTogether,
   closeSlippageBps,
   onDone,
@@ -435,7 +436,7 @@ function PositionsTable({
   perps: readonly VenueMarket[];
   owner: string;
   run: RunAction;
-  venueName: string;
+  status: VenueUp;
   reversesTogether: boolean;
   closeSlippageBps: number | null;
   onDone: () => void;
@@ -455,6 +456,7 @@ function PositionsTable({
   const pos = positionCopy.useCopy().t;
   const summit = useSummit();
   const docked = useAppProduct() === 'desktop';
+  const venueName = status.venue.displayName;
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
   const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
@@ -475,8 +477,9 @@ function PositionsTable({
     true,
     summit ? URGENT_FIRST : OPENING_SORT,
   );
-  const still = useHeldOrder(sorting.rows, symbolOf, sorting.sorts);
-  const pick = useRowPick(rows, symbolOf, symbolOf);
+  const rowStop = useRowStop({ owner, reads: { ...reads, positions: said.data?.value ?? null }, perps, status, onDone, headAt: totalsAt });
+  const still = useHeldOrder(sorting.rows, symbolOf, sorting.sorts, rowStop.picked !== null);
+  const pick = useRowPick(rowStop.picked ? [] : rows, symbolOf, symbolOf);
   const inView = useRowInView();
   const closeOf = (row: VenuePosition) => (
     <CloseControl
@@ -491,6 +494,12 @@ function PositionsTable({
     />
   );
   const keysOf = (row: VenuePosition) => (
+    <>
+      {rowStop.isPicked(row.symbol) ? rowStop.keysCell() : ownKeysOf(row)}
+      <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} again={() => onBreakeven(row.symbol)} />
+    </>
+  );
+  const ownKeysOf = (row: VenuePosition) => (
     <>
       <Button
         tone="secondary"
@@ -516,7 +525,6 @@ function PositionsTable({
       >
         {p('Reverse key')}
       </Button>
-      <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} again={() => onBreakeven(row.symbol)} />
     </>
   );
   const tickOf = (symbol: string) => marketOf(symbol)?.tickSize ?? null;
@@ -635,7 +643,14 @@ function PositionsTable({
             key: 'stop',
             label: pos('Stop'),
             align: 'end' as const,
-            cell: (row: VenuePosition) => <StopCell stop={stopFor.get(row.symbol) ?? { kind: 'unread' }} tick={tickOf(row.symbol)} />,
+            cell: (row: VenuePosition) =>
+              rowStop.isPicked(row.symbol) ? (
+                rowStop.stopCell()
+              ) : (
+                <span {...(stopFor.get(row.symbol)?.kind === 'set' ? rowStop.tipOf(row.symbol) : {})}>
+                  <StopCell stop={stopFor.get(row.symbol) ?? { kind: 'unread' }} tick={tickOf(row.symbol)} />
+                </span>
+              ),
             cellMarks: () => ({ 'data-cell': 'stop' }),
           },
         ]
@@ -644,7 +659,13 @@ function PositionsTable({
     { key: 'actions', label: '', cell: closeOf, cellMarks: () => ({ 'data-cell': 'actions' }) },
   ];
   return (
-    <div data-testid="venue-positions" data-lit-keys="row" data-last-known={said.quiet || undefined} {...(summit ? still.holds : {})}>
+    <div
+      data-testid="venue-positions"
+      data-lit-keys="row"
+      data-last-known={said.quiet || undefined}
+      {...(summit ? still.holds : {})}
+      {...rowStop.table}
+    >
       <ReadProblem failure={failure} venueName={venueName} kept={said.data !== null} />
       <RowsNote total={said.data?.value.length} shown={positions?.value.length} />
       {rows.length === 0 && !positions ? (
@@ -666,8 +687,11 @@ function PositionsTable({
           empty={desk.empty}
         />
       )}
-      <PositionTotals rows={sorting.rows} perps={perps} hidden={sorting.tableProps.view?.value.hide ?? []} at={totalsAt} />
+      {rowStop.head ?? (
+        <PositionTotals rows={sorting.rows} perps={perps} hidden={sorting.tableProps.view?.value.hide ?? []} at={totalsAt} />
+      )}
       {said.quiet ? <LastSaidLine of={said.data} /> : <AsOfLine of={positions} />}
+      {rowStop.sheet}
       {open && dialogMarket && open.kind !== 'reverse' ? (
         <ProtectDialog
           market={dialogMarket}

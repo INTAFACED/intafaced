@@ -6,17 +6,16 @@ import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { priceAtTick } from '../../venue/own-step';
-import { clearTopOf, useChartOverlay, useChartPricesInView } from '../../../../shared/chart-overlay';
+import { clearTopOf, useChartOverlay, useChartPriceLines, useChartPricesInView } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
-import { observeResize, useContainerQueryWidth, useWhenSet } from '../../../../shared/outside';
+import { observeResize, useContainerQueryWidth } from '../../../../shared/outside';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { useSendReview } from '../../venue/use-send-review';
 import { useExitFacts, type ExitDraft } from './use-exit-facts';
+import { useExitSend } from './use-exit-send';
+import { usePickedStop } from './picked-stop';
 import { ExitLineReview, type ExitReview, type LineKind } from './ExitLineReview';
-import { useHeldExit, type HeldExit } from './use-held-exit';
-import { useMoveTrigger } from './use-move-trigger';
-import { exitMoved, withAcceptedMoves } from './accepted-moves';
-import { useNewStop } from './use-new-stop';
+import { withAcceptedMoves } from './accepted-moves';
 import type { ChartOrderHost } from '../../../charts';
 import { pricePane } from '../../../charts';
 import { AtMark } from './at-mark';
@@ -30,23 +29,16 @@ import { useDeskView } from './desk-view';
 import { ChartLookContext, drawsOrderKind, orderKindOf } from '../../../charts';
 import { clearOfBar, useOpenBar } from '../perps/drawing-bar-room';
 import { chartOwnLabel, LABEL_START_PX, placeKey, placeLabel, type PlacedLabel } from './label-rows';
-import { useExitSigner } from './VenueProtect';
-import { closingSide } from './venue-protect-logic';
 import { deskName } from '../../venue/desk-name';
 
 type Draft = ExitDraft;
-type Waiting = { symbol: string; kind: LineKind; to: string };
 type Drag = { kind: LineKind; y: number; from: number };
-type Note = { symbol: string; tone: 'good' | 'bad'; text: string; code?: string | null; held?: HeldExit };
 
 const DRAG_MIN_PX = 4;
 const ROOM_FOR_RESULTS_PX = 560;
 const TOUCH_APART_PX = 46;
 const TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX = 1023;
 const VOLUME_LEGEND_PARTS = '[data-testid="perps-chart-volume"] > *';
-const SENT_WORDS = { stop: 'Stop moved', target: 'Target moved', entry: 'Stop placed' } as const;
-const ROLE = { stop: 'stop_loss', entry: 'stop_loss', target: 'take_profit' } as const;
-const KIND_WORDS = { stop: 'kind_stop_loss', target: 'kind_take_profit' } as const;
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 
 const deviceStore = (): Storage | null => {
@@ -94,13 +86,9 @@ export function ExitLines({
   const roomWidth = useContainerQueryWidth(host?.element.parentElement ?? null, 'room');
   const pressBoxes = roomWidth === null || roomWidth <= TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX;
   const facts = useExitFacts(owner, market.tickSize);
-  const exitSigner = useExitSigner(owner);
-  const moveTrigger = useMoveTrigger(owner);
-  const placeStop = useNewStop(owner);
+  const { send, note, setNote, waiting } = useExitSend(owner, openOrders, onChanged);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [waiting, setWaiting] = useState<Waiting | null>(null);
-  const [note, setNote] = useState<Note | null>(null);
   const [sizes, setSizes] = useState<Partial<Record<'stop' | 'target' | 'entry' | 'actions', { w: number; h: number }>>>({});
   const measure = (key: 'stop' | 'target' | 'entry' | 'actions') => (el: HTMLElement | null) => {
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -114,11 +102,14 @@ export function ExitLines({
   };
   useChartOverlay(host, { onCrosshair: () => undefined, onContextMenu: () => undefined });
 
-  const stop = position ? exitOf(position, openOrders, 'stop_loss') : null;
+  const onRow = usePickedStop();
+  const picked = onRow?.owner === owner && onRow.symbol === market.symbol && onRow.side === position?.side ? onRow : null;
+  const pickedOrder = picked?.orderId ? openOrders.find((o) => o.venueClientOrderId === picked.orderId) : undefined;
+  const stop = position ? (pickedOrder ?? exitOf(position, openOrders, 'stop_loss')) : null;
   const target = position ? exitOf(position, openOrders, 'take_profit') : null;
   const look = useContext(ChartLookContext);
   const drawn = (order: VenueOrder | null) => (order && drawsOrderKind(look, orderKindOf(order)) ? order : null);
-  const shownStop = drawn(stop);
+  const shownStop = pickedOrder ?? drawn(stop);
   const shownTarget = drawn(target);
   const trade = basis?.ok ? basis.trade : null;
   const opened = position ? openingStop(owner, position, trade, stopPricesOf(position, openOrders), deviceStore()) : null;
@@ -130,69 +121,16 @@ export function ExitLines({
     return { net, r: rAt(net, opened ? netAt(of, opened, basis, slice) : null) };
   };
 
-  const heldNote = (symbol: string, kind: LineKind, to: string): Note => ({
-    symbol,
-    tone: 'good',
-    text: t(SENT_WORDS[kind], { price: displayAmount(to) }),
-    held: { symbol, role: ROLE[kind], price: to },
-  });
-
-  async function sendReviewed({ kind, to, order, position: held, clientOrderId }: ExitReview): Promise<void> {
-    const bad = (text: string, code: string | null = null) => setNote({ symbol: held.symbol, tone: 'bad', text, code });
-    setWaiting(null);
-    try {
-      const chosen = exitSigner();
-      if ('refusal' in chosen) return bad(chosen.refusal.message, chosen.refusal.code);
-      const request = { owner, symbol: held.symbol, triggerPrice: to, signer: chosen.signer };
-      const answer = order
-        ? await moveTrigger({ ...request, venueClientOrderId: order.venueClientOrderId! })
-        : await placeStop({
-            ...request,
-            kind: 'stop_loss',
-            side: closingSide(held.side),
-            quantity: held.size,
-            triggerSource: 'mark',
-            clientOrderId: clientOrderId!,
-          });
-      if (answer.ok) {
-        if (order?.trigger) exitMoved(order.venueClientOrderId!, order.trigger.price, to);
-        return setNote(heldNote(held.symbol, kind, to));
-      }
-      if (answer.by === 'unfinished') return bad(t('No answer'));
-      if (answer.by === 'both') {
-        const at = { kind: t(`kind_${ROLE[kind]}`), price: displayAmount(to), from: displayAmount(order?.trigger?.price ?? '') };
-        return bad(t('Both rest', { ...at, detail: answer.message }), answer.code);
-      }
-      if (answer.by === 'earlier') return bad(t('Stop earlier', { price: displayAmount(answer.at) }));
-      if (answer.by === 'unknown') {
-        setWaiting({ symbol: held.symbol, kind, to: answer.at });
-        const price = displayAmount(answer.at);
-        return bad(kind === 'entry' ? t('Stop unknown', { price }) : t('Move unknown', { kind: t(KIND_WORDS[kind]), price }));
-      }
-      bad(t(answer.by === 'venue' && order ? 'Venue refused move' : 'Not moved', { detail: answer.message }), answer.code);
-    } catch {
-      bad(t('No answer'));
-    } finally {
-      onChanged();
-    }
-  }
-
   const review = useSendReview<Draft, ExitReview>({
     scope: `${owner}:${market.symbol}`,
     read: facts.read,
     check: facts.check,
-    send: sendReviewed,
+    send,
     noAnswer: t('Line not read'),
   });
   const busy = review.stage !== 'idle';
   const kept = (busy || review.shown) && draft?.symbol === market.symbol ? draft : null;
   const asked = waiting?.symbol === market.symbol ? waiting : null;
-  const heldNow = asked && (asked.kind === 'target' ? target : stop)?.trigger?.price;
-  useWhenSet(asked && heldNow && samePrice(heldNow, asked.to) ? asked : null, ({ symbol, kind, to }) => {
-    setWaiting(null);
-    setNote(heldNote(symbol, kind, to));
-  });
-  useHeldExit(note?.held ?? null, openOrders, () => setNote(null));
 
   const liquidation = position?.liquidationPrice.known ? position.liquidationPrice.value : null;
   const inView: string[] = [];
@@ -200,6 +138,13 @@ export function ExitLines({
     if (price && parseAmount(price) > 0n && !hideBalances) inView.push(price);
   }
   useChartPricesInView(host, inView.map(chartValue), inView.join(','));
+  const moved = picked && picked.to !== picked.from ? picked : null;
+  const goesTo = moved && !hideBalances ? moved.to : null;
+  useChartPriceLines(
+    host,
+    goesTo ? [{ price: chartValue(goesTo), token: '--market-down', lineWidth: 1, lineStyle: 2, title: t('New stop') }] : [],
+    goesTo ?? '',
+  );
 
   const sheet = review.shown ? (
     <ExitLineReview
@@ -219,7 +164,7 @@ export function ExitLines({
   const priceAt = (y: number) => venuePriceAt(host.main.coordinateToPrice(y - pane.top), market);
 
   const onDown = (event: ReactPointerEvent<HTMLElement>, kind: LineKind) => {
-    if (busy) return;
+    if (busy || picked) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     const y = event.clientY - host.element.getBoundingClientRect().top;
@@ -255,8 +200,14 @@ export function ExitLines({
   };
   const beyondView = (y: number, pull: unknown) => !pressBoxes && !pull && (y < viewTop || y > pane.top + pane.height);
   const pulled = (kind: LineKind): { y: number | null; price: string | null } | null =>
-    drag?.kind === kind ? { y: drag.y, price: dragged } : kept?.kind === kind ? { y: yOf(kept.to), price: kept.to } : null;
-  const draftWords = review.stage === 'sending' ? t('Sending') : t('Not sent');
+    drag?.kind === kind
+      ? { y: drag.y, price: dragged }
+      : kept?.kind === kind
+        ? { y: yOf(kept.to), price: kept.to }
+        : moved && kind === (moved.orderId === null ? 'entry' : 'stop')
+          ? { y: yOf(moved.to), price: moved.to }
+          : null;
+  const draftWords = review.stage === 'sending' || picked?.sending ? t('Sending') : t('Not sent');
   const handlers = (kind: LineKind) => ({
     onPointerDown: (event: ReactPointerEvent<HTMLElement>) => onDown(event, kind),
     onPointerMove: onMove,
@@ -296,6 +247,7 @@ export function ExitLines({
         data-dragging={drag?.kind === kind ? 'true' : 'false'}
         data-draft={pull ? 'true' : undefined}
         disabled={busy}
+        aria-disabled={picked !== null || undefined}
         aria-label={t(kind === 'stop' ? 'Stop handle' : 'Target handle', { symbol: deskName(market.symbol), price: displayAmount(held) })}
         {...handlers(kind)}
       >
@@ -306,6 +258,7 @@ export function ExitLines({
   };
 
   const entryPull = pulled('entry');
+  const showsEntry = look.openPositions || entryPull !== null;
   const entryY = entryPull ? entryPull.y : yOf(position.entryPrice);
   const entryFigures = entryPull?.price ? figures(entryPull.price, null) : null;
   const lineY = (kind: 'stop' | 'target', order: VenueOrder | null) => {
@@ -335,7 +288,7 @@ export function ExitLines({
   };
   const stopAt = place('stop', lineY('stop', shownStop));
   const targetAt = place('target', lineY('target', shownTarget));
-  const entryAt = place('entry', look.openPositions ? entryY : null);
+  const entryAt = place('entry', showsEntry ? entryY : null);
   const actions = { w: sizes.actions?.w ?? 0, h: sizes.actions?.h ?? 0 };
   const chartLabelledRows = [
     position.markPrice,
@@ -369,7 +322,7 @@ export function ExitLines({
           >
             {exitLine('stop', shownStop, stopAt)}
             {exitLine('target', shownTarget, targetAt)}
-            {entryAt.y !== null && look.openPositions && (
+            {entryAt.y !== null && showsEntry && (
               <ChartMark
                 as="button"
                 kind="line"
@@ -383,6 +336,7 @@ export function ExitLines({
                 data-dragging={drag?.kind === 'entry' ? 'true' : 'false'}
                 data-draft={entryPull ? 'true' : undefined}
                 disabled={busy || !!stop}
+                aria-disabled={picked !== null || undefined}
                 aria-label={t(stop ? 'Entry handle' : 'Entry handle drag', {
                   symbol: deskName(market.symbol),
                   price: priceAtTick(position.entryPrice, market.tickSize),
@@ -410,25 +364,30 @@ export function ExitLines({
                 )}
               </ChartMark>
             )}
-            {entryAt.y !== null && look.openPositions && drag === null && kept === null && (actionsAt.free || pressBoxes) && (
-              <ChartMark
-                kind="menu"
-                y={actionsAt.y - actions.h / 2}
-                x={actionsAt.x}
-                ref={measure('actions')}
-                data-testid="exit-line-entry-actions"
-              >
-                <Button
-                  tone="quiet"
-                  size="sm"
-                  disabled={busy || breakevenBusy || (asked !== null && asked.kind !== 'target')}
-                  aria-label={t('Breakeven on chart', { symbol: deskName(market.symbol) })}
-                  onClick={() => breakeven(market.symbol)}
+            {entryAt.y !== null &&
+              look.openPositions &&
+              drag === null &&
+              kept === null &&
+              picked === null &&
+              (actionsAt.free || pressBoxes) && (
+                <ChartMark
+                  kind="menu"
+                  y={actionsAt.y - actions.h / 2}
+                  x={actionsAt.x}
+                  ref={measure('actions')}
+                  data-testid="exit-line-entry-actions"
                 >
-                  {t('Breakeven')}
-                </Button>
-              </ChartMark>
-            )}
+                  <Button
+                    tone="quiet"
+                    size="sm"
+                    disabled={busy || picked !== null || breakevenBusy || (asked !== null && asked.kind !== 'target')}
+                    aria-label={t('Breakeven on chart', { symbol: deskName(market.symbol) })}
+                    onClick={() => breakeven(market.symbol)}
+                  >
+                    {t('Breakeven')}
+                  </Button>
+                </ChartMark>
+              )}
           </ChartOverlay>,
           stage,
         )
