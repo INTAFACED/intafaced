@@ -284,3 +284,84 @@ describe('the review names the whole order it sends (#12923 3)', () => {
     expect(createProtection.mock.calls.map(([req]) => [req.kind, req.triggerPrice])).toEqual([['stop_loss', '56000']]);
   });
 });
+
+describe('the orders that already wait to open the same way (#16825)', () => {
+  const CANCELS = { ...STATUS, cancelsPerAction: 20 };
+  const waits = (id: string, over: Partial<VenueOrder> = {}): VenueOrder => ({
+    venueOrderId: id,
+    venueClientOrderId: id,
+    symbol: 'BTC-PERP',
+    side: 'buy',
+    type: 'limit',
+    timeInForce: 'GTC',
+    price: '57000',
+    amount: '9',
+    filled: '6',
+    remaining: '3',
+    averagePrice: null,
+    status: 'partially_filled',
+    locked: '0',
+    lockedAsset: 'USDC',
+    reduceOnly: false,
+    trigger: null,
+    ...over,
+  });
+  const stop = { price: '59000', source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null } as const;
+  const OTHERS = [
+    waits('0x0a', { side: 'sell' }),
+    waits('0x0b', { reduceOnly: true }),
+    waits('0x0c', { reduceOnly: true, trigger: stop }),
+    waits('0x0d', { trigger: stop, waitsForEntry: true, parentClientOrderId: '0x01' }),
+    waits('0x0e', { symbol: 'ETH-PERP' }),
+    waits('0x0f', { status: 'canceled' }),
+  ];
+  const LONG: VenuePosition = {
+    symbol: 'BTC-PERP',
+    side: 'long',
+    size: '6.87',
+    entryPrice: '58000',
+    markPrice: '58000',
+    unrealisedPnl: '0',
+    marginMode: 'isolated',
+    margin: '39846',
+    leverageBps: 100_000,
+    liquidationPrice: { known: false },
+  };
+  const line = () => review()!.querySelector<HTMLElement>('[data-line="waiting-orders"]');
+  const asked = () => document.querySelector<HTMLElement>('[data-testid="venue-cancel-ask"]');
+
+  // Catches: "Cancel those" taking a stop, a close or another market's order with it, or a total that counts what closes a position.
+  it('are named and added up, and "Cancel those" cancels exactly them, once confirmed', async () => {
+    mockState.open = [waits('0x01'), waits('0x02', { remaining: '2.13', price: '56000' }), ...OTHERS];
+    mockState.held = [LONG];
+    run.mockResolvedValue({
+      kind: 'outcome',
+      outcome: { definite: true, accepted: true, order: null, legs: [{ accepted: true }, { accepted: true }] },
+    });
+    render(CANCELS);
+    await limitLong('0.01');
+    await press(button(ticket(), 'Review long'));
+    expect(line()?.textContent).toBe('5.13 BTC, 12.01 in total Cancel those');
+
+    button(review()!, 'Cancel those').focus();
+    await press(button(review()!, 'Cancel those'));
+    await vi.waitFor(() => expect(asked()?.querySelectorAll('[data-testid="venue-cancel-asked"] li')).toHaveLength(2));
+    expect(run).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(button(asked()!, 'Cancel 2 orders').disabled).toBe(false), 3000);
+    await press(button(asked()!, 'Cancel 2 orders'));
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]![0]).toEqual({
+      kind: 'cancel_orders',
+      orders: ['0x01', '0x02'].map((venueClientOrderId) => ({ symbol: 'BTC-PERP', venueClientOrderId })),
+    });
+
+    expect(openRead).toHaveBeenCalled();
+    mockState.open = OTHERS;
+    render(CANCELS);
+    expect(line()).toBeNull();
+    await press(button(asked()!, 'Close'));
+    expect(asked()).toBeNull();
+    expect(review()!.closest('dialog')!.contains(document.activeElement)).toBe(true);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+});

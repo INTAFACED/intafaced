@@ -145,8 +145,6 @@ function testNetwork() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the desk's own-wallet reads", () => {
-  // Catches: the live account stream dialling the exchange itself from a unit run, where only `fetch` had a stand-in.
-
   it('read through the door for a sub-account, another venue, or a door that names no wallet reads', async () => {
     const sent = testNetwork();
     const named = door({ ...STATUS, walletReads: NAMED });

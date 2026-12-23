@@ -349,8 +349,6 @@ describe('a review answers only the ticket it was pressed on (#12938)', () => {
     expect(review()).not.toBeNull();
   });
 
-  // Catches: a stale best price opening review or an old review remaining actionable. Neither the schema nor the limit tests advance time.
-
   // Catches: a first market order that runs out of time while its trader approves the fee in the wallet: the review said both "press
   // Open long" and "The price is out of date", with the key off (#16556). Neither half is wrong alone, so only the whole press shows it.
   it.each([
@@ -471,8 +469,6 @@ describe('a review says what the order does to the position held', () => {
     await press(button(ticket(), 'Review long'));
   }
 
-  // Catches: "open long" over an order that only makes a short smaller, and the last position's words kept for the next one.
-
   // Catches: Confirm on "make your short smaller" opening a long because a stop closed the short while the review was open; the venue would take that order.
   it('when the position closes while the review is open, Confirm waits for a new review and nothing is sent', async () => {
     mockState.held = holding('short', '3');
@@ -503,8 +499,6 @@ describe('a review says what the order does to the position held', () => {
     await act(async () => answered({ kind: 'waiting' }));
     expect(review()!.textContent).not.toContain('Your position changed');
   });
-
-  // Catches: a position that could not be read taken for no position.
 
   // Catches: an entry sent with a stop the price has already passed: the stop is refused after the fill and the position stands with none.
   it('when the price passes the stop while the review is open, the order waits and says so', async () => {

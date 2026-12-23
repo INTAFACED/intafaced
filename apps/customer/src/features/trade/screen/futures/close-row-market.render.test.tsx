@@ -7,6 +7,7 @@ import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
+import { VENUE_POLL_MS } from '../../venue/poll';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -347,6 +348,24 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     await press();
     expect(run).toHaveBeenCalledTimes(2);
     sentAgain(1);
+  });
+
+  // Catches: "Not known …" left standing over the good news, which pushed it out of the panel (#16702), and a close that filled in part called filled.
+  it.each([
+    [{ status: 'filled', amount: '0.021', filled: '0.021' }, 'Close of 0.021 ETH: Filled on the venue.'],
+    [
+      { status: 'canceled', amount: '0.021', filled: '0.01' },
+      'Close of 0.021 ETH: Filled 0.01 of 0.021 on the venue. The other 0.011 did not fill and is cancelled.',
+    ],
+    [{ status: 'rejected', amount: '0.021', filled: '0' }, 'Close of 0.021 ETH: Read back from the venue: Rejected'],
+  ])('once a lost close is read back as %o, its answer takes the place of "not known"', async (order, said) => {
+    run.mockResolvedValueOnce(LOST);
+    await press();
+    expect(words('venue-close-outcome')).toContain('Not known');
+    orderByClientId.mockResolvedValue({ ok: true, data: { asOf: ASOF, value: order } });
+    await pass(VENUE_POLL_MS);
+    expect(words('venue-close-outcome')).toBe(said);
+    expect([words('venue-close-unanswered'), words('venue-read-back')]).toEqual([null, null]);
   });
 
   // Catches: a trader held to an order the venue has already answered for.
