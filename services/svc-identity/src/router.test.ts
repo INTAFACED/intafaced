@@ -770,6 +770,18 @@ describe('auth.register REGISTRATION_OPEN refuse-closed', () => {
     expect((err as Error).message).toContain('identity.registration_open_unset');
     expect(stub.calls.filter((c) => c.method === 'register')).toHaveLength(0);
   });
+
+  it('refuses every procedure when WebAuthn is disabled', async () => {
+    const disabled = createIdentityRouter(stub.auth, stub.rank, {
+      registrationOpen: true,
+      webauthnEnabled: false,
+      actionApprovals: stubActionApprovals(),
+    });
+    const api = disabled.createCaller(await ctx(['identity:read']));
+    expect(codeOf(await api.webauthn.registerOptions().catch((e: unknown) => e))).toBe('FORBIDDEN');
+    expect(codeOf(await api.webauthn.authOptions({ identifier: 'alice' }).catch((e: unknown) => e))).toBe('FORBIDDEN');
+    expect(stub.calls.filter((c) => c.method.startsWith('startWebauthn') || c.method.startsWith('confirmWebauthn'))).toHaveLength(0);
+  });
 });
 
 describe('affiliates admin tree read (Stage spine, non-pay)', () => {

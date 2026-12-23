@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { parseAmount } from '@intafaced/ledger-client';
 import { ActionApprovalConsumeError, p2pActionPayloadHash, type ActionApprovalConsumer } from './action-approval-consume.js';
 import { createP2pRouter } from './router.js';
 import {
@@ -804,6 +805,33 @@ describe('svc-p2p mount — trade/dispute read IDOR', () => {
     expect(strangerHit).toEqual(missing);
     expect(missing).toEqual({ code: 'NOT_FOUND', message: `Trade ${tradeId} not found` });
     expect(reads).toBe(1);
+  });
+
+  it('gives a party the readable status, the frozen fee rate, and the release split of a released order only', async () => {
+    const ctx = signed(principal({ userId: BUYER, sub: BUYER, scopes: ['p2p:read'] }));
+    const read = (patch: Record<string, unknown>) =>
+      createP2pRouter(stubP2p({ getTrade: async () => ({ ...foreignTrade, termsSnapshot: null, ...patch }) as never }), stubInstruments())
+        .createCaller(ctx)
+        .trades.get({ tradeId });
+    const fifty = parseAmount('50');
+    expect(await read({ amount: fifty })).toMatchObject({
+      displayStatus: 'waiting_for_buyer_to_pay',
+      feeBps: 100,
+      fee: null,
+      netAmount: null,
+    });
+    const done = await read({ amount: fifty, status: 'released', resolution: 'released', resolutionReason: 'confirmed' });
+    expect(done).toMatchObject({ displayStatus: 'completed', fee: '0.5', netAmount: '49.5' });
+    const refunded = await read({ amount: fifty, status: 'cancelled', resolution: 'refunded', resolutionReason: 'timeout.escrowed' });
+    expect(refunded).toMatchObject({ displayStatus: 'cancelled_by_timeout', fee: null, netAmount: null });
+    const odd = await read({ amount: parseAmount('0.000000000000000003'), feeBps: 1, status: 'released', resolution: 'released' });
+    expect(odd).toMatchObject({ fee: '0.000000000000000001', netAmount: '0.000000000000000002' });
+    const nothing = await read({ amount: 1n, feeBps: 1, status: 'released', resolution: 'released' });
+    expect(nothing).toMatchObject({ fee: null, netAmount: null });
+    expect(await read({ amount: fifty, feeBps: 0, status: 'released', resolution: 'released' })).toMatchObject({
+      fee: '0',
+      netAmount: '50',
+    });
   });
 
   it("hides another pair's dispute as NOT_FOUND rather than FORBIDDEN or 500", async () => {

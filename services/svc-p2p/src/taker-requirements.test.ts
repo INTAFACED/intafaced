@@ -111,6 +111,13 @@ describe('svc-p2p methods cap and counterparty requirements (P-ads-merchant-04, 
     });
     const rate = await sellAd(p2p, { takerRequirements: { minCompletionRatePct: '90' } });
     expect((await refusal(take(p2p, rate.id))).limit).toEqual({ until: null, check: 'completion_rate', required: '90' });
+    const count = await sellAd(p2p, { takerRequirements: { minCompletedOrders: '3' } });
+    expect((await refusal(take(p2p, count.id))).limit).toEqual({
+      until: null,
+      check: 'completed_orders',
+      current: '0',
+      required: '3',
+    });
     expect(await tradeCount()).toBe(0);
   });
 });

@@ -174,12 +174,42 @@ describe('svc-token money PG-hard', () => {
   });
 
   describe('staking', () => {
+    // Catches: a stake read in IFC although the service is set to another asset.
+    it('reads the stake in the asset the service is set to', async () => {
+      const id = crypto.randomUUID();
+      await sql`
+        INSERT INTO token.stakes (id, user_id, amount, tier, multiplier_bps, status)
+        VALUES (${id}, ${USER_A}, 10, 'flex', 10000, 'active')
+      `;
+      await bookPot(ledger, USER_A, id, '10', 'USDT');
+      expect(formatAmount(await new TokenService(sql, ledger, { ...options, assetId: 'USDT' }).stakeOf(USER_A))).toBe('10');
+      await expect(token.stakeOf(USER_A)).rejects.toMatchObject({ code: 'token.stake_ledger_mismatch' });
+    });
+
     // Catches: a stake row nobody funded counting as a stake, because its status was left out of the insert.
     it('a row inserted without a status is pending, and gives its owner no stake', async () => {
       await sql`INSERT INTO token.stakes (user_id, amount, tier, multiplier_bps) VALUES (${USER_A}, 1000, 'flex', 10000)`;
       const rows = await sql<Array<{ status: string }>>`SELECT status FROM token.stakes`;
       expect(rows.map((r) => r.status)).toEqual(['pending']);
       expect(await token.stakeOf(USER_A)).toBe(0n);
+    });
+
+    it("listStakes returns only the caller's active stakes by default", async () => {
+      const a1 = await openStake(USER_A, '1000', 'flex', 'closed');
+      const a2 = await openStake(USER_A, '2000', 'm3');
+      await openStake(USER_B, '5000');
+
+      const active = await token.listStakes(USER_A, 'active', 50);
+      expect(active).toHaveLength(1);
+      expect(active[0]?.id).toBe(a2);
+      expect(formatAmount(active[0]!.amount)).toBe('2000');
+
+      const all = await token.listStakes(USER_A, 'all', 50);
+      expect(all.map((s) => s.id).sort()).toEqual([a1, a2].sort());
+
+      const closed = await token.listStakes(USER_A, 'closed', 50);
+      expect(closed).toHaveLength(1);
+      expect(closed[0]?.id).toBe(a1);
     });
   });
 
