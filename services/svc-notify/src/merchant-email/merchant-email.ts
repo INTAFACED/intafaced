@@ -111,7 +111,7 @@ export interface RenderedMerchantEmail {
   readonly href: string;
 }
 
-/** The merchant's own pages left the app (project-state#5207), so every merchant email opens Home. */
+/** The app has no merchant pages, so every merchant email opens Home. */
 const PORTAL_HREF = '/home';
 
 function copyParams(event: MerchantPayEvent): Record<string, string> {
