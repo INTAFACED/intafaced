@@ -78,7 +78,7 @@ const BUSY: SharedRead<unknown>['failure'] = {
   code: 'trade.venue.venue_down',
   retryAfterSeconds: 9,
 };
-const answered = vi.fn(async (_: unknown, _input: unknown) => ({ ok: false, message: 'TEST' }));
+const answered = vi.fn(async (..._call: unknown[]) => ({ ok: false, message: 'TEST' }));
 const listed = <T,>(value: T) => ({ asOf: ASOF, value });
 const preview = vi.fn();
 const createProtection = vi.fn();
@@ -336,7 +336,7 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
 });
 
 describe('an order that waited counts as answered once its review can be read', () => {
-  const answers = () => answered.mock.calls.map(([, input]) => input).filter((input) => JSON.stringify(input)?.includes('opened'));
+  const answers = () => answered.mock.calls.map((call) => call[1]).filter((input) => JSON.stringify(input)?.includes('opened'));
 
   // Catches: an order lost for good because its review was opened while the exchange was too busy to be read.
   it.each<[string, DeskAsk, string]>([
