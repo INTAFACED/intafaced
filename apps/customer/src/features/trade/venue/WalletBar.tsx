@@ -18,9 +18,11 @@ function networkWords(chainId: number | null | undefined): string {
   return name ? `${name} (${chainId})` : String(chainId);
 }
 
-export function WalletBar({ drawKey }: { drawKey?: (key: WalletKey) => ReactNode }) {
+/** `uses`: every network the page reads this wallet on. Without it the bar names only the one the wallet signs on now. */
+export function WalletBar({ drawKey, uses }: { drawKey?: (key: WalletKey) => ReactNode; uses?: readonly number[] }) {
   const { t } = venueCopy.useCopy();
   const wallet = useWallet();
+  const networks = uses && uses.length > 1 && wallet.guard?.ok !== false ? uses : [wallet.chainId];
   if (drawKey) {
     const keys: WalletKey[] =
       wallet.status === 'connected' && wallet.guard && !wallet.guard.ok
@@ -53,8 +55,8 @@ export function WalletBar({ drawKey }: { drawKey?: (key: WalletKey) => ReactNode
               </dd>
             </div>
             <div>
-              <dt className="app-label">{t('Network')}</dt>
-              <dd className="app-label">{networkWords(wallet.chainId)}</dd>
+              <dt className="app-label">{t(networks.length > 1 ? 'Networks' : 'Network')}</dt>
+              <dd className="app-label">{networks.map(networkWords).join(', ')}</dd>
             </div>
           </dl>
           {wallet.guard && !wallet.guard.ok ? (

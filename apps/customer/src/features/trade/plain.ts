@@ -21,14 +21,24 @@ export {
 } from './screen/futures/exits-with-entry';
 export { runExitMove } from './screen/futures/exit-move-steps';
 export { withOwnRates } from './screen/futures/own-rates';
-export { marginShortfall } from './screen/futures/margin-short';
+export { centsUp, marginShortfall } from './screen/futures/margin-short';
 export { sizeFromRisk, type RiskFees, type RiskSize } from './screen/futures/risk-strip';
 export { smallestWords, underSmallestOrder } from './screen/futures/smallest-order';
 export { stopPastLiquidation } from './screen/futures/stop-past-liquidation';
 export { exitResultAt, type ExitBasis } from './screen/futures/ticket-exits';
+export { stopLeft } from './screen/futures/stop-cover';
 export { nearestStep } from './screen/futures/ticket-size';
 export { openingFeeBps, ticketSummary } from './screen/futures/ticket-summary';
+export {
+  figuresOf,
+  type TradeFacts,
+  type TradeFigures,
+  type TradeRefusal,
+  type TypedAmount,
+  type TypedTrade,
+} from './screen/futures/typed-trade';
 export { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './screen/futures/value-size';
 export { canonical, closingSide, exitWrongSide, limitRests, protectionClientId } from './screen/futures/venue-protect-logic';
 export { clampToBand, planSplitOrders, takenAssets } from './screen/futures/venue-risk-logic';
 export { priceStepOf } from './screen/perps/price-step';
+export { behindSince, decidesAt, isWait, waitState, type WaitRow } from './screen/perps/wait-rows';

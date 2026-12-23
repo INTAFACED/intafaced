@@ -86,7 +86,7 @@ describe('#15557: a withdrawal the venue has taken but not paid stays on Money u
     expect(moving.textContent).not.toContain('Nothing is on its way');
     const out = moving.querySelector('[data-testid="assets-moving-out"]')!;
     expect(out.getAttribute('data-withdrawal-status')).toBe('pending');
-    expect(out.textContent).toContain('12.49 USDC-PERP');
+    expect(out.textContent).toContain('12.49 USDC');
     expect(out.textContent).toContain('Out to your wallet');
     expect(out.textContent).toContain('To 0x0000');
     expect(out.querySelector('[aria-current="step"]')?.textContent).toBe('Venue paying it out');

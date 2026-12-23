@@ -620,7 +620,10 @@ export function Sheet({
   const giveBack = () => {
     const back = opener.current;
     opener.current = null;
-    if (back?.isConnected) back.focus();
+    if (back?.isConnected) return back.focus();
+    // What opened this window left with what was done in it: the keyboard goes on in the window underneath.
+    const under = back && [...document.querySelectorAll('dialog[open]')].filter((d) => d !== ref.current).at(-1);
+    under?.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
   };
   React.useEffect(() => {
     const d = ref.current;

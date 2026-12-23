@@ -35,6 +35,7 @@ import { markProxied, registerReplyEnvelope, REQUEST_ID_HEADER, REQUEST_ID_OPTIO
 import { exchangePrincipal } from './principal-exchange.js';
 import { keyCallReport, presentedKeyHash, replyErrorCode, reportKeyCall } from './key-call-log.js';
 import { registerAccountCallLog, rememberCaller } from './account-call-log.js';
+import { registerResponseCompression } from './response-compression.js';
 import { normalizeIp } from './request-client-ip.js';
 import { upstreamBody } from './proxy-body.js';
 import { forwardUpstreamResponseHeaders, prepareUpstreamRequestHeaders, refuseCookieCsrf } from './refresh-cookie-proxy.js';
@@ -217,6 +218,7 @@ await app.register(async (api) => {
   });
 
   registerAccountCallLog(api);
+  registerResponseCompression(api);
 
   api.all('/api/*', async (req, reply) => {
     const pathname = resolvedPathname(req.url);
@@ -422,19 +424,22 @@ await app.register(async (api) => {
         }
 
         const binaryHistory = isBinaryHistoryReply(url.pathname, response.headers.get('content-type'));
-        const text = binaryHistory ? Buffer.from(await response.arrayBuffer()) : await response.text();
+        const payload = binaryHistory || response.status < 400 ? Buffer.from(await response.arrayBuffer()) : await response.text();
         const forwarded: Record<string, string | string[]> = {
           ...forwardUpstreamResponseHeaders(url.pathname, response.headers),
           ...statusBadgeHeaders(url.pathname, response.headers),
           ...historyDownloadHeaders(url.pathname, response.headers),
           ...idempotencyHeaders(url.pathname, response.headers),
         };
+        if (Buffer.isBuffer(payload) && forwarded['content-type'] === 'application/json') {
+          forwarded['content-type'] = 'application/json; charset=utf-8';
+        }
         let sent = reply.code(response.status);
         for (const [name, value] of Object.entries(forwarded)) {
           sent = sent.header(name, value);
         }
         markProxied(req);
-        return sent.send(text);
+        return sent.send(payload);
       },
     );
   });

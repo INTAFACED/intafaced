@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useCommandValue } from '../../../shared/command-values';
 import type { ReactNode } from 'react';
 import { Tag, heldStateOf, totalFreshness, useFreshnessClock, type HeldState } from '@intafaced/ui/app';
@@ -18,7 +19,7 @@ const PART_LABEL = { wallet: 'Part wallet', venue: 'Part venue', partner: 'Part 
   PartId,
   string
 >;
-const unknownOf = (part: ValuedPart): string[] => [...part.missing, ...part.elsewhere];
+const unknownOf = (part: ValuedPart): string[] => [...new Set([...part.missing, ...part.elsewhere].map(coinName))];
 function partName(part: ValuedPart, t: T): string {
   return part.id === 'partner' && !part.label ? t('Part partner unnamed') : t(PART_LABEL[part.id], { name: part.label });
 }
@@ -435,7 +436,7 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
           <Shown
             testId="standing-part-amounts"
             slot="amount"
-            text={part.rows.map((row) => `${num.coin(row.amount)} ${row.asset}`).join(', ')}
+            text={part.rows.map((row) => `${num.coin(row.amount)} ${coinName(row.asset)}`).join(', ')}
             hidden={hidden}
           />{' '}
           <span className="lt-hint">{t('Part not valued')}</span>

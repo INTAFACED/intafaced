@@ -1,6 +1,8 @@
 import { add, dec, decOrNull, ratio, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
 import { closableSize, exitOf, restingExits } from '../../features/trade/screen/futures/exit-figures';
 import { positionValue } from '../../features/trade/screen/futures/position-figures';
+import { withOwnRates } from '../../features/trade/screen/futures/own-rates';
+import type { HurtAccount } from '../../features/trade/risk/hurt';
 import { cutRange, READ_OF } from '../../features/trade/screen/perps/account-ranges';
 import { askable, venueFigures } from '../../features/home/screen/pay-yourself';
 import type {
@@ -23,7 +25,7 @@ import type { Account, Event, Exit, Fill, Guard, Holding, Known, Live, Order, Pa
 import { quotes } from './market';
 import { leaves, soFar, wayOutBps, wholeAt, type SoFar } from './orders/so-far';
 import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
-import { all, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
+import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
 
 // ---------------------------------------------------------------- whose
 
@@ -36,7 +38,7 @@ const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;
 type Load<T> = (venue: VenueApi, owner: string, signal: AbortSignal) => Promise<ApiResult<{ value: T; asOf: string }>>;
 
 /** One read about the person's own wallet, under the key the old desk uses for it. */
-function own<T>(key: (owner: string) => string, load: Load<T>, everyMs = VENUE_POLL_MS): (get: Get) => Answer<T> {
+export function own<T>(key: (owner: string) => string, load: Load<T>, everyMs = VENUE_POLL_MS): (get: Get) => Answer<T> {
   const of = perKey((address) => read(key(address), (signal) => load(venue.read(), address, signal), everyMs));
   return (get) => {
     const { address, unknown } = get(owner);
@@ -52,11 +54,21 @@ const PAR = PAR_ASSETS;
 const WEEK_MS = 7 * 24 * 3_600_000;
 const since = new Date(Date.now() - WEEK_MS).toISOString();
 
-const heldPositions = own<VenuePosition[]>(
+/** What this person pays, for a market whose fee the exchange tells to them alone. */
+const tier = own(
+  (one) => `next-fee-tier:${one}`,
+  (from, one, signal) => from.feeTier(one, signal),
+  300_000,
+);
+export const ownListing = derive((get): Answer<VenueMarket[]> => {
+  const mine = tier(get);
+  return map(answered(get(listing)), (rows) => withOwnRates(rows, has(mine) ? (mine.value.account?.perpetual ?? null) : null));
+});
+export const heldPositions = own<VenuePosition[]>(
   (one) => `p:${one}:true`,
   (from, one, signal) => from.positions(one, signal),
 );
-const openOrders = own<VenueOrder[]>(
+export const openOrders = own<VenueOrder[]>(
   (one) => `o:${one}`,
   (from, one, signal) => from.openOrders(one, signal),
 );
@@ -64,11 +76,11 @@ export const readFills = own<VenueFill[]>(
   (one) => `f:${one}`,
   (from, one, signal) => from.fills(one, since, signal),
 );
-const balances = own(
+export const balances = own(
   (one) => `b:${one}`,
   (from, one, signal) => from.balances(one, signal),
 );
-const summary = own(
+export const summary = own(
   (one) => `perps-account-summary:${one}`,
   (from, one, signal) => from.accountSummary(one, signal),
 );
@@ -86,7 +98,7 @@ export const funding = own<VenueFundingPayment[]>(
   (from, one, signal) => from.fundingPayments(one, since, signal),
   SLOW_MS,
 );
-const placed = own(
+export const placed = own(
   (one) => `next-placed:${one}`,
   async (from, one, signal) => {
     const page = await from.orderHistory(one, { limit: '100' }, signal);
@@ -232,6 +244,9 @@ interface Trade {
   readonly bps: Scaled | null;
 }
 
+/** The exchange writes an exit on the whole position, whatever its size becomes, with size 0. */
+const closes = (order: VenueOrder, position: VenuePosition) => closableSize((dec(order.remaining) ?? ZERO) > ZERO ? order : null, position);
+
 function exit(position: VenuePosition, orders: readonly VenueOrder[], role: 'stop_loss' | 'take_profit', { sum, bps }: Trade): Exit | null {
   // the exit we placed first; one that was placed elsewhere protects just as well
   const all = restingExits(position, orders, role);
@@ -239,8 +254,8 @@ function exit(position: VenuePosition, orders: readonly VenueOrder[], role: 'sto
   if (!order?.trigger) return null;
   const at = order.trigger.price;
   const size = dec(position.size) ?? ZERO;
-  const whole = closableSize(order, position) === closableSize(null, position);
-  const covered = sumOf(all.map((one) => dec(closableSize(one, position)) ?? ZERO));
+  const whole = closes(order, position) === closableSize(null, position);
+  const covered = sumOf(all.map((one) => dec(closes(one, position)) ?? ZERO));
   const moved = sub(dec(at) ?? ZERO, dec(position.entryPrice) ?? ZERO);
   return {
     orderId: orderId(order),
@@ -264,7 +279,7 @@ function guardsOf(position: VenuePosition, orders: readonly VenueOrder[]): Guard
               kind: KINDS[role],
               trigger: one.trigger.price,
               ...(one.type === 'limit' ? { limit: one.price } : {}),
-              covers: closableSize(one, position) ?? '0',
+              covers: closes(one, position) ?? '0',
               state: 'armed',
               rests: 'exchange',
             },
@@ -318,7 +333,7 @@ function positionOf(
   };
 }
 
-const orNull = <T>(one: Answer<T>): T | null => (has(one) ? one.value : null);
+export const orNull = <T>(one: Answer<T>): T | null => (has(one) ? one.value : null);
 
 /** What each open trade made or lost so far, by market. One that is missing here began before what was read. */
 export const soFars: Live<ReadonlyMap<string, SoFar>> = live(whose, (get) =>
@@ -332,7 +347,7 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
   const held = heldPositions(get);
   const open = openOrders(get);
   const sums = get(soFars);
-  const rules = get(listing).data?.value ?? [];
+  const rules = orNull(get(ownListing)) ?? [];
   const { up } = get(venueStatus);
   return map(held, (rows) =>
     rows.map((one) =>
@@ -346,6 +361,39 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
     ),
   );
 });
+
+// ---------------------------------------------------------------- what it could lose
+
+export const mode = own(
+  (one) => `risk-mode:${one}`,
+  (from, one, signal) => from.accountMode(one, signal),
+);
+const kept = own(
+  (one) => `next-protections:${one}`,
+  async (from, one, signal) => {
+    const now = await from.protections(one, signal);
+    return now.ok ? { ok: true, data: { value: now.data.protections, asOf: new Date().toISOString() } } : now;
+  },
+);
+/** The account as the sums about risk need it. Without its positions or its orders nobody can say what is protected. */
+export const atRisk = (get: Get): Answer<HurtAccount> => {
+  const [how, now] = [orNull(mode(get)), orNull(summary(get))];
+  const [stops, markets] = [orNull(kept(get)), orNull(get(ownListing))];
+  return all([heldPositions(get), openOrders(get)], (held, orders) => ({
+    positions: held.filter((one) => (dec(one.size) ?? ZERO) > ZERO),
+    orders,
+    protections: stops,
+    markets,
+    mode: how?.mode ?? null,
+    crossAvailable: now?.crossAvailable?.known ? now.crossAvailable.value : null,
+  }));
+};
+/** What leaving a position at the market costs, in hundredths of a percent. Null: not known. */
+export const leaveBps = (get: Get, market: string): Scaled | null => {
+  const rules = orNull(get(ownListing))?.find((one) => one.symbol === market);
+  const { up } = get(venueStatus);
+  return rules && up ? wayOutBps({ market: rules, status: up }) : null;
+};
 
 function orderOf(one: VenueOrder, at: number): Order {
   const market = one.type === 'market';

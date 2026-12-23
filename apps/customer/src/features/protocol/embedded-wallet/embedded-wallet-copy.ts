@@ -152,6 +152,8 @@ const en = {
   spentBody: '{provider} shows your key only once, and it was already shown. No key was shown or sent this time.',
   unsupportedTitle: 'Passkeys are not available here',
   unsupportedBody: 'This browser or page cannot use a passkey. Nothing was made or signed.',
+  lostTitle: 'We can’t tell if your wallet was made',
+  lostBody: 'The answer did not come back. Try again: we look for your wallet first, so you never get two.',
   otherTitle: 'That did not go through',
   otherBody: 'Nothing was made, signed or sent. Try again in a moment.',
 } as const;

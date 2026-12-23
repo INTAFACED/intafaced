@@ -195,7 +195,7 @@ function WithWallet({
   const { timeZone } = usePreferences();
   const desktop = useAppProduct() === 'desktop';
   const wallet = useWallet();
-  const { held, reload, partner, spendingUsd, trading } = useWalletHeld(address, chainId, venue);
+  const { held, receives, reload, partner, spendingUsd, trading } = useWalletHeld(address, chainId, venue);
   const traded = useTraded(address, venue !== null);
   const moves = useWalletMoves(address, chainId, venue !== null, desktop ? DESK_MOVES : undefined);
   const card = useSpendingCard(partner.state === 'read');
@@ -205,7 +205,6 @@ function WithWallet({
   const holdsNothing =
     held.state === 'read' && held.unread.length === 0 && [held.coin, held.gas, ...held.others].every((row) => isZero(row.amount));
   const fresh = holdsNothing && traded === false;
-  const coin = held.state === 'read' ? held.coin.symbol : 'USDC';
   const arriving = moves.state === 'read' && (moves.depositing !== null || moves.withdrawing !== null);
   if (desktop)
     return (
@@ -218,6 +217,7 @@ function WithWallet({
           chainId={chainId}
           network={networkLabel(chainId).name}
           held={held}
+          receives={receives}
           trading={trading}
           partner={partner}
           spendingUsd={spendingUsd}
@@ -262,7 +262,7 @@ function WithWallet({
       )}
       {holdings}
       <Col span={4}>
-        <ReceivePanel address={address} chainId={chainId} coin={coin} t={t} />
+        <ReceivePanel address={address} chainId={chainId} receives={receives} t={t} />
       </Col>
       <Col span={4}>
         <ProtectionPanel
@@ -280,7 +280,7 @@ function WithWallet({
       <Col span={8}>
         <ConnectedPanel wallet={wallet} view={view} venue={venue} onConnect={() => setSheet('connect')} t={t} />
       </Col>
-      {moves.state === 'read' && moves.lines.length === 0 && moves.unread.length === 0 ? null : (
+      {moves.state === 'read' && moves.lines.length === 0 && moves.unread.length + moves.covered.length === 0 ? null : (
         <Col span={4}>
           <RecentPanel moves={moves} t={t} />
         </Col>

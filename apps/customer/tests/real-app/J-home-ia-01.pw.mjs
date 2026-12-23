@@ -507,7 +507,8 @@ test(`${J} #6 a brand-new account's Get started list has register done and the r
     // A sign-in of its own for the calls that follow: the one above may have run out by now.
     const trader = await api(fresh);
     const alert = await trader.post('/api/notify/trpc/notify.createAlert', {
-      marketId: 'BTC-USDT',
+      kind: 'price',
+      market: { kind: 'venue', symbol: 'BTC-PERP' },
       direction: 'above',
       targetPrice: '10000000',
     });

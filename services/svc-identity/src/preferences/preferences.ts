@@ -5,7 +5,14 @@ import type { Context } from '@intafaced/contracts';
 import { ACCOUNT_DISPLAY_NAMESPACE, parseAccountDisplay, type AccountDisplayValue } from './account-display.js';
 import { UI_VIEW_NAMESPACE, parseUiView, type UiViewValue } from './ui-view.js';
 import { HOME_TILES_NAMESPACE, parseHomeTiles, type HomeTilesValue } from './home-tiles.js';
-import { TRADE_INSTANT_NAMESPACE, parseTradeInstant, type TradeInstantValue } from './trade-instant.js';
+import {
+  PERP_ONE_CLICK_NAMESPACE,
+  TRADE_INSTANT_NAMESPACE,
+  parsePerpOneClick,
+  parseTradeInstant,
+  type PerpOneClickValue,
+  type TradeInstantValue,
+} from './trade-instant.js';
 import {
   ADDRESS_WATCHES_NAMESPACE,
   TOKEN_WATCHLIST_NAMESPACE,
@@ -59,6 +66,7 @@ export type PreferenceNamespace =
   | typeof UI_VIEW_NAMESPACE
   | typeof HOME_TILES_NAMESPACE
   | typeof TRADE_INSTANT_NAMESPACE
+  | typeof PERP_ONE_CLICK_NAMESPACE
   | typeof WATCHLISTS_NAMESPACE
   | typeof SAVED_SCREENS_NAMESPACE
   | typeof TOKEN_WATCHLIST_NAMESPACE
@@ -75,6 +83,7 @@ export type PreferenceValue =
   | UiViewValue
   | HomeTilesValue
   | TradeInstantValue
+  | PerpOneClickValue
   | WatchlistsValue
   | SavedScreensValue
   | TokenWatchlistValue
@@ -110,6 +119,7 @@ export type PreferenceView =
   | { readonly namespace: typeof UI_VIEW_NAMESPACE; readonly version: number; readonly value: UiViewValue | null }
   | { readonly namespace: typeof HOME_TILES_NAMESPACE; readonly version: number; readonly value: HomeTilesValue | null }
   | { readonly namespace: typeof TRADE_INSTANT_NAMESPACE; readonly version: number; readonly value: TradeInstantValue | null }
+  | { readonly namespace: typeof PERP_ONE_CLICK_NAMESPACE; readonly version: number; readonly value: PerpOneClickValue | null }
   | { readonly namespace: typeof WATCHLISTS_NAMESPACE; readonly version: number; readonly value: WatchlistsValue | null }
   | { readonly namespace: typeof SAVED_SCREENS_NAMESPACE; readonly version: number; readonly value: SavedScreensValue | null }
   | { readonly namespace: typeof TOKEN_WATCHLIST_NAMESPACE; readonly version: number; readonly value: TokenWatchlistValue | null }
@@ -150,6 +160,7 @@ const NAMESPACES: Readonly<Record<PreferenceNamespace, Namespace>> = {
   [UI_VIEW_NAMESPACE]: { shape: (value) => parseUiView(value) },
   [HOME_TILES_NAMESPACE]: { shape: (value) => parseHomeTiles(value) },
   [TRADE_INSTANT_NAMESPACE]: { shape: (value) => parseTradeInstant(value) },
+  [PERP_ONE_CLICK_NAMESPACE]: { shape: (value) => parsePerpOneClick(value) },
   [WATCHLISTS_NAMESPACE]: {
     shape: (value) => parseWatchlistsShape(value),
     growth: (next, stored, settings) =>

@@ -22,6 +22,7 @@ import {
   resultsCsv,
   resultsFileName,
   scannedRows,
+  isCandleTimeframe,
   screen,
   volumeOf,
   withoutPart,
@@ -40,6 +41,7 @@ import { KEY_OF_COLUMN, shownInOrder, type ScanTable } from './scan-table';
 import { usePerpUniverse, useSpotUniverse, type Universe } from './scan-universe';
 import { ageOf, useFilterWords } from './scan-words';
 import { scannerCopy } from './scanner-copy';
+import { SinceClose } from './SinceClose';
 import { deskName } from '../../venue/desk-name';
 
 export type ScanView = 'table' | 'chart';
@@ -191,6 +193,7 @@ function ScanResults({
     };
   });
 
+  const closedAt = (row: Row) => (isCandleTimeframe(tf) ? null : row.ticker?.sinceClose?.at);
   const changeLabel = kind === 'spot' ? s('col_change', { tf: s(`tfShort_${tf}`) }) : t('Change');
   const changeText = (cell: Cell) =>
     cell.state === 'value'
@@ -208,11 +211,17 @@ function ScanResults({
       label: changeLabel,
       cell: (r) =>
         r.cell.state === 'value' ? (
-          <LiveMark symbol={r.id} read={r.row.ticker?.last ?? null}>
-            {(price) => <Pct value={changeText(changeOf(r.id, price))} />}
-          </LiveMark>
+          <>
+            <LiveMark symbol={r.id} read={r.row.ticker?.last ?? null}>
+              {(price) => <Pct value={changeText(changeOf(r.id, price))} />}
+            </LiveMark>
+            <SinceClose at={closedAt(r.row)} />
+          </>
         ) : (
-          <span className="lt-num">{changeText(r.cell)}</span>
+          <>
+            <span className="lt-num">{changeText(r.cell)}</span>
+            <SinceClose at={closedAt(r.row)} />
+          </>
         ),
       state: (r) => r.cell.state,
     },
@@ -369,7 +378,8 @@ function ScanResults({
                   {(price) => (
                     <>
                       <span className="lt-num">{priced(row, price)}</span> ·{' '}
-                      <span className="lt-num">{changeText(cell.state === 'value' ? changeOf(symbol, price) : cell)}</span>
+                      <span className="lt-num">{changeText(cell.state === 'value' ? changeOf(symbol, price) : cell)}</span>{' '}
+                      <SinceClose at={closedAt(row)} />
                     </>
                   )}
                 </LiveMark>
@@ -477,7 +487,11 @@ function ScanResults({
             selected={selected}
             onSelect={pick}
             pickLabel={(r) => t('Open market', { symbol: deskName(r.id) })}
-            rowMarks={(r) => ({ 'data-symbol': r.id, 'data-left': matches.has(r.id) ? undefined : '' })}
+            rowMarks={(r) => ({
+              'data-symbol': r.id,
+              'data-left': matches.has(r.id) ? undefined : '',
+              'data-since': closedAt(r.row) ? '' : undefined,
+            })}
             empty={empty}
             dense
             scroll

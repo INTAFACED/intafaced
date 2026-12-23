@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { createTradeHttpMarkSource } from './trade-http-mark.js';
+import { describe, expect, it } from 'vitest';
+import { testExchange } from './test-exchange.js';
 import { NOTIFY_PRICE_SOURCE_UNAVAILABLE } from './types.js';
 import type { MarkQuote } from './types.js';
 
@@ -7,18 +7,12 @@ const MARKET_ID = '11111111-1111-1111-1111-111111111111';
 const NOW = new Date('2026-10-31T12:00:00Z');
 const REFUSED: MarkQuote = { kind: 'unavailable', reason: 'refused', detail: NOTIFY_PRICE_SOURCE_UNAVAILABLE };
 
-function tradeSource(ticker: Record<string, unknown> | null) {
-  const tickerReads: string[] = [];
-  const fetchImpl = vi.fn(async (url: string) => {
-    const u = String(url);
-    if (u.includes('/api/v1/markets?limit=')) return new Response(JSON.stringify([{ id: MARKET_ID, symbol: 'BTC/USDT' }]), { status: 200 });
-    tickerReads.push(u);
-    return new Response(JSON.stringify(ticker === null ? null : { ...ticker, timestamp: NOW.getTime() }), { status: 200 });
-  }) as typeof fetch;
-  return { marks: createTradeHttpMarkSource({ baseUrl: 'http://trade.test', fetchImpl, marketsLimit: 100 }), tickerReads };
+function tradeSource(ticker: Record<string, unknown>) {
+  const { marks, asked } = testExchange({ own: { [MARKET_ID]: 'BTC/USDC' }, venue: { 'BTC-USDC': ticker }, asOf: NOW });
+  return { marks, tickerReads: () => asked.filter((path) => path === '/api/v1/venue/tickers') };
 }
 
-describe('trade ticker MarkSource by side', () => {
+describe('exchange ticker MarkSource by side', () => {
   it.each([
     ['bid', { ask: '101', last: '100' }],
     ['ask', { bid: '99', last: '100' }],
@@ -32,7 +26,7 @@ describe('trade ticker MarkSource by side', () => {
   it('quoteBook reads the mark and the sides from one ticker body: the mark is the exact mid of that bid and ask', async () => {
     const { marks, tickerReads } = tradeSource({ bid: '99', ask: '101.5', last: '100.25' });
     const book = await marks.quoteBook!(MARKET_ID, ['bid', 'ask', 'last'], NOW);
-    expect(tickerReads).toHaveLength(1);
+    expect(tickerReads()).toHaveLength(1);
     expect(book.mark).toEqual({ kind: 'ok', price: '100.25', at: NOW });
     expect([book.sides.get('bid'), book.sides.get('ask'), book.sides.get('last')]).toEqual([
       { kind: 'ok', price: '99', at: NOW },
@@ -41,6 +35,6 @@ describe('trade ticker MarkSource by side', () => {
     ]);
     await marks.quote(MARKET_ID, NOW);
     await marks.quoteBook!(MARKET_ID, ['bid'], NOW);
-    expect(tickerReads).toHaveLength(3);
+    expect(tickerReads()).toHaveLength(3);
   });
 });

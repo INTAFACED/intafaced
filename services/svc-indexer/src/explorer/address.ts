@@ -42,6 +42,12 @@ export interface AddressTransferFact {
   readonly amount: bigint;
 }
 
+export interface NativeMoveFact {
+  readonly from: string;
+  readonly to: string;
+  readonly amount: bigint;
+}
+
 export interface AddressTxFact {
   readonly hash: string;
   readonly blockHeight: number;
@@ -53,6 +59,7 @@ export interface AddressTxFact {
   readonly status: 'success' | 'failed';
   readonly revertReason: string | null;
   readonly transfers: readonly AddressTransferFact[];
+  readonly native: readonly NativeMoveFact[];
 }
 
 export type ExplorerAddressTxs = (q: { address: string; cursor?: ExplorerTxCursor; limit: number }) => Promise<AddressTxFact[]>;
@@ -61,6 +68,7 @@ export type ExplorerTokensBySymbol = (q: { symbol: string; limit: number }) => P
 
 export interface ExplorerAddressSource {
   readonly txs: ExplorerAddressTxs;
+  readonly traced: () => Promise<boolean>;
   readonly tokensBySymbol: ExplorerTokensBySymbol;
 }
 

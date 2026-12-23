@@ -44,8 +44,10 @@ export function Bare({ plug }: { plug: Plug }) {
       <Markets plug={plug} market={market} onPick={setMarket} />
       <Price plug={plug} market={market} />
       <NewTrade key={market} plug={plug} market={market} />
+      <TypedLine plug={plug} market={market} />
       <AccountLine plug={plug} />
       <Positions plug={plug} />
+      <Dangers plug={plug} />
       <Orders plug={plug} />
       <Fills plug={plug} />
     </main>
@@ -220,6 +222,36 @@ function NewTrade({ plug, market }: { plug: Plug; market: string }) {
   );
 }
 
+/** "long eth 300 stop 3%": what was understood, word by word, and the same review as every other button. */
+function TypedLine({ plug, market }: { plug: Plug; market: string }) {
+  const [line, setLine] = useState('');
+  const { draft, parts, problems, next } = plug.say(line, market);
+  return (
+    <section aria-label="Typed trade">
+      <h2>Type a trade</h2>
+      <p>
+        <label>
+          Line <input size={50} value={line} onChange={(event) => setLine(event.target.value)} />
+        </label>{' '}
+        {draft ? <Do key={JSON.stringify(draft)} plug={plug} draft={draft} ready words="Review this line" /> : null}
+      </p>
+      <p data-bare="parts">{parts.map((one) => `${one.text}: ${one.means ?? 'not understood'}`).join(', ')}</p>
+      <ul data-bare="said">
+        {problems.map((one) => (
+          <li key={one.words}>
+            {one.weight === 'stops' ? 'Not possible' : 'Careful'}: {one.words}
+          </li>
+        ))}
+        {next.map((one) => (
+          <li key={one}>
+            <button onClick={() => setLine(one)}>{one}</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** A preview is asked for again at every look. It is one value until its words change, as React wants it. */
 let last: { said: string; known: Known<Preview> } | null = null;
 const previewOf = (plug: Plug, draft: Draft): Live<Preview> => ({
@@ -373,6 +405,50 @@ function Table<T>(props: { of: Live<readonly T[]>; name: string; heads: string[]
             </table>
           )
         }
+      </Shown>
+    </section>
+  );
+}
+
+/** What could cost the most, worst first, each with the same one review behind its button, and what stays when the page closes. */
+function Dangers({ plug }: { plug: Plug }) {
+  const dangers = useLive(plug.dangers);
+  const leaving = useLive(plug.leaving ?? NOTHING);
+  return (
+    <section aria-label="What can hurt me">
+      <h2>What can hurt me?</h2>
+      <Shown of={dangers} name="What can hurt me">
+        {(all) => (
+          <ol data-bare="dangers">
+            {all.length === 0 ? <li>Nothing that can be worked out.</li> : null}
+            {all.map((one) => (
+              <li key={`${one.kind}:${one.market}`} data-kind={one.kind} data-cost={one.cost ?? ''}>
+                {one.words}{' '}
+                {one.fix ? <Do key={JSON.stringify(one.fix)} plug={plug} draft={one.fix} ready words="Review the way out" /> : null}
+              </li>
+            ))}
+          </ol>
+        )}
+      </Shown>
+      <Shown of={leaving} name="When you leave">
+        {(one) => (
+          <>
+            <p data-bare="leaving">
+              {one.words} {one.fix ? <Do key={JSON.stringify(one.fix)} plug={plug} draft={one.fix} ready words="Review the stop" /> : null}
+            </p>
+            <h3>Can I walk away?</h3>
+            {one.walk ? (
+              <p data-bare="walk" data-is={one.walk.is}>
+                {one.walk.words}. {one.walk.line}{' '}
+                {one.walk.fix ? (
+                  <Do key={JSON.stringify(one.walk.fix)} plug={plug} draft={one.walk.fix} ready words="Review what is missing" />
+                ) : null}
+              </p>
+            ) : (
+              <p>Still reading.</p>
+            )}
+          </>
+        )}
       </Shown>
     </section>
   );

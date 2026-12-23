@@ -206,7 +206,13 @@ export const venueMarketSchema = z.object({
       offHoursMaxLeverageBps: z.number().int().positive().nullable(),
       reopensAt: isoTime.nullable(),
       offHoursRule: maybeKnown(z.string()),
-      schedule: z.object({ publishedBy: z.string(), covers: z.enum(['stocks', 'indices', 'commodities', 'currencies']) }).optional(),
+      schedule: z
+        .object({
+          publishedBy: z.string(),
+          covers: z.enum(['stocks', 'indices', 'commodities', 'currencies']),
+          lastCloseAt: isoTime.optional(),
+        })
+        .optional(),
       longClose: z
         .object({
           closesAt: isoTime,
@@ -908,6 +914,11 @@ export const venueTickerRowSchema = z.object({
   open: decimalSchema.nullable().optional(),
   change: signedDecimalSchema.nullable().optional(),
   changePct: signedDecimalSchema.nullable().optional(),
+  /**
+   * A US stock's last New York close, and this market's own price at that moment. `price` is null while that price isn't read.
+   * Left out where a market has no such close: its change is over 24 hours, as `change` says.
+   */
+  sinceClose: z.object({ at: isoTime, price: decimalSchema.nullable() }).optional(),
 });
 export type VenueTickerRow = z.infer<typeof venueTickerRowSchema>;
 export const venueTickersReadSchema = asOf(z.record(z.string(), venueTickerRowSchema)).extend({ test: z.boolean() });

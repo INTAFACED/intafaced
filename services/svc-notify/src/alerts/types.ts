@@ -179,8 +179,12 @@ export type MarkQuote =
   | { readonly kind: 'ok'; readonly price: string; readonly at: Date }
   | { readonly kind: 'unavailable'; readonly reason: 'dark' | 'stale' | 'refused'; readonly detail?: string };
 
+/** Whether the source has a price for a market at all. `unavailable`: its list cannot be read right now. */
+export type MarkListing = 'listed' | 'unlisted' | 'unavailable';
+
 export type MarkSource = {
   readonly kind: 'dark' | 'live';
+  listing?(marketId: string): Promise<MarkListing>;
   quote(marketId: string, at?: Date): Promise<MarkQuote>;
   quoteBook?(
     marketId: string,

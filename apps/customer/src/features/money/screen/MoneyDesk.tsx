@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useMemo, type MutableRefObject, type ReactNode } from 'react';
 import { Coin, Icon, IconKey, Key, LinkKey, Pairs, Pane, PaneEmpty, PaneRow, Workspace, type Pair } from '@intafaced/ui/app';
 import { div, formatAmount, parseAmount } from '@intafaced/money-math';
@@ -302,7 +303,7 @@ function placeValue(part: ValuedPart, unopened: boolean, hidden: boolean, t: T):
   if (part.rows.length === 0)
     return part.missing.length + part.elsewhere.length > 0 ? t('Unavailable') : <Shown text={num.money('0')} hidden={false} />;
   const only = part.rows.length === 1 ? part.rows[0] : undefined;
-  return only ? <Shown text={`${num.coin(only.amount)} ${only.asset}`} hidden={false} /> : t('Not valued');
+  return only ? <Shown text={`${num.coin(only.amount)} ${coinName(only.asset)}`} hidden={false} /> : t('Not valued');
 }
 
 function Places({
@@ -621,7 +622,7 @@ function Ready({
 }
 
 function DeskLinks({ t }: { t: T }) {
-  const links = [...(isHiddenPath('/uc/assets') ? [] : [{ href: '/uc/assets', label: t('Supported assets') }])];
+  const links = isHiddenPath('/uc/assets') ? [] : [{ href: '/uc/assets', label: t('Supported assets') }];
   if (links.length === 0) return null;
   return (
     <p className="money-desk__links">

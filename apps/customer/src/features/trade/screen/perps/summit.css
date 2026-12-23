@@ -744,19 +744,15 @@
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      /* Ranks of three figures would take the room of a market's name. */
-      & .lt-table[data-view]:has(> tbody > tr:nth-child(100)) :is(th, td):first-child {
+      /* Ranks would take the room of a market's name. */
+      & .lt-table[data-view] :is(th, td):first-child {
         display: none;
       }
-      & .lt-table[data-view]:has(> tbody > tr:nth-child(100)) :is(th, td):nth-child(2) {
+      & .lt-table[data-view] :is(th, td):nth-child(2) {
         padding-inline-start: 0.625rem;
       }
     }
     @container markets (width < 14.5rem) {
-      /* The narrowest list has no room for ranks beside a market's name. */
-      & .lt-table[data-view] :is(th, td):first-child {
-        display: none;
-      }
       & .lt-table[data-view] :is(th, td):nth-child(n + 2):not(:last-child) {
         padding-inline: 0.09375rem;
       }

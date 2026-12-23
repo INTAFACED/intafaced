@@ -28,29 +28,29 @@ import { coinHref } from '../../../app/navigation';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { navigate } from '../../../app/location';
 import { marketName, num, splitNumber } from '../../../data';
-import { usePreferences } from '../../../shared/preferences';
+import { usePreferences, type Preferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { clockTime, dayIn, stamp } from '../../../shared/time';
 import type { MoveStart, PartnerRead } from '../../money';
 import { useApi, useSession } from '../../session';
 import type { VenueUp } from '../../trade';
 import { BetaMoney } from '../BetaMoney';
-import { networkLabel } from '../blockers';
 import { embeddedWalletCopy } from '../embedded-wallet/embedded-wallet-copy';
 import { createTradingSessionApi } from '../embedded-wallet/trading-session';
 import type { useEmbeddedWallet } from '../embedded-wallet/use-embedded-wallet';
 import { createPostQuantumApi } from '../post-quantum/post-quantum-api';
 import { POST_QUANTUM_PATH } from '../post-quantum/signing-link';
 import { WALLET_SECTIONS } from '../routes';
+import { dayOf } from '../../money';
 import { accountLinkOf } from '../venue-wallet/AccountLink';
 import { useConnects } from '../venue-wallet/connect-wallet';
 import { depositCoin } from '../venue-wallet/venue-account-api';
 import { createVenueWalletApi } from '../venue-wallet/venue-wallet-api';
-import type { walletCopy } from './copy';
+import { walletCopy } from './copy';
 import { shortAddress } from './eip1193';
 import { receivePayload } from './transfer';
 import type { WalletAddress } from './use-wallet-address';
-import type { Held, HeldRow, WalletMove, WalletMoves } from './wallet-home-data';
+import type { Held, HeldRow, ReceiveOn, WalletMove, WalletMoves } from './wallet-home-data';
 import type { useWallet } from './WalletProvider';
 
 export type WalletT = ReturnType<typeof walletCopy.forLocale>['t'];
@@ -387,7 +387,46 @@ export function OnItsWay({ moves, t }: { moves: WalletMoves; t: WalletT }) {
   );
 }
 
-export function ReceivePanel({ address, chainId, coin, t }: { address: string; chainId: number; coin: string; t: WalletT }) {
+/** Which coin to send on which network, a line for each. `codeOn`: the one network the code beside it opens in the wallet that scans it. */
+export function ReceiveLines({
+  receives,
+  codeOn,
+  draw,
+}: {
+  receives: readonly ReceiveOn[];
+  codeOn: number;
+  draw: (key: string, line: string) => ReactNode;
+}) {
+  const { t, languageFor } = walletCopy.useCopy();
+  const code = receives.length > 1 ? receives.find(({ chainId }) => chainId === codeOn) : undefined;
+  const or = new Intl.ListFormat(languageFor('homeSend'), { type: 'disjunction' });
+  return (
+    <>
+      {receives.map((on) =>
+        draw(
+          String(on.chainId),
+          on.state === 'read'
+            ? t('homeSend', { coins: or.format(on.coins), network: on.network })
+            : t(on.state === 'reading' ? 'homeSendReading' : 'homeSendUnread', { network: on.network }),
+        ),
+      )}
+      {code ? draw('code', t('homeCode', { network: code.network })) : null}
+      {draw('else', t('homeElse'))}
+    </>
+  );
+}
+
+export function ReceivePanel({
+  address,
+  chainId,
+  receives,
+  t,
+}: {
+  address: string;
+  chainId: number;
+  receives: readonly ReceiveOn[];
+  t: WalletT;
+}) {
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   const copy = () => {
     if (!navigator.clipboard) return setCopied('failed');
@@ -408,8 +447,8 @@ export function ReceivePanel({ address, chainId, coin, t }: { address: string; c
         {(code) => <QrBox code={code} address={address} label={t('receiveAddress')} keys={key} />}
       </AddressCode>
       {copied === 'failed' && <ErrLine>{t('receiveCopyFailed')}</ErrLine>}
-      <PLine>{t('homeWarning', { coin, network: networkLabel(chainId).name })}</PLine>
-      <BetaMoney chainId={chainId} className="app-pline" />
+      <ReceiveLines receives={receives} codeOn={chainId} draw={(key, line) => <PLine key={key}>{line}</PLine>} />
+      <BetaMoney chainId={receives.map((on) => on.chainId)} className="app-pline" />
     </Panel>
   );
 }
@@ -709,6 +748,14 @@ const MOVE_ICON: Record<WalletMove['name'], IconName> = {
   sent: 'send',
 };
 
+/** What the list of moves leaves out, in words, or null when it is whole. */
+export function movesGap(moves: WalletMoves, t: WalletT, zone: Preferences['timeZone']): string | null {
+  if (moves.state !== 'read') return null;
+  const said = moves.covered.map(({ network, coins, since }) => t('recentCovered', { network, coins, day: dayOf(since, zone) }));
+  if (moves.unread.length > 0) said.unshift(t('recentPartly', { networks: moves.unread.join(', ') }));
+  return said.join(' ') || null;
+}
+
 export function RecentPanel({ moves, t }: { moves: WalletMoves; t: WalletT }) {
   const { timeZone, hideBalances } = usePreferences();
   const today = dayIn(new Date().toISOString(), timeZone);
@@ -722,6 +769,7 @@ export function RecentPanel({ moves, t }: { moves: WalletMoves; t: WalletT }) {
       : line.state === 'failed' || line.state === 'not_credited'
         ? t('recentFailed')
         : t('recentMoving');
+  const gap = movesGap(moves, t, timeZone);
   const lines = moves.state === 'read' ? moves.lines : [];
   const coins = new Set(lines.map((line) => marketName(line.asset)));
   const one = coins.size === 1 ? [...coins][0] : undefined;
@@ -755,7 +803,7 @@ export function RecentPanel({ moves, t }: { moves: WalletMoves; t: WalletT }) {
           ))}
         </Rows>
       )}
-      {moves.state === 'read' && moves.unread.length > 0 ? <PLine>{t('recentPartly', { networks: moves.unread.join(', ') })}</PLine> : null}
+      {gap ? <PLine>{gap}</PLine> : null}
     </Panel>
   );
 }

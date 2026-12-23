@@ -5,6 +5,7 @@ import { readAllVenueOrders, useEventTime, useTradingAddress, useVenueApi, venue
 import type { VenueUp } from '../../trade';
 import { useActivity } from './deps';
 import type { Refused } from '../../../data/types';
+import { usePreferences, type Preferences } from '../../../shared/preferences';
 import type { ActivityFilters } from './activity-filter';
 import {
   fundingLines,
@@ -19,7 +20,8 @@ import {
   type VenueOrderHistoryRead,
 } from './activity-sources';
 import { sourcesCopy } from './activity-sources-copy';
-import { answered, namesOf, useWalletTransfers, type TransfersOn } from './wallet-transfers';
+import { dayOf } from './activity-time';
+import { answered, coveredOn, namesOf, useWalletTransfers, type Covered, type TransfersOn } from './wallet-transfers';
 
 const READ_EVERY_MS = 3_000;
 const FUNDING_DAYS = 31;
@@ -44,6 +46,7 @@ export type Part =
       failed?: readonly string[];
       /** The wallet's networks nothing here reads, so what moved there is not in the list. */
       elsewhere?: readonly string[];
+      covered?: readonly Covered[];
     };
 
 function partOf<D>(read: Read<D>, lines: (data: D) => { lines: SourceLine[]; note: string; missing?: boolean }): Part {
@@ -55,20 +58,33 @@ function walletPartOf(
   networks: readonly TransfersOn[],
   lines: SourceLine[],
   t: ReturnType<typeof sourcesCopy.useCopy>['t'],
+  zone: Preferences['timeZone'],
 ): Exclude<Part, { state: 'refused' }> {
   if (networks.some(({ state }) => state === 'reading')) return { state: 'reading' };
   const failed = namesOf(networks, 'unread');
   if (failed.length > 0 && !networks.some(({ state }) => state === 'read')) return { state: 'unread' };
-  const note = networks.map(({ name, state, height }) =>
+  const note = networks.map(({ name, state, height, only }) =>
     state === 'unread'
       ? t('Wallet unread on', { network: name })
       : state === 'unlisted'
         ? t('Wallet unlisted on', { network: name })
-        : networks.length > 1
-          ? t('Wallet read on', { network: name, height: String(height) })
-          : t('Wallet read', { height: String(height) }),
+        : only
+          ? t('Wallet coins read on', { coins: only.coins, network: name, day: dayOf(only.since, zone), height: String(height) })
+          : networks.length > 1
+            ? t('Wallet read on', { network: name, height: String(height) })
+            : t('Wallet read', { height: String(height) }),
   );
-  return { state: 'read', lines, note: note.join(' '), missing: failed.length > 0, failed, elsewhere: namesOf(networks, 'unlisted') };
+  for (const { name, partly } of networks) if (partly) note.push(t('Wallet read partly', { asset: partly, network: name }));
+  if (networks.some(({ state }) => state === 'read')) note.push(t('Wallet fees'));
+  return {
+    state: 'read',
+    lines,
+    note: note.join(' '),
+    missing: failed.length > 0,
+    failed,
+    elsewhere: namesOf(networks, 'unlisted'),
+    covered: coveredOn(networks),
+  };
 }
 
 const says = (read: { ok: boolean; code?: string; message?: string }, word: string) =>
@@ -91,6 +107,7 @@ export function useActivityReading({
 }) {
   const { t } = sourcesCopy.useCopy();
   const readTime = useEventTime();
+  const { timeZone } = usePreferences();
   const held = useTradingAddress();
   const owner = given === undefined ? held : given;
   const { api } = useSession();
@@ -164,7 +181,7 @@ export function useActivityReading({
   const partnerItems = bank.status === 'ready' ? bank.data.items : null;
   const partner = useMemo(() => partnerLines(partnerItems ?? []), [partnerItems]);
 
-  const walletPart: Part = owner ? walletPartOf(wallet.networks, walletRows, t) : { state: 'off' };
+  const walletPart: Part = owner ? walletPartOf(wallet.networks, walletRows, t, timeZone) : { state: 'off' };
   const venuePart: Part = !owner
     ? { state: 'off' }
     : !venueOn
@@ -208,6 +225,7 @@ export function useActivityReading({
   return {
     owner,
     venueName,
+    walletChainIds: wallet.networks.map((network) => network.chainId),
     parts,
     asked,
     lines,

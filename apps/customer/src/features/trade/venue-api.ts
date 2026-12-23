@@ -93,7 +93,7 @@ import {
   type VenueOrder,
   type VenuePosition,
 } from '@intafaced/contracts/trade-venue-door';
-import { namesIn, tellListed } from './venue/desk-name';
+import { serviceWords, tellListed } from './venue/desk-name';
 
 export * from '@intafaced/contracts/trade-venue-door';
 
@@ -417,7 +417,8 @@ export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wai
 }
 
 type Refused = Extract<ApiResult<never>, { ok: false }>;
-const named = <T>(answer: ApiResult<T>): ApiResult<T> => (answer.ok ? answer : { ...answer, message: namesIn(answer.message) });
+const named = <T>(answer: ApiResult<T>): ApiResult<T> =>
+  answer.ok ? answer : { ...answer, message: serviceWords(answer.message, answer.code) };
 const refusedBy = new WeakMap<ApiClient, { readonly answers: Map<string, { answer: Refused; at: number }>; status: string | null }>();
 const ASKED_AGAIN_AFTER_MS = 5 * 60_000;
 const VARIES_WITHIN_AN_OFFER: ReadonlySet<string> = new Set(['leverageBps', 'since']);
@@ -652,6 +653,7 @@ export function venueApi(api: ApiClient) {
       retryRefused?: boolean;
       removesStop?: boolean;
       instant?: boolean;
+      instantMaxQuote?: string;
       reviewedAt?: string;
     }) =>
       throughHeldReads(() =>
@@ -666,6 +668,7 @@ export function venueApi(api: ApiClient) {
           ...(input.retryRefused ? { retryRefused: true } : {}),
           ...(input.removesStop ? { removesStop: true } : {}),
           ...(input.instant ? { instant: true } : {}),
+          ...(input.instantMaxQuote ? { instantMaxQuote: input.instantMaxQuote } : {}),
           ...(input.reviewedAt ? { reviewedAt: input.reviewedAt } : {}),
         }),
       ).then((answer) => {

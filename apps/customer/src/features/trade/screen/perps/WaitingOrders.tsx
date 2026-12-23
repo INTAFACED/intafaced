@@ -6,7 +6,8 @@ import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
 import { useSession } from '../../../session';
 import { answerWait, deletePriceAlert, setPriceAlertActive } from '../../../notifications';
-import { behindSince, decidesAt, shownWaits, useOpenWait, useWaits, type WaitRow, type WaitState } from './waits';
+import { behindSince, decidesAt, shownWaits, type WaitRow, type WaitState } from './wait-rows';
+import { useOpenWait, useWaits } from './waits';
 import { waitsCopy } from './waits-copy';
 import { reloadVenueReads } from '../../venue/shared-read';
 

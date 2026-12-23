@@ -4,6 +4,7 @@ import { displayAmount } from '../../../../shared/money';
 import { direction, fmtPct } from '../../../../data';
 import { StatusChip } from '../../../charts';
 import { withInterval, type ChartInterval, type ListedInterval } from '../../../../shared/chart-intervals';
+import { useSinceClose } from '../../../../shared/since-close';
 import { PracticeMark } from '../../../../shared/PracticeMark';
 import { intervalName } from './OwnInterval';
 import { intervalLabel } from '../desk/VenueMarketData';
@@ -32,6 +33,7 @@ export const ChartHead = memo(function ChartHead({
   interval,
   dayDiff,
   dayPct,
+  closedAt,
   lastOtherwise,
   onNewestTrade,
   status,
@@ -63,6 +65,8 @@ export const ChartHead = memo(function ChartHead({
   interval: ChartInterval;
   dayDiff: string | null;
   dayPct: string | null;
+  /** The close a stock's change counts from, where it isn't 24 hours. */
+  closedAt: string | undefined;
   lastOtherwise: string | undefined;
   onNewestTrade: (newest: NewestTrade) => void;
   status: ReturnType<typeof useDeskDataStatus>['status'];
@@ -92,6 +96,7 @@ export const ChartHead = memo(function ChartHead({
   const p = perpsCopy.useCopy().t;
   const { t } = perpsChartCopy.useCopy();
   const panelItems = usePanelItems(head);
+  const since = useSinceClose()(closedAt);
   const onMark = basis === 'mark';
   const change =
     dayDiff === null && dayPct === null ? null : { diff: dayDiff, pct: dayPct, direction: direction(dayPct ?? dayDiff) ?? 'flat' };
@@ -158,9 +163,9 @@ export const ChartHead = memo(function ChartHead({
                     ? t('Change no pct', { diff: signed(change.diff) })
                     : t('Change', { diff: signed(change.diff), pct: fmtPct(change.pct) })}
               </span>{' '}
-              <span className="chart-since">{t('Day window')}</span>
+              <span className="chart-since">{since?.short ?? t('Day window')}</span>
             </TooltipTrigger>
-            <TooltipContent>{t('Change name')}</TooltipContent>
+            <TooltipContent>{since?.full ?? t('Change name')}</TooltipContent>
           </Tooltip>
         ) : null}
         {previewed ? (

@@ -194,6 +194,7 @@ export class CandleHub {
     const newest = kept.at(-1);
     const quietNewBucket = live.length === 0 && was !== undefined && bucket > was;
     if (quietNewBucket && newest) live.push(newest);
+    const liveFrames = live.map((candle) => candleFrame(marketId, interval, candle));
     for (const sub of [...this.#subscriptions]) {
       if (sub.closed || sub.marketId !== marketId || sub.interval !== interval) continue;
       if (wasUnavailable) {
@@ -203,7 +204,7 @@ export class CandleHub {
       if (this.#overHighWater(sub)) {
         sub.lagging = true;
         sub.lagTicks += 1;
-        if (live.length > 0) this.#droppedFrames += 1;
+        if (liveFrames.length > 0) this.#droppedFrames += 1;
         if (isPublishedMaxLagTicks(this.#options.maxLagTicks) && sub.lagTicks >= this.#options.maxLagTicks) {
           this.#evictions += 1;
           this.#evict(
@@ -221,7 +222,7 @@ export class CandleHub {
         this.#sendState(sub, now);
         continue;
       }
-      for (const candle of live) this.#write(sub, candleFrame(marketId, interval, candle));
+      for (const frame of liveFrames) this.#write(sub, frame);
     }
   }
 

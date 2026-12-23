@@ -303,9 +303,9 @@ export const en = {
   'notify.wait.closed.ready.late.body':
     '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Nothing is sent until you confirm.',
   'notify.wait.closed.smaller.body':
-    '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order covers only what is left. Nothing is sent until you confirm.',
+    '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order is sized on what is left. Nothing is sent until you confirm.',
   'notify.wait.closed.smaller.late.body':
-    '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order covers only what is left. Nothing is sent until you confirm.',
+    '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order is sized on what is left. Nothing is sent until you confirm.',
   'notify.wait.closed.gone.body':
     '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
   'notify.wait.closed.gone.late.body':
@@ -315,9 +315,9 @@ export const en = {
   'notify.wait.reached.ready.late.body':
     '{market} reached {markPrice}. You waited for {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Nothing is sent until you confirm.',
   'notify.wait.reached.smaller.body':
-    '{market} reached {markPrice}. You waited for {targetPrice}. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order covers only what is left. Nothing is sent until you confirm.',
+    '{market} reached {markPrice}. You waited for {targetPrice}. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order is sized on what is left. Nothing is sent until you confirm.',
   'notify.wait.reached.smaller.late.body':
-    '{market} reached {markPrice}. You waited for {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order covers only what is left. Nothing is sent until you confirm.',
+    '{market} reached {markPrice}. You waited for {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order is sized on what is left. Nothing is sent until you confirm.',
   'notify.wait.reached.gone.body':
     '{market} reached {markPrice}. You waited for {targetPrice}. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
   'notify.wait.reached.gone.late.body':

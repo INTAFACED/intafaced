@@ -1,6 +1,6 @@
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import { add, compare, dec, ratio, str, sub, times, ZERO } from '../../data/decimal';
-import type { Book, Dec, Level, Position, Time, WhatIf } from '../plug';
+import type { Book, Dec, Exit, Level, Position, Time, WhatIf } from '../plug';
 
 const DAY_MS = 86_400_000;
 
@@ -54,25 +54,41 @@ export function dayRange(rows: readonly VenueCandle[], everyMs: number, now: Tim
 }
 
 type Ends = WhatIf['positions'][number]['ends'];
-/** A position when the market reaches this price. What comes first on the way there ends it, and what it made stops at that level. */
-export function standsAt(
-  one: Pick<Position, 'side' | 'size' | 'entry' | 'stop' | 'target' | 'liquidation'>,
-  asked: Dec,
-): { price: Dec; profit: bigint; ends: Ends } {
+export type Standing = Pick<Position, 'side' | 'size' | 'entry' | 'liquidation' | 'guards'> & {
+  readonly [role in 'stop' | 'target']: Pick<Exit, 'trigger' | 'covers'> | null;
+};
+/**
+ * A position when the market reaches this price. What comes first on the way there ends it, and what it made stops at that level.
+ * A stop or a target for a part closes that part and no more. `parted`: not all of it leaves, or stands, at that one price.
+ */
+export function standsAt(one: Standing, asked: Dec): { price: Dec; profit: bigint; ends: Ends; parted: boolean } {
   const long = one.side === 'long';
   const at = dec(asked) ?? ZERO;
-  const passed = (level: Dec | null | undefined, ends: Ends, falls: boolean) => {
+  const size = dec(one.size) ?? ZERO;
+  const entry = dec(one.entry) ?? ZERO;
+  const passed = (level: Dec | null | undefined, ends: Ends, falls: boolean, closes: bigint) => {
     const there = dec(level);
-    return there !== null && (falls === long ? at <= there : at >= there) ? [{ there, ends }] : [];
+    const down = falls === long;
+    return there !== null && (down ? at <= there : at >= there) ? [{ there, ends, closes, met: down ? -there : there }] : [];
   };
-  const [first] = [
-    ...passed(one.stop?.trigger, 'stop', true),
-    ...passed(one.liquidation, 'liquidation', true),
-    ...passed(one.target?.trigger, 'target', false),
-  ].sort((a, b) => (long ? compare(b.there, a.there) : compare(a.there, b.there)));
-  const price = first?.there ?? at;
-  const made = times(sub(price, dec(one.entry) ?? ZERO), dec(one.size) ?? ZERO);
-  return { price: str(price), profit: long ? made : -made, ends: first?.ends ?? null };
+  const part = (exit: Pick<Exit, 'covers'> | null) => (exit?.covers === undefined ? size : times(size, dec(exit.covers) ?? ZERO));
+  const exits = one.guards
+    ? one.guards.flatMap((x) => (x.state === 'armed' ? passed(x.trigger, x.kind, x.kind === 'stop', dec(x.covers) ?? ZERO) : []))
+    : [...passed(one.stop?.trigger, 'stop', true, part(one.stop)), ...passed(one.target?.trigger, 'target', false, part(one.target))];
+  // on the way down the highest comes first, on the way up the lowest
+  const met = [...exits, ...passed(one.liquidation, 'liquidation', true, size)].sort((a, b) => compare(a.met, b.met));
+  const made = (price: bigint, closes: bigint) => times(sub(price, entry), long ? closes : -closes);
+  let left = size;
+  let profit = ZERO;
+  const levels = new Set<bigint>();
+  for (const { there, ends, closes } of met) {
+    const gone = closes < left ? closes : left;
+    if (gone > ZERO) levels.add(there);
+    profit = add(profit, made(there, gone));
+    left = sub(left, gone);
+    if (left <= ZERO) return { price: str(there), profit, ends, parted: levels.size > 1 };
+  }
+  return { price: str(at), profit: add(profit, made(at, left)), ends: null, parted: left < size };
 }
 
 /** Lets only so many run at once. Who is `first` goes before everybody who waits. */
