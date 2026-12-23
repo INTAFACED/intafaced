@@ -1,6 +1,7 @@
 import { Suspense, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Amount,
+  amountText,
   Seg,
   Door,
   ErrLine,
@@ -363,7 +364,7 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
     },
     trading: {
       name: t('Place trading'),
-      sub: venueRead.resource.status === 'loading' ? t('Reading') : t('Line not known'),
+      sub: tradingRead ? t('Line not known') : t('Reading'),
       icon: 'trade',
       ...(venue
         ? {
@@ -821,7 +822,11 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
       </Sheet>
     );
   if (step.kind === 'pick') {
-    const options: { id: string; place: Place; pick: () => void }[] =
+    const holds = (place: Place, asset: string, at?: string) =>
+      place.available === undefined
+        ? undefined
+        : [`${mask(amountText(place.available, MOVE_PLACES))} ${asset}`, ...(at ? [at] : [])].join(' · ');
+    const options: { id: string; place: Place; holds?: string; pick: () => void }[] =
       tab === 'deposit' && step.side === 'from'
         ? [
             { id: 'wallet', place: places.wallet, pick: () => pickFrom('wallet') },
@@ -835,8 +840,13 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
           ]
         : tab === 'withdraw' && step.side === 'from'
           ? [
-              { id: 'trading', place: places.trading, pick: () => pickWithdrawFrom('trading') },
-              { id: 'spending', place: spendingPlace, pick: () => pickWithdrawFrom('spending') },
+              { id: 'trading', place: places.trading, holds: holds(places.trading, venueCoin), pick: () => pickWithdrawFrom('trading') },
+              {
+                id: 'spending',
+                place: spendingPlace,
+                holds: holds(spendingPlace, SPENDING_COIN, spendingPlace.sub),
+                pick: () => pickWithdrawFrom('spending'),
+              },
             ]
           : [
               { id: 'wallet', place: places.wallet, pick: () => choose('withdraw') },
@@ -850,7 +860,7 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
               <Row
                 lead={<IconLead place={o.place} />}
                 name={o.place.name}
-                sub={o.place.sub}
+                sub={o.holds ?? o.place.sub}
                 chevron
                 onPress={() => {
                   o.pick();
