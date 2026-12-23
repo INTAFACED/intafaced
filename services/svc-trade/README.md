@@ -6,7 +6,7 @@ Listings, the order lifecycle and fees; no matching, no balances.
 
 At launch every customer order goes through the user-venue door (below) to the person's own account on an outside venue, with no hold in our ledger. The rest of this section, the matching events and the hold recipes are for our own book, which runs only with `LEDGER_CUSTODY_LAYER=on`.
 
-Every order reaching svc-matching must already be funded: `ledger.post(orderHold)` comes before engine submission. Crash order, do not reorder: intent row before the hold; a submit transport failure keeps the hold and recovery is a cancel; fill row before the `tradeFill` post; release posts before the terminal status.
+Every order reaching svc-matching must already be funded: the `orderHold` recipe is posted before engine submission. Crash order, do not reorder: intent row before the hold; a submit transport failure keeps the hold and recovery is a cancel; fill row before the `tradeFill` post; release posts before the terminal status.
 
 ## API
 
@@ -48,5 +48,15 @@ Recipes `orderHold`, `tradeFill`, `orderHoldRelease`, keyed `order.hold:<orderId
 - Standing-instruction convert stays OFF until svc-identity decides the `standing_instruction` authority.
 - Notices from a person's own accounts: the venue balance watch publishes `intafaced.trade.venue_order.filled` once per fill of their own venue order (spot or perpetual; not for fills already there at its first read), and the wallet watch publishes `intafaced.trade.wallet_arrival.confirmed` once per token transfer into the wallet that signs for their venue account. The wallet watch needs all four `TRADE_WALLET_WATCH_*` owner values (RPC URL, chain id, `ASSET:0xtoken:decimals` list, confirmations); all blank logs `trade.wallet_watch_unset` and watches nothing, some blank refuses boot. It starts at the chain head it first reads, so a transfer from before then, or while the service was down, sends no notice. It reads only; it holds no funds and posts nothing.
 - Posting freeze: 400 `posting_frozen` before the engine, 503 `trade.settlement_pending` after (read the order before resending).
+- A parked position or margin drift after a liquidation on our own book: [the runbook](../../docs/runbooks/liquidation-rung-ops.md).
 - `TRADE_LOCAL_TEST_TAPE_RETIME=on` outside `APP_ENV` `dev`/`test` stops startup.
 - A key-signed call that fails is never retried against the shared secret (`crates/svc-ledger/CALLER-BINDING.md`).
+
+### Pre-trade limits
+
+`TRADE_MAX_ORDER`, `TRADE_MAX_POSITION` and `TRADE_MAX_LOSS` are the owner's. Never invent one to get trading back, and never raise one to unblock one user: they are firm-wide.
+
+- Many users hit `trade.max_*_unset`: one of the three is blank, decimal or mistyped; publish the owner's value and restart svc-trade.
+- Units are whole QUOTE-asset integers; check units before suspecting the limit. Retries and recoveries of an already-admitted order, open or bound convert quote are never newly refused, so a lowered limit cannot strand a hold.
+- Realised loss is not counted: svc-trade stores no realised PnL, and the owner has named no window for one. `TRADE_MAX_POSITION` covers futures opens only; positions are not netted, so gross exposure can reach about 3x the cap.
+- OTC / RFQ is not gated: owner decision, OTC exists for size above the exchange caps. A spot SELL counts against `TRADE_MAX_ORDER` unless flagged reduce-only; a user over the cap exits by splitting the sale. Whether spot sells should be exempt is the owner's call.

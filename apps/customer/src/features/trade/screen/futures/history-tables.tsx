@@ -5,6 +5,7 @@ import type { VenueFill } from '../../venue-api';
 import { feeShown } from '../../venue/fee-rates';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
 import { venueCopy } from '../../venue/venue-copy';
+import { deskName } from '../../venue/desk-name';
 import { useEventTime, word } from '../../venue/venue-words';
 import { useRowPick } from '../perps/panel-market';
 import { useBalance, useDeskView } from './desk-view';
@@ -22,6 +23,7 @@ export function signOf(value: string | null): Record<string, string> {
 }
 
 const symbolOf = (row: { symbol: string }) => row.symbol;
+const nameOf = (row: { symbol: string }) => deskName(row.symbol);
 const tradeKey = (row: HistoryTrade) => `${row.symbol}:${row.closedAt}`;
 const fillKey = (row: VenueFill) => row.fillId;
 
@@ -82,7 +84,7 @@ export function ClosedTradesTable({
         {...sorting.tableProps}
         {...pick}
         columns={sorting.columns([
-          { key: 'market', label: v('Market'), cell: symbolOf },
+          { key: 'market', label: v('Market'), cell: nameOf },
           {
             key: 'closed',
             label: t('Closed'),
@@ -167,7 +169,7 @@ export function DeskFillsTable({ fills, list }: { fills: readonly VenueFill[]; l
         {...pick}
         columns={sorting.columns([
           { key: 'time', label: v('Time'), cell: (f) => <time dateTime={f.filledAt}>{time(f.filledAt)}</time> },
-          { key: 'market', label: v('Market'), cell: symbolOf },
+          { key: 'market', label: v('Market'), cell: nameOf },
           { key: 'side', label: v('Side'), cell: (f) => word(v, 'side', f.side), cellMarks: (f) => ({ 'data-side': f.side }) },
           {
             key: 'price',

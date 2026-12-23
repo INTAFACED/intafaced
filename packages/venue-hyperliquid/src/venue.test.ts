@@ -18,6 +18,7 @@ import {
   type SubAccountTransferIntent,
   type SignedScheduledCancels,
   signedScheduledCancelsOf,
+  type VenueFeeRates,
   type VenueIntent,
   type VenueRefusalCode,
   type VenueSignature,
@@ -2253,6 +2254,14 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect((await venueWith(fake).positions(account)).value[0]!.liquidationPrice).toEqual({ known: false });
   });
 
+  // The bridge's own test token on the network it pays on: the token its deposits take.
+  const BRIDGE_PAYS = {
+    chainId: 421614,
+    network: 'Arbitrum Sepolia',
+    token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
+    tokenDecimals: 6,
+  };
+
   // Catches: a paid withdrawal read as not found, or another one taken for it; the venue's answer is untyped JSON, so only its recorded shape shows the nonce is the signed one times 1000.
   it('a withdrawal the bridge paid, by the exact nonce it was signed with and its payout transaction; a miss is null', async () => {
     const fake = fakeVenue();
@@ -2274,6 +2283,8 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       networkFee: { known: true, value: a('1') },
       txHash: payout,
       requestedAt: new Date(NOW),
+      arrivesOn: BRIDGE_PAYS,
+      arrivalSeconds: 300,
     });
     expect((await venue.withdrawal(account, String(NOW + 1))).value).toBeNull();
   });
@@ -2287,6 +2298,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
         fee: { known: false },
         networkFee: { known: true, value: a('1') },
         arrivalSeconds: 300,
+        arrivesOn: BRIDGE_PAYS,
       });
     }
     await expect(venue.withdrawalTerms('BTC')).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
@@ -3238,6 +3250,81 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     });
     return { fake, venue };
   }
+
+  // Catches: one crypto rate shown on every perpetual, five times too much on Tesla and half on gold (#16590); each figure is a
+  // plausible fee, so nothing else sees it. The rates are what the exchange took on public fills of 23 December 2026.
+  describe('the fee of a market its deployer runs follows the market’s own terms', () => {
+    const listed = [
+      { name: 'xyz:TSLA', szDecimals: 3, maxLeverage: 10, growthMode: 'enabled', deployerFeeScale: '1.0' },
+      { name: 'xyz:GOLD', szDecimals: 4, maxLeverage: 25, deployerFeeScale: '1.0' },
+      { name: 'xyz:LOW', szDecimals: 3, maxLeverage: 10, deployerFeeScale: '0.25' },
+      { name: 'xyz:NOSCALE', szDecimals: 3, maxLeverage: 10, growthMode: 'enabled' },
+      { name: 'xyz:NEWMODE', szDecimals: 3, maxLeverage: 10, growthMode: 'paused', deployerFeeScale: '1.0' },
+      { name: 'xyz:ODD', szDecimals: 3, maxLeverage: 10, deployerFeeScale: '11' },
+    ];
+    const rates = { userCrossRate: '0.00045', userAddRate: '0.00015', activeReferralDiscount: '0.0' };
+    const at = (fees: Record<string, string>, collateralToken = 0) => {
+      const { fake, venue } = hip3Venue();
+      fake.info.userFees = () => fees;
+      fake.info.l2Book = () => ({ coin: 'X', time: NOW, levels: [[], [{ px: '100', sz: '5', n: 1 }]] });
+      fake.info.metaAndAssetCtxs = (b) =>
+        b.dex === 'xyz'
+          ? [{ universe: listed, collateralToken }, listed.map(() => ({ markPx: '100', openInterest: '1', funding: '0.0' }))]
+          : [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
+      return venue;
+    };
+    const said = ({ makerFeeBps, takerFeeBps }: VenueFeeRates) =>
+      [takerFeeBps, makerFeeBps].map((r) => (r.known ? formatAmount(r.value) : 'unknown'));
+    const listedRates = async (venue: HyperliquidTestnetUserVenue, coins: string[]) => {
+      const markets = (await venue.markets(account)).value;
+      return Object.fromEntries(coins.map((coin) => [coin, said(markets.find((m) => m.symbol === `${coin}-PERP`)!)]));
+    };
+
+    it('Tesla a fifth of the account’s rate, gold twice it, BTC the rate itself; terms that can’t be read are not known', async () => {
+      expect(await listedRates(at(rates), ['BTC', ...listed.map((m) => m.name)])).toEqual({
+        BTC: ['4.5', '1.5'],
+        'xyz:TSLA': ['0.9', '0.3'],
+        'xyz:GOLD': ['9', '3'],
+        'xyz:LOW': ['5.625', '1.875'],
+        'xyz:NOSCALE': ['unknown', 'unknown'],
+        'xyz:NEWMODE': ['unknown', 'unknown'],
+        'xyz:ODD': ['unknown', 'unknown'],
+      });
+      expect(await listedRates(at(rates, 1), ['BTC', 'xyz:TSLA'])).toEqual({ BTC: ['4.5', '1.5'], 'xyz:TSLA': ['unknown', 'unknown'] });
+    });
+
+    it('a referral discount comes off a fee and never off a rebate, and only growth mode shrinks a rebate', async () => {
+      const referred = { userCrossRate: '0.0003825', userAddRate: '-0.00002', activeReferralDiscount: '0.04' };
+      expect(await listedRates(at(referred), ['BTC', 'xyz:TSLA', 'xyz:GOLD'])).toEqual({
+        BTC: ['3.672', '-0.2'],
+        'xyz:TSLA': ['0.7344', '-0.02'],
+        'xyz:GOLD': ['7.344', '-0.2'],
+      });
+      expect(await listedRates(at({ ...rates, activeReferralDiscount: 'none' }), ['BTC'])).toEqual({ BTC: ['unknown', 'unknown'] });
+    });
+
+    it('an order’s review names the same rate and charges it; without the terms its fee is not known', async () => {
+      const review = async (coin: string) =>
+        (await at(rates).preview(account, order({ symbol: `${coin}-PERP`, amount: a('1'), price: a('100') }))).value;
+      for (const [coin, taker, maker, fee] of [
+        ['xyz:TSLA', '0.9', '0.3', '0.009'],
+        ['xyz:GOLD', '9', '3', '0.09'],
+      ] as const) {
+        const p = await review(coin);
+        expect([coin, ...said(p.rates!)]).toEqual([coin, taker, maker]);
+        expect(p.venueFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a(fee) } });
+      }
+      const blank = await review('xyz:NOSCALE');
+      expect([blank.venueFee, blank.perpetual!.liquidationPrice]).toEqual([{ known: false }, { known: false }]);
+    });
+
+    it('with no account, the market still says what it does to an account’s rate', async () => {
+      const markets = (await at(rates).markets(null)).value;
+      const terms = (coin: string) => markets.find((m) => m.symbol === `${coin}-PERP`)!.feeTerms;
+      expect(terms('xyz:TSLA')).toEqual({ known: true, value: { feeTimes: a('0.2'), rebateTimes: a('0.1') } });
+      expect(terms('xyz:NOSCALE')).toEqual({ known: false });
+    });
+  });
 
   // Catches: the desk saying a stock, index or commodity market is open while its home market is shut for a night, a weekend, Christmas or an
   // unpublished holiday, or naming the wrong reopening after a clock change (#16492); the times are data, so no type or schema sees a wrong one.

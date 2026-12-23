@@ -16,10 +16,12 @@ function ageOf(ms: number): string {
   return `seen ${Math.floor(ms / DAY)} days ago`;
 }
 /** The answer stays the same for minutes, and only its age moves on. */
-function Seen({ night }: { night: Night }) {
+function Seen({ night, old }: { night: Night; old: boolean }) {
   const seen = useShown(night, 'seen');
   const now = useNow();
-  return seen === null ? null : <>{ageOf(Math.max(0, now - seen))}</>;
+  if (seen === null) return null;
+  const age = ageOf(Math.max(0, now - seen));
+  return old ? <>Last reading · {age === 'live' ? hh(seen) : age}</> : <>{age}</>;
 }
 
 interface Props {
@@ -29,64 +31,53 @@ interface Props {
   watchingSince: Time | null;
   example: boolean;
   complete: boolean;
+  old?: boolean;
 }
-export function Verdict({ night, answer: a, children, watchingSince, example, complete }: Props) {
+export function Verdict({ night, answer: a, children, watchingSince, example, complete, old = false }: Props) {
   return (
-    <div className="answer">
-      <div className="verdict">
-        <div className="identity">
-          {children}
-          {a && (
-            <span className="stamp">
-              <Seen night={night} />
-              {watchingSince !== null && ` · watching since ${hh(watchingSince)}`}
-            </span>
-          )}
-        </div>
-        <div role="status" aria-atomic="true">
-          <h2>
-            {a?.is === 'go' && <Icon of="check" size={27} />}
-            {a?.words ?? (example ? 'Reading a public fund…' : 'Reading your positions…')}
-            {a?.is === 'not yet' && <span> {a.line}</span>}
-          </h2>
-          {a === null ? <p>I’ll check the stops first, then replay the last 30 nights.</p> : a.is !== 'not yet' && <p>{a.line}</p>}
-          {a?.is === 'ring' && <p>A ring closes nothing. You have to get up and do it.</p>}
-        </div>
-        {a?.is === 'go' && a.notes.map((note) => <p key={note}>{note}</p>)}
+    <section className="answer">
+      <div className="verdict" role="status" aria-atomic="true">
+        <h2>
+          <Icon of={!a ? 'clock' : a.is === 'go' || a.is === 'empty' ? 'check' : a.is === 'ring' ? 'bell' : 'info'} size={18} />
+          {a?.words ?? (example ? 'Reading a public fund…' : 'Reading your positions…')}
+        </h2>
+        <p>{a?.line ?? 'I’ll check the stops first, then replay the last 30 nights.'}</p>
+        {!example && a?.is === 'not yet' && a.why[0]?.todo && <b className="next-step">{a.why[0].todo}</b>}
       </div>
-      {a && a.rows.length > 0 && complete && <Worth answer={a} />}
-    </div>
+      <div className="identity">
+        {children}
+        {a && (
+          <span className="stamp">
+            <Seen night={night} old={old} />
+            {watchingSince !== null && ` · watching since ${hh(watchingSince)}`}
+          </span>
+        )}
+      </div>
+      {a && a.rows.length > 0 && complete && !old && <Worth answer={a} />}
+    </section>
   );
 }
 function Worth({ answer: { worth, covered, rows } }: { answer: Answer }) {
-  const bare = covered < rows.length;
   return (
-    <div className="totals">
-      <div className="score" aria-hidden="true">
-        {rows.map((r) => (
-          <i key={r.market} className={r.missing ? 'gap' : ''} />
-        ))}
-      </div>
-      <div className="facts">
-        <div>
-          Open value<b>{cash(worth.all)}</b>
-        </div>
-        <div>
-          With a stop
-          <b>
-            {covered} of {rows.length}
-          </b>
-        </div>
-        {bare ? (
-          <div>
-            Without a stop<b className="amber">{cash(worth.bare)}</b>
-          </div>
-        ) : (
-          <div>
-            If every stop hits<b>{cash(worth.hit, true)}</b>
-          </div>
-        )}
-      </div>
+    <div className="facts">
+      <span>
+        Open value <b>{cash(worth.all)}</b>
+      </span>
+      <span>
+        Stops in time{' '}
+        <b>
+          {covered} of {rows.length}
+        </b>
+      </span>
+      {covered < rows.length ? (
+        <span>
+          Uncovered <b className="amber">{cash(worth.bare)}</b>
+        </span>
+      ) : (
+        <span>
+          If every stop hits <b>{cash(worth.hit, true)}</b>
+        </span>
+      )}
     </div>
   );
 }

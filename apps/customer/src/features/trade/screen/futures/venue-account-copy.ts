@@ -16,6 +16,8 @@ export const venueAccountCopy = defineCopy('trade.futures.venue.account', {
   'Maker label': 'maker',
   'Taker label': 'taker',
   'Your rates per market': 'Your tier pays each market’s own rate on {family}.',
+  'Own rate markets':
+    'Stocks, metals, oil and other markets that another operator runs have a rate of their own. The table shows what a new account pays on each.',
   'Col market': 'Market',
   'Col maker': 'Venue maker',
   'Col taker': 'Venue taker',

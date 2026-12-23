@@ -12,6 +12,7 @@ export interface MarketView {
   quote: string;
   perp: boolean;
   last: Decimal | null;
+  mark: Decimal | null;
   off?: Decimal | null | undefined;
   change: Decimal | null;
   volume: Decimal | null;
@@ -70,6 +71,7 @@ export function indexMarkets(from: IndexedFrom): MarketIndex {
           quote: market.quote,
           perp,
           last: ticker?.last ?? null,
+          mark: ticker?.mark ?? null,
           off: ticker?.offReference,
           change: ticker?.changePct24h ?? null,
           volume: ticker?.quoteVolume24h ?? null,
@@ -106,6 +108,7 @@ export function indexMarkets(from: IndexedFrom): MarketIndex {
       coinName: view.coinName,
       perp: view.perp,
       last: view.last,
+      mark: view.mark,
       lot,
       desk: view.desk,
     })),

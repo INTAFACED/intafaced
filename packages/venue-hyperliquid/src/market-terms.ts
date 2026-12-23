@@ -19,6 +19,7 @@ export type ReadMarketTerm =
   | 'status'
   | 'makerFeeBps'
   | 'takerFeeBps'
+  | 'feeTerms'
   | 'builderFeeCapBps'
   | 'triggerSources'
   | 'contractSize'
