@@ -1,4 +1,14 @@
-import { concat, encodeAbiParameters, hashTypedData, keccak256, recoverAddress, recoverTypedDataAddress, toHex, type Hex } from 'viem';
+import {
+  concat,
+  encodeAbiParameters,
+  hashTypedData,
+  isHex,
+  keccak256,
+  recoverAddress,
+  recoverTypedDataAddress,
+  toHex,
+  type Hex,
+} from 'viem';
 import { encodeMsgpack, type MsgpackValue } from './msgpack.js';
 
 /**
@@ -379,7 +389,8 @@ function encodeField(type: string, value: string | bigint | number | boolean): {
     case 'string':
       return { type: 'bytes32', value: keccak256(toHex(String(value))) };
     case 'bytes':
-      return { type: 'bytes32', value: keccak256(String(value) as Hex) };
+      if (!isHex(value)) throw new Error('a bytes field is 0x and hex');
+      return { type: 'bytes32', value: keccak256(value) };
     case 'uint32':
     case 'uint64':
     case 'uint256':

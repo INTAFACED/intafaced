@@ -243,9 +243,9 @@ describe('a fast withdrawal', () => {
       ['1', null],
       ['1', null],
     ]);
-    for (const shut of [{ paused: true }, { evmDown: true }]) {
-      expect(await fast(shut)).toMatchObject({ fast: [], networkFee: { known: true, value: a('1') }, arrivalSeconds: 300 });
-    }
+    const standing = { networkFee: { known: true, value: a('1') }, arrivalSeconds: 300 };
+    expect(await fast({ paused: true })).toMatchObject({ ...standing, fast: [] });
+    expect(await fast({ evmDown: true })).toMatchObject({ ...standing, fast: null });
   });
 
   it('the opening fee is owed until the account, or whoever funded it, has paid it once', () => {

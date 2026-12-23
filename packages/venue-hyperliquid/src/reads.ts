@@ -90,7 +90,14 @@ import {
   type OpenMarketStream,
   type Json,
 } from './core.js';
-import { fastWithdrawalChain, OPENING_FEE, owesOpeningFee, USDC_SYSTEM_ADDRESS, type FastWithdrawalArrival } from './fast-withdrawal.js';
+import {
+  fastWithdrawalChain,
+  OPENING_FEE,
+  owesOpeningFee,
+  USDC_SYSTEM_ADDRESS,
+  type FastWithdrawalArrival,
+  type FastWithdrawals,
+} from './fast-withdrawal.js';
 import { homeTermsAt } from './home-hours.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
 import {
@@ -1377,20 +1384,19 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   /**
-   * The fast ways out open to this account now. None when Circle has them paused, and none when any figure a person must see first can't be
-   * read: the bridge's own withdrawal stays.
+   * The fast ways out open to this account now. None while Circle has them paused, and null when any figure a person must see first can't be
+   * read: either way the bridge's own withdrawal stays.
    */
-  private async fastRoutes(account: UserVenueAccount): Promise<readonly UserVenueFastWithdrawal[]> {
-    if (this.fastWithdrawals === null || account.subAccount !== null) return [];
+  private async fastRoutes(ways: FastWithdrawals, account: UserVenueAccount): Promise<readonly UserVenueFastWithdrawal[] | null> {
     try {
       const user = this.user(account);
       const [open, updates, mids] = await Promise.all([
-        this.fastWithdrawals.open(),
+        ways.open(),
         this.info({ type: 'userNonFundingLedgerUpdates', user, startTime: 0 }),
         this.info({ type: 'allMids' }),
       ]);
       if (open.length === 0) return [];
-      const sendFee = await this.fastWithdrawals.sendCost(amt(obj(mids, 'allMids').HYPE, 'HYPE price'));
+      const sendFee = await ways.sendCost(amt(obj(mids, 'allMids').HYPE, 'HYPE price'));
       const openingFee = owesOpeningFee(arr(updates, 'ledger updates'), user) ? OPENING_FEE : ZERO;
       return open.map(({ chain, networkFee, arrivalSeconds }) => ({
         chainId: chain.chainId,
@@ -1404,7 +1410,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       }));
     } catch (error) {
       this.warn(`fast withdrawal: not offered now: ${messageOf(error)}`);
-      return [];
+      return null;
     }
   }
 
@@ -1421,7 +1427,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       networkFee: { known: true, value: WITHDRAWAL_FEE },
       arrivalSeconds: WITHDRAWAL_ARRIVAL_SECONDS,
       arrivesOn: HL_TESTNET_BRIDGE_PAYS,
-      ...(account ? { fast: await this.fastRoutes(account) } : {}),
+      ...(account && account.subAccount === null && this.fastWithdrawals
+        ? { fast: await this.fastRoutes(this.fastWithdrawals, account) }
+        : {}),
     });
   }
 

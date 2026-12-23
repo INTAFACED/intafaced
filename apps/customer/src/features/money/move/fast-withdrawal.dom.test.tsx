@@ -157,11 +157,11 @@ async function open(
     });
     await press(/^Confirm$/);
   };
-  const wait = async (ms: number) => {
+  const later = async (ms: number) => {
     await act(async () => vi.advanceTimersByTimeAsync(ms));
     await settle();
   };
-  return { host, says, line, buttons, press, confirm, wait, close: () => (act(() => root.unmount()), host.remove()) };
+  return { host, says, line, buttons, press, confirm, later, close: () => (act(() => root.unmount()), host.remove()) };
 }
 
 beforeEach(() => {
@@ -189,18 +189,18 @@ it('shows the fast way with its own fee and time, says arrived only once the mon
   expect(status()).toBe('waiting');
   expect(sheet.line('Left your trading account')).toBe('Waiting for the venue');
   w.server.record = RECORD;
-  await sheet.wait(2_000);
+  await sheet.later(2_000);
   expect(status()).toBe('waiting');
   expect(sheet.says()).toContain('Left your trading account, on its way');
-  expect(sheet.line('Arrived in your wallet')).toBe('Not yet, usually about 10 seconds');
+  expect(sheet.line('Arrived in your wallet')).toBe('On its way, usually about 10 seconds');
   expect(sheet.line('Network fee')).toBe('0.20 USDC');
 
-  await sheet.wait(190_000);
+  await sheet.later(190_000);
   expect(status()).toBe('waiting');
   expect(sheet.host.querySelector('[data-testid="move-late"]')?.textContent).toContain('Taking longer than usual');
 
   // Long after the first ten minutes the receipt still finds the arrival.
-  await sheet.wait(15 * 60_000);
+  await sheet.later(15 * 60_000);
   w.server.record = {
     ...RECORD,
     status: 'done',
@@ -208,7 +208,7 @@ it('shows the fast way with its own fee and time, says arrived only once the mon
     txHash: TX,
     arrivedAt: '2026-12-23T04:19:00.000Z',
   };
-  await sheet.wait(30_000);
+  await sheet.later(30_000);
   expect(status()).toBe('done');
   expect(sheet.says()).toContain('Withdrawn to your wallet');
   expect(sheet.line('You got')).toBe('99.80 USDC');
@@ -224,14 +224,14 @@ it('when the fast way closes before it is sent, nothing is signed and the old wa
   w.server.refuse = ['trade.venue_withdrawal_route_closed'];
   w.server.fast = [];
   await sheet.confirm();
-  expect(sheet.says()).toContain('closed before it was sent, so nothing moved');
+  expect(sheet.says()).toContain('wasn’t available any more when it was to be sent, so nothing moved');
   expect(w.server.submitted).toEqual([]);
 
   await sheet.press(/^See the fee and time$/);
   expect(sheet.line('Arrives')).toBe('About 5 minutes');
   expect(sheet.line('Network fee')).toBe('1.00 USDC');
   expect(sheet.line('You get')).toBe('99.00 USDC');
-  expect(sheet.says()).toContain('The faster way is closed right now');
+  expect(sheet.says()).toContain('The faster way isn’t available right now');
   vi.setSystemTime(Date.parse(AT) + 60_000);
   await sheet.confirm();
   const [first, second] = w.server.prepared;
@@ -269,7 +269,7 @@ it('after a lost answer it follows the one that was signed and offers no second 
   expect(sheet.says()).toContain('Waiting for the venue');
   expect(sheet.buttons(/Try again|Withdraw/)).toHaveLength(0);
   w.server.record = RECORD;
-  await sheet.wait(2_000);
+  await sheet.later(2_000);
   expect(sheet.says()).toContain('Left your trading account, on its way');
   expect(w.server.submitted).toHaveLength(1);
   sheet.close();

@@ -139,6 +139,24 @@ function maybeKnownAmount(raw: unknown, key: string): MaybeKnown<Amount> {
   throw new VenueWireError(`${key} must be { known: false } or { known: true, value: "<decimal>" }`);
 }
 
+function fastWithdrawalIn(raw: Record<string, unknown>): UserVenueFastWithdrawal {
+  const { chainId, tokenDecimals, networkFee, openingFee, sendFee, arrivalSeconds } = raw;
+  if (typeof chainId !== 'number' || typeof tokenDecimals !== 'number' || (typeof arrivalSeconds !== 'number' && arrivalSeconds !== null))
+    throw new VenueWireError('a fast withdrawal needs chainId, tokenDecimals and arrivalSeconds (or null)');
+  if (typeof networkFee !== 'bigint' || typeof openingFee !== 'bigint' || typeof sendFee !== 'bigint')
+    throw new VenueWireError('a fast withdrawal needs networkFee, openingFee and sendFee as decimal strings');
+  return {
+    chainId,
+    network: str(raw, 'network'),
+    token: str(raw, 'token'),
+    tokenDecimals,
+    networkFee,
+    openingFee,
+    sendFee,
+    arrivalSeconds,
+  };
+}
+
 function landByOf(body: Record<string, unknown>): Date | undefined {
   if (body.landBy === undefined || body.landBy instanceof Date) return body.landBy;
   throw new VenueWireError('landBy is an ISO time');
@@ -941,7 +959,7 @@ async function route(
       }
       if (body.fastWithdrawals !== undefined) {
         if (!Array.isArray(body.fastWithdrawals)) throw new VenueWireError('fastWithdrawals must be a list');
-        sim.switches.fastWithdrawals = body.fastWithdrawals as UserVenueFastWithdrawal[];
+        sim.switches.fastWithdrawals = body.fastWithdrawals.map(fastWithdrawalIn);
       }
       if (body.withdrawalsHeld !== undefined) {
         if (typeof body.withdrawalsHeld !== 'boolean') throw new VenueWireError('withdrawalsHeld must be true or false');
@@ -995,7 +1013,7 @@ async function route(
         withdrawalFee: sim.switches.withdrawalFee,
         networkFee: sim.switches.networkFee,
         withdrawalArrivalSeconds: sim.switches.withdrawalArrivalSeconds,
-        fastWithdrawals: encodeVenueWire(sim.switches.fastWithdrawals),
+        ...(sim.switches.fastWithdrawals ? { fastWithdrawals: encodeVenueWire(sim.switches.fastWithdrawals) } : {}),
         withdrawalsHeld: sim.switches.withdrawalsHeld,
         depositExplorerTxUrl: sim.switches.depositExplorerTxUrl,
         otherFeesUnpublished: sim.switches.otherFeesUnpublished,

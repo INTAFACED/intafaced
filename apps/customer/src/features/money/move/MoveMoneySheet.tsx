@@ -1284,7 +1284,7 @@ function Move({ start, asked, at, onClose }: { start: MoveTab; asked: string | n
                 </ErrLine>
               </div>
             ) : null}
-            {tab === 'withdraw' && termsNow?.fast?.length === 0 ? (
+            {tab === 'withdraw' && termsNow?.fast !== undefined && !termsNow.fast?.length ? (
               <p className="app-label app-t2" data-testid="move-way-fallback">
                 {t('Way fallback')}
               </p>

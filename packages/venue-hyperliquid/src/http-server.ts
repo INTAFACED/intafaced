@@ -332,7 +332,9 @@ export async function startHyperliquidVenueServer(
     walletChainId: HL_TESTNET_WALLET_CHAIN_ID,
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
     // A recorded venue holds no recording of the other networks, so it offers only the bridge's own withdrawal.
-    ...((opts.fastWithdrawals ?? !opts.fetch) ? { fastWithdrawals: globalThis.fetch as unknown as FetchLike } : {}),
+    ...((opts.fastWithdrawals ?? !opts.fetch)
+      ? { fastWithdrawals: (url: string, init: Parameters<FetchLike>[1]) => globalThis.fetch(url, init) }
+      : {}),
     ...((opts.live ?? !opts.fetch)
       ? {
           shareReads: true,

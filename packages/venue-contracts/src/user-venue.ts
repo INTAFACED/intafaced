@@ -902,8 +902,8 @@ export interface UserVenueWithdrawalTerms {
   readonly networkFee: MaybeKnown<Amount>;
   readonly arrivalSeconds: number | null;
   readonly arrivesOn?: UserVenueWithdrawalNetwork;
-  /** Named for one account only. Left out or empty: only the standing route above is open. */
-  readonly fast?: readonly UserVenueFastWithdrawal[];
+  /** Named for one account only. Empty: none is open now. Null: that can't be read now. Left out: the venue has none. */
+  readonly fast?: readonly UserVenueFastWithdrawal[] | null;
 }
 
 /** Why a withdrawal on a `fast` route may not go as the person confirmed it, or null. Asked before the wallet signs and before it is sent. */

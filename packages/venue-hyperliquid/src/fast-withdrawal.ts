@@ -1,4 +1,4 @@
-import { decodeFunctionResult, encodeFunctionData, parseAbi, type Hex } from 'viem';
+import { decodeFunctionResult, encodeFunctionData, isHex, parseAbi, type Hex } from 'viem';
 import { compare, mul, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { UserVenueWithdrawalNetwork } from '@intafaced/venue-contracts';
 import type { FetchLike } from './core.js';
@@ -163,17 +163,22 @@ export class FastWithdrawals {
   }
 
   private async readOpen() {
-    const call = async <N extends 'paused' | 'calculateCrossChainWithdrawalFee'>(functionName: N, args: readonly unknown[]) => {
-      const data = encodeFunctionData({ abi: CORE_DEPOSIT_WALLET_ABI, functionName, args } as never);
-      const answer = str(await this.rpc(HYPER_EVM_RPC_URL, 'eth_call', [{ to: CORE_DEPOSIT_WALLET, data }, 'latest']), functionName);
-      return decodeFunctionResult({ abi: CORE_DEPOSIT_WALLET_ABI, functionName, data: answer as Hex } as never) as unknown;
+    const abi = CORE_DEPOSIT_WALLET_ABI;
+    const call = async (data: Hex): Promise<Hex> => {
+      const answer = await this.rpc(HYPER_EVM_RPC_URL, 'eth_call', [{ to: CORE_DEPOSIT_WALLET, data }, 'latest']);
+      if (!isHex(answer)) throw new Error('eth_call answered no bytes');
+      return answer;
     };
-    const [paused, ...fees] = await Promise.all([
-      call('paused', []),
-      ...FAST_WITHDRAWAL_CHAINS.map((chain) => call('calculateCrossChainWithdrawalFee', [true, chain.domain])),
+    const feeTo = async (chain: FastWithdrawalChain) => {
+      const functionName = 'calculateCrossChainWithdrawalFee';
+      const data = await call(encodeFunctionData({ abi, functionName, args: [true, chain.domain] }));
+      return { chain, networkFee: usdc(decodeFunctionResult({ abi, functionName, data })) };
+    };
+    const [paused, routes] = await Promise.all([
+      call(encodeFunctionData({ abi, functionName: 'paused' })),
+      Promise.all(FAST_WITHDRAWAL_CHAINS.map(feeTo)),
     ]);
-    if (paused !== false) return [];
-    return FAST_WITHDRAWAL_CHAINS.map((chain, i) => ({ chain, networkFee: usdc(fees[i] as bigint) }));
+    return decodeFunctionResult({ abi, functionName: 'paused', data: paused }) ? [] : routes;
   }
 
   /**
@@ -268,7 +273,8 @@ export class FastWithdrawals {
     const of = (own.length >= USUAL_NEEDS ? own : this.took).slice(-USUAL_SAMPLES).map((t) => t.seconds);
     if (of.length < USUAL_NEEDS) return null;
     of.sort((a, b) => a - b);
-    return Math.max(1, Math.ceil(of[Math.floor(of.length / 2)]!));
+    const middle = of[Math.floor(of.length / 2)];
+    return middle === undefined ? null : Math.max(1, Math.ceil(middle));
   }
 
   /** How long the route took for everybody who used it lately, from the networks that answer for many blocks at once. */
@@ -358,7 +364,7 @@ export class FastWithdrawals {
       });
       const text = await res.text();
       if (!res.ok) throw new Error(`${method} answered HTTP ${res.status}`);
-      const answer = obj(JSON.parse(text) as Json, `${method} answer`);
+      const answer = obj(JSON.parse(text), `${method} answer`);
       if (answer.error !== undefined && answer.error !== null) throw new Error(`${method}: ${JSON.stringify(answer.error)}`);
       return answer.result ?? null;
     } finally {

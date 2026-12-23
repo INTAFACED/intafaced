@@ -15,6 +15,7 @@ import { recoverInThread, type RecoverSigner } from './signer-recovery.js';
 import { compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, isApiKeyPrincipal, requireTradeTier, TIER_ORDER, tradeTier, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
+import { isRecord } from '@intafaced/contracts/guards';
 import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance';
 import type { VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
@@ -188,16 +189,17 @@ function assertOwnWalletWithdrawal(principal: Principal, owner: string, intent: 
 }
 
 function withdrawalRouteOf(sent: unknown): WithdrawalRouteChosen {
-  const { chainId, networkFee, openingFee } = (typeof sent === 'object' ? sent : {}) as Partial<WithdrawalRouteChosen>;
+  const { chainId, networkFee, openingFee } = isRecord(sent) ? sent : {};
   if (
+    typeof chainId !== 'number' ||
     !Number.isSafeInteger(chainId) ||
     typeof networkFee !== 'bigint' ||
     typeof openingFee !== 'bigint' ||
     networkFee < 0n ||
     openingFee < 0n
   )
-    invalid('route must be { chainId, networkFee, openingFee }, the fees as decimal strings');
-  return { chainId: chainId as number, networkFee: networkFee as Amount, openingFee: openingFee as Amount };
+    return invalid('route must be { chainId, networkFee, openingFee }, the fees as decimal strings');
+  return { chainId, networkFee, openingFee };
 }
 
 const WITHDRAWAL_ASSET = 'USDC';
@@ -2518,7 +2520,7 @@ export class UserVenueDoor {
     switch (await this.withdrawalRouteRefusal(venue, account, intent)) {
       case 'closed':
         throw new UserVenueDoorError(
-          'the fast way out is closed now, so nothing was sent; the slower one is open',
+          'the fast way out is not available now, so nothing was sent; the slower one is open',
           'trade.venue_withdrawal_route_closed',
           409,
         );

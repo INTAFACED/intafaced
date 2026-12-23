@@ -459,7 +459,6 @@ describe('/api/v1/venue/*', () => {
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json().value).toEqual({
       asset: 'USDC',
-      fast: [],
       fee: { known: true, value: '1' },
       networkFee: { known: true, value: '0.25' },
       arrivalSeconds: 60,

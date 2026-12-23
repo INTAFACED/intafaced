@@ -99,7 +99,7 @@ export const venueWithdrawalTermsSchema = z.object({
     networkFee: maybeKnown,
     arrivalSeconds,
     arrivesOn: venueWithdrawalNetworkSchema.optional(),
-    fast: z.array(venueFastWithdrawalSchema).optional(),
+    fast: z.array(venueFastWithdrawalSchema).nullable().optional(),
   }),
 });
 export type VenueWithdrawalTerms = z.infer<typeof venueWithdrawalTermsSchema>['value'];

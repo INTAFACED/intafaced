@@ -349,8 +349,8 @@ export interface SimSwitches {
   unpublishedWithdrawalFee: Amount;
   networkFee: MaybeKnown<Amount>;
   withdrawalArrivalSeconds: number | null;
-  /** The fast ways out this venue names for an account. None: only its standing one. */
-  fastWithdrawals: readonly UserVenueFastWithdrawal[];
+  /** The fast ways out this venue names for an account now. Left out: it has only its standing one. */
+  fastWithdrawals?: readonly UserVenueFastWithdrawal[] | null;
   withdrawalsHeld: boolean;
   depositExplorerTxUrl: string | null;
   unpublishedNetworkFee: Amount;
@@ -689,7 +689,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       unpublishedWithdrawalFee: parseAmount('2'),
       networkFee: { known: true, value: parseAmount('0.25') },
       withdrawalArrivalSeconds: 60,
-      fastWithdrawals: [],
       withdrawalsHeld: false,
       depositExplorerTxUrl: null,
       unpublishedNetworkFee: parseAmount('0.5'),
@@ -2503,7 +2502,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       fee: this.switches.withdrawalFee,
       networkFee: this.switches.networkFee,
       arrivalSeconds: this.switches.withdrawalArrivalSeconds,
-      ...(account ? { fast: this.switches.fastWithdrawals } : {}),
+      ...(account && this.switches.fastWithdrawals !== undefined ? { fast: this.switches.fastWithdrawals } : {}),
     });
   }
 
@@ -4123,7 +4122,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       }
       case 'withdraw': {
         const chosen = intent.route;
-        const fast = chosen === undefined ? undefined : this.switches.fastWithdrawals.find((r) => r.chainId === chosen.chainId);
+        const fast = chosen === undefined ? undefined : this.switches.fastWithdrawals?.find((r) => r.chainId === chosen.chainId);
         if (chosen !== undefined && fast === undefined) return refused('not_offered', `network ${chosen.chainId} is closed`);
         const fee =
           fast !== undefined
