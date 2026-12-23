@@ -569,6 +569,40 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(window.location.pathname + window.location.search).toBe('/money/activity?asset=NVDA');
   });
 
+  // Catches: search offering a coin page for a share, which has none, so the row opened the trading desk instead.
+  it.each([
+    ['laptop', true],
+    ['phone', false],
+  ])('offers a coin page only for a coin that has one, on the %s (#16762)', async (_size, wide) => {
+    vi.stubGlobal('matchMedia', (query: string) => Object.assign(new EventTarget(), { matches: wide && query === '(min-width: 1024px)' }));
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') }}>
+          <SearchHarness />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey({ key: 'k', ctrlKey: true });
+    const option = (name: string) => dialog()!.querySelector<HTMLElement>(`[role="option"][aria-label="${name}"]`);
+    const coinPage = () =>
+      [...dialog()!.querySelectorAll<HTMLElement>('[role="option"]')].find(
+        (row) => row.querySelector('small')?.textContent === 'Coin page',
+      );
+    const doors = () => [...dialog()!.querySelectorAll('.finder-pane a')].map((door) => door.getAttribute('href'));
+
+    await typeInFinder('nvidia');
+    await vi.waitFor(() => expect(option('Activity, filtered to NVIDIA')).not.toBeNull());
+    expect(option(wide ? 'NVIDIA on Pro Desk' : 'Trade NVDA-PERP on Pro Desk')).not.toBeNull();
+    expect(coinPage()).toBeUndefined();
+    expect(doors()).toEqual(wide ? [] : ['/trade/futures/xyz%3ANVDA-PERP']);
+
+    await typeInFinder('bitcoin');
+    await vi.waitFor(() => expect(coinPage()?.getAttribute('aria-label')).toBe('Bitcoin'));
+    expect(doors()).toEqual(wide ? [] : ['/trade/futures/BTC-PERP', '/coin/BTC']);
+    await act(async () => coinPage()!.click());
+    expect(window.location.pathname).toBe('/coin/BTC');
+  });
+
   // Catches: a trade made on the exchange that Money > Activity lists but the search window can't find or open, or a masked result told by the search.
   it('finds a past trade by its own words from another screen and opens that trade (#16669)', async () => {
     installClosedTrade();

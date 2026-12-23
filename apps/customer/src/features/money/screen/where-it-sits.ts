@@ -60,6 +60,9 @@ export const tokenUnread = (unknown: readonly string[], asset: string): boolean 
 
 export const walletRowKey = (chainId: number, token: string | null): string => `${chainId}:${token ?? 'native'}`;
 
+/** A network's own coin, such as ETH. The explorer lists only what tokens moved, so the records page has nothing on it. */
+export const isNativeKey = (key: string | undefined): boolean => key?.endsWith(':native') ?? false;
+
 /** The first network is the venue's. What is not known on another one is named in `elsewhere`, so it never hides what was read here.
  * `anyMissing`: the venue's network, or its list of coins, was not read, so any coin may be missing and not only the named ones. */
 export function walletHoldings(networks: readonly WalletNetwork[]): WalletHoldings {
