@@ -481,12 +481,12 @@ function SearchData({
   }, [markets, perps, catalogue.tickers, facts, favorites, fromVenue, language]);
   const ask = useMemo(() => {
     const read = index && !props.query.trim().startsWith('/') ? readAsk(props.query, index.coins) : null;
-    return desktop || read?.verb === 'risk' ? read : null;
+    return desktop || read?.verb === 'risk' || read?.verb === 'wait' ? read : null;
   }, [desktop, index, props.query]);
   const asksRisk = signedIn && ask?.verb === 'risk';
   const ownerCap = useHelpResultCap(true);
   const help = useHelpSearch(understood(ask) ? '' : props.query, true, helpCap === undefined ? ownerCap : helpCap);
-  const own = useOwnAccount(props.values, (desktop && signedIn) || asksRisk);
+  const own = useOwnAccount(props.values, signedIn && (desktop || ask !== null));
   const risk = useOwnRisk(useSearchOwner(props.values), asksRisk);
   const panel = {
     ...props,
