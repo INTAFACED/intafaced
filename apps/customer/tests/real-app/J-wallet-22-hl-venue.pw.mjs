@@ -28,7 +28,7 @@ import {
 // simulator, as J-wallet-01-hl-venue does. Like that file it keeps no recording. Every figure is TEST.
 const J = 'J-wallet-22';
 const SENT = '2.5';
-const WITHDRAWN = '1';
+const WITHDRAWN = '1.1';
 /** The wallet joins the account, approves the session's key, approves our fee and signs the withdrawal: nothing else is signed. */
 const SIGNATURES = 4;
 /** The stack's monthly ceiling on paid signatures, of which one person gets a tenth: 6, so a run that goes wrong stops there. */
