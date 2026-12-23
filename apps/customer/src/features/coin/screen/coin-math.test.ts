@@ -233,6 +233,8 @@ describe('the change over each chart range', () => {
     const rows = [candle(1, '4.5795', '4.5342'), candle(2, '4.5342', '4.5795')];
     expect(rangeMove(read(rows), '1D', purr)).toMatchObject({ move: { base: '4.5342', change: '0.0453' }, fromTicker: false });
     expect(rangeMove(read([candle(0, '4.4', '4.4', true), ...rows]), '1D', purr).move?.base).toBe('4.5342');
+    const marked = rangeMove(read([...rows, candle(3, '4.5795', '4.5795', true)]), '1D', ticker('4.6', '4.5795')).move;
+    expect(marked).toMatchObject({ price: '4.5795', change: '0.0453', changeRatio: '0.009990737064972873' });
     expect(rangeMove({ status: 'loading' }, '1D', purr)).toMatchObject({ move: { change: '0' }, fromTicker: true });
     expect(rangeMove({ status: 'loading' }, '1W', purr).move).toBeNull();
   });
