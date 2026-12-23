@@ -165,6 +165,7 @@ function VenueActivity({ search, filters, onFilters, status, ...visit }: Page & 
     [lines, owner, venueOrders, notes, t, bank],
   );
   const is = (state: string) => asked.some((part) => part.state === state);
+  const { wallet } = reading.parts;
   const refused = asked.flatMap((part) => (part.state === 'refused' ? [part] : []))[0] ?? null;
   const board: BoardRead = {
     entries,
@@ -177,6 +178,8 @@ function VenueActivity({ search, filters, onFilters, status, ...visit }: Page & 
           : 'unread',
     refused,
     unread: (['wallet', 'venue', 'partner'] as const).filter((id) => wentUnread(reading.parts[id])).map((id) => PLACE[id]),
+    unreadNetworks: (wallet.state === 'read' && wallet.failed) || [],
+    elsewhere: (wallet.state === 'read' && wallet.elsewhere) || [],
     part: is('unread') || asked.some((part) => part.state === 'read' && part.missing === true),
     retry: reading.retry,
     feed: reading.bank.status === 'ready' && reading.parts.partner.state === 'read' ? reading.bank.data : null,

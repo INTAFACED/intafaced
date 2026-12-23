@@ -69,14 +69,13 @@ export interface DeskProps {
 
 export function MoneyDesk(props: DeskProps) {
   const { t, standing, venue, valuation } = props;
-  const homeChain = props.networks[0]?.chainId;
   const { displayCurrency, hideBalances: hidden, timeZone } = usePreferences();
   const money = moneyCopy.useCopy();
   const ui = uiCopy.useCopy().t;
   const partial = partlyRead(props);
   const holdings = useMemo(
-    () => deskHoldings(standing, venue.data?.rows ?? null, valuation, homeChain, partial ? null : standing.totalUsd),
-    [standing, venue.data, valuation, homeChain, partial],
+    () => deskHoldings(standing, venue.data?.rows ?? null, valuation, partial ? null : standing.totalUsd),
+    [standing, venue.data, valuation, partial],
   );
   const register = (id: ValuedPart['id']) => (node: HTMLElement | null) => {
     props.targets.current[id] = node;
