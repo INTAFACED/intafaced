@@ -10,6 +10,11 @@ it.each([
   ['another chain’s address', '7'.repeat(3) + 'TESTonlyNotARealAddressAtAllxxxxxxxx'],
   ['a payment ID', '00000000-0000-4000-8000-000000000001'],
   ['a recovery phrase', 'abandon ability able about above absent absorb abstract absurd abuse access accident'],
+  [
+    'a recovery phrase with words before it',
+    'my phrase is abandon ability able about above absent absorb abstract absurd abuse access accident',
+  ],
+  ['a numbered recovery phrase', '1. abandon 2. ability 3. able 4. about 5. above 6. absent 7. absorb 8. abstract'],
   ['half a recovery phrase', 'abandon ability able about above absent'],
   ['a card number', '4242 4242 4242 4242'],
   ['an email', 'someone@example.com'],
