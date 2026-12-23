@@ -339,9 +339,12 @@ export function Receipt({
   onClose,
   hero,
   after,
+  mark = 'check',
 }: {
   title: string;
   status: ReactNode;
+  /** The check says it is done, so anything still under way or failed names another. */
+  mark?: IconName;
   lines: readonly Line[];
   backLabel: string;
   onBack: () => void;
@@ -361,7 +364,7 @@ export function Receipt({
     >
       <div className="app-receipt">
         <span className="app-receipt__mark" aria-hidden="true">
-          <Icon name="check" />
+          <Icon name={mark} />
         </span>
         <h3 className="app-title">{title}</h3>
         {hero}

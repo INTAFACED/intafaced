@@ -124,7 +124,13 @@ function OwnerDesk({ status, owner, ...props }: DeskProps & { status: VenueUp; o
   const read = useStanding(
     owner,
     chainId,
-    { network: networkLabel(chainId).name, venue: status.venue.displayName, venueTest: status.test, deposit: status.deposit ?? null },
+    {
+      network: networkLabel(chainId).name,
+      venue: status.venue.displayName,
+      venueTest: status.test,
+      deposit: status.deposit ?? null,
+      withdrawalNetworks: status.withdrawalNetworks,
+    },
     'USD',
   );
   const standing = read.standing;

@@ -67,8 +67,6 @@ function consoleNeeded(files, dir = JOURNEY_DIR, read = (f) => (fs.existsSync(f)
   return false;
 }
 
-const githubRun = (branch, files) => `gh workflow run real-app-journeys.yml --ref ${branch} -f journeys="${files.join(' ')}"`;
-
 export function refusal(text) {
   const line = text
     .split('\n')
@@ -155,7 +153,7 @@ async function journeyLocal(opts, io) {
     return 2;
   }
   const { files } = found;
-  const instead = `Prove it on GitHub instead: ${githubRun(io.branch, files)}`;
+  const instead = 'Push instead: CI runs the journeys your change touches.';
   const hadStack = io.ourStack();
   let started = false;
   let stopping = null;
@@ -251,7 +249,6 @@ export function realIo() {
     consoleNeeded: (files) => consoleNeeded(files),
     out: OUT,
     say: (l) => process.stdout.write(`${l}\n`),
-    branch: gitBranch(),
     ourStack: () => slotClaims().some((c) => c.claim?.repo === CHECKOUT && c.live),
     slot: () => localStackSlot(),
     state: () => localStackStateFor(localStackSlot()),
@@ -359,17 +356,6 @@ function workTree(cwd = CHECKOUT, out = OUT) {
   }
 }
 
-function gitBranch() {
-  try {
-    return execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
-      cwd: CHECKOUT,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-  } catch {
-    return '<your branch>';
-  }
-}
 const localStackStateFor = (slot) => localStackState(undefined, { ...process.env, LOCAL_STACK_SLOT: String(slot) });
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -7,7 +7,7 @@ import { venueAgentsSchema, venueDeparturesSchema } from '@intafaced/contracts/p
 import { decimalSchema, formatAmount, parseAmount } from '../../shared/money';
 import { notePractice } from '../../shared/practice';
 import { fundingSchema } from '@intafaced/contracts/customer-screens-charts-studies-data';
-import type { TypedDataDocument } from '../protocol';
+import type { TypedDataDocument, WithdrawalRoute } from '../protocol';
 import {
   type MaybeKnown,
   asOf,
@@ -166,7 +166,14 @@ export type VenueIntent =
   | { kind: 'schedule_cancel'; timeoutSec: number; time: null }
   | { kind: 'update_leverage'; symbol: string; leverageBps: number; marginMode: VenueMarginMode }
   | { kind: 'approve_builder_fee'; builder: string; maxFeeBps: string }
-  | { kind: 'withdraw'; asset: VenueWithdrawalAsset; amount: string; destination: string; withdrawalKey: string }
+  | {
+      kind: 'withdraw';
+      asset: VenueWithdrawalAsset;
+      amount: string;
+      destination: string;
+      withdrawalKey: string;
+      route?: WithdrawalRoute;
+    }
   | { kind: 'create_sub_account'; name: string; subAccountKey: string }
   | {
       kind: 'sub_account_transfer';

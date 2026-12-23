@@ -141,7 +141,7 @@ describe('Activity: venue withdrawals (#13167)', () => {
     expect(done!.querySelector('[data-testid="money-act__time"] time')?.getAttribute('datetime')).toBe('2026-12-01T00:00:00.000Z');
     expect(pending!.getAttribute('data-ref')).toBe('1764550800000');
     expect(pending!.querySelector('[data-testid="money-act__sub"]')?.textContent).toBe(
-      `To ${DEST} · Hash not reported by the venue · Venue fee not known · Network fee 0.2 USDC`,
+      `To ${DEST} · Taking longer than usual · Hash not reported by the venue · Venue fee not known · Network fee 0.2 USDC`,
     );
     expect(pending!.querySelector('[data-testid="money-act__status"]')?.textContent).toBe('Pending');
     expect(pending!.querySelector('[data-testid="money-act__time"] time')?.getAttribute('datetime')).toBe('2026-12-01T01:00:00.000Z');
