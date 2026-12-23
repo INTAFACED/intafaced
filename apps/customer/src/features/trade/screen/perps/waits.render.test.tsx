@@ -8,7 +8,8 @@ import { deskAskWaiting, takeDeskAsk } from '../../../../shared/desk-ask';
 import { TestSessionProvider } from '../../../session';
 import type { PriceAlert } from '../../../notifications';
 import { WaitingOrders } from './WaitingOrders';
-import { behindSince, decidesAt, shownWaits, useWaitInAddress, type WaitRow } from './waits';
+import { behindSince, decidesAt, shownWaits, type WaitRow } from './wait-rows';
+import { useWaitInAddress } from './waits';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
