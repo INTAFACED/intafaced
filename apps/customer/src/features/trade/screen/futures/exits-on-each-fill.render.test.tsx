@@ -230,6 +230,30 @@ beforeEach(() => {
 
 const line = () => document.querySelector('[data-testid="venue-attached"]')?.textContent;
 
+async function placeRestingLong() {
+  render();
+  await chooseType('Limit');
+  type(ticketField('Size (BTC)'), '0.8');
+  type(ticketField('Price'), '89000');
+  type(ticketField('Stop loss (optional)'), '85000');
+  type(ticketField('Take profit (optional)'), '95000');
+  await press(button(ticket(), 'Review long'));
+  const review = document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
+  const confirm = [...review.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Open long')!;
+  await press(confirm);
+  await act(async () => {});
+}
+
+describe("a resting entry's stop and target, on a venue that links no exits", () => {
+  it('say so when svc-trade refuses to hold one', async () => {
+    createProtection.mockResolvedValue({ ok: false, code: 'trade.protection_agent_key_unset', message: 'no key seed is set' });
+    await placeRestingLong();
+    expect(document.querySelector('[data-testid="venue-attached-failed"]')?.textContent).toContain(
+      'The stop loss was not set: no key seed is set',
+    );
+  });
+});
+
 describe('a stop loss sent on a filled entry whose answer is lost', () => {
   const STOP_ID = '0x57';
   const SIGNATURE = '0xfirst';
@@ -282,9 +306,6 @@ describe('a stop loss sent on a filled entry whose answer is lost', () => {
     await readBackEnds();
   }
   const readBackEnds = () => act(() => vi.advanceTimersByTimeAsync(10_000));
-
-  // Catches: a stop the venue took but whose answer was lost being shown as "Not known"; every type and schema
-  // allows that end, and no other test loses the ticket's own attach.
 
   // Catches: a position left with no stop and no way to set one, or a key that signs a second stop while the first is in
   // doubt; types allow a fresh order there, and no other test presses the key.
