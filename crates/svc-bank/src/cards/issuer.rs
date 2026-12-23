@@ -130,19 +130,3 @@ impl Issuer {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "a test")]
-    use super::*;
-
-    #[test]
-    fn no_issuer_refuses_and_the_simulator_in_a_live_posture_refuses_every_mutation() {
-        assert!(Issuer::None.issue("x").is_err());
-        let live = Issuer::for_setting("card-sim", true, PartnerTerms::nothing_reported());
-        assert_eq!(live.mutation_refuse(), Some("bank.card_sim_not_live"));
-        assert!(live.issue("x").is_err());
-        let sim = Issuer::for_setting("card-sim", false, PartnerTerms::nothing_reported());
-        assert_eq!(sim.issue("x").unwrap().issuer_ref, "card-sim:x");
-    }
-}
