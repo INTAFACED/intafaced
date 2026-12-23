@@ -1,9 +1,9 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { formatUnits } from 'viem';
 import { isVenueOrderStatus, type VenueOrderStatus } from '@intafaced/venue-contracts';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import type { ActivityItem } from '../../../data/activity';
 import { marketName } from '../../../data/market-name';
-import { collateralPar } from './standing';
 import type { LineType } from './activity-filter';
 import { withdrawalLate } from '@intafaced/contracts/protocol-venue-account';
 
@@ -242,9 +242,6 @@ function sides(symbol: string, feeAsset: string): { base: string; quote: string 
   return { base, quote: !quote || quote === 'PERP' ? feeAsset : quote };
 }
 
-/** External: Hyperliquid names its perpetual collateral `USDC-PERP`; the money in it is USDC. */
-export const coinOf = (asset: string): string => collateralPar(asset) ?? asset;
-
 function orderValue(holdIsBase: boolean, price: string, size: string): string {
   return holdIsBase ? size : product(price, size);
 }
@@ -438,7 +435,7 @@ export function fundingLines(payments: readonly VenueFundingRead[], venue: strin
         sourceName: venue,
         kind: 'funding' as const,
         direction: total > 0n ? ('in' as const) : ('out' as const),
-        asset: coinOf(last.asset),
+        asset: coinName(last.asset),
         amount: formatAmount(total < 0n ? -total : total),
         at: last.periodAt,
         ref: last.paymentId,
@@ -526,7 +523,7 @@ export function venueLines(
       if (seenOrders.has(key) || filledOrderIds.has(key) || parseAmount(order.filled) > 0n) continue;
       seenOrders.add(key);
       if (order.reduceOnly) continue;
-      const lockedAsset = coinOf(order.lockedAsset);
+      const lockedAsset = coinName(order.lockedAsset);
       const { base, quote } = sides(order.symbol, lockedAsset);
       const buy = order.side === 'buy';
       const holdAsset = lockedAsset || (buy ? quote : base);
@@ -591,7 +588,7 @@ export function venueLines(
       sourceName: venue,
       kind: 'deposit',
       direction: 'in',
-      asset: coinOf(deposit.asset),
+      asset: coinName(deposit.asset),
       amount: deposit.amount,
       at: deposit.seenAt,
       ref: deposit.txHash.toLowerCase(),
@@ -620,7 +617,7 @@ export function venueTransferLines(arrivals: readonly VenueArrivalRead[], venue:
       sourceName: venue,
       kind: 'transfer_in',
       direction: 'in',
-      asset: coinOf(arrival.asset),
+      asset: coinName(arrival.asset),
       amount: arrival.amount,
       at: arrival.arrivedAt,
       ref: arrival.arrivalId,
@@ -663,7 +660,7 @@ export function venueWithdrawalLines(withdrawals: readonly VenueWithdrawalRead[]
     sourceName: venue,
     kind: 'withdrawal',
     direction: 'out',
-    asset: coinOf(w.asset),
+    asset: coinName(w.asset),
     amount: w.amount,
     at: w.requestedAt ?? w.askedAt,
     ref: w.txHash ?? w.nonce,
@@ -778,7 +775,7 @@ export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | 
   const rested = order !== null && restedOnBook(order.status) && locksFullValue(order);
   const orderBuy = order?.side === 'buy';
   const asset =
-    coinOf(order?.lockedAsset ?? '') ||
+    coinName(order?.lockedAsset ?? '') ||
     (fills[0]?.detail?.kind === 'trade' ? (orderBuy ? fills[0].detail.quote.asset : fills[0].asset) : '');
   const holdIsBase = fills[0] ? asset === fills[0].asset : !orderBuy;
   const out: FillPart[] = [];

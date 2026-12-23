@@ -1,9 +1,9 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import type { IconName } from '@intafaced/ui/app';
 import { marketCoin, marketName, num } from '../../../data';
 import type { Preferences } from '../../../shared/preferences';
 import { ADDRESS_MIN, inRange, type ActivityFilters } from './activity-filter';
 import {
-  coinOf,
   fillParts,
   orderLines,
   perpFillOf,
@@ -90,14 +90,14 @@ function feesOf(records: readonly VenueFillRecord[]): { fees: Money[] | null; ve
   const gather = (of: (record: VenueFillRecord) => string) => {
     const byAsset = new Map<string, Scaled>();
     for (const record of records) {
-      const asset = coinOf(record.feeAsset);
+      const asset = coinName(record.feeAsset);
       byAsset.set(asset, add(byAsset.get(asset) ?? 0n, signed(of(record))));
     }
     return [...byAsset].map(([asset, amount]) => ({ asset, amount: str(amount) }));
   };
   const inMoney = records.map((record) => {
     const fee = add(signed(record.venueFee), signed(record.builderFee));
-    const asset = coinOf(record.feeAsset);
+    const asset = coinName(record.feeAsset);
     if (isMoney(asset)) return { asset, amount: str(fee) };
     const [base, quote] = marketName(record.market).split(/[-/]/);
     if (base !== asset || !quote) return null;
@@ -213,7 +213,7 @@ function holdFact(
   const back = parts.find((part) => part.part === 'released');
   const value =
     signed(order.locked) > 0n
-      ? t('Hold kept', { amount, left: amountIn(order.locked, coinOf(order.lockedAsset)) })
+      ? t('Hold kept', { amount, left: amountIn(order.locked, coinName(order.lockedAsset)) })
       : back
         ? t('Hold returned', { amount, back: amountIn(back.amount, back.asset) })
         : t('Hold used', { amount });

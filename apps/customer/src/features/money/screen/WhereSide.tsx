@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { ArrivalCard, Fail, Key, Lines, Panel, PanelLink, StatusWord, Tag, useAppProduct, type ArrivalStage } from '@intafaced/ui/app';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { useSession } from '../../session';
@@ -11,7 +12,6 @@ import { useProduct } from '../../../shared/product';
 import { isHiddenPath } from './deps';
 import { whereCopy } from './where-it-sits-copy';
 import { num } from '../../../data';
-import { coinOf } from './activity-sources';
 import { pendingWithdrawals, type WithdrawalsRead } from './standing-data';
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
@@ -103,7 +103,7 @@ export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead
         {recent.length > 0 ? (
           <Lines
             lines={recent.map((d) => ({
-              label: `${num.coin(d.amount)} ${coinOf(d.asset)}`,
+              label: `${num.coin(d.amount)} ${coinName(d.asset)}`,
               value: d.status === 'credited' ? t('Moving done') : t('Moving not credited'),
             }))}
           />
@@ -113,7 +113,7 @@ export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead
         <div key={deposit.depositRef} data-deposit-status={deposit.status}>
           <ArrivalCard
             label={t('Moving into venue')}
-            title={`${deposit.amount} ${deposit.asset}`}
+            title={`${deposit.amount} ${coinName(deposit.asset)}`}
             sub={`${t('Moving confirmations')}: ${t('Moving confirmations value', { n: String(deposit.confirmations), of: String(deposit.required) })}`}
             stages={stagesOf(steps, depositStep(deposit))}
           />
@@ -123,7 +123,7 @@ export function MovingNow({ deposits, withdrawals, t }: { deposits: DepositsRead
         <div key={w.nonce} data-testid="assets-moving-out" data-withdrawal-status={w.status}>
           <ArrivalCard
             label={t('Moving out of venue')}
-            title={`${w.amount} ${w.asset}`}
+            title={`${w.amount} ${coinName(w.asset)}`}
             sub={outWords(w, now, t) || undefined}
             stages={stagesOf(outSteps(w), w.unanswered ? 0 : 1)}
           />
