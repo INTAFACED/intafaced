@@ -13,6 +13,7 @@ import { UserVenueDoor } from '../venue/user-venue-door.js';
 import { MemoryWalletConnectionGate } from '../venue/wallet-connection.testkit.js';
 import { MemoryVenueListingStore } from '../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
+import type { BotVerificationPolicy } from '../algo/bots-verification.js';
 import { NO_PAUSES, type PauseSnapshot } from '../copy/platform-pauses.js';
 import { GridError } from './errors.js';
 import { gridTrpcError } from './router.js';
@@ -80,6 +81,7 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
   let grid: VenueGrid;
   let freeze: MemoryFreezeRead;
   let pauses: PauseSnapshot = NO_PAUSES;
+  let verification: BotVerificationPolicy = { mode: 'required', level: 'full' };
   const connection = new MemoryWalletConnectionGate();
   connection.connect(USER, owner);
   let n = 0;
@@ -163,11 +165,12 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
     } as never);
     freeze = new MemoryFreezeRead();
     pauses = NO_PAUSES;
+    verification = { mode: 'required', level: 'full' };
     grid = new VenueGrid({
       door,
       store: new InMemoryVenueGridStore(),
       policy: POLICY,
-      verification: () => ({ mode: 'required', level: 'full' }),
+      verification: () => verification,
       keySeed: SEED,
       liveTier: async () => 'full',
       freeze,
@@ -380,6 +383,27 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
     expect(closed.gridProfit).toBe(formatAmount(sum));
     expect(closed.fees.find((f) => f.asset === 'USDC')?.builderFee).not.toBe('0');
     expect(closed.gridApr).toEqual({ state: 'under_a_day', percent: null });
+  });
+
+  // Catches: a bot that starts for a person below the verification level the owner set, or while no level is set.
+  it('starts no bot below the verification level set for bots, nor while none is set', async () => {
+    await approveBuilder();
+    const input = {
+      clientRequestId: `grid-${id('k')}`,
+      symbol: SYM,
+      lowerPrice: '100',
+      upperPrice: '110',
+      gridCount: 11,
+      investment: '550',
+    };
+    const basic = { ...person, tier: 'basic' } as Principal;
+    await expect(grid.create(basic, { ...input, owner }, REGION)).rejects.toMatchObject({
+      code: 'trade.bots_verification_insufficient',
+      data: { required: 'full' },
+    });
+    verification = { mode: 'required', level: null };
+    await expect(create()).rejects.toMatchObject({ code: 'trade.bots_verification_level_not_set' });
+    expect(await grid.list(person)).toEqual([]);
   });
 
   // Catches: a new bot that starts while the platform has paused its type or its market.

@@ -123,4 +123,34 @@ describe('a paper option order on the desk (PG-hard)', () => {
     const [count] = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.orders`;
     expect(count?.n).toBe('0');
   });
+
+  // Catches: a retry that races its first try and gets a database error, or a second order, instead of the one order.
+  it('the same order sent eight times at once is one order, and every call gets it back', async () => {
+    for (let round = 0; round < 25; round += 1) {
+      const settled = await Promise.allSettled(Array.from({ length: 8 }, () => buy('1200', `paper-race-${round}`)));
+      expect(
+        settled.flatMap((s) => (s.status === 'rejected' ? [String(s.reason)] : [])),
+        `round ${round}`,
+      ).toEqual([]);
+      expect(new Set(settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value.id] : []))).size).toBe(1);
+      const [row] = await db.sql<Array<{ n: string }>>`
+        SELECT count(*)::text AS n FROM trade.orders WHERE client_order_id = ${`paper-race-${round}`}`;
+      expect(row?.n).toBe('1');
+    }
+    expect(await trade.paperOptionsAccount(alice)).toMatchObject({ held: '30000' });
+  });
+
+  it('an order needs the session or the API key it came from', async () => {
+    const unattributed = { ...alice, sid: '' };
+    const order = { marketId, side: 'buy' as const, type: 'limit', qty: amt('1'), price: amt('1200'), clientOrderId: 'paper-anon-1' };
+    await expect(trade.placeOrder(unattributed, order)).rejects.toMatchObject({ code: 'trade.auth_attribution_missing' });
+  });
+
+  it("nobody cancels another person's order, and a key that only reads cancels none", async () => {
+    const order = await buy('1200', 'paper-own-1');
+    const stranger = principalFor('22222222-2222-4222-8222-222222222222', ['trade:read', 'trade:write']);
+    await expect(trade.cancelOrder(stranger, order.id)).rejects.toMatchObject({ code: 'trade.order_not_found' });
+    await expect(trade.cancelOrder({ ...alice, scopes: ['trade:read'] }, order.id)).rejects.toMatchObject({ code: 'scope.denied' });
+    expect((await trade.getOrder(alice, order.id)).status).toBe('open');
+  });
 });

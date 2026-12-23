@@ -1088,7 +1088,7 @@ registerPrivateRest(app, {
   now: () => new Date(),
   lifecycleForMarket: (market) => trade.marketLifecycleSnapshot(market),
   hasOpenOwnPositions: async (principal) =>
-    (await sql`SELECT 1 FROM trade.positions WHERE user_id = ${principal.userId} AND status <> 'closed' LIMIT 1`).length > 0,
+    (await sql`SELECT 1 FROM trade.positions WHERE user_id = ${principal.userId} AND status IN ('open', 'closing') LIMIT 1`).length > 0,
   userBalances: (userId) => ledger.balances('user', userId),
   subAccountBalances: (subAccountId) => ledger.balances('subaccount', subAccountId),
   copyExport: (principal, query) => copy.exportMirrorTrail(principal, query),
