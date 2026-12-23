@@ -3,8 +3,8 @@ import type { agentConnectCopy } from './agent-connect-copy';
 
 export type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 export type Words = ReturnType<typeof agentConnectCopy.useCopy>['t'];
-/** `unlinked`: the wallet is open in the browser but the server doesn't count it as this person's, so the note offers the page that links it. */
-export type Note = { text: string; failed: boolean; unlinked?: boolean };
+/** `code`: why it was refused, for support and tests; the person reads the words. `unlinked`: the wallet is open in the browser but the server doesn't count it as this person's, so the note offers the page that links it. */
+export type Note = { text: string; failed: boolean; unlinked?: boolean; code?: string };
 
 const REFUSAL_KEYS = {
   'refused.auth.agent_scope_forbidden': true,
@@ -24,8 +24,7 @@ type RefusalKey = keyof typeof REFUSAL_KEYS;
 export function refusalText(t: Words, failed: Pick<Failed, 'code' | 'message'>): string {
   const key = `refused.${failed.code ?? ''}`;
   if (failed.code && key in REFUSAL_KEYS) return t(key as RefusalKey);
-  if (failed.code && failed.message) return t('refusedCoded', { message: failed.message, code: failed.code });
-  return t('refusedOther', { message: failed.code || failed.message });
+  return t('refusedOther', { message: failed.message || failed.code || '' });
 }
 
 export const isUnlinked = (code: string | undefined): boolean =>
@@ -35,6 +34,7 @@ export const refusedNote = (t: Words, failed: Pick<Failed, 'code' | 'message'>):
   text: refusalText(t, failed),
   failed: true,
   unlinked: isUnlinked(failed.code),
+  code: failed.code,
 });
 
 export const STEP_UP_REQUIRED = 'identity.step_up_required';
