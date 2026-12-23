@@ -96,7 +96,6 @@ COPY services/svc-mining-pool/package.json  services/svc-mining-pool/
 COPY services/svc-notify/package.json        services/svc-notify/
 COPY services/svc-ops/package.json           services/svc-ops/
 COPY services/svc-support/package.json       services/svc-support/
-COPY services/svc-market/package.json        services/svc-market/
 COPY services/svc-p2p/package.json           services/svc-p2p/
 COPY services/svc-pay/package.json           services/svc-pay/
 COPY services/svc-protocol/package.json      services/svc-protocol/

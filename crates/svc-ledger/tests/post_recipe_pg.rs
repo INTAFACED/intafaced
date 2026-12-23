@@ -10,7 +10,7 @@ use crate::support;
 use service_kit::json::Json;
 use service_kit::s2s::Mode;
 use support::TestDb;
-use support::door::{Kit, Setup, fx, migrated};
+use support::door::{DIRECT, Kit, Setup, fx, migrated};
 use svc_ledger::errors::{
     CALLER_FORBIDDEN, CUSTODY_LAYER_OFF, FROZEN, IDEMPOTENCY_CONFLICT, INSUFFICIENT_FUNDS,
     POST_RECIPE_INPUT_INVALID,
@@ -895,13 +895,14 @@ const HELD_PURCHASE: &str = "56565656-5656-4656-8656-565656565656";
 const LISTING: &str = "34343434-3434-4434-8434-343434343434";
 const MARKET_BUYER: &str = "11111111-1111-4111-8111-111111111111";
 
+/// No service may post the market recipes, so these tests book them through a door without service keys.
 fn market_door(custody_on: bool) -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(
         &db,
         &Setup {
-            mode: Some(Mode::Keypair),
-            services: &["svc-market", "svc-p2p"],
+            mode: None,
+            services: &[],
             custody_on,
         },
     );
@@ -948,7 +949,36 @@ fn market_call(recipe: &str, purchase: &str, fields: &[(&str, Json)]) -> Json {
 }
 
 fn market(k: &Kit, body: &Json) -> (u16, Json) {
-    k.keyed("svc-market", "/trpc/postRecipe", body)
+    k.shared(DIRECT, "/trpc/postRecipe", body)
+}
+
+#[test]
+fn market_a_purchase_is_refused_to_every_service_and_books_nothing() {
+    let Some(db) = migrated() else { return };
+    let services = ["svc-market", "svc-p2p", "svc-trade"];
+    let k = Kit::new(
+        &db,
+        &Setup {
+            mode: Some(Mode::Keypair),
+            services: &services,
+            custody_on: true,
+        },
+    );
+    let hold = market_call(
+        "marketPurchaseHold",
+        HELD_PURCHASE,
+        &[("amount", Json::str("25"))],
+    );
+    for service in services {
+        let (status, body) = k.keyed(service, "/trpc/postRecipe", &hold);
+        assert_eq!(
+            (status, code(&body).as_deref()),
+            (403, Some(CALLER_FORBIDDEN)),
+            "{service}: {}",
+            body.compact()
+        );
+    }
+    assert_eq!(k.rows(&format!("market:hold:{HELD_PURCHASE}")), 0);
 }
 
 #[test]
@@ -1015,7 +1045,7 @@ fn trade_door() -> Option<(TestDb, Kit)> {
         &db,
         &Setup {
             mode: Some(Mode::Keypair),
-            services: &["svc-trade", "svc-market"],
+            services: &["svc-trade", "svc-p2p"],
             custody_on: false,
         },
     );
@@ -1155,7 +1185,7 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
         )),
         0
     );
-    let (status, body) = k.keyed("svc-market", "/trpc/postRecipe", &fund("2.05"));
+    let (status, body) = p2p(&k, &fund("2.05"));
     assert_eq!(
         (status, code(&body).as_deref()),
         (403, Some(CALLER_FORBIDDEN)),
@@ -1221,7 +1251,7 @@ fn quote_door(custody_on: bool) -> Option<(TestDb, Kit)> {
         &db,
         &Setup {
             mode: Some(Mode::Keypair),
-            services: &["svc-trade", "svc-market"],
+            services: &["svc-trade", "svc-p2p"],
             custody_on,
         },
     );
@@ -1303,11 +1333,7 @@ fn trade_a_convert_the_house_cannot_cover_releases_the_customer_hold_once() {
         (k.bal(&taker_usdt), k.bal(&taker_hold)),
         ("100".to_owned(), "0".to_owned())
     );
-    let (status, body) = k.keyed(
-        "svc-market",
-        "/trpc/postRecipe",
-        &customer_hold_release("100"),
-    );
+    let (status, body) = p2p(&k, &customer_hold_release("100"));
     assert_eq!(
         (status, code(&body).as_deref()),
         (403, Some(CALLER_FORBIDDEN)),
@@ -1334,7 +1360,7 @@ fn trade_a_insurance_topup_is_refused_to_every_service_and_books_nothing() {
     };
     let fees = usdt("house", "fees:trade", "");
     seed_quote(&k, "deposit:test:trade-fees", fees.clone(), "USDT", "200");
-    for post in [trade, market] {
+    for post in [trade, p2p] {
         let (status, body) = post(&k, &insurance_topup("80"));
         assert_eq!(
             (status, code(&body).as_deref()),
@@ -1390,7 +1416,7 @@ fn trade_a_futures_profit_is_paid_from_the_clearing_pot_once_and_a_short_pot_is_
         (k.bal(&pot), k.bal(&winner)),
         ("7.5".to_owned(), "42.5".to_owned())
     );
-    let (status, body) = market(&k, &futures_profit("1"));
+    let (status, body) = p2p(&k, &futures_profit("1"));
     assert_eq!(
         (status, code(&body).as_deref()),
         (403, Some(CALLER_FORBIDDEN)),
@@ -1521,7 +1547,7 @@ fn trade_a_futures_close_legs_book_once_and_a_short_pot_or_fund_is_refused() {
         )
     );
     for body in [futures_loss("1", "0"), futures_release("1", "0")] {
-        let (status, body) = market(&k, &body);
+        let (status, body) = p2p(&k, &body);
         assert_eq!(
             (status, code(&body).as_deref()),
             (403, Some(CALLER_FORBIDDEN)),
@@ -1686,7 +1712,7 @@ fn trade_a_futures_margin_books_once_and_a_short_balance_or_hold_is_refused() {
         futures_position_margin("futuresMarginLock", "1", None),
         futures_position_margin("futuresMarginAdd", "1", Some(3.0)),
     ] {
-        let (status, body) = market(&k, &body);
+        let (status, body) = p2p(&k, &body);
         assert_eq!(
             (status, code(&body).as_deref()),
             (403, Some(CALLER_FORBIDDEN)),
@@ -1787,7 +1813,7 @@ fn trade_a_futures_funding_books_once_and_a_short_pot_is_refused() {
         (k.bal(&pot), k.bal(&payee)),
         ("7.5".to_owned(), "2.5".to_owned())
     );
-    let (status, body) = market(&k, &futures_funding("1"));
+    let (status, body) = p2p(&k, &futures_funding("1"));
     assert_eq!(
         (status, code(&body).as_deref()),
         (403, Some(CALLER_FORBIDDEN)),
@@ -1846,7 +1872,7 @@ fn trade_a_buyback_hold_and_release_are_refused_to_every_service_and_book_nothin
         "USDT",
         "50",
     );
-    for post in [trade, market] {
+    for post in [trade, p2p] {
         for body in [buyback_hold("50"), buyback_release("12.5", 0.0)] {
             let (status, reply) = post(&k, &body);
             assert_eq!(
@@ -2032,7 +2058,7 @@ fn trade_a_spot_fill_and_its_rebate_book_once_with_both_stamps_and_a_short_hold_
         "{}",
         body.compact()
     );
-    let (status, body) = market(&k, &fill);
+    let (status, body) = p2p(&k, &fill);
     assert_eq!(
         (status, code(&body).as_deref()),
         (403, Some(CALLER_FORBIDDEN)),
@@ -2150,7 +2176,7 @@ fn trade_a_token_fee_books_once_at_the_discount_with_the_stamp_and_a_short_balan
         body.compact()
     );
     mixed = token_fee("1");
-    let (status, body) = market(&k, &mixed);
+    let (status, body) = p2p(&k, &mixed);
     assert_eq!(
         (status, code(&body).as_deref()),
         (403, Some(CALLER_FORBIDDEN)),

@@ -23,7 +23,6 @@ const ROOM = {
   academy: 'Academy',
   agents: 'Navigator',
   notify: 'Notifications',
-  market: 'Markets',
   quant: 'Trade tools',
   support: 'Support',
   tax: 'Tax',
