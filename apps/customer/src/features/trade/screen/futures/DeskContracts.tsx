@@ -1,6 +1,7 @@
 import { useCallback, useContext, useMemo, useState } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
 import { navigate } from '../../../../app/location';
+import { movedOn } from '../../../../shared/asked-now';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useWhenSet } from '../../../../shared/outside';
 import { VerifyFirstNote } from '../../../../shared/verify-first';
@@ -311,7 +312,10 @@ export function Contracts({
           status,
           market,
           perps,
-          choose,
+          choose: (symbol) => {
+            movedOn();
+            choose(symbol);
+          },
           header,
           alerts: (
             <>

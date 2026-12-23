@@ -449,7 +449,9 @@ export async function routeDeskAlerts(page) {
   return store;
 }
 
-export async function routeOwnerSignedReview(page) {
+/** `now`: for a test that lets time pass, so that its prices are as new as its clock. */
+export async function routeOwnerSignedReview(page, now = () => DEMO_NOW) {
+  const asOf = () => (now() === DEMO_NOW ? {} : { asOf: new Date(now()).toISOString() });
   await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
     const r = route.request();
     const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
@@ -460,7 +462,7 @@ export async function routeOwnerSignedReview(page) {
     const r = route.request();
     const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
     if (!answer) return route.fallback();
-    return route.fulfill({ status: answer.status, json: { ...answer.json, slippageCapBps: { known: true, value: '50' } } });
+    return route.fulfill({ status: answer.status, json: { ...answer.json, ...asOf(), slippageCapBps: { known: true, value: '50' } } });
   });
   await page.route(/\/api\/v1\/venue\/preview(\?|$)/, (route) => {
     const { intent } = route.request().postDataJSON();
@@ -469,7 +471,7 @@ export async function routeOwnerSignedReview(page) {
     return route.fulfill({
       json: {
         venueId: status.json.venue.id,
-        asOf: new Date(DEMO_NOW).toISOString(),
+        asOf: new Date(now()).toISOString(),
         value: {
           symbol: intent.symbol,
           kind: 'perpetual',

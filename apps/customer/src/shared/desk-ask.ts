@@ -1,3 +1,5 @@
+import { askedNow } from './asked-now';
+
 /** An exit as it was typed: a price, a percent away from the entry, or for a target a multiple of what the stop loses. */
 export interface AskedExit {
   readonly unit: 'price' | 'percent' | 'r';
@@ -39,8 +41,10 @@ type Ask =
 export const isWholeTrade = (ask: DeskAsk | null): boolean => ask?.kind === 'order' && Boolean(ask.risk || ask.stop || ask.target);
 
 const KEPT_FOR_A_DESK_STILL_OPENING_MS = 20_000;
+/** The ticket before a wallet is connected. An order already stands in it then, and typing there changes that order. */
+const TICKET_BEFORE_WALLET = '[data-testid="venue-ticket-preview"]';
 
-let waiting: { ask: DeskAsk; until: number } | null = null;
+let waiting: { ask: DeskAsk; until: number; wanted: () => boolean } | null = null;
 const listeners = new Set<() => void>();
 
 const tell = () => {
@@ -49,16 +53,18 @@ const tell = () => {
 
 export function askDesk(ask: DeskAsk, now = Date.now()): { deskIsOpen: boolean } {
   const deskIsOpen = listeners.size > 0;
-  waiting = { ask, until: now + KEPT_FOR_A_DESK_STILL_OPENING_MS };
+  const fields = ask.kind === 'order' && !isWholeTrade(ask) ? TICKET_BEFORE_WALLET : undefined;
+  waiting = { ask, until: now + KEPT_FOR_A_DESK_STILL_OPENING_MS, wanted: askedNow(undefined, fields) };
   tell();
   return { deskIsOpen };
 }
 
+/** Null: there is none, it waited too long, or the person has gone on with something else since. */
 export function takeDeskAsk(now = Date.now()): DeskAsk | null {
   const taken = waiting;
   waiting = null;
   if (taken) tell();
-  return taken && now <= taken.until ? taken.ask : null;
+  return taken && now <= taken.until && taken.wanted() ? taken.ask : null;
 }
 
 export const deskAskWaiting = (): DeskAsk | null => waiting?.ask ?? null;
