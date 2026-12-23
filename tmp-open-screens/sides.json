@@ -1,20 +1,15 @@
 {
-  "name": "main, and main with the repaired big app cut #16500",
-  "roles": ["holder-laptop", "holder-phone", "light", "staff", "holds", "restore"],
-  "files": {
-    "holds": "J-cex-spot-10-custodial.pw.mjs",
-    "restore": "J-support-public-08.pw.mjs"
-  },
+  "name": "main, and main with the rewards and P2P cut #16565",
   "a": {
-    "main": "23f7ccb2a887316d2151f42deab846fc8ae71ccd"
+    "main": "cdb1baa67cffb37ff6aae54a6ee0e3a2b6d51eb1"
   },
   "b": {
-    "main": "23f7ccb2a887316d2151f42deab846fc8ae71ccd",
+    "main": "cdb1baa67cffb37ff6aae54a6ee0e3a2b6d51eb1",
     "cuts": [
       {
-        "pr": 16500,
-        "head": "0e4a55d55ae0e3fade03c73a5de7a6c0ea133d03",
-        "base": "23f7ccb2a887316d2151f42deab846fc8ae71ccd"
+        "pr": 16565,
+        "head": "63c35faa107690d71ad02fce5acb9b969f319aa0",
+        "base": "cdb1baa67cffb37ff6aae54a6ee0e3a2b6d51eb1"
       }
     ]
   }

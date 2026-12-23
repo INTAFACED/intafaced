@@ -23,6 +23,9 @@ const all = rooms.map((r) => ({
 }));
 for (const p of shown)
   if (!all.some((r) => r.path === p)) all.push({ path: p, area: '?', alias: null, screen: null, listed: true, hidden: false });
+// Every address the app had before the first app cut: the ones whose rooms left still have to lead where they led.
+for (const path of JSON.parse(readFileSync(new URL('./old-addresses.json', import.meta.url), 'utf8')))
+  if (!all.some((r) => r.path === path)) all.push({ path, area: '?', alias: null, screen: null, listed: false, hidden: true });
 // The staff tool's pages, from its own folders: (group) folders are no part of the address.
 const staff = readdirSync(resolve(root, 'apps/admin/src/app'), { recursive: true })
   .map(String)
