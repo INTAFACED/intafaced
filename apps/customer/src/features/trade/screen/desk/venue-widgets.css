@@ -309,6 +309,20 @@
   order: -1;
   margin-inline-end: 0.65625rem;
 }
+/* What a hold came to stands there for a moment. It is longer, so it takes the room before the field and breaks its line there: the
+   field and its key keep their place. */
+@container room (max-width: 599px) {
+  .xd [data-testid='venue-close'] .lt-field {
+    flex: 1 1 0;
+    justify-content: flex-end;
+    min-inline-size: 0;
+  }
+  .xd [data-testid='venue-close'] .lt-field > small {
+    min-inline-size: 0;
+    text-align: end;
+    white-space: normal;
+  }
+}
 
 /* Desk A's ticket: its summary and primary button under the fields, set off by a rule. */
 @container room (min-width: 1024px) {

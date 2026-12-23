@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '@intafaced/ui/lit';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import { venueApi, type VenueMarket, type VenuePosition, type VenueUp } from '../../venue-api';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
@@ -151,7 +152,9 @@ function render(
         }}
       >
         <TestSessionProvider value={{ api: {}, userId: null }}>
-          <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="ETH-PERP" frame={flatFrame} />
+          <ToastProvider closeLabel="Close message">
+            <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="ETH-PERP" frame={flatFrame} />
+          </ToastProvider>
         </TestSessionProvider>
       </TestVenueProvider>,
     ),
@@ -246,6 +249,33 @@ describe('a close of a position the desk keeps from the venue’s last answer', 
 });
 
 describe('a close the venue never answered', () => {
+  // Catches: a row that goes with its position while its close still says "Not known", so that nobody learns that it was filled.
+  it('of the whole says that it was filled when the position goes, though its row is gone', async () => {
+    const filled = { status: 'filled', amount: '0.05', filled: '0.05' };
+    const at = (value: VenuePosition[]) => ({ data: { asOf: ASOF, value } });
+    let open = at(held.positions);
+    let known: typeof filled | null = null;
+    rest.mockImplementation(async (path: string) => ({
+      ok: true,
+      data: path === '/venue/preview' ? PREVIEW : path === '/venue/orders/by-client-id' ? { asOf: ASOF, value: known } : open.data,
+    }));
+    run.mockResolvedValue({ kind: 'unknown', clientOrderId: '0xc', nonce: '1' });
+    const pass = async () => {
+      for (let step = 0; step < 10; step++) await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    };
+    const { close } = render(open);
+    act(() => close.click());
+    await pass();
+    act(() => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Confirm close')!.click());
+    await pass();
+    expect(document.body.textContent).toContain('Close of 0.05 ETH: Not known');
+    known = filled;
+    render((open = at([])));
+    await pass();
+    expect(document.querySelector('[data-testid="venue-close"]')).toBeNull();
+    expect(document.body.textContent).toContain('Close of 0.05 ETH: Filled on the venue.');
+  });
+
   // Catches: a new position offered the size of a close that was asked for the one before it; each amount is valid, so types and the venue accept it.
   it('ends with the position it was asked for, and a new one is closed by its own size', async () => {
     const long = held.positions[0]!;
