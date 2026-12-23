@@ -37,6 +37,8 @@ export function TriggerEdit({
   const facts = useExitFacts(owner, market?.tickSize);
   const [price, setPrice] = useState(order.trigger.price);
   const [note, setNote] = useState<Note | null>(null);
+  const [moved, setMoved] = useState<{ from: string; to: string } | null>(null);
+  const armedAt = moved?.from === order.trigger.price ? moved.to : order.trigger.price;
   const isStop = order.trigger.role !== 'take_profit';
   const kind = word(t, 'kind', order.trigger.role);
 
@@ -44,36 +46,37 @@ export function TriggerEdit({
     try {
       const chosen = exitSigner();
       if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
-      const moved = await moveTrigger({
+      const answer = await moveTrigger({
         owner,
         symbol: order.symbol,
         venueClientOrderId: order.venueClientOrderId!,
         triggerPrice: to,
         signer: chosen.signer,
       });
-      if (moved.ok && reviewed?.trigger) exitMoved(order.venueClientOrderId!, reviewed.trigger.price, to);
+      if (answer.ok) setMoved({ from: order.trigger.price, to });
+      if (answer.ok && reviewed?.trigger) exitMoved(order.venueClientOrderId!, reviewed.trigger.price, to);
       setNote(
-        moved.ok
+        answer.ok
           ? { tone: 'good', text: t(isStop ? 'Stop moved' : 'Target moved', { price: displayAmount(to) }), code: null }
-          : moved.by === 'unfinished'
+          : answer.by === 'unfinished'
             ? { tone: 'bad', text: t('No answer'), code: null }
-            : moved.by === 'both'
+            : answer.by === 'both'
               ? {
                   tone: 'bad',
                   text: t('Both rest', {
                     kind,
                     price: displayAmount(to),
-                    from: displayAmount(order.trigger.price),
-                    detail: moved.message,
+                    from: displayAmount(armedAt),
+                    detail: answer.message,
                   }),
-                  code: moved.code,
+                  code: answer.code,
                 }
-              : moved.by === 'unknown'
-                ? { tone: 'bad', text: t('Move unknown', { kind, price: displayAmount(moved.at) }), code: null }
+              : answer.by === 'unknown'
+                ? { tone: 'bad', text: t('Move unknown', { kind, price: displayAmount(answer.at) }), code: null }
                 : {
                     tone: 'bad',
-                    text: t(moved.by === 'door' ? 'Not moved' : 'Venue refused move', { detail: moved.message }),
-                    code: moved.code,
+                    text: t(answer.by === 'door' ? 'Not moved' : 'Venue refused move', { detail: answer.message }),
+                    code: answer.code,
                   },
       );
     } catch {
@@ -115,7 +118,7 @@ export function TriggerEdit({
       mark={<PracticeMark />}
       description={t('Edit trigger intro', {
         kind,
-        price: displayAmount(order.trigger.price),
+        price: displayAmount(armedAt),
         source: word(t, 'judged', order.trigger.source),
       })}
       testId="trigger-edit"

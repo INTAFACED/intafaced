@@ -101,6 +101,8 @@ test("a pull request's plan holds exactly the files it names, and is never the w
   const run = planner('--pull', '--only', picked.join(' '));
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(filesOf(run).flat().sort(), [...picked].sort());
+  const all = planner('--pull', '--only', launchFiles(journeyFiles(JOURNEY_DIR), readListedJourneyIds()).join(' '));
+  assert.deepEqual(filesOf(all), filesOf(planner()), 'every launch walk: spread over as many machines as on main');
   const whole = planner('--pull');
   assert.equal(whole.status, 1);
   assert.match(whole.stderr, /never the full suite/);
