@@ -1,5 +1,5 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
-import type { ProtectionKind, ProtectionSource } from '../../venue-api';
+import type { ProtectionKind, ProtectionRequest, ProtectionSource, VenuePosition } from '../../venue-api';
 
 export const PROTECTION_FIELDS: Readonly<Record<ProtectionKind, readonly ('triggerPrice' | 'limitPrice' | 'trailingDistance')[]>> = {
   take_profit: ['triggerPrice'],
@@ -70,6 +70,17 @@ export function firesAtOnce({ kind, side, triggerSource, triggerPrice }: ExitToJ
   const entry = side === 'sell' ? 'buy' : 'sell';
   if (!exitWrongSide(entry, leg, triggerPrice, mark)) return null;
   return (leg === 'take_profit') === (entry === 'buy') ? 'above' : 'below';
+}
+
+/** Where a stop stands from the moment it rests, or null for a target. One that trails starts its distance from the mark. */
+export function stopStandsAt(
+  { kind, triggerPrice, trailingDistance }: Pick<ProtectionRequest, 'kind' | 'triggerPrice' | 'trailingDistance'>,
+  position: Pick<VenuePosition, 'side' | 'markPrice'> | null,
+): string | null {
+  if (PROTECTION_LEG[kind] === 'stop_loss') return triggerPrice ?? null;
+  if (kind !== 'trailing_stop' || !trailingDistance || position === null) return null;
+  const [mark, distance] = [parseAmount(position.markPrice), parseAmount(trailingDistance)];
+  return formatAmount(position.side === 'long' ? mark - distance : mark + distance);
 }
 
 export type Coverage = { whole: true } | { whole: false; covers: string; of: string; rest: string };

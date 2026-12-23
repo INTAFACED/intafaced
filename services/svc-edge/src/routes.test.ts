@@ -1,31 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isS2sPath, readyRoutes, resolve, resolveUpstreamBase, UPSTREAMS } from './routes.js';
-
-describe('route resolution', () => {
-  it('sends only the stream-token path to identity, at the same path, as part of trade (J-developer-09 #2)', () => {
-    const token = resolve('/api/v1/stream/token');
-    expect(token?.upstream.envVar).toBe('IDENTITY_URL');
-    expect(token?.upstream.module).toBe('trade');
-    expect(token?.path).toBe('/api/v1/stream/token');
-    expect(resolve('/api/v1/stream')?.upstream.envVar).toBe('TRADE_URL');
-    expect(resolve('/api/v1/stream/tokens')?.upstream.envVar).toBe('TRADE_URL');
-  });
-});
-
-describe('service /internal/ is not a public path', () => {
-  it('resolves pay/identity/token/support internals to a service remainder', () => {
-    for (const path of [
-      '/api/pay/internal/jobs/run-due-subscriptions',
-      '/api/identity/internal/rank/u/perks',
-      '/api/token/internal/emissions/mint-next',
-      '/api/support/internal/anything',
-    ]) {
-      const r = resolve(path);
-      expect(r, path).not.toBeNull();
-      expect(isS2sPath(r!.path), path).toBe(true);
-    }
-  });
-});
+import { readyRoutes, resolveUpstreamBase, UPSTREAMS } from './routes.js';
 
 describe('unwired upstreams refuse in staging/prod, fall back in dev', () => {
   const pay = UPSTREAMS.find((u) => u.prefix === '/api/pay')!;

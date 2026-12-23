@@ -1,13 +1,21 @@
 import { dec, decOrNull, ratio, sub, type Scaled } from '../../../../data/decimal';
 import type { ProtectionView, VenueFill, VenueOrder, VenuePosition } from '../../venue-api';
-import { restingExits, samePrice } from './exit-figures';
+import { lateStop, restingExits, samePrice } from './exit-figures';
 import { lostStop } from './lost-stop';
 
 export type StopState =
   | { readonly kind: 'unread' }
   | { readonly kind: 'none' }
   | { readonly kind: 'lost'; readonly stop: ProtectionView }
-  | { readonly kind: 'set'; readonly price: string; readonly others: number; readonly part: { covers: string; of: string } | null };
+  | {
+      readonly kind: 'set';
+      readonly price: string;
+      readonly others: number;
+      /** What the stops that come before the liquidation cover, where that is less than all of it. */
+      readonly part: { covers: string; of: string } | null;
+      /** The liquidation price, where it comes before every stop: nothing closes this position in time. */
+      readonly late: string | null;
+    };
 
 type Reads = {
   readonly protections: readonly ProtectionView[] | null;
@@ -38,7 +46,12 @@ export function stopOf(position: VenuePosition, { protections, fills, resting }:
     const way = position.side === 'long' ? -by : by;
     return way < 0n ? -1 : way > 0n ? 1 : 0;
   });
-  return { kind: 'set', price: nearestFirst[0]!.price, others: stops.length - 1, part: partCovered(position.size, stops) };
+  const { price } = nearestFirst[0]!;
+  const others = stops.length - 1;
+  if (position.liquidationPrice.known && lateStop(position, price))
+    return { kind: 'set', price, others, part: null, late: position.liquidationPrice.value };
+  const inTime = stops.filter((s) => !lateStop(position, s.price));
+  return { kind: 'set', price, others, part: partCovered(position.size, inTime), late: null };
 }
 
 function partCovered(size: string, stops: readonly { size: string }[]): { covers: string; of: string } | null {
@@ -72,7 +85,7 @@ export function nearLiquidation(position: Pick<VenuePosition, 'side' | 'markPric
 export function urgencyOf(stop: StopState, near: boolean): string {
   if (near) return '0';
   if (stop.kind === 'lost') return '1';
-  if (stop.kind === 'none') return '2';
+  if (stop.kind === 'none' || (stop.kind === 'set' && stop.late !== null)) return '2';
   return stop.kind === 'set' && stop.part !== null ? '3' : '4';
 }
 

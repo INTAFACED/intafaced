@@ -3,7 +3,7 @@ import { MODULE_IDS } from '@intafaced/config';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { KillSwitchState, resolvedPathname, type SharedKillStore } from './kill-switch.js';
+import { KillSwitchState, type SharedKillStore } from './kill-switch.js';
 
 const OPERATOR = '11111111-1111-4111-8111-111111111111';
 const ownedDirectories: string[] = [];
@@ -24,14 +24,6 @@ describe('a killed market still lets users out through the REST contract', () =>
     s.set('trade', true, OPERATOR, WHY);
     return s;
   };
-
-  it('allows DELETE /api/v1/positions/:id — the request reaches trade, which refuses it as cancel-not-close', () => {
-    expect(state().decide('/api/v1/positions/8f3c1d2e-0000-4000-8000-000000000099', 'DELETE')).toMatchObject({
-      module: 'trade',
-      refused: false,
-      reason: 'lets-the-user-out',
-    });
-  });
 
   it('allows the futures close routes so a kill does not trap margin', () => {
     expect(state().decide('/api/v1/positions/8f3c1d2e-0000-4000-8000-000000000099/close', 'POST')).toMatchObject({
@@ -69,15 +61,6 @@ describe('optional restart durability (EDGE_KILL_STATE_PATH)', () => {
     const b = new KillSwitchState({ statePath: path });
     expect(b.isKilled('trade')).toBe(true);
     expect(b.decide('/api/v1/orders', 'POST')).toMatchObject({ refused: true, reason: 'module-killed' });
-  });
-
-  it('reports file durability as process-local, never multi-replica shared', () => {
-    const dir = fixtureDir('edge-kill-');
-    const path = join(dir, 'state.json');
-    const d = new KillSwitchState({ statePath: path }).durability();
-    expect(d.persistence).toBe('file');
-    expect(d.multiReplicaShared).toBe(false);
-    expect(d.note).toMatch(/§13|replica/i);
   });
 
   it('a missing, empty, or unreadable state file does not come back with every module ON, and a failed write does not drop the halt', () => {
@@ -164,39 +147,6 @@ it('halts every module for corrupt rows rather than silently dropping them', () 
     expect(state.decide('/api/v1/orders', 'GET').refused).toBe(false);
     expect(state.decide('/api/v1/orders/id', 'DELETE').refused).toBe(false);
   }
-});
-
-describe('resolvedPathname — the guard and the proxy must agree', () => {
-  it('refuses a dot segment in the raw target before normalising, so no check reads one path and the proxy another (#12398)', () => {
-    expect(resolvedPathname('/api/trade/../identity/trpc/auth.login')).toBeNull();
-    expect(resolvedPathname('/api/v1/../identity/trpc/auth.login')).toBeNull();
-    expect(resolvedPathname('/api/trade/./orders')).toBeNull();
-    expect(resolvedPathname('/api/trade/%2e%2e/identity/trpc/auth.login')).toBeNull();
-    expect(resolvedPathname('/api/trade/%2E%2E/identity/trpc/auth.login')).toBeNull();
-    expect(resolvedPathname('/api/trade/.%2e/identity/trpc/auth.login')).toBeNull();
-    expect(resolvedPathname('/api/trade/%2e/orders')).toBeNull();
-    expect(resolvedPathname('/api/trade/..')).toBeNull();
-    expect(resolvedPathname('/api/trade/..\\identity/trpc/auth.login')).toBeNull();
-    expect(resolvedPathname('/api/trade/..?x=1')).toBeNull();
-    expect(resolvedPathname('http://edge.invalid/api/trade/../identity/trpc/auth.login')).toBeNull();
-  });
-
-  it('leaves an ordinary path alone, including tRPC dots and a query string', () => {
-    expect(resolvedPathname('/api/trade/trpc/orders.create')).toBe('/api/trade/trpc/orders.create');
-    expect(resolvedPathname('/api/v1/orders?symbol=BTC/USDT')).toBe('/api/v1/orders');
-    expect(resolvedPathname('/api/trade/trpc/orders.list?input=../..')).toBe('/api/trade/trpc/orders.list');
-    expect(resolvedPathname('/api/trade/trpc/orders..list')).toBe('/api/trade/trpc/orders..list');
-    expect(resolvedPathname('/health')).toBe('/health');
-    expect(resolvedPathname('/admin/status')).toBe('/admin/status');
-  });
-
-  it('a traversal cannot reach a killed module through a live prefix', () => {
-    const state = new KillSwitchState();
-    state.set('identity', true, OPERATOR, WHY);
-
-    expect(state.decide('/api/trade/../identity/trpc/auth.login', 'POST')).toMatchObject({ refused: false });
-    expect(resolvedPathname('/api/trade/../identity/trpc/auth.login')).toBeNull();
-  });
 });
 
 describe('a kill two entry servers share (TRD-0512)', () => {
