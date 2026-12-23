@@ -48,6 +48,7 @@ describe('feature registry (UI-SPEC 3.4)', () => {
       expect(isHiddenPath(path), path).toBe(false);
   });
   it('keeps the old dead ends marked blocked, so /dev/features still names the reason and the unlock', () => {
+    for (const id of ['simulated-markets', 'strategy-subaccounts']) expect(featureById(id)?.status, id).toBe('blocked');
     expect(featureById('business-pay')?.status, 'business-pay opens from the signed-in session').toBe('live');
     expect(featureById('bank-overview')?.paths).toContain('/bank');
     expect(findRoom('/bank')?.alias, '/bank is its own page, not an alias of /money').toBeUndefined();
@@ -59,7 +60,8 @@ describe('feature registry (UI-SPEC 3.4)', () => {
     expect(hiddenFeatureFor('/trade', '')).toBeUndefined();
   });
   it('names the landing page of each tab, and none of those homes is hidden', () => {
-    expect(tabHome(featureById('repeat-buy')!)).toBe('/money');
+    expect(tabHome(featureById('bank-overview')!)).toBe('/money');
+    expect(tabHome(featureById('business-pay')!)).toBe('/p2p');
     expect(tabHome(featureById('agents')!)).toBe('/more');
     expect(tabHome(featureById('notices')!)).toBe('/');
     expect(tabHome(featureById('official-channels')!)).toBe('/');
