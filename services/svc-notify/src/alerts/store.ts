@@ -80,6 +80,12 @@ export type WaitEnd =
 /** A waiting order still being watched is not over at its end time: the sweep first judges what happened until then. */
 const stillJudged = (row: PriceAlert): boolean => Boolean(row.wait) && row.status === 'active';
 
+/** What the person did with the question, and the try that says so. */
+export interface WaitSaid {
+  readonly answer: WaitAnswer;
+  readonly by: string | null;
+}
+
 export interface AlertStore {
   create(input: CreatePriceAlertInput): Promise<PriceAlert>;
   createMany(inputs: readonly CreatePriceAlertInput[], maxOpen: number): Promise<readonly PriceAlert[]>;
@@ -100,7 +106,10 @@ export interface AlertStore {
   judgedTo(id: string, at: Date): Promise<void>;
   /** A waiting order is over: it happened, or its time ran out. */
   settleWait(id: string, end: WaitEnd): Promise<PriceAlert | null>;
-  answerWait(userId: string, id: string, answer: WaitAnswer): Promise<PriceAlert | null>;
+  /** Whether this changed anything, and the order as it is after it. Null: there is none. */
+  answerWait(userId: string, id: string, said: WaitSaid): Promise<{ row: PriceAlert; changed: boolean } | null>;
+  /** Gives back what this same `by` took. */
+  giveBackWait(userId: string, id: string, by: string): Promise<PriceAlert | null>;
   setLastSide(userId: string, id: string, side: AlertSide): Promise<void>;
   recordRepeat(
     userId: string,
@@ -354,11 +363,21 @@ export class MemoryAlertStore implements AlertStore {
     return next;
   }
 
-  async answerWait(userId: string, id: string, answer: WaitAnswer): Promise<PriceAlert | null> {
+  async answerWait(userId: string, id: string, { answer, by }: WaitSaid) {
     const row = await this.get(userId, id);
     if (!row?.wait) return null;
-    if (!row.wait.fired || (row.wait.answer && answer !== 'opened')) return row;
-    const next: PriceAlert = { ...row, wait: { ...row.wait, answer } };
+    if (!row.wait.fired || row.wait.answer) return { row, changed: false };
+    const next: PriceAlert = { ...row, wait: { ...row.wait, answer, by } };
+    this.byId.set(id, next);
+    return { row: next, changed: true };
+  }
+
+  async giveBackWait(userId: string, id: string, by: string): Promise<PriceAlert | null> {
+    const row = await this.get(userId, id);
+    if (!row?.wait) return null;
+    if (row.wait.answer !== 'opened' || row.wait.by !== by) return row;
+    const { answer: _answer, by: _by, ...wait } = row.wait;
+    const next: PriceAlert = { ...row, wait };
     this.byId.set(id, next);
     return next;
   }
@@ -663,15 +682,24 @@ export class PostgresAlertStore implements AlertStore {
     return rows[0] ? mapRow(rows[0]) : null;
   }
 
-  async answerWait(userId: string, id: string, answer: WaitAnswer): Promise<PriceAlert | null> {
+  async answerWait(userId: string, id: string, { answer, by }: WaitSaid) {
     const rows = await this.sql<AlertRow[]>`
       UPDATE notify.price_alerts
-      SET wait = wait || ${this.sql.json({ answer })}
-      WHERE user_id = ${userId} AND id = ${id} AND wait->>'fired' IS NOT NULL
-        AND (wait->>'answer' IS NULL OR ${answer} = 'opened')
+      SET wait = wait || ${this.sql.json({ answer, by })}
+      WHERE user_id = ${userId} AND id = ${id} AND wait->>'fired' IS NOT NULL AND wait->>'answer' IS NULL
       RETURNING id, user_id, market_id, kind, direction, target_price, status, fired_at, created_at, condition, name, message, expires_at, last_side, extra_conditions, updated_at, frequency, fire_count, last_fired_at, stop_reason, burst_started_at, burst_count, source, channels, webhook_url, market_kind, checked_at, unwatched_from, unwatched_to, wait
     `;
-    if (rows[0]) return mapRow(rows[0]);
+    if (rows[0]) return { row: mapRow(rows[0]), changed: true };
+    const row = await this.get(userId, id);
+    return row?.wait ? { row, changed: false } : null;
+  }
+
+  async giveBackWait(userId: string, id: string, by: string): Promise<PriceAlert | null> {
+    await this.sql`
+      UPDATE notify.price_alerts
+      SET wait = wait - 'answer' - 'by'
+      WHERE user_id = ${userId} AND id = ${id} AND wait->>'answer' = 'opened' AND wait->>'by' = ${by}
+    `;
     const row = await this.get(userId, id);
     return row?.wait ? row : null;
   }

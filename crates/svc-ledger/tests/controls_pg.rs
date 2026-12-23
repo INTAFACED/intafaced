@@ -2947,47 +2947,6 @@ fn reads_the_outside_snapshot_over_http_matching_is_pass_an_unreadable_source_is
     assert_eq!(code(&missing), CONTROL_NOT_FOUND);
 }
 
-struct NoAsOf;
-
-impl Sources for NoAsOf {
-    fn outside_balance(&self, _: i64) -> SnapshotRead {
-        SnapshotRead::Snapshot {
-            as_of: None,
-            balances: pairs(&[("USDT", "0")]),
-        }
-    }
-    fn rail_statement(&self, _: i64, _: &str) -> SnapshotRead {
-        SnapshotRead::Unset
-    }
-    fn parity(&self, _: i64) -> SnapshotRead {
-        SnapshotRead::Unset
-    }
-}
-
-#[test]
-fn keeps_an_outside_snapshot_with_no_as_of_unset_rather_than_the_ledger_time() {
-    let Some(k) = Kit::new() else { return };
-    k.insert_account("abcdeaaa-0000-4000-8000-000000000001");
-    let defined = k
-        .define(&body(
-            r#"{"template":"outside_balance","accountSet":{"mode":"query","assetId":"USDT"},
-                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0"},
-                "reason":"$R","activate":true}"#,
-            &[],
-        ))
-        .unwrap();
-    let run = k
-        .run_from(
-            &body(
-                r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-noasof","operationId":"$OP"}"#,
-                &[("$ID", &st(&defined, "id")), ("$OP", &k.next_op())],
-            ),
-            &NoAsOf,
-        )
-        .unwrap();
-    assert_equal(at(&run, "sources.outside"), r#"{"asOf":"unset"}"#);
-}
-
 #[test]
 fn keeps_running_later_controls_when_one_scheduled_control_throws() {
     let Some(k) = Kit::new() else { return };

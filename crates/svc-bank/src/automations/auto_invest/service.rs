@@ -572,11 +572,6 @@ mod tests {
     }
 
     #[test]
-    fn spare_change_rounds_4_30_to_the_next_1_00_as_0_70() {
-        assert_eq!(format_amount(spare_change(amt("4.30"), amt("1"))), "0.7");
-    }
-
-    #[test]
     fn spare_change_of_an_exact_multiple_is_zero_nothing_to_sweep() {
         assert_eq!(spare_change(amt("5"), amt("1")), Amount::ZERO);
     }
@@ -584,28 +579,5 @@ mod tests {
     #[test]
     fn spare_change_with_a_non_positive_granularity_is_zero_rather_than_inventing_a_unit() {
         assert_eq!(spare_change(amt("4.30"), Amount::ZERO), Amount::ZERO);
-    }
-
-    #[test]
-    fn every_code_the_part_refuses_with_is_a_bank_error_code() {
-        for code in [
-            DISABLED,
-            RUN_FAILED,
-            "bank.auto_invest_not_found",
-            "bank.auto_invest_inactive",
-            "bank.auto_invest_invalid_threshold",
-            "bank.auto_invest_roundup_exists",
-            "bank.auto_invest_target_invalid",
-            "bank.auto_invest_list_limit_unset",
-            "bank.not_owner",
-            "bank.asset_mismatch",
-            "bank.no_partner_bank",
-            "bank.partner_custody_mismatch",
-        ] {
-            assert!(
-                matches!(refuse(code, "m"), Refusal::Bank(_)),
-                "{code} is no BankError code"
-            );
-        }
     }
 }

@@ -1,6 +1,7 @@
 import { num } from '../../../../data/figures';
 import { parseAmount } from '../../../../shared/money';
 import type { PreparedAnswer, ProtectionRequest, VenueApi, VenueMarket, VenuePosition } from '../../venue-api';
+import type { AroundSend } from '../../venue/send-action';
 import { useSendReview, type SendReview } from '../../venue/use-send-review';
 import { useVenueApi, type ActionResult } from '../../venue/VenueKit';
 import { samePrice } from './exit-figures';
@@ -52,13 +53,16 @@ export async function signExitOnce(
   sign: ReturnType<typeof useSignPrepared>,
   created: Pick<PreparedAnswer, 'actionKey' | 'prepared'> & Partial<Pick<PreparedAnswer, 'signed' | 'lastOutcome'>>,
   request: ProtectionRequest,
+  around?: AroundSend | null,
 ): Promise<ActionResult> {
   const { venueClientOrderId, nonce } = created.prepared;
-  const answer = await sign(created, { intent: null, signatures: exitSignatures }).catch((): ActionResult => ({
-    kind: 'unknown',
-    clientOrderId: venueClientOrderId,
-    nonce,
-  }));
+  const answer = await sign(created, { intent: null, signatures: exitSignatures, ...(around ? { around } : {}) }).catch(
+    (): ActionResult => ({
+      kind: 'unknown',
+      clientOrderId: venueClientOrderId,
+      nonce,
+    }),
+  );
   if (answer.kind === 'unknown') exitUnanswered(request, created.prepared);
   if (answer.kind === 'outcome') exitAnswered(request);
   return answer;

@@ -59,7 +59,9 @@ import {
 } from '../../venue/VenueKit';
 import { SessionOffer } from '../../venue/SessionOffer';
 import { ReviewDialog, builderApproved, carriesBuilderFee, requiredBuilderFeeBps } from '../../venue/VenueReview';
-import { surelyNotSent } from '../../venue/send-action';
+import { keyOf, surelyNotSent, type VenueActions } from '../../venue/send-action';
+import { natureOf } from '../../venue/unanswered';
+import type { WaitInReview } from '../../venue/waited-order';
 import { REVIEW_SETTLE_MS } from '../../venue/use-send-review';
 import { venueCopy } from '../../venue/venue-copy';
 import { refusedText } from '../../venue/venue-words';
@@ -222,8 +224,8 @@ export interface TicketFill {
   whole?: { value?: string; plan?: TicketPlan; byKey?: true };
   /** `pointed`: the stop was picked on the chart, so its review has the field to change the risk. */
   take?: { risk: string; stop: string; target: string | null; pointed?: true };
-  /** The person sent this order, or closed a review of it that they could read. */
-  onAnswered?: () => void;
+  /** The waiting order this comes from. */
+  waited?: WaitInReview | undefined;
 }
 interface Refused {
   readonly why: string;
@@ -288,8 +290,8 @@ export function Ticket({
   market,
   owner,
   account,
-  run,
-  resend,
+  run: sends,
+  resend: sendsAgain,
   side,
   setSide,
   chosenTif,
@@ -304,7 +306,7 @@ export function Ticket({
   owner: string;
   account: VenueAccount;
   run: RunAction;
-  resend: (intent: VenueIntent, opts: { venueId?: string }) => Promise<ActionResult>;
+  resend: VenueActions['resend'];
   side: 'buy' | 'sell';
   setSide: (s: 'buy' | 'sell') => void;
   chosenTif: VenueTimeInForce | null;
@@ -450,13 +452,26 @@ export function Ticket({
   const [pointed, setPointed] = useState<{ stop: string; typed: string | null; changed: boolean; refused: Refused | null } | null>(null);
   const [resized, setResized] = useState<object | null>(null);
   const notices = useToastIfAny();
-  const asker = useRef<{ symbol: string; onAnswered: () => void } | null>(null);
-  const tellAsker = () => {
-    if (asker.current?.symbol === market.symbol) asker.current.onAnswered();
-    asker.current = null;
+  /** The waiting order this ticket was filled with, as it was filled. Until it went out, or the ticket is filled or cleared again. */
+  const waited = useRef<{ order: WaitInReview; symbol: string; side: 'buy' | 'sell'; fill: TicketFill } | null>(null);
+  /** Null once the person made another order of it: that one is their own, and the waiting one still asks in the list. */
+  const waitedHere = (): WaitInReview | null => {
+    const held = waited.current;
+    if (!held || held.symbol !== market.symbol || held.side !== side || reduceOnly || ladder || draft.entersOn !== null) return null;
+    const { price, size: coins, whole } = held.fill;
+    const sameSize = whole?.value ? typedIn === 'quote' && draft.value === whole.value : typedIn === 'base' && typedSize === coins;
+    return sameSize && (price === undefined ? !priceTyped : priceTyped && typedPrice === price) ? held.order : null;
   };
+  /** Whatever the ticket sends for it leaves under one name, also when it goes in parts. A cancel or a fee is no part of it. */
+  const once = (intent: VenueIntent, name = keyOf(intent, undefined)) => {
+    const order = natureOf(intent) === null ? null : waitedHere();
+    if (!order) return {};
+    return { around: (send: () => Promise<ActionResult>) => order.send(name, send, surelyNotSent) };
+  };
+  const run: RunAction = (intent, opts) => sends(intent, { ...once(intent, opts?.actionKey), ...opts });
+  const resend: VenueActions['resend'] = (intent, opts) => sendsAgain(intent, { ...once(intent), ...opts });
   const answered = (answer: ActionResult, partlySent = false) => {
-    if (partlySent || !surelyNotSent(answer)) tellAsker();
+    if (partlySent || !surelyNotSent(answer)) waited.current = null;
     const accepted = answer.kind === 'outcome' && answer.outcome.accepted;
     if (accepted && !partlySent) {
       writesOfThePress.current = true;
@@ -704,7 +719,7 @@ export function Ticket({
   }
 
   function clearTicket() {
-    asker.current = null;
+    waited.current = null;
     clearTicketKeepingSideAndType();
     edit({ fromRisk: false });
   }
@@ -900,8 +915,9 @@ export function Ticket({
     void resizeReview();
   });
   useImperativeHandle(handle, () => ({
-    fill(on, { size: given, price: at, review: opens = true, whole, take, onAnswered }) {
-      asker.current = onAnswered ? { symbol: market.symbol, onAnswered } : null;
+    fill(on, fill) {
+      const { size: given, price: at, review: opens = true, whole, take, waited: order } = fill;
+      waited.current = order ? { order, symbol: market.symbol, side: on, fill } : null;
       setWholeOrder(null);
       const mine = take?.pointed ? handTyped(ownDraft, side) : null;
       if (take && mine) {
@@ -977,7 +993,7 @@ export function Ticket({
       if (opens) void openReview({ side: on, type: 'limit', price: at, sized: null, ...sizing });
     },
     key(on, kind) {
-      asker.current = null;
+      waited.current = null;
       setSide(on);
       edit({ ladder: false, entersOn: null });
       clearChecks();
@@ -1085,9 +1101,8 @@ export function Ticket({
       <StopsCover part={coverReviewed} className="lt-callout lt-callout-warn" />
     </>
   );
-  /** A review that is closed while it could be read was answered. One that went out and was refused, or is out of date, was not. */
   function closedReview() {
-    if (!stated.sent && !unsettled && expiryNotice === null) tellAsker();
+    waitedHere()?.left();
   }
   function leaveRenewal() {
     if (renewal.reading) request.current++;
@@ -1725,8 +1740,11 @@ export function Ticket({
       const key = whole ? sent.actionKey : `${sent.actionKey}:part-${at / most + 1}`;
       answer =
         chunk.length === 1 && !whole
-          ? await run(chunk[0]!)
-          : await run({ kind: 'place_orders', actionKey: key, orders: chunk }, { actionKey: key });
+          ? await run(chunk[0]!, once(chunk[0]!, sent.actionKey))
+          : await run(
+              { kind: 'place_orders', actionKey: key, orders: chunk },
+              { actionKey: key, ...once({ kind: 'place_orders', actionKey: key, orders: chunk }, sent.actionKey) },
+            );
       if (answer.kind !== 'outcome' || !answer.outcome.accepted) break;
       const { venueRef, order, asOf } = answer.outcome;
       legs.push(
