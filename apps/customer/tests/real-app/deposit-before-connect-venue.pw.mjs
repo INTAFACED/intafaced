@@ -103,6 +103,14 @@ test('someone cleared for trading only reads on Supported assets which level dep
   await expect(sheet.getByText('Needs Full verification', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(sheet.getByText('Your Basic covers trading only.', { exact: true })).toBeVisible();
   await expect(sheet.getByRole('link', { name: 'Verify now', exact: true })).toBeVisible();
+  // Account listed Basic's withdrawal limits for the same person, whose withdrawals still wait for Basic.
+  await page.goto('/uc/account');
+  await expect(page.getByTestId('account-limits')).toContainText(
+    'These limits start at Basic verification. Your Basic covers trading only.',
+    {
+      timeout: 30_000,
+    },
+  );
 });
 
 test('on a phone, Deposit names the same terms before connecting', async ({ page }) => {
