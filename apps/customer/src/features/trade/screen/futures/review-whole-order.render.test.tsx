@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseType, ticketField } from './ticket.test-util';
-import type { VenueMarket, VenueUp } from '../../venue-api';
+import type { VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
 import { TestSessionProvider } from '../../../session';
@@ -17,7 +17,9 @@ const mockState: {
   markets: VenueMarket[];
   best: { bid: string | null; ask: string | null };
   unpolled: string[];
-} = { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] };
+  open: VenueOrder[] | 'unread';
+  held: VenuePosition[];
+} = { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [], open: [], held: [] };
 const preview = vi.fn();
 const bestPrices = vi.fn();
 const routePreview = vi.fn();
@@ -25,6 +27,10 @@ const run = vi.fn();
 const createProtection = vi.fn();
 const loss = { view: null as unknown };
 const EMPTY_LIST = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
+const openRead = vi.fn();
+const UNREAD = { ok: false, reason: 'error', code: 'test.unread', message: 'TEST unread' };
+const readOf = <T,>(value: T[] | 'unread', reload = vi.fn()) =>
+  value === 'unread' ? { data: null, failure: UNREAD, reload } : { data: { asOf: ASOF, value }, failure: null, reload };
 
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
@@ -97,6 +103,9 @@ beforeEach(() => {
   mockState.markets = [{ ...BTC, triggerSources: ['mark'] }];
   mockState.best = { bid: '89990', ask: '90000' };
   mockState.unpolled = [];
+  mockState.open = [];
+  mockState.held = [];
+  openRead.mockReset();
   loss.view = null;
   preview.mockReset().mockResolvedValue({ ok: true, data: PREVIEW });
   routePreview.mockReset();
@@ -121,7 +130,7 @@ afterEach(() => {
 });
 
 function render(status: VenueUp = STATUS) {
-  root = createRoot(host);
+  root ??= createRoot(host);
   const mounted = root;
   act(() =>
     mounted.render(
@@ -140,10 +149,18 @@ function render(status: VenueUp = STATUS) {
           bestPrices,
           routePreview,
           createProtection,
+          openOrders: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.open } }),
+          positions: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.held } }),
+          protections: async () => ({ ok: true, data: { protections: [] } }),
           protectionAgent: async () => ({ ok: true, data: { approved: true } }),
           markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }),
         }}
-        account={{ balances: EMPTY_LIST, positions: EMPTY_LIST, openOrders: EMPTY_LIST, fills: EMPTY_LIST }}
+        account={{
+          balances: EMPTY_LIST,
+          positions: readOf(mockState.held) as never,
+          openOrders: readOf(mockState.open, openRead) as never,
+          fills: EMPTY_LIST,
+        }}
         read={(_fn: unknown, key: string) => {
           if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
           if (key === 'venue-gated-list')
@@ -389,5 +406,114 @@ describe('the lines about the whole account and the home exchange never hold up 
     expect(row(splitReview()!, 'account-lasts')).not.toBeNull();
     act(() => setPractice(false));
     expect(row(splitReview()!, 'account-lasts')).toBeNull();
+  });
+});
+
+describe('the orders that already wait to open the same way (#16825)', () => {
+  const CANCELS = { ...STATUS, cancelsPerAction: 20 };
+  const waits = (id: string, over: Partial<VenueOrder> = {}): VenueOrder => ({
+    venueOrderId: id,
+    venueClientOrderId: id,
+    symbol: 'BTC-PERP',
+    side: 'buy',
+    type: 'limit',
+    timeInForce: 'GTC',
+    price: '57000',
+    amount: '9',
+    filled: '6',
+    remaining: '3',
+    averagePrice: null,
+    status: 'partially_filled',
+    locked: '0',
+    lockedAsset: 'USDC',
+    reduceOnly: false,
+    trigger: null,
+    ...over,
+  });
+  const stop = { price: '59000', source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null } as const;
+  const OTHERS = [
+    waits('0x0a', { side: 'sell' }),
+    waits('0x0b', { reduceOnly: true }),
+    waits('0x0c', { reduceOnly: true, trigger: stop }),
+    waits('0x0d', { trigger: stop, waitsForEntry: true, parentClientOrderId: '0x01' }),
+    waits('0x0e', { symbol: 'ETH-PERP' }),
+    waits('0x0f', { status: 'canceled' }),
+  ];
+  const LONG: VenuePosition = {
+    symbol: 'BTC-PERP',
+    side: 'long',
+    size: '6.87',
+    entryPrice: '58000',
+    markPrice: '58000',
+    unrealisedPnl: '0',
+    marginMode: 'isolated',
+    margin: '39846',
+    leverageBps: 100_000,
+    liquidationPrice: { known: false },
+  };
+  const line = () => review()!.querySelector<HTMLElement>('[data-line="waiting-orders"]');
+  const asked = () => document.querySelector<HTMLElement>('[data-testid="venue-cancel-ask"]');
+
+  // Catches: "Cancel those" taking a stop, a close or another market's order with it, or a total that counts what closes a position.
+  it('are named and added up, and "Cancel those" cancels exactly them, once confirmed', async () => {
+    mockState.open = [waits('0x01'), waits('0x02', { remaining: '2.13', price: '56000' }), ...OTHERS];
+    mockState.held = [LONG];
+    run.mockResolvedValue({
+      kind: 'outcome',
+      outcome: { definite: true, accepted: true, order: null, legs: [{ accepted: true }, { accepted: true }] },
+    });
+    render(CANCELS);
+    await limitLong('0.01');
+    await press(button(ticket(), 'Review long'));
+    expect(line()?.textContent).toBe('5.13 BTC, 12.01 in total Cancel those');
+
+    button(review()!, 'Cancel those').focus();
+    await press(button(review()!, 'Cancel those'));
+    await vi.waitFor(() => expect(asked()?.querySelectorAll('[data-testid="venue-cancel-asked"] li')).toHaveLength(2));
+    expect(run).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(button(asked()!, 'Cancel 2 orders').disabled).toBe(false), 3000);
+    await press(button(asked()!, 'Cancel 2 orders'));
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]![0]).toEqual({
+      kind: 'cancel_orders',
+      orders: ['0x01', '0x02'].map((venueClientOrderId) => ({ symbol: 'BTC-PERP', venueClientOrderId })),
+    });
+
+    expect(openRead).toHaveBeenCalled();
+    mockState.open = OTHERS;
+    render(CANCELS);
+    expect(line()).toBeNull();
+    await press(button(asked()!, 'Close'));
+    expect(asked()).toBeNull();
+    expect(review()!.closest('dialog')!.contains(document.activeElement)).toBe(true);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches: open orders nobody could read passed over as if nothing waited.
+  it('are said to be unread when they are, and an order that only closes has no such line', async () => {
+    mockState.open = 'unread';
+    render(CANCELS);
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    expect(line()?.textContent).toBe('Your open orders can’t be read now');
+    await press(button(review()!, 'Back'));
+    mockState.held = [{ ...LONG, side: 'short' }];
+    render(CANCELS);
+    await press(button(ticket(), 'Review long'));
+    expect(review()).not.toBeNull();
+    expect(line()).toBeNull();
+  });
+
+  // Catches: an order that was just placed counted as one that already waited, beside its own answer.
+  it('never count the order itself once it is sent', async () => {
+    run.mockResolvedValue({ kind: 'unknown', clientOrderId: '0x0e17', nonce: null });
+    render(CANCELS);
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    await press(button(review()!, 'Open long'));
+    mockState.open = [waits('0x0e17')];
+    render(CANCELS);
+    expect(review()).not.toBeNull();
+    expect(line()).toBeNull();
   });
 });
