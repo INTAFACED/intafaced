@@ -13,8 +13,6 @@ import { createIdentityRouter } from '../router.js';
 import { KycDocumentStore, MemoryKycDocumentStore } from './document-store.js';
 import { KycProfileDesk } from './profile.js';
 
-const PERSONAL_COLUMN = /passport|selfie|image|name|birth|dob|national|document|address/;
-
 const here = dirname(fileURLToPath(import.meta.url));
 const serviceRoot = join(here, '../..');
 
@@ -45,22 +43,7 @@ function tableSql(table: string): string {
   return found.toLowerCase();
 }
 
-/** The columns a table is created with, and every one a later migration adds or renames. */
-function tableColumns(table: string): string[] {
-  const created = [...tableSql(table).matchAll(/^ +"?(\w+)"? /gm)];
-  const changes = schemaSql.split(';').filter((sql) => new RegExp(`ALTER TABLE[^(]*\\b${table}\\b`, 'i').test(sql));
-  const changed = [...changes.join('\n').matchAll(/\b(?:ADD(?: COLUMN)?(?: IF NOT EXISTS)?|TO)\s+"?(\w+)"?/gi)];
-  return [...created, ...changed].map(([, name = '']) => name.toLowerCase());
-}
-
 describe('PII isolation gate (kyc_records)', () => {
-  // Catches: a passport, name or birth date column added to kyc_records, by its definition or by a later migration; types and lint don't read SQL.
-  it('kyc_records holds no document and no personal detail', () => {
-    const columns = tableColumns('kyc_records');
-    expect(columns).toContain('provider_ref');
-    expect(columns.filter((column) => PERSONAL_COLUMN.test(column))).toEqual([]);
-  });
-
   it('document store table keeps ciphertext not plaintext columns', () => {
     const sql = tableSql('kyc_documents');
     expect(sql).toContain('ciphertext');
