@@ -97,12 +97,13 @@ export function useActivityReading({
   const venueAccount = useMemo(() => createVenueAccountApi(api), [api]);
   const converts = useMemo(() => venueConvertApi(api), [api]);
   const venue = useVenueApi();
+  const venueOn = status !== null;
   const venueName = status?.venue.displayName ?? '';
 
   const wallet = useWalletTransfers(owner, chainId, READ_EVERY_MS);
   const venueRead = usePolled(
     async (signal) => {
-      if (!owner) return null;
+      if (!owner || !venueOn) return null;
       const [fills, deposits, arrivals, withdrawals, conversions, orders, funding] = await Promise.all([
         answered(venue.fills(owner, ALL_FILLS_SINCE, signal), signal),
         answered(venueAccount.deposits(owner, signal), signal),
@@ -141,7 +142,7 @@ export function useActivityReading({
         },
       };
     },
-    `activity:venue:${owner ?? 'none'}:${includeOrders ? 'orders' : 'records'}`,
+    `activity:venue:${(venueOn && owner) || 'none'}:${includeOrders ? 'orders' : 'records'}`,
     READ_EVERY_MS,
   );
   const bank = useActivity({
@@ -164,20 +165,22 @@ export function useActivityReading({
   const partner = useMemo(() => partnerLines(partnerItems ?? []), [partnerItems]);
 
   const walletPart: Part = owner ? walletPartOf(wallet.networks, walletRows, t) : { state: 'off' };
-  const venuePart: Part = owner
-    ? partOf(venueRead, (read) => ({
-        lines: venueRows,
-        missing: read.missing,
-        note: [
-          t('Venue read', { name: venueName, time: readTime(read.asOf) }),
-          read.depositsOffered ? null : t('Venue no deposit list', { name: venueName }),
-          read.arrivals ? null : t('Venue transfers unread', { name: venueName }),
-          read.withdrawals ? null : t('Venue withdrawals unread', { name: venueName }),
-        ]
-          .filter((sentence) => sentence !== null)
-          .join(' '),
-      }))
-    : { state: 'off' };
+  const venuePart: Part = !owner
+    ? { state: 'off' }
+    : !venueOn
+      ? { state: 'unread' }
+      : partOf(venueRead, (read) => ({
+          lines: venueRows,
+          missing: read.missing,
+          note: [
+            t('Venue read', { name: venueName, time: readTime(read.asOf) }),
+            read.depositsOffered ? null : t('Venue no deposit list', { name: venueName }),
+            read.arrivals ? null : t('Venue transfers unread', { name: venueName }),
+            read.withdrawals ? null : t('Venue withdrawals unread', { name: venueName }),
+          ]
+            .filter((sentence) => sentence !== null)
+            .join(' '),
+        }));
   const partnerPart: Part =
     bank.status === 'loading'
       ? { state: 'reading' }
