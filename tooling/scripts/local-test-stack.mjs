@@ -2553,10 +2553,14 @@ async function cmdSwitch(flags) {
   const sites = [...(on('customer') ? [customerPart()] : []), ...(on('invitation') ? [invitationPart()] : [])];
   const all = [...sides, ...services.map((p) => ({ ...p, after: [...p.after, ...sides.map((s) => s.name)] })), ...sites];
   const moved = all.filter((p) => !ownedAlive(procs[p.name]) || restartReason(procs[p.name], p.extra.build, p.extra.settings));
-  if (!moved.length) return say('  switch: nothing that runs has changed, so nothing restarts');
+  // A service this version no longer has may not go on writing beside it.
+  const gone = Object.entries(procs).filter(
+    ([name, rec]) => !all.some((p) => p.name === name) && ownedAlive(rec) && rec.argv.some((a) => /\/(services|crates)\/svc-/.test(a)),
+  );
+  if (!moved.length && !gone.length) return say('  switch: nothing that runs has changed, so nothing restarts');
   // Edge always goes too, and first: it stops only once everything it passed on is answered.
   const parts = all.filter((p) => moved.includes(p) || p.name === 'edge');
-  say(`  switch: ${parts.map((p) => p.name).join(', ')}`);
+  say(`  switch: ${parts.map((p) => p.name).join(', ')}${gone.length ? `; ends: ${gone.map(([name]) => name).join(', ')}` : ''}`);
   ensurePostgres(secrets);
   ensureStreams();
   const behind = schemasBehind(
@@ -2588,6 +2592,7 @@ async function cmdSwitch(flags) {
         await sleep(300);
       },
       migrate: async () => {
+        await Promise.all(gone.map(([name, rec]) => stopProc(name, rec)));
         if (behind.length) await migrate(secrets, behind);
         if (identityPart) writeFounderPinStamp(STATE, identityPart.env);
       },
