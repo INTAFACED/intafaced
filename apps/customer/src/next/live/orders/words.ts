@@ -33,6 +33,13 @@ export const MOVE_UNFINISHED = 'next.move_unfinished';
 
 export const coinOf = (market: string): string => market.replace(/-PERP$/, '').replace(/^[a-z0-9]+:/, '');
 
+/** Said of an entry on the far side of the price: it can't wait there. Null when it can, or when it is the price itself. */
+export function passedWords(side: 'long' | 'short', entry: string, now: string): string | null {
+  const [asked, at] = [dec(entry), dec(now)];
+  if (asked === null || at === null || (side === 'long' ? asked <= at : asked >= at)) return null;
+  return `${shown(entry)} is ${side === 'long' ? 'above' : 'below'} the price, so this ${side === 'long' ? 'buys' : 'sells'} at once, at about ${shown(now)}. It doesn’t wait for ${shown(entry)}.`;
+}
+
 const said = (words: string): string => {
   const text = words.trim();
   if (!text) return 'Nothing was sent.';

@@ -12,7 +12,7 @@ import { compare, dec, sub, ZERO, type Scaled } from './amounts';
 import { positionIn, type Facts } from './facts';
 import { pastHalf, same, type Plan } from './plan';
 import type { Turned } from './plans';
-import { leverageFor, standing } from './rules';
+import { leverageFor, PASSED, standing } from './rules';
 import { cents, coinOf, shown } from './words';
 
 /** After this long a review is a first look again. */
@@ -95,11 +95,12 @@ function pricesMoved({ plan: before }: Judged['made'], { plan: now }: Judged['ma
   return lines;
 }
 
-/** A warning that wasn't there. Its own words may hold figures that follow the price, so its code tells whether it is new. */
+/** A warning that wasn't there. Its own words may hold figures that follow the price, so its code tells whether it is new. An order that
+ * waited for a price and gets it, or a better one, does what was asked: that is no warning to stop for. */
 function newWarnings({ plan: before }: Judged['made'], { plan: now }: Judged['made']): string[] {
   const warns = ({ preview }: Plan) =>
     preview.problems
-      .filter((one) => one.weight === 'warns')
+      .filter((one) => one.weight === 'warns' && !('code' in one && one.code === PASSED))
       .map((one) => ({ id: 'code' in one ? String(one.code) : one.words, words: one.words }));
   const known = new Set(warns(before).map((one) => one.id));
   return warns(now).flatMap((one) => (known.has(one.id) ? [] : [one.words]));

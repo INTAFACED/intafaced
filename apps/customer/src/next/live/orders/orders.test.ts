@@ -721,6 +721,25 @@ describe('what a review may not become', () => {
     expect(w.state.submits).toBe(0);
   });
 
+  // Catches: an entry on the far side of the price reviewed as an order that waits there, or one that waited refused because its price came.
+  it('says that a limit past the price goes through at once, and still sends one whose price came since the review', async () => {
+    const w = world();
+    const tab = w.tab();
+    const limit = (price: string) => buy({ kind: 'limit', price });
+    const passed = await reviewed(tab, limit('3100'));
+    expect(passed.preview.problems).toMatchObject([
+      {
+        field: 'price',
+        weight: 'warns',
+        words: '3,100 is above the price, so this buys at once, at about 3,000. It doesn’t wait for 3,100.',
+      },
+    ]);
+    const waits = await reviewed(tab, limit('2990'));
+    expect(waits.preview.problems).toEqual([]);
+    w.state.ask = '2989';
+    expect(await tab.send(waits)).toMatchObject({ result: 'accepted' });
+  });
+
   it('is never a market order on a price older than fifteen seconds', async () => {
     const w = world();
     w.state.askAt = 16_000;
