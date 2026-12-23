@@ -725,7 +725,7 @@ fn the_service_doors_list_and_get_for_a_reader_and_refuse_unknown_and_unpublishe
     let get = |asset: &str| {
         s2s_call(
             &d,
-            "svc-pay",
+            "svc-trade",
             "/trpc/assetsGet",
             &Json::obj([("assetId", Json::str(asset))]),
         )

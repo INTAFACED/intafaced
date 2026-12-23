@@ -369,7 +369,7 @@ describe('maintenance mode holds console writes', () => {
     return fetchMock;
   }
 
-  it.each(['/api/console-mode', '/api/ledger-freeze', '/api/kill-switch', '/api/pay-halts', '/api/trade-ops/kill-switch', '/api/accounts'])(
+  it.each(['/api/console-mode', '/api/ledger-freeze', '/api/kill-switch', '/api/trade-ops/kill-switch', '/api/accounts'])(
     'keeps %s open while the mode is on, without reading it',
     async (path) => {
       const fetchMock = upstream(() => mode(true));

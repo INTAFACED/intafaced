@@ -551,8 +551,6 @@ test(`${J} #4 looks at an asset with no published price: it reads "No price publ
 });
 
 const RETIRED = 'TESTRETIRED';
-/** The places after the point a decimal string is written with, trailing zeros not counted. */
-const places = (value) => (String(value).split('.')[1] ?? '').replace(/0+$/, '').length;
 test(`${J} #5 opens the asset and network list: the same asset rows and precision the venue deposit and the venue withdrawal use, and a retired asset stays listed with its history`, async ({
   page,
   stepPicture,
@@ -584,7 +582,6 @@ test(`${J} #5 opens the asset and network list: the same asset rows and precisio
   };
   const { assets: listed } = await read('assets.list');
   const withdrawable = await read('ramps.destinations.networks');
-  const deposits = await read('deposits.assets');
   const row = (id) => listed.find((asset) => asset.assetId === id);
   const door = (await customer.get('/api/v1/venue/status')).body;
   const venueRoute = door?.enabled && door.available ? (door.deposit ?? null) : null;
@@ -604,21 +601,11 @@ test(`${J} #5 opens the asset and network list: the same asset rows and precisio
         defaultNetworkId,
       })),
   );
-  // Deposit offers only pairs the list allows for deposits; the retired asset takes none.
-  expect(deposits.assets.length).toBeGreaterThan(0);
-  for (const asset of deposits.assets) {
-    expect(row(asset.assetId)).toMatchObject({ state: 'active', allowedActions: expect.arrayContaining(['deposit']) });
-    // Deposit's precision for the asset is the list's own, exactly.
-    expect(asset.precision, `Deposit's precision for ${asset.assetId}`).toBe(row(asset.assetId).precision);
-    for (const network of asset.networks) {
-      expect(row(asset.assetId).networks.map((n) => n.networkId)).toContain(network.id);
-      // Deposit's figure for the pair, its minimum, is written at the list's precision for that asset, never finer.
-      expect(places(network.minimumDeposit), `${asset.assetId} on ${network.id}: minimum ${network.minimumDeposit}`).toBeLessThanOrEqual(
-        row(asset.assetId).precision,
-      );
-    }
-  }
-  expect(deposits.assets.map((asset) => asset.assetId)).not.toContain(RETIRED);
+  // INTAFACED holds no customer money, so it offers no deposit of its own: the bank refuses that list by its typed name
+  // and invents no coin, address or minimum. Money comes in at the venue, checked below against the same list.
+  const ownDeposits = await customer.get('/api/bank/trpc/deposits.assets');
+  expect(ownDeposits.status, JSON.stringify(ownDeposits.body).slice(0, 300)).toBe(412);
+  expect(ownDeposits.body.error.data.cause.code).toBe('bank.deposit_custody_unset');
   expect(row(RETIRED)).toMatchObject({ state: 'retired', allowedActions: [] });
 
   // The list: from Assets, Move money opens at Supported assets and networks, in place at /uc/assets (beta blueprint fold,

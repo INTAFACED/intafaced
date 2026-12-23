@@ -1,6 +1,5 @@
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { MerchantAccountControls, MerchantControlError } from './merchant-account-controls.js';
-import type { MerchantStateService } from './merchant-state-service.js';
 import {
   PAY_ACCOUNT_CONTROLS_GET_STATE,
   PAY_ACCOUNT_CONTROLS_HISTORY,
@@ -27,7 +26,7 @@ async function mapped<T>(fn: () => Promise<T>): Promise<T> {
     throw error;
   }
 }
-export function createMerchantStateRouter(_state: MerchantStateService, controls?: MerchantAccountControls) {
+export function createMerchantStateRouter(controls?: MerchantAccountControls) {
   const available = () => {
     if (!controls) throw new MerchantControlError('authority.unavailable');
     return controls;

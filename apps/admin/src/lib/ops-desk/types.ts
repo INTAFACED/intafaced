@@ -48,13 +48,7 @@ export interface ReadSpec {
 }
 
 export type RowAction =
-  | 'p2p.dispute.escalate'
-  | 'p2p.dispute.sign'
-  | 'identity.kyc_document.open'
-  | 'identity.kyc_selfie.decide'
-  | 'identity.kyc.approve'
-  | 'pay.deposit_address'
-  | 'pay.deposit_travel_rule';
+  'p2p.dispute.escalate' | 'p2p.dispute.sign' | 'identity.kyc_document.open' | 'identity.kyc_selfie.decide' | 'identity.kyc.approve';
 
 export type SectionAction = 'bank.card.status' | 'bank.customer.balances';
 

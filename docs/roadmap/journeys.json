@@ -750,7 +750,6 @@
       { "n": 4, "money": false },
       { "n": 5, "money": false },
       { "n": 6, "money": false },
-      { "n": 7, "money": true },
       { "n": 8, "money": false }
     ]
   },
