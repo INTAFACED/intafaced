@@ -52,7 +52,7 @@ test('Withdraw takes the fast way: TEST 100 of 1,000 USDC, with its network, fee
     arrivalSeconds: 10,
     ...over,
   });
-  const ways = [way(CHAIN_ID, 'TEST chain', { openingFee: '1' }), way(84_532, 'Base Sepolia', { networkFee: '0.3' })];
+  const ways = [way(CHAIN_ID, 'TEST chain', { openingFee: '1' }), way(421_614, 'Arbitrum Sepolia', { networkFee: '0.3' })];
   await switches({ fastWithdrawals: ways });
 
   const wallet = await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey, rpcUrl: testChain().gateUrl });
@@ -82,7 +82,7 @@ test('Withdraw takes the fast way: TEST 100 of 1,000 USDC, with its network, fee
   }
   await picture('the fast way before signing');
   await sheet.getByRole('button', { name: 'TEST chain', exact: true }).click();
-  const other = page.locator('[data-way="84532"]').getByRole('button');
+  const other = page.locator('[data-way="421614"]').getByRole('button');
   await expect(other).toBeVisible();
   await picture('the networks to choose from');
   await other.click();
@@ -98,7 +98,7 @@ test('Withdraw takes the fast way: TEST 100 of 1,000 USDC, with its network, fee
   const receipt = page.getByTestId('move-receipt');
   await expect(receipt).toContainText('Left your trading account, on its way', { timeout: 30_000 });
   await expect(receipt).toHaveAttribute('data-status', 'waiting');
-  await expect(receipt).toContainText('Base Sepolia');
+  await expect(receipt).toContainText('Arbitrum Sepolia');
   await picture('on its way');
   expect(wallet.requests.length - asked, 'the wallet signs once').toBe(1);
   const freeAfter = (await venueRecord(owner, '/balances')).value.find((b) => b.asset === 'USDC').free;
