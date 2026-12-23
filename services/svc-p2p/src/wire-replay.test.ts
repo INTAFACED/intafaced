@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import type { AnyRouter } from '@trpc/server';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,6 +63,7 @@ const INTERNAL = 'a-p2p-wire-replay-internal-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const ID = '22222222-2222-4222-8222-222222222222';
 const SESSION = '33333333-3333-4333-8333-333333333333';
+const FIXED_IDS = new Set([USER, ID, SESSION]);
 
 const BASE_ENV: NodeJS.ProcessEnv = {
   APP_ENV: 'test',
@@ -392,718 +394,50 @@ function sampleInput(proc: Proc): unknown {
   }
 }
 
-const EXPECTED_CALLER_GROUPS: ReadonlyArray<[Record<string, unknown>, readonly string[]]> = [
-  [
-    { caller: 'scope', type: 'mutation' },
-    [
-      'chat.messages.send',
-      'contacts.block',
-      'contacts.follow',
-      'contacts.unblock',
-      'contacts.unfollow',
-      'data.erase',
-      'disputes.appendEvidence',
-      'disputes.contractRuling',
-      'disputes.escalate',
-      'disputes.open',
-      'disputes.resolve',
-      'instruments.create',
-      'instruments.methods.register',
-      'instruments.methods.setEnabled',
-      'instruments.remove',
-      'instruments.reveal',
-      'instruments.revealMasked',
-      'instruments.update',
-      'merchants.acceptAdvertiserTerms',
-      'merchants.decide',
-      'merchants.setPresence',
-      'merchants.submitApplication',
-      'merchants.withdraw',
-      'offers.bulk',
-      'offers.close',
-      'offers.create',
-      'offers.pause',
-      'offers.relist',
-      'offers.resume',
-      'offers.setVisibility',
-      'offers.shareLinks.create',
-      'offers.shareLinks.revoke',
-      'offers.update',
-      'reputation.appeal',
-      'reputation.decideAppeal',
-      'reviews.edit',
-      'reviews.leave',
-      'reviews.moderate',
-      'reviews.reply',
-      'rfq.accept',
-      'rfq.allocate',
-      'rfq.expire',
-      'rfq.giveUp',
-      'rfq.quote',
-      'trades.attachContractDeal',
-      'trades.cancel',
-      'trades.confirmReceived',
-      'trades.lockQuote',
-      'trades.markFiatSent',
-      'trades.receipt',
-      'trades.remind',
-      'trades.reportMismatch',
-      'trades.reportSensitiveRemark',
-      'trades.requestCancel',
-      'trades.syncContractDeal',
-      'trades.take',
-      'trades.validatePayment',
-    ],
-  ],
-  [
-    { caller: 'scope', type: 'query' },
-    [
-      'access.eligibility',
-      'access.limits',
-      'chat.messages.list',
-      'chat.unread',
-      'contacts.list',
-      'data.export',
-      'disputes.backlog',
-      'disputes.get',
-      'disputes.list',
-      'disputes.mine',
-      'disputes.remarkCases',
-      'instruments.accessLog',
-      'instruments.list',
-      'instruments.methods.list',
-      'instruments.removalImpact',
-      'limits.securityChange',
-      'limits.verification',
-      'merchants.advertiserTerms',
-      'merchants.apiAccess',
-      'merchants.history',
-      'merchants.me',
-      'merchants.myOfferCeiling',
-      'merchants.offerLimits',
-      'merchants.postingEligibility',
-      'merchants.presence',
-      'merchants.stats',
-      'merchants.todos',
-      'offers.editQuota',
-      'offers.get',
-      'offers.list',
-      'offers.mine',
-      'offers.page',
-      'offers.shareLinks.list',
-      'ops.counts',
-      'ops.disputeRate24h',
-      'ops.lateSettlements',
-      'ops.offers',
-      'ops.trades',
-      'reputation.get',
-      'reputation.myAppeal',
-      'reviews.forTrade',
-      'reviews.list',
-      'rfq.get',
-      'trades.contractEscrow',
-      'trades.export',
-      'trades.get',
-      'trades.list',
-      'trades.page',
-      'trades.paymentInstrument',
-      'trades.quote',
-      'trades.releaseStepUpWindow',
-      'trades.remarkCase',
-      'trades.stepUpWindow',
-    ],
-  ],
-  [{ caller: 'public', type: 'query' }, ['fees.schedule', 'fiat.list', 'health']],
-];
+type Samples = { readonly sample: string; readonly 'sample-nulls': string };
 
-const PROFILES: Record<string, Record<string, string>> = {
-  P0: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-    '404:p2p.trade_not_found': 'all|customer',
-  },
-  P1: {
-    '200:OK': 'all|customer|wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-  },
-  P2: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '404:p2p.trade_not_found': 'all|customer',
-  },
-  P3: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-    '404:p2p.offer_not_found': 'all|customer',
-  },
-  P4: {
-    '200:OK': 'all|customer',
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-  },
-  P5: {
-    '200:OK': 'all|customer',
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-  },
-  P6: {
-    '400:BAD_REQUEST': 'all|customer|wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-  },
-  P7: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-    '404:p2p.instrument_not_found': 'all|customer',
-  },
-  P8: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '412:p2p.offer_list_limit_unset': 'all|customer',
-  },
-  P9: { '200:OK': 'all|anon|customer|customer-KP|customer-US|forged|no-scope|wt:all' },
-  P10: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '404:p2p.trade_not_found': 'all',
-    '412:p2p.moderation_unreachable': 'customer',
-  },
-  P11: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-    '412:p2p.instrument_kms_required': 'all|customer',
-  },
-  P12: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:scope.denied(admin:compliance)': 'customer|customer-KP|customer-US|no-scope',
-    '412:action_approval.missing': 'all',
-  },
-  P13: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '404:p2p.instrument_not_found': 'all|customer',
-  },
-  P14: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-    '412:p2p.config_unset': 'all|customer',
-  },
-  P15: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '404:p2p.offer_not_found': 'all|customer',
-  },
-  P16: {
-    '200:OK': 'all|wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:scope.denied(admin:compliance)': 'customer|customer-KP|customer-US|no-scope',
-  },
-  P17: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-    '404:p2p.rfq_not_found': 'all|customer',
-  },
-  P18: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '412:p2p.trade_list_limit_unset': 'all|customer',
-  },
-  P19: {
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '412:p2p.config_unset': 'all|customer|wt:all',
-  },
-  P20: {
-    '400:BAD_REQUEST': 'wt:all',
-    '400:p2p.review_not_eligible': 'all|customer',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-  },
-  P21: {
-    '200:json': 'svc-identity',
-    '400:p2p.closure_check_input': 'wt:svc-identity',
-    '401:p2p.unauthenticated': 'all|anon|customer|customer-KP|customer-US|forged|no-scope|wt:all',
-    '403:p2p.closure_check_forbidden': 'svc-edge|svc-notify|svc-ops',
-  },
-  P22: {
-    '200:OK': 'all|customer|customer-KP|customer-US|wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:scope.denied(p2p:read)': 'no-scope',
-  },
-  P23: {
-    '200:OK': 'all|customer|wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-  },
-  P24: {
-    '200:OK': 'all|wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '412:p2p.moderation_unreachable': 'customer',
-  },
-  P25: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '404:p2p.dispute_not_found': 'all',
-    '412:p2p.moderation_unreachable': 'customer',
-  },
-  P26: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '412:p2p.dispute_list_limit_unset': 'all',
-    '412:p2p.moderation_unreachable': 'customer',
-  },
-  P27: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '412:p2p.dispute_list_limit_unset': 'all|customer',
-  },
-  P28: {
-    '200:OK': 'all',
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '412:p2p.moderation_unreachable': 'customer',
-  },
-  P29: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '412:p2p.access_log_limit_unset': 'all|customer',
-  },
-  P30: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '412:p2p.instrument_list_limit_unset': 'all|customer',
-  },
-  P31: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '412:p2p.method_schema_list_limit_unset': 'all|customer',
-  },
-  P32: {
-    '400:BAD_REQUEST': 'wt:all',
-    '400:p2p.instrument_schema_invalid': 'all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:scope.denied(admin:compliance)': 'customer|customer-KP|customer-US|no-scope',
-  },
-  P33: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:auth.step_up_required': 'all|customer',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-  },
-  P34: {
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '412:p2p.security_change_lock_unset': 'all|customer|wt:all',
-  },
-  P35: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:scope.denied(admin:compliance)': 'customer|customer-KP|customer-US|no-scope',
-    '412:p2p.merchant_history_limit_unset': 'all',
-  },
-  P36: {
-    '400:p2p.merchant_ineligible': 'all|customer|wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-  },
-  P37: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-    '404:p2p.merchant_not_found': 'all|customer',
-  },
-  P38: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:scope.denied(admin:compliance)': 'customer|customer-KP|customer-US|no-scope',
-    '412:p2p.late_settlements_list_limit_unset': 'all',
-  },
-  P39: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:scope.denied(admin:compliance)': 'customer|customer-KP|customer-US|no-scope',
-    '412:p2p.ops_offers_limit_unset': 'all',
-  },
-  P40: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:scope.denied(admin:compliance)': 'customer|customer-KP|customer-US|no-scope',
-    '412:p2p.ops_trades_limit_unset': 'all',
-  },
-  P41: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:scope.denied(admin:compliance)': 'customer|customer-KP|customer-US|no-scope',
-    '404:p2p.appeal_not_found': 'all',
-  },
-  P42: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '412:p2p.review_list_limit_unset': 'all|customer',
-  },
-  P43: {
-    '400:BAD_REQUEST': 'wt:all',
-    '400:p2p.review_not_eligible': 'all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '412:p2p.moderation_unreachable': 'customer',
-  },
-  P44: {
-    '400:BAD_REQUEST': 'wt:all',
-    '400:p2p.rfq_allocation_refused': 'all|customer',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-  },
-  P45: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '404:p2p.rfq_not_found': 'all|customer',
-  },
-  P46: {
-    '400:BAD_REQUEST': 'wt:all',
-    '400:p2p.rfq_give_up_refused': 'all|customer',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-  },
-  P47: {
-    '400:BAD_REQUEST': 'wt:all',
-    '400:p2p.rfq_invalid_price': 'all|customer',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-  },
-  P48: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '412:p2p.config_unset': 'all|customer',
-  },
-  P49: {
-    '400:BAD_REQUEST': 'all|customer|wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-  },
-  P50: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-    '412:p2p.contact_unverifiable': 'all|customer',
-  },
-  P51: { '412:p2p.fee_bps_unset': 'all|anon|customer|customer-KP|customer-US|forged|no-scope|wt:all' },
-  P52: {
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-    '412:p2p.verification_limits_unset': 'all|customer|wt:all',
-  },
-  P53: {
-    '400:BAD_REQUEST': 'wt:all',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:write)': 'no-scope',
-    '409:p2p.terms_version_stale': 'all|customer',
-  },
-  P54: {
-    '400:BAD_REQUEST': 'wt:all',
-    '400:p2p.export_range_invalid': 'all|customer',
-    '401:UNAUTHORIZED': 'anon|forged',
-    '403:denied.region_blocked': 'customer-KP|customer-US',
-    '403:scope.denied(p2p:read)': 'no-scope',
-  },
-};
-
-const DOORS: Record<string, readonly string[]> = {
-  P0: [
-    'boot disputes.appendEvidence',
-    'boot disputes.open',
-    'boot reviews.leave',
-    'boot trades.attachContractDeal',
-    'boot trades.cancel',
-    'boot trades.confirmReceived',
-    'boot trades.markFiatSent',
-    'boot trades.remind',
-    'boot trades.reportMismatch',
-    'boot trades.reportSensitiveRemark',
-    'boot trades.requestCancel',
-    'boot trades.syncContractDeal',
-    'boot trades.validatePayment',
-    'stack disputes.appendEvidence',
-    'stack disputes.open',
-    'stack reputation.appeal',
-    'stack reviews.leave',
-    'stack trades.attachContractDeal',
-    'stack trades.cancel',
-    'stack trades.confirmReceived',
-    'stack trades.markFiatSent',
-    'stack trades.remind',
-    'stack trades.reportMismatch',
-    'stack trades.reportSensitiveRemark',
-    'stack trades.requestCancel',
-    'stack trades.syncContractDeal',
-    'stack trades.validatePayment',
-  ],
-  P1: [
-    'boot contacts.list',
-    'boot data.export',
-    'boot merchants.apiAccess',
-    'boot merchants.me',
-    'boot merchants.myOfferCeiling',
-    'boot merchants.offerLimits',
-    'boot merchants.presence',
-    'boot merchants.stats',
-    'boot reputation.myAppeal',
-    'boot trades.releaseStepUpWindow',
-    'boot trades.stepUpWindow',
-    'stack access.limits',
-    'stack contacts.list',
-    'stack data.export',
-    'stack limits.verification',
-    'stack merchants.advertiserTerms',
-    'stack merchants.apiAccess',
-    'stack merchants.me',
-    'stack merchants.myOfferCeiling',
-    'stack merchants.offerLimits',
-    'stack merchants.presence',
-    'stack merchants.stats',
-    'stack offers.editQuota',
-    'stack reputation.myAppeal',
-    'stack trades.releaseStepUpWindow',
-    'stack trades.stepUpWindow',
-  ],
-  P2: [
-    'boot chat.messages.list',
-    'boot chat.messages.send',
-    'boot chat.unread',
-    'boot disputes.get',
-    'boot reviews.forTrade',
-    'boot trades.get',
-    'boot trades.remarkCase',
-    'stack chat.messages.list',
-    'stack chat.messages.send',
-    'stack chat.unread',
-    'stack disputes.get',
-    'stack reviews.forTrade',
-    'stack trades.get',
-    'stack trades.receipt',
-    'stack trades.remarkCase',
-  ],
-  P3: [
-    'boot offers.close',
-    'boot offers.pause',
-    'boot offers.resume',
-    'boot offers.setVisibility',
-    'boot offers.shareLinks.revoke',
-    'stack offers.close',
-    'stack offers.pause',
-    'stack offers.resume',
-    'stack offers.setVisibility',
-    'stack offers.shareLinks.create',
-    'stack offers.shareLinks.revoke',
-  ],
-  P4: [
-    'boot contacts.block',
-    'boot contacts.follow',
-    'boot contacts.unblock',
-    'boot contacts.unfollow',
-    'boot merchants.setPresence',
-    'stack contacts.block',
-    'stack contacts.follow',
-    'stack contacts.unblock',
-    'stack contacts.unfollow',
-    'stack merchants.setPresence',
-  ],
-  P5: [
-    'boot merchants.postingEligibility',
-    'boot merchants.todos',
-    'boot reputation.get',
-    'boot trades.contractEscrow',
-    'stack merchants.postingEligibility',
-    'stack merchants.todos',
-    'stack reputation.get',
-    'stack trades.contractEscrow',
-  ],
-  P6: [
-    'boot offers.bulk',
-    'boot offers.create',
-    'boot offers.update',
-    'boot trades.lockQuote',
-    'stack offers.bulk',
-    'stack offers.create',
-    'stack offers.update',
-    'stack trades.lockQuote',
-  ],
-  P7: [
-    'boot instruments.remove',
-    'boot instruments.reveal',
-    'boot instruments.revealMasked',
-    'stack instruments.remove',
-    'stack instruments.reveal',
-    'stack instruments.revealMasked',
-  ],
-  P8: ['boot offers.list', 'boot offers.mine', 'boot offers.page', 'stack offers.list', 'stack offers.mine', 'stack offers.page'],
-  P9: ['boot fiat.list', 'boot health', 'stack fees.schedule', 'stack fiat.list', 'stack health'],
-  P10: ['boot disputes.contractRuling', 'boot disputes.resolve', 'stack disputes.contractRuling', 'stack disputes.resolve'],
-  P11: ['boot instruments.create', 'boot offers.relist', 'stack instruments.create', 'stack offers.relist'],
-  P12: ['boot instruments.methods.setEnabled', 'boot merchants.decide', 'stack instruments.methods.setEnabled', 'stack merchants.decide'],
-  P13: [
-    'boot instruments.removalImpact',
-    'boot trades.paymentInstrument',
-    'stack instruments.removalImpact',
-    'stack trades.paymentInstrument',
-  ],
-  P14: ['boot merchants.acceptAdvertiserTerms', 'boot offers.shareLinks.create', 'boot reputation.appeal', 'boot reviews.edit'],
-  P15: ['boot offers.get', 'boot offers.shareLinks.list', 'stack offers.get', 'stack offers.shareLinks.list'],
-  P16: ['boot ops.counts', 'boot ops.disputeRate24h', 'stack ops.counts', 'stack ops.disputeRate24h'],
-  P17: ['boot rfq.accept', 'boot rfq.expire', 'stack rfq.accept', 'stack rfq.expire'],
-  P18: ['boot trades.list', 'boot trades.page', 'stack trades.list', 'stack trades.page'],
-  P19: ['boot access.limits', 'boot merchants.advertiserTerms', 'boot offers.editQuota'],
-  P20: ['boot reviews.reply', 'stack reviews.edit', 'stack reviews.reply'],
-  P21: ['boot POST /internal/closure-check', 'stack POST /internal/closure-check'],
-  P22: ['boot access.eligibility', 'stack access.eligibility'],
-  P23: ['boot data.erase', 'stack data.erase'],
-  P24: ['boot disputes.backlog', 'stack disputes.backlog'],
-  P25: ['boot disputes.escalate', 'stack disputes.escalate'],
-  P26: ['boot disputes.list', 'stack disputes.list'],
-  P27: ['boot disputes.mine', 'stack disputes.mine'],
-  P28: ['boot disputes.remarkCases', 'stack disputes.remarkCases'],
-  P29: ['boot instruments.accessLog', 'stack instruments.accessLog'],
-  P30: ['boot instruments.list', 'stack instruments.list'],
-  P31: ['boot instruments.methods.list', 'stack instruments.methods.list'],
-  P32: ['boot instruments.methods.register', 'stack instruments.methods.register'],
-  P33: ['boot instruments.update', 'stack instruments.update'],
-  P34: ['boot limits.securityChange', 'stack limits.securityChange'],
-  P35: ['boot merchants.history', 'stack merchants.history'],
-  P36: ['boot merchants.submitApplication', 'stack merchants.submitApplication'],
-  P37: ['boot merchants.withdraw', 'stack merchants.withdraw'],
-  P38: ['boot ops.lateSettlements', 'stack ops.lateSettlements'],
-  P39: ['boot ops.offers', 'stack ops.offers'],
-  P40: ['boot ops.trades', 'stack ops.trades'],
-  P41: ['boot reputation.decideAppeal', 'stack reputation.decideAppeal'],
-  P42: ['boot reviews.list', 'stack reviews.list'],
-  P43: ['boot reviews.moderate', 'stack reviews.moderate'],
-  P44: ['boot rfq.allocate', 'stack rfq.allocate'],
-  P45: ['boot rfq.get', 'stack rfq.get'],
-  P46: ['boot rfq.giveUp', 'stack rfq.giveUp'],
-  P47: ['boot rfq.quote', 'stack rfq.quote'],
-  P48: ['boot trades.export', 'boot trades.receipt'],
-  P49: ['boot trades.quote', 'stack trades.quote'],
-  P50: ['boot trades.take', 'stack trades.take'],
-  P51: ['boot fees.schedule'],
-  P52: ['boot limits.verification'],
-  P53: ['stack merchants.acceptAdvertiserTerms'],
-  P54: ['stack trades.export'],
-};
-
-function sigOf(status: number, body: string): string {
-  if (!body) return `${status}:empty`;
-  let b: Record<string, unknown>;
-  try {
-    b = JSON.parse(body) as Record<string, unknown>;
-  } catch {
-    return `${status}:raw`;
-  }
-  if (b && typeof b === 'object' && !Array.isArray(b)) {
-    if (b.error && typeof b.error === 'object') {
-      const err = b.error as {
-        code?: unknown;
-        message?: string;
-        data?: { code?: unknown; intafacedCode?: unknown; cause?: { code?: unknown } };
-      };
-      const code = err.data?.cause?.code ?? err.data?.intafacedCode ?? err.data?.code ?? err.code;
-      const scope = /Scope "([^"]+)" is required/.exec(String(err.message ?? ''));
-      return scope ? `${status}:${String(code)}(${scope[1]})` : `${status}:${String(code)}`;
-    }
-    if ('code' in b) return `${status}:${String(b.code)}`;
-    if (typeof b.error === 'string') return `${status}:${b.error}`;
-    if (b.reached && typeof b.reached === 'object') {
-      const r = b.reached as { method?: string };
-      const hdrs = Array.isArray(b.headers) ? (b.headers as string[]) : [];
-      return `${status}:proxied(${String(r.method)}${hdrs.includes('x-intafaced-principal') ? '+p' : ''})`;
-    }
-    if ('result' in b || 'ok' in b || 'ready' in b || 'status' in b) return `${status}:OK`;
-  }
-  return `${status}:json`;
+function nulls(valid: unknown): unknown {
+  return valid !== null && typeof valid === 'object' && !Array.isArray(valid)
+    ? Object.fromEntries(Object.keys(valid).map((k) => [k, null]))
+    : null;
 }
 
-function expandProfiles(): Record<string, Record<string, string>> {
-  const out: Record<string, Record<string, string>> = {};
-  for (const [pid, calls] of Object.entries(DOORS)) {
-    const row: Record<string, string> = {};
-    for (const [sig, keys] of Object.entries(PROFILES[pid]!)) for (const k of keys.split('|')) row[k] = sig;
-    for (const call of calls) out[call] = row;
-  }
-  return out;
+function samplesOf(valid: unknown): Samples {
+  return { sample: JSON.stringify(valid ?? null), 'sample-nulls': JSON.stringify(nulls(valid)) };
 }
 
-function expandCallers() {
-  return EXPECTED_CALLER_GROUPS.flatMap(([meta, paths]) => paths.map((path) => ({ path, ...meta }))).sort((a, b) =>
-    a.path.localeCompare(b.path),
-  );
+function inputs(samples: Samples): Array<[string, unknown]> {
+  return [
+    ['absent', undefined],
+    ['null', null],
+    ['wrong-type', 7],
+    ['empty', {}],
+    ['sample', JSON.parse(samples.sample)],
+    ['sample-nulls', JSON.parse(samples['sample-nulls'])],
+  ];
+}
+
+type Answer = { status: number; body: string };
+
+interface Golden {
+  readonly callers: unknown;
+  readonly inputs: Record<string, Samples>;
+  readonly answers: Record<string, Record<string, Answer>>;
+}
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const ISO_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g;
+
+function stable(body: string, ids: Map<string, string>): string {
+  return body
+    .replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"')
+    .replace(/"(nextCursor|cursor)":"(?:[^"\\]|\\.)*"/g, '"$1":"<cursor>"')
+    .replace(UUID, (id) => {
+      if (FIXED_IDS.has(id.toLowerCase())) return id;
+      if (!ids.has(id)) ids.set(id, `<uuid-${ids.size + 1}>`);
+      return ids.get(id)!;
+    })
+    .replace(ISO_TIME, '<time>');
 }
 
 async function send(
@@ -1112,81 +446,335 @@ async function send(
   url: string,
   payload: string | undefined,
   h: Record<string, string>,
-): Promise<string> {
+  ids: Map<string, string>,
+): Promise<Answer> {
   const res = await app.inject({
     method: method as 'GET',
     url,
     headers: payload === undefined ? h : { ...h, 'content-type': 'application/json' },
     ...(payload === undefined ? {} : { payload }),
   });
-  return sigOf(res.statusCode, res.body);
+  return { status: res.statusCode, body: stable(res.body, ids) };
 }
 
-async function replay() {
+async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
   const sql = db!.sql;
-  const answers: Record<string, Record<string, string>> = {};
+  const answers: Golden['answers'] = {};
+  const samples: Golden['inputs'] = {};
   let callers: unknown;
-  const allCaller = CALLERS.find(([n]) => n === 'all')![1];
   for (const [setup, env] of SETUPS) {
     await db!.truncateAll();
     const r = createReplayP2pRouter(sql, env);
     callers ??= procedureCallers(r as never);
     const anyRouter: AnyRouter = r;
     const procedures: Record<string, Proc> = anyRouter._def.procedures;
+    const ids = new Map<string, string>();
     const routes: Array<{ method: string; url: string }> = [];
     const app = await serve(sql, env, r, routes);
     try {
       for (const path of Object.keys(procedures).sort()) {
         const proc = procedures[path]!;
         if (proc._def.type === 'subscription') continue;
-        const valid = sampleInput(proc) ?? null;
+        samples[path] ??= recorded?.[path] ?? samplesOf(sampleInput(proc));
         const query = proc._def.type === 'query';
-        const mk = (input: unknown) => ({
+        const request = (input: unknown) => ({
           method: query ? 'GET' : 'POST',
           url: `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`,
           payload: query ? undefined : input === undefined ? '' : JSON.stringify(input),
         });
-        const row: Record<string, string> = {};
-        const v = mk(valid);
-        for (const [callerName, caller] of CALLERS) row[callerName] = await send(app, v.method, v.url, v.payload, headers(caller));
-        const w = mk(7);
-        row['wt:all'] = await send(app, w.method, w.url, w.payload, headers(allCaller));
-        answers[`${setup} ${path}`] = row;
+        const call = `${setup} ${path}`;
+        for (const [inputName, input] of inputs(samples[path]))
+          for (const [callerName, caller] of CALLERS) {
+            const { method, url, payload } = request(input);
+            (answers[call] ??= {})[`${inputName} ${callerName}`] = await send(app, method, url, payload, headers(caller), ids);
+          }
       }
       for (const route of [...routes].sort((a, b) => `${a.url} ${a.method}`.localeCompare(`${b.url} ${b.method}`))) {
         const name = `${route.method} ${route.url}`;
+        const call = `${setup} ${name}`;
         const url = route.url.replace(/:[A-Za-z]+/g, ID);
         const takesBody = route.method !== 'GET' && route.method !== 'DELETE';
-        const payload = takesBody ? JSON.stringify({ userId: USER, subAccountIds: [] }) : undefined;
-        const row: Record<string, string> = {};
-        for (const [callerName, caller] of CALLERS) row[callerName] = await send(app, route.method, url, payload, headers(caller));
-        for (const service of SERVICES)
-          row[service] = await send(app, route.method, url, payload, serviceAuthHeadersForBody(service, INTERNAL, payload ?? ''));
-        if (takesBody) {
-          const wp = JSON.stringify(7);
-          row['wt:all'] = await send(app, route.method, url, wp, headers(allCaller));
-          row['wt:svc-identity'] = await send(app, route.method, url, wp, serviceAuthHeadersForBody('svc-identity', INTERNAL, wp));
+        if (takesBody) samples[name] ??= recorded?.[name] ?? samplesOf({ userId: USER, subAccountIds: [] });
+        const bodies: Array<[string, unknown]> = takesBody ? inputs(samples[name]!) : [['absent', undefined]];
+        for (const [inputName, input] of bodies) {
+          const payload = takesBody ? (input === undefined ? '' : JSON.stringify(input)) : undefined;
+          for (const [callerName, caller] of CALLERS)
+            (answers[call] ??= {})[`${inputName} ${callerName}`] = await send(app, route.method, url, payload, headers(caller), ids);
+          for (const service of SERVICES)
+            (answers[call] ??= {})[`${inputName} ${service}`] = await send(
+              app,
+              route.method,
+              url,
+              payload,
+              serviceAuthHeadersForBody(service, INTERNAL, payload ?? ''),
+              ids,
+            );
         }
-        answers[`${setup} ${name}`] = row;
       }
     } finally {
       await app.close();
     }
   }
-  return { callers, answers };
+  return { callers, inputs: samples, answers };
 }
 
-describe('the wire replay: svc-p2p enforces every door caller and policy', () => {
-  it('every door across boot and stack enforces its caller table, scopes, sanctions/region blocks, S2S allowlist, and validation', async () => {
-    const now = await replay();
-    expect(now.callers).toEqual(expandCallers());
-    const expected = expandProfiles();
-    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(expected).sort());
-    const diffs = Object.entries(expected).flatMap(([call, row]) =>
-      Object.entries(row)
-        .filter(([k, want]) => now.answers[call]?.[k] !== want)
-        .map(([k, want]) => `${call} ${k}: want ${want}, got ${now.answers[call]?.[k] ?? 'MISSING'}`),
-    );
+function canonicalJson(v: unknown): string {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) return `[${v.map((x) => (x === undefined ? 'null' : canonicalJson(x))).join(',')}]`;
+  const o = v as Record<string, unknown>;
+  return `{${Object.keys(o)
+    .filter((k) => o[k] !== undefined)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`)
+    .join(',')}}`;
+}
+
+function digestOf(v: unknown): string {
+  return createHash('sha256').update(canonicalJson(v)).digest('hex');
+}
+
+const EXPECTED_CALLERS_SHA256 = 'f11873ebeb1304387dda9dd99e3a02545214b97948e3f98a732ce8c1f9421c38';
+const EXPECTED_INPUTS_SHA256 = '1dd56e8e5f8b067a985a138793eb005df6ed23fed5af64e0e1534e7439965111';
+const EXPECTED_DOOR_SHA256: Record<string, string> = {
+  'boot POST /internal/closure-check': 'c309032bda60ec7dcb17ee4b2c9e8639a1e39a10569b7d8795f164ae4d2dbfa2',
+  'boot access.eligibility': 'b6fc51bfe2b4a4652f488753c571fbc23aed343689c4d8e50592c74e78e828ed',
+  'boot access.limits': '26fbacd972a8064657184d290ae0c0be3b22e5b114cdfd206f66874f55b037f3',
+  'boot chat.messages.list': '2318abf3dc582a1c7c3adbd4593a5962ec094019b2d3f397704dd6291a130576',
+  'boot chat.messages.send': '37be6b891da1cc8fa2040de9c88a4ec231d83f40fffee7fa06fc2ab438182028',
+  'boot chat.unread': '8d0c3f98284de9684b9fa025d40e0d4797db8acc37c60f24268b77e236de7c78',
+  'boot contacts.block': '6084c96eec5785610f3dd260c8546f0fdf536e3a9907d60d83ac6521f8ec77d0',
+  'boot contacts.follow': '2dcadaba8fe85a719f5c1175f5868ef4dc988a408a8b10d56d26e605f2839c20',
+  'boot contacts.list': '7d1f1ee9e52dff7f804bf5b85db3d33062deaa71274105b4f2baab8ef1086cf3',
+  'boot contacts.unblock': '537a121889a7add39830c768665a589a4b3ea8d4c38a0365e4017b4c9b94e494',
+  'boot contacts.unfollow': '0442991da3ff85b11b0a87229c8d050711ab56a184a48c964a43322f9100ae9a',
+  'boot data.erase': 'f6ceada54c47b41b846f577e80af80254a5a3c034aa7a1ab04e6b62d6e444726',
+  'boot data.export': '989e9cc4359418874ab4e42845a06252dcd31d3683de63740a9ffbf3a5e80328',
+  'boot disputes.appendEvidence': '527ade586d241ebd6f3c1e9893566afab67e03943363c292279a6589a4c64672',
+  'boot disputes.backlog': '478a6d45f5757045d96b8209ac6974ae780115fb1e59e050534c4ddab7c459c9',
+  'boot disputes.contractRuling': 'a26b438557eae69006502422c41923496efaeb5a7429824200e07c4a493bbdcd',
+  'boot disputes.escalate': 'c7931a3169846806ec8089b4ad761672b5785666a21b44668f54d1f2f0692e0d',
+  'boot disputes.get': '94a66a1007f712614281154b7ae7a539983609ae86baef485f612904c21abeae',
+  'boot disputes.list': '5008261cc5964c1246ca1d22ab6ec21b3671beffca196bb91a3eac7e9af3f174',
+  'boot disputes.mine': '10c64cae94d4c6450022c74eeea6b3c8efc08b246ae757f679b27920a48ca502',
+  'boot disputes.open': 'b06d81d7f657243b64411cc850ee538a02d85c7b34c4fa9c233140654157f5b5',
+  'boot disputes.remarkCases': 'da410620fc77da436dc22cffa74e5834f374b51f04626bbd0c51a02556798ac8',
+  'boot disputes.resolve': '2a4843e0324f9c5e25c43e583c981a2ecf0b5d8902ffeefc3a2810b3562d2cb2',
+  'boot fees.schedule': '81de04c78ff34e12559f31bb8e5ef5a5b489925b6d02d200c0c6d92092984306',
+  'boot fiat.list': 'f6ce16f0934d568da1e149ba5b99d35cf322c4569183ff306dcd083be34123de',
+  'boot health': '3e7dae33efc2edcf92c21f2e7dd8322cbd24ad0f82d3fc3a77bf4cf4b4656a85',
+  'boot instruments.accessLog': 'e26d29a735d3c5d40b49bc0a84ad55bd04ae2ef711353cf15a7cc7bc02e3a5f4',
+  'boot instruments.create': '48ae6876adbd3bc59ecc08968979266749ddd38e374fb84901c9f0a37c24f31a',
+  'boot instruments.list': 'ad5257cb14f328b2e9298f65d6b8de7d22b1d254b141c1f2d9cc66328fd59bf4',
+  'boot instruments.methods.list': 'e1bdf5b2fda42cf5f101a3ff02b7149b216c54fc5dc2a39c8d812776b6b9c153',
+  'boot instruments.methods.register': '4764820adfc5e62f2abd13ee777328fcb703a3acd746116b15fa9c9689fb3bab',
+  'boot instruments.methods.setEnabled': 'bd8d4355641316c4688297bb32a47d10ed5caacb7ff291dce6c7b833a8dd2b25',
+  'boot instruments.removalImpact': '91bb492ed2ae97858f58dbd75c2ee66729218616a5d54c3aa1d6c1f1d1cda6c4',
+  'boot instruments.remove': '577845bc0406c4d8cc8bd7aa3d5612b65d271a8705ae19d8ba84e22747a9294a',
+  'boot instruments.reveal': 'b5c2b29b7f4cfe855a2676413181a962e6cf473547453c0cc0fda17d4fcc7877',
+  'boot instruments.revealMasked': 'a775e0507c559c375d7647df42e039b512f95875f8784bf47a5081109f16b131',
+  'boot instruments.update': 'd9e4482f15abad23e80f784381de861b1c374015a3741744ebb45bc1345f9739',
+  'boot limits.securityChange': '2470ceecaca9f601580a194bed41a9008e316f0b274ffc33cefffdf4c1e19f1e',
+  'boot limits.verification': '13bd22c9b44e68166332a614914eecda54a2977cbb32b8e7462abd2f3789785b',
+  'boot merchants.acceptAdvertiserTerms': 'bc03942fe2e99b304d870ac06bcfdbfe1f2e4020c78488d94ac93394fffa8acd',
+  'boot merchants.advertiserTerms': '5b879890effbbd5aa6b1830dff541c104457c84fc147cef4213e5c7b27b34fe9',
+  'boot merchants.apiAccess': '3c4797a43b1bbbeeee09a8fc9bf35a8b14e66d7c5c43bcba051ee80ca4261165',
+  'boot merchants.decide': '2b0941f3ec7cb8fe48014ca14f9673479475bc9c9e071549f2b5c628d7833288',
+  'boot merchants.history': 'ea5ddf9358a16427832d6d0cc56e2654ecd8a7481abf5a4a24a5908fb930db00',
+  'boot merchants.me': '4cfd46f43ea44da40d48390b877bf9feebe851d7585a3d2ebcbbd9864dc99b59',
+  'boot merchants.myOfferCeiling': '05484558422a92d6d178477b638b1b4ec8c59d422953318bedab50772bd0dfb4',
+  'boot merchants.offerLimits': '79674744d3de58e9cc48e4575068765b9a7afea40ffd3a1fe68b1876b0942fa9',
+  'boot merchants.postingEligibility': 'b65b9a6b7f3301a496bf93c0ca300c35be3af2a06fdf29070c101d79411d976b',
+  'boot merchants.presence': 'd43553420a9169f973a29c8bb1cd7fabb5c8a829ccaa7d7c10ac4142635bb330',
+  'boot merchants.setPresence': 'ed67dab6070df88a5a2aa3f88ef6c57a0d9741379aaae66178729bf6c839237b',
+  'boot merchants.stats': '26e73972073ac81a2a7943f9490872ab18694f5a35895e43cf1509678b1960f5',
+  'boot merchants.submitApplication': '150ec52cf694d8dfacf359ffcac57b00b2ab457aa37fd76adb3e9b38ed0ebbdf',
+  'boot merchants.todos': '291ea4558773974edd4418dbd01e7d38e611266c81c806f39897cd622ae90a37',
+  'boot merchants.withdraw': '4d77501930fa28252be20b4a1dbcd91d2438a3640c304d9982a275424bf9b528',
+  'boot offers.bulk': '392cc21b24cea6ee42ced883352ad18f19f0e0cee83cb9ff2de260c14e73799d',
+  'boot offers.close': '47f9e1fa0a8375c9eda91e361cdb3d2ed7ec3c93ea3733642ffdbc1fae96ee09',
+  'boot offers.create': 'be5aedbab2cad540c88915c162808229693a3c021175b1533792cdbef72e9e8a',
+  'boot offers.editQuota': '9f24a0c579b60362918a314fc3e55f22b1b1467c67dd2b1ffeab4fcb14a007c9',
+  'boot offers.get': '539ce63a476e13684e4b4d46e4ebbae4954d5f17c424303c36a0c18d5999447b',
+  'boot offers.list': 'c9bcbb010727b8083fca584e2db7de5ea3cfd874a224ea41f325a51913c56f15',
+  'boot offers.mine': 'ee6ac4068d82f5b3844232a1e96a27bcbd6d48665cc40e7135d35e50f8fc3078',
+  'boot offers.page': 'a9382fdb2a9b649e717ea8f6f7afa02660a03cef7f0be8ff5181deef38ff8be9',
+  'boot offers.pause': 'd760d550fe89bcd244855b1ca5d310106ee67035a8755224863966acbf866e83',
+  'boot offers.relist': '2af95037b89a1372328244b91dbb89e2451321d65911248e26855570cd41272c',
+  'boot offers.resume': '87746245f79748c3cdf8f74e6db88f414a0f297d16a828fc13980910b8f2a925',
+  'boot offers.setVisibility': '8cd5d06be9af3e12c8d9664f962a56c97e9aa4efe820f7960b11a3798f39e172',
+  'boot offers.shareLinks.create': '06241b841a998a5744b0f83257593f69c7aaa9ca74b3e252d3d276d90e57ea37',
+  'boot offers.shareLinks.list': 'e3abed80f10ebfebcaed846976b7b17d21680657c6493fce59a536ddfa76437e',
+  'boot offers.shareLinks.revoke': 'cbf1a945eb7a82dd89ae8810d533a09d2eb67589d74c9988b2d5258fd6cb719f',
+  'boot offers.update': '195c099fb6e49649a45e136ae6e3b922691b76f8d81c2cad45f578682b00a393',
+  'boot ops.counts': '5368c14a5c4c9a689f5168ecdae84abe4f954e0d782c9945c9caa84acc832735',
+  'boot ops.disputeRate24h': '67a1e988425540df5ffa0e295f850e0a87d7c6f871c48ff0d583d1d2bdef1685',
+  'boot ops.lateSettlements': 'da7d0e9e6dffd4d450d97bb85f5e8d45b6023a7b2b332856f0f4b4ece493c2f3',
+  'boot ops.offers': 'aaee52ce6e1bd9fcb4d57d8598a3c1fc6824b5377b4b9d47dfa595f1f83585bd',
+  'boot ops.trades': '7922fb519f3765c91ca55648d0bc48cefc5a8eaf75f0249de0c7334756751435',
+  'boot reputation.appeal': '0d79b1e90fb4b3730ba6acb7bd1a8c8b7bcc5ee54851d8188b0f9cbb4d15cab3',
+  'boot reputation.decideAppeal': '8bc3c2294aa02a38cd28df8ca6a40ab96135f1991398918b7e1009c515b52bdb',
+  'boot reputation.get': '18d1383ef1b4609360472d682851117bc92a43b4d8b36d0a02a573d6b0b31f7b',
+  'boot reputation.myAppeal': 'b4c72ff6a3ffdf3bcc2c295e097f283aa9c9056fa37f742a96665132d6979a2c',
+  'boot reviews.edit': '7a3e3d7264e1c9983b4c61747237c10e1d4564a22a037045603e3cb7d36c0cd0',
+  'boot reviews.forTrade': '85a632914f870f974609fc31f33a84fc30a0b9c7c10c9b90438fb487df34b3c3',
+  'boot reviews.leave': '2141468bf06b95909c85e055964577f5d3017acf3c044436deece13800e4c824',
+  'boot reviews.list': 'aa996f094e33d3ca7edd252c9627c9600df983888e4bd5996373c0e30fec0c62',
+  'boot reviews.moderate': 'f30b5310df732496f1a9205016174d7a1673b3c88bccfef95f0d2def29645884',
+  'boot reviews.reply': '738bae2e960840c576600c872dd7214c67cb6d8ce6c700a1418a7061f29ac7fd',
+  'boot rfq.accept': 'db89f6d3fbae46393355b44d6e8d1eed3734764bdc26bb121f51b7babec17153',
+  'boot rfq.allocate': '83902cf60aa424dd3f8d0ff905928daf5d4f64a57e6c56094976758284b3db1e',
+  'boot rfq.expire': '2f350f8305cd193cec991563f3922b7a2b5c1110ee940560d6a90065576e7281',
+  'boot rfq.get': 'b3099369d399e1b9d6722a7c72efabcc92b05a334d111c11a575b2b6b18e514b',
+  'boot rfq.giveUp': '2f64fca8e240d8fca666ac70cb313236b915b49ab80f4fdc47d9ba58b8d32211',
+  'boot rfq.quote': 'e311d385328ae4db3a47697d9ebea442dacebab9cc058f5a93148010d5f040e4',
+  'boot trades.attachContractDeal': 'a4b3ab196450846ffca140de81bf25b51b584f6b16231b657ec8589a99ed9ae8',
+  'boot trades.cancel': 'f58b8d2b8871ba3a3b27f8b7737eadbbd46a60c578a73691581a87ad411bc944',
+  'boot trades.confirmReceived': 'a03d5ed739ab93259d94558c471813ab3e4a676785bf716e2e8c2cc4f98372d6',
+  'boot trades.contractEscrow': '5150afa1086a97a7c7dd93626d0b5437a924dac66d96b59f2ccd74ee2716db2f',
+  'boot trades.export': '9ca159ec5a9a28a187ca47a50d3c10f1a4ff44e7de7c2c519dbda9be074f7106',
+  'boot trades.get': '416875c5bcb01eeba27a1f2f89af17b1f35f6b96e4953c4043a2acd62f938a7a',
+  'boot trades.list': '17181c76d524d2fef8d8b506900077d3304754a32679224145673b2627797814',
+  'boot trades.lockQuote': '37e5bc33565218148a5db8c3ae34a47ab7582e71b0e2919e7261cf37aafef5de',
+  'boot trades.markFiatSent': '37dbabf34be6666ff16b57e52997444d65e7faae94a367dd5258c7d3bb7b9e11',
+  'boot trades.page': '2cb4be4f81059297f58f69010b635db38d94575317140313eecb8b98d52a1730',
+  'boot trades.paymentInstrument': 'ddc5ad69e26142ecf5f9d40f5d18a372f6c3828c33d6e6de8c6fd5d58212bff0',
+  'boot trades.quote': '2643828d83842bc4a1c179b4b0437bfe669b948248def7032c083026501180cb',
+  'boot trades.receipt': 'c90b77027e7580e442d3e60ab397428b79ef70dc9e9c0b911354aaefcc9150cc',
+  'boot trades.releaseStepUpWindow': 'cec3889e3c75f6391f2f712f8ef6455dea882e07aba474868d225ae96511f875',
+  'boot trades.remarkCase': '1ad3b52fd1e06f40473e083b8d6df35c9fb73c6b7720fda2eb642cbc138bb0ef',
+  'boot trades.remind': '88cc513bfa14e99223649c5a5b7d190b69e1dc157e1e955b854906df8fa94d2a',
+  'boot trades.reportMismatch': 'b3f53c482913a256b36db57b39644ab11dc04cfb9126e642d60d0e261e35dcda',
+  'boot trades.reportSensitiveRemark': 'bd675e20bf190b82473d70992dadc57126401800c04fea2cc71d53b4108f01c5',
+  'boot trades.requestCancel': 'f071202afb08d580635adf701ecdb845d081399a07d2732f839dcb44ea7994c9',
+  'boot trades.stepUpWindow': '1e6c2615452639d7e18ea23a20124b45c5e49aebe4be709c4614d83afff3b084',
+  'boot trades.syncContractDeal': '4d732a3798be6a6569f5f106839a8a16b3e4546540cd60314ada3ed608a04a9d',
+  'boot trades.take': '300582e663a1688c01ee8424715c92e0c6b0faa8c51706d78efa1ff5a903308e',
+  'boot trades.validatePayment': '05854cbb960902cb991282bd62b37fe519a7f3b366ced45f8b0c82bfb7fab5c8',
+  'stack POST /internal/closure-check': 'c309032bda60ec7dcb17ee4b2c9e8639a1e39a10569b7d8795f164ae4d2dbfa2',
+  'stack access.eligibility': 'b6fc51bfe2b4a4652f488753c571fbc23aed343689c4d8e50592c74e78e828ed',
+  'stack access.limits': 'dbc681fa3bb20227a07ccb14d75a4045b80fd6dcfeac05d5ad0b33bd72914bef',
+  'stack chat.messages.list': '2318abf3dc582a1c7c3adbd4593a5962ec094019b2d3f397704dd6291a130576',
+  'stack chat.messages.send': '37be6b891da1cc8fa2040de9c88a4ec231d83f40fffee7fa06fc2ab438182028',
+  'stack chat.unread': '8d0c3f98284de9684b9fa025d40e0d4797db8acc37c60f24268b77e236de7c78',
+  'stack contacts.block': '6084c96eec5785610f3dd260c8546f0fdf536e3a9907d60d83ac6521f8ec77d0',
+  'stack contacts.follow': '2dcadaba8fe85a719f5c1175f5868ef4dc988a408a8b10d56d26e605f2839c20',
+  'stack contacts.list': '7d1f1ee9e52dff7f804bf5b85db3d33062deaa71274105b4f2baab8ef1086cf3',
+  'stack contacts.unblock': '537a121889a7add39830c768665a589a4b3ea8d4c38a0365e4017b4c9b94e494',
+  'stack contacts.unfollow': '0442991da3ff85b11b0a87229c8d050711ab56a184a48c964a43322f9100ae9a',
+  'stack data.erase': 'f6ceada54c47b41b846f577e80af80254a5a3c034aa7a1ab04e6b62d6e444726',
+  'stack data.export': '989e9cc4359418874ab4e42845a06252dcd31d3683de63740a9ffbf3a5e80328',
+  'stack disputes.appendEvidence': '527ade586d241ebd6f3c1e9893566afab67e03943363c292279a6589a4c64672',
+  'stack disputes.backlog': '478a6d45f5757045d96b8209ac6974ae780115fb1e59e050534c4ddab7c459c9',
+  'stack disputes.contractRuling': 'a26b438557eae69006502422c41923496efaeb5a7429824200e07c4a493bbdcd',
+  'stack disputes.escalate': 'c7931a3169846806ec8089b4ad761672b5785666a21b44668f54d1f2f0692e0d',
+  'stack disputes.get': '94a66a1007f712614281154b7ae7a539983609ae86baef485f612904c21abeae',
+  'stack disputes.list': '5008261cc5964c1246ca1d22ab6ec21b3671beffca196bb91a3eac7e9af3f174',
+  'stack disputes.mine': '10c64cae94d4c6450022c74eeea6b3c8efc08b246ae757f679b27920a48ca502',
+  'stack disputes.open': 'b06d81d7f657243b64411cc850ee538a02d85c7b34c4fa9c233140654157f5b5',
+  'stack disputes.remarkCases': 'da410620fc77da436dc22cffa74e5834f374b51f04626bbd0c51a02556798ac8',
+  'stack disputes.resolve': '2a4843e0324f9c5e25c43e583c981a2ecf0b5d8902ffeefc3a2810b3562d2cb2',
+  'stack fees.schedule': '3e23ad912d8e38e072bd84546c6892c5a22b9a84923600dd92a752d96b064e4c',
+  'stack fiat.list': 'f6ce16f0934d568da1e149ba5b99d35cf322c4569183ff306dcd083be34123de',
+  'stack health': '3e7dae33efc2edcf92c21f2e7dd8322cbd24ad0f82d3fc3a77bf4cf4b4656a85',
+  'stack instruments.accessLog': 'e26d29a735d3c5d40b49bc0a84ad55bd04ae2ef711353cf15a7cc7bc02e3a5f4',
+  'stack instruments.create': '48ae6876adbd3bc59ecc08968979266749ddd38e374fb84901c9f0a37c24f31a',
+  'stack instruments.list': 'ad5257cb14f328b2e9298f65d6b8de7d22b1d254b141c1f2d9cc66328fd59bf4',
+  'stack instruments.methods.list': 'e1bdf5b2fda42cf5f101a3ff02b7149b216c54fc5dc2a39c8d812776b6b9c153',
+  'stack instruments.methods.register': '4764820adfc5e62f2abd13ee777328fcb703a3acd746116b15fa9c9689fb3bab',
+  'stack instruments.methods.setEnabled': 'bd8d4355641316c4688297bb32a47d10ed5caacb7ff291dce6c7b833a8dd2b25',
+  'stack instruments.removalImpact': '91bb492ed2ae97858f58dbd75c2ee66729218616a5d54c3aa1d6c1f1d1cda6c4',
+  'stack instruments.remove': '577845bc0406c4d8cc8bd7aa3d5612b65d271a8705ae19d8ba84e22747a9294a',
+  'stack instruments.reveal': 'b5c2b29b7f4cfe855a2676413181a962e6cf473547453c0cc0fda17d4fcc7877',
+  'stack instruments.revealMasked': 'a775e0507c559c375d7647df42e039b512f95875f8784bf47a5081109f16b131',
+  'stack instruments.update': 'd9e4482f15abad23e80f784381de861b1c374015a3741744ebb45bc1345f9739',
+  'stack limits.securityChange': '2470ceecaca9f601580a194bed41a9008e316f0b274ffc33cefffdf4c1e19f1e',
+  'stack limits.verification': '90eb575075f8ab34c80f0a50e61be04dc190ef9276526223bbf870269d473b10',
+  'stack merchants.acceptAdvertiserTerms': 'e971ea70cd43638ceb8f27e6806fdd6e1872371f445df1977db798de8b3a6c96',
+  'stack merchants.advertiserTerms': '6a3a79d1e00629bf933029fee58cd5961b19f89aae860c700a636b07a0bf9e56',
+  'stack merchants.apiAccess': '3c4797a43b1bbbeeee09a8fc9bf35a8b14e66d7c5c43bcba051ee80ca4261165',
+  'stack merchants.decide': '2b0941f3ec7cb8fe48014ca14f9673479475bc9c9e071549f2b5c628d7833288',
+  'stack merchants.history': 'ea5ddf9358a16427832d6d0cc56e2654ecd8a7481abf5a4a24a5908fb930db00',
+  'stack merchants.me': '4cfd46f43ea44da40d48390b877bf9feebe851d7585a3d2ebcbbd9864dc99b59',
+  'stack merchants.myOfferCeiling': '05484558422a92d6d178477b638b1b4ec8c59d422953318bedab50772bd0dfb4',
+  'stack merchants.offerLimits': '79674744d3de58e9cc48e4575068765b9a7afea40ffd3a1fe68b1876b0942fa9',
+  'stack merchants.postingEligibility': 'b65b9a6b7f3301a496bf93c0ca300c35be3af2a06fdf29070c101d79411d976b',
+  'stack merchants.presence': 'd43553420a9169f973a29c8bb1cd7fabb5c8a829ccaa7d7c10ac4142635bb330',
+  'stack merchants.setPresence': 'ed67dab6070df88a5a2aa3f88ef6c57a0d9741379aaae66178729bf6c839237b',
+  'stack merchants.stats': '26e73972073ac81a2a7943f9490872ab18694f5a35895e43cf1509678b1960f5',
+  'stack merchants.submitApplication': '150ec52cf694d8dfacf359ffcac57b00b2ab457aa37fd76adb3e9b38ed0ebbdf',
+  'stack merchants.todos': '291ea4558773974edd4418dbd01e7d38e611266c81c806f39897cd622ae90a37',
+  'stack merchants.withdraw': '4d77501930fa28252be20b4a1dbcd91d2438a3640c304d9982a275424bf9b528',
+  'stack offers.bulk': '392cc21b24cea6ee42ced883352ad18f19f0e0cee83cb9ff2de260c14e73799d',
+  'stack offers.close': '47f9e1fa0a8375c9eda91e361cdb3d2ed7ec3c93ea3733642ffdbc1fae96ee09',
+  'stack offers.create': 'be5aedbab2cad540c88915c162808229693a3c021175b1533792cdbef72e9e8a',
+  'stack offers.editQuota': '1e002dbcddaca8dabe440dddf6f99c3cc5de98668c0cb2c0d209fcb63b3bdcfd',
+  'stack offers.get': '539ce63a476e13684e4b4d46e4ebbae4954d5f17c424303c36a0c18d5999447b',
+  'stack offers.list': 'c9bcbb010727b8083fca584e2db7de5ea3cfd874a224ea41f325a51913c56f15',
+  'stack offers.mine': 'ee6ac4068d82f5b3844232a1e96a27bcbd6d48665cc40e7135d35e50f8fc3078',
+  'stack offers.page': 'a9382fdb2a9b649e717ea8f6f7afa02660a03cef7f0be8ff5181deef38ff8be9',
+  'stack offers.pause': 'd760d550fe89bcd244855b1ca5d310106ee67035a8755224863966acbf866e83',
+  'stack offers.relist': '2af95037b89a1372328244b91dbb89e2451321d65911248e26855570cd41272c',
+  'stack offers.resume': '87746245f79748c3cdf8f74e6db88f414a0f297d16a828fc13980910b8f2a925',
+  'stack offers.setVisibility': '8cd5d06be9af3e12c8d9664f962a56c97e9aa4efe820f7960b11a3798f39e172',
+  'stack offers.shareLinks.create': '2bcb535e2e5fe4b468bcbdfc2f18120f4cf65aeeed5e8d713566af2e8c40f9c7',
+  'stack offers.shareLinks.list': 'e3abed80f10ebfebcaed846976b7b17d21680657c6493fce59a536ddfa76437e',
+  'stack offers.shareLinks.revoke': 'cbf1a945eb7a82dd89ae8810d533a09d2eb67589d74c9988b2d5258fd6cb719f',
+  'stack offers.update': '195c099fb6e49649a45e136ae6e3b922691b76f8d81c2cad45f578682b00a393',
+  'stack ops.counts': '5368c14a5c4c9a689f5168ecdae84abe4f954e0d782c9945c9caa84acc832735',
+  'stack ops.disputeRate24h': '67a1e988425540df5ffa0e295f850e0a87d7c6f871c48ff0d583d1d2bdef1685',
+  'stack ops.lateSettlements': 'da7d0e9e6dffd4d450d97bb85f5e8d45b6023a7b2b332856f0f4b4ece493c2f3',
+  'stack ops.offers': 'aaee52ce6e1bd9fcb4d57d8598a3c1fc6824b5377b4b9d47dfa595f1f83585bd',
+  'stack ops.trades': '7922fb519f3765c91ca55648d0bc48cefc5a8eaf75f0249de0c7334756751435',
+  'stack reputation.appeal': 'b092b88e6f0dd4c533a4c80fd15a3724e7bda3316ce3ca8a57ffd7024be4552a',
+  'stack reputation.decideAppeal': '8bc3c2294aa02a38cd28df8ca6a40ab96135f1991398918b7e1009c515b52bdb',
+  'stack reputation.get': '18d1383ef1b4609360472d682851117bc92a43b4d8b36d0a02a573d6b0b31f7b',
+  'stack reputation.myAppeal': 'b4c72ff6a3ffdf3bcc2c295e097f283aa9c9056fa37f742a96665132d6979a2c',
+  'stack reviews.edit': '1a152de3cca4e41c4bacc41f71ab29fbce94973b5b768abc7cbeaff38cf68720',
+  'stack reviews.forTrade': '85a632914f870f974609fc31f33a84fc30a0b9c7c10c9b90438fb487df34b3c3',
+  'stack reviews.leave': '2141468bf06b95909c85e055964577f5d3017acf3c044436deece13800e4c824',
+  'stack reviews.list': 'aa996f094e33d3ca7edd252c9627c9600df983888e4bd5996373c0e30fec0c62',
+  'stack reviews.moderate': 'f30b5310df732496f1a9205016174d7a1673b3c88bccfef95f0d2def29645884',
+  'stack reviews.reply': '738bae2e960840c576600c872dd7214c67cb6d8ce6c700a1418a7061f29ac7fd',
+  'stack rfq.accept': 'db89f6d3fbae46393355b44d6e8d1eed3734764bdc26bb121f51b7babec17153',
+  'stack rfq.allocate': '83902cf60aa424dd3f8d0ff905928daf5d4f64a57e6c56094976758284b3db1e',
+  'stack rfq.expire': '2f350f8305cd193cec991563f3922b7a2b5c1110ee940560d6a90065576e7281',
+  'stack rfq.get': 'b3099369d399e1b9d6722a7c72efabcc92b05a334d111c11a575b2b6b18e514b',
+  'stack rfq.giveUp': '2f64fca8e240d8fca666ac70cb313236b915b49ab80f4fdc47d9ba58b8d32211',
+  'stack rfq.quote': 'e311d385328ae4db3a47697d9ebea442dacebab9cc058f5a93148010d5f040e4',
+  'stack trades.attachContractDeal': 'a4b3ab196450846ffca140de81bf25b51b584f6b16231b657ec8589a99ed9ae8',
+  'stack trades.cancel': 'f58b8d2b8871ba3a3b27f8b7737eadbbd46a60c578a73691581a87ad411bc944',
+  'stack trades.confirmReceived': 'a03d5ed739ab93259d94558c471813ab3e4a676785bf716e2e8c2cc4f98372d6',
+  'stack trades.contractEscrow': '5150afa1086a97a7c7dd93626d0b5437a924dac66d96b59f2ccd74ee2716db2f',
+  'stack trades.export': '6cfdada8b63c7f189c7781d16613f4df907af6a4a84224366a3dda914e64ef64',
+  'stack trades.get': '416875c5bcb01eeba27a1f2f89af17b1f35f6b96e4953c4043a2acd62f938a7a',
+  'stack trades.list': '17181c76d524d2fef8d8b506900077d3304754a32679224145673b2627797814',
+  'stack trades.lockQuote': '37e5bc33565218148a5db8c3ae34a47ab7582e71b0e2919e7261cf37aafef5de',
+  'stack trades.markFiatSent': '37dbabf34be6666ff16b57e52997444d65e7faae94a367dd5258c7d3bb7b9e11',
+  'stack trades.page': '2cb4be4f81059297f58f69010b635db38d94575317140313eecb8b98d52a1730',
+  'stack trades.paymentInstrument': 'ddc5ad69e26142ecf5f9d40f5d18a372f6c3828c33d6e6de8c6fd5d58212bff0',
+  'stack trades.quote': '2643828d83842bc4a1c179b4b0437bfe669b948248def7032c083026501180cb',
+  'stack trades.receipt': 'eaec852f988c97bfce8836fe9217330d70d1ad77f710e31f6d666533bbc2d30a',
+  'stack trades.releaseStepUpWindow': 'cec3889e3c75f6391f2f712f8ef6455dea882e07aba474868d225ae96511f875',
+  'stack trades.remarkCase': '1ad3b52fd1e06f40473e083b8d6df35c9fb73c6b7720fda2eb642cbc138bb0ef',
+  'stack trades.remind': '88cc513bfa14e99223649c5a5b7d190b69e1dc157e1e955b854906df8fa94d2a',
+  'stack trades.reportMismatch': 'b3f53c482913a256b36db57b39644ab11dc04cfb9126e642d60d0e261e35dcda',
+  'stack trades.reportSensitiveRemark': 'bd675e20bf190b82473d70992dadc57126401800c04fea2cc71d53b4108f01c5',
+  'stack trades.requestCancel': 'f071202afb08d580635adf701ecdb845d081399a07d2732f839dcb44ea7994c9',
+  'stack trades.stepUpWindow': '1e6c2615452639d7e18ea23a20124b45c5e49aebe4be709c4614d83afff3b084',
+  'stack trades.syncContractDeal': '4d732a3798be6a6569f5f106839a8a16b3e4546540cd60314ada3ed608a04a9d',
+  'stack trades.take': '300582e663a1688c01ee8424715c92e0c6b0faa8c51706d78efa1ff5a903308e',
+  'stack trades.validatePayment': '05854cbb960902cb991282bd62b37fe519a7f3b366ced45f8b0c82bfb7fab5c8',
+};
+
+describe('the wire replay: svc-p2p answers every call as main did on 2026-11-19', () => {
+  it('every request in the matrix gets the recorded status and body, byte for byte (pinned by per-door SHA-256)', async () => {
+    const now = await replay(null);
+    expect(digestOf(now.callers)).toBe(EXPECTED_CALLERS_SHA256);
+    expect(digestOf(now.inputs)).toBe(EXPECTED_INPUTS_SHA256);
+    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(EXPECTED_DOOR_SHA256).sort());
+    const diffs = Object.entries(EXPECTED_DOOR_SHA256)
+      .filter(([call, want]) => digestOf(now.answers[call]) !== want)
+      .map(([call, want]) => `${call}: sha256 ${digestOf(now.answers[call])} != ${want}`);
     expect(diffs).toEqual([]);
   }, 600_000);
 });

@@ -46,10 +46,6 @@ export interface SendReview<A, T> {
   readonly close: () => void;
 }
 
-/** Closing it now is an answer. While it could not be read, or read again, closing it only leaves it. */
-export const couldBeRead = ({ shown, problem }: Pick<SendReview<unknown, unknown>, 'shown' | 'problem'>): boolean =>
-  shown !== null && problem === null;
-
 export function useSendReview<A, T>({ scope, read, check, send, noAnswer, differs, movesNothing }: ReviewDoor<A, T>): SendReview<A, T> {
   const { t } = venueCopy.useCopy();
   const [openedIn, setOpenedIn] = useState<string | null>(null);
