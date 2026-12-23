@@ -380,7 +380,9 @@
     "trade.desk/es",
     "trade.desk/fr",
     "trade.priceAlerts/es",
-    "trade.priceAlerts/fr"
+    "trade.priceAlerts/fr",
+    "trade.take/es",
+    "trade.take/fr"
   ],
   "untranslated": {
     "account.api-keys": {
