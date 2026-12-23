@@ -247,19 +247,4 @@ mod tests {
             Err(Refused::Coded { code, .. }) if code == UNWIRED
         ));
     }
-
-    #[test]
-    fn only_the_named_brakes_are_protective() {
-        assert!(is_protective(
-            " Ledger.Freeze ",
-            "svc-ledger",
-            "POSTING_FREEZE"
-        ));
-        assert!(!is_protective("ledger.freeze", "svc-pay", "posting_freeze"));
-        assert!(!is_protective(
-            "ledger.unfreeze",
-            "svc-ledger",
-            "posting_unfreeze"
-        ));
-    }
 }

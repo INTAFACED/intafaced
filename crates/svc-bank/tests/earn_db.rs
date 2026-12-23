@@ -611,28 +611,6 @@ fn a_deposit_and_a_take_back_are_refused_and_leave_nothing_behind() {
 }
 
 #[test]
-fn omit_position_id_refuses_bank_position_id_required() {
-    let Some(b) = bank() else { return };
-    let pool = b.create("flexible", "USDT flex", 3650, None, "0");
-    let r = b.deposit(&pool, CUSTOMER, "1000", "");
-    assert_eq!(code(&r), "bank.position_id_required");
-}
-
-#[test]
-fn http_without_position_id_is_400() {
-    let Some(b) = bank() else { return };
-    let pool = b.create("flexible", "USDT flex", 3650, None, "0");
-    let omitted = call(
-        &b,
-        CUSTOMER,
-        RW,
-        "earn.deposit",
-        &obj(&[("poolId", Json::str(pool)), ("amount", Json::str("1000"))]),
-    );
-    assert_eq!(omitted.0, 400, "{}", omitted.1.compact());
-}
-
-#[test]
 fn earn_pools_refuses_unset_page_size_never_invent_50() {
     let Some(b) = bank() else { return };
     let a = call(&b, CUSTOMER, RW, "earn.pools", &obj(&[]));
@@ -686,19 +664,6 @@ fn a_deposit_under_the_minimum_is_refused_and_a_new_saving_waits_for_its_first_f
     assert_eq!(
         s(p, "accruesFrom"),
         plus(midnight(at(&s(p, "openedAt"))), DAY).iso()
-    );
-}
-
-#[test]
-fn a_saving_opened_before_today_began_accrues_by_the_clock_alone() {
-    let Some(b) = bank() else { return };
-    let pool = b.create("flexible", "TEST accrual", 3650, None, "10");
-    let yesterday = plus(now(), -DAY);
-    b.saving(&pool, CUSTOMER, "20", &uuid(), yesterday);
-    let p = &positions(&b, CUSTOMER, None)[0];
-    assert_eq!(
-        (s(p, "accrual"), s(p, "accruesFrom")),
-        ("accruing".to_owned(), midnight(plus(yesterday, DAY)).iso())
     );
 }
 

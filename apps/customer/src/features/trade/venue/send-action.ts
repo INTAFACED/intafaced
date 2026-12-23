@@ -28,6 +28,9 @@ export type ActionResult =
 export const surelyNotSent = (answer: ActionResult): boolean =>
   answer.kind === 'outcome' ? !answer.outcome.accepted : answer.kind !== 'unknown' && answer.kind !== 'waiting';
 
+/** Goes around the step in which an order leaves, after everything that can still refuse it. An order that waited is taken there first. */
+export type AroundSend = (send: () => Promise<ActionResult>) => Promise<ActionResult>;
+
 /** It holds its market for nothing: no answer of the venue will ever free it. Not while another request sends that same one. */
 const neverSent = (answer: ActionResult): boolean =>
   answer.kind === 'refused' ? answer.code !== 'idempotency.in_progress' : answer.kind === 'rejected' || answer.kind === 'wallet_failed';
@@ -48,6 +51,7 @@ export type RunAction = (
     onSigned?: () => void;
     /** Asked in the step in which it leaves, after everything that can still refuse it. False takes it back: nothing goes out. */
     leaves?: () => boolean;
+    around?: AroundSend | undefined;
     /** The person gave it up. What isn't on its way yet never goes, and its market is free for the next press. */
     givenUp?: AbortSignal;
     resendLostWithSameSignature?: boolean;
@@ -104,7 +108,7 @@ export interface Acting {
 export type ActionWords =
   'Connect declined' | 'Signer not on venue network' | 'Session needed' | 'Session key gone' | 'Approve our fee' | 'Prepare unread';
 
-type ResendOptions = { actionKey?: string; venueId?: string; signature?: KeptSignature };
+type ResendOptions = { actionKey?: string; venueId?: string; signature?: KeptSignature; around?: AroundSend | undefined };
 export interface VenueActions {
   readonly run: RunAction;
   readonly resend: (intent: VenueIntent, opts?: ResendOptions) => Promise<ActionResult>;
@@ -117,6 +121,7 @@ export interface SendPreparedOptions {
   readonly intent: SentOrder | null;
   readonly onSigned?: () => void;
   readonly signatures?: Map<string, KeptSignature>;
+  readonly around?: AroundSend | undefined;
 }
 type PreparedElsewhere = Pick<PreparedAnswer, 'actionKey' | 'prepared'> & Partial<Pick<PreparedAnswer, 'signed' | 'lastOutcome'>>;
 
@@ -222,12 +227,12 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     actionKey: string,
     prepared: PreparedAnswer['prepared'],
     signature: KeptSignature,
-    leaves: () => boolean = () => true,
+    { leaves = () => true, around = (send) => send() }: Pick<NonNullable<Parameters<RunAction>[1]>, 'leaves' | 'around'> = {},
   ): Promise<ActionResult> => {
     const { intent } = leave.action;
-    return memory.leaving(leave, proofOf(leave, actionKey, prepared), async () =>
-      leaves() ? submitSigned(now, actionKey, prepared, signature, isCancel(intent)) : { kind: 'rejected' },
-    );
+    const send = async (): Promise<ActionResult> =>
+      leaves() ? submitSigned(now, actionKey, prepared, signature, isCancel(intent)) : { kind: 'rejected' };
+    return memory.leaving(leave, proofOf(leave, actionKey, prepared), () => around(send));
   };
 
   const run: RunAction = (intent, opts = {}) => {
@@ -294,13 +299,13 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
           const kept = signatures.get(answer.actionKey);
           if (opts.resendLostWithSameSignature && kept) {
             opts.onSigned?.();
-            return sendSigned(now, leave, answer.actionKey, p, kept, leaves);
+            return sendSigned(now, leave, answer.actionKey, p, kept, { leaves, around: opts.around });
           }
           return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce, ...(cancel ? { cancel } : {}) };
         }
         case 'resend':
           opts.onSigned?.();
-          return sendSigned(now, leave, answer.actionKey, p, next.signature, leaves);
+          return sendSigned(now, leave, answer.actionKey, p, next.signature, { leaves, around: opts.around });
         case 'wait':
           if (signer.role === 'agent') break;
           promptedHere.add(answer.actionKey);
@@ -313,7 +318,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       if ('kind' in signature) return signature;
       signatures.set(answer.actionKey, signature);
       opts.onSigned?.();
-      return sendSigned(now, leave, answer.actionKey, p, signature, leaves);
+      return sendSigned(now, leave, answer.actionKey, p, signature, { leaves, around: opts.around });
     })().then(
       (result) => {
         noted(key, result);
@@ -348,10 +353,10 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
         return lost.get(key) ?? { kind: 'unknown', clientOrderId: null, nonce: null, ...(isCancel(intent) ? { cancel: true } : {}) };
       return notPrepared(now, key, prepared);
     }
-    return noted(key, await sendSigned(now, leave, key, prepared.data.prepared, kept));
+    return noted(key, await sendSigned(now, leave, key, prepared.data.prepared, kept, opts));
   };
 
-  const sendPrepared: VenueActions['sendPrepared'] = async (answer, { intent, onSigned, signatures: known = signatures }) => {
+  const sendPrepared: VenueActions['sendPrepared'] = async (answer, { intent, onSigned, signatures: known = signatures, around }) => {
     const now = acting();
     const { actionKey, prepared: p } = answer;
     const kept = known.get(actionKey);
@@ -370,7 +375,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     if ('kind' in signature) return signature;
     known.set(actionKey, signature);
     onSigned?.();
-    return sendSigned(now, leave, actionKey, p, signature);
+    return sendSigned(now, leave, actionKey, p, signature, { around });
   };
 
   return { run, resend, keptSignature: (key) => signatures.get(key), sendPrepared };

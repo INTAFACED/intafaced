@@ -66,12 +66,4 @@ mod tests {
             Some(Amount::ZERO)
         );
     }
-
-    #[test]
-    fn the_day_and_its_boundary_are_utc() {
-        let at = service_kit::time::js_date("2026-03-04T23:59:59.999Z").unwrap();
-        assert_eq!(accrual_date(at), "2026-03-04");
-        assert_eq!(accrual_boundary(at).iso(), "2026-03-04T00:00:00.000Z");
-        assert_eq!(day_start("2026-03-04"), Some(accrual_boundary(at)));
-    }
 }

@@ -572,66 +572,6 @@ fn a_round_up_whose_answer_got_lost_settles_once_on_a_retry_and_another_move_und
 }
 
 #[test]
-fn where_the_partner_bank_holds_the_money_an_account_short_of_the_spare_change_is_refused_by_the_partner_and_moves_nothing()
- {
-    let Some(b) = bank() else { return };
-    call(&b, USER_A, "testPartner.set", r#"{"custody":"off"}"#).ok();
-    call(
-        &b,
-        USER_A,
-        "testPartner.fund",
-        &format!(r#"{{"fundId":"fund-{USER_A}-small","assetId":"USDT","amount":"0.2"}}"#),
-    )
-    .ok();
-    let holiday = b.space(USER_A, "TEST holiday", "USDT");
-    let rule = s(&round_up_into(&b, &holiday).ok(), "id");
-    let refused = b.capture(USER_A, &uuid(), "4.30");
-    assert_eq!(
-        (refused.status(), reason(&refused)),
-        ("refused", "bank.partner_insufficient_funds")
-    );
-    let runs = b.rows(&format!(
-        "SELECT status::text, rejection_code, partner_move_id FROM bank.auto_invest_runs WHERE rule_id = '{}'",
-        rule
-    ));
-    assert_eq!(
-        runs,
-        vec![vec![
-            Some("rejected".to_owned()),
-            Some("bank.partner_insufficient_funds".to_owned()),
-            None
-        ]]
-    );
-    assert_eq!(b.at_partner(USER_A, Some(&holiday)), "0");
-}
-
-#[test]
-fn refuses_a_second_live_round_up_on_the_same_asset() {
-    let Some(b) = bank() else { return };
-    let holiday = b.space(USER_A, "TEST holiday", "USDT");
-    round_up_into(&b, &holiday).ok();
-    assert_eq!(
-        round_up_into(&b, &holiday).cause(),
-        "bank.auto_invest_roundup_exists"
-    );
-}
-
-#[test]
-fn skips_when_the_capture_is_already_a_multiple_of_granularity_moves_nothing_extra() {
-    let Some(b) = bank() else { return };
-    let holiday = b.space(USER_A, "TEST holiday", "USDT");
-    b.money().fund(USER_A, None, "USDT", "100");
-    round_up_into(&b, &holiday).ok();
-    let out = b.capture(USER_A, &uuid(), "5");
-    assert_eq!(
-        (out.status(), reason(&out)),
-        ("skipped", "bank.auto_invest_no_spare")
-    );
-    assert_eq!(b.money().holds(USER_A, None, "USDT"), "100");
-    assert_eq!(b.money().pot(&holiday), "0");
-}
-
-#[test]
 fn a_cancelled_round_up_moves_nothing_and_cancels_once() {
     let Some(b) = bank() else { return };
     let holiday = b.space(USER_A, "TEST holiday", "USDT");

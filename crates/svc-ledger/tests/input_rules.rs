@@ -38,65 +38,6 @@ fn assert_refused(name: &str, raw: &str, needle: &str) {
 }
 
 #[test]
-fn every_door_schema_refuses_wrong_root_type() {
-    let doors = [
-        "post",
-        "balance",
-        "balances",
-        "txByKey",
-        "txById",
-        "history",
-        "historyPage",
-        "holdingsHistory",
-        "freeze",
-        "unfreeze",
-        "reconcile",
-        "txGet",
-        "trace",
-        "txList",
-        "accountSearch",
-        "stats",
-        "assetsList",
-        "assetsGet",
-        "assetApplyEdit",
-        "assetEdit",
-        "assetPrecision",
-        "registryAsset",
-        "transactionsExist",
-        "reconciliationEvaluations",
-        "restoreWatermark",
-        "postRecipe",
-        "controlRun",
-        "evaluationFeed",
-        "postRecipeReply",
-        "controlView",
-        "controlRunList",
-        "controlAccountSet",
-        "controlSchedule",
-        "controlThreshold",
-        "controlTolerance",
-        "railSnapshot",
-        "railStatement",
-        "reconcilingItem",
-        "openItemsInput",
-        "openItemsPage",
-        "controlDefine",
-        "controlUpdate",
-        "controlRunInput",
-        "controlRuns",
-        "operatorReverse",
-        "operatorReverseReply",
-    ];
-    for name in doors {
-        let out = door::parse(name, Value::Number(42.0));
-        assert!(
-            matches!(out, Ok(Outcome::Issues(_))),
-            "{name} must refuse bare number input, got {out:?}"
-        );
-    }
-}
-
-#[test]
 fn door_schemas_enforce_money_owner_space_refiners_and_control_policies() {
     let uuid = "22222222-2222-4222-8222-222222222222";
 

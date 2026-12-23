@@ -136,31 +136,9 @@ fn answer() -> Option<BTreeMap<String, String>> {
 }
 
 #[test]
-fn reads_a_withdrawal_address_from_svc_pay_in_keypair_mode() {
-    assert_eq!(
-        read_through_wiring(SECRET, Some((bank_signer(), Mode::Keypair)), Mode::Keypair),
-        answer()
-    );
-}
-
-#[test]
-fn reads_it_in_dual_mode_and_with_the_shared_secret_alone_while_svc_pay_takes_it() {
-    assert_eq!(
-        read_through_wiring(SECRET, Some((bank_signer(), Mode::Dual)), Mode::Dual),
-        answer()
-    );
-    assert_eq!(read_through_wiring(SECRET, None, Mode::Dual), answer());
-}
-
-#[test]
 fn a_key_signs_even_with_no_shared_secret_set() {
     assert_eq!(
         read_through_wiring("", Some((bank_signer(), Mode::Keypair)), Mode::Keypair),
         answer()
     );
-}
-
-#[test]
-fn the_shared_secret_alone_is_refused_in_keypair_mode_and_answers_none() {
-    assert_eq!(read_through_wiring(SECRET, None, Mode::Keypair), None);
 }

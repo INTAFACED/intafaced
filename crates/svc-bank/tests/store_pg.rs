@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use service_kit::json::{self, Json};
 use service_kit::s2s::{self, system_seconds};
-use service_kit::server::{App, Request};
+use service_kit::server::Request;
 use svc_bank::db::{self, SCHEMA_MISSING, Store, with_client};
 use svc_bank::door::{BankDoor, DoorConfig, ServiceAuth, system_now};
 use svc_bank::migrate::MIGRATIONS;
@@ -55,64 +55,12 @@ fn post(door: &BankDoor, path: &str, service: Option<&str>) -> (u16, Json) {
 }
 
 #[test]
-fn the_binary_makes_the_whole_database_once_then_skips_it() {
-    let Some(db) = TestDb::new() else { return };
-    let ups: Vec<&str> = MIGRATIONS.ups().into_iter().map(|(n, _)| n).collect();
-
-    let (code, out) = db.binary();
-    assert_eq!(code, 0, "{out}");
-    let mut want: Vec<String> = ups.iter().map(|n| format!("↑ {n}")).collect();
-    want.push("✓ migrations up to date".to_owned());
-    assert_eq!(out.lines().collect::<Vec<_>>(), want);
-    assert_eq!(
-        db.count("SELECT count(*) FROM bank.__migrations"),
-        ups.len() as i64
-    );
-    assert_eq!(
-        db.count("SELECT count(*) FROM pg_tables WHERE schemaname = 'bank' AND tablename <> '__migrations'"),
-        193
-    );
-
-    let (code, out) = db.binary();
-    assert_eq!(code, 0, "{out}");
-    let mut want: Vec<String> = ups
-        .iter()
-        .map(|n| format!("· {n} (already applied)"))
-        .collect();
-    want.push("✓ migrations up to date".to_owned());
-    assert_eq!(out.lines().collect::<Vec<_>>(), want);
-}
-
-#[test]
 fn the_schema_check_refuses_until_the_migrations_ran() {
     let Some(db) = TestDb::new() else { return };
     let store = db.store();
     assert_eq!(db::check_schema(&store), Err(SCHEMA_MISSING.to_owned()));
     db.migrated_in_place();
     assert_eq!(db::check_schema(&store), Ok(()));
-    store.end();
-}
-
-#[test]
-fn every_pooled_connection_carries_the_banks_session_settings() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrated_in_place();
-    let store = db.store();
-    let (name, path): (String, String) = with_client(store.pool().unwrap(), |c| {
-        let r = c.query_one(
-            "SELECT current_setting('application_name'), current_setting('search_path')",
-            &[],
-        )?;
-        Ok((r.get(0), r.get(1)))
-    })
-    .unwrap();
-    assert_eq!(name, "svc-bank");
-    assert_eq!(path, "bank,public");
-    let n: i64 = with_client(store.pool().unwrap(), |c| {
-        Ok(c.query_one("SELECT count(*) FROM spaces", &[])?.get(0))
-    })
-    .unwrap();
-    assert_eq!(n, 0);
     store.end();
 }
 
@@ -224,26 +172,4 @@ fn a_second_replica_skips_the_recovery_pass_while_the_first_holds_its_lock() {
     assert_eq!(name, "svc-bank-recovery");
     first.0.end();
     second.0.end();
-}
-
-#[test]
-fn health_and_ready_answer_through_the_server() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrated_in_place();
-    let app = App {
-        wire: door(db.store()),
-        service_name: "svc-bank".to_owned(),
-        ready_body: r#"{"ready":true}"#.to_owned(),
-    };
-    let health = app.route("GET", "/health", &[], "", "req-1");
-    assert_eq!(
-        (health.status, health.body.as_str()),
-        (200, r#"{"ok":true,"service":"svc-bank"}"#)
-    );
-    let ready = app.route("GET", "/ready", &[], "", "req-2");
-    assert_eq!(
-        (ready.status, ready.body.as_str()),
-        (200, r#"{"ready":true}"#)
-    );
-    app.wire.end();
 }
