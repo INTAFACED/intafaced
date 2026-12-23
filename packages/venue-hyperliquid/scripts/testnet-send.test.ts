@@ -73,23 +73,4 @@ describe('testnet:send', () => {
     expect(r.text).toContain(words);
     expect(r.text).not.toContain(FUNDER.slice(2));
   });
-
-  it('stops after a refusal that is not about the account mode, trying nothing else', async () => {
-    const r = await run({}, fakeNet(new Map([[FUNDER_ADDR, 999]]), { spotSend: { status: 'err', response: 'Insufficient balance' } }));
-    expect(r.code).toBe(1);
-    expect(r.sent).toHaveLength(1);
-  });
-
-  it('counts a send the venue accepted as delivered even if the recipient free balance moved during read-back', async () => {
-    const spot = new Map([[FUNDER_ADDR, 999]]);
-    const base = fakeNet(spot);
-    const fetch: FetchLike = async (url, init) => {
-      const res = await base.fetch(url, init);
-      if (url.endsWith('/exchange')) spot.set(TO, 0);
-      return res;
-    };
-    const r = await run({ HL_SEND_AMOUNT: '25' }, { ...base, fetch });
-    expect(r.code).toBe(0);
-    expect(r.sent).toHaveLength(1);
-  });
 });

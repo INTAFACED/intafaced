@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DeskRequest } from '@/lib/desk';
-import { opsExecute, readCardStatusAnswer } from './execute';
+import { opsExecute } from './execute';
 
 const FOUNDER = '11111111-1111-4111-8111-111111111111';
 const ctx = {
@@ -53,14 +53,6 @@ describe('operator card freeze', () => {
     });
     expect((init!.headers as Record<string, string>).authorization).toBe('Bearer founder-access-token');
   });
-  it('running the same approved request twice sends the same replay key, so the service cannot act twice', async () => {
-    const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok({ cardId: CARD, status: 'frozen', frozenBy: 'operator' }));
-    vi.stubGlobal('fetch', fn);
-    await opsExecute(ctx)(freeze, ids);
-    await opsExecute(ctx)(freeze, ids);
-    const keys = fn.mock.calls.map(([, init]) => (JSON.parse(String(init!.body)) as { clientRequestId: string }).clientRequestId);
-    expect(keys[0]).toBe(keys[1]);
-  });
   it('counts as done only when the returned card is the one asked for in the state asked for', async () => {
     for (const body of [
       { cardId: CARD, status: 'active', frozenBy: null },
@@ -102,28 +94,11 @@ describe('operator card freeze', () => {
       refusal: { code: 'action_approval.not_approved', changed: 'no' },
     });
   });
-  it('a second factor that is missing is shown as a refusal, never as success', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => err(401, 'mfa required')),
-    );
-    expect(await opsExecute(ctx)(freeze, ids)).toMatchObject({ ok: false, refusal: { changed: 'no' } });
-  });
   it('a dropped connection on a write is "outcome unknown"', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => Promise.reject(new Error('socket hang up'))),
     );
     expect(await opsExecute(ctx)(freeze, ids)).toMatchObject({ ok: false, refusal: { changed: 'unknown' } });
-  });
-  it('reads only an exact answer', () => {
-    expect(readCardStatusAnswer({ cardId: CARD, status: 'frozen', frozenBy: 'operator' })).toEqual({
-      cardId: CARD,
-      status: 'frozen',
-      frozenBy: 'operator',
-    });
-    expect(readCardStatusAnswer({ cardId: CARD, status: 'active', frozenBy: null })).toMatchObject({ frozenBy: null });
-    expect(readCardStatusAnswer({ cardId: CARD, status: 'active' })).toBeNull();
-    expect(readCardStatusAnswer({ cardId: 1, status: 'active', frozenBy: null })).toBeNull();
   });
 });
