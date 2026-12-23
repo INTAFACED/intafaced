@@ -7,6 +7,12 @@ export const venueOrdersCopy = defineCopy('trade.venue-orders', {
   signedOutBody: 'Orders belong to your account.',
   signIn: 'Sign in',
   refresh: 'Refresh',
+  heldTitle: 'The exchange is limiting requests',
+  heldAsksAgain: {
+    one: 'This page tries again by itself after a wait of {count} second.',
+    other: 'This page tries again by itself after a wait of {count} seconds.',
+  },
+  heldRefresh: { one: 'Refresh after {count} second.', other: 'Refresh after {count} seconds.' },
   from: 'From',
   to: 'To',
   viewLabel: 'Show',
