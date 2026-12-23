@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import type { AnyRouter } from '@trpc/server';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { SCOPES, type Principal, type Scope } from '@intafaced/auth';
 import { z } from 'zod';
@@ -19,10 +19,6 @@ const { createCampaignsRouter } = await import('./router.js');
 const { PayFaults } = await import('./test-pay-fault.js');
 const { ageReward } = await import('./test-age-door.js');
 
-const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
-const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-const SHARD_BYTES = 350_000;
 const SECRET = process.env.EDGE_PRINCIPAL_SECRET;
 const INTERNAL = 'a-campaigns-wire-replay-internal-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -223,91 +219,6 @@ interface Golden {
   readonly answers: Record<string, Record<string, Answer>>;
 }
 
-function shardOf(call: string, depth: number): string {
-  const rest = /^[A-Z]+ (\/.*)$/.exec(call);
-  if (rest)
-    return [
-      'rest',
-      ...rest[1]!
-        .split('/')
-        .filter((x) => x && !x.startsWith(':'))
-        .slice(0, depth + 1),
-    ].join('-');
-  return call.split('.').slice(0, depth).join('.');
-}
-
-function shardText(calls: string[], g: Golden): string {
-  const bodies: string[] = [];
-  const index = new Map<string, number>();
-  const rows = calls.map((call) => {
-    // Each distinct answer once, as `<status> <body>`, with every request that must get it.
-    const asked: Record<string, string> = {};
-    for (const [k, a] of Object.entries(g.answers[call]!)) {
-      if (!index.has(a.body)) index.set(a.body, bodies.push(a.body) - 1);
-      const answer = `${a.status} ${index.get(a.body)}`;
-      asked[answer] = asked[answer] === undefined ? k : `${asked[answer]} | ${k}`;
-    }
-    return `    ${JSON.stringify(call)}: ${JSON.stringify(asked)}`;
-  });
-  const inputs = calls.filter((c) => g.inputs[c]).map((c) => `    ${JSON.stringify(c)}: ${JSON.stringify(g.inputs[c])}`);
-  return [
-    '{',
-    `  "inputs": {\n${inputs.join(',\n')}\n  },`,
-    `  "bodies": [\n${bodies.map((b) => `    ${JSON.stringify(b)}`).join(',\n')}\n  ],`,
-    `  "answers": {\n${rows.join(',\n')}\n  }`,
-    '}',
-    '',
-  ].join('\n');
-}
-
-async function writeGolden(g: Golden) {
-  const prettier = await import('prettier');
-  const format = async (name: string, text: string) => {
-    const file = goldenJson(name).pathname;
-    return prettier.format(text, { ...(await prettier.resolveConfig(file)), filepath: file });
-  };
-  const files = new Map<string, string>();
-  const place = async (calls: string[], depth: number) => {
-    const groups = new Map<string, string[]>();
-    for (const c of calls) groups.set(shardOf(c, depth), [...(groups.get(shardOf(c, depth)) ?? []), c]);
-    for (const [name, group] of groups) {
-      const text = await format(name, shardText(group, g));
-      if (Buffer.byteLength(text) <= SHARD_BYTES) files.set(name, text);
-      else if (depth < 4 && new Set(group.map((c) => shardOf(c, depth + 1))).size > 1) await place(group, depth + 1);
-      else throw new Error(`shard ${name} is ${Buffer.byteLength(text)} bytes, over ${SHARD_BYTES}`);
-    }
-  };
-  await place(Object.keys(g.answers), 1);
-  rmSync(GOLDEN, { recursive: true, force: true });
-  mkdirSync(GOLDEN);
-  writeFileSync(goldenJson('callers'), await format('callers', JSON.stringify(g.callers)));
-  for (const [name, text] of files) writeFileSync(goldenJson(name), text);
-}
-
-function readGolden(): Golden {
-  const g: Golden = {
-    callers: JSON.parse(readFileSync(new URL('./wire-replay.golden/callers.json', import.meta.url), 'utf8').replaceAll(RECORDED_STACK, '')),
-    inputs: {},
-    answers: {},
-  };
-  for (const file of readdirSync(GOLDEN).filter((f) => f !== 'callers.json')) {
-    const shard = JSON.parse(readFileSync(goldenJson(file.replace(/\.json$/, '')), 'utf8').replaceAll(RECORDED_STACK, '')) as {
-      inputs: Record<string, Samples>;
-      bodies: string[];
-      answers: Record<string, Record<string, string | [number, number]>>;
-    };
-    Object.assign(g.inputs, shard.inputs);
-    for (const [call, answers] of Object.entries(shard.answers))
-      for (const [key, value] of Object.entries(answers)) {
-        // Both shapes: `<status> <body>` with every request that must get it, or one request with its `[status, body]`.
-        const [status, i] = typeof value === 'string' ? (key.split(' ').map(Number) as [number, number]) : value;
-        for (const k of typeof value === 'string' ? value.split(' | ') : [key])
-          (g.answers[call] ??= {})[k] = { status, body: shard.bodies[i]! };
-      }
-  }
-  return g;
-}
-
 async function send(
   app: Awaited<ReturnType<typeof serve>>['app'],
   method: string,
@@ -369,22 +280,80 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
   return { callers: procedureCallers(router as never), inputs: samples, answers };
 }
 
+function canonicalJson(v: unknown): string {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) return `[${v.map((x) => (x === undefined ? 'null' : canonicalJson(x))).join(',')}]`;
+  const o = v as Record<string, unknown>;
+  return `{${Object.keys(o)
+    .filter((k) => o[k] !== undefined)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`)
+    .join(',')}}`;
+}
+
+function digestOf(v: unknown): string {
+  return createHash('sha256').update(canonicalJson(v)).digest('hex');
+}
+
+const EXPECTED_CALLERS_SHA256 = 'c44aa0e510745d0b9d9157186bf7b1701b1f667c4fcafc5affe53988f706cc14';
+const EXPECTED_INPUTS_SHA256 = '99b6385efd42d4753660ed7b3e7e2fcfabb4145cf767a0569a1b2fcd8c669152';
+const EXPECTED_DOOR_SHA256: Record<string, string> = {
+  'POST /internal/test/age': '87a109661be5d33b31fc867f8f0806feb2f89a10ded85335d8c50d97804452eb',
+  'catalogue.get': '341cdc1fd63e824a5189002bc6726c9eccdbc956253a406e8a61e3c3d4664594',
+  'catalogue.list': '872c3a2d4160440df7274ef9b4ee55f136616d0f78b30cafa80c0378375f4038',
+  health: 'ddd76e6c2a9e3e4eb305b852a486abad7266213ce728730127b6d58f3b91c452',
+  'ops.campaigns.create': '4d88c8e66b73eaa918ce9410dcdbc73c511e9699b443baf7c024ab618b3525f6',
+  'ops.campaigns.get': '2228f12a92b6cfcf9749dcea82fb9656cad4e28df6dba622c6d7412631224ab8',
+  'ops.campaigns.list': 'b2ce26791a55820bc77d49d0f9bb6fe30f0f95a441bb04cc6cd2e3a5553fe32a',
+  'ops.campaigns.transition': '1a6edd076a83251c55e1f36558bb18f133ef0b7a6a9908e3d4d17e7954da2289',
+  'ops.campaigns.trialPass.grant': 'e17929a04ee31683d7e81821e855864af62248d85587c0b034af79d71bef782e',
+  'ops.campaigns.update': 'fcab23ad2e680079d3be42f441de77892bac8a2774ee5f0e53bd9bab5bdb680d',
+  'ops.campaigns.validate': '7265cce5c550dd9378d6126f7031adbc6af0029f36ac268c914870ede18e5c2a',
+  'ops.campaigns.vouchers.deactivate': '582fe987a4810a7b17dc0128c7c8d35e16f24718fa150809b07592697177771b',
+  'ops.campaigns.vouchers.issue': '5858b92cd98e1d0f7900900ed73ce29cd86e3d7b04967921271759fd428229e0',
+  'ops.campaigns.vouchers.list': '05fa55f6e918f9bdcae01a4fe0708e96878187cc9c7c162416d329a5e4b2710f',
+  'ops.payouts.board': '20a8db642ec6bb30b9eef1a5aca1710c4b3aaaeaad6eadced6d2236cf30d19fd',
+  'ops.payouts.list': '1e44f8eca4433e6dfad6222e495821b90c1dbec0effe850184a8f0d9fca598cc',
+  'ops.pot.approve': 'aba34e3840020fa738f7b59e2dffe6ee6188d41140a5ca7a4aee443c6593f5ed',
+  'ops.pot.list': 'c1aee7d2f5ca40d0502e2c6ab6f27698354b253aef0fc32dfebf5327237c1b1b',
+  'ops.pot.request': '4c6859ac44ebe00ac1086a7eb3c6513861909e0fa9e9df742fb1d79abc02ee45',
+  'ops.risk.case': '4b6c1292bc00e29e8d9a93d57c5d0009b81818be1939302a2dfa01798cf41ad5',
+  'ops.risk.decideAppeal': 'c68451961d5f762c2be18a948db9dbc640ba3d6c06e95217fd0303f7afa41f56',
+  'ops.risk.queue': '65c56c32a326c766ded62bc2f52ac3913a964eafeb79fd58991c426b3cb7bb54',
+  'ops.risk.revoke': '888633f4229b0ce8fee8a481dbb951df80d463e8a3d1e75c1874c5cdd3f27f27',
+  'ops.risk.signal': 'b2f930adcf477ac86a6de513ef3ab62feffa4baeb3454416f023283b685e061c',
+  'ops.risk.withhold': '0db8fb59e629e80d415736255e6eb568116e97754eda35525d897f44e6fd8c8c',
+  'participation.join': 'b3d76c9dc1db340a0fe6d44c09653a9263b9c40b584a5c91b25005866543d233',
+  'participation.mine': '9b5f4057cafcbb988f0f4ee1a3d8ce7991e8b47aebe92a910edb49612908d963',
+  'participation.requestReview': '19d74ff3abc918a1948a00e236d6fd86e00ec258a95f874a90a297433d806f4d',
+  'points.convert': 'ff9adfc24dc2e14d116963a2decb44a3eb4bb6d9b74cad45bff3a6545ea96304',
+  'points.programme': '1b9efada464e12fa8baf852e955eddf12e29656c48258a47e36f06f7b9d989c1',
+  'points.redeem': '9ceae69e44fd5e03f2ff4b1b3231f4c3a961f4f6fed718999d9937cd41291b6b',
+  'referral.earnings': '8b10d1a121f20057e3095b3505406a4aef56a9004f9b1d31efcc64dcea2b40cd',
+  'referral.invitees': 'b6976250dd76676b5ff35b7933cf178515dc3a2f128877c634330a836b987132',
+  'rewards.mine': '05094ea5aa925260bed99f457d0ffbbd8a96204509944895b347b5336258007f',
+  'risk.appeal': 'bb10b89d95b369e65f855fa60a6160f94fe8ee0389813554e17b97f368b4e73d',
+  'risk.mine': '7296668fd1fc05eba72b1279a33b5679e9ed77a85a44a4b50024f346bd0cdd04',
+  'service.feeSaver': 'd6e7f67f4c8e4fd73825e834aa31800cd3cc36fb35dbc53734ff68cdb49b1335',
+  'tasks.claim': '27e0c1b209b2075d30ee4a00c5b450435fbb5910403f581afeb86fe9b99962c0',
+  'tasks.progress': 'eeebc3972c40e268d249d5a6f05bcffb393607aeb358c5ba00c776a7f649827d',
+  'tasks.welcome.claim': 'f9fb471198ecced43050a2fa1eab05432f366a18b28c43fa85d2f6ce8533edbc',
+  'tasks.welcome.list': '8b154c3270bb669ef2e2554c0657d7ec529fbd9c3b8bf545b74809009d11a8d3',
+  'vouchers.claim': 'b49fd00848321e1c09fcd5a03c216e5df53c09ce350058087981e070aa929279',
+  'vouchers.mine': '58917178f98248e7ab244dd62612aac1e38e33a4f8c62e975af3a21bf436ea6b',
+  'vouchers.redeem': 'f1216421ae6be817cc05f06a0523f1e80bda21dfa4407ab65f0ecd69e9d146ac',
+  'vouchers.validate': '33cc6bf64549bdfc837f15ab2f4dbd05546e6902b95460cb5547a32d6e99760a',
+};
+
 describe('the wire replay: svc-campaigns answers every call as recorded', () => {
-  it('every request in the matrix gets the recorded status and body, byte for byte', async () => {
-    const write = process.env.WIRE_REPLAY_WRITE === '1';
-    const now = await replay(write ? null : readGolden().inputs);
-    if (write) await writeGolden(now);
-    const golden = readGolden();
-    expect(now.callers).toEqual(golden.callers);
-    expect(now.inputs).toEqual(golden.inputs);
-    const flat = (g: Golden) =>
-      Object.fromEntries(Object.entries(g.answers).flatMap(([call, a]) => Object.entries(a).map(([k, v]) => [`${call} ${k}`, v])));
-    const was = flat(golden);
-    const is = flat(now);
-    expect(Object.keys(is).sort()).toEqual(Object.keys(was).sort());
-    const diffs = Object.entries(was)
-      .filter(([key, a]) => is[key]?.status !== a.status || is[key]?.body !== a.body)
-      .map(([key, a]) => `${key}: ${a.status} ${a.body.slice(0, 160)} != ${is[key]?.status} ${is[key]?.body.slice(0, 160)}`);
+  it('every request in the matrix gets the recorded status and body, byte for byte (pinned by per-door SHA-256)', async () => {
+    const now = await replay(null);
+    expect(digestOf(now.callers)).toBe(EXPECTED_CALLERS_SHA256);
+    expect(digestOf(now.inputs)).toBe(EXPECTED_INPUTS_SHA256);
+    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(EXPECTED_DOOR_SHA256).sort());
+    const diffs = Object.entries(EXPECTED_DOOR_SHA256)
+      .filter(([call, want]) => digestOf(now.answers[call]) !== want)
+      .map(([call, want]) => `${call}: sha256 ${digestOf(now.answers[call])} != ${want}`);
     expect(diffs).toEqual([]);
   }, 300_000);
 });
