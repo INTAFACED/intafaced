@@ -61,7 +61,7 @@ it('charges the trial pass in force: from its grant, the later one once replaced
       at: at(from),
     });
   const takerBps = async (seconds: number, userId = ALICE) =>
-    previewFeeBps(schedule, 'taker', 0, { tierId: await feeTierAt(sql, schedule, userId, at(seconds)) });
+    previewFeeBps(schedule, 'taker', 0, { symbol: 'BTC-USDT', tierId: await feeTierAt(sql, schedule, userId, at(seconds)) });
 
   const spring = await grant('spring', 'test-vip-2', 3600, 0);
   expect(spring).toMatchObject({ granted: true, replaced: null });
