@@ -1,4 +1,5 @@
 import { venueClientOrderId } from '@intafaced/venue-contracts';
+import type { ApiResult } from '../../../shared/api';
 import { signWithSessionKey, type SignRequest, type SignResult, type WalletConnected } from '../../protocol/plain';
 import {
   keys,
@@ -65,6 +66,13 @@ const isCancel = (intent: VenueIntent | SentOrder | null): boolean => intent?.ki
 
 export const SESSION_NEEDED = 'trade.venue_session_needed';
 export const SESSION_KEY_GONE = 'trade.venue_session_key_gone';
+export const PREPARE_UNREAD = 'trade.venue_prepare_unread';
+
+type Failed = Extract<ApiResult<unknown>, { ok: false }>;
+/** Nobody can say what became of the call: its answer didn't come, or couldn't be read. A refusal is one only when it was read. */
+const unanswered = ({ reason, messageCopy }: Failed): boolean => reason === 'uncertain' || messageCopy?.key === 'unreadableRefusal';
+/** A service of ours that did answer names its reason. Anything else came from in between, such as while a new version starts. */
+const saysWhy = ({ code }: Failed): boolean => /^(?!edge\.)[a-z_]+\.[a-z_.]+$/.test(code ?? '');
 
 /** Who acts, and what it has to act with, at the moment an action starts. */
 export interface Acting {
@@ -80,7 +88,8 @@ export interface Acting {
   /** Why this action can't go out right now, said before anything is asked or signed. */
   readonly refusal?: (intent: VenueIntent) => ActionResult | null;
 }
-export type ActionWords = 'Connect declined' | 'Signer not on venue network' | 'Session needed' | 'Session key gone' | 'Approve our fee';
+export type ActionWords =
+  'Connect declined' | 'Signer not on venue network' | 'Session needed' | 'Session key gone' | 'Approve our fee' | 'Prepare unread';
 
 type ResendOptions = { actionKey?: string; venueId?: string; signature?: KeptSignature };
 export interface VenueActions {
@@ -121,6 +130,26 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
   const signatures = new Map<string, KeptSignature>();
   const refusedBeforeSend = new Set<string>();
   const promptedHere = new Set<string>();
+  /** What was sent and has no answer yet. Only the exchange's own answer ends it: whatever goes wrong with a second try says nothing about it. */
+  const lost = new Map<string, Extract<ActionResult, { kind: 'unknown' }>>();
+
+  const noted = (key: string, result: ActionResult): ActionResult => {
+    if (result.kind === 'unknown') lost.set(key, result);
+    else if (result.kind === 'outcome') lost.delete(key);
+    return result;
+  };
+
+  /**
+   * Preparing sends nothing to the exchange: it only fetches what is to be signed. So when it fails, this press sent nothing,
+   * and nobody refused anything unless a refusal could be read. What went out before under the same key stays without an answer.
+   */
+  const notPrepared = ({ say }: Acting, key: string, failed: Failed): ActionResult => {
+    const before = lost.get(key);
+    if (before && unanswered(failed)) return before;
+    if (unanswered(failed) && !saysWhy(failed))
+      return { kind: 'refused', code: PREPARE_UNREAD, message: say('Prepare unread'), beforeWallet: true };
+    return { kind: 'refused', code: failed.code, message: failed.message, beforeWallet: true };
+  };
 
   /** The one place that signs. */
   const signatureFor = async (
@@ -159,7 +188,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       return { kind: 'wallet_failed', message: sent.detail ?? say('Connect declined') };
     }
     if (!sent.ok) {
-      if (sent.reason === 'uncertain') {
+      if (unanswered(sent)) {
         refusedBeforeSend.delete(key);
         return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce, ...(cancel ? { cancel } : {}) };
       }
@@ -219,7 +248,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
         }),
       );
       if ('kind' in prepared) return { kind: 'wallet_failed', message: prepared.detail ?? say('Connect declined') };
-      if (!prepared.ok) return { kind: 'refused', code: prepared.code, message: prepared.message, beforeWallet: true };
+      if (!prepared.ok) return notPrepared(now, key, prepared);
       const answer = prepared.data;
       const p = answer.prepared;
       signers.set(key, signer);
@@ -256,7 +285,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       signatures.set(answer.actionKey, signature);
       opts.onSigned?.();
       return sendSigned(now, leave, answer.actionKey, p, signature);
-    })();
+    })().then((result) => noted(key, result));
     inFlight.set(key, job);
     void job.finally(() => inFlight.delete(key));
     return job;
@@ -275,8 +304,12 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       now.venue.prepare({ owner, signer, intent, actionKey: opts.actionKey, ...(opts.venueId ? { venueId: opts.venueId } : {}) }),
     );
     if ('kind' in prepared) return { kind: 'unknown', clientOrderId: null, nonce: null };
-    if (!prepared.ok) return { kind: 'refused', code: prepared.code, message: prepared.message, beforeWallet: true };
-    return sendSigned(now, leave, key, prepared.data.prepared, kept);
+    if (!prepared.ok) {
+      if (unanswered(prepared) && !refusedBeforeSend.has(key))
+        return lost.get(key) ?? { kind: 'unknown', clientOrderId: null, nonce: null, ...(isCancel(intent) ? { cancel: true } : {}) };
+      return notPrepared(now, key, prepared);
+    }
+    return noted(key, await sendSigned(now, leave, key, prepared.data.prepared, kept));
   };
 
   const sendPrepared: VenueActions['sendPrepared'] = async (answer, { intent, onSigned, signatures: known = signatures }) => {
