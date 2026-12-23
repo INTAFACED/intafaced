@@ -13,9 +13,10 @@ vi.useFakeTimers({ toFake: ['Date'], now: DEMO_NOW });
 
 const list: BetaRooms = betaRoomList(betaScreens.rooms, rooms);
 /** Picked by address, so a new page of these rooms is drawn here the day it joins the beta. */
-const SHOWS_THE_ACCOUNT = betaScreens.rooms.filter(
-  (room) => !room.includes(':') && /^\/(home|money|trade|wallet|account|uc\/(order|assets))(\/|$)/.test(room),
-);
+const SHOWS_THE_ACCOUNT = [
+  ...betaScreens.rooms.filter((room) => !room.includes(':') && /^\/(home|money|trade|wallet|account|uc\/(order|assets))(\/|$)/.test(room)),
+  '/money/balance/USDC-PERP?source=venue',
+];
 const WALLET = {
   info: { uuid: 'demo-wallet', name: 'Demo wallet', icon: '', rdns: 'demo.wallet' },
   provider: {
