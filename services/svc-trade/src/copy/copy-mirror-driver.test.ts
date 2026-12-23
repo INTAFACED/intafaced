@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { InsufficientFundsError, MemoryLedger, orderHoldAccount, parseAmount, stampPostAttempts } from '@intafaced/ledger-client';
+import { rawFund, rawHold } from '@intafaced/ledger-client/testing/raw-posts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readyTestAdmission } from '../controls/test-admission.js';
 import { AgentAccountError } from '../venue/agent-account.js';
@@ -366,11 +367,8 @@ describe('a copy the venue or the copy account refuses (#12976)', () => {
   it('tries a copy again when the ledger refused a retried hold whose earlier attempt booked it, skipping nothing', async () => {
     const book = new MemoryLedger();
     const orderId = '12976000-0000-4000-8000-0000000000f1';
-    await book.postRecipe({
-      recipe: 'deposit',
-      input: { userId: FOLLOWER, assetId: 'USDT', amount: '20', rail: 'test', railRef: 'TEST-copy' },
-    });
-    await book.postRecipe({ recipe: 'orderHold', input: { orderId, userId: FOLLOWER, assetId: 'USDT', amount: '20' } });
+    await book.post(rawFund({ userId: FOLLOWER, assetId: 'USDT', amount: parseAmount('20'), ref: 'TEST-copy' }));
+    await book.post(rawHold({ orderId, userId: FOLLOWER, assetId: 'USDT', amount: parseAmount('20') }));
     let retried = true;
     const { ctx, told, followId } = await twoTrades(() => {
       if (!retried) return null;

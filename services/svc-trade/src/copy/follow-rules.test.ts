@@ -1,5 +1,6 @@
 import type { Principal } from '@intafaced/auth';
-import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
+import { rawFund } from '@intafaced/ledger-client/testing/raw-posts';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { CopyService } from '../controls/test-admission.js';
 import type { LookupLeaderFillPort } from './copy-service.js';
@@ -48,11 +49,9 @@ const fills: LookupLeaderFillPort = async (fillId) => {
 
 async function setup(opts: { minInvestment?: string; ownerDay?: string; leaderUsdt?: string } = {}) {
   const ledger = new MemoryLedger();
-  await ledger.post(recipes.deposit({ userId: FOLLOWER, assetId: 'USDT', amount: parseAmount('1000'), rail: 'test', railRef: 'rules-f' }));
+  await ledger.post(rawFund({ userId: FOLLOWER, assetId: 'USDT', amount: parseAmount('1000'), ref: 'rules-f' }));
   if (opts.leaderUsdt) {
-    await ledger.post(
-      recipes.deposit({ userId: LEADER, assetId: 'USDT', amount: parseAmount(opts.leaderUsdt), rail: 'test', railRef: 'rules-l' }),
-    );
+    await ledger.post(rawFund({ userId: LEADER, assetId: 'USDT', amount: parseAmount(opts.leaderUsdt), ref: 'rules-l' }));
   }
   const store = new MemoryCopyFollowStore();
   let now = START;

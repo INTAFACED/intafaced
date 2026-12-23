@@ -46,14 +46,23 @@ export function matchHelp<T>(articles: readonly T[], query: string, textOf: (art
   const telling = wordsAsked(query);
   const asked = telling.length ? telling : wordsOf(query);
   if (!asked.length) return [];
-  return articles
-    .flatMap((article, place) => {
-      const { title, topic, body } = textOf(article);
-      const named = heldIn(asked, title).length;
-      const shelved = heldIn(asked, topic).length;
-      const told = toldIn(asked, body).length;
-      return named || shelved || (telling.length && told === asked.length) ? [{ article, place, named, shelved, told }] : [];
-    })
-    .sort((a, b) => b.named - a.named || b.shelved - a.shelved || b.told - a.told || a.place - b.place)
+  const held = articles.map((article, place) => {
+    const { title, topic, body } = textOf(article);
+    return { article, place, named: heldIn(asked, title), shelved: heldIn(asked, topic), told: toldIn(asked, body) };
+  });
+  // In “withdraw money”, several titles hold “money” and one holds “withdraw”, so “withdraw” says more about which one answers.
+  const rarity = new Map(asked.map((word) => [word, 1 / held.filter((row) => row.named.includes(word)).length]));
+  const weigh = (words: readonly string[]) => words.reduce((sum, word) => sum + (rarity.get(word) ?? 0), 0);
+  return held
+    .filter(({ named, shelved, told }) => named.length || shelved.length || (telling.length && told.length === asked.length))
+    .map((row) => ({
+      ...row,
+      named: weigh(row.named),
+      shelved: row.shelved.length,
+      told: row.told.length,
+      // A question says what somebody wants to do before what with: “withdraw my beta money”.
+      first: asked.findIndex((word) => row.named.includes(word)),
+    }))
+    .sort((a, b) => b.named - a.named || a.first - b.first || b.shelved - a.shelved || b.told - a.told || a.place - b.place)
     .map(({ article }) => article);
 }

@@ -1481,6 +1481,11 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly agentValidityMaxMs?: number;
   readonly namedAgentsOnMain?: number;
   readonly agentPermissionReach?: AgentPermissionReach;
+  /**
+   * External: The volume in US dollars, as a decimal string, that this venue wants an owner to have traded there before it opens a
+   * sub-account for them. A venue that declares none asks for none. What it counts for one owner: `subAccountOpening`.
+   */
+  readonly subAccountVolume?: string;
   readonly ordersPerAction?: number;
   /**
    * External: The venue takes an entry and its take profit and stop loss as one signed action and holds the exits itself

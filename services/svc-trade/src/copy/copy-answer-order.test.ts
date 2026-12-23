@@ -1,5 +1,6 @@
 import type { Principal } from '@intafaced/auth';
-import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
+import { rawFund } from '@intafaced/ledger-client/testing/raw-posts';
 import type { Sql } from 'postgres';
 import { partial } from '@intafaced/service-kit/testing';
 import { describe, expect, it } from 'vitest';
@@ -141,9 +142,7 @@ async function copyDesk(venueFollows?: VenueFollowsPort) {
   const store = new MemoryCopyFollowStore();
   const directory = memoryLeaderDirectory({ now, feeShareLaw: fee, countFollowers: (id, at) => store.countFollowsHoldingLeader(id, at) });
   const ledger = new MemoryLedger();
-  await ledger.post(
-    recipes.deposit({ userId: FOLLOWER, assetId: 'USDT', amount: parseAmount('1000'), rail: 'test', railRef: 'order-fund' }),
-  );
+  await ledger.post(rawFund({ userId: FOLLOWER, assetId: 'USDT', amount: parseAmount('1000'), ref: 'order-fund' }));
   const time = (fillId: string) => new Date(NOW.getTime() + (leaderFills.findIndex((f) => f.fillId === fillId) + 1) * 1000);
   const copy = new CopyService(ledger, {
     accountAdmission: readyTestAdmission(),

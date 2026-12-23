@@ -72,6 +72,7 @@ import {
   FILLS_GRID_MS,
   FILLS_PAGE_CAP,
   FUNDING_PAGE_CAP,
+  HL_SUB_ACCOUNT_VOLUME,
   HL_TESTNET_BRIDGE_CHAIN_ID,
   HL_TESTNET_BRIDGE_PAYS,
   HyperliquidCore,
@@ -140,11 +141,7 @@ interface AccountCredit {
   readonly at: Date;
 }
 
-/**
- * External: "Up to 10 sub-accounts can be created after reaching $100,000 in volume" (Hyperliquid's documentation, read 23 Dec 2026).
- * Its test network holds to it too: "Cannot create sub-accounts until enough volume traded. Required: $100000. Traded: $0."
- */
-const SUB_ACCOUNT_VOLUME = parseAmount('100000');
+const SUB_ACCOUNT_VOLUME = parseAmount(HL_SUB_ACCOUNT_VOLUME);
 
 const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
 

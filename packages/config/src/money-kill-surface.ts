@@ -37,7 +37,6 @@ export const MONEY_KILL_RESIDUAL_DOOR_IDS = [
   'trade.algo.createTwap',
   'trade.copy.follow',
   'trade.copy.planMirror',
-  'trade.copy.settleFeeShare',
   'pay.payment.create',
   'pay.payment.authorize',
   'pay.payment.capture',
@@ -126,14 +125,6 @@ export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
     method: 'POST',
     path: '/api/trade/trpc/copy.planMirror',
     what: 'plan a copy mirror place',
-    control: { kind: 'edge-module', module: 'trade' },
-  },
-  {
-    id: 'trade.copy.settleFeeShare',
-    module: 'trade',
-    method: 'POST',
-    path: '/api/trade/trpc/copy.settleFeeShare',
-    what: 'settle copy fee-share (moves value)',
     control: { kind: 'edge-module', module: 'trade' },
   },
   {
