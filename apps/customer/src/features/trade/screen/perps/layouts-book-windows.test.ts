@@ -3,7 +3,17 @@ import { deskLayoutsValueSchema, type DeskLayoutsValue, type DeskLinkContext } f
 import { CONFLICT, type RecordIo } from '../../../watchlists';
 import type { BookWindow } from './layouts-book-device';
 import { createLayoutsBook, LAYOUTS_KEY, RETRY_MS, type LayoutsBook } from './layouts-book';
-import { activeLayout, createLayout, firstLayouts, moveBorder, switchTo, withDesk, withSettings, type PerpLayouts } from './layouts';
+import {
+  activeLayout,
+  createLayout,
+  firstLayouts,
+  moveBorder,
+  renameLayout,
+  switchTo,
+  withDesk,
+  withSettings,
+  type PerpLayouts,
+} from './layouts';
 
 const on = (symbol: string): DeskLinkContext => ({ symbol, venue: 'test-venue', kind: 'perpetual' });
 const MARKETS = { desk: on('BTC-PERP'), other: on('ETH-PERP') };
@@ -133,6 +143,8 @@ const make = (name: string) => (held: PerpLayouts) => {
   return withDesk(made, moveBorder(activeLayout(made).desk, '', 17));
 };
 const goTo = (name: string) => (held: PerpLayouts) => switchTo(held, held.layouts.find((one) => one.name === name)!.id);
+const rename = (from: string, to: string) => (held: PerpLayouts) =>
+  ok(renameLayout(held, held.layouts.find((one) => one.name === from)!.id, to));
 const arrange = (name: string, to: number) => (held: PerpLayouts) => ({
   ...held,
   layouts: held.layouts.map((one) => (one.name === name ? { ...one, desk: moveBorder(one.desk, '', to) } : one)),
@@ -231,5 +243,23 @@ describe('a save that fails', () => {
     a.held.refuse = null;
     await elapse(RETRY_MS[0]);
     expect(a.names()).toContain('Scalp');
+  });
+});
+
+describe('what the browser kept', () => {
+  const keep = (mac: ReturnType<typeof computer>, value: unknown) => mac.kept.set(LAYOUTS_KEY, JSON.stringify(value));
+
+  // Catches: one damaged layout that empties the whole desk, or is wiped by the next save.
+  it('one layout it can’t read hides only itself, and is still there after a change', async () => {
+    const mac = computer();
+    const { layouts } = ok(createLayout(first(), 'trade', 'Scalp', MARKETS));
+    const newer = { id: 'from-later', name: 'Later', desk: { v: 9, panels: [] } };
+    keep(mac, { layouts: [layouts[0], newer, layouts.at(-1)], active: 'layout-7' });
+    const tab = await mac.openTab(null);
+    expect(names(tab)).toEqual(['Trade', 'Scalp']);
+    expect(tab.book.view().hidden).toBe(1);
+    press(tab, rename('Scalp', 'Scalping'));
+    expect(JSON.parse(mac.kept.get(LAYOUTS_KEY)!).layouts).toContainEqual(newer);
+    expect(names(await mac.openTab(null))).toEqual(['Trade', 'Scalping']);
   });
 });
