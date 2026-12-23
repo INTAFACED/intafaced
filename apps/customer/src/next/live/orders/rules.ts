@@ -1,4 +1,4 @@
-import { add, compare, dec, str, sub, times, ZERO } from '../../../data/decimal';
+import { add, compare, dec, decOrNull, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import {
   canonical,
   clampToBand,
@@ -36,6 +36,7 @@ import type { Allow } from '../access';
 import { inAndOut, taken, type Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { guardsOf } from './guards';
+import { carriedBy, leaves, stillOf, wayOutBps } from './so-far';
 import { clock, coinOf, shown } from './words';
 
 /** A problem with the stable code it is reported under. */
@@ -435,6 +436,8 @@ export interface CloseOrder {
   readonly whole: boolean;
   /** What closing makes or loses at the price now, before fees. */
   readonly result: string;
+  /** The same after its fee. `whole`: with everything the trade paid and closed before. Null: the exchange's fee isn't known. */
+  readonly earns: Preview['earns'] | null;
 }
 
 export function judgeClose(draft: Close, f: Facts): Judged<CloseOrder> {
@@ -483,6 +486,16 @@ export function judgeClose(draft: Close, f: Facts): Judged<CloseOrder> {
   const side = closingSide(position.side);
   const at = (side === 'sell' ? best?.bid : best?.ask) ?? position.markPrice;
   const moved = position.side === 'long' ? sub(dec(at)!, dec(position.entryPrice)!) : sub(dec(position.entryPrice)!, dec(at)!);
+  const result = str(times(moved, dec(size)!));
+  const bps = wayOutBps(f);
+  const sum = stillOf(f.soFar, position);
+  const brings = bps === null ? null : leaves(position, size, at, bps);
+  const earns = brings === null ? null : { amount: str(whole && sum ? add(dec(sum.net)!, brings) : brings), whole: whole && sum !== null };
+  /** What stays open, closed at what guards it. */
+  const rest = whole ? null : { ...position, size: str(sub(dec(position.size)!, dec(size)!)) };
+  const [atStop, atTarget] = (['stop_loss', 'take_profit'] as const).map((role) => rest && guardedAt(rest, f, role));
+  const wholeTrade = (left: Scaled | null | undefined) =>
+    left == null || !sum || brings === null ? null : str(sumOf([dec(sum.net)!, brings, left]));
   return {
     problems,
     order:
@@ -495,7 +508,8 @@ export function judgeClose(draft: Close, f: Facts): Judged<CloseOrder> {
             size,
             price,
             whole,
-            result: str(times(moved, dec(size)!)),
+            result,
+            earns,
           },
     preview: {
       ...preview,
@@ -506,7 +520,14 @@ export function judgeClose(draft: Close, f: Facts): Judged<CloseOrder> {
       value: valueOf(size, at),
       price: at,
       worst: price,
+      fee: brings === null ? null : str(sub(dec(result)!, brings)),
       liquidation: { ...preview.liquidation, after: whole ? null : preview.liquidation.before },
+      exits: rest && standsOn(rest, f),
+      ifStop: wholeTrade(atStop),
+      ifTarget: wholeTrade(atTarget),
+      ...(earns ? { earns } : {}),
+      ...(rest && sum && brings !== null ? { fromEntry: str(sub(brings, carriedBy(sum, size))) } : {}),
+      ...(rest ? { restIfStop: decOrNull(atStop ?? null), restIfTarget: decOrNull(atTarget ?? null) } : {}),
     },
   };
 }
@@ -534,6 +555,32 @@ export function exitsOn(position: VenuePosition, orders: readonly VenueOrder[], 
       is.test(o.trigger.role),
   );
 }
+
+/** The stops or targets that stand on a position, each with the size it closes, and the size that has none. */
+function standing(position: VenuePosition, orders: readonly VenueOrder[], role: ExitLeg[0]) {
+  let bare = dec(position.size) ?? ZERO;
+  const parts: { at: string; size: string }[] = [];
+  for (const one of exitsOn(position, orders, role)) {
+    const covers = dec(one.remaining) ?? ZERO;
+    const size = covers < bare ? covers : bare;
+    if (!one.trigger || size <= ZERO) continue;
+    parts.push({ at: one.trigger.price, size: str(size) });
+    bare = sub(bare, size);
+  }
+  return { parts, bare };
+}
+
+/** What closing it all makes, each part where it is guarded, from its entry and its way out paid. Null: a part isn't guarded, or no fee is known. */
+function guardedAt(position: VenuePosition, f: Facts, role: ExitLeg[0]): Scaled | null {
+  const bps = wayOutBps(f);
+  const { parts, bare } = standing(position, f.orders, role);
+  return bps === null || bare > ZERO ? null : sumOf(parts.map((one) => leaves(position, one.size, one.at, bps)));
+}
+
+const standsOn = (position: VenuePosition, f: Facts) => {
+  const at = (role: ExitLeg[0]) => standing(position, f.orders, role).parts[0]?.at ?? null;
+  return { stop: at('stop_loss'), target: at('take_profit') };
+};
 
 /** Whether the stops that rest cover the whole position. */
 export function covered(position: VenuePosition, orders: readonly VenueOrder[]): boolean {
@@ -599,23 +646,23 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
   }
   if (problems.length === 0 && changes.length === 0)
     problems.push({ field: 'stop', code: 'next.no_change', words: 'That is where it already is.', weight: 'stops' });
-  // In at the taker's rate too: what the entry did cost can only be less.
-  const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
-  const rate = taker === null ? null : sumDecimals([taker, f.status.builder?.feeBps ?? '0']);
-  const at = (role: ExitLeg[0]) => {
-    const change = changes.find((one) => one.role === role && one.kind !== 'drop');
-    const price = change && 'at' in change ? change.at : null;
-    const basis = {
-      side: entry,
-      entry: position.entryPrice,
-      size: position.size,
-      entryFeeBps: rate,
-      exitFeeBps: rate,
-      stepAt: () => market.tickSize,
-    } as const;
-    const there = price === null ? null : exitResultAt(price, basis);
-    return there?.afterFees ? there.money : null;
+  const bps = wayOutBps(f);
+  const sum = stillOf(f.soFar, position);
+  const now = standsOn(position, f);
+  /** Where it stands afterwards, and what the open part makes there by itself. */
+  const there = (role: ExitLeg[0], wanted: string, kept: string | null): { at: string | null; makes: Scaled | null } => {
+    if (wanted === 'none') return { at: null, makes: null };
+    if (wanted === 'keep') return { at: kept, makes: guardedAt(position, f, role) };
+    // A price that is refused stands nowhere, and one that is there already isn't a change.
+    if (problems.some((one) => one.field === (role === 'stop_loss' ? 'stop' : 'target') && one.code !== 'next.no_change'))
+      return { at: kept, makes: null };
+    return { at: canonical(wanted), makes: bps === null ? null : leaves(position, position.size, wanted, bps) };
   };
+  const stop = there('stop_loss', draft.stop, now.stop);
+  const target = there('take_profit', draft.target, now.target);
+  const whole = (makes: Scaled | null) => (makes === null || !sum ? null : str(add(dec(sum.net)!, makes)));
+  /** The one exit that is asked for, by itself. */
+  const asked = draft.target === 'keep' ? stop.makes : draft.stop === 'keep' ? target.makes : null;
   return {
     problems,
     order: problems.length > 0 ? null : { position, changes },
@@ -627,8 +674,11 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
       ),
       size: position.size,
       value: valueOf(position.size, mark),
-      ifStop: at('stop_loss'),
-      ifTarget: at('take_profit'),
+      exits: { stop: stop.at, target: target.at },
+      ifStop: whole(stop.makes),
+      ifTarget: whole(target.makes),
+      ...(asked !== null && sum ? { fromEntry: str(sub(asked, dec(sum.carried)!)) } : {}),
+      ...(sum?.parted ? { restIfStop: decOrNull(stop.makes), restIfTarget: decOrNull(target.makes) } : {}),
     },
   };
 }

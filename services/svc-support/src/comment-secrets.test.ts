@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { BIP39_ENGLISH } from './bip39-english.js';
+import { BIP39_ENGLISH } from '@intafaced/contracts/bip39-english';
 import { findCommentSecret } from './comment-secrets.js';
 
 describe('a comment holding a secret (J-support-public-20 #5)', () => {

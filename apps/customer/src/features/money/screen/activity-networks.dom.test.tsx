@@ -17,7 +17,6 @@ vi.mock('../../../data/activity', async (original) => ({
 }));
 vi.mock('../../trade', async (original) => ({
   ...(await original<typeof import('../../trade')>()),
-  WalletBar: () => null,
   // The venue's network isn't known while its status is unread, so the wallet's own guard says no to trading.
   useTradingAddress: () => (venue.unread ? null : '0x00000000000000000000000000000000000000aa'),
   useVenueMode: () =>
@@ -137,6 +136,18 @@ describe.each(['desktop', 'phone'] as const)('Activity on the %s reads both netw
     expect(lines[0]).toContain('Your wallet on Base Sepolia');
     expect(text).toContain('Your wallet’s token transfers on Base Sepolia, read from the chain at block 16.');
     expect(text).toContain('Your wallet’s token transfers on Arbitrum Sepolia couldn’t be read from the chain right now');
+  });
+
+  // Catches: the wallet's Network naming only the venue's, above lines from the other one (#16811): both are a valid chain id.
+  it('the records behind a coin name every network the wallet was read on', async () => {
+    const records = (
+      <SourceActivity status={STATUS as never} filters={NO_FILTERS} asset="TESTUSD" hidden={false} source="wallet" includeOrders={false} />
+    );
+    const { lines } = await open(product, records, NOT_LISTED, ON_BASE);
+    expect(lines[0]).toContain('Your wallet on Base Sepolia');
+    expect(document.querySelector('[data-testid="venue-wallet"] dl')?.textContent).toContain(
+      'NetworksArbitrum Sepolia (421614), Base Sepolia (84532)',
+    );
   });
 
   // Catches: the wallet's own lines gone while the trading account's status can't be read, or that gap not said (#16810);

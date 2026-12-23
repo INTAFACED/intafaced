@@ -1,23 +1,25 @@
 import { useMemo } from 'react';
 import { formatAmount, mul, parseAmount, sum } from '@intafaced/money-math';
 import { BANK_CARDS_LIST } from '@intafaced/contracts/bank-cards-procedures';
-import type { VenueDeposit, VenueWithdrawal } from '@intafaced/contracts/protocol-venue-account';
+import type { VenueDeposit, VenueWithdrawal, VenueWithdrawalNetwork } from '@intafaced/contracts/protocol-venue-account';
 import { useResource } from '../../../shared/resource';
 import {
   venueLines,
   walletHoldings,
   walletRowKey,
+  walletTokens,
   useStanding,
   useWalletTransfers,
   venueWithdrawalLines,
   type SourceLine,
   type WalletNetwork,
 } from '../../money';
+import { marketName } from '../../../data';
 import { useApi, useSession } from '../../session';
 import { venueApi, type VenueFill, type VenueUp } from '../../trade';
 import { networkLabel } from '../blockers';
 import { createVenueAccountApi, depositCoin, type VenueDepositRoute } from '../venue-wallet/venue-account-api';
-import { nativeCurrency } from './transfer';
+import { nativeCurrency, sameAddress, tokenLabel } from './transfer';
 import { usePolled } from './use-polled';
 
 const MOVES_EVERY_MS = 5_000;
@@ -130,6 +132,40 @@ function heldOf(
   };
 }
 
+/** One network of this wallet, and the coins to send there: only once it answered, because a coin nothing reads doesn't show up here. */
+export type ReceiveOn = { chainId: number; network: string } & ({ state: 'reading' | 'unread' } | { state: 'read'; coins: string[] });
+
+/**
+ * On each network its own coin and the venue's, unless the read just now said that one couldn't be read, then what the wallet holds.
+ * Anyone can open a pool with a token of any name, so a pool's token is named only once it is held, and with its contract when
+ * another coin has that name.
+ */
+export function receivesOn(
+  networks: readonly WalletNetwork[],
+  deposit: VenueDepositRoute | null,
+  payouts?: readonly VenueWithdrawalNetwork[],
+): ReceiveOn[] {
+  return networks.map(({ chainId, name: network, data, asked }) => {
+    if (!data?.ok) return { chainId, network, state: asked && data === null ? 'reading' : 'unread' };
+    const holds = (address: string | null) => data.rows.some((row) => row.token === address || sameAddress(row.token, address));
+    const ours = walletTokens(nativeCurrency(chainId), { status: 'failed' }, { chainId, deposit, payouts }) ?? [];
+    const read = ours.filter(({ address, symbol }) => holds(address) || !data.unread.includes(symbol));
+    const named = (symbol: string, address: string | null) => ({ address: address ?? '', name: marketName(symbol) });
+    const all = [
+      ...ours.map(({ symbol, address }) => named(symbol, address)),
+      ...data.rows
+        .filter(({ token }) => token !== null && !ours.some(({ address }) => sameAddress(address, token)))
+        .map(({ symbol, token }) => named(symbol, token)),
+    ];
+    const coins = [
+      ...read.filter(({ address }) => address !== null).map(({ symbol }) => marketName(symbol)),
+      ...read.filter(({ address }) => address === null).map(({ symbol }) => marketName(symbol)),
+      ...all.slice(ours.length).map((coin) => tokenLabel(coin, all)),
+    ];
+    return coins.length > 0 ? { chainId, network, state: 'read', coins: [...new Set(coins)] } : { chainId, network, state: 'unread' };
+  });
+}
+
 function usePerpBid(asset: string, venueOn: boolean): string | null {
   const { api } = useSession();
   const read = usePolled(
@@ -159,9 +195,11 @@ export function useWalletHeld(address: string, chainId: number, venue: VenueUp |
   const valued = standing.parts.find((part) => part.id === 'wallet')?.rows ?? [];
   const gasBid = usePerpBid(nativeCurrency(chainId)?.symbol ?? 'ETH', venue !== null);
   const held = heldOf(networks, deposit, valued, gasBid);
+  const receives = receivesOn(networks, deposit, venue?.withdrawalNetworks);
   const trading = standing.parts.find((part) => part.id === 'venue');
   return {
     held,
+    receives,
     reload: reloadWallet,
     partner,
     spendingUsd: standing.parts.find((part) => part.id === 'partner')?.valueUsd ?? null,
