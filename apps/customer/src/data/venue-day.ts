@@ -5,21 +5,24 @@ import { useDataEnv, useSource } from './hooks';
 import type { Fetcher } from './poll';
 import type { DataEnv } from './queries';
 import { combine, constantSource, newestAsOf, type Source } from './source';
-import type { Decimal, Loadable } from './types';
+import type { Decimal, Loadable, TickerRow } from './types';
 import { candlesOf, dayLinesSource, keptDayLines } from './venue-day-lines';
 
-export interface VenueDay {
+export interface DayRange {
+  high: Decimal | null;
+  low: Decimal | null;
+}
+
+export interface VenueDay extends DayRange {
   closes: Decimal[];
   opensAt: string[];
   candles: readonly VenueCandle[];
-  high: Decimal | null;
-  low: Decimal | null;
 }
 
 const DAY = { interval: '1h', limit: 24 } as const;
 const INTERVAL_MS = 60_000;
 
-export function rangeOf(rows: readonly VenueCandle[]): { high: Decimal | null; low: Decimal | null } {
+export function rangeOf(rows: readonly VenueCandle[]): DayRange {
   let high: Decimal | null = null;
   let low: Decimal | null = null;
   for (const row of rows) {
@@ -28,6 +31,18 @@ export function rangeOf(rows: readonly VenueCandle[]): { high: Decimal | null; l
   }
   return { high, low };
 }
+
+/** The last day's high and low, from its hourly candles. */
+export const dayRangeOf = (rows: readonly VenueCandle[]): DayRange => rangeOf(rows.slice(-DAY.limit));
+
+/** External: Hyperliquid's price row names no high or low, so they come from the day's candles. What a row does name stays. */
+export function withDayRange(ticker: TickerRow, day: DayRange | undefined): TickerRow {
+  if (!day || (ticker.high24h != null && ticker.low24h != null)) return ticker;
+  return { ...ticker, high24h: ticker.high24h ?? day.high, low24h: ticker.low24h ?? day.low };
+}
+
+export const withDayRanges = (tickers: Readonly<Record<string, TickerRow>>, days: Readonly<Record<string, DayRange>>) =>
+  Object.fromEntries(Object.entries(tickers).map(([symbol, ticker]) => [symbol, withDayRange(ticker, days[symbol])]));
 
 function dayOf(rows: readonly VenueCandle[]): VenueDay | null {
   if (rows.length === 0) return null;

@@ -24,7 +24,6 @@ import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
 import { displayCents } from '../../../../shared/money';
 import { amountAtStep, moneyAtStep } from '../../venue/own-step';
 import { UNKNOWN } from '../../../../data';
-import { clockTime, stamp } from '../../../../shared/time';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import { historyCopy } from '../futures/history-copy';
@@ -41,11 +40,12 @@ import {
   perpUnit,
   rangeChange,
   dayPnlSince,
+  sinceText,
   timeText,
   useAccountHistory,
-  useAccountSummary,
   type Range,
 } from './DeskAccount';
+import { useAccountSummary } from './account-summary';
 import { VENUE_FILLS_KEPT } from '../../venue/venue-fill-result';
 import { DayCalendar } from './DeskCalendar';
 import { MarketResults } from './DeskPnlMarkets';
@@ -172,7 +172,7 @@ function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; v
           </p>
           {day?.since ? (
             <p className="pdl-note" data-testid="perps-pnl-since">
-              {t('Pnl since', { time: day.sameDay ? clockTime(day.since) : stamp(day.since) })}
+              {t('Pnl since', { time: sinceText(day.since, day.sameDay) })}
             </p>
           ) : null}
           <TimeLine

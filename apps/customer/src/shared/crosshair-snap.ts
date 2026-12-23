@@ -33,15 +33,21 @@ function nearest(main: SnapHost['main'], bar: Partial<Record<BarPrice, number>>,
   return best;
 }
 
+/** The price the crosshair is drawn at under this pointer, or null when it doesn't snap there. */
+export function snappedPrice(main: SnapHost['main'], param: SnapParam, target: SnapPrice | null): number | null {
+  if (!target || param.time === undefined || (param.paneIndex ?? 0) !== 0) return null;
+  const bar = param.seriesData?.get(main) as Partial<Record<BarPrice, number>> | undefined;
+  if (!bar) return null;
+  const price = target === 'ohlc' ? param.point && nearest(main, bar, param.point.y) : bar[target];
+  return typeof price === 'number' ? price : null;
+}
+
 export function useCrosshairSnap(host: SnapHost | null, target: SnapPrice | null): void {
   useEffect(() => {
     if (!host || !target) return;
     const onMove = (param: SnapParam) => {
-      if (param.time === undefined || (param.paneIndex ?? 0) !== 0) return;
-      const bar = param.seriesData?.get(host.main) as Partial<Record<BarPrice, number>> | undefined;
-      if (!bar) return;
-      const price = target === 'ohlc' ? param.point && nearest(host.main, bar, param.point.y) : bar[target];
-      if (typeof price === 'number') host.chart.setCrosshairPosition(price, param.time, host.main);
+      const price = snappedPrice(host.main, param, target);
+      if (price !== null) host.chart.setCrosshairPosition(price, param.time, host.main);
     };
     host.chart.subscribeCrosshairMove(onMove);
     return () => host.chart.unsubscribeCrosshairMove(onMove);

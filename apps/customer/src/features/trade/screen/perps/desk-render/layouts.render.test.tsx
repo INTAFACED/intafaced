@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { mockState, host, root, render, perps, press, key, pick, typeInto, setRoot } from '../testing/desk-render.test-util';
 import { act } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useSession } from '../../../../session';
 import PerpsScreen from '..';
 import { LAYOUTS_KEY } from '../layouts-book';
 
@@ -12,6 +13,9 @@ const shownTab = () => host.querySelector('[data-testid="perps-layouts"] [aria-c
 const panelMarket = (testId: string) => host.querySelector<HTMLInputElement>(`[data-testid="${testId}"] .pd-panel-search input`)?.value;
 
 const kept = () => JSON.parse(localStorage.getItem(LAYOUTS_KEY) ?? 'null') as { layouts: { id: string; name: string }[]; active: string };
+
+const { api } = useSession();
+afterEach(() => void Reflect.deleteProperty(api, 'call'));
 
 describe("/trade/perps's layouts", () => {
   it('keeps the same perpetual ticket in view on the Options layout: the option ticket opens over the desk', () => {
@@ -222,6 +226,8 @@ describe("/trade/perps's layouts", () => {
   });
 
   it('a market picked in the scanner moves its whole link group: the chart, the ticket and the address (#12705)', () => {
+    // The scanner reads every market's day of prices, which this test never answers.
+    Object.assign(api, { call: () => new Promise(() => undefined) });
     history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
     render(perps());
     press(host.querySelector('[data-testid="perps-layout-scanner"] .tab-main'));

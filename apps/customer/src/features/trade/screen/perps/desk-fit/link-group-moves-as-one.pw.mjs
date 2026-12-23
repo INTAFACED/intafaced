@@ -126,7 +126,9 @@ for (const [width, height] of [
     expect(colour, 'the same as in the watchlist').toBe(await groupColour(page, 'watchlist', '--pdm-pick'));
     await shot(page, `link-moves-${width}-eth`);
 
-    await movesAsOne(page, 'watchlist row', 'BTC-PERP', () => listRow(page, 'watchlist', 'BTC-PERP').locator('td').first().click());
+    await movesAsOne(page, 'watchlist row', 'BTC-PERP', () =>
+      listRow(page, 'watchlist', 'BTC-PERP').locator('td[data-label="Mark"]').click(),
+    );
 
     await page.getByTestId('perps-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
     const order = page

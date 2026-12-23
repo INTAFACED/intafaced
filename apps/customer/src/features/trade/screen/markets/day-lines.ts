@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import { useSparklines, useVenueDays, type Decimal, type VenueDay } from './deps';
+import { useSparklines, useVenueDays, withRange, type DayRange, type Decimal, type VenueDay } from './deps';
 import { isPerp, type Entry } from './select';
 
 export interface DayLines {
   lines: Record<string, Decimal[]>;
   days: Record<string, VenueDay>;
   spotLoading: boolean;
+  daysLoading: boolean;
 }
 
 const NONE: Record<string, never> = {};
@@ -22,13 +23,12 @@ export function useDayLines(entries: readonly Entry[]): DayLines {
     const days = venue.status === 'ready' ? venue.data : NONE;
     const lines: Record<string, Decimal[]> = { ...spotLines };
     for (const [symbol, day] of Object.entries(days)) lines[symbol] = day.closes;
-    return { lines, days, spotLoading: spot.status === 'loading' };
+    return { lines, days, spotLoading: spot.status === 'loading', daysLoading: venue.status === 'loading' };
   }, [spot, venue]);
 }
 
-export function withDayRange(entry: Entry, days: Record<string, VenueDay>): Entry {
+export function withDayRange(entry: Entry, days: Readonly<Record<string, DayRange>>): Entry {
   const day = readsVenueDay(entry) ? days[entry.market.symbol] : undefined;
-  const ticker = entry.ticker;
-  if (!day || !ticker || (ticker.high24h != null && ticker.low24h != null)) return entry;
-  return { ...entry, ticker: { ...ticker, high24h: ticker.high24h ?? day.high, low24h: ticker.low24h ?? day.low } };
+  const ticker = entry.ticker && withRange(entry.ticker, day);
+  return ticker === entry.ticker ? entry : { ...entry, ticker };
 }

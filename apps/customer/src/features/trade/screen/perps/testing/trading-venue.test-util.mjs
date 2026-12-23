@@ -150,7 +150,7 @@ async function routeTradingVenue(page) {
       actionKey,
       prepared: step,
       reused,
-    } = typed({ ...asked, kind: 'stop' }, asked.signer ?? { role: 'owner', address: asked.owner });
+    } = typed({ ...asked, kind: 'stop', role: asked.kind }, asked.signer ?? { role: 'owner', address: asked.owner });
     return { restsOn: 'venue', actionKey, prepared: step, reused };
   });
   await on('protection-agent', () => ({ agentAddress: orderId(1).slice(0, 42), agentName: 'TEST', approved: true, validUntil: null }));
@@ -198,7 +198,7 @@ async function routeTradingVenue(page) {
       });
       return accepted(null, { legs });
     }
-    if (intent.kind === 'stop') return accepted(trigger(intent, id));
+    if (intent.kind === 'stop') return accepted(trigger(intent, id, intent.role));
     if (intent.kind === 'cancel_orders') {
       const gone = new Set(intent.orders.map((one) => one.venueClientOrderId));
       venue.orders = venue.orders.filter((one) => !gone.has(one.venueClientOrderId));

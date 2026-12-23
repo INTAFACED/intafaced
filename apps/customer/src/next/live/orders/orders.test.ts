@@ -49,6 +49,8 @@ function world() {
     closed: null as null | { side: 'long' | 'short'; size: string },
     storage: true,
   };
+  /** Every fill the exchange made at market, with what was held before it: 4.5 for the exchange and 1 for us in 10,000. */
+  const fills: Record<string, unknown>[] = [];
   const stamp = (at = Date.now()) => new Date(at).toISOString();
   const as = <T>(value: T, at = Date.now()) => ok({ venueId: 'sim', value, asOf: stamp(at) });
   const market = {
@@ -80,8 +82,22 @@ function world() {
     const [entry, ...exits] = legsOf(row.intent);
     held.set(key, { id: key, intent: entry, stop: state.stopRefused ? null : (exits[0]?.trigger?.price ?? null) });
     if (entry.reduceOnly && state.slow > 0) state.closed = state.position;
-    if (entry.kind === 'place_order' && entry.type === 'market')
+    if (entry.kind === 'place_order' && entry.type === 'market') {
+      const value = 3000 * Number(entry.amount);
+      fills.push({
+        fillId: key,
+        symbol: 'ETH-PERP',
+        side: entry.side,
+        amount: entry.amount,
+        price: '3000',
+        positionBefore: entry.reduceOnly ? entry.amount : '0',
+        realisedPnl: '0',
+        venueFee: String((value * 4.5) / 10_000),
+        builderFee: String(value / 10_000),
+        filledAt: stamp(),
+      });
       state.position = entry.reduceOnly ? null : { side: entry.side === 'buy' ? 'long' : 'short', size: entry.amount };
+    }
   };
   const orderOf = (intent: Intent, over = {}) => ({
     venueOrderId: '1',
@@ -168,6 +184,8 @@ function world() {
           )
         : [],
     ),
+    fills: read(() => fills),
+    fundingPayments: read(() => []),
     entryExits: vi.fn(async () => ok({ exits: [] })),
     accountSummary: vi.fn(async () =>
       state.account

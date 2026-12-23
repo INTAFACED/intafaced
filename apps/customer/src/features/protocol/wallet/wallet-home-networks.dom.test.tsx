@@ -26,6 +26,7 @@ vi.mock('../../trade', async (original) => ({
   }),
 }));
 
+import { receivesOn } from './wallet-home-data';
 import { WalletHomeRoom } from './WalletHomeRoom';
 import { TestWalletProvider } from './WalletProvider';
 
@@ -107,8 +108,32 @@ async function open(product: 'desktop' | 'phone', onVenue: unknown, onApp: unkno
     head: document.querySelector('[data-testid="wallet-desk-head"], .app-walletcard')?.textContent ?? '',
     value: document.querySelector('[data-testid="wallet-desk-value"], .app-walletcard')?.textContent ?? '',
     page: document.body.textContent ?? '',
+    receive: document.querySelector('#receive')?.textContent ?? '',
   };
 }
+
+// Catches: Receive naming a coin the chain just said can't be read, which is what the beta did with USDC on Base Sepolia, a coin
+// named twice because it has two contracts, or a network named that nothing can read (#16811). Each is a list of strings like the right one.
+it('Receive names the venue’s coins only where they were read, and no coin on a network that wasn’t', () => {
+  const [bridge, circle, onBase] = [TOKEN, '0x00000000000000000000000000000000000000c2', '0x00000000000000000000000000000000000000c3'];
+  const deposit = { chainId: VENUE_CHAIN, token: bridge, tokenDecimals: 6, asset: 'USDC-PERP' } as never;
+  const pays = (chainId: number, network: string, token: string) => ({ chainId, network, token, tokenDecimals: 6 });
+  const payouts = [pays(VENUE_CHAIN, 'Arbitrum Sepolia', circle!), pays(APP_CHAIN_ID, 'Base Sepolia', onBase!)];
+  const base = (data: unknown, asked = true) => {
+    const venue = { chainId: VENUE_CHAIN, name: 'Arbitrum Sepolia', asked: true, unlisted: false, data: holds(VENUE_CHAIN, []) as never };
+    const app = { chainId: APP_CHAIN_ID, name: 'Base Sepolia', asked, unlisted: false, data: data as never };
+    const [first, second] = receivesOn([venue, app], deposit, payouts);
+    expect(first).toMatchObject({ network: 'Arbitrum Sepolia', state: 'read', coins: ['USDC', 'ETH'] });
+    return second!.state === 'read' ? second!.coins : second!.state;
+  };
+  const rows = [{ symbol: 'TESTUSD', token: '0xe1', amount: '200' }];
+  expect(base(holds(APP_CHAIN_ID, rows))).toEqual(['USDC', 'ETH', 'TESTUSD']);
+  expect(base({ ...holds(APP_CHAIN_ID, rows), unread: ['USDC'] })).toEqual(['ETH', 'TESTUSD']);
+  expect(base({ ...holds(APP_CHAIN_ID, [{ symbol: 'USDC', token: onBase!, amount: '7' }]), unread: ['ETH'] })).toEqual(['USDC']);
+  expect(base(null)).toBe('reading');
+  expect(base(null, false)).toBe('unread');
+  expect(base(DOWN)).toBe('unread');
+});
 
 describe.each(['desktop', 'phone'] as const)('Wallet home on the %s shows both networks of the wallet (#16539)', (product) => {
   // Catches: coins at the address Receive gives missing from "In your wallet", or a coin held on both networks added twice or
@@ -146,6 +171,34 @@ describe.each(['desktop', 'phone'] as const)('Wallet home on the %s shows both n
     expect(page.value).not.toBe('');
     expect(page.value).not.toMatch(/0\.00/);
     expect(page.head).toContain('—');
+  });
+
+  // Catches: Receive naming one network only, or a coin on a network where nothing reads it (#16811). Every wrong pair is a
+  // string like the right one, and somebody would send a coin by it.
+  it('Receive names each network with the coins read there, and nothing the wallet doesn’t read', async () => {
+    const base = [
+      { symbol: 'TESTUSD', token: '0x00000000000000000000000000000000000000e1', amount: '200' },
+      { symbol: 'USDC', token: '0x00000000000000000000000000000000000000e2', amount: '7' },
+      { symbol: 'USDC', token: '0x00000000000000000000000000000000000000e3', amount: '8' },
+    ];
+    const { receive } = await open(product, holds(VENUE_CHAIN, [{ symbol: 'USDC', token: TOKEN, amount: '5' }]), holds(APP_CHAIN_ID, base));
+    expect(receive).toContain('Send only USDC or ETH on Arbitrum Sepolia.');
+    expect(receive).toContain('Send only ETH, TESTUSD, USDC (0x0000…00e2), or USDC (0x0000…00e3) on Base Sepolia.');
+    expect(receive).not.toContain('Other networks can’t reach this address');
+    expect(receive).toContain('The code is for Arbitrum Sepolia. For another network, copy the address.');
+    expect(document.querySelector('#receive [data-value]')?.getAttribute('data-value')).toBe(`ethereum:${OWNER}@${VENUE_CHAIN}`);
+    if (product === 'phone') expect(receive).toContain('This is beta money on Arbitrum Sepolia and Base Sepolia.');
+  });
+
+  // Catches: a coin still named on a network that didn't answer, or an empty wallet told to receive one that was never read.
+  it.each([
+    ['is empty', holds(APP_CHAIN_ID, []), 'Send only ETH on Base Sepolia.'],
+    ['didn’t answer', DOWN, 'Base Sepolia can’t be read right now, so don’t send anything there.'],
+  ])('Receive says what to send on Base Sepolia while the wallet there %s', async (_state, onApp, line) => {
+    const { receive } = await open(product, holds(VENUE_CHAIN, []), onApp);
+    expect(receive).toContain('Send only USDC or ETH on Arbitrum Sepolia.');
+    expect(receive).toContain(line);
+    expect(receive).not.toContain('TESTUSD');
   });
 
   // Catches: a payment that arrived on the app's own network missing from the wallet's moves, or the network nobody reads

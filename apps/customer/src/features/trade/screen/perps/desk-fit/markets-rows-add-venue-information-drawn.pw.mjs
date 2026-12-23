@@ -46,7 +46,11 @@ test('desk at 1440x900: the Markets rows, + and the venue information are drawn 
   await expect(rows.first()).toBeVisible();
   const count = await rows.count();
   expect(count, 'every perpetual listed is a row').toBe(16);
-  for (let i = 0; i < count; i++) await expect(rows.nth(i).getByRole('gridcell').first()).toHaveText(String(i + 1));
+  for (let i = 0; i < count; i++) await expect(rows.nth(i).locator('.lt-market-rank')).toHaveText(String(i + 1));
+  const cutNames = await grid
+    .locator('.lt-market-full')
+    .evaluateAll((names) => names.filter((n) => n.scrollWidth > n.clientWidth + 0.5).map((n) => n.textContent));
+  expect(cutNames, 'market names that end in dots').toEqual([]);
 
   const add = panel.getByTestId('perps-watchlist-add');
   const list = await panel.getByTestId('venue-contract-list').boundingBox();
