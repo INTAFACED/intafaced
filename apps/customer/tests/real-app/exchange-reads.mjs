@@ -1,5 +1,6 @@
 import { createPublicClient, erc20Abi, http } from 'viem';
 import { HL_TESTNET_WALLET_NODE } from '../../../../tooling/scripts/local-test-venue.mjs';
+import { expect } from './journey.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
 import { venueRecord } from './venue.mjs';
 
@@ -12,22 +13,25 @@ const HL_INFO = 'https://api.hyperliquid-testnet.xyz/info';
 const PAID_OUT_TOKEN = '0x75faf114eafb1bdbe2f0316df893fd58ce46aa4d';
 /** Where the exchange sends USDC that leaves it for another network ("System addresses", token 0). */
 const LEAVES_TO = '0x2000000000000000000000000000000000000000';
-const BUSY_TRIES = 5;
 
-/** One question to the exchange. Asked again only when it says it is busy (429), never when it answers something unwanted. */
+/** One question to the exchange. Asked again only while it says it is busy (429), never when it answers something unwanted. */
 async function info(body) {
-  for (let tries = 1; ; tries += 1) {
+  let answer;
+  const ask = async () => {
     const res = await fetch(HL_INFO, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),
     });
-    if (res.ok) return res.json();
-    if (res.status !== 429 || tries === BUSY_TRIES) throw new Error(`Hyperliquid's test network answered ${body.type} with ${res.status}`);
-    // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the exchange's own limit per address passes with real time only
-    await new Promise((resolve) => setTimeout(resolve, 5_000 * tries));
-  }
+    if (res.ok) answer = await res.json();
+    return res.status;
+  };
+  await expect
+    .poll(ask, { message: `Hyperliquid's test network answers ${body.type}`, timeout: 60_000, intervals: [5_000, 10_000] })
+    .not.toBe(429);
+  if (answer === undefined) throw new Error(`Hyperliquid's test network refused ${body.type}`);
+  return answer;
 }
 
 const chain = createPublicClient({ transport: http(HL_TESTNET_WALLET_NODE.url), cacheTime: 0 });
