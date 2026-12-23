@@ -159,7 +159,7 @@ const GATES_SCRIPT = 'local-test-gates.mjs';
  */
 const SHOWN = [
   /^ {0,4}[a-z][A-Za-z0-9 ,()/'._-]{0,48}: \S/,
-  /^ {2}(SERVICE|svc-[a-z0-9-]+|postgres|nats|chain \(TEST\)|rail-statements|customer|invitation|apex|admin|team-tls) +\S/,
+  /^ {2}(SERVICE|svc-[a-z0-9-]+|postgres|nats|chain \(TEST\)|video-store|rail-statements|customer|invitation|apex|admin|team-tls) +\S/,
   /^ *refusing \[[a-z0-9._-]+\]/,
   /^ *(?:local-test-[a-z]+: )?[a-z][a-z0-9-]* did not become healthy at \S+ within \d+s\b/,
   /^INTAFACED local test stack$/,

@@ -32,9 +32,9 @@ function post(payload: unknown, service = 'svc-agents') {
 }
 
 describe('POST /internal/linked-wallets', () => {
-  it('answers svc-agents, which asks for a customer’s linked wallets', async () => {
+  it("answers svc-academy, which checks a course purchase is paid from the buyer's own wallet (J-academy-07)", async () => {
     const server = await app(async () => ANSWER);
-    const res = await server.inject(post({ userId: USER }));
+    const res = await server.inject(post({ userId: USER }, 'svc-academy'));
     expect(res.statusCode).toBe(200);
     expect(linkedWalletsSchema.parse(res.json())).toEqual(ANSWER);
   });

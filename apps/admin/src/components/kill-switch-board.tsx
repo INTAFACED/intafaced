@@ -465,10 +465,10 @@ function ServingWhileDarkPanel({ states, total }: { states: readonly FlagState[]
         <div className="adm-callout" data-tone="warn">
           <strong>These rows are launch plan, not control</strong>
           Nothing in <code>services/*</code> resolves a feature flag. For the flags below, <code>isEnabled()</code> returns false and the
-          procedure answers anyway — <code>protocol.amm</code> quotes, <code>edge.gateway</code> proxies every request in the platform.
-          Their switches are disabled here because there is nothing on the other end of them. To actually stop one of these, kill its{' '}
-          <strong>module</strong> above through an authorized operator and approval workflow (unavailable in this desk), or take the service
-          down.
+          procedure answers anyway — <code>protocol.amm</code> quotes, <code>academy.inviteLobbies</code> seats users,{' '}
+          <code>edge.gateway</code> proxies every request in the platform. Their switches are disabled here because there is nothing on the
+          other end of them. To actually stop one of these, kill its <strong>module</strong> above through an authorized operator and
+          approval workflow (unavailable in this desk), or take the service down.
         </div>
         <div className="adm-inline">
           {states.map((state) => (

@@ -43,10 +43,11 @@ const OWNER: &str = "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
 
 struct OneJournal;
 
+// The names stand in the order Postgres keeps them, so the stored answer equals the first one.
 impl JournalReader for OneJournal {
     fn after_loss(&self, _: &[(String, String)], _: &str) -> Result<Json, &'static str> {
         Ok(
-            json::parse(r#"{"feeAsset":"USDC","netPnl":"-12","r":"-1","rCount":1,"trades":[]}"#)
+            json::parse(r#"{"r":"-1","netPnl":"-12","rCount":1,"trades":[],"feeAsset":"USDC"}"#)
                 .unwrap(),
         )
     }

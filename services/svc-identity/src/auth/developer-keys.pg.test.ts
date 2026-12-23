@@ -600,6 +600,19 @@ if (!available) {
       });
     });
 
+    // Catches: a rotation or an update that turns a sandbox key, which moves no real money, into a live one.
+    it('keeps a rotated sandbox key a sandbox key, and never lets a key change its environment', async () => {
+      const s = await register();
+      const c = await caller(s, undefined, ['pay:read']);
+      const made = await c.apiKeys.create({ name: 'pos', scopes: ['pay:read'], mode: 'sandbox', factorProof: await proof(s) });
+      const rotated = await rotateApiKey(auth, db.sql, { userId: s.userId, keyId: made.id, grantorScopes: ['pay:read'] });
+      expect(rotated.mode).toBe('sandbox');
+      const modeOf = async (id: string) => (await db.sql<Array<{ mode: string }>>`SELECT mode FROM api_keys WHERE id = ${id}`)[0]?.mode;
+      expect(await modeOf(rotated.id)).toBe('sandbox');
+      await expect(db.sql`UPDATE api_keys SET mode = 'live' WHERE id = ${rotated.id}`).rejects.toThrow(/environment/);
+      expect(await modeOf(rotated.id)).toBe('sandbox');
+    });
+
     it('lets only one of two creates racing for the last place through', async () => {
       const s = await register();
       const c = await caller(s);
