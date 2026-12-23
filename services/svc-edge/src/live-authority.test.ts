@@ -150,4 +150,26 @@ describe('HTTP perimeter current identity authority', () => {
         }),
       ).toBe('refused');
   });
+
+  it('shares the positive authority cache across routes with different timeoutMs and still bounds shorter concurrent timeouts', async () => {
+    const { principal } = await bearer();
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ result: { data: eligible() } }));
+    const first = await readEdgeAuthority(principal, { ...base, timeoutMs: 3000, positiveCacheMs: 1000, fetch: fetcher });
+    const second = await readEdgeAuthority(principal, { ...base, timeoutMs: 1200, positiveCacheMs: 1000, fetch: fetcher });
+    expect(first).toMatchObject({ status: 'eligible' });
+    expect(second).toMatchObject({ status: 'eligible' });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    resetEdgeAuthorityState();
+    vi.useFakeTimers();
+    let release!: (res: Response) => void;
+    const slowFetch = vi.fn<typeof fetch>(() => new Promise<Response>((resolve) => (release = resolve)));
+    const longCall = readEdgeAuthority(principal, { ...base, timeoutMs: 3000, positiveCacheMs: 1000, fetch: slowFetch });
+    const shortCall = readEdgeAuthority(principal, { ...base, timeoutMs: 500, positiveCacheMs: 1000, fetch: slowFetch });
+    expect(slowFetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(501);
+    expect(await shortCall).toBe('unavailable');
+    release(Response.json({ result: { data: eligible() } }));
+    expect(await longCall).toMatchObject({ status: 'eligible' });
+  });
 });

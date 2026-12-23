@@ -694,4 +694,29 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
   it('a legacy-secret-only service boots without principalLimits', () => {
     expect(() => createEdgeContext({ secret: SECRET, serviceName: 'svc-test' })).not.toThrow();
   });
+
+  it('reuses per-request principal verification across multiple createEdgeContext callers without serving expired or tampered headers', () => {
+    const first = createEdgeContext({ edgePublicKey: edge.publicKey, principalLimits: LIMITS, serviceName: 'svc-trade-guard' });
+    const second = createEdgeContext({ edgePublicKey: edge.publicKey, principalLimits: LIMITS, serviceName: 'svc-trade-route' });
+    const { raw, sig } = signed(principal({ scopes: ['trade:read'] }), new Date(TEST_NOW_MS), 'DE');
+    const headers: Record<string, string> = {
+      [EDGE_PRINCIPAL_HEADER]: raw,
+      [EDGE_SIGNATURE_HEADER]: sig,
+      'x-intafaced-region': 'DE',
+    };
+    const ctx1 = first({ headers });
+    ctx1.principal!.scopes.push('admin:treasury');
+    const ctx2 = second({ headers });
+    expect(ctx2.principal?.scopes).toEqual(['trade:read']);
+
+    // Mutating the signature on the same headers object must invalidate the cache hit
+    headers[EDGE_SIGNATURE_HEADER] = 'ed25519:' + 'A'.repeat(86);
+    expect(second({ headers }).principal).toBeNull();
+
+    // Advancing clock past expiry must refuse even on cached headers
+    headers[EDGE_SIGNATURE_HEADER] = sig;
+    expect(second({ headers }).principal?.userId).toBe(principal().userId);
+    vi.setSystemTime(TEST_NOW_MS + 120_000);
+    expect(second({ headers }).principal).toBeNull();
+  });
 });

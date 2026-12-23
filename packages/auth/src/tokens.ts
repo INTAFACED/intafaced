@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createSecretKey, type KeyObject } from 'node:crypto';
 import { SignJWT, jwtVerify, errors as joseErrors, type JWTPayload } from 'jose';
 import { z } from 'zod';
 import { type Scope } from './scopes.js';
@@ -62,12 +62,23 @@ export class AuthError extends Error {
   }
 }
 
-function key(secret: string): Uint8Array {
+const SECRET_KEY_CACHE_MAX = 32;
+const secretKeyCache = new Map<string, KeyObject>();
+
+function key(secret: string): KeyObject {
   if (secret.length < 32) throw new AuthError('Signing secret must be at least 32 characters', 'token.invalid');
-  return new TextEncoder().encode(secret);
+  const cached = secretKeyCache.get(secret);
+  if (cached) return cached;
+  const created = createSecretKey(Buffer.from(secret, 'utf8'));
+  if (secretKeyCache.size >= SECRET_KEY_CACHE_MAX) {
+    const oldest = secretKeyCache.keys().next().value;
+    if (oldest !== undefined) secretKeyCache.delete(oldest);
+  }
+  secretKeyCache.set(secret, created);
+  return created;
 }
 
-function candidateKeys(token: string, config: TokenConfig): Uint8Array[] {
+function candidateKeys(token: string, config: TokenConfig): KeyObject[] {
   const ring = [{ keyId: config.keyId, secret: config.secret }, ...(config.verifyOnly ?? [])];
   let kid: unknown;
   try {
