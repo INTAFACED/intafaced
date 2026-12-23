@@ -10,6 +10,7 @@ import {
   statusDefinition,
   statusRead,
 } from './status-page.mjs';
+import { answerAfterNavigation } from './navigation.mjs';
 import { ORIGIN, restartWith, statusMail } from './stack.mjs';
 
 // J-support-public-19, in the running app (docs/roadmap/journeys.json): two operators publish an incident, a maintenance
@@ -581,8 +582,21 @@ test(`${J} #6 subscriber safeguards: a blank rate limit refuses, and an import w
   await expect(deskOutcome(page)).toContainText('Done: safeguards saved');
   await expect(safeguards.getByTestId('subscriber-safeguards-now')).toContainText('Subscribe requests per address: blank');
   const visitor = await browser.newPage({ baseURL: ORIGIN });
-  await visitor.goto('/status');
-  await expect(visitor.getByTestId('status-subscribe')).toContainText('status.rate_limit_unset');
+  // The page offers no status emails while they are closed (#16622), and a request sent past it is refused by name.
+  await answerAfterNavigation(
+    visitor,
+    (res) => res.url().includes('statusPage.subscriptions.policy'),
+    () => visitor.goto('/status'),
+  );
+  await expect(visitor.getByTestId('status-incidents')).toBeVisible();
+  await expect(visitor.getByTestId('status-subscribe')).toHaveCount(0);
+  await expect(visitor.locator('a[href="#subscribe"]')).toHaveCount(0);
+  const send = async (procedure, input) =>
+    (await visitor.request.post(`/api/notify/trpc/statusPage.subscriptions.${procedure}`, { data: input })).json();
+  // The blank limit is read before the proof of work, so any nonce shows it.
+  const { token } = (await send('challenge', {})).result.data;
+  const refused = await send('subscribe', { email: IMPORTED[0], componentIds: null, challenge: { token, nonce: '0' } });
+  expect(JSON.stringify(refused)).toContain('status.rate_limit_unset');
   await visitor.context().close();
   await importList(list);
   await expect(deskOutcome(page)).toHaveAttribute('data-code', 'status.rate_limit_unset');

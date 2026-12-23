@@ -170,8 +170,6 @@ import * as m_bank_statements_procedures from './bank-statements-procedures.js';
 import * as m_bank_transfers_2_procedures from './bank-transfers-2-procedures.js';
 import * as m_bank_transfers_procedures from './bank-transfers-procedures.js';
 import * as m_campaigns_catalogue_procedures from './campaigns-catalogue-procedures.js';
-import * as m_campaigns_distribution_procedures from './campaigns-distribution-procedures.js';
-import * as m_campaigns_drops_procedures from './campaigns-drops-procedures.js';
 import * as m_campaigns_ops_procedures from './campaigns-ops-procedures.js';
 import * as m_campaigns_participation_procedures from './campaigns-participation-procedures.js';
 import * as m_campaigns_points_procedures from './campaigns-points-procedures.js';
@@ -182,7 +180,6 @@ import * as m_campaigns_referral_procedures from './campaigns-referral-procedure
 import * as m_campaigns_rewards_procedures from './campaigns-rewards-procedures.js';
 import * as m_campaigns_risk_procedures from './campaigns-risk-procedures.js';
 import * as m_campaigns_tasks_procedures from './campaigns-tasks-procedures.js';
-import * as m_campaigns_tge_procedures from './campaigns-tge-procedures.js';
 import * as m_dex_procedures from './dex-procedures.js';
 import * as m_home_work_items_procedures from './home-work-items-procedures.js';
 import * as m_identity_account_appeal_procedures from './identity-account-appeal-procedures.js';
@@ -1673,15 +1670,6 @@ const part_campaigns_catalogue_procedures: readonly ProcedureRecord[] = [
   m_campaigns_catalogue_procedures.CAMPAIGNS_CATALOGUE_GET,
 ];
 
-const part_campaigns_distribution_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_distribution_procedures.CAMPAIGNS_DISTRIBUTION_MINE,
-];
-
-const part_campaigns_drops_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_drops_procedures.CAMPAIGNS_DROPS_ROOM,
-  m_campaigns_drops_procedures.CAMPAIGNS_DROPS_CLAIM,
-];
-
 const part_campaigns_ops_procedures: readonly ProcedureRecord[] = [
   m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_LIST,
   m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_GET,
@@ -1710,9 +1698,6 @@ const part_campaigns_pot_procedures: readonly ProcedureRecord[] = [
 const part_campaigns_procedures: readonly ProcedureRecord[] = [
   m_campaigns_procedures.CAMPAIGNS_PARTICIPATION_JOIN,
   m_campaigns_procedures.CAMPAIGNS_PARTICIPATION_REQUEST_REVIEW,
-  m_campaigns_procedures.CAMPAIGNS_COMPETITION_BOARD,
-  m_campaigns_procedures.CAMPAIGNS_DRAW_BOARD,
-  m_campaigns_procedures.CAMPAIGNS_POOL_BOARD,
   m_campaigns_procedures.CAMPAIGNS_TASKS_PROGRESS,
   m_campaigns_procedures.CAMPAIGNS_TASKS_CLAIM,
   m_campaigns_procedures.CAMPAIGNS_VOUCHERS_MINE,
@@ -1724,8 +1709,6 @@ const part_campaigns_procedures: readonly ProcedureRecord[] = [
   m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_ISSUE,
   m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_DEACTIVATE,
   m_campaigns_procedures.CAMPAIGNS_OPS_PAYOUTS_BOARD,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_DISTRIBUTION_PLAN,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_DISTRIBUTION_RUN,
   m_campaigns_procedures.CAMPAIGNS_OPS_RISK_QUEUE,
   m_campaigns_procedures.CAMPAIGNS_OPS_RISK_CASE,
   m_campaigns_procedures.CAMPAIGNS_OPS_RISK_WITHHOLD,
@@ -1751,8 +1734,6 @@ const part_campaigns_tasks_procedures: readonly ProcedureRecord[] = [
   m_campaigns_tasks_procedures.CAMPAIGNS_TASKS_WELCOME_LIST,
   m_campaigns_tasks_procedures.CAMPAIGNS_TASKS_WELCOME_CLAIM,
 ];
-
-const part_campaigns_tge_procedures: readonly ProcedureRecord[] = [m_campaigns_tge_procedures.CAMPAIGNS_TGE_CLAIM];
 
 const part_dex_procedures: readonly ProcedureRecord[] = [
   m_dex_procedures.DEX_HEALTH,
@@ -3989,8 +3970,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_transfers_2_procedures,
   ...part_bank_transfers_procedures,
   ...part_campaigns_catalogue_procedures,
-  ...part_campaigns_distribution_procedures,
-  ...part_campaigns_drops_procedures,
   ...part_campaigns_ops_procedures,
   ...part_campaigns_participation_procedures,
   ...part_campaigns_points_procedures,
@@ -4001,7 +3980,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_campaigns_rewards_procedures,
   ...part_campaigns_risk_procedures,
   ...part_campaigns_tasks_procedures,
-  ...part_campaigns_tge_procedures,
   ...part_dex_procedures,
   ...part_home_work_items_procedures,
   ...part_identity_account_appeal_procedures,
