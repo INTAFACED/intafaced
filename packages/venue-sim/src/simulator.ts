@@ -104,6 +104,7 @@ import {
   type UserVenueOrderRecord,
   type UserVenuePosition,
   type UserVenueSubAccount,
+  type UserVenueSubAccountOpening,
   type UserVenueSession,
   type UserVenueSubAccountReads,
   type UserVenueTransfer,
@@ -3333,6 +3334,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     this.up();
     this.mainOnly(account);
     return this.asOf([...this.account(account).subAccounts.values()]);
+  }
+
+  async subAccountOpening(account: UserVenueAccount): Promise<AsOf<UserVenueSubAccountOpening>> {
+    this.up();
+    this.mainOnly(account);
+    return this.asOf({ volumeRule: null });
   }
 
   private isOpen(state: AccountState): boolean {
