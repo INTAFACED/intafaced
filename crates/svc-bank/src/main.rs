@@ -681,10 +681,6 @@ fn serve(env: &BankEnv, log: &Logger, telemetry: &Telemetry) -> Result<(), Strin
         .get("cardProgramme")
         .cloned()
         .unwrap_or(Json::Null);
-    let ramp = ready_body
-        .get("rampProgramme")
-        .cloned()
-        .unwrap_or(Json::Null);
     let field = |j: &Json, k: &str| j.get(k).cloned().unwrap_or(Json::Null);
     log.info(
         vec![
@@ -701,10 +697,6 @@ fn serve(env: &BankEnv, log: &Logger, telemetry: &Telemetry) -> Result<(), Strin
             ),
             ("cardProgramme", field(&card, "id")),
             ("cardProgrammeSimulated", field(&card, "simulated")),
-            ("rampProgramme", field(&ramp, "id")),
-            ("rampProgrammeSimulated", field(&ramp, "simulated")),
-            ("rampFiatLeg", field(&ramp, "fiatLeg")),
-            ("rampFiatVia", field(&ramp, "fiatVia")),
             ("recoveryJobs", Json::Bool(recovery_lock.is_some())),
         ],
         "svc-bank ready",

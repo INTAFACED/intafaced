@@ -275,21 +275,6 @@ export const sorterView = z.object({
   cancelledAt: z.string().nullable(),
 });
 
-export const autoInvestRuleOutput = z.object({
-  id: z.string(),
-  kind: z.enum(['threshold_sweep', 'dca', 'card_roundup']),
-  assetId: assetIdSchema,
-  threshold: amountString.nullable(),
-  targetPoolId: z.string().nullable(),
-  targetSpaceId: z.string().nullable(),
-  buyAssetId: z.string().nullable(),
-  amount: amountString.nullable(),
-  cadence: z.enum(['daily', 'weekly', 'monthly']).nullable(),
-  nextRunAt: z.string().nullable(),
-  status: z.enum(['active', 'paused', 'cancelled']),
-  createdAt: z.string(),
-});
-
 export const businessAccountOutput = z.object({
   id: z.string(),
   name: z.string(),

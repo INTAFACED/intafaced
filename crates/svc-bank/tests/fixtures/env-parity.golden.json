@@ -52,7 +52,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -163,7 +162,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -226,7 +224,6 @@
         "scheduledTransfers": false,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -292,7 +289,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "card-sim",
           "simulated": true,
@@ -371,7 +367,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -431,7 +426,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -491,7 +485,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -551,7 +544,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -611,7 +603,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -673,7 +664,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -735,7 +725,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -826,7 +815,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -909,7 +897,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -988,7 +975,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -1084,7 +1070,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -1166,7 +1151,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,
@@ -1244,7 +1228,6 @@
         "scheduledTransfers": true,
         "autoInvest": true,
         "cards": true,
-        "autoInvestConvertWired": true,
         "cardProgramme": {
           "id": "none",
           "simulated": true,

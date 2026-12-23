@@ -15,6 +15,8 @@ import {
   APP_CHAIN_ID,
   chainGuard,
   describeRequest,
+  hashedActionOf,
+  hashedMismatch,
   payloadText,
   refuseReason,
   isRejection,
@@ -271,7 +273,7 @@ function LiveWalletProvider({ children, discovery = true, scope, chainId: config
       if (by === 'left') return { status: 'rejected' };
       if (!by) return { status: 'failed', reason: 'not_connected', message: t('signNotConnected') };
       const { wallet, account, chainId } = by;
-      const refused = refuseReason(request);
+      const refused = refuseReason(request) ?? (await hashedMismatch(request));
       if (refused) return { status: 'failed', reason: 'invalid_request', message: `${refused} Nothing was signed or sent.` };
       if (!chainGuard(chainId, configured).ok) return { status: 'failed', reason: 'chain_mismatch', message: t('signWrongNetwork') };
       return new Promise<SignResult>((resolve) => {
@@ -541,6 +543,7 @@ function SignSheet({
       }
     >
       {request.kind === 'typedData' && request.purpose ? <h3>{request.purpose}</h3> : null}
+      {hashedActionOf(request) ? <p>{t('sheetHashed')}</p> : null}
       <p>{t(request.kind === 'transaction' ? 'sheetSends' : request.kind === 'message' ? 'sheetSignsMessage' : 'sheetSignsData')}</p>
       <dl className="lt-kv">
         <div>

@@ -90,14 +90,9 @@ export const partnerHoldReportOutput = z
     amount: z.string(),
     captured: z.string(),
     released: z.string(),
-    refunded: z.string(),
     open: z.string(),
     expiresAt: z.string().nullable(),
     assetId: assetIdSchema.optional(),
-    conversion: z
-      .object({ settlementAssetId: z.string(), settlementAmount: z.string(), rate: z.string(), rateAsOf: z.string() })
-      .strict()
-      .optional(),
   })
   .strict();
 

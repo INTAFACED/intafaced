@@ -1048,6 +1048,12 @@ export interface UserVenueSubAccount {
   readonly name: string;
 }
 
+/** What the venue asks of an owner before it opens a sub-account for them. */
+export interface UserVenueSubAccountOpening {
+  /** The volume the owner has to have traded there first, in US dollars, and what the venue counts for them. Null: it asks for none. */
+  readonly volumeRule: { readonly neededVolume: Amount; readonly tradedVolume: Amount } | null;
+}
+
 export interface UserVenueTransfer {
   readonly nonce: string;
   readonly subAccount: string;
@@ -1706,11 +1712,12 @@ export interface UserVenue {
 export interface UserVenueSubAccountReads {
   subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>>;
   transfer(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueTransfer | null>>;
+  subAccountOpening(account: UserVenueAccount): Promise<AsOf<UserVenueSubAccountOpening>>;
 }
 
 export function hasSubAccountReads(venue: UserVenue): venue is UserVenue & UserVenueSubAccountReads {
   const v = venue as Partial<UserVenueSubAccountReads>;
-  return typeof v.subAccounts === 'function' && typeof v.transfer === 'function';
+  return typeof v.subAccounts === 'function' && typeof v.transfer === 'function' && typeof v.subAccountOpening === 'function';
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

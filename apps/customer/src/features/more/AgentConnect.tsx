@@ -16,7 +16,6 @@ import { EmptyNote, FailureNote, ScrollTable, Section, Waiting } from './volt-pa
 import {
   ASSISTANT_SCOPES,
   WITHDRAW_SCOPE,
-  abandonAgentAccount,
   canonical,
   connectAssistant,
   connectStepUp,
@@ -28,9 +27,7 @@ import {
   readAgentConnections,
   readAgentTerms,
   readKeys,
-  submitAgentAction,
   venueTotal,
-  walletTypedData,
   type AgentAccount,
   type AgentConnection,
   type AgentPermission,
@@ -38,8 +35,9 @@ import {
   type RevokeWaiting,
 } from './agent-connect-api';
 import { agentConnectCopy as copy } from './agent-connect-copy';
-import { STEP_KEY, STEP_UP_REQUIRED, refusalText, stepUpWords } from './agent-connect-shared';
-import { AccountControls, Connections } from './AgentAccountControls';
+import { STEP_UP_REQUIRED, refusalText, refusedNote, stepUpWords, type Note } from './agent-connect-shared';
+import { AccountControls, Connections, Said } from './AgentAccountControls';
+import { OpeningAccount, useOpening } from './AgentAccountOpening';
 import { carriedAccount, carryAccount } from './agents-room/carried';
 
 type Ready =
@@ -184,6 +182,7 @@ function CanCannot({ terms }: { terms: AgentTerms | null }) {
 function Room({ data, reload }: { data: Extract<Ready, { off: false }>; reload: () => void }) {
   const { t } = copy.useCopy();
   const open = data.accounts.filter((a) => a.status === 'open');
+  const [said, setSaid] = useState<Note | null>(null);
   return (
     <>
       <Section className="lt-stack" title={t('accountsTitle')} data-testid="agent-connect__accounts">
@@ -209,6 +208,12 @@ function Room({ data, reload }: { data: Extract<Ready, { off: false }>; reload: 
             })}
           </ScrollTable>
         )}
+        {data.accounts
+          .filter((a) => a.status === 'opening')
+          .map((a) => (
+            <OpeningAccount key={a.accountId} account={a} say={setSaid} reload={reload} />
+          ))}
+        <Said note={said} />
         {open.map((a) => (
           <AccountControls key={a.accountId} account={a} reload={reload} />
         ))}
@@ -243,8 +248,9 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
   const [formOpen, setFormOpen] = useState(carried !== null);
   const [ask, setAsk] = useState<CreateAsk | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
+  const [message, setMessage] = useState<Note | null>(null);
   const alive = useMounted(true);
+  const signAll = useOpening(setBusy);
   const asset = terms.asset ?? '';
   const owner = wallet.status === 'connected' && wallet.address ? wallet.address.toLowerCase() : null;
 
@@ -267,46 +273,17 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
     }
     if (!alive.current) return;
     if (!made.ok && made.code === STEP_UP_REQUIRED) return setAsk(next);
-    if (!made.ok) return setMessage({ text: refusalText(t, made), failed: true });
+    if (!made.ok) return setMessage(refusedNote(t, made));
     carryAccount(null);
     setFormOpen(false);
     try {
-      await signAll(made.data);
+      setMessage(await signAll(made.data));
     } finally {
-      if (alive.current) reload();
-    }
-  }
-
-  async function signAll(view: AgentAccount): Promise<void> {
-    for (let i = 0; view.next && i < 6; i += 1) {
-      const next = view.next;
-      if (!alive.current) return;
-      setBusy(t('signing', { step: STEP_KEY[next.step] ? t(STEP_KEY[next.step]!) : next.step }));
-      const typedData = walletTypedData(next.prepared.typedData);
-      if (!typedData) return setMessage({ text: t('payloadUnreadable'), failed: true });
-      const signed = await wallet.sign({ kind: 'typedData', typedData });
-      if (signed.status !== 'signed') {
-        if (signed.status === 'rejected' && view.status === 'opening') {
-          const ended = await abandonAgentAccount(api, view.accountId);
-          if (!ended.ok) return setMessage({ text: t('rejectedNotEnded', { message: refusalText(t, ended) }), failed: true });
-          if (ended.data.subAccount !== null)
-            return setMessage({ text: t('rejectedSubAccountKept', { name: ended.data.name }), failed: true });
-          return setMessage({ text: t('rejected'), failed: true });
-        }
-        const reason = signed.status === 'failed' ? signed.message : signed.status;
-        return setMessage({ text: t('walletFailed', { reason }), failed: true });
+      if (alive.current) {
+        setBusy(null);
+        reload();
       }
-      const sent = await submitAgentAction(api, view.accountId, next.actionKey, {
-        digest: next.prepared.digest,
-        signature: signed.signature,
-        signedBy: view.owner,
-      });
-      if (!sent.ok) return setMessage({ text: refusalText(t, sent), failed: true });
-      view = sent.data;
     }
-    if (view.next || view.status !== 'open') return setMessage({ text: t('notFinished'), failed: true });
-    const total = venueTotal(view) ?? '0';
-    setMessage({ text: t('created', { balance: total, cap: view.cap, asset: view.asset }), failed: false });
   }
 
   async function confirmed(stepUpApprovalId: string) {
@@ -316,14 +293,14 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
     try {
       const made = await createAgentAccount(api, ask, stepUpApprovalId);
       if (!made.ok) {
-        setMessage({ text: refusalText(t, made), failed: true });
+        setMessage(refusedNote(t, made));
         if (made.reason !== 'uncertain') setAsk(null);
         return;
       }
       setAsk(null);
       carryAccount(null);
       setFormOpen(false);
-      await signAll(made.data);
+      setMessage(await signAll(made.data));
     } finally {
       if (alive.current) {
         setBusy(null);
@@ -389,6 +366,7 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
       {ask && (
         <>
           <PermissionReach permission={terms.agentPermission ?? null} />
+          <p data-testid="agent-connect__no-limits">{t('startsWithNoLimits')}</p>
           <StepUpConfirm
             request={() => createStepUp(ask)}
             words={stepUpWords(t, 'stepUpWhy')}
@@ -405,16 +383,7 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
           {busy}
         </p>
       )}
-      {message &&
-        (message.failed ? (
-          <p className="lt-refusal" role="alert">
-            {message.text}
-          </p>
-        ) : (
-          <p className="lt-muted" role="status">
-            {message.text}
-          </p>
-        ))}
+      <Said note={message} />
     </section>
   );
 }

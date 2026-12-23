@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
-import { amountString, autoInvestRuleOutput } from './bank-call-schemas.js';
+import { amountString } from './bank-call-schemas.js';
+import { autoInvestRuleOutput } from './bank-auto-invest-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
