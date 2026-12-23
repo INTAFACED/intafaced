@@ -4,7 +4,9 @@ import {
   VenueRefusalError,
   assertSignatureMatches,
   assertSignerMaySign,
+  parseAmount,
   refuseTestVenueOutsideTest,
+  subAccountTransferAssetOf,
   venueClientOrderId,
   withdrawalAssetOf,
   type PreparedVenueAction,
@@ -104,6 +106,56 @@ describe('assertSignerMaySign', () => {
       'withdraw',
     ]);
   });
+
+  const owner: VenueSigner = { role: 'owner', address: account.owner };
+  const moveIntents: Array<
+    Extract<VenueIntent, { kind: 'sub_account_transfer' | 'vault_transfer' | 'staking_transfer' | 'staking_delegate' }>
+  > = [
+    {
+      kind: 'sub_account_transfer',
+      subAccount: '0xsub',
+      direction: 'into_sub_account',
+      asset: subAccountTransferAssetOf({}, 'USDC'),
+      amount: parseAmount('150'),
+      moveKey: 'agent:move:m-1',
+    },
+    {
+      kind: 'vault_transfer',
+      vault: '0xvault',
+      direction: 'deposit',
+      asset: 'USDC',
+      amount: parseAmount('100'),
+      moveKey: 'vault-move:0xowner:0xvault:deposit:d-1',
+    },
+    {
+      kind: 'staking_transfer',
+      direction: 'to_staking',
+      asset: 'HYPE',
+      amount: parseAmount('100'),
+      moveKey: 'stake-move:0xowner:to-staking:d-1',
+    },
+    {
+      kind: 'staking_delegate',
+      validator: '0xvalidator',
+      direction: 'delegate',
+      asset: 'HYPE',
+      amount: parseAmount('100'),
+      moveKey: 'delegation:0xowner:0xvalidator:delegate:d-1',
+    },
+  ];
+
+  it.each(moveIntents.map((intent) => [intent.kind, intent] as const))(
+    'refuses zero/negative amount and bare-UUID moveKey on %s',
+    (_kind, intent) => {
+      expect(() => assertSignerMaySign(account, owner, intent)).not.toThrow();
+      expect(refusalCode(() => assertSignerMaySign(account, owner, { ...intent, amount: parseAmount('0') }))).toBe('venue_rejected');
+      expect(refusalCode(() => assertSignerMaySign(account, owner, { ...intent, amount: parseAmount('-1') }))).toBe('venue_rejected');
+      expect(refusalCode(() => assertSignerMaySign(account, owner, { ...intent, moveKey: '6f1c2c6e-0b7a-4c39-9f0e-6f2f3f3c9a11' }))).toBe(
+        'invalid_client_order_key',
+      );
+      expect(refusalCode(() => assertSignerMaySign(account, owner, { ...intent, moveKey: ' ' }))).toBe('invalid_client_order_key');
+    },
+  );
 });
 
 describe('assertSignatureMatches', () => {

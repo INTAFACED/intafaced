@@ -7,7 +7,6 @@ import {
   exit,
   f,
   fillsOf,
-  leverage,
   market,
   money,
   openOf,
@@ -17,6 +16,7 @@ import {
   send,
   signed,
   world,
+  type Person,
   type World,
 } from './practice.testkit.js';
 
@@ -36,6 +36,9 @@ const btc = (): World => {
   w.live('BTC', { bid: '100000', ask: '100010' });
   return w;
 };
+
+const leverage = (w: World, who: Person, x: number, marginMode: 'cross' | 'isolated' = 'cross', symbol = BTC) =>
+  send(w, who, { kind: 'update_leverage', symbol, leverageBps: x * 10_000, marginMode });
 
 describe('an account', () => {
   // Catches: a second start of 10,000 after a restart, or a second account for the same wallet written in capitals.
