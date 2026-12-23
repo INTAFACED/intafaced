@@ -448,7 +448,9 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   // This run's fills start here; a second under now allows for the clocks of the box and the venue.
   run.write({ openedAt: Date.now() - 1_000 });
   // Two presses in the same moment.
-  await sheet.getByRole('button', { name: 'Open long', exact: true }).evaluate((b) => {
+  const openLong = sheet.getByRole('button', { name: 'Open long', exact: true });
+  await expect(openLong).toBeEnabled();
+  await openLong.evaluate((b) => {
     b.click();
     b.click();
   });
