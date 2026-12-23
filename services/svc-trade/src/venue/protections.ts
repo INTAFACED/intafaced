@@ -844,8 +844,14 @@ export class VenueProtections {
         );
       }
       const at = formatAmount(triggerPrice);
+      const held = (await venue.positions(account)).value.find(
+        (p) => p.symbol === symbol && p.size > ZERO && (p.side === 'long') === (order.side === 'sell'),
+      );
+      // A part may have closed since it was placed. The new one is for no more than is open: a venue may refuse more.
+      const amount = held && compare(held.size, order.remaining) < 0 ? held.size : order.remaining;
       const movesOf = (id: string) => `trigger-move:${account.owner}:${id}:`;
-      const newKey = await this.unendedKey(venue, account, { base: `${movesOf(cloid)}${at}`, keys, resting });
+      const base = `${movesOf(cloid)}${at}${amount === order.remaining ? '' : `:${formatAmount(amount)}`}`;
+      const newKey = await this.unendedKey(venue, account, { base, keys, resting });
       const halves = resting.flatMap((o) => {
         const placedId = o.venueClientOrderId ?? '';
         const id = placedId.toLowerCase();
@@ -880,7 +886,7 @@ export class VenueProtections {
             symbol,
             side: order.side,
             type: order.type === 'limit' ? 'limit' : 'market',
-            amount: order.remaining,
+            amount,
             price,
             timeInForce: order.type === 'limit' ? 'GTC' : 'IOC',
             reduceOnly: true,

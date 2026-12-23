@@ -2,12 +2,11 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use postgres::GenericClient;
-use service_kit::approvals::{ConsumeError, ConsumeInput, PrincipalBinding};
+pub use service_kit::approvals::customer_payload_hash as payload_hash;
+use service_kit::approvals::{ConsumeError, ConsumeInput, PrincipalBinding, identity_code};
 use service_kit::edge::Principal;
-use service_kit::json::Json;
 use service_kit::schema::js_trim;
 use service_kit::time::{Instant, zod_datetime};
-use sha2::{Digest, Sha256};
 
 use super::{Approvals, Deps};
 use crate::db::Store;
@@ -139,29 +138,6 @@ pub fn schedule_edit_binding(i: &Schedule<'_>, to_space_id: &str, revision: i64)
     }
 }
 
-pub fn payload_hash(action_type: &str, fields: &[(String, String)]) -> String {
-    let mut sorted: Vec<&(String, String)> = fields.iter().collect();
-    sorted.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
-    let mut copy: Vec<(String, Json)> = Vec::new();
-    for (k, v) in sorted {
-        match copy.iter_mut().find(|(key, _)| key == k) {
-            Some(slot) => slot.1 = Json::str(v.clone()),
-            None => copy.push((k.clone(), Json::str(v.clone()))),
-        }
-    }
-    let payload = Json::Object(vec![
-        ("actionType".to_owned(), Json::str(action_type)),
-        (
-            "fields".to_owned(),
-            Json::Object(service_kit::json::js_key_order(copy)),
-        ),
-    ])
-    .compact();
-    let digest = Sha256::digest(payload.as_bytes());
-    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-    format!("sha256:{hex}")
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StepUpUse {
     pub approval_id: String,
@@ -269,24 +245,6 @@ pub struct Request<'a> {
 const FRESH: &str = "A fresh confirmation is required. Confirm again.";
 const USED: &str = "This approval was already used. Confirm again.";
 const MISMATCH: &str = "The approval was for different details. Confirm again.";
-
-fn identity_code(message: &str) -> Option<&str> {
-    let mut rest = message;
-    while let Some(i) = rest.find("[action_approval.") {
-        let tail = rest.get(i + 1..)?;
-        let name_len = tail
-            .get("action_approval.".len()..)?
-            .bytes()
-            .take_while(|b| b.is_ascii_lowercase() || *b == b'_')
-            .count();
-        let end = "action_approval.".len() + name_len;
-        if name_len > 0 && tail.as_bytes().get(end) == Some(&b']') {
-            return tail.get(..end);
-        }
-        rest = tail;
-    }
-    None
-}
 
 fn consume_failure(err: &ConsumeError) -> Refusal {
     if let ConsumeError::Refused(message) = err {
@@ -436,6 +394,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::panic, reason = "a test")]
 
     use service_kit::approvals::{Consumed, Facts};
+    use sha2::{Digest, Sha256};
 
     use super::*;
 
