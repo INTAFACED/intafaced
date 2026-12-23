@@ -113,6 +113,10 @@ impl World {
     fn exec(&self, sql: &str) {
         self.db.client().batch_execute(sql).unwrap();
     }
+
+    fn count(&self, sql: &str) -> i64 {
+        self.db.count(sql)
+    }
 }
 
 fn signed(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
@@ -575,6 +579,34 @@ fn fleet_quarantines_with_a_reason_and_restores_only_with_two_distinct_founders(
             .map(|a| a.0)
             .collect::<Vec<_>>(),
         vec![FOUNDER_B.to_owned()]
+    );
+}
+
+#[test]
+fn fleet_quarantines_a_product_agent_through_its_own_switch() {
+    let w = world_or_skip!();
+    fleet_world(&w);
+    let door = w.door(fleet_ops(Some(50)));
+    let q = |reference: &str, request: &str| {
+        founder(
+            &door,
+            FOUNDER_A,
+            "quarantine",
+            &obj(&[
+                ("ref", s(reference)),
+                ("reason", s("TEST")),
+                ("requestId", s(request)),
+            ]),
+        )
+    };
+    data(&q("product:navigator", "req-fleet-q2"));
+    assert_eq!(
+        w.count("SELECT count(*) FROM agents.agent_definitions WHERE agent_id = 'navigator' AND NOT enabled"),
+        1
+    );
+    assert_eq!(
+        refused(&q("product:nobody", "req-fleet-q3")).0,
+        "agents.agent_not_found"
     );
 }
 

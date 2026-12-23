@@ -659,6 +659,19 @@ fn a_crash_after_the_collect_and_before_the_record_resumes_to_the_same_posts_not
 }
 
 #[test]
+fn with_no_payment_method_the_window_is_earned_and_owed_and_no_partner_is_asked() {
+    let w = world_or_skip!(partner_world("10"));
+    w.door.with(|s| s.held_by = HeldBy::None);
+    let (session, window) = w.ran(USER);
+    assert_eq!(
+        owed_reason(w.settle(&session, &window)),
+        "no_payment_method"
+    );
+    assert_eq!(w.door.with(|s| s.collects), 0);
+    assert_eq!(w.ledger.receivable(USER), -w.pending(&session, &window));
+}
+
+#[test]
 fn an_unread_payment_method_posts_nothing_and_the_window_stays_sealed_and_unpaid() {
     let w = world_or_skip!(partner_world("10"));
     let (session, window) = w.ran(USER);
