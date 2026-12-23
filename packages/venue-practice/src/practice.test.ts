@@ -1,12 +1,13 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import type { VenueSubmitOutcome } from '@intafaced/venue-contracts';
+import type { VenueLegOutcome, VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import {
   a,
   BTC,
   exit,
   f,
   fillsOf,
+  key,
   market,
   money,
   openOf,
@@ -23,6 +24,8 @@ import {
 const ann = person('ann');
 const ben = person('ben');
 
+const legs = (outcome: VenueSubmitOutcome): readonly VenueLegOutcome[] =>
+  outcome.definite && outcome.accepted ? (outcome.legs ?? []) : [];
 const taken = (outcome: VenueSubmitOutcome): boolean => outcome.definite && outcome.accepted;
 const refusal = (outcome: VenueSubmitOutcome) => (outcome.definite && !outcome.accepted ? outcome.refusal.code : null);
 const codeOf = async (work: Promise<unknown>): Promise<unknown> =>
@@ -149,6 +152,86 @@ describe('an account', () => {
     db.close();
     expect(() => world({ path: w.path })).toThrow(/does not add up/);
   });
+});
+
+describe('an order', () => {
+  // Catches: a fill at the asked price instead of the real book's prices, or a fee on the wrong value.
+  it('to take fills level by level from the real book, with the fee of its tier', async () => {
+    const w = btc();
+    w.venue.onBook({
+      coin: 'BTC',
+      timeMs: ++w.now,
+      bids: [{ px: '100000', sz: '1' }],
+      asks: [
+        { px: '100010', sz: '0.05' },
+        { px: '100020', sz: '3' },
+      ],
+    });
+    expect(taken(await send(w, ann, market('buy', { amount: '0.15', price: '101000' })))).toBe(true);
+    const fills = await fillsOf(w, ann);
+    expect(fills.map((x) => [f(x.price), f(x.amount), f(x.venueFee)])).toEqual([
+      ['100010', '0.05', '2.250225'],
+      ['100020', '0.1', '4.5009'],
+    ]);
+    expect(await money(w, ann)).toBe('9993.248875');
+    // The same book cannot be bought from twice by the same person.
+    await send(w, ann, market('buy', { amount: '0.05', price: '101000' }));
+    expect(f((await fillsOf(w, ann)).at(-1)!.price)).toBe('100020');
+  });
+
+  // Catches: a limit that fills because its price was printed, with everybody ahead of it still waiting (the trial's 8 of 8 resting limits).
+  it('that rests waits its turn behind the real size at its price, then fills at its own price', async () => {
+    const w = btc();
+    w.book('BTC', { bid: '99999', ask: '100010', size: '2' });
+    await send(w, ann, order('buy', { amount: '0.05', price: '99999' }));
+    w.trade('BTC', { px: '99999', sz: '1.5', takerSide: 'sell' });
+    expect(await fillsOf(w, ann)).toHaveLength(0);
+    w.trade('BTC', { px: '99999', sz: '0.52', takerSide: 'sell', id: 'same' });
+    w.trade('BTC', { px: '99999', sz: '0.52', takerSide: 'sell', id: 'same' });
+    expect((await fillsOf(w, ann)).map((x) => [f(x.price), f(x.amount), x.role])).toEqual([['99999', '0.02', 'maker']]);
+    w.book('BTC', { bid: '99980', ask: '99990' });
+    expect((await openOf(w, ann)).length).toBe(0);
+    expect((await fillsOf(w, ann)).map((x) => f(x.price))).toEqual(['99999', '99999']);
+  });
+
+  // Catches: two testers trading with each other, or one tester's order moving the price another one sees (OPERATOR's point 3).
+  it('never meets another person and never shows in the book', async () => {
+    const w = btc();
+    await leverage(w, ann, 40);
+    await send(w, ann, order('buy', { amount: '0.05', price: '100005' }));
+    const seen = await w.venue.book(BTC, 5);
+    expect(seen.value.bids.map((l) => f(l.price))).toEqual(['100000']);
+    await send(w, ben, market('sell', { amount: '0.05', price: '99000' }));
+    expect((await fillsOf(w, ben)).map((x) => f(x.price))).toEqual(['100000']);
+    expect(await fillsOf(w, ann)).toHaveLength(0);
+    expect((await openOf(w, ann)).length).toBe(1);
+  });
+
+  // Catches: a buy and a sell limit refused side by side, or both sides' margin forgotten.
+  it('may rest on both sides at once, and each keeps its margin aside', async () => {
+    const w = btc();
+    await send(w, ann, order('buy', { amount: '0.1', price: '99000' }));
+    await send(w, ann, order('sell', { amount: '0.1', price: '101000' }));
+    expect((await openOf(w, ann)).map((o) => f(o.locked)).sort()).toEqual(['495', '505']);
+    const [row] = (await w.venue.balances(ann.account)).value;
+    expect([f(row!.free), f(row!.locked), f(row!.lockedBy!.inOrders)]).toEqual(['9000', '1000', '1000']);
+    expect(refusal(await send(w, ann, order('buy', { amount: '2', price: '99000' })))).toBe('insufficient_balance');
+  });
+
+  // Catches: an order that only closes opening a position the other way, or filling more than is left to close.
+  it('that only closes and rests never opens', async () => {
+    const w = btc();
+    expect(refusal(await send(w, ann, order('sell', { amount: '0.1', price: '101000', reduceOnly: true })))).toBe('venue_rejected');
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    await send(w, ann, order('sell', { amount: '0.1', price: '101000', reduceOnly: true }));
+    await send(w, ann, order('sell', { amount: '0.08', price: '101100', reduceOnly: true }));
+    expect((await openOf(w, ann)).map((o) => f(o.locked))).toEqual(['0', '0']);
+    await send(w, ann, market('sell', { amount: '0.04', price: '99000' }));
+    w.live('BTC', { bid: '101200', ask: '101210' });
+    expect(await positionOf(w, ann)).toBeNull();
+    expect(await openOf(w, ann)).toHaveLength(0);
+    expect((await fillsOf(w, ann)).filter((x) => x.side === 'sell').reduce((sum, x) => sum + x.amount, 0n)).toBe(a('0.1'));
+  });
 
   // Catches: a position larger than the money behind it.
   it('is refused, and changes nothing, when the free money does not cover it', async () => {
@@ -157,6 +240,162 @@ describe('an account', () => {
     expect([await money(w, ann), await positionOf(w, ann), await fillsOf(w, ann)]).toEqual(['10000', null, []]);
     const seen = await w.venue.preview(ann.account, market('buy', { amount: '3', price: '101000' }));
     expect(seen.value.refusal?.code).toBe('insufficient_balance');
+  });
+
+  // Catches: the review promising another fill, fee or liquidation price than the order then gets.
+  it('does what its review said', async () => {
+    const w = btc();
+    const intent = market('buy', { amount: '0.5', price: '101000' });
+    const said = (await w.venue.preview(ann.account, intent)).value;
+    await send(w, ann, intent);
+    const [fill] = await fillsOf(w, ann);
+    const position = (await positionOf(w, ann))!;
+    expect(said.fill).toEqual({ known: true, value: { amount: fill!.amount, averagePrice: fill!.price } });
+    expect(said.venueFee).toEqual({ known: true, value: { asset: 'USDC', amount: fill!.venueFee } });
+    expect(said.perpetual!.liquidationPrice).toEqual(position.liquidationPrice);
+  });
+});
+
+describe('an entry with its stop and target', () => {
+  const together = (entry = market('buy', { amount: '0.1', price: '101000' }), amount = '0.1') => {
+    const actionKey = key('group');
+    const parent = `${actionKey}:entry`;
+    return {
+      kind: 'place_orders' as const,
+      actionKey,
+      orders: [
+        { ...entry, clientOrderKey: parent },
+        exit('stop_loss', 'sell', { amount, at: '99000', clientOrderKey: `${actionKey}:stop`, parentClientOrderKey: parent }),
+        exit('take_profit', 'sell', { amount, at: '101500', clientOrderKey: `${actionKey}:target`, parentClientOrderKey: parent }),
+      ],
+    };
+  };
+
+  // Catches: an entry on the market without the stop the person signed with it (OPERATOR's point 1).
+  it('goes in one signed action, and the stop that goes off takes the target with it', async () => {
+    const w = btc();
+    const sent = await send(w, ann, together());
+    expect(legs(sent).map((l) => l.accepted)).toEqual([true, true, true]);
+    expect((await openOf(w, ann)).map((o) => o.origin)).toEqual(['stop', 'take_profit']);
+    w.live('BTC', { bid: '98990', ask: '99000' });
+    expect(await positionOf(w, ann)).toBeNull();
+    expect(await openOf(w, ann)).toHaveLength(0);
+    expect((await fillsOf(w, ann)).map((x) => [x.side, f(x.price)])).toEqual([
+      ['buy', '100010'],
+      ['sell', '98990'],
+    ]);
+  });
+
+  // Catches: a stop left behind by an entry that never happened, which would later close another position.
+  it('leaves no stop behind when the entry is refused or cancelled', async () => {
+    const w = btc();
+    expect(refusal(await send(w, ann, together(market('buy', { amount: '3', price: '101000' }), '3')))).toBe('insufficient_balance');
+    expect(await openOf(w, ann)).toHaveLength(0);
+    const resting = together(order('buy', { amount: '0.1', price: '99500' }));
+    expect(legs(await send(w, ann, resting)).map((l) => l.accepted)).toEqual([true, true, true]);
+    w.prices('BTC', '98900');
+    expect((await openOf(w, ann)).map((o) => o.waitsForEntry === true)).toEqual([false, true, true]);
+    await send(w, ann, { kind: 'cancel_order', symbol: BTC, clientOrderKey: resting.orders[0]!.clientOrderKey });
+    expect(await openOf(w, ann)).toHaveLength(0);
+  });
+
+  // Catches: a stop that works before its entry is whole, or stays behind when the rest of the entry is cancelled: Hyperliquid does neither.
+  it('waits until the entry has filled whole, and leaves with an entry cancelled before that', async () => {
+    const w = btc();
+    const part = async () => {
+      w.book('BTC', { bid: '99500', ask: '100010', size: '0' });
+      w.prices('BTC', '100000');
+      const sent = together(order('buy', { amount: '0.1', price: '99500' }));
+      await send(w, ann, sent);
+      w.trade('BTC', { px: '99500', sz: '0.04', takerSide: 'sell' });
+      return sent;
+    };
+    const exits = async () => (await openOf(w, ann)).filter((o) => o.reduceOnly);
+    const first = await part();
+    w.prices('BTC', '98900');
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.04');
+    await send(w, ann, { kind: 'cancel_order', symbol: BTC, clientOrderKey: first.orders[0]!.clientOrderKey });
+    expect(await exits()).toHaveLength(0);
+    const ended = (await w.venue.orderHistory(ann.account)).value
+      .filter(({ order: o }) => o.reduceOnly)
+      .map(({ order: o }) => o.cancelReason);
+    expect(ended).toEqual(['entry_ended', 'entry_ended']);
+    await part();
+    expect((await exits()).map((o) => o.waitsForEntry)).toEqual([true, true]);
+    w.trade('BTC', { px: '99500', sz: '0.06', takerSide: 'sell' });
+    expect((await exits()).map((o) => o.waitsForEntry === true)).toEqual([false, false]);
+    w.live('BTC', { bid: '98990', ask: '99505' });
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.04');
+  });
+
+  // Catches: a position turned round by the first half only, or by a pair a trading session may not sign.
+  it('turns a position round in one signature of the trading session', async () => {
+    const w = btc();
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    const turn = (reduceOnly: boolean) => market('sell', { amount: '0.1', price: '99000', reduceOnly, clientOrderKey: key('turn') });
+    const sent = await send(w, ann, { kind: 'place_orders', actionKey: 'turn', orders: [turn(true), turn(false)] });
+    expect(legs(sent).map((l) => l.accepted)).toEqual([true, true]);
+    expect(await positionOf(w, ann)).toMatchObject({ side: 'short', size: a('0.1') });
+  });
+});
+
+describe('when the real prices are away', () => {
+  // Catches: a trade at an old price, or a person who cannot take their orders out (OPERATOR's point 5).
+  it('nothing fills, only a cancel works, and the market says how old its price is', async () => {
+    const w = btc();
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    await send(w, ann, exit('stop_loss', 'sell', { amount: '0.1', at: '99000' }));
+    const rest = order('buy', { amount: '0.05', price: '99500' });
+    await send(w, ann, rest);
+    const signedBefore = await signed(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    const last = new Date(w.now);
+    const listed = async () => (await w.venue.markets(null)).value.find((m) => m.symbol === BTC)?.status;
+    expect(await listed()).toBe('trading');
+    w.venue.onAway(['BTC'], 'the line dropped');
+    expect(await listed()).toBe('cancel_only');
+    w.now += 30_000;
+    expect(await codeOf(w.venue.prepare(ann.account, ann.signer, market('buy', { amount: '0.1', price: '101000' })))).toBe('feed_stale');
+    expect(refusal(await w.venue.submit(signedBefore.prepared, signedBefore.signature))).toBe('feed_stale');
+    expect(await codeOf(w.venue.book(BTC, 5))).toBe('feed_stale');
+    w.venue.onTrades('BTC', [{ id: 'missed', px: '98000', sz: '5', takerSide: 'sell', timeMs: w.now }]);
+    w.prices('BTC', '98000');
+    expect(await fillsOf(w, ann)).toHaveLength(1);
+    const [seen] = (await w.venue.markets(null)).value.filter((m) => m.symbol === BTC);
+    expect(seen).toMatchObject({ status: 'cancel_only', feed: { known: true, value: { state: 'stale' } } });
+    expect((await w.venue.positions(ann.account)).reportedAt!.getTime()).toBeLessThanOrEqual(last.getTime() + 1);
+    expect(taken(await send(w, ann, { kind: 'cancel_order', symbol: BTC, clientOrderKey: rest.clientOrderKey }))).toBe(true);
+    // Back at a price beyond the stop: it goes off now, at the book of now.
+    w.live('BTC', { bid: '98500', ask: '98510' });
+    expect((await fillsOf(w, ann)).at(-1)).toMatchObject({ side: 'sell', price: a('98500') });
+  });
+
+  // Catches: a feed that goes quiet without telling, and prices of a minute ago still being traded on.
+  it('a minute without a price counts as away', async () => {
+    const w = btc();
+    w.now += 61_000;
+    w.venue.tick();
+    expect(await codeOf(w.venue.prepare(ann.account, ann.signer, market('buy', { amount: '0.1', price: '101000' })))).toBe('feed_stale');
+  });
+});
+
+describe('a position', () => {
+  // Catches: a liquidation at another price than the screen showed, and a debt left on the account.
+  it('is liquidated at the price it showed, on the real book', async () => {
+    const w = btc();
+    await leverage(w, ann, 40);
+    await send(w, ann, market('buy', { amount: '1.2', price: '101000' }));
+    const { liquidationPrice } = (await positionOf(w, ann))!;
+    if (!liquidationPrice.known) throw new Error('no liquidation price');
+    const at = Number(f(liquidationPrice.value));
+    w.live('BTC', { bid: String(at + 1), ask: String(at + 2) });
+    expect(await positionOf(w, ann)).not.toBeNull();
+    w.live('BTC', { bid: String(at - 1), ask: String(at) });
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.96');
+    w.live('BTC', { bid: String(at - 400), ask: String(at - 399) });
+    expect(await positionOf(w, ann)).toBeNull();
+    const [event] = (await w.venue.liquidations(ann.account, new Date(0))).value;
+    expect(event).toMatchObject({ state: 'done', side: 'long' });
+    expect(Number(await money(w, ann))).toBeGreaterThan(0);
   });
 
   // Catches: a crash that takes more than an isolated position's own margin, or leaves a balance below zero.
@@ -198,37 +437,20 @@ describe('an account', () => {
     ]);
     expect(f(a(await money(w, ann)) - a(before))).toBe('0.077');
   });
-});
 
-describe('when the real prices are away', () => {
-  // Catches: a trade at an old price, or a person who cannot take their orders out (OPERATOR's point 5).
-  it('nothing fills, only a cancel works, and the market says how old its price is', async () => {
+  // Catches: margin taken out until the position hangs on nothing, or a mode change that moves its margin.
+  it('gives margin back only down to what it needs', async () => {
     const w = btc();
+    await leverage(w, ann, 10, 'isolated');
     await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
-    await send(w, ann, exit('stop_loss', 'sell', { amount: '0.1', at: '99000' }));
-    const rest = order('buy', { amount: '0.05', price: '99500' });
-    await send(w, ann, rest);
-    const signedBefore = await signed(w, ann, market('buy', { amount: '0.1', price: '101000' }));
-    const last = new Date(w.now);
-    const listed = async () => (await w.venue.markets(null)).value.find((m) => m.symbol === BTC)?.status;
-    expect(await listed()).toBe('trading');
-    w.venue.onAway(['BTC'], 'the line dropped');
-    expect(await listed()).toBe('cancel_only');
-    w.now += 30_000;
-    expect(await codeOf(w.venue.prepare(ann.account, ann.signer, market('buy', { amount: '0.1', price: '101000' })))).toBe('feed_stale');
-    expect(refusal(await w.venue.submit(signedBefore.prepared, signedBefore.signature))).toBe('feed_stale');
-    expect(await codeOf(w.venue.book(BTC, 5))).toBe('feed_stale');
-    w.venue.onTrades('BTC', [{ id: 'missed', px: '98000', sz: '5', takerSide: 'sell', timeMs: w.now }]);
-    w.prices('BTC', '98000');
-    expect(await fillsOf(w, ann)).toHaveLength(1);
-    const [seen] = (await w.venue.markets(null)).value.filter((m) => m.symbol === BTC);
-    expect(seen).toMatchObject({ status: 'cancel_only', feed: { known: true, value: { state: 'stale' } } });
-    expect((await w.venue.positions(ann.account)).reportedAt!.getTime()).toBeLessThanOrEqual(last.getTime() + 1);
-    expect(taken(await send(w, ann, { kind: 'cancel_order', symbol: BTC, clientOrderKey: rest.clientOrderKey }))).toBe(true);
-    // Back at a price beyond the stop: it goes off now, at the book of now.
-    w.live('BTC', { bid: '98500', ask: '98510' });
-    expect((await fillsOf(w, ann)).at(-1)).toMatchObject({ side: 'sell', price: a('98500') });
+    const now = (await w.venue.isolatedMargin(ann.account, BTC)).value;
+    const change = (direction: 'add' | 'remove', amount: string) =>
+      send(w, ann, { kind: 'update_isolated_margin', symbol: BTC, direction, amount: a(amount), changeKey: key('margin') } as never);
+    expect(refusal(await change('remove', '1'))).toBe('venue_rejected');
+    expect(taken(await change('add', '500'))).toBe(true);
+    expect((await w.venue.isolatedMargin(ann.account, BTC)).value.removable).toBe(
+      a('500') + now.removable - (now.minimumMargin > now.margin + a('-1') ? now.minimumMargin - now.margin + a('1') : 0n),
+    );
+    expect(refusal(await leverage(w, ann, 10, 'cross'))).toBe('venue_rejected');
   });
-
-  // Catches: a feed that goes quiet without telling, and prices of a minute ago still being traded on.
 });
