@@ -36,8 +36,8 @@ import { accountLinkOf } from '../venue-wallet/AccountLink';
 import { shortAddress } from './eip1193';
 import { receivePayload } from './transfer';
 import type { WalletAddress } from './use-wallet-address';
-import { isZero, totalOf, type Held, type HeldRow, type WalletMove, type WalletMoves } from './wallet-home-data';
-import { AddressCode, RECEIVE_ID, useLinks, usePqStatus, type Wallet, type WalletT } from './wallet-home-parts';
+import { isZero, totalOf, type Held, type HeldRow, type ReceiveOn, type WalletMove, type WalletMoves } from './wallet-home-data';
+import { AddressCode, RECEIVE_ID, ReceiveLines, useLinks, usePqStatus, type Wallet, type WalletT } from './wallet-home-parts';
 import { NO_FIGURE } from '../../../shared/money';
 
 export const DESK_MOVES = 40;
@@ -744,7 +744,7 @@ function History({ moves, coin, network, t }: { moves: WalletMoves; coin: string
   );
 }
 
-function Receive({ address, chainId, coin, network, t }: { address: string; chainId: number; coin: string; network: string; t: WalletT }) {
+function Receive({ address, chainId, receives, t }: { address: string; chainId: number; receives: readonly ReceiveOn[]; t: WalletT }) {
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   const copy = () => {
     if (!navigator.clipboard) return setCopied('failed');
@@ -754,7 +754,7 @@ function Receive({ address, chainId, coin, network, t }: { address: string; chai
     );
   };
   return (
-    <Pane id={RECEIVE_ID} title={t('receiveTitle')} sub={network} testId="wallet-desk-receive">
+    <Pane id={RECEIVE_ID} title={t('receiveTitle')} sub={receives.map(({ network }) => network).join(', ')} testId="wallet-desk-receive">
       <div className="wl-receive">
         <AddressCode value={receivePayload(address, chainId)} label={t('receiveCode')} failed={t('qrFailed')}>
           {(code) => <div className="wl-qr">{code}</div>}
@@ -773,7 +773,15 @@ function Receive({ address, chainId, coin, network, t }: { address: string; chai
           {t('receiveCopyFailed')}
         </p>
       )}
-      <p className="wl-note">{t('homeWarning', { coin, network })}</p>
+      <ReceiveLines
+        receives={receives}
+        codeOn={chainId}
+        draw={(key, line) => (
+          <p key={key} className="wl-note">
+            {line}
+          </p>
+        )}
+      />
     </Pane>
   );
 }
@@ -969,6 +977,7 @@ export function WalletDesk({
   chainId,
   network,
   held,
+  receives,
   trading,
   partner,
   spendingUsd,
@@ -988,6 +997,7 @@ export function WalletDesk({
   chainId: number;
   network: string;
   held: Held;
+  receives: readonly ReceiveOn[];
   trading: Trading;
   partner: PartnerRead;
   spendingUsd: string | null;
@@ -1007,7 +1017,7 @@ export function WalletDesk({
       testId="wallet-desk"
       side={
         <>
-          <Receive address={view.address ?? ''} chainId={chainId} coin={coin} network={network} t={t} />
+          <Receive address={view.address ?? ''} chainId={chainId} receives={receives} t={t} />
           <Protection view={view} own={own} backup={backup} onBackup={() => onSheet('backup')} onFreeze={() => onSheet('freeze')} t={t} />
           <Spending partner={partner} valueUsd={spendingUsd} card={card} onMove={venue ? onMove : null} t={t} />
         </>
