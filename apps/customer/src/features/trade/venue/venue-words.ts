@@ -11,6 +11,7 @@ import { formatAmount, parseAmount } from '../../../shared/money';
 import { SESSION_NEEDED, type ActionResult } from './send-action';
 import { ORDER_NOT_SENT } from './send-memory';
 import { entryKindOf } from './waiting-entry';
+import { namesIn } from './desk-name';
 
 type T = ReturnType<typeof venueCopy.useCopy>['t'];
 
@@ -120,7 +121,7 @@ export function outcomeText(t: T, result: ActionResult, approval?: { confirm?: s
         const main = approval.confirm ? t('Outcome fee approved', { confirm: approval.confirm }) : t('Outcome fee approved plain');
         return result.reused ? `${main} ${t('Outcome reused')}` : main;
       }
-      if (!o.accepted) return t('Outcome refused', { detail: o.refusal.detail });
+      if (!o.accepted) return t('Outcome refused', { detail: namesIn(o.refusal.detail) });
       const status = o.order?.status;
       const part = o.order ? partialEnd(o.order) : null;
       const waits = o.order?.trigger?.state === 'waiting' && status === 'open' ? entryKindOf(o.order) : null;

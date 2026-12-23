@@ -1,5 +1,6 @@
 import { bigint, boolean, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { createdAt, pk } from '@intafaced/db';
+import type { AlertWait } from '@intafaced/contracts/alert-wait';
 import type { GuestNotificationSendInput, GuestNotificationReceipt } from '@intafaced/contracts';
 
 export const schema = pgSchema('notify');
@@ -212,6 +213,7 @@ export const priceAlerts = schema.table('price_alerts', {
   checkedAt: timestamp('checked_at', { withTimezone: true, mode: 'date' }),
   unwatchedFrom: timestamp('unwatched_from', { withTimezone: true, mode: 'date' }),
   unwatchedTo: timestamp('unwatched_to', { withTimezone: true, mode: 'date' }),
+  wait: jsonb('wait').$type<AlertWait>(),
 });
 
 export const alertWebhookDeliveries = schema.table(

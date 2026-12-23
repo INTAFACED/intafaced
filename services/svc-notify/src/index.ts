@@ -76,6 +76,7 @@ import {
   type AlertWebhookPolicy,
 } from './alerts/webhook.js';
 import { createTradeHttpMarkSource } from './alerts/trade-http-mark.js';
+import { snapshotPositions } from './alerts/position-reader.js';
 import { createVenueHttpMarkSource, darkVenueMarks } from './alerts/venue-http-mark.js';
 import { createDarkWhaleMarkSource, createTradeHttpWhaleMarkSource, parseWhaleFlowAllowlist } from './alerts/whale-mark.js';
 import { ALERT_KIND_UNPUBLISHED, UNPUBLISHED_ALERT_KINDS, type MarkSource } from './alerts/types.js';
@@ -159,6 +160,12 @@ await sql`SELECT checked_at FROM notify.price_alerts LIMIT 1`.catch((cause) => {
     'notify.price_alerts has no checked_at column — run migration 20261222020000_notify_alert_checked before starting svc-notify',
     { cause },
   );
+});
+
+await sql`SELECT wait FROM notify.price_alerts LIMIT 1`.catch((cause) => {
+  throw new Error('notify.price_alerts has no wait column — run migration 20261223050000_notify_alert_wait before starting svc-notify', {
+    cause,
+  });
 });
 
 await sql`SELECT source FROM notify.alert_fires LIMIT 1`.catch((cause) => {
@@ -403,13 +410,15 @@ const reconAlertFeed = new SqlReconAlertFeedStore(sql);
 let reconAlertFeedAttached = false;
 const telegramBot = telegramTransportFromToken(env.NOTIFY_TELEGRAM_BOT_TOKEN, { timeoutMs: env.NOTIFY_GATEWAY_TIMEOUT_MS });
 const telegramTestBot = telegramBot ? null : telegramTestBotTransport(env.NOTIFY_TELEGRAM_TEST_OUTBOX, env.APP_ENV);
+const tradeDesk = createTradeDeskClient({ tradeUrl: env.TRADE_URL, secret: process.env.INTERNAL_SERVICE_SECRET, s2s: s2sKey });
+alerts.attachPositions(snapshotPositions(tradeDesk));
 const telegramDesk = new TelegramDesk({
   store: new PostgresTelegramStore(sql),
   transport: telegramBot ?? telegramTestBot,
   testBot: telegramTestBot !== null,
   bot: env.NOTIFY_TELEGRAM_BOT_NAME ?? null,
   outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
-  reader: createTradeDeskClient({ tradeUrl: env.TRADE_URL, secret: process.env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
+  reader: tradeDesk,
 });
 export const appRouter = createNotifyRouter(
   notify,

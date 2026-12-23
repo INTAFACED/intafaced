@@ -305,6 +305,35 @@ export const en = {
   'notify.alert.price.fired.ask.note.body': '{market} crossed {direction} {targetPrice} (best ask {markPrice}) at {firedAt}. {message}',
   'notify.alert.price.fired.last.body': '{market} crossed {direction} {targetPrice} (last trade {markPrice}) at {firedAt}.',
   'notify.alert.price.fired.last.note.body': '{market} crossed {direction} {targetPrice} (last trade {markPrice}) at {firedAt}. {message}',
+  'notify.wait.ready.title': 'It happened: review your {planMarket} order',
+  'notify.wait.gone.title': 'It happened, and your {planMarket} position is gone',
+  'notify.wait.closed.ready.body':
+    '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. You asked: “{sentence}”. Nothing is sent until you confirm.',
+  'notify.wait.closed.ready.late.body':
+    '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Nothing is sent until you confirm.',
+  'notify.wait.closed.smaller.body':
+    '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order covers only what is left. Nothing is sent until you confirm.',
+  'notify.wait.closed.smaller.late.body':
+    '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order covers only what is left. Nothing is sent until you confirm.',
+  'notify.wait.closed.gone.body':
+    '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
+  'notify.wait.closed.gone.late.body':
+    '{market} closed {frame} at {markPrice}, {direction} {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
+  'notify.wait.reached.ready.body':
+    '{market} reached {markPrice}. You waited for {targetPrice}. You asked: “{sentence}”. Nothing is sent until you confirm.',
+  'notify.wait.reached.ready.late.body':
+    '{market} reached {markPrice}. You waited for {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Nothing is sent until you confirm.',
+  'notify.wait.reached.smaller.body':
+    '{market} reached {markPrice}. You waited for {targetPrice}. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order covers only what is left. Nothing is sent until you confirm.',
+  'notify.wait.reached.smaller.late.body':
+    '{market} reached {markPrice}. You waited for {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is down to {left} from {was}, so the order covers only what is left. Nothing is sent until you confirm.',
+  'notify.wait.reached.gone.body':
+    '{market} reached {markPrice}. You waited for {targetPrice}. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
+  'notify.wait.reached.gone.late.body':
+    '{market} reached {markPrice}. You waited for {targetPrice}. Nobody was watching from {unwatchedFrom} to {unwatchedTo}, so this comes late and the price has moved on. You asked: “{sentence}”. Your {planMarket} position is gone, so there is nothing to prepare.',
+  'notify.wait.ended.title': 'We could not tell whether it happened',
+  'notify.wait.ended.unread.body':
+    'The price of {market} could not be read from {unwatchedFrom} to {unwatchedTo}, and your order stopped waiting. You asked: “{sentence}”. Nothing was sent.',
   'notify.alert.funding.crossed.title': 'Funding watch',
   'notify.alert.funding.crossed.body': 'Funding watch on {marketId} crossed {direction} {targetPrice} (mark {markPrice}).',
   'notify.alert.liquidation_proximity.crossed.title': 'Liquidation-proximity watch',

@@ -1,0 +1,111 @@
+import { useState } from 'react';
+import { Button } from '@intafaced/ui/lit';
+import { num } from '../../../../data/figures';
+import { useNow } from '../../../../shared/outside';
+import { usePreferences } from '../../../../shared/preferences';
+import { stamp } from '../../../../shared/time';
+import { useSession } from '../../../session';
+import { answerWait, deletePriceAlert, setPriceAlertActive } from '../../../notifications';
+import { behindSince, decidesAt, shownWaits, useOpenWait, useWaits, type WaitRow, type WaitState } from './waits';
+import { waitsCopy } from './waits-copy';
+import { reloadVenueReads } from '../../venue/shared-read';
+
+const CLOCK_MS = 15_000;
+
+/** The orders that wait for the market, in the same list as the orders that rest at the exchange. */
+export function WaitingOrders({ owner }: { owner: string }) {
+  const { t } = waitsCopy.useCopy();
+  const { api, userId } = useSession();
+  const rows = shownWaits(useWaits(), useNow(CLOCK_MS));
+  const open = useOpenWait(owner);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  if (!rows.length || userId === null) return null;
+  const change = async (id: string, run: () => Promise<{ ok: boolean }>) => {
+    setBusy(id);
+    setFailed(false);
+    const { ok } = await run();
+    setBusy(null);
+    setFailed(!ok);
+    reloadVenueReads(`desk-alerts:${userId}`);
+  };
+  const keysOf = (row: WaitRow, state: WaitState) => {
+    const { id } = row;
+    const { sentence } = row.wait;
+    const key = (
+      label: 'Stop' | 'Resume' | 'Remove' | 'Review' | 'Let it pass',
+      name: string,
+      press: () => void,
+      tone: 'primary' | 'quiet' = 'quiet',
+    ) => (
+      <Button key={label} size="sm" tone={tone} aria-label={name} disabled={busy === id} onClick={press}>
+        {t(label)}
+      </Button>
+    );
+    const turn = (on: boolean) => void change(id, () => setPriceAlertActive(api, id, on, userId));
+    if (state === 'asks')
+      return [
+        key('Review', t('Review this', { sentence }), () => open(row), 'primary'),
+        key('Let it pass', t('Pass this', { sentence }), () => void change(id, () => answerWait(api, id, 'passed'))),
+      ];
+    if (state === 'waiting') return [key('Stop', t('Stop this', { sentence }), () => turn(false))];
+    return [
+      key('Resume', t('Resume this', { sentence }), () => turn(true)),
+      key('Remove', t('Remove this', { sentence }), () => void change(id, () => deletePriceAlert(api, id))),
+    ];
+  };
+  return (
+    <section aria-label={t('Waiting orders')} data-testid="waiting-orders">
+      <ul className="lt-rows">
+        {rows.map(({ row, state }) => (
+          <li key={row.id} data-testid="waiting-order" data-state={state}>
+            <div className="lt-lines">
+              <q>{row.wait.sentence}</q>
+              <Facts row={row} state={state} />
+            </div>
+            <div className="lt-actions">{keysOf(row, state)}</div>
+          </li>
+        ))}
+      </ul>
+      {failed ? <p role="alert">{t('Not changed')}</p> : null}
+    </section>
+  );
+}
+
+function Facts({ row, state }: { row: WaitRow; state: WaitState }) {
+  const { t } = waitsCopy.useCopy();
+  const { timeZone } = usePreferences();
+  const now = useNow(CLOCK_MS);
+  const when = (at: string | number) => stamp(at, timeZone);
+  const { frame, fired } = row.wait;
+  const next = decidesAt(row, now);
+  const behind = state === 'waiting' ? behindSince(row, now) : null;
+  const facts =
+    state === 'asks' && fired
+      ? [
+          t('Happened', { when: when(fired.at), price: num.price(fired.price) }),
+          ...(fired.late ? [t('Happened late', { from: when(fired.late.from), to: when(fired.late.to) })] : []),
+          t('Not sent'),
+        ]
+      : [
+          state === 'stopped'
+            ? t('Stopped')
+            : frame === null
+              ? t('Watches the price')
+              : next === null
+                ? t('No candle left')
+                : t('Decides at', { when: when(next) }),
+          ...(row.expiresAt ? [t('Ends at', { when: when(row.expiresAt) })] : []),
+          ...(state === 'waiting' ? [t('Asks first')] : []),
+        ];
+  return (
+    <>
+      <span className="lt-hint">{facts.join(' · ')}</span>
+      {behind ? (
+        <span className="lt-hint" role="status">
+          {t('Behind', { since: when(behind) })}
+        </span>
+      ) : null}
+    </>
+  );
+}
