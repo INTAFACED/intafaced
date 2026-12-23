@@ -44,8 +44,14 @@ describe('customer step-up binding', () => {
     });
     const none = ownAgentLimitsStepUpFields(agentId, { hardLimit: '2' }, { hardLimit: 'none' });
     expect(bindCustomerStepUp(actor, { scope, purpose: 'own.limits', target: agentId, fields: none }).ok).toBe(true);
-    for (const over of [{ hardLimitTo: 'any' }, { hardLimitFrom: 'none' }, { perCallTo: 'none' }, { perCallTo: '1,5' }, { agentId: 'x' }]) {
-      const sent = { ...none, ...over };
+    for (const [field, value] of [
+      ['hardLimitTo', 'any'],
+      ['hardLimitFrom', 'none'],
+      ['perCallTo', 'none'],
+      ['perCallTo', '1,5'],
+      ['agentId', 'x'],
+    ] as const) {
+      const sent: Record<string, string> = { ...none, [field]: value };
       expect(bindCustomerStepUp(actor, { scope, purpose: 'own.limits', target: sent.agentId!, fields: sent }).ok).toBe(false);
     }
   });
