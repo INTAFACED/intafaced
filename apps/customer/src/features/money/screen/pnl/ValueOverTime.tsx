@@ -5,6 +5,7 @@ import { moneyCopy } from '../copy';
 import { refusalCopy, num } from '../deps';
 import { useValueOverTime } from '../pnl-source';
 import { offsetMinutes, rangeFromQuery, rangeKey, resolveRange } from '../pnl-time-model';
+import { partsThatAddUp } from '../cents';
 import { Amount, Card, ErrorNote, RefusedNote, TableBox } from './parts';
 import { INTERVAL_COPY, RangePicker, TimeLine } from './time-line';
 import { stamp } from '../../../../shared/time';
@@ -256,6 +257,12 @@ export function ChangeInValueCard({ value, hidden, tie }: { value: ValueTime; hi
   }
   const { data } = read;
   const { bridge } = data;
+  const lines = BRIDGE_LEGS.map(({ leg, sign }) => signedLine(bridgeValue(bridge, leg), sign));
+  const closing = BRIDGE_LEGS.findIndex(({ leg }) => leg === 'closing');
+  const cents = partsThatAddUp(
+    lines[closing] ?? null,
+    lines.map((line, i) => (i === closing ? null : line)),
+  );
   return (
     <Card
       label={t('Bridge')}
@@ -265,9 +272,9 @@ export function ChangeInValueCard({ value, hidden, tie }: { value: ValueTime; hi
     >
       <table data-testid="money-table" className="app-pnl-lines" data-bridge="value">
         <tbody>
-          {BRIDGE_LEGS.map(({ leg, sign }) => {
+          {BRIDGE_LEGS.map(({ leg, sign }, i) => {
             const legValue = bridgeValue(bridge, leg);
-            const shown = signedLine(legValue, sign);
+            const shown = cents[i] ?? lines[i] ?? null;
             return (
               <tr
                 key={leg}
