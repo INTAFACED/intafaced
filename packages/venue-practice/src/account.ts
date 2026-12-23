@@ -36,8 +36,8 @@ export interface PlacedOrder {
   readonly seq: number;
   readonly placedAt: Date;
   readonly builderFee: BuilderFee | null;
-  /** The entry this exit protects, and how much of that entry has filled. */
-  parent: { readonly cloid: string; filled: Amount; live: boolean } | null;
+  /** The entry this exit was signed with. While that entry is live the exit waits behind it and closes nothing. */
+  parent: { readonly cloid: string; live: boolean } | null;
 }
 
 export interface OwedFunding {

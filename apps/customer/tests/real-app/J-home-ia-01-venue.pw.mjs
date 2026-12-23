@@ -71,7 +71,7 @@ function cents(value) {
 /** What the total must be: each read part's holdings at its published price, summed, then rounded once to cents. */
 async function expectedTotal({ owner, partner = true }) {
   const prices = await publishedPrices();
-  expect(prices).toMatchObject({ published: true, test: true, source: 'Simulation prices' });
+  expect(prices).toMatchObject({ published: true, test: true, source: "INTAFACED's beta price list" });
   const price = new Map(prices.prices.map((row) => [row.asset, units(row.usd)]));
   expect(price.has('BTC'), 'the TEST price list publishes no BTC price').toBe(false);
   const venue = await venueBalance(owner, 'USDC');
@@ -238,7 +238,7 @@ test(`${J} #1 Home's total adds what the wallet, the venue account and the partn
   const { prices, venue, parts } = await expectedTotal({ owner });
   expect(venue.total).toBe(VENUE_USDC);
   await expect(standing.getByText('TEST', { exact: true })).toHaveCount(0);
-  await expect(standing.getByTestId('standing-prices')).toContainText('Price source · Simulation prices.');
+  await expect(standing.getByTestId('standing-prices')).toContainText("Price source · INTAFACED's beta price list.");
   await expect(standing.getByTestId('standing-prices-as-of')).toHaveAttribute('datetime', prices.asOf);
 
   // Each part with its source and its own as-of time.
@@ -362,7 +362,7 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
     await expect(page.getByTestId('home-started')).toHaveCount(0);
     await expect(page.getByTestId('home-step')).toHaveCount(0);
     // Prices are not amounts: the price source line and Home's market prices still show, none of them masked.
-    await expect(standing.getByTestId('standing-prices')).toContainText('Price source · Simulation prices.');
+    await expect(standing.getByTestId('standing-prices')).toContainText("Price source · INTAFACED's beta price list.");
     // Each holding keeps its row and its price; its amount, worth, share and gain are bullets.
     await expect(holdings.locator('td:nth-of-type(1)')).toHaveText(pricesShown);
     for (const cell of await holdings.locator('td:nth-of-type(n+4)').all()) await expect(cell).toHaveText(/^•+$/);

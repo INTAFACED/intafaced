@@ -1,4 +1,5 @@
 import { formatAmount, parseAmount } from '../shared/money';
+import { movableAmount, type MoveAsk, type MoveAskTab } from '../shared/move-ask';
 
 export type AskedAmount =
   { in: 'dollars'; amount: string } | { in: 'coins'; amount: string } | { in: 'either'; amount: string } | { in: 'share'; percent: number };
@@ -258,6 +259,34 @@ function readPieces(pieces: readonly Piece[]): SearchAsk | null {
     default:
       return verb satisfies never;
   }
+}
+
+const MOVES: ReadonlyMap<string, MoveAskTab> = new Map([
+  ['deposit', 'deposit'],
+  ['withdraw', 'withdraw'],
+  ['send', 'send'],
+]);
+const MOVE_FILLER = words(`${POLITE} money funds cash wallet`);
+const NO_COINS: CoinWords = new Map();
+
+/** "withdraw 5": which way money moves and how much. Null when any word is left over, so "send 5 btc" is never read as dollars. */
+export function readMove(text: string): MoveAsk | null {
+  let tab: MoveAskTab | null = null;
+  let amount: string | null = null;
+  let sized = false;
+  for (const piece of piecesOf(text, NO_COINS)) {
+    if (piece.is === 'number' || piece.is === 'percent' || (piece.is === 'word' && SHARES.has(piece.text))) {
+      if (sized) return null;
+      sized = true;
+      if (piece.is === 'number') amount = piece.amount;
+      continue;
+    }
+    if (piece.is !== 'word') return null;
+    const move = MOVES.get(piece.text);
+    if (move && tab === null) tab = move;
+    else if (!(MOVE_FILLER.has(piece.text) || piece.text === '$' || DOLLARS.has(piece.text))) return null;
+  }
+  return tab && { tab, amount: movableAmount(amount) };
 }
 
 export function namedCoin(text: string, coins: CoinWords): string | null {
