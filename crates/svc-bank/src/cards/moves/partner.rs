@@ -1,7 +1,7 @@
 use service_kit::money::{Amount, format_amount, parse_amount};
 
 use super::partner_book::{self, Book, HoldAnswer, MoveAnswer, PartnerErr};
-use super::settle::{Captured, PartnerCapture, Released, Resumed, ResumedRow};
+use super::settle::{Captured, Released, Resumed, ResumedRow};
 use super::{Auth, Moves, reread, tell_issuer};
 use crate::cards::Card;
 use crate::cards::reads::{Figures, hold_key};
@@ -74,7 +74,7 @@ pub fn commit_partner_hold(m: &Moves<'_>, card: &Card, claimed: &Auth) -> Result
             if super::code_of(&r) != Some("bank.card_partner_key_conflict") =>
         {
             let code = super::code_of(&r).unwrap_or_default().to_owned();
-            return super::decide::decline_claimed(m, card, claimed, &code, true);
+            return super::decide::decline_claimed(m, card, claimed, &code);
         }
         Err(e) => {
             if super::decide::not_asked(&e) {
@@ -83,7 +83,7 @@ pub fn commit_partner_hold(m: &Moves<'_>, card: &Card, claimed: &Auth) -> Result
                     let code = super::code_of(&e.clone().refusal())
                         .unwrap_or_default()
                         .to_owned();
-                    return super::decide::decline_claimed(m, card, claimed, &code, true);
+                    return super::decide::decline_claimed(m, card, claimed, &code);
                 }
             }
             return Err(e.refusal());
@@ -91,7 +91,7 @@ pub fn commit_partner_hold(m: &Moves<'_>, card: &Card, claimed: &Auth) -> Result
     };
     let (hold, _) = match answer {
         HoldAnswer::Declined { reason } => {
-            return super::decide::decline_claimed(m, card, claimed, &reason, true);
+            return super::decide::decline_claimed(m, card, claimed, &reason);
         }
         HoldAnswer::Approved { hold, figures } => (hold, figures),
     };
@@ -271,18 +271,13 @@ pub fn capture_partner_held(
         .answer
         .as_ref()
         .map(|a| a.figures.clone());
-    let round_up = super::settle::apply_round_up(m, card, authorization, amount, true);
+    let round_up = super::settle::apply_round_up(m, card, authorization, amount);
     Ok(Captured {
         captured: amount,
         returned: remainder,
-        capture_ledger_tx_id: None,
-        reversal_ledger_tx_id: None,
-        held_by: "partner",
-        partner: Some(PartnerCapture {
-            capture_ref: captured.partner_ref,
-            release_ref: released.map(|r| r.partner_ref),
-            figures,
-        }),
+        capture_ref: captured.partner_ref,
+        release_ref: released.map(|r| r.partner_ref),
+        figures,
         round_up,
     })
 }
@@ -315,8 +310,9 @@ pub fn release_partner_held(m: &Moves<'_>, authorization: &Auth) -> Result<Relea
     };
     Ok(Released {
         returned: authorization.amount,
-        ledger_tx_id: None,
-        partner: Some((released.partner_ref, by, released.answer.map(|a| a.figures))),
+        release_ref: released.partner_ref,
+        by,
+        figures: released.answer.map(|a| a.figures),
     })
 }
 
@@ -354,7 +350,6 @@ pub fn resume_partner_held(m: &Moves<'_>, authorization: &Auth) -> Result<Resume
                 kind: kind.clone(),
                 amount,
                 outcome: "settled",
-                ledger_tx_id: None,
                 partner_ref: Some(s.partner_ref),
                 reason: None,
             },
@@ -363,7 +358,6 @@ pub fn resume_partner_held(m: &Moves<'_>, authorization: &Auth) -> Result<Resume
                 kind: kind.clone(),
                 amount,
                 outcome: "failed",
-                ledger_tx_id: None,
                 partner_ref: None,
                 reason: Some(super::reason_of(&e)),
             },

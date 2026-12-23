@@ -16,18 +16,16 @@ mod automations_own_moves_db;
 mod automations_pay_yourself_db;
 #[path = "automations_sorter_db.rs"]
 mod automations_sorter_db;
-#[path = "bills_pay_db.rs"]
-mod bills_pay_db;
 #[path = "business_guards_db.rs"]
 mod business_guards_db;
 #[path = "business_team_membership_db.rs"]
 mod business_team_membership_db;
+#[path = "card_moves_db.rs"]
+mod card_moves_db;
 #[path = "card_ops_desk_programme_db.rs"]
 mod card_ops_desk_programme_db;
 #[path = "card_ops_desk_reads_db.rs"]
 mod card_ops_desk_reads_db;
-#[path = "card_ops_ledger_db.rs"]
-mod card_ops_ledger_db;
 #[path = "card_ops_partner_db.rs"]
 mod card_ops_partner_db;
 #[path = "card_ops_product_db.rs"]
@@ -44,10 +42,6 @@ mod door_callers;
 mod earn_db;
 #[path = "env_parity.rs"]
 mod env_parity;
-#[path = "global_send_db.rs"]
-mod global_send_db;
-#[path = "global_sim_db.rs"]
-mod global_sim_db;
 #[path = "guard_grid.rs"]
 mod guard_grid;
 #[path = "input_parity.rs"]
@@ -94,8 +88,6 @@ mod transfers_send_db;
 mod transfers_step_up_db;
 #[path = "transfers_terms_db.rs"]
 mod transfers_terms_db;
-#[path = "transfers_withdrawal_db.rs"]
-mod transfers_withdrawal_db;
 
 // The helpers the files share: `use crate::<helper>;`, never a `mod` of their own.
 mod business_kit;

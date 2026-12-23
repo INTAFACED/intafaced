@@ -216,13 +216,13 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         "ops.heldSends" => held_sends(d, input),
         "ops.releaseHeldSend" => (|| {
             let transfer_id = text(input, "transferId");
-            let approved = ops_approval::consume(
+            ops_approval::consume(
                 d.w.approvals.as_ref(),
                 input,
                 "bank.release_held_send",
                 &[f("transferId", transfer_id)],
             )?;
-            personal::release_held(d, transfer_id, &approved.approver_id).map(|v| v.json())
+            personal::release_held(d, transfer_id).map(|v| v.json())
         })(),
         "ops.rejectHeldSend" => {
             personal::reject_held(d, text(input, "transferId"), user).map(|v| v.json())

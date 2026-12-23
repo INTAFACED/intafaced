@@ -12,7 +12,6 @@ use super::{Card, ms};
 use crate::automations::auto_invest::service::{Capture, RoundUpOutcome};
 use crate::errors::Refusal;
 use crate::partner::refuse;
-use crate::spaces::ports::PostFailure;
 use crate::spaces::space::{pg, with};
 
 pub struct Moves<'a> {
@@ -175,41 +174,6 @@ pub fn require_approved(
     Ok(a)
 }
 
-pub fn custody_guard(m: &Moves<'_>) -> Result<(), Refusal> {
-    if m.d.t.partner.custody_layer == "on" {
-        return Ok(());
-    }
-    Err(refuse(
-        "bank.no_partner_bank",
-        "No banking partner holds this money, and INTAFACED holds no customer money, so nothing was moved.",
-    ))
-}
-
-#[derive(Debug, Clone)]
-pub enum PostErr {
-    Guard(Refusal),
-    Ledger(PostFailure),
-}
-
-pub fn definite_refusal(f: &PostFailure) -> bool {
-    matches!(
-        f.code(),
-        Some(
-            "ledger.insufficient_funds"
-                | "ledger.invalid_entry"
-                | "ledger.unbalanced"
-                | "ledger.owner_identity_space"
-        )
-    )
-}
-
-pub fn post_refusal(f: &PostFailure) -> Refusal {
-    if f.insufficient() {
-        return crate::transfers::moves::post_refusal(f);
-    }
-    Refusal::Other(f.message().to_owned())
-}
-
 pub fn reason_of(r: &Refusal) -> String {
     match r {
         Refusal::Bank(e) => e.message.clone(),
@@ -227,12 +191,4 @@ pub fn code_of(r: &Refusal) -> Option<&str> {
 
 pub fn tell_issuer(m: &Moves<'_>) {
     let _ = m.d.issuer().respond_to_authorization();
-}
-
-pub fn held_by(m: &Moves<'_>, user_id: &str) -> &'static str {
-    crate::partner::money_held_by(
-        m.d.t.partner.partner.as_ref(),
-        user_id,
-        &m.d.t.partner.custody_layer,
-    )
 }

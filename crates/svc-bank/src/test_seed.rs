@@ -76,7 +76,6 @@ pub fn run(
             .get("TOKEN_ASSET_ID")
             .cloned()
             .unwrap_or_else(|| "IFC".to_owned()),
-        interest_accrual: false,
     };
     let door = BankDoor::new(DoorConfig {
         edge_secret: "svc-bank test-seed: this door never serves a request".to_owned(),

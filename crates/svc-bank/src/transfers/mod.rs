@@ -1,10 +1,8 @@
 pub mod calendar;
-pub mod holds;
 pub mod moves;
 pub mod notices;
 pub mod personal;
 pub mod ports;
-pub mod requests;
 pub mod review;
 pub mod router;
 pub mod safety;
@@ -21,8 +19,6 @@ use ports::{Bus, ExtraControls, NoBus, NoIdentity, PartyHandles, RecipientState,
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub send_review: Option<String>,
-    pub remind_policy: Option<String>,
-    pub stranger_hold_days: Option<i64>,
     pub step_up_required: bool,
     pub scheduled_transfers: bool,
     pub batch_size: Option<i64>,
@@ -33,8 +29,6 @@ impl Default for Settings {
     fn default() -> Settings {
         Settings {
             send_review: None,
-            remind_policy: None,
-            stranger_hold_days: None,
             step_up_required: false,
             scheduled_transfers: true,
             batch_size: None,
@@ -84,7 +78,6 @@ pub struct Wiring {
     pub approvals: Box<dyn Approvals>,
     pub bus: Box<dyn Bus>,
     pub settings: Settings,
-    pub credit_posted: Option<Box<dyn ports::CreditPosted>>,
 }
 
 impl Wiring {
@@ -98,7 +91,6 @@ impl Wiring {
             approvals: Box::new(NoApprovals),
             bus: Box::new(NoBus),
             settings: Settings::default(),
-            credit_posted: None,
         }
     }
 }
@@ -112,17 +104,15 @@ pub struct Deps<'a> {
     pub now: service_kit::time::Instant,
 }
 
-pub const NO_PARTNER_BANK: &str = "bank.no_partner_bank";
-pub(crate) const NO_PARTNER_BANK_MESSAGE: &str = "No banking partner holds this money, and INTAFACED holds no customer money, so nothing was moved.";
+/// How long a move whose reply was lost may still land: until then nobody tries it again.
+pub const POST_IN_FLIGHT_BOUND_SECONDS: i64 = 7 * 60;
 
-pub fn custody_guard(d: &Deps<'_>) -> Result<(), crate::errors::Refusal> {
-    if d.partner.custody_layer == "on" {
-        return Ok(());
-    }
-    Err(crate::partner::refuse(
-        NO_PARTNER_BANK,
-        NO_PARTNER_BANK_MESSAGE,
-    ))
+pub const NO_PARTNER_BANK: &str = "bank.no_partner_bank";
+const NO_PARTNER_BANK_MESSAGE: &str = "No banking partner holds this money, and INTAFACED holds no customer money, so nothing was moved.";
+
+/// INTAFACED holds no customer money, so whatever no partner bank holds cannot be moved.
+pub fn no_partner_bank() -> crate::errors::Refusal {
+    crate::partner::refuse(NO_PARTNER_BANK, NO_PARTNER_BANK_MESSAGE)
 }
 
 impl Deps<'_> {
