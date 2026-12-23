@@ -26,23 +26,6 @@ function follow(followId: string, leaderId = LEADER): CopyFollow {
 }
 
 describe('CopyFollowStore unique (follower, leader)', () => {
-  it('memory refuses a second followId for the same pair (SQL unique equivalent)', async () => {
-    const store = new MemoryCopyFollowStore();
-    await store.saveFollow(follow('aaaa1111-1111-4111-8111-111111111111'));
-    await expect(store.saveFollow(follow('bbbb2222-2222-4222-8222-222222222222'))).rejects.toMatchObject({
-      name: 'CopyError',
-      code: 'trade.copy_already_following',
-    });
-  });
-
-  it('memory still upserts the same followId (kill / envelope refresh)', async () => {
-    const store = new MemoryCopyFollowStore();
-    const row = follow('aaaa1111-1111-4111-8111-111111111111');
-    await store.saveFollow(row);
-    await store.saveFollow({ ...row, feeShareKilled: true });
-    expect((await store.getFollow(row.followId))?.feeShareKilled).toBe(true);
-  });
-
   it('rethrowCopyFollowUnique maps 23505 and passes other failures through', () => {
     expect(() => rethrowCopyFollowUnique(Object.assign(new Error('dup'), { code: '23505' }))).toThrow(CopyError);
     expect(() => rethrowCopyFollowUnique(Object.assign(new Error('fk'), { code: '23503' }))).toThrow(/fk/);

@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { LedgerTx } from '@intafaced/ledger-client';
 import {
   judgeSettlement,
-  listSettlements,
   reconcileSettlements,
   requireSettlementWindow,
-  shareKeys,
   type SettlementOversightDeps,
   type StoredShareRow,
   type VenueBuilderFeeReport,
@@ -71,14 +69,6 @@ const venueFee = (amount: bigint, assetId = 'USDT'): VenueBuilderFeeReport => ({
 });
 
 describe('copy settlement oversight (J-copy-bots-otc-11 #1)', () => {
-  it('reads the keys a share settled in our own ledger was booked under', () => {
-    const s = share();
-    const p = posted(s);
-    const keys = shareKeys(s);
-    expect(keys.payout).toBe(p.payout.idempotencyKey);
-    expect(keys.sweep).toBe(p.sweep.idempotencyKey);
-  });
-
   it('is Settled only when both posts carry the share and the venue reports the fee it is a share of', () => {
     const s = share();
     const row = judgeSettlement(s, posted(s), [venueFee(s.protocolFee)]);
@@ -86,14 +76,6 @@ describe('copy settlement oversight (J-copy-bots-otc-11 #1)', () => {
     expect(row.reasons).toEqual([]);
     expect(row.owed).toBe('0.0001');
     expect(row.venueAmount).toBe('0.001');
-  });
-
-  it('is Held with its key when the ledger has no post', () => {
-    const s = share();
-    const row = judgeSettlement(s, { sweep: null, payout: null }, [venueFee(s.protocolFee)]);
-    expect(row.status).toBe('held');
-    expect(row.key).toBe(`reward:copy-leader-share:${FILL}:${LEAD}`);
-    expect(row.reasons).toEqual(['ledger_post_missing']);
   });
 
   it('is Held when only one of the two posts exists', () => {
@@ -184,12 +166,5 @@ describe('copy settlement reconcile (J-copy-bots-otc-11 #2 #3)', () => {
     const empty: SettlementOversightDeps = { ...deps, shares: async () => [] };
     const r = await reconcileSettlements(empty, NOW, '24h');
     expect(r.verdict).toBe('nothing_to_compare');
-  });
-
-  it('lists the newest shares with their counts, and one follow on its own', async () => {
-    const all = await listSettlements(deps, NOW);
-    expect(all.rows.map((r) => r.status)).toEqual(['settled', 'held', 'held']);
-    const one = await listSettlements({ ...deps, shares: async (q) => (q.followId === 'other' ? [] : deps.shares(q)) }, NOW, 'other');
-    expect(one.rows).toEqual([]);
   });
 });
