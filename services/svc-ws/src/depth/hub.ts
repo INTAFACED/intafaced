@@ -528,6 +528,22 @@ export class DepthHub {
     return this.#books.get(marketId);
   }
 
+  repairLagging(marketId: string): void {
+    const book = this.#books.get(marketId);
+    if (!book) return;
+    const highWater = this.#options.highWaterBytes;
+    const checkWater = isPublishedHighWaterBytes(highWater);
+    let needsPass = false;
+    for (const sub of this.#subscriptions) {
+      if (sub.closed || sub.marketId !== marketId) continue;
+      if (sub.lagging || sub.pending !== null || (checkWater && sub.sink.bufferedBytes > highWater)) {
+        needsPass = true;
+        break;
+      }
+    }
+    if (needsPass) this.#fanOut(book, null);
+  }
+
   resync(sink: DepthSink): 'sent' | 'pending' | 'deferred' | 'absent' | 'not_subscribed' {
     let sub: Subscription | undefined;
     for (const candidate of this.#subscriptions) {
