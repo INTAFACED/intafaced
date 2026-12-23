@@ -36,6 +36,10 @@ const orders = createOrders({
   standing,
   depth: market.depth,
   offer: (what) => offer(what),
+  soFar: (one) => {
+    const now = account.soFars.read();
+    return 'value' in now ? (now.value.get(one) ?? null) : null;
+  },
 });
 
 // ---------------------------------------------------------------- who, and the one step that comes next
