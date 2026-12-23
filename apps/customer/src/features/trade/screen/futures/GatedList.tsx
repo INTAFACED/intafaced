@@ -3,7 +3,7 @@ import { useFreshAsOf, useVenueRead } from '../../venue/shared-read';
 import { ReadProblem, useAsOfText, useVenueApi } from '../../venue/VenueKit';
 import { usePublicStep } from '../../venue/public-reads';
 import { futuresVenueCopy } from './venue-copy';
-import { deskName, namesIn } from '../../venue/desk-name';
+import { deskName, serviceWords } from '../../venue/desk-name';
 
 export function GatedList({ status }: { status: VenueUp }) {
   const { t } = futuresVenueCopy.useCopy();
@@ -42,7 +42,7 @@ export function GatedList({ status }: { status: VenueUp }) {
               <ul className="lt-stack-tight">
                 {c.blockers.map((b) => (
                   <li key={b.code} data-code={b.code}>
-                    {namesIn(b.message)}
+                    {serviceWords(b.message, b.code)}
                   </li>
                 ))}
               </ul>

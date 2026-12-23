@@ -109,6 +109,7 @@ export const appRouter = createIndexerRouter({
   txList: (q) => store.explorerTxList(q),
   address: {
     txs: (q) => store.explorerAddressTxs(q),
+    traced: () => store.explorerTraced(),
     tokensBySymbol: (q) => store.explorerTokensBySymbol(q),
   },
   ...(evmSource
