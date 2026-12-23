@@ -228,6 +228,8 @@ function LimitsPane({ level, unread }: { level: { tier: KycLadderLevel; tradingO
     >
       {unread ? (
         <p className="acc-quiet acc-pad">{t('limitsLevelUnread')}</p>
+      ) : held === 'none' ? (
+        <p className="acc-quiet acc-pad">{t(tradingOnly ? 'limitsTradingOnly' : 'limitsNoLevel')}</p>
       ) : resource.status === 'loading' || held === null ? (
         <p className="acc-quiet acc-pad">{t('reading')}</p>
       ) : resource.status === 'failed' ? (
@@ -237,8 +239,6 @@ function LimitsPane({ level, unread }: { level: { tier: KycLadderLevel; tradingO
             {t('limitsRetry')}
           </Key>
         </div>
-      ) : held === 'none' ? (
-        <p className="acc-quiet acc-pad">{t(tradingOnly ? 'limitsTradingOnly' : 'limitsNoLevel')}</p>
       ) : rows.length === 0 ? (
         <p className="acc-quiet acc-pad">{t('limitsNone', { level: words(held) })}</p>
       ) : (

@@ -97,7 +97,7 @@ test('someone cleared for trading only reads on Supported assets which level dep
   await signUp(page, 'depneeds');
   await page.goto('/money');
   await expect(page.getByTestId('partner-verify-first'), 'the room behind the sheet asks too').toBeAttached({ timeout: 30_000 });
-  await expect(page.getByText('Your spending account opens with Full verification, so it isn’t counted.', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('standing-part-unopened')).toHaveText('Opens with Full verification, so it isn’t counted.');
   await page.getByRole('link', { name: 'Supported assets and networks', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Supported assets and networks', exact: true });
   await expect(sheet.getByText('Needs Full verification', { exact: true })).toBeVisible({ timeout: 30_000 });
