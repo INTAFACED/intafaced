@@ -1145,6 +1145,10 @@ export interface UserVenueFunding {
   readonly inputs?: MaybeKnown<UserVenueFundingInputs>;
 }
 
+/** `unread`: the venue's answer about funding could not be read, so nobody may say the venue publishes none. */
+export type UserVenueFundingRead =
+  { readonly known: true; readonly value: UserVenueFunding } | { readonly known: false; readonly unread?: true };
+
 export interface UserVenueFundingInputs {
   readonly premium: Amount;
   readonly interestRate: Amount;
@@ -1222,7 +1226,7 @@ export interface UserVenueMarket {
   readonly lastEvent: MaybeKnown<UserVenueMarketEvent>;
   readonly contractSize: MaybeKnown<Amount>;
   readonly mark: MaybeKnown<Amount>;
-  readonly funding: MaybeKnown<UserVenueFunding>;
+  readonly funding: UserVenueFundingRead;
   readonly triggerSources?: readonly VenueTriggerSource[];
   readonly index?: MaybeKnown<Amount>;
 

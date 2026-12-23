@@ -1,5 +1,5 @@
 import type { VenueAssetRoute, VenueDepositRoute } from '../venue-wallet/venue-account-api';
-import { toTokenUnits } from '../venue-wallet/venue-account-api';
+import { depositCoin, toTokenUnits } from '../venue-wallet/venue-account-api';
 import { exactUnits, nativeCurrency, transferCalldata } from '../wallet/transfer';
 import type { ReadReceipt } from '../wallet/receipt';
 import type { ChainReadMethod, WalletTransaction } from './provider-client';
@@ -125,20 +125,23 @@ export async function paidNetworkFee(
 
 export type AssetWay = { kind: 'bridge' } | { kind: 'other_route'; network: string; how: string | null } | { kind: 'not_offered' };
 
-/** The assets a person can deposit: the one the bridge takes, then those the venue publishes another route for. */
+/** The bridge takes a coin (USDC); `route.asset` is the venue's name for the balance it credits (USDC-PERP). */
+const byBridge = (asset: string, route: VenueDepositRoute) => asset === depositCoin(route) || asset === route.asset;
+
+/** The assets a person can deposit: the coin the bridge takes, then the others the venue publishes another route for. */
 export function depositable(route: VenueDepositRoute, routes: readonly VenueAssetRoute[]): { asset: string; by: string | null }[] {
-  const others = routes.flatMap((r) => (r.network && r.asset !== route.asset ? [{ asset: r.asset, by: r.network }] : []));
-  return [{ asset: route.asset, by: null }, ...others];
+  const others = routes.flatMap((r) => (r.network && !byBridge(r.asset, route) ? [{ asset: r.asset, by: r.network }] : []));
+  return [{ asset: depositCoin(route), by: null }, ...others];
 }
 
 /** The venue's own spelling of an asset name a person typed, or what they typed when the venue lists no such asset. */
 export function namedAsset(typed: string, route: VenueDepositRoute, routes: readonly VenueAssetRoute[]): string {
-  const names = [route.asset, ...routes.map((r) => r.asset)];
+  const names = [depositCoin(route), route.asset, ...routes.map((r) => r.asset)];
   return names.find((n) => n === typed) ?? names.find((n) => n.toLowerCase() === typed.toLowerCase()) ?? typed;
 }
 
 export function assetWay(asset: string, route: VenueDepositRoute, routes: readonly VenueAssetRoute[]): AssetWay {
-  if (asset === route.asset) return { kind: 'bridge' };
+  if (byBridge(asset, route)) return { kind: 'bridge' };
   const published = routes.find((r) => r.asset === asset);
   if (published?.network) return { kind: 'other_route', network: published.network, how: published.how };
   return { kind: 'not_offered' };
