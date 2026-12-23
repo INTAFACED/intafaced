@@ -8,6 +8,7 @@ Routes are `src/routes.ts` (`UPSTREAMS`). An unlisted prefix is 404, never a pas
 
 - `svc-ledger` is deliberately not proxied. `svc-ws` is behind nginx `/ws`, so the edge kill-switch cannot halt market-data sockets.
 - In `staging`/`prod` an unset upstream URL refuses 503 `edge.upstream_unwired`, never localhost (hosted beta runs only the launch desk's services, #11075). The proxy buffers with `response.text()`: no websockets or large downloads.
+- A sign-in check that did not arrive in time, whose lease ran out on the way, or that identity could not make is a 503 `edge.authority_unavailable` with `retry-after` at every door, never a 401: the app signs a tab out on a second 401 (`src/session-live.ts`).
 - A bad session token lands as anonymous so `auth.refresh` stays reachable. A bad API key is refused at the door (`src/api-key-refusal.ts`); only identity's verdict codes count, anything else is a retryable 503 `edge.authority_unavailable`. The scope refusal keeps its published CCXT class (DV-versioning-02).
 - Authenticated forwarding uses `IDENTITY_OWNERSHIP_SECRET` (matching identity's `IDENTITY_EDGE_AUTHORITY_SECRET`), never the generic service secret. `/ready` must not list `disabledModules`.
 - No database, bus or `INTERNAL_SERVICE_SECRET`. `/api/v1` with no version header and no account default is refused 400 `version.unset`; no `Sunset` header while the owner has set no removal date.

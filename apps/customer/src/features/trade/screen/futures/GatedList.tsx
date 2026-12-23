@@ -5,6 +5,8 @@ import { usePublicStep } from '../../venue/public-reads';
 import { futuresVenueCopy } from './venue-copy';
 import { deskName, serviceWords } from '../../venue/desk-name';
 
+const GATED_POLL_MS = 10_000;
+
 export function GatedList({ status }: { status: VenueUp }) {
   const { t } = futuresVenueCopy.useCopy();
   const venue = useVenueApi();
@@ -13,7 +15,7 @@ export function GatedList({ status }: { status: VenueUp }) {
   const gated = useVenueRead(
     (signal) => (signedOut ? Promise.resolve(null) : venue.gatedList(signal)),
     signedOut ? 'venue-gated-list:signed-out' : 'venue-gated-list',
-    5_000,
+    GATED_POLL_MS,
   );
   const gatedAt = useFreshAsOf(gated.data);
   const rows: VenueGatedContract[] = gated.data?.value ?? [];

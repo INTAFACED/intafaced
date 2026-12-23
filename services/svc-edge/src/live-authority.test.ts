@@ -77,13 +77,16 @@ describe('HTTP perimeter current identity authority', () => {
     const { principal } = await bearer();
     for (const proof of [
       { status: 'denied', subject, checkedAt: new Date('2026-06-01T00:00:00.000Z').toISOString(), code: 'auth.credential_revoked' },
-      { ...eligible(), checkedAt: '2020-01-01T00:00:00.000Z', leaseExpiresAt: '2020-01-01T00:00:05.000Z' },
       eligible({ userId: keyId, credential: { kind: 'session', sessionId } }),
     ])
       expect(await readEdgeAuthority(principal, { ...base, fetch: async () => Response.json({ result: { data: proof } }) })).toBe(
         'refused',
       );
-    for (const proof of [{ json: eligible() }, { status: 'eligible' }])
+    for (const proof of [
+      { json: eligible() },
+      { status: 'eligible' },
+      { ...eligible(), checkedAt: '2020-01-01T00:00:00.000Z', leaseExpiresAt: '2020-01-01T00:00:05.000Z' },
+    ])
       expect(await readEdgeAuthority(principal, { ...base, fetch: async () => Response.json({ result: { data: proof } }) })).toBe(
         'unavailable',
       );

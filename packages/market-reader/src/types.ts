@@ -62,12 +62,37 @@ export interface MarketReaderEvents {
   onAway(coins: readonly string[], why: string): void;
 }
 
+/**
+ * Whose turn a read is. `first` is money and the list of markets, `person` is somebody who looks at it now, and `later` is what
+ * nobody waits for.
+ */
+export type ReadTurn = 'first' | 'person' | 'later';
+
+export interface KeptChart {
+  readonly coin: string;
+  readonly interval: string;
+  /** Every bar that opened from here on, and closed by `wholeToMs`, is in it. */
+  readonly fromMs: number;
+  readonly wholeToMs: number;
+  /** Oldest first. */
+  readonly rows: readonly RealCandle[];
+}
+
+/** Where closed candles outlive a restart. Without one they are held in memory only. */
+export interface KeptCandles {
+  load(coin: string): readonly KeptChart[];
+  /** Each comes with the rows that are new. What it kept from before `fromMs` may go. */
+  save(charts: readonly KeptChart[]): void;
+}
+
 export type MarketReaderErrorCode = 'refused' | 'busy' | 'down' | 'closed';
 
 export class MarketReaderError extends Error {
   constructor(
     readonly code: MarketReaderErrorCode,
     message: string,
+    /** With `busy`: how long until it is worth asking again. */
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = 'MarketReaderError';

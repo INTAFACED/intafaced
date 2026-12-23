@@ -50,10 +50,11 @@ export function Menu({
   testId,
   look,
   triggerRef,
+  lazy = false,
 }: {
   label: React.ReactNode;
   triggerLabel?: string;
-  items: readonly MenuItemSpec[];
+  items: readonly MenuItemSpec[] | (() => readonly MenuItemSpec[]);
   align?: 'start' | 'center' | 'end';
   note?: React.ReactNode;
   active?: boolean;
@@ -64,10 +65,60 @@ export function Menu({
   testId?: string;
   look?: { list: string; item: string; knob?: string };
   triggerRef?: React.Ref<HTMLButtonElement>;
+  /** Defer mounting Base UI's menu root until interaction (for long lists of row menus). */
+  lazy?: boolean;
 }) {
   const scoped = usePortalContainer();
+  const [mounted, setMounted] = React.useState(!lazy);
+  const [open, setOpen] = React.useState(false);
+  const [wantOpen, setWantOpen] = React.useState(false);
+  const [everOpened, setEverOpened] = React.useState(false);
+  React.useEffect(() => {
+    if (!mounted || !wantOpen) return;
+    setWantOpen(false);
+    setEverOpened(true);
+    setOpen(true);
+  }, [mounted, wantOpen]);
+  if (!mounted) {
+    const activate = () => {
+      setMounted(true);
+      setWantOpen(true);
+    };
+    return (
+      <Button
+        tone={tone}
+        size={size}
+        className={className}
+        aria-label={triggerLabel}
+        aria-haspopup="menu"
+        aria-expanded={false}
+        data-testid={testId}
+        data-active={active || undefined}
+        ref={triggerRef}
+        onPointerDown={(event) => {
+          if (event.button === 0) activate();
+        }}
+        onClick={activate}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            activate();
+          }
+        }}
+      >
+        {label}
+      </Button>
+    );
+  }
+  const list = typeof items === 'function' ? (open || everOpened ? items() : []) : items;
   return (
-    <MenuPrimitive.Root>
+    <MenuPrimitive.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setEverOpened(true);
+        setOpen(next);
+      }}
+    >
       <MenuPrimitive.Trigger
         render={
           <Button
@@ -91,7 +142,7 @@ export function Menu({
                 {note}
               </p>
             ) : null}
-            {items.map((item) =>
+            {list.map((item) =>
               item.checked !== undefined ? (
                 <MenuPrimitive.CheckboxItem
                   key={item.key}

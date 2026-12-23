@@ -4,7 +4,7 @@ import type { VenueMarket } from '../../venue-api';
 import { busiestFirst } from './markets-logic';
 
 export function useBusiestFirst(markets: readonly VenueMarket[]): { symbols: readonly string[]; settled: boolean } {
-  const read = useVenueTickers();
+  const read = useVenueTickers({ withMarks: false });
   const ranked = useMemo(() => {
     const prices = venuePrices(read);
     return busiestFirst(markets, prices.status === 'ready' ? prices.data : {}).join(' ');

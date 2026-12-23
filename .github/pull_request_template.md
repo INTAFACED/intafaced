@@ -12,6 +12,8 @@ Rules: AGENTS.md.
 
 Tests kept: <!-- each test you added or changed and what it guards, or none (docs/agents/testing.md) -->
 
+<!-- Deleted, skipped or loosened a test? CI wants one line that starts with "Test-change:" and says why. -->
+
 ## Left or replaced
 
 <!-- The journey's steps this PR doesn't finish, anything it replaces, and anything reverting

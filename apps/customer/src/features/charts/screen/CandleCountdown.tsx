@@ -1,11 +1,12 @@
-import { useContext, useRef, useState } from 'react';
+import { useContext, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Candle } from '../../../data/types';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../shared/chart-drawing';
 import { boxColours } from '../../../shared/box-colours';
 import { nextOpen } from '../../../shared/chart-intervals';
+import { useRunning } from '../../../shared/running';
 import type { ChartInterval } from '../../trade';
-import { countdownText, countdownWords, secondsToClose, useClockSecond } from './candle-countdown';
+import { countdownText, countdownWords, onEachSecond, secondsToClose } from './candle-countdown';
 import type { ChartApi, ChartSeries } from './chart-host';
 import { ChartLookContext, showsCountdown } from './chart-look';
 import { chartsCopy } from './copy';
@@ -112,18 +113,57 @@ function Countdown({
   textOf: (seconds: number) => string;
 }) {
   const { t } = chartsCopy.useCopy();
-  const clockMs = useClockSecond(offsetMs);
   const element = useRef<HTMLSpanElement>(null);
+  const last = useRef<{ el: HTMLSpanElement; hidden: boolean; top: string; width: string; sized: boolean } | null>(null);
+  const clockNow = () => Math.floor((Date.now() + offsetMs) / 1000) * 1000;
+  const formatTime = () => textOf(secondsToClose(openMs, stepMs, clockNow()));
+  const clockRef = useRef({ formatTime, t });
+  clockRef.current = { formatTime, t };
+  const clockRunner = useMemo(() => {
+    let stop: (() => void) | null = null;
+    const sync = () => {
+      const el = element.current;
+      if (!el) return;
+      const next = clockRef.current.formatTime();
+      if (el.textContent !== next) {
+        el.textContent = next;
+        el.setAttribute('aria-label', clockRef.current.t('Candle closes in', { time: next }));
+      }
+    };
+    return {
+      start: () => {
+        sync();
+        stop = onEachSecond(offsetMs, sync);
+      },
+      stop: () => {
+        stop?.();
+        stop = null;
+      },
+    };
+  }, [offsetMs]);
+  useRunning(clockRunner);
   const place = () => {
     const el = element.current;
     if (!el) return;
     const at = labelPlace(host, pin);
-    el.hidden = at === null;
-    if (!at) return;
-    el.style.insetBlockStart = `${at.top}px`;
-    el.style.inlineSize = `${at.width}px`;
-    el.style.blockSize = `${LABEL_PX}px`;
-    el.style.lineHeight = `${LABEL_PX}px`;
+    const prev = last.current?.el === el ? last.current : null;
+    if (!at) {
+      if (!prev || !prev.hidden) {
+        el.hidden = true;
+        last.current = { el, hidden: true, top: prev?.top ?? '', width: prev?.width ?? '', sized: prev?.sized ?? false };
+      }
+      return;
+    }
+    const top = `${at.top}px`;
+    const width = `${at.width}px`;
+    if (!prev || prev.hidden) el.hidden = false;
+    if (!prev || prev.top !== top) el.style.insetBlockStart = top;
+    if (!prev || prev.width !== width) el.style.inlineSize = width;
+    if (!prev || !prev.sized) {
+      el.style.blockSize = `${LABEL_PX}px`;
+      el.style.lineHeight = `${LABEL_PX}px`;
+    }
+    last.current = { el, hidden: false, top, width, sized: true };
   };
   const latest = useRef({ place, host, pin });
   latest.current = { place, host, pin };
@@ -145,7 +185,7 @@ function Countdown({
   });
   useSeriesPrimitive(host.main, null, primitive, { paint: place, scene: host });
   const stage = host.element.parentElement;
-  const time = textOf(secondsToClose(openMs, stepMs, clockMs));
+  const time = formatTime();
   return stage
     ? createPortal(
         <span

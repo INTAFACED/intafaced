@@ -22,7 +22,7 @@ const eligible = (sessionId: string) => {
     status: 'eligible',
     subject,
     checkedAt: now.toISOString(),
-    leaseExpiresAt: new Date(now.getTime() + 4000).toISOString(),
+    leaseExpiresAt: new Date(now.getTime() + 5000).toISOString(),
     account: { userId, status: 'active', kycTier: 'none' },
     credential: { kind: 'session', ownership: { id: sessionId, userId, revoked: false } },
     subAccount: null,
@@ -55,6 +55,37 @@ describe('identity cannot be asked: never anonymous, never a sign-out', () => {
     const result = await exchangePrincipal(
       { authorization: `Bearer ${token}` },
       { ...base, fetch: async () => new Response('x', { status }) },
+    );
+    expect(result.rejected).toBe('unavailable');
+    expect(result.principal).toBeNull();
+  });
+
+  // Catches: a good answer that comes after its lease ran out, read as a refused sign-in (#17102); no other test lets the answer be late.
+  it('reads a good answer that comes after 6 s, under the 8 s cap and past its 5 s lease, as unavailable', async () => {
+    const { token } = await session();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-01T00:00:00.000Z'));
+    const proof = eligible(sessionA);
+    let answer!: (reply: Response) => void;
+    const pending = exchangePrincipal(
+      { authorization: `Bearer ${token}` },
+      { ...base, authorityTimeoutMs: 8_000, fetch: () => new Promise<Response>((resolve) => (answer = resolve)) },
+    );
+    await vi.advanceTimersByTimeAsync(6_000);
+    answer(Response.json({ result: { data: proof } }));
+    const result = await pending;
+    expect(result.rejected).toBe('unavailable');
+    expect(result.principal).toBeNull();
+  });
+
+  // Catches: identity answering 200 "I could not check" read as a refused sign-in (#17102); the other cases only cover an HTTP error.
+  it('reads identity saying it could not check as unavailable', async () => {
+    const { token } = await session();
+    const { subject, checkedAt } = eligible(sessionA);
+    const data = { status: 'unavailable', subject, checkedAt, code: 'authority.unavailable' };
+    const result = await exchangePrincipal(
+      { authorization: `Bearer ${token}` },
+      { ...base, fetch: async () => Response.json({ result: { data } }) },
     );
     expect(result.rejected).toBe('unavailable');
     expect(result.principal).toBeNull();

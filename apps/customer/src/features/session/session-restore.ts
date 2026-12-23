@@ -93,24 +93,36 @@ export function createSessionRefresher(
     if (retryDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
     return attempt(idle);
   }
-  async function locked(idle: () => boolean): Promise<RefreshOutcome> {
+  async function locked(turn: () => Promise<RefreshOutcome>): Promise<RefreshOutcome> {
     const locks = options.locks === undefined ? browserLocks() : (options.locks ?? undefined);
-    if (!locks) return once(idle());
+    if (!locks) return turn();
     let started = false;
     try {
       return await locks.request(REFRESH_LOCK, async () => {
         started = true;
-        return once(idle());
+        return turn();
       });
     } catch {
-      return started ? { kind: 'unavailable' } : once(idle());
+      return started ? { kind: 'unavailable' } : turn();
     }
   }
   return {
-    refresh(options: { unused?: () => boolean } = {}): Promise<RefreshOutcome> {
+    /**
+     * `given` is asked when this tab's turn comes: a sign-in it got while it waited is used as it is, because renewing again would end it.
+     * `share` hears the new sign-in before the next tab gets its turn.
+     */
+    refresh(
+      options: { unused?: () => boolean; given?: () => Session | null; share?: (session: Session) => void } = {},
+    ): Promise<RefreshOutcome> {
       if (!flight) {
-        const idle = () => options.unused?.() === true;
-        const started: Promise<RefreshOutcome> = locked(idle).finally(() => {
+        const turn = async (): Promise<RefreshOutcome> => {
+          const session = options.given?.();
+          if (session) return { kind: 'session', session };
+          const outcome = await once(options.unused?.() === true);
+          if (outcome.kind === 'session') options.share?.(outcome.session);
+          return outcome;
+        };
+        const started: Promise<RefreshOutcome> = locked(turn).finally(() => {
           if (flight === started) flight = null;
         });
         flight = started;
@@ -235,6 +247,7 @@ export function createSessionController(
   let healing: Promise<void> | null = null;
   let cookieGaveInPlaceOfRefused: { token: string; at: number } | null = null;
   let tiedWord: Session | null = null;
+  let heardToken: string | null = null;
   let lastSilentAt = Number.NEGATIVE_INFINITY;
   let boot: Promise<void> | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -307,12 +320,20 @@ export function createSessionController(
     timer = undefined;
     lastSilentAt = now();
     const started = epoch;
-    const outcome = await refresher.refresh({ unused });
+    const main = latestMain;
+    const given = () =>
+      main && latestMain && latestMain.userId === main.userId && latestMain.accessToken !== main.accessToken ? latestMain : null;
+    const share = (session: Session) => {
+      if (state.session?.userId === session.userId) tell({ type: 'session', session });
+    };
+    const outcome = await refresher.refresh({ unused, given, share });
     if (outcome.kind === 'session') refreshedAt = now();
-    if (epoch !== started || state.session?.accessToken !== forSession.accessToken) return;
+    if (epoch !== started || state.session?.accessToken !== forSession.accessToken) {
+      if (outcome.kind === 'session') keepLast(outcome.session);
+      return;
+    }
     if (outcome.kind === 'session' && outcome.session.userId !== forSession.userId) signOut(null);
     else if (outcome.kind === 'session') {
-      tell({ type: 'session', session: outcome.session });
       if (forSession.subAccountId && wanted) {
         latestMain = outcome.session;
         await reenter('keep');
@@ -324,6 +345,20 @@ export function createSessionController(
       arm(Math.min(BACKOFF_MAX_MS, BACKOFF_FIRST_MS * 2 ** failures));
       failures += 1;
     }
+  }
+  /** Tabs renew one after the other, so what this one got after another tab's word replaced that word's sign-in: it is the live one. */
+  function keepLast(renewed: Session) {
+    const known = latestMain;
+    if (!state.session || !known || known.accessToken !== heardToken) return;
+    if (renewed.userId !== known.userId || renewed.accessToken === known.accessToken) return;
+    if (Date.parse(renewed.expiresAt) < Date.parse(known.expiresAt)) return;
+    take(state.session, renewed);
+  }
+  function take(current: Session, main: Session) {
+    if (current.subAccountId && wanted) {
+      latestMain = main;
+      void reenter('keep');
+    } else if (!current.subAccountId) adopt(main);
   }
   function want(choice: TabChoice | null) {
     wanted = choice;
@@ -463,10 +498,8 @@ export function createSessionController(
     const held = Date.parse(known.expiresAt);
     if (after === held && rotated.accessToken !== known.accessToken && !current.subAccountId) tiedWord = rotated;
     if (after <= held) return;
-    if (current.subAccountId && wanted) {
-      latestMain = rotated;
-      void reenter('keep');
-    } else if (!current.subAccountId) adopt(rotated);
+    heardToken = rotated.accessToken;
+    take(current, rotated);
   }
   function replacedWithin(token: string, ms: number): Promise<void> {
     return new Promise((resolve) => {
@@ -508,7 +541,7 @@ export function createSessionController(
     disarm();
     await silent(session);
     const next = state.session;
-    if (next && next.accessToken !== session.accessToken && !next.subAccountId)
+    if (next && next.accessToken !== session.accessToken && next.accessToken !== heardToken && !next.subAccountId)
       cookieGaveInPlaceOfRefused = { token: next.accessToken, at: now() };
   }
   async function bootRefresh() {
