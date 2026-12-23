@@ -34,12 +34,13 @@ import type { Draft, Guard, Hold, Known, Live, Outcome, Preview, Problem, Refuse
 import type { Allow } from '../access';
 import { cell } from '../cell';
 import { dec, ZERO } from './amounts';
-import { positionIn, readFacts, type Facts } from './facts';
+import { positionIn, readFacts, readSoFar, type Facts } from './facts';
 import { guardsOf } from './guards';
 import { arrived, asHold, became, closesAll, doesOf, heldBack, toldWords } from './holds';
 import { leftovers, plan, stillOpen, type Plan, type Step } from './plan';
 import { blank, covered, judgeClose, judgeOpen, judgeProtect } from './rules';
 import type { Depth } from './cost';
+import { stillOf, type SoFar } from './so-far';
 import { clock, coinOf, notSent, shown, type Refusal } from './words';
 
 /** A review speaks for half a minute, like the desk's own. */
@@ -50,6 +51,7 @@ const ASK_AGAIN_MS = 3_000;
 const SHARED_MS = 2_500;
 const RATES_MS = 60_000;
 const RATES_AGAIN_MS = 10_000;
+const SUMS_AGAIN_MS = 15_000;
 
 export interface OrdersDeps {
   /** Asked for each time: a renewed sign-in has a client of its own. */
@@ -69,6 +71,8 @@ export interface OrdersDeps {
   readonly depth?: (market: string) => Depth | null;
   /** The step that gives a permission the ticket asks for, so that a screen can offer it there. */
   readonly offer?: (what: Allow) => NonNullable<Problem['next']>;
+  /** What the open trade in a market made or lost so far, as far as the account's own reads reach back. */
+  readonly soFar?: (market: string) => SoFar | null;
 }
 
 interface Made {
@@ -133,7 +137,20 @@ function movedSince(before: Preview, now: Preview): string[] {
 }
 
 export function createOrders(deps: OrdersDeps) {
-  const { api, venue, status, acting, box = localStorage, locks = navigator.locks, moved, standing, depth, offer, watchActing } = deps;
+  const {
+    api,
+    venue,
+    status,
+    acting,
+    box = localStorage,
+    locks = navigator.locks,
+    moved,
+    standing,
+    depth,
+    offer,
+    soFar,
+    watchActing,
+  } = deps;
   /** What is being sent right now, by its review: from the moment nothing unanswered stood in its way until its answer. */
   const plans = new Map<string, Held>();
   const actions = createVenueActions(
@@ -231,6 +248,24 @@ export function createOrders(deps: OrdersDeps) {
     return answer;
   };
 
+  /** Trades that began before the account's own reads: read once, and kept for as long as the position is the same one. */
+  const older = new Map<string, { asked: number; sum: SoFar | null }>();
+  const olderKey = ({ owner, market }: Facts) => `${owner} ${market.symbol}`;
+  const withSums = (facts: Facts): Facts => {
+    const position = positionIn(facts);
+    const sum = position && (stillOf(soFar?.(facts.market.symbol), position) ?? stillOf(older.get(olderKey(facts))?.sum, position));
+    return sum ? { ...facts, soFar: sum } : facts;
+  };
+  const readSums = async (facts: Facts): Promise<Facts> => {
+    const position = positionIn(facts);
+    const known = withSums(facts);
+    if (!position || known.soFar) return known;
+    // Without it a figure is missing, never the order.
+    const sum = await readSoFar(venue(), facts.owner, position).catch(() => null);
+    older.set(olderKey(facts), { asked: Date.now(), sum });
+    return withSums(facts);
+  };
+
   const marketOf = (draft: Draft): string | null => {
     if ('market' in draft && draft.market) return draft.market;
     if (draft.do === 'cancel' && draft.orders !== 'all') {
@@ -259,8 +294,15 @@ export function createOrders(deps: OrdersDeps) {
       const problems = judged.problems.map(({ allow, ...problem }) => (allow && offer ? { ...problem, next: offer(allow) } : problem));
       return { ...judged.preview, problems };
     }
-    if (draft.do === 'close') return judgeClose(draft, facts).preview;
-    if (draft.do === 'protect') return judgeProtect(draft, facts).preview;
+    if (draft.do === 'close' || draft.do === 'protect') {
+      const summed = withSums(facts);
+      const last = older.get(olderKey(facts));
+      if (!summed.soFar && positionIn(facts) && Date.now() - (last?.asked ?? 0) > SUMS_AGAIN_MS) {
+        older.set(olderKey(facts), { asked: Date.now(), sum: last?.sum ?? null });
+        void readSums(facts).then((now) => (now.soFar ? looks.set({ is: 'known', value: Date.now(), at: Date.now() }) : undefined));
+      }
+      return draft.do === 'close' ? judgeClose(draft, summed).preview : judgeProtect(draft, summed).preview;
+    }
     const planned = plan(draft, facts);
     if (planned.ok) return planned.plan.preview;
     return { ...blank(facts), problems: [{ field: 'market', words: planned.refusal.words, weight: 'stops' }] };
@@ -291,7 +333,9 @@ export function createOrders(deps: OrdersDeps) {
     }
     const read = await readFor(draft.do === 'close', market);
     if (!read.ok) return read.refusal;
-    const { facts, from } = read;
+    const { from } = read;
+    // A close whose account can't be read doesn't wait for another read.
+    const facts = (draft.do === 'close' || draft.do === 'protect') && from === null ? await readSums(read.facts) : withSums(read.facts);
     const planned = plan(draft, facts, depth?.(market));
     if (!planned.ok) return planned.refusal;
     let judgedAt: string | null = null;
