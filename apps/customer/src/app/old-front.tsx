@@ -11,6 +11,7 @@ import { App } from './App';
 import { LitLookRoot, applyLookSurfaces } from './LitLookRoot';
 import { currentPreferences } from '../shared/preferences';
 import { loadCopyLanguage } from '../shared/i18n';
+import { watchSharedTrades } from '../shared/shared-trade';
 
 function listenSessionKeyAsks(): void {
   try {
@@ -46,6 +47,7 @@ function listenSessionKeyAsks(): void {
   } catch {}
 }
 
+watchSharedTrades();
 applyLookSurfaces();
 listenSessionKeyAsks();
 const element = document.getElementById('root');

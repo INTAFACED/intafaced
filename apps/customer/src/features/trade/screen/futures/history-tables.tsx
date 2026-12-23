@@ -1,13 +1,15 @@
 import { coinName } from '@intafaced/contracts/coin-name';
+import { Button } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { fmtPrice, UNKNOWN } from '../../../../data';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import type { VenueFill } from '../../venue-api';
 import { feeShown } from '../../venue/fee-rates';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
-import { venueCopy } from '../../venue/venue-copy';
 import { deskName } from '../../venue/desk-name';
+import { venueCopy } from '../../venue/venue-copy';
 import { useEventTime, word } from '../../venue/venue-words';
+import { takeCopy } from '../../take/take-copy';
 import { useRowPick } from '../perps/panel-market';
 import { useBalance, useDeskView } from './desk-view';
 import { Explained } from './explained';
@@ -45,12 +47,15 @@ export function ClosedTradesTable({
   trades,
   list,
   tickOf,
+  share,
 }: {
   trades: readonly HistoryTrade[];
   list: string;
   tickOf: (symbol: string) => string | null;
+  share?: (trade: HistoryTrade) => void;
 }) {
   const { t } = historyCopy.useCopy();
+  const take = takeCopy.useCopy().t;
   const v = venueCopy.useCopy().t;
   const caption = futuresVenueCopy.useCopy().t('Closed positions');
   const shown = useBalance();
@@ -118,6 +123,25 @@ export function ClosedTradesTable({
           sum('builder-fees', v('Our builder fee'), (r) => r.builderFee),
           sum('funding', t('Funding'), (r) => r.funding, true),
           sum('net', t('Net'), (r) => r.net, true),
+          ...(share
+            ? [
+                {
+                  key: 'keys',
+                  label: '',
+                  cell: (r: HistoryTrade) => (
+                    <Button
+                      tone="secondary"
+                      size="sm"
+                      aria-label={take('Share on row', { symbol: deskName(r.symbol) })}
+                      onClick={() => share(r)}
+                    >
+                      {take('Share')}
+                    </Button>
+                  ),
+                  cellMarks: () => ({ 'data-cell': 'keys' }),
+                },
+              ]
+            : []),
         ])}
         rows={steps.drawn}
         rowKey={tradeKey}

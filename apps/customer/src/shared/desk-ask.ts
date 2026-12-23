@@ -6,6 +6,8 @@ export type DeskAsk =
       size?: string;
       value?: string;
       price?: string;
+      /** The size follows from `risk` at `price`, the worst price it may fill at, and the order never goes without this stop. */
+      take?: { risk: string; stop: string; target: string | null };
     }
   | { kind: 'close'; symbol: string; side?: 'long' | 'short'; percent: number }
   | { kind: 'stop'; symbol: string; side: 'long' | 'short'; price?: string }

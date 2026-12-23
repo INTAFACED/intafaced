@@ -497,7 +497,7 @@ function Read({
                         ) : value?.state === 'reading' || !value ? (
                           t('Reading')
                         ) : value.state === 'unread' ? (
-                          t('Unavailable')
+                          t(value.unopened ? 'Not opened' : 'Unavailable')
                         ) : value.valueUsd !== null ? (
                           <Shown text={num.money(value.valueUsd)} hidden={false} />
                         ) : value.rows.length === 0 ? (

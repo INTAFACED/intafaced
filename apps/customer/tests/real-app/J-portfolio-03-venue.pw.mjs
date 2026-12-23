@@ -885,6 +885,30 @@ test(`${J} #4 opens an entry on the launch model: both legs of a venue fill, and
   await expect(panel.getByRole('link', { name: /, its page$/ })).toHaveAttribute('href', `/coin/${base}`);
   await stepPicture();
 
+  // Catches: the address in a wallet line's record running off a phone's screen (#16809); the text is whole in the page
+  // either way, so only its painted place tells.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/money/activity');
+  const arrived = activityRows(page).and(page.locator('[data-source="wallet"][data-kind="transfer_in"]')).first();
+  await connectWhenAsked(page, arrived);
+  await arrived.getByRole('button').first().click();
+  const from = page.getByTestId('money-entry').getByText(/^From 0x[0-9a-f]{40}$/i);
+  await expect(from).toBeVisible();
+  const outside = await from.evaluate((el) => {
+    const box = el.closest('.app-box').getBoundingClientRect();
+    const text = el.firstChild;
+    return [...text.data].filter((_, i) => {
+      const range = document.createRange();
+      range.setStart(text, i);
+      range.setEnd(text, i + 1);
+      const r = range.getBoundingClientRect();
+      return r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom;
+    });
+  });
+  expect(outside.join(''), "the characters of the sender's address outside its box").toBe('');
+  await page.setViewportSize(size);
+
   // One tap inside, each part of the order under the venue's own references.
   const list = await openAccountLines(page);
   const row = list.locator(`[data-testid="money-act"][data-source="venue"][data-ref="${before.fills[0].fillId}"]`);
@@ -1451,7 +1475,7 @@ test(`${J} #8 opens activity on the launch model when it is empty, fails or is r
   await page.goto('/money/activity');
   const said = activityList(page).locator('[data-slot="state-block"][data-kind="refused"]');
   await expect(said).toContainText('Needs Full verification', { timeout: 30_000 });
-  await expect(said).toContainText('Your Basic covers trading only.');
+  await expect(said).toContainText('You’re verified for trading only.');
   await expect(said.getByRole('link', { name: 'Verify now', exact: true })).toHaveAttribute('href', '/verification');
   await said.getByRole('button', { name: 'For support', exact: true }).click();
   await expect(said).toContainText('Ref VER-1');
@@ -1461,7 +1485,7 @@ test(`${J} #8 opens activity on the launch model when it is empty, fails or is r
   await page.goto('/money/activity?view=sources');
   await expect(list).toBeVisible({ timeout: 30_000 });
   await expect(block('refused')).toContainText('Needs Full verification', { timeout: 30_000 });
-  await expect(block('refused')).toContainText('Your Basic covers trading only.');
+  await expect(block('refused')).toContainText('You’re verified for trading only.');
   await expect(block('refused')).toContainText('Ref VER-1');
   await expect(block('refused').getByRole('link', { name: 'Verify now', exact: true })).toHaveAttribute('href', '/verification');
   await expect(block('empty')).toHaveCount(0);
