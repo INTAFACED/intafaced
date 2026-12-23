@@ -80,25 +80,6 @@ export const sorterListSchema = z.object({
     }),
   ),
 });
-export const sorterRunSchema = z.object({
-  id: z.string(),
-  creditTransferId: z.string(),
-  creditTxId: z.string(),
-  creditAmount: money,
-  creditPostedAt: z.string(),
-  skippedReason: z.enum(['below_minimum', 'terms_unset']).nullable(),
-  createdAt: z.string(),
-  legs: z.array(
-    z.object({
-      position: z.number().int(),
-      spaceId: z.string(),
-      amount: money,
-      status: z.enum(['pending', 'settled', 'rejected']),
-      ledgerTxId: z.string().nullable(),
-      rejectionCode: z.string().nullable(),
-    }),
-  ),
-});
 
 export const spaceLockStateSchema = z.object({
   id: z.string(),

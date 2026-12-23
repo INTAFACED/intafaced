@@ -28,9 +28,7 @@ describe('feature registry (UI-SPEC 3.4)', () => {
       '/uc/recharge',
       '/uc/withdraw',
       '/uc/withdraw/address',
-      '/portfolio/BTC/repeat-buy',
       '/bank',
-      '/bank/earn',
       '/pay/request',
       '/p2p',
       '/pay/merchant',
@@ -65,7 +63,7 @@ describe('feature registry (UI-SPEC 3.4)', () => {
       expect(isHiddenPath(path), path).toBe(false);
   });
   it('keeps the old dead ends marked blocked, so /dev/features still names the reason and the unlock', () => {
-    for (const id of ['deposit', 'withdraw', 'repeat-buy', 'mining']) expect(featureById(id)?.status, id).toBe('blocked');
+    for (const id of ['deposit', 'withdraw', 'mining']) expect(featureById(id)?.status, id).toBe('blocked');
     expect(featureById('business-pay')?.status, 'business-pay opens from the signed-in session').toBe('live');
     expect(featureById('bank-overview')?.paths).toContain('/bank');
     expect(findRoom('/bank')?.alias, '/bank is its own page, not an alias of /money').toBeUndefined();

@@ -1,12 +1,12 @@
 import { useMemo, useRef } from 'react';
 import { useToast } from '@intafaced/ui/lit';
 import { useAppProduct } from '@intafaced/ui/product';
-import { pageShown, useEventListener, useInterval, usePageShown, useWhenSet } from '../../../shared/outside';
+import { pageShown, useInterval, usePageShown, useWhenSet } from '../../../shared/outside';
 import { currentPreferences } from '../../../shared/preferences';
 import { ALERT_SOUNDS, playTone } from '../../../shared/tone';
 import { navigate } from '../../../app/location';
 import { useDataEnv, useSource } from './data';
-import { announceChange, answerWait, listNotifications, markRead, WAITS_CHANGED, type Notification } from './notify-api';
+import { announceChange, answerWait, listNotifications, markRead, type Notification } from './notify-api';
 import { bodyInZone, linkFor } from './notify-view';
 import { alertPopupsCopy } from './alert-popups-copy';
 import {
@@ -47,8 +47,6 @@ function FiredAlertWatch({ userId }: { userId: string }) {
   const newest = useRef<string | null>(null);
   const held = useRef<Notification[]>([]);
   const heldWaits = useRef<Notification[]>([]);
-  const asking = useRef(new Map<unknown, { toastId: string; noticeId: string }>());
-  const answeredWaits = useRef(new Set<unknown>());
   const look = useMemo(
     () => async (signal?: AbortSignal) => {
       const result = await listNotifications(env.api, { limit: 10, unreadOnly: true }, signal);
@@ -74,16 +72,12 @@ function FiredAlertWatch({ userId }: { userId: string }) {
       timeout: 0,
     });
   };
-  const readNow = (ids: string[]) => void markRead(env.api, ids).then(announceChange);
   const ask = (notice: Notification) => {
     const { waitId, standing } = notice.params;
     const href = linkFor(notice);
-    const answered = () => {
-      asking.current.delete(waitId);
-      readNow([notice.id]);
-    };
+    const answered = () => void markRead(env.api, [notice.id]).then(announceChange);
     const asks = notice.kind === 'trade.wait.ready' && standing !== 'gone' && typeof waitId === 'string' && href !== null;
-    const toastId = toast.add({
+    toast.add({
       title: notice.title,
       description: words(notice),
       timeout: 0,
@@ -106,18 +100,7 @@ function FiredAlertWatch({ userId }: { userId: string }) {
           ]
         : undefined,
     });
-    if (asks) asking.current.set(waitId, { toastId, noticeId: notice.id });
   };
-  // The orders list and the message's own link answer the same question: then it stops asking here.
-  useEventListener<CustomEvent<string | null>>(window, WAITS_CHANGED, ({ detail }) => {
-    if (detail === null) return;
-    answeredWaits.current.add(detail);
-    const open = asking.current.get(detail);
-    if (!open) return;
-    asking.current.delete(detail);
-    toast.close(open.toastId);
-    readNow([open.noticeId]);
-  });
   const mine = async (alerts: readonly Notification[]) => {
     const claimed = await Promise.all(alerts.map((alert) => claimPopup(alert.id)));
     return alerts.filter((_, index) => claimed[index]);
@@ -131,9 +114,7 @@ function FiredAlertWatch({ userId }: { userId: string }) {
     const now = Date.now();
     const fresh = await mine(popupCandidates(fired, now));
     const missed = desktop ? await mine(firedWhileAway(fired, lookedAt, now)) : [];
-    const unread = await mine(waitNotices(waits, now));
-    const questions = unread.filter(({ params }) => !answeredWaits.current.has(params.waitId));
-    if (questions.length < unread.length) readNow(unread.filter((one) => !questions.includes(one)).map(({ id }) => id));
+    const questions = await mine(waitNotices(waits, now));
     if (fresh.length + missed.length + questions.length === 0) return;
     ring();
     if (!pageShown()) {

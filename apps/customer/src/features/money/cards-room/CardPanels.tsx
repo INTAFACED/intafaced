@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { z } from 'zod';
 import { Button, Field, Logo, Radio } from '@intafaced/ui/lit';
-import { DisabledAction, Fact, Panel } from '../bank-settings/parts';
+import { Panel } from '../bank-settings/parts';
 import {
   addressProblems,
   buildIssueInput,
@@ -13,17 +13,10 @@ import {
   wireAddress,
   type AddressDraft,
   type CardType,
-  type OrderBlock,
   type ProgrammeInfo,
 } from '../card-controls';
-import { CardChannelsPanel, CardLimitsPanel } from './CardSettings';
-import { CardBlocksPanel } from './CardBlocks';
-import { CardDetailsReveal, CardPinPanel, CardWalletPanel, useSecretsOffered } from './CardSecrets';
-import { CardFraudPanel, CardThreeDSPanel } from './CardSafety';
-import { CardRecurringPanel, CardRefundsPanel } from './CardFeed';
-import { CardDisputesPanel } from './CardDisputes';
 import { cardDepthCopy } from '../card-depth-copy';
-import { bps, positiveMoney, type ActionSpec } from '../components';
+import { positiveMoney, type ActionSpec } from '../components';
 import type { cardSchema } from '../contracts';
 import { assetSelectField, type HeldAsset } from '../holdings';
 import { t as copyText } from '../copy';
@@ -202,95 +195,5 @@ export function OrderCard({
         </p>
       )}
     </Panel>
-  );
-}
-
-export function CardControlPanels({
-  card,
-  orderBlock: blocked = null,
-  open,
-}: {
-  card: CardRecord;
-  orderBlock?: OrderBlock;
-  open: (spec: ActionSpec) => void;
-}) {
-  const { t } = cardDepthCopy.useCopy();
-  const offered = useSecretsOffered();
-  return (
-    <div data-card={card.id}>
-      <CardLimitsPanel card={card} open={open} />
-      <CardChannelsPanel card={card} open={open} />
-      <CardBlocksPanel card={card} />
-      <Panel level={3} title={t('detailsTitle')}>
-        <dl className="lt-kv">
-          <Fact label={t('lastFour')}>
-            <span lang="zxx" dir="ltr">
-              {maskedPan(card.panTail)}
-            </span>
-          </Fact>
-          <Fact label={t('fundingLabel')}>
-            <span lang="zxx" dir="ltr">
-              {card.assetId || '—'}
-            </span>
-          </Fact>
-          <Fact label={t('factCardType')}>{card.cardType === 'physical' ? t('orderPhysical') : t('orderVirtual')}</Fact>
-          {card.shippingAddress && (
-            <Fact label={t('factDeliverTo')}>
-              {[
-                card.shippingAddress.name,
-                card.shippingAddress.line1,
-                card.shippingAddress.line2,
-                card.shippingAddress.city,
-                card.shippingAddress.region,
-                card.shippingAddress.postalCode,
-                card.shippingAddress.country,
-              ]
-                .filter(Boolean)
-                .join(', ')}
-            </Fact>
-          )}
-          <Fact label={t('rewardsRate')}>{card.cashbackBps > 0 ? bps(card.cashbackBps) : t('rewardsRateNone')}</Fact>
-        </dl>
-        <CardDetailsReveal card={card} offered={offered} />
-      </Panel>
-      <Panel level={3} title={t('pinTitle')}>
-        <CardPinPanel card={card} offered={offered} />
-      </Panel>
-      <Panel level={3} title={t('walletTitle')}>
-        <CardWalletPanel card={card} offered={offered} />
-      </Panel>
-      <CardThreeDSPanel card={card} />
-      <CardRecurringPanel card={card} />
-      <CardRefundsPanel card={card} />
-      <CardDisputesPanel card={card} />
-      <CardFraudPanel card={card} />
-      <Panel level={3} title={t('rewardsTitle')}>
-        <dl className="lt-kv">
-          <Fact label={t('rewardsBalance')}>{t('disabledBecause')}</Fact>
-        </dl>
-        <p className="lt-hint">{t('rewardsReason')}</p>
-      </Panel>
-      <Panel level={3} title={t('replaceTitle')}>
-        <p>{t('replaceBody')}</p>
-        {blocked ? (
-          <DisabledAction
-            label={t('orderButton')}
-            reason={
-              blocked === 'loading'
-                ? t('blockLoading')
-                : blocked === 'none'
-                  ? t('blockNone')
-                  : blocked === 'simulated'
-                    ? t('blockSimulated')
-                    : t('blockNoAssets')
-            }
-          />
-        ) : (
-          <a className="lt-button lt-button-secondary" href="#order-card">
-            {t('orderButton')}
-          </a>
-        )}
-      </Panel>
-    </div>
   );
 }

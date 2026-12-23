@@ -1,13 +1,11 @@
 import { useId, useState } from 'react';
-import { ChooseField, Door, Fields, Icon, Key, Sheet, TextField } from '@intafaced/ui/app';
+import { ChooseField, Fields, Icon, Key, Sheet, TextField } from '@intafaced/ui/app';
 import { refusalCopy } from './deps';
 import { moneyCopy } from './copy';
 import { activityPageCopy } from './activity-page-copy';
 import { monthName } from './activity-time';
 import { decodeBase64, lastFullMonth, monthIsOver, monthRange, saveFile, shortFingerprint } from './statement-model';
 import { useSession } from '../../session';
-import { statementCentreCopy } from '../statement-centre-copy';
-import { betaDropsLink } from '../../../app/beta-links';
 import { BANK_STATEMENTS_EXPORT } from '@intafaced/contracts/bank-statements-procedures';
 
 const FORMATS = [
@@ -20,7 +18,6 @@ type Outcome = { kind: 'done'; filename: string; rows: number; fingerprint: stri
 export function StatementSheet({ onClose }: { onClose: () => void }) {
   const { t } = moneyCopy.useCopy();
   const page = activityPageCopy.useCopy();
-  const centre = statementCentreCopy.useCopy();
   const { api } = useSession();
   const form = useId();
   const [month, setMonth] = useState(() => lastFullMonth(new Date()));
@@ -113,7 +110,6 @@ export function StatementSheet({ onClose }: { onClose: () => void }) {
                   ? outcome.words
                   : '')}
         </p>
-        {betaDropsLink('/bank/statements') ? null : <Door href="/bank/statements">{centre.t('activityLink')}</Door>}
       </form>
     </Sheet>
   );

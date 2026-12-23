@@ -173,7 +173,6 @@ test('the link in the message opens the review, also when the first reads fail',
   await expect(review.locator('[data-line="close-size"]')).toHaveAttribute('data-value', '0.125', { timeout: 40_000 });
   expect(refused).toBeGreaterThan(4);
   expect(world.answers).toEqual(['opened']);
-  await expect(page.locator('[data-slot="toast"]').filter({ hasText: 'review your BTC order' })).toHaveCount(0);
   expect(page.url()).not.toContain('wait=');
   await picture(page, 'link-1440');
 });

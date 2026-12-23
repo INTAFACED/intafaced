@@ -57,7 +57,7 @@ describe("the beta's rooms keep nothing around a link the beta drops (#13313)", 
       false,
       false,
     ]);
-    expect(['/uc/withdraw/address', '/bank/safety/scam'].map(betaHidden)).toEqual([true, true]);
+    expect(['/uc/withdraw/address'].map(betaHidden)).toEqual([true]);
     expect(betaHidden('/academy/intro')).toBe(false);
   });
 

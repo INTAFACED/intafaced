@@ -211,7 +211,7 @@ fn a_loan_in_a_margin_call_is_the_borrowers_to_cure_due_when_the_grace_ends_with
             ("source", Json::str("bank")),
             ("severity", Json::str("action")),
             ("titleKey", Json::str("bank.margin.call_open")),
-            ("link", Json::str("/bank/loans")),
+            ("link", Json::str("/bank")),
             ("dueAt", Json::str(b.grace_of(&id, 2))),
             (
                 "amount",

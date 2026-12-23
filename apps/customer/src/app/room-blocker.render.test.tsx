@@ -57,12 +57,7 @@ async function blockerOn(path: string) {
 const waitsForOf = (id: string) => features.find((feature) => feature.id === id)?.waitsFor;
 
 describe('a blocked room names what it waits for', () => {
-  it.each([
-    ['/uc/withdraw/address', 'withdraw'],
-    ['/bank/ramps', 'bank-ramps'],
-    ['/bank/analytics', 'bank-analytics'],
-    ['/bank/business', 'bank-business'],
-  ])('%s names its row %s and its reason', async (path, id) => {
+  it.each([['/uc/withdraw/address', 'withdraw']])('%s names its row %s and its reason', async (path, id) => {
     const note = await blockerOn(path);
     expect(note?.getAttribute('data-room-blocker')).toBe(id);
     expect(note?.getAttribute('role')).toBe('note');
@@ -80,10 +75,8 @@ describe('a blocked room names what it waits for', () => {
 
 describe("a blocked room says what it waits for in the reader's language", () => {
   it.each([
-    ['es', '/bank/ramps', 'A la espera de: un socio de pagos, para poder vincular y verificar una cuenta bancaria'],
-    ['fr', '/bank/ramps', 'En attente de : un partenaire de paiement, pour pouvoir lier et vérifier un compte bancaire'],
-    ['es', '/bank/analytics', 'A la espera de: una comprobación completa de que esta sección muestra bien tus gastos'],
-    ['fr', '/bank/business', 'En attente de : les comptes d’entreprise : une entreprise n’a pas encore de compte à elle'],
+    ['es', '/uc/withdraw/address', 'A la espera de: la conexión de los retiros en custodia'],
+    ['fr', '/uc/withdraw/address', 'En attente de : la connexion des retraits en conservation'],
   ] as const)('%s reads %s whole in its language', async (language, path, text) => {
     savePreferences({ language });
     const note = await blockerOn(path);

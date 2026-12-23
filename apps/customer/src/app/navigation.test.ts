@@ -31,7 +31,7 @@ it('preserves the validated authenticated destination query and fragment, includ
   for (const destination of [
     '/bank/spaces?section=owner#identity-profile',
     '/bank/spaces#identity-profile',
-    '/bank/transfers?tab=history#original',
+    '/bank/spaces?tab=history#original',
   ])
     expect(safeReturnTo(destination)).toBe(destination);
 });
@@ -63,7 +63,7 @@ it('keeps notification href shape and auth return room validation separate', () 
 
 it('keeps legitimate Money notification links and refuses non-customer destinations', () => {
   expect(customerRoomHref('/money')).toBe('/money');
-  expect(customerRoomHref('/portfolio/BTC/repeat-buy')).toBe('/portfolio/BTC/repeat-buy');
+  expect(customerRoomHref('/coin/BTC')).toBe('/coin/BTC');
   expect(customerRoomHref('/help')).toBe('/help');
   expect(customerRoomHref('/ops')).toBeUndefined();
   expect(customerRoomHref('//external.invalid')).toBeUndefined();
@@ -114,7 +114,6 @@ it('every link svc-notify writes opens a page the app has', () => {
     }
   }
   expect([...asking].sort()).toEqual([
-    '/bank/loans/detail?loan=x1',
     '/money/activity?tab=transfers',
     '/p2p?makerId=x1',
     '/trade/futures?symbol=x1&wait=x1',
@@ -153,17 +152,7 @@ it('offers every room in search, and only the detail pages, aliases and Team des
   expect(paths('withdraw')).toContain('/uc/withdraw');
   expect(paths('academy')).not.toContain('/academy/:slug');
   expect(paths('bank')).toContain('/bank');
-  expect(paths('')).toEqual(
-    expect.arrayContaining([
-      '/bank/spaces',
-      '/bank/transfers',
-      '/bank/earn',
-      '/bank/loans',
-      '/bank/cards',
-      '/bank/ramps',
-      '/bank/analytics',
-    ]),
-  );
+  expect(paths('')).toEqual(expect.arrayContaining(['/bank/spaces', '/bank/cards']));
   expect(paths('notices')).toContain('/notice');
   expect(paths('partners')).toContain('/partner');
   expect(paths('activity')).toContain('/money/activity');
