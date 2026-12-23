@@ -737,6 +737,19 @@ export function say(
   const partly = has.share.length > 0 || everything || only !== null || has.size.some((x) => x.unit === '%');
   // "sell half of it" closes; it doesn't go short.
   if ((selling || joined.length === 0) && has.share.length) joined.splice(0, 1, 'close');
+  // "close btc long" names what is held; it opens nothing. With a comma or an "and" it could be two things.
+  const holding =
+    joined.length === 2 &&
+    joined.includes('close') &&
+    !except &&
+    (!only || only === sides[0]) &&
+    verbs.every((v) => v.v === 'close' || ['long', 'short'].includes(v.t.low)) &&
+    !/[,;&]|\b(and|then)\b/i.test(line)
+      ? sides[0]!
+      : null;
+  if (holding) joined.splice(0, 2, 'close');
+  // "close all long" is "close all longs": the other side stays.
+  if (holding && everything) only = holding;
   if (joined.length > 1) return no('account', 'Enter one action per line.');
   let verb: Verb | null = joined[0] ?? null;
   const bought = verbs.some((v) => ['buy', 'sell', 'buying', 'selling'].includes(v.t.low));
@@ -857,6 +870,13 @@ export function say(
   let named = once(found.filter((f) => !f.except));
   // The exact one of two ways to write the same market.
   named = named.map((f) => found.filter((g) => !g.except && key(g) !== key(f) && g.ms.every((m) => f.ms.includes(m)))[0] ?? f);
+  // "close all orders" means the orders, and those are cancelled. Closing the position for it would be the opposite of what was meant.
+  const orders = (t: Token, k: number): boolean =>
+    t.low === 'orders' || (t.low === 'order' && !['market', 'limit'].includes(tk[k - 1]?.low ?? ''));
+  if (verb === 'close' && tk.some(orders)) {
+    const what = everything || !named.length ? 'all' : named[0]!.t.text.toLowerCase();
+    return no('account', 'Orders are cancelled, positions are closed. Which one?', `cancel ${what}`, `close ${what}`);
+  }
   /** Nothing that was said may be left out in silence. */
   const spare = (allowed: string): boolean => {
     const there: [string, unknown, Problem['field'], string][] = [
@@ -1009,7 +1029,6 @@ export function say(
   };
   const nothing = (): Said =>
     no('market', lacks(m!.kind === 'spot' ? `You have no ${m!.base} here.` : `You have no ${shortName(m!.id)} position.`));
-
   if (verb === 'flip') {
     if (!p) return nothing();
     if (stopAim !== undefined || targetAim !== undefined || size || risk || share !== null || limit !== null || lev !== null || mode)
@@ -1017,6 +1036,13 @@ export function say(
     return spare('market') ? done({ do: 'flip', market: m.id }) : done(null);
   }
   if (verb === 'open' && selling && (size?.unit === '%' || m.kind === 'spot') && (p?.dir === 1 || (!p && owned(m)))) verb = 'close';
+  const said = verbs.find((v) => ['long', 'short'].includes(v.t.low))?.side;
+  if (verb === 'close' && said) {
+    // A coin that is owned is neither: "close hype short" never sells it.
+    if (!p) return no('market', lacks(`You have no ${shortName(m.id)} ${said}.`));
+    const held = p.dir === 1 ? 'long' : 'short';
+    if (held !== said) return no('market', `You have no ${shortName(m.id)} ${said}. Your position is a ${held}.`, `close ${coin}`);
+  }
   if (verb === 'close') {
     const have = p?.size ?? s.coins.find((c) => c.where === 'trading' && c.market === m!.id)?.amount;
     if (!have) return nothing();
@@ -1201,6 +1227,12 @@ export function say(
     if (!st && !problems.some((x) => x.weight === 'stops')) stop('stop', 'There is no entry yet.');
     return done(null);
   }
+  if (p && p.dir !== dir && st === 'entry')
+    return no(
+      'stop',
+      `You hold a ${shortName(m.id)} ${p.dir === 1 ? 'long' : 'short'}. To close a part of it and move its stop, say close.`,
+      `close half ${coin}, stop to entry`,
+    );
   if (p && p.dir !== dir && (st !== 'none' || tg !== 'none')) {
     // Against what is held, a small order only closes a part. A stop of its own would have nothing to protect.
     const at = st === 'none' ? null : parse(st),
