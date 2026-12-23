@@ -56,15 +56,18 @@ export function centsThatAddUp(lines: readonly Line[]): Map<string, Decimal> {
     if (above(one.now) !== 0n) for (const sum of [one.from, one.to]) open.set(sum, (open.get(sum) ?? new Set()).add(one));
 
   const wayBack = (start: Edge): Step[] => {
-    const cameBy = new Map<string, Step | null>([[start.to, null]]);
-    for (const sum of cameBy.keys()) {
-      if (sum === start.from) break;
+    const cameBy = new Map<string, Step>();
+    const found = (sum: string) => {
       for (const next of open.get(sum) ?? []) {
         const step: Step = next.from === sum ? [next, 1n] : [next, -1n];
         const end = step[1] === 1n ? next.to : next.from;
-        if (next !== start && !cameBy.has(end)) cameBy.set(end, step);
+        if (next === start || end === start.to || cameBy.has(end)) continue;
+        cameBy.set(end, step);
+        if (end === start.from) return true;
       }
-    }
+      return false;
+    };
+    if (!found(start.to)) for (const sum of cameBy.keys()) if (found(sum)) break;
     const steps: Step[] = [];
     for (let step = cameBy.get(start.from); step; step = cameBy.get(step[1] === 1n ? step[0].from : step[0].to)) steps.push(step);
     return steps;

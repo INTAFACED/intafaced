@@ -107,6 +107,16 @@ const position = (unrealisedPnl: string) => ({
   liquidationPrice: { known: false },
   maintenanceMargin: { known: false },
 });
+const FUNDING = {
+  paymentId: 'p1',
+  symbol: 'BTC-PERP',
+  side: 'long',
+  size: '0.001',
+  markPrice: null,
+  rate: '0.0000125',
+  amount: '-0.1482',
+  asset: 'USDC',
+};
 const unsaid = { known: false };
 const MARKET = {
   symbol: 'BTC-PERP',
@@ -256,8 +266,7 @@ it('shows totals that are the sum of the parts beside them, to the cent', async 
       const url = String(input);
       if (url.includes('/venue/positions')) return venue(positions, at);
       if (url.includes('/venue/fills')) return venue(fills, at);
-      if (url.includes('/venue/funding-payments'))
-        return venue([{ symbol: 'BTC-PERP', side: 'long', periodAt: at, amount: '-0.1482', asset: 'USDC' }], at);
+      if (url.includes('/venue/funding-payments')) return venue([{ ...FUNDING, periodAt: at }], at);
       if (url.includes('/venue/markets')) return venue(markets, at);
       return new Response(null, { status: 503 });
     },
