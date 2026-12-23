@@ -17,6 +17,11 @@ const BOOK_MOST = 11 * MINUTE;
 /** Orders move along with the price. Once it is a hundredth away from where it stood, the book is read again, this often at the most. */
 const BOOK_MOVED = 100n;
 const BOOK_AGAIN = MINUTE / 2;
+/**
+ * External: one internet address may spend 1,200 points a minute, and the past of one market costs 33. The reader waits for its turn and asks
+ * again after a refusal. So many wait there at once, and the account somebody looks at now never stands behind all of another one.
+ */
+const PAST_AT_ONCE = 4;
 /** More minutes than this don't come in one answer. */
 const MINUTES_IN_ONE = 3 * DAY;
 
@@ -51,10 +56,14 @@ export class Exchange {
     }, how);
     this.kinds = new Kept(() => this.reader.kinds(), how);
     this.books = new KeptBy(async (coin) => ({ book: await this.reader.book(coin), at: this.clock() }), how);
-    this.past = new KeptBy(async (coin) => {
-      const toMs = this.clock();
-      return this.reader.candles({ coin, length: '1h', fromMs: toMs - NEEDS * HOUR, toMs, later: true });
-    }, how);
+    this.past = new KeptBy(
+      async (coin) => {
+        const toMs = this.clock();
+        return this.reader.candles({ coin, length: '1h', fromMs: toMs - NEEDS * HOUR, toMs, later: true });
+      },
+      how,
+      PAST_AT_ONCE,
+    );
   }
 
   onNews(ear: () => void): () => void {
@@ -100,8 +109,9 @@ export class Exchange {
     }
     return kept.book;
   }
-  hours(id: MarketId): readonly PublicCandle[] {
-    return this.past.get(id, 3 * HOUR) ?? [];
+  /** Null: still on its way. A refusal is no answer, and it is asked again. */
+  hours(id: MarketId): readonly PublicCandle[] | null {
+    return this.past.get(id, 3 * HOUR);
   }
   async between(id: MarketId, from: Time, to: Time): Promise<{ low: Amount; high: Amount } | null> {
     const [length, step] = to - from < MINUTES_IN_ONE ? (['1m', MINUTE] as const) : (['1h', HOUR] as const);

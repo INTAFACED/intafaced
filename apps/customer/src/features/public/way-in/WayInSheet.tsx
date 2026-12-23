@@ -248,6 +248,7 @@ function YouAreIn({
   const practice = usePractice();
   const { api } = useSession();
   const hasDestination = returnTo !== undefined;
+  const toDesk = !hasDestination || new URL(returnTo, location.origin).pathname === DESK_PATH;
   const desk = () => onOpen(hasDestination ? undefined : location.pathname.startsWith('/trade/') ? currentReturnLocation() : DESK_PATH);
   return (
     <div className="app-wi__form" data-testid="way-in-done">
@@ -270,7 +271,7 @@ function YouAreIn({
       {beta ? (
         <WayInFoot label={t('signedInHere')}>
           <Key variant="lime" onClick={desk}>
-            {t(hasDestination ? 'continue' : 'openDesk')}
+            {t(toDesk ? 'openDesk' : 'continue')}
           </Key>
         </WayInFoot>
       ) : (

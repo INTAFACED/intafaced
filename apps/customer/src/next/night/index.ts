@@ -5,7 +5,7 @@
 import type { PublicAccount, PublicCandle, PublicOrder } from '@intafaced/account-reader';
 import type { Answer, Doubt, Nights, Reason, Watch } from './answer';
 import { RUN_BY_OTHERS, SUB_ACCOUNTS, factsOf, type Facts, type Sight } from './facts';
-import { NONE, judge, nextAt, type Calls, type Judged, type Late } from './judge';
+import { NONE, judge, nextAt, type Calls, type Judged, type Late, type Past } from './judge';
 import { biggest, eachNight } from './nights';
 import { begin, lateRing, lookAgain, reached, showWatch, unreadRing, type Ended, type Gap, type Session } from './ring';
 import { WORDS } from './say';
@@ -26,8 +26,8 @@ export interface Source {
   pending?(): PublicAccount | null;
   /** Trades that ended a position, the oldest first. */
   ended(): readonly Ended[];
-  /** Past prices by the hour, the oldest first, as far as they are here. */
-  hours(id: MarketId): readonly PublicCandle[];
+  /** Past prices by the hour, the oldest first. Asking is what fetches them. Null: still on their way. Empty: the exchange has none. */
+  hours(id: MarketId): readonly PublicCandle[] | null;
   /** The lowest and the highest price between two moments. Null: nobody traded there. */
   between(id: MarketId, from: Time, to: Time): Promise<{ low: Amount; high: Amount } | null>;
   /** Every single price comes with its news: what is agreed can't wait for the next look. */
@@ -108,7 +108,7 @@ export interface Shown {
   /** Null until the account has actually been read. */
   pending: readonly Pending[] | null;
   /** A market for reference only when the account is empty. */
-  history: History | null;
+  history: History | 'reading' | null;
   checked: Checked | null;
   orders: readonly Order[] | null;
 }
@@ -153,6 +153,7 @@ const NOTHING: Answer = {
   covered: 0,
   worth: { all: '0', bare: '0', hit: '0' },
   offer: null,
+  wait: null,
   rings: null,
   hold: '0',
   notes: [],
@@ -171,7 +172,7 @@ function lostOf(why: keyof typeof LOST, was: Answer = NOTHING): Answer {
   const doubt: Reason<Doubt> = { id: `lost:${why}`, market: null, ...LOST[why] };
   // Prices still come while an account is read again, and those ring.
   const rings = why === 'reading again' ? was.rings : null;
-  return { ...was, is, words, line: doubt.words, why: [], doubts: [doubt], offer: null, rings };
+  return { ...was, is, words, line: doubt.words, why: [], doubts: [doubt], offer: null, wait: null, rings };
 }
 
 export function openNight(source: Source, clock: () => Time = Date.now): Night {
@@ -194,11 +195,15 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
    * ring that comes too late would look good for a moment.
    */
   let late: (Late & { until: Time }) | null = null;
+  /** The markets whose past prices those nights went through. */
+  let tried: ReadonlySet<MarketId> = new Set();
+  /** What is there to draw while the rest is still being read. */
+  let partly: Nights | null = null;
   /** The same for the night the watch was agreed for. */
   let lateThen: Late | null = null;
   let slice: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
-  let previousHours: readonly PublicCandle[] | undefined;
+  let previousHours: readonly PublicCandle[] | null = null;
 
   const until = (): Shown['until'] => ({ clock: backAt, at: nextAt(backAt, clock())! });
   let shown: Shown = {
@@ -219,7 +224,13 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
     if ((Object.keys(next) as (keyof Shown)[]).some((key) => was[key] !== shown[key])) for (const ear of ears) ear();
   }
 
-  const judged = (f: Facts): Judged => judge(f, session?.on ? session.calls : NONE, { ears: hears, late });
+  const pastOfAll = (f: Facts): [MarketId, readonly PublicCandle[] | null][] => biggest(f).map((id) => [id, source.hours(id)]);
+  /** What a ring was never tried on: prices that aren't here yet, and those the nights haven't gone through. */
+  const unreadOf = (f: Facts): Past['unread'] =>
+    new Set(
+      f.blind || !f.money ? [] : pastOfAll(f).flatMap(([id, list]) => (list === null || (list.length > 0 && !tried.has(id)) ? [id] : [])),
+    );
+  const judged = (f: Facts): Judged => judge(f, session?.on ? session.calls : NONE, { ears: hears, late, unread: unreadOf(f) });
   function see(): { f: Facts; j: Judged; account: PublicAccount } | NoReading {
     try {
       const reading = source.read();
@@ -238,7 +249,7 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
     const until = Math.max(now, Math.min(horizon, f.until));
     if (until === f.until && lateThen === late) return { f, j };
     const then = { ...f, until };
-    return { f: then, j: judge(then, calls, { ears: hears, late: lateThen }) };
+    return { f: then, j: judge(then, calls, { ears: hears, late: lateThen, unread: unreadOf(f) }) };
   }
   /** Whether anything rang or changed that the judgement has to know. */
   function watchOver(now: Time): boolean {
@@ -267,6 +278,7 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
     }
     if (typeof seen === 'string') {
       forgetNights();
+      partly = null;
       const first = seen === 'reading' ? source.pending?.() : null;
       const pending =
         first?.places.flatMap(({ positions }) => positions.map(({ coin, side, value }) => ({ market: coin, side, value: text(value) }))) ??
@@ -299,16 +311,18 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
       seen: answer.seen,
       checked: same(shown.checked, checked),
       orders: same(shown.orders, orders),
-      nights: nightsOn?.result ?? null,
+      nights: nightsOn?.result ?? partly,
       answer: shown.answer !== null && keyOf(was) === keyOf(next) ? shown.answer : { ...answer, rows },
     });
     if (nightsOn === null && current.f.money && !current.f.blind && current.f.positions.length > 0)
       nightsSoon ??= setTimeout(lookAtNights, Math.max(NIGHTS_AFTER, restUntil - performance.now()));
   }
 
-  function reference(now: Time): History | null {
+  function reference(now: Time): Shown['history'] {
     const bars = source.hours('BTC');
-    if (bars === previousHours && shown.history !== null && shown.history.last + HOUR > now) return shown.history;
+    if (bars === null) return 'reading';
+    const was = shown.history;
+    if (bars === previousHours && was !== null && was !== 'reading' && was.last + HOUR > now) return was;
     previousHours = bars;
     const complete = bars.filter((c) => c.openMs + HOUR <= now && c.openMs >= now - 30 * 24 * HOUR);
     if (complete.length < 2) return null;
@@ -333,7 +347,7 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
   function inputs({ f, j }: { f: Facts; j: Judged }) {
     const agreed = session?.on ? session.calls.marks : {};
     const marks: Calls['marks'] = Object.keys(agreed).length > 0 ? agreed : j.would;
-    const candles = new Map(biggest(f).map((id) => [id, source.hours(id)]));
+    const candles = new Map(pastOfAll(f).flatMap(([id, list]) => (list === null ? [] : [[id, list] as const])));
     const prices = new Map(f.positions.map(({ market }) => [market, f.look.mark(market)]));
     /** The money behind them moves like the prices: a little changes nothing, and a deposit does. */
     const moving = new Map<string, Amount | null>([...prices, ...f.places.map(({ cash }, i): [string, Amount] => [`money ${i}`, cash])]);
@@ -398,7 +412,13 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
       }
       // The replay can rule out a ring. Publish it with the judgement that has seen it.
       nightsOn.result = step.value;
-      late = { by: step.value.late, of: step.value.nights.length, noun: step.value.noun, until: f.until };
+      partly = step.value.reading.length > 0 ? step.value : null;
+      if (partly !== null) {
+        look();
+        return;
+      }
+      tried = new Set(candles.keys());
+      late = { by: step.value.late, of: step.value.tried, noun: step.value.noun, until: f.until };
       if (session?.on && session.horizon === f.until) lateThen = late;
       look();
     };
@@ -470,7 +490,7 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
       if (!hears) return 'Turn the sound on first. I can only ring where you can hear it.';
       const { f, j } = sight;
       const nothing = j.answer.is === 'not yet' && j.offer === null && !j.answer.why.some(({ what }) => what === 'quiet');
-      if (nothing) return 'A ring can’t take the place of what’s missing.';
+      if (nothing) return j.answer.wait ?? 'A ring can’t take the place of what’s missing.';
       const calls = j.offer ?? j.keep;
       lateThen = late;
       if (session?.on) {
