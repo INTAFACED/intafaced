@@ -385,12 +385,10 @@ export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Ju
   // A price can't fall to nothing: a liquidation at zero or below is one that never comes.
   const never = figures?.liquidationGap === 'none' || (reached !== null && (dec(reached) ?? ZERO) <= ZERO);
   const liquidation = never ? null : reached;
-  if (stop && stopPastLiquidation({ side, stop, liquidation, reduceOnly: false }))
-    stops(
-      'stop',
-      'next.stop_past_liquidation',
-      `The exchange would close this trade near ${shown(liquidation!)}, before your stop is reached.`,
-    );
+  if (stop && liquidation !== null && stopPastLiquidation({ side, stop, liquidation, reduceOnly: false }))
+    stops('stop', PAST_END, pastEnd(liquidation));
+  const late = held && held.side === draft.side && liquidation !== null ? tooLate(held, f.orders, liquidation) : [];
+  if (late.length > 0) problems.push(behind.found(late, liquidation!));
   const fee = figures?.fee ?? null;
   const cost = figures?.margin ? sumDecimals([figures.margin, fee ?? '0']) : null;
   const missing = marginShortfall({ reduceOnly: false, side, size, position: held ?? undefined, cost, free: summary?.free ?? null });
@@ -415,7 +413,9 @@ export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Ju
   /** With what is held already, each part closed where it is guarded. Null as long as one of them has no guard. */
   const together = (role: ExitLeg[0], one: ReturnType<typeof resultAt>): { whole: string | null; rest?: string } => {
     const [alone, before] = [own(one), held ? guardedAt(held, f, role) : null];
-    if (!held || !sum || alone === null || before === null) return { whole: held ? null : alone };
+    // a stop that comes too late guards nothing
+    const guarded = before !== null && !(role === 'stop_loss' && late.length > 0);
+    if (!held || !sum || alone === null || !guarded) return { whole: held ? null : alone };
     const rest = out === null ? null : leaves({ side: held.side, entryPrice: price! }, size!, exitAt(role)!, out);
     return {
       whole: str(sumOf([dec(sum.net)!, before, dec(alone)!])),
@@ -679,6 +679,25 @@ export function exitsOn(position: VenuePosition, orders: readonly VenueOrder[], 
   );
 }
 
+export const PAST_END = 'next.stop_past_liquidation';
+export const pastEnd = (liquidation: string): string =>
+  `The exchange would close this trade near ${shown(liquidation)}, before your stop is reached.`;
+/** The stops on a position that would come too late once it is closed by force at this price: they never fire. */
+export const tooLate = (position: VenuePosition, orders: readonly VenueOrder[], liquidation: string): VenueOrder[] =>
+  exitsOn(position, orders, 'stop_loss').filter((one) =>
+    stopPastLiquidation({ side: position.side === 'long' ? 'buy' : 'sell', stop: one.trigger!.price, liquidation, reduceOnly: false }),
+  );
+/** Said when an order that adds brings that price in front of a stop that is there already. */
+export const behind = {
+  code: 'next.older_stop_too_late',
+  found: (late: readonly VenueOrder[], liquidation: string): Found => ({
+    field: 'size',
+    code: behind.code,
+    words: `With this order the exchange would close the whole position near ${shown(liquidation)}, before your stop at ${shown(late[0]!.trigger!.price)} is reached. Move that stop closer first, or take a smaller size.`,
+    weight: 'warns',
+  }),
+};
+
 /** The stops or targets that stand on a position, each with the size it closes, and the size that has none. */
 function standing(position: VenuePosition, orders: readonly VenueOrder[], role: ExitLeg[0]) {
   let bare = dec(position.size) ?? ZERO;
@@ -768,10 +787,7 @@ function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], wanted: st
   if (exitWrongSide(entry, role, wanted, mark))
     return no('trade.protection_wrong_side', `The ${name} would fire at once: the price is ${shown(mark)} now.`);
   if (role === 'stop_loss' && stopPastLiquidation({ side: entry, stop: wanted, liquidation, reduceOnly: false }))
-    return no(
-      'next.stop_past_liquidation',
-      `The exchange would close this trade near ${shown(liquidation ?? '')}, before your stop is reached.`,
-    );
+    return no(PAST_END, pastEnd(liquidation ?? ''));
   const at = canonical(wanted);
   const now = exitsOn(position, f.orders, role);
   // One that is for all of it is moved, also when a part has closed since: only one for the whole position may rest at a time.

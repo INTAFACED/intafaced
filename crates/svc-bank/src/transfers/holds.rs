@@ -14,14 +14,6 @@ const DAY_MS: i64 = 86_400_000;
 pub const POST_IN_FLIGHT_BOUND_SECONDS: i64 = 7 * 60;
 pub const RELEASE_DATE_ACTOR: &str = "system:release-date";
 
-pub fn read_hold_days(raw: Option<&str>) -> Option<i64> {
-    let t = raw.unwrap_or("").trim();
-    if t.is_empty() || t.len() > 3 || !t.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    t.parse::<i64>().ok().filter(|d| (1..=365).contains(d))
-}
-
 pub fn hold_days(d: &Deps<'_>) -> Option<i64> {
     d.w.settings
         .stranger_hold_days
@@ -741,19 +733,4 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         "holds.deny" => decide_hold(d, user, text("transferId"), Outcome::Return),
         _ => return None,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_release_period_is_a_whole_number_of_days_from_1_to_365() {
-        assert_eq!(read_hold_days(Some(" 30 ")), Some(30));
-        assert_eq!(read_hold_days(Some("0")), None);
-        assert_eq!(read_hold_days(Some("366")), None);
-        assert_eq!(read_hold_days(Some("1000")), None);
-        assert_eq!(read_hold_days(Some("1.5")), None);
-        assert_eq!(read_hold_days(None), None);
-    }
 }

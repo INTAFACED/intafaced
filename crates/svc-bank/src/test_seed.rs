@@ -9,8 +9,6 @@ use crate::door::{BankDoor, DoorConfig, ServiceAuth, system_now};
 use crate::earn;
 use crate::earn::service::NewPool;
 use crate::errors::Refusal;
-use crate::loans::model::{self, NewProduct};
-use crate::loans::risk::LiquidationPolicy;
 use crate::spaces::space::with;
 
 pub fn allowed(env: &BTreeMap<String, String>) -> Result<(), String> {
@@ -78,7 +76,6 @@ pub fn run(
             .get("TOKEN_ASSET_ID")
             .cloned()
             .unwrap_or_else(|| "IFC".to_owned()),
-        risk_wording: None,
         interest_accrual: false,
     };
     let door = BankDoor::new(DoorConfig {
@@ -102,14 +99,6 @@ pub fn run(
             ("assetId", Json::str(p.asset_id.clone())),
         ])
     };
-    let product_json = |p: &model::Product| {
-        Json::obj([
-            ("id", Json::str(p.id.clone())),
-            ("name", Json::str(p.name.clone())),
-            ("status", Json::str(p.status.clone())),
-            ("debtAssetId", Json::str(p.debt_asset_id.clone())),
-        ])
-    };
     let out = match op {
         "list-pools" => with(door.store(), |c| {
             earn::service::list_pools(c, None, num(&input, "limit"))
@@ -131,37 +120,8 @@ pub fn run(
                 door.earn_deps(door.now(), |d| earn::service::create_pool(d, &pool))
             })
             .map(|p| pool_json(&p)),
-        "list-products" => with(door.store(), |c| {
-            model::list_products(c, None, num(&input, "limit"))
-        })
-        .map(|products| Json::Array(products.iter().map(product_json).collect())),
-        "create-product" => parse_amount(&text(&input, "minPrincipal"))
-            .map_err(Refusal::Other)
-            .and_then(|floor| {
-                let policy = input.get("policy").unwrap_or(&Json::Null);
-                let product = NewProduct {
-                    name: js_trim(&text(&input, "name")).to_owned(),
-                    debt_asset_id: text(&input, "debtAssetId"),
-                    collateral_asset_id: text(&input, "collateralAssetId"),
-                    quote_asset_id: text(&input, "quoteAssetId"),
-                    apr_bps: int(&input, "aprBps").unwrap_or_default(),
-                    max_ltv_bps: int(&input, "maxLtvBps").unwrap_or_default(),
-                    min_principal: Some(floor),
-                    policy: LiquidationPolicy {
-                        margin_call_ltv_bps: int(policy, "marginCallLtvBps").unwrap_or_default(),
-                        liquidation_ltv_bps: int(policy, "liquidationLtvBps").unwrap_or_default(),
-                        insolvency_ltv_bps: int(policy, "insolvencyLtvBps").unwrap_or_default(),
-                        target_ltv_bps: int(policy, "targetLtvBps").unwrap_or_default(),
-                        penalty_bps: int(policy, "penaltyBps").unwrap_or_default(),
-                        max_tranche_bps: int(policy, "maxTrancheBps").unwrap_or_default(),
-                        grace_seconds: int(policy, "graceSeconds").unwrap_or_default(),
-                    },
-                };
-                with(door.store(), |c| model::create_product(c, &product))
-            })
-            .map(|p| product_json(&p)),
         other => Err(Refusal::Other(format!(
-            "unknown test-seed operation {other:?}: list-pools, create-pool, list-products or create-product"
+            "unknown test-seed operation {other:?}: list-pools or create-pool"
         ))),
     };
     out.map_err(refused)

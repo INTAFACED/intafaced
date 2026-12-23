@@ -4,47 +4,23 @@ use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
 
-use super::convert::{ConvertAsk, ConvertError};
 use super::{Deps, Wiring};
-use crate::earn::service::{DepositAsk, deposit, job_batch_limit, pool};
 use crate::earn::{definite_refusal, ms};
 use crate::errors::Refusal;
 use crate::partner::{AccountRef, MoveRequest, refuse};
-use crate::spaces::ports::LedgerAccount;
 use crate::spaces::space::{self, at, owner_list_limit, pg, with};
-use crate::transfers::calendar::{Cadence, due_occurrence, occurrence_after, occurrence_start};
 use crate::transfers::moves::{
     bank_transfer_key, booked_matches, custody_mismatch, find_primary, post_bank_transfer,
     post_refusal, resolve_for_credit, resolve_for_debit,
 };
 
-pub const RATE_UNSET: &str = "bank.auto_invest_rate_unset";
 pub const DISABLED: &str = "bank.auto_invest_disabled";
 pub const RUN_FAILED: &str = "bank.auto_invest_run_failed";
 pub const NO_SPARE: &str = "bank.auto_invest_no_spare";
 pub const OUTCOME_UNKNOWN: &str = "bank.ledger_outcome_unknown";
-const DCA_RATE_UNSET: &str = "Auto-invest DCA needs a convert rate counterparty — rates are not invented here (§8 / bank.auto_invest_rate_unset)";
 
 pub fn policy(w: &Wiring) -> Json {
-    Json::obj([
-        ("enabled", Json::Bool(w.enabled)),
-        ("convertWired", Json::Bool(w.convert.is_some())),
-        ("rateUnsetCode", Json::str(RATE_UNSET)),
-        ("disabledCode", Json::str(DISABLED)),
-        (
-            "kinds",
-            Json::Array(
-                ["threshold_sweep", "dca", "card_roundup"]
-                    .into_iter()
-                    .map(Json::str)
-                    .collect(),
-            ),
-        ),
-        ("dcaRequiresConvert", Json::Bool(true)),
-        ("crossAssetRoundUpRequiresConvert", Json::Bool(true)),
-        ("thresholdSweepSameAssetOnly", Json::Bool(true)),
-        ("inventsRates", Json::Bool(false)),
-    ])
+    Json::obj([("enabled", Json::Bool(w.enabled))])
 }
 
 pub fn list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
@@ -52,16 +28,6 @@ pub fn list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
         limit,
         "bank.auto_invest_list_limit_unset",
         "autoInvest.list",
-    )
-}
-
-pub fn batch_limit(limit: Option<f64>) -> Result<i64, Refusal> {
-    job_batch_limit(
-        limit,
-        "bank.auto_invest_batch_limit_unset",
-        200,
-        10_000,
-        "autoInvest.runDue",
     )
 }
 
@@ -83,34 +49,17 @@ pub struct Rule {
     pub user_id: String,
     pub kind: String,
     pub asset_id: String,
-    pub threshold: Option<Amount>,
-    pub target_pool_id: Option<String>,
     pub target_space_id: Option<String>,
-    pub buy_asset_id: Option<String>,
     pub amount: Option<Amount>,
-    pub cadence: Option<String>,
-    pub starts_at: Option<Instant>,
-    pub next_run_at: Option<Instant>,
     pub status: String,
     pub created_at: Instant,
 }
 
 fn rule_cols() -> String {
     format!(
-        "id::text, user_id, kind::text, asset_id, threshold::text, target_pool_id::text, target_space_id::text, \
-         buy_asset_id, amount::text, cadence::text, {}, status::text, {}, {}",
-        ms("next_run_at"),
-        ms("created_at"),
-        ms("COALESCE(starts_at, next_run_at)")
+        "id::text, user_id, kind::text, asset_id, target_space_id::text, amount::text, status::text, {}",
+        ms("created_at")
     )
-}
-
-fn opt_amount(r: &postgres::Row, i: usize) -> Result<Option<Amount>, Refusal> {
-    r.try_get::<_, Option<String>>(i)
-        .map_err(|e| pg(&e))?
-        .map(|s| parse_amount(&s))
-        .transpose()
-        .map_err(Refusal::Other)
 }
 
 impl Rule {
@@ -122,74 +71,34 @@ impl Rule {
             user_id: s(1)?,
             kind: s(2)?,
             asset_id: s(3)?,
-            threshold: opt_amount(r, 4)?,
-            target_pool_id: o(5)?,
-            target_space_id: o(6)?,
-            buy_asset_id: o(7)?,
-            amount: opt_amount(r, 8)?,
-            cadence: o(9)?,
-            next_run_at: r
-                .try_get::<_, Option<i64>>(10)
-                .map_err(|e| pg(&e))?
-                .map(Instant),
-            status: s(11)?,
-            created_at: Instant(r.try_get(12).map_err(|e| pg(&e))?),
-            starts_at: r
-                .try_get::<_, Option<i64>>(13)
-                .map_err(|e| pg(&e))?
-                .map(Instant),
+            target_space_id: o(4)?,
+            amount: o(5)?
+                .map(|a| parse_amount(&a))
+                .transpose()
+                .map_err(Refusal::Other)?,
+            status: s(6)?,
+            created_at: Instant(r.try_get(7).map_err(|e| pg(&e))?),
         })
     }
 
-    fn calendar(&self) -> Option<(Instant, Cadence)> {
-        self.starts_at
-            .zip(self.cadence.as_deref().and_then(Cadence::parse))
-    }
-
-    fn after(&self, date: Instant) -> Option<Instant> {
-        let (starts_at, cadence) = self.calendar()?;
-        occurrence_after(starts_at, cadence, date)
-    }
-
-    fn latest_due(&self, now: Instant) -> Option<Instant> {
-        let (starts_at, cadence) = self.calendar()?;
-        occurrence_start(starts_at, cadence, due_occurrence(starts_at, cadence, now)?)
-    }
-
     pub fn json(&self) -> Json {
-        let opt = |v: &Option<String>| v.clone().map_or(Json::Null, Json::str);
-        let amt = |v: Option<Amount>| v.map_or(Json::Null, |a| Json::str(format_amount(a)));
         Json::obj([
             ("id", Json::str(self.id.clone())),
             ("kind", Json::str(self.kind.clone())),
             ("assetId", Json::str(self.asset_id.clone())),
-            ("threshold", amt(self.threshold)),
-            ("targetPoolId", opt(&self.target_pool_id)),
-            ("targetSpaceId", opt(&self.target_space_id)),
-            ("buyAssetId", opt(&self.buy_asset_id)),
-            ("amount", amt(self.amount)),
-            ("cadence", opt(&self.cadence)),
             (
-                "nextRunAt",
-                self.next_run_at.map_or(Json::Null, |t| Json::str(t.iso())),
+                "targetSpaceId",
+                self.target_space_id.clone().map_or(Json::Null, Json::str),
+            ),
+            (
+                "amount",
+                self.amount
+                    .map_or(Json::Null, |a| Json::str(format_amount(a))),
             ),
             ("status", Json::str(self.status.clone())),
             ("createdAt", Json::str(self.created_at.iso())),
         ])
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Run {
-    pub id: String,
-    pub rule_id: String,
-    pub client_run_id: String,
-    pub status: String,
-    pub amount: Option<Amount>,
-    pub ledger_tx_id: Option<String>,
-    pub position_id: Option<String>,
-    pub partner_move_id: Option<String>,
-    pub rejection_code: Option<String>,
 }
 
 fn insert_rule(
@@ -215,124 +124,14 @@ fn insert_rule(
         .ok_or_else(|| Refusal::Other("auto_invest_rules insert returned no row".to_owned()))
 }
 
-fn open_pool_of(
-    c: &mut impl GenericClient,
-    pool_id: &str,
-    asset_id: &str,
-    what: &str,
-) -> Result<(), Refusal> {
-    let p = pool(c, pool_id)?;
-    if p.status != "open" {
-        return Err(refuse(
-            "bank.pool_closed",
-            format!("Pool \"{}\" is closed", p.name),
-        ));
-    }
-    if p.asset_id != asset_id {
-        return Err(refuse(
-            "bank.asset_mismatch",
-            format!(
-                "{what} asset {asset_id} does not match pool asset {}",
-                p.asset_id
-            ),
-        ));
-    }
-    Ok(())
-}
-
-pub fn create_threshold_sweep(
-    d: &Deps<'_>,
-    user_id: &str,
-    asset_id: &str,
-    threshold: Amount,
-    pool_id: &str,
-) -> Result<Rule, Refusal> {
-    if threshold <= Amount::ZERO {
-        return Err(refuse(
-            "bank.auto_invest_invalid_threshold",
-            "A threshold sweep needs a positive keep-amount",
-        ));
-    }
-    with(d.store(), |c| {
-        open_pool_of(c, pool_id, asset_id, "Threshold sweep")?;
-        space::ensure_primary(c, user_id, asset_id)?;
-        insert_rule(
-            c,
-            "INSERT INTO bank.auto_invest_rules (user_id, kind, asset_id, threshold, target_pool_id, status) \
-             VALUES ($1, 'threshold_sweep', $2, $3::text::numeric, $4::text::uuid, 'active')",
-            &[&user_id, &asset_id, &format_amount(threshold), &pool_id],
-        )
-    })
-}
-
-pub struct DcaAsk<'a> {
-    pub user_id: &'a str,
-    pub spend_asset_id: &'a str,
-    pub buy_asset_id: &'a str,
-    pub amount: Amount,
-    pub cadence: &'a str,
-    pub starts_at: Instant,
-}
-
-pub fn create_dca(d: &Deps<'_>, ask: &DcaAsk<'_>) -> Result<Rule, Refusal> {
-    if d.w.auto_invest.convert.is_none() {
-        return Err(refuse(RATE_UNSET, DCA_RATE_UNSET));
-    }
-    if ask.amount <= Amount::ZERO {
-        return Err(refuse(
-            "bank.below_minimum",
-            "A DCA schedule needs a positive amount",
-        ));
-    }
-    if ask.spend_asset_id == ask.buy_asset_id {
-        return Err(refuse(
-            "bank.same_space",
-            "DCA needs two different assets — same-asset use a threshold sweep or standing order",
-        ));
-    }
-    with(d.store(), |c| {
-        space::ensure_primary(c, ask.user_id, ask.spend_asset_id)?;
-        insert_rule(
-            c,
-            &format!(
-                "INSERT INTO bank.auto_invest_rules (user_id, kind, asset_id, buy_asset_id, amount, cadence, starts_at, next_run_at, status) \
-                 VALUES ($1, 'dca', $2, $3, $4::text::numeric, $5::text::bank.transfer_cadence, {0}, {0}, 'active')",
-                at("$6")
-            ),
-            &[
-                &ask.user_id,
-                &ask.spend_asset_id,
-                &ask.buy_asset_id,
-                &format_amount(ask.amount),
-                &ask.cadence,
-                &ask.starts_at.0,
-            ],
-        )
-    })
-}
-
 pub struct RoundUpAsk<'a> {
     pub user_id: &'a str,
     pub asset_id: &'a str,
     pub granularity: Amount,
-    pub target_pool_id: Option<&'a str>,
-    pub target_space_id: Option<&'a str>,
-    pub buy_asset_id: Option<&'a str>,
+    pub target_space_id: &'a str,
 }
 
 pub fn create_round_up(d: &Deps<'_>, ask: &RoundUpAsk<'_>) -> Result<Rule, Refusal> {
-    if ask.target_pool_id.is_none() == ask.target_space_id.is_none() {
-        return Err(refuse(
-            "bank.auto_invest_target_invalid",
-            "A card round-up goes into exactly one pool or one space",
-        ));
-    }
-    if ask.buy_asset_id.is_some_and(|b| b != ask.asset_id) {
-        return Err(refuse(
-            RATE_UNSET,
-            "Card round-up into another asset needs a convert rate counterparty — rates are not invented here (§8 / bank.auto_invest_rate_unset)",
-        ));
-    }
     if ask.granularity <= Amount::ZERO {
         return Err(refuse(
             "bank.auto_invest_invalid_threshold",
@@ -340,20 +139,15 @@ pub fn create_round_up(d: &Deps<'_>, ask: &RoundUpAsk<'_>) -> Result<Rule, Refus
         ));
     }
     with(d.store(), |c| {
-        if let Some(pool_id) = ask.target_pool_id {
-            open_pool_of(c, pool_id, ask.asset_id, "Round-up")?;
-        } else if let Some(space_id) = ask.target_space_id {
-            own_target_space(c, ask.user_id, space_id, ask.asset_id)?;
-        }
+        own_target_space(c, ask.user_id, ask.target_space_id, ask.asset_id)?;
         space::ensure_primary(c, ask.user_id, ask.asset_id)?;
         insert_rule(
             c,
-            "INSERT INTO bank.auto_invest_rules (user_id, kind, asset_id, target_pool_id, target_space_id, amount, status) \
-             VALUES ($1, 'card_roundup', $2, $3::text::uuid, $4::text::uuid, $5::text::numeric, 'active')",
+            "INSERT INTO bank.auto_invest_rules (user_id, kind, asset_id, target_space_id, amount, status) \
+             VALUES ($1, 'card_roundup', $2, $3::text::uuid, $4::text::numeric, 'active')",
             &[
                 &ask.user_id,
                 &ask.asset_id,
-                &ask.target_pool_id,
                 &ask.target_space_id,
                 &format_amount(ask.granularity),
             ],
@@ -403,7 +197,7 @@ pub fn list(
         let rows = c
             .query(
                 &format!(
-                    "SELECT {} FROM bank.auto_invest_rules WHERE user_id = $1 \
+                    "SELECT {} FROM bank.auto_invest_rules WHERE user_id = $1 AND kind = 'card_roundup' \
                      AND ($2::text::uuid IS NULL OR target_space_id = $2::text::uuid) \
                      ORDER BY created_at DESC LIMIT $3",
                     rule_cols()
@@ -438,88 +232,22 @@ pub fn get(d: &Deps<'_>, rule_id: &str) -> Result<Rule, Refusal> {
     })
 }
 
-fn set_status(
-    d: &Deps<'_>,
-    rule_id: &str,
-    to: &str,
-    from: &[&str],
-    word: &str,
-    not_before: Option<Instant>,
-) -> Result<Rule, Refusal> {
-    let from: Vec<String> = from.iter().map(|s| (*s).to_owned()).collect();
-    with(d.store(), |c| {
-        let rows = c
-            .query(
-                &format!(
-                    "UPDATE bank.auto_invest_rules SET status = $2::text::bank.auto_invest_rule_status, \
-                     next_run_at = GREATEST(next_run_at, {}), updated_at = now() \
-                     WHERE id = $1::text::uuid AND status::text = ANY($3) RETURNING {}",
-                    at("$4"),
-                    rule_cols()
-                ),
-                &[&rule_id, &to, &from, &not_before.map(|t| t.0)],
-            )
-            .map_err(|e| pg(&e))?;
-        rows.first()
-            .map(Rule::from_row)
-            .transpose()?
-            .ok_or_else(|| {
-                refuse(
-                    "bank.auto_invest_inactive",
-                    format!("Auto-invest rule {rule_id} is not {word}"),
-                )
-            })
-    })
-}
-
 pub fn cancel(d: &Deps<'_>, rule_id: &str) -> Result<(), Refusal> {
-    set_status(
-        d,
-        rule_id,
-        "cancelled",
-        &["active", "paused"],
-        "cancellable",
-        None,
-    )
-    .map(|_| ())
-}
-
-pub fn pause(d: &Deps<'_>, rule_id: &str) -> Result<Rule, Refusal> {
-    set_status(d, rule_id, "paused", &["active"], "pausable", None)
-}
-
-pub fn resume(d: &Deps<'_>, rule_id: &str) -> Result<Rule, Refusal> {
-    let latest = get(d, rule_id)?.latest_due(d.now());
-    set_status(d, rule_id, "active", &["paused"], "resumable", latest)
-}
-
-pub fn runs_of(d: &Deps<'_>, rule_id: &str) -> Result<Vec<Run>, Refusal> {
-    with(d.store(), |c| {
-        let rows = c
-            .query(
-                "SELECT id::text, rule_id::text, client_run_id, status::text, amount::text, ledger_tx_id, position_id, \
-                 partner_move_id, rejection_code FROM bank.auto_invest_runs WHERE rule_id = $1::text::uuid \
-                 ORDER BY created_at DESC",
-                &[&rule_id],
-            )
-            .map_err(|e| pg(&e))?;
-        rows.iter()
-            .map(|r| {
-                let o = |i: usize| r.try_get::<_, Option<String>>(i).map_err(|e| pg(&e));
-                Ok(Run {
-                    id: r.try_get(0).map_err(|e| pg(&e))?,
-                    rule_id: r.try_get(1).map_err(|e| pg(&e))?,
-                    client_run_id: r.try_get(2).map_err(|e| pg(&e))?,
-                    status: r.try_get(3).map_err(|e| pg(&e))?,
-                    amount: opt_amount(r, 4)?,
-                    ledger_tx_id: o(5)?,
-                    position_id: o(6)?,
-                    partner_move_id: o(7)?,
-                    rejection_code: o(8)?,
-                })
-            })
-            .collect()
-    })
+    let done = with(d.store(), |c| {
+        c.execute(
+            "UPDATE bank.auto_invest_rules SET status = 'cancelled', updated_at = now() \
+             WHERE id = $1::text::uuid AND status IN ('active', 'paused')",
+            &[&rule_id],
+        )
+        .map_err(|e| pg(&e))
+    })?;
+    if done == 0 {
+        return Err(refuse(
+            "bank.auto_invest_inactive",
+            format!("Auto-invest rule {rule_id} is not cancellable"),
+        ));
+    }
+    Ok(())
 }
 
 fn definite_code(r: &Refusal) -> Option<String> {
@@ -562,313 +290,22 @@ fn record_skipped(
     Ok(())
 }
 
-fn prior_status(
-    c: &mut impl GenericClient,
-    rule_id: &str,
-    client_run_id: &str,
-) -> Result<Option<String>, Refusal> {
-    let rows = c
-        .query(
-            "SELECT status::text FROM bank.auto_invest_runs WHERE rule_id = $1::text::uuid AND client_run_id = $2",
-            &[&rule_id, &client_run_id],
-        )
-        .map_err(|e| pg(&e))?;
-    Ok(rows.first().map(|r| r.get(0)))
-}
-
-fn taken(status: Option<String>) -> Outcome {
-    match status.as_deref() {
-        Some("settled") => Outcome::Settled,
-        Some("rejected") => Outcome::Rejected,
-        Some("pending") => Outcome::Pending,
-        _ => Outcome::Skipped,
-    }
-}
-
 fn reject(
     c: &mut impl GenericClient,
     run_id: &str,
     code: &str,
     now: Instant,
-    also_rejected: bool,
 ) -> Result<(), Refusal> {
-    let from = if also_rejected {
-        "('pending', 'rejected')"
-    } else {
-        "('pending')"
-    };
     c.execute(
         &format!(
             "UPDATE bank.auto_invest_runs SET status = 'rejected', rejection_code = $2, settled_at = {} \
-             WHERE id = $1::text::uuid AND status IN {from}",
+             WHERE id = $1::text::uuid AND status IN ('pending', 'rejected')",
             at("$3")
         ),
         &[&run_id, &code, &now.0],
     )
     .map_err(|e| pg(&e))?;
     Ok(())
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Outcome {
-    Settled,
-    Skipped,
-    Rejected,
-    Pending,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Report {
-    pub considered: i64,
-    pub settled: i64,
-    pub skipped: i64,
-    pub rejected: i64,
-    pub failures: Vec<(String, String)>,
-}
-
-impl Report {
-    pub fn json(&self) -> Json {
-        Json::obj([
-            ("considered", Json::int(self.considered)),
-            ("settled", Json::int(self.settled)),
-            ("skipped", Json::int(self.skipped)),
-            ("rejected", Json::int(self.rejected)),
-            (
-                "failures",
-                Json::Array(
-                    self.failures
-                        .iter()
-                        .map(|(rule, code)| {
-                            Json::obj([
-                                ("ruleId", Json::str(rule.clone())),
-                                ("code", Json::str(code.clone())),
-                            ])
-                        })
-                        .collect(),
-                ),
-            ),
-        ])
-    }
-}
-
-pub fn run_due(d: &Deps<'_>, now: Instant, limit: Option<f64>) -> Result<Report, Refusal> {
-    let limit = batch_limit(limit.or(d.w.auto_invest.batch_size))?;
-    let rules = with(d.store(), |c| {
-        let rows = c
-            .query(
-                &format!(
-                    "SELECT {} FROM bank.auto_invest_rules WHERE status = 'active' \
-                     AND (kind = 'threshold_sweep' OR (kind = 'dca' AND next_run_at IS NOT NULL AND next_run_at <= {})) \
-                     ORDER BY EXISTS (SELECT 1 FROM bank.auto_invest_runs r \
-                       WHERE r.rule_id = bank.auto_invest_rules.id AND r.status = 'pending') ASC, created_at ASC \
-                     LIMIT $2",
-                    rule_cols(),
-                    at("$1")
-                ),
-                &[&now.0, &limit],
-            )
-            .map_err(|e| pg(&e))?;
-        rows.iter()
-            .map(Rule::from_row)
-            .collect::<Result<Vec<_>, _>>()
-    })?;
-    let mut report = Report::default();
-    for rule in rules {
-        report.considered += 1;
-        let driven = match rule.kind.as_str() {
-            "threshold_sweep" => drive_sweep(d, &rule, now),
-            "dca" => drive_dca(d, &rule, now),
-            _ => Err(refuse(
-                RUN_FAILED,
-                "Card round-ups fire on capture, not on the runner",
-            )),
-        };
-        match driven {
-            Ok(Outcome::Settled) => report.settled += 1,
-            Ok(Outcome::Skipped) => report.skipped += 1,
-            Ok(Outcome::Rejected) => report.rejected += 1,
-            Ok(Outcome::Pending) => {}
-            Err(r) => {
-                let code = match &r {
-                    Refusal::Bank(e) => e.row.code.to_owned(),
-                    _ => RUN_FAILED.to_owned(),
-                };
-                report.failures.push((rule.id.clone(), code));
-            }
-        }
-    }
-    Ok(report)
-}
-
-fn earn_deposit(
-    d: &Deps<'_>,
-    now: Instant,
-    pool_id: &str,
-    user_id: &str,
-    amount: Amount,
-    position_id: &str,
-) -> Result<crate::earn::Position, Refusal> {
-    let earn = crate::earn::Deps {
-        store: d.store(),
-        ledger: d.t.ledger,
-        custody_layer: &d.t.partner.custody_layer,
-        recipients: d.t.w.recipients.as_ref(),
-        approvals: d.t.w.approvals.as_ref(),
-        settings: d.earn,
-        now,
-    };
-    deposit(
-        &earn,
-        &DepositAsk {
-            pool_id,
-            user_id,
-            amount,
-            position_id,
-        },
-    )
-}
-
-fn drive_sweep(d: &Deps<'_>, rule: &Rule, now: Instant) -> Result<Outcome, Refusal> {
-    let client_run_id = format!("sweep:{}:{}", rule.id, now.iso());
-    let threshold = rule.threshold.unwrap_or_default();
-    let pool_id = rule.target_pool_id.clone().unwrap_or_default();
-    let balance =
-        d.t.ledger
-            .balance(&LedgerAccount::user_available(
-                &rule.user_id,
-                &rule.asset_id,
-            ))
-            .map_err(Refusal::Other)?;
-    if balance <= threshold {
-        with(d.store(), |c| {
-            record_skipped(
-                c,
-                &rule.id,
-                &client_run_id,
-                "bank.auto_invest_below_threshold",
-            )
-        })?;
-        return Ok(Outcome::Skipped);
-    }
-    let excess = balance - threshold;
-    let claimed = with(d.store(), |c| claim(c, &rule.id, &client_run_id, excess))?;
-    let Some(run_id) = claimed else {
-        return with(d.store(), |c| prior_status(c, &rule.id, &client_run_id)).map(taken);
-    };
-    match earn_deposit(d, now, &pool_id, &rule.user_id, excess, &run_id) {
-        Ok(position) => {
-            with(d.store(), |c| {
-                c.execute(
-                    &format!(
-                        "UPDATE bank.auto_invest_runs SET status = 'settled', position_id = $2, settled_at = {}, \
-                         amount = $4::text::numeric WHERE id = $1::text::uuid",
-                        at("$3")
-                    ),
-                    &[&run_id, &position.id, &now.0, &format_amount(excess)],
-                )
-                .map_err(|e| pg(&e))
-            })?;
-            Ok(Outcome::Settled)
-        }
-        Err(r) => {
-            let Some(code) = definite_code(&r) else {
-                return Err(r);
-            };
-            with(d.store(), |c| reject(c, &run_id, &code, now, false))?;
-            Ok(Outcome::Rejected)
-        }
-    }
-}
-
-fn move_on(
-    c: &mut impl GenericClient,
-    rule: &Rule,
-    fired: Instant,
-    next: Instant,
-) -> Result<(), Refusal> {
-    c.execute(
-        &format!(
-            "UPDATE bank.auto_invest_rules SET next_run_at = {}, updated_at = now() \
-             WHERE id = $1::text::uuid AND {} = $3",
-            at("$2"),
-            ms("next_run_at")
-        ),
-        &[&rule.id, &next.0, &fired.0],
-    )
-    .map_err(|e| pg(&e))?;
-    Ok(())
-}
-
-fn drive_dca(d: &Deps<'_>, rule: &Rule, now: Instant) -> Result<Outcome, Refusal> {
-    let Some(convert) = d.w.auto_invest.convert.as_deref() else {
-        return Err(refuse(RATE_UNSET, DCA_RATE_UNSET));
-    };
-    let fired = rule.next_run_at.unwrap_or(now);
-    let next = rule
-        .after(fired)
-        .ok_or_else(|| Refusal::Other(format!("auto-invest rule {} has no next date", rule.id)))?;
-    let unbought = rule.latest_due(now).map_or(next, |due| due.max(next));
-    let client_run_id = format!("dca:{}:{}", rule.id, fired.iso());
-    let amount = rule.amount.unwrap_or_default();
-    let claimed = with(d.store(), |c| claim(c, &rule.id, &client_run_id, amount))?;
-    let Some(run_id) = claimed else {
-        return with(d.store(), |c| {
-            let prior = taken(prior_status(c, &rule.id, &client_run_id)?);
-            if prior != Outcome::Pending {
-                move_on(c, rule, fired, unbought)?;
-            }
-            Ok(prior)
-        });
-    };
-    let converted = convert.convert(&ConvertAsk {
-        user_id: &rule.user_id,
-        instruction_id: &rule.id,
-        from_asset: &rule.asset_id,
-        to_asset: rule.buy_asset_id.as_deref().unwrap_or_default(),
-        from_amount: amount,
-        client_convert_id: &client_run_id,
-    });
-    match converted {
-        Ok(fill) => {
-            with(d.store(), |c| {
-                c.execute(
-                    &format!(
-                        "UPDATE bank.auto_invest_runs SET status = 'settled', ledger_tx_id = $2, \
-                         amount = $3::text::numeric, settled_at = {} WHERE id = $1::text::uuid",
-                        at("$4")
-                    ),
-                    &[
-                        &run_id,
-                        &fill.ledger_tx_id,
-                        &format_amount(fill.to_amount),
-                        &now.0,
-                    ],
-                )
-                .map_err(|e| pg(&e))?;
-                move_on(c, rule, fired, next)
-            })?;
-            Ok(Outcome::Settled)
-        }
-        Err(ConvertError::Refused(r)) => {
-            let code = definite_code(&r).unwrap_or_else(|| RUN_FAILED.to_owned());
-            with(d.store(), |c| {
-                reject(c, &run_id, &code, now, false)?;
-                move_on(c, rule, fired, unbought)
-            })?;
-            Ok(Outcome::Rejected)
-        }
-        Err(ConvertError::Ledger(code)) if definite_ledger(&code) => {
-            with(d.store(), |c| {
-                reject(c, &run_id, &code, now, false)?;
-                move_on(c, rule, fired, unbought)
-            })?;
-            Ok(Outcome::Rejected)
-        }
-        Err(ConvertError::Ledger(code)) => Err(Refusal::Other(format!(
-            "convert failed with {code}; the outcome is unknown"
-        ))),
-        Err(ConvertError::Unknown(m)) => Err(Refusal::Other(m)),
-    }
 }
 
 fn definite_ledger(code: &str) -> bool {
@@ -885,10 +322,6 @@ pub enum RoundUpOutcome {
     Skipped {
         amount: Amount,
         reason: String,
-    },
-    SettledPool {
-        amount: Amount,
-        position_id: String,
     },
     SettledSpace {
         amount: Amount,
@@ -911,9 +344,9 @@ impl RoundUpOutcome {
         match self {
             RoundUpOutcome::None => "none",
             RoundUpOutcome::Skipped { .. } => "skipped",
-            RoundUpOutcome::SettledPool { .. }
-            | RoundUpOutcome::SettledSpace { .. }
-            | RoundUpOutcome::SettledPartner { .. } => "settled",
+            RoundUpOutcome::SettledSpace { .. } | RoundUpOutcome::SettledPartner { .. } => {
+                "settled"
+            }
             RoundUpOutcome::Refused { .. } => "refused",
         }
     }
@@ -922,60 +355,9 @@ impl RoundUpOutcome {
         match self {
             RoundUpOutcome::None => Amount::ZERO,
             RoundUpOutcome::Skipped { amount, .. }
-            | RoundUpOutcome::SettledPool { amount, .. }
             | RoundUpOutcome::SettledSpace { amount, .. }
             | RoundUpOutcome::SettledPartner { amount, .. }
             | RoundUpOutcome::Refused { amount, .. } => *amount,
-        }
-    }
-
-    pub fn reason(&self) -> Option<&str> {
-        match self {
-            RoundUpOutcome::Skipped { reason, .. } | RoundUpOutcome::Refused { reason, .. } => {
-                Some(reason)
-            }
-            _ => None,
-        }
-    }
-
-    pub fn json(&self) -> Json {
-        let amount = Json::str(format_amount(self.amount()));
-        let status = Json::str(self.status());
-        match self {
-            RoundUpOutcome::None => Json::obj([("status", status), ("amount", amount)]),
-            RoundUpOutcome::Skipped { reason, .. } | RoundUpOutcome::Refused { reason, .. } => {
-                Json::obj([
-                    ("status", status),
-                    ("amount", amount),
-                    ("reason", Json::str(reason.clone())),
-                ])
-            }
-            RoundUpOutcome::SettledPool { position_id, .. } => Json::obj([
-                ("status", status),
-                ("amount", amount),
-                ("positionId", Json::str(position_id.clone())),
-            ]),
-            RoundUpOutcome::SettledSpace {
-                space_id,
-                ledger_tx_id,
-                ..
-            } => Json::obj([
-                ("status", status),
-                ("amount", amount),
-                ("spaceId", Json::str(space_id.clone())),
-                ("ledgerTxId", Json::str(ledger_tx_id.clone())),
-            ]),
-            RoundUpOutcome::SettledPartner {
-                space_id,
-                partner_move_id,
-                ..
-            } => Json::obj([
-                ("status", status),
-                ("amount", amount),
-                ("spaceId", Json::str(space_id.clone())),
-                ("ledgerTxId", Json::Null),
-                ("partnerMoveId", Json::str(partner_move_id.clone())),
-            ]),
         }
     }
 }
@@ -1029,7 +411,7 @@ pub fn apply_round_up(d: &Deps<'_>, cap: &Capture<'_>) -> Result<RoundUpOutcome,
             let prior = with(d.store(), |c| {
                 let rows = c
                     .query(
-                        "SELECT id::text, status::text, position_id, ledger_tx_id, partner_move_id FROM bank.auto_invest_runs \
+                        "SELECT id::text, status::text, ledger_tx_id, partner_move_id FROM bank.auto_invest_runs \
                          WHERE rule_id = $1::text::uuid AND client_run_id = $2",
                         &[&rule.id, &client_run_id],
                     )
@@ -1040,12 +422,11 @@ pub fn apply_round_up(d: &Deps<'_>, cap: &Capture<'_>) -> Result<RoundUpOutcome,
                         r.get::<_, String>(1),
                         r.get::<_, Option<String>>(2),
                         r.get::<_, Option<String>>(3),
-                        r.get::<_, Option<String>>(4),
                     )
                 }))
             })?;
             match prior {
-                Some((_, status, _, Some(tx), _))
+                Some((_, status, Some(tx), _))
                     if status == "settled" && rule.target_space_id.is_some() =>
                 {
                     return Ok(RoundUpOutcome::SettledSpace {
@@ -1054,19 +435,13 @@ pub fn apply_round_up(d: &Deps<'_>, cap: &Capture<'_>) -> Result<RoundUpOutcome,
                         ledger_tx_id: tx,
                     });
                 }
-                Some((_, status, _, _, Some(mv)))
+                Some((_, status, _, Some(mv)))
                     if status == "settled" && rule.target_space_id.is_some() =>
                 {
                     return Ok(RoundUpOutcome::SettledPartner {
                         amount: spare,
                         space_id: rule.target_space_id.clone().unwrap_or_default(),
                         partner_move_id: mv,
-                    });
-                }
-                Some((_, status, Some(pos), _, _)) if status == "settled" => {
-                    return Ok(RoundUpOutcome::SettledPool {
-                        amount: spare,
-                        position_id: pos,
                     });
                 }
                 Some((id, status, ..)) if status == "pending" || status == "rejected" => id,
@@ -1091,47 +466,13 @@ pub fn apply_round_up(d: &Deps<'_>, cap: &Capture<'_>) -> Result<RoundUpOutcome,
             cap.partner_held,
         );
     }
-    if cap.partner_held || d.t.custody.bank_for(&rule.user_id).is_some() {
-        let code = "bank.partner_custody_mismatch";
-        with(d.store(), |c| reject(c, &run_id, code, now, true))?;
-        return Ok(RoundUpOutcome::Refused {
-            amount: spare,
-            reason: code.to_owned(),
-        });
-    }
-    let pool_id = rule.target_pool_id.clone().unwrap_or_default();
-    match earn_deposit(d, now, &pool_id, &rule.user_id, spare, &run_id) {
-        Ok(position) => {
-            with(d.store(), |c| {
-                c.execute(
-                    &format!(
-                        "UPDATE bank.auto_invest_runs SET status = 'settled', position_id = $2, rejection_code = NULL, \
-                         settled_at = {}, amount = $4::text::numeric WHERE id = $1::text::uuid",
-                        at("$3")
-                    ),
-                    &[&run_id, &position.id, &now.0, &format_amount(spare)],
-                )
-                .map_err(|e| pg(&e))
-            })?;
-            Ok(RoundUpOutcome::SettledPool {
-                amount: spare,
-                position_id: position.id,
-            })
-        }
-        Err(r) => match definite_code(&r) {
-            None => Ok(RoundUpOutcome::Refused {
-                amount: spare,
-                reason: OUTCOME_UNKNOWN.to_owned(),
-            }),
-            Some(code) => {
-                with(d.store(), |c| reject(c, &run_id, &code, now, true))?;
-                Ok(RoundUpOutcome::Refused {
-                    amount: spare,
-                    reason: code,
-                })
-            }
-        },
-    }
+    with(d.store(), |c| {
+        reject(c, &run_id, "bank.space_not_found", now)
+    })?;
+    Ok(RoundUpOutcome::Refused {
+        amount: spare,
+        reason: "bank.space_not_found".to_owned(),
+    })
 }
 
 fn round_up_into_space(
@@ -1160,7 +501,7 @@ fn round_up_into_space(
                 reason: OUTCOME_UNKNOWN.to_owned(),
             }),
             Some(code) => {
-                with(d.store(), |c| reject(c, run_id, &code, now, true))?;
+                with(d.store(), |c| reject(c, run_id, &code, now))?;
                 Ok(RoundUpOutcome::Refused {
                     amount: spare,
                     reason: code,
@@ -1354,7 +695,6 @@ mod tests {
     #[test]
     fn every_code_the_part_refuses_with_is_a_bank_error_code() {
         for code in [
-            RATE_UNSET,
             DISABLED,
             RUN_FAILED,
             "bank.auto_invest_not_found",
@@ -1363,12 +703,7 @@ mod tests {
             "bank.auto_invest_roundup_exists",
             "bank.auto_invest_target_invalid",
             "bank.auto_invest_list_limit_unset",
-            "bank.auto_invest_batch_limit_unset",
-            "bank.convert_markets_limit_unset",
             "bank.not_owner",
-            "bank.below_minimum",
-            "bank.same_space",
-            "bank.pool_closed",
             "bank.asset_mismatch",
             "bank.no_partner_bank",
             "bank.partner_custody_mismatch",

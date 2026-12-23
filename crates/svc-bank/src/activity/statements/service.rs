@@ -386,7 +386,7 @@ mod tests {
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
 
-    use super::super::{Collect, CollectError, Line, Query, Wiring as StatementsWiring, jobs};
+    use super::super::{Collect, CollectError, Line, Query, Wiring as StatementsWiring};
     use super::*;
     use crate::activity::Wiring;
     use crate::db::Store;
@@ -454,7 +454,6 @@ mod tests {
             cursor_secret: secret.map(str::to_owned),
             statements: StatementsWiring {
                 collect: Box::new(Book(lines)),
-                jobs: jobs::Config::default(),
             },
             ..Wiring::none()
         })

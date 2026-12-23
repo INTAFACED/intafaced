@@ -38,6 +38,7 @@ import { compare, dec, str, sub, ZERO } from './amounts';
 import { positionIn, readFacts, readSoFar, type Facts } from './facts';
 import { guardsOf } from './guards';
 import { arrived, asHold, became, closesAll, doesOf, heldBack, toldWords } from './holds';
+import { asExchange } from './ends';
 import { batches, cancelStep, leftovers, stillOpen, type Plan, type Step } from './plan';
 import { answered, isWide, onesOf, planOf, refusal, together, type Turned, type Whole, type Wide } from './plans';
 import { blank, covered, judgeClose, judgeOpen, judgeProtect } from './rules';
@@ -420,7 +421,7 @@ export function createOrders(deps: OrdersDeps) {
     const facts = SUMMED.has(draft.do) && from === null && !reads ? await readSums(read.facts) : withSums(read.facts);
     const planned = planOf(draft, facts, depth?.(market));
     if (!planned.ok) return no(planned.refusal, facts);
-    const { plan } = planned;
+    let { plan } = planned;
     let judgedAt: string | null = null;
     if (!plan.closes)
       // Our service and the exchange judge a new order too: limits, freezes and what the exchange itself refuses.
@@ -429,6 +430,9 @@ export function createOrders(deps: OrdersDeps) {
         const judged = await venue().preview(facts.owner, step.intent);
         if (!judged.ok) return no(notSent({ kind: 'refused', code: judged.code, message: judged.message, beforeWallet: true })!, facts);
         judgedAt = judged.data.asOf;
+        const said = asExchange(plan, step, judged.data.value, facts);
+        if ('refused' in said) return no(said, facts);
+        plan = { ...plan, preview: said };
       }
     return { ok: true, made: { draft, plan, words: plan.words, turn, owner: owner!, judgedAt }, facts, from };
   }

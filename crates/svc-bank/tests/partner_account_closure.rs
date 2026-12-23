@@ -17,12 +17,14 @@ use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use svc_bank::db::Store;
 use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
-use svc_bank::partner_account::recovery::ledger::{
-    AccountRef, Balance, BankTransfer, Ledger, PostError,
-};
 use svc_bank::partner_account::{Wiring, closure};
 
 use support::TestDb;
+use svc_bank::partner_account::ledger::AccountRef;
+use svc_bank::partner_account::ledger::Balance;
+use svc_bank::partner_account::ledger::BankTransfer;
+use svc_bank::partner_account::ledger::Ledger;
+use svc_bank::partner_account::ledger::PostError;
 
 const SECRET: &str = "a-bank-closure-check-edge-secret-long-0";
 const INTERNAL: &str = "bank-closure-check-secret-at-least-32-characters";

@@ -92,13 +92,6 @@ describe('#15557: a withdrawal the venue has taken but not paid stays on Money u
     expect(out.querySelector('[aria-current="step"]')?.textContent).toBe('Venue paying it out');
   });
 
-  // Catches: the Moving tile leaving out money on its way to the wallet, so its share and sentence disagree with Moving now.
-  it('the Moving tile counts it and says where it is going', () => {
-    const tile = page(HELD_BACK).querySelector('[data-tile="moving"]')!;
-    expect(tile.getAttribute('data-value-usd')).toBe('12.49');
-    expect(tile.textContent).toContain('12.49 USDC from the venue to your wallet');
-  });
-
   // Catches: a retained pending withdrawal surviving a refresh error or being reported as settled.
   it('stops counting and displaying retained transfers until the venue answers again', () => {
     const failure = { message: 'offline' };
@@ -147,14 +140,5 @@ describe('#15557: a withdrawal the venue has taken but not paid stays on Money u
       ['USDC', payouts[1]!.token],
     ]);
     expect(on(84532)).toEqual([['USDC', payouts[2]!.token]]);
-  });
-
-  // Catches: a paid withdrawal still shown as moving or counted twice, once in the wallet and once on its way.
-  it('once the venue reports it paid, Moving now and the tile no longer show it', () => {
-    const doc = page(PAID);
-    expect(doc.querySelector('[data-testid="assets-moving-out"]')).toBeNull();
-    expect(doc.querySelector('[data-testid="assets-moving"]')!.textContent).toContain(
-      'Nothing is on its way into or out of your venue account.',
-    );
   });
 });

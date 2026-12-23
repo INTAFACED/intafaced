@@ -30,7 +30,7 @@ test("the repo's own tree: every model is found, none unwired", () => {
   const { models, errors } = findModels(ROOT);
   assert.deepEqual(errors, []);
   assert.deepEqual(models.map((m) => `${m.dir}:${m.name}`).sort(), [
-    'crates/svc-bank/model:CashOutLock+ReceivedHold',
+    'crates/svc-bank/model:ReceivedHold',
     'services/svc-campaigns/model:RewardPay',
     'services/svc-identity/model:SessionApiKeyRevocation',
     'services/svc-ws/model:WsReconnectGapReplay',
@@ -98,24 +98,21 @@ test('planted: a model no check.sh would run fails the plan by name', () => {
 });
 
 test('project-state#2962: every model check.sh prints the whole trace and tells a broken rule from could not check', () => {
-  for (const m of findModels(ROOT).models) {
-    const checks = [m.check, ...(m.check.endsWith('svc-bank/model/check.sh') ? ['crates/svc-bank/model/check-cashout.sh'] : [])];
-    for (const c of checks) {
-      const sh = readFileSync(join(ROOT, c), 'utf8');
-      assert.doesNotMatch(sh, /sed -n '1,\d+p'/, `${c} cuts the trace short`);
-      assert.match(sh, /sed -nE '\/is violated\|Deadlock reached\/,\$p'/, `${c} prints the trace from the break to the end`);
-      assert.match(
-        sh,
-        /case "\$status" in 0 \| 11 \| 12 \| 13\) ;; \*\) echo "COULD NOT CHECK/,
-        `${c} reads a TLC exit outside 0, 11-13 as could not check`,
-      );
-      assert.match(
-        sh,
-        /if \[ "\$failed" -eq 0 \] && \[ "\$couldnt" -eq 1 \]; then exit 3; fi\nexit "\$failed"\n$/,
-        `${c} exits 3 only with no rule broken`,
-      );
-      assert.match(sh, /did not download" >&2; exit 3; \}/, `${c} reads a failed download as could not check`);
-    }
+  for (const { check } of findModels(ROOT).models) {
+    const sh = readFileSync(join(ROOT, check), 'utf8');
+    assert.doesNotMatch(sh, /sed -n '1,\d+p'/, `${check} cuts the trace short`);
+    assert.match(sh, /sed -nE '\/is violated\|Deadlock reached\/,\$p'/, `${check} prints the trace from the break to the end`);
+    assert.match(
+      sh,
+      /case "\$status" in 0 \| 11 \| 12 \| 13\) ;; \*\) echo "COULD NOT CHECK/,
+      `${check} reads a TLC exit outside 0, 11-13 as could not check`,
+    );
+    assert.match(
+      sh,
+      /if \[ "\$failed" -eq 0 \] && \[ "\$couldnt" -eq 1 \]; then exit 3; fi\nexit "\$failed"\n$/,
+      `${check} exits 3 only with no rule broken`,
+    );
+    assert.match(sh, /did not download" >&2; exit 3; \}/, `${check} reads a failed download as could not check`);
   }
 });
 

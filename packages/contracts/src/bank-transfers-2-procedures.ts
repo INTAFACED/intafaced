@@ -38,37 +38,6 @@ export const BANK_TRANSFERS_SCHEDULE = defineProcedure({
   ],
 });
 
-export const BANK_TRANSFERS_UPDATE_SCHEDULE = defineProcedure({
-  ...base,
-  name: 'bank.transfers.updateSchedule',
-  kind: 'mutation',
-  path: 'transfers.updateSchedule',
-  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  input: z
-    .object({
-      scheduleId: z.string().guid(),
-      revision: z.number().int().min(1),
-      amount: amountString,
-      endsAt: z.string().datetime({ offset: true }).nullable(),
-      stepUpApprovalId: stepUpApprovalField,
-    })
-    .strict(),
-  output: z.object({
-    id: z.string(),
-    revision: z.number().int(),
-    amount: amountString,
-    endsAt: z.string().nullable(),
-    nextRunAt: z.string(),
-  }),
-  samples: [
-    {
-      verdict: 'accept',
-      input: { scheduleId: '11111111-1111-4111-8111-111111111111', revision: 1, amount: '1', endsAt: '2026-01-01T00:00:00.000Z' },
-    },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
 const inlineSchema1 = z.object({ ledgerTxId: z.string().nullable(), partnerMove: z.unknown().optional() });
 
 export const BANK_TRANSFERS_CREATE = defineProcedure({
@@ -136,38 +105,5 @@ export const BANK_TRANSFERS_CREATE = defineProcedure({
         note: 'a\x07b',
       },
     },
-  ],
-});
-
-export const BANK_TRANSFERS_SCHEDULE_TO_USER = defineProcedure({
-  ...base,
-  name: 'bank.transfers.scheduleToUser',
-  kind: 'mutation',
-  path: 'transfers.scheduleToUser',
-  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  input: z.object({
-    fromSpaceId: z.string().guid(),
-    toUserId: z.string().min(1).max(64),
-    amount: amountString,
-    cadence: z.enum(['daily', 'weekly', 'monthly', 'once']),
-    startsAt: z.string().datetime({ offset: true }),
-    endsAt: z.string().datetime({ offset: true }).optional(),
-    scheduleId: z.string().guid(),
-    stepUpApprovalId: stepUpApprovalField,
-  }),
-  output: z.object({ id: z.string(), nextRunAt: z.string() }),
-  samples: [
-    {
-      verdict: 'accept',
-      input: {
-        fromSpaceId: '11111111-1111-4111-8111-111111111111',
-        toUserId: 'user-2',
-        amount: '1',
-        cadence: 'monthly',
-        startsAt: '2026-01-01T00:00:00.000Z',
-        scheduleId: '11111111-1111-4111-8111-111111111111',
-      },
-    },
-    { verdict: 'refuse', input: 42 },
   ],
 });
