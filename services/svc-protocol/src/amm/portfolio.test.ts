@@ -85,4 +85,19 @@ describe('protocol.portfolio.read', () => {
     expect(answer.transferCount).toBe(2);
     expect(answer.pnl).toMatchObject({ depositsUsd: '100', withdrawalsUsd: '100', usd: '0' });
   });
+
+  it('shows a token of 36 decimals and leaves out one that claims 37', async () => {
+    const shownWith = async (decimals: number) => {
+      const w = world();
+      w.send(A.address, MOVER, ME, 5n);
+      w.send(USD.address, MOVER, ME, usd(1));
+      const chain = w.chain();
+      const { tokenBasics, holderTransfers } = chain;
+      chain.tokenBasics = async (token) => ({ ...(await tokenBasics(token)), ...(token === A.address ? { decimals } : {}) });
+      chain.holderTransfers = async (tokens, ...rest) => (await holderTransfers(tokens, ...rest)).filter((t) => tokens.includes(t.token));
+      return (await read(chain)).holdings.map((held) => held.symbol).sort();
+    };
+    expect(await shownWith(36)).toEqual(['TESTA', 'TESTUSD']);
+    expect(await shownWith(37)).toEqual(['TESTUSD']);
+  });
 });

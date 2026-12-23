@@ -1,20 +1,6 @@
-import { parseFeeTiers } from './liquidity/maths.js';
 import { z } from 'zod';
 import { edgeEnvSchema, loadEnv, s2sEnvSchema, serviceEnvSchema } from '@intafaced/config';
 import { parseMinReserveUsd, parseUsdTokens } from './amm/prices.js';
-import { parseSwapSlippageBps } from './amm/slippage.js';
-import { parseFeeCapWei } from './amm/fee-levels.js';
-import { parseRelayGasLimit } from './amm/fee-relay.js';
-
-function parseWhole(raw: string): number | null {
-  const text = raw.trim();
-  if (!/^\d{1,9}$/.test(text)) return null;
-  return Number(text);
-}
-function parsePositiveWhole(raw: string): number | null {
-  const n = parseWhole(raw);
-  return n !== null && n > 0 ? n : null;
-}
 
 const evmAddress = z.string().regex(/^0x[0-9a-fA-F]{40}$/, 'must be a 20-byte hex address');
 const evmAddressDefaultZero = z.preprocess(
@@ -95,69 +81,15 @@ const schema = serviceEnvSchema
       PROTOCOL_FACTORY_ADDRESS: evmAddressDefaultZero,
       PROTOCOL_IMPLEMENTATION_ADDRESS: evmAddressDefaultZero,
       PROTOCOL_AMM_FACTORY_ADDRESS: evmAddressDefaultZero,
-      /** The liquidity router (D-liquidity-02..04): add, remove, create-and-seed and swap-and-add, on the factory's pools.
-       * NO DEFAULT protocol.liquidity_router_unset */
-      PROTOCOL_LIQUIDITY_ROUTER_ADDRESS: evmAddressDefaultZero,
-      /** The fee tiers a new pool is offered at, in whole bps, comma-separated (D-liquidity-03). An owner list with NO DEFAULT: blank is null, `amm.feeTiers` refuses `amm.fee_tiers_unset`, and the form offers only a custom fee. */
-      PROTOCOL_AMM_FEE_TIERS_BPS: z.string().default('').transform(parseFeeTiers),
-      /** The token the token pages state every price and volume in (D-portfolio-wallet-06, -07). An owner setting with
-       * NO DEFAULT protocol.tokens_quote_unset */
-      PROTOCOL_TOKENS_QUOTE_TOKEN: z
-        .string()
-        .default('')
-        .refine(
-          (raw) => raw.trim() === '' || /^0x[0-9a-fA-F]{40}$/.test(raw.trim()),
-          'PROTOCOL_TOKENS_QUOTE_TOKEN must be blank or an address',
-        )
-        .transform((raw) => (raw.trim() === '' || /^0x0{40}$/.test(raw.trim()) ? null : (raw.trim() as `0x${string}`))),
-      /** Worst slippage a swap builder or session check will accept, in bps.
-       * NO DEFAULT protocol.swap_slippage_unset */
-      PROTOCOL_SWAP_SLIPPAGE_BPS: z.string().default('').transform(parseSwapSlippageBps),
-      /** How long the swap form may use one quote before it must read the pool again, in whole seconds (D-swap-02).
-       * NO DEFAULT protocol.swap_settings_unset */
-      PROTOCOL_SWAP_QUOTE_TTL_SECONDS: z.string().default('').transform(parsePositiveWhole),
-      /** Blocks on top of a swap's own block before the form calls it filled (D-swap-01). 0 means its own block is enough.
-       * NO DEFAULT protocol.swap_settings_unset */
-      PROTOCOL_SWAP_CONFIRMATIONS: z.string().default('').transform(parseWhole),
-      /** The fee cap: the most per unit of gas, in whole wei, that the swap form lets a person offer at any network fee level or as a custom fee (D-swap-11). NO DEFAULT: blank or not a positive whole number is null and `amm.feeLevels` refuses `protocol.swap_fee_cap_unset`, so no level is offered and Swap stays off. */
-      PROTOCOL_SWAP_MAX_FEE_PER_GAS_WEI: z.string().default('').transform(parseFeeCapWei),
-      /** Swap gas paymaster (D-swap-06): the ScopedPaymaster contract on PROTOCOL_CHAIN_ID that sponsors swap gas when deployed and holding a native float. NO DEFAULT: zero means no paymaster is configured and `amm.feeLevels` reports `sponsored: false` ("You pay the network fee"). */
-      PROTOCOL_SWAP_PAYMASTER_ADDRESS: evmAddressDefaultZero,
-      /** Paying a swap's network fee in a token (RC-dex-protocol-02): the FeeTokenRelay contract, the relayer URL a signed order is handed to (it sends it and pays the gas; this service holds no key), and the gas a relayed swap is priced for and sent with. NO DEFAULTS: any one blank and `amm.feeTokens`, `amm.feeQuote` and the fee swap refuse `protocol.fee_relay_unset`, and the person pays the fee in native currency. */
-      PROTOCOL_FEE_RELAY_ADDRESS: evmAddressDefaultZero,
-      PROTOCOL_FEE_RELAY_URL: blankIsUnset(z.string().url().optional()),
-      PROTOCOL_FEE_RELAY_GAS_LIMIT: z.string().default('').transform(parseRelayGasLimit),
       /** The post-quantum account (J-wallet-27): the PqAccountFactory on PROTOCOL_CHAIN_ID, and the relayer a person's signed turn-on is handed to (it sends it and pays the gas; this service holds no key). NO DEFAULTS: either one blank, or a mainnet chain, and turning it on refuses `protocol.pq_account_unset`. Set them only where the signing page is served on the app's `sign.` host. */
       PROTOCOL_PQ_FACTORY_ADDRESS: evmAddressDefaultZero,
       PROTOCOL_PQ_RELAY_URL: blankIsUnset(z.string().url().optional()),
       /** The post-quantum account relayer's cap on sends in one UTC day, the platform's whole; one person may take a tenth of it (src/pq-account/relay-cap.ts). The owner's setting, NO DEFAULT: blank and the account is not set up (`protocol.pq_account_unset`); past the cap a send refuses `protocol.pq_relay_spent` and the relayer is not asked. */
       PROTOCOL_PQ_RELAY_SENDS_PER_DAY: blankIsUnset(z.string().max(16).optional()),
-      /** Claim links (D-swap-12): the ClaimLinkEscrow contract on PROTOCOL_CHAIN_ID. Its expiry bounds are its own immutable values, read from it. NO DEFAULT: zero refuses `protocol.claim_escrow_unset` and no link can be sent. */
-      PROTOCOL_CLAIM_ESCROW_ADDRESS: evmAddressDefaultZero,
       /** The sovereign P2P escrow (RC-p2p-01): the SovereignEscrow contract on PROTOCOL_CHAIN_ID that holds a seller's tokens for one P2P order. NO DEFAULT: zero refuses `protocol.escrow_not_deployed` and the contract escrow is not offered. */
       PROTOCOL_P2P_ESCROW_ADDRESS: evmAddressDefaultZero,
       /** The support judge (EscrowJudge) each P2P escrow deal names as arbiter. It rules only when two of its judges sign, so no one person decides. NO DEFAULT: zero, or a contract that does not judge PROTOCOL_P2P_ESCROW_ADDRESS, refuses `protocol.escrow_judge_unset` and the contract escrow is not offered. */
       PROTOCOL_P2P_ESCROW_JUDGE_ADDRESS: evmAddressDefaultZero,
-      /** The trading venue (D-bridge-chain-04): the SovereignVenue contract on PROTOCOL_CHAIN_ID that a wallet deposits its own tokens into and withdraws them from. NO DEFAULT: zero refuses `protocol.venue_unset` and nothing is built. */
-      PROTOCOL_VENUE_ADDRESS: evmAddressDefaultZero,
-      /** The isolated lending market (D-portfolio-wallet-04): the IsolatedLendingMarket contract on PROTOCOL_CHAIN_ID whose collateral and debt a wallet's positions list reads. NO DEFAULT: zero refuses `protocol.lending_market_unset`. */
-      PROTOCOL_LENDING_MARKET_ADDRESS: evmAddressDefaultZero,
-      /** Router v2 swaps (D-swap-03, D-swap-intents-01, -02): the SovereignRouterV2 contract, the SovereignPermit contract it pulls standing allowances through, and the wrapped native token it wraps around a swap. NO DEFAULTS: any one zero and every v2 swap procedure refuses `protocol.router_v2_unset`; the v1 pool swap is unchanged. */
-      PROTOCOL_ROUTER_V2_ADDRESS: evmAddressDefaultZero,
-      PROTOCOL_SOVEREIGN_PERMIT_ADDRESS: evmAddressDefaultZero,
-      PROTOCOL_WRAPPED_NATIVE_ADDRESS: evmAddressDefaultZero,
-      /** The longest a permit signature or a standing allowance may last, in seconds (D-swap-intents-01). An owner setting.
-       * NO DEFAULT protocol.permit.lifetime_unset */
-      PROTOCOL_PERMIT_LIFETIME_CAP_SECONDS: z.string().default('').transform(parsePositiveWhole),
-      /** Speed up and cancel (RC-dex-protocol-01): how much a replacement raises both fee fields, in basis points (1 to 10000), and the most per gas any replacement may offer, in whole wei. NO DEFAULTS: blank refuses `protocol.fee_bump_unset` / `protocol.fee_ceiling_unset` and nothing is built. */
-      PROTOCOL_TX_FEE_BUMP_BPS: z
-        .string()
-        .default('')
-        .transform((raw) => {
-          const bps = parsePositiveWhole(raw);
-          return bps !== null && bps <= 10_000 ? bps : null;
-        }),
-      PROTOCOL_TX_FEE_CEILING_WEI: z.string().default('').transform(parseFeeCapWei),
       /** The reference tokens a USD price is read against, each counted as one US dollar (D-swap-11): comma-separated addresses on PROTOCOL_CHAIN_ID. NO DEFAULT: blank refuses `protocol.price_settings_unset`. */
       PROTOCOL_PRICE_USD_TOKENS: z
         .string()
@@ -176,10 +108,6 @@ const schema = serviceEnvSchema
       PROTOCOL_TOKEN_FACTORY_ADDRESS: evmAddressDefaultZero,
 
       PROTOCOL_BUNDLER_URL: z.string().url().optional(),
-
-      INDEXER_URL: blankIsUnset(z.string().url().optional()),
-      DEX_URL: blankIsUnset(z.string().url().optional()),
-      PROTOCOL_PEER_TIMEOUT_MS: blankIsUnset(z.coerce.number().int().min(100).max(30_000).optional()),
 
       /** The sanctions representation a wallet signs once before its first signing action (D-developer-compliance-03).
        * NO DEFAULT compliance.representation_unset */
@@ -217,15 +145,7 @@ const schema = serviceEnvSchema
       PROTOCOL_ADDRESS_BOOK_MAX_CONTACTS: blankIsUnset(z.coerce.number().int().min(1).max(10_000).optional()),
       PROTOCOL_WALLET_GROUPS_MAX: blankIsUnset(z.coerce.number().int().min(1).max(1_000).optional()),
 
-      /** How long a contract ownership challenge stays signable, in seconds (D-launch-listing-01). The owner's setting, no default: blank refuses `protocol.listing.challenge_ttl_unset`. `TEST:<seconds>` only on the local test stack. */
-      PROTOCOL_LISTING_CHALLENGE_TTL_SECONDS: z.string().default(''),
-
       PROTOCOL_TEST_NETWORKS_REGISTRY: z.string().default(''),
-
-      /** Gas tracker percentiles and history length (D-explorer-01). No default.
-       * NO DEFAULT protocol.gas_percentiles_unset */
-      PROTOCOL_GAS_PERCENTILES: z.string().default(''),
-      PROTOCOL_GAS_HISTORY_BLOCKS: z.string().default(''),
 
       PROTOCOL_RELAY_ENABLED: z
         .union([z.boolean(), z.string()])
