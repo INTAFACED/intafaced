@@ -99,6 +99,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Stopped halted': '{symbol} is halted on {venue}. New orders are refused; you can still cancel open ones.',
   'Stopped turn on reduce-only': 'To close a position, turn on Reduce-only.',
   'Margin short': 'Not enough margin for this order: it needs {short} more.',
+  'Margin short apart': 'Money in your main account doesn’t count here: move it to this market’s own margin account first.',
+  'Go to market margin': 'Go to margin account',
   'Add money': 'Add money',
   'Best bid ask': 'Bid {bid} · Ask {ask}',
   'Best unread': 'Bid and ask: the venue has not answered',

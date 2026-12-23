@@ -1,6 +1,7 @@
 import { useSummit } from '../summit/summit-context';
 import { widerThanCap, worstPriceSlippageBps } from './order-slippage';
 import { leverageFieldId } from './leverage-field';
+import { marketMarginId } from './MarketMarginStep';
 import { MarginStep, leverageDraftOf, type LeverageDraft } from './MarginStep';
 import { stopPastLiquidation } from './stop-past-liquidation';
 import { useCrossAvailable } from './use-cross-available';
@@ -491,6 +492,7 @@ export function Ticket({
   const bought = value === null ? null : sizeOfValue(value, sizeAt, quotes?.ask ?? null, side);
   const sizeId = useId();
   const shortId = useId();
+  const availableId = useId();
   const awayId = useId();
   const stoppedId = useId();
   const away = usePricesAway(market.symbol);
@@ -537,15 +539,19 @@ export function Ticket({
   const marginAssetTaken = (takenAssets(market) ?? [market.quoteAsset]).includes(marginAsset);
   const emptyAccount = balances !== null && !balances.some((b) => /[1-9]/.test(b.total));
   const exchangeRoom = marginAssetTaken ? (roomNow.data?.value ?? null) : null;
-  /** The exchange's own figures for one side. Without them the ticket works from the balance, which is never more. */
+  /** A market with a margin account of its own takes nothing from the main one, so the main balance never stands in for what it holds. */
+  const ownMargin = market.marginAccount?.known === true;
+  const roomUnread = ownMargin && marginAssetTaken && status.walletReads != null && exchangeRoom === null;
+  /** The exchange's own figures for one side. Without them a market on the main account works from the balance, which is never more. */
   const roomFor = (on: 'buy' | 'sell'): RoomFor | null =>
     exchangeRoom && { room: exchangeRoom, side: on, leverageBps: inUse?.leverageBps ?? exchangeRoom.leverageBps, held: heldPosition };
   const ownRoom = roomFor(side);
+  const mainFree = balances?.find((b) => b.asset === backing)?.free ?? null;
   const free = ownRoom
     ? roomMargin(ownRoom)
-    : !marginAssetTaken || balances === null || backing === null
+    : ownMargin || !marginAssetTaken || balances === null || backing === null
       ? null
-      : (balances.find((b) => b.asset === backing)?.free ?? (emptyAccount ? '0' : null));
+      : (mainFree ?? (emptyAccount ? '0' : null));
   const totalOf = (figures: { margin: string | null; fee: string | null } | null) =>
     figures?.margin != null && figures.fee !== null ? sumDecimals([figures.margin, figures.fee]) : null;
   const largestFor = (on: 'buy' | 'sell', kind: 'limit' | 'market', at: string | null, book: Quotes | null) => {
@@ -609,6 +615,9 @@ export function Ticket({
         position: heldPosition,
       });
   const short = waiting ? null : lacks;
+  const marginUnread = roomUnread && !waiting && !reduceOnly && openingSize({ reduceOnly, side, size, position: heldPosition }) !== 0n;
+  const noMargin = short !== null || marginUnread;
+  const movesFromMain = ownMargin && short !== null && mainFree !== null && !isAbove(short, mainFree);
 
   function chooseEntry(kind: EntryKind) {
     clearChecks();
@@ -1830,7 +1839,7 @@ export function Ticket({
     if (!(box instanceof HTMLInputElement) || box.getAttribute('inputmode') !== 'decimal' || box.closest('[data-lit-part="leverage-step"]'))
       return;
     event.preventDefault();
-    if (short === null && away === null && !orderStopped && !addFunds) void (ladder ? requestReview(openLadderReview) : openReview());
+    if (!noMargin && away === null && !orderStopped && !addFunds) void (ladder ? requestReview(openLadderReview) : openReview());
   };
   const riskFields = (
     <>
@@ -1876,9 +1885,20 @@ export function Ticket({
     short !== null ? (
       <p className="lt-note lt-note-bad" role="alert" id={id} data-testid="venue-margin-short" data-short={short}>
         {t('Margin short', { short: balance(`${displayAmount(centsUp(short), 2)} ${marginAsset}`) })}{' '}
-        <a className="lt-link" href={accountSheetHref(here, true)}>
-          {t('Add money')}
-        </a>
+        {movesFromMain ? (
+          <>
+            {t('Margin short apart')}{' '}
+            {id === undefined ? null : (
+              <Button tone="quiet" size="sm" data-testid="venue-go-to-market-margin" onClick={() => goToMarketMargin(market.symbol)}>
+                {t('Go to market margin')}
+              </Button>
+            )}
+          </>
+        ) : (
+          <a className="lt-link" href={accountSheetHref(here, true)}>
+            {t('Add money')}
+          </a>
+        )}
       </p>
     ) : null;
   const slippageNote =
@@ -1910,8 +1930,10 @@ export function Ticket({
     <Button
       tone="primary"
       data-lit-order-side={side}
-      disabled={short !== null || away !== null || orderStopped}
-      aria-describedby={orderStopped ? stoppedId : away !== null ? awayId : short !== null ? shortId : undefined}
+      disabled={noMargin || away !== null || orderStopped}
+      aria-describedby={
+        orderStopped ? stoppedId : away !== null ? awayId : short !== null ? shortId : marginUnread ? availableId : undefined
+      }
       onClick={() => void (ladder ? requestReview(openLadderReview) : openReview())}
     >
       {ladder ? l(side === 'buy' ? 'Review ladder long' : 'Review ladder short') : side === 'buy' ? t('Review long') : t('Review short')}
@@ -2487,9 +2509,14 @@ export function Ticket({
                 : balance(`${displayAmount(centsUp(marginPlusOpeningFee), 2)} ${market.quoteAsset}`)}
             </span>
           </div>
-          <p className="lt-note" data-testid="perps-ticket-available" data-value={free === null ? undefined : balance(free)}>
+          <p
+            className="lt-note"
+            id={availableId}
+            data-testid="perps-ticket-available"
+            data-value={free === null ? undefined : balance(free)}
+          >
             {free === null
-              ? t(balances === null ? 'Margin available unread' : 'Margin available unnamed')
+              ? t(balances === null || roomUnread ? 'Margin available unread' : 'Margin available unnamed')
               : t('Margin available', { amount: balance(`${amountAtStep(free, marginAsset)} ${marginAsset}`) })}
           </p>
         </div>
@@ -2552,7 +2579,7 @@ export function Ticket({
           </p>
           <Button
             tone="primary"
-            disabled={bandRefusal !== null || away !== null || orderStopped}
+            disabled={bandRefusal !== null || away !== null || orderStopped || noMargin}
             onClick={() => void requestReview(() => openSplitReview(), true)}
           >
             {r('Split button', { count: String(offer.parts.length) })}
@@ -2723,7 +2750,7 @@ export function Ticket({
             expiryNotice !== null ||
             unsettled ||
             riskNotReviewed ||
-            (pointed !== null && short !== null) ||
+            noMargin ||
             tierWaits ||
             (needsTierConfirm && !tierTick.accepted) ||
             (needsLossConfirm && !lossAccepted) ||
@@ -2735,7 +2762,8 @@ export function Ticket({
               {priceNotice}
               {expiryNotice ? <p role="alert">{expiryNotice}</p> : null}
               {stated.sent ? null : pointedRisk}
-              {pointed && !stated.sent ? marginShort() : null}
+              {stated.sent ? null : marginShort()}
+              {marginUnread && !stated.sent ? <p role="alert">{t('Margin available unread')}</p> : null}
               {tierWaits ? <TierWaits venue={status.venue.displayName} /> : null}
               {needsTierConfirm && reviewTier && perp ? (
                 <VenueTierConfirm
@@ -3333,6 +3361,13 @@ function goToLeverage(symbol: string) {
   if (details) details.open = true;
   box.scrollIntoView({ block: 'center' });
   box.focus();
+}
+
+function goToMarketMargin(symbol: string) {
+  const panel = document.getElementById(marketMarginId(symbol));
+  if (!panel) return;
+  panel.scrollIntoView({ block: 'center' });
+  (panel.querySelector<HTMLElement>('input') ?? panel).focus({ preventScroll: true });
 }
 
 function Refusal({ id, code, review, children }: { id?: string; code: string | null; review: number; children: React.ReactNode }) {

@@ -21,6 +21,7 @@ const STATUS: VenueUp = {
   builder: null,
   test: true,
   routes: false,
+  walletReads: { baseUrl: 'https://api.hyperliquid-testnet.xyz', perpDexs: ['xyz'] },
 };
 
 const perp = (base: string, mark: string, lotSize: string): VenueMarket => ({
@@ -48,11 +49,19 @@ const perp = (base: string, mark: string, lotSize: string): VenueMarket => ({
   funding: { known: false },
   triggerSources: ['mark'],
 });
-const MARKETS = [perp('BTC', '90000', '0.001'), perp('ETH', '3000', '0.01'), { ...perp('SOL', '100', '0.1'), marginBalance: null }];
+const NVDA: VenueMarket = {
+  ...perp('xyz:NVDA', '180', '0.001'),
+  listedBy: { known: true, value: { kind: 'hip3', name: 'XYZ' } },
+  marginAccount: { known: true, value: { name: 'XYZ margin', collateralAsset: 'USDC', marginMode: 'isolated' } },
+};
+const MARKETS = [perp('BTC', '90000', '0.001'), perp('ETH', '3000', '0.01'), { ...perp('SOL', '100', '0.1'), marginBalance: null }, NVDA];
 
 const books: Record<string, { bid: string; ask: string }> = {};
 let held: unknown[] = [];
 let defaults = {};
+/** What the exchange says each market may open. A market that isn't here has no answer yet. */
+let rooms: Record<string, { margin: string; size: string }> = {};
+let desk: DeskParts | null = null;
 const preview = vi.fn();
 const bestPrices = vi.fn();
 const run = vi.fn();
@@ -79,6 +88,8 @@ beforeEach(() => {
   document.body.append(host);
   held = [];
   defaults = {};
+  rooms = {};
+  books['xyz:NVDA-PERP'] = { bid: '179', ask: '180' };
   books['BTC-PERP'] = { bid: '89990', ask: '90000' };
   books['ETH-PERP'] = { bid: '2999', ask: '3000' };
   books['SOL-PERP'] = { bid: '99', ask: '100' };
@@ -149,7 +160,9 @@ function show(symbol = 'BTC-PERP') {
           if (key === 'venue-gated-list')
             return read(MARKETS.map(({ symbol }) => ({ symbol, open: true, code: null, message: null, blockers: [] })));
           if (key.startsWith('best:')) return { data: bookRead(key.slice('best:'.length)), failure: null, reload: vi.fn() };
-          if (key.startsWith('lev:')) return read({ symbol: key.split(':')[2], leverageBps: 100000, marginMode: 'isolated' });
+          const room = key.startsWith('room:') ? rooms[key.slice(key.indexOf(':', 'room:'.length) + 1)] : undefined;
+          if (room) return read({ symbol, leverageBps: 100000, markPrice: '180', buy: room, sell: room });
+          if (key.startsWith('lev:')) return read({ symbol, leverageBps: 100000, marginMode: 'isolated' });
           return { data: null, failure: null, reload: vi.fn() };
         }}
       >
@@ -159,7 +172,7 @@ function show(symbol = 'BTC-PERP') {
               <VenueFuturesDesk
                 mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
                 symbol={symbol}
-                frame={(parts: DeskParts) => parts.ticket}
+                frame={(parts: DeskParts) => (desk = parts).ticket}
               />
             </TicketDefaultsProvider>
           </DeskViewProvider>
@@ -282,6 +295,68 @@ describe('the share keys and the margin line', () => {
     await type(price(), '90000');
     expect(shareKeys().map((key) => key.disabled)).toEqual([false, false, false, false, false]);
     expect(at('perps-ticket-available')!.textContent).toBe('Margin available 1,000 USDC');
+  });
+});
+
+describe('a market with a margin account of its own, NVDA (#16788)', () => {
+  const available = () => at('perps-ticket-available')!;
+  const short = () => at('venue-margin-short');
+  const reviewKey = () => [...at('venue-ticket')!.querySelectorAll('button')].find((b) => b.textContent === 'Review long')!;
+  const asksFor = async (amount: string) => {
+    show('xyz:NVDA-PERP');
+    await chooseMarketType();
+    await type(size(), amount);
+  };
+
+  // Catches: the main account's 1,000 shown as this market's margin while the exchange hasn't answered, so an order goes to the
+  // wallet that the exchange then refuses. Closing needs no margin, so it never waits; a market on the main account keeps its figure.
+  it('until the exchange answers, names no figure and lets no order open', async () => {
+    await asksFor('0.05');
+    expect(available().textContent).toBe('Margin available: the venue has not answered');
+    expect([reviewKey().disabled, reviewKey().getAttribute('aria-describedby')]).toEqual([true, available().id]);
+    await enterIn(size());
+    expect(preview).not.toHaveBeenCalled();
+    held = [{ ...recorded.positions[0]!, symbol: 'xyz:NVDA-PERP', side: 'short', size: '0.05', markPrice: '180', leverageBps: 100000 }];
+    show('xyz:NVDA-PERP');
+    expect(reviewKey().disabled).toBe(false);
+    await type(size(), '0.06');
+    expect(reviewKey().disabled).toBe(true);
+    held = [];
+    rooms['xyz:NVDA-PERP'] = { margin: '5', size: '0.277' };
+    show('xyz:NVDA-PERP');
+    expect([available().textContent, reviewKey().disabled]).toEqual(['Margin available 5 USDC', false]);
+    show('BTC-PERP');
+    await type(size(), '0.01');
+    expect([available().textContent, reviewKey().disabled]).toEqual(['Margin available 1,000 USDC', false]);
+  });
+
+  // Catches: "Add money", which fills the main account and leaves this market's own at nothing.
+  it('with nothing in it, says to move money there from the main account, and leads to where that is done', async () => {
+    rooms['xyz:NVDA-PERP'] = { margin: '0', size: '0' };
+    await asksFor('0.05');
+    expect(available().textContent).toBe('Margin available 0 USDC');
+    expect(short()!.textContent).toBe(
+      'Not enough margin for this order: it needs 0.90 USDC more. Money in your main account doesn’t count here: move it to this market’s own margin account first. Go to margin account',
+    );
+    expect(reviewKey().disabled).toBe(true);
+    await press('Go to margin account');
+    expect(document.activeElement).toBe(at('venue-market-margin'));
+    await type(size(), '100');
+    expect(short()!.textContent).toMatch(/needs 1,800\.00 USDC more\. Add money$/);
+  });
+
+  // Catches: the same order by a price picked on the book, a key or ⌘K, which open the review without the ticket's own button.
+  it('a review opened without the button waits too, and says why', async () => {
+    show('xyz:NVDA-PERP');
+    await act(async () => void desk!.toTicketOn(desk!.market)('buy', { price: '180', size: '0.05' }));
+    const confirm = () => [...review()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Open long')!;
+    expect([confirm().disabled, review()!.textContent!.includes('Margin available: the venue has not answered')]).toEqual([true, true]);
+    rooms['xyz:NVDA-PERP'] = { margin: '0', size: '0' };
+    show('xyz:NVDA-PERP');
+    expect([confirm().disabled, review()!.textContent!.includes('it needs 0.90 USDC more')]).toEqual([true, true]);
+    rooms['xyz:NVDA-PERP'] = { margin: '5', size: '0.277' };
+    show('xyz:NVDA-PERP');
+    expect(confirm().disabled).toBe(false);
   });
 });
 
