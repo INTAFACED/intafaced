@@ -67,23 +67,50 @@ export class MarkHub {
 
   receive(update: MarksUpdate, at: number): void {
     if (this.#subscriptions.size === 0) return;
-    if (update.whole) this.#latest.clear();
-    for (const [symbol, mark] of update.marks) this.#latest.set(symbol, mark);
     const whole = update.whole || this.#state !== 'live';
+    let changed: Map<string, string> | null = null;
+    if (update.whole) {
+      this.#latest.clear();
+      for (const [symbol, mark] of update.marks) this.#latest.set(symbol, mark);
+    } else if (!whole) {
+      for (const [symbol, mark] of update.marks) {
+        if (this.#latest.get(symbol) === mark) continue;
+        this.#latest.set(symbol, mark);
+        changed ??= new Map();
+        changed.set(symbol, mark);
+      }
+    } else {
+      for (const [symbol, mark] of update.marks) this.#latest.set(symbol, mark);
+    }
     this.#state = 'live';
     this.#at = at;
-    const frame = whole ? frameOf('snapshot', at, this.#latest) : frameOf('update', at, update.marks);
+    if (!whole && changed === null) {
+      let anyMissed = false;
+      for (const sub of this.#subscriptions) {
+        if (sub.missed > 0) {
+          anyMissed = true;
+          break;
+        }
+      }
+      if (!anyMissed) return;
+    }
+    const frame = whole ? frameOf('snapshot', at, this.#latest) : changed !== null ? frameOf('update', at, changed) : null;
     const { highWaterBytes, maxLagTicks } = this.#options;
     for (const sub of this.#subscriptions) {
       if (sub.sink.bufferedBytes > (highWaterBytes ?? 0)) {
-        sub.missed += 1;
-        if (sub.missed < (maxLagTicks ?? 1)) continue;
-        this.#leave(sub);
-        sub.sink.close(CLOSE_TRY_LATER, `slow consumer: outbound buffer over ${highWaterBytes} bytes for ${sub.missed} ticks`);
+        if (frame !== null) {
+          sub.missed += 1;
+          if (sub.missed >= (maxLagTicks ?? 1)) {
+            this.#leave(sub);
+            sub.sink.close(CLOSE_TRY_LATER, `slow consumer: outbound buffer over ${highWaterBytes} bytes for ${sub.missed} ticks`);
+          }
+        }
       } else if (sub.missed > 0) {
         sub.missed = 0;
         this.#sendState(sub);
-      } else this.#write(sub, frame);
+      } else if (frame !== null) {
+        this.#write(sub, frame);
+      }
     }
   }
 

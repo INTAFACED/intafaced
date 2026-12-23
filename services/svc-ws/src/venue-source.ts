@@ -114,14 +114,19 @@ export class VenueDepthSource implements DepthSource {
   }
 }
 
+export const VENUE_DIRECTORY_KEEP_MS = 30_000;
+// A market the list doesn't know may have been listed since: a forced read, at most once a second.
+export const VENUE_DIRECTORY_MISS_MS = 1_000;
+
 export class VenueOrEngineMarketDirectory implements MarketDirectory {
   readonly #bySymbol = new Map<string, string>();
   readonly #byId = new Map<string, string>();
   #venueOn = false;
+  #refreshedAt: number | null = null;
 
   constructor(
     private readonly engine: MarketDirectory,
-    private readonly options: VenueFeedOptions,
+    private readonly options: VenueFeedOptions & { readonly now?: () => number },
   ) {}
 
   idForSymbol(symbol: string): string | null {
@@ -141,34 +146,42 @@ export class VenueOrEngineMarketDirectory implements MarketDirectory {
   }
 
   async refresh(force = false): Promise<void> {
-    try {
-      const res = await probeVenue(this.options, '/api/v1/venue/market-states');
-      if (res.kind === 'door_off') {
-        this.#venueOn = false;
-        this.#bySymbol.clear();
-        this.#byId.clear();
-        await this.engine.refresh(force);
-        return;
-      }
-      if (res.kind === 'ok') {
-        const list = objOf(res.body.value)?.markets;
-        if (Array.isArray(list)) {
+    const now = (this.options.now ?? Date.now)();
+    const keepMs = force ? VENUE_DIRECTORY_MISS_MS : VENUE_DIRECTORY_KEEP_MS;
+    const venueFresh = this.#refreshedAt !== null && now - this.#refreshedAt < keepMs;
+    if (force && venueFresh) return;
+    if (!venueFresh) {
+      try {
+        const res = await probeVenue(this.options, '/api/v1/venue/market-states');
+        if (res.kind === 'door_off') {
+          this.#venueOn = false;
           this.#bySymbol.clear();
           this.#byId.clear();
-          for (const row of list) {
-            const m = objOf(row);
-            if (!m || typeof m.symbol !== 'string' || m.symbol === '') continue;
-            this.#bySymbol.set(m.symbol, m.symbol);
-            this.#byId.set(m.symbol, m.symbol);
-            if (typeof m.baseAsset === 'string' && typeof m.quoteAsset === 'string') {
-              this.#bySymbol.set(`${m.baseAsset}/${m.quoteAsset}`, m.symbol);
-            }
-          }
-          this.#venueOn = true;
+          this.#refreshedAt = now;
+          await this.engine.refresh(force);
+          return;
         }
+        if (res.kind === 'ok') {
+          const list = objOf(res.body.value)?.markets;
+          if (Array.isArray(list)) {
+            this.#bySymbol.clear();
+            this.#byId.clear();
+            for (const row of list) {
+              const m = objOf(row);
+              if (!m || typeof m.symbol !== 'string' || m.symbol === '') continue;
+              this.#bySymbol.set(m.symbol, m.symbol);
+              this.#byId.set(m.symbol, m.symbol);
+              if (typeof m.baseAsset === 'string' && typeof m.quoteAsset === 'string') {
+                this.#bySymbol.set(`${m.baseAsset}/${m.quoteAsset}`, m.symbol);
+              }
+            }
+            this.#venueOn = true;
+            this.#refreshedAt = now;
+          }
+        }
+      } catch (err) {
+        this.options.log?.warn({ err: String(err) }, 'ws: venue market directory refresh failed');
       }
-    } catch (err) {
-      this.options.log?.warn({ err: String(err) }, 'ws: venue market directory refresh failed');
     }
     try {
       await this.engine.refresh(force);

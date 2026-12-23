@@ -93,6 +93,12 @@ export function l1TypedData(connectionId: Hex, source: string = HL_TESTNET_SOURC
   return { domain: L1_DOMAIN, types: L1_TYPES, primaryType: 'Agent', message: { source, connectionId } };
 }
 
+export const createSubAccountAction = (name: string) => ({ type: 'createSubAccount', name }) as const;
+
+/** `usd` counts millionths of a US dollar. */
+export const subAccountTransferAction = (move: { readonly subAccountUser: string; readonly isDeposit: boolean; readonly usd: number }) =>
+  ({ type: 'subAccountTransfer', subAccountUser: move.subAccountUser, isDeposit: move.isDeposit, usd: move.usd }) as const;
+
 export type Eip712Field = { readonly name: string; readonly type: string };
 
 export const USER_SIGNED_TYPES = {

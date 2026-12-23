@@ -46,7 +46,7 @@ const rustCalls = (service: string): Map<string, string> | null => {
 
 const all = [
   ...DESK_IDS.flatMap((id) => allReads(DESKS[id]).map((read) => ({ desk: DESKS[id] as DeskSpec, read }))),
-  { desk: DESKS.pay as DeskSpec, read: PAY_TRANSFER_DETAIL },
+  { desk: DESKS.bank as DeskSpec, read: PAY_TRANSFER_DETAIL },
 ];
 
 describe('every desk is a real console module', () => {
@@ -99,13 +99,6 @@ describe('the desks cover what the product order asks for', () => {
     expect(BANK_CUSTOMER_ENTRIES.procedure).toBe(BANK_CUSTOMER_ENTRIES_CHECK.procedure);
     expect(BANK_CUSTOMER_ENTRIES.input).toBeUndefined();
   });
-  it('bank: the windowed reads state their window in the title and stay inside the service’s own limits', () => {
-    for (const read of allReads(DESKS.bank).filter((r) => r.windowDays !== undefined)) {
-      if (read.id === 'bank.card-counts') expect(read.title).toMatch(/all time/);
-      expect(read.title, read.id).toMatch(/last 30 days/);
-      expect(read.windowDays, read.id).toBeLessThanOrEqual(92);
-    }
-  });
   it('p2p: disputes (escalate is a row action, the ruling is shown as not offered), settlements and offers/trades', () => {
     expect(sections('p2p')).toEqual(expect.arrayContaining(['disputes', 'settlements', 'orders']));
     const disputes = DESKS.p2p.sections.find((s) => s.id === 'disputes')!;
@@ -120,81 +113,6 @@ describe('the desks cover what the product order asks for', () => {
       expect(['active', 'paused', 'closed', 'created', 'escrowed', 'fiat_sent', 'released', 'cancelled', 'disputed']).toContain(
         r.input?.status,
       );
-    }
-  });
-  it('pay: the health reads send the window svc-bank requires, and the titles say it', () => {
-    const health = allReads(DESKS.pay).filter((r) => r.procedure === 'ops.transferHealth');
-    expect(health.map((r) => r.id).sort()).toEqual(
-      ['pay.bills-24h', 'pay.bills-7d', 'pay.oneoff-24h', 'pay.oneoff-7d', 'pay.p2p-pointer', 'pay.standing-24h', 'pay.standing-7d'].sort(),
-    );
-    for (const r of health.filter((x) => x.id !== 'pay.p2p-pointer')) {
-      const hours = r.input?.windowHours;
-      expect(hours === 24 || hours === 168, r.id).toBe(true);
-      expect(r.title, r.id).toMatch(hours === 24 ? /last 24 hours/ : /last 7 days/);
-      expect(hours as number).toBeGreaterThanOrEqual(1);
-      expect(hours as number).toBeLessThanOrEqual(720);
-      expect(
-        r.columns.find((c) => c.key === 'asOf'),
-        r.id,
-      ).toMatchObject({ kind: 'time' });
-    }
-    const failed = allReads(DESKS.pay).find((r) => r.id === 'pay.failed-standing')!;
-    expect(failed.input).toEqual({ windowHours: 168, limit: 50 });
-    expect(failed.page).toBe(50);
-    expect(failed.rowAction).toBe('pay.transfer.detail');
-    expect(failed.forbiddenText).toMatch(/admin:compliance/);
-  });
-  it('pay: the lists that svc-bank pages by size ask for one, because it refuses a blank page size', () => {
-    for (const id of ['pay.bills-failed', 'pay.global-failed']) {
-      const r = allReads(DESKS.pay).find((x) => x.id === id)!;
-      expect(r.input).toEqual({ limit: 50 });
-      expect(r.page).toBe(50);
-    }
-  });
-  it('pay: the oldest-pending ages name the window they cover, and are shown as durations', () => {
-    for (const r of allReads(DESKS.pay).filter((x) => x.procedure === 'ops.transferHealth' && x.id !== 'pay.p2p-pointer')) {
-      const age = r.columns.find((c) => c.key.endsWith('oldestPendingAgeSeconds'))!;
-      expect(age.kind, r.id).toBe('seconds');
-      expect(age.label, r.id).toMatch(/in this window/);
-      expect(age.label, r.id).toMatch(/older ones are not counted/);
-      expect(age.label, r.id).not.toMatch(/a dash means none is (pending|reserved|waiting)\b/);
-    }
-  });
-  it('pay: lists with a page marker read it; lists without one never claim a full page means more exist', () => {
-    const reads = allReads(DESKS.pay).filter((r) => r.shape === 'list');
-    expect(reads.filter((r) => r.cursorKey).map((r) => r.id)).toEqual(['pay.failed-standing', 'pay.bills-failed']);
-    for (const r of reads) {
-      if (r.cursorKey) expect(r.cursorKey).toBe('nextCursor');
-      expect(r.note, r.id).not.toMatch(/when the page is full, more exist/);
-    }
-    expect(allReads(DESKS.pay).find((r) => r.id === 'pay.global-failed')!.note).toMatch(/exactly 50 are shown more may exist/);
-  });
-  it('pay: the bill reference is in the detail, not the table, and a code column does not promise the stored value', () => {
-    const bills = allReads(DESKS.pay).find((r) => r.id === 'pay.bills-failed')!;
-    expect(bills.columns.find((c) => c.key === 'reference')).toMatchObject({ detail: true });
-    for (const r of [allReads(DESKS.pay).find((x) => x.id === 'pay.failed-standing')!, PAY_TRANSFER_DETAIL]) {
-      expect(r.columns.find((c) => c.key === 'rejectionCode')!.label).not.toMatch(/as stored/);
-    }
-  });
-  it('pay: a one-off failure rate is a dash with its reason, and the P2P pointer is pinned to what svc-bank states', () => {
-    const oneOff = allReads(DESKS.pay).find((r) => r.id === 'pay.oneoff-24h')!;
-    expect(oneOff.columns.find((c) => c.key === 'oneOff.failureRate')).toMatchObject({ kind: 'text', nullable: true, alwaysNull: true });
-    expect(oneOff.columns.find((c) => c.key === 'oneOff.failureRateReason')).toMatchObject({ mustBe: 'failures_not_recorded' });
-    const p2p = allReads(DESKS.pay).find((r) => r.id === 'pay.p2p-pointer')!;
-    expect(p2p.columns.find((c) => c.key === 'p2p.available')).toMatchObject({ kind: 'bool', mustBe: false });
-    expect(p2p.columns.find((c) => c.key === 'p2p.reason')).toMatchObject({ mustBe: 'served_by_p2p_ops' });
-  });
-  it('pay: no action is offered, because svc-bank has none; each is switched off with the real reason and none says "yet" or "soon"', () => {
-    const sectionsOf = DESKS.pay.sections;
-    expect(sectionsOf.flatMap((s) => (s.sectionAction ? [s.sectionAction] : []))).toEqual(['pay.transfer.lookup']);
-    const disabled = sectionsOf.flatMap((s) => s.disabledActions);
-    expect(disabled.map((a) => a.id)).toEqual(['pay.standing-cancel', 'pay.execution-retry', 'pay.oneoff-reverse', 'pay.bill-refund']);
-    for (const text of sectionsOf.flatMap((s) => [
-      ...s.disabledActions.map((a) => a.reason),
-      ...s.unavailable.map((u) => u.reason),
-      s.intro,
-    ])) {
-      expect(text).not.toMatch(/\b(yet|soon|later|coming|todo)\b/i);
     }
   });
   it('a figure a service cannot give is never also a read: nothing is listed both ways', () => {

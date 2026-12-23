@@ -108,7 +108,8 @@ export function useKeepSizes({
   const all = useAtMarks(changes.length > 0 && positions ? positions : NO_POSITIONS);
   const equity = useAccountSummary(changes.length > 0 ? owner : null).data?.value.equity ?? null;
   /** The account value read here is the main account's. A market with a margin account of its own isn't in it. */
-  const oneAccount = unitOf(all, perps) !== null && !all.some((one) => marketOf(one.symbol)?.marginAccount?.known);
+  const apart = all.some((one) => marketOf(one.symbol)?.marginAccount?.known);
+  const oneAccount = !apart && unitOf(all, perps) !== null;
   const keepIn = (one: VenuePosition) => asks.find((ask) => ask.symbol === one.symbol)?.keep ?? one.size;
   const leverage = oneAccount ? { from: accountLeverage(all, equity), to: accountLeverage(all, equity, keepIn) } : { from: null, to: null };
   const leverageWords = leverage.from && leverage.to ? t('Leverage from to', { from: leverage.from, to: leverage.to }) : null;
@@ -271,7 +272,7 @@ export function useKeepSizes({
     const words = first && {
       symbol: nameOf(first.symbol),
       keep: shown(displayAmount(first.keep)),
-      of: shown(displayAmount(positionOf(first.symbol)?.size ?? '0')),
+      of: shown(displayAmount(positionOf(first.symbol)?.size ?? changeOf(first.symbol)!.of)),
     };
     return (
       <p className="pd-tabs-sum pd-stop-said" data-testid="keep-size-head">
@@ -286,15 +287,17 @@ export function useKeepSizes({
                 {asks.length > 1 ? t('Keep many', { count: asks.length }) : t(dec(first.keep) === 0n ? 'Close head' : 'Keep head', words)}
               </b>
             ) : null}
-            <span data-testid="keep-size-leverage">
-              {leverageWords ? (
-                <>
-                  {t('Leverage')} <b className="lt-num">{leverageWords}</b>
-                </>
-              ) : (
-                t(oneAccount ? 'Leverage unread' : 'Leverage apart')
-              )}
-            </span>
+            {review.stage === 'sending' ? null : (
+              <span data-testid="keep-size-leverage">
+                {leverageWords ? (
+                  <>
+                    {t('Leverage')} <b className="lt-num">{leverageWords}</b>
+                  </>
+                ) : (
+                  t(apart ? 'Leverage apart' : oneAccount ? 'Leverage unread' : 'Leverage mixed')
+                )}
+              </span>
+            )}
             {review.stage === 'sending' ? (
               <span role="status">{t('Sending')}</span>
             ) : review.stage === 'reading' ? (

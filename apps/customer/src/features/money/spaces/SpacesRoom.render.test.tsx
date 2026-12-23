@@ -93,7 +93,18 @@ describe('Spaces: moving money into and out of a named space', () => {
     expect(into).toEqual({ fromSpaceId: MAIN, toSpaceId: RESERVE, amount: '200', transferId: 'request-1' });
     expect(out).toEqual({ fromSpaceId: RESERVE, toSpaceId: MAIN, amount: '200', transferId: 'request-1' });
     expect(opened[0]!.validate!(into!)).toBeNull();
+    const amount = opened[0]!.fields![0]!.validate!;
+    expect([amount('0'), amount('-1'), amount('1e3')]).not.toContain(null);
+    expect(amount('200')).toBeNull();
     expect(opened[1]!.validate!(out!)).not.toBeNull();
+  });
+
+  // Catches: a locked space's money offered to the bank as a move; the lock is a plain date string, so no type holds it.
+  it('a locked space is refused for being locked, before anything is sent', () => {
+    spaces[1] = { ...spaces[1]!, balance: '500', lockedUntil: new Date(Date.now() + 86_400_000).toISOString() };
+    const opened = render(`?space=${RESERVE}`);
+    act(() => buttons(host.querySelector('[data-testid="money-selected-space"]')!, 'Move to Main')[0]!.click());
+    expect(opened[0]!.validate!(opened[0]!.input({ amount: '200' }, 'request-1'))).toContain('locked');
   });
 
   // Catches: the list row losing the moves or offering them on Main itself, a move from Main to Main that the bank refuses; the row's actions are free markup that no other test reads.

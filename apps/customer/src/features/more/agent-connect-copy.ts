@@ -52,6 +52,8 @@ const en = {
   openWallet: 'Connect a wallet',
   checking: 'Checking the terms with the venue…',
   stepUpWhy: 'Confirm it’s you to create this agent account.',
+  startsWithNoLimits:
+    'The account starts with no limits on your assistant’s orders: none on size, leverage or daily loss. Set them on this page when it is open.',
   stepUpCode: 'Authenticator code',
   stepUpCodeHint: 'The 6-digit code from your authenticator app.',
   stepUpCodeShort: 'Enter all 6 digits.',
@@ -71,6 +73,21 @@ const en = {
   rejectedNotEnded:
     'You rejected the signature, so nothing moved, but the opening account could not be ended just now ({message}). It is listed above as Opening.',
   notFinished: 'The agent account is not open: an action is waiting for your wallet. It is listed above as Opening.',
+  openingHeld: 'The agent account is not open, and nothing was signed or sent for its next step: {message}',
+  openingRefused: 'The venue refused it: {message} Nothing moved, and the agent account is not open.',
+  openingTitle: 'Still opening:',
+  openingWaits: 'It waits for your wallet to sign {step}.',
+  openingGoOn: 'Go on opening it',
+  openingCheck: 'Check again',
+  openingLeave: 'Give it up',
+  openingLeft: 'You gave up {name}. Nothing moved. You can create another agent account.',
+  openingLeftKept:
+    'You gave up {name}. Nothing moved. The venue keeps the empty sub-account it had opened for it, and your next agent account takes that one.',
+  linkWallet: 'Link this wallet',
+  'refused.trade.wallet_connection_none':
+    'This wallet is open in your browser, but it isn’t linked to your account. Link it first, then come back here.',
+  'refused.trade.wallet_connection_expired': 'This wallet’s link to your account has ended. Link it again first, then come back here.',
+  otherWallet: 'This agent account belongs to your wallet {owner}. Connect that one first.',
   walletFailed: 'Your wallet did not sign: {reason}. Nothing was sent.',
   created: 'Agent account open: balance {balance} {asset}, cap {cap} {asset}, as the venue reports it.',
 
@@ -168,6 +185,8 @@ const en = {
   moveBackHint: 'To your main venue account. Your wallet signs it; your assistant cannot.',
   moveBackSubmit: 'Move back',
   moveWaits: 'Nothing moved, and the move is waiting for your wallet: {why}.',
+  moveHeld: 'Nothing was signed or sent for this move: {message}',
+  moveRefused: 'The venue refused this move, so nothing moved.',
   moved: 'Moved. The agent account now holds {balance} {asset}, as the venue reports it.',
   newCap: 'Change the funding cap to ({asset})',
   newCapHint: 'At most the ceiling for agent accounts.',

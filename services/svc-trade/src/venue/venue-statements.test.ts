@@ -86,6 +86,32 @@ describe('composeVenueStatement (J-cex-spot-07 #5)', () => {
     expect(built).toMatchObject({ orders: 2, trades: myFills.length, movements: 2, liquidations: 0 });
   });
 
+  // Catches: the futures account's dollars called "USDC-PERP", the exchange's inner name, in the file a person downloads (#16951).
+  it("names the futures account's dollars USDC in a deposit, a withdrawal and its fee", async () => {
+    const w = world();
+    const futures = 'USDC-PERP';
+    w.sim.venue = { ...w.sim.venue, withdrawalAssets: { USDC: futures } };
+    w.sim.deposit(w.me.account, futures, a('50'), 'chain:statement:futures');
+    const out = await w.me.run({
+      kind: 'withdraw',
+      asset: withdrawalAssetOf(w.sim.venue, 'USDC'),
+      amount: a('10'),
+      destination: w.me.owner,
+      withdrawalKey: `withdraw:${w.me.owner}:f1`,
+    });
+    expect((await w.sim.withdrawal(w.me.account, out.prepared.nonce)).value?.asset).toBe(futures);
+
+    const { csv } = await composeVenueStatement(
+      { venue: w.sim, account: w.me.account, withdrawalNonces: [out.prepared.nonce] },
+      { from: new Date(T0 - 2 * HOUR), to: new Date(T0 + HOUR) },
+    );
+    const rows = parse(csv);
+    expect(rows.map((r) => [r.record, r.amount, r.asset, r.fee_asset])).toEqual([
+      ['deposit', '50', 'USDC', ''],
+      ['withdrawal', '10', 'USDC', 'USDC'],
+    ]);
+  });
+
   it('fails as incomplete where the venue keeps no order history, rather than leave orders out', async () => {
     const w = world();
     const venue = Object.assign(Object.create(Object.getPrototypeOf(w.sim)), w.sim, { orderHistory: undefined });

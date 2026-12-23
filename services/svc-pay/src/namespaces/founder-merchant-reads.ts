@@ -29,7 +29,6 @@ import { resolveWindow } from '../metrics/window.js';
 import { PayError, type PayService } from '../payment-service.js';
 import { merchantFeeView, MerchantStoredFeeError, type MerchantStarterFee } from '../starter-fee.js';
 import type { StoredPricingSnapshot } from '../control/snapshots.js';
-import { SubscriptionService } from '../subscriptions/subscription-service.js';
 
 function founderReadCaller(merchantId: string, founderUserId: string): MerchantCaller {
   return { merchantId, userId: founderUserId, role: 'owner', viaApiKey: false, interactive: true };
@@ -100,7 +99,6 @@ export function createFounderMerchantReads(deps: {
   const activity = new ActivityFeed(sql);
   const exports_ = new ExportService(sql, { disputes: deps.disputes ?? defaultDisputeCaseStore });
   const webhooks = new WebhookOps(sql);
-  const subscriptions = new SubscriptionService(sql);
 
   async function assertMerchant(merchantId: string): Promise<void> {
     const rows = await sql<Array<{ id: string }>>`SELECT id FROM pay.merchants WHERE id = ${merchantId}::uuid`;
@@ -304,33 +302,6 @@ export function createFounderMerchantReads(deps: {
               voidedAt: row.voidedAt,
               paidAt: row.paidAt,
               createdAt: row.createdAt,
-            })),
-            nextCursor: page.nextCursor,
-          };
-        }
-        case 'subscriptions': {
-          const page = await subscriptions.listSubscriptions(input.merchantId, {
-            limit,
-            cursor,
-            search: filters.search,
-            from: filters.from,
-            to: filters.to,
-            status: oneOf(filters.status, ['active', 'paused', 'cancelled', 'completed']),
-          });
-          return {
-            section: 'subscriptions',
-            items: page.items.map((row) => ({
-              id: row.id,
-              mandateId: row.mandateId,
-              merchantId: row.merchantId,
-              customerId: row.customerId,
-              status: row.status,
-              path: row.path,
-              nextRunAt: row.nextRunAt.toISOString(),
-              createdAt: row.createdAt.toISOString(),
-              cancelledAt: stamp(row.cancelledAt),
-              pausedAt: stamp(row.pausedAt),
-              stallReason: row.stallReason,
             })),
             nextCursor: page.nextCursor,
           };

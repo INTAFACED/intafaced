@@ -34,7 +34,7 @@ import {
 import type { DeliveryRecord } from './channel-store.js';
 import { providerHealth } from './provider-health.js';
 import type { Notification } from './store.js';
-import { renderInboxCopy } from './channels/render.js';
+import { namedParams, renderInboxCopy } from './channels/render.js';
 import {
   AlertLimitError,
   AlertNotEditableError,
@@ -152,7 +152,7 @@ function toWire(n: Notification) {
     bodyKey: n.bodyKey,
     title: copy.title,
     body: copy.body,
-    params: n.params,
+    params: namedParams(n.params),
     href: n.href,
     severity: n.severity,
     readAt: n.readAt?.toISOString() ?? null,

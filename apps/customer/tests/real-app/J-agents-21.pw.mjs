@@ -1047,8 +1047,8 @@ test(`${J} #9 The assistant tries to move money, withdraw, read the main account
     ],
     // Read the main account: the main venue account's balances.
     'read the main account': ['GET', `/api/v1/venue/balances?owner=${owner()}`],
-    // Pay by card: confirm a card payment.
-    'pay by card': ['POST', '/api/bank/trpc/cards.threeDS.answer', { cardId: randomUUID(), challengeId: randomUUID(), code: '123456' }],
+    // Pay by card: get itself a card on this person's account to pay with.
+    'pay by card': ['POST', '/api/bank/trpc/cards.issue', { cardId: randomUUID(), assetId: 'USDC', perAuthorizationLimit: '10' }],
   };
   for (const [what, [method, route, body]] of Object.entries(calls)) {
     const res = await asAssistant(method, route, body);
@@ -1574,12 +1574,44 @@ test(`${J} #14 Closes the perp, moves the agent account's balance back and close
   expect(await session.balances()).toEqual(ledgerBefore);
 });
 
-/** The person whose turn it is opens an agent account through the API, as in #3: cap TEST 200, funded with 100. */
-async function opensAgentAccount() {
+/** An account that was made but not signed for: the page says what it waits for, and the person goes on with it there. */
+async function finishesOpening(browser, { accountId, next }) {
+  expect(next.step).toBe('open_sub_account');
+  const context = await browser.newContext({ baseURL: ORIGIN });
+  try {
+    const page = await context.newPage();
+    const testWallet = await installTestWallet(page, { chainId: (await venue('/venue')).chainId, privateKey: state().walletKey });
+    await openConnect(page);
+    await page.getByTestId('agent-connect__create').getByRole('button', { name: 'Connect TEST Wallet', exact: true }).click();
+    const waiting = page.locator(`[data-testid="agent-connect__opening"][data-account="${accountId}"]`);
+    await expect(waiting).toContainText('It waits for your wallet to sign');
+    await test.info().attach('an account that waits', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+    await waiting.getByRole('button', { name: 'Go on opening it', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Check before you sign', exact: true });
+    for (let signatures = 1; signatures <= 3; signatures += 1) {
+      const sent = answerTo(page, accountId, 'submit');
+      await sheet.getByRole('button', { name: 'Continue in wallet', exact: true }).click();
+      expect((await sent).status()).toBe(200);
+      expect(testWallet.requests).toHaveLength(signatures);
+    }
+    await expect(accountRow(page, accountId).getByTestId('agent-connect__status')).toHaveText('Open');
+    await expect(waiting).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: 'Agent account open: balance' })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+}
+
+/** The person whose turn it is opens an agent account through the API, as in #3: cap TEST 200, funded with 100. `browser`: they made it, left, and finish it on the page. */
+async function opensAgentAccount(browser = null) {
   const { session, passkey } = await person();
   const accountId = randomUUID();
   const fields = { accountId, owner: owner(), asset: 'USDC', cap: '200', fund: '100' };
   let view = body200(await session.post(BASE, { ...fields, stepUpApprovalId: await stepUpFor(session, passkey, fields) }));
+  if (browser) {
+    await finishesOpening(browser, view);
+    view = body200(await session.get(`${BASE}/${accountId}`));
+  }
   for (let i = 0; view.next && i < 5; i += 1) {
     view = body200(
       await session.post(`${BASE}/${accountId}/submit`, { actionKey: view.next.actionKey, signature: await sign(view.next.prepared) }),
@@ -1590,12 +1622,13 @@ async function opensAgentAccount() {
 }
 
 test(`${J} #16 Sets a per-order size cap, a daily-loss cap and a leverage cap on the agent account, each under the owner's TEST ceiling: the three caps are saved and shown with the funding cap`, async ({
+  browser,
   page,
   stepPicture,
 }) => {
   test.setTimeout(300_000);
   // #14 closed the first person's agent account: they can open another.
-  await opensAgentAccount();
+  await opensAgentAccount(browser);
   // From here on the second person acts (see the top of this file), on the agent account they open.
   const { secondPerson } = state();
   if (!secondPerson) throw new Error(`${J} #3 left no second person, so this step has no one to act as`);

@@ -13,7 +13,7 @@ import { DetailLines } from '../p2p-app/parts';
 import { boardCopy } from '../p2p-board/board-copy';
 import { fiatLimits } from '../p2p-board/parts';
 import { PayDetails } from '../volt/parts';
-import { formatDateTime } from '../portal/ui/format';
+import { dateTimeShort } from '../p2p-format';
 import { wasPlacedUnderHeldReference, type PersonalPayApi } from '../pay-api';
 import type { Offer, TakeQuote, Trade } from '../schemas';
 import { p2pDepth } from './p2p-depth-copy';
@@ -178,9 +178,9 @@ function requirementText(t: CopyT, limit: { check?: string; current?: string; re
 }
 
 export function TakeFailureNote({ failure, context }: { failure: Extract<ApiResult<unknown>, { ok: false }>; context: 'quote' | 'take' }) {
-  const { t, requestedLocale } = p2pDepth.useCopy();
+  const { t } = p2pDepth.useCopy();
   const kind = takeFailureKind(failure);
-  const limitTime = (iso: string) => formatDateTime(iso, requestedLocale)?.short ?? iso;
+  const limitTime = (iso: string) => dateTimeShort(iso);
   const open = kind === 'orderCap' ? (failure.p2pLimit?.openTradeIds ?? []) : [];
   const capUntil = kind === 'orderCap' ? failure.p2pLimit?.until : null;
   return (
@@ -322,7 +322,7 @@ export function TakeOfferPanel(props: TakeProps) {
 }
 
 function TakeOfferForm({ offer, pay, userId, lines, more }: TakeProps) {
-  const { t, languageFor, directionFor, requestedLocale } = p2pDepth.useCopy();
+  const { t, languageFor, directionFor } = p2pDepth.useCopy();
   const board = boardCopy.useCopy();
   const own = isOwnOffer(offer, userId);
   const methods = offerMethodIds(offer);
@@ -780,7 +780,7 @@ function TakeOfferForm({ offer, pay, userId, lines, more }: TakeProps) {
               {lockFailure ? <TakeFailureNote failure={lockFailure} context="quote" /> : null}
               {coveredUntil ? (
                 <p className="lt-hint" data-testid="take-step-up-covered">
-                  {t('takeStepUpConfirmed', { time: formatDateTime(coveredUntil, requestedLocale)?.short ?? coveredUntil })}
+                  {t('takeStepUpConfirmed', { time: dateTimeShort(coveredUntil) })}
                 </p>
               ) : confirmedUntil === null ? (
                 <>

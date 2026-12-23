@@ -652,6 +652,21 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     expect(await positions()).toEqual([]);
   });
 
+  // Catches: a run told that the exchange refused an order our own service never sent (#16862).
+  it('says an order that expired before it was sent was not sent, and never that the venue refused it', async () => {
+    let v = await runs.start(person, {}, terms({ cap: '200' }), 'DE');
+    v = await runs.submit(person, v.runId, v.next!.actionKey, await sign(v.next!.prepared));
+    const submit = door.submit.bind(door);
+    vi.spyOn(door, 'submit').mockImplementationOnce((...args) => {
+      clock += 60_000;
+      return submit(...args);
+    });
+    const order = { seq: 1, side: 'buy', type: 'limit', symbol: 'BTC-PERP', size: '0.0025', price: '60000' };
+    const late = await refused(runs.manualOrder(person, v.runId, order));
+    expect(late).toMatchObject({ code: 'quant.order_rejected', detail: { venueCode: 'never_sent' } });
+    expect(late.message).toMatch(/^the order was not sent: /);
+  });
+
   it('#12651: after a restart, a live run counts a stored signed order with no definite answer against its cap', async () => {
     let v = await runs.start(person, {}, terms({ cap: '200' }), 'DE');
     v = await runs.submit(person, v.runId, v.next!.actionKey, await sign(v.next!.prepared));

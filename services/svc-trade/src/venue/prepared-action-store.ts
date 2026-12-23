@@ -618,6 +618,8 @@ interface MarketTaking {
   readonly until: Date | null;
 }
 
+const STORED_ACTION_COLUMNS = `user_id, business_key, created_at, prepared, signature, GREATEST(signed_at, submitted_at) AS sent_at, last_outcome, builder_fee_bases, guard, reviewed_at`;
+
 export class SqlPreparedActionStore implements PreparedActionStore {
   constructor(private readonly sql: Sql) {}
 
@@ -643,8 +645,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
 
   async find(userId: string, businessKey: string) {
     const rows = await this.sql<Row[]>`
-      SELECT user_id, business_key, created_at, prepared, signature, GREATEST(signed_at, submitted_at) AS sent_at, last_outcome,
-        builder_fee_bases, guard, reviewed_at
+      SELECT ${this.sql.unsafe(STORED_ACTION_COLUMNS)}
       FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND business_key = ${businessKey}`;
     return rows[0] ? fromRow(rows[0]) : null;
@@ -659,10 +660,12 @@ export class SqlPreparedActionStore implements PreparedActionStore {
   ) {
     const json = encodeVenueWire(prepared) as Parameters<Sql['json']>[0];
     const bases = builderFeeBases ? Object.fromEntries(Object.entries(builderFeeBases).map(([k, v]) => [k, formatAmount(v)])) : null;
-    await this.sql`
+    const inserted = await this.sql<Row[]>`
       INSERT INTO trade.user_venue_actions (user_id, business_key, venue_id, kind, prepared, digest, created_at, builder_fee_bases, guard, reviewed_at)
       VALUES (${userId}, ${businessKey}, ${prepared.venueId}, ${prepared.intent.kind}, ${this.sql.json(json)}::jsonb, ${prepared.digest}, ${at}, ${bases && this.sql.json(bases)}::jsonb, ${guard && this.sql.json(guard)}::jsonb, ${reviewedAt})
-      ON CONFLICT (user_id, business_key) DO NOTHING`;
+      ON CONFLICT (user_id, business_key) DO NOTHING
+      RETURNING ${this.sql.unsafe(STORED_ACTION_COLUMNS)}`;
+    if (inserted[0]) return fromRow(inserted[0]);
     const stored = await this.find(userId, businessKey);
     if (!stored) throw new Error(`the prepared venue action under ${businessKey} was not stored`);
     return stored;
@@ -722,6 +725,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
 
   async signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date, claim: MarketClaim | null = null) {
     const json = encodeVenueWire(signature) as Parameters<Sql['json']>[0];
+    const updated: { row: Row | null } = { row: null };
     const sign = async (tx: TransactionSql) => {
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.same_order:${userId}`}, 0))`;
       await claimRow(tx, {
@@ -732,14 +736,17 @@ export class SqlPreparedActionStore implements PreparedActionStore {
           if (!unsigned) return;
           const mine = fromRow(unsigned);
           if (mine.reviewedAt) assertNotSentAlready(mine, await this.signedAfter(locked, userId, mine.reviewedAt));
-          await locked`
+          const rows = await locked<Row[]>`
             UPDATE trade.user_venue_actions SET signature = ${this.sql.json(json)}::jsonb, signed_at = ${at}
-            WHERE user_id = ${userId} AND business_key = ${businessKey}`;
+            WHERE user_id = ${userId} AND business_key = ${businessKey}
+            RETURNING ${this.sql.unsafe(STORED_ACTION_COLUMNS)}`;
+          updated.row = rows[0] ?? null;
         },
       });
     };
     if (claim) await this.onMarkets({ claim, at, until: null }, sign);
     else await this.sql.begin('isolation level read committed', sign);
+    if (updated.row) return fromRow(updated.row);
     const stored = await this.find(userId, businessKey);
     if (!stored) throw new Error(`no prepared venue action under ${businessKey}`);
     return stored;
@@ -747,12 +754,14 @@ export class SqlPreparedActionStore implements PreparedActionStore {
 
   async recordOutcome(userId: string, businessKey: string, outcome: VenueSubmitOutcome, at: Date) {
     const json = encodeVenueWire(outcome) as Parameters<Sql['json']>[0];
-    await this.sql`
+    const updated = await this.sql<Array<{ last_outcome: unknown }>>`
       UPDATE trade.user_venue_actions SET last_outcome = ${this.sql.json(json)}::jsonb, submitted_at = ${at}
       WHERE user_id = ${userId} AND business_key = ${businessKey}
         AND (last_outcome IS NULL OR last_outcome->>'definite' IS DISTINCT FROM 'true'
-          OR (${outcome.definite} AND last_outcome->>'accepted' IS DISTINCT FROM 'true'))`;
+          OR (${outcome.definite} AND last_outcome->>'accepted' IS DISTINCT FROM 'true'))
+      RETURNING last_outcome`;
     if (outcome.definite) await this.releaseMarkets({ userId, businessKey });
+    if (updated[0]?.last_outcome) return decodeVenueWire<VenueSubmitOutcome>(updated[0].last_outcome);
     const stored = await this.find(userId, businessKey);
     if (!stored?.lastOutcome) throw new Error(`no prepared venue action under ${businessKey}`);
     return stored.lastOutcome;

@@ -45,6 +45,7 @@ import {
   type UserVenuePosition,
   type UserVenueScheduledCancel,
   type UserVenueSubAccount,
+  type UserVenueSubAccountOpening,
   type UserVenueSubAccountReads,
   type UserVenueTransfer,
   type UserVenueWithdrawal,
@@ -1176,6 +1177,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   async subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>> {
     this.of(account);
     return this.asOf([]);
+  }
+
+  async subAccountOpening(account: UserVenueAccount): Promise<AsOf<UserVenueSubAccountOpening>> {
+    this.of(account);
+    return this.asOf({ volumeRule: null });
   }
 
   async transfer(account: UserVenueAccount, _nonce: string): Promise<AsOf<UserVenueTransfer | null>> {

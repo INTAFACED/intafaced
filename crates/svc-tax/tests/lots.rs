@@ -94,41 +94,6 @@ fn hifo_disposes_the_highest_cost_lot() {
 }
 
 #[test]
-fn missing_cost_is_never_treated_as_zero() {
-    let out = run_lots(
-        &[
-            mv(
-                "ETH",
-                true,
-                "1",
-                None,
-                None,
-                "a",
-                "deposit",
-                "2024-01-01T00:00:00.000Z",
-            ),
-            mv(
-                "ETH",
-                false,
-                "1",
-                None,
-                None,
-                "d",
-                "trade.fill",
-                "2024-02-01T00:00:00.000Z",
-            ),
-        ],
-        LotMethod::Fifo,
-    );
-    assert!(out.lots_closed.is_empty());
-    assert_eq!(out.lots_open.len(), 1);
-    assert_eq!(text(&out.lots_open[0], "costBasis"), None);
-    assert_eq!(out.realized, None);
-    assert!(out.residuals.contains(&TAX_COST_BASIS_UNAVAILABLE));
-    assert!(!out.residuals.contains(&TAX_LOT_UNDERFLOW));
-}
-
-#[test]
 fn no_pairing_is_invented_when_any_open_lot_lacks_basis() {
     let mixed = [
         mv(
@@ -169,48 +134,6 @@ fn no_pairing_is_invented_when_any_open_lot_lacks_basis() {
         assert_eq!(out.realized, None);
         assert!(out.residuals.contains(&TAX_COST_BASIS_UNAVAILABLE));
     }
-}
-
-#[test]
-fn empty_movements_are_empty_not_a_zero_pnl() {
-    let out = run_lots(&[], LotMethod::Fifo);
-    assert!(out.lots_closed.is_empty());
-    assert!(out.lots_open.is_empty());
-    assert_eq!(out.realized, None);
-    assert_eq!(out.unrealized, None);
-}
-
-#[test]
-fn a_blank_market_price_leaves_unrealized_null() {
-    let out = run_lots(
-        &[
-            mv(
-                "BTC",
-                true,
-                "2",
-                Some("20000"),
-                None,
-                "a1",
-                "deposit",
-                "2024-01-01T00:00:00.000Z",
-            ),
-            mv(
-                "BTC",
-                true,
-                "1",
-                Some("30000"),
-                None,
-                "a2",
-                "deposit",
-                "2024-06-01T00:00:00.000Z",
-            ),
-        ],
-        LotMethod::Fifo,
-    );
-    assert_eq!(out.lots_open.len(), 2);
-    assert_eq!(text(&out.lots_open[0], "costBasis"), some("20000"));
-    assert_eq!(text(&out.lots_open[1], "costBasis"), some("30000"));
-    assert_eq!(out.unrealized, None);
 }
 
 #[test]

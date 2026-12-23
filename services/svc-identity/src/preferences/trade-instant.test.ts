@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Sql } from 'postgres';
 import type { Context } from '@intafaced/contracts';
-import { TRADE_INSTANT_AGREEMENT, tradeInstantRequestId } from '@intafaced/contracts/trade-instant-preferences';
+import {
+  PERP_ONE_CLICK_AGREEMENT,
+  TRADE_INSTANT_AGREEMENT,
+  perpOneClickRequestId,
+  tradeInstantRequestId,
+} from '@intafaced/contracts/trade-instant-preferences';
 import { setPreferences } from './preferences.js';
-import { TRADE_INSTANT_NAMESPACE, parseTradeInstant } from './trade-instant.js';
+import { TRADE_INSTANT_NAMESPACE, parsePerpOneClick, parseTradeInstant } from './trade-instant.js';
 
 const context = { principal: { userId: 'U-1' }, service: null } as Context;
 const noDatabase = new Proxy(() => undefined, {
@@ -54,5 +59,16 @@ describe('trade.instant value (J-charts-desk-14 #6)', () => {
     expect(tradeInstantRequestId('U-1', 3, on)).toBe(tradeInstantRequestId('u-1', 3, on));
     expect(tradeInstantRequestId('U-1', 4, off)).toBe('trade-instant:u-1:4:off');
     expect(tradeInstantRequestId('U-1', 3, on).length).toBeLessThanOrEqual(200);
+  });
+
+  // Catches: spot's switch, which was agreed to in other words, turning one-click trading on for perpetuals too, or the reverse.
+  it('one desk’s agreement never switches the other desk on, and their writes never share a name', () => {
+    const spot = { on: true as const, agreement: TRADE_INSTANT_AGREEMENT, agreedAt: AT };
+    const perpetual = { on: true as const, agreement: PERP_ONE_CLICK_AGREEMENT, agreedAt: AT };
+    expect(parsePerpOneClick(perpetual)).toEqual(perpetual);
+    expect(() => parsePerpOneClick(spot)).toThrow('identity.preferences_value_invalid');
+    expect(() => parseTradeInstant(perpetual)).toThrow('identity.preferences_value_invalid');
+    const off = { on: false as const, agreement: null, agreedAt: null };
+    expect(perpOneClickRequestId('U-1', 0, off)).not.toBe(tradeInstantRequestId('U-1', 0, off));
   });
 });

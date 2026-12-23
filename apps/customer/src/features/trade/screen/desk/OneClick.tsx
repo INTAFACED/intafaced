@@ -7,7 +7,7 @@ import { useDeskApi } from './data';
 import { Button, Checkbox, Switch } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPrice } from '../../../../data';
-import type { InstantState, InstantWrite } from './instant';
+import { useInstantSwitch, type InstantControl } from './use-instant-switch';
 import type { FlowMarket } from './order-flow';
 import { flowCopy } from './order-flow-copy';
 import { placesOf } from './text';
@@ -17,44 +17,12 @@ import { useBalance, useDeskView } from '../futures/desk-view';
 
 type Zone = Preferences['timeZone'];
 
-export interface InstantControl {
-  state: InstantState;
-  on: boolean;
-  turnOn: (agreedAt: Date) => Promise<InstantWrite>;
-  turnOff: () => Promise<InstantWrite>;
-}
-
 function InstantSwitch({ instant, zone }: { instant: InstantControl; zone: Zone }) {
   const { t } = flowCopy.useCopy();
-  const [asking, setAsking] = useState(false);
   const [agreed, setAgreed] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const { asking, saving, note, press, accept, keepOff } = useInstantSwitch(instant);
   const ready = instant.state.status === 'ready';
   const agreedAt = instant.state.status === 'ready' && instant.state.value.on ? instant.state.value.agreedAt : null;
-
-  const outcome = (written: InstantWrite) =>
-    written === 'saved' ? null : written === 'unknown' ? t('Instant unknown') : t('Instant not saved');
-
-  const press = async () => {
-    setNote(null);
-    if (!instant.on) {
-      setAgreed(false);
-      setAsking(true);
-      return;
-    }
-    setSaving(true);
-    setNote(outcome(await instant.turnOff()));
-    setSaving(false);
-  };
-  const accept = async () => {
-    if (!agreed) return;
-    setSaving(true);
-    const written = await instant.turnOn(new Date());
-    setSaving(false);
-    setAsking(false);
-    setNote(outcome(written));
-  };
 
   let status: string;
   if (instant.state.status === 'signed-out') status = t('Instant signed out');
@@ -67,7 +35,10 @@ function InstantSwitch({ instant, zone }: { instant: InstantControl; zone: Zone 
     <div className="of-instant">
       <Switch
         checked={instant.on}
-        onChange={() => void press()}
+        onChange={() => {
+          setAgreed(false);
+          press();
+        }}
         label={t('Instant placement')}
         data-testid="of-instant"
         data-on={instant.on ? 'true' : 'false'}
@@ -91,15 +62,13 @@ function InstantSwitch({ instant, zone }: { instant: InstantControl; zone: Zone 
           title={t('Instant summary title')}
           description={t('Instant summary intro')}
           testId="of-instant-summary"
-          onClose={() => {
-            if (!saving) setAsking(false);
-          }}
+          onClose={keepOff}
           footer={
             <>
-              <Button tone="secondary" size="md" disabled={saving} onClick={() => setAsking(false)}>
+              <Button tone="secondary" size="md" disabled={saving} onClick={keepOff}>
                 {t('Instant keep off')}
               </Button>
-              <Button busy={saving} tone="primary" size="md" disabled={!agreed} onClick={() => void accept()}>
+              <Button busy={saving} tone="primary" size="md" disabled={!agreed} onClick={accept}>
                 {t('Instant turn on')}
               </Button>
             </>

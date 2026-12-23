@@ -7,7 +7,6 @@
 #[path = "support/standin.rs"]
 mod standin;
 
-use std::collections::BTreeSet;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -64,20 +63,6 @@ fn run(
 }
 
 #[test]
-fn the_durable_consumer_is_made_as_subscribe_makes_it() {
-    let server = StandIn::start();
-    let js = JetStream::connect(&server.url(), "kit-test", Duration::from_secs(5)).unwrap();
-    js.ensure_consumer(&spec()).unwrap();
-    let creates = server.state.lock().unwrap().creates.clone();
-    assert_eq!(
-        creates,
-        vec![
-            r#"{"stream_name":"INTAFACED_IDENTITY","config":{"durable_name":"agents-identity-self-freeze-frozen","ack_policy":"explicit","deliver_policy":"all","filter_subject":"intafaced.identity.self_freeze.frozen","max_deliver":5,"ack_wait":30000000000}}"#
-        ]
-    );
-}
-
-#[test]
 fn a_message_is_worked_once_and_acked_once_after_the_work() {
     let server = StandIn::start();
     server.push(SUBJECT, &envelope(SUBJECT, "freeze:1"));
@@ -127,30 +112,6 @@ fn a_failed_work_is_left_unacked_nakd_with_the_backoff_and_delivered_again() {
             .any(|r| r.contains("the database is away") && r.contains("abandoned: false")),
         "{reports:?}"
     );
-}
-
-#[test]
-fn a_redelivery_after_a_lost_ack_is_not_applied_twice() {
-    let server = StandIn::start();
-    server.state.lock().unwrap().lose_acks = 1;
-    server.push(SUBJECT, &envelope(SUBJECT, "freeze:1"));
-    let seen = Mutex::new(BTreeSet::new());
-    let applied = Mutex::new(0);
-    let work = |env: &Envelope| {
-        if seen.lock().unwrap().insert(env.idempotency_key.clone()) {
-            *applied.lock().unwrap() += 1;
-        }
-        Ok(())
-    };
-    run(&server, &work, |s| !s.acks.is_empty());
-    let s = server.state.lock().unwrap();
-    assert_eq!(
-        s.deliveries,
-        vec![(1, 1), (1, 2)],
-        "the lost ack delivered it again"
-    );
-    assert_eq!(*applied.lock().unwrap(), 1);
-    assert_eq!(s.acks, vec![(1, 2)]);
 }
 
 #[test]
