@@ -1,4 +1,4 @@
-import { createSessionController, createSessionRefresher, type RefreshOutcome } from './session-restore';
+import { createSessionController, createSessionRefresher, type RefreshOutcome, type Session } from './session-restore';
 
 const refresher = createSessionRefresher();
 let listed: string | null = null;
@@ -19,6 +19,12 @@ export const pageSession = createSessionController({
 export function mayOpenNext(): boolean {
   const { session } = pageSession.getState();
   return session !== null && session.userId === listed;
+}
+
+/** Signs in with what a step of the door brought. The same answer says which front this person gets. */
+export function arrive(session: Session): void {
+  note({ kind: 'session', session });
+  pageSession.commit(session);
 }
 
 /** Signs this browser out in every tab. */

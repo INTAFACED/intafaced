@@ -3,28 +3,15 @@ import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
-import { createStepUpCheck } from '@intafaced/contracts/step-up-check';
 import { buildEdgeContext } from './edge-context.js';
 import { JetStreamEventBus } from '@intafaced/events';
-import { formatAmount } from '@intafaced/ledger-client';
 import { env } from './env.js';
-import { TokenError, TokenService } from './token-service.js';
+import { TokenService } from './token-service.js';
 import { createLedgerClient } from './ledger-client.js';
 import { createIdentityApprovalClient, unwiredApprovalConsumer } from './action-approval-consume.js';
-import { createIdentityVoteSignatures } from './vote-signature.js';
 import { createTokenRouter, type TokenRouter } from './router.js';
-import { LaunchService } from './launch/launch-service.js';
-import { createParticipantClient, unwiredParticipants } from './launch/eligibility.js';
 import { registerInternalStake } from './internal-stake.js';
-import { registerInternalEmissions } from './internal-emissions.js';
-import { registerInternalYield } from './internal-yield.js';
-import { registerInternalBuyback } from './internal-buyback.js';
-import { defaultEmissionsTickMs, requireEmissionsTickMsForAutoTick } from './emissions-tick.js';
 import { tokenReadyHonesty } from './ready-honesty.js';
-import { readYieldDistributionCronHours, runYieldWindow } from './yield-job.js';
-import { buybackJobSet, runBuybackWindow } from './buyback-job.js';
-import { BUYBACK_PLACE_PUBLISHED, createTradeIocMarketBuy } from './buyback-trade-client.js';
-import { readGovernanceParams } from './governance-close.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 registerProcessHooks(
@@ -58,82 +45,13 @@ const s2s = s2sFromEnv(env, 'svc-token');
 const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
 const ledger = createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, s2sKey);
 
-const governanceBps = readGovernanceParams({
-  TOKEN_GOVERNANCE_QUORUM_BPS: env.TOKEN_GOVERNANCE_QUORUM_BPS,
-  TOKEN_GOVERNANCE_THRESHOLD_BPS: env.TOKEN_GOVERNANCE_THRESHOLD_BPS,
-});
-
-const voteSignatures = env.IDENTITY_URL
-  ? createIdentityVoteSignatures(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, globalThis.fetch, s2sKey)
-  : undefined;
-
-const token = new TokenService(sql, ledger, bus, {
-  ...(voteSignatures ? { voteSignatures } : {}),
-  assetId: env.TOKEN_ASSET_ID,
-  loadParamsFromDb: true,
-  governanceQuorumBps: governanceBps.quorumBps,
-  governanceThresholdBps: governanceBps.thresholdBps,
-  emissionEpochMs: env.EMISSIONS_EPOCH_MS,
-  voteRule: env.TOKEN_VOTE_RULE,
-});
-
-const yieldJob = {
-  yieldJobEnabled: env.YIELD_JOB_ENABLED,
-  yieldDistributionCronHours: readYieldDistributionCronHours(env.YIELD_DISTRIBUTION_CRON_HOURS),
-  assetId: env.TOKEN_ASSET_ID,
-  ledger,
-  distributeRevenue: (input: Parameters<typeof token.distributeRevenue>[0]) => token.distributeRevenue(input),
-  claimedSources: (windowId: string) => token.claimedYieldSources(windowId),
-};
-
-const buybackJob = {
-  buybackJobEnabled: env.BUYBACK_JOB_ENABLED,
-  assetId: env.TOKEN_ASSET_ID,
-  quoteAssetId: env.BUYBACK_QUOTE_ASSET,
-  ledger,
-  buybackParams: () => token.buybackParams(),
-  placeIocMarketBuy: createTradeIocMarketBuy({
-    tradeUrl: env.TRADE_URL,
-    symbol: env.BUYBACK_SYMBOL,
-    internalSecret: env.INTERNAL_SERVICE_SECRET,
-  }),
-  settleBuyback: (input: Parameters<typeof token.settleBuybackFill>[0]) => token.settleBuybackFill(input),
-};
+const token = new TokenService(sql, ledger, bus, { assetId: env.TOKEN_ASSET_ID });
 
 const actionApprovals = env.IDENTITY_URL
   ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
   : unwiredApprovalConsumer();
 
-const stepUp = createStepUpCheck({ service: 'svc-token', approvals: env.IDENTITY_URL ? actionApprovals : null });
-
-export const appRouter = createTokenRouter(token, {
-  emissionsEnabled: env.EMISSIONS_ENABLED,
-  runYieldWindow: (input) => runYieldWindow(yieldJob, input),
-  runBuybackWindow: (input) => runBuybackWindow(buybackJob, input),
-  buybackJobSet: buybackJobSet({
-    enabled: env.BUYBACK_JOB_ENABLED,
-    quoteAssetId: env.BUYBACK_QUOTE_ASSET,
-    symbol: env.BUYBACK_SYMBOL,
-    internalSecret: env.INTERNAL_SERVICE_SECRET,
-    placePublished: BUYBACK_PLACE_PUBLISHED,
-  }),
-  approvals: actionApprovals,
-  stepUp,
-  launch: {
-    service: new LaunchService(sql),
-    participants: env.IDENTITY_URL
-      ? createParticipantClient(
-          env.IDENTITY_URL,
-          env.INTERNAL_SERVICE_SECRET,
-          s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
-        )
-      : unwiredParticipants(),
-    eligibilityEnv: () => ({
-      TOKEN_LAUNCH_MIN_KYC_TIER: env.TOKEN_LAUNCH_MIN_KYC_TIER,
-      TOKEN_LAUNCH_RESTRICTED_REGIONS: env.TOKEN_LAUNCH_RESTRICTED_REGIONS,
-    }),
-  },
-});
+export const appRouter = createTokenRouter(token, { approvals: actionApprovals });
 export type AppRouter = typeof appRouter;
 
 const doorS2s = s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined;
@@ -145,15 +63,7 @@ retainRawBody(app);
 const bodyBind = env.INTERNAL_SERVICE_BODY_BIND;
 
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
-app.get('/ready', async () =>
-  tokenReadyHonesty({
-    ledgerUrl: env.LEDGER_URL,
-    emissionsEnabled: env.EMISSIONS_ENABLED,
-    emissionsAutoTick: env.EMISSIONS_AUTO_TICK,
-    yieldJobEnabled: env.YIELD_JOB_ENABLED,
-    buybackJobEnabled: env.BUYBACK_JOB_ENABLED,
-  }),
-);
+app.get('/ready', async () => tokenReadyHonesty(env.LEDGER_URL));
 
 registerInternalStake(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -162,70 +72,6 @@ registerInternalStake(app, {
   bodyBind,
   installRawBody: false,
 });
-
-registerInternalEmissions(app, {
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  emissionsEnabled: env.EMISSIONS_ENABLED,
-  mintNextEpoch: () => token.mintNextEpoch(),
-  bodyBind: 'require',
-  installRawBody: false,
-});
-
-registerInternalYield(app, {
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  yieldJobEnabled: env.YIELD_JOB_ENABLED,
-  runWindow: (input) => runYieldWindow(yieldJob, input),
-  bodyBind: 'require',
-  installRawBody: false,
-});
-
-registerInternalBuyback(app, {
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  buybackJobEnabled: env.BUYBACK_JOB_ENABLED,
-  runWindow: (input) => runBuybackWindow(buybackJob, input),
-  bodyBind: 'require',
-  installRawBody: false,
-});
-
-let minting = false;
-
-async function emissionsTick(): Promise<void> {
-  if (!env.EMISSIONS_ENABLED) return;
-  if (minting) return;
-  minting = true;
-  try {
-    const result = await token.mintNextEpoch();
-    app.log.info({ epoch: result.epoch, minted: formatAmount(result.minted) }, 'emission epoch minted (auto-tick)');
-  } catch (err) {
-    if (err instanceof TokenError && err.code === 'token.epoch_too_early') {
-      if (err.retryAfterMs !== undefined && err.retryAfterMs > env.EMISSIONS_EPOCH_MS) {
-        app.log.warn(
-          { retryAfterMs: err.retryAfterMs, epochMs: env.EMISSIONS_EPOCH_MS },
-          'emission auto-tick: gate wait exceeds one epoch (clock step or future-dated epoch row?)',
-        );
-      } else {
-        app.log.debug({ retryAfterMs: err.retryAfterMs }, 'emission auto-tick: next epoch not due yet');
-      }
-    } else {
-      app.log.error({ err }, 'emission auto-tick failed');
-    }
-  } finally {
-    minting = false;
-  }
-}
-
-let emissionsTimer: ReturnType<typeof setInterval> | undefined;
-if (env.EMISSIONS_AUTO_TICK) {
-  const emissionsTickMs = requireEmissionsTickMsForAutoTick(true, env.EMISSIONS_TICK_MS, defaultEmissionsTickMs(env.EMISSIONS_EPOCH_MS));
-  if (env.EMISSIONS_ENABLED) {
-    emissionsTimer = setInterval(() => void emissionsTick(), emissionsTickMs);
-    emissionsTimer.unref();
-    app.log.info({ tickMs: emissionsTickMs, epochMs: env.EMISSIONS_EPOCH_MS }, 'emission auto-tick enabled');
-  }
-}
 
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
@@ -240,8 +86,6 @@ app.log.info(
   {
     port: env.HTTP_PORT,
     asset: env.TOKEN_ASSET_ID,
-    emissionsEnabled: env.EMISSIONS_ENABLED,
-    emissionsAutoTick: env.EMISSIONS_AUTO_TICK,
     trpc: true,
   },
   'svc-token ready',
@@ -250,7 +94,6 @@ app.log.info(
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
-      if (emissionsTimer) clearInterval(emissionsTimer);
       await app.close();
       await bus.close();
       await sql.end({ timeout: 5 });

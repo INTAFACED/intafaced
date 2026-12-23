@@ -453,6 +453,24 @@ describe('against a fake ledger door', () => {
     expect((await book.balance(userAvailable(USER, ASSET))).amount).toBe(amt('1000') - amt('12.5'));
   });
 
+  it('a reply lost after the ledger booked is retried with the same bytes, and the stake is booked once', async () => {
+    const booked = fakeLedgerDoor(book, DOOR_SECRET, calls);
+    const bodies: unknown[] = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const reply = await booked(input, init);
+      bodies.push(init?.body);
+      if (bodies.length === 1) throw new TypeError('socket closed after the booking');
+      return reply;
+    }) as typeof fetch;
+
+    const tx = await door().postRecipe(request());
+
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toBe(bodies[0]);
+    expect((await book.getTxByKey(MOVEMENT_KEY(100)))?.id).toBe(tx.id);
+    expect((await book.balance(userAvailable(USER, ASSET))).amount).toBe(amt('1000') - amt('12.5'));
+  });
+
   it('rehydrates a ledger refusal with its own error text, and keeps it a LedgerError with its code', async () => {
     await door().postRecipe(request());
     const err = await door()
