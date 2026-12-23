@@ -68,6 +68,8 @@ function walletPartOf(
           ? t('Wallet read on', { network: name, height: String(height) })
           : t('Wallet read', { height: String(height) }),
   );
+  for (const { name, partly } of networks) if (partly) note.push(t('Wallet read partly', { asset: partly, network: name }));
+  if (networks.some(({ state }) => state === 'read')) note.push(t('Wallet fees'));
   return { state: 'read', lines, note: note.join(' '), missing: failed.length > 0, failed, elsewhere: namesOf(networks, 'unlisted') };
 }
 
