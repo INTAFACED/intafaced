@@ -792,7 +792,6 @@ pub fn issue(k: &Kit, ask: CardAsk) -> String {
                     user_id: ask.user.unwrap_or(HOLDER).to_owned(),
                     asset_id: ask.asset.unwrap_or("USDT").to_owned(),
                     per_authorization_limit: amt(ask.limit.unwrap_or("1000")),
-                    ..IssueAsk::default()
                 },
             )
         })
