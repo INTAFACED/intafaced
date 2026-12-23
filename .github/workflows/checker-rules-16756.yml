@@ -1,0 +1,52 @@
+name: Checker (temporary)
+on:
+  push:
+    branches: ['checker/rules-16756']
+permissions:
+  contents: read
+concurrency:
+  group: checker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    name: plants ${{ matrix.g }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        g:
+          [
+            '0/12',
+            '1/12',
+            '2/12',
+            '3/12',
+            '4/12',
+            '5/12',
+            '6/12',
+            '7/12',
+            '8/12',
+            '9/12',
+            '10/12',
+            '11/12',
+          ]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: intafaced, POSTGRES_PASSWORD: intafaced, POSTGRES_DB: intafaced }
+        ports: ['5432:5432']
+        options: --name pg --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced" --health-interval 1s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .node-version, cache: pnpm }
+      - run: pnpm install --frozen-lockfile | tail -2
+      - uses: ./.github/actions/test-infra
+        with: { evm: 'false' }
+      - run: pnpm turbo run build --filter=@intafaced/svc-identity^... --filter=@intafaced/svc-support^... 2>&1 | tail -4
+      - run: python3 checker/exam.py '${{ matrix.g }}'
