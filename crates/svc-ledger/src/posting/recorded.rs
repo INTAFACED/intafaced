@@ -1046,11 +1046,7 @@ pub const CATALOG: [Row; 108] = [
 pub const ALLOWLIST: [(&str, &[(&str, &str)]); 9] = [
     (
         "svc-agents",
-        &[
-            ("feeCharge", "agents"),
-            ("chargeEarn", "agents"),
-            ("chargeCollect", "agents"),
-        ],
+        &[("chargeEarn", "agents"), ("chargeCollect", "agents")],
     ),
     (
         "svc-bank",
@@ -1135,25 +1131,6 @@ pub const ALLOWLIST: [(&str, &[(&str, &str)]); 9] = [
             ("feeShareBudgetFund", "trade"),
             ("feeShareOwe", "trade"),
             ("ownFundsMove", "treasury"),
-            ("feeCharge", "trade"),
-            ("futuresFundingPay", "trade"),
-            ("futuresMarginAdd", "trade"),
-            ("futuresMarginLock", "trade"),
-            ("futuresMarginRelease", "trade"),
-            ("futuresOrderMarginApply", "trade"),
-            ("futuresOrderMarginHold", "trade"),
-            ("futuresOrderMarginRelease", "trade"),
-            ("futuresRealizeLoss", "trade"),
-            ("futuresRealizeProfit", "trade"),
-            ("marketMakerMakerFill", "trade"),
-            ("marketMakerOrderHold", "trade"),
-            ("marketMakerOrderHoldRelease", "trade"),
-            ("orderHold", "trade"),
-            ("orderHoldRelease", "trade"),
-            ("rewardPay", "token"),
-            ("sweepFeesToRewards", "token"),
-            ("tradeFill", "trade"),
-            ("tradeFillMakerRebate", "trade"),
         ],
     ),
 ];

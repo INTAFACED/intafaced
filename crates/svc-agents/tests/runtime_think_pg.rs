@@ -150,6 +150,21 @@ impl FakeLedger {
     fn available(&self, user: &str) -> String {
         format_amount(self.balance(&available_account(user)))
     }
+    fn take(&self, charge_key: &str, user: &str, amount: Amount) -> bool {
+        let mut b = self.0.lock().unwrap();
+        let key = format!("paid:{charge_key}");
+        if b.by_key.contains_key(&key) {
+            return true;
+        }
+        let from = available_account(user);
+        if b.accounts.get(&from).copied().unwrap_or(Amount::ZERO) < amount {
+            return false;
+        }
+        *b.accounts.entry(from).or_default() -= amount;
+        *b.accounts.entry(format!("partner:test:{FEE}")).or_default() += amount;
+        b.by_key.insert(key, "paid".to_owned());
+        true
+    }
     fn house(&self) -> String {
         format_amount(self.balance(&format!("house:fees:agents:{FEE}")))
     }
@@ -165,30 +180,21 @@ impl Ledger for FakeLedger {
         if let Some(tx) = b.by_key.get(&key) {
             return Ok(tx.clone());
         }
-        let Recipe::FeeCharge {
-            user_id,
+        if let Recipe::ChargeCollect {
             module,
+            partner_id,
             asset_id,
             amount,
             ..
         } = recipe
-        else {
-            return Err(LedgerError {
-                code: None,
-                message: "this suite books only the custodial fee charge".to_owned(),
-            });
-        };
-        let from = format!("user:{user_id}:available:{asset_id}");
-        if b.accounts.get(&from).copied().unwrap_or(Amount::ZERO) < *amount {
-            return Err(LedgerError {
-                code: Some("ledger.insufficient_funds".to_owned()),
-                message: format!("Insufficient funds: requested {}", format_amount(*amount)),
-            });
+        {
+            *b.accounts
+                .entry(format!("partner:{partner_id}:{asset_id}"))
+                .or_default() -= *amount;
+            *b.accounts
+                .entry(format!("house:fees:{module}:{asset_id}"))
+                .or_default() += *amount;
         }
-        *b.accounts.entry(from).or_default() -= *amount;
-        *b.accounts
-            .entry(format!("house:fees:{module}:{asset_id}"))
-            .or_default() += *amount;
         let tx = format!("tx-{}", b.by_key.len() + 1);
         b.by_key.insert(key, tx.clone());
         Ok(tx)
@@ -396,6 +402,10 @@ impl World {
             let mut m = Metering::unwired(FEE, 60);
             m.enabled = enabled;
             m.ledger = Box::new(ledger.clone());
+            m.payment = Box::new(support::TestPartner({
+                let book = ledger.clone();
+                move |key: &str, user: &str, amount| book.take(key, user, amount)
+            }));
             m.bus = Box::new(bus.clone());
             m
         };

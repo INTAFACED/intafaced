@@ -150,10 +150,12 @@ test('planted: a Rust service posting a customer-balance recipe outside the inve
     );
     assert.deepEqual(runCustodyLayerCheck(dir).violations, []);
     const inv = JSON.parse(readFileSync(join(dir, 'tooling/ci/custody-layer-inventory.json'), 'utf8'));
-    delete inv.sites['crates/svc-agents/src/metering/meter.rs'];
+    const site = Object.keys(inv.sites).find((f) => f.startsWith('crates/'));
+    assert.ok(site, 'a Rust service still posts a customer-balance recipe');
+    delete inv.sites[site];
     writeFileSync(join(dir, 'tooling/ci/custody-layer-inventory.json'), JSON.stringify(inv));
     v = runCustodyLayerCheck(dir).violations;
-    assert.ok(v.some((x) => x.check === 'customer-balance-posting' && x.file === 'crates/svc-agents/src/metering/meter.rs'));
+    assert.ok(v.some((x) => x.check === 'customer-balance-posting' && x.file === site));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

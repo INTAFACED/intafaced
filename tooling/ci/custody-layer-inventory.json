@@ -83,7 +83,6 @@
     "withdrawSettle"
   ],
   "sites": {
-    "crates/svc-agents/src/metering/meter.rs": ["feeCharge"],
     "crates/svc-bank/src/business/service.rs": [
       "businessApprovalHold",
       "businessApprovalRelease",
@@ -126,7 +125,6 @@
     "services/svc-pay/src/user-money-service.ts": ["deposit", "depositReverse", "withdrawHold", "withdrawReverse", "withdrawSettle"],
     "services/svc-pay/src/withdrawals/returns/service.ts": ["withdrawReturned"],
     "services/svc-trade/src/convert/settle.ts": ["marketMakerMakerFill", "orderHold"],
-    "services/svc-trade/src/copy/fee-share.ts": ["rewardPay"],
     "services/svc-trade/src/futures/close-calls.ts": ["futuresMarginRelease", "futuresRealizeLoss", "futuresRealizeProfit"],
     "services/svc-trade/src/futures/funding-recon.ts": ["*"],
     "services/svc-trade/src/futures/funding-settlement.ts": ["futuresFundingPay"],

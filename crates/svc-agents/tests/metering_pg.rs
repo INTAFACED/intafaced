@@ -140,7 +140,6 @@ struct Book {
     house: Amount,
     receivable: BTreeMap<String, Amount>,
     reserve: BTreeMap<String, Amount>,
-    available: BTreeMap<String, Amount>,
 }
 
 #[derive(Default, Clone)]
@@ -168,15 +167,6 @@ impl Gate {
 }
 
 impl FakeLedger {
-    fn deposit(&self, user: &str, amount: Amount) {
-        *self
-            .0
-            .lock()
-            .unwrap()
-            .available
-            .entry(user.to_owned())
-            .or_default() += amount;
-    }
     fn reasons(&self) -> Vec<&'static str> {
         self.0
             .lock()
@@ -184,7 +174,6 @@ impl FakeLedger {
             .journal
             .iter()
             .map(|r| match r {
-                Recipe::FeeCharge { .. } => "agents.usage.metered",
                 Recipe::ChargeEarn { .. } => "charge.earned",
                 Recipe::ChargeCollect { .. } => "charge.collected",
             })
@@ -211,15 +200,6 @@ impl FakeLedger {
             .copied()
             .unwrap_or(Amount::ZERO)
     }
-    fn available(&self, user: &str) -> Amount {
-        self.0
-            .lock()
-            .unwrap()
-            .available
-            .get(user)
-            .copied()
-            .unwrap_or(Amount::ZERO)
-    }
     fn tx_of(&self, key: &str) -> Option<String> {
         self.0.lock().unwrap().by_key.get(key).cloned()
     }
@@ -234,22 +214,6 @@ impl Ledger for FakeLedger {
             return Ok(tx.clone());
         }
         match recipe {
-            Recipe::FeeCharge {
-                user_id, amount, ..
-            } => {
-                let have = b.available.get(user_id).copied().unwrap_or(Amount::ZERO);
-                if have < *amount {
-                    return Err(LedgerError {
-                        code: Some("ledger.insufficient_funds".to_owned()),
-                        message: format!(
-                            "Insufficient funds: requested {}",
-                            format_amount(*amount)
-                        ),
-                    });
-                }
-                *b.available.entry(user_id.clone()).or_default() -= *amount;
-                b.house += *amount;
-            }
             Recipe::ChargeEarn {
                 user_id, per_unit, ..
             } => {
@@ -539,15 +503,6 @@ fn partner_world(balance: &str) -> Option<World> {
     ))
 }
 
-fn custodial_world() -> Option<World> {
-    let door = PartnerDoor::new(Amount::ZERO);
-    door.with(|s| s.held_by = HeldBy::Ledger);
-    let w = World::new(TestDb::new()?, door, true);
-    w.ledger.deposit(USER, amt("1000"));
-    w.ledger.deposit(OTHER, amt("1000"));
-    Some(w)
-}
-
 macro_rules! world_or_skip {
     ($w:expr) => {
         match $w {
@@ -578,11 +533,6 @@ fn a_partner_window_earns_once_is_paid_once_and_collected_once_however_many_time
     assert_eq!(w.ledger.house(), amount);
     assert_eq!(w.ledger.receivable(USER), Amount::ZERO);
     assert_eq!(w.ledger.reserve("test"), -amount);
-    assert_eq!(
-        w.ledger.available(USER),
-        Amount::ZERO,
-        "no customer balance in our book"
-    );
     assert_eq!(w.ledger.reasons(), ["charge.earned", "charge.collected"]);
     let (tx, paid_by, payment_ref, label, _) = w.window_row(&session);
     assert!(tx.is_some());
@@ -745,13 +695,22 @@ fn an_unread_payment_method_posts_nothing_and_the_window_stays_sealed_and_unpaid
 }
 
 #[test]
-fn on_the_custodial_layer_the_window_is_the_ledger_fee_charge() {
-    let w = world_or_skip!(custodial_world());
+fn usage_only_a_customer_balance_could_pay_is_refused_posts_nothing_and_stays_owed() {
+    let w = world_or_skip!(partner_world("10"));
     let (session, window) = w.ran(USER);
-    assert!(w.settle(&session, &window).unwrap().settled);
+    w.door.with(|s| s.held_by = HeldBy::Ledger);
+    match w.settle(&session, &window) {
+        Err(MeterError::Ledger(l)) => {
+            assert_eq!(l.code.as_deref(), Some("ledger.custody_layer_off"));
+        }
+        other => panic!("expected the refusal, got {other:?}"),
+    }
     assert_eq!(w.door.with(|s| s.collects), 0);
-    assert_eq!(w.ledger.reasons(), ["agents.usage.metered"]);
-    assert_eq!(w.window_row(&session).1.as_deref(), Some("ledger"));
+    assert!(w.ledger.reasons().is_empty());
+    assert_eq!(
+        meter::open_windows(w.pool(), &session).unwrap(),
+        vec![window]
+    );
 }
 
 fn team(w: &World) -> (String, String) {
@@ -797,7 +756,6 @@ fn a_team_run_is_owed_by_the_business_naming_the_member_and_collected_once_from_
         (w.ledger.receivable(BUSINESS), w.ledger.receivable(USER)),
         (Amount::ZERO, Amount::ZERO)
     );
-    assert_eq!(w.ledger.available(USER), Amount::ZERO);
     assert_eq!(w.ledger.reserve("test"), -amount);
     let row = w.window_row(&session);
     assert_eq!(
@@ -830,18 +788,8 @@ fn a_team_window_the_business_cannot_pay_stays_owed_by_the_business_and_the_next
 }
 
 #[test]
-fn on_the_custodial_layer_a_team_run_is_the_members_fee_charge_and_owed_by_no_business() {
-    let w = world_or_skip!(custodial_world());
-    let (session, window) = team(&w);
-    assert!(w.settle(&session, &window).unwrap().settled);
-    assert_eq!(w.door.with(|s| s.collects), 0);
-    assert_eq!(w.ledger.reasons(), ["agents.usage.metered"]);
-    assert_eq!(w.window_row(&session).4, None);
-}
-
-#[test]
 fn a_window_is_charged_exactly_its_priced_cost_under_its_business_key() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     let (session, window) = w.ran(USER);
     let expected = pricing::window_cost(&[UsageGroup {
         input_tokens: 1200,
@@ -855,9 +803,10 @@ fn a_window_is_charged_exactly_its_priced_cost_under_its_business_key() {
     assert_eq!(s.charge_key, charge_key_for(&session, &window));
     assert_eq!(s.charge_key, format!("agent.usage:{session}:{window}"));
     assert_eq!(w.ledger.house(), expected);
-    assert_eq!(w.ledger.available(USER), amt("1000") - expected);
+    assert_eq!(w.door.with(|s| s.balance), amt("1000") - expected);
     assert_eq!(
-        w.ledger.tx_of(&format!("fee:agents:{}", s.charge_key)),
+        w.ledger
+            .tx_of("charge:collected:partner-reserve:test:USDT:test-partner-move-1"),
         s.charge_tx_id
     );
     assert_eq!(w.window_row(&session).0, s.charge_tx_id);
@@ -865,7 +814,7 @@ fn a_window_is_charged_exactly_its_priced_cost_under_its_business_key() {
 
 #[test]
 fn token_counts_are_summed_across_calls_and_rounded_once_not_once_per_call() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     let session = w.open(USER);
     let at = now();
     let window = w.record(&session, "r-a", 7, 3, at).unwrap();
@@ -887,7 +836,7 @@ fn token_counts_are_summed_across_calls_and_rounded_once_not_once_per_call() {
 
 #[test]
 fn a_retried_completion_is_counted_once() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     let session = w.open(USER);
     let at = now();
     let window = w.record(&session, "retry-me", 1200, 300, at).unwrap();
@@ -911,7 +860,7 @@ fn a_retried_completion_is_counted_once() {
 
 #[test]
 fn a_window_is_settled_exactly_once_however_many_times_settlement_runs() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     let (session, window) = w.ran(USER);
     let first = w.settle(&session, &window).unwrap();
     let second = w.settle(&session, &window).unwrap();
@@ -919,7 +868,7 @@ fn a_window_is_settled_exactly_once_however_many_times_settlement_runs() {
     assert!(first.settled && !second.settled && !third.settled);
     assert_eq!(second.amount, first.amount);
     assert_eq!(w.ledger.house(), first.amount);
-    assert_eq!(w.ledger.reasons(), ["agents.usage.metered"]);
+    assert_eq!(w.ledger.reasons(), ["charge.earned", "charge.collected"]);
     assert_eq!(
         w.count(
             "SELECT count(*) FROM agents.agent_actions WHERE session_id = $1::text::uuid AND kind = 'usage_settlement'",
@@ -932,7 +881,7 @@ fn a_window_is_settled_exactly_once_however_many_times_settlement_runs() {
 
 #[test]
 fn two_settles_of_one_window_at_once_post_one_charge_and_only_one_reports_it() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     let (session, window) = w.ran(USER);
     w.ledger.1.hold(2);
     let (a, b) = std::thread::scope(|s| {
@@ -949,7 +898,7 @@ fn two_settles_of_one_window_at_once_post_one_charge_and_only_one_reports_it() {
         1,
         "only the one that records the id settles"
     );
-    assert_eq!(w.ledger.reasons(), ["agents.usage.metered"]);
+    assert_eq!(w.ledger.reasons(), ["charge.earned", "charge.collected"]);
     assert_eq!(w.ledger.house(), a.amount);
     assert_eq!(
         w.count(
@@ -963,7 +912,7 @@ fn two_settles_of_one_window_at_once_post_one_charge_and_only_one_reports_it() {
 
 #[test]
 fn a_sealed_but_unbilled_window_is_recovered_by_settle_session() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     let (session, window) = w.ran(USER);
     let expected = w.pending(&session, &window);
     w.db.client()
@@ -1000,7 +949,7 @@ fn a_sealed_but_unbilled_window_is_recovered_by_settle_session() {
 
 #[test]
 fn a_sealed_window_refuses_further_usage() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     let session = w.open(USER);
     let at = now();
     let window = w.record(&session, "r-a", 1200, 300, at).unwrap();
@@ -1019,14 +968,14 @@ fn a_sealed_window_refuses_further_usage() {
 
 #[test]
 fn metering_off_settle_posts_nothing_for_windows_left_from_metering_on() {
-    let mut w = world_or_skip!(custodial_world());
+    let mut w = world_or_skip!(partner_world("1000"));
     let (session, window) = w.ran(USER);
     w.m.enabled = false;
     let attempt = w.settle(&session, &window).unwrap();
     assert!(!attempt.settled);
     assert_eq!((attempt.amount, attempt.charge_tx_id), (Amount::ZERO, None));
     assert_eq!(attempt.charge_key, charge_key_for(&session, &window));
-    assert_eq!(w.ledger.available(USER), amt("1000"));
+    assert_eq!(w.door.with(|s| s.balance), amt("1000"));
     assert_eq!(w.ledger.house(), Amount::ZERO);
     assert_eq!(
         meter::open_windows(w.pool(), &session).unwrap(),
@@ -1045,17 +994,17 @@ fn metering_off_settle_posts_nothing_for_windows_left_from_metering_on() {
 
 #[test]
 fn each_users_meter_is_their_own() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     let (a, wa) = w.ran(USER);
     w.ran(OTHER);
     w.settle(&a, &wa).unwrap();
-    assert_eq!(w.ledger.available(OTHER), amt("1000"));
+    assert_eq!(w.ledger.receivable(OTHER), Amount::ZERO);
     assert_eq!(meter::unpaid_windows(w.pool(), OTHER).unwrap(), vec![]);
 }
 
 #[test]
 fn a_settlement_appends_one_chained_log_row_and_publishes_the_settled_window() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     let (session, window) = w.ran(USER);
     let s = w.settle(&session, &window).unwrap();
     let row = w
@@ -1137,7 +1086,7 @@ fn a_settlement_appends_one_chained_log_row_and_publishes_the_settled_window() {
 
 #[test]
 fn a_free_window_seals_with_no_charge_logs_it_free_and_publishes_nothing() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     let session = w.open(USER);
     let window = w.record(&session, "r-0", 0, 0, now()).unwrap();
     let s = w.settle(&session, &window).unwrap();
@@ -1156,29 +1105,27 @@ fn a_free_window_seals_with_no_charge_logs_it_free_and_publishes_nothing() {
 }
 
 #[test]
-fn a_window_the_ledger_refuses_stays_sealed_and_unpaid_on_its_key_and_is_charged_once_when_funded()
-{
-    let w = world_or_skip!(custodial_world());
+fn a_window_the_partner_cannot_pay_stays_sealed_and_unpaid_on_its_key_and_is_charged_once_when_funded()
+ {
+    let w = world_or_skip!(partner_world("1000"));
     let session = w.open(USER);
     let window = w
         .record(&session, "r-big", 400_000_000_000, 0, now())
         .unwrap();
-    match w.settle(&session, &window) {
-        Err(MeterError::Ledger(l)) => {
-            assert_eq!(l.code.as_deref(), Some("ledger.insufficient_funds"))
-        }
-        other => panic!("expected the ledger's refusal, got {other:?}"),
-    }
+    assert_eq!(
+        owed_reason(w.settle(&session, &window)),
+        "insufficient_funds"
+    );
     let cost = w.pending(&session, &window);
     assert!(meter::is_sealed(w.pool(), &session, &window).unwrap());
     assert_eq!(
         meter::unpaid_windows(w.pool(), USER).unwrap(),
         vec![(session.clone(), window.clone(), cost)]
     );
-    w.ledger.deposit(USER, cost);
+    w.door.with(|s| s.balance += cost);
     let s = w.settle(&session, &window).unwrap();
     assert!(s.settled);
-    assert_eq!(w.ledger.reasons(), ["agents.usage.metered"]);
+    assert_eq!(w.ledger.reasons(), ["charge.earned", "charge.collected"]);
     assert!(meter::unpaid_windows(w.pool(), USER).unwrap().is_empty());
 }
 
@@ -1225,7 +1172,7 @@ fn the_usage_page_reads_open_unpaid_and_settled_windows_and_sums_sealed_days() {
 
 #[test]
 fn usage_still_waiting_when_the_window_seals_is_refused_as_sealed() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     let session = w.open(USER);
     let at = now();
     let window = w.record(&session, "r-a", 1000, 500, at).unwrap();
@@ -1624,7 +1571,7 @@ fn only_the_person_sets_a_cap_and_no_hold_is_a_public_call() {
 
 #[test]
 fn usage_current_reads_the_callers_own_session_and_nobody_elses() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     let session = w.open(USER);
     let window = w.record(&session, "r-1", 1200, 300, now()).unwrap();
     let pending = w.pending(&session, &window);
@@ -1679,7 +1626,7 @@ fn signed_as(service: &str, path: &str, body: &str) -> Vec<(String, String)> {
 
 #[test]
 fn usage_settle_is_svc_agents_own_sweep_and_charges_once() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     let (session, window) = w.ran(USER);
     let expected = w.pending(&session, &window);
     let (door, ledger, _db) = door_of(w);
@@ -1792,7 +1739,7 @@ fn sealed_sum(w: &World, user: &str) -> Amount {
 
 #[test]
 fn the_dashboard_equals_the_stored_rows_and_test_runs_stay_out_unless_asked_for() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     reviewed_session(&w, USER, 3);
     reviewed_session(&w, USER, 1);
     reviewed_session(&w, OTHER, 5);
@@ -1865,7 +1812,7 @@ fn the_dashboard_equals_the_stored_rows_and_test_runs_stay_out_unless_asked_for(
 
 #[test]
 fn a_blank_or_bad_range_refuses_by_name_and_an_empty_range_is_empty() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     reviewed_session(&w, USER, 0);
     let (door, _, _db) = door_of(w);
     let me = principal(&person(USER));
@@ -1903,7 +1850,7 @@ fn a_blank_or_bad_range_refuses_by_name_and_an_empty_range_is_empty() {
 
 #[test]
 fn usage_by_agent_user_and_task_each_add_up_to_the_sealed_windows() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     reviewed_session(&w, USER, 0);
     reviewed_session(&w, USER, 0);
     reviewed_session(&w, OTHER, 0);
@@ -1961,7 +1908,7 @@ fn usage_by_agent_user_and_task_each_add_up_to_the_sealed_windows() {
 
 #[test]
 fn every_seeded_set_is_distinct() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     let a = w.ran(USER);
     let b = w.ran(USER);
     assert_ne!(a.0, b.0);
@@ -1983,7 +1930,7 @@ fn retry_publishes_a_settlement_lost_before_bus_acceptance() {
         }
     }
 
-    let mut w = world_or_skip!(custodial_world());
+    let mut w = world_or_skip!(partner_world("1000"));
     w.m.bus = Box::new(FailOnce(AtomicUsize::new(0), w.bus.clone()));
     let (session, window) = w.ran(USER);
 
@@ -2004,7 +1951,7 @@ fn retry_publishes_a_settlement_lost_before_bus_acceptance() {
     );
     w.settle(&session, &window).unwrap();
 
-    assert_eq!(w.ledger.reasons(), ["agents.usage.metered"]);
+    assert_eq!(w.ledger.reasons(), ["charge.earned", "charge.collected"]);
     assert_eq!(w.bus.0.lock().unwrap().len(), 1);
     w.settle(&session, &window).unwrap();
     assert_eq!(w.bus.0.lock().unwrap().len(), 1);
@@ -2043,7 +1990,7 @@ fn a_business_owed_team_window_is_not_the_members_personal_unpaid_window() {
 
 #[test]
 fn usage_summary_names_the_persons_own_agent() {
-    let w = world_or_skip!(custodial_world());
+    let w = world_or_skip!(partner_world("1000"));
     let mut c = w.db.client();
     let own_id: String = c
         .query_one(
@@ -2114,11 +2061,10 @@ fn retry_collects_the_asset_the_window_was_sealed_in() {
         .unwrap()
         .journal
         .iter()
-        .filter_map(|recipe| match recipe {
+        .map(|recipe| match recipe {
             Recipe::ChargeEarn { asset_id, .. } | Recipe::ChargeCollect { asset_id, .. } => {
-                Some(asset_id.clone())
+                asset_id.clone()
             }
-            _ => None,
         })
         .collect();
     assert_eq!(assets, [ASSET, ASSET]);
@@ -2135,7 +2081,7 @@ fn retry_collects_the_asset_the_window_was_sealed_in() {
 
 #[test]
 fn ambiguous_concurrent_retry_retains_the_original_immutable_receipt() {
-    let mut w = world_or_skip!(custodial_world());
+    let mut w = world_or_skip!(partner_world("1000"));
     let (session, window) = w.ran(USER);
     let pool_url = w.db.url.clone();
     let session_for_hook = session.clone();
