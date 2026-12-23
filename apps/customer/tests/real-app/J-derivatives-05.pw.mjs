@@ -520,7 +520,7 @@ test(`${J} #4 changes leverage: allowed up to the published cap shown; the margi
   await input.fill('5');
   await sheet.getByRole('button', { name: 'Review the change', exact: true }).click();
   await expect(sheet.getByTestId('position-leverage-problem')).toHaveText(
-    `${v.a.name} states no margin difference for a leverage change, so it isn’t offered here: ${v.a.name} does not offer leverageChange`,
+    `${v.a.name} states no margin difference for a leverage change, so it isn’t offered here.`,
     { timeout: 20_000 },
   );
   await expect(page.getByTestId('leverage-review')).toHaveCount(0);
