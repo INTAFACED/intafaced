@@ -27,17 +27,7 @@ const PINNED = {
 
   'services/svc-p2p': [],
 
-  'services/svc-pay': [
-    [1, "src/ledger-client.test.ts | TS2552 | Cannot find name 'RequestInfo'. Did you mean 'RequestInit'?"],
-    [
-      1,
-      "src/router.test.ts | TS2741 | Property 'service' is missing in type '{ principal: null; region: string; requestId: string; }' but required in type 'Context'.",
-    ],
-    [
-      1,
-      "src/router.test.ts | TS2741 | Property 'service' is missing in type '{ principal: Principal; region: string; requestId: string; }' but required in type 'Context'.",
-    ],
-  ],
+  'services/svc-pay': [],
 
   'services/svc-protocol': [
     [

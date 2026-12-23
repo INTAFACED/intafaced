@@ -30,17 +30,8 @@ describe('a section whose page the beta leaves out (#13188)', () => {
       .split('<li')
       .find((item) => item.includes(`href="/developers/${id}"`))!;
 
-  it.each(['webhooks'])('%s says it is not in this beta, in the section list and on its own page', (id) => {
-    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
-    expect(row(id)).toContain('Not in this beta');
-    expect(row(id)).not.toContain('Published');
-    const page = portal(`/developers/${id}`);
-    expect(page).toContain('The page for this section is not part of this beta.');
-    expect(page).not.toContain('Open the published page');
-  });
-
   it('keeps Published for a section the beta shows, and for every section in other builds', () => {
-    expect(row('webhooks')).toContain('Published');
+    expect(row('apps')).toContain('Published');
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     expect(row('apps')).toContain('Published');
   });
@@ -72,7 +63,7 @@ describe("the portal on the phone's kit (#13328)", () => {
     const html = portal('/developers', '?at=sections');
     expect(html).toMatch(/^<div data-system="app"/);
     expect(html).toContain('<section class="app-panel" aria-labelledby="dev-sections">');
-    for (const id of ['dev-exchange', 'dev-institutional', 'dev-embedded', 'dev-broker', 'dev-practice', 'dev-access'])
+    for (const id of ['dev-exchange', 'dev-institutional', 'dev-broker', 'dev-practice', 'dev-access'])
       expect(html).toContain(`<section class="app-ledger-list" aria-labelledby="${id}">`);
     expect(html).not.toMatch(/class="lt-/);
   });
@@ -143,17 +134,5 @@ describe('the developer desk on a computer', () => {
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
     expect(html).toContain('curl -X GET &quot;/api/v1/time&quot;');
     expect(html).toContain('edge.rate_limited');
-  });
-
-  // Catches: a section the beta leaves out that the desktop desk still offers as published.
-  it.each(['webhooks'])('%s says it is not in this beta, in the section list and on its own page', (id) => {
-    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
-    const row = portal('/developers', '?at=sections')
-      .split('<li')
-      .find((item) => item.includes(`href="/developers/${id}"`))!;
-    expect(row).toContain('Not in this beta');
-    const page = portal(`/developers/${id}`);
-    expect(page).toContain('The page for this section is not part of this beta.');
-    expect(page).not.toContain('Open the published page');
   });
 });

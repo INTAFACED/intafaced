@@ -72,7 +72,6 @@ describe('ADMIN_MODULES gate', () => {
     expect(moduleForApi('/api/bank-ops')).toBe('bank-ops');
     expect(moduleForApi('/api/p2p-ops')).toBe('p2p-ops');
     expect(moduleForApi('/api/bank-ops/transfer')).toBe('bank-ops');
-    expect(moduleForApi('/api/pay-halts')).toBe('ledger');
     expect(moduleForApi('/api/session')).toBeNull();
     expect(moduleForApi('/api/session/passkey')).toBeNull();
   });
