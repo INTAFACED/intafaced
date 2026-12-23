@@ -1,0 +1,170 @@
+/** What a position's whole trade has made or lost so far, and what it makes when it leaves at a price. */
+import { fillChainFrom, netIfClosedAt } from '@intafaced/venue-contracts';
+import type { VenueFill, VenueFundingPayment, VenuePosition, VenueUp } from '../../../features/trade/plain';
+import { add, compare, dec, str, sub, ZERO } from './amounts';
+import type { Facts } from './facts';
+
+type Amount = bigint;
+
+/** From its first fill until now. Fees and funding are what it paid: below zero it received. */
+export interface SoFar {
+  /** What closed already made, less every fee, with its funding. */
+  readonly net: string;
+  /** What closed already made by its price alone. */
+  readonly realised: string;
+  readonly fees: string;
+  readonly funding: string;
+  /** The part of those fees and that funding that belongs to what is still open. */
+  readonly carried: string;
+  /** A part was closed. Then what is left makes something else than the whole trade. */
+  readonly parted: boolean;
+  /** The position it was counted for: another size or entry is another trade. */
+  readonly size: string;
+  readonly entry: string;
+  readonly from: number;
+}
+
+interface Deal {
+  readonly side: 'buy' | 'sell';
+  readonly amount: Amount;
+  readonly venueFee: Amount;
+  readonly builderFee: Amount;
+  readonly filledAt: Date;
+  readonly positionBefore: Amount;
+  readonly made: Amount | null;
+}
+interface Open {
+  readonly from: number;
+  realised: Amount;
+  fees: Amount;
+  funding: Amount;
+  carried: Amount;
+  parted: boolean;
+}
+
+const bare = (value: Amount): Amount => (value < ZERO ? -value : value);
+/** A cost is never rounded down. What was received rounds down, as a cost below zero. */
+const up = (value: Amount, by: Amount): Amount => (value > ZERO ? (value + by - 1n) / by : value / by);
+
+function dealOf(one: VenueFill): Deal | null {
+  const [amount, venueFee, builderFee, positionBefore] = [one.amount, one.venueFee, one.builderFee, one.positionBefore].map(dec);
+  if (amount == null || venueFee == null || builderFee == null || positionBefore == null) return null;
+  return { side: one.side, amount, venueFee, builderFee, filledAt: new Date(one.filledAt), positionBefore, made: dec(one.realisedPnl) };
+}
+
+/** The fills of one moment in the order the exchange took them, which what was held before each of them proves. */
+function inOrder(held: Amount | null, moment: readonly (Deal | null)[]): Deal[] | null {
+  const deals = moment.filter((one) => one !== null);
+  if (deals.length < moment.length) return null;
+  if (held !== null) return fillChainFrom(held, deals);
+  const chains = [...new Set(deals.map((one) => one.positionBefore))].flatMap((start) => {
+    const chain = fillChainFrom(start, deals);
+    return chain ? [chain] : [];
+  });
+  return chains.length === 1 ? chains[0]! : null;
+}
+
+/**
+ * Null: where this trade began, or a part of it, isn't in what was read. Then nobody knows what it cost, and no figure is said.
+ * Only the exchange's own "held before this fill" proves a beginning, so older trades in the same market don't matter.
+ */
+export function soFar(position: VenuePosition, fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): SoFar | null {
+  const moments = new Map<number, { deals: (Deal | null)[]; paid: Amount }>();
+  const at = (time: number) => {
+    const known = moments.get(time) ?? { deals: [], paid: ZERO };
+    moments.set(time, known);
+    return known;
+  };
+  for (const one of fills) if (one.symbol === position.symbol) at(Date.parse(one.filledAt)).deals.push(dealOf(one));
+  for (const one of payments) {
+    if (one.symbol !== position.symbol) continue;
+    const amount = dec(one.amount);
+    if (amount === null) return null;
+    at(Date.parse(one.periodAt)).paid -= amount;
+  }
+  let open: Open | null = null;
+  let held: Amount | null = null;
+  for (const [time, { deals, paid }] of [...moments].sort(([a], [b]) => a - b)) {
+    if (deals.length > 0) {
+      let chain = inOrder(held, deals);
+      if (chain === null) {
+        // Something is missing in between: what was open is no longer known. A later beginning still is.
+        open = null;
+        chain = inOrder(null, deals);
+        held = null;
+      }
+      for (const one of chain ?? []) {
+        const before = one.positionBefore;
+        const after = one.side === 'buy' ? add(before, one.amount) : sub(before, one.amount);
+        const fee = add(one.venueFee, one.builderFee);
+        held = after;
+        if (before === ZERO || (after !== ZERO && before > ZERO !== after > ZERO)) {
+          // One fill can end a trade and begin the next: its fee is shared by size.
+          const share = up(fee * bare(after), one.amount);
+          open = { from: time, realised: ZERO, fees: share, funding: ZERO, carried: share, parted: false };
+        } else if (after === ZERO) open = null;
+        else if (open && bare(after) > bare(before)) {
+          open.fees += fee;
+          open.carried += fee;
+        } else if (open) {
+          if (one.made === null) {
+            open = null;
+            continue;
+          }
+          open.realised += one.made;
+          open.fees += fee;
+          open.carried = up(open.carried * bare(after), bare(before));
+          open.parted = true;
+        }
+      }
+    }
+    if (open) {
+      open.funding += paid;
+      open.carried += paid;
+    }
+  }
+  const size = dec(position.size);
+  if (!open || size === null || held !== (position.side === 'long' ? size : -size)) return null;
+  const { from, realised, fees, funding, carried, parted } = open;
+  return {
+    net: str(sub(sub(realised, fees), funding)),
+    realised: str(realised),
+    fees: str(fees),
+    funding: str(funding),
+    carried: str(carried),
+    parted,
+    size: position.size,
+    entry: position.entryPrice,
+    from,
+  };
+}
+
+/** Still about this position. */
+export const stillOf = (one: SoFar | null | undefined, position: VenuePosition): SoFar | null =>
+  one && compare(dec(one.size)!, dec(position.size)!) === 0 && compare(dec(one.entry)!, dec(position.entryPrice)!) === 0 ? one : null;
+
+/** What leaving at the market costs, ours included, in hundredths of a percent. Null: the exchange's fee isn't known. */
+export function wayOutBps({ market, status }: { market: Pick<Facts['market'], 'takerFeeBps'>; status: Pick<VenueUp, 'builder'> }) {
+  const taker = market.takerFeeBps.known ? dec(market.takerFeeBps.value) : null;
+  const ours = dec(status.builder?.feeBps ?? '0');
+  return taker === null || ours === null ? null : add(taker, ours);
+}
+
+/** What one part makes when it leaves at this price: from its entry, that fee paid. Without what it paid before. */
+export function leaves(position: VenuePosition, size: string, price: string, bps: Amount): Amount {
+  return netIfClosedAt({
+    side: position.side,
+    size: dec(size)!,
+    entryPrice: dec(position.entryPrice)!,
+    openingFees: ZERO,
+    closeFeeBps: bps,
+    price: dec(price)!,
+  });
+}
+
+/** What that part of the position carries of its fees and funding so far. */
+export const carriedBy = (sum: SoFar, size: string): Amount => up(dec(sum.carried)! * dec(size)!, dec(sum.size)!);
+
+/** The whole trade closed at this price: every fee, its funding and what closed before. */
+export const wholeAt = (position: VenuePosition, sum: SoFar, price: string, bps: Amount): Amount =>
+  add(dec(sum.net)!, leaves(position, position.size, price, bps));
