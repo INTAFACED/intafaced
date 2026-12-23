@@ -161,6 +161,8 @@ const STALE_RULE = 'While the live prices are away you can only cancel, and noth
 const REMOVAL_RULE =
   "Margin can be taken out while what stays is at least the larger of the position's value over its leverage and a tenth of its value.";
 
+const LISTING_KEPT_MS = 1_000;
+
 const known = <T>(value: T | null | undefined): MaybeKnown<T> =>
   value === null || value === undefined ? { known: false } : { known: true, value };
 const times = (x: number): Amount => parseAmount(String(x));
@@ -169,6 +171,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   readonly venue: UserVenueDescriptor;
   readonly chainId: number;
   private lastNonce = 0;
+  private listing: AsOf<readonly UserVenueMarket[]> | null = null;
   private forgottenAt = 0;
 
   constructor(options: PracticeVenueOptions) {
@@ -233,7 +236,19 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   // The market
 
+  protected override listingChanged(): void {
+    this.listing = null;
+  }
+
+  /** Everybody's pages ask for this list, and it is long: for a moment they all get the same one, which says when it was made. */
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
+    if (account !== null) return this.marketsFor(account);
+    const age = this.listing ? this.clock().getTime() - this.listing.asOf.getTime() : -1;
+    if (this.listing && age >= 0 && age < LISTING_KEPT_MS) return this.listing;
+    return (this.listing = Object.freeze(this.marketsFor(null)));
+  }
+
+  private marketsFor(account: UserVenueAccount | null): AsOf<readonly UserVenueMarket[]> {
     const now = this.clock();
     const home = homeTermsAt(now);
     const rates = account ? this.ratesOf(this.of(account)) : null;
