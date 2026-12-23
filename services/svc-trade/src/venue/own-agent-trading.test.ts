@@ -110,7 +110,6 @@ describe("a person's own agent trading their venue sub-account under an allowanc
   let actions: InMemoryPreparedActionStore;
   let store: InMemoryAllowanceStore;
   let freeze: MemoryFreezeRead;
-  let _policy: FixedOwnAgentPolicy;
   let submitFault: 'none' | 'lost_after_send' = 'none';
   let fillsAs: ((fills: readonly UserVenueFill[]) => readonly UserVenueFill[]) | null = null;
   let subA: UserVenueAccount;
@@ -162,7 +161,6 @@ describe("a person's own agent trading their venue sub-account under an allowanc
       now: () => new Date(TEST_NOW_MS),
     });
     store = new InMemoryAllowanceStore();
-    if (p) _policy = p;
     freeze = new MemoryFreezeRead();
     trading = new OwnAgentTrading({ door, store, policy: p, values: VALUES, freeze, now: () => new Date(TEST_NOW_MS) });
   }

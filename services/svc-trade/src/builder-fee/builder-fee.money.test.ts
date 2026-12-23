@@ -328,4 +328,26 @@ describe('review fixes: what stops a run, what is skipped, and what is a break',
     expect(v.lines.find((l) => l.fillId === fill!.fillId)).toMatchObject({ status: 'amounts_differ', ledgerAssetId: other });
     expect(v.totals.find((t) => t.assetId === other)).toMatchObject({ venueTotal: '0', matched: false });
   });
+
+  it('a fill recorded as posted whose transaction the ledger does not have, and the venue no longer reports, is listed', async () => {
+    await store.record(
+      {
+        venueId: sim.venue.id,
+        fillId: 'lost-1',
+        userId: USER,
+        account: account().account,
+        assetId: 'USDC',
+        amount: a('0.1'),
+        filledAt: new Date(TEST_NOW_MS),
+        status: 'posted',
+        refusalCode: null,
+        ledgerTxId: 'tx-gone',
+      },
+      new Date(TEST_NOW_MS),
+    );
+    const v = (await builderFeeRecon(deps(), ...period())).venues[0]!;
+    if (v.state !== 'read') throw new Error('venue not read');
+    expect(v.matched).toBe(false);
+    expect(v.lines.find((l) => l.fillId === 'lost-1')).toMatchObject({ status: 'ledger_missing', venueAmount: null, ledgerAmount: null });
+  });
 });

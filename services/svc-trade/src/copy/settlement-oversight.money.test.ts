@@ -87,6 +87,20 @@ describe('copy settlement oversight (J-copy-bots-otc-11 #1)', () => {
     expect(row.venueAmount).toBe('0.001');
   });
 
+  it('is Held with its key when the ledger has no post', () => {
+    const s = share();
+    const row = judgeSettlement(s, { sweep: null, payout: null }, [venueFee(s.protocolFee)]);
+    expect(row.status).toBe('held');
+    expect(row.key).toBe(`reward:copy-leader-share:${FILL}:${LEAD}`);
+    expect(row.reasons).toEqual(['ledger_post_missing']);
+  });
+
+  it('is Held when only one of the two posts exists', () => {
+    const s = share();
+    const row = judgeSettlement(s, { sweep: null, payout: posted(s).payout }, [venueFee(s.protocolFee)]);
+    expect(row.reasons).toEqual(['ledger_post_missing']);
+  });
+
   it('is Held when the ledger post is a different amount, and never says it matched', () => {
     const s = share();
     const row = judgeSettlement(s, posted(s, s.owed + 1n), [venueFee(s.protocolFee)]);
@@ -136,5 +150,17 @@ describe('copy settlement reconcile (J-copy-bots-otc-11 #2 #3)', () => {
     await expect(reconcileSettlements(deps, NOW, '1y')).rejects.toMatchObject({ code: 'trade.copy_settlement_window_required' });
     expect(reads).toEqual([]);
     expect(() => requireSettlementWindow('24h')).not.toThrow();
+  });
+
+  it('gives the same counts when run twice, and says what it compared through when', async () => {
+    const first = await reconcileSettlements(deps, NOW, '24h');
+    const second = await reconcileSettlements(deps, NOW, '24h');
+    expect(second).toEqual(first);
+    expect(first.counts).toMatchObject({ compared: 2, settled: 1, held: 1, notOwed: 0 });
+    expect(first.counts.byReason.ledger_post_missing).toBe(1);
+    expect(first.verdict).toBe('held');
+    expect(first.through).toBe(NOW.toISOString());
+    const week = await reconcileSettlements(deps, NOW, '7d');
+    expect(week.counts.compared).toBe(3);
   });
 });
