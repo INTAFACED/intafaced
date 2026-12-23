@@ -208,19 +208,11 @@ describe('GET public REST refuses unpublished limit', () => {
     await app.close();
   });
 
-  it('owner-explicit tickers 500 is published (not invented)', async () => {
-    const seen: number[] = [];
-    const app = await build(
-      deps({
-        markets: async (limit) => {
-          seen.push(limit);
-          return [market];
-        },
-      }),
-    );
+  it('owner-explicit tickers 500 is taken, and lists nothing: no market of ours has a book to price it', async () => {
+    const app = await build();
     const res = await app.inject({ method: 'GET', url: '/api/v1/tickers?limit=500' });
     expect(res.statusCode).toBe(200);
-    expect(seen).toEqual([500]);
+    expect(res.json()).toEqual({});
     await app.close();
   });
 });

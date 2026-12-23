@@ -25,6 +25,7 @@ export interface ExchangeApi {
 
   fetchBalance(): Promise<Balances>;
   createOrder(request: CreateOrderRequest): Promise<Order>;
+  cancelOrder(id: string, symbol: string): Promise<Order>;
   fetchOrder(id: string, symbol: string): Promise<Order>;
   fetchOpenOrders(symbol?: string, since?: number, limit?: number): Promise<Order[]>;
   fetchClosedOrders(symbol?: string, since?: number, limit?: number): Promise<Order[]>;
@@ -44,6 +45,7 @@ export const REST_ROUTES = {
   fetchTradingFees: { method: 'GET', path: '/api/v1/account/fees', scope: 'trade:read' },
   fetchBalance: { method: 'GET', path: '/api/v1/account/balance', scope: 'trade:read' },
   createOrder: { method: 'POST', path: '/api/v1/orders', scope: 'trade:write' },
+  cancelOrder: { method: 'DELETE', path: '/api/v1/orders/:id', scope: 'trade:write' },
   fetchOrder: { method: 'GET', path: '/api/v1/orders/:id', scope: 'trade:read' },
   fetchOpenOrders: { method: 'GET', path: '/api/v1/orders/open', scope: 'trade:read' },
   fetchClosedOrders: { method: 'GET', path: '/api/v1/orders/closed', scope: 'trade:read' },

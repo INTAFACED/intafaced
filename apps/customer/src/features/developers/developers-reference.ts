@@ -201,7 +201,40 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
 
     summary: 'The published fee schedule per market, pair group and tier; an unpublished schedule refuses',
   },
-  { name: 'createOrder', method: 'POST', path: '/api/v1/orders', product: 'spot', summary: 'Place an order' },
+  { name: 'createOrder', method: 'POST', path: '/api/v1/orders', product: 'spot', summary: 'Place a paper option order' },
+  {
+    name: 'cancelOrder',
+    method: 'DELETE',
+    path: '/api/v1/orders/:id',
+    product: 'spot',
+
+    summary: 'Cancel one open order',
+  },
+  {
+    name: 'previewOrder',
+    method: 'POST',
+    path: '/api/v1/orders/preview',
+    product: 'spot',
+
+    summary: 'What an order would hold and cost, and why it would be refused, without placing it',
+    signedOut: TRADE_UNAUTHENTICATED,
+  },
+  {
+    name: 'cancelOrderByClientId',
+    method: 'DELETE',
+    path: '/api/v1/orders/by-client-id/:clientOrderId',
+    product: 'spot',
+
+    summary: 'Cancel one open order by its client order id; symbol is required',
+  },
+  {
+    name: 'cancelOrderByClient',
+    method: 'DELETE',
+    path: '/api/v1/orders/by-client/:clientOrderId',
+    product: 'spot',
+
+    summary: 'The same cancel under its shorter path',
+  },
   { name: 'fetchOrder', method: 'GET', path: '/api/v1/orders/:id', product: 'spot', summary: 'One order' },
   { name: 'fetchOpenOrders', method: 'GET', path: '/api/v1/orders/open', product: 'spot', summary: 'Open orders' },
   { name: 'fetchClosedOrders', method: 'GET', path: '/api/v1/orders/closed', product: 'spot', summary: 'Closed orders' },

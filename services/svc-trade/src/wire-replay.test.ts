@@ -21,6 +21,7 @@ import { testAgeDoorOpen } from '@intafaced/service-kit';
 import { env } from './env.js';
 import { TradingControls } from './controls/trading-controls.js';
 import { TradeService } from './spot/trade-service.js';
+import { registerPaperOptionPreviewRest } from './spot/paper-option-preview-rest.js';
 import { readOcoIntents } from './spot/oco-intent.js';
 import { readOrderLinks } from './spot/order-links.js';
 import { readOrderHolds } from './spot/order-holds.js';
@@ -238,6 +239,9 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     marketLifecycle,
     futuresTestSeed: env.TRADE_FUTURES_TEST_SEED,
     optionsSettlementAssetLaw: env.TRADE_OPTIONS_SETTLEMENT_ASSET_LAW,
+    spotEnabled: env.TRADE_SPOT_ENABLED,
+    futuresEnabled: env.TRADE_FUTURES_ENABLED,
+    bus,
     feeSchedule,
   });
   const copyFeeShareLaw = parseCopyFeeShareLawJson(env.TRADE_COPY_FEE_SHARE_LAW);
@@ -599,6 +603,17 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     orderLinks: (ids) => readOrderLinks(sql, ids),
     orderHolds: (orders) => readOrderHolds(sql, orders),
     findClientOrder: (principal, input) => trade.findClientOrder(principal, input),
+    placeOrder: (principal, input) => trade.placeOrder(principal, input),
+    cancelOrder: (principal, orderId) => trade.cancelOrder(principal, orderId),
+  });
+  registerPaperOptionPreviewRest(app, {
+    edgeSecret: env.EDGE_PRINCIPAL_SECRET,
+    edgeTrust: edgeTrustFromEnv(env),
+    serviceName: env.SERVICE_NAME,
+    marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
+    refusals: (market, order) => trade.paperOrders.refusals(market, order),
+    feeScheduleNow: () => feeScheduleAt(sql, feeSchedule, new Date()),
+    feeDiscountBps: async (userId) => (await perks.perksOf(userId)).feeDiscountBps,
   });
   await app.register(fastifyTRPCPlugin, {
     prefix: '/trpc',

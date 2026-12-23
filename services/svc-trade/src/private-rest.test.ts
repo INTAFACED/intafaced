@@ -8,6 +8,7 @@ import { parseAmount, type Balance } from '@intafaced/ledger-client';
 import {
   fakeFill,
   fakeOrder,
+  mapCreateOrderBody,
   presentCcxtBalances,
   presentCcxtMyTrade,
   presentCcxtOrder,
@@ -20,6 +21,7 @@ import {
 } from './private-rest.js';
 import { parseFeeScheduleJson } from './spot/fee-schedule.js';
 import { TradeError } from './spot/types.js';
+import type { PlaceOrderInput } from './spot/paper-option-orders.js';
 import { fakeMarket } from './public-rest.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -297,6 +299,67 @@ describe('toCcxtOrderStatus / presentCcxtOrder / presentCcxtMyTrade / fees', () 
   });
 });
 
+describe('mapCreateOrderBody', () => {
+  it('maps CCXT create body to PlaceOrderInput with Amount qty/price', () => {
+    const input = mapCreateOrderBody({
+      symbol: 'BTC/USDT',
+      type: 'limit',
+      side: 'buy',
+      amount: '1.5',
+      price: '100',
+      timeInForce: 'GTC',
+      clientOrderId: 'bot-1',
+    });
+    expect(input.symbol).toBe('BTC/USDT');
+    expect(input.side).toBe('buy');
+    expect(input.type).toBe('limit');
+    expect(input.qty).toBe(parseAmount('1.5'));
+    expect(input.price).toBe(parseAmount('100'));
+    expect(input.tif).toBe('GTC');
+    expect(input.clientOrderId).toBe('bot-1');
+  });
+
+  it('maps postOnly to tif PO', () => {
+    const input = mapCreateOrderBody({
+      symbol: 'BTC/USDT',
+      type: 'limit',
+      side: 'sell',
+      amount: '1',
+      price: '100',
+      postOnly: true,
+      clientOrderId: 'bot-po',
+    });
+    expect(input.tif).toBe('PO');
+  });
+
+  it('rejects stop types at the REST boundary', () => {
+    expect(() =>
+      mapCreateOrderBody({
+        symbol: 'BTC/USDT',
+        type: 'stop',
+        side: 'buy',
+        amount: '1',
+        stopPrice: '90',
+        clientOrderId: 'bot-stop',
+      }),
+    ).toThrow(TradeError);
+  });
+
+  it('refuses maker-or-cancel with trade.invalid_tif', () => {
+    expect(() =>
+      mapCreateOrderBody({
+        symbol: 'BTC/USDT',
+        type: 'limit',
+        side: 'buy',
+        amount: '1',
+        price: '100',
+        timeInForce: 'MOC',
+        clientOrderId: 'bot-moc',
+      }),
+    ).toThrow(expect.objectContaining({ name: 'TradeError', code: 'trade.invalid_tif' }));
+  });
+});
+
 describe('private REST — mount boundary + order write path', () => {
   const market = fakeMarket({ id: 'm-btc', symbol: 'BTC/USDT' });
   const open = fakeOrder({
@@ -330,6 +393,8 @@ describe('private REST — mount boundary + order write path', () => {
       adminOpenOrders: async () => [open],
       orderHistory: async () => [closed],
       getOrder: async () => open,
+      placeOrder: async () => open,
+      cancelOrder: async () => ({ ...open, status: 'cancelled' }),
       myFills: async () => [fill],
       marketBySymbol: async (symbol) => (symbol === 'BTC/USDT' ? market : null),
       marketById: async (id) => (id === market.id ? market : null),
@@ -582,18 +647,184 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  it('POST /orders: our own book takes no order: a signed trader is refused by code, a read-only key by its scope', async () => {
-    const app = await build();
-    const payload = { symbol: 'BTC/USDT', type: 'limit', side: 'buy', amount: '1', price: '100', clientOrderId: 'own-book' };
-    const trader = await app.inject({ method: 'POST', url: '/api/v1/orders', headers: signedHeaders(), payload });
-    expect([trader.statusCode, trader.json().intafacedCode]).toEqual([403, 'trade.spot_disabled']);
-    const reader = await app.inject({
+  it('POST /orders: forged principal never reaches placeOrder', async () => {
+    let placed = false;
+    const app = await build(
+      deps({
+        placeOrder: async () => {
+          placed = true;
+          return open;
+        },
+      }),
+    );
+    const forged = encodePrincipal(principal({ scopes: ['trade:write'], tier: 'full', mfa: true }));
+    const res = await app.inject({
       method: 'POST',
       url: '/api/v1/orders',
-      headers: signedHeaders(principal({ scopes: ['trade:read'] })),
-      payload,
+      headers: {
+        'x-intafaced-principal': forged,
+        'x-intafaced-region': 'DE',
+        'content-type': 'application/json',
+      },
+      payload: { symbol: 'BTC/USDT', type: 'limit', side: 'buy', amount: '1', price: '100', clientOrderId: 'forged-check' },
     });
-    expect([reader.statusCode, reader.json().code]).toEqual([403, 'PermissionDenied']);
+    expect(res.statusCode).toBe(401);
+    expect(placed).toBe(false);
+    await app.close();
+  });
+
+  it('POST /orders: signed principal places via placeOrder with Amounts (not numbers)', async () => {
+    let seen: PlaceOrderInput | null = null;
+    let seenUser: string | null = null;
+    const app = await build(
+      deps({
+        placeOrder: async (p, input) => {
+          seenUser = p.userId;
+          seen = input;
+          return open;
+        },
+      }),
+    );
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/orders',
+      headers: { ...signedHeaders(), 'content-type': 'application/json' },
+      payload: {
+        symbol: 'BTC/USDT',
+        type: 'limit',
+        side: 'buy',
+        amount: '1.5',
+        price: '100.25',
+        clientOrderId: 'bot-42',
+      },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(seenUser).toBe(USER);
+    expect(seen).not.toBeNull();
+    expect(seen!.qty).toBe(parseAmount('1.5'));
+    expect(seen!.price).toBe(parseAmount('100.25'));
+    expect(typeof seen!.qty).toBe('bigint');
+    expect(typeof seen!.price).toBe('bigint');
+    expect(seen!.clientOrderId).toBe('bot-42');
+    const body = res.json() as { symbol: string; amount: string; status: string };
+    expect(orderSchema.safeParse(body).success).toBe(true);
+    expect(body.symbol).toBe('BTC/USDT');
+    expect(typeof body.amount).toBe('string');
+    await app.close();
+  });
+
+  it('POST /orders: 400 when limit has no price', async () => {
+    let placed = false;
+    const app = await build(
+      deps({
+        placeOrder: async () => {
+          placed = true;
+          return open;
+        },
+      }),
+    );
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/orders',
+      headers: { ...signedHeaders(), 'content-type': 'application/json' },
+      payload: { symbol: 'BTC/USDT', type: 'limit', side: 'buy', amount: '1', clientOrderId: 'no-price' },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe('InvalidOrder');
+    expect(placed).toBe(false);
+    await app.close();
+  });
+
+  it('POST /orders: 400 when clientOrderId is missing — retry would double-hold', async () => {
+    let placed = false;
+    const app = await build(
+      deps({
+        placeOrder: async () => {
+          placed = true;
+          return open;
+        },
+      }),
+    );
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/orders',
+      headers: { ...signedHeaders(), 'content-type': 'application/json' },
+      payload: { symbol: 'BTC/USDT', type: 'limit', side: 'buy', amount: '1', price: '100' },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe('InvalidOrder');
+    expect(placed).toBe(false);
+    await app.close();
+  });
+
+  it('POST /orders: maps TradeError from placeOrder (insufficient path uses domain codes)', async () => {
+    const app = await build(
+      deps({
+        placeOrder: async () => {
+          throw new TradeError('spot trading is disabled by the operator kill-switch', 'trade.spot_disabled');
+        },
+      }),
+    );
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/orders',
+      headers: { ...signedHeaders(), 'content-type': 'application/json' },
+      payload: {
+        symbol: 'BTC/USDT',
+        type: 'market',
+        side: 'buy',
+        amount: '1',
+        clientOrderId: 'map-trade-error',
+      },
+    });
+    // External: CCXT maps a temporary venue-wide condition to OnMaintenance + 503, a retryable state; a 403 makes bots give up.
+    expect(res.statusCode).toBe(503);
+    expect(res.json().code).toBe('OnMaintenance');
+    expect(res.json().intafacedCode).toBe('trade.spot_disabled');
+    await app.close();
+  });
+
+  it('DELETE /orders/:id: forged → 401, never cancelOrder', async () => {
+    let cancelled = false;
+    const app = await build(
+      deps({
+        cancelOrder: async () => {
+          cancelled = true;
+          return open;
+        },
+      }),
+    );
+    const forged = encodePrincipal(principal({ scopes: ['trade:write'] }));
+    const res = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/orders/${ORDER_ID}`,
+      headers: { 'x-intafaced-principal': forged, 'x-intafaced-region': 'DE' },
+    });
+    expect(res.statusCode).toBe(401);
+    expect(cancelled).toBe(false);
+    await app.close();
+  });
+
+  it('DELETE /orders/:id: signed cancel returns CCXT canceled order', async () => {
+    let seenId: string | null = null;
+    const app = await build(
+      deps({
+        cancelOrder: async (_p, id) => {
+          seenId = id;
+          return { ...open, status: 'cancelled' };
+        },
+      }),
+    );
+    const res = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/orders/${ORDER_ID}`,
+      headers: signedHeaders(),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(seenId).toBe(ORDER_ID);
+    const body = res.json() as { status: string };
+    expect(orderSchema.safeParse(body).success).toBe(true);
+    expect(body.status).toBe('canceled');
     await app.close();
   });
 
@@ -1429,7 +1660,7 @@ describe('private REST — mount boundary + order write path', () => {
     '/api/v1/positions/margin/reduce',
     '/api/v1/positions/margin-mode',
   ] as const) {
-    it(`POST ${path}: anonymous → 401 (capabilities are not enumerable unauthenticated)`, async () => {
+    it(`POST ${path}: the address left with our own futures, an anonymous caller finds nothing there`, async () => {
       const app = await build();
       const res = await app.inject({
         method: 'POST',
@@ -1437,21 +1668,21 @@ describe('private REST — mount boundary + order write path', () => {
         headers: { 'content-type': 'application/json' },
         payload: { symbol: 'BTC/USDT' },
       });
-      expect(res.statusCode).toBe(401);
-      expect(res.json().code).toBe('AuthenticationError');
+      expect(res.statusCode).toBe(404);
+      expect(res.json().error).toBe('Not Found');
       await app.close();
     });
 
-    it(`POST ${path}: scope miss → 403 before the capability answer`, async () => {
+    it(`POST ${path}: a signed caller finds nothing there either`, async () => {
       const app = await build();
       const res = await app.inject({
         method: 'POST',
         url: path,
-        headers: { ...signedHeaders(principal({ scopes: ['trade:read'] })), 'content-type': 'application/json' },
+        headers: { ...signedHeaders(), 'content-type': 'application/json' },
         payload: { symbol: 'BTC/USDT' },
       });
-      expect(res.statusCode).toBe(403);
-      expect(res.json().code).toBe('PermissionDenied');
+      expect(res.statusCode).toBe(404);
+      expect(res.json().error).toBe('Not Found');
       await app.close();
     });
   }

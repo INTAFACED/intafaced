@@ -9,9 +9,9 @@ import { attachAlgoRestRoutes } from './algo/algo-rest.js';
 import { checkAccess } from '@intafaced/config';
 import type { Context, EdgeRequest } from '@intafaced/contracts';
 import { createEdgeContext } from '@intafaced/contracts/edge';
-import { ZERO, add, div, formatAmount, mul, type AccountKind, type Amount, type Balance } from '@intafaced/ledger-client';
+import { ZERO, add, div, formatAmount, mul, parseAmount, type AccountKind, type Amount, type Balance } from '@intafaced/ledger-client';
 import { UNAUTHENTICATED, badRequest, badSymbol, permissionDenied, toCcxtError, type CcxtErrorResponse } from './ccxt-errors.js';
-import type { MarketStateSnapshot } from '@intafaced/exchange-contract';
+import { createOrderRequestSchema, type CreateOrderRequest, type MarketStateSnapshot } from '@intafaced/exchange-contract';
 import { MARKETS_LIMIT_MAX, OpenOrdersLimitUnsetError } from './spot/trade-service.js';
 import {
   discountedFeeBps,
@@ -24,6 +24,8 @@ import {
 } from './spot/fee-schedule.js';
 import { TradeError, type FillRecord, type Market, type OrderAmendment, type OrderRecord, type OrderStatus } from './spot/types.js';
 import { type StopTriggerStore } from './spot/stop-trigger-door.js';
+import type { PlaceOrderInput } from './spot/paper-option-orders.js';
+import { createBodyRefusal } from './create-body-refusal.js';
 import type { OrderHold } from './spot/order-holds.js';
 import type { EdgeTrust } from './edge-trust.js';
 import type { OrderLink } from './spot/order-links.js';
@@ -128,6 +130,8 @@ export interface PrivateRestDeps {
   userBalances(userId: string): Promise<readonly Balance[]>;
   subAccountBalances?(subAccountId: string): Promise<readonly Balance[]>;
   hasOpenOwnPositions(principal: Principal): Promise<boolean>;
+  placeOrder(principal: Principal, input: PlaceOrderInput): Promise<OrderRecord>;
+  cancelOrder(principal: Principal, orderId: string): Promise<OrderRecord>;
 }
 
 const USED_KINDS: ReadonlySet<AccountKind> = new Set(['hold', 'escrow', 'stake', 'collateral']);
@@ -291,6 +295,29 @@ async function withHold(deps: PrivateRestDeps, orders: readonly OrderRecord[], l
         })
       : null;
   return <W extends object>(order: OrderRecord, wire: W): W => (holds ? { ...wire, hold: holds.get(order.id) ?? null } : wire);
+}
+
+const ORDER_FIELDS = new Set(['symbol', 'side', 'type', 'amount', 'price', 'timeInForce', 'postOnly', 'clientOrderId']);
+
+/** A field this door can't carry out refuses by name: an order that quietly drops a stop is not the order that was sent. */
+export function mapCreateOrderBody(order: CreateOrderRequest, raw: unknown = order): PlaceOrderInput {
+  const extra = Object.entries(raw as object).filter(([key, value]) => !ORDER_FIELDS.has(key) && value !== false);
+  if (extra.length > 0 || (order.type !== 'market' && order.type !== 'limit')) {
+    const what = extra.length > 0 ? extra.map(([key]) => key).join(', ') : `type ${order.type}`;
+    throw new TradeError(`an order here takes no ${what}`, 'trade.order_type_unsupported');
+  }
+  if (order.timeInForce === 'MOC') {
+    throw new TradeError('maker-or-cancel is not yet accepted by the trade service', 'trade.invalid_tif');
+  }
+  return {
+    symbol: order.symbol,
+    side: order.side,
+    type: order.type,
+    qty: parseAmount(order.amount),
+    price: order.price === undefined ? null : parseAmount(order.price),
+    tif: order.postOnly === true ? 'PO' : (order.timeInForce ?? 'GTC'),
+    clientOrderId: order.clientOrderId,
+  };
 }
 
 export function presentCcxtOrder(order: OrderRecord, symbol: string, opts?: { fills?: readonly Pick<FillRecord, 'quoteAmount'>[] }) {
@@ -1055,15 +1082,29 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
     if (!requireTradeJurisdiction(req, reply, principal)) return;
+    const parsed = createOrderRequestSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send(createBodyRefusal(parsed.error, 'invalid create order body'));
     try {
-      requireScope(principal, 'trade:write');
-      throw new TradeError('spot orders on our own book are not taken; place them on your own venue account', 'trade.spot_disabled');
+      const order = await deps.placeOrder(principal, mapCreateOrderBody(parsed.data, req.body));
+      const market = await deps.marketById(order.marketId);
+      const withPaidOf = await withPaid(deps, principal, [order], req.log);
+      return reply.code(201).send(withPaidOf(order, presentCcxtOrder(order, market?.symbol ?? parsed.data.symbol)));
     } catch (err) {
       const sent = sendDomainError(reply, err);
       if (sent) return sent;
       throw err;
     }
   });
+
+  async function presentOrder(principal: Principal, order: OrderRecord, log: { warn: (obj: object, msg: string) => void }) {
+    const market = await deps.marketById(order.marketId);
+    const withStop = await withStopTriggers(deps, [order]);
+    const withExit = await withOcoExit(deps, [order]);
+    const withHeld = await withHold(deps, [order], log);
+    const withPaidOf = await withPaid(deps, principal, [order], log);
+    const wire = withPaidOf(order, presentCcxtOrder(order, market?.symbol ?? order.marketId));
+    return withHeld(order, withExit(order, withStop(order, wire)));
+  }
 
   async function orderByClientId(
     principal: Principal,
@@ -1097,13 +1138,24 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         const found = await orderByClientId(principal, req, reply);
         if (!found) return reply;
         const order = await deps.getOrder(principal, found.id);
-        const market = await deps.marketById(order.marketId);
-        const symbol = market?.symbol ?? order.marketId;
-        const withStop = await withStopTriggers(deps, [order]);
-        const withExit = await withOcoExit(deps, [order]);
-        const withHeld = await withHold(deps, [order], req.log);
-        const withPaidOf = await withPaid(deps, principal, [order], req.log);
-        return reply.code(200).send(withHeld(order, withExit(order, withStop(order, withPaidOf(order, presentCcxtOrder(order, symbol))))));
+        return reply.code(200).send(await presentOrder(principal, order, req.log));
+      } catch (err) {
+        const sent = sendDomainError(reply, err);
+        if (sent) return sent;
+        throw err;
+      }
+    });
+
+    app.delete<{ Params: { clientOrderId: string }; Querystring: { symbol?: string } }>(path, privateWrite, async (req, reply) => {
+      const principal = requirePrincipal(req, reply);
+      if (!principal) return;
+      if (!requireTradeJurisdiction(req, reply, principal)) return;
+      try {
+        requireScope(principal, 'trade:write');
+        const found = await orderByClientId(principal, req, reply);
+        if (!found) return reply;
+        const order = await deps.cancelOrder(principal, found.id);
+        return reply.code(200).send(await presentOrder(principal, order, req.log));
       } catch (err) {
         const sent = sendDomainError(reply, err);
         if (sent) return sent;
@@ -1112,6 +1164,21 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     });
   }
 
+  app.delete<{ Params: { id: string } }>('/api/v1/orders/:id', privateWrite, async (req, reply) => {
+    const principal = requirePrincipal(req, reply);
+    if (!principal) return;
+    if (!requireTradeJurisdiction(req, reply, principal)) return;
+    try {
+      if (!ORDER_ID_SHAPE.test(req.params.id)) throw new TradeError('order not found', 'trade.order_not_found');
+      const order = await deps.cancelOrder(principal, req.params.id);
+      return reply.code(200).send(await presentOrder(principal, order, req.log));
+    } catch (err) {
+      const sent = sendDomainError(reply, err);
+      if (sent) return sent;
+      throw err;
+    }
+  });
+
   app.get<{ Params: { id: string } }>('/api/v1/orders/:id', privateRead, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
@@ -1119,13 +1186,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     try {
       if (!ORDER_ID_SHAPE.test(req.params.id)) throw new TradeError('order not found', 'trade.order_not_found');
       const order = await deps.getOrder(principal, req.params.id);
-      const market = await deps.marketById(order.marketId);
-      const symbol = market?.symbol ?? order.marketId;
-      const withStop = await withStopTriggers(deps, [order]);
-      const withExit = await withOcoExit(deps, [order]);
-      const withHeld = await withHold(deps, [order], req.log);
-      const withPaidOf = await withPaid(deps, principal, [order], req.log);
-      return reply.code(200).send(withHeld(order, withExit(order, withStop(order, withPaidOf(order, presentCcxtOrder(order, symbol))))));
+      return reply.code(200).send(await presentOrder(principal, order, req.log));
     } catch (err) {
       const sent = sendDomainError(reply, err);
       if (sent) return sent;

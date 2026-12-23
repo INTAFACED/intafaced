@@ -65,7 +65,7 @@ describe('the TEST door opens only from the boot flag, read before the database'
   it(
     'reads TEST_AGE_DOOR before opening the database, mounts the door once, and opens it only from that read',
     async () => {
-      const age = { subject: 'otc-quote', id: 'none', ms: 60_000 };
+      const age = { subject: 'cool-down', id: 'none', ms: 60_000 };
       const closed = await servicePost(off, TEST_AGE_PATH, age, 'bound');
       expect(closed.status).toBe(403);
       expect(await closed.json()).toMatchObject({ error: 'test_age.door_closed' });

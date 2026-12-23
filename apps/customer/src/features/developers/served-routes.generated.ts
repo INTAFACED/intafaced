@@ -4,6 +4,9 @@
  */
 export const SERVED_ROUTES: readonly string[] = [
   'DELETE /api/v1/algo/orders/:id private trade:write',
+  'DELETE /api/v1/orders/:id private trade:write',
+  'DELETE /api/v1/orders/by-client-id/:clientOrderId private trade:write',
+  'DELETE /api/v1/orders/by-client/:clientOrderId private trade:write',
   'DELETE /api/v1/venue/protections/:id private trade:write',
   'DELETE /api/v1/venue/spot-orders/:id private trade:write',
   'GET /api/v1/account/balance private trade:read',
@@ -154,6 +157,7 @@ export const SERVED_ROUTES: readonly string[] = [
   'POST /api/v1/greeks/delta-hedge private trade:write',
   'POST /api/v1/greeks/what-if private trade:write',
   'POST /api/v1/orders private trade:write',
+  'POST /api/v1/orders/preview private trade:write',
   'POST /api/v1/outcomes/markets/publish internal ',
   'POST /api/v1/outcomes/orders private trade:write',
   'POST /api/v1/outcomes/settle internal ',

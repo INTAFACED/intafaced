@@ -40,16 +40,6 @@ export function makerRecordArgs() {
   return Array.isArray(rec?.args) ? rec.args.map(String) : [];
 }
 
-/** The emails of the maker's own TEST accounts; the maker's loop owns their orders, never a journey. */
-export function makerEmails() {
-  const accounts = readJson(MARKET_FILES.accounts) ?? {};
-  return new Set(
-    Object.values(accounts)
-      .map((a) => a?.email)
-      .filter(Boolean),
-  );
-}
-
 /**
  * What still keeps the book from being settled, in words; empty when settled. Settled means the running maker
  * (`pid`) has a whole cycle that started at or after `since` (ms), and in it every market rests quotes, none is held,

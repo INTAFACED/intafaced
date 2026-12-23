@@ -52,8 +52,8 @@ describe('everyFillOfOrders (PG-hard)', () => {
     await insertMarket(db.sql, market);
     const placed = async (id: string, clientOrderId: string) => {
       await db.sql`
-        INSERT INTO trade.orders (id, user_id, market_id, side, type, tif, qty, price, status, client_order_id)
-        VALUES (${id}, ${ALICE}, ${market.id}, 'buy', 'limit', 'GTC', '1'::numeric, '50'::numeric, 'open', ${clientOrderId})`;
+        INSERT INTO trade.orders (id, user_id, market_id, side, type, tif, qty, price, status, client_order_id, hold_asset, hold_amount, fee_discount_bps)
+        VALUES (${id}, ${ALICE}, ${market.id}, 'buy', 'limit', 'GTC', '1'::numeric, '50'::numeric, 'open', ${clientOrderId}, 'USDT', '50'::numeric, 0)`;
       return { id };
     };
     const a = await placed('a0000000-0000-4000-8000-00000000000a', 'ofb-a');

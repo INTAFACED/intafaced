@@ -7,6 +7,7 @@ import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { MemoryLedger } from '@intafaced/ledger-client';
 import { createTradeRouter } from './router.js';
+import { TradeError } from './spot/types.js';
 import { registerPublicRest, fakeMarket } from './public-rest.js';
 import { registerPrivateRest, type PrivateRestDeps } from './private-rest.js';
 
@@ -315,31 +316,90 @@ describe('D26-P2-01a spine reprove — malformed / unset over mounted doors', ()
     await app.close();
   });
 
-  it('POST /api/v1/orders: without a principal it is refused as anonymous, and a signed one is told our own book takes no order', async () => {
+  it('POST /api/v1/orders without principal never reaches placeOrder', async () => {
+    const placeOrder = vi.fn();
     const app = Fastify({ logger: false });
-    registerPrivateRest(app, partial<PrivateRestDeps>({ edgeSecret: EDGE_SECRET, serviceName: 'svc-trade' }));
+    registerPrivateRest(
+      app,
+      partial<PrivateRestDeps>({
+        edgeSecret: EDGE_SECRET,
+        serviceName: 'svc-trade',
+        placeOrder,
+        marketBySymbol: async (s) => (s === 'BTC/USDT' ? fakeMarket({ symbol: 'BTC/USDT', kind: 'spot' }) : null),
+      }),
+    );
     await app.ready();
-    const payload = { symbol: 'BTC/USDT', type: 'limit', side: 'buy', amount: '0.01', price: '50000', clientOrderId: 'pf-order-1' };
-    const json = { 'content-type': 'application/json' };
 
-    const anonymous = await app.inject({ method: 'POST', url: '/api/v1/orders', headers: json, payload });
-    expect(anonymous.statusCode).toBe(401);
-    const signed = await app.inject({ method: 'POST', url: '/api/v1/orders', headers: { ...json, ...signedHeaders() }, payload });
-    expect(signed.statusCode).toBe(403);
-    expect(signed.json().intafacedCode).toBe('trade.spot_disabled');
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/orders',
+      headers: { 'content-type': 'application/json' },
+      payload: {
+        symbol: 'BTC/USDT',
+        type: 'limit',
+        side: 'buy',
+        amount: '0.01',
+        price: '50000',
+        clientOrderId: 'pf-unauth-order-1',
+      },
+    });
+
+    expect(res.statusCode).toBe(401);
+    expect(placeOrder).not.toHaveBeenCalled();
     await app.close();
   });
 
-  it('the Convert, order-tool and quote-desk doors of our own book refuse every signed-in caller by code', async () => {
+  it('POST /api/v1/orders maps futures_disabled to NotSupported (no invent access)', async () => {
+    const placeOrder = vi.fn(async () => {
+      throw new TradeError('BTC/USDT-PERP: futures orders are disabled (TRADE_FUTURES_ENABLED=false)', 'trade.futures_disabled');
+    });
+    const app = Fastify({ logger: false });
+    registerPrivateRest(
+      app,
+      partial<PrivateRestDeps>({
+        edgeSecret: EDGE_SECRET,
+        serviceName: 'svc-trade',
+        placeOrder,
+        marketBySymbol: async (s) => (s === 'BTC/USDT-PERP' ? fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures' }) : null),
+      }),
+    );
+    await app.ready();
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/orders',
+      headers: { 'content-type': 'application/json', ...signedHeaders() },
+      payload: {
+        symbol: 'BTC/USDT-PERP',
+        type: 'limit',
+        side: 'buy',
+        amount: '0.01',
+        price: '50000',
+        clientOrderId: 'pf-futures-disabled-1',
+      },
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json().code).toBe('NotSupported');
+    expect(res.json().intafacedCode).toBe('trade.futures_disabled');
+    expect(placeOrder).toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('the Convert and order-tool doors of our own book refuse every signed-in caller by code, and the quote desk says it is not open', async () => {
     const { app } = await mountTrpc();
     for (const [path, code] of [
       ['convert.pairs', 'trade.convert_disabled'],
-      ['otc.deskStatus', 'trade.convert_disabled'],
       ['algo.policy', 'trade.spot_disabled'],
     ] as const) {
       const { statusCode, body } = await getTrpc(app, path);
       expect([path, statusCode, body.error?.data?.cause?.code]).toEqual([path, 503, code]);
     }
+    const desk = await getTrpc(app, 'otc.deskStatus');
+    expect([desk.statusCode, desk.body.result?.data]).toEqual([
+      200,
+      expect.objectContaining({ published: false, assets: null, minTier: null }),
+    ]);
     await app.close();
   });
 });
