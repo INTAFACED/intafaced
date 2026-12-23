@@ -33,7 +33,7 @@ Held by these, which floor 4 includes: `tooling/ci/boundary-scan.mjs` (another s
 
 - **Load data** with `useSource` (`apps/customer/src/data/hooks.ts`) or `useResource` (`apps/customer/src/shared/resource.ts`).
 - **Add a route** in the area's routes file, which `apps/customer/README.md` names. A new top-level screen id goes in `ScreenId` (`apps/customer/src/app/screen-types.ts`) first.
-- **Draw** with `packages/ui` and its role tokens ([`.claude/rules/design.md`](../../.claude/rules/design.md)). A part you only move keeps its exact output, bugs included.
+- **Fix a screen that exists** with the parts it already uses. The look of a new one is open: [`.claude/rules/design.md`](../../.claude/rules/design.md). A part you only move keeps its exact output, bugs included.
 - **Reach the trading wallet** with `useTradingAddress()` or `useTradingWallet()` (`apps/customer/src/features/trade/venue/VenueKit.tsx`) and the one `WalletBar`. Open live streams only with `useLiveSocket`.
 
 ## 5. A service is put together in one place
