@@ -34,3 +34,32 @@ test('a winner with margin of its own earns nothing while the price stands still
   expect(night!.end).toBe('0');
   expect(night!.path.every((x) => x === 0)).toBe(true);
 });
+
+// Catches: the smallest positions of a large account that never move in the replay, and are said to have no past prices.
+test('all of sixteen positions go through the nights', () => {
+  const ids = ['BTC', 'ETH', 'DOGE', 'ARB', 'XYZ3', 'xyz:GOLD', 'xyz:SP500', 'xyz:NVDA', 'cash:TSLA', 'cash:GOLD', 'flx:OIL'];
+  const all = [...ids, ...['a', 'b', 'c', 'd', 'e'].map((name) => `new:${name}`)];
+  const facts = account().facts();
+  const [place] = facts.places;
+  const pos = all.map((market, i) => ({ ...place!.pos[0]!, market, size: parse(String(all.length - i)) }));
+  const many = { ...facts, places: [{ ...place!, pos }], look: { ...facts.look, mark: () => parse('50000') } };
+  const past = new Map(all.map((id) => [id, flat([0, 6, 12])]));
+  expect(nightsOf(many, {}, past)).toMatchObject({ without: [], reading: [], read: { have: 16, of: 16 }, nights: [{}] });
+  past.delete('new:e');
+  expect(nightsOf(many, {}, past)).toMatchObject({ without: [], reading: ['new:e'], read: { have: 15, of: 16 }, nights: [] });
+  past.set('new:e', []);
+  expect(nightsOf(many, {}, past)).toMatchObject({ without: ['new:e'], reading: [], nights: [{}] });
+});
+
+// Catches: one coin listed yesterday that hides the nights on which a ring for another would have come too late.
+test('a coin with a short past doesn’t hide that a ring for another came too late', () => {
+  const x = account();
+  x.cash = { '': 10_000 };
+  x.held.push({ ...x.held[0]!, id: 'ETH', size: 0.1, mark: 50_000, book: [[49_999, 200]] });
+  const facts = x.facts();
+  const marks = judge(facts, NONE, { ears: true }).would;
+  const crash = flat([0, 3, 6, 12]).map((c, i) => (i === 1 ? { ...c, low: parse('30000') } : c));
+  const run = (young: PublicCandle[]) => nightsOf(facts, marks, new Map([['BTC', crash], ['ETH', young]])); // prettier-ignore
+  expect(run(flat([0, 3, 6, 12]))).toMatchObject({ late: { BTC: 1 }, tried: 1, nights: [{}] });
+  expect(run(flat([11, 12]))).toMatchObject({ late: { BTC: 1 }, tried: 1, nights: [] });
+});

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { PublicAccountEvents, PublicBook, PublicPrice } from '@intafaced/account-reader';
+import type { PublicAccountEvents, PublicBook, PublicCandle, PublicPrice } from '@intafaced/account-reader';
 import type { Came } from '../night';
 import { Exchange as Account, NOW } from '../night/storm.testkit';
 import { parse } from '../night/sums';
@@ -140,5 +140,37 @@ test('order books are read again every five minutes, one market at a time, and o
   // That one is never answered.
   await after(12 * MINUTE);
   expect(look()).toEqual([false, false]);
+  exchange.reader.close();
+});
+
+// Catches: "No hourly history" for coins the page hasn't got round to, and an account that waits behind all coins of the one before.
+test('past prices are asked a few at a time, only for what is looked at now, and again after a refusal; until then there are none to see', async () => {
+  const exchange = live();
+  const asked: string[] = [];
+  const open = new Map<string, { done(all: readonly PublicCandle[]): void; fail(why: Error): void }>();
+  vi.spyOn(exchange.reader, 'candles').mockImplementation(({ coin }) => {
+    asked.push(coin);
+    return new Promise((done, fail) => open.set(coin, { done: (all) => done([...all]), fail }));
+  });
+  const all = Array.from({ length: 16 }, (_, i) => `COIN${i}`);
+  const look = (ids = all) => ids.map((id) => exchange.hours(id));
+  expect(look()).toEqual(Array(16).fill(null));
+  expect(asked).toEqual(all.slice(0, 4));
+
+  const flat = parse('1');
+  const candles = [{ openMs: 0, open: flat, high: flat, low: flat, close: flat }];
+  open.get('COIN0')!.done(candles);
+  open.get('COIN1')!.done([]);
+  open.get('COIN2')!.fail(new Error('too many questions'));
+  await after(0);
+  // Somebody opens another account: its coins are next, and the twelve others are never read.
+  expect(look(['COIN0', 'COIN1', 'COIN2', 'NEW'])).toEqual([candles, [], null, null]);
+  expect(asked.slice(4)).toEqual(['NEW']);
+  await after(31_000);
+  look(['COIN2']);
+  expect(asked.slice(5)).toEqual(['COIN2']);
+  open.get('COIN2')!.done(candles);
+  await after(0);
+  expect(exchange.hours('COIN2')).toEqual(candles);
   exchange.reader.close();
 });
