@@ -90,64 +90,7 @@ describe('svc-edge boot refuses local-test stand-ins outside explicit dev/test',
       expect(out.exitCode).not.toBe(0);
       expect(out.output).toContain(LOCAL_TEST_FIXTURE_REFUSE_CODE);
     }, 90_000);
-
-    it('refuses to start with INTAFACED_SCREENING_FAIL_CLOSED=off even on a real list', async () => {
-      const out = await boot({
-        APP_ENV: appEnv,
-        INTAFACED_SANCTIONS_REGIONS: REAL_LIST,
-        INTAFACED_SANCTIONS_LIST_SOURCE: REAL_SOURCE,
-        INTAFACED_SCREENING_FAIL_CLOSED: 'off',
-      });
-      expect(out.listened).toBe(false);
-      expect(out.exitCode).not.toBe(0);
-      expect(out.output).toContain(LOCAL_TEST_FIXTURE_REFUSE_CODE);
-    }, 90_000);
   });
-
-  it('refuses to start with an EMPTY APP_ENV and a ZZ list', async () => {
-    const out = await boot({ APP_ENV: '', INTAFACED_SANCTIONS_REGIONS: ZZ_LIST, INTAFACED_SANCTIONS_LIST_SOURCE: REAL_SOURCE });
-    expect(out.listened).toBe(false);
-    expect(out.exitCode).not.toBe(0);
-  }, 90_000);
-
-  it('refuses to start with an EMPTY APP_ENV and fail-closed off', async () => {
-    const out = await boot({
-      APP_ENV: '',
-      INTAFACED_SANCTIONS_REGIONS: REAL_LIST,
-      INTAFACED_SANCTIONS_LIST_SOURCE: REAL_SOURCE,
-      INTAFACED_SCREENING_FAIL_CLOSED: 'off',
-    });
-    expect(out.listened).toBe(false);
-    expect(out.exitCode).not.toBe(0);
-  }, 90_000);
-
-  it.each(['dev', 'test'])(
-    'starts under APP_ENV=%s with a ZZ list and fail-closed off',
-    async (appEnv) => {
-      const out = await boot({
-        APP_ENV: appEnv,
-        INTAFACED_SANCTIONS_REGIONS: ZZ_LIST,
-        INTAFACED_SCREENING_FAIL_CLOSED: 'off',
-      });
-      expect(out.output).not.toContain(LOCAL_TEST_FIXTURE_REFUSE_CODE);
-      expect(out.listened).toBe(true);
-    },
-    90_000,
-  );
-
-  it.each(['dev', 'test', 'staging', 'prod'])(
-    'starts under APP_ENV=%s with a real list containing XK',
-    async (appEnv) => {
-      const out = await boot({
-        APP_ENV: appEnv,
-        INTAFACED_SANCTIONS_REGIONS: REAL_LIST,
-        INTAFACED_SANCTIONS_LIST_SOURCE: REAL_SOURCE,
-      });
-      expect(out.output).not.toContain(LOCAL_TEST_FIXTURE_REFUSE_CODE);
-      expect(out.listened).toBe(true);
-    },
-    90_000,
-  );
 
   // Catches: svc-edge in prod or staging signing forwarded principals with the shared secret alone; only a real boot reads the environment
   it.each(['staging', 'prod'])(

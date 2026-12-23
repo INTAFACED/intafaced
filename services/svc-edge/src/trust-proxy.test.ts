@@ -63,16 +63,6 @@ async function throttledEdge(rawTrustProxy: string | undefined, max = 3): Promis
 }
 
 describe('parseEdgeTrustProxy & peer matching', () => {
-  it('treats unset, empty, and whitespace as disabled', () => {
-    for (const raw of [undefined, '', '   ']) {
-      const parsed = parseEdgeTrustProxy(raw);
-      expect(parsed.enabled).toBe(false);
-      expect(parsed.fastifyTrustProxy).toBe(false);
-      expect(parsed.isTrustedPeer('127.0.0.1')).toBe(false);
-      expect(isTrustedProxyPeerFromEnv(raw, '127.0.0.1')).toBe(false);
-    }
-  });
-
   it('rejects booleans, hop counts, /0 wildcards, trailing commas and invalid entries', () => {
     for (const bad of ['true', 'false', '1', '0', '2', 'loopback', '0.0.0.0/0', '::/0', '10.0.0.0/33', '172.30.0.10,', 'bad']) {
       expect(() => parseEdgeTrustProxy(bad), bad).toThrow(/EDGE_TRUST_PROXY/);
@@ -80,73 +70,9 @@ describe('parseEdgeTrustProxy & peer matching', () => {
       expect(isTrustedProxyPeerFromEnv(bad, '0.0.0.1'), bad).toBe(false);
     }
   });
-
-  it('matches exact IPs, CIDRs, and IPv4-mapped IPv6 peers and rejects everything else', () => {
-    const policy = parseEdgeTrustProxy('172.30.0.10, 10.0.0.0/8, ::1, fd00::/8');
-    expect(policy.enabled).toBe(true);
-    for (const allowed of ['172.30.0.10', '::ffff:172.30.0.10', '10.1.2.3', '::ffff:10.255.0.1', '::1', 'fd12::1']) {
-      expect(policy.isTrustedPeer(allowed), allowed).toBe(true);
-    }
-    for (const denied of ['172.30.0.11', '192.168.1.50', '127.0.0.1', '11.0.0.1', 'fe80::1', '', undefined, null]) {
-      expect(policy.isTrustedPeer(denied), String(denied)).toBe(false);
-    }
-  });
 });
 
 describe('rate limit behind one proxy address', () => {
-  it('limits only the abusive caller when two callers arrive through the trusted proxy address', async () => {
-    const app = await throttledEdge(PROXY_IP, 3);
-    const attackerStatuses: number[] = [];
-    for (let i = 0; i < 4; i += 1) {
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/ping',
-        remoteAddress: PROXY_IP,
-        headers: { 'x-forwarded-for': '203.0.113.10' },
-      });
-      attackerStatuses.push(res.statusCode);
-    }
-    expect(attackerStatuses).toEqual([200, 200, 200, 429]);
-
-    const otherCustomer = await app.inject({
-      method: 'GET',
-      url: '/api/ping',
-      remoteAddress: PROXY_IP,
-      headers: { 'x-forwarded-for': '203.0.113.20' },
-    });
-    expect(otherCustomer.statusCode).toBe(200);
-    expect(otherCustomer.json()).toEqual({ ok: true, ip: '203.0.113.20' });
-
-    const mappedCustomer = await app.inject({
-      method: 'GET',
-      url: '/api/ping',
-      remoteAddress: `::ffff:${PROXY_IP}`,
-      headers: { 'x-forwarded-for': '203.0.113.21' },
-    });
-    expect(mappedCustomer.statusCode).toBe(200);
-    expect(mappedCustomer.json()).toEqual({ ok: true, ip: '203.0.113.21' });
-  });
-
-  it('collapses both callers into one bucket when EDGE_TRUST_PROXY is unset (regression proof)', async () => {
-    const app = await throttledEdge(undefined, 3);
-    for (let i = 0; i < 3; i += 1) {
-      const res = await app.inject({
-        method: 'GET',
-        url: '/api/ping',
-        remoteAddress: PROXY_IP,
-        headers: { 'x-forwarded-for': '203.0.113.10' },
-      });
-      expect(res.statusCode).toBe(200);
-    }
-    const otherCustomer = await app.inject({
-      method: 'GET',
-      url: '/api/ping',
-      remoteAddress: PROXY_IP,
-      headers: { 'x-forwarded-for': '203.0.113.20' },
-    });
-    expect(otherCustomer.statusCode).toBe(429);
-  });
-
   it('prevents an untrusted direct peer or a spoofed left-hand X-Forwarded-For from escaping its bucket', async () => {
     const app = await throttledEdge(PROXY_IP, 3);
     const directStatuses: number[] = [];

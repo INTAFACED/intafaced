@@ -868,6 +868,14 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return { allowed: true, spent: bucket.spent, limit };
   }
 
+  /** What this caller has spent of the running minute, and when the minute ends. */
+  weightMinute(caller: WeightCaller): { readonly spent: number; readonly limit: number | null; readonly endsInMs: number } {
+    const nowMs = this.clock().getTime();
+    const kept = this.weightBuckets.get(caller);
+    const spent = kept && kept.minute === Math.floor(nowMs / 60_000) ? kept.spent : 0;
+    return { spent, limit: this.switches.weightBudgetPerMinute, endsInMs: 60_000 - (nowMs % 60_000) };
+  }
+
   setTriggerSources(symbol: string, sources: readonly VenueTriggerSource[]): void {
     const market = this.market(symbol);
     if (market.kind !== 'perpetual' && sources.some((x) => x !== 'last'))
