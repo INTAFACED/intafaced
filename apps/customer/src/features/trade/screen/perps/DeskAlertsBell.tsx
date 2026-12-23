@@ -20,7 +20,7 @@ export function DeskAlertsBell({ bell, open, toggle }: { bell: RefObject<HTMLBut
   const unseen = useAppProduct() === 'desktop' ? fired : 0;
   const on = rows.filter((row) => row.kind === 'price' && row.status === 'active').length;
   useEventListener(typeof window === 'undefined' ? null : window, ALERT_FIRED_HERE, () =>
-    reloadVenueReads(`desk-alerts:${userId}`, `desk-alert-triggers:${userId}`),
+    reloadVenueReads(`desk-alert-triggers:${userId}`),
   );
   const label = unseen > 0 ? t('Bell unseen', { count: unseen }) : desk('Alerts');
   return (

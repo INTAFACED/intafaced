@@ -75,7 +75,7 @@ async function waitingWorld(page) {
         title: 'It happened: review your BTC order',
         body: `BTC closed the hour at 43900, below 44000. You asked: “${SENTENCE}”. Nothing is sent until you confirm.`,
         params: { waitId: WAIT_ID, standing: 'ready' },
-        href: `/trade/perps?symbol=BTC-PERP&wait=${WAIT_ID}`,
+        href: `/trade/futures?symbol=BTC-PERP&wait=${WAIT_ID}`,
         severity: 'action',
         readAt: null,
         sourceSubject: 'intafaced.notify.wait.ready',
@@ -112,6 +112,13 @@ async function asksThenReviews(page, world, size) {
   await picture(page, `review-${size}`);
   expect(world.answers).toEqual(['opened']);
   expect(page.url()).not.toContain('wait=');
+  await expect(waiting, 'the desk stays as it was, on the same tab').toHaveCount(0);
+  await expect(
+    page
+      .getByTestId('venue-blotter')
+      .getByRole('button', { name: /^(Open orders|Orders)/ })
+      .first(),
+  ).toHaveAttribute('aria-pressed', 'true');
 }
 
 // Catches: a conditional sentence that acts at once, a waiting order nobody can find or stop, and a message that sends instead of asking.

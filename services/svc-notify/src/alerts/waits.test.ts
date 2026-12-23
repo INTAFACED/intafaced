@@ -113,7 +113,7 @@ describe('an order that waits for a candle to close', () => {
     expect(message!.body).toBe(
       'BTC closed the hour at 43999.5, below 44000. You asked: “if btc closes the hour below 44k, close half”. Nothing is sent until you confirm.',
     );
-    expect(message!.href).toBe(`/trade/perps?symbol=BTC-PERP&wait=${id}`);
+    expect(message!.href).toBe(`/trade/futures?symbol=BTC-PERP&wait=${id}`);
     expect((await alerts.get(USER, id))?.wait?.fired).toEqual({ price: '43999.5', at: at(CLOSE + HOUR).toISOString(), late: null });
     await expect(alerts.setActive(USER, id, true, at(CLOSE + 3 * HOUR))).rejects.toMatchObject({ code: 'alert.not_editable' });
   });

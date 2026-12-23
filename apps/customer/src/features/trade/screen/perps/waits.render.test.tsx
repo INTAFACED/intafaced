@@ -104,7 +104,7 @@ it('lists each waiting order with its sentence, its end and its stop', async () 
 
 // Catches: an order sent, or answered for the person, because the message was opened.
 it('opens the review from the address once, and only fills it in', async () => {
-  window.history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP&wait=w1');
+  window.history.replaceState(null, '', '/trade/futures?symbol=BTC-PERP&wait=w1');
   await show([row('w1', { status: 'fired' }, { fired })]);
   await act(async () => await vi.waitFor(() => expect(deskAskWaiting()).not.toBeNull()));
   expect(takeDeskAsk()).toEqual({ kind: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50 });
@@ -122,7 +122,7 @@ it.each([
   ],
   ['nothing happened yet', row('w1'), OWNER, 'its moment has not come'],
 ])('%s: prepares nothing and says why', async (_, item, owner, words) => {
-  window.history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP&wait=w1');
+  window.history.replaceState(null, '', '/trade/futures?symbol=BTC-PERP&wait=w1');
   await show([item], owner);
   await act(async () => await vi.waitFor(() => expect(host.querySelector('[data-slot="toast"]')?.textContent).toContain(words)));
   expect(deskAskWaiting()).toBeNull();

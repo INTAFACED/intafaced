@@ -220,7 +220,7 @@ export function firedFromWire(raw: unknown): { price: string; at: Date; late: Wa
 
 /** The address that opens the one review for this waiting order. */
 export const waitHref = (alert: WaitingAlert): string =>
-  `/trade/perps?symbol=${encodeURIComponent(alert.wait.plan.symbol)}&wait=${encodeURIComponent(alert.id)}`;
+  `/trade/futures?symbol=${encodeURIComponent(alert.wait.plan.symbol)}&wait=${encodeURIComponent(alert.id)}`;
 
 /** When a new waiting order ends: when the person said, and never later than the longest one may wait. */
 export function waitEnds(asked: Date | null | undefined, now: Date): Date | 'past' | 'too_far' {

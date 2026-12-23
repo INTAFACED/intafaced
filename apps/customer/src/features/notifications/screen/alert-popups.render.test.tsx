@@ -208,7 +208,7 @@ const question = (id: string, standing: string, minutesAgo: number) => ({
   title: 'Your order is ready to review',
   body: 'BTC closed the hour at 43900.',
   params: { waitId: WAIT_ID, standing },
-  href: `/trade/perps?symbol=BTC-PERP&wait=${WAIT_ID}`,
+  href: `/trade/futures?symbol=BTC-PERP&wait=${WAIT_ID}`,
 });
 const press = (host: HTMLElement, name: string) =>
   act(async () =>
@@ -223,7 +223,7 @@ it('an order whose moment came asks with two keys, and only the person answers',
   await act(async () => await vi.waitFor(() => expect(host.querySelectorAll('[data-slot="toast"]')).toHaveLength(1)));
   expect(asked).toEqual([]);
   await press(host, 'Review order');
-  expect(window.location.pathname + window.location.search).toBe(`/trade/perps?symbol=BTC-PERP&wait=${WAIT_ID}`);
+  expect(window.location.pathname + window.location.search).toBe(`/trade/futures?symbol=BTC-PERP&wait=${WAIT_ID}`);
   expect(asked.map(([path]) => path)).toEqual(['notify.markRead']);
 
   asked.length = 0;

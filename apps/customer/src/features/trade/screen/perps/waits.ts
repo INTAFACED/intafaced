@@ -3,12 +3,11 @@ import { useToastIfAny } from '@intafaced/ui/lit';
 import { useLocation, navigate } from '../../../../app/location';
 import { num } from '../../../../data/figures';
 import { askDesk, type DeskAsk } from '../../../../shared/desk-ask';
-import { useEventListener, useWhenSet } from '../../../../shared/outside';
+import { useWhenSet } from '../../../../shared/outside';
 import { stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 import { useSession } from '../../../session';
-import { ALERT_FIRED_HERE, answerWait, listAlerts, WAITS_CHANGED, type PriceAlert } from '../../../notifications';
-import { reloadVenueReads } from '../../venue/shared-read';
+import { answerWait, listAlerts, type PriceAlert } from '../../../notifications';
 import { useDeskAlertsOf } from './desk-alerts-read';
 import { waitsCopy } from './waits-copy';
 
@@ -59,10 +58,6 @@ export function askOf(plan: WaitPlan): DeskAsk {
 
 export function useWaits() {
   const { api, userId } = useSession();
-  const page = typeof window === 'undefined' ? null : window;
-  const reload = () => reloadVenueReads(`desk-alerts:${userId}`);
-  useEventListener(page, WAITS_CHANGED, reload);
-  useEventListener(page, ALERT_FIRED_HERE, reload);
   return useDeskAlertsOf(api, userId).data?.items ?? [];
 }
 
