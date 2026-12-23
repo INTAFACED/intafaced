@@ -55,13 +55,14 @@ fn pr(name: &str) -> Json {
     fx(&["postRecipe", name])
 }
 
+/// No service may post the academy recipes, so these tests book them through a door without service keys.
 fn door() -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(
         &db,
         &Setup {
-            mode: Some(Mode::Keypair),
-            services: &["svc-academy"],
+            mode: None,
+            services: &[],
             custody_on: false,
         },
     );
@@ -69,7 +70,7 @@ fn door() -> Option<(TestDb, Kit)> {
 }
 
 fn post_recipe(k: &Kit, call: &Json) -> (u16, Json) {
-    k.keyed("svc-academy", "/trpc/postRecipe", call)
+    k.shared(DIRECT, "/trpc/postRecipe", call)
 }
 
 fn booked((status, body): (u16, Json)) -> Json {
@@ -227,7 +228,7 @@ fn bank_door(custody_on: bool) -> Option<(TestDb, Kit)> {
         &db,
         &Setup {
             mode: Some(Mode::Keypair),
-            services: &["svc-bank", "svc-academy"],
+            services: &["svc-bank", "svc-p2p"],
             custody_on,
         },
     );
@@ -348,7 +349,7 @@ fn bank_a_service_other_than_svc_bank_may_not_post_svc_banks_recipes_403_nothing
         return;
     };
     for body in [transfer(), received("payReceivedHold", HOLD, &[])] {
-        let (status, refused) = k.keyed("svc-academy", "/trpc/postRecipe", &body);
+        let (status, refused) = k.keyed("svc-p2p", "/trpc/postRecipe", &body);
         assert_eq!(
             (status, code(&refused).as_deref()),
             (403, Some(CALLER_FORBIDDEN)),
@@ -576,7 +577,7 @@ fn bank_earn_a_service_other_than_svc_bank_may_not_post_the_earn_recipes_403_not
         position("earnWithdraw", "1"),
         interest("2026-11-22", &[(PAYER, "1")]),
     ] {
-        let (status, refused) = k.keyed("svc-academy", "/trpc/postRecipe", &body);
+        let (status, refused) = k.keyed("svc-p2p", "/trpc/postRecipe", &body);
         assert_eq!(
             (status, code(&refused).as_deref()),
             (403, Some(CALLER_FORBIDDEN)),
@@ -600,7 +601,7 @@ fn campaigns_door() -> Option<(TestDb, Kit)> {
         &db,
         &Setup {
             mode: Some(Mode::Keypair),
-            services: &["svc-campaigns", "svc-academy"],
+            services: &["svc-campaigns", "svc-p2p"],
             custody_on: false,
         },
     );
@@ -702,7 +703,7 @@ fn campaigns_an_unlock_with_no_posted_lock_the_unset_ceiling_and_another_service
     );
     assert_eq!(k.rows(&format!("campaigns:owe:{}", reward_id())), 0);
     let (status, body) = k.keyed(
-        "svc-academy",
+        "svc-p2p",
         "/trpc/postRecipe",
         &lock("campaignRewardLock", &unbound),
     );
@@ -725,7 +726,7 @@ fn p2p_door(custody_on: bool) -> Option<(TestDb, Kit)> {
         &db,
         &Setup {
             mode: Some(Mode::Keypair),
-            services: &["svc-p2p", "svc-academy"],
+            services: &["svc-p2p", "svc-bank"],
             custody_on,
         },
     );
@@ -865,7 +866,7 @@ fn p2p_locks_and_releases_a_trade_once_with_the_fee_and_refuses_a_lock_short_of_
     );
     assert_eq!(k.rows(&format!("p2p.escrow.refund:{TRADE}")), 0);
     let (status, body) = k.keyed(
-        "svc-academy",
+        "svc-bank",
         "/trpc/postRecipe",
         &escrow("escrowRefund", "40", Some(("resolution", Json::str("x")))),
     );
@@ -3331,7 +3332,7 @@ fn pg_frozen_after_it_booked_the_retry_of_a_committed_post_still_answers_the_ori
 fn pg_post_recipe_and_post_land_on_the_same_key_one_booking_whichever_door_the_retry_takes() {
     let Some((_db, k)) = door() else { return };
     let tx = booked(post_recipe(&k, &pr("purchase")));
-    let via_post = booked(k.keyed("svc-academy", "/trpc/post", &pr("viaPost")));
+    let via_post = booked(k.shared(DIRECT, "/trpc/post", &pr("viaPost")));
     assert_eq!(s(&via_post, "txId"), s(&tx, "txId"));
     let triple = |r: &Json| {
         list(r, "entries")

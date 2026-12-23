@@ -26,7 +26,7 @@ const V2_DOMAIN: &str = "intafaced-s2s-v2";
 const V3_DOMAIN: &str = "intafaced-s2s-v3\n";
 
 pub const SERVICE_NAMES: [&str; 21] = [
-    "svc-academy",
+    "svc-academy", // left the code; a deployed keyring still names it, see `service-keys.ts`
     "svc-agents",
     "svc-bank",
     "svc-campaigns",
@@ -35,7 +35,7 @@ pub const SERVICE_NAMES: [&str; 21] = [
     "svc-ledger",
     "svc-market", // left the code; a deployed keyring still names it, see `service-keys.ts`
     "svc-matching",
-    "svc-mining-pool",
+    "svc-mining-pool", // left the code; a deployed keyring still names it, see `service-keys.ts`
     "svc-notify",
     "svc-ops",
     "svc-p2p",
