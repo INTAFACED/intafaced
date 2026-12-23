@@ -145,7 +145,7 @@ function OwnerVenueFills({ owner, asset }: { owner: string; asset: string | null
     }
     return map;
   }, [orderList]);
-  const shown = fills && asset ? { ...fills, value: fills.value.filter((f) => f.symbol.split('-').includes(asset)) } : fills;
+  const shown = fills && asset ? { ...fills, value: fills.value.filter((f) => marketName(f.symbol).split('-').includes(asset)) } : fills;
   const sorted = shown ? { ...shown, value: [...shown.value].sort((a, b) => b.filledAt.localeCompare(a.filledAt)) } : null;
   const rows = sorted?.value ?? [];
   return (
