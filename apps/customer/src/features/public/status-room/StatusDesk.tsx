@@ -25,24 +25,30 @@ export function StatusVerdict({
   maintenance,
   notices,
   onBadge,
+  onEmails,
 }: {
   load: Loadable<StatusPage>;
   maintenance: Loadable<MaintenanceWindow[]>;
   notices: Loadable<readonly unknown[]>;
   onBadge: (() => void) | null;
+  onEmails: (() => void) | null;
 }) {
   const copy = statusCopy.useCopy();
   const page = load.status === 'ready' ? load.data : null;
-  const none = page === null || page.overall === 'none_defined';
+  const overall = page === null || page.overall === 'none_defined' ? null : page.overall;
   const open = page ? page.incidents.filter((incident) => incident.resolvedAt === null).length : 0;
   const up = page ? platformDaysUp(page.components) : { up: 0, read: 0 };
   const days = page ? page.settings.uptimeDays : null;
   const figures: Stat[] = [
-    {
-      key: 'up',
-      label: days === null ? copy.t('figUpUnset') : copy.t('figUp', { days: String(days) }),
-      value: days === null || up.read === 0 ? copy.t('upUnset') : copy.t('upDays', { up: String(up.up), days: String(up.read) }),
-    },
+    ...(days === null
+      ? []
+      : [
+          {
+            key: 'up',
+            label: copy.t('figUp', { days: String(days) }),
+            value: up.read === 0 ? copy.t('upNone') : copy.t('upDays', { up: String(up.up), days: String(up.read) }),
+          },
+        ]),
     { key: 'open', label: copy.t('figOpenIncidents'), value: String(open), trend: open > 0 ? 'loss' : undefined },
     { key: 'next', label: copy.t('figNextMaintenance'), value: nextWindow(maintenance, copy.t) },
     {
@@ -55,23 +61,25 @@ export function StatusVerdict({
     <section
       className="status-verdict"
       aria-label={copy.t('heroLabel')}
-      data-testid={none ? undefined : 'status-overall'}
-      data-state={none ? undefined : page.overall}
+      data-testid={overall ? 'status-overall' : undefined}
+      data-state={overall ?? undefined}
     >
       <header className="status-verdict__head">
         <h1 className="app-title">{copy.t('title')}</h1>
         <span className="status-verdict__lead">{copy.t('lead')}</span>
         <nav className="status-verdict__acts" aria-label={copy.t('actions')}>
-          <a
-            href="#subscribe"
-            onClick={(event) => {
-              event.preventDefault();
-              jump('subscribe');
-            }}
-          >
-            <Icon name="mail" small />
-            {copy.t('actEmails')}
-          </a>
+          {onEmails ? (
+            <a
+              href="#subscribe"
+              onClick={(event) => {
+                event.preventDefault();
+                onEmails();
+              }}
+            >
+              <Icon name="mail" small />
+              {copy.t('actEmails')}
+            </a>
+          ) : null}
           <a
             href="#notices"
             onClick={(event) => {
@@ -109,28 +117,22 @@ export function StatusVerdict({
           }
         />
       ) : null}
-      {page ? (
-        <div className="status-verdict__now" data-overall={page.overall}>
+      {page && overall ? (
+        <div className="status-verdict__now" data-overall={overall}>
           <p className="status-verdict__word">
-            <Icon name={page.overall === 'none_defined' ? 'pulse' : OVERALL_ICON[page.overall]} small />
-            <strong>{page.overall === 'none_defined' ? copy.t('notMeasured') : copy.t(`overall_${page.overall}` as const)}</strong>
+            <Icon name={OVERALL_ICON[overall]} small />
+            <strong>{copy.t(`overall_${overall}` as const)}</strong>
           </p>
           <p className="status-verdict__when">
-            {none ? (
-              copy.t('noneWhen')
-            ) : (
-              <>
-                <time dateTime={page.asOf} data-testid="status-asof">
-                  {`${copy.t('pageAsOf')} ${whenUtc(page.asOf)}`}
-                </time>
-                {` · ${copy.t('readEvery')}`}
-                {page.overall === 'no_data' && <> · {copy.t('overall_no_data_body')}</>}
-              </>
-            )}
+            <time dateTime={page.asOf} data-testid="status-asof">
+              {`${copy.t('pageAsOf')} ${whenUtc(page.asOf)}`}
+            </time>
+            {` · ${copy.t('readEvery')}`}
+            {overall === 'no_data' && <> · {copy.t('overall_no_data_body')}</>}
           </p>
         </div>
       ) : null}
-      {page && !none ? (
+      {overall ? (
         <div className="status-verdict__figs">
           <Stats items={figures} label={copy.t('figuresLabel')} />
         </div>

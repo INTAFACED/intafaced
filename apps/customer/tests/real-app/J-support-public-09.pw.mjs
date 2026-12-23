@@ -119,7 +119,8 @@ test(`${J} #2 the status read without a key: components and top-level status as 
     const main = visitor.getByRole('main');
     await expect(main.getByRole('heading', { level: 1, name: 'Status', exact: true })).toBeVisible();
     if (read.components.length === 0) {
-      await expect(main.getByTestId('status-components-none')).toBeVisible();
+      await expect(main.getByTestId('status-incidents')).toBeVisible();
+      await expect(main.getByTestId('status-components')).toHaveCount(0);
       await expect(main.getByTestId('status-overall')).toHaveCount(0);
     } else {
       await expect(main.getByTestId('status-overall')).toHaveAttribute('data-state', read.overall);

@@ -38,10 +38,10 @@ import {
   type StatusPage,
 } from '../status';
 import { statusCopy } from '../status-copy';
-import { StatusComponents, StatusHero, StatusIncidents, whenUtc } from './StatusComponents';
+import { StatusComponents, StatusHero, StatusIncidents, jump, whenUtc } from './StatusComponents';
 import { feedNotices, maintenancePhase, readNotices, type Notice } from '../notices-api';
 import { StatusBadgeShare } from './StatusBadgeShare';
-import { StatusSubscribe } from './StatusSubscribe';
+import { StatusSubscribe, useStatusEmails } from './StatusSubscribe';
 import { DevelopersRoutes, ServiceStatusPart } from '../../developers';
 import { useProduct } from '../../../shared/product';
 import { NoticesPart } from '../notices/NoticesPart';
@@ -117,9 +117,12 @@ function StatusBoard({ at, noticeId }: { at?: StatusRoomPart; noticeId?: string 
   const notices = useSource(noticesSource);
   const [badge, setBadge] = useState(false);
   const ready = page.status === 'ready' ? page.data : null;
+  const measured = ready !== null && ready.overall !== 'none_defined';
+  const emails = useStatusEmails();
   const session = env.userId !== null;
-  const asOf =
-    ready && ready.overall !== 'none_defined' ? `${copy.t('pageAsOf')} ${whenUtc(ready.asOf)} · ${copy.t('readEvery')}` : undefined;
+  const asOf = measured ? `${copy.t('pageAsOf')} ${whenUtc(ready.asOf)} · ${copy.t('readEvery')}` : undefined;
+  const onBadge = measured ? () => setBadge(true) : null;
+  const onEmails = ready && emails.open ? () => jump('subscribe') : null;
   const desktop = useAppProduct() === 'desktop';
   const partShown =
     at === 'api' ? (
@@ -145,11 +148,11 @@ function StatusBoard({ at, noticeId }: { at?: StatusRoomPart; noticeId?: string 
             {ready ? <StatusIncidents page={ready} postmortems={postmortems} /> : null}
             <Maintenance maintenance={maintenance} />
             {at === 'notices' ? null : <Notices notices={notices} />}
-            {ready ? <StatusSubscribe components={ready.components} /> : null}
+            {ready ? <StatusSubscribe components={ready.components} emails={emails} /> : null}
           </>
         }
       >
-        <StatusVerdict load={page} maintenance={maintenance} notices={notices} onBadge={ready ? () => setBadge(true) : null} />
+        <StatusVerdict load={page} maintenance={maintenance} notices={notices} onBadge={onBadge} onEmails={onEmails} />
         {partShown ? <div className="status-part">{partShown}</div> : null}
         <StatusComponents load={page} />
         <MarketModes load={load} />
@@ -176,13 +179,13 @@ function StatusBoard({ at, noticeId }: { at?: StatusRoomPart; noticeId?: string 
             </div>
           )}
           {partShown}
-          <StatusHero load={page} maintenance={maintenance} notices={notices} onBadge={ready ? () => setBadge(true) : null} />
+          <StatusHero load={page} maintenance={maintenance} notices={notices} onBadge={onBadge} onEmails={onEmails} />
           <Column span={8}>
             <StatusComponents load={page} />
             <MarketModes load={load} />
           </Column>
           <Column span={4}>
-            {ready ? <StatusSubscribe components={ready.components} /> : null}
+            {ready ? <StatusSubscribe components={ready.components} emails={emails} /> : null}
             <Maintenance maintenance={maintenance} />
             {at === 'notices' ? null : <Notices notices={notices} />}
             {ready ? <StatusIncidents page={ready} postmortems={postmortems} /> : null}
