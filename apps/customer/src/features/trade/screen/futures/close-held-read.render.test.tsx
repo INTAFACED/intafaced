@@ -312,3 +312,27 @@ describe('a close the venue never answered', () => {
     expect(await askFor('40')).toBe('0.032');
   });
 });
+
+describe('a position that goes while Close is held', () => {
+  // Catches: a row that disappears under the finger, so that nobody knows whether this hold closed it or somebody else did.
+  it.each(['held', 'let go before'] as const)('says that nothing was sent (%s)', async (how) => {
+    const at = (value: VenuePosition[]) => ({ data: { asOf: ASOF, value } });
+    rest.mockImplementation(async (path: string) => ({ ok: true, data: path === '/venue/preview' ? PREVIEW : at(held.positions).data }));
+    bestPrices.mockReturnValue(new Promise(() => {}));
+    const { close } = render(at(held.positions));
+    document.elementFromPoint = () => close;
+    const pointer = (type: string) =>
+      act(
+        async () =>
+          void close.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, buttons: 1, isPrimary: true, pointerId: 1 })),
+      );
+    await pointer('pointerdown');
+    for (let step = 0; step < 8; step++) await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    if (how === 'let go before') await pointer('pointerup');
+    render(at([]));
+    for (let step = 0; step < 8; step++) await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    const says = document.body.textContent?.includes('This position is no longer open on this side, so nothing was sent.');
+    expect(says).toBe(how === 'held');
+    expect(run).not.toHaveBeenCalled();
+  });
+});

@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
-import { heldReadSeconds, type OrderIntent, type VenueApi, type VenueOrder, type VenuePosition } from '../../venue-api';
+import { heldReadSeconds, type AsOf, type OrderIntent, type VenueApi, type VenueOrder, type VenuePosition } from '../../venue-api';
 import { surelyNotSent, type ActionResult, type RunAction } from '../../venue/send-action';
 import type { WaitedOrder } from '../../venue/waited-order';
-import { shownOnDesk } from '../../venue/send-memory';
+import { closesOfGone, shownOnDesk } from '../../venue/send-memory';
 import { SETTLED_STATUSES } from '../../venue/venue-words';
 import { closeIntent, type CloseLeg, type FlattenLeg } from './flatten-logic';
 import type { CloseQuote } from './FlattenReviewSheet';
@@ -103,8 +103,9 @@ function putLost(
  * it ends here: a new position on the same market and side is closed by its own size. Answers with those, for whoever says what became
  * of them.
  */
-export function endLostClosesOfGone(owner: string, open: readonly VenuePosition[]): readonly LostClose[] {
-  const held = new Set(open.filter((one) => parseAmount(one.size) > 0n).map((one) => rowOf(owner, one)));
+export function endLostClosesOfGone(owner: string, open: AsOf<readonly VenuePosition[]>): readonly LostClose[] {
+  closesOfGone(owner, open);
+  const held = new Set(open.value.filter((one) => parseAmount(one.size) > 0n).map((one) => rowOf(owner, one)));
   const asked = new Set([...lostCloses.keys(), ...endedCloses.keys()]);
   const gone = [...asked].filter((key) => key.startsWith(`${owner}:`.toLowerCase()) && !held.has(key));
   if (gone.length === 0) return NONE_LOST;
@@ -115,6 +116,18 @@ export function endLostClosesOfGone(owner: string, open: readonly VenuePosition[
   }
   for (const watcher of lostWatchers) watcher();
   return lost;
+}
+
+/** The row whose Close somebody holds right now, and that hasn't sent anything yet. */
+let holding: string | null = null;
+export const holdsClose = (owner: string, row: Row | null): void => void (holding = row && rowOf(owner, row));
+
+/** True once, when the position under that hold is no longer among those the venue lists: its row, which says such things, went with it. */
+export function heldCloseIsGone(owner: string, open: readonly VenuePosition[]): boolean {
+  if (!holding?.startsWith(`${owner}:`.toLowerCase())) return false;
+  if (open.some((one) => parseAmount(one.size) > 0n && rowOf(owner, one) === holding)) return false;
+  holding = null;
+  return true;
 }
 
 /** What the venue says of a lost close whose row is gone. Null: nothing definite. */

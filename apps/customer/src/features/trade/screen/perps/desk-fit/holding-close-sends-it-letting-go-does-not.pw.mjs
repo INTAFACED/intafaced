@@ -137,6 +137,29 @@ test('a hold taken back while its order is made ready frees its market: the next
   expect(world.sent).toHaveLength(1);
 });
 
+// Catches: Enter held a moment too long, whose next press lands on Cancel in the review that the first one opened, or later on Confirm.
+test('Enter held down on Close opens the review once, and it stays until Enter is pressed anew', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { world, review, half } = await readyToHold(page, 1710, 1107);
+  const enter = () => page.keyboard.down('Enter');
+  await half.focus();
+  await enter();
+  await expect(review).toBeVisible();
+  const stays = [];
+  for (let repeat = 0; repeat < 30; repeat++) {
+    await enter();
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+    stays.push(await review.isVisible());
+  }
+  expect(stays).not.toContain(false);
+  await page.keyboard.up('Enter');
+  await expect(review).toBeVisible();
+  expect(world.sent).toEqual([]);
+  await page.keyboard.press('Enter');
+  await expect(review).toHaveCount(0);
+  expect(world.sent).toEqual([]);
+});
+
 test.describe('on a phone', () => {
   test.use({ isMobile: true, hasTouch: true });
 

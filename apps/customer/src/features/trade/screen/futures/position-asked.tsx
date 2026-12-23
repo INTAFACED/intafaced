@@ -46,7 +46,7 @@ export function PositionAsked({
     data?.value.find((one) => one.symbol === ask.symbol && (ask.side ?? one.side) === one.side && parseAmount(one.size) > 0n) ?? null;
   const [found, setFound] = useState(now);
   if (!found && now) setFound(now);
-  useWhenSet(account.positions.data, (read) => endLostClosesOfGone(owner, read.value));
+  useWhenSet(account.positions.data, (read) => endLostClosesOfGone(owner, read));
   const position = found ?? now;
   const listed = perps.find((one) => one.symbol === ask.symbol) ?? null;
   const known = useRef(listed);
