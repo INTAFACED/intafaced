@@ -50,6 +50,8 @@ export interface TickerRow {
   changePct24h: Decimal | null;
   baseVolume24h: Decimal | null;
   quoteVolume24h: Decimal | null;
+  /** A US stock's last New York close and this market's price then, null while it isn't known. The trade desk counts the change from it. */
+  sinceClose?: { at: string; price: Decimal | null };
   /** How far the price stands from the venue's own reference, as a ratio, when that is more than 1%. */
   offReference?: Decimal | null;
   windowStart: number | null;

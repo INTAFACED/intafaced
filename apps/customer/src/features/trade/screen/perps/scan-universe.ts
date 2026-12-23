@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 import {
+  deskPrices,
   moveSince,
   useVenueMarks,
   useVenueTickers,
-  venuePrices,
   type Loadable,
   type MarketRow as ListedMarket,
   type TickerRow,
@@ -79,7 +79,7 @@ export function usePerpUniverse(perps: readonly VenueMarket[]): Universe {
   const listing = useListingRead();
   const marksAt = useFreshAsOf(listing.data);
   return useMemo(() => {
-    const tickers = venuePrices(read);
+    const tickers = deskPrices(read);
     const byName = tickers.status === 'ready' ? tickers.data : {};
     const volumesAt = read.status === 'ready' ? (timeOf(read.data.asOf) ?? read.asOf) : null;
     return {

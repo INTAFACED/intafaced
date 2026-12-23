@@ -61,7 +61,7 @@ import {
   withDepth,
 } from '../desk/VenueMarketData';
 import { zoneName } from '../desk/time';
-import { useAtVenueMark, useVenueTickers, venuePrices } from '../../../../data';
+import { useAtVenueMark, useVenueTickers, deskPrices } from '../../../../data';
 import type { ChartLayers, SpotChart } from '../futures/VenueFuturesDesk';
 import { useDeskView } from '../futures/desk-view';
 import { useAtMarks } from '../futures/at-mark';
@@ -440,7 +440,7 @@ export function PerpsChart({
     [ownLines, hideBalances, optionLines, optionHeld, extremeLines, entryHandle, leftOut.tags, t],
   );
   const tickerRead = useVenueTickers();
-  const tickers = useMemo(() => venuePrices(tickerRead), [tickerRead]);
+  const tickers = useMemo(() => deskPrices(tickerRead), [tickerRead]);
   const drawnBefore = useRef(false);
   if (chart !== null) drawnBefore.current = chart.length > 0;
   else if (candles.failure) drawnBefore.current = false;
@@ -492,6 +492,7 @@ export function PerpsChart({
         interval={sketched ? chartInterval : interval}
         dayDiff={ticker?.change24h ?? null}
         dayPct={ticker?.changePct24h ?? null}
+        closedAt={ticker?.sinceClose?.at}
         lastOtherwise={unverified ? latest?.c : preview ? (ticker?.last ?? undefined) : undefined}
         previewed={preview !== undefined}
         onNewestTrade={setNewestTrade}
