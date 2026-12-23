@@ -2,7 +2,7 @@ import { Fragment, useRef } from 'react';
 import { Icon, RowName, OnlyOn } from '@intafaced/ui/app';
 import { useWhenSet } from '../../../shared/outside';
 import { AmountText, KindMark } from './activity-app';
-import { placeWord } from './ActivityEntry';
+import { accountOf } from './ActivityEntry';
 import type { Entry } from './activity-entries';
 import { activityPageCopy } from './activity-page-copy';
 import type { When } from './activity-time';
@@ -140,7 +140,7 @@ function EntryRow({
             </RowName>
             <span data-testid="money-act__sub" className="app-label app-t2 app-actsub">
               <span data-testid="money-act__source" data-source={entry.source} className="app-src">
-                {placeWord(entry.place, t)}
+                {accountOf(entry, t)}
               </span>
               <OnlyOn on="phone">
                 <span> · {when.time}</span>
