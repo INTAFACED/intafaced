@@ -3,9 +3,9 @@ import { agentsCatalogueCopy } from '../agents-catalogue-copy';
 import { agentsReviewCopy } from '../agents-review-copy';
 import { t as copyText } from '../copy';
 
-export type AgentTab = 'Catalogue' | 'Sessions' | 'Activity' | 'Dashboard' | 'Usage' | 'Coach' | 'On-chain access' | 'Product boundaries';
+export type AgentTab = 'Catalogue' | 'Sessions' | 'Activity' | 'Dashboard' | 'Usage' | 'On-chain access' | 'Product boundaries';
 
-const TABS: readonly AgentTab[] = ['Sessions', 'Activity', 'Dashboard', 'Usage', 'Coach', 'On-chain access', 'Product boundaries'];
+const TABS: readonly AgentTab[] = ['Sessions', 'Activity', 'Dashboard', 'Usage', 'On-chain access', 'Product boundaries'];
 
 export function AgentSectionTabs({ tab, onTab }: { tab: AgentTab; onTab: (tab: AgentTab) => void }) {
   const labels: Readonly<Record<AgentTab, string>> = {
@@ -14,7 +14,6 @@ export function AgentSectionTabs({ tab, onTab }: { tab: AgentTab; onTab: (tab: A
     Activity: copyText('agents.activity'),
     Dashboard: agentsReviewCopy.t('tabDashboard'),
     Usage: agentsReviewCopy.t('tabUsage'),
-    Coach: copyText('agents.coach'),
     'On-chain access': agentsCatalogueCopy.t('onChain'),
     'Product boundaries': copyText('agents.product.boundaries'),
   };

@@ -1,7 +1,7 @@
 import { Fragment, useRef } from 'react';
 import { SUPPORT_KB_SECTION } from '@intafaced/contracts/support-kb-section-procedures';
 import { SUPPORT_HELP_CENTRE_OFF } from '@intafaced/contracts/support-help-centre';
-import { DeadEnd, Icon, Key, Panel, Row, Rows } from '@intafaced/ui/app';
+import { DeadEnd, Icon, Key, Panel } from '@intafaced/ui/app';
 import { callAs, type ApiResult } from '../../../shared/api';
 import { useFocusStep } from '../../../shared/focus-step';
 import { useResource } from '../../../shared/resource';
@@ -131,13 +131,6 @@ function CategoryPage({ id, topics, published }: { id: string } & HelpReads) {
         {category.sections.map((section) => (
           <Section key={section.id} name={section.name} href={helpSectionHref(section.id)} answers={inSection(section.id)} />
         ))}
-      </Panel>
-      <Panel>
-        <Rows>
-          <li>
-            <Row lead={<Icon name="spark" small />} name={t('learn')} sub={t('learnSub')} href="/learn" testId="help-learn" chevron />
-          </li>
-        </Rows>
       </Panel>
     </>
   );

@@ -72,7 +72,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, testChain }) => ({
     DATABASE_URL: agentsCatalogueOff() ? onEmptyAgentsDb(dbUrl('svc_agents', secrets)) : dbUrl('svc_agents', secrets),
     LEDGER_URL: urlOf('ledger'),
     IDENTITY_URL: urlOf('identity'),
-    ACADEMY_URL: urlOf('academy'),
     SUPPORT_URL: urlOf('support'),
     TRADE_URL: urlOf('trade'),
     PAY_URL: urlOf('pay'),

@@ -4,6 +4,7 @@ import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { str, times } from '../../../data/decimal';
 import { useDetailsPane } from '../../../shared/details-pane';
 import { useWorkspace } from '../../../shared/trace';
+import { levelName, uiCopy } from '../../../shared/ui-copy';
 import { drawsSpark, MarketSpark } from '../../../shared/MarketSpark';
 import { useSession } from '../../session';
 import { PortfolioTicket } from '../../trade';
@@ -418,6 +419,7 @@ function DeskContents({
 }: Props & { scope: string }) {
   const { t } = commandCopy.useCopy();
   const { userId } = useSession();
+  const ui = uiCopy.useCopy().t;
   const owner = useHomeOwner();
   const valued = useHomeValuation();
   const open = useOpenPositionsRead(true);
@@ -709,7 +711,11 @@ function DeskContents({
                 <p className="hd-note">{t('Not counted • {assets}', { assets: shortList(exclusions) })}</p>
               )}
               {!hidden && partial && <p className="hd-note">{t('Some balances are unavailable and excluded.')}</p>}
-              {!hidden && !partial && valued?.verify && <p className="hd-note">{t('Spending needs verification')}</p>}
+              {!hidden && !partial && valued?.verify && (
+                <p className="hd-note">
+                  {valued.needs ? t('Spending needs level', { level: levelName(ui, valued.needs) }) : t('Spending needs verification')}
+                </p>
+              )}
             </div>
           </div>
           <div className="hd-plot">{chart}</div>
