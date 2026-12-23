@@ -18,7 +18,7 @@ import {
   type RegisterNote,
   type VerifyNote,
 } from './prefs';
-import type { ChannelView } from './use-centre';
+import type { ChannelView } from './channels';
 
 const TITLE = { email: 'channelEmail', push: 'channelPush', sms: 'channelSms' } as const;
 const STATE = {
