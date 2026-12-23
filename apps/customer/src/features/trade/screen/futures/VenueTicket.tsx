@@ -1280,21 +1280,22 @@ export function Ticket({
     if (deadline !== null && !(deadline > Date.now())) return noPrice();
     if (sameOrder && stated.changedNow()) return;
     setSplitReview(null);
-    const plannedStop = canonicalDecimal(exitLegs.find(([kind]) => kind === 'stop_loss')?.[1] ?? stopLoss);
+    const plannedStop = sized?.ok ? canonicalDecimal(exitLegs.find(([kind]) => kind === 'stop_loss')?.[1] ?? stopLoss) : null;
     setReview({
       request: id,
       intent,
       expiresAt: deadline,
       preview: preview.data,
       priceCorrected: corrected,
-      plan: sized?.ok
-        ? {
-            risk: canonicalDecimal(risk),
-            stop: plannedStop,
-            loss: sized.lossAtStop,
-            now: meets === null ? null : lossAtStop({ size: askedSize, entry: meets, stop: plannedStop, side, fees: feesAtRisk }),
-          }
-        : null,
+      plan:
+        sized?.ok && plannedStop !== null
+          ? {
+              risk: canonicalDecimal(risk),
+              stop: plannedStop,
+              loss: sized.lossAtStop,
+              now: meets === null ? null : lossAtStop({ size: askedSize, entry: meets, stop: plannedStop, side, fees: feesAtRisk }),
+            }
+          : null,
       worth,
       exits: exitLegs,
       together: sentTogether(intent, exitLegs, offer),
