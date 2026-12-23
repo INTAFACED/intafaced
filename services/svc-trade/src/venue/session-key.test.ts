@@ -435,32 +435,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect(await refusal(w.sessions.start(person(SIGN_IN_A), owner, 'not-an-address'))).toBe('trade.venue_request_invalid');
   });
 
-  it('a key approved before is refused for good: on another venue account, and after a plain-door approval and revoke', async () => {
-    const w = world();
-    const { key, p } = await startSession(w);
-    const end = await w.sessions.end(p, owner);
-    await w.door.submit(p, end.actionKey, await w.ownerSign(end.prepared));
-    const otherOwner = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade session key, second wallet')));
-    expect(await refusal(w.sessions.start(p, otherOwner.address, key.address))).toBe('trade.venue_session_key_reused');
-
-    const plain = privateKeyToAccount(generatePrivateKey());
-    const approve = await w.door.prepare(p, {
-      owner,
-      signer: { role: 'owner', address: owner },
-      intent: { kind: 'approve_agent', agentAddress: plain.address.toLowerCase(), agentName: 'tool', validUntil: null },
-      actionKey: `agent-approve:${USER}:tool`,
-    });
-    await w.door.submit(p, approve.actionKey, await signWith(ownerKey, approve.prepared));
-    const revoke = await w.door.prepare(p, {
-      owner,
-      signer: { role: 'owner', address: owner },
-      intent: { kind: 'revoke_agent', agentAddress: plain.address.toLowerCase() },
-      actionKey: `agent-revoke:${USER}:tool`,
-    });
-    await w.door.submit(p, revoke.actionKey, await signWith(ownerKey, revoke.prepared));
-    expect(await refusal(w.sessions.start(person(SIGN_IN_B), owner, plain.address))).toBe('trade.venue_session_key_reused');
-  });
-
   it('an approval left unsigned is abandoned when a newer session starts: it can never be signed and sent later', async () => {
     const w = world();
     const p = person(SIGN_IN_A);

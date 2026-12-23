@@ -73,7 +73,7 @@ export function futuresOf(coin: string, markets: readonly AnswerMarket[]): reado
 }
 
 /** Close enough to the price to be meant as one. */
-const nearlyAt = (figure: string, last: string): boolean => {
+export const nearlyAt = (figure: string, last: string): boolean => {
   const [typed, now] = [parseAmount(figure), parseAmount(last)];
   return typed * 2n >= now && typed <= now * 2n;
 };
@@ -88,9 +88,15 @@ function readingsOf(ask: PlanAsk, last: string | null): readonly Reading[] | 'no
   if (size !== null) return ask.entry === null ? [asEntry] : 'two entries';
   if (last === null) return 'no price';
   const typed = parseAmount(amount);
-  if (ask.entry === null && nearlyAt(amount, last)) return behindName ? [asEntry] : [asEntry, asDollars];
+  if (ask.entry === null && nearlyAt(amount, last)) return behindName || typed < SMALLEST_DOLLAR_ORDER ? [asEntry] : [asEntry, asDollars];
   return typed < SMALLEST_DOLLAR_ORDER ? [asCoins] : [asDollars, asCoins];
 }
+
+const amountIn = ({ size }: Reading): TypedAmount | null => (size && 'in' in size ? size : null);
+const isPast = (entry: string | null, fillsNear: string): boolean => entry !== null && parseAmount(fillsNear) !== parseAmount(entry);
+/** An order at this price goes through at once, at a better price than the one that was asked for. */
+export const pastPrice = (side: Side, price: string, now: string): boolean =>
+  side === 'buy' ? parseAmount(price) > parseAmount(now) : parseAmount(price) < parseAmount(now);
 
 /**
  * “stop 500” with the price at 45,000. A stop at half the entry or less, or at double and more, comes after the liquidation of every
@@ -140,10 +146,12 @@ const exitWords = ({ unit, text }: TypedStop) =>
 /** The line again, with another stop or what it still lacks. */
 function lineOf(ask: PlanAsk, over: Partial<PlanAsk> = {}): string {
   const all = { ...ask, ...over };
+  const coin = all.coin?.toLowerCase();
   return [
     sideOf(all.side),
-    all.coin?.toLowerCase(),
-    all.amount && (all.amount.in === 'dollars' ? `$${all.amount.amount}` : all.amount.amount),
+    // Behind the name, a number of coins would be a bare number again.
+    all.amount?.in === 'coins' ? `${all.amount.amount} ${coin}` : coin,
+    all.amount?.in === 'dollars' && `$${all.amount.amount}`,
     all.entry ? `at ${all.entry}` : all.bare?.behindName ? `at ${all.bare.amount}` : all.bare?.amount,
     all.risk && `risk $${all.risk}`,
     all.stop && `stop ${exitWords(all.stop)}`,
@@ -224,13 +232,70 @@ export function plans(ask: PlanAsk, coinName: string | null, world: AnswerWorld)
     const better = near === null ? null : lineOf(ask, { stop: { unit: 'price', text: near } });
     return says(better === null ? [] : [tryRow(better, better, t)], whyNot(refused, ask, first, facts, t));
   }
-  const rows = works.map(({ reading, got }) => planRow(ask, reading, first, got, t));
+  /** The exchange's smallest order and its steps never say which one was meant, so a number that can be two things is always asked about. */
+  const asks = readings.length > 1;
+  const rows = found
+    .flatMap(({ reading, got }) =>
+      got.ok ? planRow(ask, reading, first, got, t, asks) : asks ? (refusedRow(ask, reading, first, got, facts, t) ?? []) : [],
+    )
+    .filter((row, at, every) => every.findIndex(({ key }) => key === row.key) === at);
+  const past = works.find(({ reading, got }) => isPast(reading.entry, got.fillsNear))?.reading.entry ?? null;
+  const tells = past === null ? [] : [tellRow(ask.coin, coinName, past, t)];
   if (works.some(({ reading }) => unclear(reading)))
-    return says(rows, readings.length > 1 ? t('Which order') : whichFigure(ask, only.reading, t), true);
-  if (works.length > 1)
-    return says(rows, t(works.some(({ reading }) => reading.key === 'entry') ? 'Plan entry or amount' : 'Which reading'), true);
-  if (only.got.size === null) return says([...rows, ...goOn('risk $')], t('Plan needs size'));
-  return says(rows, position && afterwards(position, only.got, ask, first, world));
+    return says([...rows, ...tells], asks ? t('Which order') : whichFigure(ask, only.reading, t), true);
+  if (asks)
+    return says([...rows, ...tells], t(readings.some(({ key }) => key === 'entry') ? 'Plan entry or amount' : 'Which reading'), true);
+  if (only.got.size === null) return says([...rows, ...goOn('risk $'), ...tells], t('Plan needs size'));
+  return says([...rows, ...tells], position && afterwards(position, only.got, ask, first, world));
+}
+
+/** What a person can have instead of an order that would go through at once: word when the price gets there. */
+export function tellRow(coin: string, coinName: string, price: string, t: AnswerCopy): AnswerRow {
+  return tryRow(`tell me when ${coin.toLowerCase()} hits ${price}`, t('Alert at', { coin: coinName, price: num.price(price) }), t);
+}
+
+const worthAt = (coins: string, price: string) => num.money(formatAmount((parseAmount(coins) * parseAmount(price)) / parseAmount('1')));
+
+/** How this row takes the number that can be dollars or coins, with what it comes to in dollars either way. */
+function amountRead(reading: Reading, market: AnswerMarket, worth: string, t: AnswerCopy): string | null {
+  const amount = amountIn(reading);
+  if (amount === null) return null;
+  const typed = num.exact(amount.amount);
+  return amount.in === 'dollars' ? t('Plan is dollars', { typed, worth }) : t('Plan is coins', { typed, symbol: market.coin, worth });
+}
+
+/** What the exchange doesn't take can still be what was meant. So it stays a choice, and types the line that says why it can't go. */
+function refusedRow(
+  ask: PlanAsk,
+  reading: Placed,
+  market: AnswerMarket,
+  got: TradeRefusal,
+  facts: TradeFacts,
+  t: AnswerCopy,
+): AnswerRow | null {
+  if (got.reason !== 'too_small' && got.reason !== 'off_step') return null;
+  const { entry, stop, target } = reading;
+  const amount = amountIn(reading);
+  const side = t(ask.side === 'buy' ? 'Go long' : 'Go short');
+  const text = lineOf(ask, { bare: null, amount, entry });
+  const why =
+    got.reason === 'too_small'
+      ? t('Plan under smallest', { least: num.exact(got.least), symbol: market.coin })
+      : t('Plan between steps', { step: num.exact(got.step) });
+  const row = (label: string, read: string | null): AnswerRow => ({
+    ...tryRow(text, label, t),
+    hint: line(read, why),
+    choice: true,
+    whole: true,
+  });
+  if (amount === null) return entry === null ? null : row(t('Plan at price', { side, what: market.coin, price: num.price(entry) }), null);
+  const without = figuresOf({ side: ask.side, entry, size: null, stop, target }, facts);
+  if (!without.ok) return null;
+  const inCoins = amount.in === 'coins';
+  const dollars = num.money(amount.amount);
+  const what = inCoins ? `${num.exact(amount.amount)} ${market.coin}` : t('Plan dollars of', { dollars, symbol: market.coin });
+  const worth = inCoins ? worthAt(amount.amount, without.fillsNear) : dollars;
+  return row(t('Plan takes', { side, what }), amountRead(reading, market, worth, t));
 }
 
 const typedExits = ({ stop, target }: PlanAsk) => ({ stop: num.exact(stop?.text ?? ''), target: num.exact(target?.text ?? '') });
@@ -249,7 +314,15 @@ function asRead(ask: PlanAsk, { stopAs, targetAs }: Placed, t: AnswerCopy): stri
   return as ? t(as === 'price' ? 'Plan is price' : 'Plan is distance', { typed: stopAs ? typed.stop : typed.target }) : null;
 }
 
-function planRow(ask: PlanAsk, reading: Placed, market: AnswerMarket, got: TradeFigures | null, t: AnswerCopy): AnswerRow {
+function planRow(
+  ask: PlanAsk,
+  reading: Placed,
+  market: AnswerMarket,
+  got: TradeFigures | null,
+  t: AnswerCopy,
+  /** The amount can be read in two ways, so each row says which one it takes. */
+  asks = false,
+): AnswerRow {
   const { symbol, coin, desk, name } = market;
   const side = t(ask.side === 'buy' ? 'Go long' : 'Go short');
   const size = got?.size ?? null;
@@ -268,14 +341,18 @@ function planRow(ask: PlanAsk, reading: Placed, market: AnswerMarket, got: Trade
     ...(reading.target ? { target: reading.target } : {}),
   };
   const what = size === null ? coin : `${num.exact(size)} ${coin}`;
+  const past = got !== null && isPast(reading.entry, got.fillsNear);
   return {
     key: `plan:${symbol}:${reading.key}`,
-    label: reading.entry
-      ? t('Plan at price', { side, what, price: num.price(reading.entry) })
-      : got
-        ? t('Plan at market', { side, what, price: num.price(got.fillsNear) })
-        : t('Plan on', { side, what, market: name }),
+    label:
+      reading.entry && !past
+        ? t('Plan at price', { side, what, price: num.price(reading.entry) })
+        : got
+          ? t(past ? 'Plan now' : 'Plan at market', { side, what, price: num.price(got.fillsNear) })
+          : t('Plan on', { side, what, market: name }),
     hint: line(
+      past ? t(ask.side === 'buy' ? 'Already under' : 'Already over', { price: num.price(reading.entry!) }) : null,
+      asks && size !== null ? amountRead(reading, market, worthAt(size, got!.fillsNear), t) : null,
       got?.stop ? stopWords(got, got.stop, t) : null,
       got?.target
         ? got.makes === null
@@ -342,7 +419,10 @@ function whyNot(refused: TradeRefusal, ask: PlanAsk, market: AnswerMarket, facts
       if (refused.reason === 'stop_close') return t('Plan stop close', { near });
       const { book } = facts;
       const now = (long ? book?.ask : book?.bid) ?? market.last;
-      return t(long ? 'Plan stop side long' : 'Plan stop side short', { price: now === null ? near : num.price(ask.entry ?? now), near });
+      const past = ask.entry !== null && now !== null && pastPrice(ask.side, ask.entry, now);
+      const from = past ? now : (ask.entry ?? now);
+      const side = t(long ? 'Plan stop side long' : 'Plan stop side short', { price: from === null ? near : num.price(from), near });
+      return past ? `${t(long ? 'Entry under' : 'Entry over', { price: num.price(ask.entry!) })} ${side}` : side;
     }
     case 'target_side':
       return t(long ? 'Plan target side long' : 'Plan target side short', { price: num.price(refused.from) });

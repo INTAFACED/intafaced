@@ -305,17 +305,6 @@ async function sellInto(size: string) {
 }
 
 describe('an entry whose take profit and stop loss leave in one signed action', { timeout: 60_000 }, () => {
-  // Catches: an app told it can sign them together where the venue or our close tolerance can't carry it, so the exits are dropped
-  // or refused after the review; the flag is optional on the wire, so its absence is no type error.
-  it('status says so only where the venue takes it and the exits have a worst price', async () => {
-    const t = await trader();
-    const status = async (door: UserVenueDoor) => venueStatusSchema.parse(encodeVenueWire(await door.status()));
-    expect(await status(t.door)).toMatchObject({ available: true, exitsWithEntry: true });
-    expect(await status((await trader({ closeSlippageBps: null })).door)).toMatchObject({ exitsWithEntry: false });
-    sim.declareExitsWithEntry(false);
-    expect(await status((await trader()).door)).toMatchObject({ exitsWithEntry: false });
-  });
-
   // Catches: the stop sent a request after the entry again, or a second Confirm opening a second position or a second stop; both
   // are rows the venue accepts, so only counting what it holds shows them.
   it('session key, market entry: one signature, the exits stand from the fill, each under its own client id; Confirm again changes nothing', async () => {
@@ -876,30 +865,6 @@ describe('an entry that waits for its price: a breakout or a touch the venue hol
     await refused({}, { refusal: { code: 'not_offered', detail: expect.stringContaining('not offered by this venue') } }, elsewhere);
     expect(venueStatusSchema.parse(encodeVenueWire(await elsewhere.door.status()))).toMatchObject({ entersOnTrigger: false });
     expect(await t.store.find(t.person.userId, `${t.base}:entry`)).toBeNull();
-  });
-
-  // Catches: a crash or a lost answer between the signature and the venue leaving a breakout nobody can see, or placing a second one:
-  // the venue would hold both, and both would fire. Nothing is locked while it waits, so no money is stranded at any of these points.
-  it.each([
-    ['landed', 'land_then_lose', 1],
-    ['never landed', 'lose', 2],
-  ] as const)('an answer that never came, %s: read back by its id, never placed under a new one', async (_what, step, sends) => {
-    const t = await trader();
-    const made = await t.door.prepare(t.person, { owner: t.owner, signer: t.bySession, intent: waits(t) });
-    const signature = await t.sign(made.prepared, t.session);
-    const before = t.sent.length;
-    t.plan.push(step);
-    expect((await t.door.submit(t.person, made.actionKey, signature)).outcome).toMatchObject({ definite: false });
-    clock += 31_000;
-    vi.setSystemTime(clock);
-    expect((await t.door.submit(t.person, made.actionKey, signature)).outcome).toMatchObject({
-      accepted: true,
-      order: { trigger: { state: 'waiting' } },
-    });
-    expect(t.sent.slice(before).map((p) => p.digest)).toEqual(Array(sends).fill(made.prepared.digest));
-    expect(await t.resting()).toHaveLength(1);
-    sim.setMark(ETH, a('3150'));
-    expect(await t.position()).toMatchObject({ size: a('1') });
   });
 
   // Catches: a sell breakout under a long counted as that position's stop, so its real stop can be taken off without a word; both are

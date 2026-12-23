@@ -238,6 +238,10 @@ function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
 
 // Catches: a price or size typed after ⌘K filled the ticket put back to what was asked once the wallet connects, or its review opened twice.
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+/** The same, with everything on the page drawn as it goes, so that one timer can start the next. */
+const live = async (ms: number) => {
+  for (let left = ms; left > 0; left -= 250) await pass(Math.min(left, 250));
+};
 async function ask(asked: DeskAsk) {
   await act(async () => void askDesk(asked));
   await act(async () => vi.dynamicImportSettled());
@@ -321,6 +325,64 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
     expect(preview.mock.calls.at(-1)![1]).toMatchObject({ side: 'buy', type: 'limit', amount: '0.1', price: '58000', reduceOnly: false });
     expect(open('venue-review')!.querySelector('[data-line="stop_loss"]')).toBeNull();
     expect(ticketField('Stop loss (optional)').value).toBe('');
+  });
+
+  // Catches: a refusal that the same or a doubled Enter closes, or sends again, before anybody could read it.
+  it.each<[string, DeskAsk]>([
+    ['a close', CLOSE],
+    ['a stop', STOP],
+    ['a stop to the entry', { kind: 'breakeven', symbol: 'BTC-PERP', side: 'long' }],
+    ['a cancel', CANCEL],
+    ['closing all but one', { kind: 'close-many', legs: [{ symbol: 'BTC-PERP', side: 'long' }], keeps: 'ETH', spares: [] }],
+  ])('what the venue refused of %s stays on the screen under a doubled Enter, and goes out once', async (_name, asked) => {
+    const no = { ok: false, reason: 'error', message: 'TEST the venue said no', code: 'TEST' };
+    run.mockResolvedValue({ kind: 'refused', code: 'TEST', message: 'TEST the venue said no' } as never);
+    for (const door of [createProtection, breakeven]) door.mockResolvedValue(no);
+    const gone = () => [run, createProtection, breakeven].reduce((all, one) => all + one.mock.calls.length, 0);
+    await ask({ ...asked, byKey: true });
+    await pass(700);
+    await enter();
+    expect(gone()).toBe(1);
+    // On the words of the answer, and not on a button that closes them.
+    expect(document.activeElement?.matches('dialog [data-autofocus]')).toBe(true);
+    const said = () => document.querySelector('dialog')?.textContent ?? '';
+    expect(said()).toContain('TEST the venue said no');
+    for (const later of [30, 120, 700, 1_000]) {
+      await enter({ repeat: true });
+      await pass(later);
+      await enter();
+      expect([said().includes('TEST the venue said no'), gone()]).toEqual([true, 1]);
+    }
+  });
+
+  // Catches: a close confirmed while its review renews its figures, which sends nothing and doesn't say so.
+  it.each([29_500, 30_100, 30_600, 40_000])(
+    'a close confirmed %i ms after its review opened goes out, or the review says that nothing was sent',
+    async (after) => {
+      run.mockResolvedValue({ kind: 'refused', code: 'TEST', message: 'TEST no' } as never);
+      await ask({ ...CLOSE, byKey: true });
+      await live(after);
+      await enter();
+      const words = open('venue-close-review')?.textContent ?? '';
+      expect([run.mock.calls.length, /nothing was sent/i.test(words)]).toEqual(run.mock.calls.length ? [1, false] : [0, true]);
+      // Whatever it said, the next Enter goes on: the figures are the same.
+      await live(1_500);
+      if (!run.mock.calls.length) await enter();
+      expect(run).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  // Catches: a close whose fees could not be read any more, where Enter does nothing and says nothing.
+  it('says that nothing was sent when there is something to read first', async () => {
+    await ask({ ...CLOSE, byKey: true });
+    preview.mockResolvedValue({ ok: false, reason: 'error', message: 'TEST busy', code: '', status: 503 });
+    await live(31_500);
+    expect(open('venue-close-last-figures')).not.toBeNull();
+    await enter();
+    expect(run).not.toHaveBeenCalled();
+    expect(open('review-unsent')?.textContent).toBe(
+      `Nothing was sent. Read what is written here first, then press “${key('venue-close-review', 'Confirm close').textContent}”.`,
+    );
   });
 
   // Catches: an order asked for before the wallet connects that never opens its review, or opens it without the price typed since; the hand-over runs through three parts that each pass alone.
@@ -505,6 +567,25 @@ describe('Enter on a typed trade, and Enter once more in its review', () => {
     expect(sheet()).not.toBeNull();
   });
 
+  // Catches: a wallet’s no or a refusal that the same or a doubled Enter sends again or closes, before anybody could read it.
+  it.each<[string, object, string]>([
+    ['declined in the wallet', { kind: 'rejected' }, 'You cancelled in your wallet'],
+    ['refused by the venue', { kind: 'refused', code: 'TEST', message: 'TEST the venue said no' }, 'TEST the venue said no'],
+  ])('an order %s stays in its review under a doubled Enter, and goes out once', async (_name, answer, words) => {
+    run.mockResolvedValue(answer as never);
+    await ask(TYPED);
+    await pass(700);
+    await enter();
+    for (const later of [30, 120, 700, 1_000]) {
+      expect(sheet()?.textContent).toContain(words);
+      await enter({ repeat: true });
+      await pass(later);
+      await enter();
+      expect(run).toHaveBeenCalledTimes(1);
+    }
+    expect(sheet()?.textContent).toContain(words);
+  });
+
   // Catches: an order nobody read, sent by the key still held from the line, or by a second press before the review was there.
   it('sends nothing while Enter is held, or pressed before the review has stood for a moment', async () => {
     await ask(TYPED);
@@ -579,6 +660,44 @@ describe('Enter on a typed trade, and Enter once more in its review', () => {
     expect(run).toHaveBeenCalledTimes(times);
   });
 
+  // Catches: “long btc entry 60300” meant as an order that waits, that buys at the market with one Enter and no word about it.
+  it.each<[string, Partial<DeskAsk>, string, string]>([
+    ['a long above it', { price: '60300' }, 'below 60,300 USDC. This buys now, at about 60,000', 'Open long'],
+    [
+      'a short below it',
+      { side: 'sell', price: '59500', stop: { unit: 'price', text: '61000' } },
+      'above 59,500 USDC. This sells now, at about 59,990',
+      'Open short',
+    ],
+  ])(
+    'an entry the price has passed, %s, says that it goes through now, and Enter doesn’t send it unread',
+    async (_name, over, says, button) => {
+      await ask({ ...TYPED, ...over } as DeskAsk);
+      expect(said('entry-passed')?.textContent).toContain(`The price is already ${says}, and doesn’t wait`);
+      await pass(1_000);
+      await enter();
+      expect(run).not.toHaveBeenCalled();
+      expect(said('review-unsent')?.textContent).toContain(`Nothing was sent. Read what is written here first, then press “${button}”.`);
+      await press('venue-review', button);
+      expect(run).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('an order that may only wait says that the venue will turn it down there', async () => {
+    venue.market = { ...venue.market, timeInForce: ['ALO'] };
+    desk();
+    await ask({ ...TYPED, price: '60300' } as DeskAsk);
+    expect(said('entry-passed')?.textContent).toContain('below 60,300 USDC, at 60,000. This order may only wait');
+  });
+
+  it.each(['60000', '59900'])('an entry at %s, which the price has not passed, goes with the next Enter', async (price) => {
+    await ask({ ...TYPED, price } as DeskAsk);
+    expect(said('entry-passed')).toBeNull();
+    await pass(700);
+    await enter();
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   // Catches: Enter sending at a price that ran out, or at the one that took its place before it could be read.
 });
 
@@ -651,6 +770,30 @@ describe('a typed line that needs a trading session first, as after a reload', (
     await pass(90_000);
     expect(open('venue-review')).toBeNull();
     expect(run).not.toHaveBeenCalled();
+  });
+
+  // Catches: the Enter of somebody who is quick, lost without a word because the box had not stood for its 0.7 seconds yet.
+  it.each([0, 200, 500])('an Enter that comes %i ms after the box starts the session once it has stood, once', async (after) => {
+    await ask(TYPED);
+    await pass(after);
+    await enter();
+    expect(started).not.toHaveBeenCalled();
+    await enter({ repeat: true });
+    await pass(700);
+    await act(async () => vi.dynamicImportSettled());
+    await pass(50);
+    expect(started).toHaveBeenCalledTimes(1);
+    expect(box()).toBeNull();
+    expect(open('venue-review')).not.toBeNull();
+  });
+
+  it('typing after that Enter takes it back', async () => {
+    await ask(TYPED);
+    await enter();
+    await act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true })));
+    await pass(2_000);
+    expect(started).not.toHaveBeenCalled();
+    expect(box()).not.toBeNull();
   });
 
   it('“stop to entry” goes on in the same way', async () => {

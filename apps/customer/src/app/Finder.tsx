@@ -543,6 +543,8 @@ function SearchData({
 }
 
 const VENUE_DOLLAR = 'USDC';
+/** A row that answers the line, and not one that only suggests another. */
+const isMeant = ({ act, choice }: AnswerRow) => act.do !== 'type' || choice === true;
 const understood = (ask: SearchAsk | null) =>
   ask !== null &&
   !ask.unread.length &&
@@ -1270,7 +1272,7 @@ function SearchPanel({
             },
           ]
         : [];
-      const meant = answer.rows.filter(({ act }) => act.do !== 'type').map((one) => rowOf(one, 'Understood'));
+      const meant = answer.rows.filter(isMeant).map((one) => rowOf(one, 'Understood'));
       const past = understood(ask) ? [] : activityList;
       /** A word kept before it was a page's name still reads its line, and the page stays within reach. */
       const word = trimmed.toLowerCase();
@@ -1285,7 +1287,7 @@ function SearchPanel({
           : [
               ...meant,
               ...(meant.length ? see : []),
-              ...answer.rows.filter(({ act }) => act.do === 'type').map((one) => rowOf(one, 'Try')),
+              ...answer.rows.filter((one) => !isMeant(one)).map((one) => rowOf(one, 'Try')),
               ...(meant.length ? [] : see),
             ]),
         ...(understood(ask) ? placesOfWord : [...actionRows, ...pages, ...helpList, ...(named ? [] : past)]),
@@ -1579,7 +1581,14 @@ function SearchPanel({
       moveTo(visible.length ? (at + 1) % visible.length : 0);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      const last = steps && !words.length ? visible.findLastIndex((row) => row.chart) : visible.length - 1;
+      /** Where something is asked, one key picks: ↓ the first answer, and ↑ the last. */
+      const askedOf = unpicked && answer ? answer.rows.filter(isMeant).map(({ key }) => key) : [];
+      const last =
+        steps && !words.length
+          ? visible.findLastIndex((row) => row.chart)
+          : askedOf.length
+            ? visible.findLastIndex(({ key }) => askedOf.includes(key))
+            : visible.length - 1;
       moveTo(at > 0 ? at - 1 : Math.max(0, last));
     } else if (event.key === 'Enter') {
       event.preventDefault();

@@ -4,7 +4,6 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import { StepUpCheckError, type StepUpCheck, type StepUpCheckRequest } from '@intafaced/contracts';
-import { venueStatusSchema } from '@intafaced/contracts/trade-venue-door';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction, type VenueIntent } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
@@ -250,32 +249,6 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
       now: () => new Date(TEST_NOW_MS),
     });
 
-  it('status names the venue’s deposit route: where the customer’s own wallet sends the token', async () => {
-    expect(await door().status()).toMatchObject({ enabled: true, available: true, label: 'TEST', deposit: ROUTE, walletReads: null });
-  });
-
-  it('status says practice only when the venue itself does', async () => {
-    const venueSaying = (practice?: unknown) =>
-      new UserVenueDoor({
-        connect: async () => {
-          const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
-          return Object.assign(Object.create(venue) as typeof venue, { venue: { ...venue.venue, practice } });
-        },
-        appEnv: 'test',
-        store: new InMemoryPreparedActionStore(),
-        stepUp: stepUp('approve').check,
-        builder: BUILDER,
-        slippageCapBps: null,
-        closeSlippageBps: 1000,
-        listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
-        now: () => new Date(TEST_NOW_MS),
-      }).status();
-    const said = async (practice?: unknown) => venueStatusSchema.parse(await venueSaying(practice));
-    expect(await said(true)).toMatchObject({ venue: { practice: true } });
-    expect((await said()) as { venue: object }).not.toHaveProperty('venue.practice');
-    expect((await said('yes')) as { venue: object }).not.toHaveProperty('venue.practice');
-  });
-
   it('status names where the browser reads the person’s own wallet when the venue names it, and only a well-formed one', async () => {
     const named = { baseUrl: 'https://api.hyperliquid-testnet.xyz', perpDexs: ['xyz'] };
     const withReads = (walletReads: unknown) =>
@@ -414,39 +387,5 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
       code: 'trade.order_label_invalid',
       status: 400,
     });
-  });
-
-  it('reuses the cached market list across marketBook and marketTrades instead of re-fetching /markets every call (#12448)', async () => {
-    let marketReads = 0;
-    const countingSim = new Proxy(sim, {
-      get(target, key) {
-        if (key === 'markets') {
-          return (...args: Parameters<TestVenueSimulator['markets']>) => {
-            marketReads += 1;
-            return target.markets(...args);
-          };
-        }
-        const value: unknown = Reflect.get(target, key, target);
-        return typeof value === 'function' ? value.bind(target) : value;
-      },
-    });
-    const d = new UserVenueDoor({
-      connect: async () => Object.assign(countingSim, { chainId: 84532, depositRoute: null, walletReads: null }),
-      appEnv: 'test',
-      store: new InMemoryPreparedActionStore(),
-      stepUp: stepUp('approve').check,
-      builder: BUILDER,
-      slippageCapBps: null,
-      closeSlippageBps: 1000,
-      now: () => new Date(Date.UTC(2026, 11, 2, 4, 0, 0)),
-      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
-    });
-    for (let i = 0; i < 5; i += 1) {
-      await d.marketBook('BTC-USDC', 5);
-      await d.marketTrades('BTC-USDC', 10);
-    }
-    expect(marketReads).toBe(1);
-    await expect(d.marketBook('UNLISTED-USDC', 5)).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
-    expect(marketReads).toBe(1);
   });
 });

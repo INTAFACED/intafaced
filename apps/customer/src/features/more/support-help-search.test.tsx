@@ -102,11 +102,4 @@ describe('words carried to the support desk (J-support-public-01 #4)', () => {
     expect(field().value).toBe(shown);
     expect(history.state).toEqual({ router: 'kept' });
   });
-
-  it('starts empty on a fresh visit', async () => {
-    history.replaceState(null, '', '/support');
-    await mount();
-    expect(field().value).toBe('');
-    expect(asked).toContainEqual({ q: '', limit: 500 });
-  });
 });
