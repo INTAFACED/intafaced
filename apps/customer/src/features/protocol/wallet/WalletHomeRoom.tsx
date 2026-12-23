@@ -20,7 +20,7 @@ import { WALLET_SECTIONS } from '../routes';
 import { walletCopy } from './copy';
 import { APP_CHAIN_ID } from './eip1193';
 import type { WalletAddress } from './use-wallet-address';
-import { useSpendingCard, useTraded, useWalletHeld, useWalletMoves } from './wallet-home-data';
+import { isZero, useSpendingCard, useTraded, useWalletHeld, useWalletMoves } from './wallet-home-data';
 import {
   BeforeWallet,
   ConnectedPanel,
@@ -38,8 +38,6 @@ import {
 import { BackupSheet, ConnectSheet, WalletSheet } from './wallet-home-sheets';
 import { DESK_MOVES, WalletDesk, WalletDeskBefore, WalletDeskWaiting } from './WalletDesk';
 import { useWallet, WalletProvider } from './WalletProvider';
-
-const isZero = (amount: string | null) => amount !== null && !/[1-9]/.test(amount);
 
 export function WalletHomeRoom() {
   const venue = useVenueMode();
@@ -204,7 +202,9 @@ function WithWallet({
   const backing = useWalletBackup(own);
   const kept = own.status.resource.status === 'ready' && own.status.resource.data.backedUpAt !== undefined;
   const backup = view.source !== 'made' ? null : backing.backedUp || kept ? 'done' : traded === null ? null : traded ? 'due' : 'later';
-  const fresh = held.state === 'read' && isZero(held.coin.amount) && isZero(held.gas.amount) && traded === false;
+  const holdsNothing =
+    held.state === 'read' && held.unread.length === 0 && [held.coin, held.gas, ...held.others].every((row) => isZero(row.amount));
+  const fresh = holdsNothing && traded === false;
   const coin = held.state === 'read' ? held.coin.symbol : 'USDC';
   const arriving = moves.state === 'read' && (moves.depositing !== null || moves.withdrawing !== null);
   if (desktop)
@@ -280,7 +280,7 @@ function WithWallet({
       <Col span={8}>
         <ConnectedPanel wallet={wallet} view={view} venue={venue} onConnect={() => setSheet('connect')} t={t} />
       </Col>
-      {moves.state === 'read' && moves.lines.length === 0 ? null : (
+      {moves.state === 'read' && moves.lines.length === 0 && moves.unread.length === 0 ? null : (
         <Col span={4}>
           <RecentPanel moves={moves} t={t} />
         </Col>

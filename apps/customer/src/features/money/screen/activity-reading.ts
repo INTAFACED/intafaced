@@ -1,9 +1,8 @@
 import { useMemo } from 'react';
-import { useApi, useSession } from '../../session';
-import { createExplorerApi, createVenueAccountApi, networkLabel, usePolled } from '../../protocol';
+import { useSession } from '../../session';
+import { createVenueAccountApi, usePolled } from '../../protocol';
 import { readAllVenueOrders, useEventTime, useTradingAddress, useVenueApi, venueConvertApi } from '../../trade';
 import type { VenueUp } from '../../trade';
-import { authoredRefusal, type ApiResult } from '../../../shared/api';
 import { useActivity } from './deps';
 import type { Refused } from '../../../data/types';
 import type { ActivityFilters } from './activity-filter';
@@ -15,12 +14,12 @@ import {
   venueLines,
   venueTransferLines,
   venueWithdrawalLines,
-  walletLines,
   type SourceKind,
   type SourceLine,
   type VenueOrderHistoryRead,
 } from './activity-sources';
 import { sourcesCopy } from './activity-sources-copy';
+import { answered, namesOf, useWalletTransfers, type TransfersOn } from './wallet-transfers';
 
 const READ_EVERY_MS = 3_000;
 const FUNDING_DAYS = 31;
@@ -36,20 +35,40 @@ export type Part =
   | { state: 'unread' }
   | ({ state: 'refused' } & Refused)
   | { state: 'off' }
-  | { state: 'read'; lines: SourceLine[]; note: string; missing?: boolean };
+  | {
+      state: 'read';
+      lines: SourceLine[];
+      note: string;
+      missing?: boolean;
+      /** The wallet's networks that failed to answer just now. */
+      failed?: readonly string[];
+      /** The wallet's networks nothing here reads, so what moved there is not in the list. */
+      elsewhere?: readonly string[];
+    };
 
 function partOf<D>(read: Read<D>, lines: (data: D) => { lines: SourceLine[]; note: string; missing?: boolean }): Part {
   if (read.data) return { state: 'read', ...lines(read.data) };
   return read.failure ? { state: 'unread' } : { state: 'reading' };
 }
 
-async function answered<T>(call: Promise<ApiResult<T>>, signal: AbortSignal): Promise<ApiResult<T>> {
-  try {
-    return await call;
-  } catch (error) {
-    if (signal.aborted) throw error;
-    return authoredRefusal('unreachable', { key: 'gatewayUnreachable' });
-  }
+function walletPartOf(
+  networks: readonly TransfersOn[],
+  lines: SourceLine[],
+  t: ReturnType<typeof sourcesCopy.useCopy>['t'],
+): Exclude<Part, { state: 'refused' }> {
+  if (networks.some(({ state }) => state === 'reading')) return { state: 'reading' };
+  const failed = namesOf(networks, 'unread');
+  if (failed.length > 0 && !networks.some(({ state }) => state === 'read')) return { state: 'unread' };
+  const note = networks.map(({ name, state, height }) =>
+    state === 'unread'
+      ? t('Wallet unread on', { network: name })
+      : state === 'unlisted'
+        ? t('Wallet unlisted on', { network: name })
+        : networks.length > 1
+          ? t('Wallet read on', { network: name, height: String(height) })
+          : t('Wallet read', { height: String(height) }),
+  );
+  return { state: 'read', lines, note: note.join(' '), missing: failed.length > 0, failed, elsewhere: namesOf(networks, 'unlisted') };
 }
 
 const says = (read: { ok: boolean; code?: string; message?: string }, word: string) =>
@@ -74,20 +93,13 @@ export function useActivityReading({
   const readTime = useEventTime();
   const held = useTradingAddress();
   const owner = given === undefined ? held : given;
-  const transport = useApi();
   const { api } = useSession();
-  const explorer = useMemo(() => createExplorerApi(transport), [transport]);
   const venueAccount = useMemo(() => createVenueAccountApi(api), [api]);
   const converts = useMemo(() => venueConvertApi(api), [api]);
   const venue = useVenueApi();
-  const network = networkLabel(chainId).name;
   const venueName = status?.venue.displayName ?? '';
 
-  const wallet = usePolled(
-    async (signal) => (owner ? answered(explorer.addressTxs(chainId, owner, signal), signal) : null),
-    `activity:wallet:${chainId}:${owner ?? 'none'}`,
-    READ_EVERY_MS,
-  );
+  const wallet = useWalletTransfers(owner, chainId, READ_EVERY_MS);
   const venueRead = usePolled(
     async (signal) => {
       if (!owner) return null;
@@ -137,7 +149,7 @@ export function useActivityReading({
     year: /^\d{4}$/.test(filters.year) ? Number(filters.year) : undefined,
   });
 
-  const walletRows = useMemo(() => (wallet.data ? walletLines(wallet.data.rows, network) : []), [wallet.data, network]);
+  const walletRows = wallet.lines;
   const venueRows = useMemo(() => {
     const read = venueRead.data;
     if (!read) return [];
@@ -151,12 +163,7 @@ export function useActivityReading({
   const partnerItems = bank.status === 'ready' ? bank.data.items : null;
   const partner = useMemo(() => partnerLines(partnerItems ?? []), [partnerItems]);
 
-  const walletPart: Part = owner
-    ? partOf(wallet, (page) => ({
-        lines: walletRows,
-        note: page.asOfHeight === null ? t('Wallet read no height') : t('Wallet read', { height: String(page.asOfHeight) }),
-      }))
-    : { state: 'off' };
+  const walletPart: Part = owner ? walletPartOf(wallet.networks, walletRows, t) : { state: 'off' };
   const venuePart: Part = owner
     ? partOf(venueRead, (read) => ({
         lines: venueRows,
@@ -197,7 +204,6 @@ export function useActivityReading({
   };
   return {
     owner,
-    network,
     venueName,
     parts,
     asked,
