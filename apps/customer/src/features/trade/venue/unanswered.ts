@@ -95,11 +95,13 @@ export function holdBook(owner: string, box: Box = localStorage) {
     of: (market: string): Held | null => list().find((one) => one.market === market) ?? null,
     put: (held: Held) => box.setItem(`${heldKey}${held.review}`, JSON.stringify(held)),
     drop,
-    /** The exchange was asked at `at` and showed positions in these markets only. */
+    /** The desk's own venue was asked at `at` and showed positions in these markets only. It says nothing about a close at another one. */
     onlyOpenIn: (markets: ReadonlySet<string>, at: number) => {
-      for (const held of list())
-        if (held.does === 'close' && !held.gone && held.since < at && !markets.has(held.market))
-          box.setItem(`${heldKey}${held.review}`, JSON.stringify({ ...held, gone: true }));
+      for (const held of list()) {
+        const elsewhere = held.sent.some((proof) => proof.by === 'order' && proof.venue !== undefined);
+        if (held.does !== 'close' || held.gone || elsewhere || held.since >= at || markets.has(held.market)) continue;
+        box.setItem(`${heldKey}${held.review}`, JSON.stringify({ ...held, gone: true }));
+      }
     },
     told,
     /**

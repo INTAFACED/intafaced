@@ -1,8 +1,8 @@
 import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OrderIntent, VenueApi } from '../venue-api';
+import type { OrderIntent, VenueApi, VenuePosition } from '../venue-api';
 import { createVenueActions, type Acting } from './send-action';
-import { deskMemory, noOrders, planMemory, shownOnDesk, type SendMemory } from './send-memory';
+import { closesOfGone, deskMemory, noOrders, planMemory, shownOnDesk, type SendMemory } from './send-memory';
 import { holdBook, type Held } from './unanswered';
 
 const partial = <T>(x: Partial<T>): T => x as T;
@@ -111,6 +111,26 @@ describe('today’s desk and the new front share one memory of an order without 
     world.at.road = 'answer lost';
     await actions.run(order('b'));
     expect(holdBook(OWNER).list()).toMatchObject([{ market: 'BTC-PERP', does: 'open', lost: true }]);
+  });
+
+  // Catches: a list of positions that says nothing about a close and still ends it: one of another venue, one read before the close went out,
+  // or one that still holds the position. Its next close would then go out before anybody looked at what the first one did.
+  it.each<[string, Partial<Held>, number, string[], boolean]>([
+    ['its position is gone', {}, 1_000, ['ETH-PERP'], true],
+    ['its position is still there', {}, 1_000, ['BTC-PERP'], false],
+    ['the list is older than the close', {}, -1_000, [], false],
+    ['it went to another venue', { sent: [{ by: 'order', id: '0xlost', key: 'lost', venue: 'other' }] }, 1_000, [], false],
+    ['it was no close', { does: 'open' }, 1_000, [], false],
+  ])('ends a close with its position, and nothing else: %s', (_name, over, later, open, gone) => {
+    const held: Held = { ...fromTheNewFront('lost'), does: 'close', ...over };
+    holdBook(OWNER).put(held);
+    const value = open.map((symbol) => partial<VenuePosition>({ symbol, side: 'long', size: '1' }));
+    closesOfGone(OWNER, { asOf: new Date(held.since + later).toISOString(), value } as never);
+    expect(
+      holdBook(OWNER)
+        .list()
+        .map((one) => one.gone === true),
+    ).toEqual([gone]);
   });
 
   // Catches: an order whose answer was lost in one front goes out a second time from the other, or from this one after a reload.
