@@ -986,10 +986,6 @@ services:
       HTTP_PORT: '4009'
       DATABASE_URL: postgres://svc_bank:${SVC_BANK_DB_PASSWORD:-svc_bank}@postgres:5432/intafaced
       LEDGER_URL: http://svc-ledger:4001
-      # The custody switch, the same variable and default as svc-ledger's above (OWNER 226): off unless the environment says
-      # on. Off, svc-bank refuses a customer-balance post by name (bank.no_partner_bank) before svc-ledger would, and a card
-      # authorisation no partner holds refuses bank.partner_unset. One value for both services, so they never disagree.
-      LEDGER_CUSTODY_LAYER: ${LEDGER_CUSTODY_LAYER:-off}
       # Identity answers who a handle is, step-up approvals and account state.
       IDENTITY_URL: http://svc-identity:4002
       # Access-token lifetime + iss/aud. Identity / authEnvSchema already
@@ -1049,7 +1045,6 @@ services:
       # without compose pass-through a host `.env` never reaches the container and
       # cannot halt a runaway payout.
       # No APY or pool rate is invented.
-      INTEREST_ACCRUAL_ENABLED: ${INTEREST_ACCRUAL_ENABLED:-true}
       # Unknown earn recovery. Interval default matches the trade
       # hold-unknown sweep (60000). Batch default matches sweepHoldUnknown (50).
       # `${VAR-default}` keeps a blank host value so the process can disable

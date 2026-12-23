@@ -16,17 +16,7 @@ export const LEDGER_POST_ALLOWLIST = {
     chargeCollect: g('agents', 'crates/svc-agents/src/metering/meter.rs'),
   },
   'svc-bank': {
-    bankTransfer: g('bank', 'crates/svc-bank/src/transfers/moves.rs'),
-    deposit: g('ledger', 'crates/svc-bank/src/ramps/onramp/service.rs'),
-    earnDeposit: g('bank', 'crates/svc-bank/src/earn/service.rs'),
-    earnInterest: g('bank', 'crates/svc-bank/src/earn/service.rs'),
-    earnWithdraw: g('bank', 'crates/svc-bank/src/earn/service.rs'),
-    payReceivedHold: g('bank', 'crates/svc-bank/src/transfers/holds.rs'),
-    payReceivedRelease: g('bank', 'crates/svc-bank/src/transfers/holds.rs'),
-    payReceivedReturn: g('bank', 'crates/svc-bank/src/transfers/holds.rs'),
-    withdrawHold: g('ledger', 'crates/svc-bank/src/cards/moves/settle.rs'),
-    withdrawReverse: g('ledger', 'crates/svc-bank/src/cards/moves/settle.rs'),
-    withdrawSettle: g('ledger', 'crates/svc-bank/src/cards/moves/settle.rs'),
+    bankTransfer: g('bank', 'crates/svc-bank/src/partner_account/ledger.rs'),
   },
   'svc-campaigns': {
     sweepFeesToRewards: g('token', 'services/svc-campaigns/src/payouts.ts'),

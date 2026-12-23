@@ -23,27 +23,3 @@ pub fn record(
     .map_err(|e| pg(&e))?;
     Ok(())
 }
-
-pub fn rate_for_day(
-    c: &mut impl GenericClient,
-    pool_id: &str,
-    boundary: Instant,
-    pool_bps: i64,
-) -> Result<i64, Refusal> {
-    let row = c
-        .query_one(
-            &format!(
-                "SELECT \
-                   (SELECT rate_bps::int8 FROM bank.earn_rate_changes WHERE pool_id = $1::text::uuid AND effective_at <= {} \
-                     ORDER BY effective_at DESC LIMIT 1), \
-                   (SELECT rate_bps::int8 FROM bank.earn_rate_changes WHERE pool_id = $1::text::uuid \
-                     ORDER BY effective_at ASC LIMIT 1)",
-                at("$2")
-            ),
-            &[&pool_id, &boundary.0],
-        )
-        .map_err(|e| pg(&e))?;
-    let in_force: Option<i64> = row.try_get(0).map_err(|e| pg(&e))?;
-    let first: Option<i64> = row.try_get(1).map_err(|e| pg(&e))?;
-    Ok(in_force.or(first).unwrap_or(pool_bps))
-}

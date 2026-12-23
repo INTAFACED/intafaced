@@ -166,7 +166,6 @@ const PAYER: &str = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const PAYEE: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const TRANSFER: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const HOLD: &str = "ffffffff-ffff-4fff-8fff-ffffffffffff";
-const SECOND_HOLD: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
 fn account(owner_id: &str, kind: &str, purpose: Option<&str>) -> Json {
     let mut fields = vec![
@@ -183,10 +182,6 @@ fn account(owner_id: &str, kind: &str, purpose: Option<&str>) -> Json {
 
 fn available(owner_id: &str) -> Json {
     account(owner_id, "available", None)
-}
-
-fn pot(owner_id: &str, hold_id: &str) -> Json {
-    account(owner_id, "hold", Some(&format!("pay:recv:{hold_id}")))
 }
 
 fn call(recipe: &str, input: Json) -> Json {
@@ -270,8 +265,7 @@ fn bank(k: &Kit, body: &Json) -> (u16, Json) {
 }
 
 #[test]
-fn bank_books_one_of_each_recipe_once_under_its_business_key_and_the_balances_move_as_the_recipes_say()
- {
+fn bank_books_a_transfer_once_under_its_business_key_and_the_balances_move_as_the_recipe_says() {
     let Some((_db, k)) = bank_door(true) else {
         return;
     };
@@ -291,42 +285,6 @@ fn bank_books_one_of_each_recipe_once_under_its_business_key_and_the_balances_mo
     assert_eq!(k.rows(&key), 1);
     assert_eq!(k.bal(&available(PAYER)), "87.5");
     assert_eq!(k.bal(&available(PAYEE)), "12.5");
-
-    let held = booked(bank(&k, &received("payReceivedHold", HOLD, &[])));
-    assert_eq!(s(&held, "idempotencyKey"), format!("pay.recv.hold:{HOLD}"));
-    assert_eq!(k.bal(&available(PAYEE)), "0");
-    assert_eq!(k.bal(&pot(PAYEE, HOLD)), "12.5");
-    let whole = [("heldAmount", Json::str("12.5"))];
-    let released = booked(bank(&k, &received("payReceivedRelease", HOLD, &whole)));
-    assert_eq!(
-        s(&released, "idempotencyKey"),
-        format!("pay.recv.release:{HOLD}")
-    );
-    assert_eq!(k.bal(&pot(PAYEE, HOLD)), "0");
-    assert_eq!(k.bal(&available(PAYEE)), "12.5");
-    let returned = [
-        ("heldAmount", Json::str("12.5")),
-        ("payerUserId", Json::str(PAYER)),
-    ];
-    let (status, refused) = bank(&k, &received("payReceivedReturn", HOLD, &returned));
-    assert_eq!(
-        (status, code(&refused).as_deref()),
-        (400, Some(INSUFFICIENT_FUNDS))
-    );
-    assert_eq!(k.rows(&format!("pay.recv.return:{HOLD}")), 0);
-
-    booked(bank(&k, &received("payReceivedHold", SECOND_HOLD, &[])));
-    let back = booked(bank(
-        &k,
-        &received("payReceivedReturn", SECOND_HOLD, &returned),
-    ));
-    assert_eq!(
-        s(&back, "idempotencyKey"),
-        format!("pay.recv.return:{SECOND_HOLD}")
-    );
-    assert_eq!(k.bal(&pot(PAYEE, SECOND_HOLD)), "0");
-    assert_eq!(k.bal(&available(PAYEE)), "0");
-    assert_eq!(k.bal(&available(PAYER)), "100");
 }
 
 #[test]
@@ -344,12 +302,29 @@ fn bank_with_the_custody_layer_off_a_transfer_between_customers_is_refused_412_a
 }
 
 #[test]
-fn bank_a_service_other_than_svc_bank_may_not_post_svc_banks_recipes_403_nothing_booked() {
+fn bank_no_other_service_may_post_its_transfer_and_nobody_may_hold_what_a_person_received_403() {
     let Some((_db, k)) = bank_door(true) else {
         return;
     };
-    for body in [transfer(), received("payReceivedHold", HOLD, &[])] {
-        let (status, refused) = k.keyed("svc-agents", "/trpc/postRecipe", &body);
+    let whole = ("heldAmount", Json::str("12.5"));
+    for (service, body) in [
+        ("svc-agents", transfer()),
+        ("svc-agents", received("payReceivedHold", HOLD, &[])),
+        ("svc-bank", received("payReceivedHold", HOLD, &[])),
+        (
+            "svc-bank",
+            received("payReceivedRelease", HOLD, std::slice::from_ref(&whole)),
+        ),
+        (
+            "svc-bank",
+            received(
+                "payReceivedReturn",
+                HOLD,
+                &[whole.clone(), ("payerUserId", Json::str(PAYER))],
+            ),
+        ),
+    ] {
+        let (status, refused) = k.keyed(service, "/trpc/postRecipe", &body);
         assert_eq!(
             (status, code(&refused).as_deref()),
             (403, Some(CALLER_FORBIDDEN)),
@@ -358,7 +333,9 @@ fn bank_a_service_other_than_svc_bank_may_not_post_svc_banks_recipes_403_nothing
         );
     }
     assert_eq!(k.rows(&format!("bank.transfer.p2p:{TRANSFER}:0")), 0);
-    assert_eq!(k.rows(&format!("pay.recv.hold:{HOLD}")), 0);
+    for step in ["hold", "release", "return"] {
+        assert_eq!(k.rows(&format!("pay.recv.{step}:{HOLD}")), 0);
+    }
     assert_eq!(k.bal(&available(PAYER)), "100");
 }
 
@@ -376,10 +353,6 @@ fn usdc(owner_type: &str, owner_id: &str) -> Json {
 
 fn reserve() -> Json {
     usdc("module", &format!("bank:earn:{POOL}"))
-}
-
-fn stake() -> Json {
-    account(PAYER, "stake", Some(&format!("bank:earn:{POSITION}")))
 }
 
 fn seed_reserve(k: &Kit, amount: &str) {
@@ -444,115 +417,25 @@ fn interest(date: &str, payouts: &[(&str, &str)]) -> Json {
 }
 
 #[test]
-fn bank_earn_opens_a_position_pays_a_day_and_closes_it_each_once_under_its_business_key() {
+fn bank_earn_no_service_may_post_the_earn_recipes_403_nothing_booked() {
     let Some((_db, k)) = bank_door(true) else {
         return;
     };
     seed_reserve(&k, "10");
-
-    let deposit = booked(bank(&k, &position("earnDeposit", "40")));
-    assert_eq!(
-        s(&deposit, "idempotencyKey"),
-        format!("bank.earn.deposit:{POSITION}")
-    );
-    assert_eq!(
-        legs(&deposit),
-        [
-            ("credit".to_owned(), "40".to_owned()),
-            ("debit".to_owned(), "40".to_owned())
-        ]
-    );
-    assert_eq!(k.bal(&available(PAYER)), "60");
-    assert_eq!(k.bal(&stake()), "40");
-
-    let day = interest("2026-11-22", &[(PAYER, "0.5"), (PAYEE, "0.25")]);
-    let day_key = format!("bank.interest:{POOL}:2026-11-22");
-    let paid = booked(bank(&k, &day));
-    assert_eq!(s(&paid, "idempotencyKey"), day_key);
-    assert_eq!(s(&paid, "reason"), "bank.earn.interest");
-    assert_eq!(
-        legs(&paid),
-        [
-            ("credit".to_owned(), "0.75".to_owned()),
-            ("debit".to_owned(), "0.5".to_owned()),
-            ("debit".to_owned(), "0.25".to_owned())
-        ]
-    );
-    assert_eq!(s(&booked(bank(&k, &day)), "txId"), s(&paid, "txId"));
-    assert_eq!(k.rows(&day_key), 1);
-    let (status, refused) = bank(&k, &interest("2026-11-22", &[(PAYER, "1")]));
-    assert_eq!(
-        (status, code(&refused).as_deref()),
-        (409, Some(IDEMPOTENCY_CONFLICT))
-    );
-    assert_eq!(k.bal(&reserve()), "9.25");
-    assert_eq!(k.bal(&available(PAYER)), "60.5");
-    assert_eq!(k.bal(&available(PAYEE)), "0.25");
-
-    let (status, refused) = bank(&k, &interest("2026-11-23", &[(PAYER, "9.26")]));
-    assert_eq!(
-        (status, code(&refused).as_deref()),
-        (400, Some(INSUFFICIENT_FUNDS))
-    );
-    assert_eq!(k.rows(&format!("bank.interest:{POOL}:2026-11-23")), 0);
-    assert_eq!(k.bal(&reserve()), "9.25");
-
-    let withdraw = booked(bank(&k, &position("earnWithdraw", "40")));
-    assert_eq!(
-        s(&withdraw, "idempotencyKey"),
-        format!("bank.earn.withdraw:{POSITION}")
-    );
-    assert_eq!(k.bal(&stake()), "0");
-    assert_eq!(k.bal(&available(PAYER)), "100.5");
-}
-
-#[test]
-fn bank_earn_with_the_custody_layer_off_no_customer_balance_moves_412() {
-    let Some((_db, k)) = bank_door(false) else {
-        return;
-    };
-    seed_reserve(&k, "10");
-    assert_eq!(k.bal(&reserve()), "10");
-    for (body, key) in [
-        (
+    for service in ["svc-bank", "svc-agents"] {
+        for body in [
             position("earnDeposit", "1"),
-            format!("bank.earn.deposit:{POSITION}"),
-        ),
-        (
+            position("earnWithdraw", "1"),
             interest("2026-11-22", &[(PAYER, "1")]),
-            format!("bank.interest:{POOL}:2026-11-22"),
-        ),
-    ] {
-        let (status, refused) = bank(&k, &body);
-        assert_eq!(
-            (status, code(&refused).as_deref()),
-            (412, Some(CUSTODY_LAYER_OFF)),
-            "{}",
-            body.compact()
-        );
-        assert_eq!(k.rows(&key), 0);
-    }
-    assert_eq!(k.bal(&reserve()), "10");
-}
-
-#[test]
-fn bank_earn_a_service_other_than_svc_bank_may_not_post_the_earn_recipes_403_nothing_booked() {
-    let Some((_db, k)) = bank_door(true) else {
-        return;
-    };
-    seed_reserve(&k, "10");
-    for body in [
-        position("earnDeposit", "1"),
-        position("earnWithdraw", "1"),
-        interest("2026-11-22", &[(PAYER, "1")]),
-    ] {
-        let (status, refused) = k.keyed("svc-agents", "/trpc/postRecipe", &body);
-        assert_eq!(
-            (status, code(&refused).as_deref()),
-            (403, Some(CALLER_FORBIDDEN)),
-            "{}",
-            refused.compact()
-        );
+        ] {
+            let (status, refused) = k.keyed(service, "/trpc/postRecipe", &body);
+            assert_eq!(
+                (status, code(&refused).as_deref()),
+                (403, Some(CALLER_FORBIDDEN)),
+                "{service} {}",
+                refused.compact()
+            );
+        }
     }
     assert_eq!(k.bal(&reserve()), "10");
     assert_eq!(k.bal(&available(PAYER)), "100");
@@ -2116,7 +1999,7 @@ fn pay_a_deposit_and_a_withdrawal_with_its_fee_book_once_each_and_a_settle_namin
     );
     assert_eq!(
         (status, code(&body).as_deref()),
-        (400, Some(WITHDRAW_FEE_UNBOUND)),
+        (403, Some(CALLER_FORBIDDEN)),
         "{}",
         body.compact()
     );
@@ -3142,27 +3025,6 @@ fn books_a_refund_above_the_revenue_on_the_book_is_refused_by_the_ledger_400_ins
     assert_eq!(status, 400, "{}", res.compact());
     assert_eq!(code(&res).as_deref(), Some(INSUFFICIENT_FUNDS));
     assert!(k.tx(&refund_key()).is_none());
-}
-
-#[test]
-fn bank_a_partial_release_is_refused_before_the_book_and_nothing_is_booked() {
-    let Some((_db, k)) = bank_door(true) else {
-        return;
-    };
-    booked(bank(&k, &transfer()));
-    booked(bank(&k, &received("payReceivedHold", HOLD, &[])));
-    let part = received(
-        "payReceivedRelease",
-        HOLD,
-        &[("heldAmount", Json::str("20"))],
-    );
-    let (status, refused) = bank(&k, &part);
-    assert_eq!(
-        (status, code(&refused).as_deref()),
-        (400, Some(POST_RECIPE_INPUT_INVALID))
-    );
-    assert_eq!(k.rows(&format!("pay.recv.release:{HOLD}")), 0);
-    assert_eq!(k.bal(&pot(PAYEE, HOLD)), "12.5");
 }
 
 #[test]

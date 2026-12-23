@@ -209,7 +209,6 @@ fn door(db: &TestDb, g: &Json) -> BankDoor {
     .with_partner(Wiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(StoryFreeze),
-        custody_layer: "off".to_owned(),
         cash_legs: Some(CashLegs::new(
             parse_rates(Some("EUR:USDC:1.08,USD:USDC:1"))
                 .unwrap()

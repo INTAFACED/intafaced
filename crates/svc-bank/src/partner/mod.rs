@@ -1093,16 +1093,9 @@ impl TestPartner {
     }
 }
 
-pub fn money_held_by(
-    partner: Option<&TestPartner>,
-    user_id: &str,
-    custody_layer: &str,
-) -> &'static str {
+pub fn money_held_by(partner: Option<&TestPartner>, user_id: &str) -> &'static str {
     if partner.is_some_and(|p| p.lock().board.read(user_id, |s| s.custody == "off")) {
-        return "partner";
-    }
-    if custody_layer == "on" {
-        "ledger"
+        "partner"
     } else {
         "none"
     }

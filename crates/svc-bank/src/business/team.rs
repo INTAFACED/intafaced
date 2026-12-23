@@ -3,10 +3,10 @@ use service_kit::schema::Value;
 use service_kit::server::Response;
 
 use super::policy::ROLES;
+use super::sql::{Sql, get, is_uuid};
 use crate::db::Store;
 use crate::door::rest::reply;
 use crate::errors::Refusal;
-use crate::global::{Sql, get, is_uuid};
 use crate::spaces::space::with;
 
 pub const MAX: usize = 200;

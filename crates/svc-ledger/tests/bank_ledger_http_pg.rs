@@ -16,7 +16,7 @@ use service_kit::s2s::{CallSigner, Mode};
 use service_kit::server::Request;
 use support::TestDb;
 use support::door::{Kit, Setup, migrated};
-use svc_bank::spaces::ports::{Ledger, LedgerAccount, LedgerHttp, LedgerTx, PostFailure};
+use svc_bank::spaces::ports::{LedgerAccount, LedgerHttp, LedgerTx, PostFailure, RecipeDoor};
 use svc_bank::transfers::moves::bank_transfer_key;
 use svc_ledger::door::Outcome;
 use svc_ledger::errors::{CALLER_FORBIDDEN, CUSTODY_LAYER_OFF, INSUFFICIENT_FUNDS};
@@ -26,7 +26,6 @@ const USER: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const PAYEE: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const TRANSFER: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const CAPTURED: &str = "11111111-2222-4333-8444-555555555555";
-const AUTHORIZATION: &str = "66666666-7777-4888-8999-aaaaaaaaaaaa";
 
 struct DoorFetch(Arc<Kit>);
 
@@ -168,29 +167,13 @@ fn withdrawal(id: &str, amount: &str) -> Json {
 }
 
 #[test]
-fn deposits_transfers_and_card_holds_book_each_once_under_svc_banks_keys() {
+fn a_transfer_books_once_under_svc_banks_key() {
     let Some((_db, k, ledger)) = wired(true) else {
         return;
     };
     let primary = LedgerAccount::user_available(USER, "USDC");
     let payee = LedgerAccount::user_available(PAYEE, "USDC");
-
-    let deposit = Json::obj([
-        ("userId", s(USER)),
-        ("assetId", s("USDC")),
-        ("amount", s("200")),
-        ("rail", s("bank-crypto-ledger")),
-        ("railRef", s("0xabc")),
-    ]);
-    posts(
-        &k,
-        &ledger,
-        "deposit",
-        &deposit,
-        "deposit:bank-crypto-ledger:0xabc",
-    );
-    assert_eq!(bal(&k, &primary), "200");
-
+    seed(&k, &primary, "200");
     posts(
         &k,
         &ledger,
@@ -200,35 +183,46 @@ fn deposits_transfers_and_card_holds_book_each_once_under_svc_banks_keys() {
     );
     assert_eq!(bal(&k, &primary), "187.5");
     assert_eq!(bal(&k, &payee), "12.5");
+}
 
-    let settled = withdrawal(CAPTURED, "20");
-    for step in ["Hold", "Settle"] {
-        posts(
-            &k,
-            &ledger,
-            &format!("withdraw{step}"),
-            &settled,
-            &format!("withdraw.{}:{CAPTURED}", step.to_lowercase()),
-        );
+#[test]
+fn the_bank_may_no_longer_post_a_deposit_or_a_card_hold() {
+    let Some((_db, k, ledger)) = wired(true) else {
+        return;
+    };
+    let primary = LedgerAccount::user_available(USER, "USDC");
+    seed(&k, &primary, "200");
+    let deposit = Json::obj([
+        ("userId", s(USER)),
+        ("assetId", s("USDC")),
+        ("amount", s("200")),
+        ("rail", s("bank-crypto-ledger")),
+        ("railRef", s("0xabc")),
+    ]);
+    let held = withdrawal(CAPTURED, "20");
+    for (recipe, input, key) in [
+        (
+            "deposit",
+            &deposit,
+            "deposit:bank-crypto-ledger:0xabc".to_owned(),
+        ),
+        ("withdrawHold", &held, format!("withdraw.hold:{CAPTURED}")),
+        (
+            "withdrawSettle",
+            &held,
+            format!("withdraw.settle:{CAPTURED}"),
+        ),
+        (
+            "withdrawReverse",
+            &held,
+            format!("withdraw.reverse:{CAPTURED}"),
+        ),
+    ] {
+        let err = refused(&ledger, recipe, input, &key);
+        assert_eq!(err.code(), Some(CALLER_FORBIDDEN), "{recipe}: {err:?}");
+        assert_eq!(k.rows(&key), 0, "{recipe}");
     }
-    assert_eq!(bal(&k, &primary), "167.5");
-    let released = withdrawal(AUTHORIZATION, "15");
-    posts(
-        &k,
-        &ledger,
-        "withdrawHold",
-        &released,
-        &format!("withdraw.hold:{AUTHORIZATION}"),
-    );
-    assert_eq!(bal(&k, &primary), "152.5");
-    posts(
-        &k,
-        &ledger,
-        "withdrawReverse",
-        &released,
-        &format!("withdraw.reverse:{AUTHORIZATION}"),
-    );
-    assert_eq!(bal(&k, &primary), "167.5");
+    assert_eq!(bal(&k, &primary), "200");
 }
 
 #[test]
@@ -244,7 +238,6 @@ fn a_transfer_the_balance_cannot_cover_is_refused_insufficient_funds_and_nothing
         &transfer_key(),
     );
     assert_eq!(err.code(), Some(INSUFFICIENT_FUNDS), "{err:?}");
-    assert!(err.insufficient(), "{err:?}");
     assert_eq!(k.rows(&transfer_key()), 0);
     assert_eq!(bal(&k, &LedgerAccount::user_available(USER, "USDC")), "10");
 }
@@ -254,18 +247,10 @@ fn with_the_custody_layer_off_no_customer_balance_moves_412() {
     let Some((_db, k, ledger)) = wired(false) else {
         return;
     };
-    for (recipe, input, key) in [
-        ("bankTransfer", transfer_input("12.5"), transfer_key()),
-        (
-            "withdrawHold",
-            withdrawal(AUTHORIZATION, "15"),
-            format!("withdraw.hold:{AUTHORIZATION}"),
-        ),
-    ] {
-        let err = refused(&ledger, recipe, &input, &key);
-        assert_eq!(err.code(), Some(CUSTODY_LAYER_OFF), "{recipe}: {err:?}");
-        assert_eq!(k.rows(&key), 0, "{recipe}");
-    }
+    let (input, key) = (transfer_input("12.5"), transfer_key());
+    let err = refused(&ledger, "bankTransfer", &input, &key);
+    assert_eq!(err.code(), Some(CUSTODY_LAYER_OFF), "{err:?}");
+    assert_eq!(k.rows(&key), 0);
 }
 
 #[test]

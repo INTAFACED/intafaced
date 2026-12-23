@@ -154,9 +154,7 @@ pub struct BankDoor {
     cards: crate::cards::Wiring,
     ramps: crate::ramps::Wiring,
     pub(crate) automations: crate::automations::Wiring,
-    pub(crate) bills: crate::bills::Wiring,
     activity: crate::activity::Wiring,
-    global: crate::global::Wiring,
     test_age_open: bool,
     test_partner_tools_only: bool,
     partner_account: crate::partner_account::Wiring,
@@ -234,9 +232,7 @@ impl BankDoor {
             cards: crate::cards::Wiring::none(),
             ramps: crate::ramps::Wiring::none(),
             automations: crate::automations::Wiring::none(),
-            bills: crate::bills::Wiring::none(),
             activity: crate::activity::Wiring::none(),
-            global: crate::global::Wiring::none(),
             test_age_open: false,
             test_partner_tools_only: test_partner_tools_only(&config.env)?,
             partner_account: crate::partner_account::Wiring::from_env(&config.env)?,
@@ -271,15 +267,9 @@ impl BankDoor {
         f(&crate::earn::Deps {
             store: &self.store,
             ledger: self.spaces.ledger.as_ref(),
-            custody_layer: &self.partner.custody_layer,
             settings: &self.earn,
             now,
         })
-    }
-
-    pub fn with_global(mut self, wiring: crate::global::Wiring) -> BankDoor {
-        self.global = wiring;
-        self
     }
 
     pub fn with_ramps(mut self, wiring: crate::ramps::Wiring) -> BankDoor {
@@ -379,27 +369,6 @@ impl BankDoor {
         })
     }
 
-    pub fn with_bills(mut self, wiring: crate::bills::Wiring) -> BankDoor {
-        self.bills = wiring;
-        self
-    }
-
-    pub fn bills_deps<T>(&self, now: Instant, f: impl FnOnce(&crate::bills::Deps<'_>) -> T) -> T {
-        let custody = self.partner.custody(&self.store);
-        let t = crate::transfers::Deps {
-            store: &self.store,
-            ledger: self.spaces.ledger.as_ref(),
-            custody: &custody,
-            partner: &self.partner,
-            w: &self.transfers,
-            now,
-        };
-        f(&crate::bills::Deps {
-            t: &t,
-            w: &self.bills,
-        })
-    }
-
     pub fn with_partner(mut self, wiring: crate::partner::router::Wiring) -> BankDoor {
         self.partner = wiring;
         self
@@ -474,15 +443,6 @@ impl BankDoor {
                 ctx,
             )
             .unwrap_or_else(|| Err(not_ported(Slice::Transfers))),
-            Slice::Global => crate::global::router::answer(
-                &self.global,
-                &self.transfers,
-                &self.spaces,
-                &self.partner,
-                &self.store,
-                ctx,
-            )
-            .unwrap_or_else(|| Err(not_ported(Slice::Global))),
             Slice::OpsDesk => crate::ops_desk::answer(
                 &self.transfers,
                 &self.spaces,
@@ -527,9 +487,6 @@ impl BankDoor {
             Slice::Automations => self
                 .automations_deps(ctx.now, |d| crate::automations::router::answer(d, ctx))
                 .unwrap_or_else(|| Err(not_ported(Slice::Automations))),
-            Slice::Bills => self
-                .bills_deps(ctx.now, |d| crate::bills::router::answer(d, ctx))
-                .unwrap_or_else(|| Err(not_ported(Slice::Bills))),
             Slice::Activity => self
                 .activity_deps(ctx.now, |d| crate::activity::answer(d, ctx))
                 .unwrap_or_else(|| Err(not_ported(Slice::Activity))),

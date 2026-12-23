@@ -139,21 +139,6 @@ impl Bus for JetStreamBus {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IncomingCredit {
-    pub transfer_id: String,
-    pub from_user_id: String,
-    pub to_user_id: String,
-    pub asset_id: String,
-    pub amount: service_kit::money::Amount,
-    pub ledger_tx_id: String,
-    pub posted_at: service_kit::time::Instant,
-}
-
-pub trait CreditPosted: Send + Sync {
-    fn credit_posted(&self, d: &super::Deps<'_>, credit: &IncomingCredit) -> Result<(), Refusal>;
-}
-
 pub struct IdentityHttp {
     base: String,
     signer: CallSigner,
