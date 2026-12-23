@@ -149,7 +149,8 @@ describe('an order must land by the deadline signed into it', () => {
     kit.setClock(prepared.signedExpiryMs!);
     const before = kit.sends;
     const answer = await door.submit(kit.principal, actionKey, signature);
-    expect(answer.outcome).toMatchObject({ definite: true, accepted: false });
+    // Catches: our own stop under the venue's code for an order that has already ended, so the person reads that the venue refused it (#16862).
+    expect(answer.outcome).toMatchObject({ definite: true, accepted: false, refusal: { code: 'never_sent' } });
     expect(kit.sends).toBe(before);
     expect((await kit.store.find(kit.principal.userId, actionKey))?.signature).toBeNull();
     const signer = { role: 'agent', address: kit.agent.address.toLowerCase() } as const;
