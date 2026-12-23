@@ -179,6 +179,24 @@ describe('an order', () => {
     expect(f((await fillsOf(w, ann)).at(-1)!.price)).toBe('100020');
   });
 
+  // Catches: an order filled from the book in wide steps, where a level is many prices joined at one that nobody may have offered.
+  it('never meets the book in wide steps, which is only there to look at', async () => {
+    const w = btc();
+    w.live('BTC', { bid: '100000', ask: '100010' });
+    w.wide.set('BTC 3', { coin: 'BTC', timeMs: w.now, bids: [{ px: '99000', sz: '400' }], asks: [{ px: '100500', sz: '300' }] });
+    const seen = await w.venue.wideBook(BTC, 3);
+    expect(seen.value).toEqual({
+      symbol: BTC,
+      bids: [{ price: a('99000'), amount: a('400') }],
+      asks: [{ price: a('100500'), amount: a('300') }],
+    });
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    expect((await fillsOf(w, ann)).map((x) => f(x.price))).toEqual(['100010']);
+    expect(await codeOf(w.venue.wideBook(BTC, 4))).toBe('venue_down');
+    w.venue.onAway(['BTC'], 'the line dropped');
+    expect(await codeOf(w.venue.wideBook(BTC, 3))).toBe('feed_stale');
+  });
+
   // Catches: a limit that fills because its price was printed, with everybody ahead of it still waiting (the trial's 8 of 8 resting limits).
   it('that rests waits its turn behind the real size at its price, then fills at its own price', async () => {
     const w = btc();

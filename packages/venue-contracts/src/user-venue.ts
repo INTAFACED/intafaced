@@ -1328,6 +1328,10 @@ export interface VenueBookLevel {
   readonly amount: Amount;
 }
 
+/** How many leading figures of a price a wide book keeps. Fewer figures are wider steps, and the same number of levels reaches further. */
+export const VENUE_BOOK_FIGURES = [2, 3, 4] as const;
+export type VenueBookFigures = (typeof VENUE_BOOK_FIGURES)[number];
+
 export interface VenueBookListener {
   readonly onBook: (book: AsOf<VenueBook>) => void;
   readonly onRefusal: (refusal: VenueRefusal) => void;
@@ -1623,6 +1627,9 @@ export interface UserVenue {
   book(symbol: string, depth: number): Promise<AsOf<VenueBook>>;
 
   watchBook?(symbol: string, depth: number, listener: VenueBookListener): () => void;
+
+  /** What rests far from the price, joined by the venue in wide steps. A look at the market, never what an order would meet. */
+  wideBook?(symbol: string, figures: VenueBookFigures): Promise<AsOf<VenueBook>>;
 
   preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>>;
 
