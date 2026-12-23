@@ -8,7 +8,7 @@ Every call from the app to a service, or from one service to another, is one rec
 
 1. Write it with `defineProcedure` (`packages/contracts/src/procedure.ts`) in the service's records file. Copy `packages/contracts/src/tax-procedures.ts`, and give it at least one `accept` and one `refuse` sample.
 2. Run `pnpm --filter @intafaced/contracts procedures:write`. Never edit what it writes.
-3. Mount it with one handler in the service's `mountRecords` call. Copy `services/svc-blueprint/src/router.ts`, or `crates/svc-tax/src/wire.rs` for Rust. In a router that isn't made from records yet, use `mountRecord(RECORD, handler, refusalOf)` from `@intafaced/contracts/procedure-mount`.
+3. Mount it with one handler in the service's `mountRecords` call. Copy `services/svc-mining-pool/src/router.ts`, or `crates/svc-tax/src/wire.rs` for Rust. In a router that isn't made from records yet, use `mountRecord(RECORD, handler, refusalOf)` from `@intafaced/contracts/procedure-mount`.
 4. Call it from the app with `api.call(RECORD, input)`. Copy `apps/customer/src/features/money/screen/pnl-source.ts`. A check on the reply that every caller needs goes in the record's `accept`. One that only this caller needs goes in `api.call`'s `accept` option.
 
 Never call by name (`api.query(...)`, `api.mutate(...)`), and never write a second schema. Nothing checks yet for a call by name.

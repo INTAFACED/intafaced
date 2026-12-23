@@ -1,15 +1,18 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_SCOPES, type Principal, type Scope } from '@intafaced/auth';
 import {
+  anyScopeProcedure,
   operatorProcedure,
   personProcedure,
   procedureCallers,
   protectedProcedure,
+  publicJurisdictionProcedure,
   publicProcedure,
   router,
   scopedOrServiceProcedure,
   scopedProcedure,
   serviceProcedure,
+  signedInProcedure,
   type Context,
   type OperatorAuthority,
 } from './trpc.js';
@@ -160,5 +163,30 @@ describe('scopedOrServiceProcedure: scoped principal or authenticated service', 
     expect(await codeOf(() => app.createCaller(ctx(null)).scopedOrS2s())).toBe('UNAUTHORIZED');
     expect(await codeOf(() => app.createCaller(ctx(principal({ scopes: [] }))).scopedOrS2s())).toBe('FORBIDDEN');
     expect(await refusalOf(() => app.createCaller(ctx(principal({ scopes: [] }))).scopedOrS2s())).toBe('scope.denied');
+  });
+});
+
+describe('a door that names its module, while the sanctions list is blank', () => {
+  afterEach(() => void vi.unstubAllEnvs());
+
+  // Catches: a builder that stops asking the sanctions check, or lets a blank list through; every service's own tests
+  // switch the strict setting off, and the settings package tests the rule without a door in front of it.
+  it('refuses a signed-in person before the handler runs, whichever builder made it', async () => {
+    for (const name of ['SCREENING_FAIL_CLOSED', 'SANCTIONS_REGIONS', 'SANCTIONS_LIST_SOURCE']) vi.stubEnv(`INTAFACED_${name}`, undefined);
+    vi.stubEnv('INTAFACED_UNSIGNED_SANCTIONS_ROWS', 'off');
+    const ran = vi.fn(() => 'ok');
+    const doors = router({
+      open: publicJurisdictionProcedure('support').query(ran),
+      signedIn: signedInProcedure({ module: 'support' }).query(ran),
+      scoped: scopedProcedure('identity:read', { module: 'support' }).query(ran),
+      anyScoped: anyScopeProcedure(['identity:read'], { module: 'support' }).query(ran),
+      scopedOrS2s: scopedOrServiceProcedure('identity:read', { module: 'support' }).query(ran),
+      self: personProcedure(null, { module: 'support' }).query(ran),
+    }).createCaller(ctx(principal()));
+
+    for (const name of ['open', 'signedIn', 'scoped', 'anyScoped', 'scopedOrS2s', 'self'] as const) {
+      expect(await refusalOf(() => doors[name]()), name).toBe('denied.screening_unconfigured');
+    }
+    expect(ran).not.toHaveBeenCalled();
   });
 });

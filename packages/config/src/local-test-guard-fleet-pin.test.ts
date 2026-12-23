@@ -21,7 +21,7 @@ describe('fleet local-test fixture boot guard coverage (#4611)', () => {
       service: m[1]!,
       entry: m[2]!,
     }));
-    expect(nodeServices.length).toBeGreaterThanOrEqual(17);
+    expect(nodeServices.length).toBeGreaterThanOrEqual(16);
 
     for (const { service, entry } of nodeServices) {
       const entrySource = read(`services/${service}/src/${entry}.ts`);
