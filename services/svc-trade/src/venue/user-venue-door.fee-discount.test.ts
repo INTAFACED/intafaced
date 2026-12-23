@@ -156,6 +156,20 @@ describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09
     expect(coupons.usesLeft).toBe(1);
   });
 
+  it('svc-campaigns down: the order carries the normal builder fee in force, and the skipped discount is logged', async () => {
+    const skipped: string[] = [];
+    const down = new FixedFeeSaver(undefined);
+    const d = door({ rankBps: async () => 25, coupons: down, skipped: (what) => skipped.push(what) });
+    expect((await d.prepare(principal, { owner, signer, intent: sell() })).prepared.builderFee?.feeBps).toBe(a('0.5'));
+    const preview = await d.preview(principal, owner, sell());
+    expect(preview.value.feeDiscount).toBeNull();
+    expect(skipped).toEqual(['coupon', 'coupon']);
+    const none = door({ rankBps: async () => null, coupons: new FixedFeeSaver(null), skipped: (what) => skipped.push(what) });
+    expect((await none.prepare(principal, { owner, signer, intent: sell() })).prepared.builderFee?.feeBps).toBe(a('0.5'));
+    expect(skipped).toEqual(['coupon', 'coupon', 'rank']);
+    expect((await door(undefined).prepare(principal, { owner, signer, intent: sell() })).prepared.builderFee?.feeBps).toBe(a('0.5'));
+  });
+
   it('#13295: a retry after the rank changed returns the stored order, signed or not, at the fee it was prepared with', async () => {
     let rank = 6000;
     const d = door({ rankBps: async () => rank, coupons: null });
