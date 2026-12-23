@@ -247,12 +247,61 @@ export interface NonceCache {
 export function createNonceCache(options: { maxEntries?: number } = {}): NonceCache {
   const max = options.maxEntries ?? 100_000;
   const entries = new Map<string, number>();
+  const heap: Array<{ readonly key: string; readonly exp: number }> = [];
+
+  const pushHeap = (node: { readonly key: string; readonly exp: number }): void => {
+    let i = heap.length;
+    heap.push(node);
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      const parentNode = heap[parent];
+      if (!parentNode || parentNode.exp <= node.exp) break;
+      heap[i] = parentNode;
+      i = parent;
+    }
+    heap[i] = node;
+  };
+
+  const popHeap = (): { readonly key: string; readonly exp: number } | undefined => {
+    const top = heap[0];
+    const last = heap.pop();
+    if (heap.length > 0 && last !== undefined) {
+      let i = 0;
+      const half = heap.length >> 1;
+      while (i < half) {
+        let smallest = (i << 1) + 1;
+        const right = smallest + 1;
+        const leftNode = heap[smallest];
+        const rightNode = heap[right];
+        if (right < heap.length && rightNode !== undefined && leftNode !== undefined && rightNode.exp < leftNode.exp) {
+          smallest = right;
+        }
+        const child = heap[smallest];
+        if (!child || last.exp <= child.exp) break;
+        heap[i] = child;
+        i = smallest;
+      }
+      heap[i] = last;
+    }
+    return top;
+  };
+
   return {
     add(key, expiresAtSeconds, nowSeconds) {
-      for (const [k, expiry] of entries) if (expiry <= nowSeconds) entries.delete(k);
-      if (entries.has(key)) return 'replay';
+      for (;;) {
+        const head = heap[0];
+        if (!head || head.exp > nowSeconds) break;
+        const expired = popHeap();
+        if (expired && entries.get(expired.key) === expired.exp) entries.delete(expired.key);
+      }
+      const existing = entries.get(key);
+      if (existing !== undefined) {
+        if (existing > nowSeconds) return 'replay';
+        entries.delete(key);
+      }
       if (entries.size >= max) return 'full';
       entries.set(key, expiresAtSeconds);
+      pushHeap({ key, exp: expiresAtSeconds });
       return 'ok';
     },
     size: () => entries.size,

@@ -7,12 +7,14 @@ import {
   fmtAmount,
   fmtPct,
   fmtPrice,
+  deskPrices,
   moveSince,
+  onDesk,
   useAtVenueMark,
   useMarksOldSince,
   useVenueMark,
   useVenueTickers,
-  venuePrices,
+  venueTickerRow,
 } from '../../../../data';
 import { useNow } from '../../../../shared/outside';
 import type { VenueMarket } from '../../venue-api';
@@ -24,6 +26,7 @@ import { missingOf } from './asset-figures';
 import { LiveMark } from './live-price';
 import { majorsFirst } from './markets-logic';
 import { perpStripCopy } from './strip-copy';
+import { useSinceClose } from '../../../../shared/since-close';
 import { clockTime } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 import { useSummit } from '../summit/summit-context';
@@ -88,13 +91,15 @@ function FiguresStrip(props: StripProps) {
   const { timeZone } = usePreferences();
   const { t } = perpStripCopy.useCopy();
   const read = useVenueTickers();
-  const day = read.status === 'ready' ? read.data.value[market.symbol] : undefined;
+  const row = read.status === 'ready' ? read.data.value[market.symbol] : undefined;
+  const day = row && onDesk(venueTickerRow(row));
+  const since = useSinceClose()(day?.sinceClose?.at);
   const funding = market.funding.known ? market.funding.value : null;
   const told = usePublicState(market.symbol);
   const now = useNow(funding ? 1_000 : null);
   const mark = useVenueMark(market.symbol, market.mark.known ? market.mark.value : (day?.mark ?? null));
   const oldSince = useMarksOldSince();
-  const change = moveSince(day?.open, mark)?.changePct ?? day?.changePct ?? null;
+  const change = moveSince(day?.open24h, mark)?.changePct ?? day?.changePct24h ?? null;
   const interest = market.openInterest?.known ? market.openInterest.value.size : null;
   const left = funding ? countdown(funding.nextFundingAt, now) : null;
   const price = (value: string) => fmtPrice(value, market.tickSize);
@@ -104,10 +109,10 @@ function FiguresStrip(props: StripProps) {
     if (value !== null && value !== undefined) figures.push({ key, name, value, text: text(value), sign });
   };
   add('mark', oldSince === null ? t('Mark') : t('Mark at', { time: clockTime(oldSince, timeZone, { seconds: true }) }), mark, price);
-  add('change', t('Change'), change, (value) => fmtPct(value), direction(change) ?? undefined);
-  add('high', t('High'), day?.high, price);
-  add('low', t('Low'), day?.low, price);
-  add('volume', t('Volume'), day?.quoteVolume, (value) => compact(value, market.quoteAsset));
+  add('change', since?.short ?? t('Change'), change, (value) => fmtPct(value), direction(change) ?? undefined);
+  add('high', t('High'), day?.high24h, price);
+  add('low', t('Low'), day?.low24h, price);
+  add('volume', t('Volume'), day?.quoteVolume24h, (value) => compact(value, market.quoteAsset));
   add('open-interest', t('Open interest'), interest, (value) => compact(value, deskName(market.baseAsset)));
   if (interest === null) add('open-interest', t('Open interest'), told?.openInterest, (value) => compact(value, market.quoteAsset));
   if (!funding) add('funding', t('Funding'), told?.funding1h, (rate) => t('Rate', { percent: percentOf(rate), every: '1h' }));
@@ -142,8 +147,10 @@ function PhoneStrip({ market, perps, choose, layer }: StripProps) {
   const { timeZone } = usePreferences();
   const { t } = perpStripCopy.useCopy();
   const read = useVenueTickers();
-  const tickers = useMemo(() => venuePrices(read), [read]);
-  const change = useAtVenueMark(tickers.status === 'ready' ? tickers.data[market.symbol] : undefined)?.changePct24h ?? null;
+  const tickers = useMemo(() => deskPrices(read), [read]);
+  const ticker = useAtVenueMark(tickers.status === 'ready' ? tickers.data[market.symbol] : undefined);
+  const change = ticker?.changePct24h ?? null;
+  const since = useSinceClose()(ticker?.sinceClose?.at);
   const mark = useVenueMark(market.symbol, market.mark.known ? market.mark.value : null);
   const funding = market.funding.known ? market.funding.value : null;
   const told = usePublicState(market.symbol);
@@ -170,10 +177,11 @@ function PhoneStrip({ market, perps, choose, layer }: StripProps) {
           className="lt-num"
           data-testid="perps-strip-change"
           data-sign={direction(change) ?? undefined}
-          title={change === null ? `${t('Change')}: ${t(`Change ${missingOf(tickers.status)}`)}` : t('Change')}
+          title={change === null ? `${t('Change')}: ${t(`Change ${missingOf(tickers.status)}`)}` : (since?.full ?? t('Change'))}
         >
           {change === null ? UNKNOWN : fmtPct(change)}
         </span>
+        {since ? <span className="lt-label">{since.short}</span> : null}
       </span>
       <span className="lt-row">
         <span className="lt-label">{t('Funding')}</span>

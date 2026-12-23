@@ -224,7 +224,8 @@ function weighAlone(pots: Pot[]): void {
   }
 }
 
-export function judge(f: Facts, calls: Calls, how: { ears: boolean } & Partial<Past>): Judged {
+/** `rings: false`: where nobody can be rung, no reason speaks of a ring. What is missing stays the same. */
+export function judge(f: Facts, calls: Calls, how: { ears: boolean; rings?: false } & Partial<Past>): Judged {
   const { look } = f;
   const sureOf = (pos: Pos): readonly Sure[] => {
     const open = f.positions.find(({ market }) => market === pos.market);
@@ -351,8 +352,8 @@ export function judge(f: Facts, calls: Calls, how: { ears: boolean } & Partial<P
         alone: pile.length === 1,
         crowded: f.crowded,
         parts,
-        near,
-        mute: near === null && !rings?.has(r),
+        near: how.rings === false ? null : near,
+        mute: how.rings !== false && near === null && !rings?.has(r),
         quick: quick(r),
         late: how.late ?? null,
       });
