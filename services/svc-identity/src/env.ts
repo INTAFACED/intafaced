@@ -176,10 +176,6 @@ const schema = serviceEnvSchema
       /** Owner-published developer roles for organisations (DV-console-01), joined by commas (`keys_admin,keys_read`).
        * NO DEFAULT identity.developer_roles_unset */
       IDENTITY_DEVELOPER_ROLES: z.string().optional(),
-      /** Owner-published developer sandbox cap per verification level (`full=3`, levels none, basic, full, institutional).
-       * NO DEFAULT identity.sandbox_cap_unset */
-      IDENTITY_SANDBOXES_MAX_BY_TIER: z.string().optional(),
-      IDENTITY_SANDBOX_BASE_URL: z.string().optional(),
       IDENTITY_API_KEY_IDLE_EXPIRY_SECONDS: z.string().optional(),
       /** Owner setting: API rate tiers for keys and the most a reviewer may grant one key (DV-limits-01, J-developer-06).
        * NO DEFAULT edge.limits_unset identity.rate_limits_unset */

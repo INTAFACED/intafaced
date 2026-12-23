@@ -258,7 +258,6 @@ export const TRPC = {
     tiers: [{ id: 'base', burst: 1200, refillPerMinute: 1200 }],
     grantCeilingPerMinute: null,
   }),
-  'identity:developerSandboxes.list': () => ({ sandboxes: [], cap: { limit: 3, held: 0 }, baseUrl: null }),
   'notify:notify.changelog': () => testChangelog(),
   'notify:notify.upcomingChanges': () => ({ upcoming: testChangelog().slice(1, 2), retired: [] }),
   // TEST: the status feed: the API's component as Developers reads it, and the maintenance windows /status lists.

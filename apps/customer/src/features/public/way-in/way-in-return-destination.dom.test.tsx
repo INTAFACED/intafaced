@@ -174,16 +174,14 @@ describe('WayInSheet YouAreIn return destination', () => {
     });
   });
 
-  // Catches: a sign-up from an invitation that leaves the invitation out (reachYouAreIn checks what every sign-up sends),
-  // invitation priority overridden by returnTo, or unsafe returnTo bypassing safeReturnTo on first signup; existing login-only tests do not cover WayInSheet YouAreIn.
-  it('preserves invitation priority and sanitizes unsafe returnTo via safeReturnTo', async () => {
-    expect(
-      await reachYouAreIn({ at: '/trade/futures', way: { invite: INVITE, returnTo: '/money?tab=activity#usdc' }, beta: true }),
-    ).toEqual({
-      buttons: ['Continue'],
-      landed: `/invite?token=${INVITE}`,
+  // Catches: a sign-up from an invitation that leaves the invitation out (reachYouAreIn checks what every sign-up sends)
+  // or ends anywhere but the desk, or unsafe returnTo bypassing safeReturnTo on first signup; existing login-only tests do not cover WayInSheet YouAreIn.
+  it('ends a sign-up from an invitation on the desk and sanitizes unsafe returnTo via safeReturnTo', async () => {
+    expect(await reachYouAreIn({ at: '/trade/futures', way: { invite: INVITE }, beta: true })).toEqual({
+      buttons: ['Open the desk'],
+      landed: '/trade/futures',
     });
-    for (const unsafe of ['//evil.example/phish#x', '/ops#secret', '/login?redirect=%2Fhome']) {
+    for (const unsafe of ['//evil.example/phish#x', '/wallet#secret', '/login?redirect=%2Fhome']) {
       expect(await reachYouAreIn({ at: '/trade/futures', way: { returnTo: unsafe }, beta: true }), unsafe).toEqual({
         buttons: ['Continue'],
         landed: '/home',
