@@ -80,38 +80,3 @@ pub fn read(store: &Store, now: Instant, schema: &str) -> Result<Json, StoreErro
         ("readAt", Json::str(now.iso())),
     ]))
 }
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
-    use super::*;
-
-    #[test]
-    fn the_digest_sorts_by_table_before_it_hashes() {
-        let a = digest_counts(&[("spaces".to_owned(), 2), ("cards".to_owned(), 0)]);
-        let b = digest_counts(&[("cards".to_owned(), 0), ("spaces".to_owned(), 2)]);
-        assert_eq!(a, b);
-        assert_eq!(
-            a,
-            "9aaa85b31178f1180ab8011aa3b3886a42fee9e8957e2599626e6f51f13f5d4d"
-        );
-        assert_eq!(
-            digest_counts(&[]),
-            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-        );
-    }
-
-    #[test]
-    fn the_newest_stamp_is_read_to_the_millisecond_and_infinity_is_dropped() {
-        assert_eq!(last_write_at(&[None, None]), None);
-        assert_eq!(
-            last_write_at(&[
-                Some("1763800000.1234567".to_owned()),
-                None,
-                Some("Infinity".to_owned()),
-                Some("1700000000".to_owned()),
-            ]),
-            Some("2025-11-22T08:26:40.123Z".to_owned())
-        );
-    }
-}

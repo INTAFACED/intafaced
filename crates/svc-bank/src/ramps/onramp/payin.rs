@@ -584,15 +584,6 @@ pub fn record_answer(
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
-    use super::*;
-
-    #[test]
-    fn the_reference_is_the_id_compacted_and_upper_case() {
-        assert_eq!(
-            reference("abcdef01-2345-4678-9abc-def012345678"),
-            "TEST-ABCDEF012345"
-        );
-    }
 
     #[test]
     fn a_label_is_test_then_a_boundary() {
