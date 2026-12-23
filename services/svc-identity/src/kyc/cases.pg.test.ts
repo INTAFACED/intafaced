@@ -93,6 +93,25 @@ if (!available) {
     bus.reset();
   });
 
+  // Catches: a document, a file, a phone number or a json blob kept beside the KYC decision, by a new, renamed or retyped column or the table made again; types and lint don't read SQL.
+  it('after every migration, kyc_records holds the decision and a pointer to the provider, and nothing about the person', async () => {
+    const columns = await db.sql<Array<{ name: string; type: string }>>`
+      SELECT attname AS name, format_type(atttypid, NULL) AS type FROM pg_attribute
+      WHERE attrelid = 'kyc_records'::regclass AND attnum > 0 AND NOT attisdropped`;
+    expect(Object.fromEntries(columns.map(({ name, type }) => [name, type]))).toEqual({
+      id: 'uuid',
+      user_id: 'uuid',
+      tier: 'kyc_tier',
+      provider_ref: 'text',
+      jurisdiction: 'text',
+      status: 'kyc_status',
+      reviewed_at: 'timestamp with time zone',
+      expires_at: 'timestamp with time zone',
+      created_at: 'timestamp with time zone',
+      reviewed_by: 'text',
+    });
+  });
+
   describe('KYC cases', () => {
     it('a submission opens one case with one history row, published once as kycSubmitted', async () => {
       const userId = await person();

@@ -67,8 +67,6 @@ export const FLAG_REGISTRY: readonly FlagDef[] = [
   ),
   def('mining.testnet', 'mining-pool', '0', 'PoW pool in testnet mode', NOT_ENFORCED),
 
-  def('blueprint.onboarding', 'blueprint', 'I', 'Identity Blueprint onboarding session', NOT_ENFORCED),
-  def('blueprint.cardShare', 'blueprint', 'I', 'Blueprint card render + share', NOT_ENFORCED),
   def('launch.foundingBadges', 'launch', 'I', 'Founding badge NFT mint', NOT_ENFORCED),
   def('token.paperPublished', 'token', 'I', 'Token paper public', NOT_ENFORCED),
 
