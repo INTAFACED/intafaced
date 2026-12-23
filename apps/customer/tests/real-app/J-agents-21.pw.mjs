@@ -17,9 +17,10 @@ import { DAY, MINUTE, dayStart, minuteStart, utcDay, utcMinuteOf } from './clock
 
 // J-agents-21, in the running app (docs/roadmap/journeys.json): I let my own AI assistant trade on a capped account I
 // can revoke. This file holds every step (#1 #2 #3 #4 #5 #6 #8 #9 #10 #11 #12 #13 #14 #16 #17 #18 #19 #7 #15), one test per step,
-// titled "J-agents-21 #<n>", run in order by one signed-in, verified TEST person with one TEST wallet key (kept in this
+// titled "J-agents-21 #<n>", run in order by a signed-in, verified TEST person with one TEST wallet key (kept in this
 // run's state) on the stack's TEST venue simulator (tooling/scripts/local-test-venue.mjs). Every figure the TEST venue
-// reports is TEST.
+// reports is TEST. Identity lets a person start 8 step-ups in 10 minutes and this file needs more, so #1 to #14 are one
+// person's and #16 on are a second person's, the one whose first signature #3 rejects.
 //
 // Every call goes through Edge to svc-trade's user-venue door (`/api/v1/venue/...`, on with TRADE_USER_VENUE_URL, which
 // the stack sets with LOCAL_STACK_USER_VENUE=on), the way the /agents/connect screen calls it; the person's wallet
@@ -58,8 +59,8 @@ import { DAY, MINUTE, dayStart, minuteStart, utcDay, utcMinuteOf } from './clock
 // on the agent account (POST /api/v1/venue/agent-accounts/connections/:keyId/revoke); then the wallet signs the venue's
 // revoke.
 //
-// #14 closes the first agent account, so #16, #17 and #18 act on a second one the person opens the same way (cap TEST 200,
-// funded 100), with a second assistant key connected to it by the same TEST stand-in.
+// #14 closes the first agent account. In #16 its person opens another the same way (cap TEST 200, funded 100), and so
+// does the second person: #16 on act on theirs, with a second assistant key connected to it by the same TEST stand-in.
 //
 // Switches: the door is on for this file only (trade restarts with LOCAL_STACK_USER_VENUE=on, and back off after). #1
 // restarts trade once more with LOCAL_STACK_AGENT_ACCOUNT_CEILING=off (tooling/scripts/local-stack-services/trade.mjs),
@@ -290,10 +291,10 @@ test(`${J} #2 With the TEST ceiling back, opens Connect your assistant: what the
 });
 
 /**
- * A signature the wallet rejects, the first one asked for (#3), by a second TEST person: identity lets a person start 8
- * step-ups in 10 minutes, and the first person's are all spent by this file's steps. They connect their wallet in the
- * room, ask for cap 200 and a first move of 150, answer step-up with their passkey (the reach is still said there), and
- * reject the signature. Nothing moved and no account was made.
+ * A signature the wallet rejects, the first one asked for (#3), by the second TEST person (see the top of this file).
+ * They connect their wallet in the room, ask for cap 200 and a first move of 150, answer step-up with their passkey (the
+ * reach is still said there), and reject the signature. Nothing moved and no account was made. Returns who they are, for
+ * #16 on.
  */
 async function rejectsTheFirstSignature(browser, signUpPage, { venueInfo, reachSaid }) {
   const account = await signUp(signUpPage, 'jagents21r');
@@ -353,6 +354,8 @@ async function rejectsTheFirstSignature(browser, signUpPage, { venueInfo, reachS
       'agents.account_not_open',
     );
     expect((await record('/sub-accounts', { account: await acct(them) })).value).toEqual(subsBefore);
+    const saved = passkey.saved();
+    return { account, walletKey, passkey: { ...saved, signCount: saved.signCount + 1000 } };
   } finally {
     await context.close();
   }
@@ -423,7 +426,7 @@ test(`${J} #3 Creates an agent account with a cap of TEST 200 USDC and funds it 
     await expect(reach).toHaveAttribute('data-reach', 'own_account_only');
     await expect(reach).toHaveText(OWN);
 
-    await rejectsTheFirstSignature(browser, signUpPage, { venueInfo, reachSaid: OWN });
+    run.write({ secondPerson: await rejectsTheFirstSignature(browser, signUpPage, { venueInfo, reachSaid: OWN }) });
 
     // The person's wallet, connected in the room on a fresh form.
     await page.reload();
@@ -1571,13 +1574,9 @@ test(`${J} #14 Closes the perp, moves the agent account's balance back and close
   expect(await session.balances()).toEqual(ledgerBefore);
 });
 
-test(`${J} #16 Sets a per-order size cap, a daily-loss cap and a leverage cap on the agent account, each under the owner's TEST ceiling: the three caps are saved and shown with the funding cap`, async ({
-  page,
-  stepPicture,
-}) => {
-  test.setTimeout(300_000);
+/** The person whose turn it is opens an agent account through the API, as in #3: cap TEST 200, funded with 100. */
+async function opensAgentAccount() {
   const { session, passkey } = await person();
-  // #14 closed the first agent account: the person opens a second the same way, cap TEST 200 funded with 100.
   const accountId = randomUUID();
   const fields = { accountId, owner: owner(), asset: 'USDC', cap: '200', fund: '100' };
   let view = body200(await session.post(BASE, { ...fields, stepUpApprovalId: await stepUpFor(session, passkey, fields) }));
@@ -1587,6 +1586,23 @@ test(`${J} #16 Sets a per-order size cap, a daily-loss cap and a leverage cap on
     );
   }
   expect(view.status).toBe('open');
+  return view;
+}
+
+test(`${J} #16 Sets a per-order size cap, a daily-loss cap and a leverage cap on the agent account, each under the owner's TEST ceiling: the three caps are saved and shown with the funding cap`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  // #14 closed the first person's agent account: they can open another.
+  await opensAgentAccount();
+  // From here on the second person acts (see the top of this file), on the agent account they open.
+  const { secondPerson } = state();
+  if (!secondPerson) throw new Error(`${J} #3 left no second person, so this step has no one to act as`);
+  run.write(secondPerson);
+  const { session } = await person();
+  const view = await opensAgentAccount();
+  const { accountId } = view;
   run.write({ second: { accountId, subAccount: view.subAccount } });
   expect(view.limits).toEqual({ maxOrderNotional: null, maxLeverage: null, maxDailyLoss: null });
 
