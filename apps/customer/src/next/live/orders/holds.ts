@@ -5,12 +5,15 @@ import { clock, coinOf, shown, type Refusal } from './words';
 
 /** What a draft is about, in the words of the memory both fronts share: only an order can be sent twice by asking again. */
 export function doesOf(draft: Draft): Held['does'] {
-  if (draft.do === 'open' || draft.do === 'flip') return 'open';
+  if (draft.do === 'open' || draft.do === 'flip' || draft.do === 'change order') return 'open';
   return draft.do === 'close' || draft.do === 'close all' ? 'close' : 'other';
 }
 
-/** It closes the whole position and can never do more than that, so nothing unanswered stands in its way. */
-export const closesAll = (draft: Draft): boolean => draft.do === 'close' && dec(draft.share) === dec('1');
+/**
+ * It closes the whole position now and can never do more than that, so nothing unanswered stands in its way. A limit that closes may
+ * rest: a second one beside it would be one too many.
+ */
+export const closesAll = (draft: Draft): boolean => draft.do === 'close' && draft.kind === 'market' && dec(draft.share) === dec('1');
 
 /** Today's desk writes no words with what it sends: it says them on its own screen. */
 const wordsOf = ({ market, since, words }: Held): string =>

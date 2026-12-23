@@ -57,6 +57,7 @@ export {
   type TradingSessionApi,
 } from './embedded-wallet/trading-session';
 export type { SignResult } from './wallet/eip1193';
+export type { HashedAction } from './wallet/hashed-action';
 export { createExplorerApi } from './explorer/explorer-api';
 export { exactUnits } from './tokens/format';
 export { BetaMoney } from './BetaMoney';

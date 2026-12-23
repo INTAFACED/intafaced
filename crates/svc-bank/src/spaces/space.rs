@@ -768,8 +768,16 @@ impl Money<'_> {
 }
 
 pub fn ensure_held_primaries(pool: &Store, money: &Money<'_>, user_id: &str, asset: Option<&str>) {
+    ensure_held_primaries_result(pool, user_id, money.held_main(user_id, asset));
+}
+
+pub fn ensure_held_primaries_result(
+    pool: &Store,
+    user_id: &str,
+    held_result: Result<Vec<(String, Amount)>, Refusal>,
+) {
     let run = || -> Result<(), Refusal> {
-        let held = money.held_main(user_id, asset)?;
+        let held = held_result?;
         if held.is_empty() {
             return Ok(());
         }

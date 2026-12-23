@@ -82,6 +82,8 @@ const BY_ACCOUNT_CODE_TABLE: Record<AgentAccountCode | UserVenueDoorCode, CopySk
   'agents.account_close_move_pending': 'refused',
   'agents.account_request_invalid': 'refused',
   'agents.account_venue_no_sub_accounts': 'refused',
+  'agents.account_venue_volume': 'refused',
+  'agents.account_name_taken': 'refused',
   'agents.limit_ceiling_unset': 'refused',
   'agents.limit_above_ceiling': 'refused',
   'agents.leverage_cap_exceeded': 'refused',

@@ -630,18 +630,27 @@
   align-items: center;
   gap: 0.5rem;
 }
-/* A size opens for typing in its own cell. The field stands over the figure, which keeps the column's place. The gap beside
-   the figure is too narrow for the arrow, so a changed size is only heavier; what it closes stands in the row in words. */
+/* A size opens for typing in its own cell, which always has the room a field needs, so the column stays in place and the side beside
+   it stays in sight. The gap beside the figure is too narrow for the arrow, so a changed size is only heavier; what it closes
+   stands in the row in words. */
+.pd .summit-room .pd-blotter [data-testid='venue-positions'] tbody td[data-cell='size'] > bdi {
+  display: block;
+  min-inline-size: 2.5rem;
+}
 .pd-stop-to[data-bad] {
   color: var(--lit-warn-text);
 }
 .pd-size-to::before {
   content: none;
 }
+.pd-size-to {
+  display: flex;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
 .pd-size-edit {
   position: relative;
   display: block;
-  min-inline-size: 2.5rem;
 }
 .pd-size-edit > [aria-hidden] {
   visibility: hidden;

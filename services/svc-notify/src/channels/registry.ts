@@ -9,7 +9,6 @@ import {
 } from './channel.js';
 import { InAppChannel, UnconfiguredChannel } from './gateway.js';
 import { EmailChannel, PushChannel, SmsChannel } from './adapters.js';
-import { TestMerchantEmlChannel } from '../merchant-email/merchant-email.js';
 import { TestOutboxEmailChannel, TestOutboxPushChannel, testEmailOutbox, testPushOutbox } from './test-outbox.js';
 import { socketIdForChannel, type NotifyChannelSocketId } from './mountain-vs-sockets.js';
 
@@ -24,8 +23,6 @@ export interface ChannelEnv {
   readonly NOTIFY_SMS_MAX_CHARS?: number | undefined;
   readonly NOTIFY_REQUIRED_CHANNELS?: string | undefined;
   readonly NOTIFY_OUT_OF_APP_ENABLED?: boolean | undefined;
-  readonly NOTIFY_MERCHANT_EMAIL_TEST?: string | undefined;
-  readonly NOTIFY_MERCHANT_EMAIL_TEST_DIR?: string | undefined;
   readonly NOTIFY_EMAIL_TEST_OUTBOX?: string | undefined;
   readonly NOTIFY_PUSH_TEST_OUTBOX?: string | undefined;
   readonly APP_ENV?: string | undefined;
@@ -158,14 +155,6 @@ export function channelsFromEnv(env: ChannelEnv, fetchImpl: typeof fetch = fetch
     const names = GATEWAY_ENV[id];
     const url = env[names.url as keyof ChannelEnv] as string | undefined;
     const token = env[names.token as keyof ChannelEnv] as string | undefined;
-
-    if (id === 'email' && !url && !token && env.NOTIFY_MERCHANT_EMAIL_TEST === '1') {
-      const dir = env.NOTIFY_MERCHANT_EMAIL_TEST_DIR?.trim();
-      if (dir) {
-        channels.push(new TestMerchantEmlChannel(dir));
-        continue;
-      }
-    }
 
     if (id === 'email' && !url && !token) {
       const outbox = testEmailOutbox(env.NOTIFY_EMAIL_TEST_OUTBOX, env.APP_ENV);

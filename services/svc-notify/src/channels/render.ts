@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { DEFAULT_LOCALE, createTranslator, hasCatalog, isMessageKey, type ParamValue } from '@intafaced/i18n';
 import type { Notification } from '../store.js';
 
@@ -7,9 +8,14 @@ export interface RenderedCopy {
   readonly footer: string | null;
 }
 
-function toParamValues(params: Record<string, unknown>): Record<string, ParamValue> {
+/** The values of a message with each coin under the name people know. The app writes some messages itself from these. */
+export function namedParams(params: Notification['params']): Notification['params'] {
+  return Object.fromEntries(Object.entries(params).map(([key, value]) => [key, typeof value === 'string' ? coinName(value) : value]));
+}
+
+function toParamValues(params: Notification['params']): Record<string, ParamValue> {
   const out: Record<string, ParamValue> = {};
-  for (const [key, value] of Object.entries(params)) {
+  for (const [key, value] of Object.entries(namedParams(params))) {
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint') {
       out[key] = value;
     } else if (value === null || value === undefined) {
@@ -41,11 +47,7 @@ export function renderInboxCopy(notification: Notification, locale: string): { t
   const t = createTranslator(normaliseLocale(locale), undefined, { mode: 'prod' });
   const params = toParamValues(notification.params);
   const title = resolveInboxString(t, notification.titleKey, params);
-  let body = resolveInboxString(t, notification.bodyKey, params);
-  if (notification.params.code === 'notify.email_provider_unset') {
-    const extra = resolveInboxString(t, 'notify.merchant.email_provider_unset.body', params);
-    body = `${body}\n${extra}`;
-  }
+  const body = resolveInboxString(t, notification.bodyKey, params);
   return { title, body };
 }
 

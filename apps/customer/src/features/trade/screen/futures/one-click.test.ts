@@ -11,6 +11,7 @@ const NOTHING: OnlyAReviewSays = {
   positionUnread: false,
   positionChanged: false,
   leverageNotSet: false,
+  marginNotCovered: false,
   termsUnread: false,
   tierToAccept: false,
   limitReached: false,

@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { signOut } from '../../features/session/page-session';
 import { clockTime } from '../../shared/time';
 import type { Dec, Draft, Exit, Known, Live, Order, Outcome, Plug, Position, Preview, Reviewed, Side, Size } from '../plug';
+import type { Shared } from '../plug/shared';
 import './bare.css';
 
 /** The engine with nothing drawn around it: every figure and every action of the contract the new screens stand on. */
@@ -47,7 +48,12 @@ export function Bare({ plug }: { plug: Plug }) {
       <TypedLine plug={plug} market={market} />
       <AccountLine plug={plug} />
       <Positions plug={plug} />
+      <p data-bare="everything">
+        <Do plug={plug} draft={{ do: 'close all' }} ready words="Close every position" />{' '}
+        <Do plug={plug} draft={{ do: 'cancel', orders: 'all' }} ready words="Cancel every order" />
+      </p>
       <Dangers plug={plug} />
+      <SharedWithMe plug={plug} />
       <Orders plug={plug} />
       <Fills plug={plug} />
     </main>
@@ -218,7 +224,19 @@ function NewTrade({ plug, market }: { plug: Plug; market: string }) {
       </p>
       <Figures of={useLive(previewOf(plug, draft))} />
       <Do plug={plug} draft={draft} ready={ready} words="Review this trade" />
+      <Leverage key={market} plug={plug} market={market} />
     </section>
+  );
+}
+
+function Leverage({ plug, market }: { plug: Plug; market: string }) {
+  const [leverage, setLeverage] = useState('');
+  const draft = { do: 'leverage', market, leverage: leverage.trim(), marginMode: 'cross' } as const;
+  return (
+    <p data-bare="leverage">
+      <Field name="Leverage" value={leverage} onChange={setLeverage} />{' '}
+      <Do plug={plug} draft={draft} ready={leverage.trim() !== ''} words="Set the leverage" />
+    </p>
   );
 }
 
@@ -360,7 +378,8 @@ function Do({ plug, draft, ready, words }: { plug: Plug; draft: Draft; ready: bo
 function answerWords(outcome: Outcome): string {
   if (outcome.result !== 'accepted') return outcome.words;
   const got = outcome.price === null ? outcome.filled : `${outcome.filled} at ${outcome.price}`;
-  return `Accepted. Filled ${got}. ${outcome.protected ? 'The stop is in place.' : 'No stop is in place.'}`;
+  const parts = (outcome.parts ?? []).map((one) => ` ${one.state}: ${one.words}`).join('');
+  return `Accepted. Filled ${got}. ${outcome.protected ? 'The stop is in place.' : 'No stop is in place.'}${parts}`;
 }
 
 function AccountLine({ plug }: { plug: Plug }) {
@@ -478,7 +497,8 @@ function Positions({ plug }: { plug: Plug }) {
           <td>{exitWords(one, one.stop)}</td>
           <td>{exitWords(one, one.target)}</td>
           <td>
-            <Change plug={plug} market={one.market} />
+            <Change plug={plug} market={one.market} />{' '}
+            {plug.shared ? <LinkTo of={plug.shared.link({ ...one, closedAt: null })} market={one.market} /> : null}
           </td>
         </tr>
       )}
@@ -486,8 +506,75 @@ function Positions({ plug }: { plug: Plug }) {
   );
 }
 
+function LinkTo({ of, market }: { of: Live<string | null>; market: string }) {
+  const [asked, setAsked] = useState(false);
+  const link = useLive(asked ? of : NOTHING);
+  if (!asked) return <button onClick={() => setAsked(true)}>Link to this trade</button>;
+  return (
+    <Shown of={link} name="Link">
+      {(one) => <span data-bare={`link ${market}`}>{one ?? 'This trade can’t be shared: its opening isn’t in your record.'}</span>}
+    </Shown>
+  );
+}
+
+/** Somebody's trade from the exchange's record, and the ordinary review for whoever takes it. */
+function SharedWithMe({ plug }: { plug: Plug }) {
+  const came = useLive(plug.shared?.came ?? NOTHING);
+  const [typed, setTyped] = useState('');
+  const link = typed.trim() || ('value' in came ? came.value : null);
+  return (
+    <section aria-label="Shared trade">
+      <h2>Shared trade</h2>
+      <p>
+        <label>
+          Link <input size={50} value={typed} onChange={(event) => setTyped(event.target.value)} />
+        </label>
+      </p>
+      {plug.shared && link ? <TheirTrade key={link} plug={plug} shared={plug.shared} link={link} /> : null}
+    </section>
+  );
+}
+
+function TheirTrade({ plug, shared, link }: { plug: Plug; shared: Shared; link: string }) {
+  const trade = useLive(shared.trade(link));
+  const [risk, setRisk] = useState('');
+  const [stop, setStop] = useState('');
+  const [taken, setTaken] = useState<Draft | string | null>(null);
+  const type = (set: (value: string) => void) => (value: string) => {
+    set(value);
+    setTaken(null);
+  };
+  const take = async () => {
+    const answer = await shared.take(link, { risk, ...(stop ? { stop } : {}) });
+    setTaken('refused' in answer ? answer.words : answer);
+  };
+  return (
+    <Shown of={trade} name="Shared trade">
+      {(one) => (
+        <>
+          <p data-bare="shared">
+            {one.market} {one.side} {one.size} at {one.entry}, stop {one.stop?.price ?? 'none shown'}, target {one.target ?? 'none shown'}
+            {one.closedAt === null ? '' : `, closed at ${one.exit}, result ${orUnknown(one.result)}`}
+          </p>
+          <p data-bare="taking">
+            {one.taking.is === 'no' ? one.taking.words : `Can be taken, at worst at ${orUnknown(one.taking.worst)}.`}
+          </p>
+          <Field name="The most I may lose" value={risk} onChange={type(setRisk)} />{' '}
+          {one.taking.is === 'open' && one.taking.needsStop ? <Field name="My stop" value={stop} onChange={type(setStop)} /> : null}{' '}
+          <button disabled={!risk} onClick={() => void take()}>
+            Take this trade
+          </button>
+          {typeof taken === 'string' ? <span role="alert"> Nothing was sent: {taken}</span> : null}
+          {taken !== null && typeof taken !== 'string' ? <Do plug={plug} draft={taken} ready words="Review this trade" /> : null}
+        </>
+      )}
+    </Shown>
+  );
+}
+
 function Change({ plug, market }: { plug: Plug; market: string }) {
   const [stop, setStop] = useState('');
+  const [at, setAt] = useState('');
   return (
     <>
       <Field name="New stop" value={stop} onChange={setStop} />{' '}
@@ -498,7 +585,38 @@ function Change({ plug, market }: { plug: Plug; market: string }) {
         words="Move the stop"
       />{' '}
       <Do plug={plug} draft={{ do: 'close', market, share: '0.5', kind: 'market' }} ready words="Close half" />{' '}
+      <Do
+        plug={plug}
+        draft={{ do: 'close', market, share: '0.5', kind: 'market', stopTo: 'entry' }}
+        ready
+        words="Close half, stop to break-even"
+      />{' '}
+      <Field name="Take half at" value={at} onChange={setAt} />{' '}
+      <Do
+        plug={plug}
+        draft={{ do: 'close', market, share: '0.5', kind: 'limit', price: at.trim() }}
+        ready={at.trim() !== ''}
+        words="Take half there"
+      />{' '}
+      <Do plug={plug} draft={{ do: 'flip', market }} ready words="Reverse" />{' '}
       <Do plug={plug} draft={{ do: 'close', market, share: '1', kind: 'market' }} ready words="Close all" />
+    </>
+  );
+}
+
+function ChangeOrder({ plug, id }: { plug: Plug; id: string }) {
+  const [price, setPrice] = useState('');
+  const [size, setSize] = useState('');
+  const said = { ...(price.trim() ? { price: price.trim() } : {}), ...(size.trim() ? { size: size.trim() } : {}) };
+  return (
+    <>
+      <Field name="New price" value={price} onChange={setPrice} /> <Field name="New size" value={size} onChange={setSize} />{' '}
+      <Do
+        plug={plug}
+        draft={{ do: 'change order', orderId: id, ...said }}
+        ready={price.trim() !== '' || size.trim() !== ''}
+        words="Change it"
+      />
     </>
   );
 }
@@ -521,6 +639,7 @@ function Orders({ plug }: { plug: Plug }) {
           <td>{one.filled}</td>
           <td>{atPrice(one)}</td>
           <td>
+            <ChangeOrder plug={plug} id={one.id} />{' '}
             <Do plug={plug} draft={{ do: 'cancel', orders: [one.id], market: one.market }} ready words="Cancel" />
           </td>
         </tr>

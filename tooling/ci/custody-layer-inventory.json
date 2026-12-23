@@ -102,28 +102,6 @@
     "crates/svc-bank/src/ramps/onramp/service.rs": ["deposit"],
     "crates/svc-bank/src/transfers/holds.rs": ["payReceivedHold", "payReceivedRelease", "payReceivedReturn"],
     "crates/svc-bank/src/transfers/moves.rs": ["bankTransfer"],
-    "services/svc-pay/src/chargeback-ledger.ts": ["chargebackOpen", "chargebackWon"],
-    "services/svc-pay/src/conversion/service.ts": [
-      "fxConversion",
-      "fxConversionHold",
-      "fxConversionLateFill",
-      "fxConversionRelease",
-      "fxConversionReverse"
-    ],
-    "services/svc-pay/src/payment-service/internal.ts": ["withdrawHold", "withdrawReverse", "withdrawSettle"],
-    "services/svc-pay/src/payment-service/lifecycle.ts": ["paymentCapture"],
-    "services/svc-pay/src/payment-service/payouts.ts": ["merchantProceedsPayoutSettle"],
-    "services/svc-pay/src/payment-service/refunds.ts": ["paymentRefund", "paymentRefundReverse"],
-    "services/svc-pay/src/payment-service/settlement.ts": ["merchantSettlement"],
-    "services/svc-pay/src/rails/deposit-reorg.ts": ["depositReverse"],
-    "services/svc-pay/src/sandbox-ledger-guard.ts": ["chargebackOpen", "chargebackWon"],
-    "services/svc-pay/src/settlement-ledger.ts": [
-      "merchantProceedsPayoutHold",
-      "merchantProceedsPayoutReverse",
-      "merchantProceedsPayoutSettle"
-    ],
-    "services/svc-pay/src/user-money-service.ts": ["deposit", "depositReverse", "withdrawHold", "withdrawReverse", "withdrawSettle"],
-    "services/svc-pay/src/withdrawals/returns/service.ts": ["withdrawReturned"],
     "services/svc-trade/src/convert/settle.ts": ["marketMakerMakerFill", "orderHold"],
     "services/svc-trade/src/futures/close-calls.ts": ["futuresMarginRelease", "futuresRealizeLoss", "futuresRealizeProfit"],
     "services/svc-trade/src/futures/funding-recon.ts": ["*"],

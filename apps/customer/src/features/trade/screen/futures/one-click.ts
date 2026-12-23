@@ -12,6 +12,7 @@ export interface OnlyAReviewSays {
   readonly positionUnread: boolean;
   readonly positionChanged: boolean;
   readonly leverageNotSet: boolean;
+  readonly marginNotCovered: boolean;
   readonly termsUnread: boolean;
   readonly tierToAccept: boolean;
   readonly limitReached: boolean;
