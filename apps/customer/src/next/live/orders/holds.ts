@@ -1,5 +1,5 @@
 import { dec, ZERO } from '../../../data/decimal';
-import { didNothing, type Found, type Held, type Told } from '../../../features/trade/plain';
+import { didNothing, type Found, type Held, type Told, type VenueOrder } from '../../../features/trade/plain';
 import type { Draft, Hold } from '../../plug';
 import type { Step } from './plan';
 import { clock, coinOf, shown, type Refusal } from './words';
@@ -49,10 +49,21 @@ export const besideWords = (name: string, since: number, undone: readonly string
 /** The same words, taken apart again after a reload: a hold keeps nothing else. */
 const BESIDE = /^(The .+?) was sent at .+? and has no answer yet: we are asking the exchange\.(.*)$/s;
 
-/** What became of something that had no answer, in one sentence. */
-export function became({ market, words }: Held, found: Exclude<Found, { is: 'waiting' }>): string {
+/** Said while the new stop or target, or taking off the old one, has no answer. */
+export const BOTH_MAY_REST = 'Until then the old one may still rest beside the new one.';
+
+/** What became of something that had no answer. `stays`: the order it was to take the place of, which still rests. */
+export function became(held: Held, found: Exclude<Found, { is: 'waiting' }>, stays: VenueOrder | null = null): string {
+  const says = endOf(held, found);
+  if (!stays?.trigger) return says;
+  const role = /stop/.test(stays.trigger.role) ? 'stop' : 'target';
+  return `${says} The old ${role} at ${shown(stays.trigger.price)} still rests beside it. Cancel that one if only the new one should stay.`;
+}
+
+function endOf({ market, words }: Held, found: Exclude<Found, { is: 'waiting' }>): string {
   const coin = coinOf(market);
-  const [, name, rest = ''] = BESIDE.exec(words) ?? [];
+  const [, name, said = ''] = BESIDE.exec(words) ?? [];
+  const rest = said.replace(` ${BOTH_MAY_REST}`, '');
   if (name) {
     if (found.is === 'refused') return `The exchange turned down ${name.replace(/^T/, 't')}${found.why ? `: ${found.why}` : ''}.${rest}`;
     return `${name} ${found.is === 'never' ? "never reached the exchange, and it can't any more" : 'did reach the exchange'}.${rest}`;

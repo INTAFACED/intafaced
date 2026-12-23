@@ -614,17 +614,82 @@ describe('a second review of the same draft', () => {
   });
 });
 
-describe('an answer that is lost beside the order', () => {
-  const page = () => vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined });
-  /** What the page says once the exchange has answered after all. */
-  async function later(tab: Orders): Promise<string[]> {
-    const stop = tab.start();
-    await vi.advanceTimersByTimeAsync(5_000);
-    stop();
-    const told = tab.told.read();
-    return 'value' in told ? told.value.map((one) => one.words) : [];
-  }
+const page = () => vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined });
+/** What the page says once the exchange has answered after all. */
+async function later(tab: Orders, ms = 5_000): Promise<string[]> {
+  const stop = tab.start();
+  await vi.advanceTimersByTimeAsync(ms);
+  stop();
+  const told = tab.told.read();
+  return 'value' in told ? told.value.map((one) => one.words) : [];
+}
 
+describe('a stop that moves while an answer is lost', () => {
+  const at = (x: Exchange) => x.resting(BTC).map((one) => `${one.remaining} at ${one.trigger!.price}`);
+  /** What happens to each action on its way, one after the other. The last one stays. */
+  const faulty = (x: Exchange, ...plan: (Fault | null)[]) => {
+    let sent = 0;
+    x.state.onTheWay = () => {
+      const fault = plan[Math.min(sent++, plan.length - 1)];
+      if (fault) x.faults.set(BTC, fault);
+      else x.faults.delete(BTC);
+    };
+  };
+
+  // Catches: the old stop and the new one both resting, because the answer to one step was lost and the rest of the move never went out.
+  it.each<[string, 'long' | 'short', (Fault | null)[]]>(
+    (['long', 'short'] as const).flatMap((side) => [
+      ['the new one stands', side, ['cut after', null]],
+      ['the new one never arrived', side, ['cut before', null]],
+      ['the old one is gone', side, [null, 'cut after', null]],
+      ['the old one stays', side, [null, 'cut before', null]],
+      ['both', side, ['cut after', 'cut before', null]],
+    ]),
+  )('finishes the move that was agreed: %s, %s', async (_name, side, plan) => {
+    const x = exchange();
+    const tab = x.tab();
+    const [from, to] = side === 'long' ? ['48000', '49000'] : ['52000', '51000'];
+    await press(tab, open(BTC, side, '0.4', from));
+    faulty(x, ...plan);
+    expect(await press(tab, { do: 'protect', market: BTC, stop: to, target: 'keep' })).toMatchObject({
+      result: 'accepted',
+      protected: true,
+    });
+    expect(at(x)).toEqual([`0.4 at ${to}`]);
+    expect(tab.holds.read()).toMatchObject({ value: [] });
+  });
+
+  // Catches: "the stop did reach the exchange" as the last word, on this page or after a reload, while the old one rests beside it.
+  it.each<[string, (Fault | null)[]]>([
+    ['the new one', ['cut after']],
+    ['taking off the old one', [null, 'cut before']],
+  ])('says that the old one still rests, when no answer comes at all to %s', async (_name, plan) => {
+    page();
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', '48000'));
+    const made = await reviewed(tab, { do: 'protect', market: BTC, stop: '49000', target: 'keep' });
+    const first = x.state.submits + 1;
+    faulty(x, ...plan);
+    const goes = x.state.onTheWay!;
+    // From the answer that is lost, the connection stays away.
+    x.state.onTheWay = () => {
+      goes();
+      if (x.state.submits === first + plan.length - 1) x.state.reads = false;
+    };
+    const answer = await running(tab.send(made));
+    expect(answer.result).toBe('unanswered');
+    expect(words(answer)).toContain('Until then the old one may still rest beside the new one.');
+    x.state.reads = true;
+    expect(at(x)).toEqual(['0.4 at 48000', '0.4 at 49000']);
+    const reloaded = x.tab();
+    expect(await later(reloaded, 180_000)).toEqual([
+      'The stop in BTC at 49,000 did reach the exchange. The old stop at 48,000 still rests beside it. Cancel that one if only the new one should stay.',
+    ]);
+  });
+});
+
+describe('an answer that is lost beside the order', () => {
   // Catches: "don't send it again", and later "it did reach the exchange", about an order that never left this browser.
   it('says that the order has not been sent when the leverage before it has no answer, and takes that order again', async () => {
     page();
@@ -666,13 +731,20 @@ describe('an answer that is lost beside the order', () => {
     x.priceTo(BTC, '52000');
     const made = await reviewed(tab, { do: 'close', market: BTC, share: '0.5', kind: 'market', stopTo: 'entry' });
     const first = x.state.submits + 1;
-    x.state.onTheWay = () => void (x.state.submits > first && x.faults.set(BTC, 'cut after'));
+    x.state.onTheWay = () => {
+      if (x.state.submits <= first) return;
+      x.faults.set(BTC, 'cut after');
+      x.state.reads = false;
+    };
     const answer = await running(tab.send(made));
+    x.state.reads = true;
     const closed = 'This did go through before it: Close 0.2 of your 0.4 BTC long at market, at no less than 46,800.';
     expect(words(answer)).toMatch(/^The new stop in BTC at 50,001 was sent at .+ and has no answer yet/);
     expect(words(answer)).toContain(closed);
     expect(x.held(BTC)).toBe('0.2');
-    expect(await later(tab)).toEqual([`The new stop in BTC at 50,001 did reach the exchange. ${closed}`]);
+    expect(await later(tab)).toEqual([
+      `The new stop in BTC at 50,001 did reach the exchange. ${closed} The old stop at 48,000 still rests beside it. Cancel that one if only the new one should stay.`,
+    ]);
   });
 });
 
