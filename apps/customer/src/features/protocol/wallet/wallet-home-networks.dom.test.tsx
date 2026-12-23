@@ -99,7 +99,7 @@ async function open(product: 'desktop' | 'phone', onVenue: unknown, onApp: unkno
   const list = document.querySelector('section[aria-label="In your wallet"], [data-testid="wallet-desk-assets"]');
   return {
     text: list?.textContent ?? '',
-    rows: [...(list?.querySelectorAll('[data-asset]') ?? [])].map((row) => [
+    rows: [...(list?.querySelectorAll('[data-asset][data-network]') ?? [])].map((row) => [
       row.getAttribute('data-asset'),
       row.getAttribute('data-network'),
     ]),
