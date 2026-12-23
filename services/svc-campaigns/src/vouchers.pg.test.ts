@@ -224,6 +224,17 @@ if (!db) {
       await reconciles(parseAmount('50'));
     });
 
+    it('a redemption beyond the budget refuses and changes nothing', async () => {
+      await fundPot('50');
+      const c = await live({ budget: { asset: 'USDC', limit: '5' } });
+      await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-BUDGET', actor: A });
+      const v = await vouchers.claim({ code: 'TEST-BUDGET', accountId: ME, source: ADDRESS });
+      expect(await code(vouchers.redeem({ voucherId: v.id, amount: '6', sequence: 1, accountId: ME }))).toBe('campaigns.budget_exhausted');
+      const [mine] = (await vouchers.mine({ accountId: ME })).vouchers;
+      expect(mine).toMatchObject({ used: '0', remaining: '10', state: 'claimed', redemptions: [] });
+      await reconciles(parseAmount('50'));
+    });
+
     it('expires once after its use-by; a late redemption refuses and nothing moves', async () => {
       await fundPot('50');
       const c = await live();
@@ -279,6 +290,33 @@ if (!db) {
         'campaigns.voucher_deactivated',
       );
       expect(await owedTo(ME)).toBe(parseAmount('1'));
+      await reconciles(parseAmount('50'));
+    });
+
+    it('redemptions count against the per-customer and total limits; a campaign with its limit blank pays nothing', async () => {
+      await fundPot('50');
+      const c = await live({ limits: { perCustomer: { count: 2, periodSeconds: 3600 }, totalRedemptions: 3 } });
+      for (const code of ['TEST-LIM1', 'TEST-LIM2']) await campaigns().issueVoucher({ campaignId: c.id, code, actor: A });
+      const mine = await vouchers.claim({ code: 'TEST-LIM1', accountId: ME, source: ADDRESS });
+      const yours = await vouchers.claim({ code: 'TEST-LIM2', accountId: YOU, source: ADDRESS });
+      await vouchers.redeem({ voucherId: mine.id, amount: '1', sequence: 1, accountId: ME });
+      await vouchers.redeem({ voucherId: mine.id, amount: '1', sequence: 2, accountId: ME });
+      expect(await code(vouchers.redeem({ voucherId: mine.id, amount: '1', sequence: 3, accountId: ME }))).toBe(
+        'campaigns.customer_limit_reached',
+      );
+      await vouchers.redeem({ voucherId: yours.id, amount: '1', sequence: 1, accountId: YOU });
+      expect(await code(vouchers.redeem({ voucherId: yours.id, amount: '1', sequence: 2, accountId: YOU }))).toBe(
+        'campaigns.redemption_limit_reached',
+      );
+      await db.sql`UPDATE campaigns.reward_intents SET created_at = now() - interval '2 hours' WHERE account_id = ${ME}`;
+      expect(await code(vouchers.redeem({ voucherId: mine.id, amount: '1', sequence: 3, accountId: ME }))).toBe(
+        'campaigns.redemption_limit_reached',
+      );
+      await db.sql`UPDATE campaigns.campaigns SET limits = NULL WHERE id = ${c.id}`;
+      expect(await code(vouchers.redeem({ voucherId: mine.id, amount: '1', sequence: 3, accountId: ME }))).toBe(
+        'campaigns.per_customer_limit_unset',
+      );
+      expect((await vouchers.mine({ accountId: ME })).vouchers[0]).toMatchObject({ used: '2', remaining: '8' });
       await reconciles(parseAmount('50'));
     });
 

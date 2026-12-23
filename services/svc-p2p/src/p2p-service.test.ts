@@ -261,6 +261,16 @@ describe('svc-p2p escrow', () => {
       expect(held.resolution).toBeNull();
       expect(held.settledAt).toBeNull();
     });
+
+    it('refuses a second ruling on a resolved dispute', async () => {
+      const trade = await escrowedTrade('100');
+      await deals.disputed(trade.id, TAKER);
+      await deals.ruled({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'release' });
+
+      await expect(p2p.resolveDispute({ tradeId: trade.id, moderatorId: MODERATOR, resolution: 'refund' })).rejects.toMatchObject({
+        code: 'p2p.dispute_already_resolved',
+      });
+    });
   });
 
   describe('dispute evidence', () => {
@@ -309,6 +319,32 @@ describe('svc-p2p escrow', () => {
   });
 
   describe('INVARIANT: bounds are enforced before any lock', () => {
+    it('rejects more than the offer maximum and locks nothing', async () => {
+      const offer = await sellOffer();
+
+      await expect(
+        deals.order({ offerId: offer.id, takerId: TAKER, amount: amt('501'), method: 'sepa', tradeId: crypto.randomUUID() }),
+      ).rejects.toMatchObject({
+        code: 'p2p.amount_above_max',
+      });
+
+      expect(await heldFor(MAKER)).toBe('0');
+      expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(0);
+    });
+
+    it('rejects less than the offer minimum and locks nothing', async () => {
+      const offer = await sellOffer();
+
+      await expect(
+        deals.order({ offerId: offer.id, takerId: TAKER, amount: amt('9.99'), method: 'sepa', tradeId: crypto.randomUUID() }),
+      ).rejects.toMatchObject({
+        code: 'p2p.amount_below_min',
+      });
+
+      expect(await heldFor(MAKER)).toBe('0');
+      expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(0);
+    });
+
     it('rejects a maker taking their own offer', async () => {
       const offer = await sellOffer();
       await expect(
@@ -360,6 +396,34 @@ describe('svc-p2p escrow', () => {
       await p2p.sweepDeadlines(undefined, 100);
 
       expect(await p2p.getTrade(trade.id)).toMatchObject({ status: 'fiat_sent', resolution: null });
+      expect(await heldFor(MAKER)).toBe('100');
+    });
+
+    it('the DATABASE refuses a ruling that no person made', async () => {
+      const trade = await escrowedTrade('100');
+      await deals.disputed(trade.id, TAKER);
+
+      await expect(sql`
+        UPDATE p2p.p2p_disputes
+           SET status = 'resolved', moderator_id = 'system:p2p-backstop', resolution = 'refund', resolved_at = now()
+         WHERE trade_id = ${trade.id}
+      `).rejects.toThrow(/p2p_disputes_moderator_is_a_person_ck/);
+
+      expect((await p2p.getTrade(trade.id)).resolution).toBeNull();
+    });
+
+    it('the SERVICE refuses a ruling that is not attributed to a person, before the database has to', async () => {
+      const trade = await escrowedTrade('100');
+      await deals.disputed(trade.id, TAKER);
+
+      for (const notAPerson of ['system:p2p-backstop', 'System:p2p-backstop', 'automation:p2p', 'p2p-backstop', '']) {
+        await expect(p2p.resolveDispute({ tradeId: trade.id, moderatorId: notAPerson, resolution: 'refund' })).rejects.toMatchObject({
+          code: 'p2p.ruling_not_attributed',
+        });
+      }
+
+      expect((await p2p.getTrade(trade.id)).resolution).toBeNull();
+      expect((await p2p.getDispute(trade.id)).status).toBe('open');
       expect(await heldFor(MAKER)).toBe('100');
     });
   });

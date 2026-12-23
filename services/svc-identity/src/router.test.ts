@@ -375,6 +375,18 @@ describe('kyc.approve is the operator action that grants custodial access', () =
     expect(consumed).toEqual([]);
     expect(stub.calls.filter((c) => c.method === 'approveKycRecord')).toHaveLength(0);
   });
+
+  it('refuses an agent service caller writing reviewed_by even with compliance + MFA', async () => {
+    const api = await caller(['admin:compliance'], { userId: OPERATOR, service: 'svc-agents' });
+    const err = await api.kyc.approve({ recordId: RECORD }).catch((e: unknown) => e);
+    expect(codeOf(err)).toBe('FORBIDDEN');
+    expect((err as Error).message).toMatch(/agent must never write reviewed_by/);
+    expect(stub.calls.filter((c) => c.method === 'approveKycRecord')).toHaveLength(0);
+
+    const rejectErr = await api.kyc.reject({ recordId: RECORD, reasonCode: 'document_unreadable' }).catch((e: unknown) => e);
+    expect(codeOf(rejectErr)).toBe('FORBIDDEN');
+    expect(stub.calls.filter((c) => c.method === 'rejectKycRecord')).toHaveLength(0);
+  });
 });
 
 describe('kyc.submit', () => {

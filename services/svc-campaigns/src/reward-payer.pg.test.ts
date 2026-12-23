@@ -350,6 +350,23 @@ if (!db) {
       await reconciles('20');
     });
 
+    it('counts what we paid a wallet from our payout records: every payment that left or may have left, never a failed one', async () => {
+      await seed('50', '40');
+      const paidTo = rewardsPaidToWallet(db.sql);
+      expect(await paidTo(MY_WALLET)).toBe(0n);
+      await claimed();
+      expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });
+      expect(await paidTo(MY_WALLET.toUpperCase().replace('0X', '0x'))).toBe(parseAmount('10'));
+      expect(await paidTo('0x2222222222222222222222222222222222222222')).toBe(0n);
+      world.mode.revertNext = true;
+      await claimed();
+      await payer.pass();
+      const states = await db.sql<{ state: string }[]>`SELECT state FROM campaigns.reward_payments ORDER BY created_at`;
+      expect(states.map((r) => r.state)).toEqual(['booked', 'failed']);
+      expect(await paidTo(MY_WALLET)).toBe(parseAmount('10'));
+      await reconciles('40');
+    });
+
     it('a welcome reward is refused once its window closed, owed at its claim, paid once to the wallet connected then, and that money deposited back never ticks the deposit task (J-campaigns-04 #3 #4)', async () => {
       await seed('50', '20');
       const usdc = (amount: string) => ({ asset: 'USDC', amount });

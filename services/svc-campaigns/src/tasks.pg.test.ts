@@ -245,6 +245,17 @@ if (!db) {
       return saga.reconcile();
     }
 
+    it('refuses a claim before every step is done, and below the verification gate, storing nothing', async () => {
+      const c = await joined();
+      expect(await code(tasks.claim({ campaignId: c.id, accountId: ME }))).toBe('campaigns.tasks_incomplete');
+      await complete(c.id);
+      people.set(ME, person(ME, { kycTier: 'basic' }));
+      expect(await code(tasks.claim({ campaignId: c.id, accountId: ME }))).toBe('campaigns.kyc_required');
+      expect((await db.sql`SELECT count(*)::int AS n FROM campaigns.reward_intents`)[0]!.n).toBe(0);
+      people.delete(ME);
+      expect(await code(tasks.claim({ campaignId: c.id, accountId: ME }))).toBe('campaigns.participant_unread');
+    });
+
     it('pays once: an unfunded pot waits, the pot is funded by two people, the reconciler pays the same key', async () => {
       const c = await joined();
       await complete(c.id);
@@ -324,6 +335,15 @@ if (!db) {
       expect((await saga.reconcile()).fundings).toBe(1);
       expect((await tasks.fundings()).find((f) => f.reference === 'TEST-pot-7')?.state).toBe('posted');
       expect((await book.balance(rewardsEngine('USDC'))).amount).toBe(parseAmount('10'));
+    });
+
+    it('refuses a claim the budget has no room for', async () => {
+      const c = await joined({ budget: { asset: 'USDC', limit: '10' } });
+      await campaigns().join({ campaignId: c.id, accountId: YOU });
+      await complete(c.id, ME);
+      await complete(c.id, YOU);
+      await tasks.claim({ campaignId: c.id, accountId: ME });
+      expect(await code(tasks.claim({ campaignId: c.id, accountId: YOU }))).toBe('campaigns.budget_exhausted');
     });
 
     // Catches: a reward we may still pay (a fee rebate waits as qualified) stops counting, so a campaign promises more than its budget.
