@@ -1,13 +1,13 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { Refusal } from '@intafaced/ui/lit/templates';
-import type { ApiResult } from '../../../shared/api';
 import { useSession } from '../../session';
 import type { SignRequest, SignResult } from '../wallet/eip1193';
-import { createVenueWalletApi, type VenueConnection, type VenueWalletApi } from './venue-wallet-api';
+import { connectCount, connectWallet, onConnect, type Failed, type WalletConnected } from './open-connection';
+import { createVenueWalletApi } from './venue-wallet-api';
 import { venueWalletCopy, type VenueWalletCopyKey } from './venue-wallet-copy';
 
 type T = ReturnType<typeof venueWalletCopy.useCopy>['t'];
-export type Failed = Extract<ApiResult<unknown>, { ok: false }>;
+export { connectWallet, type ConnectResult, type Failed, type WalletConnected } from './open-connection';
 
 export function codeOf(failure: Failed): string | undefined {
   return failure.code ?? /^([a-z_]+\.[a-z_.]+):/.exec(failure.message ?? '')?.[1];
@@ -68,41 +68,7 @@ export function venueRefusal(failure: Failed, t: T): Refusal {
   }
 }
 
-export type ConnectResult =
-  { status: 'connected'; connection: VenueConnection } | { status: 'refused'; failure: Failed } | Exclude<SignResult, { status: 'signed' }>;
-
-let connects = 0;
-const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
-export const useConnects = () =>
-  useSyncExternalStore(
-    subscribe,
-    () => connects,
-    () => connects,
-  );
-
-export async function connectWallet(
-  venue: Pick<VenueWalletApi, 'challenge' | 'open'>,
-  address: string,
-  sign: (request: SignRequest) => Promise<SignResult>,
-  onMessage?: (message: string) => void,
-): Promise<ConnectResult> {
-  const challenge = await venue.challenge({ address, origin: window.location.origin });
-  if (!challenge.ok) return { status: 'refused', failure: challenge };
-  onMessage?.(challenge.data.message);
-  const signed = await sign({ kind: 'message', message: challenge.data.message });
-  if (signed.status !== 'signed') return signed;
-  const opened = await venue.open({ challenge: challenge.data.challenge, signature: signed.signature });
-  if (!opened.ok) return { status: 'refused', failure: opened };
-  connects += 1;
-  for (const listener of listeners) listener();
-  return { status: 'connected', connection: opened.data };
-}
-
-export type WalletConnected = { ok: true } | { ok: false; detail: string | null };
+export const useConnects = () => useSyncExternalStore(onConnect, connectCount, connectCount);
 
 export function useConnectWallet(sign: (request: SignRequest) => Promise<SignResult>): (address: string) => Promise<WalletConnected> {
   const { t } = venueWalletCopy.useCopy();

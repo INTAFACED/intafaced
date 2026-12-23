@@ -1,0 +1,223 @@
+import { venueClientOrderId } from '@intafaced/venue-contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OrderIntent, VenueApi } from '../venue-api';
+import { createVenueActions, type Acting } from './send-action';
+import { deskMemory, shownOnDesk } from './send-memory';
+import { holdBook, type Held } from './unanswered';
+
+const partial = <T>(x: Partial<T>): T => x as T;
+const OWNER = '0x1111111111111111111111111111111111111111';
+const VENUE = 'hl';
+const TYPED = { domain: { name: 'Exchange' }, types: {}, primaryType: 'Agent', message: {} };
+type Road = 'answers' | 'answer lost' | 'never arrives';
+
+function browser(): Storage {
+  const kept = new Map<string, string>();
+  return {
+    getItem: (name) => kept.get(name) ?? null,
+    setItem: (name, value) => void kept.set(name, value),
+    removeItem: (name) => void kept.delete(name),
+    key: (i) => [...kept.keys()][i] ?? null,
+    clear: () => kept.clear(),
+    get length() {
+      return kept.size;
+    },
+  };
+}
+
+/** One exchange behind our service, and a road to it that can break on either side of it. */
+function exchange() {
+  const orders = new Map<string, { status: string; filled: string }>();
+  const at = { road: 'answers' as Road, settles: 'waiting', written: [] as number[] };
+  const asOf = '2026-12-23T00:00:00.000Z';
+  const answer = <T>(data: T) => ({ ok: true as const, data });
+  const venue = {
+    prepare: vi.fn(async ({ intent, signer }: { intent: OrderIntent; signer: unknown }) => {
+      const id = venueClientOrderId(VENUE, intent.clientOrderKey);
+      const prepared = { venueId: VENUE, signer, nonce: '7', venueClientOrderId: id, typedData: TYPED, digest: '0xcd' };
+      return answer({ actionKey: intent.clientOrderKey, prepared, reused: false, signed: false, lastOutcome: null });
+    }),
+    submit: vi.fn(async (key: string) => {
+      at.written.push(holdBook(OWNER).list().length);
+      if (at.road !== 'never arrives') orders.set(venueClientOrderId(VENUE, key), { status: 'filled', filled: '1' });
+      if (at.road !== 'answers') return { ok: false, reason: 'uncertain', message: 'no answer' };
+      return answer({ actionKey: key, outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf }, readBack: null });
+    }),
+    orderByClientId: async (_: string, id: string) => answer({ value: orders.get(id) ?? null, asOf }),
+  };
+  const api = { call: vi.fn(async () => answer({ state: at.settles, detail: null })) };
+  const sign = vi.fn(async () => ({ status: 'signed', signature: '0xsig' }));
+  return { at, orders, venue: partial<VenueApi>(venue as never), api, submit: venue.submit, sign };
+}
+type World = ReturnType<typeof exchange>;
+
+const order = (draft: string, reduceOnly = false): OrderIntent => ({
+  kind: 'place_order',
+  symbol: 'BTC-PERP',
+  side: reduceOnly ? 'sell' : 'buy',
+  type: 'market',
+  amount: '1',
+  price: '100',
+  timeInForce: 'IOC',
+  reduceOnly,
+  clientOrderKey: `order:test:btc:${draft}`,
+  builderFee: null,
+});
+
+function desk({ venue, api, sign }: World) {
+  const acting = partial<Acting>({
+    owner: OWNER,
+    venue,
+    sign,
+    connect: async () => ({ ok: true }),
+    session: () => null,
+    say: (words: string) => words,
+  } as never);
+  return createVenueActions(
+    () => acting,
+    deskMemory(() => ({ owner: OWNER, api: api as never, venue, say: (words) => words })),
+  );
+}
+
+/** An order our service made ready itself: it then waits for the date or the exits. */
+async function prepared({ venue }: World, draft: string) {
+  const answer = await venue.prepare({ intent: order(draft), signer: { role: 'owner', address: OWNER } } as never);
+  if (!answer.ok) throw new Error('the test service prepares every order');
+  return [answer.data, { intent: order(draft) }] as const;
+}
+
+/** What the new front writes down before its order leaves. */
+const fromTheNewFront = (draft: string): Held => {
+  const key = order(draft).clientOrderKey;
+  const sent = [{ by: 'order' as const, id: venueClientOrderId(VENUE, key), key }];
+  return { review: 'r1', market: 'BTC-PERP', does: 'open', since: Date.now(), words: '', sent, asked: [], lost: true };
+};
+
+describe('today’s desk and the new front share one memory of an order without an answer', () => {
+  beforeEach(() => vi.stubGlobal('localStorage', browser()));
+  afterEach(() => vi.unstubAllGlobals());
+
+  // Catches: the order leaves before the other front can know of it, so a page that dies here lets the same order out twice.
+  it('writes an order down before it leaves, and forgets it only when the answer is there', async () => {
+    const world = exchange();
+    const actions = desk(world);
+    const press = () => actions.run(order('a'));
+    const answers = await Promise.all([press(), press(), press()]);
+    expect(answers.map((one) => one.kind)).toEqual(['outcome', 'outcome', 'outcome']);
+    expect(world.at.written).toEqual([1]);
+    expect(holdBook(OWNER).list()).toEqual([]);
+    world.at.road = 'answer lost';
+    await actions.run(order('b'));
+    expect(holdBook(OWNER).list()).toMatchObject([{ market: 'BTC-PERP', does: 'open', lost: true }]);
+  });
+
+  // Catches: an order whose answer was lost in one front goes out a second time from the other, or from this one after a reload.
+  it.each([
+    [
+      'the new front',
+      async (world: World) => {
+        holdBook(OWNER).put(fromTheNewFront('lost'));
+        world.orders.set(venueClientOrderId(VENUE, order('lost').clientOrderKey), { status: 'filled', filled: '1' });
+      },
+    ],
+    [
+      'this desk, before a reload',
+      async (world: World) => {
+        world.at.road = 'answer lost';
+        await desk(world).run(order('lost'));
+        world.at.road = 'answers';
+      },
+    ],
+    [
+      'the new front, which has said so only there',
+      async (world: World) => {
+        const held = fromTheNewFront('lost');
+        world.orders.set(venueClientOrderId(VENUE, order('lost').clientOrderKey), { status: 'filled', filled: '1' });
+        holdBook(OWNER).put(held);
+        holdBook(OWNER).settle(held, 'next', { reached: true, words: '' });
+      },
+    ],
+  ])('says once that the order lost in %s did arrive, before it sends the next', async (_, lose) => {
+    const world = exchange();
+    await lose(world);
+    const actions = desk(world);
+    expect(await actions.run(order('again'))).toMatchObject({ kind: 'refused', code: 'trade.venue_order_arrived' });
+    expect(world.orders.size).toBe(1);
+    expect(await actions.run(order('again'))).toMatchObject({ kind: 'outcome' });
+    expect(world.orders.size).toBe(2);
+  });
+
+  // Catches: a way of sending that signs without asking: an order lost with a page goes out twice, or the market stays shut.
+  it.each([
+    ['is pressed', async (world: World) => desk(world).run(order('next'))],
+    [
+      'waits for its price',
+      async (world: World) => desk(world).run({ ...order('next'), trigger: { price: '90', source: 'mark', role: 'take_profit' } }),
+    ],
+    ['comes prepared, with an expiry or exits', async (world: World) => desk(world).sendPrepared(...(await prepared(world, 'next')))],
+    [
+      'was signed before, and is sent again',
+      async (world: World) => {
+        const kept = { digest: '0xcd', signature: '0xsig', signedBy: OWNER };
+        return desk(world).resend(order('next'), { signature: kept });
+      },
+    ],
+  ])('asks about what a dead page left behind before it signs an order that %s', async (_, sendNext) => {
+    const world = exchange();
+    // It arrived, and the page died before the answer. This browser can't tell whether another tab is still sending it.
+    holdBook(OWNER).put({ ...fromTheNewFront('gone'), since: Date.now() - 60_000, lost: false });
+    world.orders.set(venueClientOrderId(VENUE, order('gone').clientOrderKey), { status: 'filled', filled: '1' });
+    expect(await sendNext(world)).toMatchObject({ kind: 'refused', code: 'trade.venue_order_arrived' });
+    expect(world.sign).not.toHaveBeenCalled();
+    expect(world.orders.size).toBe(1);
+    // It never left our service, and nothing but this press asks about it.
+    holdBook(OWNER).put(fromTheNewFront('lost'));
+    world.at.settles = 'lapsed';
+    expect(await sendNext(world)).toMatchObject({ kind: 'outcome' });
+    expect(holdBook(OWNER).list()).toEqual([]);
+  });
+
+  // Catches: a lost order that may still arrive no longer stands in the way, or one that never can blocks the market for good.
+  it('holds the next order back while the lost one may still arrive, and lets it go when it can’t', async () => {
+    const world = exchange();
+    holdBook(OWNER).put(fromTheNewFront('lost'));
+    const actions = desk(world);
+    expect(await actions.run(order('next'))).toMatchObject({ kind: 'refused', code: 'trade.venue_order_unanswered' });
+    expect(world.submit).not.toHaveBeenCalled();
+    world.at.settles = 'lapsed';
+    expect(await actions.run(order('next'))).toMatchObject({ kind: 'outcome' });
+    expect(world.orders.size).toBe(1);
+  });
+
+  // Catches: the memory taking away the way out of a position, or the repeat of the lost order itself.
+  it('never stands in the way of a whole close, nor of the same order sent again', async () => {
+    const world = exchange();
+    world.at.road = 'never arrives';
+    const actions = desk(world);
+    await actions.run(order('close', true));
+    expect(await actions.run(order('other close', true))).toMatchObject({ kind: 'refused' });
+    world.at.road = 'answers';
+    expect(await actions.run(order('whole', true), { whole: true })).toMatchObject({ kind: 'outcome' });
+    expect(await actions.resend(order('close', true))).toMatchObject({ kind: 'outcome' });
+    expect(holdBook(OWNER).list()).toEqual([]);
+  });
+
+  it('sends nothing when what was sent before can’t be read', async () => {
+    const world = exchange();
+    localStorage.setItem(`if.venue.unanswered.${OWNER}.r1`, '{');
+    expect(await desk(world).run(order('a'))).toMatchObject({ kind: 'refused', code: 'trade.venue_orders_unreadable' });
+    expect(world.submit).not.toHaveBeenCalled();
+  });
+
+  // Catches: the desk shows that the lost order was filled, and then still refuses the next one because of it.
+  it('goes on at once after the desk itself has shown the lost order', async () => {
+    const world = exchange();
+    world.at.road = 'answer lost';
+    const actions = desk(world);
+    await actions.run(order('lost'));
+    shownOnDesk(OWNER, venueClientOrderId(VENUE, order('lost').clientOrderKey));
+    world.at.road = 'answers';
+    expect(await actions.run(order('next'))).toMatchObject({ kind: 'outcome' });
+    expect(holdBook(OWNER).unsaid('next', { market: 'BTC-PERP', does: 'open', review: '' })).toMatchObject({ reached: true });
+  });
+});
