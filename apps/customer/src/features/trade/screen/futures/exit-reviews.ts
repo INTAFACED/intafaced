@@ -107,7 +107,7 @@ export function useArmReview({
     request: ProtectionRequest,
     { position, orders = [], all = [] }: Now,
     beside: boolean,
-  ): Pick<ArmFacts, 'goes' | 'stands' | 'stays' | 'beside'> | { why: string } {
+  ): Pick<ArmFacts, 'goes' | 'stands' | 'standsAs' | 'stays' | 'beside'> | { why: string } {
     if (!position) return { why: t('Stop position gone') };
     const { ours, elsewhere } = stopsResting(position, orders, all);
     const kept = elsewhere.filter((one) => inTheWay(one, beside)).map(({ price }) => num.exact(price));
@@ -121,7 +121,8 @@ export function useArmReview({
     );
     const goes = ours.filter((p) => p !== stands);
     if (stands && goes.length === 0) return { why: t('Stop stands', { price: num.exact(request.triggerPrice) }) };
-    return { goes, stands: stands !== undefined, stays: elsewhere.map(({ price }) => price), beside };
+    const standsAs = stands?.venueClientOrderId ?? null;
+    return { goes, stands: stands !== undefined, standsAs, stays: elsewhere.map(({ price }) => price), beside };
   }
 
   async function readArm({ where, requestOn, takesOver = false, beside = false }: ArmAsk): Promise<ArmFacts | { why: string }> {

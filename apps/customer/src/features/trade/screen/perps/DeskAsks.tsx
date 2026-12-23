@@ -12,7 +12,7 @@ import type { DeskParts } from '../futures/desk-parts';
 import type { PositionAsk } from '../futures/position-asked';
 import { openDeskAlert } from './alerts-open';
 import type { WaitInReview } from '../../venue/waited-order';
-import { useWaitInAddress, useWaitInReview } from './waits';
+import { useWaitInAddress, useWaitInReview, useWaitsFoundOut } from './waits';
 
 const PositionAsked = lazyPart(() => import('../futures/position-asked').then((m) => ({ default: m.PositionAsked })));
 const CloseManyTyped = lazyPart(() => import('../futures/typed-exits').then((m) => ({ default: m.CloseManyTyped })));
@@ -24,10 +24,19 @@ export function DeskAsks({ parts }: { parts: Parts }) {
   useCommandValue('trader', parts.owner);
   useCommandValue('market', parts.market.symbol);
   useWaitInAddress(parts.owner);
-  const inReview = useWaitInReview();
+  const inReview = useWaitInReview(parts.owner);
   const ask = useSyncExternalStore(subscribeDeskAsk, deskAskWaiting, () => null);
   /** One review, for the wallet it was asked with. It doesn't come back when that wallet does. */
-  const [asked, setAsked] = useState<{ review: CancelAsk | PositionAsk | CloseManyAsk; owner: string; waited?: WaitInReview } | null>(null);
+  const [asked, setAsked] = useState<{
+    review: CancelAsk | PositionAsk | CloseManyAsk;
+    owner: string;
+    waited?: WaitInReview;
+    /** Each question gets a window of its own: one that takes over another's would keep its percent and its size. */
+    turn: number;
+  } | null>(null);
+  const turn = useRef(0);
+  // Its window still says that nobody knows. The message says what is known now, and the order asks in its list.
+  useWaitsFoundOut((id) => setAsked((now) => (now && 'wait' in now.review && now.review.wait === id ? null : now)));
   const { owner } = parts;
   if (asked && asked.owner !== owner) setAsked(null);
   const box = useRef<HTMLDivElement>(null);
@@ -36,7 +45,8 @@ export function DeskAsks({ parts }: { parts: Parts }) {
   const openReview = (review: CancelAsk | PositionAsk | CloseManyAsk) => {
     if (!owner) return;
     const waited = review.kind === 'cancel' ? undefined : inReview(review.wait);
-    const mine = { review, owner, ...(waited ? { waited } : {}) };
+    turn.current += 1;
+    const mine = { review, owner, turn: turn.current, ...(waited ? { waited } : {}) };
     setAsked(mine);
     askedNow(() => {
       if (pressed.current !== mine && !box.current?.querySelector('dialog[open]')) setAsked((now) => (now === mine ? null : now));
@@ -100,7 +110,7 @@ export function DeskAsks({ parts }: { parts: Parts }) {
         {review.kind === 'cancel' ? (
           <CancelHere parts={parts} owner={owner} asked={review} onClose={onClose} />
         ) : (
-          <Suspense fallback={null}>
+          <Suspense key={asked.turn} fallback={null}>
             {review.kind === 'close-many' ? (
               <CloseManyTyped ask={review} perps={parts.perps} status={parts.status} owner={owner} onClose={onClose} />
             ) : (

@@ -8,7 +8,7 @@ export type Front = 'desk' | 'next';
  * One thing that may have gone out, and what the exchange shows when it did: an order under this id, these orders gone, a
  * stop at this price. `key` is the name our service knows it by.
  */
-const proofSchema = z.union([
+export const proofSchema = z.union([
   z.object({ by: z.literal('order'), id: z.string(), key: z.string(), venue: z.string().optional() }),
   z.object({ by: z.literal('gone'), ids: z.array(z.string()), key: z.string() }),
   z.object({ by: z.literal('trigger'), id: z.string(), price: z.string(), key: z.string() }),

@@ -138,6 +138,7 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
     other:
       'Your stop at {to} rests, but the old ones at {from} were not cancelled: {detail} They all rest until you cancel the old ones in the list below.',
   },
+  'Old one kept by us': 'the new one could not be seen to cover as much.',
   'Stop cancel unknown': 'the venue has not said whether it is gone.',
   'Cancel review title': 'Review cancelling your {kind} on {symbol}',
   'Cancel confirm': 'Confirm cancel',

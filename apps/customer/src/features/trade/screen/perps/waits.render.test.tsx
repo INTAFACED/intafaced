@@ -1,15 +1,18 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NOTIFY_ALERTS, NOTIFY_ANSWER_WAIT } from '@intafaced/contracts/notify-notify-procedures';
+import { VENUE_ACTION_SETTLE } from '@intafaced/contracts/trade-venue-action-procedures';
 import { ToastProvider } from '@intafaced/ui/lit';
 import { deskAskWaiting, takeDeskAsk } from '../../../../shared/desk-ask';
 import { TestSessionProvider } from '../../../session';
 import type { PriceAlert } from '../../../notifications';
 import { WaitingOrders } from './WaitingOrders';
 import { type WaitRow } from './wait-rows';
-import { useWaitInAddress } from './waits';
+import { useWaitInAddress, useWaitsFoundOut } from './waits';
+import { TestVenueProvider } from '../../venue/venue.testkit';
+import { waitTries, type WaitTry } from '../../../notifications';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -51,8 +54,25 @@ const api = {
       if (server.refuses-- > 0) return { ok: false, reason: 'unreachable', message: 'No answer.' };
       return { ok: true, data: { items: server.items } };
     }
+    if (record.path === VENUE_ACTION_SETTLE.path)
+      return exchange.reads
+        ? { ok: true, data: { state: exchange.settles, detail: null } }
+        : { ok: false, reason: 'unreachable', message: 'No answer.' };
     asked.push([record.path, input]);
     return { ok: true, data: { alert: { ...server.items[0], wait: { ...server.items[0]!.wait, answer: server.says } } } };
+  },
+};
+
+/** What the exchange shows of an order by its own name, and what our service says when it shows nothing. */
+const exchange = {
+  shows: null as { status: string; filled: string } | null,
+  settles: 'waiting',
+  reads: true,
+  api: {
+    orderByClientId: async () =>
+      exchange.reads
+        ? { ok: true, data: { asOf: at(0), value: exchange.shows } }
+        : { ok: false, reason: 'unreachable', message: 'No answer.' },
   },
 };
 
@@ -71,12 +91,15 @@ afterEach(() => {
   asked.length = 0;
   server.refuses = 0;
   server.says = 'passed';
+  Object.assign(exchange, { shows: null, settles: 'waiting', reads: true });
+  localStorage.clear();
   vi.useRealTimers();
 });
 
 let person = 0;
 function Desk({ owner }: { owner: string }) {
   useWaitInAddress(owner);
+  useWaitsFoundOut(() => undefined);
   return <WaitingOrders owner={owner} />;
 }
 async function show(items: PriceAlert[], owner = OWNER, session: { userId?: null; restoring?: boolean } = {}) {
@@ -85,9 +108,11 @@ async function show(items: PriceAlert[], owner = OWNER, session: { userId?: null
   await act(async () =>
     root.render(
       <TestSessionProvider value={{ api, userId: `u${person}`, ...session }}>
-        <ToastProvider closeLabel="Dismiss">
-          <Desk owner={owner} />
-        </ToastProvider>
+        <TestVenueProvider owner={owner} api={exchange.api}>
+          <ToastProvider closeLabel="Dismiss">
+            <Desk owner={owner} />
+          </ToastProvider>
+        </TestVenueProvider>
       </TestSessionProvider>,
     ),
   );
@@ -98,7 +123,7 @@ it('opens the review from the address once, and only fills it in', async () => {
   window.history.replaceState(null, '', '/trade/futures?symbol=BTC-PERP&wait=w1');
   await show([row('w1', { status: 'fired' }, { fired })]);
   await act(async () => await vi.waitFor(() => expect(deskAskWaiting()).not.toBeNull()));
-  expect(takeDeskAsk()).toEqual({ kind: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50, wait: 'w1' });
+  expect(takeDeskAsk()).toEqual({ kind: 'close', symbol: 'BTC-PERP', side: 'long', percent: 50, held: '0.25', wait: 'w1' });
   expect(asked).toEqual([]);
   expect(window.location.search).toBe('?symbol=BTC-PERP');
 });
@@ -191,4 +216,56 @@ it.each([
   await pressIt('Let it pass');
   await act(async () => await vi.waitFor(() => expect(toast()).toContain(words)));
   expect(asked).toEqual([[NOTIFY_ANSWER_WAIT.path, { id: 'w1', answer: 'passed' }]]);
+});
+
+describe('an order that left here, or was asked for, on a connection that broke', () => {
+  const TAKEN = row('w1', { status: 'fired' }, { fired, answer: 'opened', by: 'try-1' });
+  const proof = { owner: OWNER, name: 'TEST-order', proof: { by: 'order', id: '0xabc', key: 'TEST-order' } };
+  const kept = (one: Partial<WaitTry>) =>
+    waitTries(`u${person + 1}`).put({ id: 'w1', by: 'try-1', at: NOW - 61_000, is: 'unsent', told: false, proof: null, ...one });
+  const state = () => host.querySelector('[data-testid="waiting-order"]')?.getAttribute('data-state') ?? null;
+
+  // Catches: an order gone from the list although nothing was sent, because our service counts it as taken by a try whose answer got lost.
+  it('stays on the list after a reload, asks, and can be opened or passed, when nothing of it went out', async () => {
+    kept({});
+    await show([TAKEN]);
+    expect(state()).toBe('asks');
+    await act(
+      async () => await vi.waitFor(() => expect(asked).toEqual([[NOTIFY_ANSWER_WAIT.path, { id: 'w1', answer: 'not_sent', by: 'try-1' }]])),
+    );
+    await pressIt('Review order');
+    await act(async () => await vi.waitFor(() => expect(deskAskWaiting()?.wait).toBe('w1')));
+    await pressIt('Let it pass');
+    await act(async () => await vi.waitFor(() => expect(toast()).toContain('Taken off your list')));
+    expect(asked.at(-1)).toEqual([NOTIFY_ANSWER_WAIT.path, { id: 'w1', answer: 'passed' }]);
+  });
+
+  // Catches: an order that may have gone out shown as gone, or as asking.
+  it.each([
+    ['arrived', { shows: { status: 'filled', filled: '1' } }, 'did go out', null],
+    ['never arrived', { settles: 'never_sent' }, 'never went out, so nothing was sent. It asks you again', 'asks'],
+  ])('says that it can’t know, and finds out by itself once the connection is back: it %s', async (_name, truth, words, after) => {
+    exchange.reads = false;
+    kept({ is: 'lost', proof });
+    await show([TAKEN]);
+    expect(state()).toBe('unsure');
+    expect(host.textContent).toContain('it may have gone out. We are finding out');
+    expect(host.querySelectorAll('[data-testid="waiting-order"] button')).toHaveLength(0);
+    expect(toast()).toBeUndefined();
+    Object.assign(exchange, { reads: true, ...truth });
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    await act(async () => await vi.waitFor(() => expect(toast()).toContain(words)));
+    expect(toast()).toContain(SENTENCE);
+    expect(state()).toBe(after);
+    expect(asked).toEqual(after === null ? [] : [[NOTIFY_ANSWER_WAIT.path, { id: 'w1', answer: 'not_sent', by: 'try-1' }]]);
+  });
+
+  it('says so and opens nothing while it isn’t known whether it went out', async () => {
+    exchange.reads = false;
+    window.history.replaceState(null, '', '/trade/futures?symbol=BTC-PERP&wait=w1');
+    kept({ is: 'lost', proof });
+    await show([TAKEN]);
+    await act(async () => await vi.waitFor(() => expect(toast()).toContain('This order may have gone out already')));
+    expect(deskAskWaiting()).toBeNull();
+  });
 });

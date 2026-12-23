@@ -28,6 +28,14 @@
   flex-direction: column;
   align-items: flex-start;
 }
+/* With less room than that, the second key stands under the words. */
+.lt-chart-mark.pp-tag[data-stacked] {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.lt-chart-mark.pp-tag[data-stacked] > button + button {
+  border-inline-start: 0;
+}
 .pp-words {
   padding: 4px 8px;
 }

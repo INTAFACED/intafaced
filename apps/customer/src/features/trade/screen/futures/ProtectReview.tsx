@@ -21,6 +21,8 @@ export interface ArmFacts {
   readonly goes?: readonly ProtectionView[];
   /** The one asked for rests already, so only `goes` are left to cancel. */
   readonly stands?: boolean;
+  /** The venue's client id of the one that rests already. */
+  readonly standsAs?: string | null;
   /** The prices of the stops that were placed somewhere else and rest beside this one. */
   readonly stays?: readonly string[];
   readonly beside?: boolean;

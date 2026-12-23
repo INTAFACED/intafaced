@@ -1169,6 +1169,81 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     }
   });
 
+  // Catches: the old stop of a part still counted as cover once the new one rests, so it can never come off and two stops wait; or a
+  // guard that lets a stop go whose new one isn't there.
+  it.each([
+    ['a long', 'long', '2', '0', ['2900', '2950', '2925']],
+    ['a short', 'short', '2', '0', ['3100', '3050', '3075']],
+    ['a long that grew since', 'long', '1', '1', ['2900', '2950', '2925']],
+    ['a short that grew since', 'short', '1', '1', ['3100', '3050', '3075']],
+  ] as const)('a stop for a part of %s moves with its own size, and only the new one rests', async (_name, side, open, more, prices) => {
+    sim.declareMovesTriggersInPlace(false);
+    door = doorOn(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }));
+    build();
+    const account = await door.account(owner);
+    const grow = side === 'long' ? long : short;
+    const signer = { role: 'owner', address: owner } as const;
+    const stops = async () =>
+      (await sim.openOrders(account)).value
+        .filter((o) => o.symbol === ETH && o.trigger?.role === 'stop_loss' && o.trigger.state === 'waiting')
+        .map((o) => [formatAmount(o.trigger!.price), formatAmount(o.remaining)]);
+    const idAt = async (price: string) =>
+      (await sim.openOrders(account)).value.find((o) => o.trigger?.price === a(price) && o.trigger.state === 'waiting')!
+        .venueClientOrderId!;
+    const [first, second, third] = prices;
+    const size = '1';
+    try {
+      await flat();
+      await grow(open);
+      const made = await p.create(
+        person,
+        base({ kind: 'stop_loss', side: side === 'long' ? 'sell' : 'buy', quantity: size, triggerPrice: first }),
+        REGION,
+      );
+      if (made.restsOn !== 'venue') throw new Error('expected the venue');
+      expect((await send(made)).outcome).toMatchObject({ accepted: true });
+      if (more !== '0') await grow(more);
+      const move = async (venueClientOrderId: string, triggerPrice: string) => {
+        const asked = await p.move(person, { owner, symbol: ETH, venueClientOrderId, triggerPrice });
+        expect((await send(asked)).outcome).toMatchObject({ definite: true, accepted: true });
+        return [asked.does, asked.next, await stops()];
+      };
+      const old = await idAt(first);
+      const both = [
+        [first, size],
+        [second, size],
+      ];
+      expect(await move(old, second)).toEqual(['place', 'call_again', both]);
+
+      // Without the name of the one that took its place, or with a wrong one, the old one stays as before.
+      const cancel = { kind: 'cancel_order', symbol: ETH, clientOrderKey: made.actionKey } as const;
+      for (const replacedBy of [undefined, old, '0xnothing']) {
+        await expect(door.prepare(person, { owner, signer, intent: cancel, replacedBy })).rejects.toMatchObject({
+          code: 'trade.venue_stop_left_open',
+        });
+      }
+      expect(await move(old, second)).toEqual(['cancel', 'done', [[second, size]]]);
+
+      // The same again, left halfway and finished from the new one.
+      const now = await idAt(second);
+      await move(now, first);
+      expect(await move(await idAt(first), third)).toEqual(['cancel', 'call_again', [[first, size]]]);
+      const back = await idAt(first);
+      expect(await move(back, third)).toEqual([
+        'place',
+        'call_again',
+        [
+          [first, size],
+          [third, size],
+        ],
+      ]);
+      expect(await move(back, third)).toEqual(['cancel', 'done', [[third, size]]]);
+    } finally {
+      sim.declareMovesTriggersInPlace(true);
+      await flat();
+    }
+  });
+
   it('J-derivatives-32: a stop dragged back to a trigger it was moved to before is moved there on the venue', async () => {
     await flat();
     await long('1');

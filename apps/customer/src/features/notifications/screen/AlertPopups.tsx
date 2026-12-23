@@ -1,12 +1,14 @@
 import { useMemo, useRef } from 'react';
 import { useToast } from '@intafaced/ui/lit';
 import { useAppProduct } from '@intafaced/ui/product';
+import { useRoomMessages } from '../../../shared/messages-here';
 import { pageShown, useEventListener, useInterval, usePageShown, useWhenSet } from '../../../shared/outside';
 import { currentPreferences } from '../../../shared/preferences';
 import { ALERT_SOUNDS, playTone } from '../../../shared/tone';
 import { navigate } from '../../../app/location';
 import { useDataEnv, useSource } from './data';
-import { announceChange, answerWait, listNotifications, markRead, WAITS_CHANGED, type Notification } from './notify-api';
+import { announceChange, listNotifications, markRead, WAITS_CHANGED, type Notification } from './notify-api';
+import { giveBackUnsent, passWait } from './wait-tries';
 import { bodyInZone, linkFor } from './notify-view';
 import { alertPopupsCopy } from './alert-popups-copy';
 import {
@@ -41,13 +43,14 @@ interface Look {
 function FiredAlertWatch({ userId }: { userId: string }) {
   const { t } = alertPopupsCopy.useCopy();
   const env = useDataEnv();
-  const toast = useToast();
+  const wholeApp = useToast();
+  const toast = useRoomMessages() ?? wholeApp;
   const desktop = useAppProduct() === 'desktop';
   const shown = usePageShown();
   const newest = useRef<string | null>(null);
   const held = useRef<Notification[]>([]);
   const heldWaits = useRef<Notification[]>([]);
-  const asking = useRef(new Map<unknown, { toastId: string; noticeId: string }>());
+  const asking = useRef(new Map<unknown, { toastId: string; at: typeof toast; notice: Notification }>());
   const answeredWaits = useRef(new Set<unknown>());
   const look = useMemo(
     () => async (signal?: AbortSignal) => {
@@ -100,7 +103,7 @@ function FiredAlertWatch({ userId }: { userId: string }) {
               label: t('Let it pass'),
               onPress: () => {
                 answered();
-                void answerWait(env.api, waitId, 'passed').then((said) => {
+                void passWait(env.api, userId, waitId).then((said) => {
                   const sent = said.ok && said.data.alert.wait?.answer === 'opened';
                   toast.add({ title: t(!said.ok ? 'Not passed' : sent ? 'Answered before' : 'Passed') });
                 });
@@ -109,8 +112,16 @@ function FiredAlertWatch({ userId }: { userId: string }) {
           ]
         : undefined,
     });
-    if (asks) asking.current.set(waitId, { toastId, noticeId: notice.id });
+    if (asks) asking.current.set(waitId, { toastId, at: toast, notice });
   };
+  // The person went to a room with messages of its own, or left it. What still asks goes along.
+  useWhenSet(toast, () => {
+    for (const { toastId, at, notice } of asking.current.values()) {
+      if (at === toast) continue;
+      at.close(toastId);
+      ask(notice);
+    }
+  });
   // The orders list and the message's own link answer the same question: then it stops asking here.
   useEventListener<CustomEvent<string | null>>(window, WAITS_CHANGED, ({ detail }) => {
     if (detail === null) return;
@@ -118,8 +129,8 @@ function FiredAlertWatch({ userId }: { userId: string }) {
     const open = asking.current.get(detail);
     if (!open) return;
     asking.current.delete(detail);
-    toast.close(open.toastId);
-    readNow([open.noticeId]);
+    open.at.close(open.toastId);
+    readNow([open.notice.id]);
   });
   const mine = async (alerts: readonly Notification[]) => {
     const claimed = await Promise.all(alerts.map((alert) => claimPopup(alert.id)));
@@ -149,6 +160,8 @@ function FiredAlertWatch({ userId }: { userId: string }) {
     for (const alert of fresh) toast.add({ title: alert.title, description: words(alert), timeout: ALERT_POPUP_SHOW_MS });
   };
 
+  // An order that waited can be on this browser's list still, from a page that lost its connection.
+  useWhenSet(userId, () => void giveBackUnsent(env.api, userId));
   const load = useSource(source);
   useWhenSet(load.status === 'ready' ? load.data : null, (next) => void take(next));
   useInterval(

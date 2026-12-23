@@ -59,9 +59,9 @@ import {
 } from '../../venue/VenueKit';
 import { SessionOffer } from '../../venue/SessionOffer';
 import { ReviewDialog, builderApproved, carriesBuilderFee, requiredBuilderFeeBps } from '../../venue/VenueReview';
-import { keyOf, surelyNotSent, type VenueActions } from '../../venue/send-action';
+import { type AroundSend, keyOf, surelyNotSent, type VenueActions } from '../../venue/send-action';
 import { natureOf } from '../../venue/unanswered';
-import type { WaitInReview } from '../../venue/waited-order';
+import { becameOf, type WaitInReview } from '../../venue/waited-order';
 import { REVIEW_SETTLE_MS } from '../../venue/use-send-review';
 import { venueCopy } from '../../venue/venue-copy';
 import { refusedText } from '../../venue/venue-words';
@@ -466,7 +466,8 @@ export function Ticket({
   const once = (intent: VenueIntent, name = keyOf(intent, undefined)) => {
     const order = natureOf(intent) === null ? null : waitedHere();
     if (!order) return {};
-    return { around: (send: () => Promise<ActionResult>) => order.send(name, send, surelyNotSent) };
+    const around: AroundSend = (send, proof) => order.send(name, send, becameOf, proof);
+    return { around };
   };
   const run: RunAction = (intent, opts) => sends(intent, { ...once(intent, opts?.actionKey), ...opts });
   const resend: VenueActions['resend'] = (intent, opts) => sendsAgain(intent, { ...once(intent), ...opts });

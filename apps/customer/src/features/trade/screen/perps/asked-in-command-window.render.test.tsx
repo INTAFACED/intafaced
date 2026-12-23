@@ -9,7 +9,8 @@ import { forgetDeviceSessionKeys } from '../../../../shared/device-session-key';
 import { savePreferences } from '../../../../shared/preferences';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
-import { NOTIFY_ANSWER_WAIT } from '@intafaced/contracts/notify-notify-procedures';
+import { NOTIFY_ALERTS, NOTIFY_ANSWER_WAIT } from '@intafaced/contracts/notify-notify-procedures';
+import { VENUE_ACTION_SETTLE } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { DeskKeys as DeskKeyBindings } from '@intafaced/contracts/desk-settings-preferences';
 import type { BreakevenAnswer, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
 import type { SharedRead } from '../../venue/shared-read';
@@ -178,6 +179,7 @@ function AlertForm() {
   useAlertFormAsked(alertForm);
   return null;
 }
+const NO_ALERTS = held({ items: [] });
 const plain = (code: string) => ({ code, shift: false, alt: false });
 const BOUND: DeskKeyBindings = { bound: { closePosition: plain('KeyX'), cancelOrders: plain('KeyC') } };
 function Keys({ parts, bound }: { parts: DeskParts; bound: DeskKeyBindings | undefined }) {
@@ -210,6 +212,7 @@ function desk(bound?: DeskKeyBindings, owner: string | null = OWNER) {
           if (key.startsWith('acct-tier:')) return held(venue.fees ? listed({ account: { perpetual: OWN_FEES } }) : null);
           if (key.startsWith('protection-agent:')) return held({ owner: OWNER, agentAddress: null, approved: true, validUntil: null });
           if (key.startsWith('protections:')) return held({ protections: [] });
+          if (key.startsWith('desk-alerts:')) return NO_ALERTS;
           return held(null);
         }}
       >
@@ -411,6 +414,55 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
     await ask(HALF);
     expect(line('venue-close-review', 'close-size')).toBe('0.125');
     expect(preview.mock.calls.at(-1)![1]).toMatchObject({ side: 'sell', amount: '0.125', reduceOnly: true });
+  });
+
+  // Catches: a close that waited closing its percent of a position that grew since, or all of it: more than was agreed when it was written.
+  // Each of those is a valid reduce-only order with a figure of its own, so only the sum shows it.
+  it.each<[string, number, string, string, string | null]>([
+    ['60% of one that grew', 60, '0.15', '0.09', 'It closes 0.09 BTC: 60% of the 0.15 you held then.'],
+    ['a part that is no whole step of the market', 33, '0.15', '0.049', 'It closes 0.049 BTC: 33% of the 0.15 you held then.'],
+    ['all of one that grew', 100, '0.15', '0.15', 'It closes the 0.15 BTC you held then, and the rest stays open.'],
+    ['60% of one that is the same', 60, '0.25', '0.15', null],
+    ['60% of one that is smaller', 60, '0.4', '0.15', null],
+    ['all of one that is smaller', 100, '0.4', '0.25', null],
+  ])('a close that waited takes no more than was agreed: %s', async (_name, percent, held, closes, words) => {
+    run.mockResolvedValue({ kind: 'refused', code: 'TEST', message: 'TEST no' } as never);
+    await ask({ ...CLOSE, percent, held });
+    expect(line('venue-close-review', 'close-size')).toBe(closes);
+    expect(open('venue-close-grew')?.textContent ?? null).toEqual(words === null ? null : expect.stringContaining(words));
+    // It grows once more while the review is open: the size stays, and what is said of the position doesn't.
+    if (words !== null) {
+      venue.positions = [{ ...LONG, size: '0.4' }];
+      desk();
+      await press('venue-close-review', 'Confirm close');
+      expect(run).not.toHaveBeenCalled();
+      expect(open('venue-close-grew')?.textContent).toContain(`grew from ${held} to 0.4 BTC`);
+      expect(line('venue-close-review', 'close-size')).toBe(closes);
+    }
+    await press('venue-close-review', 'Confirm close');
+    expect(run.mock.calls.map(([intent]) => intent)).toEqual([expect.objectContaining({ amount: closes, reduceOnly: true })]);
+    const all = words === null && percent === 100;
+    expect(run.mock.calls[0]![1]?.whole).toBe(all ? true : undefined);
+  });
+
+  // Catches: “close all of it” offered for a close that was agreed for less, and an earlier close sent again in its place, which was larger.
+  it('one that waited offers nothing larger, and never repeats a larger close in its place', async () => {
+    venue.market = { ...BTC, lotSize: '0.00001', minOrderNotional: '10' };
+    desk();
+    await ask({ ...CLOSE, percent: 50, held: '0.0003' });
+    expect(open('venue-close-too-small')?.textContent).toContain('0.00015 BTC is worth about');
+    expect([...open('venue-close-review')!.querySelectorAll('button')].map((one) => one.textContent)).toEqual(['Cancel']);
+    await act(async () => key('venue-close-review', 'Cancel').click());
+    run.mockResolvedValue({ kind: 'unknown', clientOrderId: '0xlost', nonce: '1' } as never);
+    await ask({ ...CLOSE });
+    await press('venue-close-review', 'Confirm close');
+    expect(run).toHaveBeenCalledTimes(1);
+    await ask({ ...CLOSE, percent: 50, held: '0.1' });
+    expect(open('venue-close-asked')?.textContent).toContain('has not answered an earlier close of this position, so nothing was sent');
+    expect(run).toHaveBeenCalledTimes(1);
+    venue.positions = [];
+    desk();
+    await ask(HALF);
   });
 
   // Catches: a stop from ⌘K ending in “not offered here” on a venue that holds no stops itself, though our engine can keep it.
@@ -1165,15 +1217,17 @@ describe('an order that waited is sent once, and closing its review is no answer
     await pass(100);
   };
   /** Our service's own rule: one try takes an order, and only that try can give it back. */
-  const service = { answer: null as string | null, by: null as string | null };
+  const service = { answer: null as string | null, by: null as string | null, unread: false };
   /** What reaches the exchange. */
   const goes = vi.fn<() => Promise<ActionResult>>();
   beforeEach(() => {
-    Object.assign(service, { answer: null, by: null });
+    Object.assign(service, { answer: null, by: null, unread: false });
     goes.mockReset().mockResolvedValue(FILLED);
-    run.mockImplementation((_intent, opts) => (opts?.around ? opts.around(goes) : goes()));
+    run.mockImplementation((_intent, opts) => (opts?.around ? opts.around(goes, { by: 'answer', key: 'TEST' }) : goes()));
     answered.mockImplementation((async (record: unknown, { answer, by }: { answer: string; by: string }) => {
-      if (record !== NOTIFY_ANSWER_WAIT) return { ok: false, message: 'TEST' };
+      if (record === NOTIFY_ALERTS && !service.unread) return { ok: true, data: { items: [{ id: 'w1', wait: { ...service } }] } };
+      if (record === VENUE_ACTION_SETTLE) return { ok: true, data: { state: 'never_sent', detail: null } };
+      if (record !== NOTIFY_ANSWER_WAIT || service.unread) return { ok: false, message: 'TEST' };
       if (answer === 'not_sent' && service.by === by) Object.assign(service, { answer: null, by: null });
       else if (answer !== 'not_sent' && service.answer === null) Object.assign(service, { answer, by });
       else if (answer === 'opened' && service.by !== by) return { ok: false, reason: 'error', status: 409, code: 'alert.wait_answered' };
@@ -1274,9 +1328,78 @@ describe('an order that waited is sent once, and closing its review is no answer
     expect(goes).not.toHaveBeenCalled();
     expect(submit).not.toHaveBeenCalled();
     if (triggerSources.length === 0) expect(createProtection).not.toHaveBeenCalled();
-    expect(service).toEqual({ answer: 'opened', by: 'another tab' });
+    expect(service).toMatchObject({ answer: 'opened', by: 'another tab' });
     await leaveAll();
     expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(document.body.textContent).not.toContain(STILL_ASKS);
+  });
+
+  // Catches: two windows that say yes at once, and the one that came second saying that the order still asks, while the other one sent it.
+  // Its own order never got as far as our service: the exchange’s market was taken by the other.
+  it.each<[string, DeskAsk, string, string]>([
+    ['a close', WAITED, 'venue-close-review', 'Confirm close'],
+    ['an order', BUY, 'venue-review', 'Add to long'],
+  ])('%s refused because another window sends it says, once it is closed, what became of it', async (_name, asked, review, yes) => {
+    const elsewhere: ActionResult = { kind: 'refused', code: 'trade.venue_order_sent_elsewhere', message: 'TEST', beforeWallet: true };
+    run.mockResolvedValue(elsewhere);
+    await ask(asked);
+    Object.assign(service, { answer: 'opened', by: 'another tab' });
+    await press(review, yes);
+    await leaveAll();
+    await pass(100);
+    expect(document.body.textContent).toContain('This order was answered before');
+    expect(document.body.textContent).not.toContain(STILL_ASKS);
+  });
+
+  // Catches: an order that asks again after its first try reached nobody, and whose review then repeats that dead try, or is refused
+  // because an earlier close has no answer.
+  it.each<[string, DeskAsk, string, string]>([
+    ['a close', WAITED, 'venue-close-review', 'Confirm close'],
+    ['an order', BUY, 'venue-review', 'Add to long'],
+  ])('%s that never arrived asks again, and its new review sends an order of its own', async (_name, asked, review, yes) => {
+    venue.session = { rest: async () => ({ ok: false, message: 'TEST' }) };
+    desk();
+    goes.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: '0xabc', nonce: '1' });
+    await ask(asked);
+    await press(review, yes);
+    expect(service.answer).toBe('opened');
+    await leaveAll();
+    await live(5_000);
+    expect(document.body.textContent).toContain('never went out, so nothing was sent');
+    expect(service.answer).toBeNull();
+    await ask(asked);
+    expect(open(review)?.textContent).not.toContain('has not answered');
+    await press(review, yes);
+    expect(goes).toHaveBeenCalledTimes(2);
+    const keys = run.mock.calls.map(([intent]) => (intent as { clientOrderKey: string }).clientOrderKey);
+    expect(new Set(keys).size).toBe(2);
+    expect(service.answer).toBe('opened');
+  });
+
+  // Catches: "Not known" still on the screen beside the message that says that it never went out.
+  it.each<[string, DeskAsk, string, string]>([
+    ['a close', WAITED, 'venue-close-review', 'Confirm close'],
+    ['an order', BUY, 'venue-review', 'Add to long'],
+  ])('%s says that nobody knows only until it is found out', async (_name, asked, review, yes) => {
+    venue.session = { rest: async () => ({ ok: false, message: 'TEST' }) };
+    desk();
+    goes.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: '0xabc', nonce: '1' });
+    run.mockImplementation((_intent, opts) => opts!.around!(goes, { by: 'order', id: '0xabc', key: 'TEST' }));
+    await ask(asked);
+    await press(review, yes);
+    expect(document.body.textContent).toContain('the venue gave no definite answer');
+    await live(5_000);
+    expect(document.body.textContent).toContain('never went out, so nothing was sent');
+    expect(document.body.textContent).not.toContain('the venue gave no definite answer');
+  });
+
+  // Catches: a promise that the order still asks, made without a connection.
+  it('says that it can’t know whether it still asks while our service can’t be read', async () => {
+    await ask(WAITED);
+    service.unread = true;
+    await press('venue-close-review', 'Cancel');
+    await leaveAll();
+    expect(document.body.textContent).toContain('Whether this order still asks can’t be read now');
     expect(document.body.textContent).not.toContain(STILL_ASKS);
   });
 
@@ -1334,7 +1457,7 @@ describe('an order that waited is sent once, and closing its review is no answer
     expect(goes).not.toHaveBeenCalled();
     await reviews('0.2');
     expect(goes).toHaveBeenCalledTimes(1);
-    expect(service).toEqual({ answer: 'opened', by: 'another tab' });
+    expect(service).toMatchObject({ answer: 'opened', by: 'another tab' });
   });
 });
 

@@ -136,7 +136,7 @@ export function PositionAsked({
       run={run}
       closeSlippageBps={status.closeSlippageBps ?? null}
       onDone={account.reload}
-      asked={{ percent: ask.percent, waited, onClose }}
+      asked={{ percent: ask.percent, held: ask.held ?? null, waited, onClose }}
     />
   );
 }

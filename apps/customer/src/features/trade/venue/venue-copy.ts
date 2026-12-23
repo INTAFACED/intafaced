@@ -177,6 +177,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome sign in renewed': 'Your sign-in was being renewed, so nothing was sent. Press again.',
   'Outcome id conflict':
     'Refused before your wallet was asked: this client order id was already used for a different order. That order is untouched; nothing was signed or sent.',
+  'Never arrived': 'It never reached the venue, so nothing was sent.',
   'Outcome unknown': 'Not known: the venue gave no definite answer. It is being read back by its client id; nothing is sent again.',
   'Order unanswered':
     'The order you sent in {market} at {time} is still without an answer, and we are asking the venue. This one was not sent. Try again in a moment.',

@@ -7,8 +7,8 @@ const ROW_FAR_PX = 80;
 /** The bell that already follows the crosshair keeps the end of the row. */
 const BELL_PX = 22;
 
-/** On one line with all its keys, with its words on two lines, or like that with the first key alone. */
-export type TagShape = 'line' | 'folded' | 'brief';
+/** On one line with all its keys, with its words on two lines, like that with the second key under them, or with the first key alone. */
+export type TagShape = 'line' | 'folded' | 'stacked' | 'brief';
 
 export type TagSizes = Readonly<Record<TagShape, { readonly w: number; readonly h: number }>>;
 
@@ -23,7 +23,7 @@ export interface PointedPlace {
  * Where the tag goes: on the pointer's row at the end of the plot beside the bell, or one tag further in while the pointer
  * is where it would sit, so that it never lies on the candle being read. Where other labels stand there, it takes whichever side of
  * the pointer has room for all its keys. It stays put while the pointer travels to it. With no such room it folds its words, then
- * takes one key less, and only then leaves the row, for the nearest one that is clear of every label.
+ * puts its keys under each other, then takes one key less, and only then leaves the row, for the nearest one that is clear of every label.
  */
 export function pointedPlace({
   at,
@@ -74,12 +74,12 @@ export function pointedPlace({
     const stands = was?.slot === 'beside' && was.shape === shape ? placeOn('beside', was.x) : null;
     return stands ?? placeIn(first) ?? placeIn(first === 'end' ? 'inner' : 'end') ?? placeBeside();
   };
-  const elsewhere = () => {
-    const clear = clearOf(sizes.brief.h);
+  const elsewhere = (shape: TagShape) => {
+    const clear = clearOf(sizes[shape].h);
     const away = (row: number) => Math.abs(row - at.y);
     const rows = [{ y: at.y }, ...taken].flatMap(({ y }) => [y - clear, y + clear]);
     const nearest = rows.filter((row) => away(row) <= ROW_FAR_PX).sort((a, b) => away(a) - away(b));
-    return nearest.map((row) => placeAt('brief', row)).find((one) => one !== null) ?? null;
+    return nearest.map((row) => placeAt(shape, row)).find((one) => one !== null) ?? null;
   };
-  return placeAt('line') ?? placeAt('folded') ?? placeAt('brief') ?? elsewhere();
+  return placeAt('line') ?? placeAt('folded') ?? placeAt('stacked') ?? placeAt('brief') ?? elsewhere('stacked') ?? elsewhere('brief');
 }

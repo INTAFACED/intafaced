@@ -861,6 +861,7 @@ export class VenueProtections {
           owner: account.owner,
           signer: orderSigner(signer, account.owner),
           intent: { kind: 'cancel_order', symbol, clientOrderKey: half.key },
+          replacedBy: orderId,
           actionKey: `trigger-move:cancel:${account.owner}:${half.id}:${moved.from}`,
         });
         if (cleared.lastOutcome?.definite === true && cleared.lastOutcome.accepted) continue;
@@ -910,6 +911,7 @@ export class VenueProtections {
         owner: account.owner,
         signer: orderSigner(signer, account.owner),
         intent: { kind: 'cancel_order', symbol, clientOrderKey: oldKey },
+        replacedBy: placed.prepared.venueClientOrderId,
         actionKey: `trigger-move:cancel:${account.owner}:${cloid}:${at}`,
       });
       return { ...moved, actionKey: cancel.actionKey, prepared: cancel.prepared, reused: cancel.reused, does: 'cancel', next: 'done' };
