@@ -184,3 +184,26 @@ it('numbers that changed at Confirm are shown and send nothing; only a second Co
   const [order, shown] = place.mock.calls[0]!;
   expect(place.mock.calls[1]!.slice(0, 2)).toEqual([order, dearer(shown)]);
 });
+
+// Catches: a post-only, immediate-or-cancel or fill-or-kill order that ended with nothing traded called done, or sent as a plain order that rests; the server's status is text and no type ties it to the words.
+it.each([
+  ['Post only', { timeInForce: 'PO', postOnly: true }, 'rejected', 'Post-only order not placed'],
+  ['Immediate or cancel', { timeInForce: 'IOC', postOnly: false }, 'canceled', 'Nothing filled'],
+  ['Fill or kill', { timeInForce: 'FOK', postOnly: false }, 'rejected', 'Fill-or-kill order not placed'],
+] as const)('%s: the order says so, and one that traded nothing is never called done', async (choice, terms, status, title) => {
+  place.mockImplementationOnce(async (order: Draft) => ({ ok: true, data: { ...found(order), status, remaining: order.amount } }));
+  const picks = (role: string, text: string) =>
+    act(async () => [...host.querySelectorAll<HTMLElement>(`[role="${role}"]`)].find((one) => one.textContent === text)!.click());
+  await picks('combobox', 'Good till cancelled');
+  await picks('option', choice);
+  await ticketOpens();
+  await press('Buy BTC');
+  expect(document.body.querySelector('[role="alertdialog"]')!.textContent).toContain(choice);
+  await press('Confirm buy');
+  expect(place).toHaveBeenCalledTimes(1);
+  expect(place.mock.calls[0]![0]).toMatchObject({ ...terms, stpMode: 'cancel_maker' });
+  expect(host.textContent).toContain(title);
+  expect(host.textContent).toMatch(/nothing was traded/i);
+  expect(host.textContent).not.toContain('Your buy order is');
+  expect(localStorage.getItem(KEY)).toBeNull();
+});
