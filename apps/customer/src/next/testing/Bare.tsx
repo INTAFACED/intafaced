@@ -136,6 +136,8 @@ const levels = (rows: readonly { price: Dec; size: Dec }[]) =>
 function Price({ plug, market }: { plug: Plug; market: string }) {
   const quote = useLive(plug.quote(market));
   const book = useLive(plug.book(market));
+  const [step, setStep] = useState('');
+  const far = useLive(step ? plug.book(market, step) : NOTHING);
   const prints = useLive(plug.prints(market));
   const candles = useLive(plug.candles(market, '1h'));
   return (
@@ -155,6 +157,19 @@ function Price({ plug, market }: { plug: Plug; market: string }) {
           </p>
         )}
       </Shown>
+      <p>
+        <Field name="In steps of" value={step} onChange={setStep} />
+      </p>
+      {step ? (
+        <Shown of={far} name="Book in steps">
+          {(one) => (
+            <p data-bare="far-book">
+              {one.bids.length} steps of buyers, down to {one.bids.at(-1)?.price}: {levels(one.bids)}. {one.asks.length} of sellers, up to{' '}
+              {one.asks.at(-1)?.price}: {levels(one.asks)}. {one.seen ? `Seen whole at ${time(one.seen)}.` : 'Only the live levels.'}
+            </p>
+          )}
+        </Shown>
+      ) : null}
       <Shown of={prints} name="Trades">
         {(all) => <p data-bare="prints">Trades: {all[0] ? `${all.length}, the newest ${all[0].size} at ${all[0].price}` : 'none yet'}</p>}
       </Shown>
