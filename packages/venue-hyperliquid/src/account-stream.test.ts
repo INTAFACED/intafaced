@@ -71,6 +71,7 @@ function desk() {
   };
   const sockets: Socket[] = [];
   const moves: AccountMove[] = [];
+  const liveEvents: Array<[string, boolean]> = [];
   const ticks: (() => void)[] = [];
   const reader = new Reader({
     fetch,
@@ -78,6 +79,7 @@ function desk() {
     warn: () => {},
     accountStream: {
       onMoved: (move) => moves.push(move),
+      onLive: (user, live) => liveEvents.push([user, live]),
       over: {
         connect: () => {
           sockets.push(new Socket());
@@ -93,6 +95,7 @@ function desk() {
   });
   return {
     reader,
+    liveEvents,
     rest,
     asked,
     moves,
@@ -236,6 +239,26 @@ describe("the trader's own account, as the venue pushes it", () => {
     d.socket().onclose?.();
     expect(await d.reader.read(STATE)).toEqual(state(1));
     expect(d.askedSince(from)).toEqual(['clearinghouseState', 'clearinghouseState']);
+  });
+
+  // Catches: balance polling slowing down before perp+spot+fill+order streams are live, or staying slow after the socket drops.
+  it('reports account stream live only once perp, spot, fill and order subscriptions confirm, and false on drop', async () => {
+    const d = desk();
+    await d.reader.read(STATE);
+    d.socket().goesLive();
+    expect(d.liveEvents).toEqual([]);
+
+    await d.reader.read(SPOT);
+    for (const m of d.socket().sent)
+      if (m.method === 'subscribe' && m.subscription.type === 'spotState')
+        d.socket().push('subscriptionResponse', { method: 'subscribe', subscription: m.subscription });
+    expect(d.liveEvents).toEqual([[USER, true]]);
+
+    d.socket().onclose?.();
+    expect(d.liveEvents).toEqual([
+      [USER, true],
+      [USER, false],
+    ]);
   });
 
   // Catches: a page that may not open the connection trying every five seconds for as long as the desk is open, each time an
