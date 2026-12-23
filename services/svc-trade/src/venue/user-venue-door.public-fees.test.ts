@@ -2,6 +2,7 @@ import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
+import type { UserVenueMarket } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
@@ -106,6 +107,46 @@ describe('UserVenueDoor.publicFees (J-cex-spot-10 #2)', () => {
       makerFeeBps: { known: false },
       takerFeeBps: { known: false },
     });
+  });
+
+  // Catches: the fees page and the calculator showing the first tier's crypto rate on a stock or a metal (#16590).
+  it('a perpetual with terms of its own shows the first tier times those terms, and one whose terms are not known shows no rate', async () => {
+    const priced = async (feeTerms: UserVenueMarket['feeTerms']) => {
+      const d = new UserVenueDoor({
+        connect: async () => {
+          const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+          const [feeStatus, markets] = [venue.feeStatus!.bind(venue), venue.markets.bind(venue)];
+          return Object.assign(venue, {
+            feeStatus: async (account: Parameters<typeof feeStatus>[0]) => {
+              const read = await feeStatus(account);
+              const rate = (v: string) => ({ known: true, value: a(v) }) as const;
+              const perpetual = { makerFeeBps: rate('1.5'), takerFeeBps: rate('4.5') };
+              const tiers = [{ ...read.value.schedule.tiers![0]!, perpetual }];
+              return { ...read, value: { ...read.value, ratesByTier: true, schedule: { ...read.value.schedule, tiers } } };
+            },
+            markets: async (account: Parameters<typeof markets>[0]) => {
+              const read = await markets(account);
+              const none = { known: false } as const;
+              return { ...read, value: read.value.map((m) => ({ ...m, makerFeeBps: none, takerFeeBps: none, feeTerms })) };
+            },
+          });
+        },
+        appEnv: 'test',
+        store: new InMemoryPreparedActionStore(),
+        stepUp: allowAll,
+        builder: BUILDER,
+        slippageCapBps: null,
+        closeSlippageBps: 1000,
+        now: () => new Date(TEST_NOW_MS),
+        listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'])),
+      });
+      return (await d.publicFees()).value.markets.find((m) => m.symbol === 'BTC-PERP');
+    };
+    expect(await priced({ known: true, value: { feeTimes: a('0.2'), rebateTimes: a('0.1') } })).toMatchObject({
+      makerFeeBps: { known: true, value: a('0.3') },
+      takerFeeBps: { known: true, value: a('0.9') },
+    });
+    expect(await priced({ known: false })).toMatchObject({ makerFeeBps: { known: false }, takerFeeBps: { known: false } });
   });
 
   it('lists what a USDC withdrawal to the wallet costs, as the venue publishes it, beside the trading fees', async () => {

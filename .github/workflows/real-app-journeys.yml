@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       journeys:
-        description: 'Journey files to run, separated by spaces or commas (e.g. J-wallet-05.pw.mjs). Ignored on main.'
+        description: 'Journey files to run, separated by spaces or commas (e.g. J-wallet-01.pw.mjs). Ignored on main.'
         required: false
         default: ''
         type: string
@@ -83,7 +83,9 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           path: .base
-          sparse-checkout: tooling
+          sparse-checkout: |
+            tooling
+            docs/roadmap
           persist-credentials: false
       - name: Main's Node version
         run: '[ -f .base/.node-version ] || { mkdir -p .base && cp .node-version .base/.node-version; }'

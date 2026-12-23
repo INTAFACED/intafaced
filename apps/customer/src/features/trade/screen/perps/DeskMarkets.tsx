@@ -638,7 +638,7 @@ export function DeskMarkets({
             actionLabel={t('Edit list')}
             selected={market.symbol}
             onSelect={pick}
-            pickLabel={(r) => t('Contract on venue', { symbol: r.id, venue })}
+            pickLabel={(r) => t('Contract on venue', { symbol: deskName(r.id), venue })}
             rowMarks={(r) => ({
               'data-symbol': r.id,
               'data-kind': r.kind,

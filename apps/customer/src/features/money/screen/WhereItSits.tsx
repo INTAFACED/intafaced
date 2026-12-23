@@ -363,7 +363,13 @@ function Read({
   const { networks, venue, partner, withdrawals, standing, pricesFailed, prices } = useStanding(
     owner,
     chainId,
-    { network, venue: status.venue.displayName, venueTest: status.test, deposit: status.deposit ?? null },
+    {
+      network,
+      venue: status.venue.displayName,
+      venueTest: status.test,
+      deposit: status.deposit ?? null,
+      withdrawalNetworks: status.withdrawalNetworks,
+    },
     displayCurrency === 'BTC' ? 'BTC' : 'USD',
   );
   const { api } = useSession();

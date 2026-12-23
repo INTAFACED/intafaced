@@ -11,9 +11,6 @@ const ms = (at) => (at instanceof Date ? at.getTime() : at);
 /** The start of the UTC minute `at` (ms or Date) falls in, in ms. */
 export const minuteStart = (at) => Math.floor(ms(at) / MINUTE) * MINUTE;
 
-/** The start of the UTC hour `at` (ms or Date) falls in, in ms. */
-export const hourStart = (at) => Math.floor(ms(at) / HOUR) * HOUR;
-
 /** The start of the UTC day `at` (ms or Date) falls in, in ms. */
 export const dayStart = (at) => Math.floor(ms(at) / DAY) * DAY;
 

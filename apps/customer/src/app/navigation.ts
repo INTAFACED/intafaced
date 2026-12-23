@@ -9,7 +9,7 @@ import { moreRooms } from './rooms/more';
 import { personRooms } from './rooms/person';
 import { teamRooms } from './rooms/team';
 import { web3Rooms } from './rooms/web3';
-import { goneRoomAt, goneRoomUnder } from './gone-rooms';
+import { goneRoomAt, goneRoomUnder, goneRooms } from './gone-rooms';
 
 export type { Door, Room } from './rooms/room';
 
@@ -25,14 +25,17 @@ export const rooms: readonly Room[] = [
   ...web3Rooms,
 ];
 
-export function findRoom(path: string): Room | undefined {
+function lookUp(path: string, left?: readonly Room[]): Room | undefined {
   return (
     rooms.find((room) => room.path === path) ??
-    goneRoomAt(path) ??
+    goneRoomAt(path, left) ??
     rooms.filter((room) => hasPattern(room.path)).find((room) => matchPath(room.path, path) !== undefined) ??
-    goneRoomUnder(path)
+    goneRoomUnder(path, left)
   );
 }
+export const findRoom = (path: string): Room | undefined => lookUp(path);
+/** What an address opens. Unlike `findRoom`, it knows the rooms that left in every build. */
+export const roomAtAddress = (path: string): Room | undefined => lookUp(path, goneRooms);
 
 export function normalizePair(value: string): string {
   let decoded = value;

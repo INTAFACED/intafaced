@@ -8,13 +8,10 @@
  *   node tooling/scripts/local-test-gates.mjs open       open the books in matching (two-person approval)
  *   node tooling/scripts/local-test-gates.mjs verify     test accounts submit, test operators approve "full"
  *   node tooling/scripts/local-test-gates.mjs kyc-reject <handle> <reasonCode>   test operators reject a journey account's request
- *   node tooling/scripts/local-test-gates.mjs kyc-capability-off <handle> <capability> <reasonCode>   test operators switch one off
  *   node tooling/scripts/local-test-gates.mjs terms      publish TEST personal transfer limits (two-person approval)
  *   node tooling/scripts/local-test-gates.mjs assets     publish TEST supported assets and networks (two-person approval)
  *   node tooling/scripts/local-test-gates.mjs deposit-terms   publish TEST crypto deposit networks and terms in svc-pay (two-person approval)
  *   node tooling/scripts/local-test-gates.mjs withdraw-limit <tier> <asset> unset|test  clear one TEST withdrawal limit, or put it back
- *   node tooling/scripts/local-test-gates.mjs withdraw-fee <network> unset|test  clear one TEST network's withdrawal fee, or put it back
- *   node tooling/scripts/local-test-gates.mjs withdraw-terms  publish TEST withdrawal limits, the fee quote policy, the network rules and the custody policy in svc-pay, and list the TEST fraud address in svc-bank
  *   node tooling/scripts/local-test-gates.mjs options    list the TEST paper options again, publish their lifecycles
  *   node tooling/scripts/local-test-gates.mjs futures    list the TEST perpetual, publish TEST derivatives terms and quiz
  *   node tooling/scripts/local-test-gates.mjs halt <SYMBOL>    halt one book in matching (two-person approval)
@@ -25,13 +22,10 @@
  *   node tooling/scripts/local-test-gates.mjs posting-freeze lift-leaked   lift a LOCAL TEST freeze a journey left on
  *   node tooling/scripts/local-test-gates.mjs limits     publish the TEST price band and open-order cap (two-person approval)
  *   node tooling/scripts/local-test-gates.mjs charts     publish the TEST charts owner values (counts; data class two-person approval)
- *   node tooling/scripts/local-test-gates.mjs chart-class <SYMBOL> <dataClass>   one market's data class (two-person approval)
- *   node tooling/scripts/local-test-gates.mjs chart-count <key> <whole number>   one TEST charts count (`charts` puts the TEST map back)
  *   node tooling/scripts/local-test-gates.mjs risk <SYMBOL> collar=0.1|unset throttle=20|unset   change one market's limits
  *   node tooling/scripts/local-test-gates.mjs p2p        register the TEST P2P payment method (two-person approval)
  *   node tooling/scripts/local-test-gates.mjs kyb        publish the TEST business verification requirements and upload rules
  *   node tooling/scripts/local-test-gates.mjs age <handle> <seconds>   move one TEST account's sign-up time back
- *   node tooling/scripts/local-test-gates.mjs sandbox-funds set|unset   the TEST developer sandbox fund amount and resets per day in svc-pay (restarts pay)
  *   node tooling/scripts/local-test-gates.mjs status     read-only: what is open, who is verified
  *   node tooling/scripts/local-test-gates.mjs scoped-session --without <scope>   a founder console cookie whose scopes leave one out (JSON)
  *
@@ -96,7 +90,6 @@ import { STACK_PORTS } from './local-test-facts.mjs';
 import { publicCopy, stackPublicOrigin } from './public-words.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
-const SANDBOX_FUNDS_FILE = 'sandbox-funds.json';
 const REPO = path.resolve(path.dirname(SCRIPT), '..', '..');
 const HOST = '127.0.0.1';
 const PSQL = path.join(localPgBin(), 'psql');
@@ -258,17 +251,6 @@ function kycRejectProposal(recordId, reasonCode) {
   };
 }
 
-function kycCapabilityOffProposal(userId, capability, reasonCode) {
-  return {
-    actionType: 'kyc.capabilities.set',
-    targetService: 'svc-identity',
-    targetId: 'kyc.capabilities.set',
-    expectedVersion: '1',
-    payloadHash: identityPayloadHash('kyc.capabilities.set', { userId, capability, state: 'inactive', reasonCode }),
-    policyVersion: MARKERS.policyVersion,
-  };
-}
-
 function operatorIdentity(letter) {
   const l = String(letter).toLowerCase();
   if (!/^[ab]$/.test(l)) throw new Error('operators are a and b');
@@ -325,18 +307,6 @@ async function libs() {
   } catch (err) {
     throw new Error(`packages are not built (${err.message}). Run: pnpm local:stack --rebuild`);
   }
-}
-
-function sandboxFunds(ctx, on) {
-  const file = path.join(ctx.paths.stateDir, SANDBOX_FUNDS_FILE);
-  if (on) fs.writeFileSync(file, `${JSON.stringify({ label: MARKERS.label, setAt: new Date().toISOString() })}\n`, { mode: 0o600 });
-  else fs.rmSync(file, { force: true });
-  const r = spawnSync(process.execPath, [path.join(path.dirname(SCRIPT), 'local-test-stack.mjs'), 'restart', 'pay'], {
-    encoding: 'utf8',
-    env: process.env,
-  });
-  if (r.status !== 0) throw new Error(`restarting pay failed: ${(r.stderr || r.stdout).trim().slice(-300)}`);
-  return on ? 'TEST fund amount and resets per day set; pay restarted' : 'fund amount and resets per day blank; pay restarted';
 }
 
 function psqlRead(secrets, role, sql) {
@@ -1706,74 +1676,6 @@ async function publishWithdrawCustodyPolicy(ctx) {
 }
 
 /**
- * LOCAL TEST destination fraud list (svc-bank `ops.setDestinationFraudListing`, W-withdraw-03), not an owner list: one TEST
- * address on every network, so J-wallet-05 #2 can watch the address book refuse it. The address is a made-up pattern
- * (`0x7e57…fa1d`), not anyone's wallet. Nothing else is listed on the stack.
- */
-const TEST_FRAUD_LIST = Object.freeze([
-  Object.freeze({
-    network: '*',
-    address: '0x7e5700000000000000000000000000000000fa1d',
-    reason: 'LOCAL TEST: J-wallet-05 #2 fraud-listed address',
-  }),
-]);
-const SET_FRAUD_LISTING_ACTION = 'bank.ops.setDestinationFraudListing';
-
-function fraudListingFields({ network, address, listed, expectedRevision, reason }) {
-  const key = /^0x[0-9a-fA-F]{40}$/.test(address) ? address.toLowerCase() : address;
-  return {
-    network: network === '*' ? '*' : network.toLowerCase(),
-    address: key,
-    listed: String(listed),
-    revision: String(expectedRevision + 1),
-    reason: reason.trim(),
-  };
-}
-
-async function publishTestFraudList(ctx) {
-  const sessions = await approverSessions(ctx);
-  const out = [];
-  for (const want of TEST_FRAUD_LIST) {
-    const what = `fraud list ${want.address} on ${want.network}`;
-    const read = await ctx.edge.query(
-      'bank',
-      'ops.destinationFraudList',
-      { limit: 50, address: want.address },
-      await sessions.a.complianceToken(),
-    );
-    const entries = data(read)?.entries;
-    if (!Array.isArray(entries)) throw new Error(`bank ops.destinationFraudList refused (${read.status}): ${refusalText(read)}`);
-    const key = fraudListingFields({ ...want, listed: true, expectedRevision: 0 });
-    const row = entries.find((e) => e.network === key.network && e.address === key.address) ?? null;
-    if (row?.listed) {
-      out.push({ what, status: 'already listed' });
-      continue;
-    }
-    const change = {
-      network: want.network,
-      address: want.address,
-      listed: true,
-      expectedRevision: row ? row.revision : 0,
-      reason: want.reason,
-    };
-    const ids = await twoPerson(ctx, sessions, {
-      actionType: SET_FRAUD_LISTING_ACTION,
-      targetService: 'svc-bank',
-      targetId: SET_FRAUD_LISTING_ACTION,
-      expectedVersion: '1',
-      payloadHash: bankPayloadHash(SET_FRAUD_LISTING_ACTION, fraudListingFields(change)),
-      policyVersion: MARKERS.policyVersion,
-    });
-    assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
-    const res = await ctx.edge.mutate('bank', 'ops.setDestinationFraudListing', { ...change, ...ids }, await sessions.a.complianceToken());
-    if (data(res)?.listed !== true) throw new Error(`bank ops.setDestinationFraudListing refused (${res.status}): ${refusalText(res)}`);
-    out.push({ what, status: 'listed', approvalId: ids.approvalId });
-    ctx.log(`${what}: listed as fraud (${MARKERS.label}); approval ${ids.approvalId}`);
-  }
-  return out;
-}
-
-/**
  * LOCAL TEST withdrawal rules per asset and network (svc-pay `founderAdmin.withdrawalNetworkRules`, W-withdraw-02), not owner
  * values: for every TEST deposit pair, a minimum of 1, a maximum of 1000 (the TEST per-withdrawal limit) and a step of 0.01, and
  * no tag (the TEST networks are EVM chains, which take none). With no rules a pair's quotes refuse `withdrawal_network_rules.unset`,
@@ -1878,43 +1780,6 @@ async function setWithdrawalLimit(ctx, tier, assetId, value) {
     what,
   });
   return { what, status: value === 'unset' ? 'cleared to unset' : 'back to the TEST figures', approvalId: r.approvalId };
-}
-
-async function setWithdrawFee(ctx, networkId, value) {
-  const want = TEST_DEPOSIT_NETWORKS.find((n) => n.networkId === networkId);
-  if (!want) throw new Error(`withdraw-fee refuses ${networkId}: only the TEST networks can be changed`);
-  if (value !== 'unset' && value !== 'test') throw new Error(`withdraw-fee takes unset or test, not ${value}`);
-  const fee =
-    value === 'unset'
-      ? { feeEstimateSource: null, feeEstimateAmount: null }
-      : { feeEstimateSource: want.feeEstimateSource, feeEstimateAmount: want.feeEstimateAmount };
-  const sessions = await approverSessions(ctx);
-  const listed = await ctx.edge.query('pay', 'founderAdmin.registries.networks.list', {}, sessions.a.token);
-  if (!Array.isArray(data(listed))) throw new Error(`pay networks.list refused (${listed.status}): ${refusalText(listed)}`);
-  const row = data(listed).find((n) => n.networkId === networkId) ?? null;
-  if (!row) throw new Error(`withdraw-fee: network ${networkId} is not published; run withdraw-terms first`);
-  const what = `withdrawal fee on ${networkId}`;
-  if (row.feeEstimateSource === fee.feeEstimateSource && row.feeEstimateAmount === fee.feeEstimateAmount) {
-    return { what, status: `already ${value}` };
-  }
-  const change = {
-    networkId,
-    displayName: row.displayName,
-    assetCodes: row.assetCodes,
-    confirmationsRequired: row.confirmationsRequired,
-    enabled: row.enabled,
-    ...fee,
-    expectedVersion: row.version,
-    reason: `${MARKERS.label}: TEST withdrawal fee ${value}`,
-  };
-  const r = await payFounderSave(ctx, sessions, {
-    preview: 'founderAdmin.registries.preview',
-    previewInput: { registry: 'network', change },
-    save: 'founderAdmin.registries.networks.save',
-    input: change,
-    what,
-  });
-  return { what, status: value === 'unset' ? 'cleared to unset' : 'back to the TEST fee', approvalId: r.approvalId };
 }
 
 /**
@@ -2390,7 +2255,6 @@ const TEST_CHART_COUNTS = Object.freeze({
   orderProtectionBps: 500,
   queueFillWindowSeconds: 300,
 });
-const CHART_DATA_CLASSES_ALLOWED = Object.freeze(['real_time', 'delayed', 'end_of_day']);
 const TEST_CHART_DATA_CLASSES = Object.freeze({ 'BTC/USDT': 'real_time', 'ETH/USDT': 'real_time' });
 const CHART_DATA_CLASS_ACTION = 'trade.chart_data_class_set';
 
@@ -2608,243 +2472,6 @@ async function rejectPending(ctx, handle, reasonCode) {
   return out;
 }
 
-async function capabilityOff(ctx, handle, capability, reasonCode) {
-  if (
-    !/^[a-z0-9_]{3,32}$/i.test(handle ?? '') ||
-    !/^[a-z_]{3,32}$/.test(capability ?? '') ||
-    !/^[a-z][a-z0-9_]{1,63}$/.test(reasonCode ?? '')
-  )
-    throw new Error('usage: local-test-gates.mjs kyc-capability-off <handle> <capability> <reasonCode>');
-  const { users } = listAccountsAndTiers(ctx.secrets);
-  const user = users.find((u) => u.handle === handle);
-  if (!user || !user.email.endsWith('@local-test.invalid')) throw new Error(`kyc-capability-off: ${handle} is not a journey account`);
-  const pair = await approverSessions(ctx);
-  const ids = await twoPerson(ctx, pair, kycCapabilityOffProposal(user.id, capability, reasonCode));
-  const token = await pair.a.complianceToken();
-  const res = await ctx.edge.mutate(
-    'identity',
-    'kyc.capabilities.set',
-    { userId: user.id, capability, state: 'inactive', reasonCode, approvalId: ids.approvalId, operationId: ids.operationId },
-    token,
-  );
-  const row = data(res)?.capabilities?.find?.((c) => c.capability === capability);
-  const ok = row?.state === 'inactive';
-  return { handle, capability, ok, why: ok ? `switched off (${reasonCode})` : refusalText(res) };
-}
-
-async function tradingRestrict(ctx, handle, action, reasonCode) {
-  if (
-    !/^[a-z0-9_]{3,32}$/i.test(handle ?? '') ||
-    !['restrict', 'restore'].includes(action) ||
-    (reasonCode !== undefined && (action !== 'restrict' || !/^[a-z][a-z0-9_]{1,63}$/.test(reasonCode)))
-  )
-    throw new Error('usage: local-test-gates.mjs trading-restrict <handle> restrict [<reasonCode>] | restore');
-  const { users } = listAccountsAndTiers(ctx.secrets);
-  const user = users.find((u) => u.handle === handle);
-  if (!user || !user.email.endsWith('@local-test.invalid')) throw new Error(`trading-restrict: ${handle} is not a journey account`);
-  const { founderChangeHash } = await load('packages/contracts/dist/founder-change-hash.js');
-  const pair = await approverSessions(ctx);
-  const who = (s) => s.op?.handle ?? s.op?.email ?? null;
-  if (who(pair.a) === null || who(pair.a) === who(pair.b))
-    throw new Error('trading-restrict needs two different operators: the proposer and the approver must differ');
-  const token = await pair.a.tradeOpsToken();
-  const reason = `LOCAL TEST journey trading ${action}`;
-  const change = (expectedVersion, approvalId) =>
-    ctx.edge.mutate(
-      'identity',
-      'accountControls.change',
-      {
-        requestId: crypto.randomUUID(),
-        target: { area: 'trading', userId: user.id },
-        action,
-        reason,
-        expectedVersion,
-        ...(approvalId ? { approvalId } : {}),
-        ...(reasonCode ? { reasonCode } : {}),
-      },
-      token,
-    );
-  const probe = data(await change('0'));
-  const expectedVersion = probe?.current?.version;
-  if (expectedVersion === undefined) throw new Error(`trading-restrict: no current state (${JSON.stringify(probe)})`);
-  if (probe.code === 'restriction.reason_unlisted' || probe.code === 'restriction.reason_in_force')
-    throw new Error(`trading-restrict: identity refused the reason code ${reasonCode} (${probe.code})`);
-  const payloadHash = founderChangeHash(
-    { area: 'trading', userId: user.id.toLowerCase(), action, reason, ...(reasonCode ? { reasonCode } : {}) },
-    expectedVersion,
-  );
-  const proposed = await ctx.edge.mutate(
-    'identity',
-    'actionApproval.propose',
-    {
-      actionType: 'trading.restrict',
-      targetService: 'svc-identity',
-      targetId: user.id,
-      expectedVersion,
-      payloadHash,
-      policyVersion: MARKERS.policyVersion,
-    },
-    token,
-  );
-  const approvalId = data(proposed)?.approvalId;
-  if (!approvalId) throw new Error(`actionApproval.propose refused (${proposed.status}): ${refusalText(proposed)}`);
-  const approved = await ctx.edge.mutate(
-    'identity',
-    'actionApproval.approve',
-    { approvalId, expectedPayloadHash: payloadHash },
-    await pair.b.tradeOpsToken(),
-  );
-  if (data(approved)?.status !== 'APPROVED')
-    throw new Error(`actionApproval.approve refused (${approved.status}): ${refusalText(approved)}`);
-  const res = data(await change(expectedVersion, approvalId));
-  const ok = (res?.outcome === 'changed' || res?.outcome === 'noop') && res.after?.restricted === (action === 'restrict');
-  return { handle, action, ok, why: ok ? `${res.outcome}, version ${res.after.version}` : JSON.stringify(res) };
-}
-
-/**
- * LOCAL TEST: a staff close of one journey account (J-identity-14 #3), through identity's own four-eyes closure control
- * as the founder console runs it (J-ops-console-04 #7): founder a reads the closure version, proposes the close over that
- * version, reason code and reason, founder b approves, and founder a runs it once. `final` is the close staff make today:
- * the account stays closed, and sign-in names it. `grace <days>` is a staff close with a grace date (J-identity-14 #1):
- * the approval also binds the days, and until the date the account may sign in and withdraw but not trade.
- * Only `@local-test.invalid` accounts.
- */
-async function accountClose(ctx, handle, kind, reasonCode, daysArg) {
-  const graceDays = kind === 'grace' ? Number(daysArg) : undefined;
-  if (
-    !/^[a-z0-9_]{3,32}$/i.test(handle ?? '') ||
-    !['final', 'grace'].includes(kind) ||
-    !/^[a-z][a-z0-9_]{1,63}$/.test(reasonCode ?? '') ||
-    (kind === 'grace' ? !/^[1-9][0-9]?$/.test(daysArg ?? '') : daysArg !== undefined)
-  )
-    throw new Error('usage: local-test-gates.mjs account-close <handle> final <reasonCode> | grace <reasonCode> <days>');
-  const { users } = listAccountsAndTiers(ctx.secrets);
-  const user = users.find((u) => u.handle === handle);
-  if (!user || !user.email.endsWith('@local-test.invalid')) throw new Error(`account-close: ${handle} is not a journey account`);
-  const founders = await approverSessions(ctx);
-  const state = await ctx.edge.query('identity', 'accountControls.closureState', { userId: user.id }, founders.a.token);
-  const expectedVersion = data(state)?.version;
-  if (!expectedVersion) throw new Error(`account-close: closure state refused (${state.status}): ${refusalText(state)}`);
-  const reason = 'LOCAL TEST journey staff close';
-  const { approvalId } = await twoPerson(ctx, founders, {
-    actionType: 'identity.account_close',
-    targetService: 'svc-identity',
-    targetId: user.id,
-    expectedVersion,
-    payloadHash: identityPayloadHash(user.id, {
-      action: 'close',
-      reasonCode,
-      ...(graceDays !== undefined ? { graceDays: String(graceDays) } : {}),
-      reason,
-    }),
-    policyVersion: 'v1',
-  });
-  const res = await ctx.edge.mutate(
-    'identity',
-    'accountControls.closure',
-    {
-      requestId: crypto.randomUUID(),
-      userId: user.id,
-      action: 'close',
-      reasonCode,
-      reason,
-      ...(graceDays !== undefined ? { graceDays } : {}),
-      expectedVersion,
-      approvalId,
-    },
-    founders.a.token,
-  );
-  const after = data(res)?.after;
-  const ok =
-    res.status === 200 && (graceDays !== undefined ? after?.status !== 'closed' && !!after?.graceUntil : after?.status === 'closed');
-  return { handle, ok, why: ok ? 'closed' : `${res.status} ${refusalText(res)}` };
-}
-
-/**
- * LOCAL TEST: decide one journey account's open appeal (I-account-lifecycle-12, J-identity-14 #4). Identity refuses the
- * restriction's actor and its approver (`trading-restrict` runs as founder a with founder b's approval), so the stack's
- * test operator a decides, with a code from the TEST decision reason list. A lift also takes the trading restore's
- * four-eyes approval over the reason `appeal:<id>`: operator a proposes it, operator b approves it, and identity spends
- * it in the decision. A staff freeze's appeal (J-identity-11 #5; `freezeIdentity` runs as founder a) is decided by founder
- * b, and its lift spends an `identity.account_unfreeze` approval over the same reason that founder b proposes and operator
- * a approves. `--as-restrictor` asks as founder a instead, to show identity refuses that person.
- */
-async function appealDecide(ctx, handle, decision, reasonCode, flag) {
-  if (
-    !/^[a-z0-9_]{3,32}$/i.test(handle ?? '') ||
-    !['lift', 'uphold'].includes(decision) ||
-    !/^[a-z][a-z0-9_]{1,63}$/.test(reasonCode ?? '') ||
-    ![undefined, '--as-restrictor'].includes(flag)
-  )
-    throw new Error('usage: local-test-gates.mjs appeal-decide <handle> lift|uphold <reasonCode> [--as-restrictor]');
-  const { users } = listAccountsAndTiers(ctx.secrets);
-  const user = users.find((u) => u.handle === handle);
-  if (!user || !user.email.endsWith('@local-test.invalid')) throw new Error(`appeal-decide: ${handle} is not a journey account`);
-  const founders = await approverSessions(ctx);
-  const ops = await operatorSessions(ctx);
-  const who = (s) => s.op?.handle ?? s.op?.email ?? null;
-  if ([ops.a, ops.b].some((o) => who(o) === null || who(o) === who(founders.a) || who(o) === who(founders.b)) || who(ops.a) === who(ops.b))
-    throw new Error('appeal-decide needs two operators who are neither founder: the restrictors cannot decide');
-  const queue = data(await ctx.edge.query('identity', 'accountAppeal.queue', { limit: 100 }, await ops.a.complianceToken()));
-  const appeal = queue?.appeals?.find((a) => a.userId.toLowerCase() === user.id.toLowerCase());
-  if (!appeal) throw new Error(`appeal-decide: ${handle} has no open appeal (${JSON.stringify(queue)})`);
-  const staff = appeal.restriction === 'staff_freeze';
-  const decider = flag === '--as-restrictor' ? founders.a : staff ? founders.b : ops.a;
-  const deciderToken = await decider.complianceToken();
-  const ids = { appealId: appeal.id, decision, reasonCode, expectedVersion: appeal.version };
-  if (flag === '--as-restrictor') {
-    const res = await ctx.edge.mutate('identity', 'accountAppeal.decide', { ...ids, decision: 'uphold' }, deciderToken);
-    return { handle, decision, ok: false, why: data(res) ? `decided: ${JSON.stringify(data(res))}` : refusalText(res) };
-  }
-  if (decision === 'uphold') {
-    const res = await ctx.edge.mutate('identity', 'accountAppeal.decide', ids, deciderToken);
-    const done = data(res);
-    return { handle, decision, ok: done?.status === 'upheld', why: done ? `${done.status}, appeal ${done.id}` : refusalText(res) };
-  }
-  const restrictionVersion = appeal.restrictionVersion;
-  const reason = `appeal:${appeal.id.toLowerCase()}`;
-  const { founderChangeHash } = await load('packages/contracts/dist/founder-change-hash.js');
-  const proposal = staff
-    ? {
-        actionType: 'identity.account_unfreeze',
-        payloadHash: identityPayloadHash(user.id, { reason }),
-        proposer: founders.b.approvalToken(),
-        approver: ops.a.approvalToken(),
-      }
-    : {
-        actionType: 'trading.restrict',
-        payloadHash: founderChangeHash({ area: 'trading', userId: user.id.toLowerCase(), action: 'restore', reason }, restrictionVersion),
-        proposer: ops.a.tradeOpsToken(),
-        approver: ops.b.tradeOpsToken(),
-      };
-  const proposed = await ctx.edge.mutate(
-    'identity',
-    'actionApproval.propose',
-    {
-      actionType: proposal.actionType,
-      targetService: 'svc-identity',
-      targetId: user.id,
-      expectedVersion: restrictionVersion,
-      payloadHash: proposal.payloadHash,
-      policyVersion: MARKERS.policyVersion,
-    },
-    await proposal.proposer,
-  );
-  const approvalId = data(proposed)?.approvalId;
-  if (!approvalId) throw new Error(`actionApproval.propose refused (${proposed.status}): ${refusalText(proposed)}`);
-  const approved = await ctx.edge.mutate(
-    'identity',
-    'actionApproval.approve',
-    { approvalId, expectedPayloadHash: proposal.payloadHash },
-    await proposal.approver,
-  );
-  if (data(approved)?.status !== 'APPROVED')
-    throw new Error(`actionApproval.approve refused (${approved.status}): ${refusalText(approved)}`);
-  const res = await ctx.edge.mutate('identity', 'accountAppeal.decide', { ...ids, approvalId, restrictionVersion }, deciderToken);
-  const done = data(res);
-  return { handle, decision, ok: done?.status === 'lifted', why: done ? `${done.status}, appeal ${done.id}` : refusalText(res) };
-}
-
 export async function verifyAll(ctx) {
   const before = listAccountsAndTiers(ctx.secrets);
   const submitted = await submitOwnedAccounts(ctx, before, { founders: true });
@@ -2980,21 +2607,14 @@ async function scopedConsoleSession(ctx, without) {
 }
 
 function gatesUsage() {
-  return 'usage: local-test-gates.mjs apply | operators | lifecycle | open | terms | assets | deposit-terms | withdrawal-limits | withdraw-terms | withdraw-limit <tier> <assetId> unset|test | withdraw-fee <networkId> unset|test | options | futures | limits | charts | chart-class <SYMBOL> <dataClass> | chart-count <key> <n> | risk <SYMBOL> k=v... | p2p | verify | kyc-reject <handle> <reasonCode> | kyc-capability-off <handle> <capability> <reasonCode> | trading-restrict <handle> restrict [<reasonCode>] | restore | account-close <handle> final <reasonCode> | halt <SYMBOL> | resume <SYMBOL> | posting-freeze on|off | age <handle> <seconds> | scoped-session --without <scope> | status';
+  return 'usage: local-test-gates.mjs apply | operators | lifecycle | open | terms | assets | deposit-terms | withdrawal-limits | withdraw-limit <tier> <assetId> unset|test | options | futures | limits | charts | risk <SYMBOL> k=v... | p2p | verify | kyc-reject <handle> <reasonCode> | halt <SYMBOL> | resume <SYMBOL> | posting-freeze on|off | age <handle> <seconds> | scoped-session --without <scope> | status';
 }
 
 async function main() {
   const cmd = process.argv[2] ?? 'status';
   if (cmd === 'posting-freeze' && !['on', 'off', 'lift-leaked'].includes(process.argv[3]))
     die('usage: local-test-gates.mjs posting-freeze on|off|lift-leaked', 2);
-  if (cmd === 'sandbox-funds' && process.argv[3] !== 'set' && process.argv[3] !== 'unset')
-    die('usage: local-test-gates.mjs sandbox-funds set|unset', 2);
   if (cmd === 'engine-drop' && (!process.argv[3] || !process.argv[4])) die('usage: local-test-gates.mjs engine-drop <SYMBOL> <orderId>', 2);
-  if (cmd === 'chart-count') {
-    const [key, raw] = process.argv.slice(3);
-    if (!Object.hasOwn(TEST_CHART_COUNTS, key ?? '') || !/^[1-9]\d*$/.test(raw ?? ''))
-      die(`usage: local-test-gates.mjs chart-count <${Object.keys(TEST_CHART_COUNTS).join('|')}> <whole number>`, 2);
-  }
   if (cmd === 'trade-audit') {
     const args = process.argv.slice(3);
     const value = (name) => (args.indexOf(name) >= 0 ? args[args.indexOf(name) + 1] : undefined);
@@ -3014,8 +2634,6 @@ async function main() {
       if (!without) die('usage: local-test-gates.mjs scoped-session --without <scope>', 2);
       const { cookies } = await scopedConsoleSession(ctx, without);
       process.stdout.write(`${JSON.stringify({ cookies })}\n`);
-    } else if (cmd === 'sandbox-funds') {
-      say(`  sandbox   ${sandboxFunds(ctx, process.argv[3] === 'set')}`);
     } else if (cmd === 'operators') {
       const ops = await ensureOperators(ctx);
       say(`operators ready: ${ops.a.handle}, ${ops.b.handle} (credentials in ${ctx.paths.operators}, mode 600)`);
@@ -3040,18 +2658,6 @@ async function main() {
       const rows = await rejectPending(ctx, process.argv[3], process.argv[4]);
       for (const r of rows) say(`  ${r.ok ? 'OK     ' : 'REFUSED'} ${r.handle} ${r.tier}: ${r.why}`);
       if (rows.length === 0) say('  no pending verification requests');
-    } else if (cmd === 'kyc-capability-off') {
-      const r = await capabilityOff(ctx, process.argv[3], process.argv[4], process.argv[5]);
-      say(`  ${r.ok ? 'OK     ' : 'REFUSED'} ${r.handle} ${r.capability}: ${r.why}`);
-    } else if (cmd === 'appeal-decide') {
-      const r = await appealDecide(ctx, process.argv[3], process.argv[4], process.argv[5], process.argv[6]);
-      say(`  ${r.ok ? 'OK     ' : 'REFUSED'} ${r.handle} appeal ${r.decision}: ${r.why}`);
-    } else if (cmd === 'account-close') {
-      const r = await accountClose(ctx, process.argv[3], process.argv[4], process.argv[5], process.argv[6]);
-      say(`  ${r.ok ? 'OK     ' : 'REFUSED'} ${r.handle} account close: ${r.why}`);
-    } else if (cmd === 'trading-restrict') {
-      const r = await tradingRestrict(ctx, process.argv[3], process.argv[4], process.argv[5]);
-      say(`  ${r.ok ? 'OK     ' : 'REFUSED'} ${r.handle} trading ${r.action}: ${r.why}`);
     } else if (cmd === 'terms') {
       for (const r of await publishTransferTerms(ctx)) say(`  terms     ${r.assetId.padEnd(10)} published, approved by ${r.approvedBy}`);
     } else if (cmd === 'futures') {
@@ -3104,21 +2710,10 @@ async function main() {
       for (const r of await publishAssetRegistry(ctx)) say(`  asset     ${r.assetId.padEnd(10)} ${r.status} (revision ${r.revision})`);
     } else if (cmd === 'deposit-terms') {
       for (const r of await publishDepositTerms(ctx)) say(`  deposits  ${r.what}: ${r.status}`);
-    } else if (cmd === 'withdraw-terms') {
-      for (const r of await publishWithdrawalLimits(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
-      for (const r of await publishWithdrawQuotePolicy(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
-      for (const r of await publishWithdrawNetworkRules(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
-      for (const r of await publishWithdrawCustodyPolicy(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
-      for (const r of await publishTestFraudList(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
     } else if (cmd === 'withdraw-limit') {
       const [tier, assetId, value] = process.argv.slice(3);
       if (!tier || !assetId || !value) die('usage: local-test-gates.mjs withdraw-limit <tier> <assetId> unset|test', 2);
       const r = await setWithdrawalLimit(ctx, tier, assetId, value);
-      say(`  withdraw  ${r.what}: ${r.status}`);
-    } else if (cmd === 'withdraw-fee') {
-      const [networkId, value] = process.argv.slice(3);
-      if (!networkId || !value) die('usage: local-test-gates.mjs withdraw-fee <networkId> unset|test', 2);
-      const r = await setWithdrawFee(ctx, networkId, value);
       say(`  withdraw  ${r.what}: ${r.status}`);
     } else if (cmd === 'halt' || cmd === 'resume') {
       const symbol = process.argv[3];
@@ -3154,21 +2749,6 @@ async function main() {
     } else if (cmd === 'copy-rewind') {
       const r = rewindCopyCursor(ctx.secrets, process.argv[3], process.argv[4]);
       say(`  copy      ${r.followId} (${r.handle}) cursor now ${r.cursorAt} ${r.cursorFill ?? '(no fill)'} (LOCAL TEST)`);
-    } else if (cmd === 'chart-class') {
-      const [symbol, dataClass] = process.argv.slice(3);
-      if (!symbol || !CHART_DATA_CLASSES_ALLOWED.includes(dataClass))
-        die('usage: local-test-gates.mjs chart-class <SYMBOL> real_time|delayed|end_of_day', 2);
-      if (!Object.hasOwn(TEST_CHART_DATA_CLASSES, symbol))
-        die(`chart-class refuses ${symbol}: only the TEST markets (${Object.keys(TEST_CHART_DATA_CLASSES).join(', ')}) can be changed`, 2);
-      const [d] = await publishChartDataClasses(ctx, null, { [symbol]: dataClass });
-      say(
-        `  charts    ${d.symbol.padEnd(24)} ${d.changed ? `data class ${d.dataClass} (TEST), approval ${d.approvalId}` : `already ${d.dataClass} (TEST)`}`,
-      );
-    } else if (cmd === 'chart-count') {
-      const [key, raw] = process.argv.slice(3);
-      const value = Number(raw);
-      const [r] = await publishChartCounts(ctx, null, { [key]: value });
-      say(`  charts    ${key.padEnd(24)} ${r.changed ? `${value} (TEST), version ${r.version}` : `already ${value} (TEST)`}`);
     } else if (cmd === 'risk') {
       const symbol = process.argv[3];
       const pairs = process.argv.slice(4);

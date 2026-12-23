@@ -108,7 +108,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
       ),
     };
   const words = (amount: bigint) => sizeWords(amount, places.current?.at ?? 0);
-  const unit = choice.unit === 'quote' ? market.quoteAsset : market.baseAsset;
+  const unit = choice.unit === 'quote' ? market.quoteAsset : deskName(market.baseAsset);
 
   const viewport = useRef<HTMLDivElement>(null);
   const room = useRoom(viewport, HEAD_REM);

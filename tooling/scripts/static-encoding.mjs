@@ -103,10 +103,11 @@ export function encodedFiles() {
     }
   }
 
-  async function warm(dir, { bestAfter = true } = {}) {
+  // `since`: files written before it wait until somebody asks for them. The folder also keeps a day of older builds for open tabs.
+  async function warm(dir, { bestAfter = true, since = 0 } = {}) {
     let names = [];
     try {
-      names = fs.readdirSync(dir);
+      names = fs.readdirSync(dir).filter((name) => fs.statSync(path.join(dir, name)).mtimeMs >= since);
     } catch {
       return 0;
     }

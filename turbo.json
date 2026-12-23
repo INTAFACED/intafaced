@@ -105,10 +105,6 @@
       "cache": false,
       "persistent": true
     },
-    "db:generate": {
-      "cache": false,
-      "outputs": ["drizzle/**"]
-    },
     "db:migrate": {
       "cache": false
     },
@@ -252,6 +248,7 @@
         "$TURBO_ROOT$/packages/venue-practice/**",
         "$TURBO_ROOT$/services/svc-edge/**",
         "$TURBO_ROOT$/services/svc-identity/**",
+        "$TURBO_ROOT$/services/svc-notify/**",
         "$TURBO_ROOT$/services/svc-pay/**",
         "$TURBO_ROOT$/services/svc-trade/**",
         "$TURBO_ROOT$/services/svc-ws/**",
@@ -299,6 +296,7 @@
         "$TURBO_ROOT$/packages/venue-practice/**",
         "$TURBO_ROOT$/services/svc-edge/**",
         "$TURBO_ROOT$/services/svc-identity/**",
+        "$TURBO_ROOT$/services/svc-notify/**",
         "$TURBO_ROOT$/services/svc-pay/**",
         "$TURBO_ROOT$/services/svc-trade/**",
         "$TURBO_ROOT$/services/svc-ws/**",
@@ -453,10 +451,17 @@
     },
     "@intafaced/svc-trade#typecheck": {
       "outputs": [],
-      "dependsOn": ["^build", "@intafaced/i18n#build", "@intafaced/money-math#build", "@intafaced/ui#build"],
+      "dependsOn": [
+        "^build",
+        "@intafaced/account-reader#build",
+        "@intafaced/i18n#build",
+        "@intafaced/money-math#build",
+        "@intafaced/ui#build"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/customer/**",
+        "$TURBO_ROOT$/packages/account-reader/**",
         "$TURBO_ROOT$/packages/i18n/**",
         "$TURBO_ROOT$/packages/money-math/**",
         "$TURBO_ROOT$/packages/ui/**",
@@ -468,6 +473,7 @@
       "outputs": [],
       "dependsOn": [
         "^build",
+        "@intafaced/account-reader#build",
         "@intafaced/auth#build",
         "@intafaced/contracts#build",
         "@intafaced/db#build",
@@ -484,6 +490,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/admin/**",
         "$TURBO_ROOT$/apps/customer/**",
+        "$TURBO_ROOT$/packages/account-reader/**",
         "$TURBO_ROOT$/packages/auth/**",
         "$TURBO_ROOT$/packages/contracts/**",
         "$TURBO_ROOT$/packages/db/**",

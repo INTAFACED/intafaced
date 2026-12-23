@@ -36,7 +36,7 @@ import { presentConversion, presentConvertQuote, presentPairs, type ConvertSigne
 import { StatementError } from '../statements/statement-export.js';
 import type { VenueStatements } from './venue-statements.js';
 import type { VenueAdlAcks } from './venue-adl-acks.js';
-import type { UserVenueAccount, UserVenueWithdrawal, VenueRefusal } from '@intafaced/venue-contracts';
+import type { UserVenue, UserVenueAccount, UserVenueWithdrawal, VenueRefusal, WithdrawalRouteChosen } from '@intafaced/venue-contracts';
 import type { LoggedBuilderFee } from '../builder-fee/builder-fee-store.js';
 import { tradeTier } from '@intafaced/auth';
 
@@ -800,12 +800,12 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no list of sends out' });
       return venue.departures(a);
     },
-    '/api/v1/venue/withdrawal-terms': async (d, q) => {
+    '/api/v1/venue/withdrawal-terms': async (d, q, { account: a }) => {
       if (!q.asset || !/^[A-Z0-9]{2,12}(?:-[A-Z0-9]{2,12})?$/.test(q.asset)) throw new VenueWireError('asset is required');
       const venue = await d.venue();
       if (!venue.withdrawalTerms)
         throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no withdrawal terms' });
-      return venue.withdrawalTerms(q.asset);
+      return venue.withdrawalTerms(q.asset, a);
     },
     '/api/v1/venue/deposit-routes': async (d) => {
       const venue = await d.venue();
@@ -1417,19 +1417,43 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   });
 }
 
+type ListedWithdrawal = UserVenueWithdrawal & { readonly unanswered?: true };
+
+/** Where a withdrawal the venue doesn't list yet arrives, and how long that way usually takes. Empty when the terms can't be read now. */
+async function wayOf(
+  venue: UserVenue,
+  account: UserVenueAccount,
+  { asset, route }: { readonly asset: string; readonly route?: WithdrawalRouteChosen },
+): Promise<Pick<UserVenueWithdrawal, 'arrivesOn' | 'arrivalSeconds'>> {
+  const terms = await venue.withdrawalTerms?.(asset, route ? account : undefined).catch(() => null);
+  if (!terms) return {};
+  if (!route) return { arrivalSeconds: terms.value.arrivalSeconds, ...(terms.value.arrivesOn ? { arrivesOn: terms.value.arrivesOn } : {}) };
+  const fast = terms.value.fast?.find((r) => r.chainId === route.chainId);
+  if (!fast) return {};
+  const { chainId, network, token, tokenDecimals, arrivalSeconds } = fast;
+  return { arrivesOn: { chainId, network, token, tokenDecimals }, arrivalSeconds };
+}
+
 async function signedWithdrawalsAsVenueReports(d: UserVenueDoor, principal: Principal, account: UserVenueAccount) {
   const venue = await d.venue();
   const signed = await d.signedWithdrawals(principal, account);
   const reads = await Promise.all(signed.map(async (w) => ({ ...w, read: await venue.withdrawal(account, w.nonce) })));
-  // External: a venue may list a withdrawal only once it has paid it (Hyperliquid: minutes later); one it accepted is pending until then.
-  const value = reads
-    .flatMap(({ nonce, askedAt, taken, read }): (UserVenueWithdrawal & { askedAt: Date })[] =>
-      read.value
-        ? [{ ...read.value, askedAt }]
-        : taken
-          ? [{ nonce, ...taken, status: 'pending', fee: { known: false }, networkFee: { known: false }, askedAt }]
-          : [],
+  // External: a venue may list a withdrawal only once it has paid it (Hyperliquid's bridge: minutes later). Until then one it accepted is
+  // pending, and one whose answer was lost says so; it has failed once its signature is too old for the venue to take.
+  const value = (
+    await Promise.all(
+      reads.map(async ({ nonce, askedAt, asked, venueSaid, read }): Promise<(ListedWithdrawal & { askedAt: Date })[]> => {
+        if (read.value) return [{ ...read.value, askedAt }];
+        if (venueSaid === 'refused') return [];
+        const { route, ...what } = asked;
+        const unread = { nonce, ...what, fee: { known: false }, networkFee: { known: false }, askedAt } as const;
+        if (venueSaid === 'lapsed') return [{ ...unread, status: 'failed' }];
+        const way = await wayOf(venue, account, { asset: asked.asset, route });
+        return [{ ...unread, status: 'pending', ...way, ...(venueSaid === 'nothing' ? { unanswered: true } : {}) }];
+      }),
     )
+  )
+    .flat()
     .sort((x, y) => (y.requestedAt ?? y.askedAt).getTime() - (x.requestedAt ?? x.askedAt).getTime());
   const oldestRead = reads.reduce<Date | null>((oldest, { read }) => (oldest === null || read.asOf < oldest ? read.asOf : oldest), null);
   return { venueId: venue.venue.id, asOf: oldestRead ?? new Date(), value };

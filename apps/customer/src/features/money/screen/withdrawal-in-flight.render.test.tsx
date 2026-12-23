@@ -8,6 +8,7 @@ import { whereCopy } from './where-it-sits-copy';
 import { MovingNow } from './WhereSide';
 import { venueWithdrawalLines } from './activity-sources';
 import { WhereTiles } from './WhereTiles';
+import { walletTokens } from './where-it-sits';
 
 const AS_OF = '2026-12-13T01:40:00.000Z';
 const OWNER = '0x00000000000000000000000000000000000000aa';
@@ -117,6 +118,35 @@ describe('#15557: a withdrawal the venue has taken but not paid stays on Money u
       { kind: 'withdrawal', direction: 'out', amount: '12.49', state: 'pending', detail: { destination: OWNER } },
     ]);
     expect(venueWithdrawalLines(PAID.value, 'TEST venue')[0]?.state).toBe('completed');
+  });
+
+  // Catches: a withdrawal whose answer was lost added to the total while the trading account still holds it, and one that is hours late shown as if on time (#16523).
+  it('one without an answer is shown but not counted, and a late one says so', () => {
+    const lost: WithdrawalsRead = { asOf: AS_OF, value: [{ ...HELD_BACK.value[0]!, unanswered: true }] };
+    expect(movingPart({ data: lost, failure: null })).toBeNull();
+    expect(totalOf(lost).totalUsd).toBe('12.50');
+    const doc = page(lost);
+    expect(doc.querySelector('[data-testid="assets-moving-out"]')!.textContent).toContain('no answer from the venue yet');
+    expect(doc.querySelector('[data-tile="moving"]')!.getAttribute('data-value-usd')).not.toBe('12.49');
+    const late = page(HELD_BACK).querySelector('[data-testid="assets-moving-out"]')!;
+    expect(late.textContent).toContain('Taking longer than usual');
+    const now = Date.parse(AS_OF) + 60_000;
+    expect(venueWithdrawalLines(HELD_BACK.value, 'TEST venue', now)[0]?.detail).not.toHaveProperty('slow');
+    expect(venueWithdrawalLines(lost.value, 'TEST venue', now)[0]?.detail).toMatchObject({ slow: 'unanswered' });
+  });
+
+  // Catches: money that arrived as the token the fast way pays, or on its other network, missing from the wallet and the total.
+  it('the wallet looks for every coin a withdrawal can arrive as on the network it reads', () => {
+    const deposit = { chainId: 421614, token: `0x${'11'.repeat(20)}`, tokenDecimals: 6, address: OWNER, asset: 'USDC-PERP' };
+    const pays = (chainId: number, token: string) => ({ chainId, network: 'TEST chain', token, tokenDecimals: 6 });
+    const payouts = [pays(421614, deposit.token), pays(421614, `0x${'22'.repeat(20)}`), pays(84532, `0x${'33'.repeat(20)}`)];
+    const on = (chainId: number) =>
+      walletTokens(null, { status: 'failed' }, { chainId, deposit, payouts })!.map((token) => [token.symbol, token.address]);
+    expect(on(421614)).toEqual([
+      ['USDC', deposit.token],
+      ['USDC', payouts[1]!.token],
+    ]);
+    expect(on(84532)).toEqual([['USDC', payouts[2]!.token]]);
   });
 
   // Catches: a paid withdrawal still shown as moving or counted twice, once in the wallet and once on its way.

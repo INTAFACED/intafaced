@@ -90,8 +90,8 @@ test('finds journey files in nested folders, never in node_modules', () => {
 });
 
 test('a targeted run takes only journey files that exist, with or without the folder and the ending', () => {
-  const files = ['J-bank-04.pw.mjs', 'J-p2p-01.pw.mjs'];
-  assert.deepEqual(targetFiles('apps/customer/tests/real-app/J-p2p-01.pw.mjs, J-bank-04 J-p2p-01', files), files);
+  const files = ['J-bank-04.pw.mjs', 'J-p2p-21.pw.mjs'];
+  assert.deepEqual(targetFiles('apps/customer/tests/real-app/J-p2p-21.pw.mjs, J-bank-04 J-p2p-21', files), files);
   assert.throws(() => targetFiles('J-gone-01', files), /not a journey file .*J-gone-01/);
   assert.throws(() => targetFiles(' , ', files), /names no journey file/);
 });
@@ -101,6 +101,8 @@ test("a pull request's plan holds exactly the files it names, and is never the w
   const run = planner('--pull', '--only', picked.join(' '));
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(filesOf(run).flat().sort(), [...picked].sort());
+  const all = planner('--pull', '--only', launchFiles(journeyFiles(JOURNEY_DIR), readListedJourneyIds()).join(' '));
+  assert.deepEqual(filesOf(all), filesOf(planner()), 'every launch walk: spread over as many machines as on main');
   const whole = planner('--pull');
   assert.equal(whole.status, 1);
   assert.match(whole.stderr, /never the full suite/);

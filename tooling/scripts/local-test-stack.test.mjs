@@ -75,7 +75,6 @@ try {
 const serviceDir = join(here, 'local-stack-services');
 const source = [
   script,
-  join(here, 'local-test-mining-rig.mjs'),
   ...readdirSync(serviceDir)
     .filter((f) => f.endsWith('.mjs'))
     .map((f) => join(serviceDir, f)),
@@ -584,6 +583,18 @@ try {
       assert.equal(res.text.includes('secret'), false, bad);
     }
     assert.match((await get('/%2e%2e/%2e%2e/etc/hosts')).text, /redesign/);
+    const { lookSecurityHeaders } = await import('../../apps/customer/deployment/render-security-headers.mjs');
+    const ownPolicy = lookSecurityHeaders()['Content-Security-Policy'];
+    assert.deepEqual(
+      await get('/walk-away'),
+      { status: 404, text: '', policy: ownPolicy },
+      'a build without the page never shows the app there',
+    );
+    writeFileSync(join(good, 'walk-away.html'), '<html>walk away</html>');
+    for (const name of ['/walk-away', '/walk%2Daway'])
+      assert.deepEqual(await get(name), { status: 200, text: '<html>walk away</html>', policy: ownPolicy }, name);
+    for (const name of ['/walk-away.html', '/walk-away/', '/walk-away/more'])
+      assert.deepEqual(await get(name), { status: 404, text: '', policy: ownPolicy }, name);
   } finally {
     server.kill('SIGTERM');
   }

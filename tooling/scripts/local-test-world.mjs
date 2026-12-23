@@ -172,12 +172,6 @@ function guard() {
   }
 }
 
-export function populateUuid(name) {
-  const h = crypto.createHash('sha256').update(`local-test-populate:${name}`).digest('hex');
-  const variant = ((Number.parseInt(h[16], 16) & 0x3) | 0x8).toString(16);
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
-
 function toScaled(str, dp) {
   const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(str));
   if (!m) throw new Error(`not a plain decimal: "${str}"`);
@@ -218,44 +212,6 @@ const MERCHANT_SETTLEMENT_ASSET = 'USDT';
 
 const OPEN_DISPUTE_ACTION = 'pay.fraud_open_dispute';
 
-export function describeMoneyRefusal(refusal) {
-  const raw = String(refusal ?? '');
-  const known = [
-    [/No procedure found on path "auth\.stepUpPay"/i, 'auth.stepUpPay is not on the running identity service (it predates #5011)'],
-    [/auth\.step_up_expired|timed out\. Confirm again/i, 'auth.step_up_expired: the confirmation timed out'],
-    [/auth\.step_up_required|fresh confirmation is required/i, 'auth.step_up_required: a fresh confirmation is needed'],
-    [
-      /pay\.role_not_allowed|role on this merchant does not allow/i,
-      "pay.role_not_allowed: this person's role cannot do that on the merchant",
-    ],
-    [/pay\.tier_unassigned/i, 'pay.tier_unassigned: no risk tier is assigned to the merchant (founders configure it)'],
-    [/pay\.approval_threshold_unconfigured/i, 'pay.approval_threshold_unconfigured: the tier has no approval threshold for this asset'],
-    [/pay\.caps_unconfigured/i, 'pay.caps_unconfigured: the tier has no payout caps'],
-    [
-      /pay\.guard_screening_unavailable/i,
-      'pay.guard_screening_unavailable: payout screening has no supplier connected, so every custodial send refuses until one is published',
-    ],
-    [
-      /No charge with reference/i,
-      "pay.rail_failed: the card sandbox no longer holds this payment's charge (it keeps charges in memory and svc-pay restarted since)",
-    ],
-    [/pay\.approval_not_required/i, 'pay.approval_not_required: the amount is under the approval threshold'],
-  ];
-  for (const [re, line] of known) if (re.test(raw)) return `${line}. Service said: ${oneLine(raw, 200)}`;
-  return oneLine(raw, 300);
-}
-
-export const MERCHANT_TIER_PRICING_RULE = {
-  assetCode: MERCHANT_SETTLEMENT_ASSET,
-  bands: [
-    { fromAmount: '0', feeBps: 250, flatFee: null },
-    { fromAmount: '10000', feeBps: 150, flatFee: '0.3' },
-  ],
-  spreadBps: null,
-  roundingBeneficiary: 'platform',
-  minFee: '0.5',
-};
-
 const canonicalJson = (value) =>
   JSON.stringify(value, (_k, v) =>
     v && typeof v === 'object' && !Array.isArray(v)
@@ -289,59 +245,10 @@ export function openDisputePayloadHash(input) {
     .digest('hex')}`;
 }
 
-function openDisputeApprovalSql(payloadHash) {
-  if (!/^sha256:[0-9a-f]{64}$/.test(payloadHash)) throw new Error('dispute approval lookup refused: payload hash is not sha256');
-  return `SELECT approval_id, operation_id, action_type, payload_hash, status, requester_id
-            FROM identity.action_approvals
-           WHERE action_type = '${OPEN_DISPUTE_ACTION}'
-             AND payload_hash = '${payloadHash}'
-             AND status IN ('PENDING', 'APPROVED')
-             AND expires_at > now()
-           ORDER BY created_at`;
-}
-
-function planPairApproval({ pair, open, actionType, payloadHash, policyVersion, missing }) {
-  const people = (Array.isArray(pair) ? pair : []).filter((f) => f && typeof f.userId === 'string' && f.userId);
-  const distinct = new Set(people.map((f) => f.userId));
-  if (people.length < 2 || distinct.size < 2) return { propose: false, refusal: missing };
-  const proposal = {
-    actionType,
-    targetService: 'svc-pay',
-    targetId: actionType,
-    expectedVersion: '1',
-    payloadHash,
-    policyVersion,
-  };
-  const live = (open ?? []).filter(
-    (r) =>
-      r &&
-      r.payloadHash === payloadHash &&
-      r.actionType === actionType &&
-      (r.status === 'PENDING' || r.status === 'APPROVED') &&
-      typeof r.approvalId === 'string' &&
-      r.approvalId &&
-      typeof r.operationId === 'string' &&
-      r.operationId &&
-      typeof r.requesterId === 'string' &&
-      r.requesterId,
-  );
-  const reuse = live.find((r) => r.status === 'APPROVED') ?? live.find((r) => r.status === 'PENDING') ?? null;
-  if (reuse) {
-    const approver = people.find((f) => f.userId !== reuse.requesterId);
-    if (!distinct.has(reuse.requesterId) || !approver) {
-      return { propose: false, refusal: `${actionType}: an approval for this binding is already open for someone else` };
-    }
-    return { propose: false, reuse, proposal, payloadHash, approverUserId: approver.userId };
-  }
-  return { propose: true, proposal, payloadHash, proposerUserId: people[0].userId, approverUserId: people[1].userId };
-}
-
 const KYB_DECIDE_ACTION = 'pay.merchant_decide_kyb';
 const KYB_FOUNDERS_MISSING =
   'KYB pending: local test stack founder pair is not enrolled (pnpm local:stack seeds local_test_founder_a and local_test_founder_b; vault is founders.json in the stack state directory)';
 const KYB_HASH_RE = /^sha256:[0-9a-f]{64}$/;
-const DISPUTE_APPROVERS_MISSING =
-  'dispute not opened: local test stack approver pair is not enrolled (pnpm local:stack seeds local_test_founder_a and local_test_founder_b, or two TEST operators in operators.json)';
 
 function kybDecideApprovalFields({ merchantId, decision, identityHash }) {
   return {
@@ -469,117 +376,6 @@ const oneLine = (x, n = 160) => String(x).replace(/\s+/g, ' ').slice(0, n);
 async function gatesApi() {
   if (RUNTIME.script === STACK_SCRIPT) return gatesLocal;
   return import(pathToFileURL(path.join(path.dirname(RUNTIME.script), 'local-test-gates.mjs')).href);
-}
-
-async function approverScopedToken(gctx, session, scope) {
-  const tier = ['none', 'basic', 'full', 'institutional'].includes(session.tier) ? session.tier : 'none';
-  const minted = await gctx.tokens.issueAccessToken(
-    { userId: session.userId, sessionId: session.sessionId, scopes: [scope], tier, mfa: true },
-    { secret: gctx.secrets.jwt, issuer: 'intafaced', audience: 'intafaced.api', accessTtlSeconds: 300 },
-  );
-  return minted.token;
-}
-
-async function openDisputeByApprovalPair(log, fields, reasonCode, deps = WORLD_DEPS) {
-  const gates = await deps.gates();
-  const gctx = await gates.makeContext({ log: (m) => log(`merchant dispute: ${m}`) });
-  const founders = loadEnrolledFounders(gctx);
-  const signedIn = founders ? await signInLocalFounders(gctx, gates, founders) : await signInTestOperatorPair(gctx, gates);
-  if (!signedIn) return { ok: false, refusal: DISPUTE_APPROVERS_MISSING };
-  if (!signedIn.ok) return signedIn;
-
-  let treasury;
-  try {
-    treasury = await approverScopedToken(gctx, signedIn.sessions[0], 'admin:treasury');
-  } catch (err) {
-    return { ok: false, refusal: `dispute not opened: the approver session could not be used (${oneLine(err.message)})` };
-  }
-
-  const bound = { ...fields, reasonCode, markPaymentDisputed: true };
-  const payloadHash = openDisputePayloadHash(bound);
-  let open = [];
-  try {
-    open = deps
-      .psql(gctx.secrets, 'svc_identity', openDisputeApprovalSql(payloadHash))
-      .map(([approvalId, operationId, actionType, payloadHashRow, status, requesterId]) => ({
-        approvalId,
-        operationId,
-        actionType,
-        payloadHash: payloadHashRow,
-        status,
-        requesterId,
-      }));
-  } catch (err) {
-    return { ok: false, refusal: `dispute not opened: could not read open approvals (${oneLine(err.message)})` };
-  }
-  const plan = planPairApproval({
-    pair: signedIn.sessions.map((s) => ({ userId: s.userId })),
-    open,
-    actionType: OPEN_DISPUTE_ACTION,
-    payloadHash,
-    policyVersion: gates.MARKERS.policyVersion,
-    missing: DISPUTE_APPROVERS_MISSING,
-  });
-  if (!plan.proposal) return { ok: false, refusal: plan.refusal };
-
-  let approval = plan.reuse ?? null;
-  if (plan.propose) {
-    const proposer = signedIn.sessions.find((s) => s.userId === plan.proposerUserId);
-    const proposed = await gctx.edge.mutate('identity', 'actionApproval.propose', plan.proposal, proposer.token);
-    const row = trpcData(proposed);
-    if (!row?.approvalId || !row?.operationId) return { ok: false, refusal: gates.refusalText(proposed) };
-    approval = {
-      approvalId: row.approvalId,
-      operationId: row.operationId,
-      status: row.status ?? 'PENDING',
-      requesterId: plan.proposerUserId,
-    };
-  }
-  if (approval.status === 'PENDING') {
-    const approver = signedIn.sessions.find((s) => s.userId === plan.approverUserId);
-    if (!approver) return { ok: false, refusal: DISPUTE_APPROVERS_MISSING };
-    const approved = await gctx.edge.mutate(
-      'identity',
-      'actionApproval.approve',
-      { approvalId: approval.approvalId, expectedPayloadHash: plan.payloadHash },
-      approver.token,
-    );
-    if (trpcData(approved)?.status !== 'APPROVED') return { ok: false, refusal: gates.refusalText(approved) };
-  }
-  const opened = await gctx.edge.mutate(
-    'pay',
-    'fraud.openDispute',
-    { ...bound, approvalId: approval.approvalId, operationId: approval.operationId },
-    treasury,
-  );
-  const data = trpcData(opened);
-  if (!data?.disputeId) return { ok: false, refusal: gates.refusalText(opened) };
-  return { ok: true, status: data.status, ledgerWire: data.ledgerWire, approvalId: approval.approvalId };
-}
-
-export async function founderChange(pair, { submitProc, confirmProc, input, target, expectedVersion, reason }) {
-  const { gctx, gates, a, b } = pair;
-  const hash = tierChangeHash(target, expectedVersion);
-  const response = await gctx.edge.mutate('pay', submitProc, input, a.loginToken);
-  const submitted = trpcData(response);
-  let outcome = submitted?.outcome;
-  if (!outcome) return { ok: false, refusal: describeMoneyRefusal(gates.refusalText(response)) };
-  if (outcome === 'pending_second_approval') {
-    const confirmed = await gctx.edge.mutate(
-      'pay',
-      confirmProc,
-      { requestId: input.requestId, decision: 'confirm', reason, expectedChangeHash: hash },
-      b.loginToken,
-    );
-    const done = trpcData(confirmed);
-    if (!done?.outcome) return { ok: false, refusal: describeMoneyRefusal(gates.refusalText(confirmed)) };
-    outcome = done.outcome;
-  }
-  return {
-    ok: outcome === 'changed' || outcome === 'noop',
-    outcome,
-    refusal: outcome === 'changed' || outcome === 'noop' ? null : `the change ended ${outcome}`,
-  };
 }
 
 export function trpcData(res) {
@@ -802,8 +598,7 @@ async function decideKybByFounderPair(log, merchantId, deps = WORLD_DEPS) {
 async function main() {
   const cmd = process.argv[2];
   if (cmd === 'approve-kyb') await cmdApproveKyb(process.argv[3]);
-  else if (cmd === 'open-dispute') await cmdOpenDispute(process.argv.slice(3));
-  else die('usage: local-test-world.mjs approve-kyb <merchantId> | open-dispute <paymentId> <reason>', 2);
+  else die('usage: local-test-world.mjs approve-kyb <merchantId>', 2);
 }
 
 async function cmdApproveKyb(merchantId) {
@@ -815,74 +610,6 @@ async function cmdApproveKyb(merchantId) {
   const out = await decideKybByFounderPair(log, merchantId);
   if (!out.ok) die(out.refusal, 3);
   console.log(JSON.stringify({ merchantId, kybStatus: out.kybStatus, approvalId: out.approvalId }));
-}
-
-const OPEN_DISPUTE_USAGE = 'usage: local-test-world.mjs open-dispute <paymentId> <reason>';
-const DISPUTE_REASON_MAX = 64 - 'LOCAL-TEST '.length;
-
-function openDisputeArgs(argv) {
-  const [paymentId, reason] = argv;
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(paymentId ?? ''))) return null;
-  const why = String(reason ?? '').trim();
-  if (!why || why.length > DISPUTE_REASON_MAX || /[^\x20-\x7e]/.test(why)) return null;
-  return { paymentId: paymentId.toLowerCase(), reasonCode: `LOCAL-TEST ${why}` };
-}
-
-function planOpenDispute({ paymentId, payment, existing }) {
-  const disputeId = `LOCAL-TEST-dispute-${paymentId}`;
-  if (existing) return { kind: 'exists', disputeId, dispute: existing };
-  if (!payment) return { kind: 'refuse', reason: `dispute not opened: no payment ${paymentId} on this stack` };
-  if (payment.status !== 'captured' && payment.status !== 'settled') {
-    return { kind: 'refuse', reason: `dispute not opened: the payment is ${payment.status}, only a captured payment is disputed` };
-  }
-  if (!/^\d+(\.\d+)?$/.test(payment.capturedAmount) || !/[1-9]/.test(payment.capturedAmount)) {
-    return { kind: 'refuse', reason: 'dispute not opened: the payment has no captured amount' };
-  }
-  return {
-    kind: 'open',
-    disputeId,
-    fields: { disputeId, paymentId, merchantId: payment.merchantId, amount: payment.capturedAmount, assetId: payment.assetId },
-  };
-}
-
-async function cmdOpenDispute(argv) {
-  const args = openDisputeArgs(argv);
-  if (!args) die(`${OPEN_DISPUTE_USAGE} (a reason of 1 to ${DISPUTE_REASON_MAX} plain characters)`, 2);
-  const { paths: p } = guard();
-  assertActiveLocalStack({ stateDir: p.stateDir, services: ['edge', 'identity', 'pay', 'ledger'] });
-  const secrets = readJson(p.secrets, null);
-  if (!secrets) die('secrets.json missing in the local stack state directory');
-  const id = args.paymentId;
-  const [row] = psql(
-    secrets,
-    'svc_pay',
-    `SELECT p.merchant_id, p.status, p.currency,
-            COALESCE((SELECT SUM((e.payload->>'amount')::numeric) FROM pay.payment_events e
-                       WHERE e.payment_id = p.id AND e.event = 'captured'), 0)::text
-       FROM pay.payments p WHERE p.id = '${id}'`,
-  );
-  const [found] = psql(
-    secrets,
-    'svc_pay',
-    `SELECT status, amount, asset_id FROM pay.dispute_cases WHERE dispute_id = 'LOCAL-TEST-dispute-${id}'`,
-  );
-  const plan = planOpenDispute({
-    paymentId: id,
-    payment: row ? { merchantId: row[0], status: row[1], assetId: row[2], capturedAmount: trimAmount(row[3]) } : null,
-    existing: found ? { status: found[0], amount: found[1], assetId: found[2] } : null,
-  });
-  if (plan.kind === 'refuse') die(plan.reason, 3);
-  if (plan.kind === 'exists') {
-    console.log(JSON.stringify({ disputeId: plan.disputeId, status: plan.dispute.status, opened: false }));
-    return;
-  }
-  const out = await openDisputeByApprovalPair((m) => console.error(m), plan.fields, args.reasonCode);
-  if (!out.ok) die(out.refusal, 3);
-  console.log(JSON.stringify({ disputeId: plan.disputeId, status: out.status, ledgerWire: out.ledgerWire, opened: true }));
-}
-
-function trimAmount(text) {
-  return String(text).includes('.') ? String(text).replace(/0+$/, '').replace(/\.$/, '') : String(text);
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) await main();

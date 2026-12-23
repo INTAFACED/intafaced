@@ -41,7 +41,17 @@ function Link({ href, current, plain = false, children }: { href: string; curren
   );
 }
 
-export function SourceEntries({ status, rawAsset, search }: { status: VenueUp; rawAsset: string; search: string }) {
+export function SourceEntries({
+  status,
+  rawAsset,
+  search,
+  onAskAgain,
+}: {
+  status: VenueUp | null;
+  rawAsset: string;
+  search: string;
+  onAskAgain: () => void;
+}) {
   const { t } = whereCopy.useCopy();
   const { hideBalances } = usePreferences();
   const desktop = useDesk();
@@ -51,7 +61,9 @@ export function SourceEntries({ status, rawAsset, search }: { status: VenueUp; r
     kind === 'wallet'
       ? t('Wallet title')
       : kind === 'venue'
-        ? t('Venue title', { venue: status.venue.displayName })
+        ? status
+          ? t('Venue title', { venue: status.venue.displayName })
+          : t('Venue title unnamed')
         : t('Partner title unnamed');
   const title = source ? t('Records title source', { asset, source: sourceName(source) }) : t('Records title', { asset });
   const marker = (
@@ -60,7 +72,15 @@ export function SourceEntries({ status, rawAsset, search }: { status: VenueUp; r
     </span>
   );
   const list = (
-    <SourceActivity status={status} filters={NO_FILTERS} asset={asset} hidden={hideBalances} source={source} includeOrders={false} />
+    <SourceActivity
+      status={status}
+      filters={NO_FILTERS}
+      asset={asset}
+      hidden={hideBalances}
+      source={source}
+      includeOrders={false}
+      onAskAgain={onAskAgain}
+    />
   );
   if (desktop)
     return (

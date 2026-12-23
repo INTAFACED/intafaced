@@ -57,6 +57,7 @@ import type { MessageKey } from '@intafaced/i18n';
 import { noticeFreezeChange } from './freeze-notice.js';
 import { noticeVenueDelisting } from './venue-delisting-notice.js';
 import * as reconFeed from './reconciliation-alert-feed/feed.js';
+import { z } from 'zod';
 import { MemoryReconAlertFeedStore, type ReconAlertFeedStore } from './reconciliation-alert-feed/feed.js';
 import { DEPOSIT_CREDITED_BODY_KEY, DEPOSIT_CREDITED_KIND, DEPOSIT_CREDITED_TITLE_KEY } from './deposit-credit-notice.js';
 import type { CreateResult, NotifyService } from './notify-service.js';
@@ -138,6 +139,9 @@ export interface SubscribeOptions {
   readonly reconAlertFeed?: ReconAlertFeedStore;
   readonly now?: () => Date;
 }
+
+/** A person's own agent has a page; a built-in one is on the page of all agents. */
+const agentPage = (agentId: string): string => (z.guid().safeParse(agentId).success ? `/agents/${agentId}` : '/agents');
 
 function nakIfRetryable(...results: readonly CreateResult[]): void {
   const wants = results.filter((r) => r.dispatch?.retry);
@@ -419,7 +423,7 @@ export async function subscribeNotificationEvents(
             titleKey: 'notify.academy.discussion_post.deleted.title',
             bodyKey: 'notify.academy.discussion_post.deleted.body',
             params: { count: String(payload.posts), course: payload.courseTitle, reason: payload.reason },
-            href: '/academy/rooms',
+            href: null,
             severity: 'info',
             sourceSubject: academyDiscussionPostDeleted.subject,
             sourceIdempotencyKey: `${payload.eventId}:author`,
@@ -542,7 +546,7 @@ export async function subscribeNotificationEvents(
           titleKey: 'notify.token.stake.created.title',
           bodyKey: 'notify.token.stake.created.body',
           params: { stakeId: payload.stakeId, amount: payload.amount, tier: payload.tier, unlocksAt: payload.unlocksAt },
-          href: '/token',
+          href: null,
           severity: 'info',
           sourceSubject: stakeCreated.subject,
           sourceIdempotencyKey: payload.stakeId,
@@ -568,7 +572,7 @@ export async function subscribeNotificationEvents(
             calledAt: payload.calledAt,
             sequence: payload.sequence,
           },
-          href: `/bank/loans/${payload.loanId}`,
+          href: `/bank/loans/detail?loan=${encodeURIComponent(payload.loanId)}`,
           severity: 'critical',
           sourceSubject: bankMarginCalled.subject,
           sourceIdempotencyKey: `${payload.loanId}:${payload.sequence}`,
@@ -592,7 +596,7 @@ export async function subscribeNotificationEvents(
             sessionId: payload.sessionId,
             agentId: payload.agentId,
           },
-          href: `/agents/sessions/${payload.sessionId}`,
+          href: agentPage(payload.agentId),
           severity: 'action',
           sourceSubject: agentActionRejected.subject,
           sourceIdempotencyKey: `${payload.sessionId}:${payload.sequence}`,
@@ -619,7 +623,7 @@ export async function subscribeNotificationEvents(
             agentId: payload.agentId,
             sequence: payload.sequence,
           },
-          href: `/agents/sessions/${payload.sessionId}`,
+          href: agentPage(payload.agentId),
           severity: agentCompletedPolicy.severity,
           sourceSubject: agentActionCompleted.subject,
           sourceIdempotencyKey: `${payload.sessionId}:${payload.sequence}`,
@@ -725,7 +729,7 @@ export async function subscribeNotificationEvents(
           titleKey: 'notify.trade.copy_skipped.title',
           bodyKey: `notify.trade.copy_skipped.body.${payload.reason}`,
           params: { followId: payload.followId, leaderFillId: payload.leaderFillId },
-          href: '/trade/copy?tab=follows',
+          href: null,
           severity: 'action',
           sourceSubject: copySkipped.subject,
           sourceIdempotencyKey: `${payload.followId}:${payload.leaderFillId}`,
@@ -744,7 +748,7 @@ export async function subscribeNotificationEvents(
           titleKey: 'notify.trade.copy_stopped.title',
           bodyKey: `notify.trade.copy_stopped.body.${variant}`,
           params: { followId: payload.followId },
-          href: '/trade/copy?tab=follows',
+          href: null,
           severity: payload.reason === 'follower' ? 'info' : 'action',
           sourceSubject: copyStopped.subject,
           sourceIdempotencyKey: `${payload.followId}:${payload.closeOnly}`,
@@ -762,7 +766,7 @@ export async function subscribeNotificationEvents(
           titleKey: 'notify.trade.recurring_buy_suspended.title',
           bodyKey: 'notify.trade.recurring_buy_suspended.body',
           params: { ruleId: payload.ruleId, asset: payload.asset, amount: payload.amount, free: payload.free },
-          href: '/trade/bots/dca',
+          href: '/wallet/venue',
           severity: 'action',
           sourceSubject: recurringBuySuspended.subject,
           sourceIdempotencyKey: `${payload.ruleId}:${payload.slot}`,
@@ -780,7 +784,7 @@ export async function subscribeNotificationEvents(
           titleKey: 'notify.agents.usage_alert.crossed.title',
           bodyKey: 'notify.agents.usage_alert.crossed.body',
           params: { amount: payload.spent, alertAt: payload.alertAt, asset: payload.assetId, month: payload.month },
-          href: `/agents/${payload.agentId}`,
+          href: agentPage(payload.agentId),
           severity: 'action',
           sourceSubject: agentUsageAlertCrossed.subject,
           sourceIdempotencyKey: payload.alertKey,
@@ -827,7 +831,7 @@ export async function subscribeNotificationEvents(
           titleKey: APPROVAL_REQUESTED_TITLE_KEYS[payload.tool] ?? 'notify.agents.approval.requested.title',
           bodyKey: 'notify.agents.approval.requested.body',
           params: { tool: payload.tool, requestId: payload.requestId, agentId: payload.agentId, expiresAt: payload.expiresAt },
-          href: '/agents/approvals',
+          href: agentPage(payload.agentId),
           severity: 'action',
           sourceSubject: agentApprovalRequested.subject,
           sourceIdempotencyKey: payload.requestId,
@@ -847,7 +851,7 @@ export async function subscribeNotificationEvents(
           titleKey: 'notify.agents.run.completed.title',
           bodyKey: 'notify.agents.run.completed.body',
           params: { runId: payload.runId, agentId: payload.agentId, finishedAt: payload.finishedAt },
-          href: `/agents/runs/${payload.runId}`,
+          href: agentPage(payload.agentId),
           severity: 'info',
           sourceSubject: agentRunCompleted.subject,
           sourceIdempotencyKey: payload.runId,
@@ -1144,7 +1148,7 @@ export async function subscribeNotificationEvents(
             price: payload.price,
             filledAt: payload.filledAt,
           },
-          href: `/quant/strategies/${encodeURIComponent(payload.strategyId)}`,
+          href: null,
           severity: 'info',
           sourceSubject: quantOrderFilled.subject,
           sourceIdempotencyKey: payload.eventId,
