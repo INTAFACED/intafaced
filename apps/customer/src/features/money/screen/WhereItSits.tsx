@@ -1169,6 +1169,7 @@ export function VenueSource({
               const href = entriesHrefOf(valued, row.asset);
               const trade = buyHref(row.asset, null, false);
               const par = collateralPar(row.asset);
+              const { beyond, rest } = lockHolders(row);
               return (
                 <tr key={row.asset} data-asset={row.asset}>
                   <AssetCell
@@ -1211,7 +1212,7 @@ export function VenueSource({
                             />
                           ) : null}
                         </ul>
-                      ) : nonZero(lockHolders(row).rest) ? (
+                      ) : nonZero(rest) ? (
                         <p data-testid="source-venue-split-unknown">{t('Split not reported')}</p>
                       ) : null}
                       {row.orders.length > 0 ? (
@@ -1240,6 +1241,14 @@ export function VenueSource({
                               })}
                             </li>
                           ))}
+                          {nonZero(beyond) ? (
+                            <li data-testid="source-venue-beyond-margin">
+                              {t(row.split ? 'Tile locked set-aside' : 'Tile locked kept-back', {
+                                amount: num.exact(beyond),
+                                asset: par ?? row.asset,
+                              })}
+                            </li>
+                          ) : null}
                         </ul>
                       ) : null}
                     </div>
