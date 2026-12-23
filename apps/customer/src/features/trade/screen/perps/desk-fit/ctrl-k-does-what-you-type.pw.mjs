@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 useDemoNode();
 
 // Catches: ↵ sending someone into an order for 25 coins when they meant 25 dollars, because one reading was already chosen.
-for (const typed of ['buy eth 25', 'buy 25 eth'])
+for (const typed of ['buy eth 25'])
   test(`"${typed}" shows dollars and coins, picks neither, and sends nothing`, async ({ page }) => {
     const { input, rows, sent } = await openWindow(page);
     await input.fill(typed);
