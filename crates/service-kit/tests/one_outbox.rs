@@ -36,18 +36,6 @@ const ALLOWED: [(&str, &str); 11] = [
         "svc-bank/src/loans/ports.rs",
         "svc-bank's loan events, until svc-bank moves onto service-kit's outbox",
     ),
-    (
-        "svc-academy/src/ports.rs",
-        "svc-academy's bus, until svc-academy moves onto service-kit's outbox",
-    ),
-    (
-        "svc-academy/src/certs/xp.rs",
-        "svc-academy's certificate XP events, until svc-academy moves onto service-kit's outbox",
-    ),
-    (
-        "svc-academy/src/community/moderation.rs",
-        "svc-academy's moderation outbox relay, until svc-academy moves onto service-kit's outbox",
-    ),
 ];
 
 fn own_publishes(text: &str) -> Vec<(usize, &'static str)> {

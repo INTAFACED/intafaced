@@ -157,16 +157,15 @@ describe('the wallet section tabs, which move in code', () => {
   });
 });
 
-describe("More on the beta: the redesign's account page (#14542); Learn is a part of Help (issue 15059)", () => {
-  it('offers the account overview as the first tile a person looking for it meets, and opens it and the Learn address', () => {
+describe("More on the beta: the redesign's account page (#14542)", () => {
+  it('offers the account overview as the first tile a person looking for it meets, and opens it', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
     setBetaAccess({});
     const tiles = visibleSections().flatMap((group) => group.tiles);
     const named = (tile: Tile) => `${moreCopy.t(tile.title)} ${tile.line ? moreCopy.t(tile.line) : ''}`;
     const first = (words: RegExp) => tiles.find((tile) => words.test(named(tile)))?.href;
-    expect(opensInPlace('/learn')).toBe('/help?at=learn');
     expect(first(/^Account$|Your account|Investing/)).toBe('/money?at=trading');
-    for (const href of ['/learn', '/academy/some-lesson', '/account/investing']) expect(betaAddressRedirect(href), href).toBeUndefined();
+    expect(betaAddressRedirect('/account/investing')).toBeUndefined();
   });
 });
 

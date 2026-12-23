@@ -73,16 +73,6 @@ describe('the Agents room words a refusal, never the bare service code', () => {
     expect(alert.textContent).toContain('The session is closed');
   });
 
-  it('the coach that cannot ground a request says why in words, not curriculum_empty', async () => {
-    answers = { 'coach.session': { ok: true, data: { status: 'refuse', reason: 'curriculum_empty' } } };
-    const page = await render(<AgentsSections tab="Coach" onTab={() => {}} />);
-    const note = await vi.waitFor(() =>
-      [...page.querySelectorAll('[role="status"]')].find((p) => p.textContent?.includes('cannot ground'))!,
-    );
-    expect(note.textContent).toContain('the library has no lessons to cite');
-    expect(note.textContent).not.toContain('curriculum_empty');
-  });
-
   it('a Runs or Activity row refused by the spend cap reads as words; an unknown code as a plain refusal; a sentence as itself', () => {
     expect(agentRefusal('agents.refused.spend_limit')).toEqual({
       words: 'Its worst case would pass the spend cap',

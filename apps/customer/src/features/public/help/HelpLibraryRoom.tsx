@@ -132,13 +132,6 @@ function CategoryPage({ id, topics, published }: { id: string } & HelpReads) {
           <Section key={section.id} name={section.name} href={helpSectionHref(section.id)} answers={inSection(section.id)} />
         ))}
       </Panel>
-      <Panel>
-        <Rows>
-          <li>
-            <Row lead={<Icon name="spark" small />} name={t('learn')} sub={t('learnSub')} href="/learn" testId="help-learn" chevron />
-          </li>
-        </Rows>
-      </Panel>
     </>
   );
 }

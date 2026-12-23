@@ -21,12 +21,10 @@ A builder may run its own stack before pushing. A local pass never counts: a ste
 | Door               | Not connected             | Why                                                                                                                                                                         |
 | ------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Navigator / Agents | Model provider            | `AGENTS_PROVIDER=mock`; metering at labelled TEST rates charges TEST USDT (OWNER 107).                                                                                      |
-| Academy            | Live classes, video       | No LiveKit or video storage. Paper-trading market limit owner-unpublished.                                                                                                  |
 | P2P                | Offer caps                | Owner-unpublished, unset. `P2P_FEE_BPS=0` is a LOCAL TEST free cut. `LOCAL_TEST_KMS=1` seals instrument details; unset, a sealed row refuses `p2p.instrument_kms_required`. |
 | Notifications      | Email, push, SMS          | No gateway; the in-app inbox works.                                                                                                                                         |
 | Quant              | Data lake, venue vault    | Not connected.                                                                                                                                                              |
 | Token              | Emissions, yield, buyback | Background jobs off.                                                                                                                                                        |
-| Mining             | Pool fee, window, payouts | Fee and window owner-unpublished, unset; no epoch job pays. Rest is LOCAL TEST from `tooling/profiles/test-owner-values/mining-pool.json`.                                  |
 | Protocol           | Chain node                | `PROTOCOL_RPC_URL` closed port; reads refuse (`rail.crypto`).                                                                                                               |
 
 Not started: DEX. A start with a new TEST chain empties the Indexer's rows first (a new chain begins at block 0; old rows halt it, `indexer.halted`).

@@ -19,10 +19,6 @@ describe('feature registry (UI-SPEC 3.4)', () => {
     for (const feature of features) expect(['live', 'blocked'], feature.id).toContain(feature.status);
     for (const feature of features.filter((row) => row.paths.length > 0)) expect(feature.status === 'hidden', feature.id).toBe(false);
   });
-  // Catches: a quant room added to public.ts without its path in the quant row, so the beta opens it while algo trading is off; the route table and the registry are separate lists and no type ties them.
-  it('keeps a shared backtest link off with the rest of algo trading (issue 15059)', () => {
-    expect(blockedFeatureFor('/quant/share/abc123')?.id).toBe('quant');
-  });
   it('keeps the old dead ends and the live rooms reachable, never hidden', () => {
     for (const path of [
       '/uc/recharge',
@@ -35,9 +31,7 @@ describe('feature registry (UI-SPEC 3.4)', () => {
       '/p2p',
       '/pay/merchant',
       '/identbusiness',
-      '/academy/intro',
       '/notice/42',
-      '/partner',
       '/home',
       '/money',
       '/money/activity',

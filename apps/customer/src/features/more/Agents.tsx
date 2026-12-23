@@ -17,7 +17,7 @@ import { FailureNote, KitRead as Read, ScrollTable, Section } from './volt-parts
 import { Details, Limit } from './catalogue-parts';
 import { useKitAction as useAction } from './volt-action';
 import { presentActionFailure } from './action-state';
-import { agentRefusal, coachReasonWords, MyAgents, refusalKeyWords } from './AgentsCatalogue';
+import { agentRefusal, MyAgents, refusalKeyWords } from './AgentsCatalogue';
 import { AgentsHome } from './agents-room/AgentsHome';
 import { MadeAgents, SharedAgents } from './agents-room/MadeAgents';
 import { NavigatorOnChain } from './NavigatorOnChain';
@@ -45,7 +45,6 @@ import {
 import { AGENTS_AGENT_GET } from '@intafaced/contracts/agents-agent-procedures';
 import { AGENTS_LOG_MINE } from '@intafaced/contracts/agents-log-procedures';
 import { AGENTS_USAGE_CURRENT } from '@intafaced/contracts/agents-usage-procedures';
-import { AGENTS_COACH_SESSION } from '@intafaced/contracts/agents-coach-procedures';
 import { AGENTS_NAVIGATOR_ASK } from '@intafaced/contracts/agents-navigator-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { routeSchema, definition, sessionSchema, actionSchema, runCompleteSchema } from '@intafaced/contracts/customer-more-agents';
@@ -106,8 +105,6 @@ export function AgentsSections({ tab, onTab: setTab }: { tab: AgentTab; onTab: (
       provenance: ResearchProvenanceShape | null;
     } | null>(null),
     [limit, setLimit] = useState(50),
-    [coachAsk, setCoachAsk] = useState(''),
-    [coachQuery, setCoachQuery] = useState(''),
     [inspection, setInspection] = useState<Inspection | null>(() => readInspection(userId)),
     [sessionFilter, setSessionFilter] = useState(''),
     [estimating, setEstimating] = useState(false),
@@ -240,8 +237,7 @@ export function AgentsSections({ tab, onTab: setTab }: { tab: AgentTab; onTab: (
           ? api.call(AGENTS_SESSION_DETAIL, { sessionId: selectedSession.id }, { signal })
           : Promise.resolve({ ok: true as const, data: null }),
       `agent-inspect-detail:${userId}:${selectedSession?.id}`,
-    ),
-    coach = useResource((signal) => api.call(AGENTS_COACH_SESSION, { ask: coachQuery }, { signal }), `coach:${userId}:${coachQuery}`);
+    );
   const storedSelection = stored.resource.status === 'ready' ? stored.resource.data : undefined;
   const newestSession = log.resource.status === 'ready' ? log.resource.data[0] : undefined;
   if (!selectedSession && stored.resource.status !== 'loading' && !storedSelection && newestSession)
@@ -972,52 +968,6 @@ export function AgentsSections({ tab, onTab: setTab }: { tab: AgentTab; onTab: (
         <NavigatorOnChain />
       ) : tab === 'Usage' ? (
         <AgentsUsage />
-      ) : tab === 'Coach' ? (
-        <Section className="lt-region" title={copyText('agents.curriculum.coach')}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setCoachQuery(coachAsk);
-            }}
-          >
-            <Field
-              label={copyText('agents.learning.question')}
-              value={coachAsk}
-              onChange={(e) => setCoachAsk(e.target.value)}
-              maxLength={2000}
-            />
-            <Button type="submit" tone="secondary">
-              <Text k="agents.find.grounded.lessons" />
-            </Button>
-          </form>
-          <Read resource={coach.resource} retry={coach.reload}>
-            {(c) =>
-              c.status === 'refuse' ? (
-                <p role="status">
-                  <Text k="agents.the.coach.cannot.ground.this.request" />
-                  {coachReasonWords(c.reason)}
-                  <Text k="agents.nothing.was.generated" />
-                </p>
-              ) : (
-                <>
-                  <p>
-                    {c.citedCount}
-                    <Text k="agents.curriculum.citations" />
-                  </p>
-                  <ul>
-                    {c.citations.map((r) => (
-                      <li key={r.slug}>
-                        <a className="lt-link" href={`/academy/${encodeURIComponent(r.slug)}`}>
-                          {r.title}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )
-            }
-          </Read>
-        </Section>
       ) : (
         <Section className="lt-region" title={copyText('agents.product.agent.boundaries')}>
           <Details

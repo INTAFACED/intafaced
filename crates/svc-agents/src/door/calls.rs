@@ -74,53 +74,6 @@ pub const CALLS: [Call; 199] = [
         has_input: true,
     },
     Call {
-        path: "coach.policy",
-        kind: Kind::Query,
-        access: Access::Public,
-        pre: Pre::None,
-        post: Post {
-            key: false,
-            sub_account: false,
-            lacks_identity_write: false,
-        },
-        slice: Slice::Advisors,
-        has_input: false,
-    },
-    Call {
-        path: "coach.runSession",
-        kind: Kind::Mutation,
-        access: Access::Scope(Scoped {
-            scope: "agents:read",
-            person: true,
-            module: true,
-        }),
-        pre: Pre::CoachRun,
-        post: Post {
-            key: false,
-            sub_account: false,
-            lacks_identity_write: false,
-        },
-        slice: Slice::Advisors,
-        has_input: true,
-    },
-    Call {
-        path: "coach.session",
-        kind: Kind::Query,
-        access: Access::Scope(Scoped {
-            scope: "agents:read",
-            person: false,
-            module: true,
-        }),
-        pre: Pre::None,
-        post: Post {
-            key: false,
-            sub_account: false,
-            lacks_identity_write: false,
-        },
-        slice: Slice::Advisors,
-        has_input: true,
-    },
-    Call {
         path: "copyIntel.buildStats",
         kind: Kind::Query,
         access: Access::Scope(Scoped {

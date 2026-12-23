@@ -4,12 +4,11 @@ use service_kit::schema::Value;
 use service_kit::trpc::TrpcError;
 
 use super::Advisors;
-use super::coach_run::{CoachAsk, JournalAsk, PgRunStore, run_coach_answer, run_coach_journal};
+use super::coach_run::{JournalAsk, PgRunStore, run_coach_journal};
 use super::drafts::{
     GrowthAsk, InstallAsk, LaunchAsk, ScreeningAsk, draft_screening, growth_propose, launch_assess,
     marketplace_install, refuse_kyc_review,
 };
-use super::grounding::{SessionAsk, policy, rule, session_output};
 use super::portfolio::{Plan, Target, plan_rebalance, read_own_holdings, result_json};
 use crate::db::Store;
 use crate::door::Ctx;
@@ -50,20 +49,6 @@ pub fn handle(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Option<Json>, TrpcError> {
     let user = ctx.principal.map_or("", |p| p.user_id.as_str());
     let a = d.advisors;
     let answer = match ctx.call.path {
-        "coach.policy" => policy(),
-        "coach.session" => {
-            let grounding = a.curriculum.load().map_err(thrown)?;
-            session_output(&rule(
-                &grounding,
-                &SessionAsk {
-                    ask: text(input, "ask"),
-                    requested_slug: text(input, "requestedSlug"),
-                    include_positions: flag(input, "includePositions"),
-                    as_advice: flag(input, "asAdvice"),
-                },
-            ))
-        }
-        "coach.runSession" => coach_run(ctx, d, user).map_err(to_trpc)?,
         "coach.journal" => coach_journal(ctx, d, user).map_err(to_trpc)?,
         "launch.assess" => launch_assess(&LaunchAsk {
             deployer: text(input, "deployer"),
@@ -108,32 +93,6 @@ pub fn handle(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Option<Json>, TrpcError> {
         }
     };
     Ok(Some(answer))
-}
-
-fn coach_run(ctx: &Ctx<'_>, d: &Deps<'_>, user: &str) -> Result<Json, RunError> {
-    let pool = d.store.pool()?;
-    let x = Rt {
-        rt: d.rt,
-        pool,
-        gateway: &d.gateway.gateway,
-        m: d.m,
-        now: ctx.now,
-    };
-    let grounding = d.advisors.curriculum.load().map_err(RunError::Other)?;
-    let input = &ctx.input;
-    let result = run_coach_answer(
-        &x,
-        &PgRunStore(pool),
-        &grounding,
-        &CoachAsk {
-            user_id: user,
-            request_id: text(input, "requestId").unwrap_or_default(),
-            question: text(input, "question").unwrap_or_default(),
-            lesson_slug: text(input, "lessonSlug").filter(|s| !s.is_empty()),
-        },
-        ctx.now,
-    )?;
-    Ok(result.to_json())
 }
 
 fn coach_journal(ctx: &Ctx<'_>, d: &Deps<'_>, user: &str) -> Result<Json, RunError> {

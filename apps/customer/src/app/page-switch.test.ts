@@ -6,8 +6,8 @@ import { rooms, searchRooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import { allServices, visibleSections } from '../features/more/screen/tiles';
 
-const MINING = ['/mining', '/mining/workers', '/mining/rewards', '/mining/status'];
-const row = features.find((feature) => feature.id === 'mining')!;
+const AGENTS = ['/agents', '/agents/new', '/agents/connect'];
+const row = features.find((feature) => feature.id === 'agents')!;
 const setSwitch = (status: FeatureStatus) => void ((row as { status: FeatureStatus }).status = status);
 const pathOf = (href: string) => href.split(/[?#]/)[0]!;
 
@@ -15,7 +15,7 @@ function placesShowing(path: string): string[] {
   const menus = appMenuLinks().map((href) => `menus ${href}`);
   const more = visibleSections().flatMap(({ tiles }) => tiles.map((tile) => `More ${tile.href}`));
   const services = allServices().flatMap((group) => group.rooms.map((room) => `All services ${room.path}`));
-  const search = searchRooms('mining', 'Personal', 'en').map((room) => `search ${room.path}`);
+  const search = searchRooms('agents', 'Personal', 'en').map((room) => `search ${room.path}`);
   return [...menus, ...more, ...services, ...search].filter((place) => {
     const href = place.split(' ').at(-1)!;
     return pathOf(href) === path || pathOf(href).startsWith(`${path}/`);
@@ -23,56 +23,45 @@ function placesShowing(path: string): string[] {
 }
 
 afterEach(() => {
-  setSwitch('blocked');
+  setSwitch('live');
   vi.unstubAllGlobals();
   setBetaAccess({});
 });
 
 describe("a page's switch on the beta (#13217)", () => {
-  it('Mining has its own row, switched off, naming why its main action cannot finish', () => {
-    expect(row).toMatchObject({ id: 'mining', status: 'blocked', tab: 'more' });
-    expect(row.reason).toMatch(/connecting a rig to the pool/);
-    for (const path of MINING)
-      expect(
-        features.filter((feature) => feature.paths.some((p) => p === path)).map((f) => f.id),
-        path,
-      ).toEqual(['mining']);
-    expect(Object.values(APP_LINKS).join(' ')).not.toMatch(/mining/i);
-  });
-
-  it('off: the beta leaves Mining out of every menu, More, search and link, and its address goes Home', () => {
+  it('off: the beta leaves Agents out of every menu, More, search and link, and its address goes Home', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
-    for (const path of ['/mining', '/mining/workers', '/mining/status']) expect(betaScreens.rooms, path).toContain(path);
-    for (const path of MINING) {
+    setSwitch('blocked');
+    for (const path of AGENTS) expect(betaScreens.rooms, path).toContain(path);
+    for (const path of AGENTS) {
       expect(betaHidden(path), path).toBe(true);
       expect(betaAddressRedirect(path), path).toBe('/home');
     }
-    expect(placesShowing('/mining')).toEqual([]);
+    expect(placesShowing('/agents')).toEqual([]);
     expect(betaAddressRedirect('/home')).toBeUndefined();
     expect(betaAddressRedirect('/more')).toBeUndefined();
-    expect(betaAddressRedirect('/rulebook')).toBeUndefined();
   });
 
-  it('on: the same switch brings Mining back to More, search and its address', () => {
+  it('on: the same switch brings Agents back to More, search and its address', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     setSwitch('live');
-    for (const path of ['/mining', '/mining/workers', '/mining/status']) {
+    for (const path of AGENTS) {
       expect(betaHidden(path), path).toBe(false);
       expect(betaAddressRedirect(path), path).toBeUndefined();
     }
-    expect(placesShowing('/mining')).toEqual(expect.arrayContaining(['More /mining', 'All services /mining', 'search /mining']));
+    expect(placesShowing('/agents')).toEqual(expect.arrayContaining(['More /agents', 'All services /agents', 'search /agents']));
     setSwitch('blocked');
-    expect(placesShowing('/mining')).toEqual([]);
+    expect(placesShowing('/agents')).toEqual([]);
   });
 
-  it('every build but the beta shows Mining and redirects nothing, switch on or off', () => {
+  it('every build but the beta shows Agents and redirects nothing, switch on or off', () => {
     for (const status of ['blocked', 'live'] as const) {
       setSwitch(status);
-      for (const path of MINING) {
+      for (const path of AGENTS) {
         expect(betaHidden(path), path).toBe(false);
         expect(betaAddressRedirect(path), path).toBeUndefined();
       }
-      expect(placesShowing('/mining')).toContain('More /mining');
+      expect(placesShowing('/agents')).toContain('More /agents');
     }
   });
 

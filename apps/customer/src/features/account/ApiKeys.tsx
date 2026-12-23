@@ -38,7 +38,6 @@ import { dayDate } from '../../shared/time';
 import { ApiKeysLimits } from './ApiKeysLimits';
 import { ApiKeysUsage } from './ApiKeysUsage';
 import { ApiKeysDesk } from './ApiKeysDesk';
-import { IDENTITY_DEVELOPER_SANDBOXES_LIST } from '@intafaced/contracts/identity-developer-sandboxes-procedures';
 
 export function KeySafety() {
   const { t } = copy.useCopy();
@@ -110,59 +109,14 @@ function CanDoPanel() {
   );
 }
 
-/** What the sandbox block says about its address, or null while there is none to show: then the block is left out. */
-function useSandboxAddress(): ReactNode {
-  const { t } = copy.useCopy();
-  const { api, userId } = useSession();
-  const { resource } = useResource(
-    (signal) => api.call(IDENTITY_DEVELOPER_SANDBOXES_LIST, undefined, { signal }),
-    `developer-sandboxes:${userId}`,
-  );
-  if (resource.status === 'failed') return t('sandboxAddressFailed');
-  if (resource.status !== 'ready' || !resource.data.baseUrl) return null;
-  return (
-    <code lang="und" data-testid="api-keys__sandbox-address">
-      {new URL(resource.data.baseUrl).host}
-    </code>
-  );
-}
-
-function SandboxPanel({ address }: { address: ReactNode }) {
-  const { t } = copy.useCopy();
-  return (
-    <Panel surface="ledger" title={t('sandboxTitle')} headingId="api-keys-sandbox">
-      <Rows>
-        <li>
-          <Row lead={<Icon name="globe" small />} name={t('sandboxAddress')} sub={address} href="/developers/sandbox" chevron />
-        </li>
-        <li>
-          <Row lead={<Icon name="pulse" small />} name={t('sandboxMoney')} sub={t('sandboxMoneyWhat')} />
-        </li>
-        <li>
-          <Row
-            lead={<Icon name="code" small />}
-            name={t('sandboxGuide')}
-            sub={t('sandboxGuideWhat')}
-            href="/developers/reference"
-            chevron
-          />
-        </li>
-      </Rows>
-    </Panel>
-  );
-}
-
-/** Beside an empty key list: what a key can do, and the sandbox to try one in. */
+/** Beside an empty key list: what a key can do. */
 export function FirstKeyPanels({ desk = false }: { desk?: boolean }) {
-  const address = useSandboxAddress();
-  const panels = (
-    <>
+  if (!desk) return <CanDoPanel />;
+  return (
+    <PaneRow cols="minmax(0, 1fr)">
       <CanDoPanel />
-      {address !== null && <SandboxPanel address={address} />}
-    </>
+    </PaneRow>
   );
-  if (!desk) return panels;
-  return <PaneRow cols={address === null ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) minmax(0, 1fr)'}>{panels}</PaneRow>;
 }
 
 export function ConnectedApps() {

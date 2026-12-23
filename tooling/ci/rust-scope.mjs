@@ -46,7 +46,7 @@ export function scopeArgs(scope, graph) {
   return names.flatMap((n) => ['-p', n]);
 }
 
-export const SPLIT = ['svc-bank', 'svc-ledger', 'svc-agents', 'svc-academy'];
+export const SPLIT = ['svc-bank', 'svc-ledger', 'svc-agents'];
 export const SHARDS = { 'svc-bank': 3, 'svc-ledger': 4, 'svc-agents': 2 };
 export const PARTS = [...SPLIT, 'rest'];
 export const CI_PARTS = [...SPLIT.flatMap((c) => (SHARDS[c] ? Array.from({ length: SHARDS[c] }, (_, i) => `${c}-${i + 1}`) : [c])), 'rest'];

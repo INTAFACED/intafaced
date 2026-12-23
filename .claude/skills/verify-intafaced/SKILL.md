@@ -20,7 +20,6 @@ pnpm local:stack verify stop                       # always at the end, after a 
 
 Before you trust what you saw:
 
-- **Port 3999 is shared** by every slot. Drive a mining-pool step only when `doctor` says `other slots up: none`.
 - **The database keeps what earlier runs wrote.** A test file marked `// Stack: fresh` needs a new `LOCAL_STACK_STATE` on every command from launch to stop (`docs/LOCAL-TEST-STACK.md`).
 - **Read `summary.md` in the run's folder** (`.verify/runs/`), above all "What the harness said", before you trust a step that reads a market. A picture shows only the visible part of a page. What a step proves is its test's assertions.
 - **If a step can't run,** say which command failed and what was missing. Never count it as proven by another step.

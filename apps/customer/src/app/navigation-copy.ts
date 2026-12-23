@@ -6,7 +6,6 @@ import { tradeCopy } from './rooms/trade';
 import { payCopy } from './rooms/pay';
 import { moreCopy } from './rooms/more';
 import { personCopy } from './rooms/person';
-import { teamCopy } from './rooms/team';
 import { web3Copy } from './rooms/web3';
 
 const sharedNavigationCopy = {

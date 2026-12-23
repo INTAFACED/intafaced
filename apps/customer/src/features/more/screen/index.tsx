@@ -6,16 +6,15 @@ import { defaultDeskPair, doorLabel, markMenuSpotNavigation, roomTitle } from '.
 import { usePreferences } from '../../../shared/preferences';
 import { useProduct } from '../../../shared/product';
 import { allServices, sectionId, visibleSections, type ServiceGroupId } from './tiles';
-import { ROOM_STATES, type RoomState } from './room-state';
 import { MoreDesk } from './MoreDesk';
 
 export default function MoreScreen(_props: ScreenProps) {
-  return useProduct() === 'desktop' ? <MoreDesk states={ROOM_STATES} /> : <MoreHub states={ROOM_STATES} />;
+  return useProduct() === 'desktop' ? <MoreDesk /> : <MoreHub />;
 }
 
 const DEFAULT_SPOT_HREF = `/trade/spot/${defaultDeskPair}`;
 
-function MoreHub({ states }: { states: Record<string, RoomState> }) {
+function MoreHub() {
   const { t } = moreCopy.useCopy();
   const { language } = usePreferences();
   const groupLabel = (id: ServiceGroupId) => (id === 'Account' || id === 'Web3' || id === 'Information' ? t(id) : doorLabel(id, language));
@@ -50,7 +49,6 @@ function MoreHub({ states }: { states: Record<string, RoomState> }) {
                           <span data-testid="more-tile__line" className="lt-hint">
                             {line && t(line)}
                           </span>
-                          {states[id] && <RoomStateLine state={states[id]} />}
                         </span>
                       </a>
                     </li>
@@ -86,14 +84,5 @@ function MoreHub({ states }: { states: Record<string, RoomState> }) {
         </div>
       }
     />
-  );
-}
-
-function RoomStateLine({ state }: { state: RoomState }) {
-  const { t } = moreCopy.useCopy();
-  return (
-    <span data-testid="more-tile__state" className="lt-hint" data-state="parked" data-blocker={state.blocker}>
-      {t(`Room parked ${state.blocker}`)}
-    </span>
   );
 }

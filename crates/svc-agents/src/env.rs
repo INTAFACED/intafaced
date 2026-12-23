@@ -321,7 +321,7 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<AgentsEnv, EnvError> {
         json: early,
     };
     o.url("LEDGER_URL");
-    for k in ["IDENTITY_URL", "ACADEMY_URL", "SUPPORT_URL", "TRADE_URL"] {
+    for k in ["IDENTITY_URL", "SUPPORT_URL", "TRADE_URL"] {
         o.blank_url(k);
     }
     o.blank_string("PORTFOLIO_QUOTE_ASSET", true, Some(32));

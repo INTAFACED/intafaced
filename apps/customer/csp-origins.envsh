@@ -6,24 +6,15 @@
 # uses. Origins are checked against a strict pattern, so a typo or a value with
 # `;` cannot widen or break the policy; a bad value stops the container.
 #
-#   CUSTOMER_LIVEKIT_ORIGIN  Academy live-session media server, e.g.
-#                            wss://lk.example.com (https://, or a bare host, also
-#                            work). Both the wss and https forms are allowed:
-#                            the SDK opens a websocket and, for LiveKit Cloud
-#                            hosts, fetches https://<host>/settings/regions or an
-#                            https validate call after a failed connect.
-#   CUSTOMER_STORAGE_ORIGIN  Origin that serves presigned recorded-video URLs
-#                            (the origin of ACADEMY_VIDEO_S3_ENDPOINT), e.g.
+#   CUSTOMER_STORAGE_ORIGIN  Origin that serves presigned video URLs, e.g.
 #                            https://s3.eu-west-1.amazonaws.com.
 #   CUSTOMER_MEDIA_ORIGINS   Any further https origins for <video>/<audio>,
 #                            space separated.
-#   CUSTOMER_SANDBOX_API_ORIGIN  The developer sandbox's API address (the
-#                            origin of IDENTITY_SANDBOX_BASE_URL), e.g.
-#                            https://sandbox-api.example.com. The API explorer
-#                            (/developers/explorer) sends a sandbox key's request
-#                            there; one exact https origin, no wildcard.
+#   CUSTOMER_SANDBOX_API_ORIGIN  A further API address the browser may call,
+#                            e.g. https://sandbox-api.example.com; one exact
+#                            https origin, no wildcard.
 #
-# All four default to empty: connect-src is then 'self' only (the /api and /ws
+# All three default to empty: connect-src is then 'self' only (the /api and /ws
 # paths, ws included) and media-src is 'self' blob:.
 customer_csp_origins() {
   set -f
@@ -49,32 +40,6 @@ customer_csp_origins() {
     fi
     csp_media="$csp_media $origin"
   done
-
-  if [ -n "${CUSTOMER_LIVEKIT_ORIGIN:-}" ]; then
-    case "$CUSTOMER_LIVEKIT_ORIGIN" in
-      *[!A-Za-z0-9.:/-]*)
-        echo "customer csp: CUSTOMER_LIVEKIT_ORIGIN contains a character that is not allowed in an origin (newline, space, ';', '*' ...)" >&2
-        exit 1
-        ;;
-    esac
-    case "$CUSTOMER_LIVEKIT_ORIGIN" in
-      wss://*) host="${CUSTOMER_LIVEKIT_ORIGIN#wss://}"; secure=1 ;;
-      https://*) host="${CUSTOMER_LIVEKIT_ORIGIN#https://}"; secure=1 ;;
-      ws://*) host="${CUSTOMER_LIVEKIT_ORIGIN#ws://}"; secure=0 ;;
-      http://*) host="${CUSTOMER_LIVEKIT_ORIGIN#http://}"; secure=0 ;;
-      *://*) host=""; secure=1 ;;
-      *) host="$CUSTOMER_LIVEKIT_ORIGIN"; secure=1 ;;
-    esac
-    if ! printf '%s' "$host" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$'; then
-      echo "customer csp: '$CUSTOMER_LIVEKIT_ORIGIN' is not a host like wss://lk.example.com (CUSTOMER_LIVEKIT_ORIGIN)" >&2
-      exit 1
-    fi
-    if [ "$secure" = 1 ]; then
-      csp_connect="$csp_connect wss://$host https://$host"
-    else
-      csp_connect="$csp_connect ws://$host http://$host"
-    fi
-  fi
 
   if [ -n "${CUSTOMER_SANDBOX_API_ORIGIN:-}" ]; then
     case "$CUSTOMER_SANDBOX_API_ORIGIN" in

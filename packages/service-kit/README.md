@@ -48,7 +48,7 @@ Tests:
 import { edgeCallers, expectRefusal, useServiceDb } from '@intafaced/service-kit/testing';
 
 const db = useServiceDb({ service: 'academy', from: import.meta.url }); // migrations, truncate, drop
-const callers = edgeCallers({ serviceName: 'svc-academy', scopes: ['academy:read'] });
+const callers = edgeCallers({ serviceName: 'svc-support', scopes: ['support:read'] });
 router.createCaller(callers.signed()); // or callers.anonymous(), callers.forged()
 await expectRefusal(call, 'academy.grade_report_cap_unset', 'PRECONDITION_FAILED');
 ```
@@ -56,7 +56,7 @@ await expectRefusal(call, 'academy.grade_report_cap_unset', 'PRECONDITION_FAILED
 ## The scaffold
 
 ```
-pnpm --filter @intafaced/service-kit slice:new -- --service svc-academy --name grade-reports \
+pnpm --filter @intafaced/service-kit slice:new -- --service svc-support --name ticket-reports \
   --dir curriculum --slice AC-assignments-04 [--area academy] [--scope academy] [--dry-run]
 ```
 

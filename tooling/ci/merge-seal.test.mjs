@@ -226,7 +226,7 @@ test('main moved: only the same file holds a change, and for money, sign-in and 
     'crates/svc-bank/src/loans/a.rs': 'crates/svc-bank/src/cards/b.rs',
   };
   for (const [ours, theirs] of Object.entries(care)) assert.equal(await judged([ours], main(theirs)), 'fail', ours);
-  for (const ours of ['services/svc-academy/src/a.ts', 'apps/customer/src/features/markets/a.tsx']) {
+  for (const ours of ['services/svc-support/src/a.ts', 'apps/customer/src/features/markets/a.tsx']) {
     assert.equal(await judged([ours], main(ours.replace(/[^/]+$/, 'b.ts'))), 'pass', `beside ${ours}`);
     assert.equal(await judged([ours], main(ours)), 'fail', `${ours} itself`);
   }
