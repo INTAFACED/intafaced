@@ -316,6 +316,10 @@ describe('an entry with its stop and target', () => {
     expect(f((await positionOf(w, ann))!.size)).toBe('0.04');
     await send(w, ann, { kind: 'cancel_order', symbol: BTC, clientOrderKey: first.orders[0]!.clientOrderKey });
     expect(await exits()).toHaveLength(0);
+    const ended = (await w.venue.orderHistory(ann.account)).value
+      .filter(({ order: o }) => o.reduceOnly)
+      .map(({ order: o }) => o.cancelReason);
+    expect(ended).toEqual(['entry_ended', 'entry_ended']);
     await part();
     expect((await exits()).map((o) => o.waitsForEntry)).toEqual([true, true]);
     w.trade('BTC', { px: '99500', sz: '0.06', takerSide: 'sell' });
