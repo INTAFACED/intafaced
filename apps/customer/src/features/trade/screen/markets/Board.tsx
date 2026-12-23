@@ -16,6 +16,8 @@ import {
   baseName,
   bitcoinFirst,
   byVolume,
+  coinPageOf,
+  coinTarget,
   displayName,
   entryTarget,
   fundingText,
@@ -92,7 +94,7 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
                       </span>
                     ) : undefined
                   }
-                  href={entryTarget(entry, mode, isHiddenPath, signedIn) ?? undefined}
+                  href={coinTarget(entry, mode, isHiddenPath, signedIn) ?? undefined}
                 />
               );
             })}
@@ -126,10 +128,7 @@ function FeaturedMarket({
   const pair = displayName(hero);
   const base = baseName(hero);
   const target = entryTarget(hero, mode, isHiddenPath, signedIn);
-  const details =
-    signedIn && !isPerp(hero) && market.venue && !isHiddenPath('/coin/:asset') && (market.quote === 'USDC' || market.quote === 'USDT')
-      ? '/coin/' + encodeURIComponent(market.base) + '?quote=' + encodeURIComponent(market.quote)
-      : null;
+  const details = !signedIn || (!isPerp(hero) && market.venue) ? coinPageOf(hero, isHiddenPath) : null;
   const identity = (
     <>
       <Coin asset={market.base} large />

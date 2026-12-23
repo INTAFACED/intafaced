@@ -444,9 +444,9 @@ function SearchData({
       dollar: fromVenue ? VENUE_DOLLAR : null,
       nameOf: (coin) => assetName(coin, names),
       deskOf: (symbol, perp) => (perp ? `${DESK_PATH}/${encodeURIComponent(symbol)}` : `/trade/spot/${symbol.replace('/', '-')}`),
-      pageOf: (base, onlyDesk) => (signedIn ? null : onlyDesk) ?? coinHref(base, signedIn),
+      pageOf: coinHref,
     });
-  }, [markets, perps, catalogue.tickers, facts, favorites, fromVenue, language, signedIn]);
+  }, [markets, perps, catalogue.tickers, facts, favorites, fromVenue, language]);
   const ask = useMemo(
     () => (desktop && index && !props.query.trim().startsWith('/') ? readAsk(props.query, index.coins) : null),
     [desktop, index, props.query],

@@ -880,6 +880,7 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
     door: 'Home',
     area: 'money',
     hidden: true,
+    open: true,
     screen: 'coin',
   },
   { path: '/portfolio', title: 'Holdings', description: 'Your assets in one ledger', door: 'Money', area: 'money', alias: '/money' },

@@ -220,6 +220,7 @@ export function App() {
   const needsSession =
     room &&
     !visitorHome &&
+    !(room.open && !restoreFailed) &&
     ['home', 'money', 'pay', 'more', 'person'].includes(room.area) &&
     path !== '/pay/checkout' &&
     !isAcademyPath(path);
