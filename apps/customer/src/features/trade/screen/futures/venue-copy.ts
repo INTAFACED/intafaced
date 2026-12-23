@@ -277,7 +277,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'No firm stop named': 'No stop to count on for {symbols}',
   'Late stop on': 'liquidation comes before the stop on {symbols}',
   'Limit stop on': 'a fast move can pass the limit stop on {symbols}',
-  'Unsure stop on': 'not known if the stop on {symbols} comes before liquidation',
+  'Unsure stop on': 'not known if liquidation comes before the stop on {symbols}',
   'No target on': 'no target on {symbols}',
   'No contract': 'No futures contract is listed',
   'Markets unread degraded':
