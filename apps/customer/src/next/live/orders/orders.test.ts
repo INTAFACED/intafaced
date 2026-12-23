@@ -719,6 +719,23 @@ describe('the stop its owner asked for', () => {
     expect(preview.ifStop).toBeNull();
   });
 
+  it('is refused where the exchange itself would close the trade before it, whatever our own sum says', async () => {
+    const w = world();
+    const end = (value: string) =>
+      void (w.venue.preview = vi.fn(async () => ({
+        ok: true,
+        data: { venueId: 'sim', value: { perpetual: { liquidationPrice: { known: true, value } } }, asOf: new Date().toISOString() },
+      })) as never);
+    end('2950');
+    expect(await w.tab().review(buy())).toMatchObject({
+      refused: 'next.stop_past_liquidation',
+      words: 'The exchange would close this trade near 2,950, before your stop is reached.',
+    });
+    end('2850');
+    expect((await reviewed(w.tab())).preview.liquidation.after).toBe('2850');
+    expect(w.state.submits).toBe(0);
+  });
+
   it('says what the whole position makes at a stop that moves, with the fees in and out', async () => {
     const w = world();
     const tab = w.tab();
