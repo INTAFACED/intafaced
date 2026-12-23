@@ -127,7 +127,7 @@ function OneNotice({ id }: { id: string }) {
 export function NoticesPart({ id, headingRef }: { id?: string; headingRef?: Ref<HTMLHeadingElement> }) {
   const { t } = noticeFeedCopy.useCopy();
   return (
-    <Panel title={t('title')} headingId="status-notices" headingRef={headingRef} testId="status-notices">
+    <Panel title={t('title')} headingId="status-notices" headingRef={headingRef} id="notices" testId="status-notices">
       {id === undefined ? (
         <>
           <NoticeFeed />

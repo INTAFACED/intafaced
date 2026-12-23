@@ -8,7 +8,6 @@ import {
   Note,
   Notice,
   Panel,
-  PFoot,
   ActionBar,
   Row,
   Rows,
@@ -83,11 +82,13 @@ export function StatusHero({
   maintenance,
   notices,
   onBadge,
+  onEmails,
 }: {
   load: Loadable<StatusPage>;
   maintenance: Loadable<MaintenanceWindow[]>;
   notices: Loadable<readonly unknown[]>;
   onBadge: (() => void) | null;
+  onEmails: (() => void) | null;
 }) {
   const copy = statusCopy.useCopy();
   if (load.status === 'loading') return <Skel rows={2} label={copy.t('componentsLoading')} />;
@@ -109,7 +110,7 @@ export function StatusHero({
       </div>
     );
   const page = load.data;
-  const none = page.overall === 'none_defined';
+  const overall = page.overall === 'none_defined' ? null : page.overall;
   const open = page.incidents.filter((i) => i.resolvedAt === null).length;
   const up = platformDaysUp(page.components);
   const days = page.settings.uptimeDays;
@@ -117,41 +118,35 @@ export function StatusHero({
     <section
       className="app-panel app-moneyhero app-feehero app-statushero"
       aria-label={copy.t('heroLabel')}
-      data-testid={none ? undefined : 'status-overall'}
-      data-state={none ? undefined : page.overall}
+      data-testid={overall ? 'status-overall' : undefined}
+      data-state={overall ?? undefined}
     >
-      <div>
-        <div className="app-balance__label">
-          <span className="app-label app-t2">{copy.t('heroLabel')}</span>
+      {overall ? (
+        <div>
+          <div className="app-balance__label">
+            <span className="app-label app-t2">{copy.t('heroLabel')}</span>
+          </div>
+          <BigState icon={OVERALL_ICON[overall]} title={copy.t(`overall_${overall}` as const)} />
+          <div className="app-balance__change">
+            <span className="app-balance__when">
+              <time dateTime={page.asOf} data-testid="status-asof">
+                {`${copy.t('pageAsOf')} ${whenUtc(page.asOf)}`}
+              </time>
+              {overall === 'no_data' && <> · {copy.t('overall_no_data_body')}</>}
+            </span>
+          </div>
         </div>
-        {page.overall === 'none_defined' ? (
-          <BigState icon="pulse" title={copy.t('notMeasured')} />
-        ) : (
-          <BigState icon={OVERALL_ICON[page.overall]} title={copy.t(`overall_${page.overall}` as const)} />
-        )}
-        <div className="app-balance__change">
-          <span className="app-balance__when">
-            {none ? (
-              copy.t('noneWhen')
-            ) : (
-              <>
-                <time dateTime={page.asOf} data-testid="status-asof">
-                  {`${copy.t('pageAsOf')} ${whenUtc(page.asOf)}`}
-                </time>
-                {page.overall === 'no_data' && <> · {copy.t('overall_no_data_body')}</>}
-              </>
+      ) : null}
+      {overall ? (
+        <div className="app-feehero__where">
+          <BentoGrid cols={days === null ? 3 : 4} label={copy.t('figuresLabel')}>
+            {days === null ? null : (
+              <BentoTile
+                label={copy.t('figUp', { days: String(days) })}
+                value={up.read === 0 ? copy.t('upNone') : copy.t('upDays', { up: String(up.up), days: String(up.read) })}
+                trend={up.read > 0 && up.up === up.read ? 'gain' : undefined}
+              />
             )}
-          </span>
-        </div>
-      </div>
-      <div className="app-feehero__where">
-        {none ? null : (
-          <BentoGrid cols={4} label={copy.t('figuresLabel')}>
-            <BentoTile
-              label={days === null ? copy.t('figUpUnset') : copy.t('figUp', { days: String(days) })}
-              value={days === null || up.read === 0 ? copy.t('upUnset') : copy.t('upDays', { up: String(up.up), days: String(up.read) })}
-              trend={days !== null && up.read > 0 && up.up === up.read ? 'gain' : undefined}
-            />
             <BentoTile label={copy.t('figOpenIncidents')} value={String(open)} trend={open > 0 ? 'loss' : undefined} />
             <BentoTile label={copy.t('figNextMaintenance')} value={nextWindow(maintenance, copy.t)} />
             <BentoTile
@@ -159,13 +154,15 @@ export function StatusHero({
               value={notices.status === 'ready' ? String(notices.data.length) : notices.status === 'empty' ? '0' : copy.t('nextNotRead')}
             />
           </BentoGrid>
-        )}
-      </div>
+        </div>
+      ) : null}
       <div className="app-feehero__actions">
         <ActionBar
           label={copy.t('actions')}
           actions={[
-            { id: 'emails', label: copy.t('actEmails'), icon: 'mail', href: '#subscribe', onPress: () => jump('subscribe') },
+            ...(onEmails
+              ? [{ id: 'emails' as const, label: copy.t('actEmails'), icon: 'mail' as const, href: '#subscribe', onPress: onEmails }]
+              : []),
             { id: 'notices', label: copy.t('actNotices'), icon: 'bell', href: '#notices', onPress: () => jump('notices') },
             { id: 'feed', label: copy.t('actFeed'), icon: 'code', href: '/status?at=api', onPress: () => navigate('/status?at=api') },
             ...(onBadge ? [{ id: 'badge' as const, label: copy.t('actBadge'), icon: 'copy' as const, onPress: onBadge }] : []),
@@ -195,14 +192,16 @@ export function nextWindow(maintenance: Loadable<MaintenanceWindow[]>, t: T): st
 
 export function StatusComponents({ load }: { load: Loadable<StatusPage> }) {
   const copy = statusCopy.useCopy();
-  const ready = load.status === 'ready' && load.data.overall !== 'none_defined' ? load.data : null;
+  const ready = load.status === 'ready' ? load.data : null;
+  // Until the read says there are components, the verdict above shows the wait: a panel here would come and go.
+  if (load.status === 'loading' || ready?.overall === 'none_defined') return null;
   return (
     <Panel
       surface="ledger"
       title={copy.t('componentsTitle')}
       count={ready ? copy.t('componentsCount', { n: String(ready.components.length) }) : undefined}
       action={
-        ready ? (
+        ready && ready.settings.uptimeDays !== null ? (
           <OnlyOn on="desktop">
             <span className="app-label app-t3">{copy.t('componentsWhite')}</span>
           </OnlyOn>
@@ -211,15 +210,14 @@ export function StatusComponents({ load }: { load: Loadable<StatusPage> }) {
       headingId="status-components"
     >
       <div data-testid="status-components">
-        {load.status === 'loading' ? <Skel rows={3} label={copy.t('componentsLoading')} /> : null}
-        {load.status !== 'loading' && load.status !== 'ready' ? (
+        {ready === null ? (
           <Rows>
             <li>
               <Row lead={<Icon name="alert" small />} name={copy.t('componentsHidden')} sub={copy.t('componentsHiddenSub')} />
             </li>
           </Rows>
         ) : null}
-        {load.status === 'ready' ? <ComponentList page={load.data} /> : null}
+        {ready ? <ComponentList page={ready} /> : null}
       </div>
     </Panel>
   );
@@ -227,12 +225,6 @@ export function StatusComponents({ load }: { load: Loadable<StatusPage> }) {
 
 function ComponentList({ page }: { page: StatusPage }) {
   const copy = statusCopy.useCopy();
-  if (page.overall === 'none_defined')
-    return (
-      <div role="status" data-testid="status-components-none">
-        <Note name={copy.t('componentsNone')} />
-      </div>
-    );
   const grouped = groups(page.components);
   return (
     <>
@@ -246,11 +238,6 @@ function ComponentList({ page }: { page: StatusPage }) {
           </UptimeRows>
         </div>
       ))}
-      {page.settings.uptimeDays === null ? (
-        <PFoot>
-          <span data-testid="status-uptime-unset">{copy.t('uptimeUnset')}</span>
-        </PFoot>
-      ) : null}
     </>
   );
 }
