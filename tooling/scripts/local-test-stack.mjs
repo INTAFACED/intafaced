@@ -141,7 +141,6 @@ import identity, { confirmLocalFounderEmails } from './local-stack-services/iden
 import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from './local-test-retrust.mjs';
 import indexer from './local-stack-services/indexer.mjs';
 import ledger from './local-stack-services/ledger.mjs';
-import market from './local-stack-services/market.mjs';
 import matching from './local-stack-services/matching.mjs';
 import miningPool from './local-stack-services/mining-pool.mjs';
 import notify, { NOTIFY_EMPTY_NOTICES_DB, notifyNoticesOff, onEmptyNoticesDb } from './local-stack-services/notify.mjs';
@@ -257,7 +256,6 @@ const SCHEMAS = [
   'notify',
   'academy',
   'support',
-  'market',
   'quant',
   'tax',
   'mining_pool',
@@ -444,7 +442,6 @@ export const S2S_SERVICES = [
   'svc-edge',
   'svc-identity',
   'svc-ledger',
-  'svc-market',
   'svc-matching',
   'svc-mining-pool',
   'svc-notify',
@@ -784,7 +781,6 @@ const BACKEND_PKGS = [
   'svc-p2p',
   'svc-notify',
   'svc-support',
-  'svc-market',
   'svc-quant',
   'svc-mining-pool',
   'svc-ops',
@@ -1449,7 +1445,6 @@ const EDGE_UPSTREAMS = {
   NOTIFY_URL: 'notify',
   ACADEMY_URL: 'academy',
   SUPPORT_URL: 'support',
-  MARKET_URL: 'market',
   QUANT_URL: 'quant',
   TAX_URL: 'tax',
   MINING_POOL_URL: 'mining-pool',
@@ -1472,7 +1467,6 @@ const SERVICES = [
   academy,
   support,
   ops,
-  market,
   notify,
   agents,
   quant,

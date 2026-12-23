@@ -1066,7 +1066,7 @@ for (const [recipe, base] of [
 
 const TRADE_CALLERS = [
   { kind: 'bound', service: 'svc-trade' },
-  { kind: 'bound', service: 'svc-market' },
+  { kind: 'bound', service: 'svc-p2p' },
   { kind: 'legacy', claimed: 'svc-trade' },
   { kind: 'legacy', claimed: null },
   null,
@@ -1653,7 +1653,7 @@ TRADE_BODIES_4.push(
 const FEE_CALLERS = [
   { kind: 'bound', service: 'svc-trade' },
   { kind: 'bound', service: 'svc-agents' },
-  { kind: 'bound', service: 'svc-market' },
+  { kind: 'bound', service: 'svc-p2p' },
   { kind: 'legacy', claimed: 'svc-trade' },
   { kind: 'legacy', claimed: null },
   null,
@@ -2103,6 +2103,10 @@ const NO_SERVICE_POSTS = new Set([
   'futuresInsuranceTopup',
   'burn',
   'mintEmission',
+  'marketPurchase',
+  'marketPurchaseHold',
+  'marketPurchaseRefund',
+  'marketPurchaseRelease',
 ]);
 
 function recording(recipes, bodies, callers = CALLERS) {
