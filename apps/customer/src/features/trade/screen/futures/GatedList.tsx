@@ -1,7 +1,7 @@
 import type { VenueGatedContract, VenueUp } from '../../venue-api';
 import { VENUE_POLL_MS, VENUE_STATIC_POLL_MS } from '../../venue/poll';
 import { useAccountPollMs, useFreshAsOf, useVenueRead } from '../../venue/shared-read';
-import { ReadProblem, useAsOfText, useOwner, useVenueApi } from '../../venue/VenueKit';
+import { ReadProblem, useAsOfText, useTradingAddress, useVenueApi } from '../../venue/VenueKit';
 import { usePublicStep } from '../../venue/public-reads';
 import { futuresVenueCopy } from './venue-copy';
 import { deskName, serviceWords } from '../../venue/desk-name';
@@ -13,7 +13,7 @@ export function GatedList({ status }: { status: VenueUp }) {
   const venue = useVenueApi();
   const asOfText = useAsOfText();
   const signedOut = usePublicStep() === 'sign-in';
-  const owner = useOwner();
+  const owner = useTradingAddress();
   const accountPollMs = useAccountPollMs(owner);
   const gated = useVenueRead(
     (signal) => (signedOut ? Promise.resolve(null) : venue.gatedList(signal)),
