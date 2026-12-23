@@ -119,8 +119,6 @@ describe('an address the beta does not offer says so (#15209)', () => {
   it('every address of a room that left opens a page the app has, and one the beta shows', () => {
     for (const { path, gone } of goneRooms) expect(roomAtAddress(path.replace(/:\w+|\*/g, 'x1'))?.gone, path).toBe(gone);
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
-    // One of them, the developer room, is shown to a business only.
-    setBetaAccess({ business: true, venue: true });
     for (const { path, gone } of goneRooms) {
       const old = path.replace(/:\w+|\*/g, 'x1');
       expect(findRoom(old)?.gone, old).toBe(gone);
