@@ -315,8 +315,17 @@ export const firstTab = (tabs: TabsOfDesk, desk?: DeskWorkspaceV2): PhoneTab => 
 
 export type PickedPart = { layout: string; tab: PhoneTab };
 
-export const shownTab = (picked: PickedPart | null, layout: string, tabs: TabsOfDesk, desk: DeskWorkspaceV2): PhoneTab =>
-  picked && picked.layout === layout && tabs.some((one) => one.tab === picked.tab) ? picked.tab : firstTab(tabs, desk);
+export const shownTab = (
+  picked: PickedPart | null,
+  layout: string,
+  tabs: TabsOfDesk,
+  desk: DeskWorkspaceV2,
+  asked: PhoneTab | null = null,
+): PhoneTab => {
+  const has = (tab: PhoneTab) => tabs.some((one) => one.tab === tab);
+  if (picked && picked.layout === layout && has(picked.tab)) return picked.tab;
+  return asked && has(asked) ? asked : firstTab(tabs, desk);
+};
 
 export const phoneTabOf = (desk: DeskWorkspaceV2, type: string, stepFirst = false): PhoneTab =>
   phoneTabs(desk, stepFirst).find((one) => one.panels.some((panel) => panel.type === type))?.tab ?? tabOfType(type);
