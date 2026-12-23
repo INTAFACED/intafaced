@@ -50,6 +50,7 @@ import { paymentHref, usePaymentSearch, type PaymentState } from './search-payme
 import { searchCopy } from './search-copy';
 import { useNow, useTimeout, useWhenSet } from '../shared/outside';
 import { useCommittedRef } from '../shared/committed-ref';
+import { isPersonalText } from '@intafaced/contracts/personal-text';
 import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-metrics-procedures';
 import { useToastIfAny } from '@intafaced/ui/lit';
 import { createWait, settleFailure, type NewWait } from '../features/notifications';
@@ -1291,7 +1292,7 @@ function SearchPanel({
   function choose(row: Row | undefined, trade = false) {
     if (!row) return;
     if ('run' in row) return row.run();
-    if (words.length && !isSlash) writeRecent([trimmed, ...recent.filter((x) => x !== trimmed)]);
+    if (words.length && !isSlash && !isPersonalText(trimmed)) writeRecent([trimmed, ...recent.filter((x) => x !== trimmed)]);
     openPath(trade && row.market ? row.market.desk : row.href);
   }
   function pick(next: Kind) {
