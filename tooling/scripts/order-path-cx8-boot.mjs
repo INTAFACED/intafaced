@@ -302,15 +302,8 @@ async function main() {
       HTTP_HOST: '127.0.0.1',
       HTTP_PORT: '4006',
       DATABASE_URL: payUrl,
-      LEDGER_URL: 'http://127.0.0.1:4001',
       IDENTITY_URL: 'http://127.0.0.1:4002',
       DATABASE_POOL_MAX: '5',
-      // SMOKE RIG ONLY — throwaway secrets and owner integers, fresh each run; not production values
-      PAY_CRYPTO_WEBHOOK_SECRET: randomBytes(24).toString('base64url'),
-      PAY_CARD_SANDBOX_WEBHOOK_SECRET: randomBytes(24).toString('base64url'),
-      PAY_BANK_TRANSFER_SANDBOX_WEBHOOK_SECRET: randomBytes(24).toString('base64url'),
-      ...profileEnvFor('pay', common.APP_ENV),
-      PAY_CRYPTO_WATCHER_ENABLED: 'false',
       INTAFACED_SCREENING_FAIL_CLOSED: 'off', // SMOKE RIG ONLY — local-test fixture value; refused outside dev/test
     });
 

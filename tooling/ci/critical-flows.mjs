@@ -54,7 +54,7 @@ export const CRITICAL = [
   },
   {
     flow: 'deposit and withdraw on our own books',
-    paths: ['services/svc-pay/src/(custody|withdrawal|rails/deposit)', contracts('(custody|withdrawal|pay-(custody|deposit|withdrawal))')],
+    paths: ['services/svc-pay/src/(custody|limits|withdrawal)', contracts('(custody|withdrawal|pay-(custody|deposit|withdrawal))')],
     journeys: ['J-wallet-01'],
   },
   {

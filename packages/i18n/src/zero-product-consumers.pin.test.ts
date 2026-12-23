@@ -11,7 +11,6 @@ const PRODUCT_ROOTS = ['apps', 'services'] as const;
 const ALLOWED_APP_DIRS = new Set(['admin', 'customer']);
 const ALLOWED_SERVICE_DIRS = new Set([
   'svc-notify',
-  'svc-pay',
   'svc-ws',
   'svc-p2p',
   'svc-bank',

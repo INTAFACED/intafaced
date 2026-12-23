@@ -47,11 +47,6 @@
       "reason": "local smoke script: the key is deliberately fresh per run so each run places a new order; never deployed"
     },
     {
-      "rule": "M-entries",
-      "file": "services/svc-pay/src/portal-reads/statement.ts",
-      "reason": "merchant statement line for display, built from ledger reads; posts nothing"
-    },
-    {
       "rule": "R-host",
       "file": "packages/config/src/beta-posture.ts",
       "reason": "names it to refuse it: a beta that points at a mainnet host does not start"

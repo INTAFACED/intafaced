@@ -37,18 +37,29 @@ const SERVICES: [&str; 14] = [
 ];
 
 /// Written out by hand, not read from the code: a service added to a door has to be added here too.
-/// `svc-market` left the code but can still have a key, and that key opens no door.
+/// `svc-market` left the code and `svc-pay` no longer books or reads money. Both can still have a key, and that key
+/// opens no door.
 fn admits(door: &str, service: &str) -> bool {
     match door {
-        "post" => !["svc-market", "svc-matching", "svc-tax"].contains(&service),
-        "postRecipe" => {
-            !["svc-market", "svc-matching", "svc-tax", "svc-mining-pool"].contains(&service)
-        }
+        "post" => !["svc-market", "svc-matching", "svc-pay", "svc-tax"].contains(&service),
+        "postRecipe" => ![
+            "svc-market",
+            "svc-matching",
+            "svc-mining-pool",
+            "svc-pay",
+            "svc-tax",
+        ]
+        .contains(&service),
         "balance" | "balances" | "txById" | "history" | "historyPage" | "assetsList"
-        | "assetsGet" => {
-            !["svc-academy", "svc-campaigns", "svc-market", "svc-ops"].contains(&service)
-        }
-        "txByKey" => service != "svc-market",
+        | "assetsGet" => ![
+            "svc-academy",
+            "svc-campaigns",
+            "svc-market",
+            "svc-ops",
+            "svc-pay",
+        ]
+        .contains(&service),
+        "txByKey" => !["svc-market", "svc-pay"].contains(&service),
         "holdingsHistory" => service == "svc-bank",
         "restoreWatermark"
         | "reconciliationEvaluations"

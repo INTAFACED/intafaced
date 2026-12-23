@@ -15,7 +15,6 @@ import {
   postgresProcessMatches,
 } from './local-test-state.mjs';
 import { stackPaths as marketPaths } from './local-test-market.mjs';
-import { stackPaths as worldPaths } from './local-test-world.mjs';
 import { gatePaths } from './local-test-gates.mjs';
 
 assert.equal(localStackState('/test-home', {}), '/test-home/.intafaced/local-test-stack');
@@ -36,7 +35,7 @@ try {
   fs.mkdirSync(oldState, { recursive: true });
   fs.writeFileSync(path.join(oldState, 'sentinel'), 'old state must stay untouched');
   process.env.LOCAL_STACK_STATE = state;
-  for (const paths of [marketPaths(home), worldPaths(home), gatePaths(home)]) {
+  for (const paths of [marketPaths(home), gatePaths(home)]) {
     assert.equal(paths.stateDir, state);
     assert.equal(paths.marker, path.join(state, 'LOCAL-TEST-STACK.json'));
     assert.equal(paths.secrets, path.join(state, 'secrets.json'));

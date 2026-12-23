@@ -41,7 +41,7 @@ import {
 
 import { pgDurable, pgServerFlags } from '../scripts/local-test-db-state.mjs';
 import { publicCopy, stackPublicOrigin } from '../scripts/public-words.mjs';
-import { TEST_ASSET_ROWS, TEST_DEPOSIT_NETWORKS, TEST_DEPOSIT_TERMS } from '../scripts/local-test-gates.mjs';
+import { TEST_ASSET_ROWS } from '../scripts/local-test-gates.mjs';
 
 const environ = (obj) =>
   Object.entries(obj)
@@ -365,12 +365,8 @@ test("passkeys and wallet messages work on the beta's public name: svc-identity'
       'no beta screen shows the word TEST',
     );
     assert.equal(bank.BANK_TEST_PARTNER_LABEL, 'Partner bank (test)');
-    const published = publicCopy(stackPublicOrigin(), [TEST_ASSET_ROWS, TEST_DEPOSIT_NETWORKS, TEST_DEPOSIT_TERMS]);
-    assert.deepEqual(
-      JSON.stringify(published).match(/[^"]*\bTEST\b[^"]*/g),
-      null,
-      'the asset and deposit rows the beta publishes read no TEST',
-    );
+    const published = publicCopy(stackPublicOrigin(), TEST_ASSET_ROWS);
+    assert.deepEqual(JSON.stringify(published).match(/[^"]*\bTEST\b[^"]*/g), null, 'the asset rows the beta publishes read no TEST');
     assert.match(JSON.stringify(published), /"Ethereum \(test\)"/);
     assert.ok(protocol.PROTOCOL_WALLET_SESSION_ORIGINS.split(',').includes('https://beta.intafaced.com'));
     assert.ok(

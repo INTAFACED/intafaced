@@ -1043,7 +1043,7 @@ pub const CATALOG: [Row; 108] = [
 ];
 
 /// `LEDGER_POST_ALLOWLIST`: `(service, [(recipe, module)])`, in the gate's order.
-pub const ALLOWLIST: [(&str, &[(&str, &str)]); 11] = [
+pub const ALLOWLIST: [(&str, &[(&str, &str)]); 10] = [
     (
         "svc-academy",
         &[
@@ -1122,35 +1122,6 @@ pub const ALLOWLIST: [(&str, &[(&str, &str)]); 11] = [
             ("escrowLock", "p2p"),
             ("escrowRefund", "p2p"),
             ("escrowRelease", "p2p"),
-        ],
-    ),
-    (
-        "svc-pay",
-        &[
-            ("chargebackOpen", "pay"),
-            ("chargebackShortfall", "pay"),
-            ("chargebackShortfallRecovered", "pay"),
-            ("chargebackWon", "pay"),
-            ("deposit", "ledger"),
-            ("depositReverse", "ledger"),
-            ("fxConversion", "pay"),
-            ("fxConversionHold", "pay"),
-            ("fxConversionLateFill", "pay"),
-            ("fxConversionRelease", "pay"),
-            ("fxConversionReverse", "pay"),
-            ("merchantProceedsPayoutHold", "pay"),
-            ("merchantProceedsPayoutReverse", "pay"),
-            ("merchantProceedsPayoutSettle", "pay"),
-            ("merchantFeeEarn", "pay"),
-            ("merchantSettlement", "pay"),
-            ("partnerFeeEarn", "pay"),
-            ("paymentCapture", "pay"),
-            ("paymentRefund", "pay"),
-            ("paymentRefundReverse", "pay"),
-            ("withdrawHold", "ledger"),
-            ("withdrawReverse", "ledger"),
-            ("withdrawReturned", "ledger"),
-            ("withdrawSettle", "ledger"),
         ],
     ),
     ("svc-token", &[("stake", "token"), ("unstake", "token")]),
