@@ -2564,7 +2564,9 @@ async function cmdSwitch(flags) {
   ];
   const sites = [...(on('customer') ? [customerPart()] : []), ...(on('invitation') ? [invitationPart()] : [])];
   const all = [...sides, ...services.map((p) => ({ ...p, after: [...p.after, ...sides.map((s) => s.name)] })), ...sites];
-  const moved = all.filter((p) => !ownedAlive(procs[p.name]) || restartReason(procs[p.name], p.extra.build, p.extra.settings));
+  // The stack's tools know a service by its exact command, so one that runs under another is as good as down.
+  const runsAs = (rec, part) => ownedAlive(rec) && rec.argv.join(' ') === part.argv.join(' ');
+  const moved = all.filter((p) => !runsAs(procs[p.name], p) || restartReason(procs[p.name], p.extra.build, p.extra.settings));
   // A service this version no longer has may not go on writing beside it.
   const gone = Object.entries(procs)
     .filter(

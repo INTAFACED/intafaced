@@ -51,6 +51,20 @@ const reads: Record<string, Loadable<unknown>> = {
   }),
   'venue-tickers': envelope({ 'PURR/USDC': quoted('PURR/USDC') }),
   'trade-screens:limits': { status: 'empty' },
+  // A coin that hardly trades: its price jumps between the same two trades all day.
+  'venue-span:1d:PURR/USDC': envelope(
+    Array.from({ length: 288 }, (_, i) => {
+      const price = i % 2 ? '4.5795' : '4.5342';
+      return {
+        openAt: new Date(NOW - (288 - i) * 300_000).toISOString(),
+        openPrice: price,
+        highPrice: price,
+        lowPrice: price,
+        closePrice: price,
+        baseVolume: '1',
+      };
+    }),
+  ),
 };
 const poller: Poller = {
   source: ((key: string) => {
@@ -130,5 +144,13 @@ describe('a visitor who has not signed in, where the markets are the venue’s',
     await visit('/trade/spot/PURR-USDC', <TradeDeskScreen search="" path="/trade/spot/PURR-USDC" params={{ pair: 'PURR-USDC' }} />);
     expect(host.textContent).toContain('Sign in to trade PURR');
     expect(host.textContent).not.toContain('couldn’t find that market');
+  });
+
+  // Catches: a visitor's chart drawing each trade of a coin that hardly trades as a jump over its full height (intafaced issue 16715).
+  it('draws the day of a coin that hardly trades as its average, as its own page does', async () => {
+    await visit('/trade/buy?asset=PURR', <TradeBuyScreen search="?asset=PURR" path="/trade/buy" params={{}} />);
+    const chart = host.querySelector('[data-testid="trade-history"]');
+    expect(chart?.textContent).toContain('Average, then last trade');
+    expect(chart?.textContent).toContain('5m close');
   });
 });
