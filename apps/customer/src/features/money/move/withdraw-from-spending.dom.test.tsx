@@ -81,7 +81,7 @@ function world(kept: Partial<Asked>[] = []) {
   return { server, api, sign };
 }
 
-async function open({ api, sign }: ReturnType<typeof world>) {
+async function open({ api, sign }: ReturnType<typeof world>, amount?: string) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
@@ -93,7 +93,7 @@ async function open({ api, sign }: ReturnType<typeof world>) {
     root.render(
       <TestWalletProvider value={{ status: 'connected', address: OWNER, chainId: 421614, guard: null, wallets: [], sign } as never}>
         <TestSessionProvider value={{ session: null, userId: 'TEST-user', api } as never}>
-          <MoveMoneySheet start="withdraw" onClose={() => undefined} />
+          <MoveMoneySheet start="withdraw" amount={amount} onClose={() => undefined} />
         </TestSessionProvider>
       </TestWalletProvider>,
     ),
@@ -150,5 +150,18 @@ it('a withdrawal left without an answer is offered again under its own id', asyn
   await sheet.confirm();
   expect(w.server.asked).toEqual([expect.objectContaining({ moveId: id, amount: '40', direction: 'out' })]);
   expect(sheet.says()).toContain('Sent to your wallet');
+  sheet.close();
+});
+
+// Catches: "withdraw 5" from the search window opening an empty form, taking from the account that holds nothing, or
+// asking for a withdrawal before the person has pressed anything (intafaced#16664).
+it('opened with an amount, it is filled in from the account that holds money, and nothing is asked for yet', async () => {
+  const w = world();
+  const sheet = await open(w, '5');
+  expect(sheet.says()).toContain('1,000.00 available in your spending account');
+  expect(sheet.says()).toMatch(/Withdraw 5(\.00)? USDC/);
+  expect(w.server.approved).toEqual([]);
+  expect(w.server.asked).toEqual([]);
+  expect(w.server.signed).toEqual([]);
   sheet.close();
 });

@@ -10,6 +10,7 @@ import { assetFromPath } from './balance-entries-model';
 import { AskedAgain, TradingReading, TradingUnread, useTradingRead } from './trading-read';
 import { whereCopy } from './where-it-sits-copy';
 import { useVenueMode, VoltVenueFrame } from '../../trade';
+import { moveAskOf } from '../../../shared/move-ask';
 
 export default function MoneyScreen({ path, search, params }: ScreenProps) {
   if (path.startsWith('/money/balance/'))
@@ -22,7 +23,14 @@ export default function MoneyScreen({ path, search, params }: ScreenProps) {
   if (path === '/money/activity') return <Activity search={search} />;
   if (path.startsWith('/money/activity/')) return <ActivityDetail rawId={params.id ?? path.slice('/money/activity/'.length)} />;
   const move = path === '/money/move';
-  return <MoneyRoom move={move} moveAt={move ? movePart(search) : undefined} at={path === '/money' ? moneyPart(search) : undefined} />;
+  return (
+    <MoneyRoom
+      move={move}
+      moveAt={move ? movePart(search) : undefined}
+      moveAsk={move ? moveAskOf(search) : undefined}
+      at={path === '/money' ? moneyPart(search) : undefined}
+    />
+  );
 }
 
 function Results({ search }: { search: string }) {

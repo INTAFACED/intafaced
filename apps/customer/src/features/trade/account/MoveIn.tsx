@@ -98,6 +98,7 @@ export function MoveIn({
   partner,
   spending,
   moves,
+  start = '',
   onMoved,
 }: {
   owner: string;
@@ -105,6 +106,7 @@ export function MoveIn({
   partner: string | null;
   spending: PartnerFree | null;
   moves: OwnMoves;
+  start?: string;
   onMoved: () => void;
 }) {
   const { t } = tradingAccountCopy.useCopy();
@@ -116,7 +118,7 @@ export function MoveIn({
   const way = wayToVenue(door.data);
   const route: VenueDepositRoute | null = way.route;
   const blocked = door.data ? way.block : null;
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(start);
   const [stage, setStage] = useState<Stage>({ at: 'idle' });
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const kept = useRef<Asked | null>(null);
