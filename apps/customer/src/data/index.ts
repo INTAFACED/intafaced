@@ -39,7 +39,7 @@ export {
   venueMarksUnread,
   type VenueMarks,
 } from './venue-marks';
-export { useVenueDays, useVenueYear, type VenueDay } from './venue-day';
+export { useVenueDays, useVenueYear, withDayRange, withDayRanges, type DayRange, type VenueDay } from './venue-day';
 export {
   everyMarket,
   openSpot,

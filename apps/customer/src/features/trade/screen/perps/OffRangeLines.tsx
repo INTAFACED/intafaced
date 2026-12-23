@@ -68,11 +68,11 @@ export function tagPlaces(edge: Edge, count: number, band: Band, taken: readonly
   return places;
 }
 
-const OVER_THE_PLOT = '.lt-chart-mark, .price-bell, .volume-line > *, #tv-attr-logo';
+const OVER_THE_PLOT = '.lt-chart-mark:not(.pp-tag), .price-bell, .volume-line > *, #tv-attr-logo';
 const WIDEST_TAG_PX = 280;
 const EDGE_ROWS = 2;
 
-const isOrderTag = (node: Node) => node instanceof Element && node.matches('.lt-chart-mark');
+const isOrderTag = (node: Node) => node instanceof Element && node.matches('.lt-chart-mark:not(.pp-tag)');
 
 export function whenOrderTagsMove(plot: HTMLElement, run: () => void): (() => void) | null {
   const body = plot.closest('.chart-body');

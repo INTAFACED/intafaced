@@ -109,7 +109,7 @@ export function LiquidationAway({ position }: { position: VenuePosition }) {
   return <small className="pd-liq-away" data-away={t('Liquidation away', { distance: fmtPct(left, { signed: false }) })} />;
 }
 
-function unitOf(rows: readonly VenuePosition[], perps: readonly VenueMarket[]): string | null {
+export function unitOf(rows: readonly VenuePosition[], perps: readonly VenueMarket[]): string | null {
   const units = new Set(
     rows.map((row) => {
       const m = perps.find((one) => one.symbol === row.symbol);
