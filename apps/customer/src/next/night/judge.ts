@@ -4,20 +4,37 @@
  */
 import type { PublicOrder } from '@intafaced/account-reader';
 import type { Answer, Missing, NightRow, Reason, Ring } from './answer';
-import { atOnce, outright, type Facts } from './facts';
-import { atStops, hoursOf, potsOf, repairsOf, reachOf, rowOf, stopsOf, takesAtWorst, takesNow, total, type Pot, type Row } from './rows';
+import { inParts, outright, type Facts } from './facts';
+import {
+  atStops,
+  hoursOf,
+  isCovered,
+  letGo,
+  potsOf,
+  repairsOf,
+  reachOf,
+  rowOf,
+  stopsOf,
+  takesAtWorst,
+  takesNow,
+  total,
+  type Pot,
+  type Row,
+} from './rows';
 import {
   lateRingWords,
   lineOf,
   missingWords,
   opensWords,
   paidWords,
+  readingWords,
   ringWords,
   stockNote,
   togetherTodo,
   togetherWords,
   worksWords,
   WORDS,
+  type Block,
 } from './say';
 import {
   ONE,
@@ -66,6 +83,12 @@ export interface Late {
   of: number;
   noun: string;
 }
+/** What the past prices say so far. */
+export interface Past {
+  late: Late | null;
+  /** Markets whose last nights aren't read yet. No ring is offered on their account: with them it might have come too late. */
+  unread: ReadonlySet<MarketId>;
+}
 export interface Judged {
   answer: Answer;
   /** What one press would set. */
@@ -107,6 +130,7 @@ const RANK: readonly Missing[] = [
   'unsure stop',
   'opens',
   'works',
+  'history',
   'quiet',
 ];
 
@@ -165,17 +189,18 @@ function rowsOf(f: Facts, places: readonly Place[]): Row[] {
   });
 }
 
-const partsOf = ({ market, open }: Row): number => {
-  const most = atOnce(market);
-  return most === null ? 1 : Number((open.value + most - 1n) / most);
-};
-/** Where the margin or the market can't be judged, no price for a stop can be named either. */
-const cantName = (f: Facts, pile: readonly Row[]): boolean =>
-  f.blind ||
-  f.doubts.some(
-    ({ id, what }) =>
-      what === 'margin' || id === 'mode' || pile.some(({ open: { market } }) => id === `book:${market}` || id === `thin:${market}`),
-  );
+const cantJudge = (f: Facts): boolean => f.blind || f.doubts.some(({ id, what }) => what === 'margin' || id === 'mode');
+/** What keeps us from naming a price for a stop. Null: nothing does. */
+function blockOf(f: Facts, pile: readonly Row[]): Block | null {
+  if (cantJudge(f)) return { why: 'margin', who: [] };
+  const all = pile.map(({ open }) => open.market);
+  const [unseen, stuck] = [
+    all.filter((id) => f.doubts.some((x) => x.id === `book:${id}`)),
+    pile.filter((r) => (r.what !== null || isCovered(r)) && f.fits.get(r.open.market) === 0n).map(({ open }) => open.market),
+  ];
+  if (unseen.length > 0) return { why: 'book', who: unseen };
+  return stuck.length > 0 ? { why: 'stuck', who: stuck } : null;
+}
 
 /** Alone, with everything else standing still: does each hold until its last stop has filled? */
 function weighAlone(pots: Pot[]): void {
@@ -199,7 +224,7 @@ function weighAlone(pots: Pot[]): void {
   }
 }
 
-export function judge(f: Facts, calls: Calls, how: { ears: boolean; late?: Late | null }): Judged {
+export function judge(f: Facts, calls: Calls, how: { ears: boolean } & Partial<Past>): Judged {
   const { look } = f;
   const sureOf = (pos: Pos): readonly Sure[] => {
     const open = f.positions.find(({ market }) => market === pos.market);
@@ -209,7 +234,8 @@ export function judge(f: Facts, calls: Calls, how: { ears: boolean; late?: Late 
   };
   // Where the account shares its money, what waiting orders for coins cost counts as paid: it can be gone at any moment.
   const buys = f.orders.filter((o) => !o.closesOnly && o.side === 'buy' && outright(o.coin));
-  const spent = f.shares ? max(0n, sum(buys.map(({ size, price }) => mul(mul(size, price), WITH_FEE))) - f.spare) : 0n;
+  const paid = f.shares ? sum(buys.map(({ size, price }) => mul(mul(size, price), WITH_FEE))) : 0n;
+  const spent = max(0n, paid - f.spare);
   const places = f.places.map((place) => {
     const then = later(place, look, hoursOf(f), f.money, sureOf);
     return { ...then, cash: then.cash - spent };
@@ -217,6 +243,20 @@ export function judge(f: Facts, calls: Calls, how: { ears: boolean; late?: Late 
   const rows = rowsOf(f, places);
   const pots = f.money ? places.flatMap((place, i) => potsOf(rows, place, f.places[i]!, look, spent)) : [];
   weighAlone(pots);
+  if (!cantJudge(f))
+    for (const pot of pots) {
+      const { place, pos } = pot.rows[0]!;
+      const all = pos.iso !== null || place.pos.filter(({ iso }) => iso === null).length === pot.rows.length;
+      letGo(pot, f.fits, { all, aside: f.shares && pos.iso === null ? max(0n, f.spare - paid) : 0n });
+      pot.worst = total(pot.rows, takesAtWorst);
+    }
+  /** What only says something about its stop, and it needs none. */
+  const needless = new Set(
+    rows
+      .filter((r) => r.what === null && !isCovered(r))
+      .flatMap(({ open: { market } }) => ['book', 'thin', 'large', 'full'].map((x) => `${x}:${market}`)),
+  );
+  const doubts = f.doubts.filter(({ id }) => !needless.has(id));
 
   const found: Found[] = [];
   const add = (what: Missing, market: MarketId | null, words: string, more: Partial<Found> = {}): void => {
@@ -225,6 +265,10 @@ export function judge(f: Facts, calls: Calls, how: { ears: boolean; late?: Late 
   const marks: Record<MarketId, Mark> = {};
   const would: Record<MarketId, Mark> = {};
   const dear = new Set<MarketId>();
+  /** Rings that wait for past prices. */
+  let waits = false;
+  /** Something agreed that hasn't been tried on all of them. */
+  let untried = false;
   const quick = ({ open }: Row): number => how.late?.by[open.market] ?? 0;
   /** What was agreed for it, while the price hasn't been there yet. */
   const agreed = ({ open, pos, mark }: Row): Amount | null => {
@@ -252,7 +296,7 @@ export function judge(f: Facts, calls: Calls, how: { ears: boolean; late?: Late 
       const all = total(pile, (r) => {
         const price = at(r);
         if (price !== null) return until(r, price - BigInt(r.pos.dir) * mul(r.mark, past(r)));
-        return r.what === null ? takes(r) : takesNow(r);
+        return takesAtWorst(r);
       });
       return all <= pot.money;
     };
@@ -270,34 +314,43 @@ export function judge(f: Facts, calls: Calls, how: { ears: boolean; late?: Late 
       const mark: Mark = { price: ringAt(r, way), up: r.pos.dir === -1, half: way < FAR };
       mark.way = { from: text(r.mark), price: text(mark.price), to: r.open.forced === null ? null : text(r.open.forced), half: mark.half };
       would[r.open.market] = mark;
-      if (quick(r) === 0) marks[r.open.market] = mark;
+      if (unread) waits = true;
+      else if (quick(r) === 0) marks[r.open.market] = mark;
     };
     const missing = pile.filter(({ what }) => what !== null);
     const far = pile.filter((r) => !isNear(r));
     // Each stop holds alone, and not when all of them fire.
     const fall = missing.length === 0 && pot !== undefined && pot.worst > pot.money;
+    // A ring that stands in for something has to be tried on the past of everything that hangs on the same money.
+    const unread = (missing.length > 0 || fall) && pile.some(({ open }) => how.unread?.has(open.market) === true);
+    if (unread && pile.some((r) => agreed(r) !== null)) untried = true;
     const rings = missing.length > 0 ? (ringsFor(missing.filter((r) => far.includes(r))) ?? ringsFor(far)) : fall ? ringsFor(far) : null;
     if (missing.length > 0 || far.length === pile.length) for (const [r, way] of rings ?? []) ring(r, way);
     // A stop silences the ring only when hitting it costs little. One far away is a stop, and still no reason to sleep through the way.
     for (const r of far) {
-      if (r.what !== null || would[r.open.market] !== undefined || -atStops(r) <= mul(valueAt(r.pos, r.mark), DEAR)) continue;
+      if (r.what !== null || would[r.open.market] !== undefined) continue;
+      if (isCovered(r) && -atStops(r) <= mul(valueAt(r.pos, r.mark), DEAR)) continue;
       if (half(r) < CLOSEST) continue;
       ring(r, half(r));
       dear.add(r.open.market);
     }
-    const blocked = cantName(f, pile);
-    const repairs = pot === undefined || missing.length === 0 || blocked ? null : repairsOf(pot);
+    const block = blockOf(f, pile);
+    const repairs = pot === undefined || missing.length === 0 || block !== null ? null : repairsOf(pot, f.fits);
     for (const r of missing) {
-      const fix = repairs?.by.get(r) ?? null;
+      const fix = repairs?.by.get(r.open.market) ?? null;
+      const fit = f.fits.get(r.open.market) ?? null;
+      const parts = fix === null ? null : inParts(r.market, fit ?? r.pos.size, max(fix.price, r.mark));
       const shown = r.forced === null ? ONE : BigInt(r.pos.dir) * div(r.mark - r.forced, r.mark);
       const near = shown < TOO_NEAR ? max(0n, shown) : null;
       const { words, todo } = missingWords(r, {
         among: f.positions.map(({ market }) => market),
         repair: fix,
         short: repairs?.short ?? null,
+        block,
+        fit,
         alone: pile.length === 1,
         crowded: f.crowded,
-        parts: partsOf(r),
+        parts,
         near,
         mute: near === null && !rings?.has(r),
         quick: quick(r),
@@ -306,7 +359,9 @@ export function judge(f: Facts, calls: Calls, how: { ears: boolean; late?: Late 
       const paid = r.paying ? paidWords(buys) : null;
       add(r.what!, r.open.market, `${words}${paid?.words ?? ''}`, {
         todo: `${todo}${paid?.todo ?? ''}`,
-        price: fix === null ? null : text(fix.price),
+        // Where it has to be made smaller first, this is no price to copy yet.
+        price: fix === null || fit !== null ? null : text(fix.price),
+        each: parts === null || fit !== null ? null : text(parts.each),
         weight: valueAt(r.pos, r.mark),
         stands: agreed(r) !== null && quick(r) === 0,
       });
@@ -314,7 +369,7 @@ export function judge(f: Facts, calls: Calls, how: { ears: boolean; late?: Late 
     if (fall) {
       const paid = pot.worst <= pot.money + pot.spent ? paidWords(buys) : null;
       add('together', null, `${togetherWords(pile)}${paid?.words ?? ''}`, {
-        todo: `${togetherTodo(blocked ? null : pot.worst - pot.money, pile[0]!)}${paid?.todo ?? ''}`,
+        todo: `${togetherTodo(cantJudge(f) ? null : pot.worst - pot.money, pile[0]!)}${paid?.todo ?? ''}`,
         stands: pile.every((r) => agreed(r) !== null && quick(r) === 0),
         id: `together:${pile[0]!.open.market}`,
       });
@@ -345,12 +400,14 @@ export function judge(f: Facts, calls: Calls, how: { ears: boolean; late?: Late 
   const all: Reason[] = found.map(({ weight: _weight, stands: _stands, ...reason }) => reason);
   const why = all.filter((_, i) => !found[i]!.stands);
   const settled = all.length > 0 && why.length === 0;
+  // Those past prices are on their way, and what was agreed rings meanwhile. But nobody leaves on it yet.
+  if (settled && untried) why.push({ id: 'history:', what: 'history', market: null, words: readingWords(how.unread!), todo: null });
   if (settled && !how.ears) why.push({ id: 'quiet:', what: 'quiet', market: null, ...WORDS.quiet });
 
   const is = ((): Answer['is'] => {
     if (f.blind) return 'cant tell';
     if (why.length > 0) return 'not yet';
-    if (f.doubts.length > 0) return 'cant tell';
+    if (doubts.length > 0) return 'cant tell';
     if (settled) return 'ring';
     return rows.length > 0 ? 'go' : 'empty';
   })();
@@ -376,7 +433,8 @@ export function judge(f: Facts, calls: Calls, how: { ears: boolean; late?: Late 
       const gap = parse(a.room ?? '99') - parse(b.room ?? '99');
       return gap === 0n ? 0 : gap < 0n ? -1 : 1;
     });
-  const covered = rows.filter((r) => r.what === null).length;
+  const covered = rows.filter(isCovered).length;
+  const safe = rows.filter((r) => r.what === null && !isCovered(r)).length;
   return {
     all,
     opens,
@@ -385,10 +443,11 @@ export function judge(f: Facts, calls: Calls, how: { ears: boolean; late?: Late 
     would,
     answer: {
       is,
-      words: WORDS.answer[is],
-      line: lineOf({ is, why, doubts: f.doubts, open: rows.length, covered, waits: buys, keep }),
+      // What can't be seen speaks against a yes, and still nothing is open.
+      words: is === 'cant tell' && !f.blind && f.positions.length === 0 ? WORDS.nothing : WORDS.answer[is],
+      line: lineOf({ is, why, doubts, open: rows.length, covered, safe, waits: buys, keep }),
       why,
-      doubts: f.doubts,
+      doubts,
       rows: drawn,
       covered,
       worth: {
@@ -397,6 +456,7 @@ export function judge(f: Facts, calls: Calls, how: { ears: boolean; late?: Late 
         hit: text(total(rows, atStops)),
       },
       offer: offer === null ? null : ringWords(offer, rows),
+      wait: waits && !f.blind ? `${readingWords(how.unread!)} Then I can say whether a ring would come in time.` : null,
       rings: agreedAny ? ringWords(keep, rows) : null,
       hold: text(total(rows, (r) => r.hold)),
       notes: [...(covered > 0 ? [WORDS.market] : []), ...stockNote(rows)],
