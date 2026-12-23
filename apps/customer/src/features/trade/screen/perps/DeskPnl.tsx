@@ -43,9 +43,9 @@ import {
   sinceText,
   timeText,
   useAccountHistory,
-  useAccountSummary,
   type Range,
 } from './DeskAccount';
+import { useAccountSummary } from './account-summary';
 import { VENUE_FILLS_KEPT } from '../../venue/venue-fill-result';
 import { DayCalendar } from './DeskCalendar';
 import { MarketResults } from './DeskPnlMarkets';

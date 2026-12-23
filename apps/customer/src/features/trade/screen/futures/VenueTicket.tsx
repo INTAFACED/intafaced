@@ -123,7 +123,9 @@ import { largestSize, nearestStep, shareOfSize, sizeOfShare, toCents, type Share
 import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, openingSize, type OpeningOrder } from './margin-short';
 import type { FeeWait } from './own-rates';
-import { lossInCents, sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
+import { PointedRefusal, PointedRisk } from './PointedRisk';
+import { isRiskAmount, useRiskAmount } from './risk-amount';
+import { lossAtStop, lossInCents, sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
 import { VenueSplitReview, type SplitReviewData } from './VenueSplitReview';
@@ -196,7 +198,12 @@ export interface TicketFill {
   price?: string;
   review?: boolean;
   whole?: { value?: string };
-  take?: { risk: string; stop: string; target: string | null };
+  /** `pointed`: the stop was picked on the chart, so its review has the field to change the risk. */
+  take?: { risk: string; stop: string; target: string | null; pointed?: true };
+}
+interface Refused {
+  readonly why: string;
+  readonly code: string | null;
 }
 export interface TicketHandle {
   fill(side: 'buy' | 'sell', fill: TicketFill): void;
@@ -395,7 +402,7 @@ export function Ticket({
     preview: AsOf<VenuePreview>;
     expiresAt: number | null;
     priceCorrected: { asked: string; applied: string } | null;
-    plan: { risk: string; stop: string; loss: string } | null;
+    plan: { risk: string; stop: string; loss: string; now: string | null } | null;
     worth: string | null;
     exits: ExitLeg[];
     together: SentTogether | null;
@@ -405,6 +412,11 @@ export function Ticket({
   const [result, setResult] = useState<ActionResult | null>(null);
   const [last, setLast] = useState<ActionResult | null>(null);
   const [ring, setRing] = useState<'buy' | 'sell' | null>(null);
+  const [, keepRisk] = useRiskAmount();
+  /** The stop picked on the chart this review is for. Its risk can be changed in the review; `typed` is an amount not reviewed yet, and
+   * `refused` is why the last one has no review: it stays on the screen until the next one is answered. */
+  const [pointed, setPointed] = useState<{ stop: string; typed: string | null; changed: boolean; refused: Refused | null } | null>(null);
+  const [resized, setResized] = useState<object | null>(null);
   const notices = useToastIfAny();
   const answered = (answer: ActionResult, partlySent = false) => {
     const accepted = answer.kind === 'outcome' && answer.outcome.accepted;
@@ -463,6 +475,7 @@ export function Ticket({
   const bookNow: Quotes | null = best.data?.value ?? null;
   const quotes = waiting ? bookAtTrigger(waiting.price) : bookNow;
   const builderFeeBps = status.builder?.feeBps ?? null;
+  const feesAtRisk: RiskFees = { ...riskFees(market, status.builder?.feeBps ?? null), venueUnread: feeWait !== null };
   const riskSized = (on: 'buy' | 'sell', at: string | null, book: Quotes | null = quotes) => {
     const stop = exitPriceOf('stop_loss', draft.stopLoss, exitBasis(on, fillEstimate(on, at, book), ''));
     return sizeFromRisk({
@@ -472,7 +485,7 @@ export function Ticket({
       mark: market.mark.known ? market.mark.value : null,
       lot: market.lotSize,
       side: on,
-      fees: { ...riskFees(market, status.builder?.feeBps ?? null), venueUnread: feeWait !== null },
+      fees: feesAtRisk,
       minNotional: market.minOrderNotional ?? null,
     });
   };
@@ -791,10 +804,13 @@ export function Ticket({
     if (!renews) tierTick.clear();
   }
 
-  const [wholeOrder, setWholeOrder] = useState<object | null>(null);
-  useWhenSet(wholeOrder, () => void openReview());
+  const [wholeOrder, setWholeOrder] = useState<{ byRisk?: true } | null>(null);
+  const feesStillRead = feeWait !== null && feeWait.detail === null;
+  useWhenSet(wholeOrder?.byRisk && feesStillRead ? null : wholeOrder, () => void openReview());
+  useWhenSet(resized, () => void resizeReview());
   useImperativeHandle(handle, () => ({
     fill(on, { size: given, price: at, review: opens = true, whole, take }) {
+      setPointed(take?.pointed ? { stop: take.stop, typed: null, changed: false, refused: null } : null);
       if (take) {
         clearTicketKeepingSideAndType();
         setSide(on);
@@ -811,7 +827,7 @@ export function Ticket({
           stopLoss: { unit: 'price', text: take.stop },
           takeProfit: take.target === null ? NO_EXIT : { unit: 'price', text: take.target },
         });
-        return setWholeOrder({});
+        return setWholeOrder({ byRisk: true });
       }
       if (whole) {
         clearTicketKeepingSideAndType();
@@ -1001,6 +1017,30 @@ export function Ticket({
     pendingReview.current = id;
     try {
       await load(id);
+    } finally {
+      if (pendingReview.current === id) pendingReview.current = null;
+    }
+  }
+
+  function askRisk() {
+    const next = pointed?.typed;
+    if (!pointed || next == null || stated.sent) return;
+    writesOfThePress.current = true;
+    setPointed({ ...pointed, refused: pointedWhy });
+    edit({ risk: next });
+    if (isRiskAmount(next.trim())) keepRisk(next.trim());
+    setResized({});
+  }
+
+  /** The review for the amount now risked, in place of the one on the screen. When there is none to open, the old one goes too. */
+  async function resizeReview() {
+    const id = ++request.current;
+    pendingReview.current = id;
+    try {
+      const opened = await previewOrder(onTicket, id);
+      if (id !== request.current) return;
+      if (opened !== true) setReview(null);
+      setPointed((now) => now && { ...now, refused: null, typed: now.typed === risk ? null : now.typed });
     } finally {
       if (pendingReview.current === id) pendingReview.current = null;
     }
@@ -1330,19 +1370,22 @@ export function Ticket({
       if (ticketChangedSincePress()) return;
     }
     setSplitReview(null);
+    const plannedStop = sized?.ok ? canonicalDecimal(exitLegs.find(([kind]) => kind === 'stop_loss')?.[1] ?? stopLoss) : null;
     setReview({
       request: id,
       intent,
       expiresAt: deadline,
       preview: preview.data,
       priceCorrected: corrected,
-      plan: sized?.ok
-        ? {
-            risk: canonicalDecimal(risk),
-            stop: canonicalDecimal(exitLegs.find(([kind]) => kind === 'stop_loss')?.[1] ?? stopLoss),
-            loss: sized.lossAtStop,
-          }
-        : null,
+      plan:
+        sized?.ok && plannedStop !== null
+          ? {
+              risk: canonicalDecimal(risk),
+              stop: plannedStop,
+              loss: sized.lossAtStop,
+              now: meets === null ? null : lossAtStop({ size: askedSize, entry: meets, stop: plannedStop, side, fees: feesAtRisk }),
+            }
+          : null,
       worth,
       exits: exitLegs,
       together: sentTogether(intent, exitLegs, offer),
@@ -1777,7 +1820,9 @@ export function Ticket({
   const tradesWarn = review !== null && !review.intent.reduceOnly ? tradeLimitWarns(tradeLimit) : null;
   const showsChecklist = review !== null && holdsOrder(checklist, review.intent);
   const feeCame = problemCode === 'trade.risk_size.fee_unread' && feeWait === null;
+  const pointedWhy: Refused | null = problem !== null && !feeCame ? { why: problem, code: problemCode } : (pointed?.refused ?? null);
   const riskRefused = problemCode?.startsWith('trade.risk_size.') === true && !feeCame;
+  useWhenSet(pointed && feeCame ? problem : null, () => void resizeReview());
   const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
   const orderSlippage =
     review?.intent.type === 'market' && review.intent.price !== undefined
@@ -1936,13 +1981,35 @@ export function Ticket({
           inputMode="decimal"
           value={risk}
           onChange={(event) => {
-            edit({ risk: event.target.value });
+            const next = event.target.value;
+            edit({ risk: next });
+            if (isRiskAmount(next.trim())) keepRisk(next.trim());
             clearChecks();
           }}
         />
       ) : null}
     </>
   );
+  const pointedRisk = pointed ? (
+    <PointedRisk
+      asset={market.quoteAsset}
+      value={pointed.typed ?? risk}
+      reviewed={risk}
+      fresh={!pointed.changed}
+      onType={(typed) => setPointed({ ...pointed, typed, changed: true })}
+      onAsk={askRisk}
+    />
+  ) : null;
+  const riskNotReviewed = pointed !== null && pointed.typed !== null;
+  const marginShort = (id?: string) =>
+    short !== null ? (
+      <p className="lt-note lt-note-bad" role="alert" id={id} data-testid="venue-margin-short" data-short={short}>
+        {t('Margin short', { short: balance(`${displayAmount(centsUp(short), 2)} ${marginAsset}`) })}{' '}
+        <a className="lt-link" href={accountSheetHref(here, true)}>
+          {t('Add money')}
+        </a>
+      </p>
+    ) : null;
   const slippageNote =
     !reduceOnly && slippageCap !== null ? (
       <p className="lt-note" data-testid="venue-slippage-cap" data-code={slippageCap.known ? undefined : 'trade.slippage_cap_unset'}>
@@ -2562,14 +2629,7 @@ export function Ticket({
               : t('Margin available', { amount: balance(`${amountAtStep(free, marginAsset)} ${marginAsset}`) })}
           </p>
         </div>
-        {short !== null ? (
-          <p className="lt-note lt-note-bad" role="alert" id={shortId} data-testid="venue-margin-short" data-short={short}>
-            {t('Margin short', { short: balance(`${displayAmount(centsUp(short), 2)} ${marginAsset}`) })}{' '}
-            <a className="lt-link" href={accountSheetHref(here, true)}>
-              {t('Add money')}
-            </a>
-          </p>
-        ) : null}
+        {marginShort(shortId)}
         <PricesAway away={away} id={awayId} />
         {desktop ? <OneClickSwitch oneClick={oneClick} waits={oneClickWaits} /> : null}
         <div className="pdt-keys">
@@ -2761,6 +2821,17 @@ export function Ticket({
           after={attached ? <AttachedLine attached={attached} {...attachedKeys} /> : null}
         />
       ) : null}
+      {pointed && pointedWhy && !reviewShown && !asking ? (
+        <PointedRefusal
+          does={orderWords(t, heldPosition && isAbove(heldPosition.size, '0') ? 'adds' : 'opens', side, market.symbol).does}
+          stop={pointed.stop}
+          asset={market.quoteAsset}
+          risk={pointedRisk}
+          why={pointedWhy.why}
+          code={pointedWhy.code}
+          onClose={() => setPointed(null)}
+        />
+      ) : null}
       {review && said && !asking ? (
         <ReviewDialog
           orderFirst={summit}
@@ -2777,6 +2848,8 @@ export function Ticket({
           confirmDisabled={
             expiryNotice !== null ||
             unsettled ||
+            riskNotReviewed ||
+            (pointed !== null && short !== null) ||
             tierWaits ||
             (needsTierConfirm && !tierTick.accepted) ||
             (needsLossConfirm && !lossAccepted) ||
@@ -2787,6 +2860,8 @@ export function Ticket({
             <>
               {priceNotice}
               {expiryNotice ? <p role="alert">{expiryNotice}</p> : null}
+              {stated.sent ? null : pointedRisk}
+              {pointed && !stated.sent ? marginShort() : null}
               {tierWaits ? <TierWaits venue={status.venue.displayName} /> : null}
               {needsTierConfirm && reviewTier && perp ? (
                 <VenueTierConfirm
@@ -2825,6 +2900,7 @@ export function Ticket({
           onClose={() => {
             request.current++;
             setReview(null);
+            setPointed(null);
             setResult(null);
             setRing(null);
             setAttached(null);
@@ -2910,6 +2986,18 @@ export function Ticket({
                           loss: displayAmount(lossInCents(review.plan.loss, review.plan.risk)),
                           risk: displayAmount(review.plan.risk),
                           stop: displayAmount(review.plan.stop),
+                          asset: market.quoteAsset,
+                        })}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {review.plan?.now && review.meets ? (
+                    <div>
+                      <dt>{t('Loss at stop now')}</dt>
+                      <dd className="lt-num" data-line="risk-loss-now" data-loss={review.plan.now}>
+                        {t('Loss at stop now value', {
+                          loss: displayAmount(lossInCents(review.plan.now, review.plan.risk)),
+                          price: displayAmount(review.meets),
                           asset: market.quoteAsset,
                         })}
                       </dd>
