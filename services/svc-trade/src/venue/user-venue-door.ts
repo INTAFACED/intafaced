@@ -2910,7 +2910,6 @@ export class UserVenueDoor {
     let identityGates: Awaited<ReturnType<UserVenueDoor['assertIdentityAdmits']>> = null;
     let admittedIntent: VenueIntent = finalIntent;
     let riskWarnings: RiskAdmitted = new RiskAdmitted([]);
-    let sentSince: readonly StoredVenueAction[] | null = null;
     await checkAll([
       eachOrder(finalIntent, (order) => this.assertTriggerEntry(venue, order, req.slippageBps)),
       this.assertIdentityAdmits(principal.userId, finalIntent).then((gates) => {
@@ -2922,11 +2921,6 @@ export class UserVenueDoor {
       this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts }).then((admitted) => {
         riskWarnings = admitted;
       }),
-      reviewedAt
-        ? this.deps.store.signedSince(principal.userId, reviewedAt).then((rows) => {
-            sentSince = rows;
-          })
-        : Promise.resolve(),
     ]);
     finalIntent = admittedIntent;
     const { warnings } = riskWarnings;
@@ -2952,8 +2946,11 @@ export class UserVenueDoor {
           (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take', identityGates?.rankFeeDiscountBps)).intent,
       );
       await this.assertConfirmed(confirmed(finalIntent), key);
-      if (sentSince) {
-        assertNotSentAlready({ businessKey: key, prepared: { intent: finalIntent, account, venueId: venue.venue.id } }, sentSince);
+      if (reviewedAt) {
+        assertNotSentAlready(
+          { businessKey: key, prepared: { intent: finalIntent, account, venueId: venue.venue.id } },
+          await this.deps.store.signedSince(principal.userId, reviewedAt),
+        );
       }
       if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
       prepared = await venue.prepare(account, signer, finalIntent, landBy);
