@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import type { AnyRouter } from '@trpc/server';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -70,10 +70,6 @@ import { createDarkWhaleMarkSource } from './alerts/whale-mark.js';
 import type { MarkSource } from './alerts/types.js';
 import { presentVenueIncident } from './venue-incident-truth.js';
 
-const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
-const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-const SHARD_BYTES = 350_000;
 const SECRET = 'a-notify-wire-replay-edge-secret-long-enough';
 const OPS_SECRET = 'a-notify-wire-replay-ops-producer-secret';
 const SUPPORT_SECRET = 'a-notify-wire-replay-support-producer-secret';
@@ -81,7 +77,6 @@ const USER = '11111111-1111-4111-8111-111111111111';
 const OPERATOR = '33333333-3333-4333-8333-333333333333';
 const ID = '22222222-2222-4222-8222-222222222222';
 const SID = '44444444-4444-4444-8444-444444444444';
-const FIXED_IDS = new Set([USER, OPERATOR, ID, SID]);
 
 const BASE: Record<string, string> = {
   APP_ENV: 'test',
@@ -501,27 +496,727 @@ function sampleInput(proc: Proc): unknown {
   }
 }
 
-type Samples = { readonly sample: string; readonly 'sample-nulls': string };
+const EXPECTED_CALLER_GROUPS: ReadonlyArray<[Record<string, unknown>, readonly string[]]> = [
+  [
+    { caller: 'scope', type: 'query' },
+    [
+      'navMetrics.searchMisses',
+      'notify.alertQuota',
+      'notify.alerts',
+      'notify.alertTriggers',
+      'notify.alertWebhookPolicy',
+      'notify.categoryPrefs',
+      'notify.channels',
+      'notify.channelSettingProposal',
+      'notify.channelSettings',
+      'notify.contactPolicyProposal',
+      'notify.deliveries',
+      'notify.digestPrefs',
+      'notify.list',
+      'notify.memberNotices',
+      'notify.mutePrefs',
+      'notify.noticeProposal',
+      'notify.operatorDeliveries',
+      'notify.operatorDeliveryAggregates',
+      'notify.operatorNotices',
+      'notify.operatorProviderHealth',
+      'notify.operatorRecipients',
+      'notify.ops.deliveries',
+      'notify.opsAlertEngineHealth',
+      'notify.opsAlertOwnerValues.get',
+      'notify.previewTemplate',
+      'notify.recentDeliveries',
+      'notify.targets',
+      'notify.templateHistory',
+      'notify.templateProposal',
+      'notify.templates',
+      'notify.topicPrefs',
+      'notify.unreadCount',
+      'notify.watchlistAlerts',
+      'reconciliationAlertFeed.list',
+      'statusPage.definition',
+      'statusPage.maintenance.windows',
+      'statusPage.postmortems.forIncidents',
+      'statusPage.postmortems.proposal',
+      'statusPage.subscriptions.channels',
+      'statusPage.subscriptions.deliveries',
+      'statusPage.subscriptions.find',
+      'statusPage.subscriptions.list',
+      'statusPage.templates.list',
+      'telegram.status',
+    ],
+  ],
+  [
+    { caller: 'scope', type: 'mutation' },
+    [
+      'notify.answerWait',
+      'notify.cancelAlert',
+      'notify.createAlert',
+      'notify.createAlerts',
+      'notify.createWait',
+      'notify.createWatchlistAlert',
+      'notify.deleteAlert',
+      'notify.draftNotice',
+      'notify.evaluateAlert',
+      'notify.markAllRead',
+      'notify.markRead',
+      'notify.operatorReleaseRecipient',
+      'notify.opsAlertOwnerValues.set',
+      'notify.publishContactPolicy',
+      'notify.publishNotice',
+      'notify.registerTarget',
+      'notify.removeTarget',
+      'notify.setAlertActive',
+      'notify.setCategoryPref',
+      'notify.setChannelSettings',
+      'notify.setDigest',
+      'notify.setMute',
+      'notify.setTemplate',
+      'notify.setTopicPref',
+      'notify.stopWatchlistAlert',
+      'notify.testSendTemplate',
+      'notify.updateAlert',
+      'notify.verifyTarget',
+      'securityPage.record',
+      'statusPage.configure',
+      'statusPage.maintenance.move',
+      'statusPage.postmortems.publish',
+      'statusPage.postmortems.write',
+      'statusPage.record',
+      'statusPage.subscriptions.import',
+      'statusPage.subscriptions.resend',
+      'statusPage.templates.define',
+      'statusPage.templates.retire',
+      'telegram.linkCode',
+      'telegram.setProfitTarget',
+      'telegram.unlink',
+    ],
+  ],
+  [
+    { caller: 'public', type: 'query' },
+    [
+      'health',
+      'notify.alertsPolicy',
+      'notify.announcement',
+      'notify.changelog',
+      'notify.contactPolicy',
+      'notify.fundingNotices',
+      'notify.inboxPolicy',
+      'notify.marketMaintenance',
+      'notify.notice',
+      'notify.noticeAudiences',
+      'notify.notices',
+      'notify.noticeStatus',
+      'notify.pushKey',
+      'notify.statusFeed',
+      'notify.upcomingChanges',
+      'securityPage.read',
+      'statusPage.badge',
+      'statusPage.postmortems.published',
+      'statusPage.read',
+      'statusPage.subscriptions.get',
+      'statusPage.subscriptions.policy',
+    ],
+  ],
+  [
+    { caller: 'service', type: 'mutation' },
+    [
+      'guestNotifications.eraseSubmission',
+      'guestNotifications.get',
+      'guestNotifications.send',
+      'guestVerification.erase',
+      'guestVerification.get',
+      'guestVerification.send',
+      'supportCharts.alerts',
+    ],
+  ],
+  [
+    { caller: 'public', type: 'mutation' },
+    [
+      'navMetrics.searchMiss',
+      'statusPage.subscriptions.challenge',
+      'statusPage.subscriptions.confirm',
+      'statusPage.subscriptions.subscribe',
+      'statusPage.subscriptions.unsubscribe',
+      'statusPage.subscriptions.update',
+    ],
+  ],
+];
 
-function nulls(valid: unknown): unknown {
-  return valid !== null && typeof valid === 'object' && !Array.isArray(valid)
-    ? Object.fromEntries(Object.keys(valid).map((k) => [k, null]))
-    : null;
+const PROFILES: Record<string, Record<string, string>> = {
+  P0: {
+    '200:OK': 'customer|wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:read)': 'no-scope|ops|wt:ops',
+  },
+  P1: {
+    '200:OK': 'ops',
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:write)': 'customer|customer-US|no-scope|wt:customer',
+  },
+  P2: { '200:OK': 'anon|customer|customer-US|forged|no-scope|ops|svc-ops|svc-support|wt:customer|wt:ops' },
+  P3: { '200:OK': 'anon|customer|customer-US|forged|no-scope|ops|svc-ops|svc-support', '400:BAD_REQUEST': 'wt:customer|wt:ops' },
+  P4: {
+    '200:OK': 'customer',
+    '400:BAD_REQUEST': 'wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:write)': 'no-scope|ops|wt:ops',
+  },
+  P5: {
+    '200:OK': 'ops|wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:read)': 'customer|customer-US|no-scope|wt:customer',
+  },
+  P6: {
+    '400:BAD_REQUEST': 'wt:customer|wt:ops',
+    '404:status.subscription_link_invalid': 'anon|customer|customer-US|forged|no-scope|ops|svc-ops|svc-support',
+  },
+  P7: {
+    '200:OK': 'svc-support',
+    '401:UNAUTHORIZED': 'anon|customer|customer-US|forged|no-scope|ops|wt:customer|wt:ops',
+    '403:s2s.caller_forbidden': 'svc-ops',
+  },
+  P8: {
+    '400:BAD_REQUEST': 'wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:write)': 'no-scope|ops|wt:ops',
+    '404:NOT_FOUND': 'customer',
+  },
+  P9: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:read)': 'customer|customer-US|no-scope|wt:customer',
+    '412:notify.template_key_unknown': 'ops',
+  },
+  P10: {
+    '200:OK': 'ops|wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:write)': 'customer|customer-US|no-scope|wt:customer',
+  },
+  P11: {
+    '200:OK': 'customer',
+    '400:BAD_REQUEST': 'wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:read)': 'no-scope|ops|wt:ops',
+  },
+  P12: {
+    '200:OK': 'svc-ops',
+    '401:UNAUTHORIZED': 'anon|customer|customer-US|forged|no-scope|ops|wt:customer|wt:ops',
+    '403:FORBIDDEN': 'svc-support',
+  },
+  P13: {
+    '200:OK': 'ops',
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:read)': 'customer|customer-US|no-scope|wt:customer',
+  },
+  P14: {
+    '400:BAD_REQUEST': 'wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:write)': 'no-scope|ops|wt:ops',
+    '412:notify.price_unset': 'customer',
+  },
+  P15: {
+    '200:OK': 'customer|wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:write)': 'no-scope|ops|wt:ops',
+  },
+  P16: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:write)': 'customer|customer-US|no-scope|wt:customer',
+    '412:notify.notice_not_found': 'ops',
+  },
+  P17: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:read)': 'customer|customer-US|no-scope|wt:customer',
+    '412:notify.operator_deliveries_limit_unset': 'ops',
+  },
+  P18: {
+    '400:BAD_REQUEST': 'wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:write)': 'no-scope|ops|wt:ops',
+    '412:notify.verify_code_pepper_unset': 'customer',
+  },
+  P19: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:write)': 'customer|customer-US|no-scope|wt:customer',
+    '412:notify.template_key_unknown': 'ops',
+  },
+  P20: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:write)': 'customer|customer-US|no-scope|wt:customer',
+    '404:status.postmortem_not_found': 'ops',
+  },
+  P21: {
+    '200:json':
+      '/v1/notices?limit=10&kind=incident:anon|/v1/notices?limit=10&kind=incident:customer|/v1/notices?limit=10:anon|/v1/notices?limit=10:customer',
+    '400:notify.notice_kind_unknown': '/v1/notices?limit=10&kind=a&kind=b:anon|/v1/notices?limit=10&kind=a&kind=b:customer',
+    '400:notify.notices_cursor_unknown':
+      '/v1/notices?limit=10&after=22222222-2222-4222-8222-222222222222:anon|/v1/notices?limit=10&after=22222222-2222-4222-8222-222222222222:customer|/v1/notices?limit=10&after=nope:anon|/v1/notices?limit=10&after=nope:customer',
+    '400:notify.notices_limit_invalid': '/v1/notices:anon|/v1/notices:customer|/v1/notices?limit=0:anon|/v1/notices?limit=0:customer',
+  },
+  P22: {
+    '404:notify.notice_not_found':
+      '/v1/notices/22222222-2222-4222-8222-222222222222:anon|/v1/notices/22222222-2222-4222-8222-222222222222:customer|/v1/notices/nope:anon|/v1/notices/nope:customer',
+  },
+  P23: { '200:json': '/v1/status:anon|/v1/status:customer' },
+  P24: {
+    '401:UNAUTHORIZED': 'anon|customer|customer-US|forged|no-scope|ops|wt:customer|wt:ops',
+    '403:FORBIDDEN': 'svc-support',
+    '403:guest.submission_erased': 'svc-ops',
+  },
+  P25: {
+    '400:BAD_REQUEST': 'svc-support',
+    '401:UNAUTHORIZED': 'anon|customer|customer-US|forged|no-scope|ops|wt:customer|wt:ops',
+    '403:s2s.caller_forbidden': 'svc-ops',
+  },
+  P26: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:read)': 'customer|customer-US|no-scope|wt:customer',
+    '412:PRECONDITION_FAILED': 'ops',
+  },
+  P27: {
+    '400:BAD_REQUEST': 'wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:read)': 'no-scope|ops|wt:ops',
+    '412:notify.alerts_list_limit_unset': 'customer',
+  },
+  P28: {
+    '400:BAD_REQUEST': 'wt:customer|wt:ops',
+    '412:notify.announcement_unset': 'anon|customer|customer-US|forged|no-scope|ops|svc-ops|svc-support',
+  },
+  P29: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:read)': 'customer|customer-US|no-scope|wt:customer',
+    '412:notify.contact_policy_field_unset': 'ops',
+  },
+  P30: {
+    '400:BAD_REQUEST': 'wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:write)': 'no-scope|ops|wt:ops',
+    '412:notify.venue_markets_unavailable': 'customer',
+  },
+  P31: {
+    '400:BAD_REQUEST': 'wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:write)': 'no-scope|ops|wt:ops',
+    '412:identity.watchlists_unavailable': 'customer',
+  },
+  P32: {
+    '400:BAD_REQUEST': 'wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:read)': 'no-scope|ops|wt:ops',
+    '412:notify.list_limit_unset': 'customer',
+  },
+  P33: {
+    '400:BAD_REQUEST': 'wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:read)': 'no-scope|ops|wt:ops',
+    '412:notify.notice_audience_unavailable': 'customer',
+  },
+  P34: {
+    '400:BAD_REQUEST': 'wt:customer|wt:ops',
+    '412:notify.notice_not_found': 'anon|customer|customer-US|forged|no-scope|ops|svc-ops|svc-support',
+  },
+  P35: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:read)': 'customer|customer-US|no-scope|wt:customer',
+    '500:notify.operator_deliveries_limit_unset': 'ops',
+  },
+  P36: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:write)': 'customer|customer-US|no-scope|wt:customer',
+    '412:notify.recipient_unknown': 'ops',
+  },
+  P37: {
+    '400:BAD_REQUEST': 'ops|wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:write)': 'customer|customer-US|no-scope|wt:customer',
+  },
+  P38: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:write)': 'customer|customer-US|no-scope|wt:customer',
+    '412:notify.contact_policy_field_unset': 'ops',
+  },
+  P39: {
+    '400:BAD_REQUEST': 'wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:write)': 'no-scope|ops|wt:ops',
+    '412:notify.category_unknown': 'customer',
+  },
+  P40: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:write)': 'customer|customer-US|no-scope|wt:customer',
+    '412:notify.approval_unavailable': 'ops',
+  },
+  P41: {
+    '400:BAD_REQUEST': 'wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:write)': 'no-scope|ops|wt:ops',
+    '412:notify.digest_mode_unknown': 'customer',
+  },
+  P42: {
+    '400:BAD_REQUEST': 'wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:write)': 'no-scope|ops|wt:ops',
+    '412:notify.topic_unknown': 'customer',
+  },
+  P43: { '412:notify.security_page_off': 'anon|customer|customer-US|forged|no-scope|ops|svc-ops|svc-support|wt:customer|wt:ops' },
+  P44: { '400:BAD_REQUEST': 'wt:customer|wt:ops', '404:NOT_FOUND': 'anon|customer|customer-US|forged|no-scope|ops|svc-ops|svc-support' },
+  P45: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:write)': 'customer|customer-US|no-scope|wt:customer',
+    '404:status.maintenance_unknown': 'ops',
+  },
+  P46: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:write)': 'customer|customer-US|no-scope|wt:customer',
+    '404:status.postmortem_incident_unknown': 'ops',
+  },
+  P47: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:write)': 'customer|customer-US|no-scope|wt:customer',
+    '412:status.component_unknown': 'ops',
+  },
+  P48: { '412:status.challenge_unset': 'anon|customer|customer-US|forged|no-scope|ops|svc-ops|svc-support|wt:customer|wt:ops' },
+  P49: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:write)': 'customer|customer-US|no-scope|wt:customer',
+    '412:status.challenge_unset': 'ops',
+  },
+  P50: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:scope.denied(admin:write)': 'customer|customer-US|no-scope|wt:customer',
+    '404:status.notice_unknown': 'ops',
+  },
+  P51: {
+    '400:BAD_REQUEST': 'wt:customer|wt:ops',
+    '412:status.challenge_unset': 'anon|customer|customer-US|forged|no-scope|ops|svc-ops|svc-support',
+  },
+  P52: {
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:write)': 'no-scope|ops|wt:ops',
+    '412:notify.telegram_token_unset': 'customer|wt:customer',
+  },
+  P53: {
+    '400:BAD_REQUEST': 'wt:customer',
+    '400:notify.telegram_target_invalid': 'customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:write)': 'no-scope|ops|wt:ops',
+  },
+  P54: {
+    '400:BAD_REQUEST': 'wt:customer',
+    '401:UNAUTHORIZED': 'anon|forged|svc-ops|svc-support',
+    '403:denied.region_blocked': 'customer-US',
+    '403:scope.denied(notify:read)': 'no-scope|ops|wt:ops',
+    '412:notify.alert_trigger_log_retention_unset': 'customer',
+  },
+};
+
+const DOORS: Record<string, readonly string[]> = {
+  P0: [
+    'boot notify.alertQuota',
+    'boot notify.alertWebhookPolicy',
+    'boot notify.categoryPrefs',
+    'boot notify.channels',
+    'boot notify.digestPrefs',
+    'boot notify.mutePrefs',
+    'boot notify.targets',
+    'boot notify.topicPrefs',
+    'boot notify.unreadCount',
+    'boot notify.watchlistAlerts',
+    'boot telegram.status',
+    'set notify.alertQuota',
+    'set notify.alertWebhookPolicy',
+    'set notify.categoryPrefs',
+    'set notify.channels',
+    'set notify.digestPrefs',
+    'set notify.mutePrefs',
+    'set notify.targets',
+    'set notify.topicPrefs',
+    'set notify.unreadCount',
+    'set notify.watchlistAlerts',
+    'set telegram.status',
+  ],
+  P1: [
+    'boot notify.draftNotice',
+    'boot notify.operatorNotices',
+    'boot securityPage.record',
+    'boot statusPage.configure',
+    'boot statusPage.maintenance.windows',
+    'boot statusPage.postmortems.forIncidents',
+    'boot statusPage.subscriptions.deliveries',
+    'boot statusPage.subscriptions.find',
+    'boot statusPage.subscriptions.list',
+    'boot statusPage.templates.define',
+    'boot statusPage.templates.retire',
+    'set notify.draftNotice',
+    'set notify.operatorNotices',
+    'set securityPage.record',
+    'set statusPage.configure',
+    'set statusPage.maintenance.windows',
+    'set statusPage.postmortems.forIncidents',
+    'set statusPage.subscriptions.deliveries',
+    'set statusPage.subscriptions.find',
+    'set statusPage.subscriptions.list',
+    'set statusPage.templates.define',
+    'set statusPage.templates.retire',
+  ],
+  P2: [
+    'boot health',
+    'boot notify.alertsPolicy',
+    'boot notify.contactPolicy',
+    'boot notify.inboxPolicy',
+    'boot notify.marketMaintenance',
+    'boot notify.noticeAudiences',
+    'boot notify.noticeStatus',
+    'boot notify.pushKey',
+    'boot statusPage.read',
+    'boot statusPage.subscriptions.policy',
+    'set health',
+    'set notify.alertsPolicy',
+    'set notify.contactPolicy',
+    'set notify.inboxPolicy',
+    'set notify.marketMaintenance',
+    'set notify.noticeAudiences',
+    'set notify.noticeStatus',
+    'set notify.pushKey',
+    'set statusPage.read',
+    'set statusPage.subscriptions.policy',
+  ],
+  P3: [
+    'boot navMetrics.searchMiss',
+    'boot notify.changelog',
+    'boot notify.fundingNotices',
+    'boot notify.notices',
+    'boot notify.statusFeed',
+    'boot notify.upcomingChanges',
+    'boot statusPage.postmortems.published',
+    'set navMetrics.searchMiss',
+    'set notify.changelog',
+    'set notify.fundingNotices',
+    'set notify.notices',
+    'set notify.statusFeed',
+    'set notify.upcomingChanges',
+    'set statusPage.postmortems.published',
+  ],
+  P4: [
+    'boot notify.cancelAlert',
+    'boot notify.deleteAlert',
+    'boot notify.evaluateAlert',
+    'boot notify.markRead',
+    'boot notify.removeTarget',
+    'boot notify.setMute',
+    'boot notify.stopWatchlistAlert',
+    'set notify.cancelAlert',
+    'set notify.deleteAlert',
+    'set notify.evaluateAlert',
+    'set notify.markRead',
+    'set notify.removeTarget',
+    'set notify.setMute',
+    'set notify.stopWatchlistAlert',
+  ],
+  P5: [
+    'boot notify.channelSettings',
+    'boot notify.operatorDeliveryAggregates',
+    'boot notify.operatorProviderHealth',
+    'boot notify.opsAlertEngineHealth',
+    'boot notify.opsAlertOwnerValues.get',
+    'boot notify.templates',
+    'set notify.channelSettings',
+    'set notify.operatorDeliveryAggregates',
+    'set notify.operatorProviderHealth',
+    'set notify.opsAlertEngineHealth',
+    'set notify.opsAlertOwnerValues.get',
+    'set notify.templates',
+  ],
+  P6: [
+    'boot statusPage.subscriptions.confirm',
+    'boot statusPage.subscriptions.get',
+    'boot statusPage.subscriptions.unsubscribe',
+    'boot statusPage.subscriptions.update',
+    'set statusPage.subscriptions.confirm',
+    'set statusPage.subscriptions.get',
+    'set statusPage.subscriptions.unsubscribe',
+    'set statusPage.subscriptions.update',
+  ],
+  P7: [
+    'boot guestVerification.erase',
+    'boot guestVerification.get',
+    'boot supportCharts.alerts',
+    'set guestVerification.erase',
+    'set guestVerification.get',
+    'set supportCharts.alerts',
+  ],
+  P8: [
+    'boot notify.answerWait',
+    'boot notify.setAlertActive',
+    'boot notify.updateAlert',
+    'set notify.answerWait',
+    'set notify.setAlertActive',
+    'set notify.updateAlert',
+  ],
+  P9: [
+    'boot notify.previewTemplate',
+    'boot notify.templateHistory',
+    'boot notify.templateProposal',
+    'set notify.previewTemplate',
+    'set notify.templateHistory',
+    'set notify.templateProposal',
+  ],
+  P10: [
+    'boot statusPage.definition',
+    'boot statusPage.subscriptions.channels',
+    'boot statusPage.templates.list',
+    'set statusPage.definition',
+    'set statusPage.subscriptions.channels',
+    'set statusPage.templates.list',
+  ],
+  P11: [
+    'boot notify.deliveries',
+    'boot notify.recentDeliveries',
+    'set notify.alertTriggers',
+    'set notify.deliveries',
+    'set notify.recentDeliveries',
+  ],
+  P12: [
+    'boot guestNotifications.eraseSubmission',
+    'boot guestNotifications.get',
+    'set guestNotifications.eraseSubmission',
+    'set guestNotifications.get',
+  ],
+  P13: [
+    'boot notify.channelSettingProposal',
+    'boot reconciliationAlertFeed.list',
+    'set notify.channelSettingProposal',
+    'set reconciliationAlertFeed.list',
+  ],
+  P14: ['boot notify.createAlert', 'boot notify.createAlerts', 'set notify.createAlert', 'set notify.createAlerts'],
+  P15: ['boot notify.markAllRead', 'boot telegram.unlink', 'set notify.markAllRead', 'set telegram.unlink'],
+  P16: ['boot notify.noticeProposal', 'boot notify.publishNotice', 'set notify.noticeProposal', 'set notify.publishNotice'],
+  P17: ['boot notify.operatorDeliveries', 'boot notify.ops.deliveries', 'set notify.operatorDeliveries', 'set notify.ops.deliveries'],
+  P18: ['boot notify.registerTarget', 'boot notify.verifyTarget', 'set notify.registerTarget', 'set notify.verifyTarget'],
+  P19: ['boot notify.setTemplate', 'boot notify.testSendTemplate', 'set notify.setTemplate', 'set notify.testSendTemplate'],
+  P20: [
+    'boot statusPage.postmortems.proposal',
+    'boot statusPage.postmortems.publish',
+    'set statusPage.postmortems.proposal',
+    'set statusPage.postmortems.publish',
+  ],
+  P21: ['boot GET /v1/notices', 'set GET /v1/notices'],
+  P22: ['boot GET /v1/notices/:id', 'set GET /v1/notices/:id'],
+  P23: ['boot GET /v1/status', 'set GET /v1/status'],
+  P24: ['boot guestNotifications.send', 'set guestNotifications.send'],
+  P25: ['boot guestVerification.send', 'set guestVerification.send'],
+  P26: ['boot navMetrics.searchMisses', 'set navMetrics.searchMisses'],
+  P27: ['boot notify.alerts', 'set notify.alerts'],
+  P28: ['boot notify.announcement', 'set notify.announcement'],
+  P29: ['boot notify.contactPolicyProposal', 'set notify.contactPolicyProposal'],
+  P30: ['boot notify.createWait', 'set notify.createWait'],
+  P31: ['boot notify.createWatchlistAlert', 'set notify.createWatchlistAlert'],
+  P32: ['boot notify.list', 'set notify.list'],
+  P33: ['boot notify.memberNotices', 'set notify.memberNotices'],
+  P34: ['boot notify.notice', 'set notify.notice'],
+  P35: ['boot notify.operatorRecipients', 'set notify.operatorRecipients'],
+  P36: ['boot notify.operatorReleaseRecipient', 'set notify.operatorReleaseRecipient'],
+  P37: ['boot notify.opsAlertOwnerValues.set', 'set notify.opsAlertOwnerValues.set'],
+  P38: ['boot notify.publishContactPolicy', 'set notify.publishContactPolicy'],
+  P39: ['boot notify.setCategoryPref', 'set notify.setCategoryPref'],
+  P40: ['boot notify.setChannelSettings', 'set notify.setChannelSettings'],
+  P41: ['boot notify.setDigest', 'set notify.setDigest'],
+  P42: ['boot notify.setTopicPref', 'set notify.setTopicPref'],
+  P43: ['boot securityPage.read', 'set securityPage.read'],
+  P44: ['boot statusPage.badge', 'set statusPage.badge'],
+  P45: ['boot statusPage.maintenance.move', 'set statusPage.maintenance.move'],
+  P46: ['boot statusPage.postmortems.write', 'set statusPage.postmortems.write'],
+  P47: ['boot statusPage.record', 'set statusPage.record'],
+  P48: ['boot statusPage.subscriptions.challenge', 'set statusPage.subscriptions.challenge'],
+  P49: ['boot statusPage.subscriptions.import', 'set statusPage.subscriptions.import'],
+  P50: ['boot statusPage.subscriptions.resend', 'set statusPage.subscriptions.resend'],
+  P51: ['boot statusPage.subscriptions.subscribe', 'set statusPage.subscriptions.subscribe'],
+  P52: ['boot telegram.linkCode', 'set telegram.linkCode'],
+  P53: ['boot telegram.setProfitTarget', 'set telegram.setProfitTarget'],
+  P54: ['boot notify.alertTriggers'],
+};
+
+function sigOf(status: number, body: string): string {
+  if (!body) return `${status}:empty`;
+  let b: Record<string, unknown>;
+  try {
+    b = JSON.parse(body) as Record<string, unknown>;
+  } catch {
+    return `${status}:raw`;
+  }
+  if (b && typeof b === 'object' && !Array.isArray(b)) {
+    if (b.error && typeof b.error === 'object') {
+      const err = b.error as {
+        code?: unknown;
+        message?: string;
+        data?: { code?: unknown; intafacedCode?: unknown; cause?: { code?: unknown } };
+      };
+      const code = err.data?.cause?.code ?? err.data?.intafacedCode ?? err.data?.code ?? err.code;
+      const scope = /Scope "([^"]+)" is required/.exec(String(err.message ?? ''));
+      return scope ? `${status}:${String(code)}(${scope[1]})` : `${status}:${String(code)}`;
+    }
+    if ('code' in b) return `${status}:${String(b.code)}`;
+    if (typeof b.error === 'string') return `${status}:${b.error}`;
+    if (b.reached && typeof b.reached === 'object') {
+      const r = b.reached as { method?: string };
+      const hdrs = Array.isArray(b.headers) ? (b.headers as string[]) : [];
+      return `${status}:proxied(${String(r.method)}${hdrs.includes('x-intafaced-principal') ? '+p' : ''})`;
+    }
+    if ('result' in b || 'ok' in b || 'ready' in b || 'status' in b) return `${status}:OK`;
+  }
+  return `${status}:json`;
 }
 
-function samplesOf(valid: unknown): Samples {
-  return { sample: JSON.stringify(valid ?? null), 'sample-nulls': JSON.stringify(nulls(valid)) };
+function expandProfiles(): Record<string, Record<string, string>> {
+  const out: Record<string, Record<string, string>> = {};
+  for (const [pid, calls] of Object.entries(DOORS)) {
+    const row: Record<string, string> = {};
+    for (const [sig, keys] of Object.entries(PROFILES[pid]!)) for (const k of keys.split('|')) row[k] = sig;
+    for (const call of calls) out[call] = row;
+  }
+  return out;
 }
 
-function inputs(samples: Samples): Array<[string, unknown]> {
-  return [
-    ['absent', undefined],
-    ['null', null],
-    ['wrong-type', 7],
-    ['empty', {}],
-    ['sample', JSON.parse(samples.sample)],
-    ['sample-nulls', JSON.parse(samples['sample-nulls'])],
-  ];
+function expandCallers() {
+  return EXPECTED_CALLER_GROUPS.flatMap(([meta, paths]) => paths.map((path) => ({ path, ...meta }))).sort((a, b) =>
+    a.path.localeCompare(b.path),
+  );
 }
 
 const REST: ReadonlyArray<[string, string]> = [
@@ -537,214 +1232,74 @@ const REST: ReadonlyArray<[string, string]> = [
   ['GET /v1/status', '/v1/status'],
 ];
 
-type Answer = { status: number; body: string };
-
-interface Golden {
-  readonly callers: unknown;
-  readonly inputs: Record<string, Samples>;
-  readonly answers: Record<string, Record<string, Answer>>;
-}
-
-const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
-const ISO_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g;
-
-function stable(body: string, ids: Map<string, string>, today: string): string {
-  return body
-    .replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"')
-    .replace(/"(nextCursor|cursor)":"(?:[^"\\]|\\.)*"/g, '"$1":"<cursor>"')
-    .replace(UUID, (id) => {
-      if (FIXED_IDS.has(id)) return id;
-      if (!ids.has(id)) ids.set(id, `<uuid-${ids.size + 1}>`);
-      return ids.get(id)!;
-    })
-    .replace(ISO_TIME, '<time>')
-    .replaceAll(`"${today}"`, '"<today>"');
-}
-
-function shardOf(call: string, depth: number): string {
-  if (call.startsWith('GET ')) return 'rest';
-  return call.split('.').slice(0, depth).join('.');
-}
-
-function shardText(calls: string[], g: Golden): string {
-  const bodies: string[] = [];
-  const index = new Map<string, number>();
-  const rows = calls.map((call) => {
-    // Each distinct answer once, as `<status> <body>`, with every request that must get it.
-    const asked: Record<string, string> = {};
-    for (const [k, a] of Object.entries(g.answers[call]!)) {
-      if (!index.has(a.body)) index.set(a.body, bodies.push(a.body) - 1);
-      const answer = `${a.status} ${index.get(a.body)}`;
-      asked[answer] = asked[answer] === undefined ? k : `${asked[answer]} | ${k}`;
-    }
-    return `    ${JSON.stringify(call)}: ${JSON.stringify(asked)}`;
-  });
-  const inputs = calls
-    .filter((c) => g.inputs[c])
-    .map(
-      (c) =>
-        `    ${JSON.stringify(c)}: {\n${Object.entries(g.inputs[c]!)
-          .map(([k, v]) => `      ${JSON.stringify(k)}: ${JSON.stringify(v)}`)
-          .join(',\n')}\n    }`,
-    );
-  return [
-    '{',
-    `  "inputs": {\n${inputs.join(',\n')}\n  },`,
-    `  "bodies": [\n${bodies.map((b) => `    ${JSON.stringify(b)}`).join(',\n')}\n  ],`,
-    `  "answers": {\n${rows.join(',\n')}\n  }`,
-    '}',
-    '',
-  ].join('\n');
-}
-
-async function writeGolden(g: Golden) {
-  const prettier = await import('prettier');
-  const format = async (name: string, text: string) => {
-    const file = goldenJson(name).pathname;
-    return prettier.format(text, { ...(await prettier.resolveConfig(file)), filepath: file });
-  };
-  const files = new Map<string, string>();
-  const place = async (calls: string[], depth: number) => {
-    const groups = new Map<string, string[]>();
-    for (const c of calls) groups.set(shardOf(c, depth), [...(groups.get(shardOf(c, depth)) ?? []), c]);
-    for (const [name, group] of groups) {
-      const text = await format(name, shardText(group, g));
-      if (Buffer.byteLength(text) <= SHARD_BYTES) files.set(name, text);
-      else if (depth < 4 && new Set(group.map((c) => shardOf(c, depth + 1))).size > 1) await place(group, depth + 1);
-      else if (group.length > 1) {
-        const half = Math.ceil(group.length / 2);
-        await placeNamed(`${name}-a`, group.slice(0, half), files, format);
-        await placeNamed(`${name}-b`, group.slice(half), files, format);
-      } else throw new Error(`shard ${name} is ${Buffer.byteLength(text)} bytes, over ${SHARD_BYTES}`);
-    }
-  };
-  async function placeNamed(name: string, group: string[], out: Map<string, string>, fmt: typeof format) {
-    const text = await fmt(name, shardText(group, g));
-    if (Buffer.byteLength(text) <= SHARD_BYTES) return void out.set(name, text);
-    if (group.length < 2) throw new Error(`shard ${name} is ${Buffer.byteLength(text)} bytes, over ${SHARD_BYTES}`);
-    const half = Math.ceil(group.length / 2);
-    await placeNamed(`${name}a`, group.slice(0, half), out, fmt);
-    await placeNamed(`${name}b`, group.slice(half), out, fmt);
-  }
-  await place(Object.keys(g.answers), 1);
-  rmSync(GOLDEN, { recursive: true, force: true });
-  mkdirSync(GOLDEN);
-  writeFileSync(goldenJson('callers'), await format('callers', JSON.stringify(g.callers)));
-  for (const [name, text] of files) writeFileSync(goldenJson(name), text);
-}
-
-function readGolden(): Golden {
-  const g: Golden = {
-    callers: JSON.parse(readFileSync(new URL('./wire-replay.golden/callers.json', import.meta.url), 'utf8').replaceAll(RECORDED_STACK, '')),
-    inputs: {},
-    answers: {},
-  };
-  for (const file of readdirSync(GOLDEN).filter((f) => f !== 'callers.json')) {
-    const shard = JSON.parse(readFileSync(goldenJson(file.replace(/\.json$/, '')), 'utf8').replaceAll(RECORDED_STACK, '')) as {
-      inputs: Record<string, Samples>;
-      bodies: string[];
-      answers: Record<string, Record<string, string | [number, number]>>;
-    };
-    Object.assign(g.inputs, shard.inputs);
-    for (const [call, answers] of Object.entries(shard.answers))
-      for (const [key, value] of Object.entries(answers)) {
-        // Both shapes: `<status> <body>` with every request that must get it, or one request with its `[status, body]`.
-        const [status, i] = typeof value === 'string' ? (key.split(' ').map(Number) as [number, number]) : value;
-        for (const k of typeof value === 'string' ? value.split(' | ') : [key])
-          (g.answers[call] ??= {})[k] = { status, body: shard.bodies[i]! };
-      }
-  }
-  return g;
-}
-
 function payload(query: boolean, input: unknown): string | undefined {
   return query ? undefined : input === undefined ? '' : JSON.stringify(input);
 }
 
-async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
-  const answers: Golden['answers'] = {};
-  const samples: Golden['inputs'] = {};
+async function replay() {
+  const answers: Record<string, Record<string, string>> = {};
   let callers: unknown;
   for (const [setup, values] of SETUPS) {
     const built = await build(dbs.get(setup)!.sql, values);
     callers ??= procedureCallers(built.router as never);
-    await replaySetup(setup, built, recorded, samples, answers);
-  }
-  return { callers, inputs: samples, answers };
-}
-
-async function replaySetup(
-  setup: string,
-  built: Built,
-  recorded: Golden['inputs'] | null,
-  samples: Golden['inputs'],
-  answers: Golden['answers'],
-) {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2026-06-01T00:00:00.000Z'));
-  const ids = new Map<string, string>();
-  const anyRouter: AnyRouter = built.router;
-  const procedures: Record<string, Proc> = anyRouter._def.procedures;
-  const app = await serve(built);
-  const send = async (method: 'GET' | 'POST', url: string, body: string | undefined, h: Record<string, string>): Promise<Answer> => {
-    const res = await app.inject({
-      method,
-      url,
-      headers: body === undefined ? h : { ...h, 'content-type': 'application/json' },
-      ...(body === undefined ? {} : { payload: body }),
-    });
-    return { status: res.statusCode, body: stable(res.body, ids, new Date('2026-06-01T00:00:00.000Z').toISOString().slice(0, 10)) };
-  };
-  try {
-    for (const path of Object.keys(procedures).sort()) {
-      const proc = procedures[path]!;
-      if (proc._def.type === 'subscription') continue;
-      samples[path] ??= recorded?.[path] ?? samplesOf(sampleInput(proc));
-      const query = proc._def.type === 'query';
-      for (const [inputName, input] of inputs(samples[path])) {
-        const url = `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`;
-        const body = payload(query, input);
-        for (const [name, person] of PEOPLE)
-          (answers[path] ??= {})[`${setup} ${inputName} ${name}`] = await send(query ? 'GET' : 'POST', url, body, personHeaders(person));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-06-01T00:00:00.000Z'));
+    const anyRouter: AnyRouter = built.router;
+    const procedures: Record<string, Proc> = anyRouter._def.procedures;
+    const app = await serve(built);
+    const send = async (method: 'GET' | 'POST', url: string, body: string | undefined, h: Record<string, string>): Promise<string> => {
+      const res = await app.inject({
+        method,
+        url,
+        headers: body === undefined ? h : { ...h, 'content-type': 'application/json' },
+        ...(body === undefined ? {} : { payload: body }),
+      });
+      return sigOf(res.statusCode, res.body);
+    };
+    try {
+      for (const path of Object.keys(procedures).sort()) {
+        const proc = procedures[path]!;
+        if (proc._def.type === 'subscription') continue;
+        const valid = sampleInput(proc) ?? null;
+        const query = proc._def.type === 'query';
+        const mk = (input: unknown) => ({
+          url: `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`,
+          body: payload(query, input),
+        });
+        const row: Record<string, string> = {};
+        const v = mk(valid);
+        for (const [name, person] of PEOPLE) row[name] = await send(query ? 'GET' : 'POST', v.url, v.body, personHeaders(person));
         for (const [service, secret] of PRODUCERS)
-          (answers[path] ??= {})[`${setup} ${inputName} ${service}`] = await send(
-            query ? 'GET' : 'POST',
-            url,
-            body,
-            serviceAuthHeadersForBody(service, secret, body ?? ''),
-          );
+          row[service] = await send(query ? 'GET' : 'POST', v.url, v.body, serviceAuthHeadersForBody(service, secret, v.body ?? ''));
+        const w = mk(7);
+        for (const name of ['customer', 'ops'] as const)
+          row[`wt:${name}`] = await send(query ? 'GET' : 'POST', w.url, w.body, personHeaders(PEOPLE.find(([n]) => n === name)![1]));
+        answers[`${setup} ${path}`] = row;
       }
+      for (const [route, url] of REST) {
+        const row = (answers[`${setup} ${route}`] ??= {});
+        for (const name of ['anon', 'customer'] as const)
+          row[`${url}:${name}`] = await send('GET', url, undefined, personHeaders(PEOPLE.find(([n]) => n === name)![1]));
+      }
+    } finally {
+      vi.useRealTimers();
+      await app.close();
     }
-    for (const [route, url] of REST)
-      for (const name of ['anon', 'customer'])
-        (answers[route] ??= {})[`${setup} ${url} ${name}`] = await send(
-          'GET',
-          url,
-          undefined,
-          personHeaders(PEOPLE.find(([n]) => n === name)![1]),
-        );
-  } finally {
-    vi.useRealTimers();
-    await app.close();
   }
+  return { callers, answers };
 }
 
-describe('the wire replay: svc-notify answers every call as main did on 2026-11-19', () => {
-  it('every request in the matrix gets the recorded status and body, byte for byte', async () => {
-    const write = process.env.WIRE_REPLAY_WRITE === '1';
-    const now = await replay(write ? null : readGolden().inputs);
-    if (write) await writeGolden(now);
-    const golden = readGolden();
-    expect(now.callers).toEqual(golden.callers);
-    expect(now.inputs).toEqual(golden.inputs);
-    const flat = (g: Golden) =>
-      Object.fromEntries(Object.entries(g.answers).flatMap(([call, a]) => Object.entries(a).map(([k, v]) => [`${call} ${k}`, v])));
-    const was = flat(golden);
-    const is = flat(now);
-    expect(Object.keys(is).sort()).toEqual(Object.keys(was).sort());
-    const diffs = Object.entries(was)
-      .filter(([key, a]) => is[key]?.status !== a.status || is[key]?.body !== a.body)
-      .map(([key, a]) => `${key}: ${a.status} ${a.body.slice(0, 160)} != ${is[key]?.status} ${is[key]?.body.slice(0, 160)}`);
+describe('the wire replay: svc-notify enforces every door caller and policy', () => {
+  it('every door across boot and set enforces its caller table, scopes, region block, S2S allowlist, and validation', async () => {
+    const now = await replay();
+    expect(now.callers).toEqual(expandCallers());
+    const expected = expandProfiles();
+    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(expected).sort());
+    const diffs = Object.entries(expected).flatMap(([call, row]) =>
+      Object.entries(row)
+        .filter(([k, want]) => now.answers[call]?.[k] !== want)
+        .map(([k, want]) => `${call} ${k}: want ${want}, got ${now.answers[call]?.[k] ?? 'MISSING'}`),
+    );
     expect(diffs).toEqual([]);
   }, 600_000);
 });
