@@ -37,7 +37,10 @@ function headers(): Record<string, string> {
   };
 }
 
-async function call(input: Record<string, unknown>) {
+async function call(
+  input: Record<string, unknown>,
+  { path = 'convert.quote', signedIn = true }: { path?: 'convert.quote' | 'convert.accept'; signedIn?: boolean } = {},
+) {
   const convertQuote = vi.fn(async () => undefined);
   const router = createTradeRouter({ convertQuote } as unknown as TradeService);
   const app = Fastify({ logger: false });
@@ -49,11 +52,11 @@ async function call(input: Record<string, unknown>) {
     } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
   });
   await app.ready();
-  const res = await app.inject({
-    method: 'GET',
-    url: `/trpc/convert.quote?input=${encodeURIComponent(JSON.stringify(input))}`,
-    headers: headers(),
-  });
+  const sender = signedIn ? headers() : { 'x-intafaced-region': 'DE' };
+  const res =
+    path === 'convert.accept'
+      ? await app.inject({ method: 'POST', url: `/trpc/${path}`, headers: sender, payload: input })
+      : await app.inject({ method: 'GET', url: `/trpc/${path}?input=${encodeURIComponent(JSON.stringify(input))}`, headers: sender });
   await app.close();
   return {
     convertQuote,
@@ -80,5 +83,16 @@ describe('convert.quote wire: our own book prices nothing', () => {
     const { convertQuote, statusCode } = await call({ symbol: 'BTC/USDT', side: 'buy', quoteQty: '-1' });
     expect(statusCode).toBe(400);
     expect(convertQuote).not.toHaveBeenCalled();
+  });
+
+  it('an anonymous caller is refused before anything else', async () => {
+    const { statusCode, body } = await call({ symbol: 'BTC/USDT', side: 'buy', qty: '1' }, { signedIn: false });
+    expect([statusCode, body.result]).toEqual([401, undefined]);
+  });
+
+  it('rejects a symbol that is too short, and an accept that names no quote', async () => {
+    expect((await call({ symbol: 'B', side: 'buy', qty: '1' })).statusCode).toBe(400);
+    const accept = { symbol: 'BTC/USDT', side: 'buy', qty: '1', clientConvertId: 'no-quote' };
+    expect((await call(accept, { path: 'convert.accept' })).statusCode).toBe(400);
   });
 });
