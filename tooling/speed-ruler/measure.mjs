@@ -457,7 +457,10 @@ async function runSetup() {
     const levSign = approveSignSheetOnce(page, 20_000);
     await margin.getByRole('button', { name: 'Sign this leverage setting' }).click();
     await levSign;
-    await margin.getByTestId('venue-leverage-current').filter({ hasText: 'Set on the venue: 10x' }).waitFor({ timeout: 20_000 });
+    await margin
+      .getByTestId('venue-leverage-current')
+      .filter({ hasText: 'Set on the venue: 10x' })
+      .waitFor({ state: 'attached', timeout: 20_000 });
 
     // Pre-approve builder fee once so send turns don't vary on first-time approval
     const ticket = page.getByTestId('venue-ticket');
