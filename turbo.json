@@ -105,10 +105,6 @@
       "cache": false,
       "persistent": true
     },
-    "db:generate": {
-      "cache": false,
-      "outputs": ["drizzle/**"]
-    },
     "db:migrate": {
       "cache": false
     },
@@ -252,6 +248,7 @@
         "$TURBO_ROOT$/packages/venue-practice/**",
         "$TURBO_ROOT$/services/svc-edge/**",
         "$TURBO_ROOT$/services/svc-identity/**",
+        "$TURBO_ROOT$/services/svc-notify/**",
         "$TURBO_ROOT$/services/svc-pay/**",
         "$TURBO_ROOT$/services/svc-trade/**",
         "$TURBO_ROOT$/services/svc-ws/**",
@@ -299,6 +296,7 @@
         "$TURBO_ROOT$/packages/venue-practice/**",
         "$TURBO_ROOT$/services/svc-edge/**",
         "$TURBO_ROOT$/services/svc-identity/**",
+        "$TURBO_ROOT$/services/svc-notify/**",
         "$TURBO_ROOT$/services/svc-pay/**",
         "$TURBO_ROOT$/services/svc-trade/**",
         "$TURBO_ROOT$/services/svc-ws/**",

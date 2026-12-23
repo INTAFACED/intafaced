@@ -169,14 +169,14 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     durable: 'notify-agent-approval-requested',
     subject: 'intafaced.agents.approval.requested',
     effect:
-      'Inbox row agents.approval.requested for the owner of an own agent whose tool call waits for their approval, naming the action and linking to the Approvals inbox, once per request',
+      'Inbox row agents.approval.requested for the owner of an own agent whose tool call waits for their approval, naming the action and linking to the agent, once per request',
   },
   {
     event: 'agentRunCompleted',
     durable: 'notify-agent-run-completed',
     subject: 'intafaced.agents.run.completed',
     effect:
-      'Inbox row agents.run.completed for the person whose background agent run finished, linking to the run and its result, once per run; the email, SMS or push they asked for gets its delivery row even when no vendor is set',
+      'Inbox row agents.run.completed for the person whose background agent run finished, linking to the agent, once per run; the email, SMS or push they asked for gets its delivery row even when no vendor is set',
   },
   {
     event: 'bankScheduledReminder',
