@@ -1066,21 +1066,17 @@ export function CloseControl({
 
   /** Sends a held close. Until it leaves, the person can still take it back, and then it answers null: nothing was sent. */
   async function sendHeld(facts: CloseFacts): Promise<ActionResult | null> {
-    let back = false;
-    const takenBack = new Promise<null>((resolve) => {
-      takeBack.current = () => {
-        back = true;
-        resolve(null);
-      };
-    });
+    const back = new AbortController();
+    const takenBack = new Promise<null>((resolve) => back.signal.addEventListener('abort', () => resolve(null)));
+    takeBack.current = () => back.abort();
     const leaves = () => {
-      if (!press.holds() || back) return false;
+      if (!press.holds()) return false;
       press.end();
       setPressedAgain(false);
       setHold('sent');
       return true;
     };
-    const answer = await Promise.race([sendClose(run, owner, facts, leaves), takenBack]);
+    const answer = await Promise.race([sendClose(run, owner, facts, { leaves, givenUp: back.signal }), takenBack]);
     if (answer === null) return null;
     toReview();
     return answer;

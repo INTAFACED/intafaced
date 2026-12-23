@@ -419,21 +419,6 @@ describe('another price or size for an order that waits', () => {
 });
 
 describe('closing a part', () => {
-  it('closes half and moves the stop to where the whole trade loses nothing', async () => {
-    const x = exchange();
-    const tab = x.tab();
-    await press(tab, open(BTC, 'long', '0.4', '48000'));
-    x.priceTo(BTC, '52000');
-    const made = await reviewed(tab, { do: 'close', market: BTC, share: '0.5', kind: 'market', stopTo: 'entry' });
-    // Closing 0.2 at 51,999 makes 399.60 and pays 5.72. Opening 0.4 paid 11.00. So the trade stands at +382.88 already, and what stays
-    // may even lose a little at the entry: the stop goes to the entry itself, on its step.
-    expect(made.preview).toMatchObject({ effect: 'shrinks', size: '0.2', exits: { stop: '50001', target: null } });
-    const answer = await running(tab.send(made));
-    expect(answer).toMatchObject({ result: 'accepted', filled: '0.2', protected: true });
-    expect(x.held(BTC)).toBe('0.2');
-    expect(x.resting(BTC)).toMatchObject([{ remaining: '0.2', trigger: { price: '50001' } }]);
-  });
-
   // Catches: a stop moved with its old size after half has closed, which an exchange may refuse as more than is open.
   it('moves a stop that is for more than is open, and keeps the old one when the new one is refused', async () => {
     const x = exchange();

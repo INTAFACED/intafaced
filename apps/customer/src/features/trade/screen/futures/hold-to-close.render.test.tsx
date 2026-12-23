@@ -469,17 +469,26 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     });
     const TYPED = { domain: { name: 'TEST' }, types: {}, primaryType: 'Order', message: {} };
     const road = { read: Promise.resolve(), prepare: Promise.resolve() };
-    const submit = vi.fn(async (actionKey: string) => ({
-      ok: true,
-      data: { actionKey, outcome: { definite: true, accepted: true, venueRef: null, order: DONE, asOf: ASOF }, readBack: null },
-    }));
+    /** Our service holds the market for an order from the moment it is ready, and refuses every other one meanwhile. */
+    let holder: string | null = null;
+    const submit = vi.fn(async (actionKey: string) => {
+      holder = null;
+      const outcome = { definite: true, accepted: true, venueRef: null, order: DONE, asOf: ASOF };
+      return { ok: true, data: { actionKey, outcome, readBack: null } };
+    });
+    const release = async (actionKey: string) => {
+      if (holder === actionKey) holder = null;
+      return { ok: true, data: { state: 'free' } };
+    };
     const prepare = async ({ intent, signer }: { intent: { clientOrderKey: string }; signer: unknown }) => {
       await road.prepare;
+      if (holder !== null) return { ok: false, reason: 'error', code: 'trade.venue_market_busy', message: 'still waiting for its answer' };
+      holder = intent.clientOrderKey;
       const prepared = { venueId: 'hl', signer, nonce: '7', venueClientOrderId: '0xnew', typedData: TYPED, digest: '0xcd' };
       return { ok: true, data: { actionKey: intent.clientOrderKey, prepared, reused: false, signed: false, lastOutcome: null } };
     };
     const orderByClientId = () => road.read.then(() => listed(now.order));
-    const venue = partial<VenueApi>({ ...api, prepare, submit, orderByClientId } as never);
+    const venue = partial<VenueApi>({ ...api, prepare, submit, release, orderByClientId } as never);
     const say = (words: string, about?: { market: string; time: string }) => [words, about?.market, about?.time].join('|');
     const acting = partial<Acting>({
       owner: OWNER,
@@ -520,7 +529,8 @@ describe('holding Close on a position’s row sends it (#16794)', () => {
     expect(submit).toHaveBeenCalledTimes(1);
   });
 
-  // Catches: an order that goes out after the button was let go, because the hold no longer listened while it was being prepared.
+  // Catches: an order that goes out after the button was let go, because the hold no longer listened while it was being prepared; and a next
+  // hold that is refused because the one taken back still holds the market.
   it('let go while the close is still being prepared, it never goes out, and the next hold sends one', async () => {
     const { road, submit } = ownSender();
     let opens = () => {};

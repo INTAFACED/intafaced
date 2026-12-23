@@ -148,6 +148,37 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     await store.claimMarkets(claimOf(10), later(18_000), later(33_000));
   });
 
+  // Catches: a market given back in the same moment in which its order is signed, so that the next order goes out beside it. Only real connections racing on real rows show it.
+  it('keeps the market of an action that is signed while it is given back', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const start = new Date('2026-06-01T00:00:00.000Z');
+    const until = new Date(start.getTime() + 15_000);
+    const claimOf = (n: number, side: string): MarketClaim => ({
+      userId: USER,
+      businessKey: `order:${USER}:give-back:${n}:${side}`,
+      holds: [{ market: `test-venue-sim|${OWNER}||GIVE-BACK-${n}`, slot: 'any', alone: true }],
+    });
+    const races = Array.from({ length: 12 }, (_, n) => n);
+    await Promise.all(
+      races.map(async (n) => {
+        const mine = claimOf(n, 'mine');
+        await store.insertOnce(USER, mine.businessKey, prepared(String(9400 + n), '60000'), start);
+        await store.claimMarkets(mine, start, until);
+        const signature = { digest: '0xd', signature: '0xsig', signedBy: OWNER };
+        const both = [() => store.signOnce(USER, mine.businessKey, signature, start, mine), () => store.abandonMarkets(mine)];
+        await Promise.all((n % 2 === 0 ? both : both.reverse()).map((run) => run()));
+        await expect(store.claimMarkets(claimOf(n, 'next'), start, until)).rejects.toMatchObject({
+          holder: { businessKey: mine.businessKey, until: null },
+        });
+      }),
+    );
+
+    const unsigned = claimOf(99, 'mine');
+    await store.claimMarkets(unsigned, start, until);
+    await store.abandonMarkets(unsigned);
+    await store.claimMarkets(claimOf(99, 'next'), start, until);
+  });
+
   // Catches: the same reviewed order signed from several tabs in the same moment, on a market no claim holds (spot), and each of them sent.
   it('signs one of the same order when its reviews are confirmed together, and another once that one was refused', async () => {
     const store = new SqlPreparedActionStore(db!.sql);
