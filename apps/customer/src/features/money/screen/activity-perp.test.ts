@@ -52,6 +52,14 @@ describe('Money activity', () => {
 });
 
 describe('perpFillOf', () => {
+  // Catches: a share's trade titled by the exchange's code ("xyz:NVDA-PERP long closed"), or missing from Activity filtered to NVDA.
+  it('names a share’s market without the exchange’s code and keeps its trade under the share (#16708)', () => {
+    const fill = { ...close('12.34'), symbol: 'xyz:NVDA-PERP' };
+    const [line] = venueLines([fill], [], 'TEST venue');
+    expect(perpFillOf(line!)?.market).toBe('NVDA-PERP');
+    expect(activity([fill])[0]).toMatchObject({ coin: 'NVDA', assets: ['NVDA', 'USDC'] });
+  });
+
   // Catches: a closing perp fill whose result the venue left out shown as its fee alone, as if the fee were all it moved; no type or other test reads the unknown-result branch.
   it('a closing perp fill with no reported result shows no amount, never its fee in place of the result', () => {
     const [line] = venueLines([close(null)], [], 'TEST venue');

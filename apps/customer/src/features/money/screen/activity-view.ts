@@ -1,5 +1,6 @@
 import type { ActivityItem, ActivityKind } from '../../../data/activity';
 import { dec, str } from '../../../data/decimal';
+import { marketName } from '../../../data/market-name';
 
 const TABS = ['all', 'trades', 'orders', 'deposits', 'transfers', 'fees', 'ledger'] as const;
 export type Tab = (typeof TABS)[number];
@@ -20,7 +21,7 @@ export function tabFromSearch(search: string): Tab {
 
 export function assetFromSearch(search: string): string | null {
   const value = new URLSearchParams(search).get('asset')?.trim().toUpperCase();
-  return value ? value : null;
+  return value ? marketName(value) : null;
 }
 
 export function fillFromSearch(search: string): string | null {

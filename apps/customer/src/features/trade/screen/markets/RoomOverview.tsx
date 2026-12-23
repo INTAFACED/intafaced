@@ -333,7 +333,7 @@ export function RiskPane({
           return (
             <li key={position.symbol + position.side}>
               {entry ? (
-                <Key variant="quiet" onPress={() => onChoose(entry)} aria-label={t('Show {asset}', { asset: position.symbol })}>
+                <Key variant="quiet" onPress={() => onChoose(entry)} aria-label={t('Show {asset}', { asset: displayName(entry) })}>
                   {line}
                 </Key>
               ) : (
@@ -371,7 +371,7 @@ function FundingPane({ entries, onChoose }: { entries: readonly Entry[]; onChoos
         <ol className="mk-drivers">
           {list.map((entry) => (
             <li key={entry.market.symbol}>
-              <Key variant="quiet" onPress={() => onChoose(entry)} aria-label={t('Show {asset}', { asset: entry.market.symbol })}>
+              <Key variant="quiet" onPress={() => onChoose(entry)} aria-label={t('Show {asset}', { asset: displayName(entry) })}>
                 <Coin asset={entry.market.base} />
                 <b>{baseName(entry)}</b>
                 <span
