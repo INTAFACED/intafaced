@@ -225,6 +225,30 @@ describe('an order', () => {
     expect((await openOf(w, ann)).length).toBe(1);
   });
 
+  // Catches: closing at the market that takes a waiting entry and its stop away far below, only because its worst price lies lower still.
+  it('takes an own waiting order away only where it would really meet it', async () => {
+    const w = btc();
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    const waits = [order('buy', { amount: '0.01', price: '99995' }), order('buy', { amount: '0.01', price: '99000' })];
+    for (const one of waits) await send(w, ann, one);
+    const left = async () => (await openOf(w, ann)).map((o) => f(o.price)).sort();
+    // all of it fills above both
+    await send(w, ann, market('sell', { amount: '0.02', price: '90000', reduceOnly: true }));
+    expect(await left()).toEqual(['99000', '99995']);
+    w.now += 1;
+    const [near, deep] = [
+      { px: '100000', sz: '0.03' },
+      { px: '99990', sz: '1' },
+    ];
+    w.venue.onBook({ coin: 'BTC', timeMs: w.now, bids: [near, deep], asks: [{ px: '100010', sz: '100' }] });
+    await send(w, ann, market('sell', { amount: '0.05', price: '90000', reduceOnly: true }));
+    expect(await left()).toEqual(['99000']);
+    // it wants more than the whole book has: everything down to its worst price is met
+    w.book('BTC', { bid: '100000', ask: '100010', size: '0.01' });
+    await send(w, ann, market('sell', { amount: '0.03', price: '98000', reduceOnly: true }));
+    expect(await left()).toEqual([]);
+  });
+
   // Catches: a buy and a sell limit refused side by side, or both sides' margin forgotten.
   it('may rest on both sides at once, and each keeps its margin aside', async () => {
     const w = btc();
