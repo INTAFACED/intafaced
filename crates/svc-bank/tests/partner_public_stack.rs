@@ -51,7 +51,6 @@ fn bank(writes: Option<&str>) -> BankDoor {
     .with_partner(Wiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(NotWired),
-        custody_layer: "off".to_owned(),
         cash_legs: None,
         pay_in: None,
     })

@@ -1,5 +1,3 @@
-use std::cell::Cell;
-
 use postgres::{GenericClient, Row, Transaction};
 use service_kit::edge::Principal;
 use service_kit::json::Json;
@@ -10,16 +8,14 @@ use service_kit::trpc::TrpcError;
 
 use super::calendar::{self, Cadence};
 use super::moves::{
-    self, Made, MoveAsk, bank_transfer_key, booked_conflict, booked_matches, custody_mismatch,
-    gate_destination, hide_destination_detail, post_bank_transfer, resolve_for_credit,
-    resolve_for_debit, spend_refusal,
+    self, MoveAsk, bank_transfer_key, booked_conflict, custody_mismatch, gate_destination,
+    hide_destination_detail, resolve_for_credit, resolve_for_debit,
 };
 use super::{Deps, review, step_up};
 use crate::door::Ctx;
 use crate::errors::Refusal;
 use crate::partner::custody::Held;
 use crate::partner::{Move, MoveRequest, refuse};
-use crate::spaces::ports::PostFailure;
 use crate::spaces::shared::{assert_may_add_to, assert_may_take_out};
 use crate::spaces::space::{self, Space, at, in_tx, owner_list_limit, pg, reported, with};
 
@@ -379,17 +375,6 @@ pub fn due_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     Ok(valid)
 }
 
-fn ledger_fail(f: &PostFailure) -> Refusal {
-    match f.code() {
-        Some(code) => Refusal::Trpc(TrpcError::caused(
-            "INTERNAL_SERVER_ERROR",
-            f.message().to_owned(),
-            code.to_owned(),
-        )),
-        None => Refusal::Other(f.message().to_owned()),
-    }
-}
-
 fn failure(schedule_id: &str, r: &Refusal) -> Failure {
     let (reason, code) = match r {
         Refusal::Bank(e) => (e.message.clone(), Some(e.row.code.to_owned())),
@@ -547,7 +532,7 @@ fn exec_rows(tx: &mut Transaction<'_>, s: &Schedule, n: i32) -> Result<Option<Ex
                     COALESCE(post_attempted_at > now() - make_interval(secs => $3::int8), false) \
                FROM bank.transfer_executions \
              WHERE schedule_id = $1::text::uuid AND occurrence = $2 FOR UPDATE",
-            &[&s.id, &n, &super::holds::POST_IN_FLIGHT_BOUND_SECONDS],
+            &[&s.id, &n, &super::POST_IN_FLIGHT_BOUND_SECONDS],
         )
         .map_err(|e| pg(&e))?;
     rows.first()
@@ -562,17 +547,11 @@ fn exec_rows(tx: &mut Transaction<'_>, s: &Schedule, n: i32) -> Result<Option<Ex
         .transpose()
 }
 
-fn mark_settled(tx: &mut Transaction<'_>, exec: &str, made: &Made) -> Result<Outcome, Refusal> {
-    let (column, id) = match made {
-        Made::Ledger(id) => ("ledger_tx_id", id.as_str()),
-        Made::Partner(m) => ("partner_move_id", m.id.as_str()),
-    };
+fn mark_settled(tx: &mut Transaction<'_>, exec: &str, made: &Move) -> Result<Outcome, Refusal> {
     tx.execute(
-        &format!(
-            "UPDATE bank.transfer_executions SET status = 'settled', {column} = $2, settled_at = now() \
-             WHERE id = $1::text::uuid"
-        ),
-        &[&exec, &id],
+        "UPDATE bank.transfer_executions SET status = 'settled', partner_move_id = $2, settled_at = now() \
+         WHERE id = $1::text::uuid",
+        &[&exec, &made.id],
     )
     .map_err(|e| pg(&e))?;
     Ok(Outcome::Settled)
@@ -613,7 +592,7 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
             return Ok(Claim::Done(Outcome::Busy));
         };
         let active = live.get::<_, String>(0) == "active";
-        let (exec, claim_amount, created, attempt) = if active {
+        let (exec, claim_amount, attempt) = if active {
             let amount = parse_amount(&live.get::<_, String>(1)).map_err(Refusal::Other)?;
             let claimed = tx
                 .query(
@@ -624,15 +603,15 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
                 )
                 .map_err(|e| pg(&e))?;
             match claimed.first() {
-                Some(r) => (r.get::<_, String>(0), amount, true, None),
+                Some(r) => (r.get::<_, String>(0), amount, None),
                 None => match exec_rows(tx, s, occ)? {
-                    Some(e) if e.status == "pending" => (e.id, e.amount, false, e.attempt),
+                    Some(e) if e.status == "pending" => (e.id, e.amount, e.attempt),
                     _ => return Ok(Claim::Done(Outcome::AlreadyFired)),
                 },
             }
         } else {
             match exec_rows(tx, s, occ)? {
-                Some(e) if e.status == "pending" => (e.id, e.amount, false, e.attempt),
+                Some(e) if e.status == "pending" => (e.id, e.amount, e.attempt),
                 _ => return Ok(Claim::Done(Outcome::Stopped)),
             }
         };
@@ -675,20 +654,6 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
                     &from.asset_id,
                     claim_amount,
                 )?;
-                if d.custody.bank_for(&from.user_id).is_none()
-                    && super::holds::holds_from(
-                        tx,
-                        super::holds::hold_days(d),
-                        &from.user_id,
-                        &to.user_id,
-                    )?
-                {
-                    return Err(crate::partner::refuse(
-                        "bank.recipient_cannot_receive",
-                        "This person holds payments from people they have never paid until they answer, and a standing \
-                         order's run cannot wait for that answer: nothing was sent. Send them a one-off payment instead.",
-                    ));
-                }
             }
             Ok((from, to))
         })();
@@ -717,7 +682,6 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
         .map_err(|e| pg(&e))?;
         Ok(Claim::Go(Box::new(Attempt {
             exec,
-            created,
             amount: claim_amount,
             from,
             to,
@@ -725,7 +689,6 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
     })?;
     let Attempt {
         exec,
-        created,
         amount,
         from,
         to,
@@ -737,8 +700,7 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
         amount,
         ..s.clone()
     };
-    let unposted = Cell::new(false);
-    let settled = in_tx(d.store, |tx| {
+    in_tx(d.store, |tx| {
         let still = tx
             .query(
                 "SELECT status::text FROM bank.transfer_executions WHERE id = $1::text::uuid FOR UPDATE",
@@ -748,21 +710,8 @@ fn fire(d: &Deps<'_>, s: &Schedule, n: i64) -> Result<Outcome, Refusal> {
         if still.first().map(|r| r.get::<_, String>(0)).as_deref() != Some("pending") {
             return Ok(Outcome::AlreadyFired);
         }
-        settle(d, tx, &exec, &order, &from, &to, n, &unposted)
-    });
-    if settled.is_err() && unposted.get() {
-        with(d.store, |c| {
-            let undo = if created {
-                "DELETE FROM bank.transfer_executions WHERE id = $1::text::uuid AND status = 'pending'"
-            } else {
-                "UPDATE bank.transfer_executions SET post_attempted_at = NULL \
-                 WHERE id = $1::text::uuid AND status = 'pending'"
-            };
-            c.execute(undo, &[&exec]).map_err(|e| pg(&e))?;
-            Ok(())
-        })?;
-    }
-    settled
+        settle(d, tx, &exec, &order, &from, &to, n)
+    })
 }
 
 enum Claim {
@@ -772,7 +721,6 @@ enum Claim {
 
 struct Attempt {
     exec: String,
-    created: bool,
     amount: Amount,
     from: Space,
     to: Space,
@@ -787,25 +735,19 @@ fn recover_landed(
     amount: Amount,
 ) -> Result<Option<Outcome>, Refusal> {
     let key = bank_transfer_key("sched", &s.id, n);
-    if let Some(p) = d.custody.bank_for(&s.user_id) {
-        if let Some(prior) = p.move_by_key(&key) {
-            let from_acc = space::get(tx, &s.from_space_id)?.partner_account();
-            let to_acc = space::get(tx, &s.to_space_id)?.partner_account();
-            if prior.from != from_acc || prior.to != to_acc || prior.amount != amount {
-                return Err(booked_conflict(&s.id));
-            }
-            return mark_settled(tx, exec, &Made::Partner(prior)).map(Some);
+    if let Some(p) = d.custody.bank_for(&s.user_id)
+        && let Some(prior) = p.move_by_key(&key)
+    {
+        let from_acc = space::get(tx, &s.from_space_id)?.partner_account();
+        let to_acc = space::get(tx, &s.to_space_id)?.partner_account();
+        if prior.from != from_acc || prior.to != to_acc || prior.amount != amount {
+            return Err(booked_conflict(&s.id));
         }
-    } else if let Some(prior) = d.ledger.tx_by_key(&key).map_err(Refusal::Other)? {
-        return mark_settled(tx, exec, &Made::Ledger(prior.id)).map(Some);
+        return mark_settled(tx, exec, &prior).map(Some);
     }
     Ok(None)
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the occurrence's parts and the flag a proven-unposted failure raises"
-)]
 fn settle(
     d: &Deps<'_>,
     tx: &mut Transaction<'_>,
@@ -814,54 +756,18 @@ fn settle(
     from: &Space,
     to: &Space,
     n: i64,
-    unposted: &Cell<bool>,
 ) -> Result<Outcome, Refusal> {
-    let failed = |f: &PostFailure| {
-        unposted.set(f.proves_not_committed());
-        ledger_fail(f)
-    };
     let partner = d.custody.bank_for(&from.user_id);
     let to_partner = d.custody.bank_for(&to.user_id);
-    if partner.is_some() || to_partner.is_some() {
-        let (Some(p), Some(_)) = (partner, to_partner) else {
-            let Refusal::Bank(e) = custody_mismatch() else {
-                return Err(custody_mismatch());
-            };
-            return mark_rejected(tx, exec, e.row.code);
-        };
-        return settle_at_partner(d, tx, exec, s, from, to, n, &p);
-    }
-    let post = || {
-        post_bank_transfer(
-            d,
-            &s.id,
-            n,
-            &from.ledger_account(),
-            &to.ledger_account(),
-            s.amount,
-            "sched",
-        )
+    let refused = match (partner, to_partner) {
+        (Some(p), Some(_)) => return settle_at_partner(d, tx, exec, s, from, to, n, &p),
+        (None, None) => super::no_partner_bank(),
+        _ => custody_mismatch(),
     };
-    let posted = match post() {
-        Ok(tx) => tx,
-        Err(f) if f.insufficient() => {
-            if !top_up_bills_pot(d, tx, s, from, to, n)? {
-                return mark_rejected(tx, exec, moves::LEDGER_INSUFFICIENT);
-            }
-            match post() {
-                Ok(tx) => tx,
-                Err(f) if f.insufficient() => {
-                    return mark_rejected(tx, exec, moves::LEDGER_INSUFFICIENT);
-                }
-                Err(f) => return Err(failed(&f)),
-            }
-        }
-        Err(f) if f.code() == Some(super::NO_PARTNER_BANK) => {
-            return mark_rejected(tx, exec, super::NO_PARTNER_BANK);
-        }
-        Err(f) => return Err(failed(&f)),
+    let Refusal::Bank(e) = refused else {
+        return Err(refused);
     };
-    mark_settled(tx, exec, &Made::Ledger(posted.id))
+    mark_rejected(tx, exec, e.row.code)
 }
 
 fn partner_insufficient(r: &Refusal) -> bool {
@@ -910,7 +816,7 @@ fn settle_at_partner(
         }
         Err(e) => return Err(e),
     };
-    mark_settled(tx, exec, &Made::Partner(moved))
+    mark_settled(tx, exec, &moved)
 }
 
 pub fn bills_fallback_transfer_id(schedule_id: &str, pot_id: &str) -> String {
@@ -936,79 +842,6 @@ fn fallback_source(
         return Ok(None);
     }
     moves::find_primary(tx, &pot.user_id, &pot.asset_id)
-}
-
-fn top_up_bills_pot(
-    d: &Deps<'_>,
-    tx: &mut Transaction<'_>,
-    s: &Schedule,
-    pot: &Space,
-    to: &Space,
-    n: i64,
-) -> Result<bool, Refusal> {
-    let Some(primary) = fallback_source(tx, pot, to)? else {
-        return Ok(false);
-    };
-    let transfer_id = bills_fallback_transfer_id(&s.id, &pot.id);
-    let key = bank_transfer_key("own", &transfer_id, n);
-    if let Some(prior) = d.ledger.tx_by_key(&key).map_err(Refusal::Other)? {
-        let booked = if prior.entries.is_empty() {
-            d.ledger.tx_by_id(&prior.id).map_err(Refusal::Other)?
-        } else {
-            Some(prior)
-        };
-        let credit = booked
-            .as_ref()
-            .and_then(|b| b.entries.iter().find(|e| e.direction == "credit"))
-            .map(|e| e.amount);
-        let ok = match (&booked, credit) {
-            (Some(b), Some(amount)) => booked_matches(
-                d,
-                b,
-                &primary.ledger_account(),
-                &pot.ledger_account(),
-                amount,
-            )?,
-            _ => false,
-        };
-        if !ok {
-            return Err(booked_conflict(&transfer_id));
-        }
-        return Ok(true);
-    }
-    let held = d
-        .ledger
-        .balance(&pot.ledger_account())
-        .map_err(Refusal::Other)?;
-    let shortfall = s.amount - held;
-    if shortfall <= Amount::ZERO {
-        return Ok(true);
-    }
-    let main = resolve_for_debit(tx, &primary.id, d.now)?;
-    match post_bank_transfer(
-        d,
-        &transfer_id,
-        n,
-        &main.ledger_account(),
-        &pot.ledger_account(),
-        shortfall,
-        "own",
-    ) {
-        Ok(booked) => {
-            if !booked_matches(
-                d,
-                &booked,
-                &main.ledger_account(),
-                &pot.ledger_account(),
-                shortfall,
-            )? {
-                return Err(booked_conflict(&transfer_id));
-            }
-            Ok(true)
-        }
-        Err(f) if f.insufficient() => Ok(false),
-        Err(f) => Err(ledger_fail(&f)),
-    }
 }
 
 fn top_up_bills_pot_at_partner(
@@ -1203,35 +1036,26 @@ fn create_call(d: &Deps<'_>, principal: &Principal, input: &Value) -> Result<Jso
             reference: opt_text(input, "reference"),
             key_space: "own",
         },
-        true,
     )
     .map_err(|e| {
-        let shown = if may_describe {
+        if may_describe {
             e
         } else {
             hide_destination_detail(e)
-        };
-        spend_refusal(d, shown, user, &from.asset_id)
+        }
     })?;
-    Ok(match &moved.made {
-        Made::Partner(m) => Json::obj([
-            ("ledgerTxId", Json::Null),
-            ("amount", Json::str(format_amount(moved.amount))),
-            (
-                "partnerMove",
-                Json::obj([
-                    ("id", Json::str(m.id.clone())),
-                    ("label", Json::str(m.label)),
-                    ("movedAt", Json::str(m.moved_at.iso())),
-                ]),
-            ),
-        ]),
-        Made::Ledger(id) => Json::obj([
-            ("ledgerTxId", Json::str(id.clone())),
-            ("amount", Json::str(format_amount(moved.amount))),
-            ("partnerMove", Json::Null),
-        ]),
-    })
+    Ok(Json::obj([
+        ("ledgerTxId", Json::Null),
+        ("amount", Json::str(format_amount(moved.amount))),
+        (
+            "partnerMove",
+            Json::obj([
+                ("id", Json::str(moved.id.clone())),
+                ("label", Json::str(moved.label)),
+                ("movedAt", Json::str(moved.moved_at.iso())),
+            ]),
+        ),
+    ]))
 }
 
 fn new_schedule<'a>(

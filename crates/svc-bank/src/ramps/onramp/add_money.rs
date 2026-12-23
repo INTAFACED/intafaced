@@ -761,55 +761,36 @@ pub fn paid(d: &Deps<'_>, o: &Onramp<'_>, ask: &PaidAsk<'_>) -> Result<Viewed, R
     }
     let key = format!("deposit:{}:add-money:{}", partner.rail(), r.id);
     let credited = format_amount(receive);
-    let next = if let Some(at_partner) = partner_holds(d, &r.user_id) {
-        let Some(paid_by) = paid_by_for(&r.method) else {
-            return Err(refuse(
-                "bank.ramp_conflict",
-                "A bank transfer is not a purchase through the partner, so the partner credits nothing for it",
-            ));
-        };
-        let credit = at_partner.lock().purchase_credit(
-            &r.user_id,
-            &crate::partner::desks::Purchase {
-                key,
-                asset_id: r.asset_id.clone(),
-                amount: receive,
-                paid_by: paid_by.to_owned(),
-            },
-            d.now,
-        )?;
-        update_one(
-            d,
-            &format!(
-                "UPDATE bank.add_money_requests SET status = 'credited', credited_at = now(), \
-                   credited_amount = $1::text::numeric, partner_pay_in_ref = $2 \
-                 WHERE id = $3::text::uuid AND status IN ('opened', 'pending') RETURNING {}",
-                cols()
-            ),
-            &[&credited, &credit.id, &r.id],
-            &r.id,
-        )?
-    } else {
-        let tx = super::service::post_deposit(
-            d,
-            &r.user_id,
-            &r.asset_id,
-            receive,
-            partner.rail(),
-            &format!("add-money:{}", r.id),
-        )?;
-        update_one(
-            d,
-            &format!(
-                "UPDATE bank.add_money_requests SET status = 'credited', credited_at = now(), \
-                   credited_amount = $1::text::numeric, ledger_tx_id = $2 \
-                 WHERE id = $3::text::uuid AND status IN ('opened', 'pending') RETURNING {}",
-                cols()
-            ),
-            &[&credited, &tx, &r.id],
-            &r.id,
-        )?
+    let Some(at_partner) = partner_holds(d, &r.user_id) else {
+        return Err(crate::transfers::no_partner_bank());
     };
+    let Some(paid_by) = paid_by_for(&r.method) else {
+        return Err(refuse(
+            "bank.ramp_conflict",
+            "A bank transfer is not a purchase through the partner, so the partner credits nothing for it",
+        ));
+    };
+    let credit = at_partner.lock().purchase_credit(
+        &r.user_id,
+        &crate::partner::desks::Purchase {
+            key,
+            asset_id: r.asset_id.clone(),
+            amount: receive,
+            paid_by: paid_by.to_owned(),
+        },
+        d.now,
+    )?;
+    let next = update_one(
+        d,
+        &format!(
+            "UPDATE bank.add_money_requests SET status = 'credited', credited_at = now(), \
+               credited_amount = $1::text::numeric, partner_pay_in_ref = $2 \
+             WHERE id = $3::text::uuid AND status IN ('opened', 'pending') RETURNING {}",
+            cols()
+        ),
+        &[&credited, &credit.id, &r.id],
+        &r.id,
+    )?;
     Ok(Viewed {
         request: next.unwrap_or(r),
         onramp: Some(onramp),

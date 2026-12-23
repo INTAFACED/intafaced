@@ -42,7 +42,7 @@ Publishes none. `src/event-wiring-matrix.ts` must match `src/events.ts`.
 - p2p: `intafaced.p2p.escrow.locked` (`notify-p2p-escrow-locked`), `intafaced.p2p.escrow.released` (`notify-p2p-escrow-released`), `intafaced.p2p.escrow.refunded` (`notify-p2p-escrow-refunded`), `intafaced.p2p.trade.disputed` (`notify-p2p-trade-disputed`), `intafaced.p2p.trade_fiat.sent` (`notify-p2p-trade-fiat-sent`), `intafaced.p2p.offer.paused` (`notify-p2p-offer-paused`), `intafaced.p2p.trader.posted` (`notify-p2p-trader-posted`), `intafaced.p2p.remark_case.opened` (`notify-p2p-remark-case-opened`)
 - identity: `intafaced.identity.kyc.approved` (`notify-kyc-approved`), `intafaced.identity.security_factor.updated` (`notify-security-factor-changed`), `intafaced.identity.rank.updated` (`notify-rank-updated`)
 - token: `intafaced.token.stake.created` (`notify-stake-created`)
-- bank: `intafaced.bank.personal_request.created` (`notify-personal-request-created`), `intafaced.bank.personal_request.settled` (`notify-personal-request-settled`), `intafaced.bank.personal_transfer.posted` (`notify-personal-transfer-posted`)
+- bank: `intafaced.bank.personal_transfer.posted` (`notify-personal-transfer-posted`)
 - pay: `intafaced.pay.deposit_credit.posted` (`notify-pay-deposit-credit-posted`)
 - agents: `intafaced.agents.usage_alert.crossed` (`notify-agent-usage-alert`), `intafaced.agents.alert.triggered` (`notify-agent-alert-fired`), `intafaced.agents.approval.requested` (`notify-agent-approval-requested`), `intafaced.agents.run.completed` (`notify-agent-run-completed`), `intafaced.agents.action.rejected` (`notify-agent-action-rejected`), `intafaced.agents.action.completed` (`notify-agent-action-completed`)
 - support: `intafaced.support.ticket.resolved` (`notify-support-ticket-resolved`)

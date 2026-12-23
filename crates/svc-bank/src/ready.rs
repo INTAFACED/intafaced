@@ -28,7 +28,6 @@ pub fn body(env: &BankEnv) -> Json {
     Json::obj([
         ("ready", Json::Bool(true)),
         ("scheduledTransfers", flag("SCHEDULED_TRANSFERS_ENABLED")),
-        ("interestAccrual", flag("INTEREST_ACCRUAL_ENABLED")),
         ("autoInvest", flag("AUTO_INVEST_ENABLED")),
         ("cards", flag("BANK_CARDS_ENABLED")),
         (
@@ -56,7 +55,7 @@ mod tests {
         assert_eq!(
             body(&env(&[])).compact(),
             concat!(
-                r#"{"ready":true,"scheduledTransfers":true,"interestAccrual":true,"autoInvest":true,"cards":true,"#,
+                r#"{"ready":true,"scheduledTransfers":true,"autoInvest":true,"cards":true,"#,
                 r#""autoInvestConvertWired":true,"#,
                 r#""cardProgramme":{"id":"none","simulated":true,"displayName":"No card programme"}}"#
             )

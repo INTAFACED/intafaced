@@ -327,7 +327,6 @@ fn door_for(db: &TestDb, b: &Book, desk: &Desk, handles: bool, freeze: FreezeAs)
     .with_partner(PartnerWiring {
         partner: None,
         freeze: Box::new(freeze),
-        custody_layer: "on".to_owned(),
         cash_legs: None,
         pay_in: None,
     })

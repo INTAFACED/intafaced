@@ -33,18 +33,15 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_PARTNER": "none",
           "BANK_STEP_UP_MONEY_OUT": "off",
-          "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
@@ -53,7 +50,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -148,18 +144,15 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 10000,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_PARTNER": "none",
           "BANK_STEP_UP_MONEY_OUT": "off",
-          "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
@@ -168,7 +161,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -188,7 +180,6 @@
         "DATABASE_POOL_MAX": "4",
         "TRANSFER_BATCH_SIZE": "200",
         "SCHEDULED_TRANSFERS_ENABLED": "FALSE",
-        "INTEREST_ACCRUAL_ENABLED": "Off",
         "BANK_CARDS_ENABLED": "",
         "AUTO_INVEST_ENABLED": "nope"
       },
@@ -216,18 +207,15 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": false,
-          "INTEREST_ACCRUAL_ENABLED": false,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_PARTNER": "none",
           "BANK_STEP_UP_MONEY_OUT": "off",
-          "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
@@ -236,7 +224,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": false,
-        "interestAccrual": false,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -260,8 +247,7 @@
         "BANK_TAX_EFFECTS": "test",
         "BANK_ONRAMP_RATES": "ramp-sim",
         "BANK_ONRAMP_PARTNER": "payin-sim",
-        "BANK_STEP_UP_MONEY_OUT": "required",
-        "BANK_GLOBAL_PARTNER": "global-sim"
+        "BANK_STEP_UP_MONEY_OUT": "required"
       },
       "answer": {
         "ok": {
@@ -287,18 +273,15 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "card-sim",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "test",
           "BANK_TAX_EFFECTS": "test",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "ramp-sim",
           "BANK_ONRAMP_PARTNER": "payin-sim",
           "BANK_STEP_UP_MONEY_OUT": "required",
-          "BANK_GLOBAL_PARTNER": "global-sim",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
@@ -307,7 +290,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -331,11 +313,10 @@
         "BANK_TAX_EFFECTS": "x",
         "BANK_ONRAMP_RATES": "x",
         "BANK_ONRAMP_PARTNER": "x",
-        "BANK_STEP_UP_MONEY_OUT": "x",
-        "BANK_GLOBAL_PARTNER": "x"
+        "BANK_STEP_UP_MONEY_OUT": "x"
       },
       "answer": {
-        "refused": "Invalid environment for process:\n  - BANK_CARD_ISSUER: Invalid option: expected one of \"none\"|\"card-sim\"\n  - BANK_TEST_PARTNER: Invalid option: expected one of \"off\"|\"test\"\n  - BANK_TAX_EFFECTS: Invalid option: expected one of \"off\"|\"test\"\n  - BANK_ONRAMP_RATES: Invalid option: expected one of \"none\"|\"ramp-sim\"\n  - BANK_ONRAMP_PARTNER: Invalid option: expected one of \"none\"|\"payin-sim\"\n  - BANK_STEP_UP_MONEY_OUT: Invalid option: expected one of \"off\"|\"required\"\n  - BANK_GLOBAL_PARTNER: Invalid option: expected one of \"none\"|\"global-sim\""
+        "refused": "Invalid environment for process:\n  - BANK_CARD_ISSUER: Invalid option: expected one of \"none\"|\"card-sim\"\n  - BANK_TEST_PARTNER: Invalid option: expected one of \"off\"|\"test\"\n  - BANK_TAX_EFFECTS: Invalid option: expected one of \"off\"|\"test\"\n  - BANK_ONRAMP_RATES: Invalid option: expected one of \"none\"|\"ramp-sim\"\n  - BANK_ONRAMP_PARTNER: Invalid option: expected one of \"none\"|\"payin-sim\"\n  - BANK_STEP_UP_MONEY_OUT: Invalid option: expected one of \"off\"|\"required\""
       }
     },
     {
@@ -345,8 +326,7 @@
         "APP_ENV": "test",
         "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
         "DATABASE_POOL_MAX": "4",
-        "TRANSFER_BATCH_SIZE": "200",
-        "LEDGER_CUSTODY_LAYER": " ON "
+        "TRANSFER_BATCH_SIZE": "200"
       },
       "answer": {
         "ok": {
@@ -372,18 +352,15 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "on",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_PARTNER": "none",
           "BANK_STEP_UP_MONEY_OUT": "off",
-          "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
@@ -392,7 +369,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -410,8 +386,7 @@
         "APP_ENV": "test",
         "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
         "DATABASE_POOL_MAX": "4",
-        "TRANSFER_BATCH_SIZE": "200",
-        "LEDGER_CUSTODY_LAYER": ""
+        "TRANSFER_BATCH_SIZE": "200"
       },
       "answer": {
         "ok": {
@@ -437,18 +412,15 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_PARTNER": "none",
           "BANK_STEP_UP_MONEY_OUT": "off",
-          "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
@@ -457,7 +429,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -475,22 +446,7 @@
         "APP_ENV": "test",
         "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
         "DATABASE_POOL_MAX": "4",
-        "TRANSFER_BATCH_SIZE": "200",
-        "LEDGER_CUSTODY_LAYER": "true"
-      },
-      "answer": {
-        "refused": "Invalid environment for process:\n  - LEDGER_CUSTODY_LAYER: LEDGER_CUSTODY_LAYER must be \"on\" or \"off\", got \"true\""
-      }
-    },
-    {
-      "env": {
-        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
-        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
-        "APP_ENV": "test",
-        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
-        "DATABASE_POOL_MAX": "4",
-        "TRANSFER_BATCH_SIZE": "200",
-        "BANK_STRANGER_HOLD_DAYS": " 365 "
+        "TRANSFER_BATCH_SIZE": "200"
       },
       "answer": {
         "ok": {
@@ -516,19 +472,15 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_PARTNER": "none",
           "BANK_STEP_UP_MONEY_OUT": "off",
-          "BANK_STRANGER_HOLD_DAYS": " 365 ",
-          "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
@@ -537,7 +489,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -555,36 +506,7 @@
         "APP_ENV": "test",
         "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
         "DATABASE_POOL_MAX": "4",
-        "TRANSFER_BATCH_SIZE": "200",
-        "BANK_STRANGER_HOLD_DAYS": "0"
-      },
-      "answer": {
-        "refused": "Invalid environment for process:\n  - BANK_STRANGER_HOLD_DAYS: BANK_STRANGER_HOLD_DAYS must be a whole number of days from 1 to 365, or blank"
-      }
-    },
-    {
-      "env": {
-        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
-        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
-        "APP_ENV": "test",
-        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
-        "DATABASE_POOL_MAX": "4",
-        "TRANSFER_BATCH_SIZE": "200",
-        "BANK_STRANGER_HOLD_DAYS": "1000"
-      },
-      "answer": {
-        "refused": "Invalid environment for process:\n  - BANK_STRANGER_HOLD_DAYS: BANK_STRANGER_HOLD_DAYS must be a whole number of days from 1 to 365, or blank"
-      }
-    },
-    {
-      "env": {
-        "EDGE_PRINCIPAL_SECRET": "placeholder-bank-env-parity-edge-secret-long",
-        "INTERNAL_SERVICE_SECRET": "placeholder-bank-env-parity-internal-secret",
-        "APP_ENV": "test",
-        "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
-        "DATABASE_POOL_MAX": "4",
-        "TRANSFER_BATCH_SIZE": "200",
-        "BANK_STRANGER_HOLD_DAYS": ""
+        "TRANSFER_BATCH_SIZE": "200"
       },
       "answer": {
         "ok": {
@@ -610,19 +532,15 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_PARTNER": "none",
           "BANK_STEP_UP_MONEY_OUT": "off",
-          "BANK_STRANGER_HOLD_DAYS": "",
-          "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
@@ -631,7 +549,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -649,8 +566,7 @@
         "APP_ENV": "test",
         "DATABASE_URL": "postgres://bank:bank@localhost:5432/bank_test",
         "DATABASE_POOL_MAX": "4",
-        "TRANSFER_BATCH_SIZE": "200",
-        "BANK_STRANGER_HOLD_DAYS": "007"
+        "TRANSFER_BATCH_SIZE": "200"
       },
       "answer": {
         "ok": {
@@ -676,19 +592,15 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_PARTNER": "none",
           "BANK_STEP_UP_MONEY_OUT": "off",
-          "BANK_STRANGER_HOLD_DAYS": "007",
-          "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
@@ -697,7 +609,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -743,18 +654,15 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_PARTNER": "none",
           "BANK_STEP_UP_MONEY_OUT": "off",
-          "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": null,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": null
@@ -763,7 +671,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -809,18 +716,15 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_PARTNER": "none",
           "BANK_STEP_UP_MONEY_OUT": "off",
-          "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 5000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 1000
@@ -829,7 +733,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -904,18 +807,15 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_PARTNER": "none",
           "BANK_STEP_UP_MONEY_OUT": "off",
-          "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 5000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
@@ -924,7 +824,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -991,18 +890,15 @@
           "PAY_URL": "http://pay.test",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://trade.test",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_PARTNER": "none",
           "BANK_STEP_UP_MONEY_OUT": "off",
-          "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
@@ -1011,7 +907,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -1074,18 +969,15 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "USD",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_PARTNER": "none",
           "BANK_STEP_UP_MONEY_OUT": "off",
-          "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
@@ -1094,7 +986,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -1137,8 +1028,7 @@
         "BANK_PAYIN_SIM_PAGE_URL": "g",
         "BANK_PAYIN_SIM_RETURN_URL": "h",
         "BANK_PAYIN_SIM_DELIVER_URL": "i",
-        "BANK_PERSONAL_SEND_REVIEW_JSON": "j",
-        "BANK_REQUEST_REMIND_POLICY_JSON": "k"
+        "BANK_PERSONAL_SEND_REVIEW_JSON": "j"
       },
       "answer": {
         "ok": {
@@ -1164,14 +1054,12 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_SIM_JSON": "{}",
           "BANK_TEST_CASH_LEG_RATES": "a",
@@ -1186,8 +1074,6 @@
           "BANK_PAYIN_SIM_DELIVER_URL": "i",
           "BANK_STEP_UP_MONEY_OUT": "off",
           "BANK_PERSONAL_SEND_REVIEW_JSON": "j",
-          "BANK_REQUEST_REMIND_POLICY_JSON": "k",
-          "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
@@ -1196,7 +1082,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -1216,8 +1101,6 @@
         "DATABASE_POOL_MAX": "4",
         "TRANSFER_BATCH_SIZE": "200",
         "BANK_OFFRAMP_COOLING_HOURS": "1",
-        "BANK_GLOBAL_HOLD_CANCEL_HOURS": "4",
-        "BANK_GLOBAL_REFUND_FEE": "5",
         "BANK_ADDRESS_BOOK_CAP": "9",
         "BANK_DESTINATION_SANCTIONS": "10",
         "BANK_DEPOSIT_ADDRESS_CAP": "11",
@@ -1253,20 +1136,16 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_PARTNER": "none",
           "BANK_STEP_UP_MONEY_OUT": "off",
           "BANK_OFFRAMP_COOLING_HOURS": "1",
-          "BANK_GLOBAL_HOLD_CANCEL_HOURS": "4",
-          "BANK_GLOBAL_REFUND_FEE": "5",
           "BANK_ADDRESS_BOOK_CAP": "9",
           "BANK_DESTINATION_SANCTIONS": "10",
           "BANK_DEPOSIT_ADDRESS_CAP": "11",
@@ -1277,7 +1156,6 @@
           "BANK_ACCOUNT_DETAILS_CURRENCIES": "16",
           "BANK_ELIGIBILITY_JSON": "17",
           "BANK_CARD_CASHBACK_RATES_JSON": "23",
-          "BANK_GLOBAL_PARTNER": "none",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50
@@ -1286,7 +1164,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,
@@ -1313,11 +1190,6 @@
         "BANK_INCOME_SORTER_MIN_CREDIT": "o",
         "BANK_SHARED_POT_INVITE_MINUTES": "p",
         "BANK_SHARED_POT_PEOPLE_CAP": "r",
-        "BANK_SEND_FIELD_RULES_JSON": "s",
-        "BANK_GLOBAL_SIM_JSON": "t",
-        "BANK_PAYEE_CONTROLS_JSON": "v",
-        "BANK_PROOF_LIMITS_JSON": "w",
-        "BANK_EXCHANGE_ALLOWANCE_JSON": "x",
         "BANK_ACTIVITY_TEST_FAULT": "z"
       },
       "answer": {
@@ -1344,14 +1216,12 @@
           "LEDGER_URL": "http://localhost:4001",
           "TOKEN_ASSET_ID": "IFC",
           "SCHEDULED_TRANSFERS_ENABLED": true,
-          "INTEREST_ACCRUAL_ENABLED": true,
           "TRANSFER_BATCH_SIZE": 200,
           "TRADE_URL": "http://localhost:4004",
           "BANK_CARD_ISSUER": "none",
           "BANK_CARDS_ENABLED": true,
           "BANK_TEST_PARTNER": "off",
           "BANK_TAX_EFFECTS": "off",
-          "LEDGER_CUSTODY_LAYER": "off",
           "BANK_ONRAMP_RATES": "none",
           "BANK_ONRAMP_PARTNER": "none",
           "BANK_STEP_UP_MONEY_OUT": "off",
@@ -1363,12 +1233,6 @@
           "BANK_INCOME_SORTER_MIN_CREDIT": "o",
           "BANK_SHARED_POT_INVITE_MINUTES": "p",
           "BANK_SHARED_POT_PEOPLE_CAP": "r",
-          "BANK_SEND_FIELD_RULES_JSON": "s",
-          "BANK_GLOBAL_PARTNER": "none",
-          "BANK_GLOBAL_SIM_JSON": "t",
-          "BANK_PAYEE_CONTROLS_JSON": "v",
-          "BANK_PROOF_LIMITS_JSON": "w",
-          "BANK_EXCHANGE_ALLOWANCE_JSON": "x",
           "AUTO_INVEST_ENABLED": true,
           "BANK_RECOVERY_JOBS_INTERVAL_MS": 60000,
           "BANK_RECOVERY_JOBS_BATCH_LIMIT": 50,
@@ -1378,7 +1242,6 @@
       "ready": {
         "ready": true,
         "scheduledTransfers": true,
-        "interestAccrual": true,
         "autoInvest": true,
         "cards": true,
         "autoInvestConvertWired": true,

@@ -2,7 +2,7 @@
 
 fn funded() -> Option<(Kit, String)> {
     let k = kit(Opts::default())?;
-    k.ledger.fund(HOLDER, "USDT", "100");
+    k.money().fund(HOLDER, None, "USDT", "100");
     let card = issue(&k, CardAsk::default());
     Some((k, card))
 }
@@ -68,7 +68,7 @@ fn a_card_with_a_live_block_a_programme_rule_a_challenge_policy_or_another_asset
         );
         sql(&k, lift);
     }
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "100");
+    assert_eq!(k.money().holds(HOLDER, None, "USDT"), "100");
     assert_eq!(said(&k, &card, "10").0, "approved");
 }
 
@@ -86,7 +86,7 @@ fn a_hold_that_was_converted_is_not_settled_here() {
                funding_amount, rate, rate_quality, rate_as_of) VALUES ('{auth}', 'USDC', 10, 'USDT', 10, 1, 'mid', now())"
         ),
     );
-    let journal = k.ledger.journal_len();
+    let journal = k.money().posts();
     for refused in [
         capture(&k, &card, "auth-1", "10"),
         reverse(&k, &card, "auth-1"),
@@ -94,8 +94,8 @@ fn a_hold_that_was_converted_is_not_settled_here() {
     ] {
         assert_eq!(refused.code(), "bank.card_not_active");
     }
-    assert_eq!(k.ledger.journal_len(), journal);
-    assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "10");
+    assert_eq!(k.money().posts(), journal);
+    assert_eq!(k.held("USDT"), "10");
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn a_payment_sent_with_a_pin_is_refused_because_nothing_here_checks_one() {
         ],
     );
     assert_eq!(sent.code(), "BAD_REQUEST");
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "100");
+    assert_eq!(k.money().holds(HOLDER, None, "USDT"), "100");
 }
 
 #[test]
@@ -125,5 +125,5 @@ fn a_purchase_past_the_daily_limit_is_declined() {
         declined("bank.card_daily_limit_exceeded")
     );
     assert_eq!(said(&k, &card, "15").0, "approved");
-    assert_eq!(k.ledger.available(HOLDER, "USDT"), "70");
+    assert_eq!(k.money().holds(HOLDER, None, "USDT"), "70");
 }

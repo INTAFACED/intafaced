@@ -1052,22 +1052,7 @@ pub const ALLOWLIST: [(&str, &[(&str, &str)]); 9] = [
             ("chargeCollect", "agents"),
         ],
     ),
-    (
-        "svc-bank",
-        &[
-            ("bankTransfer", "bank"),
-            ("deposit", "ledger"),
-            ("earnDeposit", "bank"),
-            ("earnInterest", "bank"),
-            ("earnWithdraw", "bank"),
-            ("payReceivedHold", "bank"),
-            ("payReceivedRelease", "bank"),
-            ("payReceivedReturn", "bank"),
-            ("withdrawHold", "ledger"),
-            ("withdrawReverse", "ledger"),
-            ("withdrawSettle", "ledger"),
-        ],
-    ),
+    ("svc-bank", &[("bankTransfer", "bank")]),
     (
         "svc-campaigns",
         &[

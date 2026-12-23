@@ -284,11 +284,6 @@
         "addMoney.requests",
         "assets.list",
         "autoInvest.list",
-        "bills.billers.search",
-        "bills.get",
-        "bills.list",
-        "bills.lookup",
-        "bills.recurring.list",
         "business.list",
         "cards.cashback",
         "cards.list",
@@ -305,25 +300,9 @@
         "earn.interestHistory",
         "earn.pools",
         "earn.positions",
-        "global.autoCancelRule",
-        "global.corridors.list",
-        "global.get",
-        "global.hold.get",
-        "global.list",
-        "global.partner",
-        "global.receipt",
-        "global.recipients.list",
-        "global.recipients.validate",
-        "holds.rule",
-        "holds.waiting",
         "ownMoves.list",
         "ownMoves.message",
-        "partnerHolds",
         "payYourself.summary",
-        "personalRequest.get",
-        "personalRequest.list",
-        "personalRequest.reminders",
-        "personalRequest.safety",
         "portfolio.allocation",
         "portfolio.balanceBreakdown",
         "portfolio.balanceEntries",
@@ -366,10 +345,6 @@
         "addMoney.start",
         "autoInvest.cancel",
         "autoInvest.createRoundUp",
-        "bills.pay",
-        "bills.recurring.cancel",
-        "bills.recurring.create",
-        "bills.recurring.pause",
         "business.create",
         "cards.issue",
         "cards.setPayFromOrder",
@@ -380,25 +355,10 @@
         "deposits.addresses.label",
         "earn.deposit",
         "earn.withdraw",
-        "global.cancel",
-        "global.hold.uploadProof",
-        "global.quote",
-        "global.recall",
-        "global.recipients.add",
-        "global.recipients.remove",
-        "global.send",
-        "holds.accept",
-        "holds.deny",
-        "holds.setRule",
         "ownMoves.recordDeposit",
         "ownMoves.toWallet",
         "payYourself.record",
         "payYourself.setRule",
-        "personalRequest.cancel",
-        "personalRequest.create",
-        "personalRequest.decline",
-        "personalRequest.remind",
-        "personalRequest.report",
         "ramps.destinations.approval.requestMail",
         "ramps.destinations.ownership.start",
         "ramps.destinations.ownership.verify",
@@ -454,38 +414,6 @@
     },
     {
       "answers": [
-        "UNAUTHORIZED Authentication required",
-        "FORBIDDEN Scope \"admin:read\" is required",
-        "FORBIDDEN Verification tier \"full\" required for bank in DE",
-        "FORBIDDEN The United States is not served at launch.",
-        "FORBIDDEN Scope \"admin:read\" requires an interactive session and cannot be used from an API key",
-        null
-      ],
-      "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111223344442233223344442233223344442233223344442233553344445533553344445533553344445533553344445533",
-      "calls": [
-        "bills.ops.failed",
-        "bills.ops.get",
-        "bills.ops.summary",
-        "global.ops.controls",
-        "global.ops.failed",
-        "global.ops.get",
-        "global.ops.holds",
-        "global.ops.recalls",
-        "global.ops.standInPayout",
-        "global.ops.summary"
-      ]
-    },
-    {
-      "answers": [
-        "UNAUTHORIZED This procedure is callable only by another INTAFACED service with valid service credentials (§2)",
-        null,
-        "FORBIDDEN ops job is callable only as svc-bank"
-      ],
-      "marks": "012012020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202",
-      "calls": ["bills.runDue"]
-    },
-    {
-      "answers": [
         "UNAUTHORIZED This procedure is callable only by another INTAFACED service with valid service credentials (§2)",
         "FORBIDDEN This service is not allowed to call this procedure"
       ],
@@ -508,26 +436,6 @@
       ],
       "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222222222222222222222222222222222222222222222222334433443344334433443344334433443344334433443344",
       "calls": ["convertCash.carry"]
-    },
-    {
-      "answers": [
-        "UNAUTHORIZED Authentication required",
-        "FORBIDDEN Scope \"admin:compliance\" is required",
-        "FORBIDDEN Verification tier \"full\" required for bank in DE",
-        "FORBIDDEN The United States is not served at launch.",
-        "FORBIDDEN Scope \"admin:compliance\" requires an interactive session and cannot be used from an API key",
-        null
-      ],
-      "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111223344442233223344442233223344442233223344442233553344445533553344445533553344445533553344445533",
-      "calls": [
-        "global.ops.hold",
-        "global.ops.linkReference",
-        "global.ops.proof",
-        "global.ops.recordReturn",
-        "global.ops.refundReturn",
-        "global.ops.release",
-        "global.ops.requestInfo"
-      ]
     },
     {
       "answers": [

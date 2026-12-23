@@ -427,7 +427,6 @@ fn door_for(
     .with_partner(PartnerWiring {
         partner: None,
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
         cash_legs: None,
         pay_in: None,
     })

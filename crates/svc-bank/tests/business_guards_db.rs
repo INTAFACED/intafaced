@@ -590,7 +590,6 @@ fn doors(b: &Bank, n: usize) -> Vec<svc_bank::door::BankDoor> {
         .map(|_| {
             door_over(
                 &b.db,
-                &b.ledger,
                 &b.people,
                 &b.identity,
                 &b.approvals,

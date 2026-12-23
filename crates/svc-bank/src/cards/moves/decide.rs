@@ -1,13 +1,13 @@
-use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, js_trim, parse_amount};
 
+use super::partner::{commit_partner_hold, partner_available};
 use super::partner_book;
-use super::{Auth, Moves, custody_guard, held_by, post_refusal, read_by_ref, reread, tell_issuer};
+use super::{Auth, Moves, read_by_ref, reread, tell_issuer};
 use crate::cards::Card;
 use crate::errors::Refusal;
-use crate::partner::refuse;
-use crate::spaces::ports::LedgerAccount;
+use crate::partner::{money_held_by, refuse};
 use crate::spaces::space::{pg, with};
+use crate::transfers::no_partner_bank;
 
 #[derive(Debug, Clone, Default)]
 pub struct Ask {
@@ -74,7 +74,7 @@ fn decline_reason(
     card: &Card,
     amount: Amount,
     channel: &str,
-    partner_available: Option<Amount>,
+    partner_available: Amount,
 ) -> Result<Option<&'static str>, Refusal> {
     // A card that settles in another asset, or that is good for a number of payments, needs code that is not here.
     let unserved = card.settlement_asset_id != card.asset_id
@@ -105,18 +105,7 @@ fn decline_reason(
     {
         return Ok(Some("bank.card_cash_limit_exceeded"));
     }
-    if let Some(available) = partner_available {
-        return Ok((available < amount).then_some("bank.card_partner_insufficient_funds"));
-    }
-    let balance =
-        m.d.t
-            .ledger
-            .balance(&LedgerAccount::user_available(
-                &card.user_id,
-                &card.asset_id,
-            ))
-            .map_err(Refusal::Other)?;
-    Ok((balance < amount).then_some("ledger.insufficient_funds"))
+    Ok((partner_available < amount).then_some("bank.card_partner_insufficient_funds"))
 }
 
 fn record_decision(
@@ -125,7 +114,6 @@ fn record_decision(
     ask: &Ask,
     channel: &str,
     decline_code: Option<&'static str>,
-    held_by: &'static str,
 ) -> Result<Auth, Refusal> {
     let merchant = ask
         .merchant
@@ -148,7 +136,7 @@ fn record_decision(
             "INSERT INTO bank.card_authorizations (card_id, authorization_ref, amount, merchant_category, merchant, \
                merchant_country, channel, recurring, decision, decline_code, status, money_book) \
              VALUES ($1::text::uuid, $2, $3::text::numeric, $4, $5, $6, $7, $8, $9::text::bank.card_decision, $10, \
-               $11::text::bank.loan_event_status, $12) \
+               $11::text::bank.loan_event_status, 'partner') \
              ON CONFLICT (card_id, authorization_ref) DO NOTHING",
             &[
                 &card.id,
@@ -162,7 +150,6 @@ fn record_decision(
                 &decision,
                 &decline_code,
                 &status,
-                &held_by,
             ],
         )
         .map_err(|e| pg(&e))
@@ -175,15 +162,11 @@ pub(super) fn decline_claimed(
     card: &Card,
     claimed: &Auth,
     reason: &str,
-    only_pending: bool,
 ) -> Result<Auth, Refusal> {
     with(m.store(), |c| {
         c.execute(
-            &format!(
-                "UPDATE bank.card_authorizations SET decision = 'declined', decline_code = $2, status = 'rejected' \
-                  WHERE id = $1::text::uuid{}",
-                if only_pending { " AND status = 'pending'" } else { "" }
-            ),
+            "UPDATE bank.card_authorizations SET decision = 'declined', decline_code = $2, status = 'rejected' \
+              WHERE id = $1::text::uuid AND status = 'pending'",
             &[&claimed.id, &reason],
         )
         .map_err(|e| pg(&e))
@@ -193,43 +176,6 @@ pub(super) fn decline_claimed(
     Ok(declined)
 }
 
-fn commit_hold(m: &Moves<'_>, card: &Card, claimed: &Auth) -> Result<Auth, Refusal> {
-    if claimed.held_by == "partner" {
-        return super::partner::commit_partner_hold(m, card, claimed);
-    }
-    custody_guard(m)?;
-    let input = Json::obj([
-        ("userId", Json::str(card.user_id.clone())),
-        ("assetId", Json::str(card.asset_id.clone())),
-        ("amount", Json::str(format_amount(claimed.amount))),
-        ("rail", Json::str(card.issuer.clone())),
-        ("withdrawalId", Json::str(claimed.id.clone())),
-    ]);
-    match m.d.t.ledger.post_recipe(
-        "withdrawHold",
-        &input,
-        &format!("withdraw.hold:{}", claimed.id),
-    ) {
-        Ok(tx) => {
-            with(m.store(), |c| {
-                c.execute(
-                    "UPDATE bank.card_authorizations SET status = 'settled', hold_ledger_tx_id = $2, settled_at = now() \
-                      WHERE id = $1::text::uuid",
-                    &[&claimed.id, &tx.id],
-                )
-                .map_err(|e| pg(&e))
-            })?;
-        }
-        Err(f) if f.insufficient() => {
-            return decline_claimed(m, card, claimed, "ledger.insufficient_funds", false);
-        }
-        Err(f) => return Err(post_refusal(&f)),
-    }
-    let approved = reread(m, card, &claimed.authorization_ref)?;
-    tell_issuer(m);
-    Ok(approved)
-}
-
 pub fn authorize(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     m.d.assert_module_enabled()?;
     m.d.assert_issuer_may_mutate()?;
@@ -237,36 +183,30 @@ pub fn authorize(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     if let Some(already) = read_by_ref(m, &card.id, &ask.authorization_ref)? {
         let stranded = already.decision == "approved"
             && already.status == "pending"
-            && if already.held_by == "partner" {
-                already.partner_hold_ref.is_none()
-            } else {
-                already.hold_ledger_tx_id.is_none()
-            };
+            && already.partner_hold_ref.is_none();
         if !stranded {
             return Ok(already);
         }
-        return commit_hold(m, &card, &already);
+        if already.held_by != "partner" {
+            return Err(no_partner_bank());
+        }
+        return commit_partner_hold(m, &card, &already);
     }
-    let held_by = held_by(m, &card.user_id);
-    if held_by == "none" {
+    if money_held_by(m.d.t.partner.partner.as_ref(), &card.user_id) != "partner" {
         return Err(refuse(
             "bank.partner_unset",
             "No partner is set to hold this money, and INTAFACED holds no customer money (the custodial layer is off). Nothing was sent or changed.",
         ));
     }
-    let partner_available = if held_by == "partner" {
-        Some(super::partner::partner_available(m, &card)?)
-    } else {
-        None
-    };
+    let available = partner_available(m, &card)?;
     let channel = ask.channel.as_deref().unwrap_or("card-present");
-    let decline = decline_reason(m, &card, ask.amount, channel, partner_available)?;
-    let claimed = record_decision(m, &card, ask, channel, decline, held_by)?;
+    let decline = decline_reason(m, &card, ask.amount, channel, available)?;
+    let claimed = record_decision(m, &card, ask, channel, decline)?;
     if claimed.decision == "declined" {
         tell_issuer(m);
         return Ok(claimed);
     }
-    commit_hold(m, &card, &claimed)
+    commit_partner_hold(m, &card, &claimed)
 }
 
 pub(super) const PARTNER_NOT_ASKED: [&str; 3] = [

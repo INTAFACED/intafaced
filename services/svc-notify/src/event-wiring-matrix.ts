@@ -97,18 +97,6 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'Inbox row when a stake is locked',
   },
   {
-    event: 'personalRequestCreated',
-    durable: 'notify-personal-request-created',
-    subject: 'intafaced.bank.personal_request.created',
-    effect: 'Inbox row pay.request_created for the person asked to pay',
-  },
-  {
-    event: 'personalRequestSettled',
-    durable: 'notify-personal-request-settled',
-    subject: 'intafaced.bank.personal_request.settled',
-    effect: 'Inbox row pay.request_paid for the person who was paid',
-  },
-  {
     event: 'personalTransferPosted',
     durable: 'notify-personal-transfer-posted',
     subject: 'intafaced.bank.personal_transfer.posted',

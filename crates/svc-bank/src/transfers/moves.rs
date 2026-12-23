@@ -1,28 +1,18 @@
 use postgres::GenericClient;
-use service_kit::json::Json;
-use service_kit::money::{Amount, format_amount, parse_amount};
+use service_kit::money::Amount;
 use service_kit::time::Instant;
-use service_kit::trpc::{SpendFigures, TrpcError};
+use service_kit::trpc::TrpcError;
 
 use super::Deps;
 use super::ports::RecipientStatus;
 use crate::errors::Refusal;
 use crate::partner::{Move, MoveRequest, refuse};
-use crate::spaces::ports::{LedgerAccount, LedgerTx, PostFailure};
 use crate::spaces::space::{self, Space, archived, in_tx, lock_end, pg, with};
 
 pub const RECIPIENT_CANNOT_RECEIVE_MESSAGE: &str = "This recipient cannot receive payments";
 
 pub fn bank_transfer_key(key_space: &str, transfer_id: &str, occurrence: i64) -> String {
     format!("bank.transfer.{key_space}:{transfer_id}:{occurrence}")
-}
-
-fn kind_of(key_space: &str) -> &'static str {
-    if key_space == "sched" {
-        "scheduled"
-    } else {
-        "manual"
-    }
 }
 
 pub fn assert_can_receive(d: &Deps<'_>, user_id: &str) -> Result<(), Refusal> {
@@ -221,41 +211,6 @@ pub fn attach_message_tx(d: &Deps<'_>, transfer_id: &str, tx_id: &str) -> Result
     })
 }
 
-pub fn booked_matches(
-    d: &Deps<'_>,
-    receipt: &LedgerTx,
-    from: &LedgerAccount,
-    to: &LedgerAccount,
-    amount: Amount,
-) -> Result<bool, Refusal> {
-    let fetched;
-    let tx = if receipt.entries.is_empty() {
-        match d.ledger.tx_by_id(&receipt.id).map_err(Refusal::Other)? {
-            Some(t) => {
-                fetched = t;
-                &fetched
-            }
-            None => return Ok(false),
-        }
-    } else {
-        receipt
-    };
-    if tx.entries.len() != 2 {
-        return Ok(false);
-    }
-    let from_id = d.ledger.account_id(from).map_err(Refusal::Other)?;
-    let to_id = d.ledger.account_id(to).map_err(Refusal::Other)?;
-    if from_id.is_empty() || to_id.is_empty() {
-        return Ok(false);
-    }
-    let leg = |dir: &str, id: &str, asset: &str| {
-        tx.entries.iter().any(|e| {
-            e.direction == dir && e.account_id == id && e.asset_id == asset && e.amount == amount
-        })
-    };
-    Ok(leg("credit", &from_id, &from.asset_id) && leg("debit", &to_id, &to.asset_id))
-}
-
 pub fn booked_conflict(transfer_id: &str) -> Refusal {
     refuse(
         "bank.personal_transfer_conflict",
@@ -279,68 +234,6 @@ pub fn partner_path_not_built() -> Refusal {
     )
 }
 
-pub const LEDGER_INSUFFICIENT: &str = "ledger.insufficient_funds";
-
-pub fn post_refusal(f: &PostFailure) -> Refusal {
-    if f.code() == Some(super::NO_PARTNER_BANK) {
-        return refuse(super::NO_PARTNER_BANK, f.message());
-    }
-    if f.insufficient() {
-        return Refusal::Trpc(TrpcError::caused(
-            "BAD_REQUEST",
-            f.message().to_owned(),
-            LEDGER_INSUFFICIENT,
-        ));
-    }
-    Refusal::Other(format!("svc-ledger post failed: {}", f.message()))
-}
-
-pub fn is_ledger_insufficient(r: &Refusal) -> bool {
-    matches!(r, Refusal::Trpc(e) if e.cause.as_deref() == Some(LEDGER_INSUFFICIENT))
-}
-
-pub fn post_customer(
-    d: &Deps<'_>,
-    recipe: &str,
-    input: &service_kit::json::Json,
-    key: &str,
-) -> Result<crate::spaces::ports::LedgerTx, crate::spaces::ports::PostFailure> {
-    if d.partner.custody_layer != "on" {
-        return Err(crate::spaces::ports::PostFailure::Coded {
-            code: super::NO_PARTNER_BANK.to_owned(),
-            message: super::NO_PARTNER_BANK_MESSAGE.to_owned(),
-            attempts: 1,
-        });
-    }
-    d.ledger.post_recipe(recipe, input, key)
-}
-
-pub fn post_bank_transfer(
-    d: &Deps<'_>,
-    transfer_id: &str,
-    occurrence: i64,
-    from: &LedgerAccount,
-    to: &LedgerAccount,
-    amount: Amount,
-    key_space: &str,
-) -> Result<LedgerTx, PostFailure> {
-    let input = Json::obj([
-        ("transferId", Json::str(transfer_id)),
-        ("occurrence", Json::int(occurrence)),
-        ("from", from.json()),
-        ("to", to.json()),
-        ("amount", Json::str(format_amount(amount))),
-        ("kind", Json::str(kind_of(key_space))),
-        ("keySpace", Json::str(key_space)),
-    ]);
-    post_customer(
-        d,
-        "bankTransfer",
-        &input,
-        &bank_transfer_key(key_space, transfer_id, occurrence),
-    )
-}
-
 pub struct MoveAsk<'a> {
     pub transfer_id: &'a str,
     pub from_space_id: &'a str,
@@ -351,64 +244,22 @@ pub struct MoveAsk<'a> {
     pub key_space: &'a str,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(
-    clippy::large_enum_variant,
-    reason = "one per move, never held in bulk"
-)]
-pub enum Made {
-    Ledger(String),
-    Partner(Move),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Moved {
-    pub transfer_id: String,
-    pub occurrence: i64,
-    pub made: Made,
-    pub amount: Amount,
-}
-
-#[derive(Debug)]
-pub struct Failed {
-    pub refusal: Refusal,
-    pub post: Option<PostFailure>,
-}
-
-impl From<Refusal> for Box<Failed> {
-    fn from(refusal: Refusal) -> Box<Failed> {
-        Box::new(Failed {
-            refusal,
-            post: None,
-        })
-    }
-}
-
-pub fn move_between(
-    d: &Deps<'_>,
-    ask: &MoveAsk<'_>,
-    partner_allowed: bool,
-) -> Result<Moved, Refusal> {
-    move_between_outcome(d, ask, partner_allowed).map_err(|f| f.refusal)
-}
-
-pub fn move_between_outcome(
-    d: &Deps<'_>,
-    ask: &MoveAsk<'_>,
-    partner_allowed: bool,
-) -> Result<Moved, Box<Failed>> {
+/// Only a partner bank moves money between two spaces; without one on both sides the move is refused.
+pub fn move_between(d: &Deps<'_>, ask: &MoveAsk<'_>) -> Result<Move, Refusal> {
     let now = d.now;
     if ask.from_space_id == ask.to_space_id {
-        return Err(refuse("bank.same_space", "A transfer needs two different spaces").into());
+        return Err(refuse(
+            "bank.same_space",
+            "A transfer needs two different spaces",
+        ));
     }
     let from = with(d.store, |c| resolve_for_debit(c, ask.from_space_id, now))?;
     let key = bank_transfer_key(ask.key_space, ask.transfer_id, 0);
     let partner = d.custody.bank_for(&from.user_id);
-    let already = || -> Result<bool, Refusal> {
-        Ok(match &partner {
-            Some(p) => p.move_by_key(&key).is_some(),
-            None => d.ledger.tx_by_key(&key).map_err(Refusal::Other)?.is_some(),
-        })
+    let already = || {
+        Ok(partner
+            .as_ref()
+            .is_some_and(|p| p.move_by_key(&key).is_some()))
     };
     let to = with(d.store, |c| {
         resolve_for_credit(d, c, ask.to_space_id, Some(&from.user_id), Some(&already))
@@ -420,50 +271,13 @@ pub fn move_between_outcome(
                 "Cannot transfer {} into a {} space — convert first",
                 from.asset_id, to.asset_id
             ),
-        )
-        .into());
+        ));
     }
-    let to_partner = d.custody.bank_for(&to.user_id);
-    if partner.is_some() || to_partner.is_some() {
-        let (Some(p), Some(_)) = (&partner, &to_partner) else {
-            return Err(custody_mismatch().into());
-        };
-        if !partner_allowed {
-            return Err(partner_path_not_built().into());
-        }
-        bind_message(
-            d,
-            &Message {
-                transfer_id: ask.transfer_id,
-                key_space: ask.key_space,
-                from_user_id: &from.user_id,
-                to_user_id: &to.user_id,
-                note: ask.note,
-                reference: ask.reference,
-            },
-            &|k| Ok(p.move_by_key(k).is_some()),
-        )?;
-        let moved = p.move_(
-            &MoveRequest {
-                key: key.clone(),
-                from: from.partner_account(),
-                to: to.partner_account(),
-                amount: ask.amount,
-                payees: None,
-            },
-            now,
-        )?;
-        if ask.note.is_some() || ask.reference.is_some() {
-            attach_message_tx(d, ask.transfer_id, &moved.id)?;
-        }
-        return Ok(Moved {
-            transfer_id: ask.transfer_id.to_owned(),
-            occurrence: 0,
-            amount: moved.amount,
-            made: Made::Partner(moved),
-        });
-    }
-    super::custody_guard(d)?;
+    let p = match (&partner, d.custody.bank_for(&to.user_id)) {
+        (Some(p), Some(_)) => p,
+        (None, None) => return Err(super::no_partner_bank()),
+        _ => return Err(custody_mismatch()),
+    };
     bind_message(
         d,
         &Message {
@@ -474,46 +288,31 @@ pub fn move_between_outcome(
             note: ask.note,
             reference: ask.reference,
         },
-        &|k| Ok(d.ledger.tx_by_key(k).map_err(Refusal::Other)?.is_some()),
+        &|k| Ok(p.move_by_key(k).is_some()),
     )?;
-    let from_account = from.ledger_account();
-    let to_account = to.ledger_account();
-    let tx = post_bank_transfer(
-        d,
-        ask.transfer_id,
-        0,
-        &from_account,
-        &to_account,
-        ask.amount,
-        ask.key_space,
-    )
-    .map_err(|f| {
-        Box::new(Failed {
-            refusal: post_refusal(&f),
-            post: Some(f),
-        })
-    })?;
-    if !booked_matches(d, &tx, &from_account, &to_account, ask.amount)? {
-        return Err(booked_conflict(ask.transfer_id).into());
-    }
+    let moved = p.move_(
+        &MoveRequest {
+            key: key.clone(),
+            from: from.partner_account(),
+            to: to.partner_account(),
+            amount: ask.amount,
+            payees: None,
+        },
+        now,
+    )?;
     if ask.note.is_some() || ask.reference.is_some() {
-        attach_message_tx(d, ask.transfer_id, &tx.id)?;
+        attach_message_tx(d, ask.transfer_id, &moved.id)?;
     }
-    Ok(Moved {
-        transfer_id: ask.transfer_id.to_owned(),
-        occurrence: 0,
-        made: Made::Ledger(tx.id),
-        amount: ask.amount,
-    })
+    Ok(moved)
 }
 
-pub fn transfer_to_user_outcome(
+pub fn transfer_to_user(
     d: &Deps<'_>,
     transfer_id: &str,
     from_space_id: &str,
     to_user_id: &str,
     amount: Amount,
-) -> Result<Moved, Box<Failed>> {
+) -> Result<Move, Refusal> {
     let dest_user = to_user_id.trim();
     let from = with(d.store, |c| resolve_for_debit(c, from_space_id, d.now))?;
     let dest = if dest_user.is_empty() {
@@ -525,10 +324,9 @@ pub fn transfer_to_user_outcome(
         return Err(refuse(
             "bank.recipient_cannot_receive",
             RECIPIENT_CANNOT_RECEIVE_MESSAGE,
-        )
-        .into());
+        ));
     };
-    move_between_outcome(
+    move_between(
         d,
         &MoveAsk {
             transfer_id,
@@ -539,7 +337,6 @@ pub fn transfer_to_user_outcome(
             reference: None,
             key_space: "p2p",
         },
-        true,
     )
 }
 
@@ -581,52 +378,4 @@ pub fn hide_destination_detail(r: Refusal) -> Refusal {
         }
         _ => r,
     }
-}
-
-pub fn spend_figures(d: &Deps<'_>, user_id: &str, asset_id: &str) -> Option<SpendFigures> {
-    let rows = d.ledger.balances("user", user_id).ok()?;
-    let mut available: Amount = Amount::ZERO;
-    let mut on_hold: Amount = Amount::ZERO;
-    for r in rows.iter().filter(|r| r.asset_id == asset_id) {
-        match r.kind.as_str() {
-            "available" => available += r.amount,
-            "hold" => on_hold += r.amount,
-            _ => {}
-        }
-    }
-    let in_earn = with(d.store, |c| {
-        let rows = c
-            .query(
-                "SELECT principal::text FROM bank.earn_positions WHERE user_id = $1 AND asset_id = $2 AND status = 'active'",
-                &[&user_id, &asset_id],
-            )
-            .map_err(|e| pg(&e))?;
-        let mut total: Amount = Amount::ZERO;
-        for r in &rows {
-            total += parse_amount(&r.get::<_, String>(0)).map_err(Refusal::Other)?;
-        }
-        Ok(format_amount(total))
-    })
-    .ok();
-    Some(SpendFigures {
-        asset_id: asset_id.to_owned(),
-        available: format_amount(available),
-        on_hold: format_amount(on_hold),
-        in_earn,
-    })
-}
-
-pub fn spend_refusal(d: &Deps<'_>, r: Refusal, user_id: &str, asset_id: &str) -> Refusal {
-    if !is_ledger_insufficient(&r) {
-        return r;
-    }
-    let mut e = crate::errors::to_trpc(
-        refuse(
-            "bank.insufficient_funds",
-            format!("Insufficient {asset_id}."),
-        ),
-        String::new,
-    );
-    e.spend = spend_figures(d, user_id, asset_id).map(Box::new);
-    Refusal::Trpc(e)
 }

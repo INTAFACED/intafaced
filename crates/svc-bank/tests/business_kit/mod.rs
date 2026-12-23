@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use service_kit::approvals::{ConsumeError, ConsumeInput, Consumed, Facts, PrincipalBinding};
 use service_kit::edge;
 use service_kit::json::{self, Json};
-use service_kit::money::{Amount, format_amount, parse_amount};
+use service_kit::money::{Amount, parse_amount};
 use service_kit::s2s::{self, system_seconds};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
@@ -21,10 +21,7 @@ use service_kit::time::Instant;
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::partner::custody::{Freeze, FreezeReading};
 use svc_bank::partner::router::Wiring as PartnerWiring;
-use svc_bank::spaces::ports::{
-    DirError, Directory, Ledger, LedgerAccount, LedgerBalance, LedgerTx, Lookup, Lookups,
-    PostFailure, TxEntry,
-};
+use svc_bank::spaces::ports::{DirError, Directory, Lookup, Lookups};
 use svc_bank::spaces::shared::Terms;
 use svc_bank::spaces::space::{self, Rules, with};
 use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
@@ -44,397 +41,6 @@ pub const WRITE: &[&str] = &["bank:read", "bank:write"];
 
 pub fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
-}
-
-pub type Acct = (String, String, String, String, String);
-
-pub fn acct(a: &LedgerAccount) -> Acct {
-    (
-        a.owner_type.to_owned(),
-        a.owner_id.clone(),
-        a.asset_id.clone(),
-        a.kind.to_owned(),
-        a.purpose.clone().unwrap_or_default(),
-    )
-}
-
-pub fn acct_id(a: &Acct) -> String {
-    if a.4.is_empty() {
-        format!("acct:{}:{}:{}:{}", a.0, a.1, a.2, a.3)
-    } else {
-        format!("acct:{}:{}:{}:{}:{}", a.0, a.1, a.2, a.3, a.4)
-    }
-}
-
-fn acct_of(j: &Json) -> Acct {
-    let s = |k: &str| match j.get(k) {
-        Some(Json::String(v)) => v.clone(),
-        None => String::new(),
-        other => panic!("{k}: {other:?}"),
-    };
-    (
-        s("ownerType"),
-        s("ownerId"),
-        s("assetId"),
-        s("kind"),
-        s("purpose"),
-    )
-}
-
-fn amount_of(j: &Json) -> Amount {
-    match j.get("amount") {
-        Some(Json::String(a)) => amt(a),
-        other => panic!("amount: {other:?}"),
-    }
-}
-
-fn hold_of(from: &Acct, approval_id: &str) -> Acct {
-    (
-        from.0.clone(),
-        from.1.clone(),
-        from.2.clone(),
-        "hold".to_owned(),
-        format!("business-approval:{approval_id}"),
-    )
-}
-
-fn legs(recipe: &str, input: &Json) -> Result<Vec<(Acct, Acct, Amount)>, String> {
-    let from = || acct_of(input.get("from").unwrap());
-    let approval = || match input.get("approvalId") {
-        Some(Json::String(v)) => v.clone(),
-        other => panic!("approvalId: {other:?}"),
-    };
-    let positive = |a: Amount| {
-        if a > Amount::ZERO {
-            Ok(a)
-        } else {
-            Err("amount must be positive".to_owned())
-        }
-    };
-    match recipe {
-        "bankTransfer" => Ok(vec![(
-            from(),
-            acct_of(input.get("to").unwrap()),
-            positive(amount_of(input))?,
-        )]),
-        "businessApprovalHold" => {
-            let f = from();
-            Ok(vec![(
-                f.clone(),
-                hold_of(&f, &approval()),
-                positive(amount_of(input))?,
-            )])
-        }
-        "businessApprovalRelease" => {
-            let f = from();
-            Ok(vec![(
-                hold_of(&f, &approval()),
-                f,
-                positive(amount_of(input))?,
-            )])
-        }
-        "businessApprovalSettle" => {
-            let f = from();
-            let to = acct_of(input.get("to").unwrap());
-            if to.3 != "available" {
-                return Err("Business approval settle destination must be available".to_owned());
-            }
-            if f.2 != to.2 {
-                return Err("Business approval settle cannot change asset".to_owned());
-            }
-            Ok(vec![(
-                hold_of(&f, &approval()),
-                to,
-                positive(amount_of(input))?,
-            )])
-        }
-        "businessPayroll" => {
-            let f = from();
-            let Some(Json::Array(lines)) = input.get("recipients") else {
-                panic!("recipients: {}", input.compact());
-            };
-            if lines.is_empty() {
-                return Err("A payroll with no recipients is not a transaction".to_owned());
-            }
-            let mut seen = vec![f.clone()];
-            let mut out = Vec::new();
-            for l in lines {
-                let to = acct_of(l.get("to").unwrap());
-                if to.3 != "available" || to.2 != f.2 || seen.contains(&to) {
-                    return Err("a payroll line the recipe refuses".to_owned());
-                }
-                seen.push(to.clone());
-                out.push((f.clone(), to, positive(amount_of(l))?));
-            }
-            Ok(out)
-        }
-        other => panic!("the bank does not post {other} here"),
-    }
-}
-
-pub type Hook = Arc<dyn Fn(u32, &str, &str, bool) -> Result<(), PostFailure> + Send + Sync>;
-
-#[derive(Default)]
-pub struct BookState {
-    pub balances: BTreeMap<Acct, Amount>,
-    pub journal: Vec<(String, String, String, LedgerTx)>,
-    pub calls: u32,
-    pub hide_entries: bool,
-}
-
-#[derive(Clone, Default)]
-pub struct Book {
-    pub st: Arc<Mutex<BookState>>,
-    pub hook: Arc<Mutex<Option<Hook>>>,
-}
-
-fn rail(asset: &str) -> Acct {
-    (
-        "system".to_owned(),
-        "rail".to_owned(),
-        asset.to_owned(),
-        "external".to_owned(),
-        String::new(),
-    )
-}
-
-impl Book {
-    pub fn fund(&self, a: &LedgerAccount, amount: &str) {
-        let mut st = self.st.lock().unwrap();
-        let to = acct(a);
-        *st.balances.entry(rail(&to.2)).or_default() -= amt(amount);
-        *st.balances.entry(to).or_default() += amt(amount);
-    }
-    pub fn fund_user(&self, user: &str, asset: &str, amount: &str) {
-        self.fund(&LedgerAccount::user_available(user, asset), amount);
-    }
-    pub fn balance_of(&self, a: &LedgerAccount) -> String {
-        format_amount(
-            self.st
-                .lock()
-                .unwrap()
-                .balances
-                .get(&acct(a))
-                .copied()
-                .unwrap_or(Amount::ZERO),
-        )
-    }
-    pub fn available(&self, user: &str, asset: &str) -> String {
-        self.balance_of(&LedgerAccount::user_available(user, asset))
-    }
-    pub fn held(&self, from: &LedgerAccount, approval_id: &str) -> String {
-        let h = hold_of(&acct(from), approval_id);
-        format_amount(
-            self.st
-                .lock()
-                .unwrap()
-                .balances
-                .get(&h)
-                .copied()
-                .unwrap_or(Amount::ZERO),
-        )
-    }
-    pub fn keys(&self) -> Vec<String> {
-        self.st
-            .lock()
-            .unwrap()
-            .journal
-            .iter()
-            .map(|j| j.0.clone())
-            .collect()
-    }
-    pub fn recipes(&self) -> Vec<String> {
-        self.st
-            .lock()
-            .unwrap()
-            .journal
-            .iter()
-            .map(|j| j.1.clone())
-            .collect()
-    }
-    pub fn calls(&self) -> u32 {
-        self.st.lock().unwrap().calls
-    }
-    pub fn set_hook(&self, hook: Option<Hook>) {
-        *self.hook.lock().unwrap() = hook;
-    }
-    pub fn hide_entries(&self) {
-        self.st.lock().unwrap().hide_entries = true;
-    }
-    pub fn reconciles(&self) -> bool {
-        let st = self.st.lock().unwrap();
-        let mut by_asset: BTreeMap<&str, Amount> = BTreeMap::new();
-        for (k, v) in &st.balances {
-            *by_asset.entry(&k.2).or_default() += *v;
-        }
-        by_asset.values().all(|v| *v == Amount::ZERO)
-            && st.journal.iter().all(|(_, _, _, t)| {
-                let side = |d: &str| -> Amount {
-                    t.entries
-                        .iter()
-                        .filter(|e| e.direction == d)
-                        .map(|e| e.amount)
-                        .sum()
-                };
-                side("credit") == side("debit")
-            })
-    }
-    fn shown(&self, t: &LedgerTx) -> LedgerTx {
-        let mut t = t.clone();
-        if self.st.lock().unwrap().hide_entries {
-            t.entries.clear();
-        }
-        t
-    }
-}
-
-fn coded(code: &str, message: String) -> PostFailure {
-    PostFailure::Coded {
-        code: code.to_owned(),
-        message,
-        attempts: 1,
-    }
-}
-
-impl Ledger for Book {
-    fn balance(&self, a: &LedgerAccount) -> Result<Amount, String> {
-        Ok(self
-            .st
-            .lock()
-            .unwrap()
-            .balances
-            .get(&acct(a))
-            .copied()
-            .unwrap_or(Amount::ZERO))
-    }
-    fn balances(&self, owner_type: &str, owner: &str) -> Result<Vec<LedgerBalance>, String> {
-        Ok(self
-            .st
-            .lock()
-            .unwrap()
-            .balances
-            .iter()
-            .filter(|(k, _)| k.0 == owner_type && k.1 == owner)
-            .map(|(k, v)| LedgerBalance {
-                asset_id: k.2.clone(),
-                kind: k.3.clone(),
-                purpose: k.4.clone(),
-                amount: *v,
-            })
-            .collect())
-    }
-    fn assets(&self) -> Result<Vec<Json>, String> {
-        Err("no registry".to_owned())
-    }
-    fn account_id(&self, a: &LedgerAccount) -> Result<String, String> {
-        Ok(acct_id(&acct(a)))
-    }
-    fn tx_by_id(&self, tx_id: &str) -> Result<Option<LedgerTx>, String> {
-        Ok(self
-            .st
-            .lock()
-            .unwrap()
-            .journal
-            .iter()
-            .find(|j| j.3.id == tx_id)
-            .map(|j| j.3.clone()))
-    }
-    fn tx_by_key(&self, key: &str) -> Result<Option<LedgerTx>, String> {
-        let found = self
-            .st
-            .lock()
-            .unwrap()
-            .journal
-            .iter()
-            .find(|j| j.0 == key)
-            .map(|j| j.3.clone());
-        Ok(found.map(|t| self.shown(&t)))
-    }
-    fn post_recipe(&self, recipe: &str, input: &Json, key: &str) -> Result<LedgerTx, PostFailure> {
-        let n = {
-            let mut st = self.st.lock().unwrap();
-            st.calls += 1;
-            st.calls
-        };
-        let hook = self.hook.lock().unwrap().clone();
-        if let Some(h) = &hook {
-            h(n, recipe, key, false)?;
-        }
-        let body = input.compact();
-        let tx = {
-            let mut st = self.st.lock().unwrap();
-            if let Some(j) = st.journal.iter().find(|j| j.0 == key) {
-                if j.1 != recipe || j.2 != body {
-                    return Err(coded(
-                        "ledger.idempotency_conflict",
-                        format!("Idempotency key {key} was used with a different request"),
-                    ));
-                }
-                j.3.clone()
-            } else {
-                let legs = legs(recipe, input).map_err(|m| coded("ledger.invalid_entry", m))?;
-                let mut next = st.balances.clone();
-                let mut entries = Vec::new();
-                for (from, to, amount) in &legs {
-                    *next.entry(from.clone()).or_default() -= *amount;
-                    *next.entry(to.clone()).or_default() += *amount;
-                    entries.push(TxEntry {
-                        account_id: acct_id(from),
-                        asset_id: from.2.clone(),
-                        direction: "credit".to_owned(),
-                        amount: *amount,
-                    });
-                    entries.push(TxEntry {
-                        account_id: acct_id(to),
-                        asset_id: to.2.clone(),
-                        direction: "debit".to_owned(),
-                        amount: *amount,
-                    });
-                }
-                if recipe == "businessPayroll" {
-                    let total: Amount = legs.iter().map(|l| l.2).sum();
-                    entries.retain(|e| e.direction == "debit");
-                    entries.insert(
-                        0,
-                        TxEntry {
-                            account_id: acct_id(&legs[0].0),
-                            asset_id: legs[0].0.2.clone(),
-                            direction: "credit".to_owned(),
-                            amount: total,
-                        },
-                    );
-                }
-                for (from, _, _) in &legs {
-                    let left = next.get(from).copied().unwrap_or(Amount::ZERO);
-                    if from.0 != "system" && left < Amount::ZERO {
-                        let had = st.balances.get(from).copied().unwrap_or(Amount::ZERO);
-                        return Err(coded(
-                            "ledger.insufficient_funds",
-                            format!("Insufficient funds: {}", format_amount(had)),
-                        ));
-                    }
-                }
-                st.balances = next;
-                let tx = LedgerTx {
-                    key: key.to_owned(),
-                    id: format!("tx-{}", st.journal.len() + 1),
-                    posted_at: door::system_now(),
-                    entries,
-                };
-                st.journal
-                    .push((key.to_owned(), recipe.to_owned(), body, tx.clone()));
-                tx
-            }
-        };
-        if let Some(h) = &hook {
-            h(n, recipe, key, true)?;
-        }
-        Ok(self.shown(&tx))
-    }
-}
-
-pub fn away() -> PostFailure {
-    PostFailure::Unknown("ledger away".to_owned())
 }
 
 #[derive(Default)]
@@ -643,26 +249,15 @@ impl Freeze for Open {
     }
 }
 
+#[derive(Default)]
 pub struct Mount {
-    pub custody_layer: &'static str,
     pub step_up: bool,
     pub test_partner: bool,
-}
-
-impl Default for Mount {
-    fn default() -> Mount {
-        Mount {
-            custody_layer: "on",
-            step_up: false,
-            test_partner: false,
-        }
-    }
 }
 
 pub struct Bank {
     pub door: BankDoor,
     pub db: TestDb,
-    pub ledger: Book,
     pub people: People,
     pub identity: Identity,
     pub approvals: FakeIdentity,
@@ -678,15 +273,13 @@ pub fn bank_with(m: Mount) -> Option<Bank> {
 }
 
 pub fn mount(db: TestDb, m: Mount) -> Bank {
-    let ledger = Book::default();
     let people = People::default();
     let identity = Identity::default();
     let approvals = FakeIdentity::default();
-    let door = door_over(&db, &ledger, &people, &identity, &approvals, &m);
+    let door = door_over(&db, &people, &identity, &approvals, &m);
     Bank {
         door,
         db,
-        ledger,
         people,
         identity,
         approvals,
@@ -695,7 +288,6 @@ pub fn mount(db: TestDb, m: Mount) -> Bank {
 
 pub fn door_over(
     db: &TestDb,
-    ledger: &Book,
     people: &People,
     identity: &Identity,
     approvals: &FakeIdentity,
@@ -733,12 +325,11 @@ pub fn door_over(
             .test_partner
             .then(|| svc_bank::partner::TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        custody_layer: m.custody_layer.to_owned(),
         cash_legs: None,
         pay_in: None,
     })
     .with_spaces(SpacesWiring {
-        ledger: Box::new(ledger.clone()),
+        ledger: Box::new(crate::support::EmptyLedger),
         directory: Box::new(people.clone()),
         lookups: Lookups::default(),
         rules: Rules {
@@ -779,17 +370,6 @@ impl Bank {
             &j(&format!(r#"{{"assetId":"{asset}","name":"{name}"}}"#)),
         );
         s(&a.ok(), "id")
-    }
-    pub fn account(&self, space_id: &str) -> LedgerAccount {
-        with(self.door.store(), |c| space::get(c, space_id))
-            .unwrap()
-            .ledger_account()
-    }
-    pub fn balance(&self, space_id: &str) -> String {
-        self.ledger.balance_of(&self.account(space_id))
-    }
-    pub fn fund_space(&self, space_id: &str, amount: &str) {
-        self.ledger.fund(&self.account(space_id), amount);
     }
 }
 

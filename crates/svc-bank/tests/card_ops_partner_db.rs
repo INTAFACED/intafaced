@@ -18,6 +18,7 @@ use svc_bank::cards::issuer::Issuer;
 use svc_bank::cards::moves::partner::key;
 use svc_bank::cards::moves::partner_book::book;
 use svc_bank::cards::terms::PartnerTerms;
+use svc_bank::partner::TestPartner;
 
 fn usdc_terms(mode: &str) -> PartnerTerms {
     PartnerTerms {
@@ -28,10 +29,9 @@ fn usdc_terms(mode: &str) -> PartnerTerms {
     }
 }
 
-fn door(terms: PartnerTerms, custody_on: bool, settings: Settings) -> Option<Kit> {
+fn door(terms: PartnerTerms, settings: Settings) -> Option<Kit> {
     kit(Opts {
-        partner: true,
-        custody_on,
+        partner: Some(TestPartner::new().unwrap()),
         issuer: Issuer::Sim(Box::new(terms)),
         settings,
         ..Opts::default()
@@ -39,7 +39,7 @@ fn door(terms: PartnerTerms, custody_on: bool, settings: Settings) -> Option<Kit
 }
 
 fn held() -> Option<Kit> {
-    let k = door(usdc_terms("partner_holds"), true, Settings::default())?;
+    let k = door(usdc_terms("partner_holds"), Settings::default())?;
     partner_set(&k, HOLDER, &[("custody", "off")]);
     Some(k)
 }
@@ -98,14 +98,6 @@ fn hold_state(k: &Kit, authorization_id: &str) -> Option<Json> {
         .map(|r| r.json())
 }
 
-fn ledger_untouched(k: &Kit) {
-    assert_eq!(
-        k.ledger.journal_len(),
-        0,
-        "the ledger posted on a partner-held card"
-    );
-}
-
 fn settlements(k: &Kit, auth: &str) -> Vec<(i32, String, String, Option<String>)> {
     k.db
         .client()
@@ -136,22 +128,11 @@ fn stop(k: &Kit, kinds: &[&str]) {
 }
 
 #[test]
-fn planted_an_approved_authorisation_is_held_by_the_partner_from_the_partner_balance_and_no_ledger_tx_exists_under_its_key()
- {
+fn planted_an_approved_authorisation_is_held_by_the_partner_from_the_partner_balance() {
     let Some(k) = held() else { return };
-    k.ledger.fund(HOLDER, "USDC", "100");
     let c = usdc(&k);
     let a = authorize(&k, &c, "jb14-hold-1", "40").ok();
     let auth = id(&a);
-    for prefix in [
-        "withdraw.hold:",
-        "withdraw.settle:",
-        "withdraw.reverse:",
-        "reward:",
-    ] {
-        assert_eq!(k.ledger.booked(&format!("{prefix}{auth}")), 0);
-    }
-    ledger_untouched(&k);
     assert_eq!(text(&a, "decision"), "approved");
     let r = auth_row(&k, "jb14-hold-1");
     assert_eq!(r[1].as_deref(), Some("settled"));
@@ -181,7 +162,6 @@ fn planted_an_approved_authorisation_is_held_by_the_partner_from_the_partner_bal
         ),
         ("held".to_owned(), "40".to_owned(), "40".to_owned())
     );
-    assert_eq!(k.ledger.available(HOLDER, "USDC"), "100");
 }
 
 #[test]
@@ -193,7 +173,6 @@ fn a_redelivery_holds_once_and_returns_the_first_decision() {
     assert_eq!(id(&second), id(&first));
     assert_eq!(text(&second, "decision"), text(&first, "decision"));
     assert_eq!(figures(&k, &c), pair("60", "40"));
-    ledger_untouched(&k);
 }
 
 #[test]
@@ -208,11 +187,10 @@ fn a_short_partner_balance_is_a_decline_the_partner_gave_naming_it_with_nothing_
     );
     assert_eq!(auth_row(&k, "jb14-short")[2].as_deref(), Some("partner"));
     assert_eq!(figures(&k, &c), pair("100", "0"));
-    ledger_untouched(&k);
 }
 
 #[test]
-fn captures_at_the_partner_gives_the_rest_back_and_the_ledger_still_posts_nothing() {
+fn captures_at_the_partner_gives_the_rest_back() {
     let Some(k) = held() else { return };
     let c = usdc(&k);
     let auth = id(&authorize(&k, &c, "jb14-capture", "40").ok());
@@ -234,7 +212,6 @@ fn captures_at_the_partner_gives_the_rest_back_and_the_ledger_still_posts_nothin
     );
     let f = p.get("figures").unwrap();
     assert_eq!((text(f, "available"), text(f, "held")), pair("70", "0"));
-    ledger_untouched(&k);
     assert_eq!(
         capture(&k, &c, "jb14-capture", "30").code(),
         "bank.card_authorization_closed"
@@ -266,7 +243,6 @@ fn a_capture_above_the_authorised_amount_is_refused_by_the_partner_and_one_withi
     assert_eq!(text(&ok, "captured"), "40");
     assert_eq!(text(&ok, "returned"), "0");
     assert_eq!(text(ok.get("partner").unwrap(), "releaseRef"), "null");
-    ledger_untouched(&k);
 }
 
 #[test]
@@ -285,7 +261,6 @@ fn releases_on_our_instruction_once() {
         reverse(&k, &c, "jb14-void").code(),
         "bank.card_authorization_closed"
     );
-    ledger_untouched(&k);
 }
 
 #[test]
@@ -318,7 +293,6 @@ fn an_uncaptured_hold_is_given_back_by_the_partner_after_its_hold_time_as_the_pa
     assert_eq!(text(&recorded, "returned"), "40");
     assert_eq!(text(&recorded, "ledgerTxId"), "null");
     assert_eq!(text(recorded.get("partner").unwrap(), "by"), "expiry");
-    ledger_untouched(&k);
 }
 
 #[test]
@@ -345,13 +319,12 @@ fn a_capture_whose_reply_was_lost_is_re_sent_under_the_same_key_once() {
         ("captured".to_owned(), "40".to_owned())
     );
     assert_eq!(figures(&k, &c), pair("60", "0"));
-    ledger_untouched(&k);
 }
 
 #[test]
 fn wallet_pull_the_card_pulls_from_the_persons_own_wallet_as_the_partner_answers_test_and_intafaced_holds_nothing()
  {
-    let Some(k) = door(usdc_terms("wallet_pull"), true, Settings::default()) else {
+    let Some(k) = door(usdc_terms("wallet_pull"), Settings::default()) else {
         return;
     };
     partner_set(&k, HOLDER, &[("custody", "off")]);
@@ -385,7 +358,6 @@ fn wallet_pull_the_card_pulls_from_the_persons_own_wallet_as_the_partner_answers
             "held".to_owned()
         )
     );
-    ledger_untouched(&k);
 }
 
 #[test]
@@ -402,22 +374,13 @@ fn resume_settlements_does_not_re_send_a_capture_the_partner_refused() {
     assert_eq!(text(&r, "held"), "40");
 }
 
-fn figures_of_user(k: &Kit) -> (String, String) {
-    let f = k
-        .door
-        .cards_deps(now(), |d| book(d).unwrap().figures(HOLDER, "USDC"))
-        .unwrap()
-        .json();
-    (text(&f, "available"), text(&f, "held"))
-}
-
 #[test]
 fn a_partner_that_has_not_said_its_mode_or_reports_no_balance_refuses_before_anything_is_written() {
     let terms = PartnerTerms {
         custody_mode: None,
         ..usdc_terms("partner_holds")
     };
-    let Some(k) = door(terms, true, Settings::default()) else {
+    let Some(k) = door(terms, Settings::default()) else {
         return;
     };
     partner_set(&k, HOLDER, &[("custody", "off")]);
@@ -447,52 +410,8 @@ fn a_partner_that_has_not_said_its_mode_or_reports_no_balance_refuses_before_any
 }
 
 #[test]
-fn holds_captures_and_reverses_in_the_ledger_under_the_custodial_keys() {
-    let Some(k) = door(usdc_terms("partner_holds"), true, Settings::default()) else {
-        return;
-    };
-    k.ledger.fund(HOLDER, "USDC", "100");
-    let c = usdc(&k);
-    let auth = id(&authorize(&k, &c, "later-1", "40").ok());
-    let r = auth_row(&k, "later-1");
-    assert_eq!(
-        (r[2].as_deref(), r[3].as_deref(), r[4].as_deref()),
-        (Some("ledger"), None, None)
-    );
-    assert_eq!(r[6], k.ledger.tx_id(&format!("withdraw.hold:{auth}")));
-    let cap = capture(&k, &c, "later-1", "30").ok();
-    assert_eq!(text(&cap, "heldBy"), "ledger");
-    assert_eq!(cap.get("partner"), Some(&Json::Null));
-    assert_eq!(
-        Some(text(&cap, "captureLedgerTxId")),
-        k.ledger.tx_id(&format!("withdraw.settle:{auth}"))
-    );
-    assert_eq!(k.ledger.available(HOLDER, "USDC"), "70");
-    assert_eq!(hold_state(&k, &auth), None);
-    assert_eq!(figures_of_user(&k), pair("100", "0"));
-}
-
-#[test]
-fn an_authorisation_held_in_the_ledger_stays_in_the_ledger_when_the_switch_is_flipped_later() {
-    let Some(k) = door(usdc_terms("partner_holds"), true, Settings::default()) else {
-        return;
-    };
-    k.ledger.fund(HOLDER, "USDC", "100");
-    let c = usdc(&k);
-    let auth = id(&authorize(&k, &c, "later-flip", "40").ok());
-    partner_set(&k, HOLDER, &[("custody", "off")]);
-    let released = reverse(&k, &c, "later-flip").ok();
-    assert_eq!(
-        Some(text(&released, "ledgerTxId")),
-        k.ledger.tx_id(&format!("withdraw.reverse:{auth}"))
-    );
-    assert_eq!(hold_state(&k, &auth), None);
-}
-
-#[test]
-fn refuses_bank_partner_unset_before_anything_is_written_rather_than_meeting_the_ledgers_raw_refusal()
- {
-    let Some(k) = door(usdc_terms("partner_holds"), false, Settings::default()) else {
+fn a_card_nobody_at_the_partner_holds_money_for_is_refused_before_anything_is_written() {
+    let Some(k) = door(usdc_terms("partner_holds"), Settings::default()) else {
         return;
     };
     let c = usdc(&k);
@@ -504,20 +423,6 @@ fn refuses_bank_partner_unset_before_anything_is_written_rather_than_meeting_the
         count(&k, "SELECT count(*) FROM bank.card_authorizations"),
         0
     );
-    ledger_untouched(&k);
-}
-
-#[test]
-fn a_person_with_the_test_switch_off_is_still_partner_held_with_the_layer_off() {
-    let Some(k) = door(usdc_terms("partner_holds"), false, Settings::default()) else {
-        return;
-    };
-    partner_set(&k, HOLDER, &[("custody", "off")]);
-    let c = usdc(&k);
-    let a = authorize(&k, &c, "off-partner", "5").ok();
-    assert_eq!(text(&a, "decision"), "approved");
-    assert_eq!(auth_row(&k, "off-partner")[2].as_deref(), Some("partner"));
-    ledger_untouched(&k);
 }
 
 #[test]
@@ -535,7 +440,6 @@ fn planted_frozen_a_hold_is_a_decline_naming_the_freeze_and_the_partner_holds_no
     );
     assert_eq!(hold_state(&k, &id(&a)), None);
     assert_eq!(figures(&k, &c), pair("100", "0"));
-    ledger_untouched(&k);
 }
 
 #[test]
@@ -588,7 +492,6 @@ fn frozen_a_capture_and_its_release_stay_pending_never_rejected_and_resume_settl
         (text(&state, "status"), text(&state, "captured")),
         ("captured".to_owned(), "30".to_owned())
     );
-    ledger_untouched(&k);
 }
 
 #[test]
@@ -646,7 +549,6 @@ fn planted_with_posting_enabled_a_stopped_hold_is_a_decline_naming_the_stop_and_
     );
     assert_eq!(hold_state(&k, &id(&a)), None);
     assert_eq!(figures(&k, &c), pair("100", "0"));
-    ledger_untouched(&k);
 }
 
 #[test]
@@ -680,7 +582,6 @@ fn a_stopped_capture_stays_pending_never_rejected_while_holds_stay_open_lifted_r
         (text(&state, "status"), text(&state, "captured")),
         ("captured".to_owned(), "30".to_owned())
     );
-    ledger_untouched(&k);
 }
 
 #[test]
@@ -764,7 +665,7 @@ fn a_stop_state_that_cannot_be_read_declines_a_hold_before_the_partner_is_asked(
 
 #[test]
 fn test_partner_set_takes_custody_and_card_hold_and_partner_held_reads_only_at_the_partner() {
-    let Some(k) = door(usdc_terms("partner_holds"), true, Settings::default()) else {
+    let Some(k) = door(usdc_terms("partner_holds"), Settings::default()) else {
         return;
     };
     let set = call(
@@ -809,7 +710,6 @@ fn test_partner_set_takes_custody_and_card_hold_and_partner_held_reads_only_at_t
         (text(report, "status"), text(report, "captured")),
         ("captured".to_owned(), "40".to_owned())
     );
-    ledger_untouched(&k);
 }
 
 fn partner_main(k: &Kit) -> Option<String> {
@@ -917,7 +817,6 @@ fn drawn_a_card_payment_lowers_the_partner_balance_the_person_reads_once_per_key
         service_kit::money::Amount::ZERO
     );
     drop(partner);
-    ledger_untouched(&k);
 }
 
 #[test]

@@ -12,7 +12,7 @@ pub struct Row {
     pub suffix: bool,
 }
 
-pub static CODES: [Row; 301] = [
+pub static CODES: [Row; 273] = [
     Row {
         code: "bank.space_not_found",
         trpc: "NOT_FOUND",
@@ -54,12 +54,6 @@ pub static CODES: [Row; 301] = [
         trpc: "BAD_REQUEST",
         copy: None,
         suffix: false,
-    },
-    Row {
-        code: "bank.pool_underfunded",
-        trpc: "PRECONDITION_FAILED",
-        copy: None,
-        suffix: true,
     },
     Row {
         code: "bank.below_minimum",
@@ -380,12 +374,6 @@ pub static CODES: [Row; 301] = [
         suffix: false,
     },
     Row {
-        code: "bank.interest_accrual_disabled",
-        trpc: "SERVICE_UNAVAILABLE",
-        copy: None,
-        suffix: false,
-    },
-    Row {
         code: "bank.auto_invest_target_invalid",
         trpc: "BAD_REQUEST",
         copy: None,
@@ -400,12 +388,6 @@ pub static CODES: [Row; 301] = [
     Row {
         code: "bank.auto_invest_disabled",
         trpc: "SERVICE_UNAVAILABLE",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.earn_resume_pending_limit_unset",
-        trpc: "BAD_REQUEST",
         copy: None,
         suffix: false,
     },
@@ -536,26 +518,8 @@ pub static CODES: [Row; 301] = [
         suffix: false,
     },
     Row {
-        code: "bank.stranger_hold_period_unset",
-        trpc: "PRECONDITION_FAILED",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.reminder_policy_unset",
-        trpc: "PRECONDITION_FAILED",
-        copy: None,
-        suffix: false,
-    },
-    Row {
         code: "bank.party_handles_unset",
         trpc: "PRECONDITION_FAILED",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.party_handles_unavailable",
-        trpc: "SERVICE_UNAVAILABLE",
         copy: None,
         suffix: false,
     },
@@ -604,12 +568,6 @@ pub static CODES: [Row; 301] = [
     Row {
         code: "bank.ops_revision_conflict",
         trpc: "CONFLICT",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.insufficient_funds",
-        trpc: "BAD_REQUEST",
         copy: None,
         suffix: false,
     },
@@ -1136,12 +1094,6 @@ pub static CODES: [Row; 301] = [
         suffix: false,
     },
     Row {
-        code: "bank.position_conflict",
-        trpc: "CONFLICT",
-        copy: None,
-        suffix: false,
-    },
-    Row {
         code: "bank.position_id_required",
         trpc: "BAD_REQUEST",
         copy: None,
@@ -1155,30 +1107,6 @@ pub static CODES: [Row; 301] = [
     },
     Row {
         code: "bank.account_not_active",
-        trpc: "CONFLICT",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.earn_principal_mismatch",
-        trpc: "PRECONDITION_FAILED",
-        copy: None,
-        suffix: true,
-    },
-    Row {
-        code: "bank.received_hold_not_found",
-        trpc: "NOT_FOUND",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.received_hold_not_ready",
-        trpc: "CONFLICT",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.received_hold_decided",
         trpc: "CONFLICT",
         copy: None,
         suffix: false,
@@ -1538,12 +1466,6 @@ pub static CODES: [Row; 301] = [
         suffix: false,
     },
     Row {
-        code: "bank.sorter_split_failed",
-        trpc: "CONFLICT",
-        copy: None,
-        suffix: false,
-    },
-    Row {
         code: "bank.invite_expired",
         trpc: "CONFLICT",
         copy: None,
@@ -1719,96 +1641,6 @@ pub static CODES: [Row; 301] = [
     },
     Row {
         code: "bank.personal_reference_invalid",
-        trpc: "BAD_REQUEST",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.personal_request_not_found",
-        trpc: "NOT_FOUND",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.personal_request_closed",
-        trpc: "CONFLICT",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.personal_request_expired",
-        trpc: "CONFLICT",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.personal_request_not_payer",
-        trpc: "FORBIDDEN",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.personal_request_not_payee",
-        trpc: "FORBIDDEN",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.personal_request_amount_mismatch",
-        trpc: "CONFLICT",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.personal_request_payee_mismatch",
-        trpc: "CONFLICT",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.personal_request_claim_held",
-        trpc: "CONFLICT",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.personal_request_conflict",
-        trpc: "CONFLICT",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.personal_request_self",
-        trpc: "BAD_REQUEST",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.personal_request_list_limit_unset",
-        trpc: "BAD_REQUEST",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.personal_request_payer_unknown",
-        trpc: "NOT_FOUND",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.personal_request_unavailable",
-        trpc: "PRECONDITION_FAILED",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.personal_request_remind_capped",
-        trpc: "TOO_MANY_REQUESTS",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.personal_request_report_reason",
         trpc: "BAD_REQUEST",
         copy: None,
         suffix: false,

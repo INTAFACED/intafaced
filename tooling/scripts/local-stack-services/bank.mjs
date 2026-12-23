@@ -1,4 +1,3 @@
-import { startCustodyLayer } from '../local-test-state.mjs';
 import { publicName } from '../public-words.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 import { userVenueKind } from '../local-test-venue.mjs';
@@ -82,8 +81,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     BANK_ACCOUNT_CURRENCIES: 'USDT,USDC,BTC,ETH',
     BANK_SPACE_LIMIT: '5',
     BANK_SPACE_UNLOCK_WAIT_HOURS: testValue('BANK_SPACE_UNLOCK_WAIT_HOURS'),
-    BANK_STRANGER_HOLD_DAYS: testValue('BANK_STRANGER_HOLD_DAYS'),
-    BANK_REQUEST_REMIND_POLICY_JSON: testValue('BANK_REQUEST_REMIND_POLICY_JSON'),
     BANK_INCOME_SORTER_MIN_CREDIT: testValue('BANK_INCOME_SORTER_MIN_CREDIT'),
     BANK_SHARED_POT_INVITE_MINUTES: testValue('BANK_SHARED_POT_INVITE_MINUTES'),
     BANK_SHARED_POT_PEOPLE_CAP: testValue('BANK_SHARED_POT_PEOPLE_CAP'),
@@ -97,12 +94,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     BANK_ADDRESS_APPROVAL_LINK_MINUTES: '30',
     BANK_DEPOSIT_ADDRESS_CAP: '3',
     BANK_DEPOSIT_ADDRESS_EXPIRY_DAYS: '30',
-    BANK_PAYEE_CONTROLS_JSON: testValue('BANK_PAYEE_CONTROLS_JSON'),
-    BANK_EXCHANGE_ALLOWANCE_JSON: testValue('BANK_EXCHANGE_ALLOWANCE_JSON'),
-    BANK_PROOF_LIMITS_JSON: testValue('BANK_PROOF_LIMITS_JSON'),
-    BANK_GLOBAL_PARTNER: 'global-sim',
-    BANK_GLOBAL_SIM_JSON: testValue('BANK_GLOBAL_SIM_JSON'),
-    BANK_SEND_FIELD_RULES_JSON: testValue('BANK_SEND_FIELD_RULES_JSON'),
     BANK_TEST_PARTNER: 'test',
     ...(PUBLIC_ORIGIN
       ? { BANK_TEST_PARTNER_WRITES: 'tools', BANK_TEST_PARTNER_LABEL: publicName(PUBLIC_ORIGIN, 'TEST partner bank') }
@@ -111,7 +102,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
       ? { BANK_TEST_CASH_LEG_RATES: 'EUR:USDC:1.08,USD:USDC:1', BANK_TEST_CASH_LEG_VENUE_URL: urlOf('test-venue') }
       : {}),
     BANK_TAX_EFFECTS: 'test',
-    LEDGER_CUSTODY_LAYER: startCustodyLayer(),
     BANK_ONRAMP_RATES: 'ramp-sim',
     BANK_ONRAMP_SIM_JSON: testValue('BANK_ONRAMP_SIM_JSON'),
     BANK_ONRAMP_PARTNER: 'payin-sim',
@@ -120,8 +110,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     BANK_PAYIN_SIM_RETURN_URL: `${CUSTOMER_ORIGIN}/bank/ramps/new`,
     BANK_PAYIN_SIM_DELIVER_URL: `http://${CHAIN_HOST}:${CHAIN_PORTS.relay}/payin-deliver`,
     ...testPayIn(testChain?.()),
-    BANK_GLOBAL_HOLD_CANCEL_HOURS: testValue('BANK_GLOBAL_HOLD_CANCEL_HOURS'),
-    BANK_GLOBAL_REFUND_FEE: testValue('BANK_GLOBAL_REFUND_FEE'),
     ...(process.env.LOCAL_STACK_TEST_REGION_SERVED === 'off' ? { INTAFACED_TEST_BUSINESS_BLOCKS: 'TEST:AA' } : {}),
     ...moneyOutStepUp(),
     BANK_CARD_SIM_PARTNER_JSON: testValue('BANK_CARD_SIM_PARTNER_JSON'),
@@ -130,6 +118,5 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     ...sendReview(),
     SCHEDULED_TRANSFERS_ENABLED: 'true',
     AUTO_INVEST_ENABLED: 'true',
-    INTEREST_ACCRUAL_ENABLED: 'true',
   }),
 });
