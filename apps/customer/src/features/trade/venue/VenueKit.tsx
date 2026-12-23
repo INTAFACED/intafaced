@@ -442,7 +442,7 @@ export function FillsTable({
               label: t('Time'),
               cell: (r: FillTableRow) => time(r.kind === 'fill' ? r.fill.filledAt : r.first.filledAt),
             },
-            { key: 'market', label: t('Market'), cell: (r) => (r.kind === 'fill' ? r.fill.symbol : r.first.symbol) },
+            { key: 'market', label: t('Market'), cell: (r) => deskName(fillRowSymbol(r)) },
             {
               key: 'side',
               label: t('Side'),

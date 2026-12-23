@@ -37,7 +37,11 @@ function load() {
   for (const group of [calls.signedOut, calls.signedIn])
     for (const [key, { json }] of Object.entries(group))
       if (key.startsWith('GET /api/v1/venue/markets'))
-        for (const market of json?.value ?? []) if (market.kind === 'spot') market.priceSignificantFigures ??= 5;
+        for (const market of json?.value ?? []) {
+          if (market.kind === 'spot') market.priceSignificantFigures ??= 5;
+          // The recording is older than this field. The exchange runs these perpetuals itself, so they charge the account's own rate.
+          else if (!market.symbol.includes(':')) market.feeTerms ??= { known: true, value: { feeTimes: '1', rebateTimes: '1' } };
+        }
   for (const group of ['signedOut', 'signedIn']) calls[group] = walkSpotMarkets(calls[group], Date.parse(beta.at));
   return { label: beta.label, at: beta.at, source: beta.source, calls, trpc: beta.calls.trpc ?? {} };
 }

@@ -8,6 +8,7 @@ import { keyOf } from '../../../shared/resource-key';
 import { WaitingRows } from './orders-parts';
 import { useSession } from '../../session';
 import { venueApi, type VenueKeptOrder } from '../venue-api';
+import { deskName } from '../venue/desk-name';
 import type { OrdersT } from './orders-copy';
 
 const ASSISTANT_ORDER_PAGES = 20;
@@ -105,7 +106,7 @@ export function AssistantOrders({ t, revision }: { t: OrdersT; revision: number 
             <tbody>
               {state.rows.map((row) => (
                 <tr key={row.actionKey} data-venue-client-order-id={row.venueClientOrderId ?? ''} data-action-key={row.actionKey}>
-                  <td data-label={t('colMarket')}>{row.order?.symbol ?? t('notKnown')}</td>
+                  <td data-label={t('colMarket')}>{row.order ? deskName(row.order.symbol) : t('notKnown')}</td>
                   <td data-label={t('colSide')}>{row.order ? (row.order.side === 'buy' ? t('sideBuy') : t('sideSell')) : t('notKnown')}</td>
                   <td className="lt-num" data-label={t('colAmount')}>
                     {row.order ? displayAmount(row.order.amount) : t('notKnown')}

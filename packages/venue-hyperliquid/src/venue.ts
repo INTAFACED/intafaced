@@ -1,6 +1,7 @@
 import { keccak256, toHex } from 'viem';
 import { abs, add, compare, div, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  marketFeeRates,
   assertSignatureMatches,
   assertSignerMaySign,
   entryWithExitsOf,
@@ -51,6 +52,7 @@ import {
 import { assertSigningAgrees, SigningCrossCheckError } from './cross-check.js';
 import type { MsgpackValue } from './msgpack.js';
 import { NOT_OFFERED, isBuiltIntent } from './not-offered.js';
+import { accountFeeRates } from './fee-rates.js';
 import { HyperliquidMarketStream } from './market-stream.js';
 import { unpack } from './unpack.js';
 import { BUILDER_FEE_CAP_BPS } from './market-terms.js';
@@ -69,7 +71,7 @@ import {
   type UserSignedPrimaryType,
   type UserSignedTypedData,
 } from './signing.js';
-import { bpsToPercentString, bpsToTenths, priceProblem, rateToBps, sizeProblem, toWire, usdIntOf, USD_INT_DECIMALS } from './wire.js';
+import { bpsToPercentString, bpsToTenths, priceProblem, sizeProblem, toWire, usdIntOf, USD_INT_DECIMALS } from './wire.js';
 
 const MODE_ABSTRACTION: Readonly<Record<VenueAccountMode, HlAbstraction>> = {
   standard: 'disabled',
@@ -531,11 +533,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     const rests = left !== ZERO && !immediate ? left : ZERO;
     const role: 'maker' | 'taker' = takes.length > 0 || immediate ? 'taker' : 'maker';
 
-    const feeRates = obj(fees, 'userFees');
-    const rate = (field: string): MaybeKnown<Amount> =>
-      typeof feeRates[field] === 'string' ? { known: true, value: rateToBps(feeRates[field]) } : { known: false };
-    const taker = rate(perp ? 'userCrossRate' : 'userSpotCrossRate');
-    const maker = rate(perp ? 'userAddRate' : 'userSpotAddRate');
+    const { makerFeeBps: maker, takerFeeBps: taker } = marketFeeRates(accountFeeRates(obj(fees, 'userFees'))[m.kind], m.feeTerms);
     const feeInBase = !perp && intent.side === 'buy';
     const feeAsset = perp ? PERP_COLLATERAL_ASSET : feeInBase ? m.base : m.quote;
     const basisOf = (qty: Amount, price: Amount) => (feeInBase ? qty : mul(price, qty, 'ceil'));

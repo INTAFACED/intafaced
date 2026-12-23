@@ -1,5 +1,6 @@
 import { abs, add, compare, div, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  ACCOUNT_RATE_TERMS,
   VENUE_CANDLE_INTERVALS,
   VenueRefusalError,
   assertSignatureMatches,
@@ -270,6 +271,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         lotSize: m.lot,
         makerFeeBps: rates?.makerFeeBps ?? { known: false },
         takerFeeBps: rates?.takerFeeBps ?? { known: false },
+        feeTerms: { known: true, value: ACCOUNT_RATE_TERMS },
         status: m.away ? 'cancel_only' : 'trading',
         maxOrderQty: null,
         maxOrderNotional: null,

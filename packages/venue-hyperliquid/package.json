@@ -17,6 +17,10 @@
     "./public-wire": {
       "types": "./dist/public-wire.d.ts",
       "default": "./dist/public-wire.js"
+    },
+    "./wire-json": {
+      "types": "./dist/wire-json.d.ts",
+      "default": "./dist/wire-json.js"
     }
   },
   "scripts": {

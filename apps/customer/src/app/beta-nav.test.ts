@@ -100,6 +100,8 @@ describe("the beta's moves in code", () => {
     const found: string[] = [];
     for (const file of files) {
       if (file.endsWith('/app/location.ts') || file.endsWith('/shared/route-watch.ts')) continue;
+      // A page of its own (walk-away.html), built without the app: it has no rooms to hide, and may load nothing of ours that could.
+      if (file.includes('/next/public/')) continue;
       readFileSync(file, 'utf8')
         .split('\n')
         .forEach((line, index) => {
