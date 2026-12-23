@@ -305,7 +305,7 @@ export function HelpFigures({
   answers: number | null;
   topics: number | null;
   open: string | null;
-  status: { word: string; works: boolean };
+  status: { word: string; works: boolean; known: boolean };
 }) {
   const { t } = copy.useCopy();
   const home = helpHomeCopy.useCopy();
@@ -318,7 +318,7 @@ export function HelpFigures({
       label: t('figStatus'),
       value: (
         <a className="help-status" href="/status" data-works={status.works || undefined}>
-          <i aria-hidden="true" />
+          {status.known ? <i aria-hidden="true" /> : null}
           {status.word}
         </a>
       ),

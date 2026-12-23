@@ -1,9 +1,18 @@
 import { z } from 'zod';
-import { isTimeZone } from './ops-console-preferences.js';
 
 export const SALE_CHANNELS = ['online', 'in_person', 'invoice'] as const;
 export const saleChannelSchema = z.enum(SALE_CHANNELS);
 export type SaleChannel = z.infer<typeof saleChannelSchema>;
+
+function isTimeZone(value: string): boolean {
+  if (!/^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 

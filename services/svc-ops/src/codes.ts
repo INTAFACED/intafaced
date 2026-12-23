@@ -2,14 +2,12 @@ import {
   OPS_RESTORE_ARCHIVE_UNCONFIGURED,
   OPS_RESTORE_ARCHIVE_UNPROBED,
   OPS_RESTORE_STORAGE_UNCONFIGURED,
-} from '@intafaced/contracts/ops-call-schemas';
-import {
   OPS_RESTORE_STEP_OUT_OF_ORDER,
   OPS_RESTORE_TARGET_UNSET,
   OPS_RESTORE_WATERMARKS_DISAGREE,
 } from '@intafaced/contracts/ops-restore-watermarks';
-import { OPS_ALERT_FORBIDDEN } from '@intafaced/contracts/ops-alert-rules';
 import {
+  OPS_ALERT_FORBIDDEN,
   OPS_ALERT_NOT_FOUND,
   OPS_ALERT_STATE_ILLEGAL,
   OPS_ALERT_REPEAT_UNSET,

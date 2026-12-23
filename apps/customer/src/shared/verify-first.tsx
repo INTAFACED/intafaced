@@ -11,7 +11,7 @@ export function VerifyFirstNote({ failure }: { failure?: VerifyRefusal }) {
   const written = { lang: languageFor('verifyFirstTitle'), dir: directionFor('verifyFirstTitle') };
   return (
     <div data-testid="failure" className="lt-refusal" data-refusal="verify" data-code={failure?.code ?? undefined} role="status">
-      <h3 className="lt-refusal-title" {...written}>
+      <h3 className="lt-refusal-title" data-level={words.short ? undefined : ''} {...written}>
         {words.title}
       </h3>
       <p className="lt-refusal-body" {...written}>

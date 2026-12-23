@@ -18,13 +18,13 @@ import {
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
-import type { CampaignDefinitionInput, CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
+import { REWARD_STATUS_OF, type CampaignDefinitionInput, type CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService, zonedClock } from './campaigns.js';
 import { CampaignsError } from './codes.js';
 import { PayoutSaga, REWARD_REASON, answerOf } from './payouts.js';
 import { type MarketNames } from './markets.js';
 import { ageReward } from './test-age-door.js';
-import { TaskService, LOCK_FILL_GRACE_SECONDS, earningPeriodOf, rewardKeyOf, type FillEvent } from './tasks.js';
+import { TaskService, LOCK_FILL_GRACE_SECONDS, drawnOf, earningPeriodOf, limitRefusalOf, rewardKeyOf, type FillEvent } from './tasks.js';
 
 const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
@@ -681,6 +681,27 @@ if (!db) {
       await complete(c.id, YOU);
       await tasks.claim({ campaignId: c.id, accountId: ME });
       expect(await code(tasks.claim({ campaignId: c.id, accountId: YOU }))).toBe('campaigns.budget_exhausted');
+    });
+
+    // Catches: a reward we may still pay (a fee rebate waits as qualified) stops counting, so a campaign promises more than its budget.
+    it('every reward holds the budget and the limits, except one that failed, was forfeited, withheld or cancelled', async () => {
+      const c = await live();
+      const once = { count: 1, periodSeconds: 86_400 };
+      const free: Record<string, string[]> = { budget: [], person: [], everyone: [] };
+      for (const state of Object.keys(REWARD_STATUS_OF).sort()) {
+        const booked = state === 'posted' || state === 'paid' ? 'tx-TEST' : null;
+        await db!.sql`DELETE FROM campaigns.reward_intents`;
+        await db!.sql`
+          INSERT INTO campaigns.reward_intents (reward_key, campaign_id, account_id, period, asset, amount, state, hold_until, form,
+            lock_tx_id, locked_at, lock_until, settle, owe_tx_id, owed_at, pay_to_wallet, paid_at, paid_chain_tx, ledger_tx_id)
+          VALUES (${rewardKeyOf(c.id, ME, 'once')}, ${c.id}, ${ME}, 'once', 'USDT', '10', ${state}, now(), 'paid',
+            'tx-TEST', now(), now(), 'unlock', 'tx-TEST', now(), ${`0x${'a'.repeat(40)}`}, now(), '0xTEST', ${booked})`;
+        if ((await drawnOf(db!.sql, c.id)) !== parseAmount('10')) free.budget!.push(state);
+        if (!(await limitRefusalOf(db!.sql, c.id, ME, { perCustomer: once, totalRedemptions: null }))) free.person!.push(state);
+        if (!(await limitRefusalOf(db!.sql, c.id, YOU, { perCustomer: once, totalRedemptions: 1 }))) free.everyone!.push(state);
+      }
+      const over = ['cancelled', 'failed', 'forfeited', 'withheld'];
+      expect(free).toEqual({ budget: over, person: over, everyone: over });
     });
 
     it('a sweep refused for funds only after the client retried stays open, and the reconciler posts the same key', async () => {
