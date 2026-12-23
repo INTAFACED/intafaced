@@ -1617,7 +1617,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
   } else if (book.status === 'refused' && ask === null) {
     state = panel(<RefusedNote words={{ title: t('Method not offered'), body: t('Method not offered body') }} />);
   } else if (book.status === 'refused') {
-    state = panel(<RefusedNote words={refusalCopy(book.code)} />);
+    state = panel(<RefusedNote words={refusalCopy(book.code, book)} />);
   }
   if (state !== null && desk) {
     const perpCoins = coinResults({

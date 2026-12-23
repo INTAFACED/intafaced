@@ -11,7 +11,7 @@ type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
 export function Failure({ result, retry }: { result: Refusal; retry?: () => void }) {
   const { Copy, languageFor, requestedLocale } = uiCopy.useCopy();
-  if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
+  if (isVerifyFirst(result)) return <VerifyFirstNote failure={result} />;
   const again =
     retry && canTryAgain(result) ? (
       <Button tone="secondary" onClick={retry}>

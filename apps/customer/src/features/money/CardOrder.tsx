@@ -60,7 +60,7 @@ export function CardOrderRoom() {
   );
   if (catalogue.resource.status === 'loading') return room(<Loading />);
   if (catalogue.resource.status === 'failed' && isVerifyFirst(catalogue.resource.failure))
-    return room(<VerifyFirstNote code={catalogue.resource.failure.code} />);
+    return room(<VerifyFirstNote failure={catalogue.resource.failure} />);
   if (catalogue.resource.status === 'failed') {
     return room(
       <div className="lt-stack">

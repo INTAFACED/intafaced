@@ -21,7 +21,7 @@ export function PayFailure({ result, retry }: { result: Failed; retry?: () => vo
   const { t, languageFor, requestedLocale: uiLocale } = uiCopy.useCopy();
   const authored = payAuthoredMessage(result);
   const shown = authored === undefined ? result : { ...result, message: authored };
-  if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
+  if (isVerifyFirst(result)) return <VerifyFirstNote failure={result} />;
   return (
     <div lang={authored === undefined ? 'und' : requestedLocale}>
       <div

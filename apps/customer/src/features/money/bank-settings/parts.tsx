@@ -5,7 +5,7 @@ import { isServiceNotConnected, isVerifyFirst, type ApiResult } from '../../../s
 import { VerifyFirstNote } from '../../../shared/verify-first';
 import type { Resource } from '../../../shared/resource';
 import { canTryAgain } from '../../../shared/try-again';
-import { uiCopy, uiMessage } from '../../../shared/ui-copy';
+import { uiCopy, uiMessage, verifyWords } from '../../../shared/ui-copy';
 import { refusalCopy } from '../../../data/refusals';
 import { t as copyText } from '../copy';
 
@@ -32,14 +32,10 @@ function failureWords(
 ): FailureWords {
   const { t } = ui;
   if (isServiceNotConnected(result.code)) return { title: t('not_mounted'), body: t('serviceNotConnected'), role: 'status', retry: false };
-  if (isVerifyFirst(result))
-    return {
-      title: t('verifyFirstTitle'),
-      body: t('verifyFirst'),
-      action: { label: t('verifyNow'), href: '/verification' },
-      role: 'status',
-      retry: false,
-    };
+  if (isVerifyFirst(result)) {
+    const { title, body } = verifyWords(t, result.messageCopy?.gap);
+    return { title, body, action: { label: t('verifyNow'), href: '/verification' }, role: 'status', retry: false };
+  }
   const rawCode = RAW_CODE.test(result.message.trim()) ? result.message.trim() : result.code ? embeddedKey(result.message) : undefined;
   if (rawCode && !result.messageCopy) {
     const words = refusalCopy(result.code ?? rawCode);
@@ -88,7 +84,7 @@ export function useRoomRefusal(): (result: Failed) => { refusal: RoomRefusal; re
 export function Failure({ result, retry }: { result: Failed; retry?: () => void }) {
   const ui = uiCopy.useCopy();
   const words = failureWords(result, ui);
-  if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
+  if (isVerifyFirst(result)) return <VerifyFirstNote failure={result} />;
   return (
     <div className="lt-refusal" data-testid="failure" data-refusal="refused" role={words.role}>
       <h3 className="lt-refusal-title">{words.title}</h3>

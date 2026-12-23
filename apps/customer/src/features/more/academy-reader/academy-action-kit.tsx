@@ -24,7 +24,7 @@ function KitPresented({ value }: { value: Presented<ReactNode> }) {
 
 function ActionFailure({ result, lang }: { result: Failed; lang: string }) {
   const words = useFailureWords()(result);
-  if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
+  if (isVerifyFirst(result)) return <VerifyFirstNote failure={result} />;
   return (
     <div data-testid="failure" className="lt-refusal" role={words.role} lang={lang}>
       <h3 className="lt-refusal-title">

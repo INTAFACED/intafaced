@@ -36,7 +36,7 @@ function applyRefusal(t: Copy, failure: Pick<Failed, 'code' | 'message'>): strin
 
 function Refused({ failure, retry }: { failure: Failed; retry: () => void }) {
   const { t } = loanApplyCopy.useCopy();
-  if (isVerifyFirst(failure)) return <VerifyFirstNote code={failure.code} />;
+  if (isVerifyFirst(failure)) return <VerifyFirstNote failure={failure} />;
   return (
     <div role="alert" className="error-text" data-code={failure.code ?? ''}>
       <p>{applyRefusal(t, failure)}</p>

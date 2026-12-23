@@ -8,7 +8,7 @@ import { uiCopy } from '../ui-copy';
 
 export function FailureBox({ result, retry }: { result: Extract<ApiResult<unknown>, { ok: false }>; retry?: () => void }) {
   const w = useFailureWords(result, Boolean(retry));
-  if (isVerifyFirst(result)) return <VerifyFirstNote code={result.code} />;
+  if (isVerifyFirst(result)) return <VerifyFirstNote failure={result} />;
   return (
     <div data-testid="failure" className="lt-refusal" role={w.alert ? 'alert' : 'status'}>
       <h3 className="lt-refusal-title">{w.title}</h3>
