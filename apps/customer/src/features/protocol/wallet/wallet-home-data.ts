@@ -4,6 +4,8 @@ import { BANK_CARDS_LIST } from '@intafaced/contracts/bank-cards-procedures';
 import type { VenueDeposit, VenueWithdrawal, VenueWithdrawalNetwork } from '@intafaced/contracts/protocol-venue-account';
 import { useResource } from '../../../shared/resource';
 import {
+  sameMove,
+  coveredOn,
   venueLines,
   walletHoldings,
   walletRowKey,
@@ -11,6 +13,7 @@ import {
   useStanding,
   useWalletTransfers,
   venueWithdrawalLines,
+  type Covered,
   type SourceLine,
   type WalletNetwork,
 } from '../../money';
@@ -224,8 +227,9 @@ export type WalletMoves =
   | {
       state: 'read';
       lines: WalletMove[];
-      /** The networks whose token transfers were not read, so none of them are in `lines`. */
+      /** The networks whose transfers were not read, so none of them are in `lines`. */
       unread: string[];
+      covered: Covered[];
       depositing: VenueDeposit | null;
       withdrawing: VenueWithdrawal | null;
     };
@@ -242,9 +246,12 @@ function walletMoves(
     ...venueLines([], deposits, '').map((line) => ({ ...line, direction: 'out' as const, name: 'toTrading' as const })),
     ...venueWithdrawalLines(here, '').map((line) => ({ ...line, direction: 'in' as const, name: 'fromTrading' as const })),
   ];
-  const known = new Set(venue.map((line) => line.ref.toLowerCase()));
+  const known = new Map(venue.map((line) => [line.ref.toLowerCase(), line]));
   const own = indexed
-    .filter((line) => !known.has(line.ref.toLowerCase()))
+    .filter((line) => {
+      const same = known.get(line.ref.toLowerCase());
+      return !same || !sameMove(line, same);
+    })
     .map((line) => ({ ...line, name: line.direction === 'in' ? ('received' as const) : ('sent' as const) }));
   return [...venue, ...own].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, limit);
 }
@@ -279,6 +286,7 @@ export function useWalletMoves(address: string, chainId: number, venueOn: boolea
     state: 'read',
     lines,
     unread: networks.filter((network) => network.state === 'unread' || network.state === 'unlisted').map((network) => network.name),
+    covered: coveredOn(networks),
     depositing: deposits.find((deposit) => deposit.status === 'confirming') ?? null,
     withdrawing: withdrawals.find((w) => w.status === 'pending' && w.destination?.toLowerCase() === address.toLowerCase()) ?? null,
   };

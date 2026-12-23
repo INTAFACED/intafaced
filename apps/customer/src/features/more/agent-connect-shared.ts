@@ -24,6 +24,16 @@ export function refusalText(t: Words, failed: Failed): string {
   return t('refusedOther', { message: failed.code || failed.message });
 }
 
+export const STEP_UP_REQUIRED = 'identity.step_up_required';
+
+export const stepUpWords = (t: Words, why: 'stepUpWhy' | 'connectStepUpWhy' | 'loosenWhy') => ({
+  why: t(why),
+  code: t('stepUpCode'),
+  codeHint: t('stepUpCodeHint'),
+  codeShort: t('stepUpCodeShort'),
+  noFactor: t('stepUpNoFactor'),
+});
+
 export const STEP_KEY: Record<
   string,
   'step_open_sub_account' | 'step_approve_agent' | 'step_move_in' | 'step_move_out' | 'step_revoke_agent'

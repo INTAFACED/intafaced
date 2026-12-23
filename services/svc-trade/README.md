@@ -19,7 +19,7 @@ Amounts are decimal strings.
 
 ### User-venue door (B1)
 
-Off unless `TRADE_USER_VENUE_URL` is set; no ledger post, no event. Owner values, never defaulted, blank refuses: `TRADE_USER_VENUE_BUILDER_ADDRESS`/`_FEE_BPS`, `TRADE_MARKET_SLIPPAGE_CAP_BPS`, `TRADE_MARKET_SPREAD_LIMIT_BPS`, `TRADE_CLOSE_SLIPPAGE_BPS`, `TRADE_USER_VENUE_ELIGIBILITY_LEVEL`, `TRADE_CONVERT_ACCEPT_WINDOW_MS`, `TRADE_QUANT_LIVE_HEARTBEAT_MS`. Cancel and withdrawal stay open below level `basic`. `algo:`/`convert:` client-id prefixes are reserved. Self-freeze (J-wallet-13): a new permission is signed after the lift. Venue markets (J-cex-spot-16) need two operators' approvals.
+Off unless `TRADE_USER_VENUE_URL` is set; no ledger post, no event. Owner values, never defaulted, blank refuses: `TRADE_USER_VENUE_BUILDER_ADDRESS`/`_FEE_BPS`, `TRADE_MARKET_SLIPPAGE_CAP_BPS`, `TRADE_MARKET_SPREAD_LIMIT_BPS`, `TRADE_CLOSE_SLIPPAGE_BPS`, `TRADE_USER_VENUE_ELIGIBILITY_LEVEL`, `TRADE_CONVERT_ACCEPT_WINDOW_MS`, `TRADE_QUANT_LIVE_HEARTBEAT_MS`. Cancel and withdrawal stay open below level `basic`. `algo:`/`convert:` client-id prefixes are reserved. An agent account's limit is lowered at once; raising one needs a step-up bound to the value that stands and the new one, and a limit not set yet counts as the loosest. Self-freeze (J-wallet-13): a new permission is signed after the lift. Venue markets (J-cex-spot-16) need two operators' approvals.
 
 ### Our builder fee in the ledger (D-venue-07, J-derivatives-17)
 

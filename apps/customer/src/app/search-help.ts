@@ -11,7 +11,6 @@ import { useTimeout } from '../shared/outside';
 import { helpHref } from '../features/public/help-guards';
 import { HIDDEN_FEATURE_ARTICLES } from '../features/more/support-desk';
 import type { KbArticle } from '../features/more/support-schemas';
-import { isHiddenPath } from './feature-registry';
 
 export type HelpCap = number | null | 'loading' | 'failed';
 const HELP_MIN_CHARS = 2;
@@ -41,11 +40,11 @@ function staysOnList(text: string): boolean {
   return words.every((word) => LISTED.has(word)) && BIP39_ENGLISH.some((word) => word.startsWith(last));
 }
 
-function helpRows(articles: readonly KbArticle[], cap: number, depositsHidden: boolean): HelpRow[] {
+function helpRows(articles: readonly KbArticle[], cap: number): HelpRow[] {
   const rows: HelpRow[] = [];
   for (const article of articles) {
     if (rows.length >= cap) break;
-    if (article.published === false || (depositsHidden && HIDDEN_FEATURE_ARTICLES.has(article.id))) continue;
+    if (article.published === false || HIDDEN_FEATURE_ARTICLES.has(article.id)) continue;
     const title = publishedCopy(article.titleKey);
     if (!title) continue;
     rows.push({
@@ -58,18 +57,12 @@ function helpRows(articles: readonly KbArticle[], cap: number, depositsHidden: b
   return rows;
 }
 
-async function searchHelp(
-  api: Pick<ApiClient, 'call'>,
-  query: string,
-  cap: number | null,
-  signal: AbortSignal,
-  depositsHidden = isHiddenPath('/uc/recharge'),
-): Promise<HelpState> {
+async function searchHelp(api: Pick<ApiClient, 'call'>, query: string, cap: number | null, signal: AbortSignal): Promise<HelpState> {
   const q = query.trim();
   if (q.length < HELP_MIN_CHARS || isPersonalText(q)) return { status: 'idle' };
   if (cap === null || !Number.isInteger(cap) || cap < 1) return { status: 'unset' };
   const answer = await api.call(SUPPORT_SEARCH_KB, { q, limit: cap }, { signal });
-  return answer.ok ? { status: 'ready', rows: helpRows(answer.data, cap, depositsHidden) } : { status: 'failed' };
+  return answer.ok ? { status: 'ready', rows: helpRows(answer.data, cap) } : { status: 'failed' };
 }
 
 export function useHelpResultCap(open: boolean): HelpCap {

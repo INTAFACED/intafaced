@@ -1,6 +1,6 @@
 import { div, mul } from '@intafaced/money-math';
 import { add, compare, dec, SCALE, str, sub, times, ZERO, type Scaled } from '../../../../data/decimal';
-import type { VenueOrder, VenuePosition } from '../../venue-api';
+import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { closableSize, guardsNow } from './exit-figures';
 
 export interface Uncovered {
@@ -175,6 +175,17 @@ export interface RiskFees {
   readonly venueOutBps: string | null;
   readonly builderBps: string | null;
   readonly venueUnread?: boolean;
+}
+
+/** What a stopped trade pays: into it the higher of the two fees, because it can fill either way, and out of it at market. */
+export function riskFees(
+  market: Pick<VenueMarket, 'makerFeeBps' | 'takerFeeBps'>,
+  builderBps: string | null,
+): Omit<RiskFees, 'venueUnread'> {
+  const maker = market.makerFeeBps.known ? market.makerFeeBps.value : null;
+  const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
+  const higher = maker === null || taker === null ? null : num(maker) > num(taker) ? maker : taker;
+  return { venueInBps: higher, venueOutBps: taker, builderBps };
 }
 
 const BPS = SCALE * 10_000n;

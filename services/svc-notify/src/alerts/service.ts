@@ -495,8 +495,8 @@ export class AlertService {
     const frequency = assertAlertFrequency(input.frequency, input.condition ?? 'greater_than', this.limits);
     const channels = assertAlertChannels(input.channels);
     const webhookUrl = await checkWebhookUrl(input.webhookUrl, this.delivery.policy, this.delivery.resolve ?? systemResolve);
-    if (input.marketKind === 'venue') await this.assertVenueListed(kind, input.marketId);
-    if (input.wait && input.wait.plan.symbol !== input.marketId) await this.assertVenueListed(kind, input.wait.plan.symbol);
+    await this.assertListed(kind, input.marketId, input.marketKind);
+    if (input.wait && input.wait.plan.symbol !== input.marketId) await this.assertListed(kind, input.wait.plan.symbol, 'venue');
     let maxOpen: number | undefined;
     if (kind === 'price') {
       const { maxActivePrice } = await this.ownerLimits(input.plan);
@@ -528,10 +528,14 @@ export class AlertService {
     }
   }
 
-  private async assertVenueListed(kind: string, symbol: string): Promise<void> {
-    if (kind !== 'price') throw new AlertValidationError('alert.invalid_market', `kind=${kind} on a venue market`);
-    const listing = await this.venueMarks.listing(symbol.trim());
-    if (listing === 'unlisted') throw new AlertValidationError('alert.venue_market_unlisted', `the venue lists no market ${symbol}`);
+  /** An alert on a market without a price can never fire, so it is refused. A whale alert reads its flow elsewhere. */
+  private async assertListed(kind: SourcedAlertKind, marketId: string, marketKind: AlertMarketKind = 'ours'): Promise<void> {
+    if (marketKind === 'venue' && kind !== 'price')
+      throw new AlertValidationError('alert.invalid_market', `kind=${kind} on a venue market`);
+    if (kind === 'whale') return;
+    const market = marketId.trim();
+    const listing = (await this.marksFor(marketKind).listing?.(market)) ?? 'listed';
+    if (listing === 'unlisted') throw new AlertValidationError('alert.venue_market_unlisted', `the venue lists no market ${market}`);
     if (listing === 'unavailable') {
       throw new AlertLimitError(
         NOTIFY_VENUE_MARKETS_UNAVAILABLE,
@@ -572,6 +576,7 @@ export class AlertService {
     const expiresAt = assertAlertExpiry(rule.expiresAt, this.limits, now);
     const extras = assertAlertExtras(rule.extras, this.limits);
     const frequency = assertAlertFrequency(rule.frequency, rule.condition ?? 'greater_than', this.limits);
+    for (const marketId of markets) await this.assertListed('price', marketId, rule.marketKind);
     const { maxActivePrice } = await this.ownerLimits(input.plan);
     if (maxActivePrice === null) {
       throw new AlertLimitError(NOTIFY_ALERT_QUOTA_UNSET, 'the owner has not set how many price alerts a person may hold');
@@ -707,6 +712,7 @@ export class AlertService {
     const row = active ? await this.store.get(userId, id) : null;
     if (row?.wait && (row.wait.fired || row.status === 'expired')) throw new AlertNotEditableError('a waiting order that already ended');
     if (row?.status === 'fired') return this.rearm(row, { ...row, condition: nextCrossingOf(row.condition) }, now);
+    if (row?.status === 'stopped') await this.assertOursListed(row);
     return this.store.setStopped(userId, id, !active, now);
   }
 
@@ -717,10 +723,15 @@ export class AlertService {
     return row;
   }
 
+  private async assertOursListed(row: PriceAlert): Promise<void> {
+    if (marketKindOf(row) === 'ours') await this.assertListed(row.kind, row.marketId);
+  }
+
   private async rearm(row: PriceAlert, next: AlertEditState, now: Date): Promise<PriceAlert | null> {
     if (next.expiresAt !== null && next.expiresAt.getTime() <= now.getTime()) {
       throw new AlertLimitError('alert.expiry_in_past', 'expiry must be in the future');
     }
+    await this.assertOursListed(row);
     const maxOpen = row.kind === 'price' ? (await this.ownerLimits()).maxActivePrice : undefined;
     if (maxOpen === null) {
       throw new AlertLimitError(NOTIFY_ALERT_QUOTA_UNSET, 'the owner has not set how many price alerts a person may hold');
@@ -869,7 +880,7 @@ export class AlertService {
       const route = quoteRoute(alert);
       const ownQuote = route.kind === 'whale' ? whaleQuote : route.kind === 'side' ? sideQuote(bySide, route.side) : quote;
       if (ownQuote.kind === 'ok') {
-        if (marketKind === 'venue' && ownQuote.at < checkedTo) checkedTo = ownQuote.at;
+        if (ownQuote.at < checkedTo) checkedTo = ownQuote.at;
         const last = alert.checkedAt?.getTime() ?? -Infinity;
         if (checkedTo.getTime() - last >= ALERT_CHECK_KEPT_EVERY_MS) checked.push(alert.id);
       }

@@ -43,6 +43,7 @@ import type { AccountNow, ChartLayers, DeskFrame } from './desk-parts';
 import { FrameHost } from './desk-layers';
 import { GatedList } from './GatedList';
 import { useTicketKeys } from './ticket-keys';
+import { useInstantPlacement } from '../desk/instant';
 import { chartLayersOf } from './chart-layers';
 import {
   AccountRow,
@@ -179,6 +180,7 @@ export function Contracts({
   const layersFor = (shown: VenueMarket, now: AccountNow): ChartLayers =>
     chartLayersOf(shown, now, { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys, side, limitTifOn });
   const desktop = useAppProduct() === 'desktop';
+  const oneClick = useInstantPlacement('perpetual', desktop && owner !== null);
   useWhenSet(desktop && !unverified && !owner ? 'before-the-wallet' : null, () => void preloadAccountParts().catch(() => undefined));
   const preview = (
     <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
@@ -226,6 +228,7 @@ export function Contracts({
                 : null
             }
             feeWait={feeWait}
+            oneClick={oneClick}
             handle={takeTicket}
           />
         ) : null}

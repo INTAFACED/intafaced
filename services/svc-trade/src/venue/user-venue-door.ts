@@ -19,6 +19,7 @@ import { isRecord } from '@intafaced/contracts/guards';
 import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance';
 import type { VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
+import type { DayLinesReader } from './venue-day-lines.js';
 import { venueBoundPrice } from './venue-price.js';
 import { perpFactsOf } from './perp-facts.js';
 import {
@@ -83,6 +84,7 @@ import {
   type VenueSubmitOutcome,
   VENUE_CANDLE_INTERVALS,
   type VenueCandleInterval,
+  orderWorthAtMost,
   withOwnOrderLabel,
   triggerChangeRule,
   type VenueOrderType,
@@ -342,6 +344,8 @@ export type UserVenueDoorCode =
   | 'trade.instant_cap_unset'
   | 'trade.instant_cap_invalid'
   | 'trade.instant_over_cap'
+  | 'trade.instant_limit_only'
+  | 'trade.instant_worth_unknown'
   | 'trade.slippage_invalid'
   | 'trade.slippage_above_cap'
   | 'trade.user_venue_off'
@@ -694,6 +698,8 @@ export interface UserVenueDoorDeps {
   readonly recoverSigner?: RecoverSigner;
   readonly wait?: (ms: number) => Promise<void>;
   readonly listings: VenueRoutingGate;
+  /** What a market's change since its home exchange's last close counts from. */
+  readonly sinceClose?: DayLinesReader['sinceClose'];
   readonly ordersPageMax?: number | null;
   readonly feeDiscounts?: BuilderFeeDiscounts;
   readonly scheduledCancelTimeouts?: readonly number[] | null;
@@ -887,11 +893,7 @@ function traderSlippageBps(ownerCapBps: number, traderBps: number | null | undef
   return traderBps;
 }
 
-function assertInstantOrderCap(
-  intent: PlaceUserOrderIntent,
-  ownerMaxQuote: Amount | null | undefined,
-  traderMaxQuote: string | null | undefined,
-): void {
+function instantOrderCap(ownerMaxQuote: Amount | null | undefined, traderMaxQuote: string | null | undefined): Amount {
   if (ownerMaxQuote === undefined || ownerMaxQuote === null) {
     throw new UserVenueDoorError(
       'the largest instant order is not set by the owner, so no order is sent without its review; review the order to place it',
@@ -899,31 +901,17 @@ function assertInstantOrderCap(
       503,
     );
   }
-  let cap = ownerMaxQuote;
-  if (traderMaxQuote !== undefined && traderMaxQuote !== null) {
-    let own: Amount;
-    try {
-      own = parseAmount(traderMaxQuote);
-    } catch {
-      own = ZERO;
-    }
-    if (compare(own, ZERO) <= 0) {
-      throw new UserVenueDoorError(
-        'your largest instant order is a positive amount; nothing was prepared',
-        'trade.instant_cap_invalid',
-        400,
-      );
-    }
-    if (compare(own, cap) < 0) cap = own;
+  if (traderMaxQuote === undefined || traderMaxQuote === null) return ownerMaxQuote;
+  let own: Amount;
+  try {
+    own = parseAmount(traderMaxQuote);
+  } catch {
+    own = ZERO;
   }
-  const value = mul(intent.amount, intent.price, 'ceil');
-  if (compare(value, cap) > 0) {
-    throw new UserVenueDoorError(
-      `this order is worth ${formatAmount(value)}, above the largest instant order of ${formatAmount(cap)}; review it to place it. Nothing was prepared`,
-      'trade.instant_over_cap',
-      422,
-    );
+  if (compare(own, ZERO) <= 0) {
+    throw new UserVenueDoorError('your largest instant order is a positive amount; nothing was prepared', 'trade.instant_cap_invalid', 400);
   }
+  return compare(own, ownerMaxQuote) < 0 ? own : ownerMaxQuote;
 }
 
 export function parseInstantOrderMaxQuote(raw: string | null | undefined): Amount | null {
@@ -1348,6 +1336,39 @@ export class UserVenueDoor {
       );
     }
     return bound;
+  }
+
+  /** What one press sends without a review: one limit order that rests on no trigger, worth at most the largest instant order. */
+  private async assertInstantOrder(intent: PlaceUserOrderIntent | PlaceUserOrdersIntent, traderMaxQuote?: string | null): Promise<void> {
+    if (intent.kind !== 'place_order' || intent.type !== 'limit' || intent.trigger) {
+      throw new UserVenueDoorError(
+        'only one limit order at a time is sent without its review; review this one to place it. Nothing was prepared',
+        'trade.instant_limit_only',
+        422,
+      );
+    }
+    const cap = instantOrderCap(this.deps.instantOrderMaxQuote, traderMaxQuote);
+    const worth = orderWorthAtMost(intent, intent.side === 'sell' ? await this.bidNow(intent.symbol) : null);
+    if (worth === null) {
+      throw new UserVenueDoorError(
+        `${intent.symbol} has no bid to value this sell at now; review it to place it. Nothing was prepared`,
+        'trade.instant_worth_unknown',
+        503,
+      );
+    }
+    if (compare(worth, cap) > 0) {
+      throw new UserVenueDoorError(
+        `this order is worth ${formatAmount(worth)}, above the largest instant order of ${formatAmount(cap)}; review it to place it. Nothing was prepared`,
+        'trade.instant_over_cap',
+        422,
+      );
+    }
+  }
+
+  private async bidNow(symbol: string): Promise<Amount | null> {
+    const venue = await this.venue();
+    const best = await venue.bestPrices?.(symbol).catch(() => null);
+    return best?.value.bid ?? null;
   }
 
   private async assertMarketProtection(venue: UserVenue, intent: PlaceUserOrderIntent, traderBps?: number | null): Promise<void> {
@@ -1994,7 +2015,18 @@ export class UserVenueDoor {
     if (perps.size > 0 && venue.perpetualPrices) {
       const read = await venue.perpetualPrices().catch(() => null);
       if (read && read.asOf.getTime() > asOf.getTime()) asOf = read.asOf;
-      for (const p of read?.value ?? []) if (perps.has(p.symbol)) rows[p.symbol] = perpetualTicker(p);
+      const closed = new Map(
+        listed.value.flatMap((m): [string, Date][] => {
+          const at = m.session.known ? m.session.value.schedule?.lastCloseAt : undefined;
+          return at ? [[m.symbol, at]] : [];
+        }),
+      );
+      for (const p of read?.value ?? []) {
+        if (!perps.has(p.symbol)) continue;
+        const closedAt = closed.get(p.symbol);
+        const sinceClose = closedAt && this.deps.sinceClose?.(listed.venueId, p.symbol, closedAt);
+        rows[p.symbol] = { ...perpetualTicker(p), ...(sinceClose ? { sinceClose } : {}) };
+      }
     }
     return { venueId: listed.venueId, value: rows, asOf, test: isTestVenue(venue.venue) };
   }
@@ -2640,9 +2672,8 @@ export class UserVenueDoor {
     assertTradingLevel(principal, intent.kind);
     assertOwnWalletWithdrawal(principal, req.owner, intent);
     if (intent.kind === 'place_order') assertPlaceIntent(intent);
-    if (req.instant === true && intent.kind === 'place_order') {
-      assertInstantOrderCap(intent, this.deps.instantOrderMaxQuote, req.instantMaxQuote);
-    }
+    if (req.instant === true && (intent.kind === 'place_order' || intent.kind === 'place_orders'))
+      await this.assertInstantOrder(intent, req.instantMaxQuote);
     if (intent.kind === 'place_orders') assertTogetherIntent(intent, req.signer, caller);
     if (intent.kind === 'amend_order' || intent.kind === 'replace_order') assertChangeIntent(intent);
     if (intent.kind === 'cancel_orders') assertCancelsIntent(intent);

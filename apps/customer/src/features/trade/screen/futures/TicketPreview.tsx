@@ -62,6 +62,8 @@ export function TicketPreview({
   useImperativeHandle(handle, () => ({
     fill(on, { size: given, price: at, whole }) {
       setSide(on);
+      // Without a wallet there is no place here for a stop or a target, and the order must not stay behind without them.
+      if (whole?.plan) return setNotTaken(p('Plan needs wallet'));
       const value = whole?.value ?? '';
       edit({ type: 'market', ...(value ? IN_VALUE : IN_COINS), value, size: given, price: '', priceTyped: false });
       setNotTaken(null);

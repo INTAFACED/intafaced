@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { APP_CHAIN_ID, createExplorerApi, networkLabel, usePolled } from '../../protocol';
+import { APP_CHAIN_ID, createExplorerApi, nativeCurrency, networkLabel, usePolled } from '../../protocol';
 import { useApi } from '../../session';
 import { authoredRefusal, type ApiResult } from '../../../shared/api';
 import { walletLines, type SourceLine } from './activity-sources';
@@ -10,6 +10,10 @@ export interface TransfersOn {
   name: string;
   state: 'reading' | 'unread' | 'unlisted' | 'read';
   height: number | null;
+  /** The network's own coin when part of what a contract moved of it could not be read, so its lines may be incomplete. */
+  partly: string | null;
+  /** Set when only these coins were looked for, and only since then. */
+  only: { coins: string; since: string } | null;
   lines: SourceLine[];
 }
 
@@ -34,14 +38,18 @@ function useTransfersOn(owner: string | null, chainId: number, asked: boolean, e
   );
   const name = networkLabel(chainId).name;
   const on = useMemo<TransfersOn>(() => {
-    if (!data) return { chainId, name, state: failure ? 'unread' : 'reading', height: null, lines: NO_LINES };
-    // External: svc-indexer reads one network. For any other it answers an empty page with no height, and not a refusal.
+    if (!data) return { chainId, name, state: failure ? 'unread' : 'reading', height: null, partly: null, only: null, lines: NO_LINES };
+    const coin = nativeCurrency(chainId) ?? { symbol: name, decimals: null };
+    // External: for a network svc-indexer doesn't read it answers an empty page with no height, and not a refusal.
     return {
       chainId,
       name,
       state: data.asOfHeight === null ? 'unlisted' : 'read',
       height: data.asOfHeight,
-      lines: walletLines(data.rows, name),
+      // Where only some coins were looked for, `only` already says that the network's own coin is not among them.
+      partly: data.asOfHeight === null || data.traced || data.coverage ? null : coin.symbol,
+      only: data.coverage ? { coins: data.coverage.tokens.join(', '), since: new Date(data.coverage.since * 1000).toISOString() } : null,
+      lines: walletLines(data.rows, name, coin),
     };
   }, [data, failure, chainId, name]);
   return { on, reload };
@@ -63,3 +71,9 @@ export function useWalletTransfers(owner: string | null, chainId: number, everyM
 
 export const namesOf = (networks: readonly TransfersOn[], state: TransfersOn['state']): string[] =>
   networks.filter((network) => network.state === state).map((network) => network.name);
+
+/** A network where only these coins were looked for, and only since then. */
+export type Covered = { network: string } & NonNullable<TransfersOn['only']>;
+
+export const coveredOn = (networks: readonly TransfersOn[]): Covered[] =>
+  networks.flatMap(({ name, only }) => (only ? [{ network: name, ...only }] : []));

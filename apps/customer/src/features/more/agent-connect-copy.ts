@@ -186,6 +186,12 @@ const en = {
   limitsSubmit: 'Save caps',
   limitsNone: 'Enter at least one cap.',
   limitsSet: 'Caps saved.',
+  limitFunding: 'Funding cap: {value}',
+  limitChange: 'from {from} to {to}',
+  loosenWhy: 'A higher cap needs your confirmation. Confirm it’s you to make this change.',
+  loosenNotTaken:
+    'That confirmation was not accepted for this change, so nothing was changed. Check the values shown above, then confirm again.',
+  loosenUnchecked: 'Your confirmation could not be checked just now, so nothing was changed. Try again.',
   amountOneBad: 'Enter an amount, like 100 or 50.5.',
   close: 'Close agent account',
   closed: 'Agent account closed.',

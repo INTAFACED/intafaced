@@ -177,13 +177,23 @@ const addressTxRowSchema = z.object({
   blockHash: z.string(),
   index: z.number().int(),
   timestamp: z.number().int(),
-  from: z.string(),
+  /** Null, and `to` with it, on a network read by its transfers alone: who sent the transaction isn't known there. */
+  from: z.string().nullable(),
   to: z.string().nullable(),
   status: z.enum(['success', 'failed']),
   revertReason: z.string().nullable(),
   transfers: z.array(
     z.object({
       token: tokenSchema.omit({ name: true }),
+      from: z.string(),
+      to: z.string(),
+      amount: z.string(),
+      direction: z.enum(['in', 'out', 'self']),
+    }),
+  ),
+  /** The network's own coin, in wei: what the transaction carried, and what a contract moved while it ran. */
+  native: z.array(
+    z.object({
       from: z.string(),
       to: z.string(),
       amount: z.string(),
@@ -304,8 +314,13 @@ export const INDEXER_EXPLORER_ADDRESS_TXS = defineProcedure({
   output: z.object({
     rows: z.array(addressTxRowSchema),
     nextCursor: txNextCursorSchema,
+    /** False: the node gave no trace for some block, so a coin that a contract moved there may be missing. */
+    traced: z.boolean(),
     asOf: z.string(),
+    /** Null when nothing here reads this network: then no row is not the same as nothing moved. */
     asOfHeight: z.number().int().nullable(),
+    /** Only on a network read wallet by wallet: the coins looked for, and the unix second it looks back to. */
+    coverage: z.object({ tokens: z.array(z.string()), since: z.number().int() }).optional(),
   }),
   samples: [
     { verdict: 'accept', input: { chainId: 84532, address: A } },

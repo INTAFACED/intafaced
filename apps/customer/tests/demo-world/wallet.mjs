@@ -94,7 +94,7 @@ const trpc = {
     credits: [],
     rule: null,
   }),
-  '/api/indexer/trpc/explorer.address.txs': (at) => ({ rows: [], nextCursor: null, asOf: at(0), asOfHeight: 98_765_432 }),
+  '/api/indexer/trpc/explorer.address.txs': (at) => ({ rows: [], nextCursor: null, traced: true, asOf: at(0), asOfHeight: 98_765_432 }),
   '/api/bank/trpc/spaces.list': (at) => [
     {
       id: GUID(750),

@@ -135,7 +135,7 @@ function blankStack(): Stack {
       lookup: async () => null,
     },
     txList: stub('txList'),
-    address: { txs: stub('address.txs'), tokensBySymbol: stub('address.tokensBySymbol') },
+    address: { txs: stub('address.txs'), traced: stub('address.traced'), tokensBySymbol: stub('address.tokensBySymbol') },
     searchNetworks: [],
     pools: { reads: stub('pools.reads'), factory: parsePoolFactory(undefined) },
   };
@@ -176,7 +176,7 @@ async function wiredStack(owner: boolean): Promise<Stack> {
       lookup: stub('txs.lookup'),
     },
     txList: stub('txList'),
-    address: { txs: stub('address.txs'), tokensBySymbol: stub('address.tokensBySymbol') },
+    address: { txs: stub('address.txs'), traced: stub('address.traced'), tokensBySymbol: stub('address.tokensBySymbol') },
     ...(owner ? { addressPage: { reads: stub('addressPage.reads'), state: stub('addressPage.state') } } : {}),
     searchNetworks: [{ chainId: OTHER_CHAIN, find: stub('searchNetworks.find') }],
     pools: { reads: stub('pools.reads'), factory: parsePoolFactory(owner ? FACTORY : undefined) },

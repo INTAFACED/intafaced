@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useState } from 'react';
 import { useSession } from '../../session';
 import { APP_CHAIN_ID, usePolled, useWallet, WalletProvider } from '../../protocol';
@@ -6,7 +7,7 @@ import type { VenueUp } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
 import { Coin, Door, Icon, Key, PLine, Row, Rows, type IconName } from '@intafaced/ui/app';
 import { ActivityFrame, AmountText, AppFrame, KindMark, Side, SidePanel, StateNote } from './activity-app';
-import { coinHref, isHiddenPath, refusalCopy, num } from './deps';
+import { coinHref, refusalCopy, num } from './deps';
 import { buyHref } from './links';
 import { stamp } from '../../../shared/time';
 import { classifyRefusal } from '../../../data/refusal-codes';
@@ -14,7 +15,6 @@ import type { Refused } from '../../../data/types';
 import { NO_FILTERS, hasFilters, type ActivityFilters } from './activity-filter';
 import { useActivityReading, type Part } from './activity-reading';
 import {
-  coinOf,
   isHeld,
   inAsset,
   fillParts,
@@ -98,8 +98,7 @@ export function SourceActivity({
 
 function emptyAction(t: T) {
   const buy = buyHref(null, null, false);
-  if (buy) return { label: t('Buy crypto'), href: buy };
-  return isHiddenPath('/pay/receive') ? undefined : { label: t('Receive'), href: '/pay/receive' };
+  return buy ? { label: t('Buy crypto'), href: buy } : undefined;
 }
 
 function Sources({
@@ -696,7 +695,7 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
           ) : null}
           {!hidden && record && OPEN.has(record.status) && isHeld(record) ? (
             <p className="app-pline" data-label="still-held">
-              {t('Still held', { amount: num.exact(record.locked), asset: coinOf(record.lockedAsset) })}
+              {t('Still held', { amount: num.exact(record.locked), asset: coinName(record.lockedAsset) })}
             </p>
           ) : null}
           <table className="app-table">

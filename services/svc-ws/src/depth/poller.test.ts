@@ -3,6 +3,7 @@ import { applyDelta, bookFromSnapshot, type DepthBook, type DepthDelta, type Dep
 import { DepthHub, snapshotHasRestingDepth, toSnapshot, type DepthSink } from './hub.js';
 import { DepthPoller } from './poller.js';
 import type { DepthSource } from './source.js';
+import type { VenueBookPush } from './venue-push.js';
 
 const MARKET = 'BTC-USDT';
 const OTHER = 'ETH-USDT';
@@ -16,10 +17,13 @@ function snapshot(marketId: string, sequence: number): DepthSnapshot {
 class RecordingSink implements DepthSink {
   readonly frames: string[] = [];
   bufferedBytes = 0;
+  closed: { code: number; reason: string } | null = null;
   send(frame: string): void {
     this.frames.push(frame);
   }
-  close(): void {}
+  close(code: number, reason: string): void {
+    this.closed ??= { code, reason };
+  }
 }
 
 class CountingSource implements DepthSource {
@@ -161,5 +165,60 @@ describe('DepthPoller', () => {
       intervals.mockRestore();
       vi.useRealTimers();
     }
+  });
+
+  it('skips redundant ingest on unchanged push snapshots while still repairing drained lagging sinks and evicting stuck sinks', async () => {
+    const source = new CountingSource();
+    const hub = new DepthHub(source, {
+      depthLimit: 50,
+      highWaterBytes: 1_000,
+      maxLagTicks: 3,
+      maxConnections: 10,
+      marketsRefreshMs: 0,
+    });
+    const pushedSnap = snapshot(MARKET, 50);
+    const books: Pick<VenueBookPush, 'want' | 'mode' | 'last' | 'stop'> = {
+      want: vi.fn(),
+      mode: () => 'push',
+      last: () => pushedSnap,
+      stop: vi.fn(),
+    };
+    const poller = new DepthPoller(source, hub, { intervalMs: 1_000, depthLimit: 50, marketsRefreshMs: 0, push: { books } }, log);
+
+    const healthy = new RecordingSink();
+    const drained = new RecordingSink();
+    const stuck = new RecordingSink();
+    hub.attach(MARKET, healthy);
+    hub.attach(MARKET, drained);
+    hub.attach(MARKET, stuck);
+    await settle();
+
+    poller.pushed(pushedSnap);
+    const ingestSpy = vi.spyOn(hub, 'ingest');
+
+    // Healthy unchanged tick skips hub.ingest completely
+    await poller.tick();
+    expect(ingestSpy).not.toHaveBeenCalled();
+
+    // Deferred resync on over-high-water sink must still repair once drained on unchanged push tick
+    drained.bufferedBytes = 5_000;
+    expect(hub.resync(drained)).toBe('deferred');
+    const framesBeforeDrain = drained.frames.length;
+    drained.bufferedBytes = 0;
+
+    // Stuck over-high-water sink must still advance lagTicks and be evicted after maxLagTicks unchanged push ticks
+    stuck.bufferedBytes = 5_000;
+    await poller.tick();
+    expect(ingestSpy).not.toHaveBeenCalled();
+    expect(drained.frames.length).toBe(framesBeforeDrain + 1);
+    const repaired = drained.frames.at(-1);
+    expect(repaired).toBeDefined();
+    if (repaired !== undefined) expect(JSON.parse(repaired)).toMatchObject({ type: 'snapshot', sequence: 50 });
+    expect(stuck.closed).toBeNull();
+
+    await poller.tick();
+    expect(stuck.closed).toBeNull();
+    await poller.tick();
+    expect(stuck.closed?.code).toBe(1013);
   });
 });

@@ -90,7 +90,7 @@ export function Rows({ answer: { rows, hold, line }, orders, chosen, choose, nig
                   duplicate={names.indexOf(shortName(row.market)) !== names.lastIndexOf(shortName(row.market))}
                   hits={nights?.nights.length ? nights.touched[row.market] : undefined}
                   prices={nights?.day[row.market]}
-                  pending={!nights}
+                  pending={!nights || nights.reading.includes(row.market)}
                   old={old}
                 />
                 {issues.map((reason) => (
@@ -100,7 +100,7 @@ export function Rows({ answer: { rows, hold, line }, orders, chosen, choose, nig
             );
           })}
           {!complete && <p className="waiting">Some positions have no current price. I can’t show their figures.</p>}
-          {!rows.length && complete && <p className="waiting">Nothing is open.</p>}
+          {!rows.length && complete && <p className="waiting">{old ? 'Nothing was open at the last reading.' : 'Nothing is open.'}</p>}
         </>
       ) : (
         <>
@@ -124,7 +124,9 @@ interface RowProps {
 const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose, old, pending }: RowProps) {
   const name = shortName(r.market);
   const label = duplicate ? r.market : name;
-  const stop = r.missing === null ? price(r.stop) : stopWord(r.missing);
+  /** One that can't be closed by force needs no stop, and what it has or hasn't is still said. */
+  const partial = r.missing === null && r.covers !== '1';
+  const stop = r.missing !== null ? stopWord(r.missing) : partial ? stopWord(r.stop === null ? 'no stop' : 'small stop') : price(r.stop);
   const side = (r.side === 'long' ? 'Long ' : 'Short ') + r.leverage + '×';
   const ring = r.ring === null ? 'None' : price(r.ring.price);
   const gain = cash(r.gain, true);
@@ -169,7 +171,7 @@ const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose,
           <Key kind="stop" /> Stop
         </small>
         <b className={r.missing ? 'amber' : ''}>{stop}</b>
-        <small>{r.missing && r.stop !== null ? price(r.stop) : way(r.toStop)}</small>
+        <small>{(r.missing || partial) && r.stop !== null ? price(r.stop) : way(r.toStop)}</small>
       </span>
       <span className="pair level-ring">
         <small className="label">

@@ -46,7 +46,8 @@ export const Picture = memo(function Picture({ nights: n, day, pick, later, wait
   if (waiting || !n || !chosen || !all)
     return (
       <section className="waiting" role="status">
-        {waiting ?? (n ? 'No complete stretch of past prices is available.' : 'Reading the last 30 nights of prices…')}
+        {waiting ?? (n && !n.reading.length ? 'No complete stretch of past prices is available.' : 'Reading the last 30 nights of prices…')}
+        {!waiting && !!n?.reading.length && ` ${n.read.have} of ${n.read.of} markets so far. The exchange lets me read a few at a time.`}
       </section>
     );
   const step = (by: number) => pick(all[(index + by + count) % count]!.day);
@@ -167,8 +168,8 @@ export const Picture = memo(function Picture({ nights: n, day, pick, later, wait
           <p>The deepest point combines the worst prices of an hour. They may have come at different times.</p>
           {n.without.length > 0 && (
             <p>
-              The replay checks the 12 largest positions for past prices. These positions stay at today’s prices because they fall outside
-              that group or lack history. {n.without.map(shortName).join(', ')}.
+              These positions stay at today’s prices, because the exchange has no past prices for them.{' '}
+              {n.without.map(shortName).join(', ')}.
             </p>
           )}
           <p className="notice">

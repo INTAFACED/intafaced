@@ -1,6 +1,6 @@
 import { WAIT_FRAMES, WAIT_SENTENCE_LONGEST, type WaitFrame, type WaitPlan } from '@intafaced/contracts/alert-wait';
 import { num } from '../data/figures';
-import type { DeskAsk } from '../shared/desk-ask';
+import { isWholeTrade, type DeskAsk } from '../shared/desk-ask';
 import { parseAmount } from '../shared/money';
 import type { AnswerCopy } from './search-answer-copy';
 import { watchedPrice, type ActAsk, type Answer, type AnswerMarket, type AnswerRow, type AnswerWorld } from './search-answers';
@@ -35,7 +35,7 @@ export function waitExamples(ask: WaitAsk, { top, t }: AnswerWorld): AnswerRow[]
 function planOf(ask: DeskAsk): WaitPlan | null {
   if (ask.kind === 'close' && ask.side) return { do: 'close', symbol: ask.symbol, side: ask.side, percent: ask.percent };
   if (ask.kind === 'stop' && ask.price) return { do: 'stop', symbol: ask.symbol, side: ask.side, price: ask.price };
-  if (ask.kind !== 'order') return null;
+  if (ask.kind !== 'order' || isWholeTrade(ask)) return null;
   const { symbol, side, size, value, price } = ask;
   const order = { do: 'order' as const, symbol, side, ...(price ? { price } : {}) };
   return size ? { ...order, size } : value ? { ...order, value } : null;

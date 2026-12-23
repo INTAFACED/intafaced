@@ -1,10 +1,11 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { useCommandValue } from '../../../shared/command-values';
 import { useMemo } from 'react';
 import { Ledger, LedgerLine, HIDDEN_MASK } from '@intafaced/ui/app';
 import type { PartnerWithdrawable } from '..';
 import { noPartner, type PartnerRead } from './partner-read';
 import { Shown } from './money-parts';
-import { collateralPar, type Standing } from './standing';
+import { type Standing } from './standing';
 import type { VenueRead } from './standing-data';
 import { walletHoldings, type WalletNetwork } from './where-it-sits';
 import { tilesOf, type LockedPart, type Tile } from './where-tiles';
@@ -20,6 +21,8 @@ type Polled<D> = { data: D | null; failure: { message?: string } | null };
 const LOCKED_WORD = {
   'in-orders': 'Tile locked in-orders',
   collateral: 'Tile locked collateral',
+  'kept-back': 'Tile locked kept-back',
+  'set-aside': 'Tile locked set-aside',
   stake: 'Tile locked stake',
   delegated: 'Tile locked delegated',
   unstaking: 'Tile locked unstaking',
@@ -32,13 +35,24 @@ function joined(items: readonly string[], t: T): string {
 
 const NAMED_POSITIONS = 3;
 
-function marginLine(positions: NonNullable<LockedPart['positions']>, held: { amount: string; asset: string }, t: T): string {
-  if (positions.length > NAMED_POSITIONS) return t('Tile locked margin many', { ...held, count: String(positions.length) });
-  const named = positions.map(({ symbol, side }) => t(`Position ${side}`, { market: marketName(symbol) }));
-  return t('Tile locked margin', { ...held, positions: joined(named, t) });
+function marginLine(
+  positions: NonNullable<LockedPart['positions']>,
+  held: { amount: string; asset: string },
+  uses: string | null,
+  t: T,
+): string {
+  if (positions.length > NAMED_POSITIONS) {
+    const count = String(positions.length);
+    return uses === null ? t('Tile locked margin many', { ...held, count }) : t('Tile locked short many', { ...held, count, uses });
+  }
+  const named = joined(
+    positions.map(({ symbol, side }) => t(`Position ${side}`, { market: marketName(symbol) })),
+    t,
+  );
+  return uses === null
+    ? t('Tile locked margin', { ...held, positions: named })
+    : t('Tile locked short', { ...held, positions: named, uses });
 }
-
-const shownAsset = (asset: string): string => collateralPar(asset) ?? asset;
 
 export function WhereTiles({
   onWithdraw,
@@ -106,17 +120,18 @@ export function WhereTiles({
   const free = [
     ...new Set([
       ...(walletRows ?? []).filter((r) => /[1-9]/.test(r.amount)).map((r) => r.symbol),
-      ...(venue.data?.rows ?? []).filter((r) => /[1-9]/.test(r.withdrawable)).map((r) => shownAsset(r.asset)),
+      ...(venue.data?.rows ?? []).filter((r) => /[1-9]/.test(r.withdrawable)).map((r) => coinName(r.asset)),
       ...(partner.state === 'read' ? partner.rows.filter((r) => r.amount !== null && /[1-9]/.test(r.amount)).map((r) => r.asset) : []),
     ]),
   ];
   const moving = deposits.status === 'ready' ? deposits.data.value.filter((d) => d.status === 'confirming') : [];
-  const heldOf = (p: LockedPart) => ({ amount: hidden ? HIDDEN_MASK : num.coin(p.amount), asset: shownAsset(p.asset) });
+  const heldOf = (p: LockedPart) => ({ amount: hidden ? HIDDEN_MASK : num.coin(p.amount), asset: coinName(p.asset) });
   const lockedLines: string[] = [];
   const unexplained: string[] = [];
   for (const p of tiles.lockedParts) {
     const held = heldOf(p);
-    if (p.positions) lockedLines.push(marginLine(p.positions, held, t));
+    if (p.positions)
+      lockedLines.push(marginLine(p.positions, held, p.uses === undefined ? null : hidden ? HIDDEN_MASK : num.coin(p.uses), t));
     else if (p.orders) lockedLines.push(t('Tile locked orders', { ...held, count: String(p.orders) }));
     else if (p.kind === 'locked') unexplained.push(`${held.amount} ${held.asset}`);
     else lockedLines.push(t(LOCKED_WORD[p.kind], held));
@@ -147,7 +162,7 @@ export function WhereTiles({
             ? [
                 t('Tile moving sentence', {
                   amounts: joined(
-                    moving.map((d) => `${hidden ? HIDDEN_MASK : num.coin(d.amount)} ${d.asset}`),
+                    moving.map((d) => `${hidden ? HIDDEN_MASK : num.coin(d.amount)} ${coinName(d.asset)}`),
                     t,
                   ),
                 }),
@@ -157,7 +172,7 @@ export function WhereTiles({
             ? [
                 t('Tile moving out sentence', {
                   amounts: joined(
-                    outgoing.map((w) => `${hidden ? HIDDEN_MASK : num.coin(w.amount)} ${shownAsset(w.asset)}`),
+                    outgoing.map((w) => `${hidden ? HIDDEN_MASK : num.coin(w.amount)} ${coinName(w.asset)}`),
                     t,
                   ),
                 }),

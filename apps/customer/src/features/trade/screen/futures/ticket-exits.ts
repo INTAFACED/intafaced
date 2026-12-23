@@ -13,12 +13,14 @@ export interface ExitBasis {
   readonly size: string;
   readonly entryFeeBps: string | null;
   readonly exitFeeBps: string | null;
+  /** Only a target in 'r' needs it. */
+  readonly stop?: string | null;
   readonly stepAt: (price: string) => string;
 }
 
 export type ExitPrice =
   | { readonly ok: true; readonly price: string }
-  | { readonly ok: false; readonly reason: 'blank' | 'no_entry' | 'no_size' | 'under_fees' | 'past_zero' };
+  | { readonly ok: false; readonly reason: 'blank' | 'no_entry' | 'no_size' | 'no_stop' | 'under_fees' | 'past_zero' };
 
 export interface ExitResult {
   readonly money: string | null;
@@ -67,10 +69,18 @@ export function exitPriceOf(kind: ExitKind, entry: ExitEntry, basis: ExitBasis):
     const moved = from * (above ? HUNDRED + typed : HUNDRED - typed);
     price = buy ? upDiv(moved, HUNDRED) : downDiv(moved, HUNDRED);
   } else {
-    const size = positive(basis.size);
-    if (size === null) return { ok: false, reason: 'no_size' };
     const fees = feesOf(basis) ?? { in: 0n, out: 0n };
-    const perUnit = kind === 'take_profit' ? upDiv(typed * ONE, size) : (typed * ONE) / size;
+    let perUnit: bigint;
+    if (entry.unit === 'r') {
+      const stop = positive(basis.stop ?? null);
+      const lost = stop === null ? null : (buy ? from - stop : stop - from) + upDiv(from * fees.in, BPS) + upDiv(stop * fees.out, BPS);
+      if (lost === null || lost <= 0n) return { ok: false, reason: 'no_stop' };
+      perUnit = upDiv(typed * lost, ONE);
+    } else {
+      const size = positive(basis.size);
+      if (size === null) return { ok: false, reason: 'no_size' };
+      perUnit = kind === 'take_profit' ? upDiv(typed * ONE, size) : (typed * ONE) / size;
+    }
     const paidIn = upDiv(from * fees.in, BPS);
     const gain = kind === 'take_profit' ? perUnit : -perUnit;
     price = buy ? upDiv((from + paidIn + gain) * BPS, BPS - fees.out) : downDiv((from - paidIn - gain) * BPS, BPS + fees.out);

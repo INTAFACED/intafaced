@@ -1,6 +1,8 @@
 import { compare, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, isApiKeyPrincipal, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
+import { agentLimitsStepUpFields } from '@intafaced/contracts/agent-limits-step-up';
+import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
 import {
   AgentCapError,
   agentPermissionReach,
@@ -25,14 +27,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { agentAddressFor } from './agent-key.js';
 import { agentValidUntil } from './server-agent-keys.js';
-import {
-  netFunding,
-  NO_LIMITS,
-  type AgentAccountLimits,
-  type AgentAccountRecord,
-  type AgentAccountStore,
-  type AgentMoveRecord,
-} from './agent-account-store.js';
+import { netFunding, NO_LIMITS, type AgentAccountRecord, type AgentAccountStore, type AgentMoveRecord } from './agent-account-store.js';
 import type { UserVenueDoor } from './user-venue-door.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertNotSelfFrozen } from './self-freeze.js';
@@ -115,6 +110,7 @@ export interface AgentAccountValues {
 
 const AGENT_ACCOUNT_STEP_UP_SCOPE = 'trade.step_up.venue.agentAccount' as const;
 export const AGENT_CONNECT_STEP_UP_SCOPE = 'trade.step_up.venue.agentConnect' as const;
+const AGENT_LIMITS_STEP_UP_SCOPE = 'trade.step_up.venue.agentLimits' as const;
 
 export interface AgentAccountsDeps {
   readonly door: UserVenueDoor;
@@ -216,6 +212,43 @@ function positive(value: unknown, label: string): Amount {
   } else invalid(`${label} must be a decimal string (never a JSON number)`);
   if (compare(amount, ZERO) <= 0) throw new AgentAccountError('agents.account_cap_invalid', `${label} must be above zero`, 422);
   return amount;
+}
+
+interface LimitsChange {
+  cap?: Amount;
+  maxOrderNotional?: Amount;
+  maxLeverage?: number;
+  maxDailyLoss?: Amount;
+}
+
+/** A limit that isn't set is at its loosest, so setting it for the first time only tightens. */
+function loosens({ cap, limits }: AgentAccountRecord, to: LimitsChange): boolean {
+  const above = (next: Amount | undefined, stands: Amount | null) => next !== undefined && stands !== null && compare(next, stands) > 0;
+  return (
+    above(to.cap, cap) ||
+    above(to.maxOrderNotional, limits.maxOrderNotional) ||
+    above(to.maxDailyLoss, limits.maxDailyLoss) ||
+    (to.maxLeverage !== undefined && limits.maxLeverage !== null && to.maxLeverage > limits.maxLeverage)
+  );
+}
+
+function limitsStepUpFields({ accountId, cap, limits }: AgentAccountRecord, to: LimitsChange): Record<string, string> {
+  const amount = (value: Amount | null | undefined) => (value == null ? null : formatAmount(value));
+  const words = (l: { [K in keyof LimitsChange]: LimitsChange[K] | null }) => ({
+    cap: amount(l.cap),
+    maxOrderNotional: amount(l.maxOrderNotional),
+    maxLeverage: l.maxLeverage == null ? null : String(l.maxLeverage),
+    maxDailyLoss: amount(l.maxDailyLoss),
+  });
+  return agentLimitsStepUpFields(accountId, words({ cap, ...limits }), words(to));
+}
+
+function confirmFirst(why: string): never {
+  throw new StepUpCheckError(`Confirm this with your passkey or authenticator code first: ${why}`, 'identity.step_up_required');
+}
+
+function assertOpen(a: AgentAccountRecord): void {
+  if (a.status !== 'open') throw new AgentAccountError('agents.account_not_open', `agent account ${a.accountId} is ${a.status}`, 409);
 }
 
 export class AgentAccounts {
@@ -703,7 +736,42 @@ export class AgentAccounts {
     return this.advance(principal, accountId);
   }
 
-  async setCap(principal: Principal, accountId: string, req: { cap?: unknown }): Promise<AgentAccountView> {
+  /**
+   * A tighter limit is written at once. A looser one needs the person's confirmation of exactly this change: identity is
+   * asked before the row is locked, so a tighter change never waits for it, and what was confirmed has to match what
+   * stands when the row is written.
+   */
+  private async changeLimits(
+    principal: Principal,
+    a: AgentAccountRecord,
+    { to, approvalId }: { readonly to: LimitsChange; readonly approvalId: unknown },
+  ): Promise<void> {
+    assertOpen(a);
+    const confirmed = loosens(a, to) ? limitsStepUpFields(a, to) : null;
+    if (confirmed) {
+      const { replayed } = await this.deps.stepUp.require({
+        scope: AGENT_LIMITS_STEP_UP_SCOPE,
+        userId: principal.userId,
+        sessionId: principal.sid,
+        approvalId: typeof approvalId === 'string' ? approvalId : null,
+        fields: confirmed,
+        requestId: `venue.agentLimits:${a.accountId}`,
+      });
+      if (replayed) confirmFirst('that confirmation was already used');
+    }
+    await this.deps.store.lockedUpdate(a.userId, a.accountId, async (locked) => {
+      assertOpen(locked);
+      if (loosens(locked, to)) {
+        const now = limitsStepUpFields(locked, to);
+        if (!confirmed || Object.keys(now).some((field) => now[field] !== confirmed[field]))
+          confirmFirst('a limit of this account changed meanwhile, so nothing was changed');
+      }
+      const { cap = locked.cap, ...limits } = to;
+      return { cap, limits: { ...locked.limits, ...limits } };
+    });
+  }
+
+  async setCap(principal: Principal, accountId: string, req: { cap?: unknown; stepUpApprovalId?: unknown }): Promise<AgentAccountView> {
     assertPerson(principal);
     const a = await this.account(principal, accountId);
     const cap = positive(req.cap, 'cap');
@@ -716,19 +784,14 @@ export class AgentAccounts {
     } catch (error) {
       capErrorAs(error);
     }
-    await this.deps.store.lockedUpdate(a.userId, a.accountId, async (locked) => {
-      if (locked.status !== 'open') {
-        throw new AgentAccountError('agents.account_not_open', `agent account ${locked.accountId} is ${locked.status}`, 409);
-      }
-      return { cap };
-    });
+    await this.changeLimits(principal, a, { to: { cap }, approvalId: req.stepUpApprovalId });
     return this.advance(principal, accountId);
   }
 
   async setLimits(
     principal: Principal,
     accountId: string,
-    req: { maxOrderNotional?: unknown; maxLeverage?: unknown; maxDailyLoss?: unknown },
+    req: { maxOrderNotional?: unknown; maxLeverage?: unknown; maxDailyLoss?: unknown; stepUpApprovalId?: unknown },
   ): Promise<AgentAccountView> {
     assertPerson(principal);
     const a = await this.account(principal, accountId);
@@ -754,7 +817,7 @@ export class AgentAccounts {
         );
       }
     };
-    const patch: { -readonly [K in keyof AgentAccountLimits]?: AgentAccountLimits[K] } = {};
+    const patch: LimitsChange = {};
     if (req.maxOrderNotional !== undefined) {
       const value = positive(req.maxOrderNotional, 'maxOrderNotional');
       within('per-order size cap', value, v.bounds.maxOrderNotional, a.asset);
@@ -772,12 +835,7 @@ export class AgentAccounts {
       within('daily-loss cap', value, v.limitCeilings.maxDailyLoss, a.asset);
       patch.maxDailyLoss = value;
     }
-    await this.deps.store.lockedUpdate(a.userId, a.accountId, async (locked) => {
-      if (locked.status !== 'open') {
-        throw new AgentAccountError('agents.account_not_open', `agent account ${locked.accountId} is ${locked.status}`, 409);
-      }
-      return { limits: { ...locked.limits, ...patch } };
-    });
+    await this.changeLimits(principal, a, { to: patch, approvalId: req.stepUpApprovalId });
     return this.advance(principal, accountId);
   }
 

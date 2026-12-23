@@ -14,7 +14,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { AccountFeed, type AccountMove } from './account-feed.js';
 import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
-import { deployedMarketTerms } from './fee-rates.js';
+import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
 import { fastWithdrawalChains, FastWithdrawals } from './fast-withdrawal.js';
 import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
@@ -756,11 +756,13 @@ export abstract class HyperliquidCore {
       });
     }
     list.push(...(await this.readDexMarkets(tokens)));
-    for (const p of arr(spot.universe, 'spotMeta.universe')) {
+    const pairs = arr(spot.universe, 'spotMeta.universe').map((p) => {
       const pair = obj(p, 'spot pair');
-      const [b, q] = arr(pair.tokens, 'pair tokens').map((x) => int(x, 'pair token'));
-      const base = tokens.get(b!);
-      const quote = tokens.get(q!);
+      const [base, quote] = arr(pair.tokens, 'pair tokens').map((x) => tokens.get(int(x, 'pair token')));
+      return { pair, base, quote };
+    });
+    const quotes = new Set(pairs.flatMap(({ quote }) => (quote ? [quote.name] : [])));
+    for (const { pair, base, quote } of pairs) {
       if (!base || !quote) continue;
       list.push({
         symbol: `${base.name}-${quote.name}`,
@@ -773,7 +775,7 @@ export abstract class HyperliquidCore {
         maxLeverage: null,
         onlyIsolated: false,
         marginTiers: null,
-        feeTerms: { known: true, value: ACCOUNT_RATE_TERMS },
+        feeTerms: spotPairTerms({ base: base.name, quote: quote.name }, quotes),
         dex: null,
         canonical: pair.isCanonical === true,
       });

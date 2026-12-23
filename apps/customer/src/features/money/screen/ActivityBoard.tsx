@@ -34,7 +34,6 @@ import { useReveal } from '../../../shared/reveal';
 import { heldLevelWords, uiCopy } from '../../../shared/ui-copy';
 import { useSession } from '../../session';
 import { StateNote } from './activity-app';
-import { DormancyNotice } from './DormancyNotice';
 import { EntryPanel, EntrySheet, placeWord } from './ActivityEntry';
 import { ActivityEmpty, ConnectNote, DeskEmpty, OnItsWay, useArriving } from './ActivityEmpty';
 import {
@@ -58,6 +57,7 @@ import { hasFilters, NO_FILTERS, rangeProblem, type ActivityFilters } from './ac
 import { activityDeskCopy } from './activity-desk-copy';
 import { activityPageCopy } from './activity-page-copy';
 import type { ActivityVisit } from './activity-return';
+import type { Covered } from './wallet-transfers';
 import { dayOf, monthName, monthOf, whenOf, zoneWord } from './activity-time';
 import { assetFromSearch, entryFromSearch, fillFromSearch, ledgerEmpty, tabFromSearch, tabHref, type Tab } from './activity-view';
 import { moneyCopy } from './copy';
@@ -80,6 +80,8 @@ export type BoardRead = {
   readonly unreadNetworks?: readonly string[];
   /** The networks of the wallet nothing here reads. */
   readonly elsewhere?: readonly string[];
+  /** The networks of the wallet where only some coins were looked for, and only since a day. */
+  readonly covered?: readonly Covered[];
   readonly part: boolean;
   readonly retry: () => void;
   readonly feed: ActivityFeed | null;
@@ -258,11 +260,20 @@ export function ActivityBoard({
   const unreadPlace = (place: Place) =>
     place === 'wallet' && read.unreadNetworks?.length ? `${placeWord(place, t)} (${read.unreadNetworks.join(', ')})` : placeWord(place, t);
   const unreadWords = partial ? d('Some sources unread', { places: read.unread.map(unreadPlace).join(', ') }) : null;
-  const elsewhere = read.elsewhere?.length ? (
-    <p className="app-pline" data-testid="money-wallet-elsewhere">
-      {t('Wallet unlisted', { networks: read.elsewhere.join(', ') })}
-    </p>
-  ) : null;
+  const elsewhere = (
+    <>
+      {read.elsewhere?.length ? (
+        <p className="app-pline" data-testid="money-wallet-elsewhere">
+          {t('Wallet unlisted', { networks: read.elsewhere.join(', ') })}
+        </p>
+      ) : null}
+      {read.covered?.map(({ network, coins, since }) => (
+        <p key={network} className="app-pline" data-testid="money-wallet-covered">
+          {t('Wallet coins since', { network, coins, day: dayOf(since, timeZone, now) })}
+        </p>
+      ))}
+    </>
+  );
 
   const onAsset = (next: string | null) => navigate(tabHref(chip, next));
   const clear = () => {
@@ -558,7 +569,6 @@ export function ActivityBoard({
           {coming.map((one) => (
             <OnItsWay key={one.id} entry={one} hidden={hidden} />
           ))}
-          {chip === 'fees' ? <DormancyNotice /> : null}
           <DeskLedger
             read={everything ? 'all' : 'some'}
             keys={rows.length > 0}
@@ -614,7 +624,6 @@ export function ActivityBoard({
       {coming.map((one) => (
         <OnItsWay key={one.id} entry={one} hidden={hidden} />
       ))}
-      {chip === 'fees' ? <DormancyNotice /> : null}
       <Col>
         <section className="app-panel" aria-label={monthTitle} data-testid="money-month">
           <div className="app-panel__head">

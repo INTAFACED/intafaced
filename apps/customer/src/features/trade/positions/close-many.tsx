@@ -18,7 +18,8 @@ export interface HeldRow {
   readonly position: VenuePosition;
 }
 export type Picked = readonly string[] | 'every position';
-export const heldRowId = ({ venue, position }: HeldRow) => `${venue.id}:${closeIdOf(position)}`;
+type RowNamed = { readonly venue: CloseVenue; readonly position: Pick<VenuePosition, 'symbol' | 'side'> };
+export const heldRowId = ({ venue, position }: RowNamed) => `${venue.id}:${closeIdOf(position)}`;
 
 interface CloseManyFacts extends FlattenReview {
   readonly picked: Picked;
@@ -231,6 +232,8 @@ export function useCloseMany({
       void review.open(picked);
     },
     stage: review.stage,
+    reviewing: shown !== null,
+    answering: closing.length > 0,
     view: (
       <>
         {review.stage === 'reading' && !shown ? (

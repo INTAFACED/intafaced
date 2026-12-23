@@ -7,6 +7,7 @@ import {
   VenueDepthSource,
   VenueOrEngineMarketDirectory,
   VenueOrEngineTickerSource,
+  VENUE_DIRECTORY_KEEP_MS,
   VENUE_TICKERS_KEEP_MS,
 } from './venue-source.js';
 
@@ -212,5 +213,36 @@ describe('svc-ws venue-source (J-cex-spot-14 #8)', () => {
     await expect(source.fetch()).resolves.toHaveLength(1);
     expect(fetchVenue).toHaveBeenCalledTimes(before + 1);
     expect(engine.fetch).not.toHaveBeenCalled();
+  });
+
+  it('VenueOrEngineMarketDirectory caches venue market-states for VENUE_DIRECTORY_KEEP_MS, honors force, and never caches failures', async () => {
+    let now = 0;
+    let failNext = false;
+    const fetchVenue = vi.fn(async () =>
+      failNext
+        ? jsonRes(500, { code: 'Internal', message: 'boom' })
+        : jsonRes(200, { value: { markets: [{ symbol: 'BTC-PERP', baseAsset: 'BTC', quoteAsset: 'USDC' }] } }),
+    );
+    const engine: MarketDirectory = {
+      refresh: vi.fn(async () => undefined),
+      idForSymbol: vi.fn(() => null),
+      symbolFor: vi.fn(() => null),
+    };
+    const dir = new VenueOrEngineMarketDirectory(engine, { tradeUrl: 'http://trade', fetch: fetchVenue, now: () => now });
+    for (let s = 0; s < 60; s += 1) {
+      await dir.refresh();
+      now += 1_000;
+    }
+    expect(fetchVenue).toHaveBeenCalledTimes(60_000 / VENUE_DIRECTORY_KEEP_MS);
+    await dir.refresh(true);
+    expect(fetchVenue).toHaveBeenCalledTimes(60_000 / VENUE_DIRECTORY_KEEP_MS + 1);
+
+    now += VENUE_DIRECTORY_KEEP_MS;
+    failNext = true;
+    await dir.refresh();
+    failNext = false;
+    const afterFail = fetchVenue.mock.calls.length;
+    await dir.refresh();
+    expect(fetchVenue).toHaveBeenCalledTimes(afterFail + 1);
   });
 });
