@@ -14,6 +14,7 @@ import {
   MemoryVenueConnectionStore,
   VENUE_CHALLENGE_TTL_MS,
   VenueConnectionRefusedError,
+  assertVenueConnectionLive,
   checkVenueWalletLive,
   issueVenueChallenge,
   openVenueConnection,
@@ -140,6 +141,29 @@ describe('connect (J-wallet-09 #1, #2)', () => {
     await openVenueConnection(d, { userId: ALICE, ...s }, T0);
     expect(await refusal(() => openVenueConnection(d, { userId: ALICE, ...s }, later(1000)))).toBe('protocol.venue_challenge_used');
     expect(d.store.rows.size).toBe(1);
+  });
+});
+
+describe('expiry (J-wallet-09 #4)', () => {
+  it('a wallet never connected, connected by someone else, disconnected, or listed since refuses', async () => {
+    const d = deps();
+    expect(await refusal(() => assertVenueConnectionLive(d, { userId: ALICE, address: WALLET.address }, T0))).toBe(
+      'protocol.venue_connection_none',
+    );
+    await openVenueConnection(d, { userId: ALICE, ...(await signed(d)) }, T0);
+    expect(await refusal(() => assertVenueConnectionLive(d, { userId: BOB, address: WALLET.address }, T0))).toBe(
+      'protocol.venue_connection_none',
+    );
+    let list = walletSanctionsFromSetting('none', 'test');
+    const listed = deps({ store: d.store, sanctions: () => list });
+    list = walletSanctionsFromSetting(WALLET.address, 'test');
+    expect(await refusal(() => assertVenueConnectionLive(listed, { userId: ALICE, address: WALLET.address }, T0))).toBe(
+      'protocol.wallet_sanctioned',
+    );
+    await d.store.revoke(ALICE, CHAIN_ID, WALLET.address, T0);
+    expect(await refusal(() => assertVenueConnectionLive(d, { userId: ALICE, address: WALLET.address }, T0))).toBe(
+      'protocol.venue_connection_none',
+    );
   });
 });
 
