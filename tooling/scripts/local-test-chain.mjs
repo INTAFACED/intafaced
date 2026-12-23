@@ -12,8 +12,6 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const PROTOCOL_DIR = path.join(REPO, 'services', 'svc-protocol');
 export { CHAIN_PORTS, GATE_URL, TEST_CHAIN_ID, chainRecordPath };
 export const NAVIGATOR_SIGNER_URL = `http://${HOST}:${CHAIN_PORTS.relay}/navigator`;
-export const ACADEMY_TEST_RECEIVER = '0x7e57ac4d00000000000000000000000000000007';
-export const ACADEMY_REFUND_SIGNER_URL = `http://${HOST}:${CHAIN_PORTS.relay}/academy-refund`;
 const EXECUTE_WITH_SESSION_SELECTOR = '0xbd210fed';
 const PAYIN_PARTNER = '0x0000000000000000000000000000000000ba1d01';
 const PAYIN_TOKENS = { USDC: { address: '0x000000000000000000000000000000000000d011', decimals: 6 } };
@@ -140,11 +138,9 @@ function serve() {
         ? navigatorSign(req, res)
         : at === '/payin-deliver'
           ? payinDeliver(req, res)
-          : at === '/academy-refund'
-            ? academyRefund(req, res)
-            : at === '/pq-relay'
-              ? pqRelay(req, res)
-              : notFound(res));
+          : at === '/pq-relay'
+            ? pqRelay(req, res)
+            : notFound(res));
     })
     .listen(CHAIN_PORTS.relay, HOST);
   Promise.all([gate.open(), second.open()]).catch((err) => {
@@ -279,53 +275,6 @@ async function navigatorSign(req, res) {
     return answer(200, { hash });
   } catch (err) {
     return answer(502, { error: `navigator.send_failed: ${err.message}` });
-  }
-}
-
-const academyRefunds = new Map();
-
-async function academyRefund(req, res) {
-  const answer = (status, body) => {
-    res.statusCode = status;
-    res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify(body));
-  };
-  if (req.method !== 'POST') return answer(404, { error: 'refund.not_found: POST /academy-refund only' });
-  let raw = '';
-  for await (const chunk of req) {
-    raw += chunk;
-    if (raw.length > 8_000) return answer(413, { error: 'refund.too_large' });
-  }
-  let call;
-  try {
-    call = JSON.parse(raw);
-  } catch {
-    return answer(400, { error: 'refund.bad_json' });
-  }
-  if (call?.chainId !== TEST_CHAIN_ID) return answer(400, { error: 'refund.wrong_chain: the TEST chain only' });
-  if (typeof call.key !== 'string' || !/^academy:refund:[^\s]{1,190}$/.test(call.key)) return answer(400, { error: 'refund.bad_key' });
-  const record = fs.existsSync(chainRecordPath()) ? JSON.parse(fs.readFileSync(chainRecordPath(), 'utf8')) : null;
-  const usd = record?.tokens?.USD?.address?.toLowerCase();
-  if (!usd || typeof call.token !== 'string' || call.token.toLowerCase() !== usd)
-    return answer(400, { error: 'refund.wrong_token: the seeded TEST USD only' });
-  if (typeof call.to !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(call.to)) return answer(400, { error: 'refund.bad_to' });
-  if (typeof call.amount !== 'string' || !/^[1-9][0-9]{0,30}$/.test(call.amount)) return answer(400, { error: 'refund.bad_amount' });
-  let sending = academyRefunds.get(call.key);
-  if (!sending) {
-    const pad = (hex) => hex.replace(/^0x/, '').toLowerCase().padStart(64, '0');
-    const data = `0xa9059cbb${pad(call.to)}${pad(BigInt(call.amount).toString(16))}`;
-    sending = (async () => {
-      await anvilRpc('anvil_impersonateAccount', [ACADEMY_TEST_RECEIVER]);
-      await anvilRpc('anvil_setBalance', [ACADEMY_TEST_RECEIVER, '0x56bc75e2d63100000']);
-      return anvilRpc('eth_sendTransaction', [{ from: ACADEMY_TEST_RECEIVER, to: usd, data, value: '0x0' }]);
-    })();
-    academyRefunds.set(call.key, sending);
-    sending.catch(() => academyRefunds.delete(call.key));
-  }
-  try {
-    return answer(200, { hash: await sending });
-  } catch (err) {
-    return answer(502, { error: `refund.send_failed: ${err.message}` });
   }
 }
 

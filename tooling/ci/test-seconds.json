@@ -20,7 +20,6 @@
     "@intafaced/svc-edge": 61,
     "@intafaced/svc-identity": 321,
     "@intafaced/svc-indexer": 19,
-    "@intafaced/svc-mining-pool": 24,
     "@intafaced/svc-notify": 69,
     "@intafaced/svc-ops": 35,
     "@intafaced/svc-p2p": 154,
