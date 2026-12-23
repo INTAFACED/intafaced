@@ -1,0 +1,290 @@
+/**
+ * "Can I walk away?" for the person's own account and the next day. The night's judge decides (`next/night/judge.ts`), and nothing here
+ * knows a rule of its own: our reading of the account is put into the judge's shape, and its answer into the words and the one press of
+ * the plug. What our reading can't tell stays null, and the judge makes a doubt of it. With a doubt nobody reads "You can go".
+ */
+import type { PublicAccount, PublicBook, PublicOrder, PublicPlace, PublicPosition, PublicTerms } from '@intafaced/account-reader';
+import { dec, SCALE, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { guardsNow } from '../../../features/trade/screen/futures/exit-figures';
+import type { VenueAccountMode, VenueMarket, VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
+import { factsOf } from '../../night/facts';
+import { judge, NONE, type Judged } from '../../night/judge';
+import type { Look, Price, Rules } from '../../night/sums';
+import type { Draft, MarketId, Time } from '../../plug';
+import type { Walk } from '../../plug/waits';
+import { coinOf } from '../orders/words';
+
+export type MarketRules = Pick<
+  VenueMarket,
+  | 'symbol'
+  | 'kind'
+  | 'baseAsset'
+  | 'quoteAsset'
+  | 'lotSize'
+  | 'marginModes'
+  | 'marginTiers'
+  | 'marginAccount'
+  | 'takerFeeBps'
+  | 'mark'
+  | 'funding'
+>;
+/** Our own reading of the account. Null everywhere: it wasn't read, and that is never "nothing there". */
+export interface Own {
+  readonly now: Time;
+  /** When the oldest part of the positions, the orders and the money was true. Null: the newest read of one of them failed. */
+  readonly at: Time | null;
+  readonly positions: readonly VenuePosition[];
+  readonly orders: readonly VenueOrder[];
+  /** When an order was placed, by the id it has here. One that is missing has no date. */
+  readonly placedAt: ReadonlyMap<string, Time>;
+  readonly markets: readonly MarketRules[];
+  /** When the marks in `markets` came. Null: the newest read failed. */
+  readonly pricedAt: Time | null;
+  /** The price of other exchanges, where somebody says it. */
+  readonly index: (market: MarketId) => string | null;
+  readonly book: (market: MarketId) => { readonly bids: Levels; readonly asks: Levels; readonly at: Time } | null;
+  /** `mode: null`: the exchange named a kind we don't know. */
+  readonly how: { readonly mode: VenueAccountMode | null } | null;
+  /** What the shared positions of the exchange's own list stand on, open profit included. */
+  readonly crossEquity: string | null;
+  /** All USDC of an account that shares its money, open profit included, and when it was read. */
+  readonly dollars: { readonly total: string; readonly at: Time } | null;
+  readonly programs: readonly { readonly address: string; readonly name: string; readonly validUntil: string | null }[] | null;
+  /** Addresses of the programs INTAFACED holds for this person, in small letters. */
+  readonly ours: ReadonlySet<string>;
+  readonly subAccountsInUse: number | null;
+  readonly loans: string | null;
+  /** Markets that take no new position now. */
+  readonly full: readonly MarketId[] | null;
+  /** Orders the exchange works off piece by piece. */
+  readonly sliced: readonly { readonly id: string; readonly market: MarketId; readonly closesOnly: boolean }[] | null;
+  /** The last order there has no answer yet. */
+  readonly silent: (market: MarketId) => boolean;
+  /** Why it takes no orders now. Null: it does. */
+  readonly closed: (market: MarketId) => string | null;
+}
+type Levels = readonly { readonly price: string; readonly size: string }[];
+
+const DAY_MS = 86_400_000;
+const BPS = 10_000n;
+/** A stop the exchange takes from us may fill this far past its price, and the judge counts on that much. */
+const STOP_TAKES = SCALE / 10n;
+
+const of = (value: string): Scaled => dec(value) ?? ZERO;
+
+/** The exchange's own name of a market, which the judge knows them by: "BTC", "xyz:NVDA", and a coin bought outright as "PURR/USDC". */
+const nameOf = ({ kind, baseAsset, quoteAsset }: MarketRules): string => (kind === 'perpetual' ? baseAsset : `${baseAsset}/${quoteAsset}`);
+const listOf = (coin: string): string => (coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '');
+
+/** Null: a part of its rules isn't known, and then no sum about it holds. */
+function rulesOf(one: MarketRules): Rules | null {
+  const coin = nameOf(one);
+  const tiers = one.marginTiers?.known ? one.marginTiers.value : null;
+  const own = one.marginAccount?.known ? one.marginAccount.value.collateralAsset : null;
+  const money = listOf(coin) === '' ? 'USDC' : own;
+  const taker = one.takerFeeBps.known ? dec(one.takerFeeBps.value) : null;
+  if (one.kind !== 'perpetual' || tiers === null || tiers.length === 0 || money === null || taker === null) return null;
+  if (tiers.some(({ maxLeverageBps }) => maxLeverageBps % Number(BPS) !== 0)) return null;
+  return {
+    coin,
+    sizeDecimals: one.lotSize.split('.')[1]?.replace(/0+$/, '').length ?? 0,
+    steps: tiers.map(({ fromNotional, maxLeverageBps }) => ({ from: of(fromNotional), maxLeverage: maxLeverageBps / Number(BPS) })),
+    ownMarginOnly: !one.marginModes.includes('cross'),
+    takerRate: taker / BPS,
+    // Only a note beside the answer needs it, and the plug has none.
+    kind: null,
+    money,
+  };
+}
+function priceOf(one: MarketRules, index: string | null): Price | null {
+  const mark = one.mark.known ? dec(one.mark.value) : null;
+  if (mark === null || mark <= ZERO) return null;
+  const { funding } = one;
+  if (!funding.known && funding.unread) return null;
+  return {
+    mark,
+    index: dec(index) ?? mark,
+    funding: funding.known ? (of(funding.value.rate) * 3_600n) / BigInt(funding.value.intervalSeconds) : ZERO,
+    change: null,
+  };
+}
+
+const positionOf = (one: VenuePosition, coin: string): PublicPosition => {
+  const profit = of(one.unrealisedPnl);
+  const own = one.marginMode === 'isolated';
+  return {
+    coin,
+    side: one.side,
+    size: of(one.size),
+    value: times(of(one.size), of(one.markPrice)),
+    profit,
+    // Our reading leaves the open profit out of the money set apart for it, and the exchange counts it in.
+    margin: own ? of(one.margin) + profit : of(one.margin),
+    marginOwn: own,
+    leverage: one.leverageBps / Number(BPS),
+    forcedClose: one.liquidationPrice.known ? of(one.liquidationPrice.value) : null,
+  };
+};
+
+function orderOf(one: VenueOrder, coin: string, placedAtMs: Time): PublicOrder {
+  const { trigger } = one;
+  const role = trigger && one.reduceOnly && guardsNow(one) ? trigger.role : null;
+  const kind = trigger ? (role === 'stop_loss' ? 'stop' : role === 'take_profit' ? 'target' : 'unknown') : 'limit';
+  return {
+    id: idOf(one),
+    coin,
+    side: one.side,
+    kind,
+    size: of(one.remaining),
+    price: of(one.price),
+    trigger: trigger ? of(trigger.price) : null,
+    triggersLimit: Boolean(trigger) && one.type !== 'market',
+    closesOnly: one.reduceOnly,
+    placedAtMs,
+  };
+}
+const idOf = (one: VenueOrder): string => one.venueClientOrderId ?? one.venueOrderId ?? '';
+
+const MODES = { standard: 'by list', unified: 'one for all', portfolio_margin: 'portfolio' } as const;
+
+/** A position on shared money that we didn't read. Our reading knows it for the exchange's own list, or for an account that shares everything. */
+const unbacked = (own: Own, coins: ReadonlyMap<MarketId, string>): VenuePosition | undefined =>
+  own.how === null || own.how.mode === 'unified'
+    ? undefined
+    : own.positions.find(
+        (one) => one.marginMode === 'cross' && (own.crossEquity === null || listOf(coins.get(one.symbol) ?? one.symbol) !== ''),
+      );
+
+/** The account as the judge reads any other. */
+function accountOf(own: Own, coins: ReadonlyMap<MarketId, string>): PublicAccount {
+  const coin = (market: MarketId): string => coins.get(market) ?? market;
+  // Those of an entry that hasn't filled go with it, and protect nothing yet.
+  const orders = own.orders.filter((one) => one.waitsForEntry !== true);
+  const undated = new Set(orders.filter((one) => own.placedAt.get(idOf(one)) === undefined).map((one) => one.symbol));
+  const positions = own.positions.map((one) => positionOf(one, coin(one.symbol)));
+  const lists = [...new Set(['', ...positions.map((one) => listOf(one.coin))])];
+  const shares = own.how?.mode === 'unified';
+  const terms: PublicTerms = {
+    // The wallet that signs here is a person's: a vault and a sub-account have no key, and a trading key holds nothing.
+    role: 'person',
+    marginMode: own.how === null ? null : own.how.mode === null ? 'unknown' : MODES[own.how.mode],
+    tradingKeys:
+      own.programs?.map(({ address, name, validUntil }) => ({
+        id: address.toLowerCase(),
+        name,
+        untilMs: validUntil === null ? null : Date.parse(validUntil),
+      })) ?? null,
+    dollars: shares && own.dollars !== null ? sub(of(own.dollars.total), sumOf(positions.map(({ profit }) => profit))) : null,
+    loans: dec(own.loans),
+    subAccountsInUse: own.subAccountsInUse,
+    fullMarkets: own.full?.map(coin) ?? null,
+  };
+  return {
+    atMs: own.at ?? 0,
+    places: lists.map((list): PublicPlace => ({
+      list,
+      equity: list === '' ? of(own.crossEquity ?? '0') : ZERO,
+      positions: positions.filter((one) => listOf(one.coin) === list),
+    })),
+    // A stop that hangs on a target is known by its time. Where one of them has none they all get the same: then it counts as hanging.
+    orders: orders.map((one) => orderOf(one, coin(one.symbol), undated.has(one.symbol) ? 0 : (own.placedAt.get(idOf(one)) ?? 0))),
+    slicedOrders: (own.sliced ?? []).map(({ id, market, closesOnly }) => ({ id, coin: coin(market), closesOnly })),
+    dollarsAtMs: own.dollars?.at ?? null,
+    terms,
+  };
+}
+
+/** The night's judge on this account, from now until this time tomorrow. Nobody agreed to be rung, so nothing stands in for a stop. */
+function judged(own: Own, account: PublicAccount): Judged {
+  const byCoin = new Map(own.markets.map((one) => [nameOf(one), one]));
+  const known = new Map<string, Rules | null>();
+  const look: Look = {
+    now: own.now,
+    market: (id) => {
+      const market = byCoin.get(id);
+      if (!known.has(id)) known.set(id, market ? rulesOf(market) : null);
+      return known.get(id) ?? null;
+    },
+    live: (id) => {
+      const market = byCoin.get(id);
+      return market ? priceOf(market, own.index(market.symbol)) : null;
+    },
+    mark: (id) => look.live(id)?.mark ?? null,
+  };
+  const book = (id: string): PublicBook | null => {
+    const market = byCoin.get(id);
+    const read = market ? own.book(market.symbol) : null;
+    const held = account.places.flatMap(({ positions }) => positions).find(({ coin }) => coin === id);
+    if (read === null || held === undefined) return null;
+    const plain = (rows: Levels) => rows.map(({ price, size }) => ({ price: of(price), size: of(size) }));
+    const [bids, asks] = [plain(read.bids), plain(read.asks)];
+    // Ours shows only the nearest lines. Where they don't hold the whole position, nothing is known about the market behind them.
+    if (sumOf((held.side === 'long' ? bids : asks).map(({ size }) => size)) < held.size) return null;
+    return { coin: id, atMs: read.at, bids, asks };
+  };
+  const ours = account.terms.tradingKeys?.filter(({ id }) => own.ours.has(id)).map(({ id }) => id) ?? [];
+  const facts = factsOf({ until: own.now + DAY_MS, account, look, pricedAt: () => own.pricedAt, book, known: new Set(ours) });
+  return judge(facts, NONE, { ears: false, rings: false });
+}
+
+const TITLES = { go: 'You can go', 'not yet': 'Not yet', 'cant tell': 'I can’t tell' } as const;
+const say = (is: Walk['is'], line: string, fix: Draft | null = null): Walk => ({ is, words: TITLES[is], line, fix });
+
+/** Whether the first thing that is missing is gone once this went through: a repair that repairs nothing isn't offered. */
+function repairs(own: Own, account: PublicAccount, fix: Extract<Draft, { do: 'protect' }>, first: { id: string; coin: string }): boolean {
+  const held = account.places.flatMap(({ positions }) => positions).find(({ coin }) => coin === first.coin);
+  if (held === undefined) return false;
+  const long = held.side === 'long';
+  const at = of(fix.stop);
+  const stop: PublicOrder = {
+    id: 'new',
+    coin: first.coin,
+    side: long ? 'sell' : 'buy',
+    kind: 'stop',
+    size: ZERO,
+    price: times(at, long ? SCALE - STOP_TAKES : SCALE + STOP_TAKES),
+    trigger: at,
+    triggersLimit: false,
+    closesOnly: true,
+    placedAtMs: own.now,
+  };
+  // Setting a stop here takes the place of every stop the position has.
+  const others = account.orders.filter((one) => one.coin !== first.coin || one.kind !== 'stop' || !one.closesOnly);
+  return !judged(own, { ...account, orders: [...others, stop] }).answer.why.some(({ id }) => id === first.id);
+}
+
+export function walkOf(own: Own): Walk {
+  const coins = new Map(own.markets.map((one) => [one.symbol, nameOf(one)]));
+  const markets = new Map(own.markets.map((one) => [nameOf(one), one.symbol]));
+  const bare = unbacked(own, coins);
+  if (bare) return say('cant tell', `I couldn’t read the money behind your ${coinOf(bare.symbol)} position.`);
+  const account = accountOf(own, coins);
+  const { answer, opens } = judged(own, account);
+  const ready = (market: MarketId): boolean => own.closed(market) === null && !own.silent(market);
+  const [first] = answer.why;
+  if (answer.is === 'not yet' && first) {
+    const fix = ((): Draft | null => {
+      if (first.what === 'opens') {
+        // One press cancels what waits in one market. After it the next one is named.
+        const mine = own.orders.filter((one) => one.venueClientOrderId !== null && opens.some(({ id }) => id === idOf(one)));
+        const market = mine.find((one) => !own.silent(one.symbol))?.symbol;
+        return market === undefined
+          ? null
+          : { do: 'cancel', market, orders: mine.filter(({ symbol }) => symbol === market).map((one) => idOf(one)) };
+      }
+      const market = first.market === null ? undefined : markets.get(first.market);
+      // More than one order of it would be needed, or it has to be made smaller first: then a price alone repairs nothing.
+      if (!market || !first.price || first.each || !ready(market)) return null;
+      const stop = { do: 'protect', market, stop: first.price, target: 'keep' } as const;
+      return repairs(own, account, stop, { id: first.id, coin: first.market! }) ? stop : null;
+    })();
+    const more = answer.why.length - 1;
+    const rest = more === 0 ? '' : more === 1 ? ' One more thing is missing.' : ` ${more} more things are missing.`;
+    return say('not yet', `${first.words}${rest}`, fix);
+  }
+  if (answer.is !== 'go' && answer.is !== 'empty') return say('cant tell', answer.doubts[0]?.words ?? 'I can’t see the account now.');
+  const waiting = [...coins.keys(), ...own.positions.map((one) => one.symbol)].find((market) => own.silent(market));
+  if (waiting !== undefined) return say('cant tell', `Your last ${coinOf(waiting)} order isn’t confirmed yet.`);
+  if (own.sliced === null) return say('cant tell', 'I couldn’t read whether an order is still being worked off piece by piece.');
+  return say('go', answer.line);
+}

@@ -11,7 +11,7 @@ export interface SpotExits {
 }
 
 export type SpotExitProblem =
-  | { readonly why: 'no_entry' | 'no_size' | 'under_fees' | 'past_zero' | 'not_number' | 'needs_take_profit' | 'needs_resting' }
+  | { readonly why: 'no_entry' | 'no_size' | 'no_stop' | 'under_fees' | 'past_zero' | 'not_number' | 'needs_take_profit' | 'needs_resting' }
   | { readonly why: 'off_step'; readonly step: string; readonly near: string }
   | { readonly why: 'wrong_side'; readonly price: string };
 

@@ -180,6 +180,7 @@ function VenueActivity({ search, filters, onFilters, status, ...visit }: Page & 
     unread: (['wallet', 'venue', 'partner'] as const).filter((id) => wentUnread(reading.parts[id])).map((id) => PLACE[id]),
     unreadNetworks: (wallet.state === 'read' && wallet.failed) || [],
     elsewhere: (wallet.state === 'read' && wallet.elsewhere) || [],
+    covered: (wallet.state === 'read' && wallet.covered) || [],
     part: is('unread') || asked.some((part) => part.state === 'read' && part.missing === true),
     retry: reading.retry,
     feed: reading.bank.status === 'ready' && reading.parts.partner.state === 'read' ? reading.bank.data : null,

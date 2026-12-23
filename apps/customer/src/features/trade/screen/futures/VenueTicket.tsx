@@ -112,6 +112,7 @@ import {
 } from './ticket-draft';
 import { ticketEntryCopy } from './ticket-entry-copy';
 import { exitPriceOf, exitResultAt, exitShownIn, type ExitBasis, type ExitKind } from './ticket-exits';
+import { fillEstimate, stopRefused, type Quotes } from './typed-trade';
 import { roomMargin, roomSize, roomTaken, type RoomFor } from './opening-room';
 import { largestSize, nearestStep, shareOfSize, sizeOfShare, toCents, type ShareSize } from './ticket-size';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
@@ -119,7 +120,7 @@ import { centsUp, marginShortfall, openingShare, openingSize, type OpeningOrder 
 import type { FeeWait } from './own-rates';
 import { PointedRefusal, PointedRisk } from './PointedRisk';
 import { isRiskAmount, useRiskAmount } from './risk-amount';
-import { lossAtStop, lossInCents, sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
+import { lossAtStop, lossInCents, riskFees, sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
 import { VenueSplitReview, type SplitReviewData } from './VenueSplitReview';
@@ -200,13 +201,19 @@ export interface TicketFill {
   size: string;
   price?: string;
   review?: boolean;
-  whole?: { value?: string };
+  whole?: { value?: string; plan?: TicketPlan };
   /** `pointed`: the stop was picked on the chart, so its review has the field to change the risk. */
   take?: { risk: string; stop: string; target: string | null; pointed?: true };
 }
 interface Refused {
   readonly why: string;
   readonly code: string | null;
+}
+/** The rest of a trade typed in one line. All of it goes in the ticket, or none of the order does. */
+export interface TicketPlan {
+  readonly risk: string;
+  readonly stop: ExitEntry | null;
+  readonly target: ExitEntry | null;
 }
 export interface TicketHandle {
   fill(side: 'buy' | 'sell', fill: TicketFill): void;
@@ -218,16 +225,6 @@ export interface TicketHandle {
 }
 
 type TicketPart = 'size' | 'price' | 'trigger' | ExitKind;
-interface Quotes {
-  readonly bid: string | null;
-  readonly ask: string | null;
-}
-
-function fillEstimate(side: 'buy' | 'sell', price: string | null, book: Quotes | null): string | null {
-  if (price === null) return null;
-  return side === 'buy' ? valuedAt('buy', price, book?.ask ?? null) : sizingPrice('market', 'sell', price, book?.bid ?? null);
-}
-
 const orderShown = (intent: OrderIntent, route: RoutePreview | null = null): PriceShown => ({
   price: intent.price ?? '',
   size: intent.amount,
@@ -741,7 +738,7 @@ export function Ticket({
     const opens = openingSize({ reduceOnly: false, side: on, size: amount, position: heldPosition });
     const known = feeWait === null;
     const withOurs = (bps: string | null) => (bps === null || !known ? null : sumDecimals([bps, builderFeeBps ?? '0']));
-    return {
+    const basis: ExitBasis = {
       side: on,
       entry: at,
       size: opens === null ? '' : formatAmount(opens),
@@ -759,6 +756,9 @@ export function Ticket({
       exitFeeBps: withOurs(market.takerFeeBps.known ? market.takerFeeBps.value : null),
       stepAt: (near) => priceStepOf(market, near),
     };
+    if (draft.takeProfit.unit !== 'r') return basis;
+    const stop = exitPriceOf('stop_loss', draft.stopLoss, basis);
+    return { ...basis, stop: stop.ok ? stop.price : null };
   }
 
   function offStepText(at: string, key: 'Price off step' | 'exit_off_step') {
@@ -811,9 +811,12 @@ export function Ticket({
           t(STOPPED_WORDS[stopped], { symbol: deskName(market.symbol), venue: status.venue.displayName }),
           ...(stillCloses && !reduceOnly && waiting === null ? [t('Stopped turn on reduce-only')] : []),
         ].join(' ');
-  const [wholeOrder, setWholeOrder] = useState<{ byRisk?: true } | null>(null);
+  const [wholeOrder, setWholeOrder] = useState<{ byRisk?: true; plan?: true } | null>(null);
   const feesStillRead = feeWait !== null && feeWait.detail === null;
-  useWhenSet(wholeOrder?.byRisk && feesStillRead ? null : wholeOrder, () => void openReview());
+  useWhenSet(
+    wholeOrder?.byRisk && feesStillRead ? null : wholeOrder,
+    (whole) => void openReview({ ...onTicket, plan: whole.plan === true }),
+  );
   useWhenSet(resized, () => void resizeReview());
   useImperativeHandle(handle, () => ({
     fill(on, { size: given, price: at, review: opens = true, whole, take }) {
@@ -840,15 +843,18 @@ export function Ticket({
         clearTicketKeepingSideAndType();
         edit({ reduceOnly: false });
       }
-      const reviewWhole = whole && (given || whole.value) ? {} : null;
+      const plan = whole?.plan ?? null;
+      const reviewWhole =
+        whole && (given || whole.value || plan?.risk) ? (plan ? { byRisk: true as const, plan: true as const } : {}) : null;
       const typedIn = whole?.value ? 'quote' : 'base';
       setSide(on);
       const keepsSize = given === '' && !whole;
       edit({
         ladder: false,
         entersOn: null,
-        fromRisk: false,
+        fromRisk: Boolean(plan?.risk),
         ...(keepsSize ? {} : { unit: typedIn, typedIn, value: whole?.value ?? '', size: given }),
+        ...(plan ? { risk: plan.risk, stopLoss: plan.stop ?? NO_EXIT, takeProfit: plan.target ?? NO_EXIT, exitUnit: 'price' } : {}),
       });
       clearChecks();
       if (at === undefined) {
@@ -1023,6 +1029,8 @@ export function Ticket({
       share: string | null;
       follows?: boolean;
       waits?: WaitingEntry | null;
+      /** It came as one typed line, so its stop is held to the same rule here as it was there. */
+      plan?: boolean;
     },
     id: number,
     sameOrder = false,
@@ -1177,6 +1185,23 @@ export function Ticket({
         return at.ok
           ? refuseAt(kind, `${offStepText(at.price, 'exit_off_step')} ${t('Nothing sent')}`, 'trade.exit.off_step')
           : refuseAt(kind, e(at.reason === 'blank' ? 'exit_not_number' : `exit_${at.reason}`), `trade.exit.${at.reason}`);
+    }
+    const typedStop = asked.plan && !reduceOnly ? exitLegs.find(([kind]) => kind === 'stop_loss')?.[1] : undefined;
+    const typedFrom = typedStop === undefined ? null : exitBasisNow.entry;
+    const stopWhy =
+      typedStop === undefined || typedFrom === null
+        ? null
+        : stopRefused(
+            { side, entry: typedFrom, stop: typedStop, mark: market.mark.known ? market.mark.value : null },
+            { market, builderBps: builderFeeBps },
+          );
+    if (stopWhy) {
+      const near = stopWhy.nearest === null ? null : fmtPrice(stopWhy.nearest, market.tickSize);
+      return refuseAt(
+        'stop_loss',
+        `${e(near === null ? 'exit_stop_close_none' : `exit_${stopWhy.reason}`, { near: near ?? '' })} ${t('Nothing sent')}`,
+        `trade.exit.${stopWhy.reason}`,
+      );
     }
     if (!reduceOnly && exitLegs.length > 0) {
       const [mark, bookRead] = await Promise.all([
@@ -2936,13 +2961,6 @@ export function Ticket({
       ) : null}
     </section>
   );
-}
-
-export function riskFees(market: VenueMarket, builderBps: string | null): RiskFees {
-  const maker = market.makerFeeBps.known ? market.makerFeeBps.value : null;
-  const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
-  const higher = maker === null || taker === null ? null : parseAmount(maker) > parseAmount(taker) ? maker : taker;
-  return { venueInBps: higher, venueOutBps: taker, builderBps };
 }
 
 function OrderRows({

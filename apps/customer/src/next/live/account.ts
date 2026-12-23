@@ -38,7 +38,7 @@ const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;
 type Load<T> = (venue: VenueApi, owner: string, signal: AbortSignal) => Promise<ApiResult<{ value: T; asOf: string }>>;
 
 /** One read about the person's own wallet, under the key the old desk uses for it. */
-function own<T>(key: (owner: string) => string, load: Load<T>, everyMs = VENUE_POLL_MS): (get: Get) => Answer<T> {
+export function own<T>(key: (owner: string) => string, load: Load<T>, everyMs = VENUE_POLL_MS): (get: Get) => Answer<T> {
   const of = perKey((address) => read(key(address), (signal) => load(venue.read(), address, signal), everyMs));
   return (get) => {
     const { address, unknown } = get(owner);
@@ -60,15 +60,15 @@ const tier = own(
   (from, one, signal) => from.feeTier(one, signal),
   300_000,
 );
-const ownListing = derive((get): Answer<VenueMarket[]> => {
+export const ownListing = derive((get): Answer<VenueMarket[]> => {
   const mine = tier(get);
   return map(answered(get(listing)), (rows) => withOwnRates(rows, has(mine) ? (mine.value.account?.perpetual ?? null) : null));
 });
-const heldPositions = own<VenuePosition[]>(
+export const heldPositions = own<VenuePosition[]>(
   (one) => `p:${one}:true`,
   (from, one, signal) => from.positions(one, signal),
 );
-const openOrders = own<VenueOrder[]>(
+export const openOrders = own<VenueOrder[]>(
   (one) => `o:${one}`,
   (from, one, signal) => from.openOrders(one, signal),
 );
@@ -76,11 +76,11 @@ export const readFills = own<VenueFill[]>(
   (one) => `f:${one}`,
   (from, one, signal) => from.fills(one, since, signal),
 );
-const balances = own(
+export const balances = own(
   (one) => `b:${one}`,
   (from, one, signal) => from.balances(one, signal),
 );
-const summary = own(
+export const summary = own(
   (one) => `perps-account-summary:${one}`,
   (from, one, signal) => from.accountSummary(one, signal),
 );
@@ -98,7 +98,7 @@ export const funding = own<VenueFundingPayment[]>(
   (from, one, signal) => from.fundingPayments(one, since, signal),
   SLOW_MS,
 );
-const placed = own(
+export const placed = own(
   (one) => `next-placed:${one}`,
   async (from, one, signal) => {
     const page = await from.orderHistory(one, { limit: '100' }, signal);
@@ -333,7 +333,7 @@ function positionOf(
   };
 }
 
-const orNull = <T>(one: Answer<T>): T | null => (has(one) ? one.value : null);
+export const orNull = <T>(one: Answer<T>): T | null => (has(one) ? one.value : null);
 
 /** What each open trade made or lost so far, by market. One that is missing here began before what was read. */
 export const soFars: Live<ReadonlyMap<string, SoFar>> = live(whose, (get) =>
@@ -364,7 +364,7 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
 
 // ---------------------------------------------------------------- what it could lose
 
-const mode = own(
+export const mode = own(
   (one) => `risk-mode:${one}`,
   (from, one, signal) => from.accountMode(one, signal),
 );

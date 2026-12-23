@@ -12,7 +12,8 @@ export const EXIT_UNITS = ['price', 'percent', 'money'] as const;
 export type ExitUnit = (typeof EXIT_UNITS)[number];
 
 export interface ExitEntry {
-  readonly unit: ExitUnit;
+  /** 'r' comes only from a typed line: a target as a multiple of what the stop loses, fees included. */
+  readonly unit: ExitUnit | 'r';
   readonly text: string;
 }
 
@@ -129,7 +130,7 @@ function keptOf(owner: string, store: Store | null): Kept {
 const isText = (x: unknown): x is string => typeof x === 'string' && x.length <= LONGEST_TEXT;
 const isUnit = (x: unknown): x is SizeUnit => SIZE_UNITS.some((unit) => unit === x);
 const isExitUnit = (x: unknown): x is ExitUnit => EXIT_UNITS.some((unit) => unit === x);
-const isExit = (x: unknown): x is ExitEntry => isRecord(x) && isExitUnit(x.unit) && isText(x.text);
+const isExit = (x: unknown): x is ExitEntry => isRecord(x) && (isExitUnit(x.unit) || x.unit === 'r') && isText(x.text);
 
 type LaterField = 'entersOn' | 'triggerPrice' | 'sizeTyped' | 'typeChosen';
 type SavedDraft = Omit<TicketDraft, LaterField> & Partial<Pick<TicketDraft, LaterField>>;
