@@ -1,5 +1,6 @@
 import { SCALE, add, div, formatAmount, mul, parseAmount, sub, sum, type Amount } from '@intafaced/money-math';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
+import type { VerificationGap } from '../../../shared/verification-gap';
 import type { MoneyRow, MoneyView } from './portfolio-source';
 
 export const STANDING_STALE_AFTER_MS = 30_000;
@@ -76,7 +77,7 @@ export interface SourceRow {
 
 export type PartRead =
   | { state: 'reading' }
-  | { state: 'unread'; verify?: true }
+  | { state: 'unread'; verify?: true; gap?: VerificationGap }
   | { state: 'read'; asOf: string; rows: SourceRow[]; missing?: string[]; elsewhere?: string[]; anyMissing?: boolean };
 
 export interface PartInput {
@@ -99,6 +100,8 @@ export interface ValuedPart {
   state: PartRead['state'];
   /** Unread because it opens only once the person is verified: there is nothing to count yet, so no figure waits for it. */
   unopened?: true;
+  /** The level it opens with, when the gate named one. */
+  needs?: VerificationGap['needs'];
   asOf: string | null;
   rows: ValuedRow[];
   missing: string[];
@@ -221,7 +224,15 @@ export function standing(
   const heldByAsset = new Map<string, { asset: string; amount: Amount }>();
   const valued = parts.map((part): ValuedPart => {
     const unopened = part.read.state === 'unread' && part.read.verify === true;
-    const base = { id: part.id, label: part.label, test: part.test ?? false, state: part.read.state, ...(unopened ? { unopened } : {}) };
+    const needs = part.read.state === 'unread' ? part.read.gap?.needs : undefined;
+    const base = {
+      id: part.id,
+      label: part.label,
+      test: part.test ?? false,
+      state: part.read.state,
+      ...(unopened ? { unopened } : {}),
+      ...(needs ? { needs } : {}),
+    };
     if (part.read.state !== 'read') return { ...base, asOf: null, rows: [], missing: [], elsewhere: [], anyMissing: false, valueUsd: null };
     const values: Amount[] = [];
     const missing = part.read.missing ?? [];
