@@ -286,7 +286,6 @@ describe('what Confirm close sends is the position the venue holds then', () => 
     expect(size()).toBe('0.021');
   });
 
-  // Catches: 50% typed after a 40% close that may still land, sent as a second order, so 90% goes instead of what was asked.
   // Catches: a position nobody can leave while a part close has no answer. The whole of it can only close, never sell twice.
   it('after a part close with no answer, the whole position can still be closed', async () => {
     run.mockResolvedValueOnce({ kind: 'unknown', clientOrderId: 'c-1', nonce: '1' });

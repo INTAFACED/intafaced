@@ -20,6 +20,7 @@ import {
   intentOf,
   lockShortfall,
   pendingOrders,
+  refusedAtHeldWorst,
   slippageLimit,
   ticketProblem,
   type TicketFields,
@@ -133,6 +134,12 @@ describe('the client id held for retry', () => {
     };
     expect(intentAt('60700.3')).toEqual(intentOf(market, MARKET, '60600.2', first.key, true));
     expect(intentAt('60500.1')).toMatchObject({ clientOrderKey: first.key, price: '60600.2' });
+  });
+
+  it('a door refusal at the held worst price frees the key; every other refusal keeps it for retry', () => {
+    expect(refusedAtHeldWorst({ kind: 'refused', code: 'trade.venue.price_outside_protection' })).toBe(true);
+    expect(refusedAtHeldWorst({ kind: 'refused', code: 'trade.venue.insufficient_balance' })).toBe(false);
+    expect(refusedAtHeldWorst({ kind: 'unknown' })).toBe(false);
   });
 });
 
