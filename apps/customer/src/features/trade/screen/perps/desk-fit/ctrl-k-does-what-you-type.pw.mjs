@@ -148,7 +148,7 @@ test('a slow answer never moves the row under the cursor', async ({ page }) => {
   const held = new Promise((done) => {
     letGo = done;
   });
-  await page.route(/support\.searchKb/, async (route) => {
+  await page.route(/kbPopular/, async (route) => {
     await held;
     await route.fulfill({
       json: { result: { data: [{ id: 'kb-account-access', titleKey: 'support.kb.account_access.title', bodyKey: 'b', version: 1 }] } },
