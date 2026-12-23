@@ -16,7 +16,7 @@ import { venueRefusal } from '../venue-wallet/connect-wallet';
 import { createEmbeddedWalletApi } from './embedded-wallet-api';
 import { embeddedWalletCopy, type EmbeddedWalletCopyKey } from './embedded-wallet-copy';
 import { noteEmbeddedWalletMade } from './EmbeddedWalletAnnouncer';
-import { codeOf, walletMaker } from './make-wallet';
+import { answerLost, codeOf, walletMaker } from './make-wallet';
 import { embeddedWalletClient, type ClientFailure } from './provider-client';
 
 type T = ReturnType<typeof embeddedWalletCopy.useCopy>['t'];
@@ -45,8 +45,9 @@ export function embeddedRefusal(failure: Failed, provider: ProtocolEmbeddedWalle
     case 'denied.region_blocked':
       return { variant: 'refused', title: t('regionTitle'), body: t('regionBody', { reason: failure.message ?? code }), reference };
     default:
+      if (answerLost(failure)) return { ...said('lostTitle', 'lostBody'), variant: 'unreachable' };
       return {
-        variant: failure.reason === 'unreachable' || failure.reason === 'uncertain' ? 'unreachable' : 'refused',
+        variant: failure.reason === 'unreachable' ? 'unreachable' : 'refused',
         title: t('otherTitle'),
         body: t('otherBody'),
         reference,
