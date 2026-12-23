@@ -235,6 +235,8 @@ const MONEY_VALUE_PARENTS: ReadonlySet<string> = new Set([
   'initialMargin',
 ]);
 
+const STARTS_AS_AMOUNT = /^\s*-?\d/;
+
 function decode(value: unknown, key: string | null, parent: string | null): unknown {
   if (key !== null && AMOUNT_FIELDS.has(key) && !AMOUNT_OR_OBJECT_FIELDS.has(key) && typeof value !== 'string') {
     if (value === null && NULLABLE_AMOUNT_FIELDS.has(key)) return null;
@@ -253,11 +255,14 @@ function decode(value: unknown, key: string | null, parent: string | null): unkn
   if (AMOUNT_FIELDS.has(key)) {
     if (typeof value === 'number') throw new VenueWireError(`${key} is a JSON number; money travels as a decimal string`);
     if (typeof value === 'string') {
+      const words = key === 'value' && (parent === null || !MONEY_VALUE_PARENTS.has(parent)) && !STARTS_AS_AMOUNT.test(value);
+      // Known to be words before it is tried: a list of markets holds hundreds, and an error for each is slow.
+      if (words) return value;
       try {
         return parseAmount(value);
       } catch (err) {
         if (key === 'value' && (parent === null || !MONEY_VALUE_PARENTS.has(parent))) return value;
-        throw new VenueWireError(`${key}: ${(err as Error).message}`);
+        throw new VenueWireError(`${key}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
     return value;
