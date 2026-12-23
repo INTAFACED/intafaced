@@ -1,19 +1,44 @@
+import type { Principal } from '@intafaced/auth';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { MemoryEventBus } from '@intafaced/events';
 import { describe, expect, it } from 'vitest';
 import { subscribeNotificationEvents } from './events.js';
 import { NotifyService } from './notify-service.js';
+import { createNotifyRouter } from './router.js';
 import { MemoryNotifyStore } from './store.js';
 
 const PERSON = '77777777-7777-4777-8777-7777777777e7';
 const OTHER = '88888888-8888-4888-8888-8888888888f8';
 const OWNER = '0x2222222222222222222222222222222222222222';
+const SECRET = 'a-venue-deposit-test-edge-secret-long';
+
+/** The person's own call to the inbox, through the edge, as the app makes it. */
+function asPerson() {
+  const raw = encodePrincipal({
+    sub: PERSON,
+    userId: PERSON,
+    sid: '22222222-2222-4222-8222-222222222222',
+    scopes: ['notify:read'],
+    tier: 'none',
+    mfa: false,
+    expiresAt: new Date(Date.now() + 60_000),
+  } as Principal);
+  return createEdgeContext({ secret: SECRET, serviceName: 'svc-notify' })({
+    headers: {
+      'x-intafaced-principal': raw,
+      'x-intafaced-principal-sig': signPrincipalHeader(raw, SECRET, 'DE'),
+      'x-intafaced-region': 'DE',
+    },
+    id: 'req-venue-deposit',
+  });
+}
 
 async function wired() {
   const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
   const bus = new MemoryEventBus('svc-trade');
   await subscribeNotificationEvents(bus, notify);
   const inboxOf = async (userId: string) => (await notify.list({ userId, limit: 20, unreadOnly: false })).items;
-  return { bus, inboxOf };
+  return { notify, bus, inboxOf };
 }
 
 const changed = (changeId: string, source: 'deposit' | 'transfer_in' | 'trade' | 'other', change: string) => ({
@@ -59,5 +84,16 @@ describe('venue deposit notice', () => {
     await bus.publish('venueBalanceChanged', changed('arrival:zero', 'deposit', '0.000'));
     await bus.publish('venueBalanceChanged', changed('arrival:neg', 'deposit', '-1'));
     expect(await inboxOf(PERSON)).toHaveLength(0);
+  });
+
+  // Catches: the futures account's dollars called "USDC-PERP", the exchange's inner name, in the message and in the values the app
+  // writes "25 USDC to your trading account" from (#16951).
+  it("names the futures account's dollars USDC in the message and in its values", async () => {
+    const { notify, bus } = await wired();
+    await bus.publish('venueBalanceChanged', { ...changed('arrival:futures', 'deposit', '25'), asset: 'USDC-PERP' });
+    const { items } = await createNotifyRouter(notify).createCaller(asPerson()).notify.list({ limit: 20 });
+    expect(items.map((one) => [one.title, one.body, one.params.asset])).toEqual([
+      ['Deposit credited', '25 USDC to your trading account.', 'USDC'],
+    ]);
   });
 });
