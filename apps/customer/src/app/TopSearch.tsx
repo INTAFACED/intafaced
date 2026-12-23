@@ -55,10 +55,13 @@ export function TopSearch({
   words,
   helpCap,
   desk,
+  keyless,
   onLoadFailed,
 }: {
   held: Held;
   desk?: boolean;
+  /** Draws no key of its own: another button on the page opens it. */
+  keyless?: boolean;
   words?: string;
   helpCap?: number | null;
   onLoadFailed?: () => void;
@@ -172,7 +175,7 @@ export function TopSearch({
 
   return (
     <>
-      {desk ? (
+      {keyless ? null : desk ? (
         <DeskSearchKey ref={triggerRef} words={words} expanded={open} onPress={() => openSearch()} />
       ) : (
         <div className="tb-search-host">

@@ -49,11 +49,13 @@ export const waitingOrder = (more: Partial<VenueOrder> & Pick<VenueOrder, 'symbo
   ...more,
 });
 
-export const stopOrder = (symbol: string, side: 'buy' | 'sell', price: string, remaining: string): VenueOrder =>
+/** A stop at the exchange: at the market unless `type` says limit. Size 0 is how the exchange writes one on the whole position. */
+export const stopOrder = (symbol: string, side: 'buy' | 'sell', price: string, remaining: string, type = 'market'): VenueOrder =>
   waitingOrder({
     symbol,
     side,
     remaining,
+    type,
     reduceOnly: true,
     trigger: { price, source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null },
   });

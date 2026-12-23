@@ -1,5 +1,5 @@
 {
-  "note": "TEST: eight accounts of the Hyperliquid test network, recorded 23 Dec 2026 and turned into what the app receives by the venue adapter. No address is kept. Every liquidationPrice is the one the exchange reported.",
+  "note": "TEST: eight accounts of the exchange's test network, recorded 23 Dec 2026 and turned into what the app receives by the venue adapter. No address is kept. Every liquidationPrice is the one the exchange reported.",
   "accounts": {
     "isolated": {
       "mode": "unified",

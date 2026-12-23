@@ -592,6 +592,7 @@ function SearchPanel({
 
   const [range, setRange] = useState<CardRange>('1D');
   const [pickedFor, setPickedFor] = useState<string | null>(null);
+  const [moreFor, setMoreFor] = useState<string | null>(null);
   const canBuySpot = desktop && fromVenue && signedIn && !hideBalances && Boolean(onBuy) && !isHiddenPath('/trade/buy');
   function type(text: string) {
     setQuery(text);
@@ -632,6 +633,8 @@ function SearchPanel({
         return void letWait(act.wait);
       case 'type':
         return type(act.text);
+      case 'more':
+        return setMoreFor(trimmed);
       case 'open':
         return openPath(act.href);
       case 'spot':
@@ -649,7 +652,7 @@ function SearchPanel({
     }
   }
   const goWord = (act: AnswerAct): string => {
-    if (act.do === 'type') return fc.t('Go on');
+    if (act.do === 'type' || act.do === 'more') return fc.t('Go on');
     if (act.do === 'open') return t('Open');
     if (act.do === 'spot') return fc.t('Go on');
     if (act.do === 'wait') return fc.t('Let it wait');
@@ -683,7 +686,7 @@ function SearchPanel({
   const answer = !ask
     ? null
     : ask.verb === 'risk'
-      ? answerRisk(ask, { window: world, ...risk, when: (at) => dates.stamp(at, timeZone), now, t: hurt.t })
+      ? answerRisk(ask, { window: world, ...risk, when: (at) => dates.stamp(at, timeZone), now, all: moreFor === trimmed, t: hurt.t })
       : answerAsk(ask, world);
   const cancelOf = (coin: string): RowAction[] => {
     const [cancel] = own.orders ? answerAsk({ verb: 'cancel', coin, side: null, unread: [] }, world).rows : [];

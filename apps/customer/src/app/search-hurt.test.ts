@@ -10,8 +10,8 @@ import { searchHurtCopy } from './search-hurt-copy';
 
 type Own = { orders?: readonly VenueOrder[] | null; protections?: OwnRisk['account']['protections'] } & Partial<OwnRisk>;
 
-function ask(name: Parameters<typeof hurtFixture>[0] | 'nothing', typed: string, over: Own & { hidden?: boolean } = {}) {
-  const { hidden = false, orders = [], protections = [], ...own } = over;
+function ask(name: Parameters<typeof hurtFixture>[0] | 'nothing', typed: string, over: Own & { hidden?: boolean; all?: boolean } = {}) {
+  const { hidden = false, all = false, orders = [], protections = [], ...own } = over;
   const base = hurtFixture(name === 'nothing' ? 'isolated' : name);
   const account = { ...base, orders, protections, positions: name === 'nothing' ? [] : base.positions };
   const markets = base.markets!.map(({ symbol }) => {
@@ -37,6 +37,7 @@ function ask(name: Parameters<typeof hurtFixture>[0] | 'nothing', typed: string,
     failed: false,
     when: (at) => at.slice(0, 16),
     now: Date.parse('2026-12-23T04:00:00Z'),
+    all,
     t: searchHurtCopy.forLocale('en').t,
   };
   return answerRisk(read, world);
@@ -51,23 +52,52 @@ describe('what can hurt me', () => {
       ['TSLA short is closest to liquidation', 'Stop at 392.60'],
       ['NVDA short has no stop', 'Stop at 219.01'],
       ['MSFT short has no stop', 'Stop at 534.30'],
-      ['4 more positions have no stop', 'See each one'],
-      ['No outside price from 2026-12-24T18:00 to 2026-12-28T01:05', 'See each one'],
-      ['If every price rises 5%', 'See each one'],
+      ['4 more positions have no stop you can count on', 'See each one'],
       ['If every price rises 10%', 'See each one'],
+      ['No outside price from 2026-12-24T18:00 to 2026-12-28T01:05', 'See each one'],
       ['If you go offline', 'See each one'],
+      ['If every price rises 5%', 'See each one'],
     ]);
-    expect(rows[0]!.hint).toContain('It shares its margin with 6 other positions, and they all go together.');
+    expect(rows[0]!.hint).toContain('6 other positions share its margin and go with it.');
     expect(asked(rows[0])).toEqual({ kind: 'stop', symbol: 'xyz:TSLA-PERP', side: 'short', price: '392.6' });
-    expect(rows.slice(5, 7).map((row) => row.value?.text)).toEqual(['−$392.34', '−$392.34']);
-    expect(asked(rows[6])).toBe('what if everything rises 10%');
+    expect(rows[4]!.value?.text).toBe('about −$392.34');
+    expect(asked(rows[4])).toBe('what if everything rises 10%');
+  });
+
+  it('at most eight lines, the rest behind More', () => {
+    const order = waitingOrder({ symbol: 'xyz:NVDA-PERP', side: 'sell', price: '220', remaining: '2' });
+    const { rows } = ask('sharedStocks', 'what can hurt me', { orders: [order] });
+    expect(rows).toHaveLength(8);
+    expect(rows.at(-1)).toMatchObject({ label: '2 more lines', act: { do: 'more' } });
+    expect(rows.find((row) => row.key === 'waiting')).toMatchObject({
+      label: 'A waiting order can still add to your positions',
+      hint: 'About $440.00 more: NVDA. Your stops may not cover that part.',
+      act: { do: 'desk', ask: { kind: 'cancel', ids: ['c1'] } },
+    });
+    expect(ask('sharedStocks', 'what can hurt me', { orders: [order], all: true }).rows).toHaveLength(9);
   });
 
   it('a stop that comes before the liquidation is said, and then the fix is a smaller position', () => {
-    const orders = [stopOrder('xyz:HOOD-PERP', 'buy', '89', '10')];
-    const [first] = ask('isolated', 'what can hurt me', { orders }).rows;
-    expect(first!.hint).toContain('Your stop at 89.00 comes first.');
-    expect(asked(first)).toEqual({ kind: 'close', symbol: 'xyz:HOOD-PERP', side: 'short', percent: 50 });
+    const orders = [stopOrder('xyz:HOOD-PERP', 'buy', '89', '0')];
+    const { rows, note } = ask('isolated', 'what can hurt me', { orders });
+    expect(rows[0]!.hint).toContain('Your stop at 89.000 comes first.');
+    expect(asked(rows[0])).toEqual({ kind: 'close', symbol: 'xyz:HOOD-PERP', side: 'short', percent: 50 });
+    expect(note).toContain('up to 10% past its price');
+  });
+
+  // Catches: "every position has a stop" beside a stop that sits behind the liquidation, or may never fill.
+  it('a stop that can’t help is said to be one, with a price that works beside it', () => {
+    const late = ask('isolated', 'no stop', { orders: [stopOrder('xyz:HOOD-PERP', 'buy', '92', '0.047')] });
+    expect(late.note).not.toContain('Every position has a stop');
+    expect(late.rows).toMatchObject([
+      {
+        label: 'HOOD short has a stop that comes too late',
+        hint: expect.stringContaining('Liquidation comes before your stop at 92.000.'),
+      },
+    ]);
+    expect(asked(late.rows[0])).toMatchObject({ kind: 'stop', symbol: 'xyz:HOOD-PERP', side: 'short' });
+    const limit = ask('isolated', 'no stop', { orders: [stopOrder('xyz:HOOD-PERP', 'buy', '89', '0.047', 'limit')] });
+    expect(limit.rows[0]!.label).toBe('HOOD short has a stop that may not fill');
   });
 
   it('no positions: one plain line and no rows', () => {
@@ -77,14 +107,21 @@ describe('what can hurt me', () => {
 
   it('stops that were not read are named as unknown, never as missing', () => {
     const { rows, note } = ask('isolated', 'what can hurt me', { orders: null, protections: null });
-    expect(note).toContain('which positions have none is not known');
+    expect(note).toContain('didn’t load, so what they would do is not known');
     expect(rows.some(({ label, hint }) => /no stop/.test(label + hint))).toBe(false);
   });
 
   it('a liquidation nobody can work out is said, not left out', () => {
     const { rows, note } = ask('contradicts', 'what can hurt me');
-    expect(note).toContain('Whether it would liquidate these is not known: GOLD short, PLTR long, TSLA short.');
+    expect(note).toContain('Whether a 10% move would liquidate these is not known: GOLD short, PLTR long, TSLA short.');
     expect(rows.find((row) => row.key === 'crash:10')!.hint).toBe('Whether it would liquidate anything is not known.');
+    // Catches: "stays open" on a row whose own liquidation price the move goes past.
+    const each = ask('contradicts', 'what if everything rises 90%').rows.map(({ label, hint }) => [label, hint]);
+    expect(Object.fromEntries(each)).toEqual({
+      'GOLD short': 'That is past its liquidation price, 8,171.52. Only the rest of your account could still hold it.',
+      'PLTR long': 'Whether the exchange would liquidate it is not known.',
+      'TSLA short': 'Whether the exchange would liquidate it is not known.',
+    });
   });
 
   it('hidden balances stay hidden', () => {
@@ -101,9 +138,9 @@ describe('what can hurt me', () => {
 it('a move names what it closes, and what it costs', () => {
   const orders = [stopOrder('xyz:NVDA-PERP', 'buy', '220', '100')];
   const { rows, note } = ask('sharedStocks', 'what if nvda rises 4%', { orders });
-  expect(note).toMatch(/^If NVDA rises 4%: −\$\d/);
-  expect(rows.map(({ label, hint }) => [label, hint])).toEqual([['NVDA short', 'Your stop at 220.00 closes it.']]);
-  expect(ask('sharedStocks', 'what if nvda goes to 100').note).toMatch(/^If NVDA goes to 100.00: \+\$/);
+  expect(note).toMatch(/^If NVDA rises 4%: about −\$\d/);
+  expect(rows.map(({ label, hint }) => [label, hint])).toEqual([['NVDA short', 'Your stop closes it at about 220.000.']]);
+  expect(ask('sharedStocks', 'what if nvda goes to 100').note).toMatch(/^If NVDA goes to 100.00: about \+\$/);
   expect(ask('sharedStocks', 'what if doge falls 5%')).toMatchObject({ rows: [], note: 'You have no open position in DOGE.' });
   expect(ask('sharedStocks', 'what if pancakes falls 5%').rows.map((row) => row.tag)).toEqual(['Try', 'Try']);
 });
@@ -122,7 +159,7 @@ it('going offline: what waits at the exchange, what needs our server, and what a
   const { rows } = ask('mixed', 'what if i go offline', { orders, protections, cancelsAt: '2026-12-23T09:00:00Z' });
   const said = Object.fromEntries(rows.map((row) => [row.label, row.hint]));
   expect(said['Auto-cancel is on']).toContain('your stops too');
-  expect(said['CRCL short: stop at 95.00']).toContain('Waits at the exchange');
+  expect(said['CRCL short: stop at 95.000']).toContain('Waits at the exchange');
   expect(said['ETH short: stop at 1,900.00']).toContain('only works while our server follows the price');
   expect(said['GOLD short has no stop']).toContain('Nothing closes it while you are away');
 });

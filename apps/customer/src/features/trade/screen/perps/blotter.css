@@ -18,6 +18,10 @@
 .pd-blotter .lt-table tbody td {
   border-block-end: 0;
 }
+:root .pd-panel-head [data-testid='perps-what-can-hurt-me'] {
+  margin-inline-end: 0.5rem;
+  white-space: nowrap;
+}
 .pd-blotter .lt-sort-mark {
   display: inline-flex;
   font-size: inherit;

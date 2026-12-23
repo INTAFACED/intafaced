@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SCALE, dec } from '../../../data/decimal';
 import type { VenuePosition } from '../venue-api';
 import { followedStop, hurtFixture as account, stopOrder, waitingOrder } from './__fixtures__/hurt-fixture';
-import { firstOut, moveBy, percentMove, stopToOffer, weekendOf, type HurtAccount } from './hurt';
+import { addingOrders, coverOf, firstOut, moveBy, percentMove, stopToOffer, weekendOf, type HurtAccount } from './hurt';
 
 /** The one market moves this share of the way to the liquidation price the exchange reports; 1004 is just past it. */
 const toward = (position: VenuePosition, permille: bigint) => (symbol: string) => {
@@ -26,7 +26,7 @@ const btc = (more: Partial<VenuePosition> = {}): VenuePosition => ({
   liquidationPrice: { known: true, value: '91' },
   ...more,
 });
-const stopAt = (price: string, remaining = '1') => stopOrder('BTC-PERP', 'sell', price, remaining);
+const stopAt = (price: string, remaining = '1', type?: string) => stopOrder('BTC-PERP', 'sell', price, remaining, type);
 const falls = (percent: string) => (_symbol: string) => percentMove(percent, true);
 const one = (position: VenuePosition, more: Partial<HurtAccount> = {}): HurtAccount => ({
   positions: [position],
@@ -101,9 +101,21 @@ describe('what a move costs', () => {
     expect([change, closes]).toMatchObject(['-3', [{ by: 'stop', whole: false }]]);
   });
 
-  it('a stop only our server follows counts, and says so by where it waits', () => {
+  it('a stop that may not fill is not counted on, and is named: a limit stop, and one only our server follows', () => {
+    const held = btc();
     const protections = [followedStop({ symbol: 'BTC-PERP', side: 'sell', quantity: '1', triggerPrice: '96', currentTrigger: '97' })];
-    expect(moveBy(one(btc(), { protections }), falls('5')).change).toBe('-3');
+    expect(moveBy(one(held, { protections }), falls('5'))).toMatchObject({ change: '-5', closes: [], passed: [held] });
+    expect(moveBy(one(held, { orders: [stopAt('97', '1', 'limit')] }), falls('5'))).toMatchObject({ change: '-5', passed: [held] });
+  });
+
+  it('a stop on the whole position, which the exchange writes with size 0, closes all of it', () => {
+    const { change, closes } = moveBy(one(btc(), { orders: [stopAt('97', '0')] }), falls('5'));
+    expect([change, closes]).toMatchObject(['-3', [{ by: 'stop', whole: true }]]);
+  });
+
+  it('a stop where nobody says when the position is liquidated: named as unknown, not as closed in time', () => {
+    const held = btc({ liquidationPrice: { known: false } });
+    expect(moveBy(one(held, { orders: [stopAt('97')] }), falls('5')).unknown).toEqual([held]);
   });
 
   it('a shared margin that runs out costs all it holds, not more', () => {
@@ -122,6 +134,56 @@ describe('what a move costs', () => {
     expect([change, reached]).toEqual(['-5', [order]]);
     expect(moveBy(one(btc(), { orders: [order] }), falls('1')).reached).toEqual([]);
   });
+});
+
+// Catches: a calm answer beside a stop that can't help. Every one of these is a valid order, so nothing else would notice.
+describe('which stops count', () => {
+  const cover = (orders: ReturnType<typeof stopAt>[], more: Partial<HurtAccount> = {}, held = btc()) =>
+    coverOf(held, { ...one(held), orders, ...more });
+  const unread = { liquidationPrice: { known: false } } as const;
+  it.each([
+    ['the whole of it, before the liquidation', cover([stopAt('95')]), { kind: 'whole', price: '95', not: null }],
+    ['size 0 is the whole position', cover([stopAt('95', '0')]), { kind: 'whole', covers: '1' }],
+    ['two that make up the whole', cover([stopAt('95', '0.4'), stopAt('93', '0.6')]), { kind: 'whole', price: '95' }],
+    ['only a part', cover([stopAt('95', '0.4')]), { kind: 'part', covers: '0.4' }],
+    [
+      'a part, and the rest too late',
+      cover([stopAt('95', '0.4'), stopAt('90', '0.6')]),
+      { kind: 'part', not: { price: '90', worth: 'late' } },
+    ],
+    ['behind the liquidation', cover([stopAt('90')]), { kind: 'none', not: { price: '90', worth: 'late' } }],
+    ['at the liquidation price itself', cover([stopAt('91')]), { kind: 'none', not: { worth: 'late' } }],
+    ['a limit stop', cover([stopAt('95', '1', 'limit')]), { kind: 'none', not: { worth: 'limit' } }],
+    ['nobody says where the liquidation is', cover([stopAt('95')], {}, btc(unread)), { kind: 'none', not: { worth: 'unsure' } }],
+    ['never liquidated', cover([stopAt('95')], {}, btc({ liquidationPrice: { known: false, none: true } })), { kind: 'whole' }],
+    ['stops not read', cover([], { orders: null }), { kind: 'unread' }],
+  ])('%s', (_name, got, meant) => expect(got).toMatchObject(meant));
+
+  it('a target, and a stop our server follows, are no protection', () => {
+    const target = { ...stopAt('110'), trigger: { ...stopAt('110').trigger!, role: 'take_profit' } };
+    expect(cover([target])).toMatchObject({ kind: 'none', not: null });
+    const protections = [followedStop({ symbol: 'BTC-PERP', side: 'sell', quantity: '1', triggerPrice: '95' })];
+    expect(cover([], { protections })).toMatchObject({ kind: 'none', not: { price: '95', worth: 'server' } });
+  });
+
+  it('a short: a stop above the liquidation price is the late one', () => {
+    const short = btc({ side: 'short', liquidationPrice: { known: true, value: '110' } });
+    const at = (price: string) => cover([stopOrder('BTC-PERP', 'buy', price, '1')], {}, short).kind;
+    expect([at('105'), at('111')]).toEqual(['whole', 'none']);
+  });
+});
+
+it('a waiting order adds when it opens, grows or turns a position; one that closes, a stop and spot don’t', () => {
+  const order = (more: Partial<Parameters<typeof waitingOrder>[0]>) =>
+    waitingOrder({ symbol: 'BTC-PERP', side: 'buy', price: '98', ...more });
+  const adding = [
+    order({}),
+    order({ symbol: 'ETH-PERP', side: 'sell', price: '10', remaining: '2' }),
+    order({ side: 'sell', price: '105', remaining: '3' }),
+  ];
+  const not = [order({ side: 'sell', price: '105' }), stopAt('95'), order({ symbol: 'BTC/USDC' }), order({ status: 'cancelled' })];
+  const { orders, worth } = addingOrders(one(btc(), { orders: [...adding, ...not] }));
+  expect([orders, worth]).toEqual([adding, '433']);
 });
 
 it('the time without an outside price: every stock held and every order waiting in one, and no coin', () => {

@@ -3,15 +3,18 @@ import { dec, ratio, sub, ZERO, type Scaled } from '../data/decimal';
 import { num } from '../data/figures';
 import { marketName } from '../data/market-name';
 import {
+  addingOrders,
+  coverOf,
   exitsOf,
   firstOut,
   isLive,
+  liquidationDistance,
   moveBy,
   percentCosts,
   percentMove,
-  stopOf,
   stopToOffer,
   weekendOf,
+  type Cover,
   type HurtMarket,
   type LongClose,
   type MoveResult,
@@ -29,6 +32,8 @@ export interface RiskWorld {
   readonly failed: boolean;
   readonly when: (at: string) => string;
   readonly now: number;
+  /** Somebody asked for the lines behind "More" too. */
+  readonly all: boolean;
   readonly t: HurtCopy;
 }
 interface World extends RiskWorld {
@@ -38,8 +43,9 @@ type Fix = Pick<AnswerRow, 'tag' | 'act'>;
 
 const HIDDEN = '••••';
 const STOPS_SHOWN = 2;
-const NAMES_SHOWN = 4;
-const CRASHES = ['5', '10'] as const;
+const NAMES_SHOWN = 3;
+/** Five seconds of reading. The lines stand worst first, so what waits behind "More" is what costs the least. */
+const ROWS_MOST = 8;
 const GROUP_WORDS = { all: 'All', stocks: 'Stocks', crypto: 'Crypto' } as const;
 
 const say = (note: string, rows: AnswerRow[] = []): Answer => ({ rows, note, choose: false });
@@ -55,7 +61,17 @@ export function answerRisk(ask: RiskAsk, world: RiskWorld): Answer {
   if (!window.account.connected) return say(t('No wallet'));
   if (!own) return say(t(failed ? 'Failed' : 'Reading'));
   const answer = answerOwn(ask, { ...world, own });
-  return { ...answer, note: sentence(answer.note, own.reading && t('Reading more')), choose: answer.rows.length > 0 };
+  const behind = world.all || answer.rows.length <= ROWS_MOST ? 0 : answer.rows.length - ROWS_MOST + 1;
+  const more: AnswerRow = {
+    key: 'more',
+    label: t('More', { count: behind }),
+    hint: '',
+    icon: 'layers',
+    tag: t('Show them'),
+    act: { do: 'more' },
+  };
+  const rows = behind ? [...answer.rows.slice(0, ROWS_MOST - 1), more] : answer.rows;
+  return { ...answer, rows, note: sentence(answer.note, own.reading && t('Reading more')), choose: answer.rows.length > 0 };
 }
 
 function answerOwn(ask: RiskAsk, world: World): Answer {
@@ -95,6 +111,14 @@ const nameOf = (world: RiskWorld, position: VenuePosition) => `${coinOf(world, p
 const money = ({ window }: RiskWorld, value: string | null) => (window.account.hidden ? HIDDEN : num.money(value));
 const changeOf = ({ window }: RiskWorld, value: string): NonNullable<AnswerRow['value']> =>
   window.account.hidden ? { text: HIDDEN, trend: 'flat' } : { text: num.moneyChange(value), trend: num.trend(value) };
+/** What a move would do, with "about" in front: a stop or a liquidation fills where it can, not where it was set. */
+const aboutOf = (world: RiskWorld, value: string): NonNullable<AnswerRow['value']> => {
+  const { text, trend } = changeOf(world, value);
+  return { text: world.window.account.hidden ? text : world.t('About', { money: text }), trend };
+};
+/** A price as the position's own row on the desk writes it. */
+const priceOf = ({ own }: World, symbol: string, value: string) =>
+  num.marketPrice({ tickSize: own.account.markets?.find((m) => m.symbol === symbol)?.tickSize ?? null }, value);
 
 function namesOf(names: readonly string[], t: HurtCopy): string {
   const each = [...new Set(names)];
@@ -134,59 +158,104 @@ function smallerFix(world: World, position: VenuePosition): Fix {
   return act ? { tag: t(half ? 'Close half' : 'Close all'), act } : { tag: t('Open'), act: openAct(world, position.symbol) };
 }
 
-const stopState = ({ own }: World, position: VenuePosition) =>
-  stopOf(position, { protections: own.account.protections, fills: own.fills, resting: own.account.orders });
+const coverFor = ({ own }: World, position: VenuePosition): Cover => coverOf(position, own.account, own.fills);
 
-const isBare = (world: World, position: VenuePosition) => ['none', 'lost'].includes(stopState(world, position).kind);
+/** A stop that counts for the whole position is there, or it didn't load, and then it isn't called missing. */
+const isCovered = ({ kind }: Cover) => kind === 'whole' || kind === 'unread';
 
-/** A stop where there is none, and a smaller position where there is one. */
+/** A stop where none counts for the whole of it, and a smaller position where one does. */
 const fixOf = (world: World, position: VenuePosition): Fix =>
-  isBare(world, position) && !isPast(position) ? stopFix(world, position) : smallerFix(world, position);
+  isCovered(coverFor(world, position)) || isPast(position) ? smallerFix(world, position) : stopFix(world, position);
 
 const isPast = (position: VenuePosition) =>
   position.liquidationPrice.known && !isBefore(position, dec(position.liquidationPrice.value) ?? ZERO, priceNow(position));
 
-// Which positions have no stop.
+// Which positions have no stop that counts, and why the one they have doesn't.
 
-const costsWords = (world: World, position: VenuePosition) =>
-  world.t(position.side === 'long' ? 'Costs down' : 'Costs up', { money: money(world, percentCosts(position)) });
+const WORTH_LABEL = { late: 'Late stop', limit: 'Limit stop', server: 'Server stop', unsure: 'Unsure stop' } as const;
+const WORTH_SAYS = { late: 'Late says', limit: 'Limit says', server: 'Server says', unsure: 'Unsure says' } as const;
+
+function coverWords(world: World, position: VenuePosition, cover = coverFor(world, position)): string | null {
+  const { t, window } = world;
+  if (cover.kind === 'whole' && cover.price !== null) return t('Stop first', { price: priceOf(world, position.symbol, cover.price) });
+  const why = cover.not && t(WORTH_SAYS[cover.not.worth], { price: priceOf(world, position.symbol, cover.not.price) });
+  if (cover.kind !== 'part') return why;
+  return sentence(
+    window.account.hidden ? t('Part hidden') : t('Part covers', { covers: num.exact(cover.covers), of: num.exact(position.size) }),
+    why,
+  );
+}
+
+function costsWords(world: World, position: VenuePosition): string {
+  const { t } = world;
+  const { liquidationPrice: end } = position;
+  const ends = end.known && !isPast(position);
+  return t(`Costs ${position.side === 'long' ? 'down' : 'up'}${ends ? ' until' : ''}`, {
+    money: money(world, percentCosts(position)),
+    price: ends ? priceOf(world, position.symbol, end.value) : '',
+  });
+}
 
 function bareRow(world: World, position: VenuePosition): AnswerRow {
-  const { t, window } = world;
-  const stop = stopState(world, position);
-  const part = stop.kind === 'set' ? stop.part : null;
-  const { liquidationPrice: end } = position;
+  const { t } = world;
+  const cover = coverFor(world, position);
+  const label =
+    cover.kind === 'part' ? 'Part stop' : cover.not ? WORTH_LABEL[cover.not.worth] : cover.kind === 'lost' ? 'Lost stop' : 'No stop';
   return {
     key: `bare:${position.symbol}:${position.side}`,
-    label: t(part ? 'Part stop' : stop.kind === 'lost' ? 'Lost stop' : 'No stop', named(world, position)),
-    hint: sentence(
-      part && !window.account.hidden && t('Part covers', { covers: num.exact(part.covers), of: num.exact(part.of) }),
-      costsWords(world, position),
-      !part && end.known && !isPast(position) && t('Ends at', { price: num.price(end.value) }),
-    ),
+    label: t(label, named(world, position)),
+    hint: sentence(coverWords(world, position, cover), costsWords(world, position)),
     icon: 'shield',
-    ...(isPast(position) ? smallerFix(world, position) : stopFix(world, position)),
+    ...fixOf(world, position),
   };
 }
 
 function withoutStop(world: World): VenuePosition[] {
   const costs = (position: VenuePosition) => dec(percentCosts(position)) ?? ZERO;
   return world.own.account.positions
-    .filter((position) => {
-      const stop = stopState(world, position);
-      return stop.kind === 'none' || stop.kind === 'lost' || (stop.kind === 'set' && stop.part !== null);
-    })
+    .filter((position) => !isCovered(coverFor(world, position)))
     .sort((a, b) => (costs(b) > costs(a) ? 1 : costs(b) < costs(a) ? -1 : 0));
 }
 
-const stopsUnread = (world: World) =>
-  !world.own.reading && world.own.account.positions.some((position) => stopState(world, position).kind === 'unread');
+const stopsUnread = ({ own }: World) => !own.reading && (own.account.orders === null || own.account.protections === null);
 const stopsNote = (world: World, bare: readonly VenuePosition[]) =>
   stopsUnread(world) ? world.t('Stops unread') : !bare.length && !world.own.reading && world.t('All have stops');
+const slipNote = (world: World) =>
+  world.own.account.positions.some((position) => coverFor(world, position).price !== null) && world.t('Slip');
 
 function stops(world: World): Answer {
   const bare = withoutStop(world);
-  return { rows: bare.map((position) => bareRow(world, position)), note: sentence(stopsNote(world, bare)), choose: true };
+  return {
+    rows: bare.map((position) => bareRow(world, position)),
+    note: sentence(stopsNote(world, bare), slipNote(world)),
+    choose: true,
+  };
+}
+
+/** Orders that wait and would still open or add to a position: what an account can lose grows when they fill. */
+function waitingRow(world: World): AnswerRow[] {
+  const { t, own, window } = world;
+  const { orders, worth } = addingOrders(own.account);
+  const [first] = orders;
+  if (!first) return [];
+  const ids = orders.flatMap((order) => order.venueClientOrderId ?? []);
+  const desk = listed(world, first.symbol)?.desk;
+  const coins = new Set(orders.map((order) => coinOf(world, order.symbol)));
+  const name = coins.size === 1 ? [...coins][0]! : window.t('All orders');
+  return [
+    {
+      key: 'waiting',
+      label: t('Orders add', { count: orders.length }),
+      hint: sentence(
+        worth === null ? t('Orders worth unknown') : t('Orders worth', { money: money(world, worth), names: namesOf([...coins], t) }),
+        t('Orders uncovered'),
+      ),
+      icon: 'clock',
+      ...(desk && ids.length === orders.length
+        ? { tag: t('Cancel them', { count: ids.length }), act: { do: 'desk', desk, ask: { kind: 'cancel', name, ids } } }
+        : { tag: t('Open'), act: openAct(world, first.symbol) }),
+    },
+  ];
 }
 
 // The whole answer: a line for each thing that could cost the most, worst first.
@@ -198,7 +267,7 @@ function everything(world: World): Answer {
   const others = bare.filter((position) => position !== first.position);
   const shown = others.length > STOPS_SHOWN + 1 ? others.slice(0, STOPS_SHOWN) : others;
   const more = others.slice(shown.length);
-  const crashes = CRASHES.map((percent) => crashRow(world, percent));
+  const [five, ten] = [crashRow(world, '5'), crashRow(world, '10')];
   return {
     rows: [
       ...first.rows,
@@ -207,7 +276,7 @@ function everything(world: World): Answer {
         ? [
             {
               key: 'bare:more',
-              label: t(more.every((position) => isBare(world, position)) ? 'More without' : 'More partly', { count: more.length }),
+              label: t('More bare', { count: more.length }),
               hint: '',
               icon: 'shield' as const,
               tag: t('See each'),
@@ -215,16 +284,20 @@ function everything(world: World): Answer {
             },
           ]
         : []),
+      ...waitingRow(world),
+      ten.row,
       ...weekendRow(world),
-      ...crashes.map((one) => one.row),
       offlineRow(world),
+      five.row,
     ],
     note: sentence(
-      t('All source'),
       stopsNote(world, bare),
+      slipNote(world),
       first.note,
-      crashes.some((one) => one.liquidates) && t('All it holds'),
-      unknownNote(world, crashes.at(-1)!.result),
+      ten.liquidates && t('All it holds'),
+      unknownNote(world, ten.result, '10%'),
+      passedNote(world, ten.result),
+      t('All source'),
     ),
     choose: true,
   };
@@ -243,11 +316,9 @@ function firstRow(world: World): { position: VenuePosition | null; rows: AnswerR
     });
   if (!first) return { position: null, rows: [], note: sentence(unread || t('None liquidated')) };
   const { position, at, away, together } = first;
-  const price = num.price(at);
-  const end = dec(at) ?? ZERO;
-  const stop = stopState(world, position);
-  const before = stop.kind === 'set' && stop.part === null && isBefore(position, end, dec(stop.price) ?? end) ? stop.price : null;
+  const price = priceOf(world, position.symbol, at);
   const others = (together?.length ?? 1) - 1;
+  const cover = coverFor(world, position);
   return {
     position,
     rows: [
@@ -257,10 +328,7 @@ function firstRow(world: World): { position: VenuePosition | null; rows: AnswerR
         hint: sentence(
           isPast(position) ? t('Past it', { price }) : t('First at', { price, away: num.share(away) }),
           others > 0 && t('Together', { count: others }),
-          before && t('Stop before', { price: num.price(before) }),
-          stop.kind === 'set' && stop.part !== null && t('Part stop', named(world, position)) + '.',
-          isBare(world, position) && t('It has none'),
-          (isBare(world, position) || (stop.kind === 'set' && stop.part !== null)) && costsWords(world, position),
+          coverWords(world, position, cover) ?? (!isCovered(cover) && t(cover.kind === 'lost' ? 'It lost it' : 'It has none')),
         ),
         icon: 'pulse',
         ...fixOf(world, position),
@@ -307,7 +375,7 @@ function weekend(world: World): Answer {
   const from = (close: LongClose) => !shared && `${closeWords(world, close)}.`;
   const held = positions.map(({ position, close, inside }): AnswerRow => {
     const band = `${num.exact(String(close.bandBps / 100))}%`;
-    const stop = stopState(world, position);
+    const { price: stop } = coverFor(world, position);
     return {
       key: `weekend:${position.symbol}:${position.side}`,
       label: nameOf(world, position),
@@ -318,8 +386,10 @@ function weekend(world: World): Answer {
           : close.bandMoves === 1
             ? t('Band once', { band })
             : t('Band more', { band, count: close.bandMoves }),
-        inside && position.liquidationPrice.known && t('Liquidation near', { price: num.price(position.liquidationPrice.value) }),
-        stop.kind === 'set' && t('Stop can fill', { price: num.price(stop.price) }),
+        inside &&
+          position.liquidationPrice.known &&
+          t('Liquidation near', { price: priceOf(world, position.symbol, position.liquidationPrice.value) }),
+        stop !== null && t('Stop can fill', { price: priceOf(world, position.symbol, stop) }),
       ),
       icon: 'clock',
       ...fixOf(world, position),
@@ -354,11 +424,21 @@ function weekend(world: World): Answer {
 
 // A move of the price.
 
-const unknownNote = (world: World, { unknown }: MoveResult) =>
+const unknownNote = (world: World, { unknown }: MoveResult, percent: string | null = null) =>
   unknown.length > 0 &&
-  world.t('May liquidate', {
+  world.t(percent ? 'May liquidate by' : 'May liquidate', {
+    percent: percent ?? '',
     names: namesOf(
       unknown.map((one) => nameOf(world, one)),
+      world.t,
+    ),
+  });
+
+const passedNote = (world: World, { passed }: MoveResult) =>
+  passed.length > 0 &&
+  world.t('Not counted on', {
+    names: namesOf(
+      passed.map((one) => nameOf(world, one)),
       world.t,
     ),
   });
@@ -389,7 +469,7 @@ function crashRow(world: World, percent: string): { row: AnswerRow; result: Move
       label: t(worst.falls ? 'All falls' : 'All rises', { percent: `${percent}%` }),
       hint: closesWords(world, worst),
       icon: 'chart',
-      value: changeOf(world, worst.change),
+      value: aboutOf(world, worst.change),
       tag: t('See each'),
       act: { do: 'type', text: `what if everything ${worst.falls ? 'falls' : 'rises'} ${percent}%` },
     },
@@ -433,30 +513,49 @@ function moved(ask: MoveAsk, world: World): Answer {
     .map(({ position, change }): AnswerRow => {
       const closes = result.closes.filter((one) => one.position === position);
       const hurts = change === null || (dec(change) ?? ZERO) < ZERO;
+      const unsure = result.unknown.includes(position);
       return {
         key: `move:${position.symbol}:${position.side}`,
         label: nameOf(world, position),
-        hint: sentence(...closes.map((one) => closingWords(one, t)), !closes.length && hurts && t('Stays open')),
+        hint: sentence(
+          ...closes.map((one) => closingWords(world, one)),
+          unsure && moves(position.symbol) ? unsureWords(world, position, by) : unsure && t('Ends unknown'),
+          !unsure && !closes.length && hurts && t('Stays open'),
+        ),
         icon: 'pulse',
-        ...(change === null ? {} : { value: changeOf(world, change) }),
+        ...(change === null ? {} : { value: aboutOf(world, change) }),
         ...(hurts ? fixOf(world, position) : { tag: t('Open'), act: openAct(world, position.symbol) }),
       };
     });
   return {
     rows,
     note: sentence(
-      t('Move total', { what, money: changeOf(world, result.change).text }),
+      t('Move total', { what, money: aboutOf(world, result.change).text }),
       result.closes.some((one) => one.by === 'liquidation') && t('All it holds'),
       unknownNote(world, result),
+      passedNote(world, result),
       result.reached.length > 0 && t('Orders on the way', { count: result.reached.length }),
+      result.closes.some((one) => one.by === 'stop') && t('Slip'),
     ),
     choose: true,
   };
 }
 
-function closingWords({ by, at, whole }: MoveResult['closes'][number], t: HurtCopy): string {
-  if (by === 'liquidation') return at === null ? t('Liquidated together') : t('Liquidated at', { price: num.price(at) });
-  const price = num.price(at);
+/** The exchange's figures don't say whether the account would hold. What is known is still said: this move passes the price it names. */
+function unsureWords(world: World, position: VenuePosition, by: Scaled): string {
+  const { t } = world;
+  const { liquidationPrice: end } = position;
+  const away = dec(liquidationDistance(position));
+  const against = position.side === 'long' ? -by : by;
+  return end.known && away !== null && against >= away
+    ? t('Goes past it', { price: priceOf(world, position.symbol, end.value) })
+    : t('Ends unknown');
+}
+
+function closingWords(world: World, { position, by, at, whole }: MoveResult['closes'][number]): string {
+  const { t } = world;
+  const price = at === null ? '' : priceOf(world, position.symbol, at);
+  if (by === 'liquidation') return at === null ? t('Liquidated together') : t('Liquidated at', { price });
   return by === 'stop'
     ? t(whole ? 'Stop closes' : 'Stop closes part', { price })
     : t(whole ? 'Target closes' : 'Target closes part', { price });
@@ -469,17 +568,20 @@ const stopsOf = ({ own }: World, position: VenuePosition) => exitsOf(position, o
 function offlineRow(world: World): AnswerRow {
   const { t, own, when } = world;
   const every = own.account.positions.flatMap((position) => stopsOf(world, position));
-  const at = (where: 'exchange' | 'server') => every.filter((one) => one.at === where).length;
-  const bare = own.account.positions.filter((position) => isBare(world, position)).length;
+  const at = (worth: 'counts' | 'server') => every.filter((one) => one.worth === worth).length;
+  const bare = own.account.positions.filter(
+    (position) =>
+      ['none', 'lost'].includes(coverFor(world, position).kind) && !stopsOf(world, position).some((one) => one.worth === 'server'),
+  ).length;
   return {
     key: 'offline',
     label: t('Offline'),
     hint: sentence(
-      at('exchange') > 0 && t('At exchange', { count: at('exchange') }),
-      at('exchange') > 0 && Boolean(own.cancelsAt) && t('Cancel at', { time: when(own.cancelsAt!) }),
+      at('counts') > 0 && t('At exchange', { count: at('counts') }),
+      at('counts') > 0 && Boolean(own.cancelsAt) && t('Cancel at', { time: when(own.cancelsAt!) }),
       at('server') > 0 && t('On server', { count: at('server') }),
       bare > 0 && t('Without stop', { count: bare }),
-      stopsUnread(world) && t('Stops unread'),
+      stopsUnread(world) && t('Stops unread short'),
     ),
     icon: 'layers',
     tag: t('See each'),
@@ -508,20 +610,35 @@ function offline(world: World): Answer {
       : [];
   const held = positions.flatMap((position): AnswerRow[] => {
     const { liquidationPrice: end } = position;
-    if (isBare(world, position))
-      return [
-        {
-          ...bareRow(world, position),
-          hint: end.known && !isPast(position) ? t('Bare offline', { price: num.price(end.value) }) : t('Bare offline open'),
-        },
-      ];
-    return stopsOf(world, position).map((stop): AnswerRow => ({
-      key: `stop:${position.symbol}:${position.side}:${stop.price}:${stop.at}`,
-      label: t('Stop of', { ...named(world, position), price: num.price(stop.price) }),
-      hint: t(stop.at === 'server' ? 'Server follows' : 'Exchange keeps'),
-      icon: 'shield',
-      ...(stop.at === 'server' ? stopFix(world, position, stop.price) : { tag: t('Open'), act: openAct(world, position.symbol) }),
-    }));
+    const own = stopsOf(world, position);
+    if (!own.length)
+      return isCovered(coverFor(world, position))
+        ? []
+        : [
+            {
+              ...bareRow(world, position),
+              hint:
+                end.known && !isPast(position)
+                  ? t('Bare offline', { price: priceOf(world, position.symbol, end.value) })
+                  : t('Bare offline open'),
+            },
+          ];
+    return own.map((stop): AnswerRow => {
+      const price = priceOf(world, position.symbol, stop.price);
+      const { worth } = stop;
+      return {
+        key: `stop:${position.symbol}:${position.side}:${stop.price}:${worth}`,
+        label: t('Stop of', { ...named(world, position), price }),
+        hint:
+          worth === 'server' ? t('Server follows') : sentence(t('Exchange keeps'), worth !== 'counts' && t(WORTH_SAYS[worth], { price })),
+        icon: 'shield',
+        ...(worth === 'server'
+          ? stopFix(world, position, stop.price)
+          : worth === 'counts'
+            ? { tag: t('Open'), act: openAct(world, position.symbol) }
+            : fixOf(world, position)),
+      };
+    });
   });
   const onSpot = spot.map((one): AnswerRow => ({
     key: `spot:${one.id}`,

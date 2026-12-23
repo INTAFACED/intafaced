@@ -1,8 +1,9 @@
 import { liquidationPriceOf, maintenanceMarginOf, type DeductedMarginTier } from '@intafaced/venue-contracts';
 import { SCALE, ZERO, add, dec, ratio, str, sub, times, type Scaled } from '../../../data/decimal';
-import type { ProtectionView, VenueAccountMode, VenueMarket, VenueOrder, VenuePosition } from '../venue-api';
+import type { ProtectionView, VenueAccountMode, VenueFill, VenueMarket, VenueOrder, VenuePosition } from '../venue-api';
 import { restingExits, samePrice } from '../screen/futures/exit-figures';
 import { liquidationDistance } from '../screen/futures/position-urgency';
+import { lostStop } from '../screen/futures/lost-stop';
 
 /**
  * What could cost an account the most, worked out from what the exchange says about it and nothing else. A figure that can't be
@@ -188,36 +189,127 @@ export function firstOut(account: HurtAccount): { first: FirstOut | null; unknow
   return { first, unknown: account.positions.filter(({ liquidationPrice }) => !liquidationPrice.known && !liquidationPrice.none) };
 }
 
-// A move of the price: what it costs, and what it closes on the way.
+// What closes a position before the exchange does, and what only looks like it.
+
+/**
+ * What a stop is worth when the price falls fast. Only `counts` protects: it closes at the market, lives at the exchange, and its price
+ * comes before the liquidation. `unsure`: the exchange doesn't say where the liquidation is, so nobody can tell which comes first.
+ */
+export type StopWorth = 'counts' | 'late' | 'limit' | 'server' | 'unsure';
 
 export interface Exit {
   readonly price: string;
   readonly size: string;
   readonly by: 'stop' | 'target';
-  /** Where it waits: at the exchange, or on our server, which has to follow the price itself. */
-  readonly at: 'exchange' | 'server';
+  readonly worth: StopWorth;
+}
+
+const isLimit = (type: string): boolean => /limit/i.test(type);
+
+function comesBefore(position: VenuePosition, price: string): StopWorth {
+  const { liquidationPrice: end } = position;
+  if (!end.known) return end.none ? 'counts' : 'unsure';
+  const [stop, out] = [dec(price), dec(end.value)];
+  if (stop === null || out === null) return 'unsure';
+  return (position.side === 'long' ? stop > out : stop < out) ? 'counts' : 'late';
 }
 
 export function exitsOf(position: VenuePosition, { orders, protections }: Pick<HurtAccount, 'orders' | 'protections'>): Exit[] {
   const closing = position.side === 'long' ? 'sell' : 'buy';
+  // The exchange writes a stop on the whole position, whatever its size becomes, with size 0.
+  const sizeOf = (size: string) => ((dec(size) ?? ZERO) > ZERO ? size : position.size);
   const resting = (['stop_loss', 'take_profit'] as const).flatMap((role) =>
     restingExits(position, orders ?? [], role).map((order): Exit => ({
       price: order.trigger!.price,
-      size: order.remaining,
+      size: sizeOf(order.remaining),
       by: role === 'stop_loss' ? 'stop' : 'target',
-      at: 'exchange',
+      worth: isLimit(order.type) ? 'limit' : comesBefore(position, order.trigger!.price),
     })),
   );
   const followed = (protections ?? []).flatMap((one): Exit[] => {
     const price = one.currentTrigger ?? one.triggerPrice;
     const mine = one.symbol === position.symbol && one.side === closing && one.restsOn === 'engine' && one.status === 'armed';
-    return mine && price !== null ? [{ price, size: one.quantity, by: one.role === 'stop_loss' ? 'stop' : 'target', at: 'server' }] : [];
+    return mine && price !== null
+      ? [{ price, size: sizeOf(one.quantity), by: one.role === 'stop_loss' ? 'stop' : 'target', worth: 'server' }]
+      : [];
   });
   return [
     ...resting,
     ...followed.filter((one) => !resting.some((other) => samePrice(other.price, one.price) && samePrice(other.size, one.size))),
   ];
 }
+
+export interface Cover {
+  /** How much of the position a stop that counts would close. `unread`: the stops themselves didn't load. */
+  readonly kind: 'whole' | 'part' | 'none' | 'lost' | 'unread';
+  readonly covers: string;
+  /** The stop that counts and is met first. */
+  readonly price: string | null;
+  /** The nearest stop that doesn't count, and why. */
+  readonly not: { readonly price: string; readonly worth: Exclude<StopWorth, 'counts'> } | null;
+}
+
+export function coverOf(
+  position: VenuePosition,
+  account: Pick<HurtAccount, 'orders' | 'protections'>,
+  fills: readonly VenueFill[] | null = null,
+): Cover {
+  const far = (exit: Exit) => abs(sub(dec(exit.price) ?? ZERO, dec(position.markPrice) ?? ZERO));
+  const stops = exitsOf(position, account)
+    .filter((exit) => exit.by === 'stop')
+    .sort((a, b) => (far(a) < far(b) ? -1 : far(a) > far(b) ? 1 : 0));
+  const counted = stops.filter((exit) => exit.worth === 'counts');
+  const size = dec(position.size) ?? ZERO;
+  const covers = smaller(
+    size,
+    counted.reduce((sum, exit) => add(sum, dec(exit.size) ?? ZERO), ZERO),
+  );
+  const other = stops.find((exit) => exit.worth !== 'counts');
+  const { orders, protections } = account;
+  const unread = orders === null || protections === null;
+  return {
+    kind:
+      covers >= size
+        ? 'whole'
+        : unread
+          ? 'unread'
+          : covers > ZERO
+            ? 'part'
+            : !stops.length && lostStop(position, protections, fills, orders)
+              ? 'lost'
+              : 'none',
+    covers: str(covers),
+    price: counted[0]?.price ?? null,
+    not: other && other.worth !== 'counts' ? { price: other.price, worth: other.worth } : null,
+  };
+}
+
+const PERP = '-PERP';
+/** Whether an order that waits would open a position or make one bigger, once it fills. */
+function adds(order: VenueOrder, positions: readonly VenuePosition[]): boolean {
+  if (!isLive(order) || order.reduceOnly || !order.symbol.endsWith(PERP)) return false;
+  const held = positions.find((one) => one.symbol === order.symbol);
+  if (!held || (held.side === 'long') === (order.side === 'buy')) return true;
+  return (dec(order.remaining) ?? ZERO) > (dec(held.size) ?? ZERO);
+}
+
+export interface Adding {
+  readonly orders: readonly VenueOrder[];
+  /** What they are worth at their own prices, together. Null when one of them can't be read. */
+  readonly worth: string | null;
+}
+
+export function addingOrders({ orders, positions }: Pick<HurtAccount, 'orders' | 'positions'>): Adding {
+  const adding = (orders ?? []).filter((order) => adds(order, positions));
+  let sum: Scaled | null = ZERO;
+  for (const order of adding) {
+    const [price, size] = [dec(order.trigger?.price ?? order.price), dec(order.remaining)];
+    sum = sum === null || price === null || size === null || price <= ZERO || size <= ZERO ? null : add(sum, times(price, size));
+  }
+  return { orders: adding, worth: sum === null ? null : str(sum) };
+}
+
+// A move of the price: what it costs, and what it closes on the way.
 
 export interface Closing {
   readonly position: VenuePosition;
@@ -236,6 +328,8 @@ export interface MoveResult {
   readonly unknown: readonly VenuePosition[];
   /** Waiting orders the price would reach that open or add to a position. They are not in `change`. */
   readonly reached: readonly VenueOrder[];
+  /** Stops on the way that `change` doesn't count on, because they may not fill: a limit stop, or one on our server. */
+  readonly passed: readonly VenuePosition[];
 }
 
 /** How far a market's price moves, as a share of it: minus 5% is -0.05. Null for a market that stays where it is. */
@@ -265,16 +359,16 @@ function metAt(leg: Leg, price: Scaled): Scaled | null {
 function runPool(pool: Pool, account: HurtAccount, move: Move) {
   const legs = pool.members.map((member): Leg => ({ member, by: move(member.position.symbol) ?? ZERO, left: member.size, result: ZERO }));
   const closes: Closing[] = [];
-  const stops = legs
-    .flatMap((leg) =>
-      exitsOf(leg.member.position, account).flatMap((exit) => {
-        const price = dec(exit.price);
-        const size = dec(exit.size);
-        const way = price === null ? null : metAt(leg, price);
-        return price === null || size === null || way === null ? [] : [{ leg, exit, price, size, way }];
-      }),
-    )
-    .sort((a, b) => (a.way < b.way ? -1 : a.way > b.way ? 1 : 0));
+  const met = legs.flatMap((leg) =>
+    exitsOf(leg.member.position, account).flatMap((exit) => {
+      const price = dec(exit.price);
+      const size = dec(exit.size);
+      const way = price === null ? null : metAt(leg, price);
+      return price === null || size === null || way === null ? [] : [{ leg, exit, price, size, way }];
+    }),
+  );
+  const mayMiss = ({ by, worth }: Exit) => by === 'stop' && (worth === 'limit' || worth === 'server');
+  const stops = met.filter(({ exit }) => !mayMiss(exit)).sort((a, b) => (a.way < b.way ? -1 : a.way > b.way ? 1 : 0));
   // One position alone goes by the price the exchange gives for it. Several that share a margin go together, by what is left of it.
   const alone = legs.length === 1 ? legs[0]! : null;
   const own = alone && ownLiquidation(alone.member, pool.equity);
@@ -315,7 +409,13 @@ function runPool(pool: Pool, account: HurtAccount, move: Move) {
   }));
   const change = out && !alone ? -pool.equity! : each.reduce((sum, one) => add(sum, one.change ?? ZERO), ZERO);
   const blind = alone ? own === null || (out && pool.equity === null) : pool.equity === null;
-  return { change, each, closes, unknown: blind && change < ZERO && standing() ? pool.members.map((one) => one.position) : [] };
+  return {
+    change,
+    each,
+    closes,
+    unknown: blind && change < ZERO ? pool.members.map((one) => one.position) : [],
+    passed: [...new Set(met.filter(({ exit }) => mayMiss(exit)).map(({ leg }) => leg.member.position))],
+  };
 }
 
 /** The margin that goes with the part of a position that is still open when it is liquidated. */
@@ -331,7 +431,7 @@ function reachedBy(account: HurtAccount, move: Move): VenueOrder[] {
     const market = marketOf(account, order.symbol);
     const mark = dec(held?.markPrice ?? (market?.mark.known ? market.mark.value : null));
     const price = dec(order.trigger?.price ?? order.price);
-    if (!isLive(order) || order.reduceOnly || !by || mark === null || price === null) return false;
+    if (!adds(order, account.positions) || !by || mark === null || price === null) return false;
     const end = add(mark, times(mark, by));
     return by < ZERO ? price <= mark && price >= end : price >= mark && price <= end;
   });
@@ -345,6 +445,7 @@ export function moveBy(account: HurtAccount, move: Move): MoveResult {
     closes: ran.flatMap((one) => one.closes),
     unknown: ran.flatMap((one) => one.unknown),
     reached: reachedBy(account, move),
+    passed: ran.flatMap((one) => one.passed),
   };
 }
 

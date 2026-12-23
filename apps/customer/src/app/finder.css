@@ -131,6 +131,9 @@ html:has(.finder-portal) {
   .finder-widgets {
     padding-inline: var(--app-sp-2);
   }
+  .finder-say {
+    padding-inline: var(--app-pad);
+  }
   .finder-dialog[data-idle] .finder-body {
     max-block-size: calc(var(--app-contents-row) + 3 * var(--app-row-1) + var(--app-sp-2));
   }

@@ -37,7 +37,8 @@ export type AnswerAct =
   | { do: 'spot'; draft: SpotDraft }
   | { do: 'type'; text: string }
   | { do: 'open'; href: string }
-  | { do: 'wait'; wait: NewWait };
+  | { do: 'wait'; wait: NewWait }
+  | { do: 'more' };
 
 export interface AnswerRow {
   key: string;
