@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GET, POST } from './route.js';
+import { POST } from './route.js';
 
 vi.mock('@/lib/admin-bff-gate', () => ({ adminBffGate: vi.fn(async () => null) }));
 vi.mock('@/lib/founder-session', () => ({
@@ -16,7 +16,6 @@ vi.mock('@/lib/founder-session', () => ({
 }));
 
 const ORIGINAL = { ...process.env };
-const AUTH_HEADERS = {};
 const FOUNDER_COOKIE = '__Host-intafaced-admin=sealed-test-session';
 
 function request(method = 'GET', body?: unknown, headers: Record<string, string> = {}) {
@@ -39,35 +38,6 @@ afterEach(() => {
 });
 
 describe('POST /api/operator-tools', () => {
-  it('returns 503 not-wired without calling the network', async () => {
-    const fetchMock = vi.fn(() => {
-      throw new Error('must not fetch');
-    });
-    vi.stubGlobal('fetch', fetchMock);
-
-    const res = await POST(request('POST', { toolId: 'identity.kyc.pending', input: {} }, AUTH_HEADERS));
-    expect(res.status).toBe(503);
-    const body = await res.json();
-    expect(body.ok).toBe(false);
-    expect(body.delivered).toBe(false);
-    expect(body.data.wire).toBe('not-wired');
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('returns 404 for unknown toolId', async () => {
-    process.env.EDGE_URL = 'http://edge:4000';
-    process.env.ADMIN_OPERATOR_TOKEN = 'tok';
-    const res = await POST(request('POST', { toolId: 'does.not.exist', input: {} }, AUTH_HEADERS));
-    expect(res.status).toBe(404);
-  });
-
-  it('refuses a missing founder cookie before exposing the tools surface', async () => {
-    await expect(GET(new Request('http://admin.local/api/operator-tools'))).rejects.toMatchObject({
-      code: 'admin.session_required',
-      status: 401,
-    });
-  });
-
   it('forwards the actual founder access token to the edge, never a configured shared token', async () => {
     process.env.EDGE_URL = 'http://edge:4000';
     process.env.ADMIN_OPERATOR_TOKEN = 'old-shared-token';

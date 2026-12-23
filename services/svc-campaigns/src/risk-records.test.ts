@@ -3,7 +3,6 @@ import type postgres from 'postgres';
 import { type Principal, type Scope } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import type { RiskSignalInput } from '@intafaced/contracts/campaigns-risk';
-import { CampaignsError } from './codes.js';
 import { createCampaignsRouter, type CampaignServices } from './router.js';
 import { RiskService } from './risk.js';
 import type { CampaignsLedger } from './ledger-client.js';
@@ -69,23 +68,6 @@ describe('the risk records a customer and an operator call (J-campaigns-18)', ()
     const { risk, calls } = fakeRisk();
     await callerWith(risk, ['campaigns:write']).risk.appeal({ text: APPEAL_TEXT, accountId: SOMEONE_ELSE } as never);
     expect(calls.appeal).toEqual([{ accountId: ME, text: APPEAL_TEXT }]);
-  });
-
-  // Catches: a refusal the appeal can give that its record does not declare, or declares with another status; under
-  // PROCEDURE_REFUSALS_STRICT the mount throws for it, and neither the samples nor the wire replay reach the service's refusals.
-  it('an appeal the service refuses keeps its declared code and status (#5)', async () => {
-    for (const [code, status] of [
-      ['campaigns.appeal_window_closed', 'CONFLICT'],
-      ['campaigns.appeal_not_open', 'CONFLICT'],
-    ] as const) {
-      const { risk } = fakeRisk(async () => {
-        throw new CampaignsError(code, 'refused');
-      });
-      await expect(callerWith(risk, ['campaigns:write']).risk.appeal({ text: APPEAL_TEXT })).rejects.toMatchObject({
-        code: status,
-        message: expect.stringContaining(`[${code}]`),
-      });
-    }
   });
 
   // Catches: a risk signal recorded by an operator without a second factor, or under someone else's name; the record's

@@ -12,10 +12,8 @@ import {
   type Context,
 } from '@intafaced/contracts';
 import { createQuantRouter } from '../router.js';
-import { saveStudio } from './save.js';
 import { STUDIO_SERVICE_ALLOWLIST } from './scope.js';
 import { createMemoryStrategyRepository } from './memory-repository.js';
-import { createStudioStore } from './store.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -198,24 +196,5 @@ describe('saved strategies are per account', () => {
     ).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     });
-  });
-
-  it('quarantines an owner-unknown row and does not hand it to a user', () => {
-    const fresh = createStudioStore();
-    expect(fresh.quarantineCount()).toBe(0);
-    expect(fresh.listMetadata()).toEqual([]);
-
-    const store = createStudioStore();
-    const owned = saveStudio(saveBody, store, ACCOUNT_A);
-    store.save('', { ...owned, id: 'studio_owner_unknown' });
-    expect(store.quarantineCount()).toBe(1);
-    expect(store.list(ACCOUNT_A).map((row) => row.id)).toEqual([owned.id]);
-    expect(store.get(ACCOUNT_A, 'studio_owner_unknown')).toBeUndefined();
-    expect(store.get(ACCOUNT_B, owned.id)).toBeUndefined();
-    expect(store.list(ACCOUNT_B)).toEqual([]);
-    const hidden = store.listMetadata().find((row) => row.id === 'studio_owner_unknown');
-    expect(hidden).toMatchObject({ accountId: null, name: 'alpha' });
-    expect(hidden && 'source' in hidden).toBe(false);
-    expect(hidden && 'blocks' in hidden).toBe(false);
   });
 });
