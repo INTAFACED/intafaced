@@ -3,8 +3,10 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { localPgBin } from '../scripts/local-test-state.mjs';
+import { PRACTICE_ACCOUNTS_COPY } from '../scripts/local-test-venue.mjs';
 
 export const BETA_BACKUP_AT = '19:17';
 const RETRY_AFTER_MS = 2 * 60 * 60_000;
@@ -13,7 +15,7 @@ const OFF_BOX_STALE_MS = 50 * 60 * 60_000;
 export const KEEP_LOCAL = 3;
 const KEEP_DAYS = 14;
 const STATE_FILES = ['invited.json', 'granted.json', 'testnet-funded.json', 'reports.json', 'served.json'];
-const STACK_FILES = ['secrets.json'];
+const STACK_FILES = ['secrets.json', PRACTICE_ACCOUNTS_COPY];
 const DB = 'intafaced_local_test';
 const DB_ADMIN = 'local_test_admin';
 const SCRATCH_DB = 'beta_restore_check';
@@ -139,12 +141,23 @@ function writeBackup({ root, state, backups, now, exec, pg }) {
   return done;
 }
 
+function wholeDatabase(file) {
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    const { integrity_check: said } = db.prepare('PRAGMA integrity_check').get();
+    if (said !== 'ok') throw new Error(`the copy's ${path.basename(file)} is damaged: ${said}`);
+  } finally {
+    db.close();
+  }
+}
+
 function restoreCheck(copy, { exec = defaultExec, pg, liveTables }) {
   const files = path.join(copy, 'files');
   for (const line of fs.readFileSync(path.join(files, 'SHA256SUMS'), 'utf8').split('\n').filter(Boolean)) {
     const [sum, name] = line.split(/\s+/);
     if (sha256(path.join(files, name)) !== sum) throw new Error(`the copy's ${name} fails its checksum`);
-    JSON.parse(fs.readFileSync(path.join(files, name), 'utf8'));
+    if (name.endsWith('.json')) JSON.parse(fs.readFileSync(path.join(files, name), 'utf8'));
+    else wholeDatabase(path.join(files, name));
   }
   const stamps = fs.readdirSync(path.join(copy, 'pg')).filter((n) => /^\d{8}T\d{6}Z$/.test(n));
   if (stamps.length !== 1) throw new Error(`the copy holds ${stamps.length} database dumps, not 1`);

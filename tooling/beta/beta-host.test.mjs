@@ -6,6 +6,7 @@ import protocolService, { venueConnectionTtl } from '../scripts/local-stack-serv
 import tradeService from '../scripts/local-stack-services/trade.mjs';
 import { AGENTS_INVITE_PREFIX, recordInvited } from './beta-invited.mjs';
 import { paidSignaturesLimit } from './beta-limits.mjs';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -544,6 +545,25 @@ test('the owner-walk opt-in names one walker account, restarts the stack once on
     assert.equal(ownerWalkEmail(paths), null, bad);
     assert.equal(stackEnv(paths, {}).LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK, undefined, bad);
   }
+});
+
+// Catches: the way back to the test network needing a release, or a setting nobody knows turning practice on.
+test('one setting puts the beta on practice and back, and only the exchange changes', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-user-venue-'));
+  const paths = betaPaths(home);
+  const host = path.join(import.meta.dirname, 'beta-host.mjs');
+  const say = (...args) => spawnSync(process.execPath, [host, 'venue', ...args], { env: { ...process.env, HOME: home }, encoding: 'utf8' });
+  const before = stackSettings(paths);
+  assert.equal(before.LOCAL_STACK_USER_VENUE, 'hl-testnet', 'unset is the test network');
+  assert.equal(say('practice').status, 0);
+  assert.deepEqual(stackSettings(paths), { ...before, LOCAL_STACK_USER_VENUE: 'practice' });
+  assert.equal(stackEnv(paths, {}).LOCAL_STACK_USER_VENUE, 'practice');
+  assert.notEqual(say('mainnet').status, 0);
+  assert.equal(stackSettings(paths).LOCAL_STACK_USER_VENUE, 'practice', 'a refused name changes nothing');
+  assert.equal(say('hl-testnet').status, 0);
+  assert.equal(JSON.stringify(stackSettings(paths)), JSON.stringify(before), 'back is the very same line of settings');
+  fs.writeFileSync(paths.userVenue, 'something else\n');
+  assert.equal(stackSettings(paths).LOCAL_STACK_USER_VENUE, 'hl-testnet');
 });
 
 test('status shows this month’s paid signatures against the ceiling, from svc-protocol’s log', async () => {
