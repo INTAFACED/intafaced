@@ -62,6 +62,7 @@ export const whereCopy = defineCopy('money.where', {
   Unavailable: 'Unavailable',
   'Not opened': 'Not opened',
   'Spending not opened': 'Your spending account opens once you’re verified, so it isn’t counted.',
+  'Spending needs level': 'Your spending account opens with {level} verification, so it isn’t counted.',
   Excluded: 'Excluded from total',
   Partial: 'Some assets excluded',
   'Excluded assets': 'Excludes {assets} without a USD price',

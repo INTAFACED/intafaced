@@ -483,7 +483,7 @@ test(`${J} #1 signs up as a fresh customer: a new signed-in account; INTAFACED h
   await page.goto('/money');
   const ask = page.getByRole('main').getByTestId('partner-verify-first');
   await expect(ask.getByText('Needs Full verification', { exact: true })).toBeVisible();
-  await expect(ask.getByText('You have Basic for trading only.', { exact: true })).toBeVisible();
+  await expect(ask.getByText('Your Basic covers trading only.', { exact: true })).toBeVisible();
   await expect(ask.getByRole('link', { name: 'Verify now', exact: true })).toHaveAttribute('href', '/verification');
   const asked = new URL(page.url());
   run.write({ askedAt: `${asked.pathname}${asked.search}` });

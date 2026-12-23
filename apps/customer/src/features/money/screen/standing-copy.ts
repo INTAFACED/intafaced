@@ -25,6 +25,7 @@ export const standingCopy = defineCopy('money.standing', {
   'Part reading': 'Reading…',
   'Part unread': 'Couldn’t be read, so it is left out of the total.',
   'Part not opened': 'Opens once you’re verified, so it isn’t counted.',
+  'Part needs level': 'Opens with {level} verification, so it isn’t counted.',
   'Part not valued': 'Not valued: no published price',
   'Part empty': 'Holds nothing',
   'Unread note': 'Left out of the total because it couldn’t be read: {parts}.',
