@@ -1,14 +1,14 @@
 # Temporary (project-state#5207): plants mistakes in a checkout and runs a service's own tests. Never merged; the branch is deleted after.
-name: Fresh exam bankmap (temporary)
+name: Fresh exam first (temporary)
 on:
   push:
-    branches: [tmp/fresh-exam-5207]
-    paths: [.pm/plan-bankmap.json]
+    branches: [tmp/first-exam-5207]
+    paths: [.pm/plan-first.json]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: fresh-exam-5207-bankmap-${{ github.sha }}
+  group: fresh-exam-5207-first-${{ github.sha }}
   cancel-in-progress: false
 jobs:
   plan:
@@ -23,10 +23,10 @@ jobs:
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          max=$(jq '[length,10]|min' .pm/plan-bankmap.json)
+          max=$(jq '[length,10]|min' .pm/plan-first.json)
           for _ in $(seq 80); do
             busy=0
-            for r in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=tmp/fresh-exam-5207&per_page=20" -q '.workflow_runs[]|select(.status!="completed")|.id'); do
+            for r in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=tmp/first-exam-5207&per_page=20" -q '.workflow_runs[]|select(.status!="completed")|.id'); do
               [ "$r" = "$GITHUB_RUN_ID" ] && continue
               n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r/jobs?per_page=100" -q '[.jobs[]|select(.status=="in_progress")]|length')
               busy=$((busy + n))
@@ -38,8 +38,8 @@ jobs:
           exit 1
       - id: p
         run: |
-          echo "jobs=$(jq -c . .pm/plan-bankmap.json)" >> "$GITHUB_OUTPUT"
-          echo "max=$(jq '[length,10]|min' .pm/plan-bankmap.json)" >> "$GITHUB_OUTPUT"
+          echo "jobs=$(jq -c . .pm/plan-first.json)" >> "$GITHUB_OUTPUT"
+          echo "max=$(jq '[length,10]|min' .pm/plan-first.json)" >> "$GITHUB_OUTPUT"
   run:
     needs: plan
     name: ${{ matrix.job.set }} ${{ matrix.job.name }}
@@ -113,10 +113,10 @@ jobs:
       - if: matrix.job.rust
         id: scope
         env:
-          bankmap: ${{ matrix.job.cache }}
+          first: ${{ matrix.job.cache }}
         run: |
           rustup toolchain install && rustc --version
-          node tooling/ci/rust-scope.mjs --cache-meta "$bankmap" >> "$GITHUB_OUTPUT"
+          node tooling/ci/rust-scope.mjs --cache-meta "$first" >> "$GITHUB_OUTPUT"
           psql postgres://intafaced:intafaced@localhost:5432/intafaced -qc 'CREATE DATABASE intafaced_test' || true
           {
             echo TEST_DATABASE_URL=postgres://intafaced:intafaced@localhost:5432/intafaced_test
