@@ -196,6 +196,31 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     ...over,
   });
 
+  it('once the trigger is reached, sends each slice once on its interval under the agent key, and ends effective', async () => {
+    await approveAgent();
+    const made = await algo.create(person, twap({ triggerPrice: '105' }), 'DE');
+    expect(await algo.tick()).toEqual({ sent: 0 });
+    await printAt('105');
+    await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('5'), price: a('104'), timeInForce: 'GTC' });
+    expect(await algo.tick()).toEqual({ sent: 1 });
+    expect(await algo.tick()).toEqual({ sent: 0 });
+    const row = [...store.rows.values()][0]!;
+    const fills = await fillsOf((await spot.orderOf(row, venueAlgoKey(row, 0)))!.venueClientOrderId);
+    expect(fills.map((f) => f.amount)).toEqual([a('1')]);
+    clock += MINUTE;
+    expect(await algo.tick()).toEqual({ sent: 1 });
+    clock += MINUTE;
+    expect(await algo.tick()).toEqual({ sent: 1 });
+    const done = await algo.get(person, made.id);
+    expect(done).toMatchObject({ status: 'completed', state: 'effective', filledQty: '3', childrenEmitted: 3, nextSliceIndex: 3 });
+    expect(done.children.map((c) => [c.sliceIndex, c.qty, c.status])).toEqual([
+      [0, '1', 'filled'],
+      [1, '1', 'filled'],
+      [2, '1', 'filled'],
+    ]);
+    expect(await openOrders()).toEqual([]);
+  });
+
   it('a slice sent before a crash is sent again under the same key, which the venue takes once', async () => {
     await approveAgent();
     const made = await algo.create(person, twap({ totalQty: '1', durationMs: MINUTE }), 'DE');
@@ -222,6 +247,43 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     const done = await algo.get(person, made.id);
     expect(done).toMatchObject({ status: 'completed', state: 'effective', filledQty: '1', childrenEmitted: 1 });
     expect(await fillsOf(done.children[0]!.venueClientOrderId)).toHaveLength(1);
+  });
+
+  it('a cancel answered after the engine read the row: no slice is sent', async () => {
+    await approveAgent();
+    await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('5'), price: a('104'), timeInForce: 'GTC' });
+    const made = await algo.create(person, twap(), 'DE');
+    const live = store.live.bind(store);
+    store.live = async () => {
+      const rows = await live();
+      expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelled' });
+      return rows;
+    };
+    expect.soft(await algo.tick()).toEqual({ sent: 0 });
+    expect(await algo.get(person, made.id)).toMatchObject({ status: 'cancelled', childrenEmitted: 0, filledQty: '0' });
+  });
+
+  it('a slice claimed before a crash is still sent once on the next pass, under its own key', async () => {
+    await approveAgent();
+    await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('5'), price: a('104'), timeInForce: 'GTC' });
+    const made = await algo.create(person, twap(), 'DE');
+    const send = spot.sendAsAgent.bind(spot);
+    let crashed = false;
+    spot.sendAsAgent = async (row, intent) => {
+      if (!crashed) {
+        crashed = true;
+        expect((await store.get(USER, made.id))?.status).toBe('sending');
+        throw new Error('simulated worker crash after claim, before signing');
+      }
+      return send(row, intent);
+    };
+    expect(await algo.tick()).toEqual({ sent: 0 });
+    expect(await algo.get(person, made.id)).toMatchObject({ status: 'sending', state: 'live', childrenEmitted: 0, filledQty: '0' });
+    expect(await algo.tick()).toEqual({ sent: 1 });
+    const after = await algo.get(person, made.id);
+    expect(after).toMatchObject({ status: 'active', state: 'live', nextSliceIndex: 1, childrenEmitted: 1, filledQty: '1' });
+    expect(await fillsOf(after.children[0]!.venueClientOrderId)).toHaveLength(1);
+    expect(await algo.tick()).toEqual({ sent: 0 });
   });
 
   it('a cancel while a slice is sending holds in cancelling until that slice settles, then sends no further slices', async () => {

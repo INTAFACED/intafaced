@@ -120,4 +120,14 @@ describe('venue Convert: an order whose answer was lost', () => {
     at = limit.prepared.expiresAtMs! + 11 * 60_000;
     expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'never_arrived' });
   });
+
+  // Catches: a resting order is voided or called lost, and another person's order is resolved by its key.
+  it('says accepted for an order the venue holds, and knows no order of another person', async () => {
+    const { door, converts } = desk();
+    const limit = await converts.limit(door, principal, limitAsk(nextKey()));
+    await converts.submit(door, principal, { actionKey: limit.actionKey, signature: await sign(limit.prepared) });
+    expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'accepted' });
+    const other = { ...principal, userId: '22222222-2222-4222-8222-2222222222e2' } as Principal;
+    await expect(converts.resolveUnanswered(door, other, limit.actionKey)).rejects.toMatchObject({ code: 'trade.venue_action_unknown' });
+  });
 });

@@ -450,6 +450,89 @@ describe('CopyService', () => {
     expect(formatAmount((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount)).toBe('0');
   });
 
+  it('settleFeeShare UUID trailing space / case aliases share one fill — never double-pay', async () => {
+    const fillId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const pgUuidLookup: LookupFollowerFillFeePort = async (raw) => {
+      const id = raw.trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+      if (id.toLowerCase() !== fillId) return null;
+      return {
+        fillId,
+        userId: FOLLOWER,
+        feeAsset: 'USDT',
+        feeAmount: parseAmount('1'),
+        createdAt: new Date(TEST_NOW_MS + 60_000),
+      };
+    };
+    const ledger = new MemoryLedger();
+    await ledger.post(
+      recipes.deposit({
+        userId: FOLLOWER,
+        assetId: 'USDT',
+        amount: parseAmount('100'),
+        rail: 'test',
+        railRef: 'copy-uuid-alias',
+      }),
+    );
+    await ledger.post(
+      recipes.feeCharge({
+        mode: 'asset',
+        chargeId: 'copy-uuid-alias-fee',
+        userId: FOLLOWER,
+        module: 'trade',
+        assetId: 'USDT',
+        amount: parseAmount('10'),
+      }),
+    );
+    const store = new MemoryCopyFollowStore();
+    const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
+      feeShareLaw: publishedFee,
+      jurisdictionLaw: publishedJur,
+      store,
+      lookupFollowerFillFee: pgUuidLookup,
+      lookupLeaderFill: anyLeaderFill(),
+    });
+    const follow = await svc.follow(principal, {
+      leaderId: LEADER,
+      region: 'SG',
+      permittedMarkets: ['BTC-USDT'],
+      maxNotionalPerOrder: '1000',
+      maxAggregateExposure: '10000',
+      expiresAt: futureExpiry,
+    });
+    await planOneMirror(svc, follow.followId, fillId);
+    const settle = (id: string) =>
+      svc.settleFeeShare(principal, {
+        followId: follow.followId,
+        fillId: id,
+        assetId: 'USDT',
+        followerFillNotional: '1000',
+        protocolFeeBps: 10,
+      });
+
+    const first = await settle(fillId);
+    expect(first.settled).toBe(true);
+    expect(first.fillId).toBe(fillId);
+    expect(first.cappedLeaderShare).toBe('0.5');
+    const afterFirst = (await ledger.balance(userAvailable(LEADER, 'USDT'))).amount;
+
+    const spaced = await settle(`${fillId} `);
+    const cased = await settle(fillId.toUpperCase());
+    expect(spaced.settled).toBe(true);
+    expect(cased.settled).toBe(true);
+    expect(spaced.fillId).toBe(fillId);
+    expect(cased.fillId).toBe(fillId);
+    expect(spaced.cappedLeaderShare).toBe(first.cappedLeaderShare);
+    expect(cased.cappedLeaderShare).toBe(first.cappedLeaderShare);
+
+    expect((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount).toBe(afterFirst);
+    const stats = await store.getPeriodStats(`${LEADER}:${FOLLOWER}`);
+    expect(stats.roundTrips).toBe(1);
+    expect(stats.earningsPaid).toBe(parseAmount('0.5'));
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
   it('a redelivered leader fill returns the prior plan and does not bump exposure twice', async () => {
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(new MemoryLedger(), {
