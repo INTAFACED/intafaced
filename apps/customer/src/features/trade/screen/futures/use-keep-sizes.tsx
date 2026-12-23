@@ -283,9 +283,7 @@ export function useKeepSizes({
           <>
             {words ? (
               <b>
-                {asks.length > 1
-                  ? t('Keep many', { count: String(asks.length) })
-                  : t(dec(first.keep) === 0n ? 'Close head' : 'Keep head', words)}
+                {asks.length > 1 ? t('Keep many', { count: asks.length }) : t(dec(first.keep) === 0n ? 'Close head' : 'Keep head', words)}
               </b>
             ) : null}
             <span data-testid="keep-size-leverage">

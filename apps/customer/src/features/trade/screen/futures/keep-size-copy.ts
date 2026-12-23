@@ -10,7 +10,7 @@ export const keepSizeCopy = defineCopy('trade.futures.keep-size', {
   'Review of': { one: 'Review one size', other: 'Review {count} sizes' },
   'Keep head': 'Keep {keep} of {of} {symbol}',
   'Close head': 'Close all {of} {symbol}',
-  'Keep many': '{count} sizes to keep',
+  'Keep many': { one: 'One size to keep', other: '{count} sizes to keep' },
   Leverage: 'Leverage',
   'Leverage from to': '{from}x → {to}x',
   'Leverage unread': 'Leverage not known: your account value is not read',
