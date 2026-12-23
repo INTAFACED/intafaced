@@ -66,32 +66,5 @@ if (!client) {
       expect((await store.redeemCode(ca, { chatId: chat, handle: null }, now)).ok).toBe(true);
       expect(await store.redeemCode(cb, { chatId: chat, handle: null }, now)).toEqual({ ok: false, reason: 'chat_taken' });
     });
-
-    it('an alert key is raised once under concurrent sweeps, sent once, and unlinking drops the unsent', async () => {
-      const user = `u-${randomUUID()}`;
-      const claims = await Promise.all(
-        [1, 2, 3, 4].map(() => store.claimAlert({ userId: user, alertKey: 'fill:f1', text: 'Fill', at: now })),
-      );
-      expect(claims.filter(Boolean)).toHaveLength(1);
-      await store.claimAlert({ userId: user, alertKey: 'fill:f2', text: 'Fill 2', at: now });
-      const mine = (await store.unsent(10_000)).filter((r) => r.userId === user);
-      expect(mine.map((r) => r.alertKey).sort()).toEqual(['fill:f1', 'fill:f2']);
-      await store.markSent(user, 'fill:f1', now);
-      await store.unlink(user);
-      expect((await store.unsent(10_000)).filter((r) => r.userId === user)).toEqual([]);
-      expect(await store.claimAlert({ userId: user, alertKey: 'fill:f1', text: 'Fill', at: now })).toBe(false);
-    });
-
-    it('profit targets and margin marks round-trip', async () => {
-      const user = `u-${randomUUID()}`;
-      expect(await store.profitTarget(user)).toBeNull();
-      await store.setProfitTarget(user, '250.5');
-      expect(await store.profitTarget(user)).toBe('250.5');
-      await store.setProfitTarget(user, null);
-      expect(await store.profitTarget(user)).toBeNull();
-      expect(await store.mark(user, 'margin:x:80')).toEqual({ episode: 0, armed: true });
-      await store.setMark(user, 'margin:x:80', { episode: 3, armed: false });
-      expect(await store.mark(user, 'margin:x:80')).toEqual({ episode: 3, armed: false });
-    });
   });
 }

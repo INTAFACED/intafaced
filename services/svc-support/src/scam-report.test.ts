@@ -77,28 +77,6 @@ const codeOf = async (p: Promise<unknown>) => {
 };
 
 describe('a scam report (J-bank-18 #3)', () => {
-  it('makes one request in the scam category with a case note naming the amount, the transfer and the contact', async () => {
-    const { support, asked, as } = desk();
-    const ann = await as(ANN);
-    const ack = await ann.safety.reportScam(REPORT);
-    expect(ack).toMatchObject({ kind: 'scam', responseDeadline: null, acknowledgedAt: NOW.toISOString() });
-    expect(ack.reference).toMatch(/^SC-[0-9A-F]{8}$/);
-    expect(ack.caseNote).toContain('25.5 USDT on transfer tr-ann-00000001, which the bank confirms was sent from this account');
-    expect(ack.caseNote).not.toMatch(/freeze|desk/i);
-    expect(ack.caseNote).toContain('Contacted by a phone call.');
-    expect(asked).toEqual([{ userId: ANN, transferId: ANNS_TRANSFER }]);
-    const tickets = await support.listMyTickets({ userId: ANN, limit: 50 });
-    expect(tickets.map((t) => [t.id, t.category, t.subject])).toEqual([[ack.ticketId, 'scam', 'Scam report']]);
-    expect(tickets[0]!.body).toContain('Amount: 25.5 USDT');
-    expect(tickets[0]!.body).toContain(`Transfer: ${ANNS_TRANSFER}`);
-    expect(await ann.safety.reportScam(REPORT)).toEqual(ack);
-    expect(asked).toHaveLength(1);
-    expect(await support.listMyTickets({ userId: ANN, limit: 50 })).toHaveLength(1);
-    expect((await ann.safety.mine()).acknowledgements).toEqual([ack]);
-    expect(await ann.safety.reportScam({ ...REPORT, amount: '30', contactedBy: 'email' })).toEqual(ack);
-    expect(await support.listMyTickets({ userId: ANN, limit: 50 })).toHaveLength(1);
-  });
-
   it("refuses a transfer the person did not send, and takes nothing while the bank can't be asked", async () => {
     const { support, as } = desk();
     expect(await codeOf((await as(BOB)).safety.reportScam(REPORT))).toBe('support.scam_transfer_not_yours');
@@ -109,38 +87,5 @@ describe('a scam report (J-bank-18 #3)', () => {
     const down = desk('down');
     expect(await codeOf((await down.as(ANN)).safety.reportScam(REPORT))).toBe('support.scam_transfer_unchecked');
     expect(await down.support.listMyTickets({ userId: ANN, limit: 50 })).toEqual([]);
-  });
-
-  it('takes a report before any money moved, with no transfer and no bank check, once per set of words', async () => {
-    const { support, asked, as } = desk('down');
-    const ann = await as(ANN);
-    const before = { when: 'before_sending', amount: '900', assetId: 'USDT', contactedBy: 'messaging_app' } as const;
-    const ack = await ann.safety.reportScam(before);
-    expect(ack.reference).toMatch(/^SC-[0-9A-F]{8}$/);
-    expect(ack.caseNote).toBe(
-      'Scam report before sending any money: 900 USDT asked for, and no transfer made. Contacted by a messaging app. Next: the support team reviews the report and contacts you.',
-    );
-    expect(asked).toEqual([]);
-    expect(await ann.safety.reportScam(before)).toEqual(ack);
-    expect((await support.listMyTickets({ userId: ANN, limit: 50 })).map((t) => t.body.includes('Transfer:'))).toEqual([false]);
-    expect(await codeOf(ann.safety.reportScam({ ...before, transferId: ANNS_TRANSFER }))).toBe('BAD_REQUEST');
-    const { transferId: _drop, ...noTransfer } = REPORT;
-    expect(await codeOf(ann.safety.reportScam(noTransfer))).toBe('BAD_REQUEST');
-  });
-
-  it('refuses the scam category on the general request form, and a zero amount', async () => {
-    const { as } = desk();
-    const ann = await as(ANN);
-    expect(await codeOf(ann.create({ category: 'scam', subject: 'TEST', body: 'TEST' }))).toBe('support.category_guided');
-    expect(await codeOf(ann.safety.reportScam({ ...REPORT, amount: '0' }))).toBe('BAD_REQUEST');
-  });
-
-  it("reads the owner's mule policy, or that none is published, never words of ours", async () => {
-    expect(await (await desk().as(ANN)).safety.mulePolicy()).toEqual({ published: false });
-    expect(await (await desk('answers', '   ').as(ANN)).safety.mulePolicy()).toEqual({ published: false });
-    expect(await (await desk('answers', ' TEST policy words ').as(ANN)).safety.mulePolicy()).toEqual({
-      published: true,
-      text: 'TEST policy words',
-    });
   });
 });

@@ -12,10 +12,11 @@ import * as account from './account';
 import { standing, whatIf } from './act';
 import { keeper } from './kept';
 import * as market from './market';
+import { createLasts, type Counted } from './lasts';
 import { createOrders } from './orders/engine';
 import { createRisk } from './risk';
 import { createSay } from './say';
-import { api, firstStep, owner, read, userId, venueStatus, walletNow } from './services';
+import { api, firstStep, owner, read, userId, venue, venueStatus, walletNow } from './services';
 import { createShared } from './shared';
 import { derive } from './store';
 import { trades } from './trades';
@@ -106,7 +107,7 @@ const kept = keeper(userId);
 const watchlist = kept<readonly MarketId[]>('watchlist', ['BTC-PERP', 'ETH-PERP', 'SOL-PERP']);
 /** What the last trade sized by its risk could lose: the size of a typed line that names none. */
 const lastRisk = kept<string | null>('last-risk', null);
-const say = createSay({
+const saying = createSay({
   markets: market.markets,
   quotes: market.quotes,
   account: account.account,
@@ -121,6 +122,19 @@ const say = createSay({
   },
 });
 const risk = createRisk({ holds: orders.holds, preview: orders.preview, setting: (id) => orders.seen(id)?.leverage ?? null });
+const counted = derive((get): Counted | null => {
+  const { address } = get(owner);
+  const [positions, openOrders] = [account.orNull(account.heldPositions(get)), account.orNull(account.openOrders(get))];
+  const [markets, now] = [account.orNull(get(account.ownListing)), account.orNull(account.summary(get))];
+  if (!address || !positions || !openOrders || !markets || !now?.crossAvailable?.known) return null;
+  return { owner: address, positions, openOrders, markets, crossAvailable: now.crossAvailable.value };
+});
+const lasting = createLasts({
+  venue: () => venue.read(),
+  account: () => counted.read(),
+  preview: orders.preview,
+  setting: (id) => orders.seen(id)?.leverage ?? null,
+});
 const shared = createShared({
   step: firstStep,
   venue: () => venueApi(api.read()),
@@ -166,10 +180,18 @@ const plug: Plug = {
   told: orders.told,
   watchlist,
   kept,
-  preview: orders.preview,
+  preview(draft) {
+    lasting.soon(draft);
+    return orders.preview(draft);
+  },
+  lasts: lasting.lasts,
   whatIf: (prices, draft) => whatIf(prices, risk.after(draft)),
-  say,
-  review: orders.review,
+  say(text, here, how) {
+    const said = saying(text, here, how);
+    if (said.draft) lasting.soon(said.draft);
+    return said;
+  },
+  review: (draft) => lasting.beside(draft, orders.review(draft)),
   send: (reviewed) =>
     orders.send(reviewed).then((answer) => {
       const { draft } = reviewed;

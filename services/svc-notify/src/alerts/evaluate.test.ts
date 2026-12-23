@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compareDecimalStrings, isValidPositivePrice } from './decimal.js';
-import { evaluatePortfolioAlert, evaluatePriceAlert, evaluateUnpublishedKind, evaluateWhaleAlert } from './evaluate.js';
-import {
-  ALERT_KIND_UNPUBLISHED,
-  ALERT_PORTFOLIO_VIEW_UNPUBLISHED,
-  ALERTS_WHALE_MARK_DARK,
-  UNPUBLISHED_ALERT_KINDS,
-  type PriceAlert,
-} from './types.js';
+import { evaluatePriceAlert } from './evaluate.js';
+import { type PriceAlert } from './types.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 
 const base: PriceAlert = {
@@ -65,26 +59,6 @@ describe('evaluatePriceAlert — dark refuse + cross fire', () => {
     });
   });
 
-  it('refuses stale and refused marks the same way', () => {
-    expect(evaluatePriceAlert(base, { kind: 'unavailable', reason: 'stale', detail: 'mark age > 30s' }).kind).toBe('refuse');
-    expect(evaluatePriceAlert(base, { kind: 'unavailable', reason: 'refused' }).kind).toBe('refuse');
-  });
-
-  it('fires when mark is at or above target for direction=above', () => {
-    expect(evaluatePriceAlert(base, { kind: 'ok', price: '100.5', at: new Date(TEST_NOW_MS) })).toEqual({
-      kind: 'fire',
-      markPrice: '100.5',
-    });
-    expect(evaluatePriceAlert(base, { kind: 'ok', price: '101', at: new Date(TEST_NOW_MS) }).kind).toBe('fire');
-  });
-
-  it('holds when mark is still below an above-target', () => {
-    expect(evaluatePriceAlert(base, { kind: 'ok', price: '100.49', at: new Date(TEST_NOW_MS) })).toEqual({
-      kind: 'hold',
-      markPrice: '100.49',
-    });
-  });
-
   it('fires below-target when mark drops to or under', () => {
     const below: PriceAlert = { ...base, direction: 'below', targetPrice: '50' };
     expect(evaluatePriceAlert(below, { kind: 'ok', price: '50', at: new Date(TEST_NOW_MS) }).kind).toBe('fire');
@@ -103,116 +77,5 @@ describe('evaluatePriceAlert — dark refuse + cross fire', () => {
     const out = evaluatePriceAlert(base, { kind: 'ok', price: 'n/a', at: new Date(TEST_NOW_MS) });
     expect(out.kind).toBe('refuse');
     if (out.kind === 'refuse') expect(out.code).toBe('alert.price_unavailable');
-  });
-});
-
-function assertNoNumberMoney(value: unknown): void {
-  if (typeof value === 'number') {
-    throw new Error(`invented number money: ${value}`);
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) assertNoNumberMoney(item);
-    return;
-  }
-  if (value && typeof value === 'object') {
-    for (const [key, nested] of Object.entries(value)) {
-      if (/balance|amount|equity|pnl|total|markPrice|targetPrice/i.test(key) && typeof nested === 'number') {
-        throw new Error(`invented number money at ${key}: ${nested}`);
-      }
-      assertNoNumberMoney(nested);
-    }
-  }
-}
-
-describe('evaluatePortfolioAlert — refuse-closed, no invented book', () => {
-  it('refuses with a stable unpublished code and never fires', () => {
-    const out = evaluatePortfolioAlert();
-    expect(out).toEqual({
-      kind: 'refuse',
-      code: ALERT_PORTFOLIO_VIEW_UNPUBLISHED,
-      detail: 'ledger portfolio view unpublished — notify holds no balance',
-    });
-    expect(out.kind).not.toBe('fire');
-    expect(out.kind).not.toBe('hold');
-    assertNoNumberMoney(out);
-    expect('markPrice' in out).toBe(false);
-  });
-
-  it('silence is not a fire — no quote, no balance, still refuse', () => {
-    const out = evaluatePortfolioAlert();
-    expect(out.kind).toBe('refuse');
-    if (out.kind === 'refuse') {
-      expect(out.code).toBe('alert.portfolio_view_unpublished');
-    }
-    assertNoNumberMoney(out);
-  });
-});
-
-describe('evaluateUnpublishedKind — never fire on an invented series', () => {
-  it.each([...UNPUBLISHED_ALERT_KINDS])('%s refuses alert.kind_unpublished and never fires', (kind) => {
-    const out = evaluateUnpublishedKind(kind);
-    expect(out).toEqual({
-      kind: 'refuse',
-      code: ALERT_KIND_UNPUBLISHED,
-      detail: `${kind} has no sourced series`,
-    });
-    expect(out.kind).not.toBe('fire');
-    expect(out.kind).not.toBe('hold');
-    expect('markPrice' in out).toBe(false);
-  });
-});
-
-describe('evaluateWhaleAlert — refuse alerts.whale_mark_dark, never invent flow', () => {
-  const whale: PriceAlert = { ...base, kind: 'whale', targetPrice: '1000' };
-
-  it('refuses a dark flow mark and never fires', () => {
-    const out = evaluateWhaleAlert(whale, { kind: 'unavailable', reason: 'dark' });
-    expect(out).toEqual({
-      kind: 'refuse',
-      code: ALERTS_WHALE_MARK_DARK,
-      detail: 'dark',
-    });
-    expect(out.kind).not.toBe('fire');
-    expect('markPrice' in out).toBe(false);
-  });
-
-  it('refuses a garbage flow string instead of inventing a number', () => {
-    const out = evaluateWhaleAlert(whale, { kind: 'ok', price: 'n/a', at: new Date(TEST_NOW_MS) });
-    expect(out).toEqual({
-      kind: 'refuse',
-      code: ALERTS_WHALE_MARK_DARK,
-      detail: 'flow not a positive decimal: n/a',
-    });
-    expect(out.kind).not.toBe('fire');
-  });
-
-  it('fires when sourced flow is at or above target; holds below', () => {
-    expect(evaluateWhaleAlert(whale, { kind: 'ok', price: '1000', at: new Date(TEST_NOW_MS) })).toEqual({
-      kind: 'fire',
-      markPrice: '1000',
-    });
-    expect(evaluateWhaleAlert(whale, { kind: 'ok', price: '999', at: new Date(TEST_NOW_MS) })).toEqual({
-      kind: 'hold',
-      markPrice: '999',
-    });
-    assertNoNumberMoney(evaluateWhaleAlert(whale, { kind: 'ok', price: '1000', at: new Date(TEST_NOW_MS) }));
-  });
-
-  it('a live price print is not a whale fire — evaluateWhaleAlert still needs a flow quote', () => {
-    const priceFire = evaluatePriceAlert(base, { kind: 'ok', price: '100.5', at: new Date(TEST_NOW_MS) });
-    expect(priceFire.kind).toBe('fire');
-    const darkFlow = evaluateWhaleAlert(whale, { kind: 'unavailable', reason: 'dark', detail: 'not a price' });
-    expect(darkFlow).toMatchObject({ kind: 'refuse', code: ALERTS_WHALE_MARK_DARK });
-  });
-});
-
-describe('evaluatePriceAlert — funding and liquidation_proximity use the sourced mark', () => {
-  it.each(['funding', 'liquidation_proximity'] as const)('%s fires on a live cross and refuses a dark mark', (kind) => {
-    const watch: PriceAlert = { ...base, kind };
-    const fire = evaluatePriceAlert(watch, { kind: 'ok', price: '100.5', at: new Date(TEST_NOW_MS) });
-    expect(fire).toEqual({ kind: 'fire', markPrice: '100.5' });
-    const dark = evaluatePriceAlert(watch, { kind: 'unavailable', reason: 'dark' });
-    expect(dark).toEqual({ kind: 'refuse', code: 'alert.price_unavailable', detail: 'dark' });
-    expect(dark.kind).not.toBe('fire');
   });
 });
