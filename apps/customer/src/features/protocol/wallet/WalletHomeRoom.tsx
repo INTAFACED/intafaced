@@ -280,7 +280,7 @@ function WithWallet({
       <Col span={8}>
         <ConnectedPanel wallet={wallet} view={view} venue={venue} onConnect={() => setSheet('connect')} t={t} />
       </Col>
-      {moves.state === 'read' && moves.lines.length === 0 && moves.unread.length === 0 ? null : (
+      {moves.state === 'read' && moves.lines.length === 0 && moves.unread.length + moves.covered.length === 0 ? null : (
         <Col span={4}>
           <RecentPanel moves={moves} t={t} />
         </Col>
