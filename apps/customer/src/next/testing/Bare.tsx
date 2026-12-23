@@ -44,6 +44,7 @@ export function Bare({ plug }: { plug: Plug }) {
       <Markets plug={plug} market={market} onPick={setMarket} />
       <Price plug={plug} market={market} />
       <NewTrade key={market} plug={plug} market={market} />
+      <TypedLine plug={plug} market={market} />
       <AccountLine plug={plug} />
       <Positions plug={plug} />
       <Orders plug={plug} />
@@ -216,6 +217,36 @@ function NewTrade({ plug, market }: { plug: Plug; market: string }) {
       </p>
       <Figures of={useLive(previewOf(plug, draft))} />
       <Do plug={plug} draft={draft} ready={ready} words="Review this trade" />
+    </section>
+  );
+}
+
+/** "long eth 300 stop 3%": what was understood, word by word, and the same review as every other button. */
+function TypedLine({ plug, market }: { plug: Plug; market: string }) {
+  const [line, setLine] = useState('');
+  const { draft, parts, problems, next } = plug.say(line, market);
+  return (
+    <section aria-label="Typed trade">
+      <h2>Type a trade</h2>
+      <p>
+        <label>
+          Line <input size={50} value={line} onChange={(event) => setLine(event.target.value)} />
+        </label>{' '}
+        {draft ? <Do key={JSON.stringify(draft)} plug={plug} draft={draft} ready words="Review this line" /> : null}
+      </p>
+      <p data-bare="parts">{parts.map((one) => `${one.text}: ${one.means ?? 'not understood'}`).join(', ')}</p>
+      <ul data-bare="said">
+        {problems.map((one) => (
+          <li key={one.words}>
+            {one.weight === 'stops' ? 'Not possible' : 'Careful'}: {one.words}
+          </li>
+        ))}
+        {next.map((one) => (
+          <li key={one}>
+            <button onClick={() => setLine(one)}>{one}</button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

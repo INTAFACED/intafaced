@@ -1,3 +1,4 @@
+import { coinName } from '@intafaced/contracts/coin-name';
 import { z } from 'zod';
 import { dec } from './deps';
 
@@ -25,12 +26,13 @@ export type BalanceEntryRow = BalanceEntriesPage['entries'][number];
 
 export const BALANCE_ENTRIES_PAGE = 50;
 
+/** The address holds the coin's name, as its records do: records of the futures account's dollars are filed under USDC. */
 export const balanceEntriesHref = (asset: string, accountId?: string): string =>
-  `/money/balance/${encodeURIComponent(asset)}${accountId && accountId !== 'all' ? `?account=${encodeURIComponent(accountId)}` : ''}`;
+  `/money/balance/${encodeURIComponent(coinName(asset))}${accountId && accountId !== 'all' ? `?account=${encodeURIComponent(accountId)}` : ''}`;
 
 export const assetFromPath = (raw: string): string => {
   try {
-    return decodeURIComponent(raw).trim().toUpperCase().slice(0, 16);
+    return coinName(decodeURIComponent(raw).trim().toUpperCase().slice(0, 16));
   } catch {
     return '';
   }
