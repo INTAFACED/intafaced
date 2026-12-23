@@ -2,7 +2,7 @@ import { useContext, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 import { useAppProduct } from '@intafaced/ui/product';
-import { useStreamedMarks } from '../../../../data';
+import { useDeskMarks } from '../../../../data';
 import { useChartOverlay, type CrosshairPoint } from '../../../../shared/chart-overlay';
 import { snappedPrice } from '../../../../shared/crosshair-snap';
 import { observeResize, useEventListener } from '../../../../shared/outside';
@@ -66,7 +66,7 @@ export function PointedPrice({
   const desktop = useAppProduct() === 'desktop';
   const look = useContext(ChartLookContext);
   const snap = snapOf(look, look.mode === 'line' || look.mode === 'area' ? 'line' : 'bars');
-  const [streamed = null] = useStreamedMarks([market.symbol]);
+  const [desk = null] = useDeskMarks([market.symbol]);
   const [at, setAt] = useState<At | null>(null);
   const [size, setSize] = useState({ w: 0, briefW: 0, h: 0 });
   const place = useRef<PointedPlace | null>(null);
@@ -127,7 +127,7 @@ export function PointedPrice({
   const pane = pricePane(host);
   const rawPrice = at === null ? null : (at.snapped ?? host.main.coordinateToPrice(at.y - pane.top));
   const price = venuePriceAt(rawPrice, market);
-  const said = !off && at !== null && price !== null ? answer(price, streamed ?? read) : null;
+  const said = !off && at !== null && price !== null ? answer(price, desk ?? read) : null;
   const plotEnd = host.element.clientWidth - host.main.priceScale().width();
   const free =
     said === null || at === null
