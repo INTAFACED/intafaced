@@ -10,6 +10,7 @@ import { coinHref, isHiddenPath, refusalCopy, num } from './deps';
 import { buyHref } from './links';
 import { stamp } from '../../../shared/time';
 import { classifyRefusal } from '../../../data/refusal-codes';
+import type { Refused } from '../../../data/types';
 import { NO_FILTERS, hasFilters, type ActivityFilters } from './activity-filter';
 import { useActivityReading, type Part } from './activity-reading';
 import {
@@ -194,7 +195,7 @@ function Sources({
             {!source ? <TaxEffects /> : null}
           </Side>
           {shown.length === 0 && !anyReading && refusal ? (
-            <RefusedBlock code={refusal.code} />
+            <RefusedBlock refusal={refusal} />
           ) : shown.length === 0 && !anyReading && anyUnread ? (
             <StateNote kind="error" testId="money-state" title={t('Couldn’t load')} onRetry={retry} retryLabel={t('Try again')} />
           ) : shown.length === 0 && !anyReading ? (
@@ -263,8 +264,8 @@ function Sources({
   );
 }
 
-function RefusedBlock({ code }: { code: string }) {
-  const words = refusalCopy(code);
+function RefusedBlock({ refusal }: { refusal: Refused }) {
+  const words = refusalCopy(refusal.code, refusal);
   return (
     <StateNote kind="refused" testId="money-state" title={words.title} body={words.body} code={words.reference} action={words.action} />
   );

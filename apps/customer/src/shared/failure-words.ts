@@ -1,5 +1,5 @@
 import { isServiceNotConnected, isVerifyFirst, type ApiResult } from './api';
-import { uiCopy, uiMessage } from './ui-copy';
+import { uiCopy, uiMessage, verifyWords } from './ui-copy';
 import { refusalCopy } from '../data/refusals';
 import { canTryAgain } from './try-again';
 
@@ -41,8 +41,10 @@ type Copy = ReturnType<typeof uiCopy.useCopy>;
 
 function wordsOf({ t, languageFor, requestedLocale }: Copy, result: Failed, canRetry: boolean): FailureWords {
   if (isServiceNotConnected(result.code)) return { alert: false, title: t('not_mounted'), body: t('serviceNotConnected') };
-  if (isVerifyFirst(result))
-    return { alert: false, title: t('verifyFirstTitle'), body: t('verifyFirst'), action: { label: t('verifyNow'), href: '/verification' } };
+  if (isVerifyFirst(result)) {
+    const { title, body } = verifyWords(t, result.messageCopy?.gap);
+    return { alert: false, title, body, action: { label: t('verifyNow'), href: '/verification' } };
+  }
   const retry = canRetry && canTryAgain(result) ? t('retry') : undefined;
   const rawCode = failureRawCode(result);
   if (rawCode && !result.messageCopy) {

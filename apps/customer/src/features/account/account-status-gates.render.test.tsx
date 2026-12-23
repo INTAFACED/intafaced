@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AccountStatus } from '@intafaced/contracts/identity-account-status';
 import { TestSessionProvider } from '../session';
-import { AccountStatusPanel, type LevelGate } from './AccountStatus';
+import { AccountStatusPanel } from './AccountStatus';
+import type { LevelGate } from './desk/ladder';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -30,11 +31,11 @@ const ACTIVE: AccountStatus = {
   cannot: [],
 };
 
-function draw(status: AccountStatus, gates: readonly LevelGate[]) {
+function draw(status: AccountStatus, gates: readonly LevelGate[], held: string | null = null) {
   act(() =>
     root.render(
       <TestSessionProvider>
-        <AccountStatusPanel resource={{ status: 'ready', data: status }} reload={() => {}} gates={gates} />
+        <AccountStatusPanel resource={{ status: 'ready', data: status }} reload={() => {}} gates={gates} held={held} />
       </TestSessionProvider>,
     ),
   );
@@ -56,6 +57,14 @@ describe('account status beside the verification level', () => {
       'Start a send to a withdrawal addressVerification level Basic unlocks it',
     ]);
     expect(host.querySelector('[data-testid="account-status__state"]')?.textContent).toContain('some actions wait for your verification');
+  });
+
+  // Catches: Account leaves out the screens that refuse this person, or doesn't say which level they already have (#16621).
+  it('someone at Basic reads the level they have, and each screen that waits with the level it needs', () => {
+    const lists = draw(ACTIVE, [{ screen: 'spaces', needs: 'Full' }], 'You have Basic.');
+    expect(lists.can).toEqual(['Sign in', 'Trade', 'Start a send to a withdrawal address']);
+    expect(lists.waits).toEqual(['SpacesVerification level Full unlocks it']);
+    expect(host.textContent).toContain('You have Basic.');
   });
 
   // Catches: one action shown twice, once held and once waiting for verification.

@@ -261,7 +261,7 @@ function PaymentRoom({ id, slice }: { id: string | null; slice: string }) {
       </div>
     ) : feed.status === 'refused' ? (
       (() => {
-        const words = refusalCopy(feed.code);
+        const words = refusalCopy(feed.code, feed);
         return (
           <RefusalBox
             refusal={{ variant: 'refused', title: words.title, body: words.body, reference: words.reference, action: words.action }}

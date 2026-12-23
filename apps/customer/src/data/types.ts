@@ -1,10 +1,17 @@
+import type { VerificationGap } from '../shared/verification-gap';
+
 export type Decimal = string;
+
+export interface Refused {
+  code: string;
+  gap?: VerificationGap;
+}
 
 export type Loadable<T> =
   | { status: 'loading' }
   | { status: 'ready'; data: T; asOf: number }
   | { status: 'empty' }
-  | { status: 'refused'; code: string }
+  | ({ status: 'refused' } & Refused)
   | { status: 'error'; retry: () => void };
 
 export type Timeframe = '1m' | '5m' | '15m' | '1h' | '4h' | '1d';

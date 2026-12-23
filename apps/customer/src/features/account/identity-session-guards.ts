@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tokenClaims } from '../../shared/token-claims';
 const uuid = z.string().guid();
 const instant = z
   .string()
@@ -67,21 +68,8 @@ export function finishRevoke(marker: RevokeMarker): boolean {
 }
 
 export function sessionIdFromToken(token: string | null | undefined): string | null {
-  try {
-    const part = token?.split('.')[1];
-    if (!part) return null;
-    const padded = part
-      .replace(/-/g, '+')
-      .replace(/_/g, '/')
-      .padEnd(Math.ceil(part.length / 4) * 4, '=');
-    const bytes = Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
-    const payload: unknown = JSON.parse(new TextDecoder().decode(bytes));
-    const sid = payload && typeof payload === 'object' ? (payload as { sid?: unknown }).sid : undefined;
-    const parsed = uuid.safeParse(sid);
-    return parsed.success ? parsed.data.toLowerCase() : null;
-  } catch {
-    return null;
-  }
+  const parsed = uuid.safeParse(tokenClaims(token)?.sid);
+  return parsed.success ? parsed.data.toLowerCase() : null;
 }
 
 export const VISIBLE_SESSIONS = 5;
