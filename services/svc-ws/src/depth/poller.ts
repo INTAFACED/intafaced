@@ -21,6 +21,7 @@ export class DepthPoller {
   #timer: ReturnType<typeof setInterval> | null = null;
   #marketsTimer: ReturnType<typeof setInterval> | null = null;
   #ticking = false;
+  readonly #ingestedPush = new Map<string, DepthSnapshot>();
 
   constructor(source: DepthSource, hub: DepthHub, options: DepthPollerOptions, log: HubLogger) {
     this.#source = source;
@@ -65,7 +66,12 @@ export class DepthPoller {
             const mode = push?.books.mode(marketId);
             if (push && mode !== 'engine') {
               const last = push.books.last(marketId);
-              if (mode === 'push' && last) this.#hub.ingest(last);
+              if (mode === 'push' && last) {
+                if (this.#ingestedPush.get(marketId) !== last || this.#hub.bookFor(marketId) === undefined) {
+                  this.#ingestedPush.set(marketId, last);
+                  this.#hub.ingest(last);
+                }
+              }
               return;
             }
             try {
@@ -86,10 +92,12 @@ export class DepthPoller {
   }
 
   pushed(snapshot: DepthSnapshot): void {
+    this.#ingestedPush.set(snapshot.marketId, snapshot);
     this.#hub.ingest(snapshot);
   }
 
   pushDown(marketId: string, err: Error): void {
+    this.#ingestedPush.delete(marketId);
     if (err instanceof DepthNoBookError) this.#hub.noteReachable(marketId);
     else this.#hub.markEngineUnavailable(marketId);
   }

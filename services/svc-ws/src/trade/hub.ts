@@ -36,14 +36,6 @@ function isLiveZeroTapePayload(value: unknown): boolean {
   return false;
 }
 
-function isLiveZeroTapeFrame(frame: string): boolean {
-  try {
-    return isLiveZeroTapePayload(JSON.parse(frame) as unknown);
-  } catch {
-    return false;
-  }
-}
-
 interface Subscription {
   readonly marketId: string;
   readonly sink: TradeSink;
@@ -241,6 +233,10 @@ export class TradeHub {
     if (ring && ring.length > 0) {
       for (const print of ring) {
         if (sub.closed) return;
+        if (isLiveZeroTapePayload(print)) {
+          this.#log.warn({ marketId: sub.marketId }, 'ws: refused live-zero tape frame');
+          continue;
+        }
         this.#write(sub, JSON.stringify(print));
       }
     }
@@ -309,6 +305,10 @@ export class TradeHub {
   }
 
   #fanOut(print: StoredPrint): void {
+    if (isLiveZeroTapePayload(print)) {
+      this.#log.warn({ marketId: print.marketId }, 'ws: refused live-zero tape frame');
+      return;
+    }
     const frame = JSON.stringify(print);
 
     for (const sub of [...this.#subscriptions]) {
@@ -336,10 +336,6 @@ export class TradeHub {
   }
 
   #write(sub: Subscription, frame: string): void {
-    if (isLiveZeroTapeFrame(frame)) {
-      this.#log.warn({ marketId: sub.marketId }, 'ws: refused live-zero tape frame');
-      return;
-    }
     try {
       sub.sink.send(frame);
     } catch (err) {
