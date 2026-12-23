@@ -367,6 +367,7 @@ export function useRowStop({
 
   return {
     picked,
+    at: table,
     isPicked,
     tipOf,
     stopCell,

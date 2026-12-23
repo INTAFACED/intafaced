@@ -106,6 +106,8 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
         { what: 'Key row stop review', ways: [['↵']] },
         { what: 'Key row stop wider', ways: [['Shift', '↵']] },
         { what: 'Key row stop undo', ways: [['Esc']] },
+        { what: 'Key row size', ways: [['0–9']] },
+        { what: 'Key row size next', ways: [['Tab']] },
       ],
     },
     {
