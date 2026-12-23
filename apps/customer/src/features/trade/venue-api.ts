@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/api';
 import type { WalletRead, WalletReader } from './venue/wallet-reads';
 import { ENTRY_EXITS_LIST } from '@intafaced/contracts/trade-entry-exits-procedures';
+import { VENUE_ACTION_RELEASE } from '@intafaced/contracts/trade-venue-action-procedures';
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
 import { venueAgentsSchema, venueDeparturesSchema } from '@intafaced/contracts/protocol-venue-account';
 import { decimalSchema, formatAmount, parseAmount } from '../../shared/money';
@@ -680,6 +681,8 @@ export function venueApi(api: ApiClient) {
       (await walletReaderOf(api))?.forgetOwnReads(orderActions.delete(actionKey) ? 'order' : undefined);
       return answer;
     },
+    /** Gives back the market of an action that was made ready and never sent. It goes on when the page closes. */
+    release: (actionKey: string) => api.call(VENUE_ACTION_RELEASE, { actionKey }, { keepalive: true }),
     protections: (owner: string, signal?: AbortSignal) => read('/protections', protectionListSchema, { owner }, signal),
     entryExits: (owner: string, signal?: AbortSignal) => api.call(ENTRY_EXITS_LIST, { owner }, { signal }),
     createProtection: (input: ProtectionRequest, wait?: HoldWait) =>
