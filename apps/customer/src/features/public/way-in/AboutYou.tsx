@@ -10,7 +10,7 @@ import { singleFlight } from '../../../shared/password';
 import { useResource } from '../../../shared/resource';
 import { keyOf } from '../../../shared/resource-key';
 import { useSession } from '../../session';
-import { validAuthSession } from '../public-auth-guards';
+import { validAuthSession } from '../sign-in-answer';
 import { birthDateIso, countryOptions, signUpCode } from '../sign-up';
 import { signUpCopy } from '../sign-up-copy';
 import { subdivisionOptions } from '../subdivisions';
