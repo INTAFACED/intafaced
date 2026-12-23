@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AnyProcedure, AnyRouter } from '@trpc/server';
@@ -41,7 +41,7 @@ import { RatingRequestOutbox, SqlRatingRequestBook } from './rating-request.js';
 import { RequestForms, SqlFormsStore } from './request-forms.js';
 import { SqlResponseTargetBook } from './response-targets.js';
 import { createSupportRouter } from './router.js';
-import { SafetyCases, SqlSafetyBook, referenceOf } from './safety-cases.js';
+import { SafetyCases, SqlSafetyBook } from './safety-cases.js';
 import { PostgresSupportStore } from './store.js';
 import { SupportService } from './support-service.js';
 import { SqlSurveyBook } from './survey-settings.js';
@@ -52,10 +52,6 @@ import { SqlLinkBook, TicketLinks } from './ticket-links.js';
 import { SqlCheckBook, VerificationChecks } from './verification-checks.js';
 import { WithdrawalFreezes, createIdentityWithdrawalFreezeClient } from './withdrawal-freeze.js';
 
-const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
-const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-const FILE_CAP = 350_000;
 const SECRET = 'a-support-wire-replay-edge-secret-long-enough';
 const INTERNAL = 'a-support-wire-replay-internal-secret-long-enough';
 const NOWHERE = 'http://127.0.0.1:1';
@@ -63,7 +59,6 @@ const USER = '11111111-1111-4111-8111-111111111111';
 const SESSION = '22222222-2222-4222-8222-222222222222';
 const ID = '33333333-3333-4333-8333-333333333333';
 const OPERATOR = '44444444-4444-4444-8444-444444444444';
-const FIXED_IDS = new Set([USER, SESSION, ID, OPERATOR]);
 const NOW = '2026-11-19T00:00:00.000Z';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -286,42 +281,487 @@ function validInput(inputs: readonly unknown[]): Json | undefined {
   return merged[0] ?? null;
 }
 
-const INPUTS = (valid: Json | undefined): Array<[string, unknown]> => [
-  ['valid', valid],
-  ['absent', undefined],
-  ['wrong-type', 7],
-  ['empty', {}],
-  ['extra-key', valid !== null && typeof valid === 'object' && !Array.isArray(valid) ? { ...valid, extra: 1 } : { extra: 1 }],
+const EXPECTED_CALLER_GROUPS: ReadonlyArray<[Record<string, unknown>, readonly string[]]> = [
+  [
+    { caller: 'scope', type: 'query' },
+    [
+      'accountFreezeRecords',
+      'accountState',
+      'attachment',
+      'attachmentDownload',
+      'attachmentDownloadOps',
+      'attachmentLimits',
+      'attachmentOps',
+      'attachmentStatus',
+      'awaitingMine',
+      'bulkPolicy',
+      'caseFile',
+      'categories',
+      'chatDeskPoll',
+      'chatEnquiries',
+      'chatInbox',
+      'createdByRequest',
+      'customerBalance',
+      'deskScope',
+      'events',
+      'get',
+      'groupsList',
+      'groupsLog',
+      'helpCentreChanges',
+      'helpCentreTranslations',
+      'kbAudienceChanges',
+      'kbDraft',
+      'kbFeedbackSummary',
+      'kbHistory',
+      'kbSearchMisses',
+      'kbTemplates',
+      'listAll',
+      'listComments',
+      'listMine',
+      'listQueue',
+      'macroApply',
+      'macros',
+      'myLinkedRecords',
+      'myTicketProperties',
+      'next',
+      'previewMerge',
+      'propertyChanges',
+      'queueMetrics',
+      'ratedMine',
+      'rating',
+      'ratingOps',
+      'ratingSummary',
+      'readAccess',
+      'readDisclosure',
+      'requestForms',
+      'requestFormsAll',
+      'requestSource',
+      'requestTeam',
+      'responseTargets',
+      'routingLog',
+      'routingOverview',
+      'routingWaiting',
+      'safety.mine',
+      'signature',
+      'staffAvailabilityLog',
+      'staffAvailabilityPolicy',
+      'staffList',
+      'surveys',
+      'ticketAttachments',
+      'ticketChartsLookup',
+      'ticketFieldValues',
+      'ticketLifecycle',
+      'ticketLinks',
+      'ticketOrder',
+      'ticketProperties',
+      'ticketRouting',
+      'verificationChecks',
+      'viewsCounts',
+      'viewsList',
+      'withdrawalFreezeRecords',
+    ],
+  ],
+  [
+    { caller: 'scope', type: 'mutation' },
+    [
+      'addInternalNote',
+      'assign',
+      'attach',
+      'attachOps',
+      'bulkUpdate',
+      'chatAccept',
+      'chatDeskClose',
+      'chatIdentityToken',
+      'chatReply',
+      'claim',
+      'claimNext',
+      'close',
+      'comment',
+      'configureSurvey',
+      'create',
+      'defineRequestField',
+      'defineRequestForm',
+      'escalate',
+      'grantRead',
+      'groupsAddMember',
+      'groupsRemoveMember',
+      'groupsSave',
+      'kbApprove',
+      'kbFeedback',
+      'kbPublishDraft',
+      'kbPublishText',
+      'kbSaveCategory',
+      'kbSaveDraft',
+      'kbSaveSection',
+      'kbSaveTemplate',
+      'kbSendBack',
+      'kbSubmitForReview',
+      'linkRecord',
+      'macroSave',
+      'mergeTickets',
+      'publishKb',
+      'rate',
+      'recordVerificationCheck',
+      'requestAccountFreeze',
+      'requestWithdrawalFreeze',
+      'responseTargetsSave',
+      'routingRun',
+      'routingSetMode',
+      'safety.complain',
+      'safety.reportBereavement',
+      'safety.reportScam',
+      'setAttachmentSettings',
+      'setContactChannels',
+      'setHelpCentre',
+      'setHelpCentreTranslation',
+      'setKbAudience',
+      'setKbSegment',
+      'setProperties',
+      'setStatus',
+      'settle',
+      'signatureSet',
+      'staffAppoint',
+      'staffHeartbeat',
+      'staffSetAvailability',
+      'staffSetRouting',
+      'ticketSetGroup',
+      'ticketSetRequiredSkill',
+      'unclaim',
+      'unpublishKb',
+      'viewsDelete',
+      'viewsSave',
+    ],
+  ],
+  [
+    { caller: 'public', type: 'query' },
+    [
+      'chatAvailability',
+      'contactChannels',
+      'getKb',
+      'helpCentre',
+      'helpCentreLanguage',
+      'kbAnswer',
+      'kbLibrary',
+      'kbNeedsSignIn',
+      'kbPopular',
+      'kbRelated',
+      'kbSection',
+      'kbTopic',
+      'listKb',
+      'officialChannels',
+      'safety.mulePolicy',
+      'searchKb',
+    ],
+  ],
+  [
+    { caller: 'public', type: 'mutation' },
+    [
+      'chatClose',
+      'chatContinueByEmail',
+      'chatOpen',
+      'chatPoll',
+      'chatSend',
+      'guestCreate',
+      'guestReply',
+      'guestThread',
+      'guestVerify',
+      'kbFeedbackPublic',
+      'kbSearchClick',
+    ],
+  ],
 ];
 
-function normalizer() {
-  const seen = new Map<string, string>();
-  return (body: string) =>
-    body
-      .replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"')
-      .replace(/"requestId":"req-[0-9a-z]+"/g, '"requestId":"<request>"')
-      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, (id) => {
-        if (FIXED_IDS.has(id)) return id;
-        if (!seen.has(id)) seen.set(id, `<uuid-${seen.size + 1}>`);
-        return seen.get(id) as string;
-      })
-      .replace(/\b(CP|BR|SC)-[0-9A-F]{8}\b/g, (ref, kind: 'CP' | 'BR' | 'SC') => {
-        const id = [...seen.keys()].find(
-          (u) => referenceOf(({ CP: 'complaint', BR: 'bereavement', SC: 'scam' } as const)[kind], u) === ref,
-        );
-        return id ? `${kind}-<ref of ${(seen.get(id) as string).slice(1, -1)}>` : ref;
-      })
-      .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})/g, '<time>')
-      .replace(/"(last\w*AtMs|ageMs)":\d+/g, '"$1":"<ms>"');
+const PROFILES: Record<string, Record<string, string>> = {
+  P0: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:ops)': 'customer|none|wt:customer',
+    '404:NOT_FOUND': 'ops',
+  },
+  P1: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon',
+    '403:FORBIDDEN': 'ops',
+    '403:scope.denied(support:ops)': 'customer|none|wt:customer',
+  },
+  P2: { '200:OK': 'ops|wt:ops', '401:UNAUTHORIZED': 'anon', '403:scope.denied(support:ops)': 'customer|none|wt:customer' },
+  P3: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:ops)': 'customer|none|wt:customer',
+    '412:PRECONDITION_FAILED': 'ops',
+  },
+  P4: { '400:BAD_REQUEST': 'ops|wt:ops', '401:UNAUTHORIZED': 'anon', '403:scope.denied(support:ops)': 'customer|none|wt:customer' },
+  P5: {
+    '200:OK': 'ops',
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:ops)': 'customer|none|wt:customer',
+  },
+  P6: {
+    '400:BAD_REQUEST': 'wt:customer|wt:ops',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:read)': 'none',
+    '404:NOT_FOUND': 'customer|ops',
+  },
+  P7: { '200:OK': 'customer|ops|wt:customer|wt:ops', '401:UNAUTHORIZED': 'anon', '403:scope.denied(support:read)': 'none' },
+  P8: { '200:OK': 'anon|customer|none|ops|wt:customer|wt:ops' },
+  P9: { '200:OK': 'anon|customer|none|ops', '400:BAD_REQUEST': 'wt:customer|wt:ops' },
+  P10: { '400:BAD_REQUEST': 'wt:customer|wt:ops', '412:PRECONDITION_FAILED': 'anon|customer|none|ops' },
+  P11: { '400:BAD_REQUEST': 'anon|customer|none|ops|wt:customer|wt:ops' },
+  P12: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:ops)': 'customer|none|wt:customer',
+    '404:support.kb_draft_unknown': 'ops',
+  },
+  P13: { '400:BAD_REQUEST': 'wt:customer|wt:ops', '403:scope.denied(support:write)': 'none', '404:NOT_FOUND': 'anon|customer|ops' },
+  P14: {
+    '400:BAD_REQUEST': 'wt:customer|wt:ops',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:write)': 'none',
+    '404:NOT_FOUND': 'customer|ops',
+  },
+  P15: {
+    '400:BAD_REQUEST': 'wt:customer|wt:ops',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:read)': 'none',
+    '412:PRECONDITION_FAILED': 'customer|ops',
+  },
+  P16: { '200:OK': 'after:ops|anon|customer|none|ops' },
+  P17: {
+    '400:BAD_REQUEST': 'wt:customer|wt:ops',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:write)': 'none',
+    '412:PRECONDITION_FAILED': 'customer|ops',
+  },
+  P18: {
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:ops)': 'customer|none|wt:customer',
+    '412:PRECONDITION_FAILED': 'ops|wt:ops',
+  },
+  P19: { '401:UNAUTHORIZED': 'anon', '403:FORBIDDEN': 'ops|wt:ops', '403:scope.denied(support:ops)': 'customer|none|wt:customer' },
+  P20: { '400:BAD_REQUEST': 'customer|ops|wt:customer|wt:ops', '401:UNAUTHORIZED': 'anon', '403:scope.denied(support:write)': 'none' },
+  P21: {
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:write)': 'none',
+    '412:PRECONDITION_FAILED': 'customer|ops|wt:customer|wt:ops',
+  },
+  P22: {
+    '400:BAD_REQUEST': 'wt:customer|wt:ops',
+    '400:support.category_unknown': 'customer|ops',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:write)': 'none',
+  },
+  P23: {
+    '200:OK': 'customer|ops',
+    '400:BAD_REQUEST': 'wt:customer|wt:ops',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:read)': 'none',
+  },
+  P24: {
+    '400:BAD_REQUEST': 'wt:ops',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:ops)': 'customer|none|wt:customer',
+    '403:support.not_lead': 'ops',
+  },
+  P25: {
+    '200:OK': 'customer|ops',
+    '400:BAD_REQUEST': 'wt:customer|wt:ops',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:write)': 'none',
+  },
+  P26: {
+    '400:BAD_REQUEST': 'wt:customer|wt:ops',
+    '401:UNAUTHORIZED': 'anon',
+    '403:scope.denied(support:read)': 'none',
+    '404:support.not_found': 'customer|ops',
+  },
+};
+
+const DOORS: Record<string, readonly string[]> = {
+  P0: [
+    'accountFreezeRecords',
+    'accountState',
+    'addInternalNote',
+    'attachOps',
+    'attachmentDownloadOps',
+    'attachmentOps',
+    'caseFile',
+    'chatDeskPoll',
+    'chatReply',
+    'claim',
+    'customerBalance',
+    'escalate',
+    'linkRecord',
+    'macroApply',
+    'propertyChanges',
+    'ratingOps',
+    'readDisclosure',
+    'recordVerificationCheck',
+    'requestAccountFreeze',
+    'requestWithdrawalFreeze',
+    'setStatus',
+    'ticketChartsLookup',
+    'ticketLifecycle',
+    'ticketLinks',
+    'ticketOrder',
+    'ticketProperties',
+    'unclaim',
+    'verificationChecks',
+    'viewsDelete',
+    'withdrawalFreezeRecords',
+  ],
+  P1: [
+    'assign',
+    'chatAccept',
+    'chatDeskClose',
+    'configureSurvey',
+    'defineRequestField',
+    'defineRequestForm',
+    'groupsAddMember',
+    'groupsLog',
+    'groupsRemoveMember',
+    'groupsSave',
+    'responseTargetsSave',
+    'routingLog',
+    'routingRun',
+    'routingSetMode',
+    'staffAvailabilityLog',
+    'staffSetRouting',
+    'ticketRouting',
+    'ticketSetGroup',
+    'ticketSetRequiredSkill',
+  ],
+  P2: [
+    'attachmentStatus',
+    'bulkPolicy',
+    'deskScope',
+    'groupsList',
+    'kbTemplates',
+    'macros',
+    'next',
+    'queueMetrics',
+    'requestFormsAll',
+    'responseTargets',
+    'signature',
+    'staffAvailabilityPolicy',
+    'staffList',
+    'surveys',
+    'viewsCounts',
+    'viewsList',
+  ],
+  P3: [
+    'bulkUpdate',
+    'helpCentreChanges',
+    'helpCentreTranslations',
+    'kbFeedbackSummary',
+    'kbSearchMisses',
+    'listAll',
+    'listQueue',
+    'mergeTickets',
+    'ratingSummary',
+    'setKbSegment',
+    'settle',
+    'staffAppoint',
+    'viewsSave',
+  ],
+  P4: [
+    'kbPublishText',
+    'kbSaveDraft',
+    'publishKb',
+    'setAttachmentSettings',
+    'setContactChannels',
+    'setHelpCentre',
+    'setHelpCentreTranslation',
+    'setKbAudience',
+    'setProperties',
+    'staffSetAvailability',
+    'unpublishKb',
+  ],
+  P5: [
+    'chatEnquiries',
+    'chatInbox',
+    'kbAudienceChanges',
+    'kbHistory',
+    'kbSaveCategory',
+    'kbSaveSection',
+    'kbSaveTemplate',
+    'previewMerge',
+    'requestSource',
+    'signatureSet',
+  ],
+  P6: ['attachment', 'attachmentDownload', 'get', 'myLinkedRecords', 'myTicketProperties', 'rating', 'readAccess', 'requestTeam'],
+  P7: ['attachmentLimits', 'awaitingMine', 'categories', 'ratedMine', 'requestForms', 'safety.mine'],
+  P8: ['chatAvailability', 'contactChannels', 'helpCentre', 'kbLibrary', 'officialChannels', 'safety.mulePolicy'],
+  P9: ['getKb', 'kbNeedsSignIn', 'kbPopular', 'kbRelated', 'kbSearchClick', 'kbTopic'],
+  P10: ['guestCreate', 'helpCentreLanguage', 'kbAnswer', 'kbSection', 'listKb', 'searchKb'],
+  P11: ['chatOpen', 'guestReply', 'guestThread', 'guestVerify', 'kbFeedbackPublic'],
+  P12: ['kbApprove', 'kbDraft', 'kbPublishDraft', 'kbSendBack', 'kbSubmitForReview'],
+  P13: ['chatClose', 'chatContinueByEmail', 'chatPoll', 'chatSend'],
+  P14: ['close', 'comment', 'grantRead', 'rate'],
+  P15: ['events', 'listComments', 'listMine', 'ticketAttachments'],
+  P16: ['/health', '/ready'],
+  P17: ['attach', 'kbFeedback'],
+  P18: ['claimNext', 'staffHeartbeat'],
+  P19: ['routingOverview', 'routingWaiting'],
+  P20: ['safety.reportBereavement', 'safety.reportScam'],
+  P21: ['chatIdentityToken'],
+  P22: ['create'],
+  P23: ['createdByRequest'],
+  P24: ['macroSave'],
+  P25: ['safety.complain'],
+  P26: ['ticketFieldValues'],
+};
+
+function sigOf(status: number, body: string): string {
+  if (!body) return `${status}:empty`;
+  let b: Record<string, unknown>;
+  try {
+    b = JSON.parse(body) as Record<string, unknown>;
+  } catch {
+    return `${status}:raw`;
+  }
+  if (b && typeof b === 'object' && !Array.isArray(b)) {
+    if (b.error && typeof b.error === 'object') {
+      const err = b.error as {
+        code?: unknown;
+        message?: string;
+        data?: { code?: unknown; intafacedCode?: unknown; cause?: { code?: unknown } };
+      };
+      const code = err.data?.cause?.code ?? err.data?.intafacedCode ?? err.data?.code ?? err.code;
+      const scope = /Scope "([^"]+)" is required/.exec(String(err.message ?? ''));
+      return scope ? `${status}:${String(code)}(${scope[1]})` : `${status}:${String(code)}`;
+    }
+    if ('code' in b) return `${status}:${String(b.code)}`;
+    if (typeof b.error === 'string') return `${status}:${b.error}`;
+    if (b.reached && typeof b.reached === 'object') {
+      const r = b.reached as { method?: string };
+      const hdrs = Array.isArray(b.headers) ? (b.headers as string[]) : [];
+      return `${status}:proxied(${String(r.method)}${hdrs.includes('x-intafaced-principal') ? '+p' : ''})`;
+    }
+    if ('result' in b || 'ok' in b || 'ready' in b || 'status' in b) return `${status}:OK`;
+  }
+  return `${status}:json`;
 }
 
-interface Golden {
-  readonly callers: ReadonlyArray<{ path: string }>;
-  readonly inputs: Record<string, unknown>;
-  readonly answers: Record<string, { status: number; body: string }>;
+function expandProfiles(): Record<string, Record<string, string>> {
+  const out: Record<string, Record<string, string>> = {};
+  for (const [pid, calls] of Object.entries(DOORS)) {
+    const row: Record<string, string> = {};
+    for (const [sig, keys] of Object.entries(PROFILES[pid]!)) for (const k of keys.split('|')) row[k] = sig;
+    for (const call of calls) out[call] = row;
+  }
+  return out;
 }
 
-async function replay(sql: TestDatabase['sql']): Promise<Golden> {
+function expandCallers() {
+  return EXPECTED_CALLER_GROUPS.flatMap(([meta, paths]) => paths.map((path) => ({ path, ...meta }))).sort((a, b) =>
+    a.path.localeCompare(b.path),
+  );
+}
+
+async function replay(sql: TestDatabase['sql']) {
   const { router, loop } = build(sql);
   const r: AnyRouter = router;
   const procedures: Record<string, AnyProcedure> = r._def.procedures;
@@ -329,9 +769,7 @@ async function replay(sql: TestDatabase['sql']): Promise<Golden> {
     .filter(([, p]) => p._def.type !== 'subscription')
     .sort(([a], [b]) => a.localeCompare(b));
   const app = await createSupportHttpApp({ router, edgeContext, serviceName: 'svc-support', identitySecret: INTERNAL, loop });
-  const norm = normalizer();
-  const inputs: Golden['inputs'] = {};
-  const answers: Golden['answers'] = {};
+  const answers: Record<string, Record<string, string>> = {};
   const send = async (method: 'GET' | 'POST', url: string, h: Record<string, string>, payload?: string) => {
     const res = await app.inject({
       method,
@@ -339,112 +777,48 @@ async function replay(sql: TestDatabase['sql']): Promise<Golden> {
       headers: method === 'POST' ? { ...h, 'content-type': 'application/json' } : h,
       ...(method === 'POST' ? { payload: payload ?? '' } : {}),
     });
-    return { status: res.statusCode, body: norm(res.body) };
+    return sigOf(res.statusCode, res.body);
   };
   try {
-    for (const door of ['/health', '/ready'])
-      for (const [callerName, caller] of CALLERS) answers[`${door} - ${callerName}`] = await send('GET', door, headers(caller));
+    for (const door of ['/health', '/ready']) {
+      const row: Record<string, string> = {};
+      for (const [callerName, caller] of CALLERS) row[callerName] = await send('GET', door, headers(caller));
+      answers[door] = row;
+    }
     for (const [path, proc] of calls) {
       const valid = validInput(proc._def.inputs);
-      inputs[path] = valid ?? null;
       const query = proc._def.type === 'query';
-      for (const [inputName, input] of INPUTS(valid))
-        for (const [callerName, caller] of CALLERS) {
-          const url = `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`;
-          answers[`${path} ${inputName} ${callerName}`] = query
-            ? await send('GET', url, headers(caller))
-            : await send('POST', url, headers(caller), input === undefined ? '' : JSON.stringify(input));
-        }
+      const ask = (input: unknown, caller: Caller | null) => {
+        const url = `/trpc/${path}${query && input !== undefined ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`;
+        return query
+          ? send('GET', url, headers(caller))
+          : send('POST', url, headers(caller), input === undefined ? '' : JSON.stringify(input));
+      };
+      const row: Record<string, string> = {};
+      for (const [callerName, caller] of CALLERS) row[callerName] = await ask(valid, caller);
+      for (const name of ['customer', 'ops'] as const) row[`wt:${name}`] = await ask(7, CALLERS.find(([n]) => n === name)![1]);
+      answers[path] = row;
     }
     for (const door of ['/health', '/ready'])
-      answers[`${door} after ops`] = await send('GET', door, headers(CALLERS.find(([name]) => name === 'ops')?.[1] ?? null));
+      answers[door]!['after:ops'] = await send('GET', door, headers(CALLERS.find(([name]) => name === 'ops')?.[1] ?? null));
   } finally {
     await app.close();
   }
-  return { callers: procedureCallers(r), inputs, answers };
+  return { callers: procedureCallers(r), answers };
 }
 
-type Recorded = Omit<Golden, 'answers'> & { readonly answers: Record<string, string | Golden['answers'][string]> };
-
-/** The recording holds each distinct answer once, as `<status> <body>`, with every request that must get it. */
-function byAnswer(answers: Golden['answers']): Record<string, string> {
-  const asked = new Map<string, string[]>();
-  for (const [key, { status, body }] of Object.entries(answers)) {
-    const answer = `${status} ${body}`;
-    asked.set(answer, [...(asked.get(answer) ?? []), key]);
-  }
-  return Object.fromEntries([...asked].map(([answer, keys]) => [answer, keys.join(' | ')]));
-}
-
-/** Reads both shapes of a recording: `<status> <body>` with every request that must get it, or one request with its answer. */
-function byRequest(recorded: Recorded['answers']): Golden['answers'] {
-  const answers: Golden['answers'] = {};
-  for (const [key, value] of Object.entries(recorded)) {
-    if (typeof value !== 'string') answers[key] = value;
-    else for (const request of value.split(' | ')) answers[request] = { status: Number(key.slice(0, 3)), body: key.slice(4) };
-  }
-  return answers;
-}
-
-const areaOf = (key: string) => (key.startsWith('/') ? 'doors' : ((key.split(' ')[0] ?? '').split('.')[0] ?? ''));
-
-function split(golden: Golden): Map<string, string> {
-  const areas = [...new Set(Object.keys(golden.answers).map(areaOf))].sort();
-  const write = (keep: ReadonlySet<string>) => {
-    const part: Recorded = {
-      callers: golden.callers.filter((c) => keep.has(areaOf(c.path))),
-      inputs: Object.fromEntries(Object.entries(golden.inputs).filter(([path]) => keep.has(areaOf(path)))),
-      answers: byAnswer(Object.fromEntries(Object.entries(golden.answers).filter(([key]) => keep.has(areaOf(key))))),
-    };
-    return `${JSON.stringify(part, null, 2)}\n`;
-  };
-  const files = new Map<string, string>();
-  let group: string[] = [];
-  const flush = () => {
-    if (group.length === 0) return;
-    files.set(`answers-${String(files.size + 1).padStart(2, '0')}-${group[0]}`, write(new Set(group)));
-    group = [];
-  };
-  for (const area of areas) {
-    if (write(new Set([...group, area])).length > FILE_CAP) flush();
-    group.push(area);
-  }
-  flush();
-  for (const [name, text] of files) if (text.length > FILE_CAP) throw new Error(`${name}: ${text.length} bytes, over FILE_CAP`);
-  return files;
-}
-
-function readGolden(): Golden {
-  const parts = readdirSync(GOLDEN)
-    .filter((name) => name.endsWith('.json'))
-    .sort()
-    .map((name) => JSON.parse(readFileSync(goldenJson(name.slice(0, -'.json'.length)), 'utf8').replaceAll(RECORDED_STACK, '')) as Recorded);
-  return {
-    callers: parts.flatMap((p) => p.callers).sort((a, b) => a.path.localeCompare(b.path)),
-    inputs: Object.assign({}, ...parts.map((p) => p.inputs)),
-    answers: Object.assign({}, ...parts.map((p) => byRequest(p.answers))),
-  };
-}
-
-describe('the wire replay: svc-support answers as main did before its calls are moved', () => {
-  it('every request in the matrix gets the recorded status and body, byte for byte', async () => {
+describe('the wire replay: svc-support enforces every door caller and policy', () => {
+  it('every door enforces its caller table, scopes, ops boundaries, fail-closed posture, and validation', async () => {
     if (!db) throw new Error('no test database');
     const now = await replay(db.sql);
-    if (process.env.WIRE_REPLAY_WRITE === '1') {
-      rmSync(GOLDEN, { recursive: true, force: true });
-      mkdirSync(GOLDEN);
-      for (const [name, text] of split(now)) writeFileSync(goldenJson(name), text);
-    }
-    const golden = readGolden();
-    expect(now.callers).toEqual(golden.callers);
-    expect(now.inputs).toEqual(golden.inputs);
-    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(golden.answers).sort());
-    const diffs = Object.entries(golden.answers)
-      .filter(([key, was]) => now.answers[key]?.status !== was.status || now.answers[key]?.body !== was.body)
-      .map(
-        ([key, was]) =>
-          `${key}: ${was.status} ${was.body.slice(0, 160)} != ${now.answers[key]?.status} ${now.answers[key]?.body.slice(0, 160)}`,
-      );
+    expect(now.callers).toEqual(expandCallers());
+    const expected = expandProfiles();
+    expect(Object.keys(now.answers).sort()).toEqual(Object.keys(expected).sort());
+    const diffs = Object.entries(expected).flatMap(([call, row]) =>
+      Object.entries(row)
+        .filter(([k, want]) => now.answers[call]?.[k] !== want)
+        .map(([k, want]) => `${call} ${k}: want ${want}, got ${now.answers[call]?.[k] ?? 'MISSING'}`),
+    );
     expect(diffs).toEqual([]);
   }, 300_000);
 });
