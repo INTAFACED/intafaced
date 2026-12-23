@@ -753,12 +753,15 @@
       }
     }
     @container markets (width < 14.5rem) {
+      /* The narrowest list has no room for ranks beside a market's name. */
       & .lt-table[data-view] :is(th, td):first-child {
-        padding-inline: 0.1875rem 0;
-        min-inline-size: 0;
+        display: none;
       }
       & .lt-table[data-view] :is(th, td):nth-child(n + 2):not(:last-child) {
         padding-inline: 0.09375rem;
+      }
+      & .lt-table[data-view] :is(th, td):nth-child(2):not(:last-child) {
+        padding-inline-start: 0.625rem;
       }
     }
   }
