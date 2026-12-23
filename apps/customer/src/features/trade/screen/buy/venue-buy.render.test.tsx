@@ -224,6 +224,19 @@ describe('a visitor on a phone who never signed in, where only the venue lists c
     expect(host.querySelector(`[data-testid="${card}"] input`)).not.toBeNull();
   });
 
+  // Catches: the Buy card saying "≈ 465 PURR" and "You get about: not known" about the same amount, as every visitor met
+  it('says once, before fees, what a typed amount brings', async () => {
+    await render('?asset=PURR');
+    const box = host.querySelector('[data-testid="buy-card"] input') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, '100');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const text = host.querySelector('[data-testid="buy-card"]')!.textContent;
+    expect(text).toMatch(/You get about≈ \d+ PURR before fees/);
+    expect(text).not.toMatch(/You get aboutnot known|What this will cost|Most you can pay/);
+  });
+
   // Catches: a coin that Markets lists as open ending in "No coin matches", and the Sell page offering only to buy (#16477); which list a visitor's coin is looked up in is a run-time choice no type sees.
   it.each([
     ['?asset=PURR', 'Sign in to buy', '/trade/buy?asset=PURR&side=buy'],
