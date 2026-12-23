@@ -132,9 +132,6 @@ describe('the price is away', () => {
   });
 });
 
-// Catches: a few open charts spending all the reads one address may make, a chart whose price stands still between two reads,
-// and a bar that lost the trades made while the connection was gone.
-
 // Catches: every open desk spending reads of its own on the book far from the price, and one market's book shown as another's.
 it('the book in wide steps is one read for everybody who looks within five seconds', async () => {
   let coin = 'BTC';

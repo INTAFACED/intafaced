@@ -25,6 +25,7 @@ import {
   type VenueSigner,
   type VenueCandleInterval,
   type VenuePrint,
+  VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
 } from '@intafaced/venue-contracts';
 import type { TestVenueTypedData } from './signing.js';
@@ -568,6 +569,7 @@ function closeRefusal(
 /** External: Light info reads that weigh 2 on Hyperliquid's rate-limit table (packages/venue-hyperliquid/src/core.ts `LIGHT_READS`). */
 const LIGHT_WEIGHT_PATHS: ReadonlySet<string> = new Set([
   '/book',
+  '/wide-book',
   '/best-prices',
   '/perpetual-prices',
   '/balances',
@@ -734,6 +736,11 @@ async function route(
       if (typeof depth !== 'number' || !Number.isInteger(depth) || depth < 1 || depth > 50)
         throw new VenueWireError('depth is a whole number from 1 to 50');
       return sim.book(str(body, 'symbol'), depth);
+    }
+    case '/wide-book': {
+      const figures = VENUE_BOOK_FIGURES.find((one) => one === body.figures);
+      if (figures === undefined) throw new VenueWireError(`figures is one of ${VENUE_BOOK_FIGURES.join(', ')}`);
+      return sim.wideBook(str(body, 'symbol'), figures);
     }
     case '/preview':
       return sim.preview(account(body), body.intent as PlaceUserOrderIntent);
