@@ -2,11 +2,11 @@ import { useReveal } from '../../../../shared/reveal';
 import { useBalance, useDeskView } from './desk-view';
 import { useOrderDrop } from './order-drop';
 import { sendOneCancel } from './cancel-one';
-import { useSendReview } from '../../venue/use-send-review';
+import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
 import { Fragment, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
-import { Button, Segmented } from '@intafaced/ui/lit';
+import { Button, Segmented, Tooltip, TooltipContent, TooltipTrigger } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPct, fmtPrice, UNKNOWN } from '../../../../data';
 import { PositionLast } from './position-last';
@@ -90,6 +90,7 @@ import { VenueCalculator } from './VenueCalculator';
 import { useCrossAvailable } from './use-cross-available';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
+import { useHeldPress } from './use-held-press';
 import { ReadingRows } from './OwnWait';
 import { onDesk, signedText } from './signed';
 import { signedMoney } from './signed-money';
@@ -900,6 +901,8 @@ export function CloseControl({
   const [reopens, setReopens] = useState<{ market: VenueMarket; part: number } | null>(null);
   const lost = useLostCloses(owner, position);
   const [settled, setSettled] = useState<readonly { readonly close: LostClose; readonly order: VenueOrder }[]>([]);
+  const [byHold, setByHold] = useState(false);
+  const [letGo, setLetGo] = useState(false);
   const saidNow = result?.result.kind === 'unknown' || result?.result.kind === 'waiting' ? result.key : null;
 
   async function readPosition(was: VenuePosition): Promise<'open' | 'gone' | 'unread'> {
@@ -915,6 +918,16 @@ export function CloseControl({
     if (!old || review.shown) return null;
     const found = await readPosition(held.current.position);
     return found === 'open' ? null : t(found === 'gone' ? 'Close gone' : 'Close unread');
+  }
+
+  /** Nobody confirms a held close, so it goes only while the price is still inside the worst one that was shown. */
+  async function insideWorst({ intent }: CloseFacts): Promise<ReviewCheck> {
+    const best = await venue.bestPrices(intent.symbol, AbortSignal.timeout(CLOSE_POSITION_MAX_MS)).catch(() => null);
+    const sells = intent.side === 'sell';
+    const now = best?.ok ? (sells ? best.data.value.bid : best.data.value.ask) : null;
+    if (now === null || !intent.price) return { why: t('Hold price unread') };
+    const inside = sells ? parseAmount(now) >= parseAmount(intent.price) : parseAmount(now) <= parseAmount(intent.price);
+    return inside ? 'same' : { why: t('Hold price passed', { price: displayAmount(intent.price) }) };
   }
 
   const review = useSendReview<{ market: VenueMarket; part: number }, CloseFacts>({
@@ -937,10 +950,13 @@ export function CloseControl({
       const found = await readPosition(was.position);
       if (found === 'gone') return { why: t('Close gone') };
       if (found === 'unread') return old ? { why: t('Close unread') } : 'same';
-      return parseAmount(held.current.position.size) === parseAmount(was.position.size) ? 'same' : 'changed';
+      if (parseAmount(held.current.position.size) !== parseAmount(was.position.size)) return 'changed';
+      return byHold ? insideWorst(was) : 'same';
     },
     differs: (was, now) => was.intent.amount !== now.intent.amount,
     send: async (facts) => {
+      if (byHold && !press.holds()) return;
+      press.end();
       const { intent, asset, market, part } = facts;
       const answer = await sendClose(run, owner, facts);
       if (sessionRefused(answer)) return setReopens({ market, part });
@@ -952,12 +968,14 @@ export function CloseControl({
   const reading = review.stage === 'reading';
   useWhenSet(review.stage === 'idle' ? reopens : null, (ask) => {
     setReopens(null);
+    setByHold(false);
     void review.open(ask);
   });
 
   function reviewClose() {
     if (!market || part === null) return;
     setProblem(null);
+    setLetGo(false);
     setSettled([]);
     held.current = { position, asOf: figuresAsOf };
     void review.open({ market, part });
@@ -1013,8 +1031,43 @@ export function CloseControl({
       quote,
     };
   }
-  const facts = review.shown ?? review.leaving;
-  const refused = problem ?? (facts ? null : review.problem);
+  /** Only the whole position or half of it goes without a review. A hold on any other part opens the review, as a tap does. */
+  const holdSends = part === 100 || part === 50;
+  const press = useHeldPress({
+    onTap: () => {
+      setByHold(false);
+      reviewClose();
+    },
+    onHold: () => {
+      if (!holdSends) press.end();
+      setByHold(holdSends);
+      reviewClose();
+    },
+    onLetGo: () => {
+      review.close();
+      setLetGo(true);
+    },
+  });
+  const ready = byHold ? review.shown : null;
+  /** What a person has to see before it is sent: a changed size, a lost close that goes again, a refusal, a session to start. */
+  const needsLook =
+    ready !== null && (review.changed || ready.sentBefore || ready.small !== null || ready.preview === null || sessionFirst);
+  useWhenSet(needsLook ? ready : null, () => {
+    press.end();
+    setByHold(false);
+  });
+  /** While a held close is checked nobody waits to confirm, so the review's words about that are left out. */
+  const reviewSays = byHold && review.stage === 'checking' ? null : review.problem;
+  const stopsHold = press.held ? (problem ?? reviewSays) : null;
+  useWhenSet(stopsHold, (why) => {
+    press.end();
+    review.close();
+    setProblem(why);
+  });
+  const goes = press.held && !needsLook && stopsHold === null && review.armed && review.stage === 'idle';
+  useWhenSet(goes ? ready : null, () => void review.confirm());
+  const facts = byHold && !needsLook ? null : (review.shown ?? review.leaving);
+  const refused = problem ?? (facts ? null : reviewSays);
   const tooSmall = facts?.small ? { ...smallestWords(facts.small), part: facts.part } : null;
   const wholeOnly = tooSmall !== null && tooSmall.part < 100;
   useWhenSet(asked?.percent ?? null, reviewClose);
@@ -1035,12 +1088,36 @@ export function CloseControl({
   }
   const sentEnd = result && settled.find(({ close }) => close.intent.clientOrderKey === result.key);
 
+  function holdSays() {
+    if (!byHold) return null;
+    if (review.stage === 'sending') return <p data-testid="venue-close-sending">{t('Hold sending')}</p>;
+    if (!press.held) return null;
+    if (reading) return <p data-testid="venue-close-reading">{t('Hold reading')}</p>;
+    if (!ready || needsLook) return null;
+    return (
+      <p data-testid="venue-close-holding" data-worst={ready.intent.price}>
+        {t('Hold sends', {
+          side: word(v, 'side', ready.intent.side),
+          amount: shown(displayAmount(ready.intent.amount)),
+          asset: ready.asset,
+          price: `${displayAmount(ready.intent.price)} ${ready.quote}`,
+        })}
+      </p>
+    );
+  }
+  const holding = holdSays();
+
   const notes = (
     <>
-      {reading && waiting === null ? (
+      {reading && !byHold && waiting === null ? (
         <p className="lt-quiet" role="status" data-testid="venue-close-reading">
           {t('Close reading')}
         </p>
+      ) : null}
+      {letGo ? (
+        <CloseSays className="lt-quiet" role="status" data-testid="venue-close-let-go">
+          {t('Hold let go')}
+        </CloseSays>
       ) : null}
       {waiting !== null ? (
         <p className="lt-quiet" role="status" data-testid="venue-close-waiting">
@@ -1231,9 +1308,23 @@ export function CloseControl({
         aria-invalid={part === null || undefined}
         hint={part === null ? t('Close percent range') : undefined}
       />
-      <Button tone="secondary" disabled={market === null || part === null || waiting !== null || reading} onClick={reviewClose}>
-        {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
-      </Button>
+      <Tooltip open={holding !== null}>
+        <TooltipTrigger
+          render={
+            <Button
+              tone="secondary"
+              className="xd-hold"
+              data-holding={(press.held && ready !== null) || undefined}
+              title={holdSends ? t('Hold hint') : undefined}
+              disabled={market === null || part === null || (!press.held && (waiting !== null || reading)) || review.stage === 'sending'}
+              {...press.keys}
+            />
+          }
+        >
+          {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
+        </TooltipTrigger>
+        {holding === null ? null : <TooltipContent role="status">{holding}</TooltipContent>}
+      </Tooltip>
       <div className="pd-close-notes">{notes}</div>
       {sheet}
     </div>
