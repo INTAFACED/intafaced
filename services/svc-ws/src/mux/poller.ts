@@ -1,7 +1,7 @@
 import type { HubLogger } from '../depth/hub.js';
 import { MUX_INTERVAL_MS, type MuxInterval } from './protocol.js';
 import type { CandleHub, WireCandle } from './candle-hub.js';
-import type { CandleSource, MarketDirectory, TickerSource } from './sources.js';
+import { lookUpMarket, type CandleSource, type MarketDirectory, type TickerSource } from './sources.js';
 import type { TickerHub, TickerRow } from './ticker-hub.js';
 
 const CANDLE_POLL_BUCKETS = 2;
@@ -31,6 +31,7 @@ export class MuxPoller {
   readonly #candleSeeds = new Map<string, Promise<void>>();
   readonly #lastCandleAttemptAt = new Map<string, number>();
   readonly #candleLast = new Map<string, { at: number; candles: readonly WireCandle[] | null }>();
+  #unlisted: ReadonlySet<string> = new Set();
   #tickerLast: { at: number; rows: readonly TickerRow[] | null } | null = null;
 
   constructor(
@@ -71,6 +72,9 @@ export class MuxPoller {
     try {
       await this.#directory.refresh();
       const raw = await this.#tickerSource.fetch();
+      const unlisted = () => raw.filter((ticker) => this.#directory.idForSymbol(ticker.symbol) === null).map((ticker) => ticker.symbol);
+      if (unlisted().some((symbol) => !this.#unlisted.has(symbol))) await this.#directory.refresh(true);
+      this.#unlisted = new Set(unlisted());
       const rows: TickerRow[] = [];
       for (const ticker of raw) {
         const market = this.#directory.idForSymbol(ticker.symbol);
@@ -137,8 +141,7 @@ export class MuxPoller {
     this.#lastCandleAttemptAt.set(key, now);
     const run = (async () => {
       try {
-        await this.#directory.refresh();
-        const symbol = this.#directory.symbolFor(marketId);
+        const symbol = await lookUpMarket(this.#directory, () => this.#directory.symbolFor(marketId));
         if (symbol === null) {
           this.#candleLast.set(key, { at: this.#clock(), candles: null });
           this.#candles.markUnavailable(marketId, interval);

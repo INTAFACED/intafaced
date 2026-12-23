@@ -3,8 +3,8 @@ import { deskName } from '../../venue/desk-name';
 import { amountWithCoin } from '../../venue/own-step';
 import type { SendReview } from '../../venue/use-send-review';
 import { orderPrice, word } from '../../venue/VenueKit';
+import type { VenueOrder, VenuePreview } from '../../venue-api';
 import { venueCopy } from '../../venue/venue-copy';
-import type { VenuePreview } from '../../venue-api';
 import { SendReviewSheet } from '../desk/SendReviewSheet';
 import { useBalance } from './desk-view';
 import { keepSizeCopy } from './keep-size-copy';
@@ -31,8 +31,17 @@ export function KeepSizesReview({
   const fee = (value: VenuePreview['venueFee'] | undefined) =>
     value?.known ? amountWithCoin(value.value.amount, value.value.asset, amount) : v('Not known');
   const line = (leg: KeepLeg) => {
-    const { position, market, intent, ask, part, quote, exits } = leg;
+    const { position, market, intent, ask, part, quote, exits, opens } = leg;
     const coin = deskName(market.baseAsset);
+    const goes = [...opens.filter((order) => order.venueClientOrderId !== null), ...exits];
+    const stays = opens.filter((order) => order.venueClientOrderId === null);
+    const named = (order: VenueOrder) =>
+      t('Order named', {
+        side: word(v, 'side', order.side),
+        amount: amount(displayAmount(order.remaining)),
+        symbol: coin,
+        price: displayAmount(orderPrice(order)),
+      });
     const fees = quote && 'fees' in quote ? quote.fees : null;
     return (
       <li key={position.symbol} data-review-keep={position.symbol}>
@@ -65,14 +74,14 @@ export function KeepSizesReview({
         <span className="lt-hint lt-num" data-line="result">
           {t('Review result')}: {resultOf(leg)}
         </span>
-        {exits.map((order) => (
+        {goes.map((order) => (
           <span key={order.venueClientOrderId} className="lt-hint lt-num" data-review-cancel={order.venueClientOrderId}>
             {f(
-              order.trigger?.role === 'stop_loss'
-                ? 'Flatten review cancel stop'
-                : order.trigger
-                  ? 'Flatten review cancel target'
-                  : 'Flatten review cancel',
+              !order.reduceOnly
+                ? 'Flatten review cancel'
+                : order.trigger?.role === 'stop_loss'
+                  ? 'Flatten review cancel stop'
+                  : 'Flatten review cancel target',
               {
                 symbol: deskName(position.symbol),
                 side: word(v, 'side', order.side),
@@ -83,6 +92,11 @@ export function KeepSizesReview({
               },
             )}
           </span>
+        ))}
+        {stays.map((order) => (
+          <p key={order.venueOrderId} className="lt-callout lt-callout-warn" data-review-stays={order.venueOrderId}>
+            {t('Review opens kept', { order: named(order), symbol: coin })}
+          </p>
         ))}
         {quote && 'refuses' in quote ? (
           <p className="lt-callout lt-callout-warn">{f('Flatten review refuses', { detail: quote.refuses })}</p>
@@ -109,6 +123,7 @@ export function KeepSizesReview({
       )}
       <p className="lt-hint">
         {t('Review how')}
+        {legs.some((leg) => leg.opens.length > 0) ? ` ${t('Review opens go')}` : null}
         {legs.some((leg) => leg.exits.length > 0) ? ` ${t('Review stop goes')}` : null}
       </p>
     </SendReviewSheet>
