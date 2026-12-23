@@ -225,6 +225,7 @@ describe('svc-token money PG-hard', () => {
         code: 'token.params_unset',
         config: 'token_params.fee_discount_schedule',
       });
+      expect((await token.stakeAccessOf(USER_A)).feeDiscountBps).toBeNull();
     });
 
     it('publishes the owner ladder over the version it names, and the next discount read charges it', async () => {
