@@ -636,3 +636,26 @@ fn door_enforces_callers_scopes_delegation_and_region_across_all_196_calls() {
         );
     }
 }
+
+#[test]
+fn compose_never_invents_agents_billing_asset_window_or_metering_switch() {
+    let compose_path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docker-compose.apps.yml");
+    let compose = std::fs::read_to_string(&compose_path).unwrap();
+    for key in [
+        "AGENTS_FEE_ASSET_ID",
+        "AGENTS_METERING_ENABLED",
+        "AGENTS_USAGE_WINDOW_MINUTES",
+    ] {
+        let required = format!("{key}: ${{{key}:?");
+        let invented = format!("{key}: ${{{key}:-");
+        assert!(
+            compose.contains(&required),
+            "docker-compose.apps.yml must require {key} via `:?` (expected {required:?})"
+        );
+        assert!(
+            !compose.contains(&invented),
+            "docker-compose.apps.yml must not default {key} via `:-`"
+        );
+    }
+}
