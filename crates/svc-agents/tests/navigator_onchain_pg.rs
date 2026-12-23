@@ -1089,4 +1089,3 @@ fn another_persons_session_another_agents_and_a_closed_one_are_refused() {
     assert_eq!(me.orders(OTHER_SESSION).unwrap_err().0, "NOT_FOUND");
     assert_eq!(w.sent(), 0);
 }
-

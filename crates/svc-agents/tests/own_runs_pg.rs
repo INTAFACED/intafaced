@@ -991,4 +991,3 @@ fn a_run_in_a_session_whose_current_window_is_sealed_refuses_window_sealed() {
         0
     );
 }
-

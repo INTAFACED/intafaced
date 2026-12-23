@@ -30,8 +30,8 @@ use svc_agents::own::approvals;
 use svc_agents::own::desk::{CommentInput, DeskAccount, DeskComment, DeskSearch, SupportDesk};
 use svc_agents::own::gates::parse_policy_baseline;
 use svc_agents::own::notices::APPROVAL_REQUESTED;
-use svc_agents::runtime::eligibility::parse_tier_laws;
 use svc_agents::runtime::Runtime;
+use svc_agents::runtime::eligibility::parse_tier_laws;
 use svc_agents::self_freeze::{Reading, SelfFreezeRead, Unavailable};
 
 const USER: &str = "11111111-1111-4111-8111-111111111111";
@@ -137,8 +137,7 @@ struct FakeBus {
     down: Arc<AtomicBool>,
 }
 
-impl FakeBus {
-}
+impl FakeBus {}
 
 impl Bus for FakeBus {
     fn publish(&self, subject: &str, msg_id: &str, envelope: &Json) -> Result<(), String> {
@@ -310,7 +309,6 @@ impl World {
             )
             .unwrap();
     }
-
 }
 
 macro_rules! world_or_skip {
@@ -1326,4 +1324,3 @@ fn only_the_persons_own_session_reads_or_sets_the_switch_for_their_own_agent() {
         &Json::Bool(false)
     );
 }
-
