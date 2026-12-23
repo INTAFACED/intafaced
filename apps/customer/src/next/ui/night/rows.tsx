@@ -1,29 +1,12 @@
-/** Each row holds the same exact figures as its position sheet. */
-import { memo, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { chartValue } from '../../../shared/chart-value';
+import { memo, useState } from 'react';
 import type { Order } from '../../night';
-import type { Answer, NightRow, Nights } from '../../night/answer';
+import type { Answer, NightRow, Nights, Reason } from '../../night/answer';
 import { shortName } from '../../night/sums';
-import { Coin } from './art';
+import { Coin, Icon } from './art';
+import { Repair } from './missing';
+import { Key, Prices, Ruler, RulerHead } from './prices';
 import { cash, change, minus, price, quantity, stopWord, tone, way } from './say';
 
-const headers = ['Position', 'Side', 'Worth', 'Open P&L', 'Price now', '24 h', 'Stop', 'Ring at', 'Forced close', 'Away', 'Hits'];
-const Spark = memo(function Spark({ prices }: { prices: readonly number[] | undefined }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useLayoutEffect(() => {
-    const g = ref.current?.getContext('2d');
-    if (!g || !prices || prices.length < 2) return;
-    const hi = Math.max(...prices);
-    const span = hi - Math.min(...prices) || 1;
-    g.clearRect(0, 0, 144, 36);
-    g.lineWidth = 2;
-    g.strokeStyle = prices.at(-1)! >= prices[0]! ? '#74e1aa' : '#ff9382';
-    g.beginPath();
-    prices.forEach((v, i) => g.lineTo((i * 144) / (prices.length - 1), 4 + (28 * (hi - v)) / span));
-    g.stroke();
-  }, [prices]);
-  return !prices || prices.length < 2 ? null : <canvas width={144} height={36} aria-hidden="true" ref={ref} />;
-});
 interface Props {
   answer: Answer;
   nights: Nights | null;
@@ -32,13 +15,18 @@ interface Props {
   choose(id: string): void;
   clock: string;
   complete: boolean;
+  old: boolean;
+  repairs: readonly Reason[];
 }
-export function Rows({ answer: { rows, hold }, orders, chosen, choose, nights, clock, complete }: Props) {
+export function Rows({ answer: { rows, hold, line }, orders, chosen, choose, nights, clock, complete, old, repairs }: Props) {
   const [tab, show] = useState<'positions' | 'orders'>('positions');
   const positions = tab === 'positions';
+  const first = rows.find((r) => r.market === repairs[0]?.market);
+  const ordered = first && first !== rows[0] ? [first, ...rows.filter((r) => r !== first)] : rows;
   const names = rows.map((r) => shortName(r.market));
+  const canShow = (r: Reason) => positions && rows.some((row) => row.market === r.market);
   return (
-    <section id="ledger" className="separator" aria-label="Positions and waiting orders">
+    <section id="ledger" aria-label="Positions and waiting orders">
       <div className="ledger-head">
         <div className="tabs" role="group" aria-label="Show">
           <button type="button" aria-pressed={positions} onClick={() => show('positions')}>
@@ -48,46 +36,78 @@ export function Rows({ answer: { rows, hold }, orders, chosen, choose, nights, c
             Waiting orders <small>{orders.length}</small>
           </button>
         </div>
+        {old ? (
+          <b className="amber">Last reading · prices may be old</b>
+        ) : (
+          positions &&
+          rows.length > 0 && <small className="scale-label">Dashed line · mark &nbsp; &nbsp; Move against you · log scale</small>
+        )}
+        {positions && rows.length > 0 && complete && !old && (
+          <small className="funding">
+            Funding at today’s rate to {clock} <b className={tone(minus(hold))}>{cash(minus(hold), true)}</b>
+          </small>
+        )}
       </div>
+      {repairs
+        .filter((r) => !canShow(r))
+        .map((reason) => (
+          <Repair key={reason.id} reason={reason} line={line} />
+        ))}
       {positions ? (
         <>
           {rows.length > 0 && (
             <div className="row header" aria-hidden="true">
-              {headers.map((s, i) => (
-                <span key={s} className={'c' + i}>
-                  {s}
-                </span>
-              ))}
+              <span>Position</span>
+              <span>Value / Open P&amp;L</span>
+              <span className="wide">Entry</span>
+              <span className="history">{old ? '' : 'Hourly closes'}</span>
+              <span>{old ? 'Last mark' : 'Mark'} / 24h</span>
+              <RulerHead />
+              <span>
+                <Key kind="stop" /> Stop
+              </span>
+              <span>
+                <Key kind="ring" /> Alarm
+              </span>
+              <span>
+                <Key kind="forced" /> Forced close
+              </span>
+              <span className="wide">{old ? 'Last funding' : <>Funding to {clock}</>}</span>
+              <span className="wide" title="Nights with a stop, target or forced close">
+                Hits
+              </span>
+              <span />
             </div>
           )}
-          {rows.map((row) => (
-            <Row
-              key={row.market}
-              row={row}
-              chosen={chosen === row.market}
-              choose={choose}
-              duplicate={names.indexOf(shortName(row.market)) !== names.lastIndexOf(shortName(row.market))}
-              hits={nights?.nights.length ? nights.touched[row.market] : undefined}
-              prices={nights?.day[row.market]}
-            />
-          ))}
-          {!complete && <p>Some positions have no current price. I can’t show their figures.</p>}
-          {!rows.length && complete && <p className="no-rows">Nothing is open.</p>}
+          {ordered.map((row) => {
+            const issues = repairs.filter((r) => r.market === row.market);
+            return (
+              <article key={row.market} className={issues.length ? 'problem' : ''}>
+                <Row
+                  row={row}
+                  chosen={chosen === row.market}
+                  choose={choose}
+                  duplicate={names.indexOf(shortName(row.market)) !== names.lastIndexOf(shortName(row.market))}
+                  hits={nights?.nights.length ? nights.touched[row.market] : undefined}
+                  prices={nights?.day[row.market]}
+                  pending={!nights}
+                  old={old}
+                />
+                {issues.map((reason) => (
+                  <Repair key={reason.id} reason={reason} line={line} />
+                ))}
+              </article>
+            );
+          })}
+          {!complete && <p className="waiting">Some positions have no current price. I can’t show their figures.</p>}
+          {!rows.length && complete && <p className="waiting">Nothing is open.</p>}
         </>
       ) : (
-        <Orders orders={orders} />
+        <>
+          <Orders orders={orders} />
+          {orders.length > 0 && <p className="order-note">Prices show the trigger when there is one.</p>}
+        </>
       )}
-      <div className="balance">
-        <span>
-          {positions ? (rows.length ? 'Hits count stops, targets and forced closes.' : '') : 'Prices show the trigger when there is one.'}
-        </span>
-        {rows.length > 0 && complete && (
-          <span>
-            Funding at today’s rate to {clock}
-            <b className={tone(minus(hold))}>{cash(minus(hold), true)}</b>
-          </span>
-        )}
-      </div>
     </section>
   );
 }
@@ -96,48 +116,80 @@ interface RowProps {
   duplicate: boolean;
   prices: readonly number[] | undefined;
   hits: number | undefined;
+  pending: boolean;
   chosen: boolean;
   choose(id: string): void;
+  old: boolean;
 }
-const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose }: RowProps) {
+const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose, old, pending }: RowProps) {
   const name = shortName(r.market);
   const label = duplicate ? r.market : name;
   const stop = r.missing === null ? price(r.stop) : stopWord(r.missing);
   const side = (r.side === 'long' ? 'Long ' : 'Short ') + r.leverage + '×';
-  const away = r.missing === null ? r.toStop : r.room;
-  const target = r.missing === null ? 'stop' : 'forced close';
-  const ring = price(r.ring?.price ?? null);
-  const distance = way(away);
+  const ring = r.ring === null ? 'None' : price(r.ring.price);
   const gain = cash(r.gain, true);
+  const alarm = r.ring === null ? '—' : old ? 'Last level' : r.ring.set ? 'Set' : 'Possible';
   return (
     <button
       type="button"
       className="row"
+      disabled={old}
       aria-pressed={chosen}
       onClick={() => choose(r.market)}
-      aria-label={`${label} ${side}, worth ${cash(r.value)}, open profit or loss ${gain}, price ${price(r.mark)}, 24 hours ${change(r.change24h)}, stop ${stop}, ring at ${ring}, forced close ${price(r.forced)}, distance to ${target} ${distance}, hits ${hits ?? 'unknown'}`}
+      aria-label={`${label} ${side}, worth ${cash(r.value)}, open profit or loss ${gain}, ${old ? 'last ' : ''}price ${price(r.mark)}, 24 hours ${change(r.change24h)}, stop ${stop}, distance ${way(r.toStop)}, alarm ${alarm} ${ring}, forced close ${price(r.forced)}, distance ${way(r.room)}, hits ${hits ?? 'unknown'}`}
     >
-      <span className="instrument c0">
-        <Coin name={name} />
-        <b title={r.market}>{label}</b>
-        <small>{side}</small>
+      <span className="pair instrument">
+        <span>
+          <b title={r.market}>{label}</b>{' '}
+          <span className={r.side === 'long' ? 'up' : 'dn'}>
+            {r.side === 'long' ? '↗' : '↘'} {side}
+          </span>
+        </span>
+        <small>
+          {quantity(r.size)} {name}
+        </small>
       </span>
-      <span className="c1">{side}</span>
-      <span className="c2">{cash(r.value)}</span>
-      <span className={'c3 ' + tone(r.gain)}>{gain}</span>
-      <span className="c4 mark">
-        <Spark prices={prices} />
-        {price(r.mark)}
+      <span className="pair money">
+        <b>{cash(r.value)}</b>
+        <span className={tone(r.gain)}>{gain}</span>
       </span>
-      <span className={'c5 ' + tone(r.change24h)}>{change(r.change24h)}</span>
-      <span className={'c6 ' + (r.missing ? 'amber' : '')}>{stop}</span>
-      <span className={'c7 ' + (r.ring?.set ? 'amber' : '')}>{ring}</span>
-      <span className="c8">{price(r.forced)}</span>
-      <span className="c9" title={'Distance to ' + target}>
-        <i style={{ '--share': Math.min(1, Math.sqrt(chartValue(away ?? '0'))) } as CSSProperties} />
-        {distance}
+      <span className="pair wide">
+        <b>{price(r.entry)}</b>
       </span>
-      <span className={'c10 ' + (hits ? 'amber' : 'dim')}>{hits ?? '—'}</span>
+      <span className="history">
+        {pending ? <span className="dim">{old ? 'Last reading' : 'Reading past prices…'}</span> : <Prices values={prices} mark={r.mark} />}
+      </span>
+      <span className="pair mark">
+        <b>{price(r.mark)}</b>
+        <span className={tone(r.change24h)}>{change(r.change24h)}</span>
+      </span>
+      <Ruler row={r} />
+      <span className="pair level-stop">
+        <small className="label">
+          <Key kind="stop" /> Stop
+        </small>
+        <b className={r.missing ? 'amber' : ''}>{stop}</b>
+        <small>{r.missing && r.stop !== null ? price(r.stop) : way(r.toStop)}</small>
+      </span>
+      <span className="pair level-ring">
+        <small className="label">
+          <Key kind="ring" /> Alarm
+        </small>
+        <b className={r.ring?.set && !old ? 'amber' : 'dim'}>{ring}</b>
+        <small>{alarm}</small>
+      </span>
+      <span className="pair level-close">
+        <small className="label">
+          <Key kind="forced" /> Forced close
+        </small>
+        <b className={r.forced === null ? 'dim' : ''}>{r.forced === null ? 'Not quoted' : price(r.forced)}</b>
+        <small>{way(r.room)}</small>
+      </span>
+      <span className={'wide ' + tone(minus(r.hold))}>{cash(minus(r.hold), true)}</span>
+      <span className="wide">{hits ?? '—'}</span>
+      <span className="chevron">
+        <Icon of="right" size={14} />
+      </span>
     </button>
   );
 });

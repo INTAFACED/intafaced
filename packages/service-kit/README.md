@@ -4,19 +4,6 @@ What a new backend slice would otherwise write by hand, written once: typed refu
 the test set-up. It also has a scaffold that writes a slice's first files already using the kit. It never posts to the
 ledger and never imports `@intafaced/ledger-client`: money still moves only through its recipes.
 
-## Why these four
-
-New service code merged between 19 and 27 Oct 2026 (1,585 new files under `services/*/src`), checked with a clone
-detector (jscpd, 30 tokens or more):
-
-- **Tests repeat, source mostly doesn't.** 20% of new test lines are copies, against 4% of new source lines.
-- **The biggest copies are set-up.** 321 new test files read their own migrations with the same eight lines and build a
-  test database the same way, about 15 lines a file. Mounted router tests copy the edge-signed caller (secret,
-  principal, signed headers): the same block appears in at least 18 new test files.
-- **Refusals are written four times.** Each area writes a code union, a status map, an error class and a mapper (106 new
-  error classes, 24 new status maps). Service source has 187 copies of `try { … } catch (err) { throw map(err) }`.
-- **Blank owner values** are read as `z.preprocess((v) => (v === '' ? undefined : v), …)` and refused by hand.
-
 Step-up is left out on purpose. Each money door binds its own fields and consumes svc-identity's approval through its
 own store. A shared wrapper would be a second way to do the same
 thing, not less code.
