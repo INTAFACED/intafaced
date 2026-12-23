@@ -8,7 +8,8 @@ concurrency:
   group: checker-${{ github.ref }}
   cancel-in-progress: true
 env:
-  CUT: 0f7f36e081aa147280dad23abb9c95da7fc4c57c
+  CUT: d21a2d955cb2dfaa861f9ac3c282daf20a5f3d1f
+
 jobs:
   token:
     name: token ${{ matrix.g }}
@@ -18,14 +19,14 @@ jobs:
       fail-fast: false
       matrix:
         g:
-          - same
-          - 'K01,K02,K03,K04'
-          - 'K05,K06,K07,K08'
-          - 'K09,K10,K11,K12'
-          - 'K13,K14,K15,K16'
-          - 'K17,K18,K19,K20'
-          - 'K21,K22,K23,K24'
-          - 'K25,K26,K27,K28'
+          - '0/8'
+          - '1/8'
+          - '2/8'
+          - '3/8'
+          - '4/8'
+          - '5/8'
+          - '6/8'
+          - '7/8'
     services:
       postgres:
         image: postgres:16-alpine
@@ -53,22 +54,8 @@ jobs:
       - run: psql postgres://intafaced:intafaced@localhost:5432/intafaced -c 'CREATE DATABASE intafaced_test'
       - name: The code before the cut, beside it
         run: |
-          git worktree add -q ../today "$CUT^"; cp -r checker ../today/; cd ../today
+          git fetch -q --depth=1 origin a840683358a031d4f6a90b18a09dfa4bad20ce6c; git worktree add -q ../today a840683358a031d4f6a90b18a09dfa4bad20ce6c; cp -r checker ../today/; cd ../today
           pnpm install --frozen-lockfile --prefer-offline >/dev/null
           pnpm turbo run build --filter=@intafaced/svc-token^... >/dev/null
-      - name: The same calls on today's service and on the cut
-        if: matrix.g == 'same'
-        run: |
-          run() { cp "$1/checker/same.pg.test.ts.txt" services/svc-token/src/checker-same.pg.test.ts && (cd services/svc-token && CHECKER_OUT="$RUNNER_TEMP/$2.txt" pnpm exec vitest run src/checker-same.pg.test.ts --disable-console-intercept); }
-          here=$PWD; run "$here" cut
-          cd ../today; run "$here" today
-          wc -l "$RUNNER_TEMP"/cut.txt "$RUNNER_TEMP"/today.txt
-          grep -c . "$RUNNER_TEMP/cut.txt"
-          echo "SAMPLE"; grep -E "broke|mended|two at once|all out" "$RUNNER_TEMP/cut.txt" | cut -c1-700
-          echo "ANSWERS BY STATUS"; grep -oE -- '-> [0-9]{3}' "$RUNNER_TEMP/cut.txt" | sort | uniq -c
-          echo "DIFFERENCE"; diff "$RUNNER_TEMP/today.txt" "$RUNNER_TEMP/cut.txt" && echo "NONE"
-      - name: Planted mistakes in staking
-        if: startsWith(matrix.g, 'K')
-        run: |
-          echo "THE CUT"; python3 checker/run_t.py "$G"
-          echo "BEFORE THE CUT"; cd ../today && python3 checker/run_t.py "$G"
+      - name: Small mistakes in every line that stays
+        run: python3 checker/auto.py "$G"
